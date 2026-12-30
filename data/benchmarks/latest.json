@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-29T23:40:14Z",
+  "generatedAtUtc": "2026-12-30T02:18:10Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -10,8 +10,8 @@
   },
   "rubricVersion": "1.0.0",
   "run": {
-    "date": "2026-12-29",
-    "previous": "2026-09-17"
+    "date": "2026-12-30",
+    "previous": "2026-12-29"
   },
   "profiles": {
     "ms-fonts": {
@@ -92,16 +92,16 @@
     "ofl-only": {
       "files": 336,
       "bands": {
-        "A": 108,
+        "A": 109,
         "B": 66,
-        "C": 19,
-        "D": 143
+        "C": 20,
+        "D": 141
       },
-      "acceptablePct": 51.8,
+      "acceptablePct": 52.1,
       "g1": {
         "denominator": 209,
-        "acceptable": 128,
-        "pct": 61.2
+        "acceptable": 129,
+        "pct": 61.7
       },
       "honestFlagging": {
         "files": 127,
@@ -111,23 +111,23 @@
       "perArea": {
         "PARSE": {
           "files": 336,
-          "acceptablePct": 51.8
+          "acceptablePct": 52.1
         },
         "STY": {
           "files": 333,
-          "acceptablePct": 52
+          "acceptablePct": 52.3
         },
         "NUM": {
           "files": 336,
-          "acceptablePct": 51.8
+          "acceptablePct": 52.1
         },
         "LAY": {
           "files": 336,
-          "acceptablePct": 51.8
+          "acceptablePct": 52.1
         },
         "CF": {
           "files": 22,
-          "acceptablePct": 18.2
+          "acceptablePct": 22.7
         },
         "CHT": {
           "files": 27,
@@ -139,7 +139,7 @@
         },
         "TXT": {
           "files": 336,
-          "acceptablePct": 51.8
+          "acceptablePct": 52.1
         },
         "PDF": {
           "files": 18,
@@ -975,10 +975,10 @@
         },
         {
           "id": "PUB-0091",
-          "band": "D",
+          "band": "C",
           "acceptable": false,
-          "criticals": 6,
-          "majors": 0,
+          "criticals": 0,
+          "majors": 29,
           "minors": 0,
           "g1": true,
           "honestFlagging": null
@@ -1565,11 +1565,11 @@
         },
         {
           "id": "PUB-0151",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 4,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 6,
           "g1": true,
           "honestFlagging": null
         },
@@ -1967,9 +1967,9 @@
           "id": "PUB-0194",
           "band": "D",
           "acceptable": false,
-          "criticals": 2,
-          "majors": 0,
-          "minors": 0,
+          "criticals": 60,
+          "majors": 3,
+          "minors": 13,
           "g1": false,
           "honestFlagging": "pass"
         },

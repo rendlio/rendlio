@@ -7,10 +7,10 @@ Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only
 | | Files |
 |---|---:|
 | Compared | 336 |
-| **Alike, on average** | **56.1** |
-| As many pages as Excel | 276 |
-| Every word and number there, and no other | 212 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 174 |
+| **Alike, on average** | **56.4** |
+| As many pages as Excel | 278 |
+| Every word and number there, and no other | 213 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 175 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -21,8 +21,8 @@ Read from the top left. Everything after the first difference is usually its con
 
 | First difference | Files |
 |---|---:|
-| columns | 224 |
-| word | 35 |
+| columns | 225 |
+| word | 34 |
 | start | 11 |
 | pages | 6 |
 | rows | 4 |
@@ -43,10 +43,10 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0004 | - | - | - | - | - | nothing to print |
 | PUB-0005 | - | - | - | - | - | nothing to print |
 | PUB-0006 | 53.0 | 12 | 11 | 75 / 11 | D | the first word, 'The', stands 10 pt too far right |
-| PUB-0007 | 53.1 | 12 | 11 | 75 / 11 | D | from 'The' on, words stand 10 pt too far right |
+| PUB-0007 | 53.0 | 12 | 11 | 75 / 11 | D | from 'The' on, words stand 10 pt too far right |
 | PUB-0008 | 41.0 | 4 | 2 | 4 / 122 | D | the first word, 'China', stands 53 pt too far right |
-| PUB-0009 | 41.3 | 4 | 2 | 4 / 122 | D | the first word, 'testdoc', stands 11 pt too far right |
-| PUB-0010 | 52.6 | 10 | 10 | 77 / 10 | D | the first word, 'The', stands 10 pt too far right |
+| PUB-0009 | 41.4 | 4 | 2 | 4 / 122 | D | the first word, 'testdoc', stands 11 pt too far right |
+| PUB-0010 | 52.5 | 10 | 10 | 77 / 10 | D | the first word, 'The', stands 10 pt too far right |
 | PUB-0011 | 19.4 | 47 | 45 | 0 / 0 | D | the first word, 'ABD', stands 8 pt too low |
 | PUB-0012 | 35.7 | 1 | 1 | 0 / 0 | B | from '1' on, words stand 8 pt too far left |
 | PUB-0013 | 59.7 | 1 | 1 | 0 / 0 | A | from '123' on, words stand 8 pt too far left |
@@ -60,11 +60,11 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0021 | 63.7 | 1 | 1 | 0 / 0 | A | from '1' on, words stand 4 pt too far left |
 | PUB-0022 | 47.8 | 1 | 1 | 0 / 0 | B | from 'c' on, words stand 5 pt too far right |
 | PUB-0023 | 85.8 | 1 | 2 | 0 / 0 | D | from 'Header3' on, words stand 6 pt too far left |
-| PUB-0024 | 37.8 | 2 | 1 | 1 / 1 | D | from 'and' on, words stand 4 pt too far left |
+| PUB-0024 | 44.6 | 2 | 1 | 1 / 1 | D | from 'and' on, words stand 4 pt too far left |
 | PUB-0025 | 74.7 | 4 | 4 | 0 / 0 | A | from '20' on, words stand 31 pt too far left |
-| PUB-0026 | 89.4 | 1 | 1 | 0 / 0 | A | - |
+| PUB-0026 | 89.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0027 | 76.8 | 1 | 1 | 0 / 0 | A | from '1' on, words stand 6 pt too far left |
-| PUB-0028 | 54.7 | 2 | 2 | 2 / 3 | D | from 'Snarf' on, words stand 5 pt too far left |
+| PUB-0028 | 54.8 | 2 | 2 | 2 / 3 | D | from 'Snarf' on, words stand 5 pt too far left |
 | PUB-0029 | 48.1 | 2 | 2 | 30 / 0 | D | '5' is missing |
 | PUB-0030 | 41.8 | 4 | 4 | 51 / 24 | D | from '1.000' on, words stand 7 pt too far left |
 | PUB-0031 | 81.7 | 1 | 1 | 0 / 0 | A | - |
@@ -73,20 +73,20 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0034 | 65.9 | 1 | 1 | 0 / 0 | A | the first word, '£1', stands 4 pt too far left |
 | PUB-0035 | 21.4 | 1 | 1 | 0 / 0 | A | the first word, '1', stands 4 pt too far left |
 | PUB-0036 | 16.5 | 38 | 38 | 0 / 0 | A | from '2' on, words stand 5 pt too far left |
-| PUB-0037 | 40.3 | 16 | 23 | 29 / 26 | D | from '1D' on, words stand 16 pt too far left |
+| PUB-0037 | 40.4 | 16 | 23 | 29 / 26 | D | from '1D' on, words stand 16 pt too far left |
 | PUB-0038 | 78.1 | 1 | 1 | 0 / 0 | B | from 'Date' on, words stand 5 pt too far left |
 | PUB-0039 | 83.1 | 1 | 1 | 0 / 0 | A | from 'standart' on, words stand 6 pt too far left |
-| PUB-0040 | 79.4 | 1 | 1 | 0 / 0 | A | the first word, 'test', stands 4 pt too far left |
+| PUB-0040 | 80.3 | 1 | 1 | 0 / 0 | A | the first word, 'test', stands 4 pt too far left |
 | PUB-0041 | 81.3 | 1 | 1 | 0 / 0 | A | from 'without' on, words stand 7 pt too far left |
 | PUB-0042 | 84.3 | 1 | 1 | 0 / 0 | A | from 'standart' on, words stand 8 pt too far left |
 | PUB-0043 | 26.5 | 1 | 1 | 0 / 0 | A | from 'b' on, words stand 5 pt too far left |
-| PUB-0044 | 84.6 | 1 | 1 | 0 / 0 | A | - |
+| PUB-0044 | 84.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0045 | - | - | - | - | - | nothing to print |
 | PUB-0046 | 38.5 | 2 | 6 | 55 / 51 | D | from 'CompanyName' on, words stand 12 pt too far left |
 | PUB-0047 | 20.0 | 3 | 12 | 0 / 0 | D | prints 3 pages, Excel prints 12 pages |
 | PUB-0048 | 25.8 | 4 | 4 | 0 / 0 | D | the first word, 'Store#', stands 11 pt too low |
 | PUB-0049 | 62.1 | 2 | 2 | 3 / 2 | D | from 'Last' on, words stand 5 pt too far left |
-| PUB-0050 | 35.5 | 50 | 48 | 0 / 0 | D | the first word, '10', stands 40 pt too far right |
+| PUB-0050 | 35.8 | 50 | 48 | 0 / 0 | D | the first word, '10', stands 40 pt too far right |
 | PUB-0051 | 79.3 | 2 | 2 | 0 / 0 | A | from 'Bar' on, words stand 5 pt too far left |
 | PUB-0052 | 71.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0053 | 94.0 | 4 | 4 | 0 / 0 | A | - |
@@ -99,7 +99,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0060 | 72.9 | 4 | 4 | 2 / 0 | D | from 'Store' on, words stand 7 pt too far left |
 | PUB-0061 | 87.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0062 | 56.6 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.93552 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
-| PUB-0063 | 88.7 | 1 | 1 | 0 / 0 | A | - |
+| PUB-0063 | 88.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0064 | 55.5 | 2 | 2 | 0 / 0 | B | the first word, '0', stands 4 pt too far left |
 | PUB-0065 | 65.5 | 1 | 1 | 0 / 0 | B | from 'Value' on, words stand 5 pt too far left |
 | PUB-0066 | 51.3 | 1 | 1 | 0 / 0 | B | from '2012-11-11' on, words stand 11 pt too far left |
@@ -127,7 +127,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0088 | 74.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0089 | 32.5 | 1 | 1 | 0 / 0 | B | the first word, 'x', stands 5 pt too far left |
 | PUB-0090 | 72.1 | 1 | 1 | 0 / 0 | A | from 'Header' on, words stand 5 pt too far left |
-| PUB-0091 | 66.9 | 18 | 23 | 0 / 0 | D | from 'Rate' on, words stand 8 pt too far right |
+| PUB-0091 | 66.9 | 23 | 23 | 0 / 0 | C | from 'Rate' on, words stand 8 pt too far right |
 | PUB-0092 | 82.5 | 1 | 1 | 0 / 0 | B | from 'Owner' on, words stand 5 pt too far left |
 | PUB-0093 | 89.3 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0094 | 53.6 | 1 | 1 | 0 / 0 | B | from '1' on, words stand 7 pt too far left |
@@ -144,9 +144,9 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0105 | 35.7 | 11 | 11 | 0 / 0 | D | from 'bdate' on, words stand 5 pt too far left |
 | PUB-0106 | 81.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0107 | 52.3 | 2 | 2 | 0 / 0 | A | from 'Hello!' on, words stand 9 pt too far left |
-| PUB-0108 | 79.9 | 1 | 1 | 0 / 0 | A | from '2' on, words stand 5 pt too far left |
+| PUB-0108 | 80.0 | 1 | 1 | 0 / 0 | A | from '2' on, words stand 5 pt too far left |
 | PUB-0109 | 86.7 | 8 | 10 | 0 / 0 | D | prints 8 pages, Excel prints 10 pages |
-| PUB-0110 | 92.8 | 1 | 1 | 0 / 0 | A | - |
+| PUB-0110 | 92.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0111 | 48.0 | 85 | 84 | 20762 / 170 | D | from 'Zahl' on, words stand 17 pt too far left |
 | PUB-0112 | 31.8 | 1 | 1 | 0 / 0 | B | the first word, '0', stands 7 pt too far left |
 | PUB-0113 | 81.7 | 1 | 1 | 0 / 0 | A | - |
@@ -187,7 +187,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0148 | 47.9 | 4 | 4 | 2 / 16 | D | the first word, 'SP', stands 17 pt too far left |
 | PUB-0149 | 68.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0150 | 0.0 | 1 | 2 | 0 / 0 | D | prints 1 page, Excel prints 2 pages |
-| PUB-0151 | 57.0 | 1 | 1 | 4 / 4 | D | '0.10' reads '0.1' |
+| PUB-0151 | 76.5 | 1 | 1 | 0 / 0 | A | the first word, '0.10', stands 4 pt too far left |
 | PUB-0152 | 61.0 | 1 | 1 | 0 / 0 | A | from '1' on, words stand 5 pt too far left |
 | PUB-0153 | 57.1 | 1 | 1 | 0 / 0 | B | the first word, '/Test/Test', stands 5 pt too low and 5 pt too far left |
 | PUB-0154 | 78.5 | 1 | 1 | 2 / 2 | D | '67.10' reads '0.067' |
@@ -212,7 +212,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0173 | 62.1 | 1 | 1 | 4 / 0 | B | from 'true' on, words stand 9 pt too far left |
 | PUB-0174 | - | - | - | - | - | nothing to print |
 | PUB-0175 | 67.1 | 63 | 67 | 334 / 295 | D | from 'Mandatory' on, words stand 12 pt too far left |
-| PUB-0176 | 53.7 | 38 | 36 | 68 / 170 | D | from 'Data:' on, words stand 4 pt too far left |
+| PUB-0176 | 53.7 | 38 | 36 | 49 / 42 | D | from 'Data:' on, words stand 4 pt too far left |
 | PUB-0177 | 40.3 | 1 | 1 | 0 / 0 | A | the first word, '1', stands 4 pt too far left |
 | PUB-0178 | 34.5 | 4 | 4 | 4 / 7 | D | the first word, 'ID', stands 17 pt too far left |
 | PUB-0179 | 73.2 | 1 | 1 | 2 / 2 | D | from 'ro' on, words stand 9 pt too far left |
@@ -223,18 +223,18 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0184 | 40.3 | 2 | 2 | 0 / 0 | C | the first word, 'Explicit', stands 11 pt too far left |
 | PUB-0185 | 44.4 | 3 | 3 | 33 / 0 | D | 'A' is missing |
 | PUB-0186 | 42.0 | 3 | 3 | 106 / 2 | D | 'A' is on page 2, Excel prints it on page 1 |
-| PUB-0187 | 43.3 | 5 | 8 | 337 / 7 | D | 'A' is missing |
+| PUB-0187 | 43.3 | 11 | 8 | 337 / 7 | D | 'A' is missing |
 | PUB-0188 | 47.4 | 3 | 3 | 0 / 0 | C | from 'Field2' on, words stand 5 pt too far left |
 | PUB-0189 | 42.6 | 2 | 2 | 0 / 0 | D | from 'Age' on, words stand 5 pt too far left |
 | PUB-0190 | 39.5 | 2 | 2 | 43 / 0 | D | from 'hyperlink' on, words stand 7 pt too low and 15 pt too far left |
 | PUB-0191 | 46.6 | 32 | 30 | 0 / 0 | D | from 'Team1' on, words stand 11 pt too far left |
 | PUB-0192 | 46.3 | 12 | 12 | 10 / 0 | D | C-GARBLED: the candidate page extracts no text at all where the oracle has 10 token(s) |
 | PUB-0193 | 34.9 | 3 | 3 | 0 / 0 | C | from '71' on, words stand 10 pt too far left |
-| PUB-0194 | 44.7 | 2 | 3 | 68 / 0 | D | 'A' is missing |
+| PUB-0194 | 44.7 | 3 | 3 | 68 / 0 | D | 'A' is missing |
 | PUB-0195 | 44.7 | 3 | 4 | 121 / 0 | D | 'A' is missing |
 | PUB-0196 | 55.3 | 2 | 2 | 0 / 0 | C | the first word, '\[\>999999\]#,,"M";\[\>999\]#,"K";#', stands 6 pt too far left |
 | PUB-0197 | 65.6 | 1 | 1 | 0 / 0 | B | from '11/24/2006' on, words stand 10 pt too far left |
-| PUB-0198 | 39.9 | 122 | 116 | 251 / 247 | D | from 'DOUBLE' on, words stand 6 pt too far left |
+| PUB-0198 | 39.8 | 122 | 116 | 251 / 247 | D | from 'DOUBLE' on, words stand 6 pt too far left |
 | PUB-0199 | 65.8 | 5 | 5 | 4 / 0 | C | from 'Conduct' on, words stand 6 pt too far left |
 | PUB-0200 | 33.7 | 9 | 9 | 394 / 0 | D | 'A' is missing |
 | PUB-0201 | 60.3 | 1 | 1 | 0 / 0 | A | from 'collapsed' on, words stand 5 pt too low |
@@ -244,9 +244,9 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0205 | 66.8 | 1 | 1 | 0 / 0 | B | from 'Strings' on, words stand 4 pt too far left |
 | PUB-0206 | 60.1 | 2 | 2 | 0 / 0 | B | the first word, '1', stands 9 pt too far left |
 | PUB-0207 | 50.4 | 3826 | 4180 | 43359 / 38511 | D | the first word, 'IA', stands 7 pt too far left |
-| PUB-0208 | 47.1 | 4 | 5 | 138 / 22 | D | from 'Sum' on, words stand 10 pt too far left |
+| PUB-0208 | 47.9 | 4 | 5 | 138 / 22 | D | from 'Sum' on, words stand 10 pt too far left |
 | PUB-0209 | 30.1 | 8 | 7 | 10 / 0 | D | from 'Matrix' on, words stand 12 pt too far left |
-| PUB-0210 | 32.2 | 3 | 3 | 0 / 0 | D | from 'Highlight' on, words stand 9 pt too far left |
+| PUB-0210 | 49.4 | 3 | 3 | 0 / 0 | D | from 'Highlight' on, words stand 9 pt too far left |
 | PUB-0211 | 42.0 | 1 | 1 | 0 / 0 | B | the first word, '3', stands 4 pt too far left |
 | PUB-0212 | 31.5 | 7 | 8 | 617 / 306 | D | 'A' is missing |
 | PUB-0213 | 44.4 | 8 | 14 | 699 / 0 | D | 'A' is missing |
@@ -261,13 +261,13 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0222 | 73.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0223 | 36.9 | 1 | 1 | 0 / 0 | A | the first word, '99', stands 4 pt too far left |
 | PUB-0224 | 78.3 | 2 | 2 | 0 / 0 | B | M-EDGE-DRIFT: max edge drift 15.525 pt on the column edge at x = 262.85 pt, median over 5 matched pair(s) of a 5-word cluster |
-| PUB-0225 | 54.6 | 311 | 281 | 17 / 132 | D | from 'by' on, words stand 7 pt too far right |
+| PUB-0225 | 54.7 | 311 | 281 | 3 / 118 | D | from 'by' on, words stand 7 pt too far right |
 | PUB-0226 | 53.8 | 12 | 12 | 0 / 0 | D | the first word, '(ii)', stands 6 pt too high and 16 pt too far right |
 | PUB-0227 | 33.2 | 3 | 3 | 0 / 0 | A | from '34' on, words stand 5 pt too far left |
 | PUB-0228 | 23.5 | 1 | 1 | 0 / 0 | B | the first word, '1', stands 12 pt too far left |
 | PUB-0229 | 43.3 | 2 | 2 | 40 / 0 | D | 'A' is missing |
 | PUB-0230 | 66.8 | 1 | 1 | 0 / 0 | A | from 'accent5' on, words stand 4 pt too low |
-| PUB-0231 | 51.2 | 1 | 2 | 0 / 0 | D | from 'Theme' on, words stand 13 pt too far left |
+| PUB-0231 | 50.0 | 1 | 2 | 0 / 0 | D | from 'Theme' on, words stand 13 pt too far left |
 | PUB-0232 | 83.6 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0233 | 83.3 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0234 | 53.5 | 7 | 7 | 0 / 0 | D | the first word, 'Key1', stands 13 pt too far left |
@@ -275,7 +275,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0236 | 74.4 | 1 | 1 | 1 / 0 | A | from 'Standard' on, words stand 9 pt too far left |
 | PUB-0237 | 50.5 | 2 | 2 | 0 / 0 | C | the first word, '1', stands 4 pt too far left |
 | PUB-0238 | 56.5 | 8 | 9 | 34 / 0 | D | from 'Category' on, words stand 5 pt too far left |
-| PUB-0239 | 57.6 | 1 | 1 | 0 / 0 | C | the first word, '2', stands 5 pt too far left |
+| PUB-0239 | 58.7 | 1 | 1 | 0 / 0 | C | the first word, '2', stands 5 pt too far left |
 | PUB-0240 | 27.6 | 2 | 2 | 0 / 0 | C | the first word, 'Sheet', stands 7 pt too low and 13 pt too far left |
 | PUB-0241 | 12.2 | 1 | 1 | 43 / 0 | D | 'simple' is cut off |
 | PUB-0242 | 46.2 | 1 | 1 | 23 / 0 | B | from 'B1' on, words stand 5 pt too far left |
@@ -311,10 +311,10 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0272 | 74.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0273 | 80.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0274 | 76.6 | 2 | 2 | 0 / 0 | B | from '#REF!' on, words stand 7 pt too far left |
-| PUB-0275 | 24.3 | 1 | 2 | 1 / 0 | D | the first word, '0', stands 14 pt too far left |
+| PUB-0275 | 46.7 | 1 | 2 | 1 / 0 | D | the first word, '0', stands 14 pt too far left |
 | PUB-0276 | 83.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0277 | 43.2 | 3 | 3 | 0 / 0 | D | from 'Unit' on, words stand 10 pt too far left |
-| PUB-0278 | 83.1 | 1 | 1 | 3 / 2 | D | 'workbook' reads 'workbook.xlsx' |
+| PUB-0278 | 83.2 | 1 | 1 | 3 / 2 | D | 'workbook' reads 'workbook.xlsx' |
 | PUB-0279 | 46.5 | 281 | 270 | 75 / 40 | D | from 'Counties' on, words stand 5 pt too far right |
 | PUB-0280 | 73.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0281 | 27.1 | 1 | 1 | 0 / 0 | A | from '3' on, words stand 5 pt too far left |
@@ -350,7 +350,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0311 | 51.8 | 1 | 1 | 3 / 3 | D | the first word, '25', stands 4 pt too far left |
 | PUB-0312 | 43.4 | 4 | 3 | 21 / 0 | D | the first word, 'columns', stands 6 pt too far left |
 | PUB-0313 | 58.2 | 1 | 1 | 0 / 0 | B | the first word, '1', stands 4 pt too far left |
-| PUB-0314 | 57.6 | 1 | 1 | 1 / 0 | B | from 'Grain' on, words stand 14 pt too far left |
+| PUB-0314 | 60.5 | 1 | 1 | 1 / 0 | B | from 'Grain' on, words stand 14 pt too far left |
 | PUB-0315 | 60.6 | 2 | 2 | 0 / 0 | B | from '1' on, words stand 5 pt too far left |
 | PUB-0316 | 59.3 | 1 | 1 | 0 / 0 | B | the first word, '1', stands 4 pt too far left |
 | PUB-0317 | 80.7 | 1 | 1 | 0 / 0 | A | - |
@@ -365,9 +365,9 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0326 | 77.4 | 1 | 1 | 4 / 4 | D | 'Column\_2\_ECxotelunmdend\_3' reads 'Column\_2\_CEoxltuemndne\_d3' |
 | PUB-0327 | - | - | - | - | - | not in Excel: Excel cannot open the file 'workbook.xlsx' because the file format or file extension is not valid. Verify that the file has not been corrupted and that the file extension matches the format of the file. |
 | PUB-0328 | 57.1 | 1 | 1 | 0 / 0 | B | the first word, '/Test/Test', stands 5 pt too low and 5 pt too far left |
-| PUB-0329 | 53.8 | 1 | 1 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
-| PUB-0330 | 53.4 | 1 | 1 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
-| PUB-0331 | 57.8 | 3 | 3 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
+| PUB-0329 | 73.1 | 1 | 1 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
+| PUB-0330 | 71.4 | 1 | 1 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
+| PUB-0331 | 71.6 | 3 | 3 | 0 / 0 | C | the first word, 'label', stands 8 pt too far right |
 | PUB-0332 | 41.1 | 1 | 1 | 2 / 2 | D | from 'N' on, words stand 26 pt too far left |
 | PUB-0333 | 41.5 | 1 | 1 | 2 / 2 | D | from 'N' on, words stand 26 pt too far left |
 | PUB-0334 | 30.0 | 1 | 1 | 2 / 2 | D | from 'N' on, words stand 26 pt too far left |
