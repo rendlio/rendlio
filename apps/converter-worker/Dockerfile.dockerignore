@@ -72,6 +72,7 @@ spec/
 !spec/regional-profiles/
 !spec/recalc-profile-v1.yaml
 !spec/drawing/preset-geometries.json
+!spec/fonts/excel-line-metrics.txt
 tests/
 tools/
 schemas/

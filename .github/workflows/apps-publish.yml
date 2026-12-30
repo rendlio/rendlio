@@ -74,6 +74,7 @@ on:
       # '/src/spec/drawing/preset-geometries.json'`, on every worker image build from run
       # 35196707326 (2026-12-04) until the line was added.
       - 'spec/drawing/preset-geometries.json'
+      - 'spec/fonts/excel-line-metrics.txt'
       # And two that are not embedded at all: src/Rendlio.Recalc ships the crate tree's notice bill
       # into the CLI publish's `licenses/` (RE-1182), and the formula library itself is built from
       # this crate before the image is (RE-1896).

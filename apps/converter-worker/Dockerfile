@@ -178,6 +178,8 @@ COPY spec/regional-profiles/ ./spec/regional-profiles/
 COPY schemas/regional-profile.v1.schema.json ./schemas/regional-profile.v1.schema.json
 COPY spec/recalc-profile-v1.yaml ./spec/recalc-profile-v1.yaml
 COPY spec/drawing/preset-geometries.json ./spec/drawing/preset-geometries.json
+# The seventh of the kind: src/Rendlio.Layout embeds the heights of the lines Excel prints (RE-1890).
+COPY spec/fonts/excel-line-metrics.txt ./spec/fonts/excel-line-metrics.txt
 # AND A SIXTH, which is not an `EmbeddedResource` and fails LOUDER than the five above (RE-1182).
 # src/Rendlio.Recalc ships `native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt` into the publish
 # output's `licenses/` — the notice-retention bill for the 133 crates compiled into the recalc shim

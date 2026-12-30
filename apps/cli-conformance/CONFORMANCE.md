@@ -139,14 +139,15 @@ in a third column, because those cells stay byte-identical for the RFC's quotati
   PATH, so the bare `rendlio` of FS-16 §5 step 3 keeps meaning one file; `apps-publish.yml` reads
   `PLAY_CLI_DIAGNOSE` back out of the image config and runs the binary it names.
 
-  Seven build inputs rather than one, which a reader of "two config values" would not guess and swap
-  day inherits: the image build context needs `src/` **and** six paths outside it. Five of them
-  because three engine projects embed five resources from outside their own cones, while the
+  Eight build inputs rather than one, which a reader of "two config values" would not guess and swap
+  day inherits: the image build context needs `src/` **and** seven paths outside it. Six of them
+  because three engine projects embed six resources from outside their own cones, while the
   image's ignore file excludes the directories holding them. `src/Rendlio.Layout` embeds
   `spec/icons/cf-icons.json` (FS-04 §5.10's normative artefact) and, since RE-1299,
   `spec/drawing/preset-geometries.json` (the DrawingML preset-geometry catalogue — a plain include
   that stopped every worker image build from apps-publish run 35196707326 on 2026-12-04 until its
-  COPY line was added); `src/Rendlio.Cli` embeds
+  COPY line was added) and, since RE-1890, `spec/fonts/excel-line-metrics.txt` (the heights of the
+  lines Excel prints); `src/Rendlio.Cli` embeds
   `schemas/regional-profile.v1.schema.json` (FS-10 §2's schema) and `spec/regional-profiles/*.json`
   (FS-02 §16.4's presets); and `src/Rendlio.Recalc` embeds `spec/recalc-profile-v1.yaml` (FS-11
   §6's published promise), which this publish reaches because `src/Rendlio.Engine` references that

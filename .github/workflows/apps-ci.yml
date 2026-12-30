@@ -64,6 +64,7 @@ on:
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
+      - 'spec/fonts/excel-line-metrics.txt'
       # playground — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
       # lane's `-warnaserror` build.
@@ -130,6 +131,7 @@ on:
       # spec files for the same reason, and nothing any job here does reads the fixture corpus.
       - 'spec/icons/**'
       - 'spec/drawing/preset-geometries.json'
+      - 'spec/fonts/excel-line-metrics.txt'
       # playground — the repo-wide MSBuild properties.
       # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
       # lane's `-warnaserror` build.
