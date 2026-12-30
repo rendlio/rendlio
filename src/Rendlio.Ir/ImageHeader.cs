@@ -282,8 +282,8 @@ public readonly record struct ImageHeader(
     /// <para>
     /// FS-12 §11's cap counts pixels and the governor's budget counts bytes, so the two are only as
     /// safe together as this conversion. One place states it and every caller of
-    /// <see cref="PngDecoder"/> and <see cref="JpegDecoder"/> registers it: the two back-ends and the
-    /// layout stage's picture edits.
+    /// <see cref="PngDecoder"/> and <see cref="JpegDecoder"/> registers it, or <see cref="PeakVerifyBytes"/>
+    /// where it makes no samples: the two back-ends and the layout stage's picture edits.
     /// </para>
     /// <para>
     /// <b>A JPEG: <c>(5 × components) + 3</c> a pixel</b>, so 8, 18 or 23. No JPEG decoder can work a
@@ -302,20 +302,21 @@ public readonly record struct ImageHeader(
     /// </para>
     /// <para>Saturating: a header may claim more pixels than a byte count can say.</para>
     /// </remarks>
-    public long PeakDecodeBytes
-    {
-        get
-        {
-            long perPixel = Codec == ImageCodec.Jpeg
-                ? (5L * Components) + 3
-                : Math.Max(8L, 4L + (((Components * BitDepth) + 7) / 8) + (Interlaced ? 2 : 1));
-            long pixels = Codec == ImageCodec.Jpeg ? Filled(Width) * Filled(Height) : (long)Width * Height;
-            return pixels > long.MaxValue / perPixel ? long.MaxValue : pixels * perPixel;
-        }
-    }
+    public long PeakDecodeBytes => Codec == ImageCodec.Jpeg
+        ? Bytes(Filled(Width) * Filled(Height), (5L * Components) + 3)
+        : Bytes((long)Width * Height, Math.Max(8L, 4L + (((Components * BitDepth) + 7) / 8) + (Interlaced ? 2 : 1)));
+
+    /// <summary>
+    /// The most bytes <see cref="JpegDecoder.Verify"/> holds of a JPEG: <see cref="PeakDecodeBytes"/>
+    /// without the samples, so four bytes a component of every pixel.
+    /// </summary>
+    public long PeakVerifyBytes => Bytes(Filled(Width) * Filled(Height), 4L * Components);
 
     /// <summary>A side of a JPEG frame, filled to whole MCUs of the largest size: four blocks of eight (T.81 §A.1.1).</summary>
     private static long Filled(int side) => (side + 31L) / 32 * 32;
+
+    private static long Bytes(long pixels, long perPixel) =>
+        pixels > long.MaxValue / perPixel ? long.MaxValue : pixels * perPixel;
 
     /// <summary>
     /// Reads what the encoded bytes say about themselves, without decoding them.
@@ -838,6 +839,14 @@ public readonly record struct ImageHeader(
             }
 
             byte marker = bytes[at++];
+
+            // FF 00 is a stuffed byte and never a marker (§B.1.1.5), so no length stands behind it. Taking
+            // the next two bytes for one would skip a frame header that JpegDecoder, which steps over the
+            // pair, reads: two sizes for one file.
+            if (marker == 0x00)
+            {
+                break;
+            }
 
             // TEM and RST0-7 carry no payload; a repeated SOI is tolerated the same way.
             if (marker is 0x01 or 0xD8 || (marker >= 0xD0 && marker <= 0xD7))

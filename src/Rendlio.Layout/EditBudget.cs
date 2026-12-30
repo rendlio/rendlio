@@ -4,7 +4,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// The workbook-total budget of FS-12 §5's <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115): the pixels
-/// <see cref="PictureEdits"/> decodes and writes again without loss, each edit charged before its decode.
+/// <see cref="PictureEdits"/> writes again, each edit charged before its picture is read.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,8 +14,10 @@ namespace Rendlio.Layout;
 /// apart, and each costs a decode, a compression and what is left of it until the document is written.
 /// </para>
 /// <para>
-/// <b>A photograph is not charged.</b> It is cut in its own coefficients and stays as large as it was
-/// (<see cref="Rendlio.Ir.JpegEdits"/>), so what bounds it is the file's own size.
+/// <b>The first edit of a photograph is not charged.</b> It is cut in its own coefficients and stays as large
+/// as it was (<see cref="Rendlio.Ir.JpegEdits"/>), so the file's own size bounds a report whose photographs
+/// are each cropped or turned once, however many they are. Every further crop of the same photograph is one
+/// more payload of that size, and counts like any other.
 /// </para>
 /// <para>
 /// <b>Not graceful</b>, for <see cref="PageBudget"/>'s reason and in its shape: the document would be short

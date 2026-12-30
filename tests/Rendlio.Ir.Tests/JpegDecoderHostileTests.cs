@@ -414,10 +414,15 @@ public class JpegDecoderHostileTests
                     decoded++;
                     Assert.Equal((long)image.Width * image.Height * 3, image.Rgb.Length);
                     Assert.Null(image.Alpha);
+                    Assert.Equal((image.Width, image.Height), JpegDecoder.Verify(mutated, HundredMegapixels));
                 }
-                catch (InvalidDataException)
+                catch (InvalidDataException refusal)
                 {
-                    // The declared refusal, and the only one.
+                    // The declared refusal, and the only one — and Verify, which makes no samples, has the
+                    // same one: a JPEG is copied into a PDF on its word alone.
+                    Assert.Equal(
+                        refusal.Message,
+                        Assert.Throws<InvalidDataException>(() => JpegDecoder.Verify(mutated, HundredMegapixels)).Message);
                 }
             }
         }

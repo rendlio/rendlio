@@ -196,13 +196,33 @@ public sealed class JpegEditsTests
             new(int.MaxValue, 0, int.MaxValue, 1),
         })
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => JpegEdits.Rearrange(jpeg, window, ImageOrientation.Upright, Cap));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => JpegEdits.Rearrange(jpeg, source.Width, source.Height, window, ImageOrientation.Upright, Cap));
         }
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => JpegEdits.Rearrange(jpeg, new PixelWindow(0, 0, 1, 1), new ImageOrientation(false, 4), Cap));
+            () => JpegEdits.Rearrange(jpeg, 16, 16, new PixelWindow(0, 0, 1, 1), new ImageOrientation(false, 4), Cap));
         Assert.Throws<InvalidDataException>(
-            () => JpegEdits.Rearrange(jpeg.AsSpan(0, jpeg.Length / 2), new PixelWindow(0, 0, 1, 1), ImageOrientation.Upright, Cap));
+            () => JpegEdits.Rearrange(jpeg.AsSpan(0, jpeg.Length / 2), 16, 16, new PixelWindow(0, 0, 1, 1), ImageOrientation.Upright, Cap));
+    }
+
+    /// <summary>
+    /// A frame of another size than the header reader found is a broken picture: the window was chosen by
+    /// the other size. A larger frame is refused by the pixel count, before anything is allocated for it.
+    /// </summary>
+    [Theory]
+    [InlineData(24, 24, "pixel")]
+    [InlineData(64, 64, "the header said 64 x 64")]
+    [InlineData(16, 64, "the header said 16 x 64")]
+    public void A_frame_of_another_size_than_the_one_given_is_refused(int width, int height, string reason)
+    {
+        byte[] jpeg = Load("baseline-420-colour.jpg");
+        var window = new PixelWindow(0, 0, width, height);
+
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => JpegEdits.Rearrange(jpeg, width, height, window, new ImageOrientation(false, 1), Cap));
+
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
     }
 
     private static byte[] Load(string name) => JpegPayloads.Case(name);
@@ -222,7 +242,8 @@ public sealed class JpegEditsTests
 
     private static JpegEdit Rearranged(byte[] jpeg, PixelWindow window, ImageOrientation orientation)
     {
-        JpegEdit? edit = JpegEdits.Rearrange(jpeg, window, orientation, Cap);
+        Assert.True(ImageHeader.TryRead(jpeg, out ImageHeader header));
+        JpegEdit? edit = JpegEdits.Rearrange(jpeg, header.Width, header.Height, window, orientation, Cap);
         Assert.NotNull(edit);
         return edit;
     }

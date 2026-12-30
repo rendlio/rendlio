@@ -38,7 +38,7 @@ public sealed class PictureInspection
         ArgumentNullException.ThrowIfNull(media);
 
         return new PictureInspection(new PictureSources(
-            new ImageTable(media),
+            new ImageTable(media, draws: false),
             new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
             governor));
     }

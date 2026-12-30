@@ -404,6 +404,32 @@ public sealed class DrawingLayerClassifyTests
         report.Features.Single(static entry => entry.Id == Features.F_IMG_Picture).Count.ShouldBe(2);
     }
 
+    /// <summary>
+    /// A diagnose reads a picture that has to be edited and writes none: the payload it holds is the part.
+    /// The limits are the conversion's.
+    /// </summary>
+    [Fact]
+    public void A_picture_that_would_be_edited_is_read_and_not_written()
+    {
+        const string Part = "xl/media/image1.jpeg";
+        byte[] photograph = File.ReadAllBytes(RepoPaths.File("spec/jpeg-cases/baseline-420-colour.jpg"));
+        var image = new MediaImage(Part, "jpeg", photograph, 32, 32, HasAlpha: false);
+        var media = new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase) { [Part] = image };
+        var upright = new PictureEdit(new PixelWindow(1, 0, 31, 32), ImageOrientation.Upright);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults with { MaxEditedPixels = 1_000 }, CancellationToken.None);
+        PictureEdits edits = PictureInspection.Create(media, theme: null, governor).Sources.Images.Edits;
+
+        edits.Make(image, upright, governor, out bool refused).ShouldNotBeNull().Image.ShouldBeSameAs(image);
+        refused.ShouldBeFalse();
+        edits.Make(image, upright with { Recolour = new PictureRecolour(Greyscale: true) }, governor, out _)
+            .ShouldNotBeNull().Image.ShouldBeSameAs(image);
+        Should.Throw<ResourceLimitException>(() => edits.Make(
+            image, upright with { Orientation = new ImageOrientation(true, 0) }, governor, out _))
+            .Kind.ShouldBe(LimitKind.EditedPixels);
+        governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
     /// <summary>Every argument is guarded.</summary>
     [Fact]
     public void Null_arguments_are_refused()

@@ -41,6 +41,17 @@ internal static class JpegPayloads
     internal static byte[] Case(string name) =>
         File.ReadAllBytes(Goldens.ResolveRepositoryPath(CaseDirectory + "/" + name));
 
+    /// <summary>
+    /// A file that hides one JPEG from a reader that takes the bytes behind a stuffed <c>FF 00</c> for a
+    /// length: <c>FF D8 FF 00</c>, two bytes that cover all of <paramref name="hidden"/>, then
+    /// <paramref name="shown"/>. <see cref="JpegDecoder"/> steps over the pair and decodes the hidden one.
+    /// </summary>
+    internal static byte[] TwoSizes(byte[] hidden, byte[] shown)
+    {
+        int length = hidden.Length;
+        return [0xFF, 0xD8, 0xFF, 0x00, (byte)(length >> 8), (byte)length, .. hidden.AsSpan(2), .. shown.AsSpan(2)];
+    }
+
     /// <summary>Every JPEG in the case corpus, in ordinal name order.</summary>
     /// <returns>The file names, without directories.</returns>
     internal static IReadOnlyList<string> CaseNames() =>

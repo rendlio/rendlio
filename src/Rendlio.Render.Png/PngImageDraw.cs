@@ -305,7 +305,7 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
 
         try
         {
-            return DecodePayload(entry, png);
+            return DecodePayload(entry, png, pixels);
         }
         catch (InvalidDataException)
         {
@@ -320,6 +320,9 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// <summary>Either first-party decode, interleaved to the RGBA layout this row blits.</summary>
     /// <param name="entry">The table entry.</param>
     /// <param name="png">Whether the payload is a PNG; a JPEG otherwise.</param>
+    /// <param name="pixels">
+    /// The size its header states, which is what was registered: a decoder that finds a larger one refuses it.
+    /// </param>
     /// <returns>The raster.</returns>
     /// <exception cref="InvalidDataException">The bytes are not a decodable image of that codec.</exception>
     /// <remarks>
@@ -340,11 +343,11 @@ internal sealed class PngImageDraw(PngImageTable images, int dpi) : IDisposable
     /// uses are one number and cannot disagree at a large size.
     /// </para>
     /// </remarks>
-    private Attempt DecodePayload(IrImage entry, bool png)
+    private static Attempt DecodePayload(IrImage entry, bool png, long pixels)
     {
         DecodedImage decoded = png
-            ? PngDecoder.Decode(entry.Bytes, _images.MaxImagePixels)
-            : JpegDecoder.Decode(entry.Bytes, _images.MaxImagePixels);
+            ? PngDecoder.Decode(entry.Bytes, pixels)
+            : JpegDecoder.Decode(entry.Bytes, pixels);
 
         int count = decoded.Rgb.Length / 3;
         byte[] rgba = new byte[count * MitchellResampler.BytesPerPixel];

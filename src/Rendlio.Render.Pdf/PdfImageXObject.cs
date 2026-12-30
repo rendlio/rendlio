@@ -382,8 +382,11 @@ internal sealed class PdfImageXObject
             return NotDrawn(payload.Id, PdfImageFallback.CodecDisagreesWithBytes);
         }
 
-        // An image over the cap is refused by the decoder before it allocates, so it holds nothing.
-        long held = (long)header.Width * header.Height > maxPixels ? 0L : header.PeakDecodeBytes;
+        // An image over the cap is refused by the decoder before it allocates, so it holds nothing. The
+        // cap for the decoder is the header's own size, so a frame larger than the one registered is refused too.
+        long pixels = (long)header.Width * header.Height;
+        long held = pixels > maxPixels ? 0L : IsCopied(header) ? header.PeakVerifyBytes : header.PeakDecodeBytes;
+        maxPixels = Math.Min(maxPixels, pixels);
         if (held > 0L)
         {
             trackNativeBytes?.Invoke(held);
@@ -420,13 +423,14 @@ internal sealed class PdfImageXObject
     /// separates the two rows rather than deciding whether to draw.
     /// </para>
     /// <para>
-    /// <b>Both rows decode, and row 1 throws the samples away.</b> "Bytes copied verbatim" is about
-    /// what reaches the file, not about whether anything reads them first. A frame header that
+    /// <b>Both rows read the whole file, and row 1 stops before the samples.</b> "Bytes copied verbatim" is
+    /// about what reaches the file, not about whether anything reads them first. A frame header that
     /// parses over a scan no decoder can read would otherwise be copied into a stream a viewer
     /// refuses or paints wrong, under a report saying it was drawn — the silent loss FS-00 §7
     /// forbids, and the one §11's raster already refuses for the same bytes with W7005. So every
     /// JPEG this front draws has passed <see cref="JpegDecoder"/>, the decoder §11 and row 2 call,
-    /// and one it refuses takes §6's fallback on both back-ends. Row 1's output is unchanged by it:
+    /// and one it refuses takes §6's fallback on both back-ends. <see cref="JpegDecoder.Verify"/> refuses
+    /// exactly what a decode does. Row 1's output is unchanged by it:
     /// the stream is still the payload's own bytes, never the decoder's.
     /// </para>
     /// </remarks>
@@ -447,10 +451,19 @@ internal sealed class PdfImageXObject
             return NotDrawn(payload.Id, PdfImageFallback.JpegComponents);
         }
 
-        DecodedImage decoded;
+        DecodedImage? decoded = null;
+        (int width, int height) = (0, 0);
         try
         {
-            decoded = JpegDecoder.Decode(payload.Bytes, maxPixels);
+            if (IsCopied(header))
+            {
+                (width, height) = JpegDecoder.Verify(payload.Bytes, maxPixels);
+            }
+            else
+            {
+                decoded = JpegDecoder.Decode(payload.Bytes, maxPixels);
+                (width, height) = (decoded.Width, decoded.Height);
+            }
         }
         catch (InvalidDataException)
         {
@@ -460,12 +473,12 @@ internal sealed class PdfImageXObject
             return NotDrawn(payload.Id, PdfImageFallback.Undecodable);
         }
 
-        if (decoded.Width != header.Width || decoded.Height != header.Height)
+        if (width != header.Width || height != header.Height)
         {
             return NotDrawn(payload.Id, PdfImageFallback.DimensionsDisagree);
         }
 
-        if (header.Components == 4)
+        if (decoded is not null)
         {
             return JpegCmykToRgb(payload, decoded, flate);
         }
@@ -487,6 +500,9 @@ internal sealed class PdfImageXObject
             transcodedFrom: null,
             transcodedTo: null);
     }
+
+    /// <summary>Whether a payload is FS-07 §6 row 1's: a JPEG of one or three components, copied as it is.</summary>
+    private static bool IsCopied(ImageHeader header) => header.Codec == ImageCodec.Jpeg && header.Components != 4;
 
     /// <summary>FS-07 §6 row 2: a four-component JPEG decoded, converted to RGB and deflated.</summary>
     /// <param name="payload">The payload.</param>

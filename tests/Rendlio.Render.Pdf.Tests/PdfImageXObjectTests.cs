@@ -111,7 +111,8 @@ public class PdfImageXObjectTests
     [Fact]
     public void A_decode_is_registered_before_it_runs_and_given_back()
     {
-        // FS-12 §11 item 3 on this back-end: both rows that decode, and a payload that does not.
+        // FS-12 §11 item 3 on this back-end: the rows that decode, and a payload that does not. A JPEG that
+        // is copied is read without its samples, and registered at that.
         byte[] png = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
         byte[] jpeg = SyntheticImages.DecodableJpeg(0xC0, components: 3);
         byte[] broken = SyntheticImages.Jpeg(0xC0, precision: 8, components: 3);
@@ -120,7 +121,8 @@ public class PdfImageXObjectTests
             Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
             List<long> tracked = [];
             _ = PdfImageXObject.For(Image(0, codec, payload), PinnedFlate.Instance, PdfImageXObject.MaxPixels, tracked.Add);
-            Assert.Equal([header.PeakDecodeBytes, -header.PeakDecodeBytes], tracked);
+            long held = codec == "jpeg" ? header.PeakVerifyBytes : header.PeakDecodeBytes;
+            Assert.Equal([held, -held], tracked);
         }
 
         // An image over the run's own pixel limit is refused and holds nothing.

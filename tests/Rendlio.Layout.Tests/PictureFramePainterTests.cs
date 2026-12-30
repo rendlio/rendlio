@@ -471,6 +471,42 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
+    /// The first edit of a photograph is free, because it is no larger than the part. Every further crop of
+    /// the same photograph is one more payload of its size, and counts; one of another photograph does not.
+    /// </summary>
+    [Fact]
+    public void A_photograph_is_counted_from_its_second_edit_on()
+    {
+        const string Other = "xl/media/image3.jpeg";
+        var images = new ImageTable(new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
+        {
+            [JpegPart] = new MediaImage(JpegPart, "jpeg", Photograph(), 32, 32, HasAlpha: false),
+            [Other] = new MediaImage(Other, "jpeg", Photograph(), 32, 32, HasAlpha: false),
+        });
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults with { MaxEditedPixels = 1_000 }, CancellationToken.None);
+        PictureSources sources = Sources(images) with { Governor = governor };
+
+        // 31 by 32 is 992 pixels: the second crop fits under the 1,000, and the third does not.
+        Crop(JpegPart, 1).ShouldNotBeNull();
+        Crop(Other, 1).ShouldNotBeNull();
+        Crop(JpegPart, 1).ShouldNotBeNull();
+        Crop(JpegPart, 2).ShouldNotBeNull();
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(() => Crop(Other, 2));
+        refusal.Kind.ShouldBe(LimitKind.EditedPixels);
+        refusal.Fault.ExitCode.ShouldBe(4);
+
+        IChartFramePlan? Crop(string part, int side) => PictureFramePainter.Plan(
+            Picture(PictureSource.Embedded, part) with
+            {
+                Crop = side == 1 ? new PictureCrop(3_125, 0, 0, 0) : new PictureCrop(0, 0, 3_125, 0),
+            },
+            SheetRect,
+            Where,
+            sources,
+            LayoutReport.Builder());
+    }
+
+    /// <summary>
     /// A picture that has to be decoded to be drawn and does not decode is drawn by neither back-end:
     /// <c>unsupported</c> once per picture, and W4103 once for the part.
     /// </summary>

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Ir;
 
 /// <summary>A JPEG made of another one's coefficients, and where the wanted pixels begin in it.</summary>
@@ -54,6 +56,8 @@ public static class JpegEdits
 
     /// <summary>Cuts <paramref name="window"/> out of a JPEG and lays it as <paramref name="orientation"/> says.</summary>
     /// <param name="jpeg">The photograph.</param>
+    /// <param name="width">Its width, as <see cref="ImageHeader"/> reads it: what the window was chosen by.</param>
+    /// <param name="height">Its height, likewise.</param>
     /// <param name="window">The pixels to keep, in its own columns and rows.</param>
     /// <param name="orientation">How they lie in the result.</param>
     /// <param name="maxPixels">The most pixels the photograph may have, as <see cref="JpegDecoder.Decode"/> takes it.</param>
@@ -66,24 +70,40 @@ public static class JpegEdits
     /// <paramref name="maxPixels"/> is not positive, the window has no pixel or reaches outside the
     /// photograph, or the turn is not 0 to 3.
     /// </exception>
-    /// <exception cref="InvalidDataException">The photograph does not decode (<see cref="JpegDecoder.Decode"/>).</exception>
+    /// <exception cref="InvalidDataException">
+    /// The photograph does not decode (<see cref="JpegDecoder.Decode"/>), or its frame has another size than
+    /// the one given. A larger one is refused before anything is allocated for it.
+    /// </exception>
     public static JpegEdit? Rearrange(
         ReadOnlySpan<byte> jpeg,
+        int width,
+        int height,
         PixelWindow window,
         ImageOrientation orientation,
         long maxPixels)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(window.Width, nameof(window));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(window.Height, nameof(window));
         ArgumentOutOfRangeException.ThrowIfNegative(window.X, nameof(window));
         ArgumentOutOfRangeException.ThrowIfNegative(window.Y, nameof(window));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Width, width - window.X, nameof(window));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Height, height - window.Y, nameof(window));
         ArgumentOutOfRangeException.ThrowIfNegative(orientation.QuarterTurns, nameof(orientation));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(orientation.QuarterTurns, 3, nameof(orientation));
 
-        JpegDecoder.Frame frame = JpegDecoder.ReadCoefficients(jpeg, maxPixels, out JpegDecoder.DecodeState state);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Width, frame.Width - window.X, nameof(window));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Height, frame.Height - window.Y, nameof(window));
+        JpegDecoder.Frame frame = JpegDecoder.ReadCoefficients(
+            jpeg,
+            Math.Min(maxPixels, (long)width * height),
+            out JpegDecoder.DecodeState state);
+        if (frame.Width != width || frame.Height != height)
+        {
+            throw new InvalidDataException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"JPEG SOFn: the frame is {frame.Width} x {frame.Height}, and the header said {width} x {height}."));
+        }
 
         // T.81 §A.2.2: a scan of one component has no MCU, so its factors mean nothing and one block is the unit.
         bool alone = frame.Components.Length == 1;
@@ -114,9 +134,9 @@ public static class JpegEdits
         int leadY = reverseY ? region.Bottom : region.Top;
         int left = transposes ? leadY : leadX;
         int top = transposes ? leadX : leadY;
-        int width = left + (transposes ? window.Height : window.Width);
-        int height = top + (transposes ? window.Width : window.Height);
-        if (width > MaxSide || height > MaxSide)
+        int across = left + (transposes ? window.Height : window.Width);
+        int down = top + (transposes ? window.Width : window.Height);
+        if (across > MaxSide || down > MaxSide)
         {
             return null;
         }
@@ -126,15 +146,15 @@ public static class JpegEdits
             state.ColourSegments,
             parts,
             new JpegWriter.Layout(
-                width,
-                height,
+                across,
+                down,
                 transposes ? region.McusDown : region.McusAcross,
                 transposes ? region.McusAcross : region.McusDown,
                 transposes,
                 reverseX,
                 reverseY));
 
-        return bytes is null ? null : new JpegEdit(bytes, width, height, left, top);
+        return bytes is null ? null : new JpegEdit(bytes, across, down, left, top);
     }
 
     /// <summary>

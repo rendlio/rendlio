@@ -189,6 +189,43 @@ public sealed class PictureCropConversionTests
     }
 
     /// <summary>
+    /// A JPEG made to show two sizes — one to a reader that takes the bytes behind <c>FF 00</c> for a
+    /// length, one to a decoder that steps over them — is a picture not drawn, whole or turned, and the
+    /// document is written.
+    /// </summary>
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.Png)]
+    public void A_JPEG_that_shows_two_sizes_is_a_picture_not_drawn(OutputFormat format)
+    {
+        string cases = Path.Combine(RepoPaths.Root, "spec", "jpeg-cases");
+        byte[] hidden = File.ReadAllBytes(Path.Combine(cases, "baseline-444-colour.jpg"));
+        byte[] shown = File.ReadAllBytes(Path.Combine(cases, "baseline-420-colour.jpg"));
+        byte[] jpeg =
+        [
+            0xFF, 0xD8, 0xFF, 0x00, (byte)(hidden.Length >> 8), (byte)hidden.Length, .. hidden.AsSpan(2), .. shown.AsSpan(2),
+        ];
+        using var scratch = new OutputDirectory();
+        string path = scratch.PathTo("two-sizes.xlsx");
+        File.WriteAllBytes(path, MediaPackages.Build(
+            "Two sizes",
+            [new MediaPart("xl/media/image1.jpeg", "jpeg", "image/jpeg", jpeg)],
+            [
+                new PictureFrame("Whole", MediaPart.EmbedId(0)),
+                new PictureFrame("Turned", MediaPart.EmbedId(0)) { Rotation = 5_400_000 },
+            ]));
+
+        using var run = new Run(format, path);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Outcome.ExitCode.ShouldBe(2);
+        run.All().ShouldNotBeEmpty();
+        run.Outcome.Report.Warnings.Count(static warning => warning.Code == Rendlio.Ooxml.ParseWarnings.MediaNotRendered).ShouldBe(1);
+        Rows(run.Outcome.Report, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        Inspect(path).ExitCode.ShouldBe(2);
+    }
+
+    /// <summary>
     /// A crop leaving less than one source pixel visible on one axis paints nothing and is
     /// <c>skipped</c> by both verbs, through the drawing reader and the payload header the product
     /// itself reads — and the rule is read on that axis: two per cent of the source's 64 columns is

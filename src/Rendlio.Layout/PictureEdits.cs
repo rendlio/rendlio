@@ -157,17 +157,23 @@ internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0
 /// <para>
 /// <b>A photograph is cut and turned as a photograph</b> (<see cref="JpegEdits"/>): its samples written
 /// without loss are ten times its file, and twenty of them a gigabyte. What has no such form — a PNG, a
-/// recoloured picture, a photograph no baseline file can carry — is written without loss, and
-/// <see cref="EditBudget"/> bounds how much of that one document may hold.
+/// recoloured picture, a photograph no baseline file can carry — is written without loss.
+/// <see cref="EditBudget"/> bounds how much of all this one document may hold.
 /// </para>
 /// <para>
 /// <b>Each edit is made once</b> — per part, window, orientation and colours, for the whole document — and a
-/// refusal is remembered like a success, so a broken picture forty frames embed is decoded once.
+/// refusal is remembered like a success, so a broken picture forty frames embed is decoded once. A
+/// diagnose, which draws nothing, reads each picture as far as it can be refused and writes none.
 /// Every decode is registered with the run's governor before it allocates (FS-12 §11 item 3) and is
 /// followed by a checkpoint.
 /// </para>
 /// </remarks>
-internal sealed class PictureEdits
+/// <param name="writes">
+/// Whether the payloads are drawn. <see langword="false"/> is a diagnose: a picture is refused for the same
+/// reasons and counted in the same way, and what is handed back for an edit is the part itself. The one thing
+/// it does not find out is that a photograph does not fit in a baseline file and would be counted as a PNG.
+/// </param>
+internal sealed class PictureEdits(bool writes = true)
 {
     /// <summary>
     /// What a kept pixel costs beyond the source's decode: the cut raster, the recoloured one and
@@ -178,6 +184,9 @@ internal sealed class PictureEdits
     private readonly Dictionary<string, EditedPicture?> _made = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The photographs that have had their first edit, which <see cref="EditBudget"/> does not count.</summary>
+    private readonly HashSet<string> _photographs = new(StringComparer.OrdinalIgnoreCase);
 
     private EditBudget? _budget;
 
@@ -200,7 +209,7 @@ internal sealed class PictureEdits
     /// memory limit, so this is a wiring fault and not a picture to skip.
     /// </exception>
     /// <exception cref="ResourceLimitException">
-    /// The decode would pass the memory limit, the pixels written without loss pass
+    /// The decode would pass the memory limit, the pixels <see cref="EditBudget"/> counts pass
     /// <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115), or the run's time is up.
     /// </exception>
     internal EditedPicture? Make(MediaImage source, PictureEdit edit, ResourceGovernor? governor, out bool firstRefusal)
@@ -232,7 +241,7 @@ internal sealed class PictureEdits
         return made;
     }
 
-    private static EditedPicture? Edit(
+    private EditedPicture? Edit(
         MediaImage source,
         PictureEdit edit,
         string name,
@@ -240,17 +249,32 @@ internal sealed class PictureEdits
         EditBudget budget)
     {
         ReadOnlySpan<byte> bytes = source.Bytes.Span;
-        if (!ImageHeader.TryRead(bytes, out ImageHeader header))
+        if (!ImageHeader.TryRead(bytes, out ImageHeader header) || header.Width != source.Width || header.Height != source.Height)
         {
             return null;
         }
 
+        long kept = (long)edit.Window.Width * edit.Window.Height;
+        bool photograph = edit.Recolour is null && header.Codec == ImageCodec.Jpeg;
+        bool first = photograph && _photographs.Add(source.PartName);
+        if (!first)
+        {
+            budget.Charge(kept);
+        }
+
         try
         {
-            return (edit.Recolour is null && header.Codec == ImageCodec.Jpeg
-                ? Rearrange(source, edit, name, header, governor)
-                : null)
-                ?? Rewrite(source, edit, name, header, governor, budget);
+            if (photograph && Rearrange(source, edit, name, header, governor) is { } moved)
+            {
+                return moved;
+            }
+
+            if (first)
+            {
+                budget.Charge(kept);
+            }
+
+            return Rewrite(source, edit, name, header, governor);
         }
         catch (InvalidDataException)
         {
@@ -261,17 +285,31 @@ internal sealed class PictureEdits
     }
 
     /// <summary>The photograph's own coefficients, moved; or null when a baseline JPEG cannot hold them.</summary>
-    private static EditedPicture? Rearrange(
+    private EditedPicture? Rearrange(
         MediaImage source,
         PictureEdit edit,
         string name,
         ImageHeader header,
         ResourceGovernor governor)
     {
+        if (!writes)
+        {
+            using Registration verified = new(governor, header.PeakVerifyBytes, 0L);
+            (int width, int height) = JpegDecoder.Verify(source.Bytes.Span, MaxPixels(source, governor));
+            governor.Checkpoint(PipelineStage.Layout);
+            return width == source.Width && height == source.Height ? new EditedPicture(source) : null;
+        }
+
         // Reading the coefficients costs less than the decode the header prices, and the new file is about
         // as large as the old one; it is held twice while it grows.
         using Registration registration = new(governor, header.PeakDecodeBytes, 4L * source.Bytes.Length);
-        JpegEdit? moved = JpegEdits.Rearrange(source.Bytes.Span, edit.Window, edit.Orientation, governor.Limits.MaxImagePixels);
+        JpegEdit? moved = JpegEdits.Rearrange(
+            source.Bytes.Span,
+            source.Width,
+            source.Height,
+            edit.Window,
+            edit.Orientation,
+            MaxPixels(source, governor));
         governor.Checkpoint(PipelineStage.Layout);
         return moved is null
             ? null
@@ -282,22 +320,25 @@ internal sealed class PictureEdits
     }
 
     /// <summary>The kept samples, moved and recoloured, as a PNG.</summary>
-    private static EditedPicture? Rewrite(
+    private EditedPicture? Rewrite(
         MediaImage source,
         PictureEdit edit,
         string name,
         ImageHeader header,
-        ResourceGovernor governor,
-        EditBudget budget)
+        ResourceGovernor governor)
     {
-        long kept = (long)edit.Window.Width * edit.Window.Height;
-        budget.Charge(kept);
-
+        long kept = writes ? (long)edit.Window.Width * edit.Window.Height : 0L;
         using Registration registration = new(governor, header.PeakDecodeBytes, kept * KeptPixelBytes);
-        DecodedImage decoded = Decode(source.Bytes.Span, header.Codec, governor.Limits.MaxImagePixels);
+        DecodedImage decoded = Decode(source.Bytes.Span, header.Codec, MaxPixels(source, governor));
         if (decoded.Width != source.Width || decoded.Height != source.Height)
         {
             return null;
+        }
+
+        if (!writes)
+        {
+            governor.Checkpoint(PipelineStage.Layout);
+            return new EditedPicture(source);
         }
 
         DecodedImage cut = ImageEdits.Apply(decoded, edit.Window, edit.Orientation);
@@ -316,6 +357,10 @@ internal sealed class PictureEdits
         governor.Checkpoint(PipelineStage.Layout);
         return new EditedPicture(new MediaImage(name, "png", png, cut.Width, cut.Height, cut.Alpha is not null));
     }
+
+    /// <summary>The decoder's cap: no more than the header stated, which is what was registered.</summary>
+    private static long MaxPixels(MediaImage source, ResourceGovernor governor) =>
+        Math.Min(governor.Limits.MaxImagePixels, (long)source.Width * source.Height);
 
     private static DecodedImage Decode(ReadOnlySpan<byte> bytes, ImageCodec codec, long maxPixels) =>
         codec == ImageCodec.Jpeg ? JpegDecoder.Decode(bytes, maxPixels) : PngDecoder.Decode(bytes, maxPixels);

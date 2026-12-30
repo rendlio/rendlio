@@ -345,6 +345,19 @@ public class ImageHeaderTests
     }
 
     [Fact]
+    public void A_stuffed_byte_where_a_marker_should_stand_ends_the_walk()
+    {
+        // Behind FF 00 stands no length, so what follows is not skipped by one. This file read as 13 x 7
+        // here while the decoder, which steps over the two bytes, found the 32 x 32 picture in front of it.
+        byte[] jpeg = JpegPayloads.TwoSizes(
+            JpegPayloads.Case("baseline-420-colour.jpg"),
+            JpegPayloads.Case("baseline-420-odd-size.jpg"));
+
+        Assert.False(ImageHeader.TryRead(jpeg, out _));
+        Assert.Equal((32, 32), JpegDecoder.Verify(jpeg, 1_000_000L));
+    }
+
+    [Fact]
     public void The_first_frame_header_is_the_one_that_is_reported()
     {
         byte[] jpeg = JpegBuilder.File(

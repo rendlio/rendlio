@@ -33,7 +33,9 @@ namespace Rendlio.Fuzz;
 /// <para><strong>What decodes is edited too.</strong> A cropped or turned photograph is written again from
 /// its own coefficients (<see cref="JpegEdits"/>, FS-03 §14.1), and every block of a hostile file reaches
 /// that writer. So the target turns the whole picture and cuts its middle, and holds the two results to
-/// what they promise: the turn decodes to exactly the turned samples, and the cut to its own size.</para>
+/// what they promise: the turn decodes to exactly the turned samples, and the cut to its own size. The
+/// windows come from <see cref="ImageHeader"/>, as the layout's do, and its size is held to the
+/// decoder's: a file that shows the two readers different pictures is a finding.</para>
 /// </remarks>
 internal static class JpegDecode
 {
@@ -74,6 +76,22 @@ internal static class JpegDecode
             throw new InvalidOperationException("JpegDecoder returned an alpha plane for a JPEG.");
         }
 
+        if (JpegDecoder.Verify(bytes, MaxPixels) != (image.Width, image.Height))
+        {
+            throw new InvalidOperationException("JpegDecoder.Verify read another picture than Decode.");
+        }
+
+        // A header nobody can read is a picture nobody asks an edit of.
+        if (!ImageHeader.TryRead(bytes, out ImageHeader header))
+        {
+            return;
+        }
+
+        if (header.Width != image.Width || header.Height != image.Height)
+        {
+            throw new InvalidOperationException("ImageHeader reported another size than JpegDecoder decoded.");
+        }
+
         Edit(bytes, image);
     }
 
@@ -81,7 +99,7 @@ internal static class JpegDecode
     {
         var whole = new PixelWindow(0, 0, image.Width, image.Height);
         var turned = new ImageOrientation(Mirrored: true, QuarterTurns: 1);
-        if (JpegEdits.Rearrange(bytes, whole, turned, MaxPixels) is { } turn)
+        if (JpegEdits.Rearrange(bytes, image.Width, image.Height, whole, turned, MaxPixels) is { } turn)
         {
             DecodedImage expected = ImageEdits.Apply(image, whole, turned);
             DecodedImage found = Kept(turn);
@@ -92,7 +110,7 @@ internal static class JpegDecode
         }
 
         var middle = new PixelWindow(image.Width / 3, image.Height / 3, (image.Width + 2) / 3, (image.Height + 2) / 3);
-        if (JpegEdits.Rearrange(bytes, middle, default, MaxPixels) is { } cut)
+        if (JpegEdits.Rearrange(bytes, image.Width, image.Height, middle, default, MaxPixels) is { } cut)
         {
             DecodedImage found = Kept(cut);
             if (found.Width != middle.Width || found.Height != middle.Height)
