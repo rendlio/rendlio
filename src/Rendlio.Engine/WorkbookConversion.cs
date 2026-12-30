@@ -588,7 +588,8 @@ public static class WorkbookConversion
                 inputFileName,
                 instant,
                 contentId,
-                entropy));
+                entropy,
+                governor));
         }
         else if (options.Format == OutputFormat.Png)
         {
@@ -647,7 +648,11 @@ public static class WorkbookConversion
             renderStartedAt = governor.Elapsed;
             pageCount = governor.RunStage(PipelineStage.Render, () =>
             {
-                using var emitter = new PdfSharpEmitter(document);
+                using var emitter = new PdfSharpEmitter(document)
+                {
+                    TrackNativeBytes = governor.AddTrackedNativeBytes,
+                    MaxImagePixels = governor.Limits.MaxImagePixels,
+                };
                 byte[] pdf = IrPlayback.Play(document, emitter, meta, pdfProfile, payloads);
 
                 // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is
@@ -1357,6 +1362,7 @@ public static class WorkbookConversion
     /// <param name="instant">The run's FS-07 §8.6 timestamp.</param>
     /// <param name="contentId">§8.2's digest for a deterministic run, or <see langword="null"/>.</param>
     /// <param name="entropy">§8.6's host bytes for a non-deterministic PDF run, or <see langword="null"/>.</param>
+    /// <param name="governor">The run's governor, which the PDF arm's image decodes are registered with.</param>
     /// <returns>How many pages the whole set carries — FS-09 §2's <c>pages.count</c> for a split run.</returns>
     /// <exception cref="SplitSheetsRefusedException">The destination is not a directory, or the raster pattern names no document.</exception>
     /// <remarks>
@@ -1393,7 +1399,8 @@ public static class WorkbookConversion
         string inputFileName,
         DateTimeOffset instant,
         byte[]? contentId,
-        byte[]? entropy)
+        byte[]? entropy,
+        ResourceGovernor governor)
     {
         string directory = destination.Directory
             ?? throw SplitSheetsRefusedException.DestinationIsNotADirectory();
@@ -1426,7 +1433,8 @@ public static class WorkbookConversion
                 report,
                 inputFileName,
                 instant,
-                DocumentId(contentId, entropy));
+                DocumentId(contentId, entropy),
+                governor);
     }
 
     /// <summary>The PDF-family arm of <see cref="WriteSplit"/>: one document per sheet.</summary>
@@ -1442,7 +1450,8 @@ public static class WorkbookConversion
         ReportBuilder report,
         string inputFileName,
         DateTimeOffset instant,
-        byte[] runId)
+        byte[] runId,
+        ResourceGovernor governor)
     {
         IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
         int pages = 0;
@@ -1463,7 +1472,11 @@ public static class WorkbookConversion
                 SplitDocumentId(runId, fileName));
 
             byte[] pdf;
-            using (var emitter = new PdfSharpEmitter(split.Document))
+            using (var emitter = new PdfSharpEmitter(split.Document)
+            {
+                TrackNativeBytes = governor.AddTrackedNativeBytes,
+                MaxImagePixels = governor.Limits.MaxImagePixels,
+            })
             {
                 pdf = IrPlayback.Play(split.Document, emitter, meta, profile, payloads);
 

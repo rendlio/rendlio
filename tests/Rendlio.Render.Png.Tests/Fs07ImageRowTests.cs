@@ -125,8 +125,9 @@ public sealed class Fs07ImageRowTests
             new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)),
             new IrImageOp(0, new IrRect(48.0, 12.0, 12.0, 12.0)));
 
-        // One registration and one release: a second decode would have added a second pair.
-        Assert.Equal([4L, -4L], tracked);
+        // One registration and one release: a second decode would have added a second pair. Eight bytes
+        // for the one pixel: the decoded planes beside the RGBA copy made of them.
+        Assert.Equal([8L, -8L], tracked);
 
         // And both ops drew, which is what keeps the count above from being satisfied by a page
         // that drew nothing.
@@ -299,12 +300,12 @@ public sealed class Fs07ImageRowTests
         // complete only after its last scan, so every block of every component is live before one
         // sample exists. `(5 × components) + 3` is the arithmetic (4 bytes a component of
         // coefficients, 1 a component of sample planes, 3 for the RGB plane) and PngImageDraw
-        // carries the derivation; FS-12 §11.2 carries the table.
+        // carries it; FS-12 §11.2 carries the table.
         //
         // The fixture's JPEG is 32 × 32 and single-component, so this is 1024 × 8 = 8192 — against
         // the 4096 the raster's own four bytes a pixel would have registered. Pinned because the
         // whole point of the number is that it is not the obvious one: a later edit that "tidied"
-        // it back to MitchellResampler.BytesPerPixel would restore a four-fold understatement of
+        // it back to the raster's own four bytes would restore a four-fold understatement of
         // an attacker-controlled allocation, and nothing else in the tree would notice.
         IrImage baseline = Jpeg();
         List<long> tracked = [];

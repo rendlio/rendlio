@@ -284,6 +284,24 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     public IReadOnlyList<PdfImageOutcome> ImageOutcomes => _imageOutcomes;
 
     /// <summary>
+    /// FS-12 §11 item 3's registration for the images this emitter decodes, or <see langword="null"/>
+    /// when the host accounts for none.
+    /// </summary>
+    /// <remarks>
+    /// The raster back-end's <c>PngImageTable.TrackNativeBytes</c> over again and for its reason: this
+    /// assembly references no governor (FS-07 §1), so a conversion hands over the delegate. Every
+    /// image is decoded once, at <see cref="RegisterImage"/>, and what the decode held is given back
+    /// before that method returns. An exception out of it ends the emission.
+    /// </remarks>
+    public Action<long>? TrackNativeBytes { get; init; }
+
+    /// <summary>
+    /// The most pixels one image may be decoded to (FS-12 §11.2's <c>RENDLIO_MAX_IMAGE_PIXELS</c>);
+    /// its default until a conversion says otherwise.
+    /// </summary>
+    public long MaxImagePixels { get; init; } = PdfImageXObject.MaxPixels;
+
+    /// <summary>
     /// Creates an emitter for one document, compressing through FS-07 §8.4's in-tree Flate.
     /// </summary>
     /// <param name="document">
@@ -707,7 +725,7 @@ public sealed class PdfSharpEmitter : IPdfEmitter
                 + "dense and unique.");
         }
 
-        var decided = PdfImageXObject.For(payload, _flate);
+        var decided = PdfImageXObject.For(payload, _flate, MaxImagePixels, TrackNativeBytes);
         _imageOutcomes.Add(decided.Outcome);
 
         if (!decided.Drawn)

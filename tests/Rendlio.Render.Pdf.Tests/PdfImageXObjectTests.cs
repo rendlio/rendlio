@@ -109,26 +109,26 @@ public class PdfImageXObjectTests
     }
 
     [Fact]
-    public void A_sampling_factor_the_decoder_does_not_implement_is_not_drawn_on_row_1()
+    public void A_decode_is_registered_before_it_runs_and_given_back()
     {
-        // The price §6 states for reading row 1 first, held rather than only written down: T.81
-        // admits sampling factors up to 4 and DCTDecode carries them, and JpegDecoder implements 1
-        // and 2. A 4:1:1 frame — luma sampled 4 × 1 — was copied into the file before RE-1880 and
-        // is refused now, here as on §11's raster; FS-07 OPEN-26 owns whether to implement it.
-        byte[] payload = SyntheticImages.DecodableJpeg(0xC0, components: 3, width: 32, height: 8);
-        int frame = payload.AsSpan().IndexOf([(byte)0xFF, (byte)0xC0]);
-        Assert.Equal((byte)0x11, payload[frame + 11]);
-        payload[frame + 11] = 0x41;
+        // FS-12 §11 item 3 on this back-end: both rows that decode, and a payload that does not.
+        byte[] png = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
+        byte[] jpeg = SyntheticImages.DecodableJpeg(0xC0, components: 3);
+        byte[] broken = SyntheticImages.Jpeg(0xC0, precision: 8, components: 3);
+        foreach ((string codec, byte[] payload) in new[] { ("png", png), ("jpeg", jpeg), ("jpeg", broken) })
+        {
+            Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
+            List<long> tracked = [];
+            _ = PdfImageXObject.For(Image(0, codec, payload), PinnedFlate.Instance, PdfImageXObject.MaxPixels, tracked.Add);
+            Assert.Equal([header.PeakDecodeBytes, -header.PeakDecodeBytes], tracked);
+        }
 
-        Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
-        Assert.Equal((3, JpegProcess.Baseline, 8), (header.Components, header.JpegProcess, header.JpegPrecision));
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
-            () => JpegDecoder.Decode(payload, PdfImageXObject.MaxPixels));
-        Assert.Contains("sampling factors 4x1", refusal.Message, StringComparison.Ordinal);
-
+        // An image over the run's own pixel limit is refused and holds nothing.
+        List<long> refused = [];
         Assert.Equal(
             PdfImageFallback.Undecodable,
-            PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance).Fallback);
+            PdfImageXObject.For(Image(0, "png", png), PinnedFlate.Instance, maxPixels: 1, refused.Add).Fallback);
+        Assert.Empty(refused);
     }
 
     [Theory]

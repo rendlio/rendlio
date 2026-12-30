@@ -228,21 +228,15 @@ internal sealed class PdfImageXObject
     internal const int BitsPerComponent = 8;
 
     /// <summary>
-    /// The most pixels <see cref="PngDecoder.Decode"/> or <see cref="JpegDecoder.Decode"/> is
-    /// allowed to materialise here — FS-12 §11.2's <c>RENDLIO_MAX_IMAGE_PIXELS</c> default, as a
-    /// backstop.
+    /// The most pixels a decode may materialise here when no run said otherwise: FS-12 §11.2's
+    /// <c>RENDLIO_MAX_IMAGE_PIXELS</c> default.
     /// </summary>
     /// <remarks>
-    /// <b>A copy of that number, deliberately, and it is not the guard.</b> FS-12 §11.2's guard runs
-    /// in the parse stage over the resolved <c>ResourceLimits</c> — which takes the run's override —
-    /// and it reaches this front's input long before an emitter does. That record lives in
-    /// <c>Rendlio.Ooxml</c>, which FS-07 §1 forbids this assembly to reference, so the number cannot
-    /// be read from there and an emitter that passed <see cref="long.MaxValue"/> would be an emitter
-    /// with no bound at all. What this constant buys is that a display list which reached the seam
-    /// without passing that guard — a hand-authored <c>input.ir.json</c>, a second producer, an
-    /// engine defect — still cannot make the decoder allocate without limit. A refusal here is
-    /// therefore <see cref="PdfImageFallback.Undecodable"/> and a sign that the real guard was
-    /// bypassed, which is exactly what <see cref="PngDecoder.Decode"/>'s own parameter documents.
+    /// FS-12 §11.2's guard runs in the parse stage and reaches this front's input long before an
+    /// emitter does. That record lives in <c>Rendlio.Ooxml</c>, which FS-07 §1 forbids this assembly to
+    /// reference, so a conversion hands its own number to <see cref="PdfSharpEmitter.MaxImagePixels"/>
+    /// and this is what a display list that came another way — a hand-authored <c>input.ir.json</c>, a
+    /// second producer — is held to.
     /// </remarks>
     internal const long MaxPixels = 100_000_000L;
 
@@ -342,15 +336,25 @@ internal sealed class PdfImageXObject
     /// </summary>
     /// <param name="payload">The <c>images[]</c> entry, as FS-07 §1's <c>RegisterImage</c> was handed it.</param>
     /// <param name="flate">FS-07 §8.4's compressor, for the rows that deflate samples.</param>
+    /// <param name="maxPixels">The most pixels a decode may materialise.</param>
+    /// <param name="trackNativeBytes">
+    /// FS-12 §11 item 3's registration, called with what the decode holds before it allocates and with
+    /// the negative once its samples are compressed or refused; <see langword="null"/> for none.
+    /// </param>
     /// <returns>The decision.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="payload"/> or <paramref name="flate"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <b>It never throws for content.</b> Every way a payload can fail to become an XObject is a
     /// <see cref="PdfImageFallback"/> member, because FS-00 §10 makes unsupported content a report
     /// entry rather than a refusal to emit and FS-12 §2's threat model puts these bytes inside an
-    /// attacker's workbook. The two exceptions above are null arguments, which are engine defects.
+    /// attacker's workbook. The two exceptions above are null arguments, which are engine defects. What
+    /// <paramref name="trackNativeBytes"/> throws is the run's memory limit, and travels on.
     /// </remarks>
-    internal static PdfImageXObject For(IrImage payload, IFlate flate)
+    internal static PdfImageXObject For(
+        IrImage payload,
+        IFlate flate,
+        long maxPixels = MaxPixels,
+        Action<long>? trackNativeBytes = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(flate);
@@ -378,15 +382,33 @@ internal sealed class PdfImageXObject
             return NotDrawn(payload.Id, PdfImageFallback.CodecDisagreesWithBytes);
         }
 
-        return header.Codec == ImageCodec.Jpeg
-            ? Jpeg(payload, header, flate)
-            : Png(payload, header, flate);
+        // An image over the cap is refused by the decoder before it allocates, so it holds nothing.
+        long held = (long)header.Width * header.Height > maxPixels ? 0L : header.PeakDecodeBytes;
+        if (held > 0L)
+        {
+            trackNativeBytes?.Invoke(held);
+        }
+
+        try
+        {
+            return header.Codec == ImageCodec.Jpeg
+                ? Jpeg(payload, header, flate, maxPixels)
+                : Png(payload, header, flate, maxPixels);
+        }
+        finally
+        {
+            if (held > 0L)
+            {
+                trackNativeBytes?.Invoke(-held);
+            }
+        }
     }
 
     /// <summary>FS-07 §6 rows 1 and 2: <c>DCTDecode</c> passthrough, or the decode row 2 states.</summary>
     /// <param name="payload">The payload, whose bytes row 1 copies verbatim.</param>
     /// <param name="header">What its <c>SOFn</c> said.</param>
     /// <param name="flate">FS-07 §8.4's compressor, for row 2.</param>
+    /// <param name="maxPixels">The most pixels the decode may materialise.</param>
     /// <returns>The decision.</returns>
     /// <remarks>
     /// <para>
@@ -408,7 +430,7 @@ internal sealed class PdfImageXObject
     /// the stream is still the payload's own bytes, never the decoder's.
     /// </para>
     /// </remarks>
-    private static PdfImageXObject Jpeg(IrImage payload, ImageHeader header, IFlate flate)
+    private static PdfImageXObject Jpeg(IrImage payload, ImageHeader header, IFlate flate, long maxPixels)
     {
         if (header.JpegPrecision != BitsPerComponent)
         {
@@ -428,7 +450,7 @@ internal sealed class PdfImageXObject
         DecodedImage decoded;
         try
         {
-            decoded = JpegDecoder.Decode(payload.Bytes, MaxPixels);
+            decoded = JpegDecoder.Decode(payload.Bytes, maxPixels);
         }
         catch (InvalidDataException)
         {
@@ -512,13 +534,14 @@ internal sealed class PdfImageXObject
     /// <param name="payload">The payload.</param>
     /// <param name="header">What its <c>IHDR</c> said — read again here only for row 3's bit depth.</param>
     /// <param name="flate">FS-07 §8.4's compressor.</param>
+    /// <param name="maxPixels">The most pixels the decode may materialise.</param>
     /// <returns>The decision.</returns>
-    private static PdfImageXObject Png(IrImage payload, ImageHeader header, IFlate flate)
+    private static PdfImageXObject Png(IrImage payload, ImageHeader header, IFlate flate, long maxPixels)
     {
         DecodedImage decoded;
         try
         {
-            decoded = PngDecoder.Decode(payload.Bytes, MaxPixels);
+            decoded = PngDecoder.Decode(payload.Bytes, maxPixels);
         }
         catch (InvalidDataException)
         {

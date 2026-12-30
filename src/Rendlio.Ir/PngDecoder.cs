@@ -1066,15 +1066,16 @@ public static class PngDecoder
         // 8L rather than 8: the negative case is settled to the left, so an int sum that wrapped —
         // `at` above int.MaxValue - 8 — would come out negative, clear this comparison, and leave
         // the slice below, or the read behind it, to throw rather than returning false. Out of
-        // reach of a byte[] and in reach of a span over native memory. The copy in
-        // ImageHeader.TryReadChunkHeader takes the same widening; the two are a pair.
+        // reach of a byte[] and in reach of a span over native memory. Both sums of this method are
+        // formed in long, this one and the one below. The copy in
+        // ImageHeader.TryReadChunkHeader is the same; the two are a pair.
         if (at < 0 || at + 8L > png.Length)
         {
             return false;
         }
 
         uint declared = BinaryPrimitives.ReadUInt32BigEndian(png[at..]);
-        if (declared > int.MaxValue || at + ChunkOverhead + (long)declared > png.Length)
+        if (declared > int.MaxValue || at + (long)ChunkOverhead + declared > png.Length)
         {
             return false;
         }

@@ -275,6 +275,45 @@ public readonly record struct ImageHeader(
     private const int ExifShortType = 3;
 
     /// <summary>
+    /// The most bytes a decode of this image holds at once, for the registration FS-12 §11 item 3
+    /// makes before one starts.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FS-12 §11's cap counts pixels and the governor's budget counts bytes, so the two are only as
+    /// safe together as this conversion. One place states it and every caller of
+    /// <see cref="PngDecoder"/> and <see cref="JpegDecoder"/> registers it: the two back-ends and the
+    /// layout stage's picture edits.
+    /// </para>
+    /// <para>
+    /// <b>A JPEG: <c>(5 × components) + 3</c> a pixel</b>, so 8, 18 or 23. No JPEG decoder can work a
+    /// row at a time, because a progressive frame's coefficients are complete only after its last
+    /// scan. Inside the inverse transform three things are live: a component's coefficients at four
+    /// bytes a sample, its transformed plane at one, and the three-byte RGB raster. A subsampled
+    /// component's planes are smaller, so this is an upper bound.
+    /// </para>
+    /// <para>
+    /// <b>A PNG: its inflated scanlines and four bytes a pixel for the colour and alpha planes they
+    /// are read into</b>, all live together: 13 for 16-bit RGBA, one of them for the filter byte a
+    /// one-pixel-wide image pays per pixel. Never under eight, which is the decoded planes beside the
+    /// RGBA copy the raster back-end makes of them. A BMP, a GIF or a TIFF is not decoded by either
+    /// caller; the transcode registers those itself.
+    /// </para>
+    /// <para>Saturating: a header may claim more pixels than a byte count can say.</para>
+    /// </remarks>
+    public long PeakDecodeBytes
+    {
+        get
+        {
+            long perPixel = Codec == ImageCodec.Jpeg
+                ? (5L * Components) + 3
+                : Math.Max(8L, 4L + (((Components * BitDepth) + 7) / 8) + (Interlaced ? 2 : 1));
+            long pixels = (long)Width * Height;
+            return pixels > long.MaxValue / perPixel ? long.MaxValue : pixels * perPixel;
+        }
+    }
+
+    /// <summary>
     /// Reads what the encoded bytes say about themselves, without decoding them.
     /// </summary>
     /// <param name="bytes">
@@ -709,8 +748,9 @@ public readonly record struct ImageHeader(
         // 8L rather than 8: the negative case is settled to the left, so an int sum that wrapped —
         // `at` above int.MaxValue - 8 — would come out negative, clear this comparison, and leave
         // the slice below, or the read behind it, to throw rather than returning false. Out of
-        // reach of a byte[] and in reach of a span over native memory. The copy in
-        // PngDecoder.TryReadChunkHeader takes the same widening; the two are a pair.
+        // reach of a byte[] and in reach of a span over native memory. Both sums of this method are
+        // formed in long, this one and the one below. The copy in
+        // PngDecoder.TryReadChunkHeader is the same; the two are a pair.
         if (at < 0 || at + 8L > bytes.Length)
         {
             return false;
@@ -718,9 +758,9 @@ public readonly record struct ImageHeader(
 
         uint declared = BinaryPrimitives.ReadUInt32BigEndian(bytes[at..]);
 
-        // PNG 1.2 §5.3 caps a chunk length at 2^31-1, which is also what keeps the arithmetic
-        // below in int without a widening: the cast is guarded by the comparison before it.
-        if (declared > int.MaxValue || at + PngChunkOverhead + (long)declared > bytes.Length)
+        // PNG 1.2 §5.3 caps a chunk length at 2^31-1, so the cast below is guarded by the comparison
+        // before it.
+        if (declared > int.MaxValue || at + (long)PngChunkOverhead + declared > bytes.Length)
         {
             return false;
         }

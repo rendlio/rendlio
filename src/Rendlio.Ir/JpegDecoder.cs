@@ -5,7 +5,7 @@ namespace Rendlio.Ir;
 /// <summary>
 /// A JPEG pixel decoder for the Huffman-coded, 8-bit processes of ITU-T T.81: baseline sequential
 /// (<c>SOF0</c>), extended sequential (<c>SOF1</c>) and progressive (<c>SOF2</c>), over one, three
-/// or four components, with restart intervals and 2 × 2 chroma subsampling — written against the
+/// or four components, with restart intervals and subsampled components — written against the
 /// published specification and nothing else.
 /// </summary>
 /// <remarks>
@@ -54,7 +54,8 @@ namespace Rendlio.Ir;
 /// <b>What it refuses, by name.</b> Arithmetic coding (<c>SOF9</c>–<c>SOF15</c>), lossless
 /// (<c>SOF3</c>), the hierarchical differential frames (<c>SOF5</c>–<c>SOF7</c>), a sample
 /// precision other than 8 bits, 16-bit quantization tables, a component count other than one,
-/// three or four, and a sampling factor above 2. Each is an
+/// three or four, and sampling factors whose ratio is not a whole number (3 beside 4, 2 beside 3),
+/// for which T.81 states no reconstruction and libjpeg has none either. Each is an
 /// <see cref="InvalidDataException"/> naming the marker or the table, which is what keeps
 /// FS-12 §14.1's <c>fuzz-jpeg-decode</c> declared refusal set a single type.
 /// </para>
@@ -117,8 +118,11 @@ public static class JpegDecoder
     /// <summary>One block's samples.</summary>
     private const int BlockSamples = BlockSide * BlockSide;
 
-    /// <summary>The largest sampling factor this decoder implements (T.81 admits up to 4).</summary>
-    private const int MaxSamplingFactor = 2;
+    /// <summary>The largest sampling factor T.81 §B.2.2 admits.</summary>
+    private const int MaxSamplingFactor = 4;
+
+    /// <summary>The most blocks T.81 §B.2.3 lets one interleaved MCU hold.</summary>
+    private const int MaxBlocksPerMcu = 10;
 
     /// <summary>How many quantization and Huffman table slots T.81 defines per class.</summary>
     private const int TableSlots = 4;
@@ -246,8 +250,8 @@ public static class JpegDecoder
     /// <exception cref="InvalidDataException">
     /// The bytes do not open with <c>SOI</c>; carry a frame this decoder does not implement
     /// (lossless, arithmetic, hierarchical), a sample precision other than 8 bits, a 16-bit
-    /// quantization table, a component count other than one, three or four, a sampling factor
-    /// above 2, or a zero extent; carry a Huffman table whose code lengths over-subscribe the tree
+    /// quantization table, a component count other than one, three or four, sampling factors whose
+    /// ratio is not a whole number, or a zero extent; carry a Huffman table whose code lengths over-subscribe the tree
     /// or whose value count exceeds 256; name a table no segment defined; run a segment, a scan or
     /// a coefficient run past its own bound; end before the entropy-coded data the frame describes
     /// (<c>truncated</c>); omit a restart marker the restart interval requires; or describe more
@@ -388,10 +392,10 @@ public static class JpegDecoder
         /// <summary>The component identifier <c>Ci</c>.</summary>
         internal int Id { get; init; }
 
-        /// <summary>Horizontal sampling factor <c>Hi</c>, 1 or 2.</summary>
+        /// <summary>Horizontal sampling factor <c>Hi</c>, 1 to 4.</summary>
         internal int H { get; init; }
 
-        /// <summary>Vertical sampling factor <c>Vi</c>, 1 or 2.</summary>
+        /// <summary>Vertical sampling factor <c>Vi</c>, 1 to 4.</summary>
         internal int V { get; init; }
 
         /// <summary>The quantization table selector <c>Tqi</c>.</summary>
@@ -1056,7 +1060,7 @@ public static class JpegDecoder
                 throw Refuse(
                     "SOFn",
                     "component " + Count(id) + " has sampling factors " + Count(h) + "x" + Count(v)
-                        + "; this decoder implements 1 and 2.");
+                        + "; T.81 §B.2.2 admits 1 to 4.");
             }
 
             if (tq >= TableSlots)
@@ -1079,6 +1083,18 @@ public static class JpegDecoder
             maxH = Math.Max(maxH, h);
             maxV = Math.Max(maxV, v);
             components[index] = new Component { Id = id, H = h, V = v, Tq = tq };
+        }
+
+        foreach (Component component in components)
+        {
+            if (maxH % component.H != 0 || maxV % component.V != 0)
+            {
+                throw Refuse(
+                    "SOFn",
+                    "component " + Count(component.Id) + " has sampling factors " + Count(component.H) + "x"
+                        + Count(component.V) + " beside the frame's " + Count(maxH) + "x" + Count(maxV)
+                        + "; a ratio that is not a whole number has no reconstruction here.");
+            }
         }
 
         int mcusPerLine = CeilDiv(width, BlockSide * maxH);
@@ -1190,6 +1206,19 @@ public static class JpegDecoder
             }
 
             scanned[index] = component;
+        }
+
+        int perMcu = 0;
+        foreach (Component component in scanned)
+        {
+            perMcu += component.H * component.V;
+        }
+
+        if (count > 1 && perMcu > MaxBlocksPerMcu)
+        {
+            throw Refuse(
+                "SOS",
+                "its interleaved MCU holds " + Count(perMcu) + " blocks; T.81 §B.2.3 admits " + Count(MaxBlocksPerMcu) + ".");
         }
 
         int spectralStart = payload[1 + (count * 2)];
@@ -1401,7 +1430,10 @@ public static class JpegDecoder
             throw Refuse("SOS", "a DC magnitude category of " + Count(size) + " is above T.81 Table F.1's 16.");
         }
 
-        component.DcPredictor += size == 0 ? 0 : reader.ReceiveExtend(size);
+        // unchecked for the reason the inverse transform is: some 32 000 blocks of category 16, a file of
+        // a hundred kilobytes, wrap the sum, and the answer to that is a meaningless picture and never
+        // an OverflowException. The same line stands in DecodeDcFirst.
+        component.DcPredictor = unchecked(component.DcPredictor + (size == 0 ? 0 : reader.ReceiveExtend(size)));
         coefficients[0] = component.DcPredictor;
 
         HuffmanTable ac = AcTable(scan, component);
@@ -1448,7 +1480,7 @@ public static class JpegDecoder
             throw Refuse("SOS", "a DC magnitude category of " + Count(size) + " is above T.81 Table F.1's 16.");
         }
 
-        component.DcPredictor += size == 0 ? 0 : reader.ReceiveExtend(size);
+        component.DcPredictor = unchecked(component.DcPredictor + (size == 0 ? 0 : reader.ReceiveExtend(size)));
         coefficients[0] = component.DcPredictor << scan.ApproximationLow;
     }
 

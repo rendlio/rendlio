@@ -236,7 +236,9 @@ public sealed class Fs07ImageResampleFixtureTests
 
         // Two payloads on the page and three ops, so three decodes would be the un-cached count:
         // two registrations and one release is what "once per imageId" looks like from the hook.
-        Assert.Equal([16L, 64L, -80L], tracked);
+        // Each is ImageHeader.PeakDecodeBytes: nine bytes a pixel for the 2 × 2 with alpha, eight for the
+        // 4 × 4 without.
+        Assert.Equal([36L, 128L, -164L], tracked);
 
         IrImageOp[] repeats = [.. document.Pages[0].Ops.OfType<IrImageOp>().Where(op => op.ImageId == AlphaQuad)];
         int left = Device(repeats[0].Rect.X, dpi);

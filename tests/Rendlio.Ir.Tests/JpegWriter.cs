@@ -98,14 +98,46 @@ internal static class JpegWriter
         return Frame(blocks, [.. componentIds], adobeTransform);
     }
 
+    /// <summary>
+    /// A baseline JPEG of one interleaved MCU whose components are sampled at different rates, every
+    /// block flat: the frame is as many blocks across and down as the largest factors say.
+    /// </summary>
+    /// <param name="factors">Each component's <c>Hi</c> and <c>Vi</c>, in frame order.</param>
+    /// <param name="dc">Each component's DC coefficients, one per block, left to right and top to bottom.</param>
+    /// <returns>The file.</returns>
+    internal static byte[] Sampled((int H, int V)[] factors, int[][] dc)
+    {
+        List<int[]> blocks = [];
+        foreach (int[] component in dc)
+        {
+            // The coded value is the difference from the component's previous block (T.81 §F.1.1.5.1).
+            int previous = 0;
+            foreach (int value in component)
+            {
+                int[] block = new int[BlockSamples];
+                block[0] = value - previous;
+                previous = value;
+                blocks.Add(block);
+            }
+        }
+
+        return Frame([.. blocks], [.. Enumerable.Range(1, factors.Length)], adobeTransform: null, factors);
+    }
+
     /// <summary>Assembles the whole file around one interleaved MCU.</summary>
-    /// <param name="blocks">One coefficient block per component, in frame order.</param>
+    /// <param name="blocks">The MCU's coefficient blocks, in the order the scan codes them.</param>
     /// <param name="componentIds">The <c>Ci</c> values.</param>
     /// <param name="adobeTransform">The <c>APP14</c> transform flag, or null for no segment.</param>
+    /// <param name="factors">Each component's sampling factors, or null for 1 × 1 throughout.</param>
     /// <returns>The file.</returns>
-    private static byte[] Frame(int[][] blocks, int[] componentIds, int? adobeTransform)
+    private static byte[] Frame(
+        int[][] blocks,
+        int[] componentIds,
+        int? adobeTransform,
+        (int H, int V)[]? factors = null)
     {
-        int count = blocks.Length;
+        int count = componentIds.Length;
+        factors ??= [.. componentIds.Select(static _ => (1, 1))];
 
         List<byte> quantization = [0x00];
         for (int index = 0; index < BlockSamples; index++)
@@ -120,7 +152,7 @@ internal static class JpegWriter
         }
 
         parts.Add(JpegBuilder.Segment(JpegBuilder.Dqt, [.. quantization]));
-        parts.Add(FrameHeader(componentIds));
+        parts.Add(FrameHeader(componentIds, factors));
         parts.Add(JpegBuilder.Segment(JpegBuilder.Dht, [.. DcTable()]));
         parts.Add(JpegBuilder.Segment(JpegBuilder.Dht, [.. AcTable()]));
 
@@ -138,15 +170,18 @@ internal static class JpegWriter
         return JpegBuilder.File([.. parts]);
     }
 
-    /// <summary>An <c>SOF0</c> for an 8 × 8 frame of 1 × 1-sampled components.</summary>
+    /// <summary>An <c>SOF0</c> for a frame of exactly one MCU.</summary>
     /// <param name="componentIds">The <c>Ci</c> values.</param>
+    /// <param name="factors">Each component's sampling factors.</param>
     /// <returns>The segment.</returns>
-    private static byte[] FrameHeader(int[] componentIds)
+    private static byte[] FrameHeader(int[] componentIds, (int H, int V)[] factors)
     {
-        List<byte> payload = [8, 0, 8, 0, 8, (byte)componentIds.Length];
-        foreach (int id in componentIds)
+        int width = 8 * factors.Max(static factor => factor.H);
+        int height = 8 * factors.Max(static factor => factor.V);
+        List<byte> payload = [8, 0, (byte)height, 0, (byte)width, (byte)componentIds.Length];
+        for (int index = 0; index < componentIds.Length; index++)
         {
-            payload.AddRange([(byte)id, 0x11, 0x00]);
+            payload.AddRange([(byte)componentIds[index], (byte)((factors[index].H << 4) | factors[index].V), 0x00]);
         }
 
         return JpegBuilder.Segment(JpegBuilder.Sof0, [.. payload]);
@@ -219,8 +254,8 @@ internal static class JpegWriter
 
         foreach (int[] block in blocks)
         {
-            // Every component's DC predictor starts at zero and there is one block each, so the
-            // coded difference is the coefficient itself.
+            // Block zero is the difference from the component's predictor, which starts at zero: the
+            // coefficient itself for a component of one block, and Sampled's own subtraction otherwise.
             int category = Category(block[0]);
             Emit(category, 4);
             if (category > 0)

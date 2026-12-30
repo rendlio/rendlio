@@ -136,16 +136,25 @@ public class JpegDecoderHostileTests
     }
 
     [Fact]
-    public void A_sampling_factor_of_three_is_refused_by_name()
+    public void Sampling_factors_outside_T81_or_in_no_whole_ratio_are_refused_by_name()
     {
-        // T.81 admits 1-4 and this decoder implements 1 and 2, which covers 4:4:4, 4:2:2, 4:4:0 and
-        // 4:2:0 — every ratio an encoder in common use writes. A 3 is refused rather than
-        // approximated, because a replication map for a 3:1 ratio would be a rule nothing states.
-        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
-            () => JpegDecoder.Decode(Patched(Baseline, JpegBuilder.Sof0, p => p[7] = 0x31), HundredMegapixels));
+        // T.81 §B.2.2 admits 1 to 4. Within them, a component is laid over the frame by repeating each
+        // of its samples, which needs a whole number of repeats: 2 beside 3 has none.
+        InvalidDataException five = Assert.Throws<InvalidDataException>(
+            () => JpegDecoder.Decode(Patched(Baseline, JpegBuilder.Sof0, p => p[7] = 0x51), HundredMegapixels));
+        Assert.Contains("SOFn", five.Message, StringComparison.Ordinal);
+        Assert.Contains("sampling factors 5x1", five.Message, StringComparison.Ordinal);
 
-        Assert.Contains("SOFn", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("sampling factors 3x1", refusal.Message, StringComparison.Ordinal);
+        InvalidDataException ratio = Assert.Throws<InvalidDataException>(() => JpegDecoder.Decode(
+            JpegWriter.Sampled([(3, 1), (2, 1), (1, 1)], [[0, 0, 0], [0, 0], [0]]),
+            HundredMegapixels));
+        Assert.Contains("2x1 beside the frame's 3x1", ratio.Message, StringComparison.Ordinal);
+
+        // §B.2.3: ten blocks to an interleaved MCU. Four by four beside two is eighteen.
+        InvalidDataException blocks = Assert.Throws<InvalidDataException>(() => JpegDecoder.Decode(
+            JpegWriter.Sampled([(4, 4), (1, 1), (1, 1)], [new int[16], [0], [0]]),
+            HundredMegapixels));
+        Assert.Contains("holds 18 blocks", blocks.Message, StringComparison.Ordinal);
     }
 
     [Fact]
