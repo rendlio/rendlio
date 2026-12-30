@@ -59,9 +59,11 @@ public sealed class ScoreVerbTests
     /// <remarks>
     /// Named rather than derived, and held against the committed registry by
     /// <see cref="The_stretch_tag_these_rows_use_is_still_beyond_the_release_under_test"/> — a row
-    /// that picked its own tag out of the registry would re-derive the rule it is testing.
+    /// that picked its own tag out of the registry would re-derive the rule it is testing. An M6 id,
+    /// because the M1S chart ids move into M1 one family at a time: this was <c>F-CHT-area</c> until
+    /// RE-1163 drew the area family and the control below fired, exactly as it is there to.
     /// </remarks>
-    private const string StretchTag = "F-CHT-area";
+    private const string StretchTag = "F-CHT-stacked";
 
     /// <summary>
     /// A tag no registry entry declares, and so one with no milestone at all — FS-13 §1.3 rule 3's
@@ -481,7 +483,7 @@ public sealed class ScoreVerbTests
     [Fact]
     public void The_stretch_tag_these_rows_use_is_still_beyond_the_release_under_test()
     {
-        // The control for the rows below. A registry move that brought F-CHT-area into M1 would
+        // The control for the rows below. A registry move that brought the stretch tag into M1 would
         // leave every one of them asserting RUBRIC §8 over a file with no obligation — which
         // passes, silently, for the wrong reason.
         HonestFlaggingPolicy.Result loaded = HonestFlaggingPolicy.Load(TestCorpus.RepoRoot, Release);

@@ -7,7 +7,8 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// §4 steps 3–7 for one chart: the legend's reserve and box (§9), the axis bands and their lines,
-/// ticks and labels (§5), and the clustered bars themselves (§3.1).
+/// ticks and labels (§5), the category slots every family shares (§3's preamble), and the
+/// clustered bars themselves (§3.1).
 /// </summary>
 internal sealed partial class ChartPlanBuilder
 {
@@ -98,7 +99,7 @@ internal sealed partial class ChartPlanBuilder
 
             entries.Add(new LegendEntry(
                 lines,
-                one.Color,
+                one.NoFill ? null : one.Color,
                 sample + widest,
 
                 // An entry with no text at all still occupies its line: §9 gives one entry per
@@ -382,16 +383,18 @@ internal sealed partial class ChartPlanBuilder
                         _ops);
                 }
             }
-            else
+            else if (entry.Color is { } color)
             {
-                // §9: "sample, bar/area/pie — 4.94 pt filled square, no outline".
+                // §9: "sample, bar/area/pie — 4.94 pt filled square, no outline". A series whose
+                // fill is a:noFill fills it with nothing, and its text keeps its place after the
+                // square's width (FS-05 OPEN-37(i)).
                 _ops.Add(new IrFillRectOp(
                     new IrRect(
                         placed.LeftPt,
                         centre - (ChartDefaults.LegendSampleSizePt / 2.0),
                         ChartDefaults.LegendSampleSizePt,
                         ChartDefaults.LegendSampleSizePt),
-                    entry.Color.Value));
+                    color.Value));
             }
 
             double text = placed.LeftPt + SampleWidth(entry.Line) + ChartDefaults.LegendSampleGapPt;
@@ -431,7 +434,7 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private IrRect ReserveAxes(
         IrRect inner,
-        PlotGroup plot,
+        PlotGroup group,
         ChartAxes axes,
         CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
@@ -439,6 +442,7 @@ internal sealed partial class ChartPlanBuilder
         AxisText value = LabelTextOf(axes.Value);
         AxisText category = LabelTextOf(axes.Category);
         AxisText title = AxisTitleTextOf();
+        bool transposed = group.Transposed;
         double tick = ChartDefaults.AxisLabelGapPt + ChartDefaults.TickLengthPt;
 
         double widestValue = 0.0;
@@ -463,10 +467,10 @@ internal sealed partial class ChartPlanBuilder
         // Each band is measured at its OWN axis's text — §7's 9 pt unless that axis's c:txPr says
         // otherwise — because step 4's "category label height" and "max formatted value-label
         // width" are properties of the labels that axis draws.
-        double left = plot.Transposed
+        double left = transposed
             ? (categoryShown ? widestCategory + tick : 0.0)
             : (valueShown ? widestValue + tick : 0.0);
-        double bottom = plot.Transposed
+        double bottom = transposed
             ? (valueShown ? value.LineHeightPt + tick : 0.0)
             : (categoryShown ? category.LineHeightPt + tick : 0.0);
 
@@ -483,7 +487,7 @@ internal sealed partial class ChartPlanBuilder
         double titleBand = title.LineHeightPt + ChartDefaults.AxisTitleGapPt;
         if (_valueTitle is not null)
         {
-            if (plot.Transposed)
+            if (transposed)
             {
                 bottom += titleBand;
             }
@@ -495,7 +499,7 @@ internal sealed partial class ChartPlanBuilder
 
         if (_categoryTitle is not null)
         {
-            if (plot.Transposed)
+            if (transposed)
             {
                 left += titleBand;
             }
@@ -512,8 +516,8 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.ManualLayout, FeatureStatus.Approximated, ManualLayoutDetail);
         }
 
-        _valueBandPt = plot.Transposed ? bottom : left;
-        _categoryBandPt = plot.Transposed ? left : bottom;
+        _valueBandPt = transposed ? bottom : left;
+        _categoryBandPt = transposed ? left : bottom;
 
         return new IrRect(
             inner.X + left,
@@ -545,21 +549,33 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------- §4 step 6 ---
 
     /// <summary>§4 step 6's plot-area fill — "default none", and an explicit one honoured.</summary>
+    /// <remarks>
+    /// A gradient, pattern or picture fill takes §7's arm, as §4 step 1's chart-area fill does: the
+    /// first stop or the foreground, W4015, <c>approximated</c>. Before that arm was read here such a
+    /// fill painted nothing and said nothing, which is the one outcome FS-00 §7 rules out.
+    /// </remarks>
     private void PaintPlotFill(IrRect plotRect)
     {
-        if (_chart.PlotArea.Fill is { Kind: FillKind.Solid, Solid: { } solid })
+        Rgba? fill = _chart.PlotArea.Fill switch
         {
-            _ops.Add(new IrFillRectOp(plotRect, solid.Value));
+            { Kind: FillKind.Solid, Solid: { } solid } plot => StatedAreaFill(plot, solid),
+            { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture } plot =>
+                ApproximatedAreaFill(plot),
+            _ => null,
+        };
+
+        if (fill is { } color)
+        {
+            _ops.Add(new IrFillRectOp(plotRect, color.Value));
         }
     }
 
     /// <summary>§5's major gridlines: one line across the plot at every tick that asks for them.</summary>
     private void PaintGridlines(
         IrRect plotRect,
-        PlotGroup plot,
+        CategorySlots slots,
         ChartAxes axes,
-        ValueScale scale,
-        int categoryCount)
+        ValueScale scale)
     {
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
@@ -574,19 +590,19 @@ internal sealed partial class ChartPlanBuilder
             // say — would draw lines at values past axisMax rather than fewer lines.
             for (int index = 0; index < scale.TickCount; index++)
             {
-                double at = ValuePosition(plotRect, plot, scale, scale.Tick(index));
-                _ops.Add(Across(plotRect, plot.Transposed, at));
+                double at = ValuePosition(plotRect, slots.Transposed, scale, scale.Tick(index));
+                _ops.Add(Across(plotRect, slots.Transposed, at));
             }
         }
 
-        if (axes.Category is { MajorGridlines: true } && categoryCount > 0)
+        if (axes.Category is { MajorGridlines: true } && slots.Count > 0)
         {
             // Every n-th boundary, where n keeps two gridlines at least a point apart. §5 says
             // "Line ops across the plot at each tick" and states no bound; a declared two hundred
             // million categories is two hundred million identical lines on a 288 pt plot, which is
             // over-painting rather than fidelity. Coarsening the step loses no visible line and is
             // recorded in FS-05 OPEN-32(p).
-            int step = BoundarySkip(plotRect, plot, categoryCount);
+            int step = BoundarySkip(slots);
 
             // Recorded HERE and not only beside the tick marks that take the same step, because
             // PaintAxes does not call PaintCategoryAxis for an axis whose c:delete is "1" — and
@@ -598,10 +614,9 @@ internal sealed partial class ChartPlanBuilder
                 Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, DenseCategoryAxisDetail);
             }
 
-            for (int index = 0; index <= categoryCount; index += step)
+            for (int index = 0; index <= slots.Count; index += step)
             {
-                double at = SlotBoundary(plotRect, plot, categoryCount, index);
-                _ops.Add(Across(plotRect, !plot.Transposed, at));
+                _ops.Add(Across(plotRect, !slots.Transposed, slots.Boundary(index)));
             }
         }
 
@@ -613,21 +628,22 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------- §4 step 7 ---
 
     /// <summary>
-    /// §3's series geometry for every planned plot, in document order, wrapped in §4 step 7's
-    /// <c>save</c>/<c>clipRect</c>/<c>restore</c>.
+    /// §3's series geometry for every planned plot — §3.1's bars, §3.2's polylines and markers and
+    /// §3.4's area polygons — wrapped in §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>.
     /// </summary>
     /// <remarks>
-    /// One clip around every plot rather than one each: §4 step 7 wraps "series geometry" in one
-    /// pair, and a combo's line is series geometry over the bars it is drawn after.
+    /// One clip for the whole group, and the plots inside it in the order §1 renders them, so a later
+    /// plot paints over an earlier one exactly as a later series of one plot does: §4 step 7's
+    /// "series (document order …)" and §3.4's "later series paint over earlier" are one rule across
+    /// the plots of a combo, and a combo's line is series geometry over the bars it is drawn after.
     /// </remarks>
     private void PaintSeries(
         IrRect plotRect,
-        PlotGroup group,
+        CategorySlots slots,
         IReadOnlyList<PlotSeries> plots,
-        ValueScale scale,
-        int categoryCount)
+        ValueScale scale)
     {
-        if (categoryCount == 0 || plotRect.W <= 0.0 || plotRect.H <= 0.0)
+        if (slots.Count == 0 || plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             return;
         }
@@ -635,13 +651,24 @@ internal sealed partial class ChartPlanBuilder
         var body = new List<IrOp>();
         foreach (PlotSeries plot in plots)
         {
+            // A stacked plot has its frame, axes and legend and not its series — W4003's sentence,
+            // which SelectPlots has already written.
+            if (plot.Plot.Stacked || plot.Series.Count == 0)
+            {
+                continue;
+            }
+
             if (plot.Plot.Family == PlotFamily.Line)
             {
-                PaintLines(plotRect, plot, scale, categoryCount, body);
+                PaintLines(plotRect, slots, plot, scale, body);
+            }
+            else if (plot.Plot.Family == PlotFamily.Area)
+            {
+                PaintAreas(plotRect, slots, plot, scale, body);
             }
             else
             {
-                PaintBars(plotRect, group, plot, scale, categoryCount, body);
+                PaintBars(plotRect, slots, plot, scale, body);
             }
         }
 
@@ -656,28 +683,21 @@ internal sealed partial class ChartPlanBuilder
         _ops.Add(new IrRestoreOp());
     }
 
-    /// <summary>§3.1 steps 1–4 for one bar plot, appended to the plot's clipped body.</summary>
+    /// <summary>§3.1 steps 1–4 for one clustered bar plot.</summary>
     private static void PaintBars(
         IrRect plotRect,
-        PlotGroup group,
-        PlotSeries bars,
+        CategorySlots slots,
+        PlotSeries plot,
         ValueScale scale,
-        int categoryCount,
         List<IrOp> body)
     {
-        IReadOnlyList<PlottedSeries> series = bars.Series;
-        ChartPlot plot = bars.Plot.Plot;
-        if (bars.Plot.Stacked || series.Count == 0)
-        {
-            return;
-        }
-
+        IReadOnlyList<PlottedSeries> series = plot.Series;
         int m = series.Count;
-        double g = (plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
-        double o = (plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
+        double g = (plot.Plot.Plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
+        double o = (plot.Plot.Plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
 
         // §3.1's slot width: W/n along the category axis, which for barDir=bar is H/n.
-        double slot = (group.Transposed ? plotRect.H : plotRect.W) / categoryCount;
+        double slot = slots.Width;
 
         // §3.1 steps 1–2. The denominator cannot be zero for any gapWidth a file states alongside an
         // overlap in ECMA's [−100, 100]; a file that made it so would put every bar at infinite
@@ -691,7 +711,7 @@ internal sealed partial class ChartPlanBuilder
         double barWidth = slot / denominator;
         double groupWidth = barWidth * (m - ((m - 1) * o));
 
-        double zero = ValuePosition(plotRect, group, scale, Clamp(0.0, scale));
+        double zero = ValuePosition(plotRect, slots.Transposed, scale, Clamp(0.0, scale));
 
         for (int j = 0; j < m; j++)
         {
@@ -703,12 +723,13 @@ internal sealed partial class ChartPlanBuilder
             // emits nothing under either blank rule and the loop is bounded by the markup.
             foreach ((int i, double value) in one.Values.Points)
             {
-                // §3.1 steps 2–3, measured along the category axis from the plot's low-coordinate
-                // edge for a column and from its BOTTOM for a bar (§3's preamble: "barDir=bar: slots
-                // bottom→top, i.e. first category at the BOTTOM").
+                // §3.1 steps 2–3, measured along the category axis from the first category's end:
+                // the plot's left edge for a column and its BOTTOM for a bar (§3's preamble: "barDir=bar:
+                // slots bottom→top, i.e. first category at the BOTTOM"), and the opposite edge of
+                // either when the axis's c:orientation is maxMin.
                 double alongLow = (i * slot) + ((slot - groupWidth) / 2.0) + (j * barWidth * (1.0 - o));
 
-                double extent = ValuePosition(plotRect, group, scale, Clamp(value, scale));
+                double extent = ValuePosition(plotRect, slots.Transposed, scale, Clamp(value, scale));
                 double low = Math.Min(zero, extent);
                 double high = Math.Max(zero, extent);
                 if (high <= low)
@@ -719,11 +740,22 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                IrRect bar = group.Transposed
-                    ? new IrRect(low, plotRect.Y + plotRect.H - alongLow - barWidth, high - low, barWidth)
-                    : new IrRect(plotRect.X + alongLow, low, barWidth, high - low);
+                // §3's preamble: maxMin "reverses that axis", which mirrors every along-axis
+                // coordinate — the slot order and, inside a slot, the series order with it. The bar
+                // spans [alongLow, alongLow + b] along the axis whichever way the page runs.
+                double start = slots.At(alongLow);
+                double first = slots.Ascending ? start : start - barWidth;
 
-                body.Add(new IrFillRectOp(bar, one.Color.Value));
+                IrRect bar = slots.Transposed
+                    ? new IrRect(low, first, high - low, barWidth)
+                    : new IrRect(first, low, barWidth, high - low);
+
+                // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
+                // edge (FS-05 OPEN-37(i)).
+                if (!one.NoFill)
+                {
+                    body.Add(new IrFillRectOp(bar, one.Color.Value));
+                }
 
                 // §3.1 step 4: "No outline by default; c:spPr/a:ln honoured when explicit." A
                 // width outside a:ln's type — negative, which the IR validator refuses — is read as
@@ -757,10 +789,10 @@ internal sealed partial class ChartPlanBuilder
     /// §3's <c>y(v)</c>, and its transposed twin: where a value sits along the value axis, in sheet
     /// points.
     /// </summary>
-    private static double ValuePosition(IrRect plotRect, PlotGroup plot, ValueScale scale, double value)
+    private static double ValuePosition(IrRect plotRect, bool transposed, ValueScale scale, double value)
     {
         double fraction = scale.Position(value);
-        return plot.Transposed
+        return transposed
             ? plotRect.X + (fraction * plotRect.W)
             : plotRect.Y + plotRect.H - (fraction * plotRect.H);
     }
@@ -768,12 +800,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>
     /// The step that keeps two slot boundaries at least a point apart on this plot's category axis.
     /// </summary>
-    /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
-    /// <param name="plot">The plots, for §3.1's transposition.</param>
-    /// <param name="categoryCount">§2's <c>n</c>.</param>
+    /// <param name="slots">The category axis's slots.</param>
     /// <returns>1 when every boundary is at least a point from its neighbour, and the coarser step otherwise.</returns>
-    private static int BoundarySkip(IrRect plotRect, PlotGroup plot, int categoryCount) =>
-        BoundarySkip(plot.Transposed ? plotRect.H : plotRect.W, categoryCount);
+    private static int BoundarySkip(CategorySlots slots) => BoundarySkip(slots.Length, slots.Count);
 
     /// <summary>
     /// The step that keeps two slots at least a point apart along an axis of
@@ -800,21 +829,12 @@ internal sealed partial class ChartPlanBuilder
         return step >= categoryCount ? Math.Max(1, categoryCount) : (int)step;
     }
 
-    /// <summary>Where slot boundary <paramref name="index"/> sits along the category axis.</summary>
-    private static double SlotBoundary(IrRect plotRect, PlotGroup plot, int categoryCount, int index)
-    {
-        double slot = (plot.Transposed ? plotRect.H : plotRect.W) / categoryCount;
-        return plot.Transposed
-            ? plotRect.Y + plotRect.H - (index * slot)
-            : plotRect.X + (index * slot);
-    }
-
     // --------------------------------------------------------- §5's furniture ---
 
     /// <summary>§5's axis lines, tick marks, labels and titles, after the series and before the title.</summary>
     private void PaintAxes(
         IrRect plotRect,
-        PlotGroup plot,
+        CategorySlots slots,
         ChartAxes axes,
         ValueScale scale,
         CategoryLabels categories,
@@ -829,12 +849,12 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.Value is { Deleted: false } valueAxis)
         {
-            PaintValueAxis(plotRect, plot, valueAxis, scale, valueLabels, LabelTextOf(valueAxis), title);
+            PaintValueAxis(plotRect, slots.Transposed, valueAxis, scale, valueLabels, LabelTextOf(valueAxis), title);
         }
 
         if (axes.Category is { Deleted: false } categoryAxis)
         {
-            PaintCategoryAxis(plotRect, plot, categoryAxis, scale, categories, LabelTextOf(categoryAxis), title);
+            PaintCategoryAxis(plotRect, slots, categoryAxis, scale, categories, LabelTextOf(categoryAxis), title);
         }
     }
 
@@ -892,7 +912,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§5's value axis: the line at the plot's edge, its ticks and its labels.</summary>
     private void PaintValueAxis(
         IrRect plotRect,
-        PlotGroup plot,
+        bool transposed,
         ChartAxis axis,
         ValueScale scale,
         IReadOnlyList<string> labels,
@@ -905,13 +925,13 @@ internal sealed partial class ChartPlanBuilder
         ReportRotatedLabels(text, ChartConstruct.AxisValue);
 
         // A column chart's value axis runs up the left edge; a bar chart's runs along the bottom.
-        double lineAt = plot.Transposed ? plotRect.Y + plotRect.H : plotRect.X;
+        double lineAt = transposed ? plotRect.Y + plotRect.H : plotRect.X;
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
         double width = axis.Line?.WidthPt ?? ChartDefaults.AxisLineWidthPt;
 
         if (axis.Line is not { NoLine: true })
         {
-            _ops.Add(plot.Transposed
+            _ops.Add(transposed
                 ? new IrLineOp(plotRect.X, lineAt, plotRect.X + plotRect.W, lineAt, line, width)
                 : new IrLineOp(lineAt, plotRect.Y, lineAt, plotRect.Y + plotRect.H, line, width));
         }
@@ -921,11 +941,11 @@ internal sealed partial class ChartPlanBuilder
 
         for (int index = 0; index < scale.TickCount && index < labels.Count; index++)
         {
-            double at = ValuePosition(plotRect, plot, scale, scale.Tick(index));
+            double at = ValuePosition(plotRect, transposed, scale, scale.Tick(index));
 
             if (outward > 0.0 || inward > 0.0)
             {
-                _ops.Add(plot.Transposed
+                _ops.Add(transposed
                     ? new IrLineOp(at, lineAt - inward, at, lineAt + outward, line, width)
                     : new IrLineOp(lineAt - outward, at, lineAt + inward, at, line, width));
             }
@@ -933,7 +953,7 @@ internal sealed partial class ChartPlanBuilder
             string label = labels[index];
             double advance = _text.Measure(label, font, sizePt);
 
-            if (plot.Transposed)
+            if (transposed)
             {
                 // §5: "or below for horizontal value axis". Centred on the tick, which is the only
                 // reading that makes a horizontal label belong to the tick it names — FS-05 OPEN-32.
@@ -961,13 +981,19 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        PaintAxisTitle(plotRect, plot, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
+        PaintAxisTitle(plotRect, transposed, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
     }
 
     /// <summary>§5's category axis: the line at the value axis's zero crossing, its ticks and labels.</summary>
+    /// <remarks>
+    /// Every position along the axis is <see cref="CategorySlots"/>'s, so a <c>c:orientation</c> of
+    /// <c>maxMin</c> — §3's preamble: it "reverses that axis" — moves the ticks and the labels with
+    /// the slots the series are drawn in, and the first category's label stays under the first
+    /// category's geometry.
+    /// </remarks>
     private void PaintCategoryAxis(
         IrRect plotRect,
-        PlotGroup plot,
+        CategorySlots slots,
         ChartAxis axis,
         ValueScale scale,
         CategoryLabels categories,
@@ -977,25 +1003,25 @@ internal sealed partial class ChartPlanBuilder
         FontKey font = text.Font;
         double sizePt = text.SizePt;
         Rgba color = text.Color;
-
+        bool transposed = slots.Transposed;
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
         double width = axis.Line?.WidthPt ?? ChartDefaults.AxisLineWidthPt;
 
         // §5: "line along the plot edge at the value-axis zero crossing (crosses autoZero; if 0
         // outside [axisMin,axisMax], the edge nearest zero)". Clamping zero onto the scale is that
         // sentence: inside the range it is the crossing, outside it is the nearer edge.
-        double lineAt = ValuePosition(plotRect, plot, scale, Clamp(0.0, scale));
+        double lineAt = ValuePosition(plotRect, transposed, scale, Clamp(0.0, scale));
 
         if (axis.Line is not { NoLine: true })
         {
-            _ops.Add(plot.Transposed
+            _ops.Add(transposed
                 ? new IrLineOp(lineAt, plotRect.Y, lineAt, plotRect.Y + plotRect.H, line, width)
                 : new IrLineOp(plotRect.X, lineAt, plotRect.X + plotRect.W, lineAt, line, width));
         }
 
         if (categories.Count == 0)
         {
-            PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
+            PaintAxisTitle(plotRect, transposed, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
             return;
         }
 
@@ -1006,7 +1032,7 @@ internal sealed partial class ChartPlanBuilder
         // widest label + 4 pt, with c:tickLblSkip/c:tickMarkSkip overriding it.
         double widest = categories.Widest(label => _text.Measure(label, font, sizePt));
 
-        double axisLength = plot.Transposed ? plotRect.H : plotRect.W;
+        double axisLength = slots.Length;
         int computed = axisLength > 0.0
             ? (int)Math.Ceiling(categories.Count * (widest + ChartDefaults.CategoryLabelPadPt) / axisLength)
             : 1;
@@ -1016,7 +1042,7 @@ internal sealed partial class ChartPlanBuilder
         // DECLARES — so "one tick per slot boundary" over a declared two hundred million is two
         // hundred million line ops on a 288 pt axis. Two boundaries closer than a point are one
         // boundary, so the floor loses no visible mark; FS-05 OPEN-32(p) carries the silence.
-        int floorSkip = BoundarySkip(plotRect, plot, categories.Count);
+        int floorSkip = BoundarySkip(slots);
         if (floorSkip > 1)
         {
             Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, DenseCategoryAxisDetail);
@@ -1024,15 +1050,14 @@ internal sealed partial class ChartPlanBuilder
 
         int labelSkip = Math.Max(floorSkip, Math.Max(1, axis.TickLabelSkip ?? computed));
         int markSkip = Math.Max(floorSkip, Math.Max(1, axis.TickMarkSkip ?? 1));
-        double slot = axisLength / categories.Count;
 
         if (outward > 0.0 || inward > 0.0)
         {
             // §5: "tick marks at slot boundaries (crossBetween=between)", which is n + 1 of them.
             for (int index = 0; index <= categories.Count; index += markSkip)
             {
-                double at = SlotBoundary(plotRect, plot, categories.Count, index);
-                _ops.Add(plot.Transposed
+                double at = slots.Boundary(index);
+                _ops.Add(transposed
                     ? new IrLineOp(lineAt - outward, at, lineAt + inward, at, line, width)
                     : new IrLineOp(at, lineAt - inward, at, lineAt + outward, line, width));
             }
@@ -1041,18 +1066,16 @@ internal sealed partial class ChartPlanBuilder
         // The band the labels sit in stays outside the plot even when the axis line is interior —
         // §5's "when the axis line is interior (negative bars) labels remain in the band adjacent to
         // the plot edge".
-        double bandEdge = plot.Transposed ? plotRect.X : plotRect.Y + plotRect.H;
+        double bandEdge = transposed ? plotRect.X : plotRect.Y + plotRect.H;
         double labelBand = ChartDefaults.TickLengthPt + ChartDefaults.AxisLabelGapPt;
 
         for (int index = 0; index < categories.Count; index += labelSkip)
         {
             string label = categories[index];
             double advance = _text.Measure(label, font, sizePt);
-            double centre = plot.Transposed
-                ? plotRect.Y + plotRect.H - ((index + 0.5) * slot)
-                : plotRect.X + ((index + 0.5) * slot);
+            double centre = slots.Centre(index);
 
-            if (plot.Transposed)
+            if (transposed)
             {
                 _ops.AddRange(_text.Draw(
                     label,
@@ -1077,7 +1100,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
+        PaintAxisTitle(plotRect, transposed, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
     }
 
     /// <summary>§5's tick-mark tokens, as lengths outward from and inward past the axis line.</summary>
@@ -1113,7 +1136,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§4 step 4's axis title, horizontal below its axis or §10's upright stack beside it.</summary>
     private void PaintAxisTitle(
         IrRect plotRect,
-        PlotGroup plot,
+        bool transposed,
         AxisTitle? title,
         bool onValueAxis,
         FontKey font,
@@ -1127,7 +1150,7 @@ internal sealed partial class ChartPlanBuilder
 
         // A title on a horizontal axis is a line of text below the band; one on a vertical axis is
         // §10's upright glyph stack, which is a deviation and says so.
-        bool horizontal = plot.Transposed == onValueAxis;
+        bool horizontal = transposed == onValueAxis;
         double band = onValueAxis ? _valueBandPt : _categoryBandPt;
         double lineHeight = ChartDefaults.LineHeightFactor * sizePt;
 
@@ -1187,7 +1210,10 @@ internal sealed partial class ChartPlanBuilder
 /// The entry's text, wrapped to the width §9 gives it — one line for all but a name too wide for
 /// the reserve, and empty for a series with no name at all.
 /// </param>
-/// <param name="Color">The series' colour — the square sample's fill.</param>
+/// <param name="Color">
+/// The series' colour — the square sample's fill — or <see langword="null"/> for a series whose fill
+/// is <c>a:noFill</c>, whose square is not painted (FS-05 <c>OPEN-37</c>(i)).
+/// </param>
 /// <param name="WidthPt">Sample + gap + the widest line, in points.</param>
 /// <param name="HeightPt">One line pitch per line, in points, and never less than one.</param>
 /// <param name="Line">
@@ -1196,7 +1222,7 @@ internal sealed partial class ChartPlanBuilder
 /// </param>
 internal readonly record struct LegendEntry(
     IReadOnlyList<string> Lines,
-    Rgba Color,
+    Rgba? Color,
     double WidthPt,
     double HeightPt,
     LineLook? Line);
@@ -1239,4 +1265,64 @@ internal readonly record struct AxisText(FontKey Font, double SizePt, Rgba Color
 {
     /// <summary>§4 step 4's "font line height = 1.2 × size".</summary>
     internal double LineHeightPt => ChartDefaults.LineHeightFactor * SizePt;
+}
+
+/// <summary>
+/// §3's category axis as the plot lays it out: <c>n</c> slots of width <c>S</c> along one edge of
+/// <c>rect_plot</c>, in the direction §3's preamble and the axis's <c>c:orientation</c> give them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>One place for the direction.</b> §3's preamble runs the slots left→right for a column, line
+/// or area plot and bottom→top for <c>barDir=bar</c>, and says <c>c:orientation val="maxMin"</c>
+/// "on either axis reverses that axis". Every along-axis position the plan draws — a bar's extent,
+/// an area's <c>x_i</c>, a tick, a gridline, a label — is a distance from the first category's end
+/// of the axis put through <see cref="At"/>, so the four of them cannot disagree about which end
+/// that is.
+/// </para>
+/// <para>
+/// <b>Bit-identical to the arithmetic it replaced</b> in the unreversed directions: <see cref="At"/>
+/// is <c>P.left + d</c> and <c>(P.top + H) − d</c>, the expressions §3.1's bars and §5's furniture
+/// were written with, in the same evaluation order — so no golden moves for a chart whose category
+/// axis is not reversed.
+/// </para>
+/// </remarks>
+/// <param name="Plot">§4 step 5's <c>rect_plot</c>.</param>
+/// <param name="Transposed"><c>barDir=bar</c>: the slots run bottom→top along the plot's height.</param>
+/// <param name="Reversed">The category axis's <c>c:orientation val="maxMin"</c>.</param>
+/// <param name="Count">§2's <c>n</c>.</param>
+internal readonly record struct CategorySlots(IrRect Plot, bool Transposed, bool Reversed, int Count)
+{
+    /// <summary>The category axis's length, in points — <c>W</c>, or <c>H</c> on the transposed axes.</summary>
+    internal double Length => Transposed ? Plot.H : Plot.W;
+
+    /// <summary>§3's slot width <c>S = W/n</c> (<c>H/n</c> transposed); 0 when there are no slots.</summary>
+    internal double Width => Count > 0 ? Length / Count : 0.0;
+
+    /// <summary>Whether a page coordinate grows as the distance along the axis does.</summary>
+    internal bool Ascending => Transposed == Reversed;
+
+    /// <summary>
+    /// The page coordinate — an x, or a y on the transposed axes — that lies
+    /// <paramref name="along"/> points from the first category's end of the axis.
+    /// </summary>
+    /// <param name="along">The distance along the axis, in points.</param>
+    /// <returns>The coordinate, in sheet points.</returns>
+    internal double At(double along) => (Transposed, Reversed) switch
+    {
+        (false, false) => Plot.X + along,
+        (false, true) => Plot.X + Plot.W - along,
+        (true, false) => Plot.Y + Plot.H - along,
+        (true, true) => Plot.Y + along,
+    };
+
+    /// <summary>Where slot boundary <paramref name="index"/> sits — 0 and <c>n</c> are the axis's ends.</summary>
+    /// <param name="index">The boundary, 0 to <c>n</c>.</param>
+    /// <returns>The coordinate, in sheet points.</returns>
+    internal double Boundary(int index) => At(index * Width);
+
+    /// <summary>The centre of slot <paramref name="index"/> — §3.2's and §3.4's <c>x_i = P.left + (i + 0.5)·S</c>.</summary>
+    /// <param name="index">The slot, 0-based.</param>
+    /// <returns>The coordinate, in sheet points.</returns>
+    internal double Centre(int index) => At((index + 0.5) * Width);
 }

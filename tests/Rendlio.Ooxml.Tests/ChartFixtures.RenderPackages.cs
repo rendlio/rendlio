@@ -91,6 +91,9 @@ internal static partial class ChartFixtures
     /// <summary>§7's eighteen-series cycle, and §9's legend past one column.</summary>
     internal const string SeriesColorCycle = "CHT/series-color-cycle";
 
+    /// <summary>§3.4's area family, and an area plot beside a line plot on one axis pair.</summary>
+    internal const string AreaBasic = "CHT/area-basic";
+
     /// <summary>How many columns wide every render fixture's chart frame is.</summary>
     internal const int FrameColumns = 6;
 

@@ -47,6 +47,9 @@ internal static class ChartRenderFixtures
 
     /// <summary>The render-time statuses of what this milestone does not draw.</summary>
     internal const string UnsupportedDetect = "CHT/unsupported-detect";
+
+    /// <summary>§3.4's area family, and an area plot beside a line plot on one axis pair.</summary>
+    internal const string AreaBasic = "CHT/area-basic";
 }
 
 /// <summary>
@@ -55,7 +58,7 @@ internal static class ChartRenderFixtures
 /// </summary>
 /// <remarks>
 /// <b>Hand-computed, not read back.</b> Every number here is derived in the fixture's own README
-/// from §3.1 steps 1–4, §3.2, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
+/// from §3.1 steps 1–4, §3.2, §3.4, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
 /// running the engine. A value that disagrees with the engine is a defect in one of them, and which
 /// one is a question the README's arithmetic answers.
 /// </remarks>
@@ -160,6 +163,53 @@ internal static class ChartFixtureExpectations
         // Step 1: a cache that states ptCount 0 is a cache with no points.
         { "NoData", ["0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1"] },
     };
+
+    // ------------------------------------------------------ CHT/area-basic ---
+
+    /// <summary>The area chart's title.</summary>
+    internal const string AreaTitle = "Plan and actual";
+
+    /// <summary>Its seven categories, in document order.</summary>
+    internal static IReadOnlyList<string> AreaCategories => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"];
+
+    /// <summary>Its two series names, in document order.</summary>
+    internal static IReadOnlyList<string> AreaSeriesNames => ["Plan", "Actual"];
+
+    /// <summary>
+    /// Its two series' cached values; <see langword="null"/> is a blank. Plan is one run; Actual is
+    /// two runs either side of March and a lone July point.
+    /// </summary>
+    internal static IReadOnlyList<IReadOnlyList<double?>> AreaValues =>
+    [
+        [30.0, 45.0, 20.0, 35.0, 50.0, 40.0, 25.0],
+        [-15.0, 25.0, null, 40.0, -10.0, null, 20.0],
+    ];
+
+    /// <summary>
+    /// Its value-axis labels: §5 over −15…50 gives <c>axisMin −20</c>, <c>axisMax 60</c>,
+    /// <c>unit 10</c>, through General.
+    /// </summary>
+    internal static IReadOnlyList<string> AreaValueLabels =>
+        ["-20", "-10", "0", "10", "20", "30", "40", "50", "60"];
+
+    /// <summary>The combo chart's title.</summary>
+    internal const string AreaComboTitle = "Capacity and demand";
+
+    /// <summary>The combo's five categories.</summary>
+    internal static IReadOnlyList<string> AreaComboCategories => ["W1", "W2", "W3", "W4", "W5"];
+
+    /// <summary>The combo's area series' values — every one positive, so §5 step 3 forces the zero.</summary>
+    internal static IReadOnlyList<double> AreaComboValues => [24.0, 30.0, 36.0, 30.0, 33.0];
+
+    /// <summary>The combo's line series' values — inside the area's range, so they move no axis.</summary>
+    internal static IReadOnlyList<double> AreaComboLineValues => [18.0, 27.0, 34.0, 26.0, 31.0];
+
+    /// <summary>
+    /// The combo's value-axis labels: §5 over 24…36 forces the zero, pads 36 to 37.8 and snaps to
+    /// <c>0 … 40</c> at <c>unit 5</c> — and the line's 18…34 inside that range moves none of it.
+    /// </summary>
+    internal static IReadOnlyList<string> AreaComboValueLabels =>
+        ["0", "5", "10", "15", "20", "25", "30", "35", "40"];
 
     // ------------------------------------------------- CHT/no-cache-detect ---
 

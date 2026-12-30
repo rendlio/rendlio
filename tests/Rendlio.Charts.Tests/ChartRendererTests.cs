@@ -15,7 +15,8 @@ namespace Rendlio.Charts.Tests;
 /// <c>rendered</c> entries out of a <c>convert</c> report, so a chart that renders leaves no
 /// <c>features[]</c> row for <c>ChartRenderFixtureTests</c> to read; the statuses themselves are
 /// only visible on an accumulator the renderer was handed. The geometry stays over there, where a
-/// whole conversion is what produced it. §3.2's line family is <c>ChartRendererTests.Lines.cs</c>,
+/// whole conversion is what produced it. §3.2's line family is <c>ChartRendererTests.Lines.cs</c>
+/// and §3.4's area family is <c>ChartRendererTests.Areas.cs</c>,
 /// over the same helpers.
 /// </remarks>
 public sealed partial class ChartRendererTests : IDisposable

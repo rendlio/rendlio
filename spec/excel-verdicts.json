@@ -322,6 +322,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/area-basic/input.xlsx",
+      "sha256": "65f984b9d2bb74e3fbd9e712df3a0e06745f247310ae7ac01632abc6315bb295",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/area-basic/README.md §\"Desktop Excel verdict\" — the FS-05 §3.4 render fixture: two sheets, an area chart of two series over seven months with two blanks and negative values, and an area plot beside a line plot on one category/value axis pair. Hand-authored OPC package, not produced by Excel, from the same render-package builder as CHT/column-clustered-basic: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order (CT_AreaChart, CT_AreaSer, CT_LineChart, CT_LineSer). Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/axis-autoscale-matrix/input.xlsx",
       "sha256": "b2f5069ef2fda03f6c49efe4c3a719410f77835996ab49b3642c9d77d7127154",
       "verdict": "opens",

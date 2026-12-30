@@ -79,6 +79,7 @@ internal static partial class ChartFixtures
     /// <param name="categories">The category labels, one per row.</param>
     /// <param name="names">The series names, one per column after the first.</param>
     /// <param name="values">The values, indexed by series then by category.</param>
+    /// <param name="categoryHeader">The first column's header, over the category labels.</param>
     /// <returns>The rows.</returns>
     /// <remarks>
     /// The cached values are what FS-05 §2 renders from — <c>c:f</c> is never evaluated — so this
@@ -88,11 +89,12 @@ internal static partial class ChartFixtures
     internal static IReadOnlyList<IReadOnlyList<RenderCell>> Grid(
         IReadOnlyList<string> categories,
         IReadOnlyList<string> names,
-        IReadOnlyList<IReadOnlyList<double?>> values)
+        IReadOnlyList<IReadOnlyList<double?>> values,
+        string categoryHeader = "region")
     {
         var rows = new List<IReadOnlyList<RenderCell>>(categories.Count + 1);
 
-        var header = new List<RenderCell> { RenderCell.Label("region") };
+        var header = new List<RenderCell> { RenderCell.Label(categoryHeader) };
         foreach (string name in names)
         {
             header.Add(RenderCell.Label(name));

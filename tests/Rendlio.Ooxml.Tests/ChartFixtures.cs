@@ -96,8 +96,8 @@ internal static partial class ChartFixtures
     /// <summary>Every fixture this generator can produce.</summary>
     /// <remarks>
     /// <see cref="DetectFamilies"/> is FS-05 §12's detection package; the four after it are §3.1's
-    /// render fixtures, the next two §3.2's, and the last six the cross-family render fixtures
-    /// (RE-1163), each in its own partial file. They share this type's <c>ZipBuilder</c>, its fixed
+    /// render fixtures, the next two §3.2's, the next six the cross-family render fixtures and
+    /// the last §3.4's (RE-1163), each in its own partial file. They share this type's <c>ZipBuilder</c>, its fixed
     /// entry order and its 1980-01-01 timestamps, and nothing else: a render fixture is assembled by
     /// <see cref="BuildRenderPackage"/>, which writes a theme and a style table the detection
     /// package deliberately has not got.
@@ -117,6 +117,7 @@ internal static partial class ChartFixtures
         NumFmtSourceLinked,
         TitleLegendText,
         UnsupportedDetect,
+        AreaBasic,
     ];
 
     /// <summary>
@@ -196,6 +197,7 @@ internal static partial class ChartFixtures
             (MainWorkbook, BuildRenderPackage(UnsupportedDetectSheets)),
             (DialectWorkbook, BuildRenderPackage(UnsupportedDialectSheets)),
         ],
+        AreaBasic => [(MainWorkbook, BuildRenderPackage(AreaBasicSheets))],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CHT fixture."),
     };
 

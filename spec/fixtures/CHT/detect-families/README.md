@@ -7,8 +7,9 @@ the same eight parts read into the `ChartSpace` model the families of §3 will r
 package, two readers, and the second one owes the first nothing: §12's sentence is unchanged.
 
 **Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
-twenty-two reached **M1** when RE-1244 landed the clustered bar families and two more, `F-CHT-line`
-and `F-CHT-markers`, when RE-1163 landed the line family; the other eleven
+twenty-two reached **M1** when RE-1244 landed the clustered bar families, two more, `F-CHT-line`
+and `F-CHT-markers`, when RE-1163 landed the line family, and a twelfth, `F-CHT-area`, when it
+landed the area family; the other ten
 are still beyond the release under test, which makes detection and honest flagging mandatory
 rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
 FS-00 §7's "silence is a defect".
@@ -225,7 +226,14 @@ and the constructs in them are reported at the status the renderer decided rathe
 `unsupported`.
 
 **The second family took three more.** RE-1163 implemented §3.2's line family with §8's markers, and
-three more parts left §12's sentence. Through `rendlio sheets convert` the package now reads:
+three more parts left §12's sentence. **The third family then took `chart7`'s other half.** RE-1163's
+§3.4 area family landed after the line family, and `chart7`'s `c:areaChart` is the first drawable plot
+in the part, so the pair its own `c:axId`s name — **`444444444`, the `c:dateAx`, and `222222222`, the
+first `c:valAx`** — is the pair that is drawn, and the area series is drawn on it. The **line** series
+is the one on the second pair (`666666666`, a deleted `c:catAx`, and `555555555`, the second
+`c:valAx`), so it is the series that is not rendered: the line family draws, but that pair is §5.1's
+secondary group, which is M4, so the line plot is left out with **W4019** and `F-CHT-line`
+`unsupported` rather than with W4002. Through `rendlio sheets convert` the package now reads:
 
 | part | what `convert` does with it | what its report rows say |
 |---|---|---|
@@ -235,13 +243,12 @@ three more parts left §12's sentence. Through `rendlio sheets convert` the pack
 | `chart4` (line with markers) | drawn, §3.2 and §8 — the line, its markers, its colours, both axes | `F-CHT-smooth` `approximated` with **W4004**, its smoothed series drawn straight; `F-CHT-manual-layout` `approximated` with **W4005**, §4.5's arm; its deleted labels request nothing |
 | `chart5` (percent-stacked line) | planned as a stacked bar plot is: frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
 | `chart6` (scatter) | nothing drawn — §12 | W4021 |
-| `chart7` (area + line) | the line half drawn, on the pair its `c:lineChart` names | the area half omitted with **W4002** and `F-CHT-area` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, on the area's undrawn pair, `F-CHT-date-axis` `approximated` |
+| `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
 The package declares no theme, so every planned chart also carries `F-CHT-series-colors`
 `approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The pie, the scatter and the doughnut wait for their
-own children; `chart7`'s area half is §3.4's, and whichever of the area and the line family lands
-second updates its row.
+own children.
 
 That split is a **per-part table** rather than one sentence, and it lives in
 `ChartFixtureTests.Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence`,
@@ -255,13 +262,13 @@ after LAYOUT for the parts no plan consumed. So this package still produces, thr
 `ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
 `unsupported` — and through `rendlio sheets convert` it produces three of the eight.
 
-**What is still owed.** Twelve of FS-05's fifteen render fixtures have landed beside this package —
+**What is still owed.** Thirteen of FS-05's fifteen render fixtures have landed beside this package —
 `CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
-`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle` and the six cross-family
+`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic` and the six cross-family
 ones, `CHT/axis-explicit`, `CHT/category-label-skip`, `CHT/legend-positions`,
 `CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`, each with a golden
-IR — so **three** are still owed, one family each: `CHT/pie-firstsliceang`, `CHT/area-basic` and
-`CHT/scatter-styles`, the pie, area and scatter families with their smooth curves and their data
+IR — so **two** are still owed, one family each: `CHT/pie-firstsliceang` and
+`CHT/scatter-styles`, the pie and scatter families with their smooth curves and their data
 labels. Each family takes its rows out of the table above.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:

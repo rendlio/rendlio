@@ -254,6 +254,24 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double LineVertexReach = 1_000_000.0;
 
+    // ------------------------------------------------------------------ §3.4 ---
+
+    /// <summary>
+    /// How far beyond the plot, as a multiple of its height, an area polygon's vertex may sit before
+    /// it is held there — FS-05 <c>OPEN-37</c>(d).
+    /// </summary>
+    /// <remarks>
+    /// §3.4 places a vertex at <c>(x_i, y(v_i))</c> and §4 step 7 clips the polygon to the plot;
+    /// neither clamps the value onto the scale the way §3.1 step 4 clamps a bar's. So a cached value
+    /// far outside an explicit <c>c:min</c>/<c>c:max</c>, or on the empty scale <c>OPEN-32</c>(q)
+    /// falls back to, maps to a coordinate millions of points off the page — and at ±1e308 to one
+    /// that is not a number at all. A million plot heights is where the vertex is held: an edge from
+    /// inside the plot to it crosses the plot's border within <c>S / 10⁶</c> of where the unheld
+    /// edge would, which is below the IR's 1e-4 pt resolution for any slot narrower than a hundred
+    /// points — and the occurrence is reported when the hold bites.
+    /// </remarks>
+    internal const double AreaVertexReach = 1_000_000.0;
+
     // ------------------------------------------------------------------ §8 ---
 
     /// <summary>§8: a marker's side/diameter when <c>c:size</c> is absent, in points.</summary>

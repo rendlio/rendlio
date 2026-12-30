@@ -8,7 +8,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// FS-05 §3.1–§10 for one chart frame: the frame-to-plot pipeline, with the two clustered bar
-/// families as the geometry it draws.
+/// families, the line family and the area family as the geometry it draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,11 +18,13 @@ namespace Rendlio.Charts;
 /// <see cref="ChartPlan.Paint"/> is pure and knows nothing but a transform.
 /// </para>
 /// <para>
-/// <b>Which charts this renders.</b> A part with at least one <c>c:barChart</c> child. Everything
-/// else returns <see langword="null"/>, which means "nothing is painted and §12's sentence stands" —
-/// a pie, a line, a scatter and an area chart are each their own sibling of this change, and until
-/// one lands its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this renders
-/// gets one occurrence per §12-table id at the status the renderer decided and <b>no W4021</b>.
+/// <b>Which charts this renders.</b> A part with at least one <c>c:barChart</c>, <c>c:lineChart</c>
+/// or <c>c:areaChart</c> child — §3.1's, §3.2's and §3.4's families, alone or side by side on one
+/// axis pair. Everything else returns <see langword="null"/>, which means "nothing is painted and
+/// §12's sentence stands" — a pie and a scatter chart are each their own sibling of this change, and
+/// until one lands its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this
+/// renders gets one occurrence per §12-table id at the status the renderer decided and <b>no
+/// W4021</b>.
 /// </para>
 /// <para>
 /// <b>Sheet points throughout.</b> Every rectangle, font size and stroke width below is in the
@@ -81,10 +83,11 @@ public static class ChartRenderer
 
 /// <summary>The §4 pipeline for one chart, and the state it carries between its eight steps.</summary>
 /// <remarks>
-/// Split across two files: this one is §4's frame, title and reporting; <c>ChartPlanGeometry.cs</c>
-/// is §3.1's bars, §5's axes and §9's legend. One class rather than two because every step reads the
-/// rectangle the step before it left, and a seam between them would be a rectangle handed over
-/// rather than a pipeline.
+/// Split across four files: this one is §1's plot selection, §4's frame, title and reporting;
+/// <c>ChartPlanGeometry.cs</c> is §3.1's bars, §5's axes and §9's legend; <c>ChartPlanLines.cs</c>
+/// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons. One class
+/// rather than four because every step reads the rectangle the step before it left, and a seam
+/// between them would be a rectangle handed over rather than a pipeline.
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
@@ -93,9 +96,9 @@ internal sealed partial class ChartPlanBuilder
         "This chart type is not drawn at this milestone; the chart's frame, axes and legend are "
         + "rendered and the plot this construct belongs to is omitted (FS-05 §1, W4002).";
 
-    /// <summary>The detail §3.1's and §3.2's stacked arms carry.</summary>
+    /// <summary>The detail §3.1's, §3.2's and §3.4's stacked arms carry.</summary>
     private const string StackedDetail =
-        "A stacked or percent-stacked grouping is not rendered (FS-05 §3.1, §3.2); the chart's "
+        "A stacked or percent-stacked grouping is not rendered (FS-05 §3.1, §3.2, §3.4); the chart's "
         + "frame, axes and legend are drawn and the series are omitted.";
 
     /// <summary>The detail §5.1's M1S arm carries.</summary>
@@ -115,6 +118,12 @@ internal sealed partial class ChartPlanBuilder
         + "the plot; FS-05 §3.2 places a line's points along a horizontal category axis and states "
         + "no rule for the pairing, so the line is not drawn (FS-05 OPEN-35).";
 
+    /// <summary>The detail an area plot sharing a horizontal bar plot's axes carries — OPEN-37(g).</summary>
+    private const string AreaOnBarAxesDetail =
+        "This area plot shares its axes with a barDir=\"bar\" plot, whose category axis runs up the "
+        + "plot; FS-05 §3.4 places an area's points along a horizontal category axis and states no "
+        + "rule for the pairing, so the area is not drawn (FS-05 OPEN-37).";
+
     /// <summary>The detail a plot's drop lines, high-low lines, up/down bars or series lines carry.</summary>
     private const string PlotDecorationsDetail =
         "The plot carries drop lines, high-low lines, up/down bars or series lines. FS-05 states "
@@ -130,6 +139,13 @@ internal sealed partial class ChartPlanBuilder
     private const string TrendlineDetail =
         "The series carries a trendline (c:trendline), which FS-05 states no rule for, so it is not "
         + "drawn; the series itself is (FS-05 OPEN-34).";
+
+    /// <summary>The detail a fill colour carrying a transform FS-01 §6.7 does not apply carries.</summary>
+    private const string ColorTransformDetail =
+        "A fill this chart states — a series', the chart area's or the plot area's — carries a "
+        + "DrawingML colour transform FS-01 §6.7 states no formula for (a:alpha or a:satMod, say), "
+        + "or a system colour FS-01 §6.7.2 substitutes; it is drawn in the colour without the "
+        + "transform (FS-05 §7).";
 
     /// <summary>The detail §4 step 8's data-label arm carries.</summary>
     private const string DataLabelsDetail =
@@ -323,10 +339,11 @@ internal sealed partial class ChartPlanBuilder
         }
 
         // §4 steps 6–8, in §4 step 7's paint order. The chart fill and border are already down.
+        CategorySlots slots = new(plotRect, group.Transposed, axes.Category?.Scaling.MaxMin == true, categories.Count);
         PaintPlotFill(plotRect);
-        PaintGridlines(plotRect, group, axes, scale, categories.Count);
-        PaintSeries(plotRect, group, plots, scale, categories.Count);
-        PaintAxes(plotRect, group, axes, scale, categories, valueLabels);
+        PaintGridlines(plotRect, slots, axes, scale);
+        PaintSeries(plotRect, slots, plots, scale);
+        PaintAxes(plotRect, slots, axes, scale, categories, valueLabels);
         PaintTitle(inner);
         PaintLegend(legend);
         ReportDataLabels(group);
@@ -350,18 +367,20 @@ internal sealed partial class ChartPlanBuilder
     /// reported rather than drawn — W4019's arm, which <see cref="ResolveAxes"/> raises.
     /// </para>
     /// <para>
-    /// <b>One bar plot, any number of line plots.</b> §3.1 gives one bar plot one set of slots, and two
-    /// bar plots on one pair would have to share them, which §3.1 states no rule for — so the first is
-    /// drawn and a second is reported like any other omission rather than merged silently. Line plots
-    /// share nothing but the slot centres §3.2 puts their points at, so each one on the pair is drawn,
-    /// over whatever came before it: the combo the corpus census found on real files (a clustered
-    /// column plot and a line plot on one <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule, bars
-    /// first and the line over them because that is their document order.
+    /// <b>One bar plot, any number of line and area plots.</b> §3.1 gives one bar plot one set of
+    /// slots, and two bar plots on one pair would have to share them, which §3.1 states no rule for —
+    /// so the first is drawn and a second is reported like any other omission rather than merged
+    /// silently. Line and area plots share nothing but the slot centres §3.2 and §3.4 put their points
+    /// at, so each one on the pair is drawn, over whatever came before it: §1's "renders in document
+    /// order", which is also §3.4's "later series paint over earlier" carried across plots. The combo
+    /// the corpus census found on real files (a clustered column plot and a line plot on one
+    /// <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule, bars first and the line over them because
+    /// that is their document order.
     /// </para>
     /// <para>
-    /// <b>A line plot on a <c>barDir="bar"</c> pair is not drawn.</b> That pair's category axis runs up
-    /// the plot, and §3.2 places a line's points on a horizontal one; FS-05 states no rule for the
-    /// pairing, so the line is reported (FS-05 <c>OPEN-35</c>(m)).
+    /// <b>A line or area plot on a <c>barDir="bar"</c> pair is not drawn.</b> That pair's category axis
+    /// runs up the plot, and §3.2 and §3.4 place their points along a horizontal one; FS-05 states no
+    /// rule for either pairing, so the plot is reported (FS-05 <c>OPEN-35</c>(m), <c>OPEN-37</c>(g)).
     /// </para>
     /// </remarks>
     private PlotGroup? SelectPlots()
@@ -438,12 +457,18 @@ internal sealed partial class ChartPlanBuilder
                 ReportOmittedConstructs(line.Plot, LineOnBarAxesDetail);
             }
 
-            members.RemoveAll(static member => member.Family == PlotFamily.Line);
+            foreach (PlannedPlot area in members.Where(static member => member.Family == PlotFamily.Area))
+            {
+                Record(ConstructOf(area.Plot), FeatureStatus.Unsupported, AreaOnBarAxesDetail);
+                ReportOmittedConstructs(area.Plot, AreaOnBarAxesDetail);
+            }
+
+            members.RemoveAll(static member => member.Family is PlotFamily.Line or PlotFamily.Area);
         }
 
         foreach (PlannedPlot member in members)
         {
-            // §3.1's and §3.2's stacked arms. A stacked plot still has a frame, axes and a legend —
+            // §3.1's, §3.2's and §3.4's stacked arms. A stacked plot still has a frame, axes and a legend —
             // what it has not got is series geometry, which is exactly what W4003 says.
             if (member.Stacked)
             {
@@ -481,6 +506,7 @@ internal sealed partial class ChartPlanBuilder
     {
         "barChart" => PlotFamily.Bar,
         "lineChart" => PlotFamily.Line,
+        "areaChart" => PlotFamily.Area,
         _ => null,
     };
 
@@ -495,6 +521,7 @@ internal sealed partial class ChartPlanBuilder
     private static ChartConstruct FamilyConstruct(PlannedPlot plot) => plot.Family switch
     {
         PlotFamily.Line => ChartConstruct.Line,
+        PlotFamily.Area => ChartConstruct.Area,
         _ => plot.Plot.BarDir == BarDirection.Bar
             ? ChartConstruct.BarClustered
             : ChartConstruct.ColumnClustered,
@@ -548,11 +575,11 @@ internal sealed partial class ChartPlanBuilder
     /// its labels and its explosion are drawn by nothing either. Recording the family id alone lets
     /// them vanish with the §12 sentence the plan retired — a chart whose only markers sit on a line
     /// plot bound to a second axis pair would carry no <c>F-CHT-markers</c> entry at all. The tests
-    /// are §12's own rows, read off the model rather than the markup: a <c>c:marker</c> on a series
-    /// or a point whose symbol is not <c>none</c> (a symbol-less one included), a <c>c:smooth</c> of
-    /// 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is not deleted, a
-    /// <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4004, W4013, W4007) is
-    /// raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
+    /// are §12's own rows, read off the model rather than the markup: a series' <c>c:marker</c> whose
+    /// symbol is not <c>none</c> (a symbol-less one included), a point's <c>c:symbol</c> that is not
+    /// <c>none</c>, a <c>c:smooth</c> of 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is
+    /// not deleted, a <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4004, W4013,
+    /// W4007) is raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
     /// </remarks>
     private void ReportOmittedConstructs(ChartPlot plot, string detail)
     {
@@ -564,10 +591,10 @@ internal sealed partial class ChartPlanBuilder
 
         foreach (ChartSeries one in plot.Series)
         {
-            markers |= MarkerStated(one.Marker) || one.Points.Any(static point => MarkerStated(point.Marker));
+            markers |= StatesMarkers(one);
             smooth |= one.Smooth == true;
             labels |= LabelsRequested(one.Labels);
-            explosion |= one.Explosion > 0 || one.Points.Any(static point => point.Explosion > 0);
+            explosion |= StatesExplosion(one);
         }
 
         if (markers)
@@ -589,13 +616,25 @@ internal sealed partial class ChartPlanBuilder
         {
             Record(ChartConstruct.PieExplosion, FeatureStatus.Unsupported, detail);
         }
-
-        static bool MarkerStated(Marker? marker) =>
-            marker is not null && !string.Equals(marker.Symbol, "none", StringComparison.Ordinal);
     }
 
     /// <summary>§4.8 and §12: a <c>c:dLbls</c> requests labels unless its direct child deletes them.</summary>
     private static bool LabelsRequested(DataLabels? labels) => labels is { Deleted: false };
+
+    /// <summary>
+    /// §12's markers row, read off one series: its own <c>c:marker</c> whose symbol is not
+    /// <c>none</c> — a symbol-less one included, the row's measured second arm — or a point's
+    /// <c>c:symbol</c> that is not <c>none</c>.
+    /// </summary>
+    private static bool StatesMarkers(ChartSeries one) =>
+        (one.Marker is { } marker && !IsNone(marker.Symbol))
+        || one.Points.Any(static point => point.Marker?.Symbol is { } symbol && !IsNone(symbol));
+
+    /// <summary>§12's explosion row, read off one series: a <c>c:explosion</c> above 0 on it or on a point.</summary>
+    private static bool StatesExplosion(ChartSeries one) =>
+        one.Explosion > 0 || one.Points.Any(static point => point.Explosion > 0);
+
+    private static bool IsNone(string? symbol) => string.Equals(symbol, "none", StringComparison.Ordinal);
 
     // ------------------------------------------------------------------ axes ---
 
@@ -749,11 +788,12 @@ internal sealed partial class ChartPlanBuilder
     /// <b>§7's <c>j</c> counts every <c>c:ser</c> in the plot area, in document order — FS-05
     /// <c>OPEN-35</c>(c).</b> §7 indexes the cycle by "series index" and §2's <c>"Series N"</c> is
     /// 1-based over the same, and neither says what the index is across a combo's chart-type
-    /// children. Counting within each plot would give a combo's first line series the colour of its
-    /// first bar series. Counting every series of the part, drawn or not, is the reading that keeps a
-    /// series' colour its own when a sibling family lands and starts drawing the plot beside it — and
-    /// it is the order the <c>c:idx</c> values Excel writes across a combo run in. For a chart with
-    /// one chart-type child, which is every chart phase 2 drew, it is the position it always was.
+    /// children. Counting within each plot would give a combo's first line or area series the colour
+    /// of its first bar series. Counting every series of the part, drawn or not, is the reading that
+    /// keeps a series' colour its own when a sibling family lands and starts drawing the plot beside
+    /// it — and it is the order the <c>c:idx</c> values Excel writes across a combo run in. For a
+    /// chart with one chart-type child, which is every chart phase 2 drew, it is the position it
+    /// always was.
     /// </remarks>
     private List<PlotSeries> ReadSeries(PlotGroup group)
     {
@@ -770,9 +810,12 @@ internal sealed partial class ChartPlanBuilder
             foreach (ChartSeries one in member.Plot.Series)
             {
                 int index = positions[one];
-                series.Add(member.Family == PlotFamily.Line
-                    ? ReadLineSeries(member, one, index, group.CategoryCount)
-                    : ReadBarSeries(member, one, index, group.CategoryCount));
+                series.Add(member.Family switch
+                {
+                    PlotFamily.Line => ReadLineSeries(member, one, index, group.CategoryCount),
+                    PlotFamily.Area => ReadAreaSeries(member, one, index, group.CategoryCount),
+                    _ => ReadBarSeries(member, one, index, group.CategoryCount),
+                });
             }
 
             plots.Add(new PlotSeries(member, series));
@@ -809,7 +852,10 @@ internal sealed partial class ChartPlanBuilder
             PlottedData.Values(one.Values, categoryCount, Blanks),
             SeriesColor(index, one.Fill),
             one.Line is { NoLine: false } line ? line : null,
-            hasCache);
+            hasCache)
+        {
+            NoFill = one.Fill is { Kind: FillKind.None },
+        };
     }
 
     /// <summary>§2's no-data arm: W4001, and the colour slot and legend entry kept.</summary>
@@ -855,11 +901,28 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>§7's colour for one series: its own <c>c:spPr</c> solidFill, else the accent cycle.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A colour the file states is drawn as FS-01 §6.7 resolves it, and what that resolution could
+    /// not apply is said.</b> <see cref="FillStyle"/> carries two flags for exactly this — a transform
+    /// §6.7 names without a formula (<c>a:alpha</c>, <c>a:satMod</c>) and a system colour §6.7.2
+    /// substitutes — and its own remarks make the renderer that paints the colour the one that owes
+    /// the entry. Both arms below take a colour out of the fill, so both read the flags.
+    /// </para>
+    /// <para>
+    /// <b>An <c>a:noFill</c> is answered with the cycle, and the cycle is not painted as its fill.</b>
+    /// The colour is the series' slot — what a bar's explicit outline with no colour of its own takes,
+    /// and a line's stroke when its <c>a:ln</c> states none — while the bar and area readers mark the
+    /// series <see cref="PlottedSeries.NoFill"/>, so neither its geometry nor its square sample is
+    /// drawn (FS-05 <c>OPEN-37</c>(i)).
+    /// </para>
+    /// </remarks>
     private Rgba SeriesColor(int index, FillStyle? fill)
     {
         switch (fill)
         {
             case { Kind: FillKind.Solid, Solid: { } solid }:
+                ReportColorTransforms(fill);
                 return solid;
 
             // §7: "gradient/pattern/picture fills → solid of first stop/foreground, W4015,
@@ -868,10 +931,23 @@ internal sealed partial class ChartPlanBuilder
             case { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture }:
                 Warn(ChartWarnings.FillApproximatedAsSolid, []);
                 Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
+                ReportColorTransforms(fill);
                 return fill.FirstStopOrForeground ?? SeriesPalette.Color(index, _context.Theme);
 
             default:
                 return SeriesPalette.Color(index, _context.Theme);
+        }
+    }
+
+    /// <summary>
+    /// The entry a fill colour owes when FS-01 §6.7 resolved it without a transform it carries, or
+    /// by substituting a system colour.
+    /// </summary>
+    private void ReportColorTransforms(FillStyle fill)
+    {
+        if (fill.UnappliedTransforms || fill.SubstitutedSystemColor)
+        {
+            Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, ColorTransformDetail);
         }
     }
 
@@ -1081,7 +1157,7 @@ internal sealed partial class ChartPlanBuilder
         Rgba? fill = _chart.AreaFill switch
         {
             { Kind: FillKind.None } => null,
-            { Kind: FillKind.Solid, Solid: { } solid } => solid,
+            { Kind: FillKind.Solid, Solid: { } solid } area => StatedAreaFill(area, solid),
             { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture } area =>
                 ApproximatedAreaFill(area),
             _ => _context.Theme?.Color(ThemeColorSlot.Light1),
@@ -1112,12 +1188,20 @@ internal sealed partial class ChartPlanBuilder
         return Deflate(_frame, ChartDefaults.InnerInsetPt);
     }
 
-    /// <summary>§7's non-solid chart-area fill: the first stop, reported.</summary>
+    /// <summary>§7's non-solid chart-area or plot-area fill: the first stop, reported.</summary>
     private Rgba? ApproximatedAreaFill(FillStyle fill)
     {
         Warn(ChartWarnings.FillApproximatedAsSolid, []);
         Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
+        ReportColorTransforms(fill);
         return fill.FirstStopOrForeground;
+    }
+
+    /// <summary>An explicit solid chart-area fill, with the entry an unapplied transform owes.</summary>
+    private Rgba StatedAreaFill(FillStyle fill, Rgba solid)
+    {
+        ReportColorTransforms(fill);
+        return solid;
     }
 
     // --------------------------------------------------------------- §4 step 2 ---
@@ -1379,12 +1463,15 @@ internal enum PlotFamily
 
     /// <summary>§3.2 — <c>c:lineChart</c>, standard grouping.</summary>
     Line,
+
+    /// <summary>§3.4 — <c>c:areaChart</c>, standard grouping.</summary>
+    Area,
 }
 
 /// <summary>One chart-type child §1 plans, as its family needs it.</summary>
 /// <param name="Plot">The model element.</param>
 /// <param name="Family">Which §3 family draws it.</param>
-/// <param name="Stacked">§3.1's and §3.2's stacked arm — the frame draws and the series do not (W4003).</param>
+/// <param name="Stacked">§3.1's, §3.2's and §3.4's stacked arm — the frame draws and the series do not (W4003).</param>
 internal sealed record PlannedPlot(ChartPlot Plot, PlotFamily Family, bool Stacked);
 
 /// <summary>The plots §1 draws on one axis pair, and what they share.</summary>

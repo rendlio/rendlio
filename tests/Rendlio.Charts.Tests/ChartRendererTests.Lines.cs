@@ -683,6 +683,23 @@ public sealed partial class ChartRendererTests
             ColumnPlot() with { Series = [Series(0, "bars", [10.0, 20.0]) with { Decorations = [element] }] },
             Axes())).ShouldNotBeNull();
         Status(bars.Report(), Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Approximated);
+
+        // And on an area series, the area family's: the row named, no code, and the polygon drawn.
+        using var areas = new ChartRendererTests();
+        Polygons(areas.Plan(Chart(
+            AreaPlot(Sparse(0, "area", [10.0, 20.0]) with { Decorations = [element] }),
+            Axes())).ShouldNotBeNull()).ShouldHaveSingleItem("the series itself is drawn");
+
+        CompatibilityReport areaReport = areas.Report();
+        FeatureEntry area = areaReport.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+        area.Status.ShouldBe(FeatureStatus.Approximated);
+        area.Detail.ShouldNotBeNull();
+        area.Detail.ShouldContain(row);
+        areaReport.Warnings.Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
+            .ShouldBeEmpty();
     }
 
     /// <summary>
@@ -1368,6 +1385,11 @@ public sealed partial class ChartRendererTests
     /// A stacked plot left out beside a drawn line is reported on §12's stacked row — "<c>c:grouping</c>
     /// stacked or percentStacked on a bar, line or area plot" — and not on its family's.
     /// </summary>
+    /// <remarks>
+    /// The area family draws, so a stacked area on the line's own pair is planned as §3.4's stacked
+    /// arm plans it — its frame shares the line's axes and W4003 says its series are not drawn —
+    /// rather than omitted with W4002 as a family no plan drew; the row it lands on is the same.
+    /// </remarks>
     [Fact]
     public void A_stacked_plot_left_out_beside_a_drawn_line_is_reported_on_the_stacked_row()
     {
@@ -1388,9 +1410,11 @@ public sealed partial class ChartRendererTests
 
         CompatibilityReport report = Report();
         report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal))
+            string.Equals(warning.Code, ChartWarnings.GroupingNotSupported, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Message.ShouldBe("Chart type areaChart not supported; plot omitted");
+            .Message.ShouldBe("Grouping 'stacked' not supported; series not rendered");
+        report.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal));
         Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
         report.Features.ShouldNotContain(
             static entry => string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal),

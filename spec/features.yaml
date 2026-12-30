@@ -165,7 +165,7 @@ features:
   - { id: F-CF-top10,             area: CF, title: "top10 rank/percent/bottom",                             milestone: M1, fs: FS-04, fixtures: [CF/open-5-top10-percent-rounding, CF/top10-variants] }
 
   # --- CHT (FS-05) ---
-  - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1S, fs: FS-05, fixtures: [CHT/detect-families] }
+  - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/area-basic] }
   - { id: F-CHT-axis-category,     area: CHT, title: "category axis incl. label skipping",              milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/axis-explicit, CHT/category-label-skip, CHT/legend-positions, CHT/numfmt-sourcelinked, CHT/title-legend-text, CHT/unsupported-detect] }
   - { id: F-CHT-axis-numfmt,       area: CHT, title: "axis label number formats (sourceLinked/explicit)", milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/numfmt-sourcelinked] }
   - { id: F-CHT-axis-value,        area: CHT, title: "value axis auto-scaling + explicit overrides",    milestone: M1,  fs: FS-05, fixtures: [CHT/detect-families, CHT/column-clustered-basic, CHT/bar-clustered-negative, CHT/axis-autoscale-matrix, CHT/no-cache-detect, CHT/axis-explicit, CHT/category-label-skip, CHT/legend-positions, CHT/numfmt-sourcelinked, CHT/title-legend-text, CHT/unsupported-detect] }

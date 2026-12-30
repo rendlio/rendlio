@@ -323,12 +323,14 @@ public sealed partial class CliExitCodeLadderTests
         // so `xl/charts/chart2.xml` and `chart3.xml` are DRAWN: their constructs are `rendered`, and
         // FS-09 §6 keeps `rendered` entries out of a convert report — so the four ids no other chart
         // in this package carries leave no row at all. RE-1163's line family then drew `chart4` and
-        // `chart7`'s line half and planned `chart5`'s stacked frame, which took three more:
-        // `F-CHT-line`, `F-CHT-markers`, and `F-CHT-axis-category`, whose every carrier is now one of
-        // the five planned charts. Everything still on §12's sentence keeps its row.
+        // planned `chart5`'s stacked frame, and its area family drew `chart7`'s area half, which took
+        // three more: `F-CHT-markers`, `F-CHT-area`, and `F-CHT-axis-category`, whose every carrier is
+        // now one of the five planned charts. `F-CHT-line` keeps its row: `chart7`'s line half sits on
+        // the second axis pair, which is §5.1's, and is reported `unsupported`. Everything still on
+        // §12's sentence keeps its row.
         //
-        // The row this test is about is unmoved: exit 2 comes from the thirteen ids that still carry
-        // an `unsupported` entry, and a family landing takes ids OFF that list one at a time without
+        // The row this test is about is unmoved: exit 2 comes from the ids that still carry an
+        // `unsupported` entry, and a family landing takes ids OFF that list one at a time without
         // ever emptying it while any M4 or M6 id remains.
         IReadOnlyList<string> registered =
             [.. Features.All.Where(static id => id.StartsWith("F-CHT-", StringComparison.Ordinal))
@@ -338,16 +340,16 @@ public sealed partial class CliExitCodeLadderTests
             "an empty registry slice would satisfy the comparison below without measuring "
             + "anything. CliChartFlaggingTests owns the cardinal.");
 
-        // The seven the bar and line families draw and nothing else in this package carries.
+        // The seven the bar, line and area families draw and nothing else in this package carries.
         IReadOnlyList<string> drawnOnly =
         [
             Features.F_CHT_BarClustered,
             Features.F_CHT_ColumnClustered,
             Features.F_CHT_AxisNumfmt,
             Features.F_CHT_Gridlines,
-            Features.F_CHT_Line,
             Features.F_CHT_Markers,
             Features.F_CHT_AxisCategory,
+            Features.F_CHT_Area,
         ];
 
         FeatureEntries(report)
@@ -386,7 +388,7 @@ public sealed partial class CliExitCodeLadderTests
             Case.Sensitive,
             "FS-05 W4021 is the sentence a chart part NO FAMILY DRAWS earns, and exit 2 without it "
             + "would leave the user unable to tell which content was not rendered. Three of this "
-            + "package's eight parts still earn it; the five the bar and line families plan do not, "
+            + "package's eight parts still earn it; the five the bar, line and area families plan do not, "
             + "which is what §12 means by being replaced construct by construct.");
 
         output.ShouldBeACompleteDocumentOf(
@@ -396,10 +398,10 @@ public sealed partial class CliExitCodeLadderTests
             + "`--recalculate=strict-v1` refusal, which this row is not. Four pages, and the chart "
             + "frames are what make it four: FS-03 §4.2(e) puts an anchor rectangle in the "
             + "used-range union, and this workbook's eight `twoCellAnchor` frames span columns D "
-            + "to AH, which §6.3 cuts into four column strips. Six of the eight frames still render "
-            + "empty — their families are not implemented — and the two clustered bar charts now "
-            + "draw, so what is under the rest is the five text cells and the blank remainder of "
-            + "the extent the file asked for.");
+            + "to AH, which §6.3 cuts into four column strips. Three of the eight frames still render "
+            + "empty — their families are not implemented — and the other five, the bar, line and "
+            + "area families' charts, now draw, so what is under the rest is the five text cells and "
+            + "the blank remainder of the extent the file asked for.");
     }
 
     [Fact]

@@ -248,6 +248,14 @@ internal sealed record PlottedSeries(
     /// or <see langword="null"/> for a series of a family that has neither (§3.1's bars).
     /// </summary>
     internal LineLook? Line { get; init; }
+
+    /// <summary>
+    /// Whether the series' own <c>c:spPr</c> fill is <c>a:noFill</c>, which states that nothing is
+    /// painted: §3.1's bar and §3.4's polygon are not, and neither is §9's square sample
+    /// (FS-05 <c>OPEN-37</c>(i)). <see cref="Color"/> is then the series' colour slot alone, which
+    /// an explicit outline that states no colour of its own still takes.
+    /// </summary>
+    internal bool NoFill { get; init; }
 }
 
 /// <summary>§3.2's stroke for one line series.</summary>

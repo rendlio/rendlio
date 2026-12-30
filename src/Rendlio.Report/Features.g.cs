@@ -77,7 +77,7 @@ public static class Features
     /// <summary>top10 rank/percent/bottom (FS-04, milestone M1).</summary>
     public const string F_CF_Top10 = "F-CF-top10";
 
-    /// <summary>area charts (standard grouping) (FS-05, milestone M1S).</summary>
+    /// <summary>area charts (standard grouping) (FS-05, milestone M1).</summary>
     public const string F_CHT_Area = "F-CHT-area";
 
     /// <summary>category axis incl. label skipping (FS-05, milestone M1).</summary>
@@ -936,7 +936,7 @@ public static class Features
         new(F_CF_TextMatch, "M1"),
         new(F_CF_TimePeriod, "M1"),
         new(F_CF_Top10, "M1"),
-        new(F_CHT_Area, "M1S"),
+        new(F_CHT_Area, "M1"),
         new(F_CHT_AxisCategory, "M1"),
         new(F_CHT_AxisNumfmt, "M1"),
         new(F_CHT_AxisValue, "M1"),

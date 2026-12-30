@@ -79,8 +79,8 @@ public sealed class DiagnoseConvertRungTests
     /// <c>invalid-input</c>/3, while the diagnose it cannot stop reads the ladder normally. FS-09
     /// <b>OPEN-6</b>'s text half: the only unsupported ids are FS-06's two text readings, which FS-09
     /// §5 rules outside a diagnose — one turns on this host's fonts rather than on the file, the other
-    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c> or
-    /// <c>c:lineChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
+    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c>, <c>c:lineChart</c>
+    /// or <c>c:areaChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
     /// renderer and so leaves at §12's <c>W4021</c> with every construct of the part
     /// <c>unsupported</c> — FS-05 Open 32 (l)'s documented fallback.
     /// </para>
@@ -106,6 +106,11 @@ public sealed class DiagnoseConvertRungTests
             "its only unsupported id is F-TXT-rtl, a fact about the file's characters that FS-06 §6.3 "
             + "nonetheless raises once per shaped cell — and which cells a run shapes is FS-03 §4's "
             + "answer, the half of FS-09 OPEN-6 still open.",
+        ["CHT/area-basic"] =
+            "an area chart, and an area plot beside a line plot on one axis pair, that ChartRenderer "
+            + "draws: the conversion grades what it drew and refuses nothing, while a diagnose runs no "
+            + "LAYOUT, offers the parts to no renderer and keeps FS-05 §12's sentence — W4021 and every "
+            + "construct unsupported (FS-05 Open 32 (l)).",
         ["CHT/bar-clustered-negative"] =
             "a c:barChart ChartRenderer draws: the conversion grades what it drew and refuses nothing, "
             + "while a diagnose runs no LAYOUT, offers the part to no renderer and keeps FS-05 §12's "
@@ -401,17 +406,17 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a TWENTIETH row added to silence a real gap, because
+        // its reason — but it would pass a TWENTY-FIRST row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it.
         Stated.Count.ShouldBe(
-            19,
-            "nineteen stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            20,
+            "twenty stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and thirteen fixtures whose charts a conversion draws and a diagnose "
+            + "outside a diagnose; and fourteen fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eight of bar charts, four of "
-            + "line charts, two of the line ones the same bytes under two paths, and one whole workbook. "
-            + "A twentieth is an "
+            + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
+            + "beside an area-and-line combo, and one whole workbook. A twenty-first is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }

@@ -341,9 +341,13 @@ internal sealed partial class ChartPlanBuilder
     /// markers, appended to the plot's clipped body.
     /// </summary>
     /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
+    /// <param name="slots">
+    /// The category axis's slots, which the group shares: a vertex's x is
+    /// <see cref="CategorySlots.Centre"/>, so a <c>c:orientation</c> of <c>maxMin</c> mirrors the line
+    /// with the bars, the areas and the axis's own marks.
+    /// </param>
     /// <param name="plot">The line plot and its series.</param>
     /// <param name="scale">The value axis's scale.</param>
-    /// <param name="categoryCount">§2's <c>n</c> — the slots the group shares.</param>
     /// <param name="body">The ops §4 step 7 wraps in the plot's clip.</param>
     /// <remarks>
     /// <para>
@@ -364,22 +368,22 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private void PaintLines(
         IrRect plotRect,
+        CategorySlots slots,
         PlotSeries plot,
         ValueScale scale,
-        int categoryCount,
         List<IrOp> body)
     {
+        int categoryCount = slots.Count;
         if (plot.Plot.Stacked || categoryCount == 0)
         {
             return;
         }
 
-        double slot = plotRect.W / categoryCount;
-        int markerStep = BoundarySkip(plotRect.W, categoryCount);
+        int markerStep = BoundarySkip(slots);
         bool clamped = false;
         bool thinned = false;
 
-        double X(int index) => plotRect.X + ((index + 0.5) * slot);
+        double X(int index) => slots.Centre(index);
 
         double Y(double value)
         {

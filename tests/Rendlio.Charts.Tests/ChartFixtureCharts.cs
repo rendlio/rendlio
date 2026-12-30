@@ -39,6 +39,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.NumFmtSourceLinked,
         ChartRenderFixtures.TitleLegendText,
         ChartRenderFixtures.UnsupportedDetect,
+        ChartRenderFixtures.AreaBasic,
     ];
 
     /// <summary>§7's chart text colour, which every title here is drawn in unless a run says otherwise.</summary>
@@ -104,6 +105,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.NumFmtSourceLinked => NumFmtSourceLinked,
         ChartRenderFixtures.TitleLegendText => TitleLegendText,
         ChartRenderFixtures.UnsupportedDetect => UnsupportedDetect,
+        ChartRenderFixtures.AreaBasic => AreaBasic,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "No README expectations for this fixture."),
     };
 
@@ -212,6 +214,29 @@ internal static class ChartFixtureCharts
             Gridlines = true,
             Series = [new("north", Accent[0], north), new("south", Accent[1], south), new("east", Accent[2], east)],
         };
+
+    // -------------------------------------------------------- CHT/area-basic ---
+
+    private static IReadOnlyList<ChartExpectation> AreaBasic =>
+    [
+        new("Regions", "Regions 1", 0, Frame(50.4, 189.0), new IrRect(72.5284, 217.8, 221.6488, 190.15))
+        {
+            Title = Plain("Plan and actual"),
+            Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1])]),
+            ValueAxis = new ValueAxisExpectation(-20.0, 60.0, 10.0, Labels("-20", "-10", "0", "10", "20", "30", "40", "50", "60")),
+            Gridlines = true,
+
+            // One polygon per run of numeric points: Plan's one, Actual's Jan-Feb and Apr-May.
+            Series = [new("Plan", Accent[0], 1), new("Actual", Accent[1], 2)],
+        },
+        new("Combo", "Combo 1", 1, Frame(50.4, 159.0), new IrRect(69.773, 187.8, 262.627, 190.15))
+        {
+            Title = Plain("Capacity and demand"),
+            ValueAxis = new ValueAxisExpectation(0.0, 40.0, 5.0, Labels("0", "5", "10", "15", "20", "25", "30", "35", "40")),
+            Gridlines = true,
+            Series = [new("Capacity", Accent[0], 1), new("Demand", Accent[1], 1)],
+        },
+    ];
 
     // ------------------------------------------------ CHT/series-color-cycle ---
 

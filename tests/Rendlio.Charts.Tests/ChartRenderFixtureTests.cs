@@ -21,7 +21,8 @@ namespace Rendlio.Charts.Tests;
 /// re-baselined for one reason and wrong for another is exactly what the pairing catches.
 /// </para>
 /// <para>
-/// §3.2's line family is <c>ChartRenderFixtureTests.Lines.cs</c>, over the same conversions.
+/// §3.2's line family is <c>ChartRenderFixtureTests.Lines.cs</c> and §3.4's area family is
+/// <c>ChartRenderFixtureTests.Areas.cs</c>, over the same conversions.
 /// </para>
 /// </remarks>
 public sealed partial class ChartRenderFixtureTests
