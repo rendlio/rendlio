@@ -212,7 +212,8 @@ public sealed record LayoutInputs(
 /// evaluate, and one that spends none of FS-04 §8's budget.
 /// </para>
 /// <para>
-/// <b>FS-12 §5's two layout-stage caps are spent here.</b> A <see cref="PageBudget"/> and a
+/// <b>FS-12 §5's page cap and grid cap are spent here</b>, and its cap on edited pictures in
+/// <see cref="EditBudget"/>. A <see cref="PageBudget"/> and a
 /// <see cref="GridBudget"/> are created once per call — each cap is a workbook total, and one call is
 /// one workbook — and <see cref="SheetPaginator"/> charges the grid budget with every print area's
 /// rows and columns before a sheet's first grid is built, then the page budget with every area's page

@@ -95,9 +95,10 @@ public sealed class DrawingLayerClassifyTests
 
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
         WorkbookModel workbook = LayoutFixtureRun.Read(fixture).Workbook;
+        var pictures = PictureInspection.Create(workbook.Media);
         foreach (Sheet sheet in workbook.Sheets)
         {
-            DrawingLayer.Classify(sheet, workbook.Media, builder);
+            DrawingLayer.Classify(sheet, pictures, builder);
         }
 
         CompatibilityReport classified = LayoutReport.Seal(builder);
@@ -365,6 +366,44 @@ public sealed class DrawingLayerClassifyTests
             .ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// A broken picture that two sheets crop is one broken part: W4103 once for the workbook, as a
+    /// conversion says it, and an occurrence for each picture.
+    /// </summary>
+    [Fact]
+    public void A_part_that_does_not_decode_is_named_once_for_the_workbook()
+    {
+        const string Part = "xl/media/image1.jpeg";
+        var media = new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
+        {
+            [Part] = new MediaImage(Part, "jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, 2, 2, HasAlpha: false),
+        };
+        DrawingFrame cropped = new(
+            DrawingFrameKind.Picture,
+            GraphicFrameContent.None,
+            TwoCellAnchor,
+            "Picture 1",
+            Hidden: false,
+            ChartPartName: null,
+            ImagePartName: Part,
+            PictureSource.Embedded,
+            Content: null,
+            PrintsWithSheet: true)
+        {
+            Crop = new PictureCrop(0, 0, 50_000, 0),
+        };
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        var builder = new ReportBuilder(LayoutEngineRun.Messages);
+        var pictures = PictureInspection.Create(media, theme: null, governor);
+        DrawingLayer.Classify(TestSheets.Of() with { Name = "One", Drawings = [cropped] }, pictures, builder);
+        DrawingLayer.Classify(TestSheets.Of() with { Name = "Two", Drawings = [cropped] }, pictures, builder);
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Warnings.Count(static warning => warning.Code == ParseWarnings.MediaNotRendered).ShouldBe(1);
+        report.Features.Single(static entry => entry.Id == Features.F_IMG_Picture).Count.ShouldBe(2);
+    }
+
     /// <summary>Every argument is guarded.</summary>
     [Fact]
     public void Null_arguments_are_refused()
@@ -372,9 +411,10 @@ public sealed class DrawingLayerClassifyTests
         DrawingFrame frame = Shape(TwoCellAnchor, RectGeometry, xfrm: null);
         var where = new ReportLocation("Sheet1", "B2", FrameName);
 
-        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(null!, NoMedia, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(null!, PictureInspection.Create(NoMedia), LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), null!, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), NoMedia, null!));
+        Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), PictureInspection.Create(NoMedia), null!));
+        Should.Throw<ArgumentNullException>(() => PictureInspection.Create(null!));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(null!, where, TestPictures.None, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, null!, TestPictures.None, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, where, TestPictures.None, null!));
@@ -415,7 +455,7 @@ public sealed class DrawingLayerClassifyTests
     private static CompatibilityReport Classified(params DrawingFrame[] frames)
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
-        DrawingLayer.Classify(TestSheets.Of() with { Drawings = frames }, NoMedia, builder);
+        DrawingLayer.Classify(TestSheets.Of() with { Drawings = frames }, PictureInspection.Create(NoMedia), builder);
         return LayoutReport.Seal(builder);
     }
 

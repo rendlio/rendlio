@@ -1,6 +1,7 @@
 # ADR-015 — FS-07 §8.4's Flate is written in this repository, not taken from the platform
 
-**Status:** accepted (`src/Rendlio.Render.Pdf/{IFlate,PinnedFlate,FlateSettings,DeflateEncoder,HuffmanCode,DeflateBitWriter}.cs`)
+**Status:** accepted (`src/Rendlio.Render.Pdf/{IFlate,PinnedFlate}.cs` and, since Addendum A,
+`src/Rendlio.Ir/{PinnedDeflate,FlateSettings,DeflateEncoder,HuffmanCode,DeflateBitWriter}.cs`)
 **Context:** FS-07 §8.4 (pinned in-tree Flate, level 6, default strategy, identical bytes across
 OS/architecture), FS-07 §8 acceptance, FS-07 §2 ADR-001 swap criterion 2 (determinism),
 ADR-001 Addendum A §A.6 instruction 7 (streams handed to PdfSharp already deflated),
@@ -265,3 +266,26 @@ the 8.0 runtime with `dotnet-install.sh` (the SDK image carries only 10.0), and 
 output. `cp: cannot create regular file '/usr/share/dotnet/dotnet': Text file busy` in that log is
 the installer writing over the binary the container is running; `Installation finished successfully`
 follows it and the run proceeds.
+
+Since Addendum A the four encoder files and `PinnedDeflate` are linked from `src/Rendlio.Ir`.
+
+---
+
+## Addendum A, 2026-12-29 — the encoder moves to `Rendlio.Ir`
+
+A cropped, turned or recoloured picture is a payload the layout stage writes (FS-03 §14.1), and it is
+held until the document is written. As a PNG of stored blocks it held every sample: forty crops of one
+flat 10-megapixel PNG, a workbook of 4 KB, took 1,999 MB. Compressed they take 287 MB. The runtime's
+compressor is no answer, for §A's reasons: the payload is in an `--emit-ir` golden and its digest in
+the report.
+
+So the RFC 1951 files moved, unchanged but for their namespace, to `src/Rendlio.Ir`, which both
+`Rendlio.Layout` and `Rendlio.Render.Pdf` refer to. `PinnedDeflate.CompressZlib` is their one public
+method; `IFlate` and `PinnedFlate` stay where FS-07 §8.4 has them and call it. No byte of a PDF moved:
+the pins of `Fs07FlateDeterminismTests` hold as they were.
+
+**The speed, measured the same day on one computer:** 30 MB of flat samples in 0.18 s, a screenshot of
+6.9 MB in 0.12 s, a photograph of 6.0 MB in 0.17 s. That is less than the decode in front of it.
+
+**The transcode of a BMP, a GIF or a TIFF still stores its blocks.** It writes one payload for a part,
+not one for a crop, and its bytes are pinned in the fixtures.

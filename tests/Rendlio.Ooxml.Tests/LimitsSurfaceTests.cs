@@ -41,6 +41,7 @@ public sealed class LimitsSurfaceTests
         limits.Value(LimitKind.UsedRangeCells).ShouldBe(limits.MaxUsedRangeCells);
         limits.Value(LimitKind.Pages).ShouldBe(limits.MaxPages);
         limits.Value(LimitKind.GridEntries).ShouldBe(limits.MaxGridEntries);
+        limits.Value(LimitKind.EditedPixels).ShouldBe(limits.MaxEditedPixels);
         limits.Value(LimitKind.Timeout).ShouldBe(300L);
         limits.Value(LimitKind.Memory).ShouldBe(4096L);
         limits.Value(LimitKind.CfRulesPerSheet).ShouldBe(limits.MaxCfRulesPerSheet);

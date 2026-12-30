@@ -100,6 +100,12 @@ public static class SecurityWarnings
     public const string GridEntriesExceeded = "W8114";
 
     /// <summary>
+    /// The workbook's cropped, mirrored, turned and recoloured pictures have more pixels to write again
+    /// than the cap allows (§5; FS-03 §14.1). Raised by <c>Rendlio.Layout</c> before the edit is made.
+    /// </summary>
+    public const string EditedPixelsExceeded = "W8115";
+
+    /// <summary>
     /// The FS-12 warning-code table, verbatim. Compose it with the other modules' tables
     /// through <see cref="WarningMessageTable.Combine"/> before handing the result to
     /// <see cref="ReportBuilder"/>.
@@ -140,5 +146,8 @@ public static class SecurityWarnings
         new(
             GridEntriesExceeded,
             "Print-area grids total {0} rows and columns; limit is {1} (RENDLIO_MAX_GRID_ENTRIES)"),
+        new(
+            EditedPixelsExceeded,
+            "Cropped, turned and recoloured pictures total {0} pixels; limit is {1} (RENDLIO_MAX_EDITED_PIXELS)"),
     ]);
 }

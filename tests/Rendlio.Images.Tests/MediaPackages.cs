@@ -95,6 +95,12 @@ internal sealed record PictureFrame(string Name, string? EmbedId)
     /// picture, in the shape Excel writes one — or <see langword="null"/> for an ordinary picture.
     /// </summary>
     internal string? SvgEmbedId { get; init; }
+
+    /// <summary>The attributes of <c>a:srcRect</c>, or empty for a picture that states none.</summary>
+    internal string Crop { get; init; } = string.Empty;
+
+    /// <summary><c>a:xfrm/@rot</c>, in sixtieth-thousandths of a degree.</summary>
+    internal int Rotation { get; init; }
 }
 
 /// <summary>
@@ -361,10 +367,14 @@ internal static class MediaPackages
             }
         }
 
-        xml.Append("<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>");
+        string crop = frame.Crop.Length == 0 ? string.Empty : $"<a:srcRect {frame.Crop}/>";
+        string turn = frame.Rotation == 0
+            ? string.Empty
+            : string.Create(CultureInfo.InvariantCulture, $" rot=\"{frame.Rotation}\"");
+        xml.Append(CultureInfo.InvariantCulture, $"{crop}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>");
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>""");
+            $"""<xdr:spPr><a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>""");
         xml.Append("</xdr:pic>");
     }
 

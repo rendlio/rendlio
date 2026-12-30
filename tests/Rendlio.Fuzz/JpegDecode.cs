@@ -30,6 +30,10 @@ namespace Rendlio.Fuzz;
 /// low tens of megabytes. The registry's value is not left untested:
 /// <c>JpegDecoderHostileTests</c> drives the decoder at exactly 100 000 000 and measures what a
 /// refusal above it costs.</para>
+/// <para><strong>What decodes is edited too.</strong> A cropped or turned photograph is written again from
+/// its own coefficients (<see cref="JpegEdits"/>, FS-03 §14.1), and every block of a hostile file reaches
+/// that writer. So the target turns the whole picture and cuts its middle, and holds the two results to
+/// what they promise: the turn decodes to exactly the turned samples, and the cut to its own size.</para>
 /// </remarks>
 internal static class JpegDecode
 {
@@ -44,7 +48,8 @@ internal static class JpegDecode
     /// <param name="jpeg">The raw bytes, seekable and rewound.</param>
     internal static void Exercise(Stream jpeg)
     {
-        DecodedImage image = JpegDecoder.Decode(ReadAll(jpeg), MaxPixels);
+        byte[] bytes = ReadAll(jpeg);
+        DecodedImage image = JpegDecoder.Decode(bytes, MaxPixels);
 
         // Read the plane to the end. The array is the decode's own output, so a raster sized from
         // the wrong MCU count or a component whose samples were written past their own rows is an
@@ -68,6 +73,49 @@ internal static class JpegDecode
         {
             throw new InvalidOperationException("JpegDecoder returned an alpha plane for a JPEG.");
         }
+
+        Edit(bytes, image);
+    }
+
+    private static void Edit(byte[] bytes, DecodedImage image)
+    {
+        var whole = new PixelWindow(0, 0, image.Width, image.Height);
+        var turned = new ImageOrientation(Mirrored: true, QuarterTurns: 1);
+        if (JpegEdits.Rearrange(bytes, whole, turned, MaxPixels) is { } turn)
+        {
+            DecodedImage expected = ImageEdits.Apply(image, whole, turned);
+            DecodedImage found = Kept(turn);
+            if (found.Width != expected.Width || found.Height != expected.Height || !found.Rgb.AsSpan().SequenceEqual(expected.Rgb))
+            {
+                throw new InvalidOperationException("JpegEdits turned a photograph into another picture.");
+            }
+        }
+
+        var middle = new PixelWindow(image.Width / 3, image.Height / 3, (image.Width + 2) / 3, (image.Height + 2) / 3);
+        if (JpegEdits.Rearrange(bytes, middle, default, MaxPixels) is { } cut)
+        {
+            DecodedImage found = Kept(cut);
+            if (found.Width != middle.Width || found.Height != middle.Height)
+            {
+                throw new InvalidOperationException("JpegEdits cut a photograph to another size.");
+            }
+        }
+    }
+
+    /// <summary>The picture inside an edited file: what it decodes to, without the filling before it.</summary>
+    private static DecodedImage Kept(JpegEdit edit)
+    {
+        // Up to one MCU of filling stands before the picture and one behind it, on each axis.
+        DecodedImage all = JpegDecoder.Decode(edit.Bytes, 4 * MaxPixels);
+        if (all.Width != edit.Width || all.Height != edit.Height)
+        {
+            throw new InvalidOperationException("JpegEdits wrote a frame of another size than it says.");
+        }
+
+        return ImageEdits.Apply(
+            all,
+            new PixelWindow(edit.Left, edit.Top, all.Width - edit.Left, all.Height - edit.Top),
+            default);
     }
 
     /// <summary>Reads the whole input into memory.</summary>

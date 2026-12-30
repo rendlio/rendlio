@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Render.Pdf;
 
 /// <summary>
@@ -19,6 +21,10 @@ namespace Rendlio.Render.Pdf;
 /// dependency closure of a package we ship, and it would need a licence record, an SBOM component
 /// and a provenance manifest for a few hundred lines of RFC 1951. §B of that ADR is the decision.
 /// </para>
+/// <para>
+/// The encoder itself is <see cref="PinnedDeflate"/> in <c>Rendlio.Ir</c>, because an edited picture is
+/// compressed with it too (ADR-015 Addendum A).
+/// </para>
 /// </remarks>
 public sealed class PinnedFlate : IFlate
 {
@@ -30,5 +36,5 @@ public sealed class PinnedFlate : IFlate
     public static PinnedFlate Instance { get; } = new PinnedFlate();
 
     /// <inheritdoc />
-    public byte[] Compress(ReadOnlySpan<byte> data) => DeflateEncoder.CompressZlib(data);
+    public byte[] Compress(ReadOnlySpan<byte> data) => PinnedDeflate.CompressZlib(data);
 }

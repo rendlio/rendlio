@@ -320,27 +320,18 @@ public sealed class DrawingLayer
     /// none of them.
     /// </summary>
     /// <param name="sheet">The sheet whose <see cref="Sheet.Drawings"/> are walked.</param>
-    /// <param name="media">
-    /// The workbook's admitted media (<see cref="WorkbookModel.Media"/>): whether a picture's bytes
-    /// are usable is the one fact the picture arm needs that the frame does not carry, and a diagnose
-    /// runs FS-01 §2.1's images module exactly as a conversion does.
+    /// <param name="pictures">
+    /// The workbook's pictures, one object for every sheet: whether a picture's bytes are usable is the
+    /// one fact the picture arm needs that the frame does not carry, and a diagnose runs FS-01 §2.1's
+    /// images module exactly as a conversion does.
     /// </param>
     /// <param name="report">
     /// The run accumulator: FS-19 §11's occurrences, and the W42xx rows §2–§6 raise on the way; and
     /// FS-03 §14.1's <c>F-IMG-picture</c> occurrences with their W3023 rows, and FS-01 §2.1.1's
     /// <c>F-IMG-svg</c> ones with their W4104 and W4105 rows.
     /// </param>
-    /// <param name="theme">
-    /// The workbook's resolved theme, or <see langword="null"/>: an SVG picture's theme hooks resolve
-    /// against it exactly as a conversion's do (FS-01 §2.1.1).
-    /// </param>
-    /// <param name="governor">
-    /// The run's governor, which an SVG picture's part is read under (FS-12 §4) — required as soon as
-    /// <paramref name="media"/> holds an SVG payload a picture of this sheet embeds, and
-    /// <see langword="null"/> is otherwise accepted.
-    /// </param>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="sheet"/>, <paramref name="media"/> or <paramref name="report"/> is <see langword="null"/>.
+    /// <paramref name="sheet"/>, <paramref name="pictures"/> or <paramref name="report"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -375,22 +366,11 @@ public sealed class DrawingLayer
     /// difference FS-09 OPEN-6 records and the one <c>SparklineLayer.Classify</c> already has.
     /// </para>
     /// </remarks>
-    public static void Classify(
-        Sheet sheet,
-        IReadOnlyDictionary<string, MediaImage> media,
-        ReportBuilder report,
-        ResolvedTheme? theme = null,
-        ResourceGovernor? governor = null)
+    public static void Classify(Sheet sheet, PictureInspection pictures, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        ArgumentNullException.ThrowIfNull(media);
+        ArgumentNullException.ThrowIfNull(pictures);
         ArgumentNullException.ThrowIfNull(report);
-
-        // A table of this call's own: a diagnose draws nothing, so all it keeps is which pictures decode.
-        var pictures = new PictureSources(
-            new ImageTable(media),
-            new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
-            governor);
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
@@ -420,11 +400,11 @@ public sealed class DrawingLayer
             ReportLocation where = DrawingFrames.Locate(sheet, frame);
             if (PictureFramePainter.Draws(frame.Kind))
             {
-                PictureFramePainter.Grade(frame, where, pictures, report);
+                PictureFramePainter.Grade(frame, where, pictures.Sources, report);
             }
             else
             {
-                ShapeFramePainter.Grade(frame, where, pictures, report);
+                ShapeFramePainter.Grade(frame, where, pictures.Sources, report);
             }
         }
     }

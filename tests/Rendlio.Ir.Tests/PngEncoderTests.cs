@@ -62,6 +62,31 @@ public class PngEncoderTests
         Assert.Equal(source.Alpha, round.Alpha);
     }
 
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void The_compressed_form_is_the_same_picture_in_fewer_bytes(int width, int height, bool transparent)
+    {
+        DecodedImage source = Generate(width, height, transparent);
+
+        byte[] png = PngEncoder.EncodeCompressed(source);
+        DecodedImage round = PngDecoder.Decode(png, SixtyFourMegapixels);
+
+        Assert.Equal((source.Width, source.Height), (round.Width, round.Height));
+        Assert.Equal(source.Rgb, round.Rgb);
+        Assert.Equal(source.Alpha, round.Alpha);
+        Assert.Equal(["IHDR", "IDAT", "IEND"], Chunks(png));
+        Assert.True(png.Length <= PngEncoder.Encode(source).Length + 8, "a block that does not shrink is stored");
+    }
+
+    [Fact]
+    public void The_compressed_form_of_a_flat_picture_is_a_thousandth_of_its_samples()
+    {
+        // What a crop of a screenshot costs until the document is written: 3 MB of samples, one colour.
+        byte[] png = PngEncoder.EncodeCompressed(new DecodedImage(1000, 1000, new byte[3_000_000], Alpha: null));
+
+        Assert.InRange(png.Length, 1, 5_000);
+    }
+
     [Fact]
     public void An_alpha_plane_that_is_entirely_opaque_is_dropped_rather_than_written()
     {

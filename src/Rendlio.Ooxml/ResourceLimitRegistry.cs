@@ -71,6 +71,11 @@ public static class ResourceLimitRegistry
         // cap by hiding every row is refused before its first row record exists. Not graceful, for
         // the reason the row above gives.
         new(LimitKind.GridEntries, "RENDLIO_MAX_GRID_ENTRIES", SecurityWarnings.GridEntriesExceeded),
+
+        // FS-03 §14.1's edits. A crop is a payload of its own, so neither the per-decode cap nor the
+        // per-sheet count bounds how many a small file can ask for; Rendlio.Layout charges each one's
+        // pixels against a workbook total before it decodes.
+        new(LimitKind.EditedPixels, "RENDLIO_MAX_EDITED_PIXELS", SecurityWarnings.EditedPixelsExceeded),
         new(LimitKind.Timeout, "RENDLIO_TIMEOUT", SecurityWarnings.TimeoutExceeded),
         new(LimitKind.Memory, "RENDLIO_MAX_MEMORY", SecurityWarnings.MemoryCapExceeded),
 

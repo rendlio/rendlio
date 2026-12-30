@@ -384,6 +384,93 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
+    /// A photograph that is turned or cropped stays a photograph: a JPEG about as large as it was, and not
+    /// its samples. A turn moves every sample and changes none.
+    /// </summary>
+    [Fact]
+    public void A_turned_photograph_stays_a_JPEG_of_the_same_samples()
+    {
+        byte[] photograph = Photograph();
+        PictureFramePlan plan = PlanOver(photograph, Picture(PictureSource.Embedded, JpegPart) with
+        {
+            Transform = new PictureTransform(5_400_000, false, false),
+        });
+
+        plan.Image.Codec.ShouldBe("jpeg");
+        plan.Image.Bytes.Length.ShouldBeLessThan(photograph.Length * 5 / 4);
+        (plan.Picture.Left, plan.Picture.Top).ShouldBe((0, 0));
+        plan.Paint(Page, SheetRect).ShouldBe([new IrImageOp(0, Page.Map(SheetRect))]);
+
+        DecodedImage before = JpegDecoder.Decode(photograph, 1_000_000);
+        DecodedImage after = JpegDecoder.Decode(plan.Image.Bytes.Span, 1_000_000);
+        after.Rgb.ShouldBe(ImageEdits.Apply(before, new PixelWindow(0, 0, 32, 32), new ImageOrientation(false, 1)).Rgb);
+    }
+
+    /// <summary>
+    /// A crop's payload begins where the photograph's blocks do, and a clip cuts the filling off: the
+    /// window's first pixel stands at the frame's corner, and one pixel is as large as the frame says.
+    /// </summary>
+    [Fact]
+    public void A_cropped_photograph_is_laid_so_that_its_window_fills_the_frame()
+    {
+        // Columns 10 to 25 and rows 4 to 19 of 32 by 32, whose blocks of colour are 16 pixels wide.
+        PictureFramePlan plan = PlanOver(Photograph(), Picture(PictureSource.Embedded, JpegPart) with
+        {
+            Crop = new PictureCrop(31_250, 12_500, 18_750, 37_500),
+        });
+
+        plan.Image.Codec.ShouldBe("jpeg");
+        (plan.Picture.Left, plan.Picture.Top).ShouldBe((10, 4));
+        (plan.Image.Width, plan.Image.Height).ShouldBe((26, 20));
+
+        IrRect frame = Page.Map(SheetRect);
+        IReadOnlyList<IrOp> ops = plan.Paint(Page, SheetRect);
+        ops.Count.ShouldBe(4);
+        ops[0].ShouldBe(new IrSaveOp());
+        ops[1].ShouldBe(new IrClipRectOp(frame));
+        ops[3].ShouldBe(new IrRestoreOp());
+
+        IrRect payload = ops[2].ShouldBeOfType<IrImageOp>().Rect;
+        payload.X.ShouldBe(frame.X - (frame.W * 10 / 16), 1e-9);
+        payload.Y.ShouldBe(frame.Y - (frame.H * 4 / 16), 1e-9);
+        (payload.X + payload.W).ShouldBe(frame.X + frame.W, 1e-9);
+        (payload.Y + payload.H).ShouldBe(frame.Y + frame.H, 1e-9);
+    }
+
+    /// <summary>
+    /// What a JPEG cannot carry is written without loss, and the workbook has a number of pixels for it:
+    /// a photograph in other colours counts, one in its own does not, and one edit counts once.
+    /// </summary>
+    [Fact]
+    public void Only_what_is_written_without_loss_is_counted()
+    {
+        var images = new ImageTable(new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
+        {
+            [JpegPart] = new MediaImage(JpegPart, "jpeg", Photograph(), 32, 32, HasAlpha: false),
+        });
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults with { MaxEditedPixels = 1_024 }, CancellationToken.None);
+        PictureSources sources = Sources(images) with { Governor = governor };
+        DrawingFrame turned = Picture(PictureSource.Embedded, JpegPart) with { Transform = new PictureTransform(5_400_000, false, false) };
+        DrawingFrame grey = turned with { Constructs = new PictureConstructs([], new PictureRecolour(Greyscale: true)) };
+
+        PictureFramePlan recoloured = Planned(grey);
+        recoloured.Image.Codec.ShouldBe("png");
+        Planned(grey).Image.ShouldBeSameAs(recoloured.Image);
+        Planned(turned).Image.Codec.ShouldBe("jpeg");
+
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(
+            () => Planned(grey with { Crop = new PictureCrop(0, 0, 50_000, 0) }));
+        refusal.Kind.ShouldBe(LimitKind.EditedPixels);
+        refusal.Fault.Code.ShouldBe(SecurityWarnings.EditedPixelsExceeded);
+        refusal.Fault.ExitCode.ShouldBe(4);
+        refusal.Message.ShouldBe(
+            "W8115: Cropped, turned and recoloured pictures total 1536 pixels; limit is 1024 (RENDLIO_MAX_EDITED_PIXELS)");
+
+        PictureFramePlan Planned(DrawingFrame frame) =>
+            PictureFramePainter.Plan(frame, SheetRect, Where, sources, LayoutReport.Builder()).ShouldBeOfType<PictureFramePlan>();
+    }
+
+    /// <summary>
     /// A picture that has to be decoded to be drawn and does not decode is drawn by neither back-end:
     /// <c>unsupported</c> once per picture, and W4103 once for the part.
     /// </summary>
@@ -818,6 +905,27 @@ public sealed class PictureFramePainterTests : IDisposable
         }
 
         return PngEncoder.Encode(new DecodedImage(width, height, rgb, Alpha: null));
+    }
+
+    /// <summary>A photograph of 32 by 32 pixels in blocks of 16: <c>spec/jpeg-cases</c>.</summary>
+    private static byte[] Photograph() => File.ReadAllBytes(RepoPaths.File("spec/jpeg-cases/baseline-420-colour.jpg"));
+
+    /// <summary>One frame planned over one photograph, which is drawn with nothing to report.</summary>
+    private PictureFramePlan PlanOver(byte[] photograph, DrawingFrame frame)
+    {
+        var images = new ImageTable(new Dictionary<string, MediaImage>(StringComparer.OrdinalIgnoreCase)
+        {
+            [JpegPart] = new MediaImage(JpegPart, "jpeg", photograph, 32, 32, HasAlpha: false),
+        });
+        ReportBuilder builder = LayoutReport.Builder();
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldBeEmpty();
+        _governor.TrackedNativeBytes.ShouldBe(0);
+        return plan;
     }
 
     private static DecodedImage Decoded(byte[] png) => PngDecoder.Decode(png, 1_000_000);

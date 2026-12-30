@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
 

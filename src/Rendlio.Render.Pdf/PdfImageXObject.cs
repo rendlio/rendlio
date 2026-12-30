@@ -81,8 +81,8 @@ public enum PdfImageFallback
     /// <see cref="PngDecoder.Decode"/> refused — malformed structure, an undefined
     /// colour-type/bit-depth pair, a filter byte above 4, image data that is not a decodable zlib
     /// stream — or a JPEG <see cref="JpegDecoder.Decode"/> refused, on row 1 as on row 2: a scan
-    /// that is truncated or breaks its own coding rules, a table no segment defined, a sampling
-    /// factor above the two that decoder implements. Either, too, for more pixels than
+    /// that is truncated or breaks its own coding rules, a table no segment defined, sampling
+    /// factors that decoder does not implement. Either, too, for more pixels than
     /// <see cref="PdfImageXObject.MaxPixels"/> admits.
     /// </summary>
     /// <remarks>

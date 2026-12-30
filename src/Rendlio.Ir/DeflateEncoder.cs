@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace Rendlio.Render.Pdf;
+namespace Rendlio.Ir;
 
 /// <summary>
 /// RFC 1951 deflate inside an RFC 1950 zlib wrapper — the managed Flate FS-07 §8.4 pins in-tree.

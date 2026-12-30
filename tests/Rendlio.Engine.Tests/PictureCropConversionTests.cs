@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Rendlio.Images.Tests;
 using Rendlio.Ir;
 using Rendlio.Layout;
 using Rendlio.Render.Pdf.Tests;
@@ -130,6 +131,61 @@ public sealed class PictureCropConversionTests
         using SKBitmap first = Decode(pages[0]);
         IrRect raster = Images(golden.Pages[0])[2].Image;
         Classify(first.GetPixel(Px(raster.X - (raster.W / 8.0)), Px(raster.Y + (raster.H / 2.0)))).ShouldBe("paper");
+    }
+
+    /// <summary>
+    /// A cropped photograph and a turned one go into the PDF as the JPEGs they are, each about as large as
+    /// the part, and the page shows the pixels their markup leaves where it puts them.
+    /// </summary>
+    [Fact]
+    public void A_cropped_and_a_turned_photograph_stay_photographs()
+    {
+        byte[] photograph = File.ReadAllBytes(Path.Combine(RepoPaths.Root, "spec", "jpeg-cases", "baseline-420-colour.jpg"));
+        using var scratch = new OutputDirectory();
+        string path = scratch.PathTo("photographs.xlsx");
+        File.WriteAllBytes(path, MediaPackages.Build(
+            "Photographs",
+            [new MediaPart("xl/media/image1.jpeg", "jpeg", "image/jpeg", photograph)],
+            [
+                new PictureFrame("Cropped", MediaPart.EmbedId(0)) { Crop = "l=\"31250\" t=\"12500\" r=\"18750\" b=\"37500\"" },
+                new PictureFrame("Turned", MediaPart.EmbedId(0)) { Rotation = 5_400_000 },
+            ]));
+
+        using var pdf = new Run(OutputFormat.Pdf, path);
+        pdf.Outcome.ExitCode.ShouldBe(0);
+        List<PdfObject> images =
+            [.. new PdfFile(pdf.Single()).Objects.Where(static candidate => candidate.Name("/Subtype") == "Image")];
+        images.Count.ShouldBe(2);
+        images.ShouldAllBe(static image => image.Name("/Filter") == "DCTDecode");
+        images.ShouldAllBe(image => PdfFontObjects.Integer(image, "/Length") < photograph.Length * 5 / 4);
+
+        DecodedImage source = JpegDecoder.Decode(photograph, 1_000_000);
+        using ConversionRunResult laid = ConversionRun.Run(emitIr: true, path: path);
+        List<(IrRect Clip, IrRect Image)> drawn = Images(
+            IrJson.ReadUtf8(File.ReadAllBytes(laid.Output.PathTo(ConversionRun.IrName))).Pages.ShouldHaveSingleItem());
+        using var png = new Run(OutputFormat.Png, path);
+        using SKBitmap page = Decode(png.Single());
+
+        // The cropped one is clipped to its frame, and the frame shows columns 10 to 25 and rows 4 to 19.
+        Shows(drawn[0].Clip, 16, (x, y) => (10 + x, 4 + y));
+
+        // A clockwise quarter turn: a column of the page is a row of the source, from the bottom up.
+        Shows(drawn[1].Image, 32, static (x, y) => (y, 31 - x));
+
+        void Shows(IrRect frame, int side, Func<int, int, (int Column, int Row)> from)
+        {
+            for (int y = 2; y < side; y += 3)
+            {
+                for (int x = 2; x < side; x += 3)
+                {
+                    (int column, int row) = from(x, y);
+                    SKColor seen = page.GetPixel(Px(frame.X + (frame.W * (x + 0.5) / side)), Px(frame.Y + (frame.H * (y + 0.5) / side)));
+                    int at = ((row * source.Width) + column) * 3;
+                    int off = Math.Abs(seen.Red - source.Rgb[at]) + Math.Abs(seen.Green - source.Rgb[at + 1]) + Math.Abs(seen.Blue - source.Rgb[at + 2]);
+                    off.ShouldBeLessThan(40, $"({x}, {y}) of {side} shows {seen} and not column {column}, row {row}");
+                }
+            }
+        }
     }
 
     /// <summary>

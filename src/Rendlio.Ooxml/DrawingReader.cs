@@ -501,9 +501,9 @@ public static class DrawingReader
     /// content part take <see cref="ReadOpaqueContent"/>, which reads the identity and the two
     /// relationships and consumes the rest. A top-level frame lifts the result onto its own
     /// members, which is why <see cref="GroupMember"/> is what the walk produces at both depths: the
-    /// record holds exactly the facts that do not depend on having an anchor. The picture facts
-    /// FS-03 §14.1 states are the one thing beside it, and only an anchored picture reads them —
-    /// see <see cref="FrameContent"/>.
+    /// record holds exactly the facts that do not depend on having an anchor. An anchored picture's
+    /// facts of FS-03 §14.1 stand beside it, and a grouped one's are its content — see
+    /// <see cref="FrameContent"/>.
     /// </remarks>
     private static FrameContent ReadFrameContent(
         XmlReader reader,
@@ -1330,7 +1330,13 @@ public static class DrawingReader
         {
             get
             {
-                PictureRecolour recolour = _recolour;
+                // The whole alpha and a luminance of nothing change no sample, and an edit that changes
+                // nothing would cost a photograph its own form.
+                PictureRecolour recolour = _recolour with
+                {
+                    Alpha = _recolour.Alpha is Whole ? null : _recolour.Alpha,
+                    Luminance = _recolour.Luminance == new PictureLuminance(0, 0) ? null : _recolour.Luminance,
+                };
                 List<string> names = [.. _constructs];
                 switch (_key)
                 {
@@ -1483,7 +1489,8 @@ public static class DrawingReader
             }
             else if (string.Equals(name, "clrChange", StringComparison.Ordinal) && _key is null)
             {
-                _key = (null, null, true);
+                // @useA="0" leaves the picture's own alpha out of the match, which has no rule here yet.
+                _key = (null, null, reader.GetAttribute("useA") is not ("0" or "false"));
             }
             else
             {

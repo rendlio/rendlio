@@ -333,6 +333,14 @@ internal sealed class ShapeFramePainter
     /// path FS-12 §4 keeps exception-free. The magnitude, because <see cref="AnchorGeometry"/>
     /// normalises a negative extent to its bounding box for <c>frameRect</c> too.
     /// </remarks>
+    private static IrRect? Sized(EmuVector extent)
+    {
+        double width = Math.Abs(extent.XEmu / EmuPerPoint);
+        double height = Math.Abs(extent.YEmu / EmuPerPoint);
+
+        return width > 0.0 && height > 0.0 ? new IrRect(0.0, 0.0, width, height) : null;
+    }
+
     /// <summary>The <c>@rot</c> of a frame's own transform, or 0 when it states none.</summary>
     private static double Rotation(DrawingFrame frame) => frame.Content switch
     {
@@ -341,14 +349,6 @@ internal sealed class ShapeFramePainter
         GroupContent group => group.Transform?.Rotation,
         _ => frame.Transform?.Rotation,
     } ?? 0;
-
-    private static IrRect? Sized(EmuVector extent)
-    {
-        double width = Math.Abs(extent.XEmu / EmuPerPoint);
-        double height = Math.Abs(extent.YEmu / EmuPerPoint);
-
-        return width > 0.0 && height > 0.0 ? new IrRect(0.0, 0.0, width, height) : null;
-    }
 
     /// <summary>
     /// The box FS-09 §5 grades a frame in whose markup states no size (<see cref="StatedBox"/> answers

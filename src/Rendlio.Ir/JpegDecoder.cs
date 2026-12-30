@@ -103,6 +103,9 @@ public static class JpegDecoder
     /// <summary>The first restart marker; there are eight, <c>RST0</c> to <c>RST7</c>.</summary>
     private const byte Rst0 = 0xD0;
 
+    /// <summary>The marker an ICC profile travels in.</summary>
+    private const byte App2 = 0xE2;
+
     /// <summary>Adobe's colour-transform marker.</summary>
     private const byte App14 = 0xEE;
 
@@ -113,22 +116,22 @@ public static class JpegDecoder
     private const int Precision = 8;
 
     /// <summary>One block's side, in samples (T.81 §A.3.3).</summary>
-    private const int BlockSide = 8;
+    internal const int BlockSide = 8;
 
     /// <summary>One block's samples.</summary>
-    private const int BlockSamples = BlockSide * BlockSide;
+    internal const int BlockSamples = BlockSide * BlockSide;
 
     /// <summary>The largest sampling factor T.81 §B.2.2 admits.</summary>
     private const int MaxSamplingFactor = 4;
 
     /// <summary>The most blocks T.81 §B.2.3 lets one interleaved MCU hold.</summary>
-    private const int MaxBlocksPerMcu = 10;
+    internal const int MaxBlocksPerMcu = 10;
 
     /// <summary>How many quantization and Huffman table slots T.81 defines per class.</summary>
     private const int TableSlots = 4;
 
     /// <summary>T.81 §F.1.2.1's level shift for 8-bit samples: <c>2^(P-1)</c>.</summary>
-    private const int LevelShift = 1 << (Precision - 1);
+    internal const int LevelShift = 1 << (Precision - 1);
 
     /// <summary>
     /// The <see cref="System.Exception.Data"/> key marking a refusal as one this decoder already
@@ -146,7 +149,7 @@ public static class JpegDecoder
     /// rather than at the point of use: one order, chosen once, and the inverse DCT below never has
     /// to know the sequence exists.
     /// </remarks>
-    private static ReadOnlySpan<byte> ZigZag =>
+    internal static ReadOnlySpan<byte> ZigZag =>
     [
         0, 1, 8, 16, 9, 2, 3, 10,
         17, 24, 32, 25, 18, 11, 4, 5,
@@ -160,6 +163,9 @@ public static class JpegDecoder
 
     /// <summary><c>Adobe</c> — the <c>APP14</c> payload's identifier, as <see cref="ImageHeader"/> spells it.</summary>
     private static ReadOnlySpan<byte> AdobeIdentifier => [0x41, 0x64, 0x6F, 0x62, 0x65];
+
+    /// <summary>What an <c>APP2</c> that carries an ICC profile opens with (ICC.1 §B.4).</summary>
+    private static ReadOnlySpan<byte> IccIdentifier => "ICC_PROFILE\0"u8;
 
     /// <summary>
     /// T.81 §A.3.3's one-dimensional inverse-DCT kernel, in 16-bit fixed point:
@@ -220,7 +226,7 @@ public static class JpegDecoder
     /// than merely quiet.
     /// </para>
     /// </remarks>
-    private static ReadOnlySpan<int> Cosines =>
+    internal static ReadOnlySpan<int> Cosines =>
     [
         23170, 23170, 23170, 23170, 23170, 23170, 23170, 23170,
         32138, 27246, 18205, 6393, -6393, -18205, -27246, -32138,
@@ -294,12 +300,27 @@ public static class JpegDecoder
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixels);
 
+        Frame frame = ReadCoefficients(jpeg, maxPixels, out DecodeState state);
+        return Reconstruct(frame, state);
+    }
+
+    /// <summary>
+    /// Reads every scan and stops there: the frame with its quantized coefficients in place, which is
+    /// all <see cref="JpegEdits"/> needs of a photograph.
+    /// </summary>
+    /// <param name="jpeg">The encoded image.</param>
+    /// <param name="maxPixels">The pixel cap, as <see cref="Decode"/> takes it.</param>
+    /// <param name="state">The walk's tables and markers.</param>
+    /// <returns>The frame.</returns>
+    /// <exception cref="InvalidDataException">As on <see cref="Decode"/>.</exception>
+    internal static Frame ReadCoefficients(ReadOnlySpan<byte> jpeg, long maxPixels, out DecodeState state)
+    {
         if (jpeg.Length < 2 || jpeg[0] != 0xFF || jpeg[1] != Soi)
         {
             throw Refuse("SOI", "the file does not open with the two bytes FF D8.");
         }
 
-        var state = new DecodeState { MaxPixels = maxPixels };
+        state = new DecodeState { MaxPixels = maxPixels };
         int at = 2;
 
         while (TryNextMarker(jpeg, ref at, out byte marker))
@@ -319,8 +340,24 @@ public static class JpegDecoder
             throw Refuse("SOS", "the file carries a frame header and no scan.");
         }
 
-        return Reconstruct(frame, state);
+        foreach (Component component in frame.Components)
+        {
+            _ = Quantization(component, state);
+        }
+
+        return frame;
     }
+
+    /// <summary>The quantization table a component names, in natural order.</summary>
+    /// <param name="component">The component.</param>
+    /// <param name="state">The walk's tables, as they stand after the last marker.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="InvalidDataException">No <c>DQT</c> segment defined it.</exception>
+    internal static int[] Quantization(Component component, DecodeState state) => state.Quantization[component.Tq]
+        ?? throw Refuse(
+            "SOFn",
+            "component " + Count(component.Id) + " names quantization table " + Count(component.Tq)
+                + ", which no DQT segment defined.");
 
     /// <summary>What the marker walk has read so far, and the tables a scan will need.</summary>
     /// <remarks>
@@ -328,7 +365,7 @@ public static class JpegDecoder
     /// without the whole walk becoming one method. It holds no span: the input is passed to each
     /// reader, which is what keeps the lifetime question the compiler's rather than a comment's.
     /// </remarks>
-    private sealed class DecodeState
+    internal sealed class DecodeState
     {
         /// <summary>The pixel cap, applied to the frame header before any allocation.</summary>
         internal required long MaxPixels { get; init; }
@@ -356,10 +393,17 @@ public static class JpegDecoder
 
         /// <summary>Whether at least one scan was decoded.</summary>
         internal bool AnyScan { get; set; }
+
+        /// <summary>
+        /// The segments that say what the samples' colours mean — Adobe's <c>APP14</c> and an ICC
+        /// profile's <c>APP2</c>s — as the marker and where the payload lies, for a file made of this
+        /// one's coefficients.
+        /// </summary>
+        internal List<(byte Marker, Range Payload)> ColourSegments { get; } = [];
     }
 
     /// <summary>What <c>SOFn</c> declared, validated, with the component geometry it implies.</summary>
-    private sealed class Frame
+    internal sealed class Frame
     {
         /// <summary>Whether the frame is <c>SOF2</c>, so the scans carry spectral selection.</summary>
         internal bool Progressive { get; init; }
@@ -387,7 +431,7 @@ public static class JpegDecoder
     }
 
     /// <summary>One frame component: what it declared, where its coefficients live, and its samples.</summary>
-    private sealed class Component
+    internal sealed class Component
     {
         /// <summary>The component identifier <c>Ci</c>.</summary>
         internal int Id { get; init; }
@@ -443,7 +487,7 @@ public static class JpegDecoder
     /// <param name="MaxCode">Largest code of each length, or −1 when the length has no codes.</param>
     /// <param name="ValuePointer">Index into <paramref name="Values"/> of each length's first value.</param>
     /// <param name="Values">The <c>HUFFVAL</c> list, in the order the segment wrote it.</param>
-    private sealed record HuffmanTable(int[] MinCode, int[] MaxCode, int[] ValuePointer, byte[] Values);
+    internal sealed record HuffmanTable(int[] MinCode, int[] MaxCode, int[] ValuePointer, byte[] Values);
 
     /// <summary>The parameters one scan header declared (T.81 §B.2.3).</summary>
     /// <param name="Components">The components this scan codes, in scan order.</param>
@@ -726,6 +770,15 @@ public static class JpegDecoder
 
             case App14:
                 ReadAdobe(payload, state);
+                if (payload.StartsWith(AdobeIdentifier))
+                {
+                    state.ColourSegments.Add((marker, (at + 2)..next));
+                }
+
+                break;
+
+            case App2 when payload.StartsWith(IccIdentifier):
+                state.ColourSegments.Add((marker, (at + 2)..next));
                 break;
 
             case Dnl:
@@ -1711,13 +1764,7 @@ public static class JpegDecoder
     {
         foreach (Component component in frame.Components)
         {
-            int[] quantization = state.Quantization[component.Tq]
-                ?? throw Refuse(
-                    "SOFn",
-                    "component " + Count(component.Id) + " names quantization table " + Count(component.Tq)
-                        + ", which no DQT segment defined.");
-
-            component.Samples = InverseTransform(component, quantization);
+            component.Samples = InverseTransform(component, Quantization(component, state));
         }
 
         byte[] rgb = new byte[(long)frame.Width * frame.Height * 3];
@@ -1736,78 +1783,92 @@ public static class JpegDecoder
         int stride = component.SampleStride;
         byte[] samples = new byte[(long)stride * component.BlocksPerColumn * BlockSide];
 
-        Span<long> rowPass = stackalloc long[BlockSamples];
-
         for (int blockRow = 0; blockRow < component.BlocksPerColumn; blockRow++)
         {
             for (int blockColumn = 0; blockColumn < component.BlocksPerLine; blockColumn++)
             {
-                int at = (((blockRow * component.BlocksPerLine) + blockColumn) * BlockSamples);
-                ReadOnlySpan<int> coefficients = component.Coefficients.AsSpan(at, BlockSamples);
-
-                // Pass one, along the rows: for each coefficient row v, the 1-D kernel over u.
-                // Nothing is descaled here, so the only rounding in the whole transform is the one
-                // at the end of pass two.
-                //
-                // Unchecked deliberately, and over the whole pass rather than over the accumulation
-                // alone: see Cosines' remarks. No conforming 8-bit frame comes within twelve orders
-                // of magnitude of this type's range, and the malformed progressive frame that can
-                // is answered by a wrap rather than by an exception type this method's contract
-                // does not declare.
-                unchecked
-                {
-                    for (int v = 0; v < BlockSide; v++)
-                    {
-                        for (int x = 0; x < BlockSide; x++)
-                        {
-                            long sum = 0;
-                            for (int u = 0; u < BlockSide; u++)
-                            {
-                                int coefficient = coefficients[(v * BlockSide) + u];
-                                if (coefficient != 0)
-                                {
-                                    sum += (long)coefficient * quantization[(v * BlockSide) + u]
-                                        * Cosines[(u * BlockSide) + x];
-                                }
-                            }
-
-                            rowPass[(v * BlockSide) + x] = sum;
-                        }
-                    }
-                }
-
-                // Pass two, along the columns, then §F.1.2.1's level shift and the clamp to the
-                // 8-bit range the level shift's own arithmetic can leave.
-                //
-                // The unchecked scope has to reach past the accumulation here: the descale is a
-                // long addition onto a sum that may already have wrapped, and the level shift adds
-                // 128 to an int that may be int.MaxValue. Both sit in the enclosing context, so
-                // wrapping the `sum +=` alone would cover neither. The `(int)scaled` narrowing
-                // between them is the one step that cannot overflow — a long shifted right by 32
-                // is always within int — see Cosines' remarks.
-                unchecked
-                {
-                    for (int y = 0; y < BlockSide; y++)
-                    {
-                        int sampleRow = (blockRow * BlockSide) + y;
-                        for (int x = 0; x < BlockSide; x++)
-                        {
-                            long sum = 0;
-                            for (int v = 0; v < BlockSide; v++)
-                            {
-                                sum += rowPass[(v * BlockSide) + x] * Cosines[(v * BlockSide) + y];
-                            }
-
-                            long scaled = (sum + (1L << 31)) >> 32;
-                            samples[(sampleRow * stride) + (blockColumn * BlockSide) + x] =
-                                Clamp((int)scaled + LevelShift);
-                        }
-                    }
-                }
+                InverseBlock(
+                    component.Coefficients.AsSpan(((blockRow * component.BlocksPerLine) + blockColumn) * BlockSamples, BlockSamples),
+                    quantization,
+                    samples.AsSpan((blockRow * BlockSide * stride) + (blockColumn * BlockSide)),
+                    stride);
             }
         }
 
         return samples;
+    }
+
+    /// <summary>One block: dequantized, transformed, level-shifted and clamped.</summary>
+    /// <param name="coefficients">Its 64 quantized coefficients, in natural order.</param>
+    /// <param name="quantization">Its component's table.</param>
+    /// <param name="samples">Where its first sample goes.</param>
+    /// <param name="stride">How far apart two rows of <paramref name="samples"/> are.</param>
+    internal static void InverseBlock(
+        ReadOnlySpan<int> coefficients,
+        ReadOnlySpan<int> quantization,
+        Span<byte> samples,
+        int stride)
+    {
+        Span<long> rowPass = stackalloc long[BlockSamples];
+
+        // Pass one, along the rows: for each coefficient row v, the 1-D kernel over u.
+        // Nothing is descaled here, so the only rounding in the whole transform is the one
+        // at the end of pass two.
+        //
+        // Unchecked deliberately, and over the whole pass rather than over the accumulation
+        // alone: see Cosines' remarks. No conforming 8-bit frame comes within twelve orders
+        // of magnitude of this type's range, and the malformed progressive frame that can
+        // is answered by a wrap rather than by an exception type this method's contract
+        // does not declare.
+        unchecked
+        {
+            for (int v = 0; v < BlockSide; v++)
+            {
+                for (int x = 0; x < BlockSide; x++)
+                {
+                    long sum = 0;
+                    for (int u = 0; u < BlockSide; u++)
+                    {
+                        int coefficient = coefficients[(v * BlockSide) + u];
+                        if (coefficient != 0)
+                        {
+                            sum += (long)coefficient * quantization[(v * BlockSide) + u]
+                                * Cosines[(u * BlockSide) + x];
+                        }
+                    }
+
+                    rowPass[(v * BlockSide) + x] = sum;
+                }
+            }
+        }
+
+        // Pass two, along the columns, then §F.1.2.1's level shift and the clamp to the
+        // 8-bit range the level shift's own arithmetic can leave.
+        //
+        // The unchecked scope has to reach past the accumulation here: the descale is a
+        // long addition onto a sum that may already have wrapped, and the level shift adds
+        // 128 to an int that may be int.MaxValue. Both sit in the enclosing context, so
+        // wrapping the `sum +=` alone would cover neither. The `(int)scaled` narrowing
+        // between them is the one step that cannot overflow — a long shifted right by 32
+        // is always within int — see Cosines' remarks.
+        unchecked
+        {
+            for (int y = 0; y < BlockSide; y++)
+            {
+                for (int x = 0; x < BlockSide; x++)
+                {
+                    long sum = 0;
+                    for (int v = 0; v < BlockSide; v++)
+                    {
+                        sum += rowPass[(v * BlockSide) + x] * Cosines[(v * BlockSide) + y];
+                    }
+
+                    long scaled = (sum + (1L << 31)) >> 32;
+                    samples[(y * stride) + x] =
+                        Clamp((int)scaled + LevelShift);
+                }
+            }
+        }
     }
 
     /// <summary>Upsamples every component to the frame's grid and writes the RGB plane.</summary>

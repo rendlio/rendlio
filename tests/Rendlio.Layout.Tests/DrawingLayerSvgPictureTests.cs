@@ -508,7 +508,7 @@ public sealed class DrawingLayerSvgPictureTests
 
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        DrawingLayer.Classify(sheet, Media(), builder, theme: null, governor);
+        DrawingLayer.Classify(sheet, PictureInspection.Create(Media(), theme: null, governor), builder);
 
         Rows(LayoutReport.Seal(builder)).ShouldBe(Rows(laid.Report));
     }
@@ -583,7 +583,7 @@ public sealed class DrawingLayerSvgPictureTests
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
-        DrawingLayer.Classify(sheet, media, builder, theme: null, governor);
+        DrawingLayer.Classify(sheet, PictureInspection.Create(media, theme: null, governor), builder);
         return LayoutReport.Seal(builder);
     }
 

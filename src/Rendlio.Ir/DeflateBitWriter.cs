@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Rendlio.Render.Pdf;
+namespace Rendlio.Ir;
 
 /// <summary>
 /// The bit sink RFC 1951 §3.1 describes: bits fill each byte from the least significant end, and a

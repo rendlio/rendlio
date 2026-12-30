@@ -5,4 +5,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- PinnedDeflate is the public face of ADR-015's compressor; the RFC 1951 machinery behind it
+         (DeflateEncoder, HuffmanCode, DeflateBitWriter, FlateSettings) is internal. The byte-pinned
+         tests reach the pieces, because a canonical code table and a length-limited tree are where a
+         determinism defect would live, and they stand where FS-07 §8.4's clause is tested. -->
+    <InternalsVisibleTo Include="Rendlio.Render.Pdf.Tests" />
+  </ItemGroup>
+
 </Project>

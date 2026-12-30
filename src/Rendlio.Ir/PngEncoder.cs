@@ -5,7 +5,8 @@ namespace Rendlio.Ir;
 
 /// <summary>
 /// Writes a <see cref="DecodedImage"/> back out as a PNG whose bytes are a function of the pixels
-/// and of nothing else: stored deflate blocks, no ancillary chunks, no timestamp.
+/// and of nothing else: stored deflate blocks or the engine's own compressor, no ancillary chunks, no
+/// timestamp.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,18 +28,19 @@ namespace Rendlio.Ir;
 /// the samples.
 /// </para>
 /// <para>
-/// <b>And the size it costs buys nothing back.</b> The payload this writes is an intermediate. The
-/// PDF back-end re-Flates the raw samples into an image XObject (FS-07 §6 row 3) and the PNG
-/// back-end decodes them into an <c>SKImage</c>, so neither output carries these bytes; what they
-/// cost is memory and the base64 of an <c>--emit-ir</c> run. Palette and greyscale colour types are
-/// not emitted for the same reason — they would shrink a buffer nothing ships, at the price of a
-/// second and third packing path to test. A Flate-backed variant, if the base64 ever becomes the
-/// thing that hurts, is a change to this file alone and does not move its contract.
+/// <b>What the size costs is memory.</b> The payload this writes is an intermediate. The PDF back-end
+/// re-Flates the raw samples into an image XObject (FS-07 §6 row 3) and the PNG back-end decodes them
+/// into an <c>SKImage</c>, so neither output carries these bytes; they are held until the document is
+/// written. A transcode makes one payload of one part, and <see cref="Encode(DecodedImage)"/> stores it.
+/// An edited picture (FS-03 §14.1) is a payload for each crop of a part, and forty crops of one flat
+/// screenshot were forty times its samples, so <see cref="EncodeCompressed"/> writes those with
+/// <see cref="PinnedDeflate"/>. Palette and greyscale colour types are not emitted: they would shrink a
+/// buffer nothing ships, at the price of a second and third packing path to test.
 /// </para>
 /// <para>
-/// <b>The round trip is the contract.</b> <c>PngDecoder.Decode(PngEncoder.Encode(x))</c> reproduces
-/// <c>x</c>: same width, same height, same samples, same alpha. The one normalisation is stated on
-/// <see cref="Encode"/> and is what makes the law total rather than nearly true.
+/// <b>The round trip is the contract,</b> of both forms. <c>PngDecoder.Decode(PngEncoder.Encode(x))</c>
+/// reproduces <c>x</c>: same width, same height, same samples, same alpha. The one normalisation is stated on
+/// <see cref="Encode(DecodedImage)"/> and is what makes the law total rather than nearly true.
 /// </para>
 /// </remarks>
 public static class PngEncoder
@@ -99,7 +101,16 @@ public static class PngEncoder
     /// here instead makes the law total: the encoder and the decoder agree on what opaque means, and
     /// every decoder in this assembly already produces the normalised form.
     /// </remarks>
-    public static byte[] Encode(DecodedImage image)
+    public static byte[] Encode(DecodedImage image) => Encode(image, compress: false);
+
+    /// <summary>Encodes one raster as a PNG whose image data is compressed: the same file otherwise.</summary>
+    /// <param name="image">The samples, as <see cref="Encode(DecodedImage)"/> takes them.</param>
+    /// <returns>The encoded PNG. Its rows are unfiltered, so its bytes are a function of the pixels alone.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">As <see cref="Encode(DecodedImage)"/>, with the same limits.</exception>
+    public static byte[] EncodeCompressed(DecodedImage image) => Encode(image, compress: true);
+
+    private static byte[] Encode(DecodedImage image, bool compress)
     {
         ArgumentNullException.ThrowIfNull(image);
 
@@ -150,13 +161,14 @@ public static class PngEncoder
         }
 
         byte[] raw = Filtered(image, alpha, channels, (int)rawLength);
+        byte[] stream = compress ? PinnedDeflate.CompressZlib(raw) : ZlibStored(raw, (int)zlibLength);
 
-        byte[] png = new byte[(int)fileLength];
+        byte[] png = new byte[checked((int)(fileLength - zlibLength) + stream.Length)];
         Signature.CopyTo(png);
 
         int at = Signature.Length;
         at += WriteChunk(png, at, "IHDR", Ihdr(image.Width, image.Height, channels));
-        at += WriteChunk(png, at, "IDAT", ZlibStored(raw, (int)zlibLength));
+        at += WriteChunk(png, at, "IDAT", stream);
         at += WriteChunk(png, at, "IEND", []);
 
         // One IDAT for the whole image rather than one per stored block, stated here because it is
@@ -220,10 +232,10 @@ public static class PngEncoder
     /// <returns>The unfiltered scanlines.</returns>
     /// <remarks>
     /// <b>Filter 0 on every row, deliberately.</b> §9.2's other four filters exist to make a row
-    /// compress better, and nothing here compresses: a Paeth-filtered row inside a stored block is
-    /// the same length as an unfiltered one and costs the decoder an un-filtering pass. Choosing a
-    /// filter per row is also the one place a PNG encoder's output stops being a pure function of
-    /// the pixels and starts being a function of its heuristic.
+    /// compress better. Inside a stored block they change no length, and what is compressed here is
+    /// mostly screenshots and drawings, which come out smaller without one: 0.44 MB against 0.53 MB with
+    /// the "up" filter over a 1920 × 1200 screenshot of 6.9 MB. A photograph that is cropped stays a JPEG
+    /// and does not come here.
     /// </remarks>
     private static byte[] Filtered(DecodedImage image, byte[]? alpha, int channels, int rawLength)
     {

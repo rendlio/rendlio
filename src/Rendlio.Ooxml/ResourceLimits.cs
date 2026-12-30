@@ -44,6 +44,10 @@ namespace Rendlio.Ooxml;
 /// Rows and columns the layout stage materialises, summed over every print area's grid across the
 /// workbook (W8114; FS-03 §6.3).
 /// </param>
+/// <param name="MaxEditedPixels">
+/// Pixels of cropped, mirrored, turned and recoloured pictures the layout stage writes again without
+/// loss, summed over the workbook (W8115; FS-03 §14.1).
+/// </param>
 /// <param name="Timeout">Wall-clock timeout (W8109).</param>
 /// <param name="MaxMemoryBytes">Memory soft cap, or <see langword="null"/> for no cap (W8110).</param>
 /// <param name="MaxCfRulesPerSheet">Conditional-format rules per sheet (FS-04 §8, W2512).</param>
@@ -70,6 +74,7 @@ public sealed record ResourceLimits(
     long MaxUsedRangeCells,
     int MaxPages,
     long MaxGridEntries,
+    long MaxEditedPixels,
     TimeSpan Timeout,
     long? MaxMemoryBytes,
     int MaxCfRulesPerSheet,
@@ -105,6 +110,7 @@ public sealed record ResourceLimits(
         MaxUsedRangeCells: 50_000_000L,
         MaxPages: 10_000,
         MaxGridEntries: 10_000_000L,
+        MaxEditedPixels: 500_000_000L,
         Timeout: TimeSpan.FromSeconds(300),
         MaxMemoryBytes: null,
         MaxCfRulesPerSheet: 65_536,
@@ -157,6 +163,7 @@ public sealed record ResourceLimits(
             MaxUsedRangeCells = Int64(lookup, LimitKind.UsedRangeCells, limits.MaxUsedRangeCells),
             MaxPages = Int32(lookup, LimitKind.Pages, limits.MaxPages),
             MaxGridEntries = Int64(lookup, LimitKind.GridEntries, limits.MaxGridEntries),
+            MaxEditedPixels = Int64(lookup, LimitKind.EditedPixels, limits.MaxEditedPixels),
             Timeout = Seconds(lookup, limits.Timeout),
             MaxMemoryBytes = OptionalInt64(lookup, LimitKind.Memory, limits.MaxMemoryBytes),
             MaxCfRulesPerSheet = Int32(lookup, LimitKind.CfRulesPerSheet, limits.MaxCfRulesPerSheet),
@@ -368,6 +375,7 @@ public sealed record ResourceLimits(
         LimitKind.UsedRangeCells => MaxUsedRangeCells,
         LimitKind.Pages => MaxPages,
         LimitKind.GridEntries => MaxGridEntries,
+        LimitKind.EditedPixels => MaxEditedPixels,
         LimitKind.Timeout => (long)Timeout.TotalSeconds,
         LimitKind.Memory => MaxMemoryBytes ?? 0L,
         LimitKind.CfRulesPerSheet => MaxCfRulesPerSheet,

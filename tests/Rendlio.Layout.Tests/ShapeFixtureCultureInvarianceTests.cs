@@ -295,9 +295,10 @@ public sealed class ShapeFixtureCultureInvarianceTests
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
         WorkbookModel workbook = LayoutFixtureRun.Read(fixture).Workbook;
+        var pictures = PictureInspection.Create(workbook.Media);
         foreach (Sheet sheet in workbook.Sheets)
         {
-            DrawingLayer.Classify(sheet, workbook.Media, builder);
+            DrawingLayer.Classify(sheet, pictures, builder);
         }
 
         return [.. ReportShape.Of(LayoutReport.Seal(builder)).Where(Drawing)];

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Rendlio.Ir;
 using Rendlio.Model;
@@ -99,7 +100,7 @@ internal sealed class ImageTable
         }
 
         id = _images.Count;
-        byte[] bytes = image.Bytes.ToArray();
+        byte[] bytes = Whole(image.Bytes);
         _images.Add(new IrImage(
             id,
             image.Codec,
@@ -108,6 +109,17 @@ internal sealed class ImageTable
         _ids.Add(image.PartName, id);
         return id;
     }
+
+    /// <summary>
+    /// A payload as the array it is stored in: nothing writes to one, and a report full of photographs is
+    /// the largest thing in the process, so it is not held twice.
+    /// </summary>
+    private static byte[] Whole(ReadOnlyMemory<byte> bytes) =>
+        MemoryMarshal.TryGetArray(bytes, out ArraySegment<byte> segment)
+        && segment.Array is { } array
+        && segment.Count == array.Length
+            ? array
+            : bytes.ToArray();
 
     /// <summary>
     /// Whether a payload is one an <c>image</c> op can draw: a JPEG or a PNG, the two codecs FS-08

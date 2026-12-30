@@ -400,6 +400,7 @@ public sealed class DrawingReaderTests
     [InlineData("""<a:alphaModFix amt="150000"/>""", "a:alphaModFix")]
     [InlineData("""<a:duotone><a:srgbClr val="203040"/><a:srgbClr val="F0E0A0"/></a:duotone>""", "a:duotone")]
     [InlineData("<a:clrChange/>", "a:clrChange")]
+    [InlineData("""<a:clrChange useA="0"><a:clrFrom><a:srgbClr val="D5CCBB"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"/></a:clrTo></a:clrChange>""", "a:clrChange")]
     [InlineData("""<a:clrChange><a:clrFrom><a:schemeClr val="accent1"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"/></a:clrTo></a:clrChange>""", "a:clrChange")]
     [InlineData("""<a:clrChange><a:clrFrom><a:srgbClr val="D5CCBB"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"><a:lumMod val="5"/></a:srgbClr></a:clrTo></a:clrChange>""", "a:clrChange")]
     public void An_effect_with_a_rule_is_read_as_its_values(string effects, string named)
@@ -417,6 +418,19 @@ public sealed class DrawingReaderTests
                 new PictureLuminance(6_000, 18_000),
                 Alpha: 25_000));
     }
+
+    /// <summary>
+    /// A blip effect that changes no sample is no effect: an <c>a:lum</c> of nothing and the whole
+    /// alpha. A photograph under one keeps the form it came in.
+    /// </summary>
+    /// <param name="effects">The children of <c>a:blip</c>.</param>
+    [Theory]
+    [InlineData("<a:lum/>")]
+    [InlineData("""<a:lum bright="0" contrast="0"/>""")]
+    [InlineData("<a:alphaModFix/>")]
+    [InlineData("""<a:lum/><a:alphaModFix amt="100000"/>""")]
+    public void An_effect_that_changes_nothing_is_not_an_effect(string effects) =>
+        Picture($"""<a:blip r:embed="rId1">{effects}</a:blip><a:stretch><a:fillRect/></a:stretch>""").Constructs.ShouldBeNull();
 
     /// <summary>
     /// What paints nothing beyond the blip in its rectangle is not a construct: an empty or all-zero

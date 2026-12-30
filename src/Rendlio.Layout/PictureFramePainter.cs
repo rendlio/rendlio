@@ -532,20 +532,34 @@ internal sealed class PictureFramePlan : IChartFramePlan
 {
     private readonly ImageTable _images;
 
-    internal PictureFramePlan(MediaImage image, IrRect sheetRect, ImageTable images)
+    internal PictureFramePlan(EditedPicture picture, IrRect sheetRect, ImageTable images)
     {
-        Image = image;
+        Picture = picture;
         SheetRect = sheetRect;
         _images = images;
     }
 
-    /// <summary>The payload this picture draws: the part's own, or the one an edit made of it.</summary>
-    internal MediaImage Image { get; }
+    /// <summary>The payload this picture draws, and where the picture begins in it.</summary>
+    internal EditedPicture Picture { get; }
 
-    /// <summary>Where the payload goes, in sheet points: the picture's rectangle, or the part of it a crop fills.</summary>
+    /// <summary>The payload: the part's own, or the one an edit made of it.</summary>
+    internal MediaImage Image => Picture.Image;
+
+    /// <summary>Where the picture goes, in sheet points: its rectangle, or the part of it a crop fills.</summary>
     internal IrRect SheetRect { get; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip) =>
-        [new IrImageOp(_images.Use(Image), transform.Map(SheetRect))];
+    /// <remarks>
+    /// One <c>image</c> op, and round it a clip of its own when the payload begins before the picture: a
+    /// photograph's blocks begin where they do, and the clip cuts the filling off.
+    /// </remarks>
+    public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
+    {
+        IrRect picture = transform.Map(SheetRect);
+        IrRect payload = Picture.Around(picture);
+        var image = new IrImageOp(_images.Use(Image), payload);
+        return payload == picture
+            ? [image]
+            : [new IrSaveOp(), new IrClipRectOp(picture), image, new IrRestoreOp()];
+    }
 }

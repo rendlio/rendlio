@@ -1,4 +1,5 @@
 using System.Reflection;
+using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -45,10 +46,10 @@ public class Fs07FlateContractTests
         // Fs07EmitterContractTests.The_assembly_publishes_the_seam_and_nothing_behind_it.
         foreach (string name in new[] { "DeflateEncoder", "HuffmanCode", "DeflateBitWriter", "FlateSettings" })
         {
-            Type? type = typeof(IFlate).Assembly.GetType($"Rendlio.Render.Pdf.{name}");
+            Type? type = typeof(PinnedDeflate).Assembly.GetType($"Rendlio.Ir.{name}");
 
             Assert.NotNull(type);
-            Assert.False(type.IsPublic, $"{name} is public; only IFlate and PinnedFlate are.");
+            Assert.False(type.IsPublic, $"{name} is public; only PinnedDeflate, IFlate and PinnedFlate are.");
         }
     }
 

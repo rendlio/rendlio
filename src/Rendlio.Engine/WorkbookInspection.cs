@@ -414,6 +414,9 @@ public static class WorkbookInspection
                 report,
                 governor);
 
+            // One object across the sheets for the same reason: a broken picture is reported once per part.
+            var pictures = PictureInspection.Create(workbook.Media, loaded.Theme, governor);
+
             foreach (Sheet sheet in workbook.Sheets)
             {
                 // Per sheet, so a workbook at FS-12 §5's permitted shape — many sheets each stating
@@ -481,7 +484,7 @@ public static class WorkbookInspection
                 // translator's, so it needs the two inputs a conversion's layout stage is given: the
                 // theme an SVG's MsftOfcThm_* hooks resolve against, and the governor its part is
                 // read under (RE-1254).
-                DrawingLayer.Classify(sheet, workbook.Media, report, loaded.Theme, governor);
+                DrawingLayer.Classify(sheet, pictures, report);
             }
         });
 

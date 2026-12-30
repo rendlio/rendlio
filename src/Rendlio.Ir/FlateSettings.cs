@@ -1,4 +1,4 @@
-namespace Rendlio.Render.Pdf;
+namespace Rendlio.Ir;
 
 /// <summary>
 /// FS-07 §8.4's "level 6, default strategy", stated once. No call site spells a tuning number.

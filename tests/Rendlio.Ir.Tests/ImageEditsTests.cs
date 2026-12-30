@@ -154,8 +154,14 @@ public sealed class ImageEditsTests
             Assert.True(ImageHeader.TryRead(
                 JpegBuilder.File(JpegBuilder.Frame(JpegBuilder.Sof0, 10, 10, components), JpegBuilder.Segment(JpegBuilder.Sos, [0])),
                 out ImageHeader header));
-            Assert.Equal(100 * perPixel, header.PeakDecodeBytes);
+            // Ten pixels a side, filled to 32: a decoder holds whole MCUs, and four blocks of eight is the largest.
+            Assert.Equal(32 * 32 * perPixel, header.PeakDecodeBytes);
         }
+
+        Assert.True(ImageHeader.TryRead(
+            JpegBuilder.File(JpegBuilder.Frame(JpegBuilder.Sof0, 1, 65_500, 3), JpegBuilder.Segment(JpegBuilder.Sos, [0])),
+            out ImageHeader narrow));
+        Assert.Equal(32L * 65_504 * 18, narrow.PeakDecodeBytes);
     }
 
     /// <summary>

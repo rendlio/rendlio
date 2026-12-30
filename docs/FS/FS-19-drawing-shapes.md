@@ -1425,7 +1425,8 @@ the entry.
 **A diagnose writes the same entries without a page (RE-1434).** `Rendlio.Layout.DrawingLayer.Classify`
 walks each sheet's frames as layer 7 does and hands every one it would draw to
 `ShapeFramePainter.Grade`, which is `Plan`'s walk over the same frame — the same occurrences and the
-same W42xx rows at the same cadence, with the ops dropped. Four things differ, and FS-09 §5 states
+same W42xx rows at the same cadence, with the ops dropped. One `PictureInspection` goes through all the
+sheets with it, so a broken picture is named once for the workbook, as in a conversion. Four things differ, and FS-09 §5 states
 each of them as that mode's narrowing:
 
 - **The box.** §2.3 evaluates a geometry's guides against the frame box, and `frameRect` is resolved

@@ -119,9 +119,32 @@ internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation
         $"|{Window.X},{Window.Y},{Window.Width},{Window.Height}|{(Orientation.Mirrored ? "m" : "")}{Orientation.QuarterTurns}{(Recolour is { } recolour ? RecolouredSamples.Key(recolour) : "")}");
 }
 
+/// <summary>A payload and where the picture begins in it.</summary>
+/// <param name="Image">The payload, whose last column and row are the picture's.</param>
+/// <param name="Left">How many of its columns stand before the picture (<see cref="JpegEdit"/>).</param>
+/// <param name="Top">How many of its rows stand above it.</param>
+internal sealed record EditedPicture(MediaImage Image, int Left = 0, int Top = 0)
+{
+    /// <summary>The rectangle the whole payload covers when the picture covers <paramref name="picture"/>.</summary>
+    /// <param name="picture">The picture's own rectangle.</param>
+    /// <returns><paramref name="picture"/> itself when nothing stands before the picture.</returns>
+    internal IrRect Around(IrRect picture)
+    {
+        if (Left == 0 && Top == 0)
+        {
+            return picture;
+        }
+
+        double left = picture.W * Left / (Image.Width - Left);
+        double top = picture.H * Top / (Image.Height - Top);
+        return new IrRect(picture.X - left, picture.Y - top, picture.W + left, picture.H + top);
+    }
+}
+
 /// <summary>
 /// The payloads FS-03 §14.1 draws in place of a part's own bytes: only the pixels a page shows of a
-/// picture, mirrored and turned as it lies there and in the colours its effects give it, as a PNG.
+/// picture, mirrored and turned as it lies there and in the colours its effects give it. A photograph
+/// stays a JPEG, and everything else is a PNG.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -130,6 +153,12 @@ internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation
 /// it into the PDF, where any viewer can take it out again; Excel's export keeps only the window
 /// (RE-1887). A mirror and a quarter turn have no operator either, and both move whole pixels without
 /// changing one, so the edited payload is the same picture.
+/// </para>
+/// <para>
+/// <b>A photograph is cut and turned as a photograph</b> (<see cref="JpegEdits"/>): its samples written
+/// without loss are ten times its file, and twenty of them a gigabyte. What has no such form — a PNG, a
+/// recoloured picture, a photograph no baseline file can carry — is written without loss, and
+/// <see cref="EditBudget"/> bounds how much of that one document may hold.
 /// </para>
 /// <para>
 /// <b>Each edit is made once</b> — per part, window, orientation and colours, for the whole document — and a
@@ -146,9 +175,11 @@ internal sealed class PictureEdits
     /// </summary>
     private const long KeptPixelBytes = 20;
 
-    private readonly Dictionary<string, MediaImage?> _made = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, EditedPicture?> _made = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+
+    private EditBudget? _budget;
 
     /// <summary>The payload that holds only what a page shows of a part.</summary>
     /// <param name="source">A <c>jpeg</c> or <c>png</c> payload.</param>
@@ -161,30 +192,29 @@ internal sealed class PictureEdits
     /// <returns>
     /// <paramref name="source"/> itself when the edit changes nothing; the edited payload, whose
     /// <see cref="MediaImage.PartName"/> names the part and the edit; or <see langword="null"/> when
-    /// the source does not decode or the result does not fit in one PNG, and nothing can be drawn.
+    /// the source does not decode or the result does not fit in one file, and nothing can be drawn.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// An edit is needed and the run was composed without a governor: the decode would escape the
     /// memory limit, so this is a wiring fault and not a picture to skip.
     /// </exception>
-    /// <exception cref="ResourceLimitException">The decode would pass the memory limit, or the run's time is up.</exception>
-    /// <remarks>
-    /// A cropped JPEG becomes a PNG and is larger for it: a JPEG cannot be cut at an arbitrary pixel
-    /// without being encoded again, and that would change its samples.
-    /// </remarks>
-    internal MediaImage? Make(MediaImage source, PictureEdit edit, ResourceGovernor? governor, out bool firstRefusal)
+    /// <exception cref="ResourceLimitException">
+    /// The decode would pass the memory limit, the pixels written without loss pass
+    /// <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115), or the run's time is up.
+    /// </exception>
+    internal EditedPicture? Make(MediaImage source, PictureEdit edit, ResourceGovernor? governor, out bool firstRefusal)
     {
         ArgumentNullException.ThrowIfNull(source);
 
         firstRefusal = false;
         if (edit.KeepsWhole(source))
         {
-            return source;
+            return new EditedPicture(source);
         }
 
         string name = source.PartName + edit.Key();
-        if (!_made.TryGetValue(name, out MediaImage? made))
+        if (!_made.TryGetValue(name, out EditedPicture? made))
         {
             if (governor is null)
             {
@@ -193,7 +223,8 @@ internal sealed class PictureEdits
                     + "was composed without the run's ResourceGovernor (FS-12 §11 item 3).");
             }
 
-            made = _refused.Contains(source.PartName) ? null : Edit(source, edit, name, governor);
+            _budget ??= new EditBudget(governor.Limits.MaxEditedPixels);
+            made = _refused.Contains(source.PartName) ? null : Edit(source, edit, name, governor, _budget);
             _made.Add(name, made);
             firstRefusal = made is null && _refused.Add(source.PartName);
         }
@@ -201,11 +232,12 @@ internal sealed class PictureEdits
         return made;
     }
 
-    private static MediaImage? Edit(
+    private static EditedPicture? Edit(
         MediaImage source,
         PictureEdit edit,
         string name,
-        ResourceGovernor governor)
+        ResourceGovernor governor,
+        EditBudget budget)
     {
         ReadOnlySpan<byte> bytes = source.Bytes.Span;
         if (!ImageHeader.TryRead(bytes, out ImageHeader header))
@@ -213,48 +245,12 @@ internal sealed class PictureEdits
             return null;
         }
 
-        long kept = (long)edit.Window.Width * edit.Window.Height * KeptPixelBytes;
-        long registered = header.PeakDecodeBytes > long.MaxValue - kept ? long.MaxValue : header.PeakDecodeBytes + kept;
-        governor.AddTrackedNativeBytes(registered);
-
         try
         {
-            if (Decode(bytes, header.Codec, governor.Limits.MaxImagePixels) is not { } decoded
-                || decoded.Width != source.Width
-                || decoded.Height != source.Height)
-            {
-                return null;
-            }
-
-            DecodedImage cut = ImageEdits.Apply(decoded, edit.Window, edit.Orientation);
-            if (edit.Recolour is { } recolour)
-            {
-                cut = RecolouredSamples.Of(cut, recolour);
-            }
-
-            if (Encode(cut) is not { } png)
-            {
-                return null;
-            }
-
-            // Inside the registration, so that the check sees the peak it was made for. What outlives
-            // it is the PNG alone, which every later checkpoint counts as the process's memory.
-            governor.Checkpoint(PipelineStage.Layout);
-            return new MediaImage(name, "png", png, cut.Width, cut.Height, cut.Alpha is not null);
-        }
-        finally
-        {
-            governor.AddTrackedNativeBytes(-registered);
-        }
-    }
-
-    private static DecodedImage? Decode(ReadOnlySpan<byte> bytes, ImageCodec codec, long maxPixels)
-    {
-        try
-        {
-            return codec == ImageCodec.Jpeg
-                ? JpegDecoder.Decode(bytes, maxPixels)
-                : PngDecoder.Decode(bytes, maxPixels);
+            return (edit.Recolour is null && header.Codec == ImageCodec.Jpeg
+                ? Rearrange(source, edit, name, header, governor)
+                : null)
+                ?? Rewrite(source, edit, name, header, governor, budget);
         }
         catch (InvalidDataException)
         {
@@ -264,11 +260,71 @@ internal sealed class PictureEdits
         }
     }
 
+    /// <summary>The photograph's own coefficients, moved; or null when a baseline JPEG cannot hold them.</summary>
+    private static EditedPicture? Rearrange(
+        MediaImage source,
+        PictureEdit edit,
+        string name,
+        ImageHeader header,
+        ResourceGovernor governor)
+    {
+        // Reading the coefficients costs less than the decode the header prices, and the new file is about
+        // as large as the old one; it is held twice while it grows.
+        using Registration registration = new(governor, header.PeakDecodeBytes, 4L * source.Bytes.Length);
+        JpegEdit? moved = JpegEdits.Rearrange(source.Bytes.Span, edit.Window, edit.Orientation, governor.Limits.MaxImagePixels);
+        governor.Checkpoint(PipelineStage.Layout);
+        return moved is null
+            ? null
+            : new EditedPicture(
+                new MediaImage(name, "jpeg", moved.Bytes, moved.Width, moved.Height, HasAlpha: false),
+                moved.Left,
+                moved.Top);
+    }
+
+    /// <summary>The kept samples, moved and recoloured, as a PNG.</summary>
+    private static EditedPicture? Rewrite(
+        MediaImage source,
+        PictureEdit edit,
+        string name,
+        ImageHeader header,
+        ResourceGovernor governor,
+        EditBudget budget)
+    {
+        long kept = (long)edit.Window.Width * edit.Window.Height;
+        budget.Charge(kept);
+
+        using Registration registration = new(governor, header.PeakDecodeBytes, kept * KeptPixelBytes);
+        DecodedImage decoded = Decode(source.Bytes.Span, header.Codec, governor.Limits.MaxImagePixels);
+        if (decoded.Width != source.Width || decoded.Height != source.Height)
+        {
+            return null;
+        }
+
+        DecodedImage cut = ImageEdits.Apply(decoded, edit.Window, edit.Orientation);
+        if (edit.Recolour is { } recolour)
+        {
+            cut = RecolouredSamples.Of(cut, recolour);
+        }
+
+        if (Encode(cut) is not { } png)
+        {
+            return null;
+        }
+
+        // Inside the registration, so that the check sees the peak it was made for. What outlives
+        // it is the PNG alone, which every later checkpoint counts as the process's memory.
+        governor.Checkpoint(PipelineStage.Layout);
+        return new EditedPicture(new MediaImage(name, "png", png, cut.Width, cut.Height, cut.Alpha is not null));
+    }
+
+    private static DecodedImage Decode(ReadOnlySpan<byte> bytes, ImageCodec codec, long maxPixels) =>
+        codec == ImageCodec.Jpeg ? JpegDecoder.Decode(bytes, maxPixels) : PngDecoder.Decode(bytes, maxPixels);
+
     private static byte[]? Encode(DecodedImage cut)
     {
         try
         {
-            return PngEncoder.Encode(cut);
+            return PngEncoder.EncodeCompressed(cut);
         }
         catch (ArgumentException)
         {
@@ -276,5 +332,21 @@ internal sealed class PictureEdits
             // does not fit in one array: only past an operator's raised pixel limit.
             return null;
         }
+    }
+
+    /// <summary>What an edit costs beside the process's own memory, for as long as it runs (FS-12 §11 item 3).</summary>
+    private sealed class Registration : IDisposable
+    {
+        private readonly ResourceGovernor _governor;
+        private readonly long _bytes;
+
+        internal Registration(ResourceGovernor governor, long decode, long beside)
+        {
+            _governor = governor;
+            _bytes = decode > long.MaxValue - beside ? long.MaxValue : decode + beside;
+            governor.AddTrackedNativeBytes(_bytes);
+        }
+
+        public void Dispose() => _governor.AddTrackedNativeBytes(-_bytes);
     }
 }

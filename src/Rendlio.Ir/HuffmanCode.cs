@@ -1,4 +1,4 @@
-namespace Rendlio.Render.Pdf;
+namespace Rendlio.Ir;
 
 /// <summary>
 /// Builds the depth-limited canonical Huffman codes RFC 1951 §3.2.2 defines.

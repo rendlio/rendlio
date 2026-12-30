@@ -290,7 +290,8 @@ public readonly record struct ImageHeader(
     /// row at a time, because a progressive frame's coefficients are complete only after its last
     /// scan. Inside the inverse transform three things are live: a component's coefficients at four
     /// bytes a sample, its transformed plane at one, and the three-byte RGB raster. A subsampled
-    /// component's planes are smaller, so this is an upper bound.
+    /// component's planes are smaller, and the frame is counted as filled to the largest MCU there is,
+    /// so this is an upper bound for a frame one pixel wide as well.
     /// </para>
     /// <para>
     /// <b>A PNG: its inflated scanlines and four bytes a pixel for the colour and alpha planes they
@@ -308,10 +309,13 @@ public readonly record struct ImageHeader(
             long perPixel = Codec == ImageCodec.Jpeg
                 ? (5L * Components) + 3
                 : Math.Max(8L, 4L + (((Components * BitDepth) + 7) / 8) + (Interlaced ? 2 : 1));
-            long pixels = (long)Width * Height;
+            long pixels = Codec == ImageCodec.Jpeg ? Filled(Width) * Filled(Height) : (long)Width * Height;
             return pixels > long.MaxValue / perPixel ? long.MaxValue : pixels * perPixel;
         }
     }
+
+    /// <summary>A side of a JPEG frame, filled to whole MCUs of the largest size: four blocks of eight (T.81 §A.1.1).</summary>
+    private static long Filled(int side) => (side + 31L) / 32 * 32;
 
     /// <summary>
     /// Reads what the encoded bytes say about themselves, without decoding them.

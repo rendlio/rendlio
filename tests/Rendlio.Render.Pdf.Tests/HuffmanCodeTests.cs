@@ -1,3 +1,5 @@
+using Rendlio.Ir;
+
 namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
