@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 using Rendlio.Report;
 
@@ -43,6 +44,9 @@ public sealed class NotdefTofuFixtureTests
     /// <c>BT</c> and <c>ET</c>, plus the two stroke operators FS-07 §4 can write.
     /// </summary>
     private static readonly string[] PathOperators = ["m", "l", "c", "h", "f", "f*", "re", "S"];
+
+    /// <summary>The text object of a glyph nobody sees (FS-07 §4), with its line end.</summary>
+    private static readonly Regex SilentGlyph = new(@"BT\n[^\n]* Tf\n3 Tr\n(?:[^\n]*\n)*?ET\n", RegexOptions.CultureInvariant);
 
     private static NotdefTofuFixture.Built Built => NotdefTofuFixture.Shared;
 
@@ -218,7 +222,8 @@ public sealed class NotdefTofuFixtureTests
     public void The_glyphs_around_a_placeholder_are_shown_in_separate_arrays_and_none_of_them_is_lost()
     {
         // The complement: breaking the run must not drop a glyph. Every non-zero gid of every run,
-        // in visual order, appears in the PdfA2b stream's glyph strings in that order.
+        // in visual order, appears in the PdfA2b stream's glyph strings in that order. The glyphs
+        // nobody sees (FS-07 §4) are none of the run's.
         string[] expected =
         [
             .. NotdefTofuFixture.Runs(Built)
@@ -227,35 +232,38 @@ public sealed class NotdefTofuFixtureTests
                 .Select(static glyph => glyph.Gid.ToString("X4", CultureInfo.InvariantCulture)),
         ];
 
-        Assert.Equal(expected, PdfStreams.GlyphCodes(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b)));
+        Assert.Equal(expected, PdfStreams.GlyphCodes(SilentGlyph.Replace(NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b), "")));
     }
 
     [Fact]
-    public void The_run_that_is_nothing_but_a_placeholder_opens_no_text_object()
+    public void The_run_that_is_nothing_but_a_placeholder_shows_one_glyph_and_nobody_sees_it()
     {
-        // A run with one glyph and that glyph substituted has nothing to show, so `BT … ET` around
-        // it would be five operators saying so. Under PdfA2b a run opens one text object per
-        // maximal stretch of shown glyphs — the placeholders break it — so the expected count is
-        // derived from the display list rather than typed, and a run of nothing but placeholders
-        // contributes zero. Under Pdf17 nothing breaks and every run opens exactly one.
+        // Under PdfA2b a run opens one text object per maximal stretch of shown glyphs — the
+        // placeholders break it — so the expected count is derived from the display list rather than
+        // typed. Each stretch of placeholders has one more, in render mode 3, for a reader to hang its
+        // text on. Under Pdf17 a placeholder is a shown glyph, and a text object ends only where a
+        // stretch begins to state its text or stops.
         IReadOnlyList<IrTextOp> runs = NotdefTofuFixture.Runs(Built);
-        string[] a2b = NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b).Split('\n');
+        string stream = NotdefTofuFixture.ContentStream(Built, PdfProfile.PdfA2b);
+        string[] a2b = stream.Split('\n');
         string[] pdf17 = NotdefTofuFixture.ContentStream(Built, PdfProfile.Pdf17).Split('\n');
-        int expected = runs.Sum(ShownStretches);
+        int shown = runs.Sum(ShownStretches);
+        int silent = SilentGlyph.Count(stream);
 
         Assert.Equal(3, runs.Count);
         Assert.Single(runs[NotdefTofuFixture.LonePlaceholderRun].Glyphs);
         Assert.Equal(0, ShownStretches(runs[NotdefTofuFixture.LonePlaceholderRun]));
-        Assert.True(expected > runs.Count, "no run was broken, so nothing here is about a break");
+        Assert.True(shown > runs.Count, "no run was broken, so nothing here is about a break");
 
-        Assert.Equal(expected, a2b.Count(static line => line == "BT"));
-        Assert.Equal(expected, a2b.Count(static line => line == "ET"));
+        Assert.Equal(a2b.Count(static line => line.StartsWith("/Span", StringComparison.Ordinal)), silent);
+        Assert.Equal(shown + silent, a2b.Count(static line => line == "BT"));
+        Assert.Equal(shown + silent, a2b.Count(static line => line == "ET"));
 
-        // And the run that opens none is the one whose glyph is a placeholder: nothing in the
-        // stream sets a text matrix at its origin.
-        Assert.DoesNotContain(
-            TextMatrix(GlyphPlacement.Resolve(runs[NotdefTofuFixture.LonePlaceholderRun])[0]),
-            a2b);
+        // The run of one placeholder is a path and a text matrix at its origin, under which nothing is
+        // painted.
+        string at = TextMatrix(GlyphPlacement.Resolve(runs[NotdefTofuFixture.LonePlaceholderRun])[0]);
+        Assert.Contains(at, a2b);
+        Assert.DoesNotContain(at, SilentGlyph.Replace(stream, "").Split('\n'));
 
         // The Pdf17 arm opens one per run, which is what says the count above is the substitution's
         // doing and not a run this emitter drops.

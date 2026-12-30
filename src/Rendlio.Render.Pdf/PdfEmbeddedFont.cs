@@ -454,7 +454,35 @@ internal sealed class PdfEmbeddedFont
     /// reading that stays true if either rule moves. It is also the only one this seam has.
     /// </para>
     /// </remarks>
-    internal IReadOnlyList<IrPathSeg>? NotdefOutline(double sizePt)
+    internal IReadOnlyList<IrPathSeg>? NotdefOutline(double sizePt) => Outlines().Outline(NotdefGid, sizePt);
+
+    /// <summary>Whether showing a retained glyph puts ink on the page.</summary>
+    /// <param name="gid">The glyph id.</param>
+    /// <returns><see langword="false"/> for a space.</returns>
+    /// <exception cref="InvalidOperationException">As <see cref="NotdefOutline"/>.</exception>
+    internal bool HasInk(ushort gid) => Outlines().Outline(gid, UnitsPerEm) is { Count: > 0 };
+
+    /// <summary>
+    /// The first retained glyph with ink that is not gid 0, or <see langword="null"/> when there is none.
+    /// FS-06 §11.1 keeps one in every subset that has to draw gid 0.
+    /// </summary>
+    internal ushort? SilentGid
+    {
+        get
+        {
+            foreach (ushort gid in UsedGids)
+            {
+                if (gid != NotdefGid && HasInk(gid))
+                {
+                    return gid;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private SfntGlyphOutlines Outlines()
     {
         if (_outlines is null && !SfntGlyphOutlines.TryRead(SubsetBytes, OutlineProvenance, out _outlines))
         {
@@ -462,7 +490,7 @@ internal sealed class PdfEmbeddedFont
                 "The subset carries no glyph outlines, so gid 0 has no shape to draw. " + OutlineProvenance);
         }
 
-        return _outlines.Outline(NotdefGid, sizePt);
+        return _outlines;
     }
 
     /// <summary>Design units as whole thousandths of the em, which is what a font descriptor counts in.</summary>
@@ -557,26 +585,6 @@ internal sealed class PdfEmbeddedFont
         }
 
         return bits;
-    }
-
-    /// <summary>What a reader gets by copying these glyphs from the page: their <c>ToUnicode</c> strings in order.</summary>
-    /// <param name="glyphs">A run's glyphs.</param>
-    /// <param name="notdefIsDrawn">
-    /// Whether gid 0 is drawn as a path (FS-07 §7 row 5), so that there is no code to copy.
-    /// </param>
-    /// <returns>The text; nothing for a glyph without an entry.</returns>
-    internal string ExtractedText(IReadOnlyList<IrGlyph> glyphs, bool notdefIsDrawn)
-    {
-        var text = new StringBuilder(glyphs.Count);
-        foreach (IrGlyph glyph in glyphs)
-        {
-            if (!(notdefIsDrawn && glyph.Gid == NotdefGid) && _gidToUnicode.TryGetValue(glyph.Gid, out string? spelled))
-            {
-                text.Append(spelled);
-            }
-        }
-
-        return text.ToString();
     }
 
     /// <summary>

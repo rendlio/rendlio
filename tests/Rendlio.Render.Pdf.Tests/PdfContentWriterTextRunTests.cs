@@ -171,8 +171,8 @@ public sealed class PdfContentWriterTextRunTests
             2048,
             64,
             SyntheticStyle.None, SyntheticFont.Facts);
-        IrTextOp two = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0 };
-        IrTextOp three = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0 };
+        IrTextOp two = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0, Unicode = "RR" };
+        IrTextOp three = Run(0.0, 0.0, Glyph(33, 6.6738), Glyph(33, 6.6738), Glyph(33, 6.6738)) with { SizePt = 12.0, Unicode = "RRR" };
 
         Assert.Contains("[<00210021>] TJ", Stream(two, carlitoLike), StringComparison.Ordinal);
         Assert.Contains("[<00210021> 0.0046 <0021>] TJ", Stream(three, carlitoLike), StringComparison.Ordinal);
@@ -363,7 +363,7 @@ public sealed class PdfContentWriterTextRunTests
     }
 
     private static IrTextOp Run(double x, double y, params IrGlyph[] glyphs) =>
-        new(0, 10.0, Black, x, y, IrTextDirection.Ltr, SyntheticFont.Embedded.ExtractedText(glyphs, notdefIsDrawn: false), glyphs);
+        new(0, 10.0, Black, x, y, IrTextDirection.Ltr, SyntheticFont.Spelled(glyphs), glyphs);
 
     private static IrGlyph Glyph(ushort gid, double advPt, double dx = 0.0, double dy = 0.0) => new(gid, advPt, dx, dy);
 }

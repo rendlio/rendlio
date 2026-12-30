@@ -66,6 +66,8 @@ public sealed class ContentStreamSyntaxTests
         ["Tm"] = 6,  // §9.4.2 text matrix — the run's pen origin, unflipped
         ["Tj"] = 1,  // §9.4.3 show a string
         ["TJ"] = 1,  // §9.4.3 show an array of strings and position adjustments
+        ["Tr"] = 1,  // §9.3.6 text render mode: 3 for the glyph nobody sees, and back
+        ["Tz"] = 1,  // §9.3.4 horizontal scaling: how wide that glyph is, and back
         ["Do"] = 1,  // §8.8 paint a named XObject — FS-07 §4's Image row, the /Im<id> resource
         ["BDC"] = 2, // §14.6 begin marked content with properties: a run that states its own text
         ["EMC"] = 0, // §14.6 end it

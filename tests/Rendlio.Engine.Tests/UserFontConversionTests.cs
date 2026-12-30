@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Ir.Tests;
@@ -52,10 +53,50 @@ public sealed class UserFontConversionTests
             using ConversionRunResult run = Convert(folder, format, CffFace.Font());
 
             // A run for each script, and each says what it stands for. No other run on the page does.
-            string stated = string.Concat(Regex.Matches(Content(run), "/ActualText<FEFF([0-9A-F]*)>")
-                .Select(static match => Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(match.Groups[1].Value))));
-            stated.ShouldBe(Uncovered, format.ToString());
+            MatchCollection spans = Regex.Matches(
+                Content(run), "/ActualText<FEFF([0-9A-F]*)>>> BDC\n(.*?)\nEMC", RegexOptions.Singleline);
+            string.Concat(spans.Select(static span => Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(span.Groups[1].Value))))
+                .ShouldBe(Uncovered, format.ToString());
+
+            // A reader hangs that text on a shown glyph with ink and gives nothing for a path (measured with
+            // pdfium, MuPDF and Xpdf). In PDF/A the boxes are paths, and glyph 0 may not be shown.
+            foreach (Match span in spans)
+            {
+                PdfStreams.GlyphCodes(span.Groups[2].Value).Distinct().ShouldHaveSingleItem()
+                    .ShouldBe(format == OutputFormat.Pdf ? "0000" : InkOf(run), format.ToString());
+            }
         }
+
+        // The Carlito that draws the boxes draws nothing else here, so its part of the font holds glyph 0
+        // and one other with ink.
+        static string InkOf(ConversionRunResult run)
+        {
+            var file = new PdfFile(run.Pdf);
+            PdfObject carlito = PdfFontObjects.Type0Fonts(file).Single(static font =>
+                PdfFontObjects.NameValue(font, "/BaseFont").EndsWith("+Carlito", StringComparison.Ordinal));
+            Match kept = Regex.Match(PdfFontObjects.Descendant(file, carlito).Body, @"/W\s*\[\s*0\s*\[[\d.]+\]\s*(\d+)\s*\[[\d.]+\]\s*\]");
+            kept.Success.ShouldBeTrue(PdfFontObjects.Descendant(file, carlito).Body);
+            return int.Parse(kept.Groups[1].Value, CultureInfo.InvariantCulture).ToString("X4", CultureInfo.InvariantCulture);
+        }
+    }
+
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    [InlineData(OutputFormat.Png)]
+    public void A_character_map_that_points_past_the_font_costs_neither_the_document_nor_the_font(OutputFormat format)
+    {
+        // The A of every cell, upright, turned and bold, is glyph 40000 of a font with nine.
+        byte[] face = CffFace.Font(capitalA: 40_000);
+
+        using var folder = new OutputDirectory();
+        using ConversionRunResult run = Convert(folder, format, face);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+        run.Report.Warnings.ShouldNotContain(static warning => warning.Code == TextWarnings.FontFileUnreadable);
+        run.Report.Warnings.Single(static warning => warning.Code == TextWarnings.CharactersFromAnotherFont)
+            .Message.ShouldBe($"Some characters are not in the font used for '{CffFace.Family}'; they are drawn with 'Carlito'.");
     }
 
     [Fact]

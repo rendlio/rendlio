@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 using Rendlio.Ir.Tests;
 using Rendlio.Report;
@@ -21,9 +23,9 @@ public sealed class PdfFontCompletenessTests
     private static readonly PdfFontPayload Payload = new(
         CffFace.Font(),
         "ABCDEF",
-        [0, 2, 5],
-        new SortedDictionary<ushort, string> { [2] = "A", [5] = "l" },
-        new SortedDictionary<ushort, ushort> { [0] = 600, [2] = 650, [5] = 240 },
+        [0, 1, 2, 5],
+        new SortedDictionary<ushort, string> { [1] = " ", [2] = "A", [5] = "l" },
+        new SortedDictionary<ushort, ushort> { [0] = 600, [1] = 250, [2] = 650, [5] = 240 },
         CffFace.UnitsPerEm,
         (ushort)CffFace.Advances.Length,
         SyntheticStyle.None,
@@ -62,29 +64,72 @@ public sealed class PdfFontCompletenessTests
     public void A_missing_glyph_of_an_otf_font_is_drawn_from_its_charstring_and_says_what_it_stands_for()
     {
         // PDF/A-2b forbids a reference to glyph 0. Its outline is drawn instead, 6.5 pt along; the
-        // letters around it keep their places; and the whole run can still be copied.
+        // letters around it keep their places. A reader hangs the text of the box on a shown glyph, so
+        // there is one nobody sees: the A, which is 6.5 pt wide, drawn as wide as the box, 6 pt.
         string[] lines = Lines(Text("A⌘l", 2, 0, 5), PdfProfile.PdfA2b, out int placeholders);
 
         Assert.Equal(1, placeholders);
-        Assert.Equal("/Span <</ActualText<FEFF00412318006C>>> BDC", lines[0]);
-        Assert.Equal(["BT", "/F0 10 Tf", "0.0000 0.0000 0.0000 rg", "1 0 0 -1 10 20 Tm", "[<0002>] TJ", "ET"], lines[1..7]);
+        Assert.Equal(
+            [
+                "BT", "/F0 10 Tf", "0.0000 0.0000 0.0000 rg", "1 0 0 -1 10 20 Tm", "[<0002>] TJ", "ET",
+                "/Span <</ActualText<FEFF2318>>> BDC",
+            ],
+            lines[..7]);
         Assert.Contains("17 20 m", lines);
         Assert.Contains("22 20 l", lines);
         Assert.Contains("f", lines);
-        Assert.Equal(["1 0 0 -1 22.5 20 Tm", "[<0005>] TJ", "ET", "EMC"], lines[^4..]);
-        Assert.Equal(["0002", "0005"], PdfStreams.GlyphCodes(string.Join('\n', lines)));
+        Assert.Equal(
+            [
+                "BT", "/F0 10 Tf", "3 Tr", "92.3077 Tz", "1 0 0 -1 16.5 20 Tm", "<0002> Tj", "100 Tz", "0 Tr", "ET", "EMC",
+                "BT", "/F0 10 Tf", "0.0000 0.0000 0.0000 rg", "1 0 0 -1 22.5 20 Tm", "[<0005>] TJ", "ET",
+            ],
+            lines[^16..]);
     }
 
     [Fact]
     public void A_missing_glyph_shown_by_its_code_says_what_it_stands_for_too()
     {
-        // PDF 1.7 shows glyph 0, which has no ToUnicode entry when it stands for several characters.
+        // PDF 1.7 shows glyph 0, which has no ToUnicode entry when it stands for several characters. It has
+        // ink, so nothing has to be added.
         string[] lines = Lines(Text("A⌘l", 2, 0, 5), PdfProfile.Pdf17, out int placeholders);
 
         Assert.Equal(0, placeholders);
-        Assert.Equal("/Span <</ActualText<FEFF00412318006C>>> BDC", lines[0]);
-        Assert.Contains("[<000200000005>] TJ", lines);
-        Assert.Equal("EMC", lines[^1]);
+        int stated = Array.IndexOf(lines, "/Span <</ActualText<FEFF2318>>> BDC");
+        Assert.Equal(["BT", "/F0 10 Tf", "0.0000 0.0000 0.0000 rg", "1 0 0 -1 16.5 20 Tm", "[<0000>] TJ", "ET", "EMC"], lines[(stated + 1)..(stated + 8)]);
+        Assert.DoesNotContain("3 Tr", lines);
+        Assert.Equal(["0002", "0000", "0005"], PdfStreams.GlyphCodes(string.Join('\n', lines)));
+    }
+
+    [Theory]
+    [InlineData("⌘⌘ ⌘", new ushort[] { 0, 0, 1, 0 }, "⌘⌘|⌘")]
+    [InlineData("⌘😀l", new ushort[] { 0, 0, 5 }, "⌘😀")]
+    [InlineData("A l", new ushort[] { 2, 1, 5 }, " l")]
+    [InlineData("Al ", new ushort[] { 2, 5, 1 }, "l ")]
+    [InlineData("A⌘Il", new ushort[] { 2, 0, 5, 5 }, "⌘I")]
+    [InlineData("A⌘⌘l", new ushort[] { 2, 0, 5 }, "⌘⌘")]
+    [InlineData("lA", new ushort[] { 2, 5 }, "lA")]
+    [InlineData("A l", new ushort[] { 2, 1, 5 }, "")]
+    public void Only_what_the_codes_do_not_spell_is_stated_and_something_with_ink_is_shown_for_it(
+        string unicode, ushort[] gids, string stated)
+    {
+        // Glyph 1 is the space, which has no ink. A no-break space that shares it, two characters in one
+        // box, a letter in another's shape, text in another order.
+        foreach (PdfProfile profile in new[] { PdfProfile.Pdf17, PdfProfile.PdfA2b })
+        {
+            string stream = string.Join('\n', Lines(Text(unicode, gids), profile, out _));
+            string[] spans = [.. Regex.Matches(stream, "/Span <</ActualText<FEFF([0-9A-F]*)>>> BDC\n(.*?)\nEMC", RegexOptions.Singleline)
+                .Select(static match => match.Groups[2].Value)];
+
+            Assert.Equal(stated, string.Join('|', Regex.Matches(stream, "FEFF([0-9A-F]*)")
+                .Select(static match => Encoding.BigEndianUnicode.GetString(Convert.FromHexString(match.Groups[1].Value)))));
+            foreach (string span in spans)
+            {
+                Assert.Contains(PdfStreams.GlyphCodes(span), code => code is "0000" or "0002" or "0005");
+            }
+
+            Assert.Equal(profile == PdfProfile.Pdf17 ? gids.Length : gids.Count(static gid => gid != 0) + spans.Count(static span => span.Contains("3 Tr", StringComparison.Ordinal)),
+                PdfStreams.GlyphCodes(stream).Count);
+        }
     }
 
     [Theory]
@@ -97,7 +142,7 @@ public sealed class PdfFontCompletenessTests
         // "AI": a capital I drawn with the glyph of a small l, as two spellings of one ligature are.
         string[] lines = Lines(Text(unicode, 2, 5), PdfProfile.Pdf17, out _);
 
-        Assert.Equal(states, lines[0].StartsWith("/Span", StringComparison.Ordinal));
+        Assert.Equal(states, lines.Any(static line => line.StartsWith("/Span", StringComparison.Ordinal)));
         Assert.Equal(states, lines[^1] == "EMC");
     }
 

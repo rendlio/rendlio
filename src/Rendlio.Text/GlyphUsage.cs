@@ -150,6 +150,17 @@ public sealed class GlyphUsage
         }
     }
 
+    /// <summary>Whether gid 0 was drawn in a face, and is not only kept because it always is.</summary>
+    /// <param name="irFontId">The face's <c>IrFontId</c> (FS-08 §3).</param>
+    /// <returns>Whether some text of the document is a box in this face.</returns>
+    internal bool DrawsPlaceholder(int irFontId)
+    {
+        lock (_gate)
+        {
+            return _faces.TryGetValue(irFontId, out FaceUsage? face) && face.DrawsPlaceholder;
+        }
+    }
+
     /// <summary>
     /// FS-06 §11.6's <c>gid → unicode string</c> map for one face, ascending by gid.
     /// </summary>
@@ -190,6 +201,7 @@ public sealed class GlyphUsage
             foreach (IrGlyph glyph in run.Op.Glyphs)
             {
                 face.Gids.Add(glyph.Gid);
+                face.DrawsPlaceholder |= glyph.Gid == AlwaysRetainedGid;
             }
 
             foreach (ShapedCluster cluster in run.Clusters)
@@ -212,6 +224,9 @@ public sealed class GlyphUsage
         /// that the retained set is complete however few glyphs the document turns out to use.
         /// </summary>
         internal SortedSet<ushort> Gids { get; } = [AlwaysRetainedGid];
+
+        /// <summary>Whether gid 0 was drawn.</summary>
+        internal bool DrawsPlaceholder { get; set; }
 
         /// <summary>The lead-glyph map, ascending by gid.</summary>
         internal SortedDictionary<ushort, string> Unicode { get; } = [];

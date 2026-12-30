@@ -50,6 +50,12 @@ internal static class SyntheticFont
         SyntheticStyle.None,
         Facts);
 
+    /// <summary>The text the codes of these glyphs spell, so that a run over them states none.</summary>
+    /// <param name="glyphs">A run's glyphs.</param>
+    /// <returns>The text.</returns>
+    internal static string Spelled(IEnumerable<IrGlyph> glyphs) =>
+        string.Concat(glyphs.Select(static glyph => Embedded.GidToUnicode.GetValueOrDefault(glyph.Gid)));
+
     /// <summary>
     /// The same face under FS-06 §14's two flags, for the rows that measure what §4's text row
     /// writes for a synthetic style.

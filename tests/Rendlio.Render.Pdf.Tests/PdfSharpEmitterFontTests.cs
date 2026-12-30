@@ -368,9 +368,12 @@ public sealed class PdfSharpEmitterFontTests
             SyntheticStyle.None, SyntheticFont.Facts);
     }
 
-    /// <summary>A one-glyph run at 10 pt whose IR advance is the stand-in font's own, so its <c>TJ</c> array carries no adjustment.</summary>
+    /// <summary>
+    /// A one-glyph run at 10 pt whose IR advance is the stand-in font's own, so its <c>TJ</c> array carries
+    /// no adjustment, and whose text is what the font says of the glyph, so it states none.
+    /// </summary>
     private static IrTextOp Run(int fontId, ushort gid, double x, double y) =>
-        new(fontId, 10.0, Black, x, y, IrTextDirection.Ltr, "x", [new IrGlyph(gid, 5.0, 0.0, 0.0)]);
+        new(fontId, 10.0, Black, x, y, IrTextDirection.Ltr, SpecFixtures.PayloadFor(fontId).GidToUnicode[gid], [new IrGlyph(gid, 5.0, 0.0, 0.0)]);
 
     /// <summary>A document over the given fonts, one 216 × 144 pt page per op list.</summary>
     private static DocumentIr Document(IReadOnlyList<IrFont> fonts, params IReadOnlyList<IrOp>[] pages) =>

@@ -138,12 +138,13 @@ internal static class CffFace
 
     /// <summary>The whole font file.</summary>
     /// <param name="cff">Its <c>CFF&#160;</c> table; the name-keyed one when none is given.</param>
+    /// <param name="capitalA">The glyph its character map gives the letter A, which is 2.</param>
     /// <returns>The bytes.</returns>
-    internal static byte[] Font(byte[]? cff = null) => Assemble(
+    internal static byte[] Font(byte[]? cff = null, int capitalA = 2) => Assemble(
         0x4F54544F,
         ("CFF ", cff ?? Table()),
         ("OS/2", Os2()),
-        ("cmap", Cmap()),
+        ("cmap", Cmap(capitalA)),
         ("head", Head()),
         ("hhea", Hhea()),
         ("hmtx", [.. Advances.SelectMany(static advance => (byte[])[(byte)(advance >> 8), (byte)advance, 0, 0])]),
@@ -306,11 +307,14 @@ internal static class CffFace
         return post;
     }
 
-    private static byte[] Cmap()
+    private static byte[] Cmap(int capitalA)
     {
         // Format 12, one group for each character: the simplest subtable there is.
         (int Character, int Gid)[] mapped =
-            [.. Characters.Select(static (character, gid) => ((int)character, gid)).Skip(1).OrderBy(static pair => pair.Item1)];
+        [
+            .. Characters.Select((character, gid) => ((int)character, character == 'A' ? capitalA : gid))
+                .Skip(1).OrderBy(static pair => pair.Item1),
+        ];
         byte[] cmap = new byte[12 + 16 + (12 * mapped.Length)];
         Write(cmap, 2, 1);
         Write(cmap, 4, 3);

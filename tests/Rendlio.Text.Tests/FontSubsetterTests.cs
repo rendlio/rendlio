@@ -335,6 +335,45 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
+    public void Mappings_that_format_4_cannot_hold_are_in_a_format_12_subtable_alone()
+    {
+        // 9,000 characters with a gap after each are 9,000 segments of eight bytes, and format 4 counts
+        // its own bytes in sixteen bits. Every other character is another glyph's.
+        byte[] face = SubsetFaces.TrueTypeWithCmap(SyntheticSfnt.Cmap((
+            SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+            SyntheticSfnt.CoverageSubtable([.. Enumerable.Range(0, 18_000).Select(static index =>
+                ((uint)(0x4E00 + index), (uint)(0x4E00 + index), (uint)(index % 2 == 0 ? SubsetFaces.SimpleGid : SubsetFaces.UnusedGid)))]))));
+
+        IReadOnlyDictionary<int, IReadOnlyDictionary<int, ushort>> cmap = SubsetFaces.Cmap(Subset(face, [0, SubsetFaces.SimpleGid]));
+
+        cmap.Keys.ShouldBe([12]);
+        cmap[12].Count.ShouldBe(9_000);
+        cmap[12][0x4E00].ShouldBe(SubsetFaces.SimpleGid);
+        cmap[12][0x4E00 + 17_998].ShouldBe(SubsetFaces.SimpleGid);
+    }
+
+    [Fact]
+    public void A_face_that_draws_boxes_alone_keeps_one_glyph_with_ink()
+    {
+        // FS-06 §11.1. FS-07 §4 hangs the text of a box on a glyph nobody sees, and it has to have one.
+        using var run = new ShaperRun(TestOptions.Default);
+        run.ShapeText("ก");
+
+        FontSubset boxes = new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell).ShouldHaveSingleItem();
+
+        boxes.UsedGids.Count.ShouldBe(2);
+        SubsetFaces.Outline(boxes.SubsetBytes.ToArray(), boxes.UsedGids[1]).ShouldNotBeEmpty();
+        boxes.GidToAdvance.Keys.ShouldBe(boxes.UsedGids);
+        boxes.GidToUnicode.Keys.ShouldBe([(ushort)0], "no text of the document is that glyph");
+
+        // A space has no ink, so it is not enough; a letter is, and nothing is added to it.
+        run.ShapeText("ก ");
+        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell)[0].UsedGids.Count.ShouldBe(3);
+        run.ShapeText("ก V");
+        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell)[0].UsedGids.Count.ShouldBe(3);
+    }
+
+    [Fact]
     public void A_format_12_subtable_is_added_only_when_a_retained_mapping_is_above_the_BMP()
     {
         // §11.2's "cmap (format 4, plus 12 if any retained mapping >U+FFFF)". Both halves: the

@@ -448,11 +448,10 @@ internal sealed class PdfContentWriter
     /// and an empty text object would say so in five operators.
     /// </para>
     /// <para>
-    /// <b>A run whose codes do not spell its text says the text itself.</b> A glyph has one
-    /// <c>ToUnicode</c> entry in a whole document, so a character without a glyph, or a letter that
-    /// shares its glyph with another spelling, cannot be copied from the codes alone. Such a run stands
-    /// inside <c>/Span &lt;&lt;/ActualText …&gt;&gt; BDC … EMC</c> (ISO 32000-1 §14.9.4), outside its
-    /// text object because a placeholder path may stand between two of them. An ordinary run gets none.
+    /// <b>Glyphs whose codes do not spell their text say it themselves</b>, inside
+    /// <c>/Span &lt;&lt;/ActualText …&gt;&gt; BDC … EMC</c> (ISO 32000-1 §14.9.4): <see cref="PdfTextPiece"/>
+    /// says which. The pair is outside the text object, because a placeholder path may stand between two of
+    /// them. An ordinary run gets none.
     /// </para>
     /// </remarks>
     /// <param name="run">The text op, whose glyphs are already in visual order (FS-08 §3.1).</param>
@@ -498,14 +497,73 @@ internal sealed class PdfContentWriter
         bool substituteNotdef = profile == PdfProfile.PdfA2b;
         GlyphOrigin[] positions = GlyphPlacement.Resolve(run);
         bool textObjectOpen = false;
-        bool statesItsText = font.ExtractedText(glyphs, substituteNotdef) != run.Unicode;
-        if (statesItsText)
+        foreach (PdfTextPiece piece in PdfTextPiece.Of(run, font, substituteNotdef))
         {
-            Sequence("/Span <</ActualText" + PdfOperands.TextString(run.Unicode) + ">> BDC");
+            if (piece.Stated is null)
+            {
+                ShowGlyphs(run, font, positions, piece.First, piece.End, substituteNotdef, ref textObjectOpen);
+                continue;
+            }
+
+            CloseTextObject(font, ref textObjectOpen);
+            Sequence("/Span <</ActualText" + PdfOperands.TextString(piece.Stated) + ">> BDC");
+            ShowGlyphs(run, font, positions, piece.First, piece.End, substituteNotdef, ref textObjectOpen);
+            CloseTextObject(font, ref textObjectOpen);
+            if (piece.Silent)
+            {
+                SilentGlyph(run, font, positions, piece);
+            }
+
+            Sequence("EMC");
         }
 
-        int first = 0;
-        while (first < glyphs.Count)
+        CloseTextObject(font, ref textObjectOpen);
+    }
+
+    /// <summary>
+    /// One glyph nobody sees (text render mode 3), stretched over the glyphs of a piece that shows none: a
+    /// reader hangs the piece's <c>/ActualText</c> on it, and marks the right place when it is searched for.
+    /// </summary>
+    private void SilentGlyph(IrTextOp run, PdfEmbeddedFont font, GlyphOrigin[] positions, PdfTextPiece piece)
+    {
+        if (font.SilentGid is not { } gid)
+        {
+            return;
+        }
+
+        int last = piece.End - 1;
+        double widthPt = positions[last].XPt + run.Glyphs[last].AdvPt - positions[piece.First].XPt;
+        double ownPt = font.NominalAdvancePt(gid, run.SizePt);
+
+        Sequence("BT");
+        Sequence("/" + font.ResourceName + " " + PdfOperands.Coordinate(run.SizePt) + " Tf");
+        Sequence("3 Tr");
+        if (widthPt > 0.0 && ownPt > 0.0)
+        {
+            Sequence(PdfOperands.Coordinate(100.0 * widthPt / ownPt) + " Tz");
+        }
+
+        Sequence(TextMatrix(positions[piece.First], font.Synthetic));
+        Sequence("<" + GlyphCode(gid) + "> Tj");
+
+        // Both outlive the text object (ISO 32000-1 §9.3).
+        Sequence("100 Tz");
+        Sequence("0 Tr");
+        Sequence("ET");
+    }
+
+    /// <summary>Shows some of a run's glyphs, one after the other: <see cref="TextRun"/>'s rules.</summary>
+    private void ShowGlyphs(
+        IrTextOp run,
+        PdfEmbeddedFont font,
+        GlyphOrigin[] positions,
+        int first,
+        int end,
+        bool substituteNotdef,
+        ref bool textObjectOpen)
+    {
+        IReadOnlyList<IrGlyph> glyphs = run.Glyphs;
+        while (first < end)
         {
             if (substituteNotdef && glyphs[first].Gid == PdfEmbeddedFont.NotdefGid)
             {
@@ -529,7 +587,7 @@ internal sealed class PdfContentWriter
             }
 
             int last = first;
-            while (last + 1 < glyphs.Count
+            while (last + 1 < end
                 && glyphs[last + 1].DyPt == 0.0
                 && !(substituteNotdef && glyphs[last + 1].Gid == PdfEmbeddedFont.NotdefGid))
             {
@@ -539,12 +597,6 @@ internal sealed class PdfContentWriter
             Sequence(TextMatrix(positions[first], font.Synthetic));
             Sequence(GlyphArray(run, font, positions, first, last) + " TJ");
             first = last + 1;
-        }
-
-        CloseTextObject(font, ref textObjectOpen);
-        if (statesItsText)
-        {
-            Sequence("EMC");
         }
     }
 

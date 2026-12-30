@@ -50,9 +50,11 @@ internal sealed class ConversionRunResult : IDisposable
             Request,
             WorkbookConversion.ForFile(
                 input,
-                ConversionDestination.ToFile(
-                    Output.PathTo(ConversionRun.DocumentName),
-                    emitIr ? Output.PathTo(ConversionRun.IrName) : null),
+                Request.Options.Format == OutputFormat.Png
+                    ? ConversionDestination.ToDirectory(Output.FullPath)
+                    : ConversionDestination.ToFile(
+                        Output.PathTo(ConversionRun.DocumentName),
+                        emitIr ? Output.PathTo(ConversionRun.IrName) : null),
                 engineFactory ?? RecalcEngineSources.None),
             static _ => { });
     }

@@ -108,7 +108,7 @@ covered U+2318 reddens the producer rather than making the PDF assertions vacuou
 |---|---|---|---|---|
 | 0 | `AB⌘CD` | 5 | 1, at index 2 | **the middle case.** A shown glyph moves a viewer's pen by the font's advance and a path moves it by nothing, so `C` and `D` are only in the right place if the emitter restarts its text matrix at an absolute origin |
 | 1 | `⌘AB⌘⌘CD⌘` | 8 | 4 | leading, an adjacent **pair**, and trailing — a stretch of shown glyphs broken at every position it can be broken at |
-| 2 | `⌘` | 1 | 1 | a run that is **nothing but** a placeholder: no text object is opened for it at all. At 16 pt and in a second colour, so the same `glyf` record is drawn at a second scale and the fill colour is the run's rather than a constant |
+| 2 | `⌘` | 1 | 1 | a run that is **nothing but** a placeholder: the one text object it has shows a glyph nobody sees. At 16 pt and in a second colour, so the same `glyf` record is drawn at a second scale and the fill colour is the run's rather than a constant |
 
 **Six placeholders, and the number is the point.** W7002 is one entry per document carrying a count,
 so a fixture with one missing glyph could not tell a per-glyph warning from a per-document one, and a
@@ -123,8 +123,10 @@ fixture with all six in one run could not tell a per-run one either.
 
 `font-0.handoff.json` maps gid 0 to `⌘`, because that is the only character without a glyph in this
 document; a second one would leave gid 0 without an entry (FS-06 §11.6). Under `Pdf17` a reader copies
-`⌘` from that entry. Under `PdfA2b` nothing shows gid 0, so the three runs state their text themselves:
-`/Span <</ActualText<FEFF…>>> BDC` before and `EMC` after each (FS-07 §4, ISO 32000-1 §14.9.4).
+`⌘` from that entry. Under `PdfA2b` nothing shows gid 0, so each of the five stretches of boxes states its
+text itself: `/Span <</ActualText<FEFF…>>> BDC` before and `EMC` after it (FS-07 §4, ISO 32000-1 §14.9.4).
+A reader hangs that text on a shown glyph with ink, and a path is none, so each has one in render mode 3
+after its boxes, as wide as they are. pdfium, MuPDF and Xpdf give all three runs back (30 December 2026).
 
 ## Files
 

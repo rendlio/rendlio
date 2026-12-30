@@ -169,11 +169,37 @@ public sealed class FontSubsetter
         ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(location);
 
+        IReadOnlyList<ushort> retained = usage.RetainedGids(font.IrFontId);
         return Subset(
             font,
-            usage.RetainedGids(font.IrFontId),
+            usage.DrawsPlaceholder(font.IrFontId) ? WithInk(font.FontBytes, retained) : retained,
             usage.GidToUnicode(font.IrFontId),
             location);
+    }
+
+    /// <summary>
+    /// FS-06 §11.1's glyph with ink, for a face that draws boxes and nothing else: FS-07 §4 hangs the text
+    /// of a box on a glyph nobody sees, and a reader takes only one that has ink.
+    /// </summary>
+    /// <param name="fontBytes">The whole face.</param>
+    /// <param name="retained">The gids the document drew, ascending.</param>
+    /// <returns>
+    /// The same set when it has such a glyph already. Else with the letter l, which is small in most
+    /// faces, or with the first glyph that has ink; the same set again for a face without any.
+    /// </returns>
+    private static IReadOnlyList<ushort> WithInk(byte[] fontBytes, IReadOnlyList<ushort> retained)
+    {
+        if (GlyphOutlineSource.Read(fontBytes) is not { } outlines || retained.Any(HasInk))
+        {
+            return retained;
+        }
+
+        ushort letter = SfntCharacterMap.Read(SfntFont.Read(fontBytes)).GlyphId('l');
+        IEnumerable<ushort> candidates = Enumerable.Range(0, outlines.GlyphCount).Select(static gid => (ushort)gid);
+        ushort added = candidates.Prepend(letter).FirstOrDefault(HasInk);
+        return added == 0 ? retained : [.. retained.Append(added).Order()];
+
+        bool HasInk(ushort gid) => gid != 0 && outlines.Outline(gid, outlines.UnitsPerEm) is { Count: > 0 };
     }
 
     /// <summary>
