@@ -24,7 +24,10 @@ namespace Rendlio.Ooxml;
 /// its <c>xdr:spPr/a:xfrm</c>, its <c>xdr:blipFill/a:srcRect</c>, whether that fill tiles, and the
 /// names of every other construct it carries (<see cref="PictureConstructs"/>) — which since
 /// RE-1248 reach <see cref="DrawingFrame"/> for layer 7's picture arm, and are read for an
-/// <em>anchored</em> picture only (see <see cref="ReadOpaqueContent"/>).</para>
+/// <em>anchored</em> picture only (see <see cref="ReadOpaqueContent"/>). Since RE-1254 the same
+/// walk takes the <c>asvg:svgBlip</c> an Office-written SVG picture carries in its blip's
+/// extension list — FS-01 §2.1.1's file shape — onto <see cref="DrawingFrame.SvgSource"/> and
+/// <see cref="DrawingFrame.SvgPartName"/>, for an anchored picture alone as well.</para>
 /// <para><b><c>@editAs</c> is read by nobody.</b> §14: "<c>@editAs</c> has no print semantics and
 /// is ignored." It is not parsed, so there is no member for a consumer to be tempted by, and FS-19
 /// §1 restates that this module does not widen it.</para>
@@ -393,6 +396,8 @@ public static class DrawingReader
         PictureCrop? crop = null;
         bool tiled = false;
         PictureConstructs? constructs = null;
+        PictureSource svgSource = PictureSource.None;
+        string? svgPart = null;
 
         if (!reader.IsEmptyElement)
         {
@@ -485,6 +490,8 @@ public static class DrawingReader
                                 crop = read.Crop;
                                 tiled = read.Tiled;
                                 constructs = read.Constructs;
+                                svgSource = read.SvgSource;
+                                svgPart = read.SvgPartName;
                                 continue;
                             }
 
@@ -513,7 +520,9 @@ public static class DrawingReader
             transform,
             crop,
             tiled,
-            constructs);
+            constructs,
+            svgSource,
+            svgPart);
     }
 
     /// <summary>
@@ -973,7 +982,9 @@ public static class DrawingReader
     /// <b>A grouped picture reads none of them</b> (<paramref name="anchored"/> is
     /// <see langword="false"/>): its <c>a:xfrm</c> is in the group's child space and composes with
     /// the group's own (FS-19 §9.1), which FS-03 <b>OPEN-55</b> records as unmeasured, and nothing
-    /// draws a grouped picture to spend them on.
+    /// draws a grouped picture to spend them on. Its <c>asvg:svgBlip</c> is not read either, for the
+    /// same reason: the SVG alternative is a second payload for a painter, and no painter reaches a
+    /// grouped picture yet (RE-1857).
     /// </para>
     /// </remarks>
     private static FrameContent ReadOpaqueContent(
@@ -1004,6 +1015,9 @@ public static class DrawingReader
         PictureFacts? facts = anchored && frame == DrawingFrameKind.Picture
             ? new PictureFacts(depth, drawingMl)
             : null;
+        SvgBlip? svg = anchored && frame == DrawingFrameKind.Picture
+            ? new SvgBlip(resolve)
+            : null;
 
         while (reader.Read())
         {
@@ -1018,6 +1032,10 @@ public static class DrawingReader
             }
 
             facts?.Visit(reader);
+
+            // Before the DrawingML filter below: asvg:svgBlip is in Office's own SVG namespace, not
+            // in DrawingML's, and the filter would drop it on the floor.
+            svg?.Visit(reader);
 
             if (!named
                 && IsDrawing(reader)
@@ -1075,6 +1093,10 @@ public static class DrawingReader
                 {
                     source = PictureSource.Linked;
                 }
+
+                // The same blip is the one whose extension list FS-01 §2.1.1's SVG alternative
+                // sits in, so it is entered here and nowhere else.
+                svg?.Enter(reader);
             }
         }
 
@@ -1083,7 +1105,9 @@ public static class DrawingReader
             facts?.Transform,
             facts?.Crop,
             facts?.Tiled ?? false,
-            facts?.Constructs);
+            facts?.Constructs,
+            svg?.Source ?? PictureSource.None,
+            svg?.PartName);
     }
 
     /// <summary>
@@ -1095,6 +1119,8 @@ public static class DrawingReader
     /// <param name="Crop">An anchored picture's <c>a:srcRect</c>, or null.</param>
     /// <param name="Tiled">Whether an anchored picture's fill states <c>a:tile</c>.</param>
     /// <param name="Constructs">Every other construct an anchored picture carries, or null.</param>
+    /// <param name="SvgSource">How an anchored picture's <c>asvg:svgBlip</c> reaches its part.</param>
+    /// <param name="SvgPartName">The SVG part an anchored picture's <c>asvg:svgBlip</c> resolves to, or null.</param>
     /// <remarks>
     /// Private, and beside <see cref="GroupMember"/> rather than on it: the facts are lifted onto
     /// <see cref="DrawingFrame"/> for a top-level picture and dropped for a grouped one (see
@@ -1106,7 +1132,125 @@ public static class DrawingReader
         PictureTransform? Transform = null,
         PictureCrop? Crop = null,
         bool Tiled = false,
-        PictureConstructs? Constructs = null);
+        PictureConstructs? Constructs = null,
+        PictureSource SvgSource = PictureSource.None,
+        string? SvgPartName = null);
+
+    /// <summary>
+    /// FS-01 §2.1.1's file shape, read off one anchored picture's own <c>a:blip</c> as the flat walk
+    /// passes it: <c>a:blip/a:extLst/a:ext[@uri='{96DAC541-7B7A-43D3-8B79-37D633B846F1}']/asvg:svgBlip</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>On that path and on no other.</b> The blip is the one <see cref="ReadOpaqueContent"/>
+    /// already took the picture's bytes from — the frame's own, schema-first — and each step below it
+    /// is matched at its own depth, so an <c>asvg:svgBlip</c> in an extension list of some other
+    /// element, or in an <c>a:ext</c> that names a different <c>@uri</c>, is not this picture's SVG.
+    /// The <c>@uri</c> is what an extension list keys its entries by, and FS-01 §2.1.1 names it; a
+    /// consumer that does not recognise an extension's URI ignores the extension, so a mismatched one
+    /// leaves the picture what its blip alone makes it.
+    /// </para>
+    /// <para>
+    /// <b>The two relationship attributes read the way <c>a:blip</c>'s are</b>, and land on the same
+    /// <see cref="PictureSource"/> vocabulary: <c>@r:embed</c> first, resolved through the drawing
+    /// part's relationships to a part the package holds (<see cref="PictureSource.Embedded"/>) or to
+    /// nothing (<see cref="PictureSource.Dangling"/>); <c>@r:link</c> only when there is no
+    /// <c>@r:embed</c> (<see cref="PictureSource.Linked"/>). The first <c>asvg:svgBlip</c> wins, as
+    /// the first <c>a:blip</c> does.
+    /// </para>
+    /// </remarks>
+    private sealed class SvgBlip(Func<string, string?> resolve)
+    {
+        /// <summary>The <c>a:ext/@uri</c> Office files its SVG alternative under (FS-01 §2.1.1).</summary>
+        private const string ExtensionUri = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+
+        private const string SvgBlipElement = "svgBlip";
+
+        /// <summary>The blip's depth while the walk is inside it; -1 before it and after it.</summary>
+        private int _blipDepth = -1;
+
+        private bool _entered;
+        private bool _inExtensionList;
+        private bool _inSvgExtension;
+
+        internal PictureSource Source { get; private set; }
+
+        internal string? PartName { get; private set; }
+
+        /// <summary>The walk reached the picture's own <c>a:blip</c>; only the first one is entered.</summary>
+        internal void Enter(XmlReader reader)
+        {
+            if (_entered)
+            {
+                return;
+            }
+
+            _entered = true;
+            if (!reader.IsEmptyElement)
+            {
+                _blipDepth = reader.Depth;
+            }
+        }
+
+        /// <summary>One element of the picture's subtree, in document order.</summary>
+        internal void Visit(XmlReader reader)
+        {
+            if (_blipDepth < 0)
+            {
+                return;
+            }
+
+            int level = reader.Depth - _blipDepth;
+            if (level <= 0)
+            {
+                // An element at the blip's own depth or above it: the blip has closed.
+                _blipDepth = -1;
+                return;
+            }
+
+            switch (level)
+            {
+                case 1:
+                    _inExtensionList = IsDrawingMl(reader)
+                        && string.Equals(reader.LocalName, ExtensionListElement, StringComparison.Ordinal);
+                    _inSvgExtension = false;
+                    break;
+
+                case 2:
+                    _inSvgExtension = _inExtensionList
+                        && IsDrawingMl(reader)
+                        && string.Equals(reader.LocalName, ExtensionElement, StringComparison.Ordinal)
+                        && string.Equals(reader.GetAttribute(UriAttribute), ExtensionUri, StringComparison.Ordinal);
+                    break;
+
+                case 3 when _inSvgExtension
+                    && Source == PictureSource.None
+                    && string.Equals(reader.NamespaceURI, OoxmlNamespaces.DrawingMlSvg, StringComparison.Ordinal)
+                    && string.Equals(reader.LocalName, SvgBlipElement, StringComparison.Ordinal):
+                    Read(reader);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        private void Read(XmlReader reader)
+        {
+            string? embed = reader.GetAttribute(EmbedAttribute, OoxmlNamespaces.OfficeDocumentRelationships);
+            if (embed is not null)
+            {
+                PartName = resolve(embed);
+                Source = PartName is null ? PictureSource.Dangling : PictureSource.Embedded;
+                return;
+            }
+
+            if (reader.GetAttribute(LinkAttribute, OoxmlNamespaces.OfficeDocumentRelationships) is not null)
+            {
+                Source = PictureSource.Linked;
+            }
+        }
+    }
 
     /// <summary>
     /// FS-03 §14.1's facts about one anchored picture's own content element, collected as the flat
@@ -1117,11 +1261,11 @@ public static class DrawingReader
     /// <b>By position, because the schema fixes it.</b> <c>CT_Picture</c> puts <c>xdr:blipFill</c>
     /// and <c>xdr:spPr</c> one level under the <c>xdr:pic</c>; <c>a:blip</c>, <c>a:srcRect</c>,
     /// <c>a:stretch</c>, <c>a:tile</c> and <c>spPr</c>'s own children one level under those; and a
-    /// blip's effects, a stretch's <c>a:fillRect</c>, an outline's fill and an effect list's effects
-    /// one level further. Each is recognised only on its own path — the open ancestors this type
-    /// keeps, one per level — so the same name anywhere else in the subtree is not the picture's.
-    /// The first <c>a:xfrm</c> and the first <c>a:srcRect</c> win, as the first <c>xdr:cNvPr</c>
-    /// does.
+    /// blip's effects, a stretch's <c>a:fillRect</c>, an outline's fill, an effect list's effects and
+    /// the transform's <c>a:ext</c> one level further. Each is recognised only on its own path — the
+    /// open ancestors this type keeps, one per level — so the same name anywhere else in the subtree
+    /// is not the picture's. The first <c>a:xfrm</c>, the first <c>a:ext</c> inside it and the first
+    /// <c>a:srcRect</c> win, as the first <c>xdr:cNvPr</c> does.
     /// </para>
     /// <para>
     /// <b>What a construct is, and what is not one</b>, is <see cref="PictureConstructs"/>' list:
@@ -1141,6 +1285,9 @@ public static class DrawingReader
         private readonly string?[] _path = new string?[4];
 
         private readonly List<string> _constructs = [];
+
+        /// <summary>Whether the open <c>a:xfrm</c> is the first, the one whose <c>a:ext</c> is the picture's.</summary>
+        private bool _firstTransform;
 
         internal PictureTransform? Transform { get; private set; }
 
@@ -1231,6 +1378,7 @@ public static class DrawingReader
             switch (name)
             {
                 case TransformElement:
+                    _firstTransform = Transform is null;
                     Transform ??= drawingMl.ReadPictureTransform(reader);
                     break;
 
@@ -1258,11 +1406,23 @@ public static class DrawingReader
             }
         }
 
-        /// <summary>A grandchild: a blip's effect, a stretch's fill rectangle, an outline's fill, an effect.</summary>
+        /// <summary>
+        /// A grandchild: a blip's effect, a stretch's fill rectangle, an outline's fill, an effect, the
+        /// transform's extent.
+        /// </summary>
         private void Grandchild(XmlReader reader, string branch, string twig, string name)
         {
             switch (branch, twig)
             {
+                // The extent the picture was authored at: the box FS-09 §5's diagnose grades a
+                // two-cell picture in, and nothing a conversion places by.
+                case (ShapePropertiesElement, TransformElement)
+                    when _firstTransform
+                    && Transform is { Extent: null } transform
+                    && string.Equals(name, ExtElement, StringComparison.Ordinal):
+                    Transform = transform with { Extent = drawingMl.ReadPictureExtent(reader) };
+                    break;
+
                 case (PictureFillElement, BlipElement) when !string.Equals(name, ExtensionListElement, StringComparison.Ordinal):
                     Add("a:" + name);
                     break;

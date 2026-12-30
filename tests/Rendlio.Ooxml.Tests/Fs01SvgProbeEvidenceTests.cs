@@ -528,40 +528,35 @@ public sealed class Fs01SvgProbeEvidenceTests
 
     /// <summary>
     /// §2.1's SVG detection row and <see cref="MediaParts.Classify"/> say the same thing about an
-    /// SVG part — in whichever direction they currently agree.
+    /// SVG part: it has an arm of its own, the graph stage leaves it to the picture that embeds it,
+    /// and the per-part W4104 is for a part no anchored picture embeds.
     /// </summary>
     /// <remarks>
-    /// RE-1226 wrote the row and, deliberately, no engine code: the arm lands with the
-    /// <c>svgBlip</c> reader and its fixtures in RE-1254. That is only honest while the FS says so,
-    /// and the failure this guards is the FS quietly describing an arm nothing raises. It is an
-    /// interlock rather than a pin — when the arm lands, this fails and the FS text has to move
-    /// with it, which is the moment a reader would otherwise be told the wrong thing.
+    /// RE-1226 wrote the row and, deliberately, no engine code; this test was its interlock, failing
+    /// the moment the arm landed so the FS text had to move with it. RE-1254 landed the arm, the
+    /// reader and the translator call, and the interlock is now a pin from the other side: the FS
+    /// may not drift back to describing an arm nothing raises, nor stop saying who reports what.
     /// </remarks>
     [Fact]
     public void The_FS_says_what_the_engine_does_with_an_SVG_part_FS01_2_1()
     {
-        (MediaFormat format, _) = MediaParts.Classify("image/svg+xml", "xl/media/logo.svg");
+        MediaParts.Classify("image/svg+xml", "xl/media/logo.svg").ShouldBe((MediaFormat.Svg, MediaParts.SvgCodec));
         string fs01 = Whitespace.Replace(Doc(Fs01), " ");
 
-        if (format == MediaFormat.Unrecognised)
-        {
-            fs01.ShouldContain(
-                "The SVG row is declared here and is raised by nothing yet.",
-                Case.Sensitive,
-                "MediaParts.Classify still has no image/svg+xml arm, so FS-01 §2.1 may not read as "
-                + "though W4104 were live: the paragraph naming what runs instead is what keeps the "
-                + "table honest.");
-            fs01.ShouldContain("`unsupported` (exit 2) — §2.1.1; **not raised yet**", Case.Sensitive);
-        }
-        else
-        {
-            fs01.ShouldNotContain(
-                "raised by nothing yet",
-                Case.Sensitive,
-                "the SVG detection arm has landed, so FS-01 §2.1's paragraph saying nothing raises "
-                + "W4104 — and §2.1.1's Milestone paragraph beside it — now describe the previous "
-                + "release. Both say what runs; update them with the arm.");
-        }
+        fs01.ShouldNotContain(
+            "raised by nothing yet",
+            Case.Sensitive,
+            "the SVG detection arm has landed, so FS-01 §2.1 may not read as though nothing raised it.");
+        fs01.ShouldContain(
+            "**The SVG row is §2.1.1's since RE-1254, and what this stage still says is about the parts §2.1.1 cannot reach.**",
+            Case.Sensitive,
+            "FS-01 §2.1's paragraph after the detection table is where a reader learns that the graph "
+            + "stage is silent about an SVG part and why; MediaParts.Report's Svg arm is that silence.");
+        fs01.ShouldContain(
+            "no anchored picture embeds",
+            Case.Sensitive,
+            "the per-part W4104 the images module raises is narrowed to the parts layer 7's picture arm "
+            + "cannot reach, and the table has to say so or a reader expects one per SVG part.");
     }
 
     /// <summary>
@@ -702,22 +697,27 @@ public sealed class Fs01SvgProbeEvidenceTests
     }
 
     /// <summary>
-    /// OPEN-38 was struck for SVG and kept for the rest. Both halves matter: a row left whole would
-    /// say the id question is unanswered when §2.1.1 answers it, and a row struck whole would claim
-    /// a corpus census that §8 of the record says was not run.
+    /// OPEN-38 (a) was struck for SVG by this record and closed for the rest by the corpus-mirror
+    /// census its §8 says it could not take. Both halves matter: a row that lost the SVG sentence
+    /// would hide where <c>F-IMG-svg</c> came from, and a row that still called the residual open
+    /// would ask for a census its own discovery cell now carries twice (RE-1254).
     /// </summary>
     [Fact]
-    public void OPEN_38_is_struck_for_SVG_and_open_for_the_rest_FS01()
+    public void OPEN_38_is_struck_for_SVG_and_closed_for_the_rest_FS01()
     {
         string row = OpenRow("OPEN-38");
 
         row.ShouldContain("**SVG half resolved**", Case.Sensitive);
         row.ShouldContain("F-IMG-svg", Case.Sensitive);
-        row.ShouldContain(
-            "stays open",
-            Case.Sensitive,
-            "the image/webp-and-undeclared half needs the corpus-mirror census, which RE-1226 could "
-            + "not run — see the record §8.");
+        row.ShouldContain("**The `image/webp`-and-undeclared half is closed too** (RE-1254)", Case.Sensitive);
+        row.ShouldContain("(a) **Done** (RE-1254)", Case.Sensitive);
+        row.ShouldContain("**Re-taken 2026-10-11 (RE-1254)**", Case.Sensitive);
+        row.Contains("stays open", StringComparison.Ordinal).ShouldBeFalse(
+            "the image/webp-and-undeclared half was closed on the mirror census; a sentence still "
+            + "calling it open contradicts the discovery cell beside it.");
+        row.Contains("**Still owed:**", StringComparison.Ordinal).ShouldBeFalse(
+            "(a)'s discovery task is done — the census was taken twice and the residual stays on "
+            + "F-IMG-transcode.");
 
         // And the residual it left behind has a row of its own rather than living in prose.
         OpenRow("OPEN-40").ShouldContain("MsftOfcThm", Case.Sensitive);

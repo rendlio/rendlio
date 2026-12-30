@@ -149,7 +149,7 @@ public static class Features
     /// <summary>anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame (FS-01, milestone M1).</summary>
     public const string F_IMG_Picture = "F-IMG-picture";
 
-    /// <summary>SVG pictures translated to IR paths (vector) (FS-01, milestone M1S).</summary>
+    /// <summary>SVG pictures translated to IR paths (vector) (FS-01, milestone M1).</summary>
     public const string F_IMG_Svg = "F-IMG-svg";
 
     /// <summary>Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported (FS-01, milestone M1).</summary>
@@ -960,7 +960,7 @@ public static class Features
         new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),
         new(F_IMG_Picture, "M1"),
-        new(F_IMG_Svg, "M1S"),
+        new(F_IMG_Svg, "M1"),
         new(F_IMG_Transcode, "M1"),
         new(F_LAY_Background, "M1"),
         new(F_LAY_Borders, "M1"),

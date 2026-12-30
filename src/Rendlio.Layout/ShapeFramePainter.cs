@@ -241,13 +241,19 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
 
-        _ = new ShapeFramePainter(report, frame, where, text: null).Run(StatedBox(frame));
+        _ = new ShapeFramePainter(report, frame, where, text: null).Run(StatedBox(frame) ?? UnstatedBox);
     }
 
     /// <summary>
-    /// The box <see cref="Grade"/> evaluates a frame in: the size the frame's own markup states, in
-    /// points, at the sheet origin.
+    /// FS-09 §5's box: the size a frame's own markup states, in points, at the sheet origin — the box
+    /// <see cref="Grade"/> evaluates a frame in, and the one <see cref="PictureFramePainter.Grade"/>
+    /// translates an SVG picture into (FS-01 §2.1.1).
     /// </summary>
+    /// <param name="frame">The frame.</param>
+    /// <returns>
+    /// The box, or <see langword="null"/> when the markup states no size with an area — a frame each
+    /// caller grades in <see cref="UnstatedBox"/>.
+    /// </returns>
     /// <remarks>
     /// <para>
     /// <b>A one-cell or an absolute anchor states its size outright</b> — <c>xdr:ext</c> — and FS-03
@@ -257,19 +263,21 @@ internal sealed class ShapeFramePainter
     /// </para>
     /// <para>
     /// <b>A two-cell anchor's size is the grid's</b>, so it is taken from the frame's own
-    /// <c>a:xfrm/a:ext</c> instead: the extent the shape was authored at, which FS-19 §3 reads for
+    /// <c>a:xfrm/a:ext</c> instead: the extent the frame was authored at, which FS-19 §3 reads for
     /// placement nowhere (OPEN-1 measured the anchor winning) and which is the nearest statement of
-    /// <c>frameRect</c>'s proportions the markup holds without a grid.
+    /// <c>frameRect</c>'s proportions the markup holds without a grid. A shape's, a connector's and a
+    /// group's is on its content; a picture's is on <see cref="DrawingFrame.Transform"/>, which FS-03
+    /// §14.1 places nothing by either and which is read for this box alone (RE-1254).
     /// </para>
     /// <para>
-    /// <b>A frame that states neither has <see cref="UnstatedBox"/></b> — a one-point square —
-    /// because nothing in the file gives it a size or a proportion, and inventing one from the cells
-    /// its corners name would be inventing a grid. No rule of §2–§6 reads the box's size but a
-    /// guide's evaluation and §4's banding, so the choice reaches only rule 7's value refusals and
-    /// W4202's count, which <see cref="Grade"/>'s remarks bound.
+    /// <b>A frame that states neither has no box here</b>, and is graded in <see cref="UnstatedBox"/>
+    /// — a one-point square — because nothing in the file gives it a size or a proportion, and
+    /// inventing one from the cells its corners name would be inventing a grid. No rule of §2–§6 reads
+    /// the box's size but a guide's evaluation and §4's banding, so the choice reaches only rule 7's
+    /// value refusals and W4202's count, which <see cref="Grade"/>'s remarks bound.
     /// </para>
     /// </remarks>
-    private static IrRect StatedBox(DrawingFrame frame)
+    internal static IrRect? StatedBox(DrawingFrame frame)
     {
         if (frame.Anchor is { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } anchored }
             && Sized(anchored) is IrRect box)
@@ -282,10 +290,11 @@ internal sealed class ShapeFramePainter
             ShapeContent shape => shape.Transform?.Extent,
             ConnectorContent connector => connector.Transform?.Extent,
             GroupContent group => group.Transform?.Extent,
+            _ when frame.Kind == DrawingFrameKind.Picture => frame.Transform?.Extent,
             _ => null,
         };
 
-        return authored is EmuVector extent && Sized(extent) is IrRect sized ? sized : UnstatedBox;
+        return authored is EmuVector extent ? Sized(extent) : null;
     }
 
     /// <summary>
@@ -307,10 +316,10 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>
-    /// The box <see cref="StatedBox"/> falls back to for a frame whose markup states no size: one
-    /// point by one point, FS-00 §6's unit.
+    /// The box FS-09 §5 grades a frame in whose markup states no size (<see cref="StatedBox"/> answers
+    /// <see langword="null"/>): one point by one point, FS-00 §6's unit.
     /// </summary>
-    private static readonly IrRect UnstatedBox = new(0.0, 0.0, 1.0, 1.0);
+    internal static readonly IrRect UnstatedBox = new(0.0, 0.0, 1.0, 1.0);
 
     /// <summary>
     /// Records FS-19 §10.2's two flags and §11's "a frame this module skips entirely" for a frame

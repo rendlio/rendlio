@@ -154,7 +154,8 @@ public enum PictureSource
 
 /// <summary>
 /// What a picture's own <c>xdr:spPr/a:xfrm</c> states about turning it — its rotation and its two
-/// mirrors (ECMA-376 Part 1 §20.1.7.6; FS-03 §14.1) — and nothing about where it sits.
+/// mirrors (ECMA-376 Part 1 §20.1.7.6; FS-03 §14.1) — and the extent it was authored at, and nothing
+/// about where it sits.
 /// </summary>
 /// <param name="Rotation">
 /// <c>@rot</c> in 60000ths of a degree, <b>clockwise</b> in the sheet's y-down space, exactly as
@@ -163,13 +164,21 @@ public enum PictureSource
 /// </param>
 /// <param name="FlipHorizontal"><c>@flipH</c>; <see langword="false"/> when absent.</param>
 /// <param name="FlipVertical"><c>@flipV</c>; <see langword="false"/> when absent.</param>
+/// <param name="Extent">
+/// <c>a:ext</c> in EMU — the size the picture was authored at — or <see langword="null"/> when the
+/// element states none. Optional and last, so that a transform stating no extent is written the way
+/// it was before RE-1254 read one.
+/// </param>
 /// <remarks>
 /// <para>
-/// <b><c>a:off</c> and <c>a:ext</c> are not carried, and that is FS-03 §14 rather than an
-/// omission.</b> A top-level picture's rectangle is its anchor's, and §14.1 measured the element as the
-/// <em>unrotated</em> box that a rotation then turns about its centre — so the box's own numbers place
-/// nothing a renderer may use, and a member for them would be a fact no consumer may read. What the
-/// element does decide is the turn and the mirrors, which is the whole of this record.
+/// <b><c>a:off</c> is not carried and <c>a:ext</c> places nothing, and that is FS-03 §14 rather than
+/// an omission.</b> A top-level picture's rectangle is its anchor's, and §14.1 measured the element as
+/// the <em>unrotated</em> box that a rotation then turns about its centre — so the box's own numbers
+/// place nothing a renderer may use, and a member for the offset would be a fact no consumer may read.
+/// The extent has one reader, and it reads a size rather than a place: FS-09 §5's diagnose, which
+/// measures no grid and so grades a two-cell picture in "the frame's own <c>a:xfrm/a:ext</c>, the
+/// extent it was authored at" — the box it takes from <see cref="ShapeTransform.Extent"/> for a shape.
+/// What the element decides for a conversion is the turn and the mirrors.
 /// </para>
 /// <para>
 /// <b>The model's units, not a renderer's.</b> Like <see cref="ShapeTransform"/>, the angle stays in
@@ -177,7 +186,7 @@ public enum PictureSource
 /// decision about rounding that belongs to the module that draws.
 /// </para>
 /// </remarks>
-public readonly record struct PictureTransform(int Rotation, bool FlipHorizontal, bool FlipVertical);
+public readonly record struct PictureTransform(int Rotation, bool FlipHorizontal, bool FlipVertical, EmuVector? Extent = null);
 
 /// <summary>
 /// A picture's <c>xdr:blipFill/a:srcRect</c>: how much of the <em>source raster</em> is cut away on
@@ -227,7 +236,7 @@ public readonly record struct PictureCrop(int Left, int Top, int Right, int Bott
 /// <b>What is not here.</b> <c>xdr:spPr/a:extLst</c> — Office's <c>a14:hiddenFill</c> and
 /// <c>a14:hiddenLine</c> persist a fill or a line the user turned off, and print nothing — and the
 /// blip's other extensions, among them <c>a14:useLocalDpi</c> (no paint) and <c>asvg:svgBlip</c>,
-/// whose SVG alternative FS-01 §2.1.1 owns and FS-01 §2.1's detection row reports.
+/// whose SVG alternative FS-01 §2.1.1 owns and <see cref="DrawingFrame.SvgSource"/> carries.
 /// </para>
 /// <para>
 /// A record rather than a bare list so that <see cref="DrawingFrame"/>'s value equality keeps
@@ -356,8 +365,8 @@ public sealed record DrawingAnchor(
 /// <c>skipped</c> one, both without a warning.
 /// </param>
 /// <param name="Transform">
-/// For a <see cref="DrawingFrameKind.Picture"/>, the rotation and mirrors its own
-/// <c>xdr:spPr/a:xfrm</c> states, or <see langword="null"/> when it states no <c>a:xfrm</c>;
+/// For a <see cref="DrawingFrameKind.Picture"/>, the rotation, the mirrors and the authored extent its
+/// own <c>xdr:spPr/a:xfrm</c> states, or <see langword="null"/> when it states no <c>a:xfrm</c>;
 /// <see langword="null"/> for every other kind, whose transform — where FS-19 reads one — is on
 /// <paramref name="Content"/>. Optional and last, with the two below, so that a frame of a kind that
 /// carries none of the three is written the way it was before RE-1248 read them.
@@ -376,6 +385,22 @@ public sealed record DrawingAnchor(
 /// (<see cref="PictureConstructs"/> lists which), or <see langword="null"/> when it states none —
 /// which is the ordinary picture, and every frame of another kind.
 /// </param>
+/// <param name="SvgSource">
+/// For an anchored picture, how the <c>asvg:svgBlip</c> inside its own <c>a:blip</c> reaches the
+/// SVG part FS-01 §2.1.1 draws (RE-1254) — the same four readings <paramref name="Source"/> gives
+/// the blip beside it: <see cref="PictureSource.None"/> when the blip carries no
+/// <c>asvg:svgBlip</c> (every picture that is not an SVG picture, and every frame of another kind),
+/// <see cref="PictureSource.Embedded"/> when its <c>@r:embed</c> resolves, and
+/// <see cref="PictureSource.Dangling"/> or <see cref="PictureSource.Linked"/> when the package does
+/// not hold the part. A picture whose value is not <see cref="PictureSource.None"/> is an <em>SVG
+/// picture</em>, and §2.1.1 is what it is reported under, whichever of its two payloads is drawn.
+/// </param>
+/// <param name="SvgPartName">
+/// The OPC part name of the SVG, resolved through the drawing part's own relationships exactly as
+/// <paramref name="ImagePartName"/> is, or <see langword="null"/> when the picture carries no
+/// <c>asvg:svgBlip</c> or the one it carries reaches no part. Non-<see langword="null"/> exactly
+/// when <paramref name="SvgSource"/> is <see cref="PictureSource.Embedded"/>.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>What this record carries.</b> The anchor, so the frame's rectangle can join FS-03 §4.2(e)'s
@@ -385,7 +410,9 @@ public sealed record DrawingAnchor(
 /// (<paramref name="Content"/>) — FS-19 §1's list, read into <see cref="DrawingContent"/>; and,
 /// since RE-1248, the facts FS-03 §14.1 states for a picture's own content element
 /// (<paramref name="Transform"/>, <paramref name="Crop"/>, <paramref name="Tiled"/>) and the names
-/// of every other construct it carries (<paramref name="Constructs"/>).
+/// of every other construct it carries (<paramref name="Constructs"/>); and, since RE-1254, the SVG
+/// alternative an Office-written picture carries beside its PNG blip
+/// (<paramref name="SvgSource"/>, <paramref name="SvgPartName"/>).
 /// <b>Nothing here is evaluated or drawn</b>: the geometry is unevaluated (FS-19 §2.3), the
 /// transform places nothing (§3), and the z-order is the list's own order (§9.2).
 /// </para>
@@ -409,4 +436,6 @@ public sealed record DrawingFrame(
     PictureTransform? Transform = null,
     PictureCrop? Crop = null,
     bool Tiled = false,
-    PictureConstructs? Constructs = null);
+    PictureConstructs? Constructs = null,
+    PictureSource SvgSource = PictureSource.None,
+    string? SvgPartName = null);

@@ -462,7 +462,15 @@ public static class WorkbookConversion
             // probe found no library is FS-11 §2.7 (g) case 1 and refuses per rule with the cause
             // named, which is what a conversion on a build carrying no shim has to report — and is
             // a different thing from a host that composed no evaluator at all.
-            expressions);
+            expressions,
+
+            // FS-01 §2.1.1's two inputs (RE-1254): the theme an SVG picture's MsftOfcThm_* hooks
+            // resolve against — the one the style table and the charts above were resolved against
+            // — and this run's governor, which the translator reads each SVG part under (FS-12 §4).
+            // The layout stage runs inside the governor's LAYOUT bracket below, so a GuardedXml
+            // refusal of an SVG part is metered and reported like any other stage's.
+            Theme: loaded.Theme,
+            Governor: governor);
 
         var renderOptions = new RenderOptions(
             options.Deterministic,

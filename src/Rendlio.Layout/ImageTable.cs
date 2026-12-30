@@ -67,9 +67,23 @@ internal sealed class ImageTable
     /// <param name="image">The payload, as <see cref="Media"/> holds it.</param>
     /// <returns>The payload's id in <c>images[]</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The payload is not one of the two codecs FS-08 §3's <c>images[]</c> carries — an <c>svg</c>
+    /// payload, which FS-01 §2.1.1 translates to path ops and never draws as an <c>image</c>.
+    /// </exception>
     internal int Use(MediaImage image)
     {
         ArgumentNullException.ThrowIfNull(image);
+
+        // The media table holds SVG parts beside the rasters since RE-1254, and an entry here is an
+        // IrImage a back-end decodes: IrValidator refuses any codec but these two at document level,
+        // far from the op that named it. So the refusal is here, at the one door into images[].
+        if (!IsRaster(image))
+        {
+            throw new ArgumentException(
+                $"Media part '{image.PartName}' has codec '{image.Codec}', which images[] does not carry (FS-08 §3).",
+                nameof(image));
+        }
 
         if (_ids.TryGetValue(image.PartName, out int id))
         {
@@ -85,5 +99,18 @@ internal sealed class ImageTable
             bytes));
         _ids.Add(image.PartName, id);
         return id;
+    }
+
+    /// <summary>
+    /// Whether a payload is one an <c>image</c> op can draw: a JPEG or a PNG, the two codecs FS-08
+    /// §3's <c>images[]</c> carries — not an <c>svg</c> part.
+    /// </summary>
+    /// <param name="image">A payload from <see cref="Media"/>.</param>
+    /// <returns><see langword="true"/> for <c>jpeg</c> and <c>png</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
+    internal static bool IsRaster(MediaImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.Codec is "jpeg" or "png";
     }
 }

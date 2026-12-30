@@ -38,13 +38,16 @@ namespace Rendlio.Layout;
 /// so this is the front that is always reached.</description></item>
 /// <item><description><c>NumberFormatMessages</c> — FS-02's W21xx, through the display formatter
 /// §8's cell pass lays a value out with.</description></item>
-/// <item><description><c>ParseWarnings</c> — FS-01's W2xxx. <b>Reachable from exactly one site</b>,
-/// and it is not a defensive inclusion: <c>CfDxfReport.WarnReportableNumberFormat</c> raises
+/// <item><description><c>ParseWarnings</c> — FS-01's codes. <b>Reachable from two sites</b>, and
+/// neither is a defensive inclusion. <c>CfDxfReport.WarnReportableNumberFormat</c> raises
 /// <c>ParseWarnings.UnknownNumberFormatId</c> (W2001) for a CF <c>dxf</c> whose <c>numFmt</c> claims
 /// an id the style table cannot resolve. FS-01 §6.3's ladder documents its contract as "the caller
 /// emits", and §6's <c>numFmt</c> facet is a caller — this module — because a style read cannot tell
 /// a dxf a CF rule uses from one a table style uses. Left out until RE-1073 review round 1 measured
-/// a probe throwing on such a workbook; <c>LayoutProbeTests</c>' census is what holds it now.
+/// a probe throwing on such a workbook; <c>LayoutProbeTests</c>' census is what holds it now. And
+/// since RE-1254 <see cref="SvgPictureArm"/> raises FS-01 §2.1.1's <b>W4104</b> and <b>W4105</b> at
+/// the moment layer 7 decides what an SVG picture draws — FS-01 owns the two codes and states them
+/// per picture, and only this stage knows the picture's fate.
 /// </description></item>
 /// </list>
 /// <para>

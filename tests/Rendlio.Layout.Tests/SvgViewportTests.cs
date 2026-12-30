@@ -85,6 +85,68 @@ public sealed class SvgViewportTests
         clip.Rect.H.ShouldBe(height, tolerance: 1e-12);
     }
 
+    /// <summary>
+    /// The initial fit measures the letterbox it leaves and grades nothing: whether a letterbox is a
+    /// deviation needs the frame to be the picture's own, which only the caller knows
+    /// (<see cref="SvgTranslation.Letterbox"/>). Spelling the initial value out changes nothing.
+    /// </summary>
+    /// <param name="viewBox">The root's viewBox, in the 60 pt square frame.</param>
+    /// <param name="rootAttributes">Extra root markup.</param>
+    /// <param name="letterbox">The frame left unfilled, pt.</param>
+    [Theory]
+    [InlineData("0 0 100 50", "", 30.0)]
+    [InlineData("0 0 50 100", "", 30.0)]
+    [InlineData("0 0 100 100", "", 0.0)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid meet" """, 30.0)]
+    [InlineData("0 0 100 50", """ preserveAspectRatio="xMidYMid" """, 30.0)]
+    public void The_initial_fit_measures_its_letterbox_and_grades_nothing(string viewBox, string rootAttributes, double letterbox)
+    {
+        SvgTranslation translation = SvgHarness.Translate(
+            SvgHarness.Document("""<rect width="10" height="10"/>""", viewBox, rootAttributes),
+            frame: SixtySquare);
+
+        translation.Letterbox.ShouldBe(letterbox, tolerance: 1e-12);
+        translation.Findings.ShouldBeEmpty();
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+    }
+
+    /// <summary>
+    /// Any other stated fit is the construct table's row — a finding — and measures no letterbox, so
+    /// a caller that reports both never names the construct twice.
+    /// </summary>
+    /// <param name="ratio">The stated <c>preserveAspectRatio</c>.</param>
+    [Theory]
+    [InlineData("xMinYMin meet")]
+    [InlineData("xMidYMid slice")]
+    [InlineData("none")]
+    public void Any_other_stated_fit_is_a_finding_and_measures_no_letterbox(string ratio)
+    {
+        SvgTranslation translation = SvgHarness.Translate(
+            SvgHarness.Document(
+                """<rect width="10" height="10"/>""",
+                viewBox: "0 0 100 50",
+                rootAttributes: $""" preserveAspectRatio="{ratio}" """),
+            frame: SixtySquare);
+
+        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.PreserveAspectRatio);
+        translation.Letterbox.ShouldBe(0.0);
+    }
+
+    /// <summary>
+    /// A root with no <c>viewBox</c> fits its intrinsic size and measures no letterbox: the viewport
+    /// rule's letterbox is about a stated viewBox, the case the oracle measured.
+    /// </summary>
+    [Fact]
+    public void A_root_without_a_viewbox_measures_no_letterbox()
+    {
+        SvgTranslation translation = SvgHarness.Translate(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="10" height="10"/></svg>""",
+            frame: SixtySquare);
+
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        translation.Letterbox.ShouldBe(0.0);
+    }
+
     /// <summary>The ops are wrapped <c>save</c> / <c>clipRect</c> / … / <c>restore</c>, balanced.</summary>
     [Fact]
     public void The_picture_is_wrapped_in_one_balanced_save_and_restore()

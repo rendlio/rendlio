@@ -60,6 +60,13 @@ namespace Rendlio.Layout;
 /// included, so each picture earns exactly one sentence and it is this one.
 /// </para>
 /// <para>
+/// <b>An SVG picture's one sentence is <c>F-IMG-svg</c>, not this id</b> (RE-1254). A picture whose
+/// blip carries an <c>asvg:svgBlip</c> is planned, graded and skipped through
+/// <see cref="SvgPictureArm"/>, which FS-01 §2.1.1 makes the owner of every such picture whichever of
+/// its two payloads ends up drawn — so the picture is still reported exactly once, under the id its
+/// subsection names.
+/// </para>
+/// <para>
 /// Pure over (frame, rectangle, media): no clock, no culture, no randomness (FS-00 §3 R4) — the one
 /// number formatted into a message is formatted in the invariant culture.
 /// </para>
@@ -152,24 +159,46 @@ internal static class PictureFramePainter
     /// <param name="rect">FS-03 §14's <c>frameRect</c> in sheet points, with a positive area.</param>
     /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
     /// <param name="images">The document's image table, which also holds the admitted media.</param>
+    /// <param name="svgs">The sheet's SVG translations, for an SVG picture (FS-01 §2.1.1).</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>
-    /// The plan, or <see langword="null"/> when nothing is drawn — a picture that does not print, or
-    /// one with no usable bytes. A null plan emits no op and no <c>save</c>/<c>restore</c> pair; the
-    /// occurrence is written either way.
+    /// The plan — a <see cref="PictureFramePlan"/> for a raster, an <see cref="SvgPicturePlan"/> for
+    /// an SVG drawn as vector — or <see langword="null"/> when nothing is drawn: a picture that does
+    /// not print, or one with no usable bytes. A null plan emits no op and no
+    /// <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
-    internal static PictureFramePlan? Plan(
+    /// <remarks>
+    /// <b>An SVG picture is <see cref="SvgPictureArm"/>'s</b> — a picture whose blip carries an
+    /// <c>asvg:svgBlip</c>, whatever becomes of it — and is planned there, at this rectangle's size:
+    /// its paths when the translator carries the SVG, its own PNG blip when it does not, nothing when
+    /// it has neither. Every other picture is this arm's alone.
+    /// </remarks>
+    internal static IChartFramePlan? Plan(
         DrawingFrame frame,
         IrRect rect,
         ReportLocation where,
         ImageTable images,
+        SvgPictureTranslations svgs,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(images);
+        ArgumentNullException.ThrowIfNull(svgs);
         ArgumentNullException.ThrowIfNull(report);
+
+        if (SvgPictureArm.Owns(frame))
+        {
+            SvgPictureChoice choice = SvgPictureArm.Decide(
+                frame, rect.W, rect.H, extentKnown: true, where, images.Media, svgs, report);
+            return choice switch
+            {
+                { Vector: { } translation } => new SvgPicturePlan(translation, rect),
+                { Raster: { } fallback } => new PictureFramePlan(fallback, rect, images),
+                _ => null,
+            };
+        }
 
         return Decide(frame, where, images.Media, report) is { } image
             ? new PictureFramePlan(image, rect, images)
@@ -186,25 +215,49 @@ internal static class PictureFramePainter
     /// </param>
     /// <param name="where">FS-09 §2's location for the frame.</param>
     /// <param name="media">The workbook's admitted media.</param>
+    /// <param name="svgs">The sheet's SVG translations, for an SVG picture (FS-01 §2.1.1).</param>
     /// <param name="report">The run accumulator.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
+    /// <para>
     /// Nothing §14.1 grades reads a box: whether a picture prints, whether its bytes were admitted
     /// and which constructs it carries are facts about the frame and its payload, so the two verbs
     /// cannot disagree about a picture this method reaches. Where they can differ is FS-09 §5's
     /// narrowing of the rectangle — a two-cell span only the grid collapses is graded here and
     /// skipped by a conversion — and that is decided before this method is called.
+    /// </para>
+    /// <para>
+    /// <b>An SVG picture's grade is the translator's, and the translator wants an extent</b> — the
+    /// first picture grade that reads a box, so it takes the one FS-09 §5 grades every layer-7 frame
+    /// in (<see cref="ShapeFramePainter.StatedBox"/>): a one-cell or absolute anchor's <c>xdr:ext</c>,
+    /// exactly the size a conversion uses; a two-cell picture's own <c>a:xfrm/a:ext</c>, the extent it
+    /// was authored at, since its size is the grid's and a diagnose measures none; and
+    /// <see cref="ShapeFramePainter.UnstatedBox"/> for a picture that states neither. The letterbox is
+    /// judged in the first two and not in the square, which stands in for a size the file does not
+    /// give and so states no aspect to be out of.
+    /// </para>
     /// </remarks>
     internal static void Grade(
         DrawingFrame frame,
         ReportLocation where,
         IReadOnlyDictionary<string, MediaImage> media,
+        SvgPictureTranslations svgs,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(media);
+        ArgumentNullException.ThrowIfNull(svgs);
         ArgumentNullException.ThrowIfNull(report);
+
+        if (SvgPictureArm.Owns(frame))
+        {
+            IrRect? stated = ShapeFramePainter.StatedBox(frame);
+            IrRect box = stated ?? ShapeFramePainter.UnstatedBox;
+            _ = SvgPictureArm.Decide(
+                frame, box.W, box.H, extentKnown: stated is not null, where, media, svgs, report);
+            return;
+        }
 
         _ = Decide(frame, where, media, report);
     }
@@ -234,6 +287,14 @@ internal static class PictureFramePainter
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
+
+        // An SVG picture takes FS-01 §2.1.1's id for every disposition, these three included: one
+        // picture, one F-IMG-svg occurrence, whatever became of it.
+        if (SvgPictureArm.Owns(frame))
+        {
+            SvgPictureArm.Skip(frame, where, report, reason);
+            return;
+        }
 
         if (reason == ShapeFrameSkip.Hidden)
         {
@@ -275,10 +336,13 @@ internal static class PictureFramePainter
 
         // A key's presence in the media table is the whole of "these bytes are usable"
         // (WorkbookModel.Media's own remarks), so one lookup answers every way a picture can have
-        // none — and the frame's Source says which sentence FS-01 §2.1 owes it.
+        // none — and the frame's Source says which sentence FS-01 §2.1 owes it. The codec test is
+        // the one refinement: the table holds SVG parts too since RE-1254, and an SVG payload is
+        // never drawn as an image op, so a blip that names one has no bytes this arm can draw.
         if (frame.Source != PictureSource.Embedded
             || frame.ImagePartName is not { } part
-            || !media.TryGetValue(part, out MediaImage? image))
+            || !media.TryGetValue(part, out MediaImage? image)
+            || !ImageTable.IsRaster(image))
         {
             report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, Byteless(frame.Source));
             return null;
@@ -327,8 +391,12 @@ internal static class PictureFramePainter
     /// <c>a:stretch</c>, with or without an empty <c>a:fillRect</c>, is not a construct and the model
     /// does not carry it (§14.1: "its absence and its empty presence are the same instruction").
     /// </para>
+    /// <para>
+    /// Internal because an SVG picture's frame carries the same constructs and owes them the same
+    /// W3023 line: <see cref="SvgPictureArm"/> asks this method rather than restating its list.
+    /// </para>
     /// </remarks>
-    private static string? Unapplied(DrawingFrame frame)
+    internal static string? Unapplied(DrawingFrame frame)
     {
         List<string>? constructs = null;
 

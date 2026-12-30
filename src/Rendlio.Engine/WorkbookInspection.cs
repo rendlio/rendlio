@@ -477,8 +477,11 @@ public static class WorkbookInspection
                 // same call since RE-1248 took xdr:pic out of that emitter, and it is why the media
                 // table goes in: whether a picture's bytes were admitted is the one fact its grade
                 // needs that the frame does not carry, and the load above ran FS-01 §2.1's images
-                // module for this verb exactly as for a conversion.
-                DrawingLayer.Classify(sheet, workbook.Media, report);
+                // module for this verb exactly as for a conversion. FS-01 §2.1.1's SVG grade is the
+                // translator's, so it needs the two inputs a conversion's layout stage is given: the
+                // theme an SVG's MsftOfcThm_* hooks resolve against, and the governor its part is
+                // read under (RE-1254).
+                DrawingLayer.Classify(sheet, workbook.Media, report, loaded.Theme, governor);
             }
         });
 

@@ -54,7 +54,7 @@ internal sealed record MediaSpec(
 /// one, which is also why they are this small: the <em>format</em> is the axis, never the pixel
 /// count.</para>
 /// </remarks>
-internal static class ImageFixtures
+internal static partial class ImageFixtures
 {
     /// <summary>FS-01 §2.1 — the three raster codecs that are decoded and re-encoded as PNG.</summary>
     internal const string RasterTranscode = "IMG/raster-transcode";
@@ -173,8 +173,11 @@ internal static class ImageFixtures
     internal static IReadOnlyList<string> All =>
         [AnchoredPicture, DanglingBlip, RasterTranscode, VectorMetafile];
 
-    /// <summary>Every fixture this generator can produce: <see cref="All"/> and <see cref="AnchoredPictures"/>.</summary>
-    internal static IReadOnlyList<string> Generated => [.. All, AnchoredPictures];
+    /// <summary>
+    /// Every fixture this generator can produce: <see cref="All"/>, <see cref="AnchoredPictures"/>
+    /// and FS-01 §2.1.1's two SVG fixtures, <see cref="SvgIcons"/> and <see cref="SvgFallback"/>.
+    /// </summary>
+    internal static IReadOnlyList<string> Generated => [.. All, AnchoredPictures, SvgIcons, SvgFallback];
 
     /// <summary>
     /// <see cref="AnchoredPicture"/>'s media parts, in the order the drawing embeds them: the two
@@ -249,6 +252,8 @@ internal static class ImageFixtures
         DanglingBlip => DanglingMedia,
         RasterTranscode => RasterMedia,
         VectorMetafile => VectorMedia,
+        SvgIcons => SvgIconsMedia,
+        SvgFallback => SvgFallbackMedia,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
     };
 
@@ -263,6 +268,8 @@ internal static class ImageFixtures
         DanglingBlip => BuildPackage(DanglingSheet, DanglingMedia),
         RasterTranscode => BuildPackage(RasterSheet, RasterMedia),
         VectorMetafile => BuildPackage(VectorSheet, VectorMedia),
+        SvgIcons => SvgPackage(SvgIconsSheet, SvgIconsMedia, SvgIconsPictures),
+        SvgFallback => SvgPackage(SvgFallbackSheet, SvgFallbackMedia, SvgFallbackPictures),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
     };
 

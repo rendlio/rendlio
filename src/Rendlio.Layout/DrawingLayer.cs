@@ -51,7 +51,8 @@ namespace Rendlio.Layout;
 /// and FS-08 §5's item 7 both say so, and <see cref="Plan"/>'s switch is the one place a kind is
 /// dispatched on. Three arms are live: the chart arm (RE-1235), the shape, connector and group arm
 /// (<b>RE-1245</b>, FS-19 §2–§6), and the picture arm (<b>RE-1248</b>, FS-03 §14.1,
-/// <see cref="PictureFramePainter"/>), which slotted into that same switch and kept the walk's
+/// <see cref="PictureFramePainter"/>, whose SVG pictures FS-01 §2.1.1 draws as vector through
+/// <see cref="SvgPictureArm"/> since <b>RE-1254</b>), which slotted into that same switch and kept the walk's
 /// order — because the order is the walk's and not the switch's, an arm can be added without moving
 /// any other frame on the page. The kinds nothing draws are carried by
 /// <c>Rendlio.Ooxml.DrawingFrames</c>' honest flagging (RE-1157), which this layer does not
@@ -100,6 +101,13 @@ public sealed class DrawingLayer
         _metrics = metrics;
     }
 
+    /// <summary>The plans this layer holds, one per frame a painter undertook to draw, in document order.</summary>
+    /// <remarks>
+    /// Read by a test that asks what the layer planned rather than what a page shows — which plans
+    /// share one SVG translation, for one (FS-01 §2.1.1's "once per part and frame size").
+    /// </remarks>
+    internal IReadOnlyList<IChartFramePlan> Plans => [.. _frames.Select(static frame => frame.Plan)];
+
     /// <summary>
     /// Plans every drawable frame of one paginated sheet — once per frame, whatever pages hold it.
     /// </summary>
@@ -118,6 +126,14 @@ public sealed class DrawingLayer
     /// <param name="text">
     /// FS-19 §7's layout for the frames' text bodies, over the conversion's own shaper — built once
     /// per conversion by <see cref="LayoutEngine"/>, beside layer 6.
+    /// </param>
+    /// <param name="theme">
+    /// The workbook's resolved theme (<see cref="LayoutInputs.Theme"/>), or <see langword="null"/>:
+    /// FS-01 §2.1.1's <c>MsftOfcThm_*</c> rule resolves an SVG picture's theme hooks against it.
+    /// </param>
+    /// <param name="governor">
+    /// The run's governor (<see cref="LayoutInputs.Governor"/>), or <see langword="null"/> for a host
+    /// that composed none: an SVG picture's part is read through <c>GuardedXml</c> under it (FS-12 §4).
     /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
     /// <returns>
@@ -157,6 +173,8 @@ public sealed class DrawingLayer
         IChartFramePainter? chartPainter,
         ImageTable images,
         ShapeTextLayout text,
+        ResolvedTheme? theme,
+        ResourceGovernor? governor,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
@@ -174,6 +192,10 @@ public sealed class DrawingLayer
         List<PlannedFrame>? planned = null;
         int cut = 0;
         int outlined = 0;
+
+        // FS-01 §2.1.1's translations for this sheet: each SVG part once per frame size, however
+        // many pictures of that size embed it (SvgPictureTranslations' remarks).
+        var svgs = new SvgPictureTranslations(theme, governor, SvgLimits.Defaults);
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
@@ -227,9 +249,11 @@ public sealed class DrawingLayer
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic whose bytes the run admitted is one image op
                 // over this rectangle; one that does not print, or has no usable bytes, is graded
-                // and draws nothing. The arm's own remarks carry the grades.
+                // and draws nothing. An SVG picture is FS-01 §2.1.1's: its paths, translated at this
+                // rectangle's size, or its PNG fallback blip (RE-1254). The arm's own remarks carry
+                // the grades.
                 { Kind: DrawingFrameKind.Picture } =>
-                    PictureFramePainter.Plan(frame, rect, where, images, report),
+                    PictureFramePainter.Plan(frame, rect, where, images, svgs, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -303,9 +327,21 @@ public sealed class DrawingLayer
     /// </param>
     /// <param name="report">
     /// The run accumulator: FS-19 §11's occurrences, and the W42xx rows §2–§6 raise on the way; and
-    /// FS-03 §14.1's <c>F-IMG-picture</c> occurrences with their W3023 rows.
+    /// FS-03 §14.1's <c>F-IMG-picture</c> occurrences with their W3023 rows, and FS-01 §2.1.1's
+    /// <c>F-IMG-svg</c> ones with their W4104 and W4105 rows.
     /// </param>
-    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <param name="theme">
+    /// The workbook's resolved theme, or <see langword="null"/>: an SVG picture's theme hooks resolve
+    /// against it exactly as a conversion's do (FS-01 §2.1.1).
+    /// </param>
+    /// <param name="governor">
+    /// The run's governor, which an SVG picture's part is read under (FS-12 §4) — required as soon as
+    /// <paramref name="media"/> holds an SVG payload a picture of this sheet embeds, and
+    /// <see langword="null"/> is otherwise accepted.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="sheet"/>, <paramref name="media"/> or <paramref name="report"/> is <see langword="null"/>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// <b>The one member of this layer a project outside <c>Rendlio.Layout</c> can reach</b>, and it
@@ -339,11 +375,18 @@ public sealed class DrawingLayer
     /// difference FS-09 OPEN-6 records and the one <c>SparklineLayer.Classify</c> already has.
     /// </para>
     /// </remarks>
-    public static void Classify(Sheet sheet, IReadOnlyDictionary<string, MediaImage> media, ReportBuilder report)
+    public static void Classify(
+        Sheet sheet,
+        IReadOnlyDictionary<string, MediaImage> media,
+        ReportBuilder report,
+        ResolvedTheme? theme = null,
+        ResourceGovernor? governor = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(report);
+
+        var svgs = new SvgPictureTranslations(theme, governor, SvgLimits.Defaults);
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
@@ -373,7 +416,7 @@ public sealed class DrawingLayer
             ReportLocation where = DrawingFrames.Locate(sheet, frame);
             if (PictureFramePainter.Draws(frame.Kind))
             {
-                PictureFramePainter.Grade(frame, where, media, report);
+                PictureFramePainter.Grade(frame, where, media, svgs, report);
             }
             else
             {

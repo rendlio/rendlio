@@ -89,6 +89,12 @@ internal sealed record PictureFrame(string Name, string? EmbedId)
 
     /// <summary>A frame with no <c>a:blip</c> at all — <c>xdr:blipFill</c> with only its stretch.</summary>
     internal bool NoBlip { get; init; }
+
+    /// <summary>
+    /// The <c>asvg:svgBlip/@r:embed</c> the blip's extension list carries — FS-01 §2.1.1's SVG
+    /// picture, in the shape Excel writes one — or <see langword="null"/> for an ordinary picture.
+    /// </summary>
+    internal string? SvgEmbedId { get; init; }
 }
 
 /// <summary>
@@ -135,6 +141,10 @@ internal static class MediaPackages
 
     private const string DrawingContentType =
         "application/vnd.openxmlformats-officedocument.drawing+xml";
+
+    private const string SvgNamespace = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+
+    private const string SvgExtensionUri = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
 
     /// <summary>The id the drawing's own <c>drawing/@r:id</c> takes, from the worksheet.</summary>
     private const string DrawingRelationshipId = "rId1";
@@ -337,7 +347,18 @@ internal static class MediaPackages
                 xml.Append(CultureInfo.InvariantCulture, $" r:link=\"{LinkIdOf(frame)}\"");
             }
 
-            xml.Append("/>");
+            if (frame.SvgEmbedId is { } svg)
+            {
+                // FS-01 §2.1.1's file shape: the SVG in the blip's extension list, under the one
+                // @uri Office files it by.
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""><a:extLst><a:ext uri="{SvgExtensionUri}"><asvg:svgBlip xmlns:asvg="{SvgNamespace}" r:embed="{svg}"/></a:ext></a:extLst></a:blip>""");
+            }
+            else
+            {
+                xml.Append("/>");
+            }
         }
 
         xml.Append("<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>");

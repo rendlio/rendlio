@@ -67,6 +67,7 @@ internal sealed partial class SvgWalker
     private int _useInstantiations;
     private string _refusedConstruct = string.Empty;
     private string _refusedPath = string.Empty;
+    private double _letterbox;
 
     /// <summary>Creates a walker for one picture.</summary>
     /// <param name="document">The parsed part.</param>
@@ -143,7 +144,8 @@ internal sealed partial class SvgWalker
         return new SvgTranslation(
             _ops,
             _findings,
-            _findings.Count == 0 ? SvgOutcome.Rendered : SvgOutcome.Approximated);
+            _findings.Count == 0 ? SvgOutcome.Rendered : SvgOutcome.Approximated,
+            _letterbox);
     }
 
     private SvgTranslation Fallback() => SvgTranslator.NotCarried(_refusedConstruct, _refusedPath);
@@ -207,6 +209,14 @@ internal sealed partial class SvgWalker
 
         SvgViewportFit fit = SvgViewport.Fit(
             boxX, boxY, boxWidth, boxHeight, frame.X, frame.Y, frame.W, frame.H, ratio);
+
+        if (ratio == SvgAspectRatio.Default && root.Attribute("viewBox") is not null)
+        {
+            // Measured, not graded: SvgTranslation.Letterbox says why the caller decides.
+            double scale = Math.Min(frame.W / boxWidth, frame.H / boxHeight);
+            double letterbox = Math.Max(frame.W - (scale * boxWidth), frame.H - (scale * boxHeight));
+            _letterbox = double.IsFinite(letterbox) && letterbox > 0 ? letterbox : 0;
+        }
 
         ctm = fit.Transform;
         if (!TryOwnTransform(root, ref ctm))

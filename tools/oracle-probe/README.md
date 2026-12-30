@@ -85,8 +85,8 @@ against Excel on all 126 cells at the rig's dpi and then reads it at 96 — the 
 an oracle answer turns out to be host-dependent, and §3 of that record is the argument for why it is
 a measurement rather than an inference.
 FS-01 **§2.1.1 / OPEN-38 (a)** (what Excel's PDF exporter does with an SVG picture, sixteen
-constructs, measured 2026-11-28 — the SVG half of OPEN-38 struck, `image/webp` and undeclared parts
-still open) — record:
+constructs, measured 2026-11-28 — the SVG half of OPEN-38 struck; `image/webp` and undeclared parts
+were closed later on the corpus-mirror census, RE-1254) — record:
 the unpublished oracle-probe record FS-01-svg-pictures.
 It is the first record here whose subject is not an `OPEN-n` at all: it measured a **premise** —
 "Excel's PDF export keeps SVG icons as vectors" — and the normative text it produced is a whole FS

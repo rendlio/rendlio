@@ -2,18 +2,21 @@ namespace Rendlio.Model;
 
 /// <summary>
 /// One <c>xl/media/*</c> part FS-01 §2.1's images module admitted: a payload FS-08 §3's IR takes —
-/// the part's own JPEG or PNG, or the PNG a BMP, GIF or TIFF was transcoded to — with its bounds.
+/// the part's own JPEG or PNG, or the PNG a BMP, GIF or TIFF was transcoded to — with its bounds; or,
+/// since RE-1254, the SVG part FS-01 §2.1.1 translates to IR paths.
 /// </summary>
 /// <param name="PartName">
 /// The OPC part name the bytes came from — <c>xl/media/image1.png</c>, or <c>xl/media/image1.bmp</c>
 /// for a transcoded raster — which is the key <see cref="WorkbookModel.Media"/> holds it under and
-/// the name a <see cref="DrawingFrame.ImagePartName"/> resolves to.
+/// the name a <see cref="DrawingFrame.ImagePartName"/> or a <see cref="DrawingFrame.SvgPartName"/> resolves
+/// to.
 /// </param>
 /// <param name="Codec">
-/// <c>"jpeg"</c> or <c>"png"</c>, and never another token: §2.1's pass-through half is exactly the
-/// two payloads the IR admits, its transcode half produces a PNG, and a part neither half admits is
-/// not admitted at all. The same spelling <c>Rendlio.Ir.IrImage.Codec</c> takes, so a back-end
-/// copies it rather than translating it.
+/// <c>"jpeg"</c> or <c>"png"</c> — exactly the two payloads the IR admits, in the spelling
+/// <c>Rendlio.Ir.IrImage.Codec</c> takes, so a back-end copies it rather than translating it; §2.1's
+/// transcode half produces a PNG — or <c>"svg"</c> for §2.1.1's SVG part, which never reaches the IR's
+/// image table: layer 7 translates it to path ops, and an <c>image</c> op is only ever drawn over one
+/// of the other two. No other token is written.
 /// </param>
 /// <param name="Bytes">
 /// For a pass-through part, the part's bytes <b>verbatim</b>: nothing is decoded, re-encoded,
@@ -25,14 +28,17 @@ namespace Rendlio.Model;
 /// </param>
 /// <param name="Width">
 /// Pixel width, from the PNG <c>IHDR</c> or the JPEG <c>SOFn</c>, or for a transcode the decoded
-/// raster's, which is the header's; never zero.
+/// raster's, which is the header's; never zero for any of those. Zero for an <c>svg</c> payload, which
+/// has no pixels: its geometry is FS-01 §2.1.1's <c>viewBox</c> mapped onto the anchor rectangle, and
+/// the translator owns it.
 /// </param>
-/// <param name="Height">Pixel height, read the same way; never zero.</param>
+/// <param name="Height">Pixel height, read the same way; zero for an <c>svg</c> payload, likewise.</param>
 /// <param name="HasAlpha">
 /// Whether the payload carries transparency — PNG colour type 4 or 6, or a <c>tRNS</c> chunk; for a
 /// transcode, whether the decoder returned an alpha plane, which it does only when some pixel is not
 /// opaque. Always <see langword="false"/> for a JPEG, which has no alpha channel in any process
-/// ITU-T T.81 defines.
+/// ITU-T T.81 defines, and for an <c>svg</c> payload, whose opacities are per element and are resolved into
+/// each path op's colour by the translator.
 /// </param>
 /// <remarks>
 /// <para>

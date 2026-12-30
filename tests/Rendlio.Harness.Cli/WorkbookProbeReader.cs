@@ -762,10 +762,12 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// short, which the same sentence covers.</para>
     /// <para><strong>Measured 2026-11-22, re-counted 2026-12-30, and the measurement is why this
     /// row is not closed.</strong>
-    /// Of 264 workbooks under <c>spec/fixtures/</c>, 256 open as packages and
+    /// Of 266 workbooks under <c>spec/fixtures/</c>, 258 open as packages and
     /// <strong>forty</strong> are desktop-Excel saves (<c>fileVersion/@appName="xl"</c>). The
-    /// first two totals move whenever a fixture is added — they last did on 2026-12-30, when RE-1921
-    /// landed <c>PARSE/tables</c>, the same day with RE-1922's <c>LAY/default-paper</c>, the day before
+    /// first two totals move whenever a fixture is added — they last did on 2026-12-30, when
+    /// RE-1254 landed <c>IMG/svg-icons</c> and <c>IMG/svg-fallback</c>, two generator-authored
+    /// workbooks that moved the first two and not the third, the same day with RE-1921's
+    /// <c>PARSE/tables</c> and RE-1922's <c>LAY/default-paper</c>, the day before
     /// with RE-1342's <c>LAY/show-zeros</c>, and before that on 2026-12-10, when
     /// RE-1163 landed FS-05 §3.2's two generator-authored line render fixtures under
     /// <c>spec/fixtures/CHT/</c>, and before that the same day, when
@@ -815,7 +817,7 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// forty of them now, across seven authoring runs on <em>one</em> Excel build: all
     /// forty carry <c>rupBuild="30326"</c>. Seven builds would have been seven independent
     /// chances at a counter-example; one build authored seven times is the weaker claim, and it is
-    /// the one the bytes carry. <strong>Two of the forty-two</strong> packages in the tree
+    /// the one the bytes carry. <strong>Two of the forty-four</strong> packages in the tree
     /// that hold a drawing part carry the wrapper, and only one of them bears on the sentence this
     /// row rests on. The first is <c>LAY/shapes-basic</c>, which RE-1228 wrote it into on
     /// purpose — FS-03 §14's form-control recognition row records Excel writing a control's shape
@@ -844,7 +846,11 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// wrapped, the thirty-sixth through thirty-ninth with RE-1244's four <c>CHT/</c> render
     /// fixtures, generator-authored too and so moving this total and not the Excel-save one, and
     /// the fortieth with RE-1248's <c>IMG/anchored-pictures</c>, generator-authored as well and
-    /// carrying two unwrapped drawing parts.
+    /// carrying two unwrapped drawing parts, the forty-first and forty-second with RE-1163's two
+    /// line render fixtures <c>CHT/line-markers-gaps</c> and <c>CHT/series-color-cycle</c>,
+    /// generator-authored too and carrying four unwrapped drawing parts between them, and the
+    /// forty-third and forty-fourth with RE-1254's <c>IMG/svg-icons</c> and
+    /// <c>IMG/svg-fallback</c>, generator-authored with one unwrapped drawing part each.
     /// The cardinal counts packages holding a drawing part rather than drawing parts, and since
     /// RE-1163 the two differ: <c>LAY/drawing-frame-pages</c> holds two, each chart probe holds
     /// between three and eighteen, RE-1244's <c>CHT/axis-autoscale-matrix</c> holds eight and its

@@ -81,6 +81,18 @@ public static class OoxmlNamespaces
     /// <summary>The <c>@uri</c> an <c>a:graphicData</c> carries when the frame holds SmartArt.</summary>
     public const string DiagramDrawing = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
+    /// <summary>
+    /// Office 2016's SVG drawing namespace — the <c>asvg:</c> of the <c>asvg:svgBlip</c> an
+    /// Office-written SVG picture carries inside its <c>a:blip</c>'s extension list, beside the PNG
+    /// fallback the blip itself embeds (FS-01 §2.1.1's file shape).
+    /// </summary>
+    /// <remarks>
+    /// Not in <see cref="Understood"/>, for the reason <see cref="DrawingMl"/> gives: that set is
+    /// §2.3's closed list of namespaces that qualify an <c>mc:Choice</c>, and a namespace Rendlio
+    /// reads inside an <c>a:ext</c> still does not qualify one.
+    /// </remarks>
+    public const string DrawingMlSvg = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+
     /// <summary>The OPC package relationships namespace, used by <c>_rels/*.rels</c> parts.</summary>
     public const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 

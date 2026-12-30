@@ -18,13 +18,24 @@ namespace Rendlio.Images;
 /// unchanged: no pixel is decoded, nothing is re-encoded and no colour is resolved. The raster half
 /// — a BMP, a GIF or a TIFF — is decoded by <c>Rendlio.Ir</c>'s first-party decoders and re-encoded
 /// by <see cref="PngEncoder"/> with stored deflate (RE-1253): §2.1's lossless re-encode, which earns
-/// <b>W4101</b> and <c>F-IMG-transcode</c> <c>rendered</c>. A part outside both halves was already
+/// <b>W4101</b> and <c>F-IMG-transcode</c> <c>rendered</c>. Beside the two halves stands the SVG part an
+/// anchored picture's <c>asvg:svgBlip</c> reaches (RE-1254), which FS-01 §2.1.1 translates to IR paths
+/// in layer 7: it is copied out verbatim under the codec <c>svg</c>, with no bounds at all and without
+/// being parsed (see <see cref="Pass.AdmitSvg"/>). A part outside those three was already
 /// classified and reported by <see cref="MediaParts.Report"/> one stage earlier — a metafile
 /// (<b>W4102</b>), a spelling this engine does not know (<b>W4103</b>) — and this pass adds no
 /// second sentence about it. That boundary is the whole of the division of labour:
 /// <see cref="MediaParts"/> says what a part <em>is</em>, from the package's own declaration and
 /// without opening anything; this pass says whether its bytes are <em>usable</em>, and is the first
 /// stage that opens one.</para>
+/// <para><b>An SVG part no anchored picture embeds is reported here too, from §2.1's detection row</b>,
+/// because §2.1.1's per-picture arm cannot reach it. <see cref="MediaParts.Report"/>
+/// stays silent about an SVG part because layer 7's picture arm reports the picture that embeds it
+/// — but layer 7 reaches anchored pictures only, so an SVG part that no anchored picture embeds (a
+/// picture inside a group, which RE-1857 is still to draw, or a shape's picture fill) would
+/// otherwise be lost in silence. This is the first stage that knows the frames and so the first that
+/// can tell the two apart: such a part takes <b>W4104</b> and one <c>F-IMG-svg</c> <c>unsupported</c>
+/// occurrence, named by its part name (<see cref="ReportUnreachedSvg"/>).</para>
 /// <para><b>Why it is driven from the model rather than from the part graph.</b> Three of the things
 /// this pass has to say name a sheet — FS-12 §11.1's per-sheet cap, §11.2's skipped image and §2.1's
 /// byteless picture — and the part graph knows no sheet. It also has to know which parts are
@@ -237,20 +248,61 @@ public static class MediaNormalisation
 
         var pass = new Pass(package, graph, governor, report, seams);
 
+        // Every part an anchored picture names, through either of its two relationships and whether
+        // the picture prints or not: the parts layer 7's picture arm speaks for. ReportUnreachedSvg
+        // speaks for the SVG parts outside this set, and for no others.
+        var anchored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (Sheet sheet in workbook.Sheets)
         {
             foreach (DrawingFrame frame in sheet.Drawings)
             {
-                // A frame that does not print is not this pass's, whatever its bytes are: layer 7
-                // grades it `skipped` before it asks about them, and nothing here may speak for
-                // content no page carries — the rule in this type's remarks, and FS-01 §2.1's.
-                if (frame.Kind != DrawingFrameKind.Picture || frame.Hidden || !frame.PrintsWithSheet)
+                if (frame.Kind != DrawingFrameKind.Picture)
                 {
                     continue;
                 }
 
+                if (frame.ImagePartName is { } blip)
+                {
+                    anchored.Add(blip);
+                }
+
+                if (frame.SvgPartName is { } vector)
+                {
+                    anchored.Add(vector);
+                }
+
+                // A frame that does not print is not this pass's, whatever its bytes are: layer 7
+                // grades it `skipped` before it asks about them, and nothing here may speak for
+                // content no page carries — the rule in this type's remarks, and FS-01 §2.1's.
+                if (frame.Hidden || !frame.PrintsWithSheet)
+                {
+                    continue;
+                }
+
+                // FS-01 §2.1.1's second payload, ahead of the first: a picture whose SVG the package
+                // holds is drawn from it when the translator carries it, and the PNG below is its
+                // fallback. Opened here for the same reason the PNG is — this is the pass that turns
+                // a frame's relationships into bytes — and decided per part like it.
+                if (frame.SvgSource == PictureSource.Embedded && frame.SvgPartName is { } svgPart)
+                {
+                    pass.AdmitSvg(svgPart);
+                }
+
                 switch (frame.Source)
                 {
+                    case PictureSource.Dangling when frame.SvgSource == PictureSource.Embedded:
+                        // The PNG blip promises a part the package does not hold, but the picture
+                        // is an SVG picture whose SVG the package does hold — and FS-01 §2.1.1 is
+                        // what it is reported under. Its blip is the fallback FS-01 §2.1.1 reaches
+                        // for only when the SVG is not carried, and "a picture whose a:blip is
+                        // missing" is a case §2.1.1 words itself: if the translator carries the SVG,
+                        // the picture is drawn and W4106's "not rendered" would be false; if it does
+                        // not, layer 7 raises W4104 for the picture. Either way the sentence is the
+                        // picture arm's, and one W41xx here as well would be a second about one
+                        // picture.
+                        break;
+
                     case PictureSource.Dangling:
                         // RE-220's silence, closed. The frame earns an F-IMG-picture occurrence from
                         // layer 7's picture arm whose detail says the package holds no bytes for it;
@@ -305,7 +357,49 @@ public static class MediaNormalisation
             }
         }
 
+        ReportUnreachedSvg(graph, report, anchored);
+
         return workbook with { Media = pass.Media };
+    }
+
+    /// <summary>
+    /// §2.1's SVG detection row, for the SVG parts §2.1.1's per-picture arm cannot reach: one
+    /// <b>W4104</b> and one <c>F-IMG-svg</c> <c>unsupported</c> occurrence per such part.
+    /// </summary>
+    /// <param name="graph">The part graph.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="anchored">Every part an anchored picture names, through either relationship.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Which parts.</b> Every part <see cref="MediaParts.FromDrawings"/> lists that
+    /// <see cref="MediaParts.Classify"/> calls an SVG and that no anchored picture names. A part an
+    /// anchored picture does name is that picture's to report, from layer 7 — drawn, approximated,
+    /// skipped or not drawn — and a hidden picture is still such a picture. What is left is a part
+    /// reached only from somewhere layer 7 does not draw a picture from: a picture inside an
+    /// <c>xdr:grpSp</c> (RE-1857) or a shape's <c>a:blipFill</c> (FS-19 §4, RE-1858). Both draw
+    /// nothing for the SVG, so the honest grade is <c>unsupported</c>.
+    /// </para>
+    /// <para>
+    /// <b>Per part, named by the part.</b> The frames that reach such a part are not on any list this
+    /// pass walks — a grouped picture is a member of its group's frame — so there is no picture name
+    /// to give, and FS-01 §2.1's detection rows name a part for exactly that reason. A part two
+    /// grouped pictures share is one sentence, which is the per-part rule those rows state.
+    /// </para>
+    /// </remarks>
+    private static void ReportUnreachedSvg(OpcPartGraph graph, ReportBuilder report, HashSet<string> anchored)
+    {
+        foreach (string partName in MediaParts.FromDrawings(graph))
+        {
+            if (anchored.Contains(partName)
+                || MediaParts.Classify(graph.ContentTypes.For(partName), partName).Format != MediaFormat.Svg)
+            {
+                continue;
+            }
+
+            var where = ReportLocation.ForObject(null, partName);
+            report.Warn(ParseWarnings.SvgNotRendered, WarningSeverity.Warn, [partName], where);
+            report.Add(Features.F_IMG_Svg, FeatureStatus.Unsupported, where, MediaParts.SvgNotDrawnDetail);
+        }
     }
 
     /// <summary>
@@ -427,6 +521,14 @@ public static class MediaNormalisation
         /// </summary>
         private readonly HashSet<string> _decided = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// The same ledger for the SVG arm, kept apart because the two arms ask different questions
+        /// of one part: a part one frame's <c>a:blip</c> names and another frame's
+        /// <c>asvg:svgBlip</c> names is refused by the first arm and admitted by the second,
+        /// whichever frame comes first.
+        /// </summary>
+        private readonly HashSet<string> _decidedSvg = new(StringComparer.OrdinalIgnoreCase);
+
         private readonly CheckpointCounter _checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
 
         /// <summary>
@@ -511,6 +613,56 @@ public static class MediaNormalisation
             {
                 Transcode(partName, codec, bytes, header, where);
             }
+        }
+
+        /// <summary>
+        /// FS-01 §2.1.1's second payload: the SVG part an anchored picture's <c>asvg:svgBlip</c>
+        /// resolved to, admitted under the codec <c>svg</c> when the package declares it an SVG.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>No bounds, and that is not an omission.</b> <see cref="MediaImage.Width"/> and
+        /// <see cref="MediaImage.Height"/> are a raster's pixel extent, read from its header so FS-12
+        /// §11.2's pixel cap can be checked before a decode; an SVG has no pixels and is never decoded.
+        /// Its geometry is the translator's — <c>viewBox</c> onto the anchor rectangle, FS-01 §2.1.1 —
+        /// and its costs are bounded by the translator's own four caps and by <c>GuardedXml</c>'s, which
+        /// read the part when layer 7 translates it. So both are 0 and the payload claims no alpha.
+        /// </para>
+        /// <para>
+        /// <b>Declared format, as for every part here.</b> A target the package does not declare an SVG
+        /// — a content type and an extension <see cref="MediaParts.Classify"/> puts in another arm — is
+        /// not admitted: an <c>asvg:svgBlip</c> pointing at a PNG is not an SVG picture's SVG, and the
+        /// picture arm then draws the picture's own blip, reporting why. Nothing is parsed here either;
+        /// a part that is not well-formed XML is the translator's to refuse, as content, when it reads it.
+        /// </para>
+        /// </remarks>
+        /// <param name="partName">The part.</param>
+        internal void AdmitSvg(string partName)
+        {
+            if (!_decidedSvg.Add(partName))
+            {
+                return;
+            }
+
+            (MediaFormat format, _) = MediaParts.Classify(graph.ContentTypes.For(partName), partName);
+            if (format != MediaFormat.Svg || !package.TryGetPart(partName, out OpcPart? part))
+            {
+                return;
+            }
+
+            _checkpoints.Advance();
+
+            byte[] bytes;
+            using (MemoryStream content = package.OpenPart(part))
+            {
+                bytes = content.ToArray();
+            }
+
+            // TryAdd rather than Add: a part some other frame's a:blip names is refused by the
+            // pass-through arm and never reaches the table under that name, so a collision is not
+            // reachable today — but the two arms keep separate ledgers, and the first payload a part
+            // was admitted as is the one it keeps.
+            Media.TryAdd(partName, new MediaImage(partName, MediaParts.SvgCodec, bytes, 0, 0, false));
         }
 
         /// <summary>

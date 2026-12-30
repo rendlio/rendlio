@@ -284,17 +284,33 @@ internal sealed class DrawingMlReader
     /// the reader where it is.
     /// </summary>
     /// <param name="reader">A reader positioned on the element.</param>
-    /// <returns>The transform, with every attribute the element did not state at its default.</returns>
+    /// <returns>
+    /// The transform, with every attribute the element did not state at its default and no extent.
+    /// </returns>
     /// <remarks>
-    /// Attributes only: <c>a:off</c> and <c>a:ext</c> are the element's children and a top-level
-    /// picture's rectangle is its anchor's, so they are not read (<see cref="PictureTransform"/> says
-    /// why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c> readers <see cref="ReadTransform"/>
-    /// uses, so a malformed value takes the same W2010 and the same default on both paths.
+    /// Attributes only: <c>a:off</c> and <c>a:ext</c> are the element's children, and the caller's
+    /// walk reaches them in document order — <c>a:ext</c> through <see cref="ReadPictureExtent"/>,
+    /// <c>a:off</c> not at all, because a top-level picture's rectangle is its anchor's
+    /// (<see cref="PictureTransform"/> says why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c>
+    /// readers <see cref="ReadTransform"/> uses, so a malformed value takes the same W2010 and the same
+    /// default on both paths.
     /// </remarks>
     internal PictureTransform ReadPictureTransform(XmlReader reader) => new(
         Angle(reader, "rot", "xfrm/@rot") ?? 0,
         XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipH"), "xfrm/@flipH", _report, _where) ?? false,
         XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("flipV"), "xfrm/@flipV", _report, _where) ?? false);
+
+    /// <summary>
+    /// Reads the <c>a:ext</c> of a picture's own <c>a:xfrm</c> — the extent it was authored at, which
+    /// FS-09 §5's diagnose grades a two-cell picture in — leaving the reader where it is.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The extent, with each side the element does not state, or spells outside its type, at 0.</returns>
+    /// <remarks>
+    /// The reader <see cref="ReadTransform"/> reads a shape's <c>a:ext</c> with, so a negative or
+    /// malformed side takes the same W2010 on both paths.
+    /// </remarks>
+    internal EmuVector? ReadPictureExtent(XmlReader reader) => Size(reader, "cx", "cy", "xfrm/a:ext");
 
     /// <summary>
     /// Reads a picture's <c>a:srcRect</c> (FS-03 §14.1), leaving the reader where it is.

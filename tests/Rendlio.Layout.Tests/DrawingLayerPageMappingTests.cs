@@ -225,6 +225,8 @@ public sealed class DrawingLayerPageMappingTests
             new FillClipChartPainter(),
             images,
             text.Layout,
+            theme: null,
+            governor: null,
             report).ShouldNotBeNull();
 
         AreaPages area = sheet.Areas[0];
@@ -236,15 +238,15 @@ public sealed class DrawingLayerPageMappingTests
         layer.Page(placement, area, 0.0, 0.0, setup).ShouldNotBeEmpty();
 
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, report));
+            null!, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, null, null, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, report));
+            sheet, null!, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, null, null, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), null!, text.Layout, report));
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), null!, text.Layout, null, null, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, null!, report));
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, null!, null, null, report));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Plan(
-            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, null!));
+            sheet, LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, new FillClipChartPainter(), images, text.Layout, null, null, null!));
         Should.Throw<ArgumentNullException>(() => layer.Page(null!, area, 0.0, 0.0, setup));
         Should.Throw<ArgumentNullException>(() => layer.Page(placement, null!, 0.0, 0.0, setup));
         Should.Throw<ArgumentNullException>(() => layer.Page(placement, area, 0.0, 0.0, null!));

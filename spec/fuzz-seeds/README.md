@@ -337,25 +337,34 @@ and qualified attribute names.
 
 The four `SvgTranslate` seeds are the fifth target and the same debt in a different shape. Their
 parser **does** exist — FS-01 §2.1.1's translator, ADR-020 — so unlike the five above they are
-driving real code rather than the guard in front of it; what the tree cannot supply is the *part*.
-No committed fixture holds an SVG at all, because §2.1.1's own fixture lands with the pipeline
-wiring (RE-1254) rather than with the translator, so the four are written here. Between them they
-reach each of the subsection's three construct tables — `icon-paths.svg` is carried whole,
-`shapes-transforms.svg` collects three `approximated` rows, `use-symbol-clip.svg` exercises the
-three constructs that need random access to an element the reader has already passed, and
-`not-carried.svg` takes the whole-picture fallback — so AFL starts from one input per outcome
-rather than from four spellings of the same one. They are **ours**, not extracts from anybody's
-icon set; ADR-020 makes the same commitment for the translator itself.
+driving real code rather than the guard in front of it. They were written for *supply*: when they
+landed no committed fixture held an SVG at all, because §2.1.1's own fixtures landed with the
+pipeline wiring (RE-1254) rather than with the translator. Those fixtures, `IMG/svg-icons` and
+`IMG/svg-fallback`, hold SVG parts now, and the four stay for the `DrawingXml` pair's reason,
+*fitness*: each of those parts is one icon, and none carries what a seed here gathers — no
+smooth-curve shorthand or relative command, no polygon, rotation or `preserveAspectRatio`, no
+`use`, `symbol` or `clipPath`, no `filter` or `image`. Between them the four reach each of the
+subsection's three construct tables — `icon-paths.svg` is carried whole, `shapes-transforms.svg`
+collects three `approximated` rows, `use-symbol-clip.svg` exercises the three constructs that need
+random access to an element the reader has already passed, and `not-carried.svg` takes the
+whole-picture fallback — so AFL starts from one input per outcome rather than from four spellings
+of the same one. That premise is asserted rather than left here:
+`No_fixture_svg_part_reaches_what_a_hand_authored_svg_seed_gathers` reads each seed's *Reaches*
+cell above as markup and fails, naming the part, the day a committed SVG part carries all of one.
+They are **ours**, not extracts from anybody's icon set; ADR-020 makes the same commitment for the
+translator itself.
 
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
 and none is inferred from them. When a `spec/fixtures/**` workbook carrying a real styles,
-shared-strings, calc-chain or SVG part lands, replace the corresponding seed with its
+shared-strings or calc-chain part lands, replace the corresponding seed with its
 extracted part, move its row into the derived table in
 `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins — which
 is the route `extent-drawing1.xml` has already taken. The two remaining drawing seeds move the same
 way the day a committed part carries a shape's *inside* at seed size: not a drawing part small
 enough — small ones the tree already has — but one whose `xdr:sp` states a geometry, a fill and a
-text body.
+text body. The four SVG seeds move the day a committed SVG part reaches everything one of them
+reaches: not an SVG part — the tree has those since RE-1254 — but one that gathers a seed's whole
+*Reaches* cell.
 
 ### The two generated image corpora, and the one derived from outside `spec/fixtures/`
 

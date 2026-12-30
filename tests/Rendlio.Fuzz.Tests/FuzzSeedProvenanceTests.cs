@@ -972,9 +972,12 @@ public class FuzzSeedProvenanceTests
         // The fitness premise itself now takes that form too, one test down, in
         // No_fixture_carries_a_shape_interior_small_enough_to_seed.
         //
-        // The four SvgTranslate seeds joined the count with FS-01 §2.1.1's translator: its own
-        // fixture lands with the pipeline wiring rather than with the translator, so there was no
-        // SVG in spec/fixtures/** to extract one from.
+        // The four SvgTranslate seeds joined the count with FS-01 §2.1.1's translator, as SUPPLY:
+        // its own fixtures landed with the pipeline wiring rather than with the translator, so
+        // there was no SVG in spec/fixtures/** to extract one from. Since RE-1254 landed them the
+        // four are FITNESS, like the DrawingXml pair: a fixture's SVG part is one icon, and each
+        // seed gathers one outcome's whole construct set — asserted, not left here, in
+        // No_fixture_svg_part_reaches_what_a_hand_authored_svg_seed_gathers.
         //
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
@@ -1036,6 +1039,44 @@ public class FuzzSeedProvenanceTests
                 + "DrawingXml shape row out of HandAuthored into DerivedParts above, and rewrite "
                 + $"the fitness paragraph in {RepoTree.SeedsDirectory}/README.md — which no longer "
                 + "counts the tree, and should not start again.");
+    }
+
+    [Fact]
+    public void No_fixture_svg_part_reaches_what_a_hand_authored_svg_seed_gathers()
+    {
+        // The SvgTranslate rows' premise, asserted the way the DrawingXml one is above. They joined
+        // HandAuthored for supply — no committed fixture held an SVG part until FS-01 §2.1.1's own
+        // fixtures landed with the pipeline wiring — and they stay for fitness: a fixture's SVG
+        // part is one icon, while each seed gathers one outcome's whole construct set. The
+        // discriminator is each seed's "Reaches" cell in the seeds README, written as markup: a
+        // committed part could replace a seed only by carrying every marker that seed carries.
+        //
+        // The seeds are the positive control. Each must carry its own markers, or the predicate
+        // has stopped recognising the very thing it looks for and the emptiness below means nothing.
+        foreach ((string seed, string[] markers) in SvgSeedReach)
+        {
+            string text = File.ReadAllText(SeedPath(seed));
+            string[] missing = [.. markers.Where(marker => !Regex.IsMatch(text, marker, RegexOptions.CultureInvariant))];
+
+            missing.ShouldBeEmpty(
+                $"'{seed}' no longer carries these of its own markers, so the walk below could not "
+                    + "recognise a part that replaces it. Re-read its Reaches cell in the seeds README "
+                    + "and bring the two back into line.");
+        }
+
+        SvgPartWalk walk = SvgPartsUnderTheCeiling();
+
+        walk.UnderTheCeiling.ShouldBeGreaterThan(
+            0,
+            "The walk found no spec/fixtures/** SVG part under the ceiling at all, so it is "
+                + "asserting emptiness over an empty search. Either the fixture tree moved or the "
+                + "part-name match stopped matching — fix the walk before trusting the result.");
+
+        walk.Replacing.ShouldBeEmpty(
+            "spec/fixtures/** now carries an SVG part that reaches everything a hand-authored "
+                + "SvgTranslate seed reaches. FS-12 §14.2 prefers a derived seed to a hand-authored "
+                + "one: extract that part, move the seed's row out of HandAuthored into Derived "
+                + $"above, and rewrite the SvgTranslate paragraph in {RepoTree.SeedsDirectory}/README.md.");
     }
 
     [Fact]
@@ -1371,4 +1412,130 @@ public class FuzzSeedProvenanceTests
                     "<a:(solidFill|gradFill|pattFill|blipFill|grpFill|noFill)[ >/]",
                     RegexOptions.CultureInvariant)
                 && Regex.IsMatch(shape.Value, "<xdr:txBody[ >]", RegexOptions.CultureInvariant));
+
+    /// <summary>
+    /// Each hand-authored <c>SvgTranslate</c> seed, and the markup its <em>Reaches</em> cell in
+    /// <c>spec/fuzz-seeds/README.md</c> names — the discriminator
+    /// <see cref="No_fixture_svg_part_reaches_what_a_hand_authored_svg_seed_gathers"/> reads.
+    /// </summary>
+    /// <remarks>
+    /// Patterns over the text rather than a parse: what decides whether a committed part could
+    /// replace a seed is which constructs it spells, not whether it is well formed. A part that
+    /// spells one some other way — a prefixed element, an entity — reads as a miss, which errs
+    /// towards keeping the hand-authored seed rather than dropping it. The path-data markers name
+    /// command letters only (<c>e</c> is an exponent, not a command), so a number cannot pass for a
+    /// relative command.
+    /// </remarks>
+    private static readonly (string Seed, string[] Markers)[] SvgSeedReach =
+    [
+        (
+            "SvgTranslate/icon-paths.svg",
+            [
+                "<style[ >]",
+                "MsftOfcThm_",
+                @"#[A-Za-z][\w-]*\s*\{",
+                @"\sd=""[^""]*[Cc]",
+                @"\sd=""[^""]*[Ss]",
+                @"\sd=""[^""]*[mlhvcsqtaz]",
+                @"<g\s[^>]*\btransform=",
+            ]),
+        (
+            "SvgTranslate/shapes-transforms.svg",
+            [
+                "<rect[ />]",
+                "<circle[ />]",
+                "<ellipse[ />]",
+                "<polygon[ />]",
+                "<polyline[ />]",
+                "<line[ />]",
+                @"rotate\(",
+                @"skew[XY]\(",
+                @"\spreserveAspectRatio=",
+                @"\sstroke-dasharray=""[^""]",
+                @"\sstroke-dashoffset=",
+            ]),
+        (
+            "SvgTranslate/use-symbol-clip.svg",
+            [
+                "<defs[ >]",
+                "<symbol[ >]",
+                "<use[ />]",
+                "<clipPath[ >]",
+                @"<svg[\s>][\s\S]*<svg[\s>]",
+            ]),
+        (
+            "SvgTranslate/not-carried.svg",
+            [
+                "<(linear|radial)Gradient[ >]",
+                "<filter[ >]",
+                "<text[ >]",
+                "<image[ />]",
+            ]),
+    ];
+
+    /// <summary>
+    /// The SVG parts in <c>spec/fixtures/**</c> that fit the corpus on size, and the ones among them
+    /// that carry every marker of a hand-authored seed in <see cref="SvgSeedReach"/>.
+    /// </summary>
+    /// <remarks>
+    /// Discovered rather than listed, for the reason <see cref="ShapeInteriorPartsUnderTheCeiling"/>
+    /// gives. A part is an SVG part here by its <c>.svg</c> extension; one a package declared
+    /// <c>image/svg+xml</c> under another name would be missed, which errs the same way the markers
+    /// do — towards keeping the hand-authored seed.
+    /// </remarks>
+    /// <returns>The parts walked and the ones that would replace a seed.</returns>
+    private static SvgPartWalk SvgPartsUnderTheCeiling()
+    {
+        string fixtures = RepoTree.Absolute("spec/fixtures");
+
+        Directory.Exists(fixtures).ShouldBeTrue("'spec/fixtures' is not in this checkout.");
+
+        List<string> replacing = [];
+        int walked = 0;
+
+        foreach (string workbook in Directory
+            .EnumerateFiles(fixtures, "*.*", SearchOption.AllDirectories)
+            .Where(path => Path.GetExtension(path) is ".xlsx" or ".xlsm"))
+        {
+            using ZipArchive? archive = OpenContainerOrNull(workbook);
+            if (archive is null)
+            {
+                continue;
+            }
+
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                if (entry.Length >= SeedSizeCeilingBytes
+                    || !entry.FullName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                walked++;
+
+                using var reader = new StreamReader(entry.Open());
+                string text = reader.ReadToEnd();
+                string relative = Path.GetRelativePath(RepoTree.Root(), workbook)
+                    .Replace(Path.DirectorySeparatorChar, '/');
+
+                replacing.AddRange(SvgSeedReach
+                    .Where(row => row.Markers.All(marker => Regex.IsMatch(text, marker, RegexOptions.CultureInvariant)))
+                    .Select(row => $"{relative} ({entry.FullName}, {entry.Length} b) reaches '{row.Seed}'"));
+            }
+        }
+
+        return new SvgPartWalk(walked, [.. replacing.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>What <see cref="SvgPartsUnderTheCeiling"/> saw.</summary>
+    /// <param name="UnderTheCeiling">
+    /// How many SVG parts fit the seed-size ceiling — the walk's reach, kept so an empty result can
+    /// be told apart from an empty search. Not a figure to quote, for the reason
+    /// <see cref="DrawingPartWalk"/> gives.
+    /// </param>
+    /// <param name="Replacing">
+    /// <c>&lt;repo-relative workbook&gt; (&lt;part&gt;, &lt;bytes&gt; b) reaches '&lt;seed&gt;'</c>
+    /// per part and seed it covers, ordinal-sorted; empty while the premise holds.
+    /// </param>
+    private sealed record SvgPartWalk(int UnderTheCeiling, string[] Replacing);
 }

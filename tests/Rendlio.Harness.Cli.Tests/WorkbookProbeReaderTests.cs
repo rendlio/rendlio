@@ -1080,8 +1080,8 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-30, and the enumeration is now twenty-five landings deep. Six of them moved
-        // the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
+        // Re-counted 2026-12-30, and the enumeration is now twenty-six landings deep. Six of them
+        // moved the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
         // under LAY/, RE-1147's one under LAY/drawing-extent and RE-1150's two under
@@ -1200,7 +1200,11 @@ public sealed class WorkbookProbeReaderTests
         // but it is no save any more: who made it and where, and fileVersion with it, are taken out, and
         // the package is written again.
         //
-        // So the first two totals stand seventy-four above the 2026-11-22 measurement and the third
+        // The twenty-sixth is RE-1254's IMG/svg-icons and IMG/svg-fallback, which move the first
+        // two by two and leave the third alone for the same reason: ImageFixtures writes them
+        // stored, and neither is a save. Each holds one drawing part, so they move the fourth by two.
+        //
+        // So the first two totals stand seventy-six above the 2026-11-22 measurement and the third
         // stands thirty-two above it, at forty — of which thirty-one are new saves and one is a
         // copy.
         //
@@ -1211,8 +1215,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(264, RefreshTheProse);
-        census.Packages.ShouldBe(256, RefreshTheProse);
+        census.Workbooks.ShouldBe(266, RefreshTheProse);
+        census.Packages.ShouldBe(258, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(40, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
@@ -1285,10 +1289,11 @@ public sealed class WorkbookProbeReaderTests
         // thirty-nine since RE-1244's four CHT/ render fixtures, which hold twelve drawing parts
         // between them and none of those wrapped either, so the claim below is unchanged by that
         // landing too; forty since RE-1248's IMG/anchored-pictures, generator-authored, two
-        // drawing parts and neither wrapped; and forty-two since RE-1163's two line render
-        // fixtures, four drawing parts between them and none wrapped. The first eighteen were
-        // generator-authored, so "no drawing part a producer wrote carries the wrapper" was a
-        // statement about our own writers. RE-1163's six are
+        // drawing parts and neither wrapped; forty-two since RE-1163's two line render fixtures,
+        // four drawing parts between them and none wrapped; and forty-four since RE-1254's
+        // IMG/svg-icons and IMG/svg-fallback, generator-authored, one drawing part each and neither
+        // wrapped. The first eighteen were generator-authored, so "no drawing part a producer wrote
+        // carries the wrapper" was a statement about our own writers. RE-1163's six are
         // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
         // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
         // one — so the sentence OPEN-26 rests on survives six packages whose drawing parts a
@@ -1297,7 +1302,7 @@ public sealed class WorkbookProbeReaderTests
         // parts is wrapped — so the counter-example stays the single chartEx package, and what
         // separates it is measured rather than assumed: Excel wraps a chartEx graphic frame and
         // leaves an ordinary chart frame bare.
-        census.DrawingParts.ShouldBe(42, RefreshTheProse);
+        census.DrawingParts.ShouldBe(44, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
         //

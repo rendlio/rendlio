@@ -42,7 +42,10 @@ internal readonly record struct SvgViewportFit(
 /// are graded <c>approximated</c> and report the deviation, so the choice is recorded rather than
 /// silent — and the construct is absent from real files in any case:
 /// <c>preserveAspectRatio</c> appears in none of the 35 census parts and <c>overflow</c> is
-/// <c>hidden</c> in all 35.</para>
+/// <c>hidden</c> in all 35. What real files do carry is the initial value in a frame out of the
+/// viewBox's aspect, which this fit letterboxes; the walker measures that letterbox
+/// (<see cref="SvgTranslation.Letterbox"/>) and layer 7 reports it, because only layer 7 knows the
+/// frame is the picture's own (RE-1254).</para>
 /// <para><b>The clip rectangle is the viewBox's, not the viewport's.</b> §2.1.1's viewport
 /// paragraph says what <c>overflow: visible</c> buys in so many words — "content outside the
 /// viewBox is drawn" — so the rectangle <c>hidden</c> withholds is the viewBox, which under

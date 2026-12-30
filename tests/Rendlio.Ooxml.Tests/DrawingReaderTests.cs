@@ -290,8 +290,8 @@ public sealed class DrawingReaderTests
 
     /// <summary>
     /// FS-03 §14.1's turn and mirrors are read off the picture's own <c>a:xfrm</c>, each at its
-    /// default where the element does not state it — and a picture with no <c>a:xfrm</c> carries no
-    /// transform at all.
+    /// default where the element does not state it, and FS-09 §5's authored extent off its
+    /// <c>a:ext</c> — and a picture with no <c>a:xfrm</c> carries no transform at all.
     /// </summary>
     /// <remarks>
     /// The rotation is carried raw, in 60000ths of a degree and with its sign, because whether a
@@ -312,7 +312,7 @@ public sealed class DrawingReaderTests
             Blip,
             $"""{xfrm}<a:off x="1" y="2"/><a:ext cx="3" cy="4"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""");
 
-        frame.Transform.ShouldBe(new PictureTransform(rotation, flipH, flipV));
+        frame.Transform.ShouldBe(new PictureTransform(rotation, flipH, flipV, new EmuVector(3, 4)));
         frame.Crop.ShouldBeNull();
         frame.Tiled.ShouldBeFalse();
         frame.Constructs.ShouldBeNull();
@@ -377,7 +377,7 @@ public sealed class DrawingReaderTests
 
         // The xfrm stated no turn, and the outline's and the shadow's own colours are not fills of
         // the picture's: each is recognised on its own path and nowhere else.
-        frame.Transform.ShouldBe(new PictureTransform(0, false, false));
+        frame.Transform.ShouldBe(new PictureTransform(0, false, false, new EmuVector(1, 1)));
     }
 
     /// <summary>
@@ -462,7 +462,7 @@ public sealed class DrawingReaderTests
 
         // The control: the same elements on an anchored picture are read.
         DrawingFrame picture = Picture(Blip + """<a:srcRect l="1"/>""", facts);
-        picture.Transform.ShouldBe(new PictureTransform(1_800_000, false, false));
+        picture.Transform.ShouldBe(new PictureTransform(1_800_000, false, false, new EmuVector(1, 1)));
         picture.Crop.ShouldBe(new PictureCrop(1, 0, 0, 0));
         picture.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:custGeom"]);
     }

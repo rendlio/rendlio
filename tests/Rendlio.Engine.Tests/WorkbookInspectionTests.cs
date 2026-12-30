@@ -535,6 +535,93 @@ public sealed class WorkbookInspectionTests
             .Sum(static entry => entry.Count);
     }
 
+    /// <summary>
+    /// Every SVG picture of every committed workbook that anchors one reaches the same report rows and
+    /// the same rung from both verbs — FS-01 §2.1.1's grade, which a diagnose asks of the translator
+    /// without a page (RE-1254) — and is graded once, under <c>F-IMG-svg</c> and never under
+    /// <c>F-IMG-picture</c>.
+    /// </summary>
+    /// <param name="fixture">The fixture id.</param>
+    /// <param name="pictures">How many SVG pictures its drawing parts anchor.</param>
+    /// <param name="drawn">How many of them layer 7 draws faithfully, as vector.</param>
+    [Theory]
+    [InlineData("IMG/svg-icons", 5, 5)]
+    [InlineData("IMG/svg-fallback", 3, 0)]
+    public void Every_svg_picture_reaches_the_same_report_from_diagnose_and_from_convert(string fixture, int pictures, int drawn)
+    {
+        string input = FixtureInput(fixture);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
+
+        ReportStatus file = converted.Outcome.Status;
+        diagnosed.Status.ShouldBe(file, fixture);
+        diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
+
+        Graded(diagnosed.Report, static _ => true).ShouldBe(pictures, fixture);
+        Graded(diagnosed.Report, static status => status == FeatureStatus.Rendered).ShouldBe(drawn, fixture);
+        Graded(converted.Report, static _ => true).ShouldBe(pictures - drawn, fixture);
+
+        diagnosed.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture, fixture);
+        converted.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture, fixture);
+
+        static int Graded(CompatibilityReport report, Func<FeatureStatus, bool> status) => report.Features
+            .Where(entry => entry.Id == Features.F_IMG_Svg && status(entry.Status))
+            .Sum(static entry => entry.Count);
+    }
+
+    /// <summary>
+    /// A two-cell SVG picture — the anchor every SVG picture of the template census has — reaches the
+    /// same rows and the same rung from both verbs when it is out of its viewBox's aspect: the
+    /// diagnose grades it in its own <c>a:xfrm/a:ext</c> (FS-09 §5's box), so it judges the
+    /// letterbox the conversion judges in the span, and both verbs report the picture
+    /// <c>approximated</c> with the same W4105 (RE-1254).
+    /// </summary>
+    /// <remarks>
+    /// Both fixtures anchor every picture one-cell, where the box is the anchor's own
+    /// <c>xdr:ext</c> and no two-cell rule is reached, so this row derives a package from
+    /// <c>IMG/svg-icons</c> rather than asking the theory above for one.
+    /// </remarks>
+    [Fact]
+    public void A_two_cell_svg_picture_reaches_the_same_report_from_diagnose_and_from_convert()
+    {
+        string scratch = Directory.CreateTempSubdirectory("rendlio-inspect-svg-").FullName;
+
+        try
+        {
+            string input = TwoCellSvgPackage(scratch);
+
+            using ConversionRunResult converted = ConversionRun.Run(path: input);
+            ConversionOutcome diagnosed = Inspect(input);
+
+            Frames(diagnosed.Report).ShouldBe(Frames(converted.Report));
+
+            foreach (CompatibilityReport report in new[] { diagnosed.Report, converted.Report })
+            {
+                report.Features
+                    .Where(static entry => entry.Id == Features.F_IMG_Svg && entry.Status == FeatureStatus.Approximated)
+                    .ShouldHaveSingleItem()
+                    .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Theme Leaf");
+
+                report.Warnings
+                    .Where(static warning => warning.Code == Rendlio.Ooxml.ParseWarnings.SvgConstructNotCarried)
+                    .ShouldHaveSingleItem()
+                    .Message.ShouldContain("construct 'preserveAspectRatio' not carried as written");
+            }
+
+            ReportStatus file = converted.Outcome.Status;
+            file.ShouldBe(ReportStatus.Warnings);
+            diagnosed.Status.ShouldBe(file);
+            diagnosed.ExitCode.ShouldBe(file.ToExitCode());
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_sparkline_this_build_draws_is_approximated_rather_than_flagged_unsupported()
     {
@@ -844,12 +931,12 @@ public sealed class WorkbookInspectionTests
     ];
 
     /// <summary>
-    /// A report's layer-7 rows that both verbs owe — FS-19's and FS-03 §14.1's, every status but
-    /// <c>rendered</c>, every W42xx row but §10.1's three and §7.5's W4208, and W3023 — as text, so a
-    /// failure prints the row that differs.
+    /// A report's layer-7 rows that both verbs owe — FS-19's, FS-03 §14.1's and FS-01 §2.1.1's,
+    /// every status but <c>rendered</c>, every W42xx row but §10.1's three and §7.5's W4208, W3023,
+    /// and §2.1.1's W4104 and W4105 — as text, so a failure prints the row that differs.
     /// </summary>
     /// <remarks>
-    /// The six ids are named one by one rather than matched on a shared prefix, for
+    /// The seven ids are named one by one rather than matched on a shared prefix, for
     /// <see cref="Sparklines"/>' reason, and the four conversion-only codes by their constants.
     /// </remarks>
     private static IReadOnlyList<string> Frames(CompatibilityReport report) =>
@@ -861,7 +948,8 @@ public sealed class WorkbookInspectionTests
                     || entry.Id == Features.F_LAY_Connector
                     || entry.Id == Features.F_LAY_GroupShape
                     || entry.Id == Features.F_LAY_ShapeGeometryOther
-                    || entry.Id == Features.F_IMG_Picture))
+                    || entry.Id == Features.F_IMG_Picture
+                    || entry.Id == Features.F_IMG_Svg))
             .Select(static entry =>
                 $"{entry.Id} {entry.Status} x{entry.Count} "
                 + $"[{string.Join("; ", entry.Locations.Select(static location => $"{location.Sheet}!{location.Ref}!{location.ObjectId}"))}]"
@@ -872,7 +960,9 @@ public sealed class WorkbookInspectionTests
                     && warning.Code != ShapeWarnings.FrameOverTitleBand
                     && warning.Code != ShapeWarnings.FramePastPrintArea
                     && warning.Code != ShapeWarnings.ShapeRunsOutlined)
-                || warning.Code == LayoutWarnings.PictureConstructNotApplied)
+                || warning.Code == LayoutWarnings.PictureConstructNotApplied
+                || warning.Code == Rendlio.Ooxml.ParseWarnings.SvgNotRendered
+                || warning.Code == Rendlio.Ooxml.ParseWarnings.SvgConstructNotCarried)
             .Select(static warning =>
                 $"{warning.Code} {warning.Severity} "
                 + $"[{warning.Location?.Sheet}!{warning.Location?.Ref}!{warning.Location?.ObjectId}] :: {warning.Message}"),
@@ -965,6 +1055,64 @@ public sealed class WorkbookInspectionTests
         }
 
         return path;
+    }
+
+    /// <summary>
+    /// <c>IMG/svg-icons</c> with its first picture re-anchored the way Office anchors every SVG picture
+    /// it saves — a <c>xdr:twoCellAnchor</c>, over A1:C6, 96 × 75 pt on the fixture's default grid —
+    /// and its own <c>a:xfrm/a:ext</c> moved to the same 96 × 75 pt, written into
+    /// <paramref name="directory"/>.
+    /// </summary>
+    /// <param name="directory">A scratch directory to write into.</param>
+    /// <returns>The path of the assembled workbook.</returns>
+    /// <remarks>
+    /// The picture's viewBox is 96 × 96, so the extent is out of its aspect on both verbs' boxes. Every
+    /// part but the drawing is copied byte for byte — the PNG fallback included, which a text round
+    /// trip would corrupt — and the drawing is edited at the first anchor alone, which is the first
+    /// picture's. Not a fixture, on <see cref="TwoSheetSparklinePackage"/>'s footing.
+    /// </remarks>
+    private static string TwoCellSvgPackage(string directory)
+    {
+        const string DrawingPart = "xl/drawings/drawing1.xml";
+        const string OneInch = """cx="914400" cy="914400"/>""";
+
+        string path = Path.Combine(directory, "two-cell-svg.xlsx");
+
+        using (ZipArchive source = ZipFile.OpenRead(FixtureInput("IMG/svg-icons")))
+        using (FileStream file = File.Create(path))
+        using (var target = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            foreach (ZipArchiveEntry entry in source.Entries)
+            {
+                if (!string.Equals(entry.FullName, DrawingPart, StringComparison.Ordinal))
+                {
+                    using Stream from = entry.Open();
+                    using Stream to = target.CreateEntry(entry.FullName, CompressionLevel.NoCompression).Open();
+                    from.CopyTo(to);
+                    continue;
+                }
+
+                string drawing = Read(entry);
+                drawing = ReplaceFirst(drawing, "<xdr:oneCellAnchor>", "<xdr:twoCellAnchor>");
+                drawing = ReplaceFirst(
+                    drawing,
+                    "</xdr:from><xdr:ext " + OneInch,
+                    "</xdr:from><xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>");
+                drawing = ReplaceFirst(drawing, "<a:ext " + OneInch + "</a:xfrm>", """<a:ext cx="1219200" cy="952500"/></a:xfrm>""");
+                drawing = ReplaceFirst(drawing, "</xdr:oneCellAnchor>", "</xdr:twoCellAnchor>");
+                Write(target, DrawingPart, drawing);
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary><see cref="Replace"/> at the first occurrence alone.</summary>
+    private static string ReplaceFirst(string content, string find, string replacement)
+    {
+        int at = content.IndexOf(find, StringComparison.Ordinal);
+        at.ShouldBeGreaterThanOrEqualTo(0, $"the package no longer carries '{find}'");
+        return string.Concat(content.AsSpan(0, at), replacement, content.AsSpan(at + find.Length));
     }
 
     /// <summary>The content type of a worksheet part, for the override a new one needs.</summary>

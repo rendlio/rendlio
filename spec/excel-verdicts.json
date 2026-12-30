@@ -530,6 +530,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/svg-fallback/input.xlsx",
+      "sha256": "fe2c3088e36ec7ab4f5252bb39467a7c737c21c2bd9bc7eab008e67ec23ad004",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/svg-fallback/README.md — \"Excel verdict\" — a hand-authored package in IMG/svg-icons' shape whose drawing holds three SVG pictures: one whose SVG paints a linearGradient, one whose a:blip states no @r:embed beside its asvg:svgBlip, and one whose asvg:svgBlip/@r:embed is declared by the drawing's relationships against an SVG part the container does not carry. Observed opening in desktop Excel 16.0.20430 by a tools/fixture-verdicts probe run with no repair prompt: a load observation only — what Excel draws for either unusual picture is not claimed (FS-01 OPEN-43 (f)).",
+      "excelBuild": "16.0.20430"
+    },
+    {
+      "path": "spec/fixtures/IMG/svg-icons/input.xlsx",
+      "sha256": "ba670bbbb61bb58a203a721b7b512c5ba0e177fadd2cf4cd21d22054e6e4c33e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/svg-icons/README.md — \"Excel verdict\" — a hand-authored package of one worksheet, a theme and a minimal styles part whose subject is the drawing: five oneCellAnchor pictures, each an SVG picture in the shape a desktop Excel save writes one — a:blip/@r:embed naming a shared 1 x 1 PNG fallback, and an a:extLst holding a14:useLocalDpi and the asvg:svgBlip naming the picture's own SVG part, declared image/svg+xml by a Default. Observed opening in desktop Excel 16.0.20430 by a tools/fixture-verdicts probe run with no repair prompt: a load observation only — no geometry or colour the README states is read off Excel.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/IMG/vector-metafile/input.xlsx",
       "sha256": "38b68732fdeefc1255d1e4a55ebdf4567a37d08a880f5af4713f60b6277f348f",
       "verdict": "opens",

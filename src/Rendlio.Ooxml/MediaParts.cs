@@ -4,15 +4,17 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// Which of FS-01 §2.1's three image arms a media part falls in, decided from what the package
-/// declares the part to be — never from its bytes.
+/// Which of FS-01 §2.1's image arms a media part falls in, decided from what the package declares
+/// the part to be — never from its bytes.
 /// </summary>
 public enum MediaFormat
 {
     /// <summary>
-    /// A format the package declares and §2.1 names neither a pass-through nor a metafile. §2.1's
-    /// raster arm is written as "any other raster format", so this is where an unrecognised
-    /// declaration lands; FS-01 <b>OPEN-38</b> records the question.
+    /// A format the package declares and §2.1 names in none of its arms — <c>image/webp</c>, a
+    /// spelling this module does not know, a part declared by nothing. §2.1's last detection row
+    /// reports it under <c>F-IMG-transcode</c>, whose title is "non-pass-through image payloads";
+    /// FS-01 <b>OPEN-38</b> (a) is where that choice was made, on a corpus census that found no
+    /// such part.
     /// </summary>
     Unrecognised,
 
@@ -29,6 +31,14 @@ public enum MediaFormat
 
     /// <summary>An EMF or WMF vector metafile. Unsupported at every milestone — the row is OUT.</summary>
     Metafile,
+
+    /// <summary>
+    /// An SVG part — <c>image/svg+xml</c>, or a <c>.svg</c> extension when the package declares
+    /// nothing this module recognises. Not a codec at all: FS-01 §2.1.1 translates it to IR paths
+    /// in <c>Rendlio.Layout</c> and reports it per <em>picture</em>, at the moment the picture is
+    /// drawn, rather than per part here (RE-1254).
+    /// </summary>
+    Svg,
 }
 
 /// <summary>
@@ -74,6 +84,13 @@ public enum MediaFormat
 /// <c>MediaPartsTests.A_worksheet_sourced_image_is_left_to_FS_03</c> and
 /// <c>A_chart_sourced_image_is_left_to_FS_05</c>, each asserting the silence <em>and</em> that the
 /// part it drops really reached the graph.</para>
+/// <para><b>An SVG part is classified here and reported elsewhere</b> (FS-01 §2.1.1, RE-1254).
+/// <see cref="Classify"/> gives it an arm of its own, <see cref="MediaFormat.Svg"/>, so that the
+/// images module admits its bytes for the translator and so that it stops falling through to the
+/// last detection row, where it used to read as an image nothing draws while its picture's PNG
+/// fallback was being drawn. What a reader is owed about it is a sentence about the picture —
+/// rendered as vector, approximated, or not drawn — which only layer 7's picture arm can write, so
+/// <see cref="Report"/> says nothing about an SVG part.</para>
 /// <para><b>One entry per part, one warning per part.</b> Unlike the placeholder-free templates in
 /// <see cref="DetectOnlyParts"/>, both codes here carry the part's own name, so each part is a
 /// different sentence and there is nothing to collapse. A part two drawings embed is still one
@@ -103,10 +120,33 @@ public static class MediaParts
     internal const string UnknownCodec = "unknown";
 
     /// <summary>
+    /// The codec token an SVG part carries — on <see cref="Classify"/>'s answer and on the
+    /// <c>Rendlio.Model.MediaImage</c> the images module admits it as (FS-01 §2.1.1).
+    /// </summary>
+    public const string SvgCodec = "svg";
+
+    /// <summary>
+    /// The one <c>detail</c> every <c>F-IMG-svg</c> <c>unsupported</c> occurrence carries, whichever
+    /// stage records it.
+    /// </summary>
+    /// <remarks>
+    /// Two stages record that occurrence and they share one aggregate, whose detail is the first one
+    /// recorded (FS-09 §6): the images module, for an SVG part no anchored picture reaches, and
+    /// layer 7's picture arm, for an SVG picture nothing is drawn for. So the sentence is one
+    /// constant, held where both can reach it, and it names both cases.
+    /// </remarks>
+    public const string SvgNotDrawnDetail =
+        "An SVG picture is present and nothing is drawn for it (FS-01 §2.1.1): its SVG carries a "
+        + "construct this release does not carry and it has no usable PNG fallback blip to draw "
+        + "instead, or its anchor states no rectangle, or no stage of this release reaches the "
+        + "picture at all — one inside a group, or a shape's picture fill. W4104 names the picture, "
+        + "or the SVG part when no anchored picture embeds it.";
+
+    /// <summary>
     /// The content types the formats §2.1 names are declared with. The five in the committed
     /// fixtures (<c>image/bmp</c>, <c>image/gif</c>, <c>image/tiff</c>, <c>image/x-emf</c>,
-    /// <c>image/x-wmf</c>) plus the pass-through pair, and nothing invented beside them: a
-    /// spelling this table does not hold falls to the extension and then to
+    /// <c>image/x-wmf</c>), the pass-through pair and §2.1.1's <c>image/svg+xml</c>, and nothing
+    /// invented beside them: a spelling this table does not hold falls to the extension and then to
     /// <see cref="MediaFormat.Unrecognised"/>, which is reported rather than guessed at.
     /// </summary>
     private static readonly FrozenDictionary<string, (MediaFormat Format, string Codec)> ByContentType =
@@ -119,6 +159,7 @@ public static class MediaParts
             ["image/tiff"] = (MediaFormat.Raster, "tiff"),
             ["image/x-emf"] = (MediaFormat.Metafile, "emf"),
             ["image/x-wmf"] = (MediaFormat.Metafile, "wmf"),
+            ["image/svg+xml"] = (MediaFormat.Svg, SvgCodec),
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -137,6 +178,7 @@ public static class MediaParts
             ["tiff"] = (MediaFormat.Raster, "tiff"),
             ["emf"] = (MediaFormat.Metafile, "emf"),
             ["wmf"] = (MediaFormat.Metafile, "wmf"),
+            ["svg"] = (MediaFormat.Svg, SvgCodec),
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -156,36 +198,24 @@ public static class MediaParts
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(report);
 
-        // The part names of every drawing in the package, so the source filter below is a lookup
-        // rather than a scan per image. A drawing whose own target the container does not hold has
-        // no name to embed anything by, so it contributes nothing.
-        var drawings = new HashSet<string>(OpcPartName.Comparer);
-        foreach (GraphPart part in graph.OfRole(PartRole.Drawing))
+        foreach (string name in FromDrawings(graph))
         {
-            if (part.Part is not null)
-            {
-                drawings.Add(part.Part.Name);
-            }
-        }
-
-        var seen = new HashSet<string>(OpcPartName.Comparer);
-
-        foreach (GraphPart part in graph.OfRole(PartRole.Image))
-        {
-            // A missing or external target has no bytes and no format to name. An unreachable
-            // picture is the drawing's problem to state, not this stage's, and §2's walk has
-            // already recorded the dangling arrow.
-            if (part.Part is null || !drawings.Contains(part.Source) || !seen.Add(part.Part.Name))
-            {
-                continue;
-            }
-
-            string name = part.Part.Name;
             var where = ReportLocation.ForObject(null, name);
             (MediaFormat format, string codec) = Classify(graph.ContentTypes.For(name), name);
 
             switch (format)
             {
+                case MediaFormat.Svg:
+                    // FS-01 §2.1.1, and this stage stays silent about it for the reason the
+                    // pass-through arm below does: another stage speaks. An SVG part is not a codec
+                    // question — the translator draws it as vector — and §2.1.1's sentence is about
+                    // a PICTURE: layer 7's picture arm records one F-IMG-svg occurrence per anchored
+                    // frame when it decides what to draw, and a part two pictures share is reported
+                    // twice there, which a per-part sentence here could only contradict. The SVG
+                    // parts no anchored picture reaches are not dropped either: the images module,
+                    // which is the first stage that knows the frames, reports those (W4104).
+                    break;
+
                 case MediaFormat.Metafile:
                     report.Warn(
                         ParseWarnings.MetafileNotRendered,
@@ -239,6 +269,56 @@ public static class MediaParts
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The media parts §2.1's detection rows are about: every <c>image</c> part the graph reached
+    /// from a <c>drawing</c> part and the container holds, once each, in the graph's own order.
+    /// </summary>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <returns>The part names, each once however many drawings embed it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="graph"/> is null.</exception>
+    /// <remarks>
+    /// <para>
+    /// The filter this type's remarks state — drawing-sourced only, so a sheet background (FS-03
+    /// §10) and a chart's picture fill (FS-05 §12) stay with the modules that own them — published so
+    /// that a stage after this one asks the same question of the same graph and cannot answer it
+    /// differently: the images module reads it to find the SVG parts no anchored picture reaches.
+    /// </para>
+    /// <para>
+    /// A missing or external target has no bytes and no format to name, so it is not listed: an
+    /// unreachable picture is the drawing's problem to state, and §2's walk has already recorded the
+    /// dangling arrow.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<string> FromDrawings(OpcPartGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+
+        // The part names of every drawing in the package, so the source filter below is a lookup
+        // rather than a scan per image. A drawing whose own target the container does not hold has
+        // no name to embed anything by, so it contributes nothing.
+        var drawings = new HashSet<string>(OpcPartName.Comparer);
+        foreach (GraphPart part in graph.OfRole(PartRole.Drawing))
+        {
+            if (part.Part is not null)
+            {
+                drawings.Add(part.Part.Name);
+            }
+        }
+
+        var seen = new HashSet<string>(OpcPartName.Comparer);
+        var parts = new List<string>();
+
+        foreach (GraphPart part in graph.OfRole(PartRole.Image))
+        {
+            if (part.Part is not null && drawings.Contains(part.Source) && seen.Add(part.Part.Name))
+            {
+                parts.Add(part.Part.Name);
+            }
+        }
+
+        return parts;
     }
 
     /// <summary>

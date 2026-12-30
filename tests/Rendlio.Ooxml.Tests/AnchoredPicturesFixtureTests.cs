@@ -182,9 +182,11 @@ public sealed class AnchoredPicturesFixtureTests
         pictures.Select(static frame => frame.PrintsWithSheet).ShouldBe([true, true, true, true, false, true, true]);
 
         // §14.1's constructs: every picture states an a:xfrm, so every one carries a transform — a
-        // turn on one alone — and the crop is on one alone. The stretch with its empty fillRect, the
-        // rect preset and the picture locks every frame states are none of them.
-        var upright = new PictureTransform(0, FlipHorizontal: false, FlipVertical: false);
+        // turn on one alone, and on each the extent the generator authored it at, 112.5 × 40 pt — and
+        // the crop is on one alone. The stretch with its empty fillRect, the rect preset and the
+        // picture locks every frame states are none of them.
+        var authored = new EmuVector(1_428_750, 508_000);
+        var upright = new PictureTransform(0, FlipHorizontal: false, FlipVertical: false, authored);
         pictures.Select(static frame => frame.Transform).ShouldBe(
         [
             upright,
@@ -192,7 +194,7 @@ public sealed class AnchoredPicturesFixtureTests
             upright,
             upright,
             upright,
-            new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false),
+            new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false, authored),
             upright,
         ]);
         pictures.Select(static frame => frame.Crop).ShouldBe(
@@ -204,7 +206,7 @@ public sealed class AnchoredPicturesFixtureTests
         split.ImagePartName.ShouldBe("xl/media/image3.png");
         split.Anchor.From.ShouldBe(new DrawingAnchorCell(Col1: 2, ColOffsetEmu: 0, Row1: 9, RowOffsetEmu: 0));
         split.Anchor.To.ShouldBe(new DrawingAnchorCell(Col1: 4, ColOffsetEmu: 0, Row1: 13, RowOffsetEmu: 0));
-        split.Transform.ShouldBe(upright);
+        split.Transform.ShouldBe(upright with { Extent = new EmuVector(1_428_750, 1_016_000) });
         split.Crop.ShouldBeNull();
         split.Constructs.ShouldBeNull();
     }

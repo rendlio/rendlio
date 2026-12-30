@@ -56,17 +56,19 @@ public sealed class MediaPartsTests
         // read as the second source rather than the type being trusted blindly.
         { "application/octet-stream", "xl/media/image1.emf", MediaFormat.Metafile, "emf" },
 
+        // §2.1.1's SVG arm (RE-1254): by declaration, by extension when the package declares
+        // nothing, and by extension over a declaration this module does not know — the same two
+        // sources, in the same order, as every other arm.
+        { "image/svg+xml", "xl/media/image1.svg", MediaFormat.Svg, "svg" },
+        { "IMAGE/SVG+XML", "xl/media/image1.svg", MediaFormat.Svg, "svg" },
+        { null, "xl/media/logo.SVG", MediaFormat.Svg, "svg" },
+        { "application/octet-stream", "xl/media/image1.svg", MediaFormat.Svg, "svg" },
+
         // Neither resolves. The token is the declared type — the fact the file actually stated —
-        // then the extension, then the placeholder. §2.1's last row, FS-01 OPEN-38 (b) and the
-        // webp/undeclared half of (a).
-        //
-        // SVG is no longer one of OPEN-38's questions — §2.1 gives it its own row (W4104,
-        // F-IMG-svg) and §2.1.1 the rule — but that row is declared and not yet raised: the arm
-        // lands with the reader and the fixtures in RE-1254, and until then an SVG part is
-        // Unrecognised like any other unnamed format. This row is the "until then", and the change
-        // that adds the arm is expected to move it.
-        { "image/svg+xml", "xl/media/image1.svg", MediaFormat.Unrecognised, "image/svg+xml" },
+        // then the extension, then the placeholder. §2.1's last row: FS-01 OPEN-38 (a)'s residual,
+        // which F-IMG-transcode's widened title carries.
         { null, "xl/media/image1.webp", MediaFormat.Unrecognised, "webp" },
+        { "image/webp", "xl/media/image1.webp", MediaFormat.Unrecognised, "image/webp" },
         { null, "xl/media/image1", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
         { "", "xl/media/image1", MediaFormat.Unrecognised, MediaParts.UnknownCodec },
 
@@ -83,18 +85,10 @@ public sealed class MediaPartsTests
             ParseWarnings.MetafileNotRendered, Features.F_IMG_Metafile
         },
         {
-            // OPEN-38's documented fallback: reported under F-IMG-transcode rather than left
-            // silent, because §2.1 words the transcode arm as "any other raster format".
+            // OPEN-38 (a)'s residual: reported under the raster arm rather than left silent, and
+            // under F-IMG-transcode, whose title — "non-pass-through image payloads" — is the row
+            // the closure chose over minting a sibling for a case no file in the corpus produces.
             "xl/media/image1.webp", "image/webp",
-            ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
-        },
-        {
-            // An SVG part, which FS-01 §2.1 now gives a row of its own — W4104 + F-IMG-svg,
-            // §2.1.1 — and which this stage does not raise yet: RE-1254 lands the arm together
-            // with the svgBlip reader and the fixtures that can assert against it. Pinned at the
-            // value the engine actually produces, so the arm's absence is a stated interim rather
-            // than a silence, and so the change that adds it has a row to move.
-            "xl/media/logo.svg", "image/svg+xml",
             ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
         },
     };
@@ -234,6 +228,76 @@ public sealed class MediaPartsTests
         // The classification under the silence did not move: the part is still a raster, which is
         // what hands it to the images module rather than to no one.
         MediaParts.Classify(contentType, partName).Format.ShouldBe(MediaFormat.Raster);
+    }
+
+    /// <summary>
+    /// FS-01 §2.1.1: an SVG part is classified here and reported elsewhere — the sentence a reader
+    /// is owed is about the picture that embeds it, which only layer 7 can write (RE-1254).
+    /// </summary>
+    /// <param name="partName">The SVG part.</param>
+    /// <param name="contentType">What the package declares it to be, or nothing.</param>
+    [Theory]
+    [InlineData("xl/media/image2.svg", "image/svg+xml")]
+    [InlineData("xl/media/image2.svg", null)]
+    public void An_SVG_part_is_left_to_the_picture_that_embeds_it(string partName, string? contentType)
+    {
+        WorksheetRunResult result = Run(Anchored(partName, contentType));
+
+        // Neither the old reading — W4103 + F-IMG-transcode, "an image nothing draws" — nor the
+        // per-part W4104 the images module keeps for a part no anchored picture embeds: this stage
+        // knows no frame, and says nothing.
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Svg);
+        result.ExitCode.ShouldBe(0);
+
+        // And the part really is in the graph, drawing-sourced — otherwise the silence would be the
+        // source filter's and the SVG arm untested.
+        MediaParts.FromDrawings(Graph(Anchored(partName, contentType))).ShouldBe([partName]);
+    }
+
+    /// <summary>
+    /// <see cref="MediaParts.FromDrawings"/> is the filter <see cref="MediaParts.Report"/> applies:
+    /// drawing-sourced parts the container holds, each once however many drawings embed it.
+    /// </summary>
+    [Fact]
+    public void The_drawing_sourced_parts_are_listed_once_each_and_nothing_else()
+    {
+        // A part two drawings embed is one entry.
+        OpcPartGraph shared = Graph(TestPackage.Of(
+            (
+                "[Content_Types].xml",
+                TestPackage.ContentTypes(
+                    ("/xl/workbook.xml", TestPackage.WorkbookType),
+                    ("/xl/media/shared.svg", "image/svg+xml"))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", TestPackage.Workbook()),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()),
+            (
+                "xl/worksheets/_rels/sheet1.xml.rels",
+                TestPackage.Rels(
+                    Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"),
+                    Rel.Office("rId2", "drawing", "../drawings/drawing2.xml"))),
+            ("xl/drawings/drawing1.xml", "<wsDr/>"),
+            ("xl/drawings/_rels/drawing1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.svg"))),
+            ("xl/drawings/drawing2.xml", "<wsDr/>"),
+            ("xl/drawings/_rels/drawing2.xml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.svg"))),
+            ("xl/media/shared.svg", NotAnImage)));
+
+        MediaParts.FromDrawings(shared).ShouldBe(["xl/media/shared.svg"]);
+
+        // A worksheet's background and a dangling target are not drawing-sourced parts the
+        // container holds.
+        MediaParts.FromDrawings(Graph(TestPackage.WithWorksheetBody(
+                """<sheetData/><picture r:id="rIdBg"/>""",
+                [Rel.Office("rIdBg", "image", "../media/background.svg")],
+                ("xl/media/background.svg", NotAnImage))))
+            .ShouldBeEmpty();
+        MediaParts.FromDrawings(Graph(Anchored("xl/media/image1.svg", "image/svg+xml", withMedia: false)))
+            .ShouldBeEmpty();
+
+        Should.Throw<ArgumentNullException>(() => MediaParts.FromDrawings(null!));
     }
 
     [Fact]

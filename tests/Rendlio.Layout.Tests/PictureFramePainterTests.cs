@@ -57,7 +57,8 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan plan = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, builder).ShouldNotBeNull();
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_IMG_Picture);
@@ -95,7 +96,7 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePainter.Plan(Picture(source, part), SheetRect, Where, images, builder).ShouldBeNull();
+        PictureFramePainter.Plan(Picture(source, part), SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_IMG_Picture);
@@ -146,7 +147,7 @@ public sealed class PictureFramePainterTests
             Transform = new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false),
         };
 
-        PictureFramePainter.Plan(frame, SheetRect, Where, images, builder).ShouldBeNull();
+        PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
@@ -174,7 +175,8 @@ public sealed class PictureFramePainterTests
             Constructs = new PictureConstructs(["a:lum", "a:ln"]),
         };
 
-        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, images, builder).ShouldNotBeNull();
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
@@ -353,10 +355,10 @@ public sealed class PictureFramePainterTests
         foreach (DrawingFrame frame in frames)
         {
             ReportBuilder planned = LayoutReport.Builder();
-            _ = PictureFramePainter.Plan(frame, SheetRect, Where, new ImageTable(Media(PngPart, JpegPart)), planned);
+            _ = PictureFramePainter.Plan(frame, SheetRect, Where, new ImageTable(Media(PngPart, JpegPart)), NoSvg(), planned);
 
             ReportBuilder graded = LayoutReport.Builder();
-            PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), graded);
+            PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), NoSvg(), graded);
 
             Rows(LayoutReport.Seal(graded)).ShouldBe(Rows(LayoutReport.Seal(planned)), frame.ToString());
         }
@@ -371,8 +373,8 @@ public sealed class PictureFramePainterTests
     public void Two_byteless_pictures_aggregate_into_one_entry_whose_detail_is_the_first()
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), Where, Media(), builder);
-        PictureFramePainter.Grade(Picture(PictureSource.Dangling, part: null), new ReportLocation("Sheet1", "D2", Name), Media(), builder);
+        PictureFramePainter.Grade(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), Where, Media(), NoSvg(), builder);
+        PictureFramePainter.Grade(Picture(PictureSource.Dangling, part: null), new ReportLocation("Sheet1", "D2", Name), Media(), NoSvg(), builder);
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Unsupported);
@@ -392,9 +394,10 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart, JpegPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan png = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, builder).ShouldNotBeNull();
-        PictureFramePlan jpeg = PictureFramePainter.Plan(Picture(PictureSource.Embedded, JpegPart), SheetRect, Where, images, builder)
-            .ShouldNotBeNull();
+        PictureFramePlan png = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+        PictureFramePlan jpeg = PictureFramePainter.Plan(Picture(PictureSource.Embedded, JpegPart), SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
 
         images.Images.ShouldBeEmpty("a plan names no image until a page draws it");
 
@@ -426,14 +429,18 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(null!, SheetRect, Where, images, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, null!, images, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, null!, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, images, null!));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(null!, Where, images.Media, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, null!, images.Media, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, null!, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, images.Media, null!));
+        SvgPictureTranslations svgs = NoSvg();
+
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(null!, SheetRect, Where, images, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, null!, images, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, null!, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, images, null!, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, images, svgs, null!));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(null!, Where, images.Media, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, null!, images.Media, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, null!, svgs, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, images.Media, null!, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, images.Media, svgs, null!));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(null!, Where, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, null!, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, Where, null!, ShapeFrameSkip.Hidden));
@@ -479,9 +486,15 @@ public sealed class PictureFramePainterTests
     private static CompatibilityReport Graded(DrawingFrame frame)
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), builder);
+        PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), NoSvg(), builder);
         return LayoutReport.Seal(builder);
     }
+
+    /// <summary>
+    /// A sheet's SVG translations with no governor: every picture here is a raster one, which never
+    /// asks for a translation, and a raster picture that did would fail loudly rather than pass.
+    /// </summary>
+    private static SvgPictureTranslations NoSvg() => new(theme: null, governor: null, SvgLimits.Defaults);
 
     /// <summary>A report's rows as text, every field a reader sees.</summary>
     private static IReadOnlyList<string> Rows(CompatibilityReport report) =>
