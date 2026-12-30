@@ -88,8 +88,9 @@ jobs:
 
   # Dependabot's runs are GitHub's own: no file here starts them, and nobody is told when one fails. It is as quiet when
   # it works out updates and none arrives: on 28 December 2026 its three runs ended well, asked for sixteen pull
-  # requests, and there was not one. A week with nothing to update looks the same from outside. So the last run of each
-  # kind is read: how it ended, how many pull requests it asked for, and how many are there.
+  # requests, and there was not one. A week with nothing to update looks the same from outside, and so does a Dependabot
+  # that GitHub has paused. So the last run of each kind is read: when it was, how it ended, how many pull requests it
+  # asked for, and how many are there. What cannot be read is red: a log nobody saw says nothing.
   dependency-updates:
     name: dependency updates arrive
     runs-on: ubuntu-latest
@@ -111,15 +112,27 @@ jobs:
             exit 1
           fi
           red=0 asked=0 since=9999
+          # The newest of all: a kind that was taken out of dependabot.yml stays in the list for weeks.
+          newest=$(cut -f3 <<< "$runs" | sort | tail -n 1)
+          if [[ "$newest" < "$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+            echo "::error::Dependabot ran last on $newest, and .github/dependabot.yml promises a run every Monday. GitHub pauses it when nobody touches its pull requests for a time."
+            red=1
+          fi
           while IFS=$'\t' read -r id end created kind; do
-            wanted=$(gh run view "$id" --log | grep -c 'POST /update_jobs/[0-9]*/create_pull_request') || true
-            echo "$kind: $end on $created, $wanted pull request(s) asked for."
-            asked=$((asked + wanted))
             if [[ "$created" < "$since" ]]; then since=$created; fi
             if [ "$end" != success ]; then
               echo "::error::The last Dependabot run for $kind ended with '$end': $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
               red=1
             fi
+            # On a line of its own: before a pipe, nobody would see that gh failed.
+            if ! log=$(gh run view "$id" --log); then
+              echo "::error::The log of the last Dependabot run for $kind cannot be read, so nothing says what it asked for: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+              red=1
+              continue
+            fi
+            wanted=$(grep -c 'POST /update_jobs/[0-9]*/create_pull_request' <<< "$log") || true
+            echo "$kind: $end on $created, $wanted pull request(s) asked for."
+            asked=$((asked + wanted))
           done <<< "$runs"
           there=$(gh pr list --state all --author app/dependabot --limit 200 --json createdAt \
             --jq "[.[] | select(.createdAt >= \"$since\")] | length")
