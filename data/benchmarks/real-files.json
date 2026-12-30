@@ -241,7 +241,7 @@
       "ourPages": 5,
       "wordsMissing": 30,
       "wordsExtra": 0,
-      "first": "The chart is empty: stacked bars are not drawn (seen at 48.0, look again)",
+      "first": "The chart is empty: stacked bars are not drawn (seen at 47.9, look again)",
       "area": "charts",
       "pages": {
         "Results": "48.6",
@@ -299,8 +299,8 @@
       "ourPages": 13,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The colour scale in the last line of the summary is missing",
-      "area": "conditional formatting",
+      "first": "The legend of the chart stands on the left and not in the middle",
+      "area": "charts",
       "pages": {
         "Summary": "71.5",
         "January": "58.5",
@@ -454,7 +454,7 @@
       "ourPages": 2,
       "wordsMissing": 1,
       "wordsExtra": 1,
-      "first": "The columns are too narrow: a number is printed as #########",
+      "first": "The columns are too narrow and the rows a little too high: the last row stands on a second page",
       "area": "column widths and row heights",
       "pages": {
         "Instance1": "44.6 -"
@@ -824,7 +824,7 @@
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The columns are too narrow: the icons are on page 1, and Excel prints them on page 2",
+      "first": "The columns are too narrow, so one more of them stands on the first page",
       "area": "column widths and row heights",
       "pages": {
         "CF": "49.4 39.2 35.8"
@@ -1042,7 +1042,7 @@
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The columns are too narrow and the rows too high",
+      "first": "The columns are too narrow, so the centred table begins further right",
       "area": "column widths and row heights",
       "pages": {
         "Text": "71.7",

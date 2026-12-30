@@ -4,7 +4,7 @@
 
 **44.7 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
-Measured on 2026-12-30 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2026-12-30 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
@@ -42,9 +42,9 @@ What a person names first who looks at both pages, counted over the workbooks th
 |---|--:|
 | column widths and row heights | 34 |
 | table and pivot styles | 6 |
-| conditional formatting | 5 |
+| charts | 4 |
+| conditional formatting | 4 |
 | page breaks and page setup | 4 |
-| charts | 3 |
 | shapes and controls | 2 |
 | text in cells | 2 |
 
@@ -55,7 +55,7 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `price-list` | 34.6 | 33, 25 | 264, 24 | Page breaks set by hand are left out on a sheet fitted to one page wide: the groups run into each other, 25 pages instead of 33 |
 | `invoice` | 43.3 | 1, 1 | 0, 0 | The table of positions has no header band, no stripes and no borders |
 | `project-plan` | 46.4 | 2, 2 | 0, 0 | The bars of the plan, the weekends and the red line for the day are missing |
-| `survey` | 47.9 | 5, 5 | 30, 0 | The chart is empty: stacked bars are not drawn (seen at 48.0, look again) |
+| `survey` | 47.9 | 5, 5 | 30, 0 | The chart is empty: stacked bars are not drawn (seen at 47.9, look again) |
 | `stock-list` | 50.9 | 3, 3 | 0, 0 | The table has no header band, no stripes and no borders |
 | `school-timetable-de` | 52.7 | 4, 4 | 0, 0 | The timetable is smaller: the columns are narrower, and the page is fitted to them |
 | `meeting-minutes` | 54.4 | 2, 2 | 0, 0 | The font is a wider one than Garamond, so the lines of the items break elsewhere and the rows are taller |
@@ -65,7 +65,7 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `profit-and-loss-de` | 57.8 | 3, 3 | 0, 0 | The columns are too narrow: the last letter of the longest line is cut off |
 | `wall-plan` | 57.9 | 1, 1 | 0, 0 | Weekends, holidays and duties have no colour |
 | `time-sheet` | 59.3 | 2, 2 | 0, 0 | Weekends and holidays are not shaded |
-| `yearly-budget` | 59.4 | 13, 13 | 0, 0 | The colour scale in the last line of the summary is missing |
+| `yearly-budget` | 59.4 | 13, 13 | 0, 0 | The legend of the chart stands on the left and not in the middle |
 | `technical-data-sheet` | 64.8 | 1, 1 | 0, 0 | The borders of the headings turned by 60 degrees are upright; Excel slants them with the text |
 
 ## The public test workbooks with something on them, worst first
@@ -78,7 +78,7 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0009` 45540_form_Header | 17.0 | 2, 4 | 0, 122 | The columns are too wide here, and the title is cut off at the right edge |
 | `PUB-0289` no_drawing_patriarch | 17.0 | 3321, 1714 | 47107, 39923 | The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321 |
 | `PUB-0255` bug62181 | 21.0 | 550, 974 | 0, 0 | The rows are almost twice as high: 974 pages instead of 550 |
-| `PUB-0024` 48539 | 22.3 | 1, 2 | 1, 1 | The columns are too narrow: a number is printed as ######### |
+| `PUB-0024` 48539 | 22.3 | 1, 2 | 1, 1 | The columns are too narrow and the rows a little too high: the last row stands on a second page |
 | `PUB-0050` 51710 | 30.6 | 48, 50 | 0, 0 | The rows are too high and the columns too narrow: two rows fewer on page 1 |
 | `PUB-0213` NumberFormatTests | 30.9 | 14, 8 | 699, 0 | The row numbers and column letters are not printed |
 | `PUB-0105` 56702 | 33.1 | 11, 11 | 0, 0 | The columns are too narrow |
@@ -91,7 +91,7 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0010` 45544 | 39.3 | 10, 10 | 65, 18 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
 | `PUB-0212` NumberFormatApproxTests | 40.8 | 8, 7 | 617, 306 | The row numbers and column letters are not printed |
 | `PUB-0100` 56644 | 40.9 | 5, 6 | 4, 4 | The columns are too narrow, and one more is on page 1 |
-| `PUB-0210` NewStyleConditionalFormattings | 41.5 | 3, 3 | 0, 0 | The columns are too narrow: the icons are on page 1, and Excel prints them on page 2 |
+| `PUB-0210` NewStyleConditionalFormattings | 41.5 | 3, 3 | 0, 0 | The columns are too narrow, so one more of them stands on the first page |
 | `PUB-0198` FormulaEvalTestData_Copy | 42.3 | 116, 122 | 248, 247 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0133` 58896 | 42.5 | 108, 108 | 7, 0 | The columns are too narrow: page 1 shows words that Excel prints on the next page |
 | `PUB-0181` DataTableCities | 43.0 | 4, 4 | 0, 0 | The scatter chart is missing (seen at 43.6, look again) |
@@ -111,7 +111,7 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0117` 57523 | 59.1 | 27, 24 | 89, 542 | The columns are too narrow, and one more is on page 2 |
 | `PUB-0069` 54288-ref | 61.7 | 14, 14 | 10, 10 | The columns are too narrow |
 | `PUB-0070` 54288 | 61.7 | 14, 14 | 10, 10 | The columns are too narrow |
-| `PUB-0331` cf-gap-rules-multisheet | 70.1 | 3, 3 | 0, 0 | The columns are too narrow and the rows too high |
+| `PUB-0331` cf-gap-rules-multisheet | 70.1 | 3, 3 | 0, 0 | The columns are too narrow, so the centred table begins further right |
 | `PUB-0279` dataValidationTableRange | 79.4 | 270, 281 | 40, 40 | The table has no header band, no stripes and no borders (seen at 79.4, look again) |
 
 ## Left out
