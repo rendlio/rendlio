@@ -738,6 +738,31 @@ public sealed class WorksheetReaderTests
     }
 
     [Theory]
+    [InlineData("<f>A2</f>", "  a  b ")]
+    [InlineData("<f t=\"shared\" si=\"0\"/>", "  a  b ")]
+    [InlineData("<f t=\"array\" ref=\"A1\">A2</f>", "  a  b ")]
+    [InlineData("", "a  b")]
+    public void The_text_of_a_formula_of_any_kind_keeps_the_blanks_around_it(string formula, string expected)
+    {
+        WorksheetRunResult run = Run(
+            $"""<sheetData><row r="1"><c r="A1" t="str">{formula}<v>  a  b </v></c></row></sheetData>""");
+
+        CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()).ShouldBe([expected]);
+    }
+
+    [Fact]
+    public void The_blanks_around_any_other_value_of_a_formula_are_not_part_of_it()
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1" t="b"><f>TRUE()</f><v> 1 </v></c>"""
+            + """<c r="B1" t="e"><f>NA()</f><v>&#10;#N/A</v></c><c r="C1"><f>2</f><v> 2 </v></c></row></sheetData>""");
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.Select(static cell => cell.Value).ShouldBe(
+            [new CellValue.Boolean(true), new CellValue.Error(CellError.NA), new CellValue.Number(2)]);
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
 
     // xsd:boolean is case-sensitive, so an implementation that reached for bool.TryParse would
     // read this one and say nothing.

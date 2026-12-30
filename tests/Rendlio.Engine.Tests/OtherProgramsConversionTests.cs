@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using Rendlio.Ir;
 
 namespace Rendlio.Engine.Tests;
@@ -197,6 +199,107 @@ public sealed class OtherProgramsConversionTests
         }
     }
 
+    [Fact]
+    public void In_a_workbook_that_Excel_saved_only_the_heading_of_a_text_is_bold()
+    {
+        // The agenda of REAL/meeting-minutes: bold, violet cells whose texts are a heading without
+        // properties and a part that states a size, a colour and a typeface, and nothing about bold.
+        (DocumentIr ir, _) = Read(InputPath("REAL/meeting-minutes"));
+
+        Dictionary<string, (int Weight, string Colour)> drawn = [];
+        foreach (IrTextOp op in ir.Pages[0].Ops.OfType<IrTextOp>())
+        {
+            drawn.TryAdd(op.Unicode, (ir.Fonts[op.FontId].Weight, Hex(op.Rgba)));
+        }
+
+        drawn["Welcome"].ShouldBe((700, "5F325A"));
+        drawn["more than a third of the members are present."].ShouldBe((400, "000000"));
+    }
+
+    /// <summary>
+    /// The three small workbooks have no conditional format, data bar, colour scale or sparkline, and those
+    /// have colours of their own.
+    /// </summary>
+    [Theory]
+    [InlineData("CF/color-scale")]
+    [InlineData("CF/data-bar-x14")]
+    [InlineData("CF/dxf-merge")]
+    [InlineData("CF/sparkline-line")]
+    public void Colours_in_six_digits_give_the_pages_of_the_same_colours_in_eight(string fixture) =>
+        SamePages(fixture, static part =>
+        {
+            XAttribute[] colours = [.. part.Descendants().Attributes("rgb").Where(static rgb => rgb.Value.Length == 8)];
+            foreach (XAttribute rgb in colours)
+            {
+                rgb.Value = rgb.Value[2..];
+            }
+
+            return colours.Length;
+        });
+
+    [Theory]
+    [InlineData("REAL/invoice")]
+    [InlineData("REAL/meeting-minutes")]
+    public void Blanks_around_every_value_and_text_give_the_same_pages(string fixture) =>
+        SamePages(fixture, static part =>
+        {
+            // Not where the file asks for its blanks, and not in the text of a formula.
+            XElement[] values =
+            [
+                .. part.Descendants().Where(static one =>
+                    one.Name.LocalName is "v" or "t"
+                    && one.Attribute(XNamespace.Xml + "space") is null
+                    && one.Value.Length > 0
+                    && (string?)one.Parent!.Attribute("t") != "str"),
+            ];
+            foreach (XElement value in values)
+            {
+                value.Value = $"\n {value.Value}\t";
+            }
+
+            return values.Length;
+        });
+
+    /// <summary>Converts a committed workbook as it is and rewritten, and compares what is on the pages.</summary>
+    /// <param name="fixture">The workbook.</param>
+    /// <param name="rewrite">Changes one part of <c>xl/</c>, and says in how many places.</param>
+    private static void SamePages(string fixture, Func<XDocument, int> rewrite)
+    {
+        using var directory = new OutputDirectory();
+        string path = directory.PathTo("input.xlsx");
+        int changed = 0;
+
+        using (ZipArchive source = ZipFile.OpenRead(InputPath(fixture)))
+        using (ZipArchive target = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            foreach (ZipArchiveEntry entry in source.Entries)
+            {
+                using Stream reading = entry.Open();
+                using Stream writing = target.CreateEntry(entry.FullName).Open();
+                if (!entry.FullName.StartsWith("xl/", StringComparison.Ordinal)
+                    || !entry.FullName.EndsWith(".xml", StringComparison.Ordinal))
+                {
+                    reading.CopyTo(writing);
+                    continue;
+                }
+
+                var part = XDocument.Load(reading, LoadOptions.PreserveWhitespace);
+                changed += rewrite(part);
+                part.Save(writing, SaveOptions.DisableFormatting);
+            }
+        }
+
+        changed.ShouldBeGreaterThan(5, "a workbook that was not rewritten compares nothing");
+
+        (DocumentIr before, string[] codes) = Read(InputPath(fixture));
+        (DocumentIr after, string[] codesAfter) = Read(path);
+
+        // Only the hash of the file may differ.
+        IrJson.WriteUtf8(after with { Meta = before.Meta }).AsSpan().SequenceEqual(IrJson.WriteUtf8(before))
+            .ShouldBeTrue($"{fixture}: the pages differ");
+        codesAfter.ShouldBe(codes);
+    }
+
     /// <summary>The bundled face with the metrics of the one the workbook names (FS-06 §3).</summary>
     private static string Bundled(string font) => font
         .Replace("Georgia", "Gelasio", StringComparison.Ordinal)
@@ -224,9 +327,17 @@ public sealed class OtherProgramsConversionTests
     /// <summary>The one page of a workbook, converted as the command converts it.</summary>
     private static (IrPage Page, IReadOnlyList<IrFont> Fonts) Convert(string fixture)
     {
-        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: InputPath(fixture));
-        DocumentIr ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        (DocumentIr ir, _) = Read(InputPath(fixture));
         return (ir.Pages.ShouldHaveSingleItem(), ir.Fonts);
+    }
+
+    /// <summary>The pages of a workbook, and the codes of the warnings it gets.</summary>
+    private static (DocumentIr Ir, string[] Codes) Read(string path)
+    {
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
+        return (
+            IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))),
+            [.. run.Report.Warnings.Select(static warning => warning.Code)]);
     }
 
     private static byte[] ColourWorkbook()
