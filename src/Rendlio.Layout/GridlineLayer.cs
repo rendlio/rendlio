@@ -237,7 +237,8 @@ internal sealed class GridlinePage : IEdgeWinners
     private readonly SheetFills _fills;
     private readonly MergeIndex _merges;
     private readonly List<IrOp> _horizontal = [];
-    private readonly List<IrOp>?[] _vertical;
+    private readonly List<(int Row, IrOp Stroke)>?[] _vertical;
+    private readonly HashSet<(int Row, int RightColumn)> _runOver = [];
 
     internal GridlinePage(bool print, SheetGrid grid, PageSlice slice, SheetFills fills, MergeIndex merges)
     {
@@ -249,7 +250,7 @@ internal sealed class GridlinePage : IEdgeWinners
 
         // One slot per vertical boundary of the slice, and none at all for a sheet that prints no
         // gridline: the array is the only state that scales with the page.
-        _vertical = print ? new List<IrOp>?[slice.C2 - slice.C1 + 2] : [];
+        _vertical = print ? new List<(int Row, IrOp Stroke)>?[slice.C2 - slice.C1 + 2] : [];
     }
 
     /// <summary>The page's §12 layer-2 ops, in paint order; empty when the sheet prints no gridlines.</summary>
@@ -263,12 +264,12 @@ internal sealed class GridlinePage : IEdgeWinners
         get
         {
             List<IrOp> ops = new(_horizontal);
-            foreach (List<IrOp>? boundary in _vertical)
+            for (int at = 0; at < _vertical.Length; at++)
             {
-                if (boundary is not null)
-                {
-                    ops.AddRange(boundary);
-                }
+                int rightColumn = _slice.C1 + at;
+                ops.AddRange((_vertical[at] ?? [])
+                    .Where(line => !_runOver.Contains((line.Row, rightColumn)))
+                    .Select(static line => line.Stroke));
             }
 
             return ops;
@@ -323,7 +324,18 @@ internal sealed class GridlinePage : IEdgeWinners
             return;
         }
 
-        (_vertical[rightColumn - _slice.C1] ??= []).Add(Stroke(x, y1, x, y2));
+        (_vertical[rightColumn - _slice.C1] ??= []).Add((row, Stroke(x, y1, x, y2)));
+    }
+
+    /// <summary>Leaves out the line between two cells that a text runs over (measured).</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="rightColumn">The column to the right of the line.</param>
+    internal void RunOver(int row, int rightColumn)
+    {
+        if (_print)
+        {
+            _runOver.Add((row, rightColumn));
+        }
     }
 
     /// <summary>

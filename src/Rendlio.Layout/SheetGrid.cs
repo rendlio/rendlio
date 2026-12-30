@@ -98,6 +98,12 @@ public sealed record SheetGrid(
     double DefaultRowHeightPt,
     int MdwPx)
 {
+    /// <summary>
+    /// The width of a column that is not in <see cref="Cols"/>, in points: a text runs over it into the ones that are
+    /// (§8.8). <see langword="null"/> where nothing asks.
+    /// </summary>
+    internal Func<int, double>? WidthBeside { get; init; }
+
     /// <summary>The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there.</summary>
     /// <param name="scalePercent">The scale.</param>
     /// <returns>This grid at 100 %, else one whose widths and heights are the scaled page's, in points at 100 %.</returns>
@@ -107,5 +113,6 @@ public sealed record SheetGrid(
         {
             Cols = [.. Cols.Select(column => column with { WidthPt = PrintedGrid.AtScale(column.WidthPt, scalePercent) })],
             Rows = [.. Rows.Select(row => row with { HeightPt = PrintedGrid.AtScale(row.HeightPt, scalePercent) })],
+            WidthBeside = WidthBeside is Func<int, double> width ? column => PrintedGrid.AtScale(width(column), scalePercent) : null,
         };
 }

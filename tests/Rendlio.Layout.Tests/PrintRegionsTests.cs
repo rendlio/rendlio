@@ -193,6 +193,11 @@ public sealed class PrintRegionsTests
             .ShouldBe(Range("A1", "F4"));
         Reached(sheet, new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 3))))
             .ShouldBe(Range("A1", "C2"));
+        reach.Asked.Clear();
+        Reached(sheet with { Rows = [.. sheet.Rows, PlainRow(9, TestSheets.Text("A9", "below"))] },
+            new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(4, CellRef.MaxColumn))))
+            .ShouldBe(Range("A1", "F4"));
+        reach.Asked.ShouldBe(["C2"], "a text that is not printed is not measured");
         Reached(sheet with { Columns = [new ColumnSpan(3, 3, WidthChars: null, Hidden: true, CustomWidth: false, StyleXf: null, OutlineLevel: 0)] })
             .ShouldBe(Range("A1", "D2"), "A2 is the last one that is shown");
 
@@ -205,6 +210,24 @@ public sealed class PrintRegionsTests
             reach: reach).Areas.ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public void An_empty_text_counts_in_every_kind_of_range()
+    {
+        // What a formula that answers "" leaves. Excel prints five pages for a template filled down to row 200, without a
+        // print area and under whole columns alike.
+        Sheet sheet = Of([PlainRow(4, Number("D4", 1.0)), PlainRow(60, TestSheets.Text("B60", string.Empty))]);
+
+        Areas(sheet).ShouldBe([Range("A1", "D60")]);
+        Areas(sheet, new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, 5))))
+            .ShouldBe([Range("A1", "E60")]);
+
+        static IReadOnlyList<CellRange> Areas(Sheet of, params NameArea[] area) => PrintRegions.For(
+            of,
+            area.Length == 0 ? [] : [new DefinedName(DefinedName.PrintArea, LocalSheetId: 0, "Sheet1!area", area)],
+            Table,
+            NoDrawingFacets.Instance,
+            LayoutReport.Builder()).Areas;
+    }
 
     /// <summary>A reach of so many columns past the cell, whatever the text.</summary>
     private sealed class Reaching(int columns) : ITextReach

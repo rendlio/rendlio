@@ -241,7 +241,7 @@ public sealed class RowAutoHeightTests
     {
         internal List<CellRef> Asked { get; } = [];
 
-        public ExcelLine? Line(int fontId) => Lines[fontId];
+        public ExcelLine? Line(int fontId, ReportLocation? drawnAt) => Lines[fontId];
 
         public AutoHeightCell? Of(CellSite site)
         {

@@ -10,11 +10,11 @@ the three conditions that stop it.
 
 §8.2, verbatim: "run = this cell plus consecutive cells to the right whose style is also
 `centerContinuous` **and** which have no value; center the anchor's text across the union of the
-run's inner boxes; clip to the union; never crosses a merge, a non-empty cell, or a page-strip edge."
+run's inner boxes; clip to the union; never crosses a merge or a cell with a value."
 
 Two A4 portrait sheets of six 20-character columns (116.76 pt each). Six columns are 700.56 pt against
 494.48 pt of printable body, so each sheet is **two strips**, the first being A–D — which is what
-makes the strip-edge probe below a strip edge and not a used-range edge. The cell in `F5` / `F7` is
+lets a run go on over the edge of a page. The cell in `F5` / `F7` is
 what widens the §4.2 used range far enough for the second strip to exist; it sits on a row of its own
 so it can neither join nor stop any run.
 
@@ -22,7 +22,7 @@ so it can neither join nor stop any run.
 |---|---|---|---|
 | `Run` | 1 | the run itself; `D1` holds a value | `A:C` |
 | `Run` | 1 | `D1` is an anchor of its own, alone on the strip | `D:D` |
-| `Run` | 3 | B–F state the style and hold no value — the strip cuts it | `A:D` |
+| `Run` | 3 | B–F state the style and hold no value — the page ends after D and the run does not | `A:F` |
 | `Stops` | 1 | "which have no value": `B1` holds one | `A:A` |
 | `Stops` | 3 | "whose style is also `centerContinuous`": `B3` is empty and states `center` | `A:A` |
 | `Stops` | 5 | "never crosses a merge": `C5:D5` is merged | `A:B` |
@@ -39,12 +39,11 @@ its own, so it is not the "non-empty cell" clause in disguise either.
 Rows 1 and 3 of `Stops` land on the same centre, and deliberately: two different clauses that both
 stop at A have to.
 
-## Open decision
+## Ground truth
 
-**FS-03 OPEN-15** — "`centerContinuous` run conditions: must the run cells be value-empty? do
-style-only cells qualify? does it extend left?" The implementation is §8.2's sentence as written:
-value-empty, style-only qualifies, right only. The measurement that closes the row is the oracle
-rig's, over these bytes. Nothing here encodes a measured answer.
+Excel's own print of these bytes (16.0.20625): the text of row 3 stands in the middle of A to F, on the first page, and the
+second page shows nothing of it. Each other anchor stands where it is drawn here. One difference is left, on `Stops`: a
+text wider than its run runs out on both sides in Excel and is cut to the run here.
 
 ## Provenance
 
@@ -76,8 +75,7 @@ would be a repair prompt rather than an open.
 1. The `A1` anchor centres across the union of three inner boxes, not its own — the text is wider
    than its own box, so centring it there would put the pen *left* of A's inner edge.
 2. `D1` stops A's run by holding a value, and is itself an anchor centred in its own box.
-3. Row 3's run is cut at D by the **page-strip** edge although B–F all qualify; the sheet's second
-   strip draws nothing for it, because the run's cells over there hold no value.
+3. Row 3's run goes on past D, the last column of the page, to F; the sheet's second strip draws nothing for it.
 4. A cell that states another alignment stops the run even when it is empty.
 5. A cell that holds a value stops it on the same terms.
 6. The merge stops it at B — two columns, and not the one the other two stop conditions give.

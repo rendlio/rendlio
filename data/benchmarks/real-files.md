@@ -4,19 +4,19 @@
 
 **80.3 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
-Measured on 2026-12-29 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2026-12-30 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 15 | 77.4 | 1 | 15 | 12 |
-| Public test workbooks with something on them | 41 | 81.3 | 10 | 27 | 16 |
+| Public test workbooks with something on them | 41 | 81.4 | 10 | 27 | 16 |
 | **Together** | 56 | 80.3 | 11 | 42 | 28 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 87 | 13 | 53 | 21 | 0 | 0 |
-| Public test workbooks with something on them | 11363 | 8933 | 1933 | 381 | 17 | 99 |
-| **Together** | 11450 | 8946 | 1986 | 402 | 17 | 99 |
+| Public test workbooks with something on them | 11363 | 8944 | 1925 | 378 | 17 | 99 |
+| **Together** | 11450 | 8957 | 1978 | 399 | 17 | 99 |
 
 Alike: 90.0 or more and every word and number on the page. Close: 70.0 or more. Missing: Excel prints the page and we do not. Too many: the other way round. A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is turned is in no count of words, on either side. Of both, only the likeness knows.
 
@@ -32,7 +32,7 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 26 | 7 | 2 | 6 | 1 | 10 |
-| Templates from Excel's own gallery | 263 | 27 | 67 | 66 | 100 | 3 |
+| Templates from Excel's own gallery | 263 | 29 | 65 | 66 | 100 | 3 |
 
 ## Where the first difference belongs
 
@@ -83,12 +83,12 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0020` 47813 | 66.6 | 17, 16 | 9, 0 | The rows are too low, and one more line is on page 1 (seen at 53.2, look again) |
 | `PUB-0010` 45544 | 66.7 | 10, 9 | 77, 9 | The columns are too narrow, so the centred page begins further right (seen at 38.9, look again) |
 | `PUB-0188` ExcelPivotTableSample | 72.2 | 3, 3 | 0, 0 | The table has no header band and no stripes (seen at 54.5, look again) |
-| `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 74.1 | 67, 65 | 175, 120 | The columns are too narrow (seen at 44.0, look again) |
 | `PUB-0279` dataValidationTableRange | 74.3 | 270, 336 | 73, 40 | The table has no header band, no stripes and no borders (seen at 79.4, look again) |
 | `PUB-0024` 48539 | 75.6 | 1, 1 | 0, 0 | The red boxes in the column Pass/Fail are missing (seen at 18.9, look again) |
 | `PUB-0238` WithChartSheet | 75.8 | 9, 8 | 31, 0 | The pivot tables have no bands and no bold totals (seen at 48.8, look again) |
 | `PUB-0181` DataTableCities | 75.9 | 4, 4 | 15, 0 | The scatter chart is missing (seen at 43.6, look again) |
 | `PUB-0100` 56644 | 77.5 | 5, 6 | 4, 4 | The columns are too narrow, and one more is on page 1 (seen at 40.8, look again) |
+| `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 77.8 | 67, 65 | 76, 124 | The columns are too narrow (seen at 44.0, look again) |
 | `PUB-0208` LIBRE_OFFICE-128382-0 | 78.3 | 5, 5 | 64, 36 | The table has no stripes (seen at 37.6, look again) |
 | `PUB-0331` cf-gap-rules-multisheet | 82.0 | 3, 3 | 0, 0 | The green and red cells are missing (seen at 61.1, look again) |
 | `PUB-0176` ConditionalFormattingSamples | 83.0 | 36, 37 | 41, 157 | The blue box with soft edges behind the title is missing (seen at 44.1, look again) |
@@ -103,11 +103,11 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0029` 49156 | 93.1 | 2, 2 | 30, 0 | The right edge of the frames round merged cells is missing (seen at 53.0, look again) |
 | `PUB-0059` 53105 | 93.1 | 1821, 1821 | 0, 0 | nothing |
 | `PUB-0105` 56702 | 93.3 | 11, 11 | 0, 0 | nothing |
-| `PUB-0117` 57523 | 93.4 | 27, 27 | 80, 544 | The columns are too narrow, and one more is on page 2 (seen at 57.1, look again) |
-| `PUB-0207` LIBRE_OFFICE-116306-0 | 94.2 | 4156, 4156 | 22669, 19743 | The columns are too narrow: 3,826 pages instead of 4,156 (seen at 10.2, look again) |
+| `PUB-0117` 57523 | 93.5 | 27, 27 | 1, 543 | The columns are too narrow, and one more is on page 2 (seen at 57.1, look again) |
+| `PUB-0198` FormulaEvalTestData_Copy | 94.0 | 116, 119 | 12, 13 | The columns are too narrow, and one more is on page 1 (seen at 42.3, look again) |
+| `PUB-0207` LIBRE_OFFICE-116306-0 | 94.2 | 4156, 4156 | 21009, 20036 | The columns are too narrow: 3,826 pages instead of 4,156 (seen at 10.2, look again) |
 | `PUB-0226` Tables | 94.4 | 12, 12 | 0, 0 | nothing |
 | `PUB-0271` clusterfuzz-testcase-minimized-POIXSSFFuzzer-5937385319563264 | 94.4 | 12, 12 | 0, 0 | nothing |
-| `PUB-0198` FormulaEvalTestData_Copy | 94.8 | 116, 119 | 14, 11 | The columns are too narrow, and one more is on page 1 (seen at 42.3, look again) |
 | `PUB-0050` 51710 | 95.0 | 48, 48 | 0, 0 | nothing |
 | `PUB-0069` 54288-ref | 95.1 | 14, 14 | 5, 2 | The columns are too narrow (seen at 61.7, look again) |
 | `PUB-0070` 54288 | 95.1 | 14, 14 | 5, 2 | The columns are too narrow (seen at 61.7, look again) |
@@ -309,7 +309,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`PUB-0117`**
 
 - Node Master: pages 1-7 alike (95.3 to 95.9)
-- Attribute Master: pages 1-4 alike (91.8 to 93.8); page 5 close (93.8); page 6 alike (92.9); page 7 close (90.0); pages 8-20 alike (90.6 to 94.3)
+- Attribute Master: pages 1-4 alike (91.8 to 93.8); page 5 close (93.8); page 6 alike (92.9); page 7 close (93.1); pages 8-20 alike (90.6 to 94.3)
 
 **`PUB-0133`**
 
@@ -335,8 +335,8 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Addtl KYC Update Type: page 1 alike (92.0)
 - Entity Type: page 1 alike (91.5)
 - Document & EXEMPTED &  PAN COPY: page 1 alike (90.6)
-- IPV Status: page 1 alike (90.0); page 2 different (0.0)
-- Identity Proof: page 1 alike (93.9); page 2 different (0.0)
+- IPV Status: page 1 alike (90.0); page 2 close (77.6)
+- Identity Proof: page 1 alike (94.0); page 2 close (89.5)
 - Address Proof: page 1 alike (93.5)
 - Gender: page 1 alike (92.7)
 - Marital Status: page 1 alike (92.7)
@@ -347,7 +347,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - NRI Residential Status Proof: page 1 alike (91.8)
 - Occupation: pages 1-2 alike (90.4 to 90.7)
 - Income Slab: page 1 close (87.1)
-- PEP Status: page 1 close (88.5); page 2 different (0.0)
+- PEP Status: pages 1-2 close (82.1 to 88.5)
 - KYC Status: page 1 close (88.8); page 2 different (32.6)
 - Rejection Reasons: pages 1-3 alike (91.2 to 91.5); pages 4-6 close (85.9 to 87.2); pages 7-9 missing
 - Relationship Status: page 1 alike (90.3)
@@ -396,14 +396,14 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0198`**
 
-- EverythingTests: pages 1-28 alike (95.0 to 96.6); page 29 close (97.2); page 30 alike (95.3); page 31 close (93.5); pages 32-44 alike (94.7 to 100.0); pages 45-46 close (92.5 to 95.9); pages 47-52 alike (94.1 to 96.0); page 53 close (95.1); page 54 alike (96.4); page 55 close (96.1); pages 56-109 alike (92.3 to 100.0); pages 110-112 too many
+- EverythingTests: pages 1-28 alike (95.0 to 96.6); page 29 close (97.2); page 30 alike (95.3); page 31 close (94.9); pages 32-44 alike (94.7 to 100.0); pages 45-46 close (92.5 to 95.9); pages 47-52 alike (94.1 to 96.0); page 53 close (95.1); page 54 alike (96.4); page 55 close (96.1); pages 56-108 alike (92.3 to 100.0); page 109 different (0.0); pages 110-112 too many
 - FinanceLibTests: pages 1-4 alike (95.7 to 97.2)
 - StatsLibTests: pages 1-2 alike (97.4)
 - misc: page 1 alike (94.9)
 
 **`PUB-0207`**
 
-- Documents Per Project: pages 1-31 close (91.1 to 92.8); page 32 alike (91.8); page 33 close (91.5); page 34 alike (91.8); pages 35-37 close (91.2 to 91.7); page 38 alike (91.6); pages 39-80 close (90.8 to 93.0); pages 81-82 alike (91.5 to 91.6); pages 83-84 close (88.3 to 91.2); page 85 alike (91.3); page 86 close (90.9); page 87 different (36.2); page 88 alike (91.8); pages 89-101 close (90.0 to 91.4); page 102 alike (90.2); pages 103-141 close (88.8 to 92.9); page 142 alike (91.1); pages 143-149 close (89.1 to 91.8); page 150 alike (91.5); pages 151-259 close (71.0 to 93.3); page 260 different (30.4); pages 261-321 close (82.4 to 92.3); pages 322-323 alike (90.0 to 90.4); pages 324-328 close (89.1 to 90.6); page 329 alike (90.6); page 330 close (88.5); pages 331-332 alike (90.6); page 333 close (88.2); pages 334-343 alike (90.6 to 93.1); pages 344-345 close (88.5 to 89.2); page 346 alike (90.1); page 347 close (93.2); pages 348-365 alike (91.5 to 94.6); page 366 close (90.3); pages 367-372 alike (91.5 to 94.3); page 373 close (92.1); pages 374-388 alike (93.5 to 94.8); pages 389-390 close (91.6 to 91.8); pages 391-397 alike (92.5 to 94.0); pages 398-400 close (90.2 to 92.8); pages 401-406 alike (93.4 to 94.1); page 407 close (90.5); page 408 alike (94.0); page 409 close (82.7); page 410 alike (94.1); pages 411-412 close (82.9 to 83.2); page 413 alike (91.9); page 414 close (83.3); page 415 different (69.9); page 416 close (72.0); page 417 alike (92.6); page 418 close (89.5); page 419 alike (92.5); pages 420-423 close (91.6 to 92.3); page 424 alike (93.9); pages 425-426 close (86.6 to 88.8); pages 427-431 alike (91.7 to 93.2); page 432 close (83.8); page 433 different (28.1); page 434 alike (91.7); page 435 close (89.0); pages 436-438 alike (92.2 to 92.8); pages 439-442 close (87.2 to 92.3); pages 443-446 alike (93.5 to 94.6); page 447 close (83.4); pages 448-451 alike (92.3 to 94.6); pages 452-454 close (88.1 to 93.3); pages 455-461 alike (94.1 to 95.1); page 462 close (93.0); pages 463-468 alike (93.3 to 95.1); page 469 close (86.0); pages 470-471 alike (91.8 to 92.3); pages 472-473 close (90.5 to 91.4); pages 474-475 alike (93.0 to 93.8); pages 476-477 close (91.4 to 91.9); page 478 alike (95.1); pages 479-480 close (93.1); page 481 alike (94.4); pages 482-483 close (84.2 to 86.8); pages 484-485 alike (93.6 to 95.1); pages 486-487 close (90.6 to 91.6); page 488 alike (94.3); pages 489-491 close (86.9 to 89.4); pages 492-516 alike (92.5 to 96.0); pages 517-519 close (79.3 to 86.2); pages 520-605 alike (91.2 to 95.5); page 606 different (26.4); pages 607-692 alike (90.8 to 96.1); page 693 close (89.6); pages 694-778 alike (93.1 to 94.4); page 779 different (27.8); pages 780-951 alike (92.1 to 95.8); page 952 different (28.1); pages 953-1124 alike (91.3 to 96.1); page 1125 different (28.8); pages 1126-1211 alike (93.1 to 96.6); page 1212 close (91.8); pages 1213-1297 alike (93.6 to 95.8); page 1298 different (27.4); pages 1299-1470 alike (92.7 to 96.1); page 1471 different (28.6); pages 1472-1643 alike (91.9 to 95.9); page 1644 different (29.0); pages 1645-1816 alike (92.1 to 95.9); page 1817 different (27.8); pages 1818-1989 alike (93.2 to 96.1); page 1990 different (28.2); pages 1991-2162 alike (93.7 to 96.1); page 2163 different (28.2); pages 2164-2335 alike (93.1 to 96.1); page 2336 different (27.7); pages 2337-2508 alike (92.9 to 96.1); page 2509 different (28.2); pages 2510-2595 alike (94.4 to 96.1); page 2596 close (91.8); pages 2597-2681 alike (93.6 to 95.8); page 2682 different (28.2); pages 2683-2854 alike (93.6 to 96.1); page 2855 different (28.1); pages 2856-3027 alike (93.1 to 96.1); page 3028 different (28.1); pages 3029-3200 alike (93.1 to 96.1); page 3201 different (28.1); pages 3202-3287 alike (94.4 to 96.1); page 3288 close (91.6); pages 3289-3373 alike (94.1 to 96.0); page 3374 different (29.4); pages 3375-3546 alike (93.4 to 96.3); page 3547 different (28.1); pages 3548-3719 alike (92.1 to 96.1); page 3720 different (28.1); pages 3721-3892 alike (93.7 to 96.1); page 3893 different (28.1); pages 3894-4065 alike (92.9 to 96.1); page 4066 different (28.1); pages 4067-4152 alike (94.4 to 96.1)
+- Documents Per Project: pages 1-31 close (91.1 to 92.8); page 32 alike (91.8); page 33 close (91.5); page 34 alike (91.8); pages 35-37 close (91.2 to 91.7); page 38 alike (91.6); pages 39-80 close (90.8 to 93.0); pages 81-82 alike (91.5 to 91.6); pages 83-84 close (88.3 to 91.2); page 85 alike (91.3); page 86 close (90.9); page 87 different (36.2); page 88 alike (91.8); pages 89-101 close (90.0 to 91.4); page 102 alike (90.2); pages 103-141 close (88.8 to 92.9); page 142 alike (91.1); pages 143-149 close (89.2 to 91.8); page 150 alike (91.5); pages 151-259 close (71.0 to 93.3); page 260 different (30.4); pages 261-321 close (88.0 to 92.3); pages 322-323 alike (90.0 to 90.4); pages 324-328 close (89.1 to 90.6); page 329 alike (90.6); page 330 close (88.5); pages 331-332 alike (90.6); page 333 close (88.2); pages 334-343 alike (90.6 to 93.1); pages 344-345 close (89.2 to 89.5); page 346 alike (90.1); page 347 close (93.2); pages 348-372 alike (91.5 to 94.6); page 373 close (93.7); pages 374-388 alike (93.5 to 94.8); pages 389-390 close (93.3 to 93.4); pages 391-397 alike (92.5 to 94.0); pages 398-400 close (93.0 to 93.8); pages 401-408 alike (93.4 to 94.1); page 409 close (92.0); pages 410-413 alike (91.5 to 94.1); pages 414-416 close (89.0 to 90.7); pages 417-419 alike (92.3 to 92.6); pages 420-423 close (93.1 to 94.0); page 424 alike (93.9); page 425 close (92.3); pages 426-431 alike (91.7 to 93.2); page 432 close (90.2); page 433 different (28.1); page 434 alike (91.7); page 435 close (92.0); pages 436-439 alike (92.2 to 92.8); pages 440-441 close (92.4 to 92.7); pages 442-446 alike (93.4 to 94.6); page 447 close (91.6); pages 448-452 alike (92.3 to 94.6); pages 453-454 close (93.2 to 94.4); pages 455-461 alike (94.1 to 95.1); page 462 close (94.6); pages 463-468 alike (93.3 to 95.1); page 469 close (91.3); pages 470-471 alike (91.8 to 92.3); pages 472-473 close (92.9 to 93.4); pages 474-476 alike (92.9 to 93.8); page 477 close (94.0); page 478 alike (95.1); pages 479-480 close (94.5 to 94.7); page 481 alike (94.4); pages 482-483 close (92.0 to 92.9); pages 484-485 alike (93.6 to 95.1); page 486 close (93.8); pages 487-488 alike (92.2 to 94.3); page 489 close (92.4); page 490 alike (93.8); page 491 close (92.2); pages 492-516 alike (92.5 to 96.0); pages 517-519 close (91.4 to 92.7); pages 520-605 alike (91.2 to 95.5); page 606 different (26.4); pages 607-692 alike (90.8 to 96.1); page 693 close (89.6); pages 694-778 alike (93.1 to 94.4); page 779 different (27.8); pages 780-951 alike (92.1 to 95.8); page 952 different (28.1); pages 953-1124 alike (91.3 to 96.1); page 1125 different (28.8); pages 1126-1211 alike (93.1 to 96.6); page 1212 close (91.8); pages 1213-1297 alike (93.6 to 95.8); page 1298 different (27.4); pages 1299-1470 alike (92.7 to 96.1); page 1471 different (28.6); pages 1472-1643 alike (91.9 to 95.9); page 1644 different (29.0); pages 1645-1816 alike (92.1 to 95.9); page 1817 different (27.8); pages 1818-1989 alike (93.2 to 96.1); page 1990 different (28.2); pages 1991-2162 alike (93.7 to 96.1); page 2163 different (28.2); pages 2164-2335 alike (93.1 to 96.1); page 2336 different (27.7); pages 2337-2508 alike (92.9 to 96.1); page 2509 different (28.2); pages 2510-2595 alike (94.4 to 96.1); page 2596 close (91.8); pages 2597-2681 alike (93.6 to 95.8); page 2682 different (28.2); pages 2683-2854 alike (93.6 to 96.1); page 2855 different (28.1); pages 2856-3027 alike (93.1 to 96.1); page 3028 different (28.1); pages 3029-3200 alike (93.1 to 96.1); page 3201 different (28.1); pages 3202-3287 alike (94.4 to 96.1); page 3288 close (91.6); pages 3289-3373 alike (94.1 to 96.0); page 3374 different (29.4); pages 3375-3546 alike (93.4 to 96.3); page 3547 different (28.1); pages 3548-3719 alike (92.1 to 96.1); page 3720 different (28.1); pages 3721-3892 alike (93.7 to 96.1); page 3893 different (28.1); pages 3894-4065 alike (92.9 to 96.1); page 4066 different (28.1); pages 4067-4152 alike (94.4 to 96.1)
 - Documents Analysis: page 1 close (77.6); page 2 different (58.6); page 3 close (82.5); page 4 different (63.2)
 
 **`PUB-0208`**

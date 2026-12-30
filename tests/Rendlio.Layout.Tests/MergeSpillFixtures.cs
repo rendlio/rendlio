@@ -249,10 +249,10 @@ internal static class MergeSpillFixtures
                 ],
                 merges: [Range("D3:E3")]),
 
-            // The two edges of step 2's walk — a column of no width, and the page strip — and §8.5
+            // A column of no width in the way of step 2's walk, a text over the edge of a page, and §8.5
             // step 4's control. Ten columns with C hidden is nine of extent, 506.25 pt against the
             // 494.4756 pt body, so §6.3 cuts this sheet into two strips with the boundary between I
-            // and J: the strip edge probed below is a page break and not the used range's end.
+            // and J: what row 3 runs over is a page break and not the used range's end.
             Worksheet(
                 "Edges",
                 index: 2,
@@ -267,8 +267,8 @@ internal static class MergeSpillFixtures
                         Text("A1", WideText, LeftXf),
                         Text("E1", "stop", LeftXf)),
 
-                    // Row 3 — "or the edge of the page strip": I is the last column of strip 1, so
-                    // the walk admits I and stops, although J holds no value and would have admitted.
+                    // Row 3 — "a page is a window on the sheet": I is the last column of strip 1, and
+                    // the text goes on over J on strip 2.
                     PlainRow(3, Text("H3", WideText, LeftXf)),
 
                     // Row 5 — the cell that puts column J inside the §4.2 used range, on a row of its

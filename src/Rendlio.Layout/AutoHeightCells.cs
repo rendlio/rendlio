@@ -73,14 +73,10 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// By the family's name and without resolving it: an empty cell's font decides a row height too, and a
-    /// face resolved for it would stand in the document's <c>fonts[]</c> with nothing drawn in it.
-    /// </remarks>
-    public ExcelLine? Line(int fontId)
+    public ExcelLine? Line(int fontId, ReportLocation? drawnAt)
     {
         CellFont font = _fonts.Of(fontId);
-        return LineOf(font.Key, font.SizePt, font.VertAlign);
+        return LineOf(font.Key, font.SizePt, font.VertAlign, drawnAt);
     }
 
     /// <inheritdoc/>
@@ -107,7 +103,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         bool wraps = CellContentLayout.WrapApplies(alignment);
 
         // The tallest font of each stretch between two line feeds; without wrapping there is one stretch.
-        List<ExcelLine> stretches = Stretches(text, font, wraps);
+        List<ExcelLine> stretches = Stretches(text, font, wraps, ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()));
         ExcelLine tallest = stretches.MaxBy(static line => line.HeightPx);
 
         if (alignment.TextRotation != 0)
@@ -182,13 +178,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
     }
 
-    private static List<ExcelLine> Stretches(RichText text, CellFont font, bool wraps)
+    private List<ExcelLine> Stretches(RichText text, CellFont font, bool wraps, ReportLocation location)
     {
-        ExcelLine own = LineOf(font.Key, font.SizePt, font.VertAlign);
+        ExcelLine own = LineOf(font.Key, font.SizePt, font.VertAlign, location);
         List<ExcelLine> stretches = [own];
         foreach (RichRun run in text.Runs)
         {
-            ExcelLine line = run.Props is null ? own : LineOf(run, font);
+            ExcelLine line = run.Props is null ? own : LineOf(run, font, location);
             string[] parts = wraps ? run.Text.Split(CellLines.HardBreak) : [run.Text];
             for (int part = 0; part < parts.Length; part++)
             {
@@ -207,17 +203,20 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return stretches;
     }
 
-    private static ExcelLine LineOf(RichRun run, CellFont font)
+    private ExcelLine LineOf(RichRun run, CellFont font, ReportLocation location)
     {
         StyledRun styled = CellFonts.Run(run.Text, font, null, run.Props);
-        return LineOf(styled.Font, styled.SizePt, styled.VertAlign);
+        return LineOf(styled.Font, styled.SizePt, styled.VertAlign, location);
     }
 
     /// <summary>One line of a font; raised text makes it higher and lowered text deeper.</summary>
     /// <remarks>The two shares of the em are within a pixel or two of Excel over eight fonts and sizes.</remarks>
-    private static ExcelLine LineOf(FontKey key, double sizePt, VertAlignKind raised)
+    private ExcelLine LineOf(FontKey key, double sizePt, VertAlignKind raised, ReportLocation? drawnAt)
     {
-        ExcelLine line = ExcelFonts.Of(key).Line(sizePt);
+        ExcelFont font = drawnAt is not null && !ExcelFonts.TryGet(key, out _)
+            ? _fonts.ExcelOf(_fonts.Resolve(key, drawnAt))
+            : ExcelFonts.Of(key);
+        ExcelLine line = font.Line(sizePt);
         int em = ExcelFont.EmPx(sizePt, PrintedGrid.DisplayDpi);
         return raised switch
         {

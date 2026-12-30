@@ -8,8 +8,8 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// <para>
 /// §8.2 verbatim: "run = this cell plus consecutive cells to the right whose style is also
-/// <c>centerContinuous</c> <b>and</b> which have no value; … never crosses a merge, a non-empty
-/// cell, or a page-strip edge. Run conditions verified by OPEN-15." Every clause is one test in
+/// <c>centerContinuous</c> <b>and</b> which have no value; … never crosses a merge or a cell with
+/// a value." Every clause is one test in
 /// <see cref="LastColumn"/>, in the order the sentence states them, and the walk stops at the first
 /// that fails. Which is the provisional membership OPEN-15's row asks the rig about — whether the
 /// run cells must be value-empty, whether style-only cells qualify, whether it extends left — and
@@ -17,18 +17,14 @@ namespace Rendlio.Layout;
 /// <c>LAY/center-continuous</c> carries a probe for each of the stop conditions.
 /// </para>
 /// <para>
-/// <b>"No value" is §4.2(a)'s reading of a value.</b> A cell with characters has one, a cell with
-/// none — blank, or text of zero length — has not; <see cref="PrintRegions.HasContent"/> is the one
-/// predicate for both sections, so a cell that §4.2 says is not content is also a cell a run may
-/// pass through. A cell absent from <c>sheetData</c> has no value and takes its row's or column's
+/// <b>"No value" is §4.2(a)'s reading of a value</b>, <see cref="PrintRegions.HasContent"/>: an empty text is one, and
+/// Excel ends the run at it (measured). A cell absent from <c>sheetData</c> has no value and takes its row's or column's
 /// default style (FS-01 §6.2), exactly as it would if it were present and empty.
 /// </para>
 /// <para>
-/// <b>The strip edge is an input.</b> The walk is handed the last column of the page's column
-/// segment the anchor sits in — the title band or the body strip — and never looks past it, which
-/// is what "never crosses a page-strip edge" comes to on a page that draws only its own slice. A
-/// run that would have continued onto the next strip therefore centres inside this page's columns,
-/// and the next page, whose cells of the run have no value, draws nothing for it.
+/// <b>Neither a page nor the range ends a run.</b> Excel centres the text over all of it; the page the anchor stands on
+/// shows what falls on it, and the next one draws nothing (measured). How far to look is the caller's, because a row
+/// may be formatted as a whole.
 /// </para>
 /// <para>Pure over the sheet: no clock, no culture, no randomness.</para>
 /// </remarks>
@@ -39,7 +35,7 @@ internal static class CenterContinuousRuns
     /// <param name="styles">The workbook's style table.</param>
     /// <param name="row">The anchor's row.</param>
     /// <param name="anchor">The anchor cell — the one whose text is centred across the run.</param>
-    /// <param name="lastColumn">The last column of the page segment the anchor is in; the run never passes it.</param>
+    /// <param name="lastColumn">The last column to look at.</param>
     /// <param name="merges">The sheet's merged ranges.</param>
     /// <returns>The run's last column, 1-based; the anchor's own when nothing joins it.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>

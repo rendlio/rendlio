@@ -61,6 +61,7 @@ internal sealed class TextReach : ITextReach
     private Sheet? _sheet;
     private MergeIndex _merges = MergeIndex.Empty;
     private SheetColumnWidths? _columns;
+    private int _lastShown;
 
     /// <summary>Binds the seam to one conversion's inputs, culture and date system.</summary>
     /// <param name="inputs">The engine's inputs: styles, the grid font, and the FS-06 §1 resolver.</param>
@@ -114,7 +115,7 @@ internal sealed class TextReach : ITextReach
         var location = ReportLocation.ForCell(sheet.Name, cell.Ref.ToA1());
         CellFont font = _fonts.Of(format.FontId);
         int text = TextPx(stored, _display.Display(cell.Value, format, ErrorDisplay.Displayed, location), font, location);
-        int pad = (ExcelFonts.Of(font.Key).PrintedDigitPx(font.SizePt) + 3) / 4;
+        int pad = (_fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedDigitPx(font.SizePt) + 3) / 4;
         if (angle != 0)
         {
             double radians = Math.Abs(angle) * Math.PI / 180.0;
@@ -143,7 +144,7 @@ internal sealed class TextReach : ITextReach
     {
         int last = own;
         double left = reachPx - WidthPx(own);
-        for (int column = own + 1; left > 0.0 && column <= CellRef.MaxColumn; column++)
+        for (int column = own + 1; left > 0.0 && column <= _lastShown; column++)
         {
             int width = WidthPx(column);
             if (width == 0)
@@ -194,6 +195,11 @@ internal sealed class TextReach : ITextReach
             _sheet = sheet;
             _merges = new MergeIndex(sheet.Merges);
             _columns = new SheetColumnWidths(sheet, _printed);
+            _lastShown = CellRef.MaxColumn;
+            while (_lastShown > 1 && WidthPx(_lastShown) == 0)
+            {
+                _lastShown--;
+            }
         }
     }
 }

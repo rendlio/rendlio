@@ -299,7 +299,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // §1/§6 is "one instance per conversion", the host builds it and hands it over on
         // LayoutInputs, and so this pass and §11's composer shape through the same one — one set
         // of open faces, and §6.7's entries written once into the report both write to.
-        var content = new PageContent(_inputs, _inputs.Shaper, options.Culture, model.DateSystem, report);
+        using var content = new PageContent(_inputs, _inputs.Shaper, options.Culture, model.DateSystem, report);
 
         // FS-08 §3's images[], one table for the whole document: the picture arm of §12's layer 7
         // names an entry the first time a page draws it, so ids follow page order and an image two
@@ -408,6 +408,9 @@ public sealed class LayoutEngine : ILayoutEngine
                     var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
                     pageInSheet++;
 
+                    // Before the gridlines are read: a text leaves out the ones it runs over.
+                    IReadOnlyList<IrOp> cells = content.Paint(sheet, placement, merges, frame, grid, facets, sheetLinks);
+
                     pages.Add(PageAssembly.Page(
                         setup,
                         placement,
@@ -415,7 +418,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
                         [.. strokes, .. grid.Outline(placement)],
-                        content.Paint(sheet, placement, merges, frame, facets, sheetLinks),
+                        cells,
                         drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page)) with
                     {

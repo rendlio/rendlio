@@ -183,12 +183,10 @@ public sealed class SpillFixtureTests
     }
 
     [Fact]
-    public void The_walk_stops_at_the_page_strip_edge()
+    public void A_text_goes_on_on_the_next_page()
     {
-        // Row 3 of `Edges`: H holds the text and I holds nothing, so I admits; J holds nothing
-        // either and would have admitted, but it is on the next strip. §8.8 step 2: "until the first
-        // non-admitting cell or the edge of the page strip", and step 3: "Text never crosses a
-        // page/strip boundary."
+        // Row 3 of `Edges`: H holds the text, and I, J and the columns behind them hold nothing. The first
+        // strip ends with I. The text is cut there and goes on where the second one begins, as in Excel.
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, EdgesFirstStrip, 2);
 
@@ -196,9 +194,12 @@ public sealed class SpillFixtureTests
         clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(6), Eps);
         clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(8), Eps);
 
-        // The proof that a strip is what cut it: the sheet has a second one, and it draws J.
+        // The second strip begins with J, two columns behind H.
         run.Run.Result.PageMaps[2].PageCount.ShouldBe(2);
-        run.OnPage(EdgesSecondStrip).ShouldHaveSingleItem().Text.ShouldBe("widens the used range to J");
+        PageText rest = run.OnPage(EdgesSecondStrip).Single(static text => text.Text == MergeSpillFixtures.WideText);
+        PageText begun = run.OnPage(EdgesFirstStrip).Single(text => text.Text == rest.Text && text.XPt > clip.XPt - 1.0 && text.BaselinePt == rest.BaselinePt);
+        (begun.XPt - rest.XPt).ShouldBe(MergeSpillRun.ColumnLeft(8) - MergeSpillRun.ColumnLeft(0), Eps);
+        run.ClipsOn(EdgesSecondStrip).ShouldHaveSingleItem().XPt.ShouldBe(MergeSpillRun.ColumnLeft(0), Eps);
     }
 
     [Fact]
@@ -208,8 +209,9 @@ public sealed class SpillFixtureTests
         // The range goes as far as the text does (§4.2), so nothing of it is clipped, as in Excel.
         var run = MergeSpillRun.Of(Fixture);
 
-        run.ClipsOn(EdgesSecondStrip).ShouldBeEmpty();
-        run.OnPage(EdgesSecondStrip).ShouldHaveSingleItem().AdvancePt.ShouldBeGreaterThan(MergeSpillRun.InnerWidth(1));
+        PageText last = run.OnPage(EdgesSecondStrip).Single(static text => text.Text == "widens the used range to J");
+        last.AdvancePt.ShouldBeGreaterThan(MergeSpillRun.InnerWidth(1));
+        run.ClipsOn(EdgesSecondStrip).ShouldNotContain(clip => clip.YPt < last.BaselinePt && clip.YPt + clip.HeightPt > last.BaselinePt);
     }
 
     [Fact]

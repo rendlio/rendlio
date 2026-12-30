@@ -21,8 +21,13 @@ internal interface IAutoHeightCells
 {
     /// <summary>One line of a font of the workbook, as Excel measures it on the display.</summary>
     /// <param name="fontId">The index into <c>styles.xml</c>'s <c>fonts</c>.</param>
+    /// <param name="drawnAt">
+    /// A cell that is written in this font, or <see langword="null"/> when none is. Only a font that is used is read out
+    /// of its own file where nobody measured it: resolved for an empty cell it would stand in the document's
+    /// <c>fonts[]</c> with nothing drawn in it.
+    /// </param>
     /// <returns>The line, or <see langword="null"/> from a caller that measures nothing.</returns>
-    public ExcelLine? Line(int fontId);
+    public ExcelLine? Line(int fontId, ReportLocation? drawnAt);
 
     /// <summary>The text of one cell that may need more than one line of its font, or turns it.</summary>
     /// <param name="site">The cell with the row's format and the column's width.</param>
@@ -38,7 +43,7 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
     internal static NoAutoHeightCells Instance { get; } = new();
 
     /// <inheritdoc/>
-    public ExcelLine? Line(int fontId) => null;
+    public ExcelLine? Line(int fontId, ReportLocation? drawnAt) => null;
 
     /// <inheritdoc/>
     public AutoHeightCell? Of(CellSite site)
@@ -89,6 +94,7 @@ internal sealed class RowAutoHeight
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, double> _heights = [];
     private readonly Dictionary<int, AutoHeightCell> _lines = [];
+    private readonly Dictionary<int, ReportLocation> _drawnFonts;
     private readonly Dictionary<AutoHeightCell, List<ColumnSpan>> _columnLines = [];
     private readonly bool _defaultFormatIsInUse;
     private readonly bool _listedRowsKeepTheDefault;
@@ -124,6 +130,7 @@ internal sealed class RowAutoHeight
         _errors = errors;
         _printed = printed;
         _report = report;
+        _drawnFonts = DrawnFonts(sheet, styles);
 
         // The default format has a column left unless styled `col` spans cover the whole sheet. Counted as
         // Excel writes them, without overlaps; one too many only leaves the workbook's own font in play.
@@ -159,7 +166,7 @@ internal sealed class RowAutoHeight
     {
         ArgumentNullException.ThrowIfNull(grid);
 
-        if (_cells.Line(_styles.Resolve(StyleTable.DefaultStyleIndex).FontId) is null)
+        if (_cells.Line(_styles.Resolve(StyleTable.DefaultStyleIndex).FontId, ReportLocation.ForSheet(_sheet.Name)) is null)
         {
             return grid;
         }
@@ -215,7 +222,7 @@ internal sealed class RowAutoHeight
         {
             Tallest row = default;
             AddColumns(ref row, []);
-            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(row.HeightPx);
+            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, row.HeightPx));
         }
 
         return heightPt;
@@ -343,13 +350,36 @@ internal sealed class RowAutoHeight
         return low;
     }
 
+    /// <summary>The fonts something is written in, and the workbook's own, which the grid is made of.</summary>
+    private static Dictionary<int, ReportLocation> DrawnFonts(Sheet sheet, StyleTable styles)
+    {
+        HashSet<int> seen = [StyleTable.DefaultStyleIndex];
+        var fonts = new Dictionary<int, ReportLocation>
+        {
+            [styles.Resolve(StyleTable.DefaultStyleIndex).FontId] = ReportLocation.ForSheet(sheet.Name),
+        };
+        foreach (Row row in sheet.Rows)
+        {
+            foreach (Cell cell in row.Cells)
+            {
+                int style = cell.Value is CellValue.Blank ? StyleTable.DefaultStyleIndex : StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+                if (seen.Add(style))
+                {
+                    fonts.TryAdd(styles.Resolve(style).FontId, ReportLocation.ForCell(sheet.Name, cell.Ref.ToA1()));
+                }
+            }
+        }
+
+        return fonts;
+    }
+
     /// <summary>One line of a format's font, on the row's baseline where the format puts its text there.</summary>
     private AutoHeightCell LineOf(int style)
     {
         if (!_lines.TryGetValue(style, out AutoHeightCell line))
         {
             CellFormat format = _styles.Resolve(style);
-            ExcelLine font = _cells.Line(format.FontId) ?? default;
+            ExcelLine font = _cells.Line(format.FontId, _drawnFonts.GetValueOrDefault(format.FontId)) ?? default;
             line = new AutoHeightCell(font.HeightPx, font.DescentPx, format.Alignment.Vertical == VerticalAlignment.Bottom);
             _lines.Add(style, line);
         }

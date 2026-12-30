@@ -284,7 +284,7 @@ internal static class LayoutConstants
     /// <para>
     /// The grey it replaced is the colour Excel draws gridlines on <em>screen</em>, which is the
     /// likeliest origin of the provisional value and is not what §7 is about — §7 is the printed
-    /// page. <see cref="GridlineWidthPt"/> did <em>not</em> move with it; see its remarks.
+    /// page.
     /// </para>
     /// <para>
     /// A <see cref="Rgba"/> rather than a bare <c>uint</c>, because FS-00 §6's storage is RGBA while

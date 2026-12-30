@@ -343,7 +343,7 @@ internal static class PrintRegions
         private readonly int[] _shown = NextShownColumn(sheet);
         private List<CellRange>? _blocks;
         private int[]? _lastRow;
-        private int[]? _lastColumn;
+        private int[]? _lastCell;
 
         /// <summary>The member with its open axis ended, or <see langword="null"/> when nothing stands in it.</summary>
         internal CellRange? Trim(CellRange area, NameAreaKind kind)
@@ -353,15 +353,21 @@ internal static class PrintRegions
             int to = columns ? area.To.Col1 : area.To.Row1;
             int[] last = columns
                 ? _lastRow ??= Last(ShownCells(sheet, styles, _shown), CellRef.MaxColumn, static cell => (cell.Col1, cell.Row1))
-                : _lastColumn ??= Last(
-                    ShownCells(sheet, styles, _shown).Concat(ReachedCells(sheet, _shown, reach)),
-                    CellRef.MaxRow,
-                    static cell => (cell.Row1, cell.Col1));
+                : _lastCell ??= Last(ShownCells(sheet, styles, _shown), CellRef.MaxRow, static cell => (cell.Row1, cell.Col1));
 
             int end = 0;
             for (int at = from; at <= to; at++)
             {
                 end = Math.Max(end, last[at]);
+            }
+
+            // How far the texts run is asked of the rows of the band alone: a font has to be read for it.
+            if (!columns)
+            {
+                foreach (CellRef reached in ReachedCells(sheet, _shown, reach, from, to))
+                {
+                    end = Math.Max(end, reached.Col1);
+                }
             }
 
             foreach (CellRange block in _blocks ??= [.. ShownBlocks(sheet, _shown, drawings)])
@@ -553,10 +559,14 @@ internal static class PrintRegions
     /// The last value alone: the text of an earlier one ends before the next, which counts itself. A value in a
     /// hidden column stops no text.
     /// </remarks>
-    private static IEnumerable<CellRef> ReachedCells(Sheet sheet, int[] shown, ITextReach reach)
+    private static IEnumerable<CellRef> ReachedCells(
+        Sheet sheet, int[] shown, ITextReach reach, int firstRow = 1, int lastRow = CellRef.MaxRow)
     {
-        foreach (Row row in sheet.Rows)
+        for (int index = FirstAtOrAfter(sheet.Rows, firstRow, static row => row.Index1);
+            index < sheet.Rows.Count && sheet.Rows[index].Index1 <= lastRow;
+            index++)
         {
+            Row row = sheet.Rows[index];
             if (!IsShown(row, sheet.Format.ZeroHeight))
             {
                 continue;
@@ -617,67 +627,15 @@ internal static class PrintRegions
     private static bool IsSignificant(Cell cell, StyleTable styles) =>
         HasContent(cell.Value) || cell.Formula is not null || StatesPaintedStyle(cell, styles);
 
-    /// <summary>
-    /// §4.2(a): "it exists in <c>sheetData</c> with a cached value, inline string, or non-empty
-    /// rich text (whitespace-only counts)".
-    /// </summary>
-    /// <param name="value">The cell's cached value.</param>
-    /// <returns>Whether §4.2(a) counts the cell as carrying a value.</returns>
+    /// <summary>§4.2 (a): whether a cell holds a value.</summary>
+    /// <param name="value">The cell's value.</param>
+    /// <returns><see langword="false"/> for a cell that holds nothing, or a formula without a stored result (FS-01 §4.5 rule 3).</returns>
     /// <remarks>
-    /// <para>
-    /// <b>FS-03 OPEN-22 — a cached <em>empty</em> string.</b> §4.2(a) is three items and hangs
-    /// "non-empty" on the third, so a cached value with no characters is inside the first item's
-    /// words and outside the third's. The model cannot separate them — <c>CellValue.Text</c> is
-    /// what a shared string, an inline string and a formula's cached string all reach it as (FS-01
-    /// §4.3) — so one reading has to cover all three, and the one implemented applies "non-empty"
-    /// to every text cell. It decides a case real producers write constantly:
-    /// <c>=IF(A1="","",…)</c> caches <c>t="str"</c> with an empty <c>&lt;v&gt;</c>. The row's
-    /// discovery task is in FS-03's Open-decisions table.
-    /// </para>
-    /// <para>
-    /// <b>Internal because §4.2 is not the only section that asks.</b> §8.2's <c>centerContinuous</c>
-    /// row admits a cell to a run only if it "has no value", which is this question and not a second
-    /// one — and two spellings of "has a value" is how a cell a print area trims could nonetheless
-    /// stop a run, or the reverse. <see cref="CenterContinuousRuns"/> is the second caller, so
-    /// OPEN-22's reading is one reading for both sections.
-    /// </para>
+    /// An empty text is a value, what <c>=IF(A1="","",…)</c> leaves too: Excel prints as far as such a cell, a text beside
+    /// it ends there, and so does a run of <c>centerContinuous</c> (measured). One question for all three: §4, §8.8 and
+    /// §8.2 (<see cref="CenterContinuousRuns"/>).
     /// </remarks>
-    internal static bool HasContent(CellValue value) => value switch
-    {
-        // A cached value, however the cell came by it — a literal or a formula's cached result are
-        // the same fact to §4.2, which asks only whether one is there.
-        CellValue.Number or CellValue.Boolean or CellValue.Error => true,
-
-        // A shared string, an inline string or a formula's cached string, all of which reach the
-        // model as text (FS-01 §4.3). "Whitespace-only counts", so the test is for characters and
-        // not for content: only text with no characters at all fails it, which is what an empty
-        // `<t/>` and a shared-string entry of "" are — OPEN-22 above.
-        CellValue.Text text => HasCharacters(text.Value.Runs),
-
-        // Blank — an empty `c` element, a shared-string index out of range (W1017), or a formula
-        // whose cached value is missing (§4.5 rule 3). (b) may still make the cell significant.
-        _ => false,
-    };
-
-    /// <summary>Whether any run carries a character.</summary>
-    /// <remarks>
-    /// Indexed rather than <see cref="Enumerable.Any{TSource}(IEnumerable{TSource}, Func{TSource, bool})"/>
-    /// or <c>foreach</c>, both of which ask an <see cref="IReadOnlyList{T}"/> for an enumerator and
-    /// so allocate once per text cell. This is the pass FS-12 §5 sizes at a million cells, and
-    /// <see cref="RichText.Runs"/> is an interface, so there is no struct enumerator to be had.
-    /// </remarks>
-    private static bool HasCharacters(IReadOnlyList<RichRun> runs)
-    {
-        for (int index = 0; index < runs.Count; index++)
-        {
-            if (runs[index].Text.Length > 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    internal static bool HasContent(CellValue value) => value is not CellValue.Blank;
 
     /// <summary>
     /// §4.2(b): "its cell-level <c>@s</c> style resolves to fill patternType ≠ none, or any of its
@@ -713,8 +671,7 @@ internal static class PrintRegions
     /// <b>Internal because §7 asks the same sub-question.</b> §4.2(b) asks it to decide whether a
     /// cell extends the printed rectangle and §7's suppression rule (b) asks it to decide whether a
     /// fill would bleed over a gridline, and both turn on one fact: does this <c>fills/fill</c>
-    /// record paint. <b>OPEN-20</b> below is open on one arm of it, so a second spelling in
-    /// <see cref="SheetFills"/> would let a ruling on that row move one section and leave the other
+    /// record paint. So a second spelling in <see cref="SheetFills"/> could move one section and leave the other
     /// behind. What the two sections do <em>not</em> share is which style index they ask about —
     /// §4.2(b)'s carve-out is the cell's own <c>@s</c> alone (<see cref="StatesPaintedStyle"/>) and
     /// §7's is FS-01 §6.2's full ladder — and each caller supplies its own.
@@ -730,14 +687,8 @@ internal static class PrintRegions
     /// does not exist does not extend the printed range.
     /// </para>
     /// <para>
-    /// <b>FS-03 OPEN-20 — a <c>gradientFill</c>.</b> §4.2(b) is stated over <c>patternType</c> and a
-    /// gradient states none, so the section neither includes nor excludes one; the reading
-    /// implemented is that a fill which paints something makes its cell significant. For a
-    /// <c>patternFill</c> that is §4.2(b) verbatim — FS-01 §6.5 gives every pattern but
-    /// <c>none</c> an <see cref="Fill.M1Solid"/> and gives <c>none</c> nothing — and for a gradient
-    /// it keeps the cell whose colour would otherwise be trimmed away. Both directions are wrong
-    /// for some file and only one of them loses paint. The row's discovery task is in FS-03's
-    /// Open-decisions table.
+    /// <b>A <c>gradientFill</c> counts</b> though it states no <c>patternType</c>: Excel prints as far as a cell with
+    /// nothing but a gradient (measured).
     /// </para>
     /// </remarks>
     internal static bool StatesAFill(StyleTable styles, int fillId)

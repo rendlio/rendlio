@@ -1,0 +1,101 @@
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+using static Rendlio.Layout.Tests.TestSheets;
+using CellValue = Rendlio.Model.CellValue;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §4.2 (f): the last column a text touches, and so the last one that is printed. Every answer is Excel's, read off
+/// its own pages: thirty digits of Calibri 11 in columns of the default width, a little more than three of them.
+/// </summary>
+public sealed class TextReachTests
+{
+    private const string Long = "012345678901234567890123456789";
+
+    [Theory]
+    [InlineData("A1", HorizontalAlignment.General, 0, 4)]
+    [InlineData("A1", HorizontalAlignment.Left, 0, 4)]
+    [InlineData("C1", HorizontalAlignment.Right, 0, 3)]
+    [InlineData("E1", HorizontalAlignment.Right, 0, 5)]
+    [InlineData("C1", HorizontalAlignment.Center, 0, 5)]
+    [InlineData("A1", HorizontalAlignment.Center, 0, 3)]
+    [InlineData("A1", HorizontalAlignment.Fill, 0, 1)]
+    [InlineData("A1", HorizontalAlignment.Justify, 0, 1)]
+    [InlineData("A1", HorizontalAlignment.Distributed, 0, 1)]
+
+    // Turned upwards it runs as far as the box round it, turned downwards it ends at its cell.
+    [InlineData("A1", HorizontalAlignment.General, 45, 3)]
+    [InlineData("A1", HorizontalAlignment.Center, 60, 2)]
+    [InlineData("A1", HorizontalAlignment.General, 90, 1)]
+    [InlineData("A1", HorizontalAlignment.General, 120, 1)]
+    [InlineData("C1", HorizontalAlignment.General, 135, 3)]
+    [InlineData("A1", HorizontalAlignment.General, CellAlignment.StackedRotation, 1)]
+    public void A_text_reaches_as_far_as_Excel_prints_columns_for_it(string cell, HorizontalAlignment horizontal, int rotation, int column) =>
+        LastColumn(Of([PlainRow(1, TestSheets.Text(cell, Long))]), CellAlignment.Default with { Horizontal = horizontal, TextRotation = rotation })
+            .ShouldBe(column);
+
+    [Theory]
+
+    // A column is 434 printer pixels and a digit 47. A left-aligned text begins a quarter of a digit, 12 pixels, in.
+    [InlineData("123456789", HorizontalAlignment.Left, 0, 2)]
+    [InlineData("12345678", HorizontalAlignment.Left, 0, 1)]
+    [InlineData("12345678", HorizontalAlignment.Left, 1, 2)]
+
+    // Centred, the same 9 digits stay in: (434 + 423 + 11) / 2 is the edge itself.
+    [InlineData("123456789", HorizontalAlignment.Center, 0, 1)]
+    [InlineData("1234567890", HorizontalAlignment.Center, 0, 2)]
+    public void The_edge_is_counted_in_printer_pixels(string text, HorizontalAlignment horizontal, int indent, int column) =>
+        LastColumn(Of([PlainRow(1, TestSheets.Text("A1", text))]), CellAlignment.Default with { Horizontal = horizontal, Indent = indent }).ShouldBe(column);
+
+    [Fact]
+    public void A_wrapped_a_shrunk_and_a_merged_text_and_a_number_stay_in_their_cell()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
+
+        LastColumn(sheet, CellAlignment.Default with { WrapText = true }).ShouldBe(1);
+        LastColumn(sheet, CellAlignment.Default with { ShrinkToFit = true }).ShouldBe(1);
+        LastColumn(sheet with { Merges = [Range("A1", "B1")] }, CellAlignment.Default).ShouldBe(1);
+        LastColumn(Of([PlainRow(1, Number("A1", 123456789012.0))]), CellAlignment.Default).ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_text_runs_over_hidden_columns_and_stops_before_a_merged_range()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
+
+        LastColumn(sheet with { Columns = [HiddenColumns(2, 2)] }, CellAlignment.Default).ShouldBe(5);
+        LastColumn(sheet with { Merges = [Range("C1", "D1")] }, CellAlignment.Default).ShouldBe(2);
+        LastColumn(sheet with { Columns = [HiddenColumns(3, CellRef.MaxColumn)] }, CellAlignment.Default)
+            .ShouldBe(2, "behind B nothing is shown any more");
+    }
+
+    [Fact]
+    public void A_text_centred_over_two_columns_reaches_from_their_middle()
+    {
+        CellAlignment over = CellAlignment.Default with { Horizontal = HorizontalAlignment.CenterContinuous };
+
+        LastColumn(Of([PlainRow(1, TestSheets.Text("A1", Long), Blank("B1", 0))]), over).ShouldBe(3);
+    }
+
+    private static int LastColumn(Sheet sheet, CellAlignment alignment)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var stage = TextStage.Create(report);
+        var inputs = new LayoutInputs(
+            Styles([Xf() with { Alignment = alignment }]),
+            LayoutEngineRun.NormalFace,
+            LayoutEngineRun.NormalSizePt,
+            stage.Fonts,
+            stage.Shaper,
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate,
+            LayoutEngineRun.EngineVersion,
+            new string('0', 64));
+        Row row = sheet.Rows.ShouldHaveSingleItem();
+
+        return new TextReach(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, report)
+            .LastColumn(sheet, row, row.Cells.Last(static cell => cell.Value is not CellValue.Blank));
+    }
+}

@@ -85,11 +85,8 @@ internal readonly record struct LineShare(double ConsumedPt, double ReservedPt)
 /// a sentence.
 /// </para>
 /// <para>
-/// <b>Hard breaks are unconditional.</b> Every §8 path that lays text out divides on LF: §8.5 states
-/// it for <c>wrapText=1</c>, its closing paragraph states it provisionally for <c>wrapText=0</c>
-/// (OPEN-7), §8.6 step 1 lays rotated text out as "unrotated lines (hard LF only)", and §8.7 shrinks
-/// "multi-line (hard LF) content". There is no §8 rule under which an LF does not end a line, so
-/// this takes no flag for it.
+/// <b>Every line feed ends a line here.</b> Whether a cell asks at all is the caller's: without <c>wrapText</c> a line
+/// feed is nothing (§8.5, measured), and the caller drops it first.
 /// </para>
 /// <para>
 /// <b>Over runs and not over the string</b>, so FS-02 §12 rule 3's rich text survives the division:

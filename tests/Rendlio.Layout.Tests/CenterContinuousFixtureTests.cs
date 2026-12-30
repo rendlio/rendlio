@@ -11,8 +11,8 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// §8.2 verbatim: "run = this cell plus consecutive cells to the right whose style is also
 /// <c>centerContinuous</c> <b>and</b> which have no value; center the anchor's text across the union
-/// of the run's inner boxes; clip to the union; never crosses a merge, a non-empty cell, or a
-/// page-strip edge." Each clause below is one row of a sheet, and each lands the anchor on a
+/// of the run's inner boxes; clip to the union; never crosses a merge or a cell with a value."
+/// Each clause below is one row of a sheet, and each lands the anchor on a
 /// different centre — so no two clauses can be satisfied by the same wrong answer.
 /// </remarks>
 public sealed class CenterContinuousFixtureTests
@@ -63,20 +63,18 @@ public sealed class CenterContinuousFixtureTests
     }
 
     [Fact]
-    public void The_run_stops_at_the_page_strip_edge()
+    public void The_run_goes_on_past_the_edge_of_the_page()
     {
-        // Row 3 of `Run` states the style with no value in B through F, so the run would take every
-        // column to F. Six 108.75 pt columns are 652.5 pt against 494.48 pt of body, so the sheet is
-        // two strips and the first is A–D: the run is cut at D and the anchor centres across four
-        // columns, not six. §8.2: "never crosses … a page-strip edge".
+        // Row 3 of `Run` states the style with no value in B through F, so the run takes every column to F.
+        // Six columns are more than the body holds, so the sheet is two strips and the first is A–D. Excel
+        // centres the text across all six all the same.
         var run = AlignmentRun.Of(Fixture);
         PageText anchor = run.OnPage(RunStrip)[2];
 
         anchor.Text.ShouldBe(AlignmentFixtures.RunText);
-        Centred(anchor, AlignmentRun.InnerLeft(0, Width), AlignmentRun.InnerWidth(4, Width));
+        Centred(anchor, AlignmentRun.InnerLeft(0, Width), AlignmentRun.InnerWidth(6, Width));
 
-        // The proof that the strip is what cut it: the sheet has a second one, and the run's cells
-        // over there hold no value, so that page draws nothing for the run.
+        // The second page draws nothing for the run, and neither does Excel's.
         run.Run.Result.PageMaps[0].PageCount.ShouldBe(2);
         run.OnPage(RunStrip + 1).ShouldHaveSingleItem().Text.ShouldBe("widens the used range to F");
     }

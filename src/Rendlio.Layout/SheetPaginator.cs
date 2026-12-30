@@ -298,6 +298,7 @@ internal static class SheetPaginator
         }
 
         List<AreaPages> areas = new(regions.Areas.Count);
+        var beside = new Lazy<SheetColumnWidths>(() => new SheetColumnWidths(sheet, PrintedGrid.For(normalFace, normalSizePt)));
         for (int index = 0; index < regions.Areas.Count; index++)
         {
             CellRange area = regions.Areas[index];
@@ -305,10 +306,12 @@ internal static class SheetPaginator
             // Built here for a fixed-scale sheet, and handed over by the measuring pass for a
             // fit-mode one — where rebuilding it would be the same grid from the same inputs.
             CellRange gridRange = GridRange(area, titles);
-            SheetGrid grid = (measured?[index]
+            SheetGrid fullSize = measured?[index]
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
-                    gridRange)).AtScale(setup.ScalePercent);
+                    gridRange);
+            SheetGrid grid = (fullSize with { WidthBeside = column => beside.Value.At(column).WidthPt })
+                .AtScale(setup.ScalePercent);
             var columns = PaginationAxis.Columns(grid, area, titles.Columns);
             var rows = PaginationAxis.Rows(grid, area, titles.Rows);
 

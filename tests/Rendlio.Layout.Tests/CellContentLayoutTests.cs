@@ -1968,6 +1968,70 @@ public sealed class CellContentLayoutTests
         NoApproximatedSpill(report);
     }
 
+    /// <summary>
+    /// Excel prints a page as a window on the sheet: a text that runs over the edge of one goes on on the next, to both
+    /// sides, and one that begins outside the print area runs into it. Read off its pages.
+    /// </summary>
+    [Fact]
+    public void A_text_goes_on_from_page_to_page()
+    {
+        string words = string.Join(' ', Enumerable.Range(1, 30).Select(static n => FormattableString.Invariant($"w{n:000}")));
+
+        // Nine default columns of 52.08 pt stand on a page: A to I, J to R.
+        double page = 9 * OnPaper.DefaultColumnPt;
+        List<double?> left = TextOnPages([TestSheets.Text("B1", words)], HorizontalAlignment.General);
+        left.Count.ShouldBe(2);
+        left[1].ShouldNotBeNull().ShouldBe(left[0].ShouldNotBeNull() - page, 1e-6);
+
+        List<double?> right = TextOnPages([TestSheets.Text("L1", words)], HorizontalAlignment.Right);
+        right.Count.ShouldBe(2);
+        right[0].ShouldNotBeNull().ShouldBe(right[1].ShouldNotBeNull() + page, 1e-6);
+
+        List<double?> centred = TextOnPages([TestSheets.Text("J1", words)], HorizontalAlignment.Center);
+        centred[0].ShouldNotBeNull().ShouldBe(centred[1].ShouldNotBeNull() + page, 1e-6);
+
+        // Into an area that begins behind the text; and no further than a cell with a value, which an empty text is too.
+        TextOnPages([TestSheets.Text("A1", words)], HorizontalAlignment.General, PrintArea("C1", "N1"))
+            .ShouldAllBe(static x => x < 0.0);
+        TextOnPages([TestSheets.Text("A1", words), TestSheets.Text("C1", string.Empty)], HorizontalAlignment.General, PrintArea("C1", "N1"))
+            .ShouldAllBe(static x => x == null);
+
+        // A text that ends before the page is not on it.
+        TextOnPages([TestSheets.Text("H1", "short"), Number("T1", 1.0)], HorizontalAlignment.General)[1].ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_gridline_a_text_runs_over_is_left_out_in_that_row()
+    {
+        // Excel draws no line through a text. Row 1 holds one that ends in C; row 2 fills four columns.
+        Sheet sheet = Of(
+        [
+            PlainRow(1, TestSheets.Text("A1", new string('x', 24))),
+            PlainRow(2, TestSheets.Text("A2", "x"), Number("D2", 1.0)),
+        ]) with
+        { Print = PageSetupRun.Print() with { PrintOptions = new PrintOptions(null, null, Gridlines: true, Headings: null) } };
+        IrLineOp[] lines = [.. Ops(sheet, Table(Xf(), numberFormats: null)).OfType<IrLineOp>()
+            .Where(static line => line.X1 == line.X2 && line.WidthPt == LayoutConstants.GridlineWidthPt)];
+        double top = lines.Min(static line => line.Y1);
+
+        lines.Count(line => line.Y1 > top).ShouldBe(5);
+        lines.Count(line => line.Y1 == top).ShouldBe(3, "the two between A, B and C are under the text");
+    }
+
+    /// <summary>Where the one text of a row begins on each page, or <see langword="null"/> where it does not stand.</summary>
+    private static List<double?> TextOnPages(Cell[] cells, HorizontalAlignment horizontal, params DefinedName[] names)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        LayoutResult result = new LayoutEngine(Inputs(Table(Aligned(horizontal), numberFormats: null), text)).Layout(
+            Workbook(Of([PlainRow(1, cells)]), names),
+            LayoutEngineRun.Options,
+            report);
+
+        return [.. result.Ir.Pages.Select(static page => page.Ops.OfType<IrTextOp>()
+            .Where(static op => op.Unicode.Length > 1).Select(static op => (double?)op.XPt).SingleOrDefault())];
+    }
+
     [Fact]
     public void A_right_aligned_first_cell_spills_into_the_empty_columns_before_it()
     {

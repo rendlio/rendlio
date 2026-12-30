@@ -38,7 +38,7 @@ internal readonly record struct SpillSides(bool Left, bool Right)
 /// <param name="RightColumns">How many to the right.</param>
 /// <param name="RightAtTrimEdge">
 /// Whether the rightward walk ran out of columns at the right edge of a print range FS-03 §4.2
-/// <em>trimmed</em> — rather than at a neighbour that refused, at a strip boundary inside the range,
+/// <em>trimmed</em> — rather than at a neighbour that refused, at the end of the text,
 /// or at the grid's own last column. The range reaches to the last column the text touches as Excel
 /// counts it (§4.2), so this is a text drawn wider than that — and
 /// <c>&lt; </c><see cref="CellRef.MaxColumn"/> is the clause that says there ARE
@@ -76,16 +76,13 @@ internal readonly record struct SpillExtent(
 /// <b>The walk, clause by clause (step 2).</b> "A neighbour admits spill iff it has no cached
 /// value/inline string (style-only cells admit spill) and is not part of a merged range and is not
 /// hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Extend cell by cell until
-/// the first non-admitting cell or the edge of the page strip." Each clause is one test in
+/// the first non-admitting cell or the text's own end." Each clause is one test in
 /// <see cref="Admits"/> and <see cref="Walk"/>, and the walk stops at the first that fails.
 /// </para>
 /// <para>
-/// <b>"No cached value" is §4.2(a)'s reading of a value</b>, through <see cref="PrintRegions.HasContent"/> —
-/// the same predicate §8.2's <c>centerContinuous</c> run uses for its own "have no value" clause
-/// (<see cref="CenterContinuousRuns"/>), so a cell the one section passes through is a cell the other
-/// does too. A cell absent from <c>sheetData</c> has no value, which is §8.8's "style-only cells
-/// admit spill" from the other side: a cell with a fill and no value admits, and so does one the
-/// sheet never states.
+/// <b>"No value" is §4.2(a)'s reading of a value</b>, the one §8.2's <c>centerContinuous</c> run uses too
+/// (<see cref="CenterContinuousRuns"/>): an empty text is one. A cell absent from <c>sheetData</c> has none, and so
+/// has one with nothing but a format, so both admit the text.
 /// </para>
 /// <para>
 /// <b>Zero width neither admits nor blocks, and the two halves of that are one sentence.</b> §8.8
@@ -103,13 +100,15 @@ internal readonly record struct SpillExtent(
 /// text is shaped for it. Neither half is a test in this file, and both are asserted.
 /// </para>
 /// <para>
-/// <b>The edge the walk ran out of columns at is not always one the file drew.</b> Step 2 ends the extension "at
-/// the first non-admitting cell or the edge of the page strip". A neighbour that holds a value is one Excel stops
-/// at as well, and so is a page break inside the print range. The end of the <em>automatic</em> range is another
-/// thing: it reaches to the last column the text touches in the width Excel gives it (§4.2 (f)), so a walk that
-/// ends there with text left over is that of a text drawn wider, and it is recorded
-/// (<see cref="SpillExtent.RightAtTrimEdge"/>). An explicit §4.1 print area is not this: the rectangle came from
-/// the file, and step 3's "clipped to the page body" already decides it.
+/// <b>The edge of a page stops no text.</b> Excel prints every page as a window on the sheet: the text is cut where
+/// the page ends and goes on where the next one begins, to both sides and beside repeated title columns too, and a text
+/// that begins outside the print area runs into it (measured). So the walk goes past the page, and
+/// <see cref="CellSite.PaintLimit"/> cuts what the page does not show.
+/// </para>
+/// <para>
+/// <b>The end of the <em>automatic</em> range is another thing.</b> It reaches to the last column the text touches in the
+/// width Excel gives it (§4.2 (f)), so a text that is left over there is one drawn wider, and it is recorded
+/// (<see cref="SpillExtent.RightAtTrimEdge"/>). An explicit §4.1 print area is not this: Excel cuts there as well.
 /// </para>
 /// <para>
 /// <b>Nor is the grid's own bound.</b> A leftward overflow ends at <c>A</c>, the first column the format has, and
@@ -211,9 +210,11 @@ internal static class CellSpill
     /// <summary>§8.8 step 2's walk: how far the text is allowed to run, on each admitted side.</summary>
     /// <param name="site">The spilling cell and what the clauses read — its row, the area's grid, the sheet's merges, and the page segment's edges.</param>
     /// <param name="sides">§8.8 step 1's directions for the cell.</param>
+    /// <param name="overLeftPt">How far the text runs past the cell's left edge: past the page the walk goes no further than that.</param>
+    /// <param name="overRightPt">The same on the right.</param>
     /// <returns>The admitted widths and counts; <see cref="SpillExtent.None"/> when nothing admits.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="site"/> is <see langword="null"/>.</exception>
-    internal static SpillExtent Extend(CellSite site, SpillSides sides)
+    internal static SpillExtent Extend(CellSite site, SpillSides sides, double overLeftPt = 0.0, double overRightPt = 0.0)
     {
         ArgumentNullException.ThrowIfNull(site);
 
@@ -224,10 +225,11 @@ internal static class CellSpill
 
         int own = site.Cell.Ref.Col1;
         (double leftPt, int leftColumns, _) = sides.Left
-            ? Walk(site, own - 1, site.FirstColumn, step: -1)
+            ? Walk(site, own - 1, site.FirstColumn, 1, overLeftPt, step: -1)
             : (0.0, 0, false);
-        (double rightPt, int rightColumns, bool rightAtSegmentEdge) = sides.Right
-            ? Walk(site, own + 1, site.LastColumn, step: 1)
+        int end = Math.Max(site.LastColumn, site.TrimmedColumns?.Last ?? CellRef.MaxColumn);
+        (double rightPt, int rightColumns, bool rightAtEnd) = sides.Right
+            ? Walk(site, own + 1, site.LastColumn, end, overRightPt, step: 1)
             : (0.0, 0, false);
 
         return new SpillExtent(
@@ -235,52 +237,35 @@ internal static class CellSpill
             rightPt,
             leftColumns,
             rightColumns,
-            rightAtSegmentEdge
-                && site.TrimmedColumns is PageBand trim
-                && site.LastColumn == trim.Last
-                && trim.Last < CellRef.MaxColumn);
+            rightAtEnd && site.TrimmedColumns is not null && end < CellRef.MaxColumn);
     }
 
-    /// <summary>One side's walk, from the first neighbour to the page segment's edge.</summary>
+    /// <summary>One side's walk, from the first neighbour over the page's edge to the end of the text.</summary>
     /// <param name="site">The spilling cell.</param>
     /// <param name="from">The first neighbour — the column beside the cell, on this side.</param>
-    /// <param name="stop">The last column the page segment carries on this side; the walk never passes it.</param>
+    /// <param name="page">The last column of the page segment on this side: up to there the walk goes in any case.</param>
+    /// <param name="end">The last column there is on this side: the range's, or the format's.</param>
+    /// <param name="overPt">How far the text runs over on this side; past the page the walk ends where that is covered.</param>
     /// <param name="step"><c>+1</c> rightwards, <c>-1</c> leftwards.</param>
     /// <returns>
-    /// The admitted width and column count, and which of step 2's two endings the walk reached:
-    /// <c>AtSegmentEdge</c> is <see langword="true"/> when it ran out of columns at
-    /// <paramref name="stop"/> and <see langword="false"/> when a neighbour refused it.
+    /// The admitted width and column count, and whether the walk ran out of columns at <paramref name="end"/>, which is
+    /// neither a neighbour that refused nor the end of the text.
     /// </returns>
-    /// <remarks>
-    /// <para>
-    /// The bound is the page segment's edge and not the sheet's: §8.8 step 2 stops at "the edge of
-    /// the page strip" and step 3 says "text never crosses a page/strip boundary", so a run that
-    /// would have continued onto the next strip is cut here and the allowed rect never has to be
-    /// intersected with the page afterwards. <see cref="CellSite.FirstColumn"/> and
-    /// <see cref="CellSite.LastColumn"/> are the edges of the segment the cell sits in — the
-    /// repeated title band or the body strip — which is what the page actually draws.
-    /// </para>
-    /// <para>
-    /// <b>Which ending it was is the caller's question and not this one's.</b> Step 2 names two, and
-    /// they are the same cut of the text here but different facts about the file: a neighbour that
-    /// refused is a neighbour Excel stops at too, while running out of columns is only as faithful
-    /// as the bound — a strip boundary inside the print range is one Excel draws too, and a print
-    /// range §4.2 derived is recorded. <see cref="Extend"/> holds the bound against <see cref="CellSite.TrimmedColumns"/> to
-    /// tell those two apart; a walk that never entered its loop — a cell already sitting on
-    /// <paramref name="stop"/> — ran out of columns at the first one, which is the same ending.
-    /// </para>
-    /// </remarks>
-    private static (double WidthPt, int Columns, bool AtSegmentEdge) Walk(CellSite site, int from, int stop, int step)
+    private static (double WidthPt, int Columns, bool AtEnd) Walk(CellSite site, int from, int page, int end, double overPt, int step)
     {
         double widthPt = 0.0;
         int columns = 0;
 
-        for (int column = from; step > 0 ? column <= stop : column >= stop; column += step)
+        for (int column = from; (end - column) * step >= 0; column += step)
         {
-            double columnWidth = CellContentLayout.ColumnWidth(site.Grid, column);
+            if ((column - page) * step > 0 && widthPt >= overPt)
+            {
+                return (widthPt, columns, AtEnd: false);
+            }
 
             // "width 0 blocks nothing — skip over it, it contributes 0 width": a hidden column is
             // neither admitted nor the first non-admitting cell, so the walk passes over it.
+            double columnWidth = CellContentLayout.ColumnWidth(site.Grid, column);
             if (columnWidth <= 0.0)
             {
                 continue;
@@ -288,14 +273,14 @@ internal static class CellSpill
 
             if (!Admits(site, column))
             {
-                return (widthPt, columns, AtSegmentEdge: false);
+                return (widthPt, columns, AtEnd: false);
             }
 
             widthPt += columnWidth;
             columns++;
         }
 
-        return (widthPt, columns, AtSegmentEdge: true);
+        return (widthPt, columns, AtEnd: true);
     }
 
     /// <summary>§8.8 step 2's two admission clauses for one neighbour of non-zero width.</summary>

@@ -339,8 +339,8 @@ internal static class AlignmentFixtures
             //
             // Six 108.75 pt columns are 652.5 pt against A4 portrait's 494.48 pt of body, so the
             // sheet is two strips — A–D (435 pt; E would make it 543.75) and E–F. That is what makes
-            // row 3's probe a **page-strip** edge and not a used-range one: the run would take every
-            // column through to F and is cut at D by the strip. The cell in F5 is what widens the
+            // row 3's run go on over the edge of a page: it takes every column through to F, and the
+            // page ends after D. The cell in F5 is what widens the
             // §4.2 used range far enough for the second strip to exist, and it sits on a row of its
             // own so it can neither join nor stop any run above it.
             Worksheet(

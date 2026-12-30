@@ -9,59 +9,26 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What these have in common is that the page, and not the cell, decides them.</b> Each is a
-/// record whose trigger or whose status reads something one drawing was <em>handed</em>, and §8's
-/// pass is handed two such things. The first is <c>wIn</c>, the inner width of this drawing's box;
-/// the second is the <b>page segment</b> — <see cref="CellSite.FirstColumn"/> and
-/// <see cref="CellSite.LastColumn"/>, the edges of the band the page draws the cell in, which §8.8's
-/// walk is bounded by. Neither is the cell's own property, and a cell can be handed two of either.
-/// </para>
-/// <para>
-/// <b>The box is FS-03 OPEN-43's.</b> For every shape but that one a differing <c>wIn</c> is a
-/// distinction without a difference, because each page hands one cell the same width — a repeated
-/// title row's cells carry their own column's §2 width, and a merged range carries its union's.
-/// OPEN-43 is the exception: a range spanning a repeated title <em>column</em> seam has no rect that
-/// is both its sheet-space union and the box its drawn members occupy, so one anchor cell is
-/// measured against a different <c>wIn</c> on each page. That row is this module's own statement that
-/// "the pass is a pure function of the cell's site" does not yield "every drawing of a cell reaches
-/// the same arms" — under that rect the site is not the same one.
-/// </para>
-/// <para>
-/// <b>The segment is §6.1's, it reaches NON-merged cells, and its two bands are not nested</b> —
-/// which is why it is a second mechanism rather than the first one again.
-/// <c>SheetPaginator.GridRange</c> widens an area's grid to the title band's own first column
-/// because "titles are taken from the sheet even when the print area excludes them" (§6.1), and
-/// <see cref="PaginationAxis.RepeatsTitles"/> is <c>first &gt; LastTitleIndex</c>. So where the title
-/// columns begin before the area's first column, the strip that <em>starts</em> the area repeats no
-/// titles and draws such a cell in its body band, while every later strip draws the same cell in the
-/// title band — and the title band reaches further <em>left</em> (to the titles' own first column)
-/// while stopping short on the right (at the last title column). Only a §4.1 area begins past the
-/// titles; §4.2's begins at column <c>A</c>. <see cref="CellSpill.Extend"/> bounds its two walks with
-/// those edges, so one drawing can admit a neighbour the other's walk could not enter.
+/// <b>What these have in common is that the page, and not the cell, decides them.</b> Each is a record whose trigger or
+/// whose status reads something one drawing was <em>handed</em>. Most read <c>wIn</c>, the inner width of this drawing's
+/// box: a range that spans a repeated title <em>column</em> has no rect that is both its union on the sheet and the box its
+/// drawn members occupy, so one anchor cell is measured against a different width on each page (FS-03 OPEN-43). The two of
+/// §8.8 are asked wherever a text is drawn, and a text that runs over the edge of a page is drawn on every page it reaches.
 /// </para>
 /// <para>
 /// <b>Answering these from <see cref="CellRecordLedger.FirstDrawing"/> would turn an inflated count
 /// into a silence</b>, which is the one direction FS-00 §3 R2 does not tolerate. A drawing whose box
-/// the content fits, or whose segment admitted no neighbour, takes no arm and has nothing to record;
-/// a later drawing that reaches §8.7's floor, spills a line or overflows
-/// into a neighbour the band reaches would then find the cell already spoken for, and the page would
+/// the content fits takes no arm and has nothing to record; a later drawing that reaches §8.7's floor or spills a line
+/// would then find the cell already spoken for, and the page would
 /// carry a deviation — or an occurrence — the report has no row for. So each of these asks the ledger
 /// its own question, at the point its arm is taken.
 /// </para>
 /// <para>
 /// <b>Every other record §8 writes rides the drawing's gate</b>, because its trigger reads the
-/// cell's format and its value rather than either of those two: §8.2–§8.4's alignment, justify and
+/// cell's format and its value: §8.2–§8.4's alignment, justify and
 /// indent entries with their <b>W3010</b> pair, §8.6's rotation and stacked arms, §8.5's
 /// <c>F-LAY-wrap</c> <em>trigger</em> ("wrapped, or more than one line" — the hard breaks are the
-/// text's), and §8.11's <c>F-LAY-print-errors</c>. For the box that list is a reading of each
-/// record's own trigger; for the segment it is a <em>census</em>, which is the stronger thing and is
-/// why the two halves are stated apart. <see cref="CellSite.FirstColumn"/>,
-/// <see cref="CellSite.LastColumn"/> and <see cref="CellSite.TrimmedColumns"/> are read in exactly
-/// two places in this assembly: <see cref="CellSpill.Extend"/>, which is §8.8's two arms below, and
-/// the <c>centerContinuous</c> run walk, whose width reaches no record at all — that row's
-/// <c>allowedWidth</c> moves ink and nothing else, since <see cref="CellSpill.SidesOf"/> gives
-/// <c>centerContinuous</c> no direction and so no occurrence to record. Anything OPEN-43's rect turns
-/// out to reach that the box half missed is that row's to own.
+/// text's), and §8.11's <c>F-LAY-print-errors</c>.
 /// </para>
 /// </remarks>
 internal enum CellRecordArm
@@ -96,10 +63,7 @@ internal enum CellRecordArm
     DictionaryBreak,
 
     /// <summary>
-    /// §8.8's occurrence — <c>F-LAY-spill</c> <c>rendered</c>, for a drawing on which a neighbour
-    /// inside the page segment admitted this cell's overflow. The segment bounds the walk, so a
-    /// drawing whose band reaches no admitting neighbour takes no arm, records nothing, and must not
-    /// answer for one whose band reaches one.
+    /// §8.8's occurrence — <c>F-LAY-spill</c> <c>rendered</c>, for a cell whose text a neighbour took.
     /// </summary>
     SpillNeighbour,
 
@@ -149,12 +113,11 @@ internal enum CellRecordArm
 /// <b>Five records are owed by the drawings that take them rather than by all of them, and each is
 /// asked its own question.</b> <see cref="CellRecordArm"/> is the list and carries the argument:
 /// they are the records the page decides rather than the cell — three keyed on <c>wIn</c>, which
-/// OPEN-43's rect can hand one anchor cell two of, and §8.8's two keyed on the page segment, which
-/// §6.1's title columns can hand one ordinary cell two of. So "the first drawing" is "the first
+/// OPEN-43's rect can hand one anchor cell two of, and §8.8's two. So "the first drawing" is "the first
 /// occasion" for every record but those five, and for each of those it is the first drawing that
 /// <em>takes the arm</em>. A drawing is therefore admitted or dropped as one drawing <em>for the
 /// arms it takes as one</em> — the <b>W3010</b> pair above is still the pair, since neither axis
-/// reads the box or the segment.
+/// reads the box.
 /// </para>
 /// <para>
 /// <b>Keyed by sheet, dropped by sheet.</b> <see cref="PageContent"/> is per conversion, so this
@@ -392,7 +355,7 @@ internal readonly struct CellRecord
     /// <para>
     /// <b>The drawing's answer and not an arm's.</b> None of those ids is a
     /// <see cref="CellRecordArm"/>: each is triggered by the cell's characters and its font — what
-    /// FS-06 §6's input <em>is</em> — rather than by the box or the page segment this drawing was
+    /// FS-06 §6's input <em>is</em> — rather than by the box this drawing was
     /// handed. Where FS-03 hands one cell two different displays or two different content spans
     /// across <b>OPEN-43</b>'s rect the first drawing's entries are the ones recorded, which FS-06
     /// <b>OPEN-22</b> states and owns.

@@ -19,12 +19,10 @@ namespace Rendlio.Layout;
 /// <param name="WidthPt">The cell rect's width in sheet space — its column's §2 width.</param>
 /// <param name="HeightPt">The cell rect's height in sheet space — its row's §3 height.</param>
 /// <param name="FirstColumn">
-/// The first column of the page segment the cell sits in — the title band or the body strip — which
-/// a leftward §8.8 spill never passes ("the edge of the page strip").
+/// The first column of the page segment that is drawn — the title band or the body strip.
 /// </param>
 /// <param name="LastColumn">
-/// The last column of that segment, which a <c>centerContinuous</c> run never passes (§8.2) and a
-/// rightward §8.8 spill never passes either.
+/// The last column of that segment.
 /// </param>
 /// <param name="Grid">The area's grid, for the widths of the columns a run or a spill spans.</param>
 /// <param name="Merges">The sheet's merged ranges.</param>
@@ -35,17 +33,16 @@ namespace Rendlio.Layout;
 /// anchor cell's own, and <see cref="FirstColumn"/>/<see cref="LastColumn"/> are the range's.
 /// </param>
 /// <param name="PaintLimit">
-/// §8.9's "every page draws it clipped to that page's slice" for a merged range this page draws part
-/// of, in cell-local coordinates; <see langword="null"/> for anything the page draws whole, which is
-/// every cell that is not a range crossing a strip or band boundary.
+/// What of the sheet this page shows, in cell-local coordinates: a merged range (§8.9) and a text that runs over the
+/// edge of a page (§8.8) are drawn on every page they reach, each time cut to it. <see langword="null"/> for a range the
+/// page draws whole.
 /// </param>
 /// <param name="TrimmedColumns">
 /// The print range's own first and last column when §4.2 <em>trimmed</em> that range out of the
 /// sheet's significant cells; <see langword="null"/> when §4.1's explicit print area gave the
 /// rectangle instead. It is the one thing that tells a §8.8 walk which ran out of columns whether it
 /// stopped where the file did or at the end of the automatic range (FS-03 §4.2), and
-/// <see cref="CellSpill"/>'s remarks carry the reasoning. Never the page segment's edges, which
-/// <see cref="FirstColumn"/> and <see cref="LastColumn"/> already are.
+/// <see cref="CellSpill"/>'s remarks carry the reasoning.
 /// </param>
 /// <param name="DisplayFill">
 /// §3.2's fill, in display pixels, for a cell that is measured to fit its row; <see langword="null"/> for one that
@@ -444,9 +441,9 @@ internal sealed class CellContentLayout
         "Text overflowing its column runs out of neighbours at the edge of the print range and is "
         + "clipped there (FS-03 §8.8 step 2, §8.10). The range reaches to the last column the text "
         + "touches in the width Excel gives it (FS-03 §4.2), and the text drawn here is wider, as "
-        + "with another font, so the rest of it is missing from the page. A cell stopped by a "
-        + "neighbour that holds a value, or by a page break inside the range, is clipped the same way "
-        + "and is faithful; neither is counted here.";
+        + "with another font, so the rest of it is missing from the page. A text stopped by a neighbour that "
+        + "holds a value is cut in Excel too, and one that runs over the edge of a page goes on on the next; "
+        + "neither is counted here.";
 
     /// <summary>The detail every <c>F-NUM-hash-fill</c> <c>approximated</c> occurrence carries.</summary>
     internal const string SlantedHashDetail =
@@ -473,8 +470,8 @@ internal sealed class CellContentLayout
         $"UAX #14 leaves line breaking for {string.Join(", ", scripts)} to a dictionary, and this engine "
         + "has none — it will not read the host's, because two machines must break one cell in the same "
         + "place (FS-00 §3 R4). So a run of one of those scripts offers no interior break opportunity "
-        + "(FS-06 §12): this cell was divided at its spaces and nowhere else, and a run wider than the "
-        + "column was placed alone and clipped by FS-03 §8.10 instead of wrapping. What desktop Excel "
+        + "(FS-06 §12): this cell was divided at its spaces, and a run wider than the column was cut where "
+        + "the line is full and not between two words. What desktop Excel "
         + "does with the same cell is unmeasured and is FS-06 OPEN-16.";
 
     private readonly TextShaper _shaper;
@@ -928,7 +925,9 @@ internal sealed class CellContentLayout
         // box the section widened.
         if (horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null)
         {
-            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, site.LastColumn, site.Merges);
+            // Over the whole run, also where the page or the range ends in the middle of it (measured).
+            int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
+            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
         }
 
@@ -1054,7 +1053,7 @@ internal sealed class CellContentLayout
         if (CellSpill.Applies(alignment, display.Class, covering is not null, PrintRegions.HasContent(cell.Value))
             && widestLinePt > innerWidth + LayoutConstants.Eps)
         {
-            spill = CellSpill.Extend(site, CellSpill.SidesOf(horizontal));
+            spill = CellSpill.Extend(site, CellSpill.SidesOf(horizontal), Math.Max(0.0, -contentLeft), Math.Max(0.0, contentRight - site.WidthPt));
 
             // The occurrence is the overflow and not the candidacy. `F-LAY-spill` is registered as
             // "text overflow into neighbours", and nothing in a workbook selects it — FS-13 OPEN-18
@@ -1065,14 +1064,8 @@ internal sealed class CellContentLayout
             // no entry. That is the difference from `F-LAY-halign-cc`, whose id counts anchors
             // because a cell *states* centerContinuous whether or not a run joins it.
             //
-            // It asks its own question rather than riding the drawing's gate, because the walk above
-            // is bounded by the PAGE SEGMENT and §6.1 hands one non-merged cell two of those: where
-            // the title columns begin before the print area's first column (SheetPaginator.GridRange
-            // widens the grid for exactly that), the strip starting the area repeats no titles and
-            // draws the cell in its body band, while every later strip draws it in the title band,
-            // which reaches further left. So a drawing whose band admitted no neighbour would answer
-            // for one whose band admits several, and a cell that spills on every page but the first
-            // would have no `F-LAY-spill` row at all — CellRecordArm.SpillNeighbour.
+            // It asks its own question rather than riding the drawing's gate, because a text is drawn on every page it
+            // runs over, and the first of them may be one that shows no more than its end (§8.8).
             if (spill.Any)
             {
                 record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
@@ -1163,7 +1156,7 @@ internal sealed class CellContentLayout
         // can take both, when a neighbour admits its overflow before the walk runs out of columns at
         // that same edge. One key would silence the second write, which is what CellRecordArm exists
         // to refuse — CellRecordArm.SpillTrimEdge.
-        if (spill.RightAtTrimEdge && contentRight > allowed.X + allowed.W + LayoutConstants.Eps)
+        if (spill.RightAtTrimEdge && contentRight > AllowedRight(site, innerLeft, allowedWidth, spill) + LayoutConstants.Eps)
         {
             record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,
@@ -1332,10 +1325,8 @@ internal sealed class CellContentLayout
     /// §8.8 existed.
     /// </para>
     /// <para>
-    /// <b>Step 3's "then clipped to the page body" is already paid for.</b> §8.8 step 2's walk stops
-    /// at the edge of the page segment (<see cref="CellSite.FirstColumn"/>,
-    /// <see cref="CellSite.LastColumn"/>), so the rect cannot reach past what the page draws and
-    /// "text never crosses a page/strip boundary" needs no second intersection here.
+    /// <b>The page cuts it.</b> The walk of §8.8 goes past the edge of the page, because the text goes on on the next one;
+    /// <see cref="CellSite.PaintLimit"/> is what this page shows.
     /// </para>
     /// <para>
     /// <b>Vertically it is the cell rect and not the inner box</b> — §8.8 step 4: "Vertically, text
@@ -1352,10 +1343,13 @@ internal sealed class CellContentLayout
     private static IrRect AllowedRect(CellSite site, double innerLeft, double allowedWidth, SpillExtent spill)
     {
         double left = spill.LeftColumns > 0 ? -spill.LeftPt : innerLeft;
-        double right = spill.RightColumns > 0 ? site.WidthPt + spill.RightPt : innerLeft + allowedWidth;
+        double right = AllowedRight(site, innerLeft, allowedWidth, spill);
         var allowed = new IrRect(left, 0.0, Math.Max(0.0, right - left), site.HeightPt);
 
-        if (site.PaintLimit is not IrRect slice)
+        // What the page shows all of keeps its rect as it is.
+        if (site.PaintLimit is not IrRect slice
+            || (slice.X <= allowed.X && slice.Y <= allowed.Y
+                && slice.X + slice.W >= allowed.X + allowed.W && slice.Y + slice.H >= allowed.Y + allowed.H))
         {
             return allowed;
         }
@@ -1371,6 +1365,10 @@ internal sealed class CellContentLayout
             Math.Max(0.0, clippedRight - clippedLeft),
             Math.Max(0.0, clippedBottom - clippedTop));
     }
+
+    /// <summary>The right edge of that rect before the page cuts it.</summary>
+    private static double AllowedRight(CellSite site, double innerLeft, double allowedWidth, SpillExtent spill) =>
+        spill.RightColumns > 0 ? site.WidthPt + spill.RightPt : innerLeft + allowedWidth;
 
     /// <summary>
     /// FS-03 §8.6's stacked branch — <c>@textRotation="255"</c> — as one column of upright grapheme
@@ -1779,9 +1777,7 @@ internal sealed class CellContentLayout
     /// each recorded once — and that is the direction chosen deliberately: the alternative silences
     /// the deviation, which FS-00 §3 R2 does not admit. Every shape but that rect's hands each
     /// drawing the same box and so still yields exactly one entry <em>for these two ids</em>: the box
-    /// is what §8.5 and §8.7 read, and it is not the pass's only page-scoped input — §8.8's pair is
-    /// keyed on the page segment and carries the same split for the same reason
-    /// (<see cref="CellRecordArm"/>).
+    /// is what §8.5 and §8.7 read.
     /// </para>
     /// <para>
     /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
@@ -2254,18 +2250,14 @@ internal sealed class CellContentLayout
         return width;
     }
 
-    /// <summary>A column's §2 width from the grid, or zero for one the grid does not carry.</summary>
-    /// <remarks>
-    /// The grid covers the area and its title band (<see cref="SheetPaginator"/>), and a run is
-    /// bounded by the page segment the anchor sits in, so every column asked about is inside it; the
-    /// zero is for the seam, not for a case a page can reach.
-    /// </remarks>
+    /// <summary>A column's §2 width: from the grid, or from what the grid knows of the columns beside it.</summary>
+    /// <remarks>The zero is for a grid that was built without them (<see cref="SheetGrid.WidthBeside"/>).</remarks>
     internal static double ColumnWidth(SheetGrid grid, int column)
     {
         ArgumentNullException.ThrowIfNull(grid);
 
         int at = column - grid.Cols[0].Index;
-        return at >= 0 && at < grid.Cols.Count ? grid.Cols[at].WidthPt : 0.0;
+        return at >= 0 && at < grid.Cols.Count ? grid.Cols[at].WidthPt : grid.WidthBeside?.Invoke(column) ?? 0.0;
     }
 
     private static bool HasFill(IReadOnlyList<OutSegment> segments)

@@ -14,13 +14,13 @@ section never reaches.
 overhang each side; `fill`/`centerContinuous` → never. 2. A neighbour admits spill iff it has **no
 cached value/inline string** (style-only cells admit spill) and is not part of a merged range and is
 not hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Extend cell by cell
-until the first non-admitting cell or the edge of the page strip. 3. Allowed paint rect = the union
-of the own inner box and the admitted neighbours' full widths, then clipped to the page body."
+until the first non-admitting cell or the end of the text. 3. Allowed paint rect = the union
+of the own inner box and the admitted neighbours' full widths. A page is a window on the sheet."
 
 Three A4 portrait sheets of 10-character columns (60.36 pt each), which makes eight of them 482.88 pt
 against 494.4756 pt of printable body and nine of them 543.24 pt — so a sheet whose used range is
-nine columns of extent is exactly two strips. That is what makes the strip-edge probe on `Edges` a
-**page** boundary and not the used range's end.
+nine columns of extent is exactly two strips. That is what makes the text of row 3 on `Edges` run over the edge of a
+**page** and not over the used range's end.
 
 | sheet | row | what it probes | allowed rect |
 |---|---|---|---|
@@ -32,7 +32,7 @@ nine columns of extent is exactly two strips. That is what makes the strip-edge 
 | `Admission` | 3 | "is not part of a merged range": D3:E3 stops it although it holds nothing | two columns |
 | `Admission` | 5 | step 5's mutual stop: A and D both spill right and meet exactly | two columns each |
 | `Edges` | 1 | "width 0 blocks nothing": C is hidden, so B and D are both admitted | two columns |
-| `Edges` | 3 | "or the edge of the page strip": I is admitted, J is on the next strip | one column |
+| `Edges` | 3 | "a page is a window": I is the last column of the first strip, and the text goes on on the second | one column, and the rest on the next page |
 | `Edges` | 5 | the last value of the sheet: the range goes on over the columns its text touches (§4.2) | to the end of the text |
 | `Edges` | 7 | §8.5 step 4's control: the same text wrapped, which never spills | A's own inner box |
 

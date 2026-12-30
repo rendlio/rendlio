@@ -3,6 +3,7 @@ using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
 using Rendlio.Text;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
 
@@ -106,7 +107,7 @@ internal sealed class PageAxis
     /// <param name="index">The 1-based column or row.</param>
     /// <param name="offset">The entry's offset from the block's edge, in sheet-space points.</param>
     /// <param name="extent">The entry's extent, in sheet-space points; zero when hidden.</param>
-    /// <param name="band">The band the entry is in — §8.2's and §8.8's strip edges.</param>
+    /// <param name="band">The band the entry is in.</param>
     /// <returns>Whether the page draws the entry at all.</returns>
     internal bool TryLocate(int index, out double offset, out double extent, out PageBand band)
     {
@@ -229,6 +230,9 @@ internal sealed class PageAxis
 /// skipped by the cell walk, so a range is drawn exactly once however its members are stated.
 /// </para>
 /// <para>
+/// <b>A text beside the page is drawn on it too</b> where it reaches it (§8.8): <c>PaintBeside</c>.
+/// </para>
+/// <para>
 /// <b>One translation, one scale, in one place.</b> Each cell is laid out cell-locally at scale 1
 /// (<see cref="CellContentLayout"/>); the page then puts it at
 /// <c>origin + scale × (cellOffset + local)</c>, where the origin is §6.5's placement and the scale is
@@ -249,9 +253,14 @@ internal sealed class PageAxis
 /// of one <see cref="ILayoutEngine.Layout"/> call. Pure over its inputs otherwise (FS-03 §1).
 /// </para>
 /// </remarks>
-internal sealed class PageContent
+internal sealed class PageContent : IDisposable
 {
+    /// <summary>No character of the fonts a workbook names is wider than this share of its size.</summary>
+    private const double WidestEm = 1.5;
+
     private readonly CellContentLayout _cells;
+    private readonly CellContentLayout _unrecorded;
+    private readonly TextShaper _unrecordedShaper;
     private readonly CellFonts _fonts;
     private readonly StyleTable _styles;
     private readonly RegionalComposition? _regional;
@@ -284,7 +293,19 @@ internal sealed class PageContent
             new CellDisplayFormatter(inputs.Styles, culture, dateSystem, report, inputs.Regional),
             inputs.Styles,
             report);
+
+        var dropped = new ReportBuilder(report.Messages);
+        _unrecordedShaper = new TextShaper(inputs.Fonts, dropped);
+        _unrecorded = new CellContentLayout(
+            _unrecordedShaper,
+            _fonts,
+            new CellDisplayFormatter(inputs.Styles, culture, dateSystem, dropped, inputs.Regional),
+            inputs.Styles,
+            dropped);
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => _unrecordedShaper.Dispose();
 
     /// <summary>The layer-6 ops of one page, in paint order.</summary>
     /// <param name="sheet">The paginated sheet the page belongs to.</param>
@@ -296,6 +317,7 @@ internal sealed class PageContent
     /// so that layer 3's fill and this layer's content cannot be placed against two rectangles
     /// (<see cref="PageFrame"/>).
     /// </param>
+    /// <param name="gridlines">§7's lines on this page: the ones a text runs over are left out.</param>
     /// <param name="facets">
     /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
     /// that states none.
@@ -309,6 +331,7 @@ internal sealed class PageContent
         PagePlacement page,
         MergeLayout merges,
         PageFrame frame,
+        GridlinePage gridlines,
         ICellFacets? facets = null,
         SheetLinks? links = null)
     {
@@ -316,6 +339,7 @@ internal sealed class PageContent
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(merges);
         ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(gridlines);
 
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
@@ -351,7 +375,7 @@ internal sealed class PageContent
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, links, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, links, ops);
                     }
 
                     PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
@@ -359,7 +383,16 @@ internal sealed class PageContent
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, facets, links, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, links, ops);
+                }
+
+                if (drawn is Row over)
+                {
+                    foreach (PageBand window in columns.Bands)
+                    {
+                        PaintBeside(sheet.Sheet, over, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, ops);
+                        PaintBeside(sheet.Sheet, over, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, ops);
+                    }
                 }
             }
         }
@@ -396,6 +429,7 @@ internal sealed class PageContent
         double rowY,
         double height,
         PageBand? trimmed,
+        GridlinePage gridlines,
         ICellFacets facets,
         SheetLinks? links,
         List<IrOp> ops)
@@ -434,6 +468,7 @@ internal sealed class PageContent
             grid,
             merges.Index,
             setup.Errors,
+            PaintLimit: Window(columns, columnBand, columnX, height),
             TrimmedColumns: trimmed,
             Scale: page.ScaleFactor,
             Look: look));
@@ -443,8 +478,192 @@ internal sealed class PageContent
             int first = ops.Count;
             Emit(content, page, columnX, rowY, ops);
             links?.Drew(cell.Ref, ops, first);
+            RunOver(content, row.Index1, columnBand, columns, columnX, gridlines);
         }
     }
+
+    /// <summary>Tells the gridlines which of them the text of a cell runs over.</summary>
+    private static void RunOver(CellContent content, int row, PageBand band, PageAxis columns, double cellX, GridlinePage gridlines)
+    {
+        // A wrapped text stays in its cell; only the space a line ends in may hang over the edge.
+        if (content.LineCount != 1)
+        {
+            return;
+        }
+
+        double from = double.PositiveInfinity;
+        double to = double.NegativeInfinity;
+        foreach (IrTextOp text in content.Ops.OfType<IrTextOp>())
+        {
+            from = Math.Min(from, text.XPt);
+            to = Math.Max(to, text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt));
+        }
+
+        if (content.Clip is IrRect clip)
+        {
+            from = Math.Max(from, clip.X);
+            to = Math.Min(to, clip.X + clip.W);
+        }
+
+        for (int column = band.First + 1; column <= band.Last; column++)
+        {
+            columns.TryLocate(column, out double x, out _, out _);
+            if (x - cellX > from + LayoutConstants.Eps && x - cellX < to - LayoutConstants.Eps)
+            {
+                gridlines.RunOver(row, column);
+            }
+        }
+    }
+
+    /// <summary>What a page shows of a band of its columns, in the coordinates of one cell.</summary>
+    private static IrRect Window(PageAxis columns, PageBand band, double cellX, double height)
+    {
+        columns.TryLocate(band.First, out double left, out _, out _);
+        columns.TryLocate(band.Last, out double last, out double width, out _);
+        return new IrRect(left - cellX, 0.0, last + width - left, height);
+    }
+
+    /// <summary>The text that runs into a band of columns from the nearest value beside it (§8.8).</summary>
+    /// <remarks>
+    /// Excel prints a page as a window on the sheet, so a text goes on where the page before it ended, and one that
+    /// begins outside the print area runs into it. A text centred over several columns does not: the page its cell stands
+    /// on shows a part of it and no other page the rest (all measured). The nearest value alone can reach the band, because
+    /// it stops every text behind it.
+    /// </remarks>
+    private void PaintBeside(
+        Sheet sheet,
+        Row row,
+        PageBand window,
+        int step,
+        SheetGrid grid,
+        PageAxis columns,
+        MergeLayout merges,
+        ResolvedPageSetup setup,
+        PagePlacement page,
+        double rowY,
+        double height,
+        PageBand? trimmed,
+        GridlinePage gridlines,
+        ICellFacets facets,
+        List<IrOp> ops)
+    {
+        int edge = step < 0 ? window.First : window.Last;
+        if (NearestValue(row, edge, step, grid) is not { Value: CellValue.Text text } cell
+            || merges.Index.Covering(row.Index1, cell.Ref.Col1) is not null)
+        {
+            return;
+        }
+
+        int style = StyleTable.StyleIndexFor(cell, row, sheet.Columns);
+        CellFormat format = _styles.Resolve(style);
+        if (!RunsTowards(format.Alignment, -step))
+        {
+            return;
+        }
+
+        // From the cell to the band, given up as soon as the text cannot be as long as that.
+        double longestPt = LongestPt(text, format);
+        double betweenPt = 0.0;
+        for (int column = cell.Ref.Col1 - step; column != edge; column -= step)
+        {
+            betweenPt += CellContentLayout.ColumnWidth(grid, column);
+            if (betweenPt > longestPt)
+            {
+                return;
+            }
+        }
+
+        double width = CellContentLayout.ColumnWidth(grid, cell.Ref.Col1);
+        columns.TryLocate(edge, out double edgeX, out double edgeWidth, out _);
+        double cellX = step < 0 ? edgeX - betweenPt - width : edgeX + edgeWidth + betweenPt;
+        var site = new CellSite(
+            sheet,
+            row,
+            cell,
+            format,
+            width,
+            height,
+            window.First,
+            window.Last,
+            grid,
+            merges.Index,
+            setup.Errors,
+            PaintLimit: Window(columns, window, cellX, height),
+            TrimmedColumns: trimmed,
+            Scale: page.ScaleFactor,
+            Look: Look(facets.For(sheet, cell.Ref), style, format));
+
+        // Laid out once without a record first: a text that ends before the band is not printed here.
+        if (_unrecorded.Layout(site) is { } probe && Shows(probe) && _cells.Layout(site) is { } content)
+        {
+            Emit(content, page, cellX, rowY, ops);
+            RunOver(content, row.Index1, window, columns, cellX, gridlines);
+        }
+    }
+
+    /// <summary>The nearest cell of a row beside a column that is shown and holds a value.</summary>
+    private static Cell? NearestValue(Row row, int edge, int step, SheetGrid grid)
+    {
+        IReadOnlyList<Cell> cells = row.Cells;
+        int low = 0;
+        int high = cells.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (step < 0 ? cells[middle].Ref.Col1 < edge : cells[middle].Ref.Col1 <= edge)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        for (int at = step < 0 ? low - 1 : low; at >= 0 && at < cells.Count; at += step)
+        {
+            if (cells[at].Value is not CellValue.Blank && CellContentLayout.ColumnWidth(grid, cells[at].Ref.Col1) > 0.0)
+            {
+                return cells[at];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a text in this alignment runs over its cell on one side (§8.8 step 1).</summary>
+    private static bool RunsTowards(CellAlignment alignment, int side) =>
+        alignment.TextRotation == 0
+        && !alignment.ShrinkToFit
+        && !CellContentLayout.WrapApplies(alignment)
+        && alignment.Horizontal switch
+        {
+            HorizontalAlignment.General or HorizontalAlignment.Left => side > 0,
+            HorizontalAlignment.Right => side < 0,
+            HorizontalAlignment.Center => true,
+            _ => false,
+        };
+
+    /// <summary>More than the text can be long, without measuring it.</summary>
+    private double LongestPt(CellValue.Text text, CellFormat format)
+    {
+        double sizePt = _fonts.Of(format.FontId).SizePt;
+        double longest = 0.0;
+        foreach (RichRun run in text.Value.Runs)
+        {
+            longest += run.Text.Length * WidestEm * Math.Max(sizePt, run.Props?.SizePt ?? 0.0);
+        }
+
+        // A format may add characters of its own.
+        return format.NumberFormatId == 0 ? longest : double.MaxValue;
+    }
+
+    /// <summary>Whether a text shows in the part of it that is painted.</summary>
+    private static bool Shows(CellContent content) => content.Clip is IrRect clip
+        && clip.W > LayoutConstants.Eps
+        && content.Ops.OfType<IrTextOp>().Any(text =>
+            text.XPt < clip.X + clip.W - LayoutConstants.Eps
+            && text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt) > clip.X + LayoutConstants.Eps);
 
     /// <summary>§8.9's anchor content over one merged range's union rect, clipped to this page's slice.</summary>
     /// <remarks>
@@ -546,13 +765,18 @@ internal sealed class PageContent
             ops.AddRange(glyph.Select(op => Place(op, page.OriginXPt, page.OriginYPt, page.ScaleFactor)));
         }
 
-        return new CfTextLook(
+        return Look(resolved, style, format);
+    }
+
+    /// <summary>What a cell's rules do to its text, and nothing drawn: its icon stands on the page of its cell.</summary>
+    private CfTextLook? Look(CfResolvedFacets resolved, int style, CellFormat format) => resolved.IsEmpty
+        ? null
+        : new CfTextLook(
             CfComposition.Compose(resolved, CfComposition.Base(_styles, style, _regional), _styles, _regional),
             resolved.Claim(CfFacet.FontColor) is not null,
             resolved.Claim(CfFacet.NumberFormat) is not null,
             resolved.SuppressTextOps,
-            resolved.Icon is null ? 0.0 : CfIconBox.SidePt(sizePt));
-    }
+            resolved.Icon is null ? 0.0 : CfIconBox.SidePt(_fonts.Of(format.FontId).SizePt));
 
     /// <summary>One cell's content through §6.5's translation and §5.3's scale, wrapped per §8.10.</summary>
     private static void Emit(CellContent content, PagePlacement page, double columnX, double rowY, List<IrOp> into)

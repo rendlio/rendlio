@@ -24,8 +24,8 @@ namespace Rendlio.Layout.Tests;
 /// crossing range spans a column strip, so the second page still walks the anchor's row; here the
 /// anchor's row is on the other page entirely, which is what "every page draws it" costs.</description></item>
 /// <item><description>a §8.8 spill inside §6.1's <b>repeated title band</b>. The band's columns and
-/// the body's are adjacent on the page and not in the sheet, so a walk bounded by the page slice
-/// rather than by the segment would paint one cell's text over a column that is not its
+/// the body's are adjacent on the page and not in the sheet, so a text cut to the page slice
+/// rather than to the band would stand over a column that is not its
 /// neighbour.</description></item>
 /// <item><description>a <b>hidden row</b>, which §3.3 says paints nothing — so it neither spills nor
 /// receives spill, the two halves §8.8's own remarks assert rather than test.</description></item>
@@ -134,11 +134,9 @@ public sealed class MergeSpillPageWalkTests
     [Fact]
     public void A_spill_inside_a_repeated_title_band_stops_at_the_bands_edge()
     {
-        // §8.8 step 2 stops the walk at "the edge of the page strip" and step 3 says "text never
-        // crosses a page/strip boundary". A page repeating §6.1's title columns draws two segments
-        // that are adjacent on the page and eight columns apart in the sheet — B ends the band and J
-        // begins the body, and the seven columns between them are on the first page. So the segment and
-        // not the slice is what bounds the walk, and A1's text may reach B and no further there.
+        // A page repeating §6.1's title columns shows two windows on the sheet that are adjacent on the
+        // page and seven columns apart in the sheet — B ends the band and J begins the body. So A1's
+        // text shows as far as B there and is cut, in Excel too; and D's value keeps it from the body.
         Sheet sheet = Of(
             [PlainRow(1, TestSheets.Text("A1", LongText), TestSheets.Text("D1", "d"), TestSheets.Text("N1", "n"))],
             columns: 14);
@@ -164,8 +162,7 @@ public sealed class MergeSpillPageWalkTests
         body.RightPt.ShouldBe(BodyLeftPt + (3.0 * ColumnPt), Eps);
 
         // Second page: the same cell, the same neighbours in the sheet, and a rect one column
-        // narrower — because the segment ends at B. A walk bounded by the page slice instead would
-        // have run on into the body columns beside it, which are columns J onward.
+        // narrower, because the band ends at B.
         PageClip band = run.Ops.ClipsOn(1).ShouldHaveSingleItem();
         band.XPt.ShouldBe(BodyLeftPt + Inset, Eps);
         band.RightPt.ShouldBe(BodyLeftPt + (2.0 * ColumnPt), Eps);

@@ -1,6 +1,8 @@
+using System.Text;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
 
@@ -117,6 +119,52 @@ public sealed class RowAutoSeamContractTests
             .ShouldNotBeNull().HeightPx.ShouldBeInRange(heightPx - 1, heightPx);
         cells.Of(plain with { Cell = plain.Cell with { Value = new CellValue.Number(1234567) } })
             .ShouldBeNull("an upright number asks for no more than a line of its font");
+    }
+
+    /// <summary>
+    /// A font that nobody measured is read out of its own file, for a row as for a column: here a copy of Carlito under
+    /// another name in a folder of the user's. A name no file has gets Arial's lines.
+    /// </summary>
+    [Fact]
+    public void A_font_the_table_does_not_hold_has_the_lines_of_its_own_file()
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("rendlio-own-font-");
+        try
+        {
+            byte[] file = GridFonts.Font("Calibri", "Carlito").FontBytes.ToArray();
+            byte[] name = Encoding.BigEndianUnicode.GetBytes("Carlito");
+            byte[] another = Encoding.BigEndianUnicode.GetBytes("Carlotz");
+            for (int at = file.AsSpan().IndexOf(name); at >= 0; at = file.AsSpan().IndexOf(name))
+            {
+                another.CopyTo(file, at);
+            }
+
+            File.WriteAllBytes(Path.Combine(folder.FullName, "own.ttf"), file);
+
+            LayoutFixtureRunResult parse = Parse();
+            var report = new ReportBuilder(LayoutEngineRun.Messages);
+            var fonts = new FontResolver(new FontResolverOptions { FontDirectories = [folder.FullName] }, report);
+            using var text = TextStage.Create();
+            LayoutInputs inputs = LayoutEngineRun.Inputs(parse, [], text) with
+            {
+                Fonts = fonts,
+                Styles = TestSheets.Styles([TestSheets.Xf()], fonts: [Named("Carlotz"), Named("No Such Family")]),
+            };
+            using var cells = new AutoHeightCells(inputs, LayoutEngineRun.Options.Culture, parse.Workbook.DateSystem, report);
+            var at20 = ReportLocation.ForSheet("Sheet1");
+
+            // 20 pt: a line of Calibri, whose measures Carlito has, and one of Arial.
+            cells.Line(0, at20).ShouldNotBeNull().HeightPx.ShouldBeInRange(LinePx("Calibri") - 1, LinePx("Calibri") + 1);
+            cells.Line(1, at20).ShouldNotBeNull().HeightPx.ShouldBe(LinePx("Arial"));
+            cells.Line(0, drawnAt: null).ShouldNotBeNull().HeightPx.ShouldBe(LinePx("Arial"), "nothing is written in it, so it is not resolved");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        static int LinePx(string family) => ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).Line(20.0).HeightPx;
+        static FontRecord Named(string family) => FontRecord.Default with { Name = family, SizePt = 20.0 };
     }
 
     /// <summary>

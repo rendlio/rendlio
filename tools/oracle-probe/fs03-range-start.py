@@ -123,6 +123,25 @@ def digits(count):
     return ("0123456789" * 20)[:count]
 
 
+def column_break(sheet, after):
+    from openpyxl.worksheet.pagebreak import Break
+    sheet.col_breaks.append(Break(id=after))
+
+
+def underline(sheet, cell):
+    from openpyxl.styles import Font
+    sheet[cell].font = Font(name="Calibri", size=11, underline="single")
+
+
+def words(count):
+    """Numbered words, so that what a page shows of a text can be read off it."""
+    return " ".join("w%03d" % i for i in range(1, count + 1))
+
+
+def titles(sheet, columns):
+    sheet.print_title_cols = columns
+
+
 CASES = {
     "value-a1": lambda s: value(s, "A1"),
     "value-d4": value,
@@ -239,6 +258,32 @@ CASES = {
     "touch-rows-6to15": lambda s: (value(s, "A1"), fill(s, "A1")),
     "touch-rows-40": lambda s: (value(s, "A1"), fill(s, "A1")),
     "touch-rows-6and40": lambda s: (value(s, "A1"), fill(s, "A1")),
+    # Texts over the edge of a page: nine default columns to a page, A to I, J to R, S to AA.
+    "edge-left": lambda s: value(s, "A1", words(40)),
+    "edge-last-column": lambda s: (value(s, "I2", words(8)), value(s, "I4", "short"), value(s, "J6", "x")),
+    "edge-right": lambda s: (value(s, "K1", words(30)), align(s, "K1", horizontal="right"), value(s, "A3")),
+    "edge-centre": lambda s: (value(s, "I1", words(12)), align(s, "I1", horizontal="center"), value(s, "A3")),
+    "edge-value": lambda s: (value(s, "H1", words(20)), value(s, "K1", "stop"), value(s, "H3", words(20)), value(s, "J3", "stop")),
+    "edge-area": lambda s: (value(s, "A1", words(40)), area(s, "$A$1:$L$4")),
+    "edge-area-inside": lambda s: (value(s, "A1", words(40)), value(s, "C3", words(40)), area(s, "$C$1:$N$4")),
+    "edge-run": lambda s: (value(s, "H1", words(6)), [align(s, c + "1", horizontal="centerContinuous") for c in "HIJKL"], value(s, "A3")),
+    "edge-titles": lambda s: (value(s, "B1", words(30)), value(s, "H2", words(8)), value(s, "A3", "t"), titles(s, "A:B")),
+    "edge-titles-short": lambda s: (value(s, "B1", words(5)), value(s, "T3", "x"), titles(s, "A:B")),
+    "edge-break": lambda s: (value(s, "A1", words(12)), column_break(s, 3)),
+    "edge-rows": lambda s: (value(s, "A1", words(40)), value(s, "A60", words(40)), align(s, "A60", vertical="top")),
+    "edge-underline": lambda s: (value(s, "H1", words(12)), underline(s, "H1")),
+    "edge-merge": lambda s: (value(s, "H1", words(12)), s.merge_cells("H1:M1"), value(s, "F2", words(30)), s.merge_cells("K2:L2")),
+    # The same with a value 1 to 7 columns behind the text, in rows of their own; shorter texts; and one from further off.
+    "edge-stops": lambda s: ([(value(s, "H%d" % (r + 1), words(20)), value(s, c + str(r + 1), "stop")) for r, c in enumerate("IJKLMNO")],
+        value(s, "H8", words(20)), value(s, "H9", words(4)), (value(s, "H10", words(4)), value(s, "J10", "stop")),
+        (value(s, "G11", words(20)), value(s, "J11", "stop")), (value(s, "A12", words(20)), value(s, "J12", "stop")),
+        (value(s, "H13", words(20)), value(s, "J13", 5)), (value(s, "H14", words(20)), value(s, "J14", "stop"), value(s, "L14", "stop"))),
+    "edge-titles-more": lambda s: (value(s, "H1", words(8)), value(s, "C2", words(20)), value(s, "B3", words(20)),
+        (value(s, "A4", words(20)), value(s, "B4", "v")), value(s, "A5", words(20)), (value(s, "A6", "t"), value(s, "H6", words(20))),
+        (value(s, "C7", words(20)), value(s, "J7", "stop")), (value(s, "B8", words(20)), value(s, "J8", "stop")), titles(s, "A:B")),
+    "edge-back": lambda s: [(value(s, "K%d" % r, words(20)), align(s, "K%d" % r, horizontal="right")) for r in range(1, 8)]
+        + [value(s, c + str(r), "stop") for r, c in ((2, "H"), (3, "G"), (4, "F"), (5, "J"), (6, "I"), (7, "A"))],
+    "edge-scale": lambda s: (value(s, "A1", words(60)), setattr(s.page_setup, "scale", 60)),
 }
 
 

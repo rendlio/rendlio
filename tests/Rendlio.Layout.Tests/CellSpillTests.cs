@@ -132,16 +132,16 @@ public sealed class CellSpillTests
     }
 
     [Fact]
-    public void The_walk_never_passes_the_page_segments_edges()
+    public void The_walk_passes_the_edge_of_the_page_as_far_as_the_text_goes()
     {
-        // "until the first non-admitting cell or the edge of the page strip." Nothing is in the way
-        // on either side, so what stops each walk is the segment the page draws.
+        // Nothing is in the way on either side: up to the edge of the page every column is admitted, and
+        // behind it as many as the text needs.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("D1", "wide"));
 
-        CellSpill.Extend(Site(row, column: 4, first: 2, last: 6), Both).ShouldBe(
-            new SpillExtent(2.0 * WidthPt, 2.0 * WidthPt, 2, 2));
-
-        // A cell at either edge of its segment has nowhere to go on that side.
+        CellSpill.Extend(Site(row, column: 4, first: 3, last: 5), Both).ShouldBe(
+            new SpillExtent(WidthPt, WidthPt, 1, 1));
+        CellSpill.Extend(Site(row, column: 4, first: 3, last: 5), Both, 2.5 * WidthPt, 1.5 * WidthPt).ShouldBe(
+            new SpillExtent(3.0 * WidthPt, 2.0 * WidthPt, 3, 2));
         CellSpill.Extend(Site(row, column: 4, first: 4, last: 4), Both).ShouldBe(SpillExtent.None);
     }
 
@@ -160,9 +160,7 @@ public sealed class CellSpillTests
     [Fact]
     public void A_walk_that_ran_out_of_columns_at_a_trimmed_ranges_edge_says_so()
     {
-        // Step 2 ends the extension "at the first non-admitting cell or the edge of the page strip",
-        // and this is the second ending on a strip whose edge is also the end of the automatic range
-        // (FS-03 §4.2). That range takes in every column a text touches in the width Excel gives it,
+        // Here the walk ends at the end of the automatic range (FS-03 §4.2). That range takes in every column a text touches in the width Excel gives it,
         // so a walk that ends here with text left over is that of a text drawn wider. Only the right
         // side can be such an edge: the range begins at column A, and the format has none before it.
         Row row = TestSheets.PlainRow(1, TestSheets.Text("D1", "wide"));
