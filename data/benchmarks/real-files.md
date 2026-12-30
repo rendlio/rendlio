@@ -2,21 +2,21 @@
 
 <!-- Written by tools/real-workbooks/run.ps1 -Publish. Never edited by hand. -->
 
-**43.7 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
+**44.2 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
-Measured on 2026-12-29 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2026-12-30 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along. How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Our own, made in Excel | 15 | 51.5 | 0 | 14 | 11 |
-| Public test workbooks with something on them | 41 | 40.8 | 0 | 13 | 12 |
-| **Together** | 56 | 43.7 | 0 | 27 | 23 |
+| Our own, made in Excel | 15 | 52.1 | 0 | 14 | 11 |
+| Public test workbooks with something on them | 41 | 41.4 | 0 | 13 | 12 |
+| **Together** | 56 | 44.2 | 0 | 27 | 23 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 87 | 0 | 1 | 78 | 8 | 0 |
-| Public test workbooks with something on them | 11767 | 272 | 25 | 8818 | 2149 | 503 |
-| **Together** | 11854 | 272 | 26 | 8896 | 2157 | 503 |
+| Public test workbooks with something on them | 11767 | 272 | 27 | 8816 | 2149 | 503 |
+| **Together** | 11854 | 272 | 28 | 8894 | 2157 | 503 |
 
 Alike: 90.0 or more and every word and number on the page. Close: 70.0 or more. Missing: Excel prints the page and we do not. Too many: the other way round. A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is turned is in no count of words, on either side. Of both, only the likeness knows.
 
@@ -26,7 +26,7 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
-| Templates that come with Excel | 7 | 34.1 | 0 | 4 | 5 |
+| Templates that come with Excel | 7 | 34.2 | 0 | 4 | 5 |
 | Templates from Excel's own gallery | 35 | 41.9 | 0 | 27 | 11 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
@@ -54,18 +54,18 @@ What a person names first who looks at both pages, counted over the workbooks th
 | Workbook | Likeness | Pages: Excel, ours | Words: missing, extra | What is different first |
 |---|--:|--:|--:|---|
 | `price-list` | 32.7 | 33, 25 | 264, 24 | Page breaks set by hand are left out on a sheet fitted to one page wide: the groups run into each other, 25 pages instead of 33 |
-| `project-plan` | 42.3 | 2, 2 | 0, 0 | The bars, the weekends and the red line for the day are missing |
 | `invoice` | 42.8 | 1, 1 | 0, 0 | The table of positions has no header band, no stripes and no borders |
-| `survey` | 43.7 | 5, 5 | 64, 0 | The chart is empty: stacked bars are not drawn |
-| `stock-list` | 48.5 | 3, 3 | 0, 0 | The table has no header band, no stripes and no borders |
+| `project-plan` | 43.6 | 2, 2 | 0, 0 | The bars, the weekends and the red line for the day are missing |
+| `survey` | 47.9 | 5, 5 | 64, 0 | The chart is empty: stacked bars are not drawn (seen at 43.7, look again) |
+| `stock-list` | 50.5 | 3, 3 | 0, 0 | The table has no header band, no stripes and no borders |
 | `school-timetable-de` | 52.5 | 4, 4 | 0, 0 | The timetable is smaller: the columns are narrower, and the page is fitted to them |
 | `loan-plan-fr` | 52.8 | 5, 5 | 0, 0 | Every twelfth line has no blue band and is not bold |
-| `meeting-minutes` | 53.2 | 2, 2 | 0, 0 | The text after a bold beginning is bold too: every item is bold from the first word to the last |
 | `sales-report` | 53.6 | 11, 11 | 18, 2 | The pie chart is missing |
+| `meeting-minutes` | 54.3 | 2, 2 | 0, 0 | The font is a wider one than Garamond, so the lines of the items break elsewhere and the rows are taller |
 | `wall-plan` | 54.3 | 1, 1 | 0, 0 | Weekends, holidays and duties have no colour |
 | `registration-form` | 56.6 | 1, 1 | 57, 0 | The check boxes are missing |
 | `profit-and-loss-de` | 57.3 | 3, 3 | 0, 0 | The lines between the rows are grey dots; Excel prints them solid and black |
-| `yearly-budget` | 58.4 | 13, 13 | 0, 0 | The colour scale in the last line of the summary is missing |
+| `yearly-budget` | 58.5 | 13, 13 | 0, 0 | The colour scale in the last line of the summary is missing |
 | `time-sheet` | 59.2 | 2, 2 | 0, 0 | Weekends and holidays are not shaded |
 | `technical-data-sheet` | 64.7 | 1, 1 | 0, 0 | The borders of the headings turned by 60 degrees are upright; Excel slants them with the text |
 
@@ -75,30 +75,30 @@ What a person names first who looks at both pages, counted over the workbooks th
 |---|--:|--:|--:|---|
 | `PUB-0207` LIBRE_OFFICE-116306-0 | 10.2 | 4156, 3826 | 43358, 38511 | The columns are too narrow: 3,826 pages instead of 4,156 |
 | `PUB-0059` 53105 | 13.1 | 1821, 1639 | 0, 0 | The columns are too narrow: 1,639 pages instead of 1,821 |
-| `PUB-0289` no_drawing_patriarch | 16.5 | 3321, 1714 | 47107, 39923 | The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321 |
 | `PUB-0008` 45540_form_Footer | 16.6 | 2, 4 | 0, 122 | The columns are too wide here, and the title is cut off at the right edge |
+| `PUB-0289` no_drawing_patriarch | 16.6 | 3321, 1714 | 47107, 39923 | The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321 |
 | `PUB-0009` 45540_form_Header | 16.8 | 2, 4 | 0, 122 | The columns are too wide here, and the title is cut off at the right edge |
-| `PUB-0024` 48539 | 18.9 | 1, 2 | 1, 1 | The red boxes in the column Pass/Fail are missing |
 | `PUB-0255` bug62181 | 20.8 | 550, 974 | 0, 0 | The rows are almost twice as high: 974 pages instead of 550 |
-| `PUB-0050` 51710 | 30.5 | 48, 50 | 0, 0 | The rows are too high and the columns too narrow: two rows fewer on page 1 |
+| `PUB-0024` 48539 | 22.3 | 1, 2 | 1, 1 | The red boxes in the column Pass/Fail are missing (seen at 18.9, look again) |
+| `PUB-0050` 51710 | 30.6 | 48, 50 | 0, 0 | The rows are too high and the columns too narrow: two rows fewer on page 1 |
 | `PUB-0213` NumberFormatTests | 30.9 | 14, 8 | 699, 0 | The row numbers and column letters are not printed |
-| `PUB-0210` NewStyleConditionalFormattings | 31.9 | 3, 3 | 0, 0 | None of the colours, bars and icons is there |
 | `PUB-0105` 56702 | 33.1 | 11, 11 | 0, 0 | The columns are too narrow |
 | `PUB-0111` 57181 | 33.9 | 84, 85 | 279, 174 | The columns are too narrow, and one more is on page 1 |
-| `PUB-0225` StructuredRefs-lots-with-lookups | 33.9 | 281, 311 | 17, 132 | The columns are too narrow, and the page fitted to them is larger |
+| `PUB-0225` StructuredRefs-lots-with-lookups | 33.9 | 281, 311 | 3, 118 | The columns are too narrow, and the page fitted to them is larger (seen at 33.9, look again) |
 | `PUB-0191` Excel_file_with_trash_item | 34.1 | 30, 32 | 0, 0 | The columns are too narrow |
-| `PUB-0006` 45540_classic_Footer | 36.6 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
-| `PUB-0007` 45540_classic_Header | 37.2 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
-| `PUB-0208` LIBRE_OFFICE-128382-0 | 37.6 | 5, 4 | 94, 33 | The table has no stripes |
-| `PUB-0010` 45544 | 38.9 | 10, 10 | 77, 10 | The columns are too narrow, so the centred page begins further right |
+| `PUB-0006` 45540_classic_Footer | 36.4 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
+| `PUB-0007` 45540_classic_Header | 37.1 | 11, 12 | 75, 11 | The columns are too narrow, so the centred page begins further right |
+| `PUB-0208` LIBRE_OFFICE-128382-0 | 37.7 | 5, 4 | 94, 33 | The table has no stripes |
+| `PUB-0010` 45544 | 38.8 | 10, 10 | 77, 10 | The columns are too narrow, so the centred page begins further right |
 | `PUB-0100` 56644 | 40.8 | 5, 6 | 4, 4 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0212` NumberFormatApproxTests | 40.8 | 8, 7 | 617, 306 | The row numbers and column letters are not printed |
+| `PUB-0210` NewStyleConditionalFormattings | 41.5 | 3, 3 | 0, 0 | None of the colours, bars and icons is there (seen at 31.9, look again) |
 | `PUB-0198` FormulaEvalTestData_Copy | 42.3 | 116, 122 | 248, 247 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0133` 58896 | 42.5 | 108, 108 | 7, 0 | The columns are too narrow: page 1 shows words that Excel prints on the next page |
 | `PUB-0148` 60512 | 42.6 | 4, 4 | 2, 16 | The columns are too narrow, and one more is on page 1 |
 | `PUB-0181` DataTableCities | 43.6 | 4, 4 | 15, 0 | The scatter chart is missing |
 | `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 44.0 | 67, 63 | 334, 295 | The columns are too narrow |
-| `PUB-0176` ConditionalFormattingSamples | 44.1 | 36, 38 | 68, 170 | The blue box with soft edges behind the title is missing |
+| `PUB-0176` ConditionalFormattingSamples | 44.6 | 36, 38 | 49, 42 | The blue box with soft edges behind the title is missing (seen at 44.1, look again) |
 | `PUB-0287` mv-calculator-final-2-20-2013 | 44.8 | 84, 82 | 322, 33 | The columns are too narrow, and the last sheet has two pages fewer |
 | `PUB-0011` 46535 | 47.6 | 45, 47 | 0, 0 | The first sheet is printed in full size; Excel shrinks it until it fits the page |
 | `PUB-0238` WithChartSheet | 48.8 | 9, 8 | 31, 0 | The pivot tables have no bands and no bold totals |
@@ -110,9 +110,9 @@ What a person names first who looks at both pages, counted over the workbooks th
 | `PUB-0188` ExcelPivotTableSample | 54.5 | 3, 3 | 0, 0 | The table has no header band and no stripes |
 | `PUB-0117` 57523 | 57.1 | 27, 24 | 89, 542 | The columns are too narrow, and one more is on page 2 |
 | `PUB-0261` bug66675 | 58.0 | 40, 44 | 0, 75 | The rows are too high, and the columns too narrow |
-| `PUB-0331` cf-gap-rules-multisheet | 61.1 | 3, 3 | 0, 0 | The green and red cells are missing |
 | `PUB-0069` 54288-ref | 61.7 | 14, 14 | 10, 10 | The columns are too narrow |
 | `PUB-0070` 54288 | 61.7 | 14, 14 | 10, 10 | The columns are too narrow |
+| `PUB-0331` cf-gap-rules-multisheet | 70.0 | 3, 3 | 0, 0 | The green and red cells are missing (seen at 61.1, look again) |
 | `PUB-0279` dataValidationTableRange | 79.4 | 270, 281 | 73, 40 | The table has no header band, no stripes and no borders |
 
 ## Left out
@@ -138,12 +138,12 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`meeting-minutes`**
 
-- Minutes: pages 1-2 different (47.9 to 58.5)
+- Minutes: pages 1-2 different (49.5 to 59.1)
 
 **`price-list`**
 
 - Cover: page 1 different (36.3)
-- Price list: pages 1-24 different (7.1 to 57.4); pages 25-32 missing
+- Price list: pages 1-24 different (7.1 to 57.3); pages 25-32 missing
 
 **`profit-and-loss-de`**
 
@@ -154,7 +154,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`project-plan`**
 
 - Plan: page 1 different (31.1)
-- Risks: page 1 different (53.4)
+- Risks: page 1 different (56.0)
 
 **`registration-form`**
 
@@ -162,7 +162,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`sales-report`**
 
-- Report: page 1 different (62.8)
+- Report: page 1 different (62.9)
 - Data: pages 1-8 different (33.0 to 59.1)
 - Pivot: pages 1-2 different (36.6 to 45.6)
 
@@ -175,13 +175,13 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`stock-list`**
 
-- Stock: pages 1-2 different (52.4 to 54.8)
+- Stock: pages 1-2 different (55.2 to 58.1)
 - By place: page 1 different (38.2)
 
 **`survey`**
 
-- Results: page 1 different (47.2)
-- Answers: pages 1-4 different (39.5 to 45.5)
+- Results: page 1 different (48.3)
+- Answers: pages 1-4 different (44.0 to 51.7)
 
 **`technical-data-sheet`**
 
@@ -198,39 +198,39 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`yearly-budget`**
 
-- Summary: page 1 close (71.8)
-- January: page 1 different (57.4)
-- February: page 1 different (57.5)
-- March: page 1 different (57.1)
-- April: page 1 different (57.3)
-- May: page 1 different (57.3)
-- June: page 1 different (57.2)
-- July: page 1 different (57.1)
-- August: page 1 different (57.6)
-- September: page 1 different (57.6)
-- October: page 1 different (57.6)
-- November: page 1 different (57.6)
-- December: page 1 different (56.5)
+- Summary: page 1 close (73.7)
+- January: page 1 different (57.3)
+- February: page 1 different (57.4)
+- March: page 1 different (57.0)
+- April: page 1 different (57.2)
+- May: page 1 different (57.2)
+- June: page 1 different (57.1)
+- July: page 1 different (57.0)
+- August: page 1 different (57.5)
+- September: page 1 different (57.5)
+- October: page 1 different (57.5)
+- November: page 1 different (57.5)
+- December: page 1 different (56.4)
 
 **`PUB-0006`**
 
-- Profile of Class: pages 1-2 different (34.4 to 53.0); page 3 close (81.3); page 4 too many
-- Hires by Function: page 1 different (53.0)
-- Top Six Functions: pages 1-2 different (15.5 to 40.5)
-- Hires by Industry: page 1 different (61.5)
+- Profile of Class: pages 1-2 different (34.4 to 52.4); page 3 close (81.3); page 4 too many
+- Hires by Function: page 1 different (55.2)
+- Top Six Functions: pages 1-2 different (15.5 to 40.2)
+- Hires by Industry: page 1 different (61.1)
 - Top Five Industries: page 1 different (33.6); page 2 too many
-- Hires by Location: page 1 different (48.4); page 2 missing
-- Job Source: page 1 different (54.1)
+- Hires by Location: page 1 different (47.5); page 2 missing
+- Job Source: page 1 different (52.5)
 
 **`PUB-0007`**
 
-- Profile of Class: pages 1-2 different (36.4 to 53.1); page 3 close (87.9); page 4 too many
-- Hires by Function: page 1 different (53.0)
-- Top Six Functions: pages 1-2 different (15.5 to 40.5)
-- Hires by Industry: page 1 different (61.5)
+- Profile of Class: pages 1-2 different (36.4 to 52.5); page 3 close (87.9); page 4 too many
+- Hires by Function: page 1 different (55.2)
+- Top Six Functions: pages 1-2 different (15.5 to 40.2)
+- Hires by Industry: page 1 different (61.1)
 - Top Five Industries: page 1 different (33.6); page 2 too many
-- Hires by Location: page 1 different (48.4); page 2 missing
-- Job Source: page 1 different (54.1)
+- Hires by Location: page 1 different (47.5); page 2 missing
+- Job Source: page 1 different (52.5)
 
 **`PUB-0008`**
 
@@ -238,17 +238,17 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0009`**
 
-- Application Form (CEP): pages 1-2 different (25.8 to 41.3); pages 3-4 too many
+- Application Form (CEP): pages 1-2 different (25.8 to 41.4); pages 3-4 too many
 
 **`PUB-0010`**
 
-- Profile of Class: pages 1-2 different (52.6 to 68.7)
-- Hires by Function: page 1 different (53.0)
-- Top Six Functions: pages 1-2 different (15.5 to 40.5)
-- Hires by Industry: page 1 different (61.5)
+- Profile of Class: pages 1-2 different (52.0 to 68.7)
+- Hires by Function: page 1 different (55.2)
+- Top Six Functions: pages 1-2 different (15.5 to 40.2)
+- Hires by Industry: page 1 different (61.1)
 - Top Five Industries: page 1 different (33.6); page 2 too many
-- Hires by Location: page 1 different (48.4); page 2 missing
-- Job Source: page 1 different (54.1)
+- Hires by Location: page 1 different (47.5); page 2 missing
+- Job Source: page 1 different (52.5)
 
 **`PUB-0011`**
 
@@ -263,7 +263,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0024`**
 
-- Instance1: page 1 different (37.8); page 2 too many
+- Instance1: page 1 different (44.6); page 2 too many
 
 **`PUB-0029`**
 
@@ -271,7 +271,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0050`**
 
-- Sheet1: pages 1-48 different (15.5 to 44.3); pages 49-50 too many
+- Sheet1: pages 1-48 different (15.6 to 44.3); pages 49-50 too many
 
 **`PUB-0059`**
 
@@ -291,7 +291,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0100`**
 
-- samplelist: pages 1-2 different (44.7 to 52.6)
+- samplelist: pages 1-2 different (44.6 to 52.6)
 - lists: pages 1-3 different (45.8 to 54.8); page 4 too many
 
 **`PUB-0105`**
@@ -354,25 +354,25 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - Document submission Details: page 1 close (71.8)
 - State Master: page 1 different (53.7)
 - Country Master: pages 1-5 different (47.2 to 49.8); page 6 too many
-- Dump Type: page 1 close (73.7)
+- Dump Type: page 1 close (73.6)
 - KYC_MODE: page 1 different (47.9)
 
 **`PUB-0176`**
 
 - Home: pages 1-2 different (53.7 to 56.3)
-- Products1: page 1 different (58.5)
-- Products2: page 1 different (59.6)
-- Book tour: page 1 different (55.8)
-- Grades: pages 1-2 different (42.6 to 50.3)
-- Customers1: pages 1-2 different (43.3 to 46.7)
+- Products1: page 1 different (59.8)
+- Products2: page 1 different (60.2)
+- Book tour: page 1 different (58.6)
+- Grades: pages 1-2 different (42.6 to 50.7)
+- Customers1: pages 1-2 different (45.7 to 46.7)
 - Quarters: pages 1-6 different (50.7 to 61.0)
-- Bike rating: pages 1-2 different (44.6 to 47.5)
-- FY months: pages 1-2 different (11.7 to 55.1)
-- Regional sales: pages 1-2 different (44.6 to 51.5)
-- Regional sales2: pages 1-2 different (44.6 to 51.8)
-- Regional sales3: pages 1-2 different (44.6 to 51.7)
-- Mountains: page 1 different (58.1); page 2 missing
-- Category sales: page 1 different (54.1)
+- Bike rating: pages 1-2 different (45.9 to 47.5)
+- FY months: pages 1-2 different (11.7 to 55.6)
+- Regional sales: pages 1-2 different (44.6 to 51.6)
+- Regional sales2: pages 1-2 different (44.6 to 51.9)
+- Regional sales3: pages 1-2 different (44.6 to 51.8)
+- Mountains: page 1 different (59.8); page 2 missing
+- Category sales: page 1 different (59.8)
 - Banded rows: pages 1-2 different (47.9 to 59.6)
 - Compare to totals: pages 1-3 different (7.5 to 54.4); pages 4-6 too many
 - Products3: page 1 different (59.1)
@@ -408,12 +408,12 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0208`**
 
-- Basic features: pages 1-2 different (33.8 to 47.1)
+- Basic features: pages 1-2 different (33.6 to 47.9)
 - Advanced features: pages 1-2 different (52.3 to 54.6); page 3 missing
 
 **`PUB-0210`**
 
-- CF: pages 1-3 different (30.9 to 32.6)
+- CF: pages 1-3 different (35.8 to 49.4)
 
 **`PUB-0212`**
 
@@ -427,8 +427,8 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0225`**
 
-- Profile: page 1 different (54.6)
-- List: pages 1-2 different (53.2 to 60.6)
+- Profile: page 1 different (54.7)
+- List: pages 1-2 different (53.1 to 60.7)
 - Query: pages 1-243 different (8.0 to 47.9); pages 244-255 too many
 - dropdowns: pages 1-2 different (49.6 to 50.0)
 - query2: pages 1-33 different (16.8 to 42.5); pages 34-51 too many
@@ -497,10 +497,10 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0289`**
 
-- Лист 1: pages 1-1714 different (17.4 to 52.5); pages 1715-3321 missing
+- Лист 1: pages 1-1714 different (17.4 to 52.6); pages 1715-3321 missing
 
 **`PUB-0331`**
 
-- Text: page 1 different (57.8)
-- Numbers: page 1 different (58.3)
+- Text: page 1 close (71.6)
+- Numbers: page 1 close (71.3)
 - Dates: page 1 different (67.1)

@@ -6,10 +6,10 @@
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 56.4,
+    "likeness": 56.9,
     "samePages": 278,
-    "everyWord": 213,
-    "acceptable": 175,
+    "everyWord": 214,
+    "acceptable": 176,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -18,11 +18,11 @@
   "reasons": [
     {
       "kind": "columns",
-      "files": 225
+      "files": 227
     },
     {
       "kind": "word",
-      "files": 34
+      "files": 32
     },
     {
       "kind": "start",
@@ -117,7 +117,7 @@
     {
       "id": "PUB-0006",
       "outcome": "compared",
-      "likeness": 53,
+      "likeness": 52.4,
       "excelPages": 11,
       "pages": 12,
       "wordsMissing": 75,
@@ -129,7 +129,7 @@
     {
       "id": "PUB-0007",
       "outcome": "compared",
-      "likeness": 53,
+      "likeness": 52.5,
       "excelPages": 11,
       "pages": 12,
       "wordsMissing": 75,
@@ -165,7 +165,7 @@
     {
       "id": "PUB-0010",
       "outcome": "compared",
-      "likeness": 52.5,
+      "likeness": 52,
       "excelPages": 10,
       "pages": 10,
       "wordsMissing": 77,
@@ -693,14 +693,14 @@
     {
       "id": "PUB-0054",
       "outcome": "compared",
-      "likeness": 52,
+      "likeness": 54.1,
       "excelPages": 2,
       "pages": 1,
-      "wordsMissing": 14,
+      "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027Balance\u0027 is on the page and cannot be seen"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027Balance\u0027, stands 15 pt too far left"
     },
     {
       "id": "PUB-0055",
@@ -1749,14 +1749,14 @@
     {
       "id": "PUB-0142",
       "outcome": "compared",
-      "likeness": 45.9,
+      "likeness": 51.3,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 140,
+      "wordsMissing": 61,
       "wordsExtra": 34,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027Checked\u0027 is on the page and cannot be seen"
+      "reasonKind": "columns",
+      "reason": "from \u0027Ion\u0027 on, words stand 5 pt too far left"
     },
     {
       "id": "PUB-0143",
@@ -3045,14 +3045,14 @@
     {
       "id": "PUB-0250",
       "outcome": "compared",
-      "likeness": 0,
+      "likeness": 83.8,
       "excelPages": 6,
       "pages": 6,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.84897 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.84728 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
     },
     {
       "id": "PUB-0251",
@@ -3213,12 +3213,12 @@
     {
       "id": "PUB-0264",
       "outcome": "compared",
-      "likeness": 58.9,
+      "likeness": 76.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 1,
       "wordsExtra": 0,
-      "band": "D",
+      "band": "A",
       "reasonKind": "columns",
       "reason": "from \u0027Name\u0027 on, words stand 5 pt too far left"
     },
@@ -3513,7 +3513,7 @@
     {
       "id": "PUB-0289",
       "outcome": "compared",
-      "likeness": 52.5,
+      "likeness": 52.6,
       "excelPages": 3321,
       "pages": 1714,
       "wordsMissing": 47107,
@@ -4281,7 +4281,7 @@
     {
       "id": "PUB-0353",
       "outcome": "compared",
-      "likeness": 8.2,
+      "likeness": 47.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4341,7 +4341,7 @@
     {
       "id": "PUB-0358",
       "outcome": "compared",
-      "likeness": 23.7,
+      "likeness": 34.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,

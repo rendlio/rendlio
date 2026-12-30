@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-30T02:18:10Z",
+  "generatedAtUtc": "2026-12-30T06:02:34Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -92,38 +92,38 @@
     "ofl-only": {
       "files": 336,
       "bands": {
-        "A": 109,
+        "A": 110,
         "B": 66,
         "C": 20,
-        "D": 141
+        "D": 140
       },
-      "acceptablePct": 52.1,
+      "acceptablePct": 52.4,
       "g1": {
-        "denominator": 209,
-        "acceptable": 129,
-        "pct": 61.7
+        "denominator": 211,
+        "acceptable": 131,
+        "pct": 62.1
       },
       "honestFlagging": {
-        "files": 127,
-        "pass": 100,
-        "pct": 78.7
+        "files": 125,
+        "pass": 98,
+        "pct": 78.4
       },
       "perArea": {
         "PARSE": {
           "files": 336,
-          "acceptablePct": 52.1
+          "acceptablePct": 52.4
         },
         "STY": {
           "files": 333,
-          "acceptablePct": 52.3
+          "acceptablePct": 52.6
         },
         "NUM": {
           "files": 336,
-          "acceptablePct": 52.1
+          "acceptablePct": 52.4
         },
         "LAY": {
           "files": 336,
-          "acceptablePct": 52.1
+          "acceptablePct": 52.4
         },
         "CF": {
           "files": 22,
@@ -139,7 +139,7 @@
         },
         "TXT": {
           "files": 336,
-          "acceptablePct": 52.1
+          "acceptablePct": 52.4
         },
         "PDF": {
           "files": 18,
@@ -1479,7 +1479,7 @@
           "acceptable": false,
           "criticals": 92,
           "majors": 2,
-          "minors": 11,
+          "minors": 10,
           "g1": true,
           "honestFlagging": null
         },
@@ -2635,11 +2635,11 @@
         },
         {
           "id": "PUB-0264",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 1,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 5,
           "g1": true,
           "honestFlagging": null
         },
@@ -3450,8 +3450,8 @@
           "criticals": 0,
           "majors": 1,
           "minors": 1,
-          "g1": false,
-          "honestFlagging": "pass"
+          "g1": true,
+          "honestFlagging": null
         },
         {
           "id": "PUB-0354",
@@ -3500,8 +3500,8 @@
           "criticals": 7,
           "majors": 7,
           "minors": 11,
-          "g1": false,
-          "honestFlagging": "pass"
+          "g1": true,
+          "honestFlagging": null
         },
         {
           "id": "PUB-0359",

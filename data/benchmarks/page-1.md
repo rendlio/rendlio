@@ -7,10 +7,10 @@ Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only
 | | Files |
 |---|---:|
 | Compared | 336 |
-| **Alike, on average** | **56.4** |
+| **Alike, on average** | **56.9** |
 | As many pages as Excel | 278 |
-| Every word and number there, and no other | 213 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 175 |
+| Every word and number there, and no other | 214 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 176 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -21,8 +21,8 @@ Read from the top left. Everything after the first difference is usually its con
 
 | First difference | Files |
 |---|---:|
-| columns | 225 |
-| word | 34 |
+| columns | 227 |
+| word | 32 |
 | start | 11 |
 | pages | 6 |
 | rows | 4 |
@@ -42,11 +42,11 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0003 | 54.0 | 2 | 2 | 38 / 36 | D | '가나다' reads '가가가' |
 | PUB-0004 | - | - | - | - | - | nothing to print |
 | PUB-0005 | - | - | - | - | - | nothing to print |
-| PUB-0006 | 53.0 | 12 | 11 | 75 / 11 | D | the first word, 'The', stands 10 pt too far right |
-| PUB-0007 | 53.0 | 12 | 11 | 75 / 11 | D | from 'The' on, words stand 10 pt too far right |
+| PUB-0006 | 52.4 | 12 | 11 | 75 / 11 | D | the first word, 'The', stands 10 pt too far right |
+| PUB-0007 | 52.5 | 12 | 11 | 75 / 11 | D | from 'The' on, words stand 10 pt too far right |
 | PUB-0008 | 41.0 | 4 | 2 | 4 / 122 | D | the first word, 'China', stands 53 pt too far right |
 | PUB-0009 | 41.4 | 4 | 2 | 4 / 122 | D | the first word, 'testdoc', stands 11 pt too far right |
-| PUB-0010 | 52.5 | 10 | 10 | 77 / 10 | D | the first word, 'The', stands 10 pt too far right |
+| PUB-0010 | 52.0 | 10 | 10 | 77 / 10 | D | the first word, 'The', stands 10 pt too far right |
 | PUB-0011 | 19.4 | 47 | 45 | 0 / 0 | D | the first word, 'ABD', stands 8 pt too low |
 | PUB-0012 | 35.7 | 1 | 1 | 0 / 0 | B | from '1' on, words stand 8 pt too far left |
 | PUB-0013 | 59.7 | 1 | 1 | 0 / 0 | A | from '123' on, words stand 8 pt too far left |
@@ -90,7 +90,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0051 | 79.3 | 2 | 2 | 0 / 0 | A | from 'Bar' on, words stand 5 pt too far left |
 | PUB-0052 | 71.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0053 | 94.0 | 4 | 4 | 0 / 0 | A | - |
-| PUB-0054 | 52.0 | 1 | 2 | 14 / 0 | D | 'Balance' is on the page and cannot be seen |
+| PUB-0054 | 54.1 | 1 | 2 | 0 / 0 | D | the first word, 'Balance', stands 15 pt too far left |
 | PUB-0055 | - | - | - | - | - | nothing to print |
 | PUB-0056 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0057 | 28.1 | 4 | 4 | 20 / 9 | D | the first word, 'ID', stands 7 pt too low |
@@ -178,7 +178,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0139 | 55.2 | 1 | 1 | 0 / 0 | A | from 'd1' on, words stand 11 pt too far left |
 | PUB-0140 | 72.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0141 | 58.8 | 1 | 1 | 0 / 0 | B | the first word, '1', stands 4 pt too far left |
-| PUB-0142 | 45.9 | 2 | 2 | 140 / 34 | D | 'Checked' is on the page and cannot be seen |
+| PUB-0142 | 51.3 | 2 | 2 | 61 / 34 | D | from 'Ion' on, words stand 5 pt too far left |
 | PUB-0143 | 71.6 | 1 | 1 | 1 / 0 | A | 'https://en.wikipedia.org/wiki/Apache\_POI...' is cut off |
 | PUB-0144 | 45.5 | 1 | 2 | 14 / 0 | D | from '1' on, words stand 8 pt too far left |
 | PUB-0145 | 61.4 | 1 | 1 | 0 / 0 | D | from 'Campo1' on, words stand 5 pt too far left |
@@ -286,7 +286,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0247 | 29.9 | 3 | 4 | 19 / 0 | D | the first word, '1', stands 4 pt too far left |
 | PUB-0248 | 52.3 | 1 | 1 | 14 / 0 | B | from 'B1' on, words stand 5 pt too far left |
 | PUB-0249 | 46.8 | 3 | 3 | 86 / 68 | D | the first word, 'Style', stands 10 pt too far left |
-| PUB-0250 | 0.0 | 6 | 6 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.84897 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
+| PUB-0250 | 83.8 | 6 | 6 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.84728 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0251 | 55.6 | 1 | 1 | 2 / 0 | A | '1.497866136777+1.10714871779409i' is cut off |
 | PUB-0252 | 81.4 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0253 | 79.6 | 1 | 1 | 0 / 0 | A | - |
@@ -300,7 +300,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0261 | 46.4 | 44 | 40 | 0 / 75 | D | from 'Last' on, words stand 31 pt too far left |
 | PUB-0262 | 82.4 | 1 | 1 | 0 / 0 | B | from 'Exchange' on, words stand 6 pt too far left |
 | PUB-0263 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
-| PUB-0264 | 58.9 | 1 | 1 | 1 / 0 | D | from 'Name' on, words stand 5 pt too far left |
+| PUB-0264 | 76.2 | 1 | 1 | 1 / 0 | A | from 'Name' on, words stand 5 pt too far left |
 | PUB-0265 | 85.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0266 | 15.6 | 2 | 2 | 16 / 0 | D | the first word, '1', stands 4 pt too far left |
 | PUB-0267 | 11.6 | 1 | 1 | 22 / 0 | D | the first word, '1', stands 4 pt too far left |
@@ -325,7 +325,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0286 | 34.3 | 1 | 1 | 1 / 1 | D | '#REF!' reads '30' |
 | PUB-0287 | 0.0 | 82 | 84 | 322 / 33 | D | 'Introduction' is on page 5, Excel prints it on page 1 |
 | PUB-0288 | 75.4 | 1 | 1 | 0 / 0 | A | from '123.00' on, words stand 8 pt too far left |
-| PUB-0289 | 52.5 | 1714 | 3321 | 47107 / 39923 | D | the first word, 'Прайс-лист', stands 4 pt too far left |
+| PUB-0289 | 52.6 | 1714 | 3321 | 47107 / 39923 | D | the first word, 'Прайс-лист', stands 4 pt too far left |
 | PUB-0290 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0291 | 79.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0292 | 55.6 | 3 | 3 | 0 / 0 | C | from '111' on, words stand 9 pt too far left |
@@ -389,11 +389,11 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0350 | 71.5 | 1 | 1 | 0 / 0 | B | from 'North' on, words stand 6 pt too far right |
 | PUB-0351 | 2.3 | 1 | 1 | 0 / 0 | C | the first word, 'region', stands 45 pt too far right |
 | PUB-0352 | 39.8 | 1 | 1 | 0 / 0 | D | the first word, 'region', stands 44 pt too far right |
-| PUB-0353 | 8.2 | 1 | 1 | 0 / 0 | B | the first word, 'region', stands 34 pt too far right |
+| PUB-0353 | 47.7 | 1 | 1 | 0 / 0 | B | the first word, 'region', stands 34 pt too far right |
 | PUB-0354 | 74.8 | 1 | 1 | 0 / 0 | B | from 'revenue' on, words stand 4 pt too far left |
 | PUB-0355 | 56.2 | 1 | 1 | 0 / 0 | D | from 'North' on, words stand 6 pt too far right |
 | PUB-0356 | 74.8 | 1 | 1 | 0 / 0 | B | from 'revenue' on, words stand 4 pt too far left |
 | PUB-0357 | 67.2 | 1 | 1 | 3 / 3 | D | '都市' reads '京京' |
-| PUB-0358 | 23.7 | 1 | 1 | 0 / 0 | D | the first word, 'region', stands 45 pt too far right |
+| PUB-0358 | 34.3 | 1 | 1 | 0 / 0 | D | the first word, 'region', stands 45 pt too far right |
 | PUB-0359 | 71.5 | 1 | 1 | 0 / 0 | B | from 'North' on, words stand 6 pt too far right |
 | PUB-0360 | 51.6 | 1 | 1 | 0 / 0 | B | from 'North' on, words stand 6 pt too far right |

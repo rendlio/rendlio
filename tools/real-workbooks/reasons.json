@@ -344,9 +344,9 @@
     "wordsExtra": 0
   },
   "meeting-minutes": {
-    "reason": "The text after a bold beginning is bold too: every item is bold from the first word to the last",
+    "reason": "The font is a wider one than Garamond, so the lines of the items break elsewhere and the rows are taller",
     "area": "text in cells",
-    "likeness": 53.2,
+    "likeness": 54.3,
     "pages": 2,
     "wordsMissing": 0,
     "wordsExtra": 0
