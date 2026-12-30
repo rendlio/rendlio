@@ -628,7 +628,6 @@ public sealed class DrawingReaderTests
             .Kind.ShouldBe(LimitKind.ImagesPerSheet);
     }
 
-    /// <summary>One anchored picture over the resolvable relationship, for the cap assertions.</summary>
     /// <summary>What an <c>xdr:cNvPr</c> holds, and whether the frame is a link by it (FS-03 §15.3).</summary>
     [Theory]
     [InlineData("""<a:hlinkClick r:id="rId9"/>""", true)]
@@ -678,6 +677,7 @@ public sealed class DrawingReaderTests
             .Frames.ShouldHaveSingleItem().Linked.ShouldBeFalse();
     }
 
+    /// <summary>One anchored picture over the resolvable relationship, for the cap assertions.</summary>
     private static string PictureAnchor() => Anchor(
         "oneCellAnchor",
         From(0, 0, 0, 0) + Ext(1, 1)

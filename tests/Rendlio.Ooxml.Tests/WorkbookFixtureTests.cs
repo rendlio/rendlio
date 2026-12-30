@@ -75,9 +75,10 @@ public sealed class WorkbookFixtureTests
         WorkbookRunResult result = Sheets();
 
         // Pinned, not endorsed. FS-01 §2.1/§2.2 list no row for the dialogsheet or xlMacrosheet
-        // relationship types, so the part graph classifies both as unknown and warns — while the sheet's *kind* still resolves, from the part's content type. This is
-        // the same shape as OPEN-14's housekeeping parts and is recorded as FS-01 OPEN-17; the
-        // assertion exists so that resolving it has to change this test on purpose.
+        // relationship types, so the part graph classifies both as unknown and warns — while the
+        // sheet's *kind* still resolves, from the part's content type. This is the same shape as
+        // OPEN-14's housekeeping parts and is recorded as FS-01 OPEN-17; the assertion exists so that
+        // resolving it has to change this test on purpose.
         result.Count(ParseWarnings.UnknownPart).ShouldBe(2);
         result.ExitCode.ShouldBe(1);
         result.Status.ShouldBe(ReportStatus.Warnings);

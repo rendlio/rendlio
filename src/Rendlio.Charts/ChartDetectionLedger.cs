@@ -1,3 +1,4 @@
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Charts;
@@ -35,6 +36,19 @@ public sealed class ChartDetectionLedger
     private readonly List<Entry> _entries = [];
     private readonly Dictionary<string, int> _byPart = new(StringComparer.Ordinal);
 
+    /// <summary>The drawings each chart hangs on, by part name, once for each relationship.</summary>
+    /// <remarks>
+    /// Never joined with <see cref="Sheets"/>. A small file can name one drawing twenty thousand times and
+    /// one chart on it as often, and the pairs of the two would be four hundred million.
+    /// </remarks>
+    internal ILookup<string, string> Drawings { get; init; } = None;
+
+    /// <summary>The sheets each drawing belongs to, by part name, once for each relationship.</summary>
+    internal ILookup<string, string> Sheets { get; init; } = None;
+
+    private static ILookup<string, string> None { get; } =
+        Array.Empty<string>().ToLookup(static name => name, OpcPartName.Comparer);
+
     /// <summary>How many chart parts the detection pass reached.</summary>
     public int Count => _entries.Count;
 
@@ -43,21 +57,17 @@ public sealed class ChartDetectionLedger
     /// </summary>
     /// <param name="partName">The OPC part name.</param>
     /// <param name="detection">What the pass found.</param>
-    /// <param name="sheets">The part names of the sheets whose drawings hold the chart.</param>
     /// <exception cref="ArgumentException"><paramref name="partName"/> is null or empty.</exception>
-    /// <exception cref="ArgumentNullException">
-    /// <paramref name="detection"/> or <paramref name="sheets"/> is null.
-    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="detection"/> is null.</exception>
     /// <remarks>
     /// A part recorded twice keeps its first reading, which is the same de-duplication
     /// <c>ChartParts.Report</c> applied before this type existed: one part is one chart however many
     /// arrows reach it.
     /// </remarks>
-    internal void Record(string partName, ChartDetection detection, IReadOnlyCollection<string> sheets)
+    internal void Record(string partName, ChartDetection detection)
     {
         ArgumentException.ThrowIfNullOrEmpty(partName);
         ArgumentNullException.ThrowIfNull(detection);
-        ArgumentNullException.ThrowIfNull(sheets);
 
         if (_byPart.ContainsKey(partName))
         {
@@ -65,7 +75,7 @@ public sealed class ChartDetectionLedger
         }
 
         _byPart.Add(partName, _entries.Count);
-        _entries.Add(new Entry(partName, detection, sheets));
+        _entries.Add(new Entry(partName, detection));
     }
 
     /// <summary>
@@ -122,6 +132,7 @@ public sealed class ChartDetectionLedger
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(detail);
 
+        HashSet<string> notAsked = LeftOutDrawings(leftOut);
         for (int index = 0; index < _entries.Count; index++)
         {
             Entry entry = _entries[index];
@@ -148,7 +159,7 @@ public sealed class ChartDetectionLedger
                 [entry.PartName, entry.Detection.TypeList],
                 where);
 
-            bool asked = leftOut is null || entry.Sheets.Count == 0 || !entry.Sheets.All(leftOut.Contains);
+            bool asked = !StandsOnlyOn(notAsked, entry.PartName);
             foreach (ChartConstruct construct in entry.Detection.Constructs)
             {
                 ChartParts.Add(
@@ -161,10 +172,25 @@ public sealed class ChartDetectionLedger
         }
     }
 
+    /// <summary>The drawings that belong to sheets of <paramref name="leftOut"/> and to no other.</summary>
+    private HashSet<string> LeftOutDrawings(IReadOnlySet<string>? leftOut) =>
+        leftOut is null or { Count: 0 }
+            ? []
+            : Sheets
+                .Where(drawing => drawing.All(leftOut.Contains))
+                .Select(static drawing => drawing.Key)
+                .ToHashSet(OpcPartName.Comparer);
+
+    /// <summary>
+    /// Whether the drawings the chart hangs on are all among <paramref name="drawings"/>. A chart that
+    /// hangs on no sheet's drawing stands on none.
+    /// </summary>
+    private bool StandsOnlyOn(HashSet<string> drawings, string chart)
+    {
+        IEnumerable<string> own = Drawings[chart].Where(Sheets.Contains);
+        return drawings.Count > 0 && own.Any() && own.All(drawings.Contains);
+    }
+
     /// <summary>One part's reading, and whether anything has spoken for it yet.</summary>
-    private readonly record struct Entry(
-        string PartName,
-        ChartDetection Detection,
-        IReadOnlyCollection<string> Sheets,
-        bool Settled = false);
+    private readonly record struct Entry(string PartName, ChartDetection Detection, bool Settled = false);
 }

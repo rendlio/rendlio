@@ -135,6 +135,33 @@ internal static class ChartRun
         return new ChartRunResult(builder.Build(Envelope(container)), graph);
     }
 
+    /// <summary>
+    /// Runs the chart stage alone over a package assembled in memory, as a conversion does that was not
+    /// asked to print some of the sheets.
+    /// </summary>
+    /// <param name="leftOut">The part names of those sheets.</param>
+    /// <param name="parts">Part name and content, in the order they enter the container.</param>
+    /// <returns>The report, and the bytes the stage allocated, without those of the part graph.</returns>
+    internal static (CompatibilityReport Report, long Allocated) LeftOut(
+        IReadOnlySet<string> leftOut,
+        params (string Name, string Content)[] parts)
+    {
+        byte[] container = Zip(parts);
+        var builder = new ReportBuilder(Messages);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, builder);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ChartParts.DetectParts(package, graph, governor, builder)
+            .Report(builder, ChartParts.NotRenderedDetail, leftOut);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        return (builder.Build(Envelope(container)), allocated);
+    }
+
     /// <summary>A relationship type in the <c>officeDocument</c> family.</summary>
     /// <param name="kind">The last segment, such as <c>drawing</c> or <c>chart</c>.</param>
     /// <returns>The full type URI.</returns>

@@ -39,9 +39,8 @@ public static class UnrenderedSheets
     public const string MacroSheetKind = "macro sheet";
 
     private const string ChartsheetSelectedDetail =
-        "A chartsheet is in the print selection and charts are not enabled at this milestone "
-        + "(FS-01 §4.9). FS-03 §4.3 gives a chartsheet one full page from M1S; until then the "
-        + "sheet contributes no page at all.";
+        "A chartsheet is in the print selection (FS-01 §4.9). Excel prints it as one full page of its "
+        + "own (FS-03 §4.3), and that page is not in the output yet.";
 
     private const string ChartsheetSkippedDetail =
         "A chartsheet is present and outside the print selection (FS-01 §4.9). Nothing was asked "

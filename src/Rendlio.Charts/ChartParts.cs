@@ -197,9 +197,12 @@ public static class ChartParts
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
-        var ledger = new ChartDetectionLedger();
+        var ledger = new ChartDetectionLedger
+        {
+            Drawings = SourcesOf(graph, PartRole.Chart),
+            Sheets = SourcesOf(graph, PartRole.Drawing),
+        };
         var seen = new HashSet<string>(OpcPartName.Comparer);
-        ILookup<string, string> sheets = SheetsOf(graph);
 
         foreach (GraphPart part in graph.OfRole(PartRole.Chart))
         {
@@ -224,24 +227,17 @@ public static class ChartParts
                 // NullReferenceException in a stage FS-12 §10.4 makes unconditional.
                 ?? ChartDetection.Empty;
 
-            ledger.Record(entry.Name, detection, [.. sheets[entry.Name]]);
+            ledger.Record(entry.Name, detection);
         }
 
         return ledger;
     }
 
-    /// <summary>The sheets each chart stands on, all by part name: chart, drawing, sheet.</summary>
-    private static ILookup<string, string> SheetsOf(OpcPartGraph graph)
-    {
-        ILookup<string, string> drawings = graph.OfRole(PartRole.Drawing)
+    /// <summary>What each part of a role hangs on: its own name, and the names of the parts that name it.</summary>
+    private static ILookup<string, string> SourcesOf(OpcPartGraph graph, PartRole role) =>
+        graph.OfRole(role)
             .Where(static part => part.Part is not null)
             .ToLookup(static part => part.Part!.Name, static part => part.Source, OpcPartName.Comparer);
-
-        return graph.OfRole(PartRole.Chart)
-            .Where(static part => part.Part is not null)
-            .SelectMany(part => drawings[part.Source], static (part, sheet) => (Chart: part.Part!.Name, Sheet: sheet))
-            .ToLookup(static one => one.Chart, static one => one.Sheet, OpcPartName.Comparer);
-    }
 
     /// <summary>
     /// Reads one chart part: FS-05 §12's table over a forward-only pass.
