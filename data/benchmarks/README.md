@@ -29,17 +29,20 @@ Of 360 public files Excel prints 336. Over those:
 
 | | |
 |---|---:|
-| Page 1 alike, on average (0 to 100) | **83.2** |
-| As many pages as Excel | 310 |
-| Every word and number there, and no other | 247 |
-| Acceptable by the rubric | 213 |
+| Page 1 alike, on average (0 to 100) | **56.9** |
+| As many pages as Excel | 278 |
+| Every word and number there, and no other | 214 |
+| Acceptable by the rubric | 176 |
 
 Of the other 24, Excel prints nothing of 15 and neither do we, and Excel does not open 9.
 
-In 151 files something on page 1 differs that the comparison can name. Read from the top left, the first of it is
-most often a word that stands elsewhere or is missing (61 files), a column's edge (32) or a drawing (29);
-[`page-1.md`](page-1.md) counts them all and names the first difference of every file. In 81 files a word that
-Excel shows is missing somewhere in the document, and in 55 there is one that Excel does not have.
+Two causes stand behind most of it, and both are ours:
+
+- **Columns come out too narrow.** In 227 files the first difference is a word that stands too far left or
+  right. Over the 127 files with enough words to tell, the median page of ours is 0.93 times as wide as Excel's.
+- **Words are cut off.** In 28 files, 107 words that Excel shows whole on page 1 are cut or cannot be seen on
+  ours. In most of these files it is long text that runs past the last column: Excel prints it to its end,
+  and we stop at the column's edge.
 
 ## What the numbers mean
 
@@ -55,8 +58,8 @@ which holds a cut word whole.
 **Acceptable** is a different question, and the rubric that answers it was signed before the first
 measurement and is not adjusted to results. It asks for the right pages, the right words and no large drift
 of shared edges. It does not notice a nearly empty page whose few words stand in the wrong place, and it
-reads the PDF's text and not the page: one of the 213 acceptable files, PUB-0077, is less than 25 alike. Read
-the two together.
+reads the PDF's text and not the page: 7 of the 176 acceptable files are less than 25 alike, and in 13 a
+word of page 1 is cut off or cannot be seen. Read the two together.
 
 **These numbers do not continue the ones of 17 September** ([153 of 349 acceptable](2026-09-17.md), version
 1.0.0). Since then the engine lost an evaluation mark it printed across every page, Excel is a newer build
@@ -71,7 +74,8 @@ on another computer, and the measuring itself was corrected. From here on they a
 - **Excel's side.** Microsoft Excel 16.0.20625.20254, exported on 29 December 2026.
 - **Our side.** The command line of this repository with a fixed set of open fonts (`ofl-only`), as on a
   server without Microsoft's. Part of every difference is therefore the shape of the letters. The other
-  profile, with Microsoft's fonts, has never been measured: Aptos is missing on the computer.
+  profile, with Microsoft's fonts, has not been measured yet: which fonts it is made of is recorded only since
+  30 December 2026 ([`spec/font-profiles/ms-fonts`](../../spec/font-profiles/ms-fonts/README.md)).
 - **The conditions are the same on both sides.** Excel's numbers and dates are in the format of the United
   States, and so are ours. Both print 29 December 2026 where a page asks for the date. A cell that
   calculates today's date keeps the value it was saved with. A sheet that names no paper is on Letter.
@@ -86,30 +90,38 @@ measured beside the real workbooks and only counted there.
 
 ## Measuring it yourself
 
-The scores can be repeated from what is published, except for Excel's own PDFs, which need an Excel:
+No Excel is needed: the workbooks and the PDFs Excel printed of them are one file, which `fetch.ps1` puts into a
+folder outside the repository.
 
 ```bash
-pwsh -File tools/corpus-mirror/rebuild-poi-batch-1.ps1 -PoiPath <poi>/test-data/spreadsheet
-RENDLIO_WRITE_CORPUS=1 dotnet test tests/Rendlio.Harness --filter FullyQualifiedName~CorpusBatchRegeneration
-pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
-
-# Windows with a licensed Excel; into oracle/<build>/
-dotnet run --project tests/Rendlio.Harness.OracleRunner -- export
+export RENDLIO_HARNESS_DATA=<a new folder>
+pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
+pwsh tools/font-profiles/fetch.ps1 -Destination "$RENDLIO_HARNESS_DATA/fonts/ofl-only"
 
 dotnet build src/Rendlio.Cli
 dotnet run --project tests/Rendlio.Harness.Cli -- score --profile ofl-only
 ```
 
-The last command takes about ten minutes, most of them for four files of 500 to 2,000 pages, and ends with one line of numbers and one line "before ->
-after" against the table here. Two runs over the same files give the same table, byte for byte. Each of the
-332 Excel documents we compared with itself came out at 100.
+The last command ends with one line of numbers and one line "before -> after" against the table here, and with
+`--no-worse` it fails when a file is worse than in it. Two runs over the same files give the same table, byte for
+byte. Each of the 332 Excel documents we compared with itself came out at 100.
 
-The scoring survives the whole set. A page too large to rasterise is refused by name (`HRN023`), and a file that takes
-longer than a quarter of an hour is given up by name (`HRN024`); in this run neither happened. Of the one file with
-more than 2,000 pages, as many as Excel prints, page 1 alone is compared (`HRN025`), so it has no band.
+Excel's PDFs can be made anew on Windows with a licensed Excel
+(`dotnet run --project tests/Rendlio.Harness.OracleRunner -- export`), and the workbooks from where they come from
+([`tools/corpus-mirror`](../../tools/corpus-mirror/README.md)).
 
-It is not run every night yet: GitHub's machines have no Excel, and the comparison under Microsoft's fonts
-stops at the missing Aptos (`FNT003`).
+The scoring survives the whole set. Two sentences that stood here said otherwise; a page too large to
+rasterise is refused by name (`HRN023`), and a file that takes longer than a quarter of an hour is given up
+by name (`HRN024`). In this run neither happened.
+
+## On every change, and every night
+
+GitHub's own machines hold every change against [`real-files.md`](real-files.md), over our own fifteen workbooks
+(`.github/workflows/build.yml`, the job `likeness`), and every night over all 56 real workbooks and page 1 of the 360
+(`corpus-nightly.yml`). A run is red when a page is worse than the table says, and names it. So a change that is meant
+to make a page worse publishes the table with it.
+
+The comparison under Microsoft's fonts does not run there: those fonts are on no machine of GitHub's (`FNT001`).
 
 ## Confidential files
 
