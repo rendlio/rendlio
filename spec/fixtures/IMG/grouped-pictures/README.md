@@ -47,16 +47,16 @@ draws its picture and then its box, inside the page's clip. In points on page 1:
 
 | group | the picture | its payload |
 |---|---|---|
-| `Stretched` | (70.4, 59.4286, 169.0286, 60.1143) | the part |
-| `Upside down` | (341.2, 59.4286, 111.7714, 60.1143), right of its box | turned by 180° |
-| `Mirrored` | (98.3429, 149.6, 111.7714, 60.1143), right of its box | left and right exchanged |
-| `Quarter turn` | (328.2572, 144.6, 56.5714, 120.2286), above its box | turned by 90° |
-| `Cropped member` | (100.4, 247.2857, 27.4286, 30.0572) | columns 16–31, rows 4–19 |
-| `Nested` | (70.4, 329.9428, 113.1428, 60.1429) | top and bottom exchanged |
-| `Vector` | (286.6857, 329.9428, 111.7714, 60.1429) | two paths, filling the frame |
-| `Tilted` | (92.2718, 433.1857, 111.7714, 60.1143), **not turned**; its box is | the part |
+| `Stretched` | (70.4, 74.0286, 169.0286, 60.1143) | the part |
+| `Upside down` | (341.2, 74.0286, 111.7714, 60.1143), right of its box | turned by 180° |
+| `Mirrored` | (98.3429, 164.2, 111.7714, 60.1143), right of its box | left and right exchanged |
+| `Quarter turn` | (328.2572, 159.2, 56.5714, 120.2286), above its box | turned by 90° |
+| `Cropped member` | (100.4, 261.8857, 27.4286, 30.0572) | columns 16–31, rows 4–19 |
+| `Nested` | (70.4, 344.5428, 113.1428, 60.1429) | top and bottom exchanged |
+| `Vector` | (286.6857, 344.5428, 111.7714, 60.1429) | two paths, filling the frame |
+| `Tilted` | (92.2718, 447.7857, 111.7714, 60.1143), **not turned**; its box is | the part |
 | `Half hidden` | nothing; its box is drawn | — |
-| `Across the break` | (106.9714, 583.7428, 111.7715, 60.1143), cut at y 608.8, and on page 2 the same rectangle 554.8 pt higher | the part |
+| `Across the break` | (106.9714, 598.3428, 111.7715, 60.1143), cut at y 623.4, and on page 2 the same rectangle 569.4 pt higher | the part |
 
 Excel's own export of this workbook has every one of them the same way round and in the same place in its
 group, `Tilted` alone excepted: the display list has no operator that turns a raster by 30°
