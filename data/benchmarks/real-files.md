@@ -27,12 +27,12 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 7 | 34.1 | 0 | 4 | 5 |
-| Templates from Excel's own gallery | 35 | 41.2 | 0 | 27 | 11 |
+| Templates from Excel's own gallery | 35 | 41.9 | 0 | 27 | 11 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 27 | 0 | 0 | 15 | 1 | 11 |
-| Templates from Excel's own gallery | 268 | 1 | 31 | 126 | 102 | 8 |
+| Templates from Excel's own gallery | 268 | 6 | 39 | 181 | 34 | 8 |
 
 ## Where the first difference belongs
 

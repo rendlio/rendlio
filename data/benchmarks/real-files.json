@@ -57,15 +57,15 @@
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 41.2,
+      "likeness": 41.9,
       "alike": 0,
       "samePages": 27,
       "allWords": 11,
       "pages": 268,
-      "pagesAlike": 1,
-      "pagesClose": 31,
-      "pagesDifferent": 126,
-      "pagesMissing": 102,
+      "pagesAlike": 6,
+      "pagesClose": 39,
+      "pagesDifferent": 181,
+      "pagesMissing": 34,
       "pagesExtra": 8
     },
     "private": {
