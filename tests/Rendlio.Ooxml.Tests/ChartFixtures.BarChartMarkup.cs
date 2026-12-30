@@ -105,6 +105,9 @@ internal static partial class ChartFixtures
         IReadOnlyList<string>? categories,
         IReadOnlyList<double?>? values)
     {
+        // The grid's layout: the categories in column A from row 2, series j's name and values in the
+        // j-th column after it.
+        char column = (char)('B' + index);
         var xml = new StringBuilder();
         xml.Append(
             CultureInfo.InvariantCulture,
@@ -114,7 +117,7 @@ internal static partial class ChartFixtures
         {
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<c:tx><c:strRef><c:f>Data!$A${index + 1}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{name}</c:v></c:pt></c:strCache></c:strRef></c:tx>""");
+                $"""<c:tx><c:strRef><c:f>Data!${column}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{name}</c:v></c:pt></c:strCache></c:strRef></c:tx>""");
         }
 
         if (categories is not null)
@@ -136,13 +139,13 @@ internal static partial class ChartFixtures
         {
             // §2's no-data series: a reference with no cache behind it. W4001, and it keeps its
             // legend entry and its colour slot.
-            xml.Append("""<c:val><c:numRef><c:f>Data!$B$2:$B$5</c:f></c:numRef></c:val>""");
+            xml.Append(CultureInfo.InvariantCulture, $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}$5</c:f></c:numRef></c:val>""");
         }
         else
         {
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<c:val><c:numRef><c:f>Data!$B$2:$B${values.Count + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{values.Count}"/>""");
+                $"""<c:val><c:numRef><c:f>Data!${column}$2:${column}${values.Count + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{values.Count}"/>""");
             for (int at = 0; at < values.Count; at++)
             {
                 if (values[at] is { } value)

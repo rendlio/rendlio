@@ -118,6 +118,9 @@ internal static partial class ChartFixtures
     private const string StylesContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 
+    /// <summary>How the bar and pie series markup names the sheet its references read.</summary>
+    private const string SheetPlaceholder = "<c:f>Data!";
+
     /// <summary>One render fixture's <c>input.xlsx</c>.</summary>
     /// <param name="sheets">The sheets, in workbook order.</param>
     /// <param name="date1904">
@@ -150,9 +153,16 @@ internal static partial class ChartFixtures
                 DrawingRels(sheets[at].Charts)));
         }
 
-        foreach (ChartSpec chart in sheets.SelectMany(static sheet => sheet.Charts))
+        // The series markup names the sheet it reads by placeholder, and this is where the sheet is
+        // known. A chart whose references name no sheet of its workbook opens with #REF! data, and
+        // desktop Excel ends itself while it exports one (measured at build 16.0.20625.20254).
+        foreach (RenderSheet sheet in sheets)
         {
-            entries.Add(ZipEntrySpec.Text(chart.PartName, Prologue + chart.Body));
+            foreach (ChartSpec chart in sheet.Charts)
+            {
+                string body = chart.Body.Replace(SheetPlaceholder, $"<c:f>{sheet.Name}!", StringComparison.Ordinal);
+                entries.Add(ZipEntrySpec.Text(chart.PartName, Prologue + body));
+            }
         }
 
         entries.Add(ZipEntrySpec.Text("xl/theme/theme1.xml", RenderTheme()));
