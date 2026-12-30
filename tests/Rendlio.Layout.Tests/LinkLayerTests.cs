@@ -133,6 +133,23 @@ public sealed class LinkLayerTests
     public void A_comma_in_square_brackets_separates_no_arguments(string formula, string shown) =>
         Uris(Layout(Formula(formula, shown)).Result).ShouldBe([Shop + "table"]);
 
+    [Theory]
+    [InlineData(999_999_999_999_999.0, "999999999999999")]
+    [InlineData(-5.0, "-5")]
+    [InlineData(0.0, "0")]
+
+    // A longer one and one with decimals are not only read (FS-03 §15.1), so the report names their cells.
+    [InlineData(1_000_000_000_000_000.0, null)]
+    [InlineData(-1.5, null)]
+    public void A_whole_number_of_up_to_15_digits_is_written_into_an_address(double number, string? written)
+    {
+        Sheet sheet = TestSheets.Of(rows: [TestSheets.PlainRow(1, TestSheets.Number("B1", number))]);
+        var cell = new CellRef(1, 1);
+
+        new LinkTargets([sheet], []).Of(sheet, new LinkFormula(cell, "HYPERLINK(\"https://shop.example/\"&B1,\"open\")", cell))
+            .ShouldBe(written is null ? new LinkTarget(LinkVerdict.Unknown) : new LinkTarget(LinkVerdict.Address, Shop + written));
+    }
+
     [Fact]
     public void A_document_has_no_more_areas_than_its_limit_and_the_report_says_so()
     {
