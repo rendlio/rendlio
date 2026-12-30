@@ -508,7 +508,7 @@ public sealed class WorkbookInspectionTests
     [InlineData("IMG/anchored-picture-png-jpeg", 2, 2)]
     [InlineData("IMG/anchored-pictures", 8, 5)]
     [InlineData("IMG/dangling-blip", 2, 1)]
-    [InlineData("IMG/picture-crop", 5, 4)]
+    [InlineData("IMG/picture-crop", 5, 5)]
     [InlineData("IMG/raster-transcode", 3, 3)]
     [InlineData("IMG/vector-metafile", 2, 0)]
     [InlineData("SEC/image-100mp", 1, 0)]
@@ -521,7 +521,7 @@ public sealed class WorkbookInspectionTests
 
         Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
 
-        ReportStatus file = converted.Outcome.Status;
+        ReportStatus file = WithoutFonts(converted.Report);
         diagnosed.Status.ShouldBe(file, fixture);
         diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
 
@@ -534,6 +534,22 @@ public sealed class WorkbookInspectionTests
         static int Graded(CompatibilityReport report, Func<FeatureStatus, bool> status) => report.Features
             .Where(entry => entry.Id == Features.F_IMG_Picture && status(entry.Status))
             .Sum(static entry => entry.Count);
+    }
+
+    /// <summary>
+    /// FS-09 §4's ladder over a conversion's report less its font rows. A desktop save names a family
+    /// this machine substitutes, FS-06 resolves a face only for text that is laid out, and a diagnose
+    /// lays none out: a difference of the two verbs that says nothing about a picture.
+    /// </summary>
+    private static ReportStatus WithoutFonts(CompatibilityReport report)
+    {
+        List<FeatureEntry> features = [.. report.Features.Where(static entry => !entry.Id.StartsWith("F-TXT-", StringComparison.Ordinal))];
+        return ReportStatusLadder.Resolve(
+            TerminalCondition.None,
+            features.Any(static entry => entry.Status == FeatureStatus.Unsupported),
+            features.Any(static entry => entry.Status == FeatureStatus.Approximated),
+            report.Warnings.Any(static warning => warning.Severity >= WarningSeverity.Warn
+                && !warning.Code.StartsWith("W5", StringComparison.Ordinal)));
     }
 
     /// <summary>

@@ -109,10 +109,10 @@ public static class LayoutWarnings
     public const string NumericDrawnInsideHintingBudget = "W3022";
 
     /// <summary>
-    /// §14.1: a picture construct layer 7 does not reproduce yet — a turn, a mirror, a tile, a blip
-    /// effect, an outline, a fill, a geometry or an effect — drawn by the documented fallback
-    /// instead. Once per affected picture, naming every construct it carries. A crop is drawn and is
-    /// never one of them.
+    /// §14.1: a picture construct layer 7 does not reproduce yet — a turn that is no multiple of 90°, a
+    /// tile, a blip effect, an outline, a fill, a geometry or an effect — drawn by the documented
+    /// fallback instead. Once per affected picture, naming every construct it carries. A crop, a
+    /// mirror and a quarter turn are drawn.
     /// </summary>
     public const string PictureConstructNotApplied = "W3023";
 
@@ -182,7 +182,7 @@ public static class LayoutWarnings
         new(
             PictureConstructNotApplied,
             WarningSeverity.Info,
-            "Picture '{0}': {1} not applied; the picture is drawn stretched to its anchor rectangle "
+            "Picture '{0}': {1} not applied; the picture is drawn stretched to its rectangle "
                 + "(FS-03 §14.1)"),
     ];
 

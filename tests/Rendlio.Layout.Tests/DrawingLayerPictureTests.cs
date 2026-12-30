@@ -184,38 +184,36 @@ public sealed class DrawingLayerPictureTests
     }
 
     /// <summary>
-    /// A cropped picture cut by a page break is drawn whole on both pages under two clips — the
-    /// page's own part of the sheet, and the frame's window inside it — with the uncropped rectangle
-    /// mapped through each page's own origin exactly as the frame is.
+    /// A cropped picture cut by a page break is drawn whole on both pages, each time under that page's
+    /// own clip: one payload of the window's pixels over the frame's rectangle, mapped through each
+    /// page's origin exactly as an uncropped picture's is.
     /// </summary>
     [Fact]
-    public void A_cropped_picture_cut_by_a_page_break_is_clipped_by_its_page_and_its_window_on_each()
+    public void A_cropped_picture_cut_by_a_page_break_is_drawn_whole_on_each_page()
     {
-        // B33:C36 again (sheet y 640 to 720, cut at 680), cropped a quarter off the left and an eighth
-        // off the top and the bottom: the window is 112.5 x 80, so the source is 112.5 / 0.75 = 150
-        // wide from x 56.25 - 37.5 = 18.75, and 80 / 0.75 = 106.6667 tall from y 640 - 13.3333.
+        // B33:C36 again (sheet y 640 to 720, cut at 680), cropped to the left half of its two columns.
         DrawingFrame split = TwoCell("Split", PngPart, fromColumn0: 1, fromRow0: 32, toColumn0: 3, toRow0: 36) with
         {
-            Crop = new PictureCrop(25_000, 12_500, 0, 12_500),
+            Crop = new PictureCrop(0, 0, 50_000, 0),
         };
 
         Laid laid = Lay(Sheet([Cell("A1"), Cell("A40")], split));
 
         laid.Result.Ir.Pages.Count.ShouldBe(2);
-        double height = 80.0 * 100_000 / 75_000;
-        double top = 640.0 - (height * 12_500 / 100_000);
 
-        (IrRect clip, IrRect? window, IrImageOp op) = Draws(laid.Result.Ir, page: 0).ShouldHaveSingleItem();
+        (IrRect clip, IrImageOp op) = Drawn(laid, page: 0).ShouldHaveSingleItem();
         clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt));
-        window.ShouldBe(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + 640.0, 2 * ColumnPt, 4 * RowPt));
-        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + 18.75, BodyTopPt + top, 150.0, height)));
+        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + 640.0, 2 * ColumnPt, 4 * RowPt)));
 
-        // Page 2's slice starts at sheet y 680: both rectangles move up by it, and neither shrinks.
-        // The page origin is taken first, as the page transform takes it.
-        (clip, window, op) = Draws(laid.Result.Ir, page: 1).ShouldHaveSingleItem();
+        // Page 2's slice starts at sheet y 680: the rectangle moves up by it and does not shrink.
+        (clip, op) = Drawn(laid, page: 1).ShouldHaveSingleItem();
         clip.ShouldBe(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt));
-        window.ShouldBe(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - 40.0, 2 * ColumnPt, 4 * RowPt));
-        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + 18.75, (BodyTopPt - 680.0) + top, 150.0, height)));
+        op.ShouldBe(new IrImageOp(0, new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - 40.0, 2 * ColumnPt, 4 * RowPt)));
+
+        // One payload for the two pages, and only the half that shows.
+        IrImage payload = laid.Result.Ir.Images.ShouldHaveSingleItem();
+        ImageHeader.TryRead(payload.Bytes, out ImageHeader header).ShouldBeTrue();
+        (header.Width, header.Height).ShouldBe((1, 2));
 
         IrValidator.Validate(laid.Result.Ir).Errors.ShouldBeEmpty();
         laid.Report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
@@ -305,17 +303,13 @@ public sealed class DrawingLayerPictureTests
     }
 
     /// <summary>Every <c>image</c> op on one page, with the page clip it is drawn inside.</summary>
-    private static List<(IrRect Clip, IrImageOp Op)> Drawn(Laid laid, int page) =>
-        [.. Draws(laid.Result.Ir, page).Select(static draw => (draw.Clip, draw.Op))];
+    private static List<(IrRect Clip, IrImageOp Op)> Drawn(Laid laid, int page) => Draws(laid.Result.Ir, page);
 
-    /// <summary>
-    /// Every <c>image</c> op on one page with both clips it can be drawn inside: the page's, and a
-    /// cropped picture's own window, <see langword="null"/> for a picture that is not cropped.
-    /// </summary>
-    private static List<(IrRect Clip, IrRect? Window, IrImageOp Op)> Draws(DocumentIr document, int page)
+    /// <summary><see cref="Drawn"/> over a document.</summary>
+    private static List<(IrRect Clip, IrImageOp Op)> Draws(DocumentIr document, int page)
     {
         IReadOnlyList<IrOp> ops = document.Pages[page].Ops;
-        List<(IrRect Clip, IrRect? Window, IrImageOp Op)> drawn = [];
+        List<(IrRect Clip, IrImageOp Op)> drawn = [];
 
         for (int at = 0; at < ops.Count; at++)
         {
@@ -324,20 +318,11 @@ public sealed class DrawingLayerPictureTests
                 continue;
             }
 
-            // FS-03 §12 item 7: save, clipRect, the frame's ops, restore — one wrapper per frame. A
-            // cropped picture's ops are its own clipRect and its image (§14.1), so the wrapper then
-            // holds two clips in a row, the page's first.
-            IrRect? window = null;
-            int clip = at - 1;
-            if (ops[clip - 1] is IrClipRectOp)
-            {
-                window = ops[clip].ShouldBeOfType<IrClipRectOp>().Rect;
-                clip--;
-            }
-
-            ops[clip - 1].ShouldBeOfType<IrSaveOp>();
+            // FS-03 §12 item 7: save, clipRect, the frame's ops, restore — one wrapper per frame, and
+            // a picture's one op is all it holds, cropped or not.
+            ops[at - 2].ShouldBeOfType<IrSaveOp>();
             ops[at + 1].ShouldBeOfType<IrRestoreOp>();
-            drawn.Add((ops[clip].ShouldBeOfType<IrClipRectOp>().Rect, window, image));
+            drawn.Add((ops[at - 1].ShouldBeOfType<IrClipRectOp>().Rect, image));
         }
 
         return drawn;
@@ -448,6 +433,7 @@ public sealed class DrawingLayerPictureTests
             Media = PictureFramePainterTests.Media(PngPart, JpegPart, UnusedPart),
         };
 
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var text = TextStage.Create(builder);
         LayoutResult result = new LayoutEngine(new LayoutInputs(
             TestSheets.Styles([TestSheets.Xf()]),
@@ -460,7 +446,8 @@ public sealed class DrawingLayerPictureTests
             LayoutEngineRun.EngineVersion,
             new string('0', 64),
             Regional: null,
-            ChartPainter: null)).Layout(model, LayoutEngineRun.Options, builder);
+            ChartPainter: null,
+            Governor: governor)).Layout(model, LayoutEngineRun.Options, builder);
 
         return new Laid(result, LayoutReport.Seal(builder));
     }

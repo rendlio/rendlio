@@ -26,9 +26,14 @@ namespace Rendlio.Layout;
 /// ordinal and case-insensitive.
 /// </para>
 /// <para>
+/// <b>An edited picture is an entry of its own</b> (RE-1887): the pixels a crop leaves, or a mirror's.
+/// The part itself is then here only if some other picture draws it whole, which is what keeps the
+/// pixels an author cropped away out of the document.
+/// </para>
+/// <para>
 /// <b>The digest is computed once per entry</b>, when the entry is made — FS-08 §3's <c>sha256</c>,
-/// lowercase hex over exactly the bytes the entry carries, which are the part's own: §2.1's
-/// pass-through half hands a JPEG or a PNG on verbatim and so does this. Spelled through
+/// lowercase hex over exactly the bytes the entry carries, which for a picture drawn as it is stored
+/// are the part's own. Spelled through
 /// <see cref="Convert.ToHexString(byte[])"/> rather than <c>ToHexStringLower</c>, which arrived in
 /// .NET 9 and this library still ships a <c>net8.0</c> leg.
 /// </para>
@@ -56,6 +61,9 @@ internal sealed class ImageTable
 
     /// <summary>The admitted media this table draws from.</summary>
     internal IReadOnlyDictionary<string, MediaImage> Media { get; }
+
+    /// <summary>The edited payloads this document's pictures share: one per part and edit.</summary>
+    internal PictureEdits Edits { get; } = new();
 
     /// <summary>The entries so far, in id order.</summary>
     internal IReadOnlyList<IrImage> Images => _images;

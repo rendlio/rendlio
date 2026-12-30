@@ -71,7 +71,7 @@ public sealed class AnchoredPicturesConversionTests
 
         report.Warnings.Where(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied)
             .Select(static warning => warning.Message)
-            .ShouldBe(["Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)"]);
+            .ShouldBe(["Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)"]);
 
         ReportWarning cut = report.Warnings.Single(static warning => warning.Code == ShapeWarnings.FrameCutByPageBreak);
         cut.Location.ShouldNotBeNull().Sheet.ShouldBe("Break");

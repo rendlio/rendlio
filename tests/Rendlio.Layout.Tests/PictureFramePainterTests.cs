@@ -1,6 +1,7 @@
 using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -25,8 +26,14 @@ namespace Rendlio.Layout.Tests;
 /// so the cases below can each assert through one of them.
 /// </para>
 /// </remarks>
-public sealed class PictureFramePainterTests
+public sealed class PictureFramePainterTests : IDisposable
 {
+    /// <summary>What a decode is registered with: a crop, a mirror and a turn each need one.</summary>
+    private readonly ResourceGovernor _governor = new(ResourceLimits.Defaults, CancellationToken.None);
+
+    /// <inheritdoc/>
+    public void Dispose() => _governor.Dispose();
+
     private const string Name = "Picture 1";
 
     private const string PngPart = "xl/media/image1.png";
@@ -41,8 +48,6 @@ public sealed class PictureFramePainterTests
 
     private static readonly ReportLocation Where = new("Sheet1", "B2", Name);
 
-    /// <summary>PNG's eight-byte signature: the payload every admitted PNG part here carries.</summary>
-    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>JPEG's SOI and EOI markers: the payload every admitted JPEG part here carries.</summary>
     private static readonly byte[] JpegMarkers = [0xFF, 0xD8, 0xFF, 0xD9];
@@ -57,7 +62,7 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan plan = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture(), SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
@@ -96,7 +101,7 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePainter.Plan(Picture(source, part), SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
+        PictureFramePainter.Plan(Picture(source, part), SheetRect, Where, Sources(images), builder).ShouldBeNull();
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_IMG_Picture);
@@ -147,7 +152,7 @@ public sealed class PictureFramePainterTests
             Transform = new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false),
         };
 
-        PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
+        PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder).ShouldBeNull();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
@@ -177,7 +182,7 @@ public sealed class PictureFramePainterTests
             Constructs = new PictureConstructs(["a:lum", "a:ln"]),
         };
 
-        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
@@ -191,82 +196,221 @@ public sealed class PictureFramePainterTests
         warning.Location.ShouldBe(Where);
         warning.Message.ShouldBe(
             "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:tile, a:lum, a:ln "
-            + "not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+            + "not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
 
-        // The fallback is drawn, not dropped — and drawn through the crop's window, which is the one
-        // construct here the arm reproduces.
+        // The fallback is drawn, not dropped — and drawn through its crop, which is the one construct
+        // here the arm reproduces: an outset below the raster leaves paper under it.
         plan.Paint(Page, SheetRect).ShouldBe(
-        [
-            new IrClipRectOp(Page.Map(SheetRect)),
-            new IrImageOp(0, Page.Map(PictureFramePainter.Uncropped(SheetRect, crop))),
-        ]);
+            [new IrImageOp(0, Page.Map(SheetRect with { H = SheetRect.H * (100_000.0 / 100_500.0) }))]);
     }
 
     /// <summary>
-    /// A crop is drawn rather than approximated (§14.1): <c>rendered</c>, no W3023, and the whole
-    /// raster over the rectangle the section's inverse recovers, under a clip to the frame — both
-    /// mapped through the same page transform, so the window lands where an uncropped picture would.
+    /// A crop is drawn rather than approximated (§14.1): <c>rendered</c>, no W3023, and one op over the
+    /// frame whose payload holds the window's pixels and no other — so what the author cropped away is
+    /// not in the document (RE-1887).
     /// </summary>
     [Fact]
-    public void A_crop_is_drawn_as_its_whole_source_under_a_clip_to_the_frame()
+    public void A_crop_is_drawn_as_its_window_alone()
     {
-        // The orientation raster's own 64 × 32, so the window is 16 × 16 pixels — well over one.
         var images = new ImageTable(MediaSized(PngPart, 64, 32));
         ReportBuilder builder = LayoutReport.Builder();
 
         // RE-1241's crop: a quarter off the left, an eighth off the top, half off the right and three
-        // eighths off the bottom, so the window is a quarter of the source's width and half its height.
+        // eighths off the bottom, so the window is columns 16 to 31 and rows 4 to 19.
         DrawingFrame frame = Picture() with { Crop = new PictureCrop(25_000, 12_500, 50_000, 37_500) };
 
-        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
         report.Warnings.ShouldBeEmpty();
 
-        // frameRect (56.25, 20, 112.5, 40) is the window: the source is 112.5 / 0.25 = 450 wide and
-        // 40 / 0.5 = 80 tall, and starts a quarter of 450 left of the window and an eighth of 80
-        // above it — (-56.25, 10, 450, 80) in sheet points, then halved onto the page.
-        plan.UncroppedRect.ShouldBe(new IrRect(-56.25, 10.0, 450.0, 80.0));
-        plan.Paint(Page, new IrRect(0, 0, 1, 1)).ShouldBe(
-        [
-            new IrClipRectOp(new IrRect(50.4 + (56.25 * 0.5), 54.0 + (20.0 * 0.5), 112.5 * 0.5, 40.0 * 0.5)),
-            new IrImageOp(0, new IrRect(50.4 - (56.25 * 0.5), 54.0 + (10.0 * 0.5), 450.0 * 0.5, 80.0 * 0.5)),
-        ]);
+        plan.SheetRect.ShouldBe(SheetRect);
+        plan.Paint(Page, new IrRect(0, 0, 1, 1)).ShouldBe([new IrImageOp(0, Page.Map(SheetRect))]);
+
+        DecodedImage drawn = Decoded(images.Images.ShouldHaveSingleItem().Bytes);
+        (drawn.Width, drawn.Height).ShouldBe((16, 16));
+        Pixel(drawn, 0, 0).ShouldBe((16, 4));
+        Pixel(drawn, 15, 15).ShouldBe((31, 19));
+
+        // The run's memory account is where it was: the decode's registration was given back.
+        _governor.TrackedNativeBytes.ShouldBe(0);
     }
 
     /// <summary>
-    /// The uncropped rectangle is §14.1's inverse over the measured cells: Excel's own markup for a
-    /// crop, fed through it, gives back where Excel's export puts the whole raster.
+    /// The window is Excel's, over every window its export was read back for: the first column kept is
+    /// the left edge rounded, the number kept is the width rounded, and where a side is an outset the
+    /// raster ends inside the frame. The last four rows mix an inset with an outset.
     /// </summary>
-    /// <remarks>
-    /// The inset is RE-1241's cell (the unpublished oracle-probe record <c>FS-03-pictures</c> §3): the
-    /// window <c>a:off</c> 3175000 × 603250, <c>a:ext</c> 381000 × 381000 recovers the untouched
-    /// control's 2794000 × 508000 and 1524000 × 762000. The outset and the all-negative crop are
-    /// RE-1298's (<c>FS-03-picture-crop.md</c> §3): the object model's own outset grows a 120 × 60
-    /// picture at (30, 160) into a 150 × 75 frame at (0, 145) and the raster stays where it was, and
-    /// a −50 % crop on every side halves the raster about the frame's centre.
-    /// </remarks>
-    [Fact]
-    public void The_uncropped_rectangle_is_section_14_1s_inverse_over_the_measured_cells()
+    /// <param name="left">The crop's <c>@l</c>.</param>
+    /// <param name="right">Its <c>@r</c>.</param>
+    /// <param name="width">The source's pixel width: a ramp whose red is its column.</param>
+    /// <param name="first">The first column Excel kept.</param>
+    /// <param name="count">How many it kept.</param>
+    /// <param name="start">Where they start, as a fraction of the frame.</param>
+    /// <param name="end">Where they end.</param>
+    [Theory]
+    [InlineData(15_625, 82_500, 256, 40, 5, 0.0, 1.0)]
+    [InlineData(15_742, 82_539, 256, 40, 4, 0.0, 1.0)]
+    [InlineData(15_859, 82_656, 256, 41, 4, 0.0, 1.0)]
+    [InlineData(15_625, 83_984, 256, 40, 1, 0.0, 1.0)]
+    [InlineData(15_625, 83_809, 256, 40, 1, 0.0, 1.0)]
+    [InlineData(15_625, 83_789, 256, 40, 2, 0.0, 1.0)]
+    [InlineData(15_625, 83_398, 256, 40, 3, 0.0, 1.0)]
+    [InlineData(15_820, 82_618, 256, 40, 4, 0.0, 1.0)]
+    [InlineData(16_211, 82_227, 256, 42, 4, 0.0, 1.0)]
+    [InlineData(16_016, 82_617, 256, 41, 3, 0.0, 1.0)]
+    [InlineData(20_000, 77_750, 200, 40, 5, 0.0, 1.0)]
+    [InlineData(20_000, 78_250, 200, 40, 4, 0.0, 1.0)]
+    [InlineData(20_250, 77_500, 200, 41, 5, 0.0, 1.0)]
+    [InlineData(20_000, 79_500, 200, 40, 1, 0.0, 1.0)]
+    [InlineData(15_625, -25_000, 256, 40, 216, 0.0, 0.84375 / 1.09375)]
+    [InlineData(15_742, -25_000, 256, 40, 216, 0.0, 0.84258 / 1.09258)]
+    [InlineData(15_859, -25_000, 256, 41, 215, 0.0, 0.84141 / 1.09141)]
+    [InlineData(-25_000, 15_781, 256, 0, 216, 0.25 / 1.09219, 1.0)]
+    public void A_crop_keeps_the_columns_Excel_keeps(int left, int right, int width, int first, int count, double start, double end)
     {
-        (string Cell, IrRect Frame, PictureCrop Crop, IrRect Uncropped)[] cells =
+        var box = new IrRect(0.0, 0.0, 1.0, 1.0);
+        MediaImage image = MediaSized(PngPart, width, 3)[PngPart];
+
+        var across = PictureWindow.Of(box, new PictureCrop(left, 0, right, 0), image);
+        across.Window.ShouldBe(new PixelWindow(first, 0, count, 3));
+        across.Rect.X.ShouldBe(start, 1e-9);
+        (across.Rect.X + across.Rect.W).ShouldBe(end, 1e-9);
+        (across.Rect.Y, across.Rect.H).ShouldBe((0.0, 1.0));
+
+        // The other axis is the same arithmetic over the height.
+        MediaImage tall = MediaSized(PngPart, 3, width)[PngPart];
+        var down = PictureWindow.Of(box, new PictureCrop(0, left, 0, right), tall);
+        down.Window.ShouldBe(new PixelWindow(0, first, 3, count));
+        down.Rect.Y.ShouldBe(across.Rect.X);
+        down.Rect.H.ShouldBe(across.Rect.W);
+    }
+
+    /// <summary>
+    /// An outset cuts nothing, so the part's own bytes are drawn, over the part of the frame Excel's
+    /// export draws the raster on: the object model's own outset grows a 120 × 60 picture at (30, 160)
+    /// into a 150 × 75 frame at (0, 145) and the raster stays where it was, and a −50 % crop on every
+    /// side halves it about the frame's centre.
+    /// </summary>
+    [Fact]
+    public void An_outset_draws_the_part_itself_and_leaves_paper_around_it()
+    {
+        (IrRect Frame, PictureCrop Crop, IrRect Raster)[] cells =
         [
-            ("inset", Points(3_175_000, 603_250, 381_000, 381_000), new PictureCrop(25_000, 12_500, 50_000, 37_500), Points(2_794_000, 508_000, 1_524_000, 762_000)),
-            ("outset", Points(0, 1_841_500, 1_905_000, 952_500), new PictureCrop(-25_000, -25_000, 0, 0), new IrRect(30.0, 160.0, 120.0, 60.0)),
-            ("all-negative", new IrRect(62.5, 310.0, 117.5, 60.0), new PictureCrop(-50_000, -50_000, -50_000, -50_000), new IrRect(91.875, 325.0, 58.75, 30.0)),
+            (new IrRect(0.0, 145.0, 150.0, 75.0), new PictureCrop(-25_000, -25_000, 0, 0), new IrRect(30.0, 160.0, 120.0, 60.0)),
+            (new IrRect(62.5, 310.0, 117.5, 60.0), new PictureCrop(-50_000, -50_000, -50_000, -50_000), new IrRect(91.875, 325.0, 58.75, 30.0)),
         ];
 
-        foreach ((string cell, IrRect frame, PictureCrop crop, IrRect uncropped) in cells)
+        foreach ((IrRect frame, PictureCrop crop, IrRect raster) in cells)
         {
-            IrRect actual = PictureFramePainter.Uncropped(frame, crop);
+            var images = new ImageTable(MediaSized(PngPart, 64, 32));
+            PictureFramePlan plan = PictureFramePainter.Plan(
+                    Picture() with { Crop = crop }, frame, Where, Sources(images), LayoutReport.Builder())
+                .ShouldBeOfType<PictureFramePlan>();
 
-            actual.X.ShouldBe(uncropped.X, 1e-9, cell);
-            actual.Y.ShouldBe(uncropped.Y, 1e-9, cell);
-            actual.W.ShouldBe(uncropped.W, 1e-9, cell);
-            actual.H.ShouldBe(uncropped.H, 1e-9, cell);
+            plan.Image.ShouldBeSameAs(images.Media[PngPart]);
+            plan.SheetRect.X.ShouldBe(raster.X, 1e-9);
+            plan.SheetRect.Y.ShouldBe(raster.Y, 1e-9);
+            plan.SheetRect.W.ShouldBe(raster.W, 1e-9);
+            plan.SheetRect.H.ShouldBe(raster.H, 1e-9);
         }
+    }
+
+    /// <summary>
+    /// A mirror and a quarter turn are drawn, not approximated: the payload is the picture's own pixels
+    /// rearranged, over the rectangle the frame covers. Two pictures under one edit are one payload.
+    /// </summary>
+    /// <param name="rotation">The <c>@rot</c>.</param>
+    /// <param name="flipH">The <c>@flipH</c>.</param>
+    /// <param name="flipV">The <c>@flipV</c>.</param>
+    /// <param name="corner">The source's column and row that lie at the drawn payload's top left.</param>
+    /// <remarks>
+    /// The corners are Excel's: its export draws one raster under the matrix each row's markup makes
+    /// (RE-1241's and RE-1857's probe pages), and the corner is where that matrix takes the origin.
+    /// </remarks>
+    [Theory]
+    [InlineData(0, true, false, "3,0")]
+    [InlineData(0, false, true, "0,1")]
+    [InlineData(10_800_000, false, false, "3,1")]
+    [InlineData(5_400_000, false, false, "0,1")]
+    [InlineData(16_200_000, false, false, "3,0")]
+    [InlineData(-5_400_000, false, false, "3,0")]
+    [InlineData(5_400_000, true, false, "3,1")]
+    [InlineData(5_400_000, false, true, "0,0")]
+    public void A_mirror_and_a_quarter_turn_are_drawn(int rotation, bool flipH, bool flipV, string corner)
+    {
+        var images = new ImageTable(MediaSized(PngPart, 4, 2));
+        ReportBuilder builder = LayoutReport.Builder();
+        DrawingFrame frame = Picture() with { Transform = new PictureTransform(rotation, flipH, flipV) };
+
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+        PictureFramePlan again = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldBeEmpty();
+
+        // The anchor already spans the turned box, so the picture covers the frame whatever the turn.
+        plan.SheetRect.X.ShouldBe(SheetRect.X, 1e-9);
+        plan.SheetRect.Y.ShouldBe(SheetRect.Y, 1e-9);
+        plan.SheetRect.W.ShouldBe(SheetRect.W, 1e-9);
+        plan.SheetRect.H.ShouldBe(SheetRect.H, 1e-9);
+
+        again.Image.ShouldBeSameAs(plan.Image);
+        DecodedImage drawn = Decoded(plan.Image.Bytes.ToArray());
+        (drawn.Width, drawn.Height).ShouldBe(rotation % 10_800_000 == 0 ? (4, 2) : (2, 4));
+        (int column, int row) = Pixel(drawn, 0, 0);
+        $"{column},{row}".ShouldBe(corner);
+    }
+
+    /// <summary>
+    /// A picture that has to be decoded to be drawn and does not decode is drawn by neither back-end:
+    /// <c>unsupported</c> once per picture, and W4103 once for the part.
+    /// </summary>
+    [Fact]
+    public void A_cropped_picture_that_does_not_decode_is_refused_once_per_part()
+    {
+        var images = new ImageTable(Media(JpegPart));
+        var builder = new ReportBuilder(LayoutStageMessages.Messages);
+        DrawingFrame frame = Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(0, 0, 50_000, 0) };
+
+        PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder).ShouldBeNull();
+        PictureFramePainter.Plan(frame with { Crop = new PictureCrop(50_000, 0, 0, 0) }, SheetRect, Where, Sources(images), builder).ShouldBeNull();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        (entry.Id, entry.Status, entry.Count).ShouldBe((Features.F_IMG_Picture, FeatureStatus.Unsupported, 2));
+        entry.Detail.ShouldNotBeNull().ShouldContain("do not decode");
+
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        (warning.Code, warning.Severity).ShouldBe((ParseWarnings.MediaNotRendered, WarningSeverity.Warn));
+        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe(JpegPart);
+        _governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// The memory limit is asked before the decoder allocates, and a run composed without a governor is
+    /// refused rather than decoding outside every limit.
+    /// </summary>
+    [Fact]
+    public void A_crop_is_registered_before_it_is_decoded()
+    {
+        var images = new ImageTable(MediaSized(PngPart, 64, 32));
+        DrawingFrame frame = Picture() with { Crop = new PictureCrop(50_000, 0, 0, 0) };
+
+        using var tight = new ResourceGovernor(ResourceLimits.Defaults with { MaxMemoryBytes = 1 }, CancellationToken.None);
+        Should.Throw<ResourceLimitException>(() => PictureFramePainter.Plan(
+                frame, SheetRect, Where, Sources(images) with { Governor = tight }, LayoutReport.Builder()))
+            .Kind.ShouldBe(LimitKind.Memory);
+        tight.TrackedNativeBytes.ShouldBe(0);
+
+        Should.Throw<InvalidOperationException>(() => PictureFramePainter.Plan(
+                frame, SheetRect, Where, Sources(images) with { Governor = null }, LayoutReport.Builder()))
+            .Message.ShouldContain(PngPart);
     }
 
     /// <summary>
@@ -307,7 +451,7 @@ public sealed class PictureFramePainterTests
             Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false),
         };
 
-        PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
+        PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder).ShouldBeNull();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         FeatureEntry entry = report.Features.ShouldHaveSingleItem();
@@ -334,11 +478,11 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(MediaSized(PngPart, width, 2));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
         LayoutReport.Seal(builder).Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
-        plan.UncroppedRect.ShouldBe(PictureFramePainter.Uncropped(SheetRect, crop));
+        (plan.Image.Width, plan.Image.Height, plan.SheetRect).ShouldBe((1, 2, SheetRect));
     }
 
     /// <summary>
@@ -352,10 +496,10 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
-        IrRect uncropped = plan.UncroppedRect.ShouldNotBeNull();
+        IrRect uncropped = plan.SheetRect;
         uncropped.W.ShouldBeGreaterThan(0.0);
         uncropped.W.ShouldBeLessThan(SheetRect.W);
         uncropped.H.ShouldBeGreaterThan(0.0);
@@ -365,9 +509,8 @@ public sealed class PictureFramePainterTests
     }
 
     /// <summary>
-    /// A turn that is a whole number of turns leaves the picture where it was, so drawing it
-    /// unturned is faithful and it is no construct; any other turn is named, in degrees, to as many
-    /// places as it needs.
+    /// A turn that is a whole number of quarter turns is drawn and is no construct; any other turn is
+    /// named, in degrees, to as many places as it needs.
     /// </summary>
     /// <param name="rotation">The <c>@rot</c>, in 60000ths of a degree.</param>
     /// <param name="named">The construct W3023 names, or <see langword="null"/> for none.</param>
@@ -376,12 +519,14 @@ public sealed class PictureFramePainterTests
     [InlineData(21_600_000, null)]
     [InlineData(-21_600_000, null)]
     [InlineData(43_200_000, null)]
-    [InlineData(5_400_000, "a:xfrm/@rot (90°)")]
-    [InlineData(-5_400_000, "a:xfrm/@rot (-90°)")]
+    [InlineData(5_400_000, null)]
+    [InlineData(-5_400_000, null)]
+    [InlineData(27_000_000, null)]
+    [InlineData(-1_800_000, "a:xfrm/@rot (-30°)")]
     [InlineData(21_600_001, "a:xfrm/@rot (360.000017°)")]
     [InlineData(1, "a:xfrm/@rot (0.000017°)")]
     [InlineData(20_000, "a:xfrm/@rot (0.333333°)")]
-    public void A_whole_number_of_turns_is_no_turn(int rotation, string? named)
+    public void A_whole_number_of_quarter_turns_is_drawn_and_any_other_turn_is_named(int rotation, string? named)
     {
         CompatibilityReport report = Graded(Picture() with
         {
@@ -397,7 +542,7 @@ public sealed class PictureFramePainterTests
 
         report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
         report.Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-            $"Picture 'Picture 1': {named} not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+            $"Picture 'Picture 1': {named} not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
     }
 
     /// <summary>
@@ -415,7 +560,7 @@ public sealed class PictureFramePainterTests
     [Theory]
     [InlineData(20_000, "0.333333°")]
     [InlineData(-20_000, "-0.333333°")]
-    [InlineData(-5_400_000, "-90°")]
+    [InlineData(-1_800_000, "-30°")]
     public void A_turn_is_spelled_in_the_invariant_culture_whatever_the_hosts(int rotation, string degrees)
     {
         CultureInfo original = CultureInfo.CurrentCulture;
@@ -428,7 +573,7 @@ public sealed class PictureFramePainterTests
 
             Graded(Picture() with { Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false) })
                 .Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
         }
         finally
         {
@@ -437,7 +582,7 @@ public sealed class PictureFramePainterTests
     }
 
     /// <summary>
-    /// A crop of nothing is no crop — one op over the frame, no clip — and a crop is never a
+    /// A crop of nothing is no crop — the part itself over the frame — and a crop is never a
     /// construct whichever side moves and in whichever direction: each is drawn, and none is named.
     /// </summary>
     [Fact]
@@ -445,10 +590,10 @@ public sealed class PictureFramePainterTests
     {
         var images = new ImageTable(Media(PngPart));
         PictureFramePlan plain = PictureFramePainter.Plan(
-            Picture() with { Crop = new PictureCrop(0, 0, 0, 0) }, SheetRect, Where, images, NoSvg(), LayoutReport.Builder())
+            Picture() with { Crop = new PictureCrop(0, 0, 0, 0) }, SheetRect, Where, Sources(images), LayoutReport.Builder())
             .ShouldBeOfType<PictureFramePlan>();
 
-        plain.UncroppedRect.ShouldBeNull();
+        plain.Image.ShouldBeSameAs(images.Media[PngPart]);
         plain.Paint(Page, SheetRect).ShouldHaveSingleItem().ShouldBeOfType<IrImageOp>().Rect.ShouldBe(Page.Map(SheetRect));
 
         foreach (PictureCrop crop in new[]
@@ -532,10 +677,10 @@ public sealed class PictureFramePainterTests
         foreach (DrawingFrame frame in frames)
         {
             ReportBuilder planned = LayoutReport.Builder();
-            _ = PictureFramePainter.Plan(frame, SheetRect, Where, new ImageTable(Media(PngPart, JpegPart)), NoSvg(), planned);
+            _ = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), planned);
 
             ReportBuilder graded = LayoutReport.Builder();
-            PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), NoSvg(), graded);
+            PictureFramePainter.Grade(frame, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), graded);
 
             Rows(LayoutReport.Seal(graded)).ShouldBe(Rows(LayoutReport.Seal(planned)), frame.ToString());
         }
@@ -550,8 +695,8 @@ public sealed class PictureFramePainterTests
     public void Two_byteless_pictures_aggregate_into_one_entry_whose_detail_is_the_first()
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), Where, Media(), NoSvg(), builder);
-        PictureFramePainter.Grade(Picture(PictureSource.Dangling, part: null), new ReportLocation("Sheet1", "D2", Name), Media(), NoSvg(), builder);
+        PictureFramePainter.Grade(Picture(PictureSource.Embedded, "xl/media/image9.bmp"), Where, Sources(new ImageTable(Media())), builder);
+        PictureFramePainter.Grade(Picture(PictureSource.Dangling, part: null), new ReportLocation("Sheet1", "D2", Name), Sources(new ImageTable(Media())), builder);
 
         FeatureEntry entry = LayoutReport.Seal(builder).Features.ShouldHaveSingleItem();
         entry.Status.ShouldBe(FeatureStatus.Unsupported);
@@ -571,9 +716,9 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart, JpegPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        PictureFramePlan png = PictureFramePainter.Plan(Picture(), SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan png = PictureFramePainter.Plan(Picture(), SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
-        PictureFramePlan jpeg = PictureFramePainter.Plan(Picture(PictureSource.Embedded, JpegPart), SheetRect, Where, images, NoSvg(), builder)
+        PictureFramePlan jpeg = PictureFramePainter.Plan(Picture(PictureSource.Embedded, JpegPart), SheetRect, Where, Sources(images), builder)
             .ShouldBeOfType<PictureFramePlan>();
 
         images.Images.ShouldBeEmpty("a plan names no image until a page draws it");
@@ -606,27 +751,25 @@ public sealed class PictureFramePainterTests
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
 
-        SvgPictureTranslations svgs = NoSvg();
+        PictureSources sources = Sources(images);
 
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(null!, SheetRect, Where, images, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, null!, images, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, null!, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, images, null!, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, images, svgs, null!));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(null!, Where, images.Media, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, null!, images.Media, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, null!, svgs, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, images.Media, null!, builder));
-        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, images.Media, svgs, null!));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(null!, SheetRect, Where, sources, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, null!, sources, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, null!, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Plan(frame, SheetRect, Where, sources, null!));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(null!, Where, sources, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, null!, sources, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, null!, builder));
+        Should.Throw<ArgumentNullException>(() => PictureFramePainter.Grade(frame, Where, sources, null!));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(null!, Where, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, null!, builder, ShapeFrameSkip.Hidden));
         Should.Throw<ArgumentNullException>(() => PictureFramePainter.Skip(frame, Where, null!, ShapeFrameSkip.Hidden));
     }
 
     /// <summary>
-    /// A media table over the parts given, keyed as <see cref="WorkbookModel.Media"/> keys it. The
-    /// payloads are PNG and JPEG signatures and nothing more: the arm never decodes a payload —
-    /// FS-01 §2.1's images module did, at MODEL — so what a test needs is that a part is admitted.
+    /// A media table over the parts given, keyed as <see cref="WorkbookModel.Media"/> keys it. The PNG
+    /// is a real 2 × 2 raster, because a picture that is cropped or turned is decoded; the JPEG is
+    /// markers and nothing more, which is a payload that is admitted and does not decode.
     /// </summary>
     internal static IReadOnlyDictionary<string, MediaImage> Media(params string[] parts)
     {
@@ -634,29 +777,41 @@ public sealed class PictureFramePainterTests
         foreach (string part in parts)
         {
             bool png = part.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
-            byte[] payload = png ? PngSignature : JpegMarkers;
+            byte[] payload = png ? Raster(2, 2) : JpegMarkers;
             media.Add(part, new MediaImage(part, png ? "png" : "jpeg", payload, Width: 2, Height: 2, HasAlpha: png));
         }
 
         return media;
     }
 
-    /// <summary>
-    /// A media table over one PNG part whose header declares the bounds given — the one fact about a
-    /// payload §14.1's crop rule reads (<see cref="PictureFramePainter.LeavesAPixel"/>).
-    /// </summary>
+    /// <summary>A media table over one PNG part of the size given, every pixel naming where it is.</summary>
     private static Dictionary<string, MediaImage> MediaSized(string part, int width, int height) =>
         new(StringComparer.OrdinalIgnoreCase)
         {
-            [part] = new MediaImage(part, "png", PngSignature, width, height, HasAlpha: false),
+            [part] = new MediaImage(part, "png", Raster(width, height), width, height, HasAlpha: false),
         };
 
-    /// <summary>A rectangle stated in EMU, as a drawing part states one, in points (FS-00 §6).</summary>
-    private static IrRect Points(long x, long y, long width, long height) => new(
-        x / AnchorGeometry.EmuPerPoint,
-        y / AnchorGeometry.EmuPerPoint,
-        width / AnchorGeometry.EmuPerPoint,
-        height / AnchorGeometry.EmuPerPoint);
+    /// <summary>A PNG whose red is the column and whose green is the row.</summary>
+    private static byte[] Raster(int width, int height)
+    {
+        byte[] rgb = new byte[width * height * 3];
+        for (int index = 0; index < width * height; index++)
+        {
+            rgb[index * 3] = (byte)(index % width);
+            rgb[(index * 3) + 1] = (byte)(index / width);
+        }
+
+        return PngEncoder.Encode(new DecodedImage(width, height, rgb, Alpha: null));
+    }
+
+    private static DecodedImage Decoded(byte[] png) => PngDecoder.Decode(png, 1_000_000);
+
+    /// <summary>Which pixel of a <see cref="Raster"/> one pixel of a payload is.</summary>
+    private static (int Column, int Row) Pixel(DecodedImage image, int x, int y)
+    {
+        int at = ((y * image.Width) + x) * 3;
+        return (image.Rgb[at], image.Rgb[at + 1]);
+    }
 
     /// <summary>One anchored picture embedding the PNG part, or the source and part given.</summary>
     private static DrawingFrame Picture(PictureSource source = PictureSource.Embedded, string? part = PngPart) => new(
@@ -677,18 +832,21 @@ public sealed class PictureFramePainterTests
         PrintsWithSheet: true);
 
     /// <summary>One frame graded the diagnose's way, over a table admitting both parts.</summary>
-    private static CompatibilityReport Graded(DrawingFrame frame)
+    private CompatibilityReport Graded(DrawingFrame frame)
     {
         ReportBuilder builder = LayoutReport.Builder();
-        PictureFramePainter.Grade(frame, Where, Media(PngPart, JpegPart), NoSvg(), builder);
+        PictureFramePainter.Grade(frame, Where, Sources(new ImageTable(Media(PngPart, JpegPart))), builder);
         return LayoutReport.Seal(builder);
     }
 
     /// <summary>
-    /// A sheet's SVG translations with no governor: every picture here is a raster one, which never
-    /// asks for a translation, and a raster picture that did would fail loudly rather than pass.
+    /// A picture's sources over one table. The translations carry no governor: every picture here is a
+    /// raster one, which never asks for a translation, and one that did would fail loudly.
     /// </summary>
-    private static SvgPictureTranslations NoSvg() => new(theme: null, governor: null, SvgLimits.Defaults);
+    private PictureSources Sources(ImageTable images) => new(
+        images,
+        new SvgPictureTranslations(theme: null, governor: null, SvgLimits.Defaults),
+        _governor);
 
     /// <summary>A report's rows as text, every field a reader sees.</summary>
     private static IReadOnlyList<string> Rows(CompatibilityReport report) =>

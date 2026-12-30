@@ -68,20 +68,30 @@ internal static class SvgPictureArm
         "§2.1.1: the SVG picture is drawn with a documented deviation — a construct approximated in "
         + "place while the picture stays vector, or the whole picture replaced by the package's own "
         + "PNG fallback blip because its SVG carries a construct this release does not carry or is "
-        + "not in the package, or a turn, mirror, crop or other construct of its frame that layer 7 "
-        + "does not reproduce yet (FS-03 §14.1). W4105 names each SVG construct and the rule that "
+        + "not in the package or its frame is cropped, or another construct of its frame that layer "
+        + "7 does not reproduce yet (FS-03 §14.1). W4105 names each SVG construct and the rule that "
         + "fired; W3023 names each frame construct.";
 
     internal const string SkippedDetail =
         "§2.1.1 with FS-03 §14.1: the SVG picture does not print — it carries xdr:cNvPr/@hidden or "
-        + "xdr:clientData/@fPrintsWithSheet=\"0\", or its rectangle has no area — so nothing is "
-        + "drawn: a faithful absence rather than a loss.";
+        + "xdr:clientData/@fPrintsWithSheet=\"0\", its rectangle has no area, or its a:srcRect leaves no pixel — so "
+        + "nothing is drawn: a faithful absence rather than a loss.";
 
     /// <summary>The construct a W4105 names when the picture's <c>asvg:svgBlip</c> dangles.</summary>
     internal const string DanglingConstruct = "asvg:svgBlip/@r:embed";
 
     /// <summary>The construct a W4105 names when the picture's <c>asvg:svgBlip</c> links outside the package.</summary>
     internal const string LinkedConstruct = "asvg:svgBlip/@r:link";
+
+    /// <summary>The construct a W4105 names when the picture's frame crops it.</summary>
+    internal const string CroppedConstruct = "a:srcRect";
+
+    /// <summary>
+    /// Why a cropped SVG picture is not drawn as paths. Excel's own export draws all of them under a
+    /// clip, so what the author cropped away stays in its PDF; the fallback blip can be cut.
+    /// </summary>
+    internal const string CroppedReason =
+        "the picture is cropped, and paths under a clip would leave what was cropped away in the document";
 
     /// <summary>The construct a W4105 names when the picture's SVG part was not admitted as one.</summary>
     internal const string NotAdmittedConstruct = "asvg:svgBlip";
@@ -98,60 +108,76 @@ internal static class SvgPictureArm
 
     /// <summary>
     /// §2.1.1's decision for one SVG picture that is not hidden and has a rectangle with an area:
-    /// the occurrence, the codes, and what is drawn.
+    /// the occurrence, the codes, and the plan that draws it.
     /// </summary>
     /// <param name="frame">The picture; <see cref="Owns"/> holds for it.</param>
-    /// <param name="width">The anchor rectangle's width, pt.</param>
-    /// <param name="height">The anchor rectangle's height, pt.</param>
+    /// <param name="box">Where it lies on the sheet.</param>
     /// <param name="extentKnown">
-    /// Whether <paramref name="width"/> and <paramref name="height"/> are a size the picture has —
-    /// always for a conversion, and for a diagnose wherever the markup states one
-    /// (<see cref="ShapeFramePainter.StatedBox"/>), but not in the one-point square FS-09 §5 grades a
-    /// picture in that states none. The letterbox is judged only then.
+    /// Whether the box is a size the picture has — always for a conversion, and for a diagnose wherever
+    /// the markup states one (<see cref="ShapeFramePainter.StatedBox"/>), but not in the one-point
+    /// square FS-09 §5 grades a picture in that states none. The letterbox is judged only then.
     /// </param>
-    /// <param name="where">FS-09 §2's location for the frame.</param>
-    /// <param name="media">The workbook's admitted media.</param>
-    /// <param name="translations">The sheet's translations.</param>
+    /// <param name="where">FS-09 §2's location for the picture.</param>
+    /// <param name="sources">Where its two payloads come from.</param>
     /// <param name="report">The run accumulator.</param>
-    /// <returns>The vector translation to draw, or the fallback raster, or neither.</returns>
-    internal static SvgPictureChoice Decide(
+    /// <returns>
+    /// An <see cref="SvgPicturePlan"/> for the paths, a <see cref="PictureFramePlan"/> for the fallback
+    /// raster, or <see langword="null"/> when nothing is drawn.
+    /// </returns>
+    /// <exception cref="ResourceLimitException">
+    /// The SVG part states a value over a <c>GuardedXml</c> cap: FS-12 §4's refusal, the run's.
+    /// </exception>
+    /// <remarks>
+    /// The frame's own constructs are asked about whichever payload is drawn: a mirror or a quarter turn
+    /// is drawn on both, exactly; a turn that is neither, and a blip effect, is a loss on both and takes
+    /// FS-03 §14.1's documented fallback with W3023.
+    /// </remarks>
+    internal static IChartFramePlan? Plan(
         DrawingFrame frame,
-        double width,
-        double height,
+        PictureBox box,
         bool extentKnown,
         ReportLocation where,
-        IReadOnlyDictionary<string, MediaImage> media,
-        SvgPictureTranslations translations,
+        PictureSources sources,
         ReportBuilder report)
     {
-        // FS-03 §14.1: "not painted at all" — on any page, so before either payload is asked about.
         if (!frame.PrintsWithSheet)
         {
             report.Add(Features.F_IMG_Svg, FeatureStatus.Skipped, where, SkippedDetail);
-            return default;
+            return null;
+        }
+
+        MediaImage? fallback = PictureFramePainter.Payload(frame, sources);
+        PictureCrop? crop = PictureFramePainter.Cropped(frame.Crop);
+        if (crop is { } cut && fallback is not null && !PictureWindow.LeavesAPixel(cut, fallback))
+        {
+            report.Add(Features.F_IMG_Svg, FeatureStatus.Skipped, where, SkippedDetail);
+            return null;
         }
 
         string name = where.ObjectId ?? string.Empty;
-        MediaImage? fallback = Fallback(frame, media);
-        string? constructs = PictureFramePainter.Unapplied(frame, cropDrawn: false);
+        string? constructs = PictureFramePainter.Unapplied(frame, box);
 
         if (frame.SvgSource != PictureSource.Embedded
             || frame.SvgPartName is not { } part
-            || !media.TryGetValue(part, out MediaImage? svg)
+            || !sources.Images.Media.TryGetValue(part, out MediaImage? svg)
             || !string.Equals(svg.Codec, MediaParts.SvgCodec, StringComparison.Ordinal))
         {
-            (string construct, string reason) = Unreadable(frame.SvgSource);
-            return FallBack(report, where, name, construct, reason, fallback, constructs);
+            (string unreadable, string why) = Unreadable(frame.SvgSource);
+            return FallBack(unreadable, why);
         }
 
-        SvgTranslation translation = translations.Translate(svg, width, height);
+        if (crop is not null)
+        {
+            return FallBack(CroppedConstruct, CroppedReason);
+        }
+
+        SvgTranslation translation = sources.Svgs.Translate(svg, box.Local.W, box.Local.H);
 
         if (translation.Outcome == SvgOutcome.Unsupported)
         {
-            // §2.1.1: "exactly one entry, whatever else the picture contains" — the translator
-            // already stopped at the first not-carried construct and hands back exactly one finding.
-            string construct = translation.Findings[0].Construct;
-            return FallBack(report, where, name, construct, NotCarriedReason(construct), fallback, constructs);
+            // §2.1.1: exactly one finding, the first construct the whole picture fell back on.
+            string refused = translation.Findings[0].Construct;
+            return FallBack(refused, NotCarriedReason(refused));
         }
 
         foreach (SvgFinding finding in translation.Findings)
@@ -163,10 +189,6 @@ internal static class SvgPictureArm
                 where);
         }
 
-        // §2.1.1's viewport rule keeps the specification's fit where Excel's exporter stretches the
-        // viewBox onto the frame, so a letterbox is a deviation — judged here because only here is the
-        // frame known to be the picture's own. A root that states its own preserveAspectRatio was a
-        // finding above and measures no letterbox, so the construct is never named twice.
         bool letterboxed = extentKnown && translation.Letterbox >= LetterboxQuantumPt;
         if (letterboxed)
         {
@@ -184,7 +206,38 @@ internal static class SvgPictureArm
             translation.Outcome == SvgOutcome.Rendered && !letterboxed ? FeatureStatus.Rendered : FeatureStatus.Approximated,
             constructs);
 
-        return new SvgPictureChoice(translation, null);
+        return new SvgPicturePlan(translation, box);
+
+        // §2.1.1's not-carried path: the PNG blip in place of the whole SVG, or nothing. A blip that
+        // has to be cut or turned and does not decode is no blip.
+        PictureFramePlan? FallBack(string construct, string reason)
+        {
+            PictureFramePlan? raster = fallback is null
+                ? null
+                : PictureFramePainter.Lay(frame, box, fallback, sources, report);
+
+            if (raster is null)
+            {
+                report.Warn(ParseWarnings.SvgNotRendered, WarningSeverity.Warn, [name], where);
+            }
+
+            report.Warn(
+                ParseWarnings.SvgConstructNotCarried,
+                WarningSeverity.Info,
+                [name, construct, reason + (raster is null ? NothingDrawn : FallbackDrawn)],
+                where);
+
+            if (raster is null)
+            {
+                report.Add(Features.F_IMG_Svg, FeatureStatus.Unsupported, where, MediaParts.SvgNotDrawnDetail);
+            }
+            else
+            {
+                Record(report, where, name, FeatureStatus.Approximated, constructs);
+            }
+
+            return raster;
+        }
     }
 
     /// <summary>
@@ -261,15 +314,6 @@ internal static class SvgPictureArm
         _ => "FS-01 §2.1.1 does not carry it",
     };
 
-    /// <summary>The picture's own blip, when it is a raster an <c>image</c> op can draw.</summary>
-    private static MediaImage? Fallback(DrawingFrame frame, IReadOnlyDictionary<string, MediaImage> media) =>
-        frame.Source == PictureSource.Embedded
-        && frame.ImagePartName is { } part
-        && media.TryGetValue(part, out MediaImage? image)
-        && ImageTable.IsRaster(image)
-            ? image
-            : null;
-
     /// <summary>The construct and the reason when the translator never sees the picture's SVG.</summary>
     private static (string Construct, string Reason) Unreadable(PictureSource source) => source switch
     {
@@ -277,41 +321,6 @@ internal static class SvgPictureArm
         PictureSource.Linked => (LinkedConstruct, "the SVG is outside the package and is never read"),
         _ => (NotAdmittedConstruct, "its part is not one the images module admitted as an SVG"),
     };
-
-    /// <summary>
-    /// §2.1.1's not-carried path: the PNG fallback blip when the picture has one, nothing when it
-    /// does not — and in both cases one W4105 naming why.
-    /// </summary>
-    private static SvgPictureChoice FallBack(
-        ReportBuilder report,
-        ReportLocation where,
-        string name,
-        string construct,
-        string reason,
-        MediaImage? fallback,
-        string? constructs)
-    {
-        if (fallback is not null)
-        {
-            report.Warn(
-                ParseWarnings.SvgConstructNotCarried,
-                WarningSeverity.Info,
-                [name, construct, reason + FallbackDrawn],
-                where);
-
-            Record(report, where, name, FeatureStatus.Approximated, constructs);
-            return new SvgPictureChoice(null, fallback);
-        }
-
-        report.Warn(ParseWarnings.SvgNotRendered, WarningSeverity.Warn, [name], where);
-        report.Warn(
-            ParseWarnings.SvgConstructNotCarried,
-            WarningSeverity.Info,
-            [name, construct, reason + NothingDrawn],
-            where);
-        report.Add(Features.F_IMG_Svg, FeatureStatus.Unsupported, where, MediaParts.SvgNotDrawnDetail);
-        return default;
-    }
 
     /// <summary>
     /// The picture's one occurrence for something drawn, moved to <c>approximated</c> — with its
@@ -341,12 +350,6 @@ internal static class SvgPictureArm
             status == FeatureStatus.Rendered ? RenderedDetail : ApproximatedDetail);
     }
 }
-
-/// <summary>What FS-01 §2.1.1 decided to draw for one SVG picture.</summary>
-/// <param name="Vector">The translation, when the picture is drawn as vector.</param>
-/// <param name="Raster">The PNG fallback blip, when the picture falls back to it.</param>
-/// <remarks>At most one is set; neither is when nothing is drawn.</remarks>
-internal readonly record struct SvgPictureChoice(SvgTranslation? Vector, MediaImage? Raster);
 
 /// <summary>
 /// One sheet's SVG translations: each SVG part translated <b>once per frame size</b>, however many
@@ -464,59 +467,60 @@ internal sealed class SvgPictureTranslations
 /// </remarks>
 internal sealed class SvgPicturePlan : IChartFramePlan
 {
-    internal SvgPicturePlan(SvgTranslation translation, IrRect sheetRect)
+    internal SvgPicturePlan(SvgTranslation translation, PictureBox box)
     {
         Translation = translation;
-        SheetRect = sheetRect;
+        Box = box;
     }
 
     /// <summary>The translation this picture draws, at the origin of its own size.</summary>
     internal SvgTranslation Translation { get; }
 
-    /// <summary>§14's <c>frameRect</c>, in sheet points.</summary>
-    internal IrRect SheetRect { get; }
+    /// <summary>Where the picture lies on the sheet, and how it is mirrored and turned there.</summary>
+    internal PictureBox Box { get; }
 
     /// <inheritdoc/>
     public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
     {
-        // The frame's own origin on the page: the translation's (0, 0) is the frame's corner, and the
-        // page transform's scale applies to the offsets inside it as to every sheet length.
-        var placed = new FrameTransform(transform.MapX(SheetRect.X), transform.MapY(SheetRect.Y), transform.Scale);
+        var page = new ShapeTransform(
+            transform.Scale, 0.0, 0.0, transform.Scale, transform.OriginXPt, transform.OriginYPt);
+        var placed = ShapeTransform.Compose(page, Box.Drawn);
 
         var ops = new IrOp[Translation.Ops.Count];
         for (int index = 0; index < ops.Length; index++)
         {
-            ops[index] = Place(Translation.Ops[index], placed);
+            ops[index] = Place(Translation.Ops[index], placed, transform.Scale);
         }
 
         return ops;
     }
 
-    /// <summary>One translated op, moved and scaled onto the page.</summary>
+    /// <summary>One translated op, moved, turned and scaled onto the page.</summary>
     /// <param name="op">An op the translator emitted.</param>
-    /// <param name="transform">Frame-local points → page points.</param>
+    /// <param name="place">Picture-local points → page points; it takes the axes onto the axes.</param>
+    /// <param name="scale">The page's scale, for the lengths a turn does not change.</param>
     /// <returns>The op in page points.</returns>
     /// <exception cref="InvalidOperationException">
     /// The op is one the translator does not emit — it writes <c>save</c>, <c>restore</c>,
     /// <c>clipRect</c>, <c>fillPath</c> and <c>strokePath</c> and nothing else, so another op here
     /// would be a translator change this mapping has not been taught.
     /// </exception>
-    internal static IrOp Place(IrOp op, FrameTransform transform) => op switch
+    internal static IrOp Place(IrOp op, ShapeTransform place, double scale) => op switch
     {
-        IrFillPathOp fill => fill with { Path = Place(fill.Path, transform) },
+        IrFillPathOp fill => fill with { Path = Place(fill.Path, place) },
         IrStrokePathOp stroke => stroke with
         {
-            Path = Place(stroke.Path, transform),
-            WidthPt = transform.Scaled(stroke.WidthPt),
-            Dash = stroke.Dash is { } dash ? [.. dash.Select(transform.Scaled)] : null,
+            Path = Place(stroke.Path, place),
+            WidthPt = stroke.WidthPt * scale,
+            Dash = stroke.Dash is { } dash ? [.. dash.Select(length => length * scale)] : null,
         },
-        IrClipRectOp clipRect => new IrClipRectOp(transform.Map(clipRect.Rect)),
+        IrClipRectOp clipRect => new IrClipRectOp(Place(clipRect.Rect, place)),
         IrSaveOp or IrRestoreOp => op,
         _ => throw new InvalidOperationException(
             $"The SVG translator emitted a '{op.Op}' op, which an SVG picture's placement does not map."),
     };
 
-    private static IrPathSeg[] Place(IReadOnlyList<IrPathSeg> path, FrameTransform transform)
+    private static IrPathSeg[] Place(IReadOnlyList<IrPathSeg> path, ShapeTransform place)
     {
         var placed = new IrPathSeg[path.Count];
         for (int index = 0; index < placed.Length; index++)
@@ -524,16 +528,25 @@ internal sealed class SvgPicturePlan : IChartFramePlan
             IrPathSeg segment = path[index];
             double[] args = new double[segment.Args.Length];
 
-            // Every command's arguments are (x, y) pairs — M and L one, C three, Z none.
+            // Every segment kind's arguments are x, y pairs; the translator splits arcs into curves.
             for (int at = 0; at + 1 < args.Length; at += 2)
             {
-                args[at] = transform.MapX(segment.Args[at]);
-                args[at + 1] = transform.MapY(segment.Args[at + 1]);
+                (args[at], args[at + 1]) = place.Apply(segment.Args[at], segment.Args[at + 1]);
             }
 
             placed[index] = new IrPathSeg(segment.Cmd, args);
         }
 
         return placed;
+    }
+
+    private static IrRect Place(IrRect rect, ShapeTransform place)
+    {
+        (double nearX, double nearY) = place.Apply(rect.X, rect.Y);
+        (double farX, double farY) = place.Apply(rect.X + rect.W, rect.Y + rect.H);
+        (double width, double height) = place is { B: 0.0, C: 0.0 }
+            ? (rect.W * Math.Abs(place.A), rect.H * Math.Abs(place.D))
+            : (Math.Abs(farX - nearX), Math.Abs(farY - nearY));
+        return new IrRect(Math.Min(nearX, farX), Math.Min(nearY, farY), width, height);
     }
 }

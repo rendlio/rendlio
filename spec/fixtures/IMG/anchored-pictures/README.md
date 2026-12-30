@@ -22,7 +22,7 @@ One workbook, two sheets, and the whole of §14.1's picture arm between them:
 | a transparent pixel over a filled cell | sheet 1 | FS-07 §6 row 4's alpha arriving on a page from a workbook: the fill shows through |
 | `cNvPr/@hidden` and `clientData/@fPrintsWithSheet="0"` | sheet 1 | §14.1's two faithful absences: drawn by nothing, `skipped` |
 | a 30° `a:xfrm/@rot` | sheet 1 | §14.1's documented fallback: drawn untransformed in the anchor rectangle, `approximated`, one **W3023** |
-| an `a:srcRect` | sheet 1 | §14.1's crop, drawn (RE-1298): the whole source under a clip to the frame, `rendered` |
+| an `a:srcRect` | sheet 1 | §14.1's crop, drawn (RE-1298), `rendered`; a quarter off a source two pixels wide leaves 1.5, which §14.1 rounds to both |
 | a picture across a manual row break | sheet 2 | §14.1's "whole frame under a per-page clip": the same rectangle on two pages, cut twice |
 
 ## The grid is stated, not measured
@@ -73,14 +73,11 @@ never the frame's own rectangle (FS-03 §12 item 7):
 | b | (275.4, 74, 112.5, 40) | 1 | the second names `image2.jpeg` |
 | c | (50.4, 154, 112.5, 40) | 0 | `image1.png` again: one entry, a second op |
 | f | (50.4, 234, 112.5, 40) | 1 | `image2.jpeg` again |
-| g | (181.65, 234, 150, 40) | 0 | `image1.png` a third time |
+| g | (219.15, 234, 112.5, 40) | 0 | `image1.png` a third time |
 
-The cropped picture (g) carries a second `clipRect` inside its wrapper — its own frame,
-`(219.15, 234, 112.5, 40)` — and its op is the whole source over the rectangle FS-03 §14.1's inverse
-recovers (RE-1298): `112.5 / (1 − 0.25) = 150` pt wide, starting a quarter of that, 37.5 pt, left of
-the frame — `(168.75 − 37.5, 180, 150, 40)` in sheet points. So the frame opens at the centre of the
-source's left column: red over blue at its left edge, the transparent pixel and green beyond, and the
-quarter of the source left of the frame cut away by the clip.
+The cropped picture (g) states a quarter off the left of a source two pixels wide. FS-03 §14.1 keeps
+whole pixels, as Excel's export does: 1.5 columns round to two, which is the whole source, so the op
+names the part itself and draws it over the frame. `IMG/picture-crop` is where a crop cuts.
 
 Five ops, two entries. The RGBA picture (a) sits over the four yellow cells, whose `fillRect`s layer 3
 draws before layer 7, and its top-right pixel is transparent — so the top-right quarter of its frame
@@ -158,7 +155,7 @@ A conversion — deterministic — writes, for the pictures:
 |---|---|---|
 | `F-IMG-picture` `approximated` | 1 | `(Pictures, A10, "Turned JPEG")` |
 | `F-IMG-picture` `skipped` | 2 | `(Pictures, C6, "Hidden picture")`, `(Pictures, E6, "Unprinted picture")` |
-| **W3023** (info) | 1 | `Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)` |
+| **W3023** (info) | 1 | `Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)` |
 | **W4212** (info) | 1 | `Break` — one frame cut by a page break |
 
 and exit **1** (the one `approximated`; W5002's metric substitution sits beside it). A diagnose writes the same three picture rows and the one W3023, and adds `F-IMG-picture`

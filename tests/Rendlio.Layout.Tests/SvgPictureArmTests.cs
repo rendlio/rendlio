@@ -23,11 +23,13 @@ public sealed class SvgPictureArmTests
     [Fact]
     public void A_translated_op_is_placed_with_positions_moved_and_lengths_scaled()
     {
-        var transform = new FrameTransform(100.0, 200.0, 0.5);
+        const double Scale = 0.5;
+        var transform = new Layout.ShapeTransform(Scale, 0.0, 0.0, Scale, 100.0, 200.0);
 
         IrFillPathOp fill = SvgPicturePlan.Place(
                 new IrFillPathOp([new IrPathSeg('M', [10, 20]), new IrPathSeg('C', [1, 2, 3, 4, 5, 6]), new IrPathSeg('Z', [])], 0x11223344u, IrFillRule.Evenodd),
-                transform)
+                transform,
+                Scale)
             .ShouldBeOfType<IrFillPathOp>();
         fill.Path.Select(static segment => segment.Cmd).ShouldBe(['M', 'C', 'Z']);
         fill.Path[0].Args.ShouldBe([105.0, 210.0]);
@@ -37,26 +39,27 @@ public sealed class SvgPictureArmTests
 
         IrStrokePathOp stroke = SvgPicturePlan.Place(
                 new IrStrokePathOp([new IrPathSeg('M', [0, 0]), new IrPathSeg('L', [8, 8])], 0xFF0000FFu, 4.0, [6.0, 2.0], IrLineCap.Round, IrLineJoin.Bevel),
-                transform)
+                transform,
+                Scale)
             .ShouldBeOfType<IrStrokePathOp>();
         stroke.Path[1].Args.ShouldBe([104.0, 204.0]);
         stroke.WidthPt.ShouldBe(2.0);
         stroke.Dash.ShouldNotBeNull().ShouldBe([3.0, 1.0]);
         (stroke.Cap, stroke.Join, stroke.Rgba).ShouldBe((IrLineCap.Round, IrLineJoin.Bevel, 0xFF0000FFu));
 
-        SvgPicturePlan.Place(new IrStrokePathOp([new IrPathSeg('M', [0, 0])], 0u, 1.0), transform)
+        SvgPicturePlan.Place(new IrStrokePathOp([new IrPathSeg('M', [0, 0])], 0u, 1.0), transform, Scale)
             .ShouldBeOfType<IrStrokePathOp>().Dash.ShouldBeNull("a solid stroke stays solid");
 
-        SvgPicturePlan.Place(new IrClipRectOp(new IrRect(10, 20, 30, 40)), transform)
+        SvgPicturePlan.Place(new IrClipRectOp(new IrRect(10, 20, 30, 40)), transform, Scale)
             .ShouldBe(new IrClipRectOp(new IrRect(105, 210, 15, 20)));
 
         var save = new IrSaveOp();
-        SvgPicturePlan.Place(save, transform).ShouldBeSameAs(save);
+        SvgPicturePlan.Place(save, transform, Scale).ShouldBeSameAs(save);
 
         // The translator writes five op kinds and nothing else; a sixth here is a translator change
         // this mapping has not been taught, and is refused rather than passed through unplaced.
         Should.Throw<InvalidOperationException>(() =>
-            SvgPicturePlan.Place(new IrFillRectOp(new IrRect(0, 0, 1, 1), 0u), transform));
+            SvgPicturePlan.Place(new IrFillRectOp(new IrRect(0, 0, 1, 1), 0u), transform, Scale));
     }
 
     /// <summary>
@@ -67,11 +70,51 @@ public sealed class SvgPictureArmTests
     public void A_plan_moves_its_translation_to_its_frame()
     {
         var translation = new SvgTranslation([new IrClipRectOp(new IrRect(0, 0, 40, 40))], [], SvgOutcome.Rendered);
-        var plan = new SvgPicturePlan(translation, new IrRect(56.25, 20.0, 40, 40));
+        var plan = new SvgPicturePlan(
+            translation,
+            PictureBox.Of(new IrRect(56.25, 20.0, 40, 40), turn: null, Layout.ShapeTransform.Identity));
 
         plan.Paint(new FrameTransform(50.4, 54.0, 2.0), new IrRect(0, 0, 1000, 1000))
             .ShouldHaveSingleItem()
             .ShouldBe(new IrClipRectOp(new IrRect(50.4 + 112.5, 54.0 + 40.0, 80, 80)));
+    }
+
+    /// <summary>
+    /// A mirrored or quarter-turned SVG picture stays paths: the translation is made for the unturned
+    /// box and every coordinate is taken through the turn, lengths unchanged.
+    /// </summary>
+    /// <param name="rotation">The picture's <c>@rot</c>.</param>
+    /// <param name="flipH">Its <c>@flipH</c>.</param>
+    /// <param name="x">Where the box's own (10, 0) lands, x.</param>
+    /// <param name="y">And y.</param>
+    [Theory]
+    [InlineData(0, false, 110.0, 200.0)]
+    [InlineData(0, true, 170.0, 200.0)]
+    [InlineData(10_800_000, false, 170.0, 240.0)]
+    [InlineData(5_400_000, false, 160.0, 190.0)]
+    [InlineData(16_200_000, false, 120.0, 250.0)]
+    public void A_plan_turns_its_paths_with_its_picture(int rotation, bool flipH, double x, double y)
+    {
+        var translation = new SvgTranslation(
+            [new IrClipRectOp(new IrRect(0, 0, 80, 40)), new IrFillPathOp([new IrPathSeg('M', [10, 0])], 0u, IrFillRule.Nonzero)],
+            [],
+            SvgOutcome.Rendered);
+
+        // An 80 × 40 box at (100, 200); turned by 90° it covers 40 × 80 about the same centre.
+        var plan = new SvgPicturePlan(
+            translation,
+            PictureBox.Of(new IrRect(100, 200, 80, 40), new PictureTransform(rotation, flipH, false), Layout.ShapeTransform.Identity));
+
+        IReadOnlyList<IrOp> ops = plan.Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000));
+
+        IrRect clip = ops[0].ShouldBeOfType<IrClipRectOp>().Rect;
+        IrRect covered = rotation % 10_800_000 == 0 ? new IrRect(100, 200, 80, 40) : new IrRect(120, 180, 40, 80);
+        (clip.X, clip.Y).ShouldBe((covered.X, covered.Y));
+        (clip.W, clip.H).ShouldBe((covered.W, covered.H));
+
+        double[] point = ops[1].ShouldBeOfType<IrFillPathOp>().Path[0].Args;
+        point[0].ShouldBe(x, 1e-9);
+        point[1].ShouldBe(y, 1e-9);
     }
 
     /// <summary>

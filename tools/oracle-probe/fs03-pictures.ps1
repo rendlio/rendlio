@@ -81,22 +81,33 @@ $MsoPictureWatermark = 4
 $MsoFlipHorizontal = 0
 $MsoFlipVertical = 1
 
-$script:PreexistingExcel = @()
+$script:OwnExcel = 0
 
 # ---------------------------------------------------------------------------------------------
 # Excel lifecycle
 # ---------------------------------------------------------------------------------------------
 
 function New-Excel {
-    $script:PreexistingExcel = @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty Id)
+    if (-not ('OracleProbe.Window' -as [type])) {
+        Add-Type -Namespace OracleProbe -Name Window -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+'@
+    }
 
     $excel = New-Object -ComObject Excel.Application
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
-    Write-Host "Excel $($excel.Version) build $($excel.Build)"
+
+    # The number of the process behind THIS instance, read off its own window: the one process
+    # Remove-Excel may end. A list of the Excels that ran before is not enough, because the operator
+    # may open one while this driver runs.
+    [uint32] $process = 0
+    [void] [OracleProbe.Window]::GetWindowThreadProcessId([IntPtr] $excel.Hwnd, [ref] $process)
+    $script:OwnExcel = [int] $process
+    Write-Host "Excel $($excel.Version) build $($excel.Build), process $process"
     $excel
 }
 
@@ -109,15 +120,15 @@ function Remove-Excel {
     [GC]::Collect()
     [GC]::WaitForPendingFinalizers()
 
-    # Only a process this driver started may be reaped, and only if it is still an EXCEL. Same
-    # asymmetry as fs04-sparklines.ps1: leaking one hidden Excel is an annoyance, killing the
-    # operator's open spreadsheet is not.
-    foreach ($process in @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue)) {
-        if ($script:PreexistingExcel -notcontains $process.Id) {
-            try { $process | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue } catch { }
-            try { $process | Stop-Process -Force -ErrorAction SilentlyContinue } catch { }
-        }
+    # Only the process New-Excel started may be ended, by its number, and only while it is still an
+    # EXCEL. Leaking one hidden Excel is an annoyance; ending the operator's open spreadsheet is not.
+    if ($script:OwnExcel -le 0) { return }
+    $own = Get-Process -Id $script:OwnExcel -ErrorAction SilentlyContinue
+    if ($null -ne $own -and $own.ProcessName -eq 'EXCEL') {
+        try { $own | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue } catch { }
+        try { if (-not $own.HasExited) { $own | Stop-Process -Force -ErrorAction SilentlyContinue } } catch { }
     }
+    $script:OwnExcel = 0
 }
 
 # ---------------------------------------------------------------------------------------------

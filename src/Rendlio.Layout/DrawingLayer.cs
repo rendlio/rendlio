@@ -195,7 +195,7 @@ public sealed class DrawingLayer
 
         // FS-01 §2.1.1's translations for this sheet: each SVG part once per frame size, however
         // many pictures of that size embed it (SvgPictureTranslations' remarks).
-        var svgs = new SvgPictureTranslations(theme, governor, SvgLimits.Defaults);
+        var pictures = new PictureSources(images, new SvgPictureTranslations(theme, governor, SvgLimits.Defaults), governor);
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
@@ -247,13 +247,13 @@ public sealed class DrawingLayer
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
                     ShapeFramePainter.Plan(frame, rect, where, report, text),
 
-                // FS-03 §14.1 and FS-01 §2.1: an xdr:pic whose bytes the run admitted is one image op
-                // over this rectangle; one that does not print, or has no usable bytes, is graded
-                // and draws nothing. An SVG picture is FS-01 §2.1.1's: its paths, translated at this
-                // rectangle's size, or its PNG fallback blip (RE-1254). The arm's own remarks carry
-                // the grades.
+                // FS-03 §14.1 and FS-01 §2.1: an xdr:pic is one image op over this rectangle, or over
+                // the part of it an outset crop leaves; one that does not print, has no usable bytes
+                // or is cropped to nothing is graded and draws nothing. An SVG picture is FS-01
+                // §2.1.1's: its paths, or its PNG fallback blip (RE-1254). The arm's own remarks
+                // carry the grades.
                 { Kind: DrawingFrameKind.Picture } =>
-                    PictureFramePainter.Plan(frame, rect, where, images, svgs, report),
+                    PictureFramePainter.Plan(frame, rect, where, pictures, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -386,7 +386,11 @@ public sealed class DrawingLayer
         ArgumentNullException.ThrowIfNull(media);
         ArgumentNullException.ThrowIfNull(report);
 
-        var svgs = new SvgPictureTranslations(theme, governor, SvgLimits.Defaults);
+        // A table of this call's own: a diagnose draws nothing, so all it keeps is which pictures decode.
+        var pictures = new PictureSources(
+            new ImageTable(media),
+            new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
+            governor);
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
@@ -416,7 +420,7 @@ public sealed class DrawingLayer
             ReportLocation where = DrawingFrames.Locate(sheet, frame);
             if (PictureFramePainter.Draws(frame.Kind))
             {
-                PictureFramePainter.Grade(frame, where, media, svgs, report);
+                PictureFramePainter.Grade(frame, where, pictures, report);
             }
             else
             {

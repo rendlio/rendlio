@@ -423,7 +423,7 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
-    /// A construct of the picture's own frame — here a turn — takes FS-03 §14.1's documented fallback
+    /// A construct of the picture's own frame — here a turn no quarter turn makes — takes FS-03 §14.1's documented fallback
     /// and its W3023: the SVG is still drawn as paths, untransformed, and the one occurrence is
     /// approximated.
     /// </summary>
@@ -432,7 +432,7 @@ public sealed class DrawingLayerSvgPictureTests
     {
         DrawingFrame turned = SvgPicture("Turned", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
         {
-            Transform = new PictureTransform(5_400_000, FlipHorizontal: false, FlipVertical: false),
+            Transform = new PictureTransform(1_800_000, FlipHorizontal: false, FlipVertical: false),
         };
 
         Laid laid = Lay(Sheet([Cell("A1")], turned));
@@ -440,8 +440,34 @@ public sealed class DrawingLayerSvgPictureTests
         Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem().OfType<IrFillPathOp>().ShouldHaveSingleItem();
         laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
         laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldHaveSingleItem().Message
-            .ShouldStartWith("Picture 'Turned': a:xfrm/@rot (90°) not applied");
+            .ShouldStartWith("Picture 'Turned': a:xfrm/@rot (30°) not applied");
         laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldBeEmpty();
+        OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
+    }
+
+    /// <summary>
+    /// A cropped SVG picture is drawn from its PNG blip, cut to the window, and not from its paths:
+    /// paths under a clip would leave what the author cropped away in the document (RE-1887).
+    /// </summary>
+    [Fact]
+    public void A_cropped_svg_picture_draws_the_window_of_its_fallback()
+    {
+        DrawingFrame cropped = SvgPicture("Cropped", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        {
+            Crop = new PictureCrop(50_000, 0, 0, 0),
+        };
+
+        Laid laid = Lay(Sheet([Cell("A1")], cropped));
+
+        laid.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().ShouldBeEmpty();
+        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem();
+        ImageHeader.TryRead(laid.Result.Ir.Images.ShouldHaveSingleItem().Bytes, out ImageHeader header).ShouldBeTrue();
+        (header.Width, header.Height).ShouldBe((1, 2));
+
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried).ShouldHaveSingleItem().Message
+            .ShouldContain("construct 'a:srcRect' not carried as written");
+        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied).ShouldBeEmpty();
         OnlyOccurrence(laid.Report).ShouldBe(Features.F_IMG_Svg);
     }
 

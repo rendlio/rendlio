@@ -107,7 +107,7 @@ $MsoFlipHorizontal = 0
 $MsoFalse = 0
 $MsoTrue = -1
 
-$script:PreexistingExcel = @()
+$script:OwnExcel = 0
 
 # The raster builders, the Excel lifecycle and the PdfPig reader are fs03-pictures.ps1's own. Its
 # function definitions are read off its syntax tree and defined here; nothing else in it runs.
