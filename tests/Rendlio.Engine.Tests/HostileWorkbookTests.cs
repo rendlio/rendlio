@@ -101,7 +101,9 @@ public sealed class HostileWorkbookTests
             merges.Append(CultureInfo.InvariantCulture, $"""<mergeCell ref="{column}{top}:{column}{top + rows - 1}"/>""");
         }
 
-        using ConversionRunResult run = Convert(merges.Append("</mergeCells>").ToString());
+        using ConversionRunResult run = Convert(
+            merges.Append("</mergeCells>").ToString(),
+            names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$E$20</definedName></definedNames>""");
 
         run.Outcome.Failure.ShouldBeNull();
         run.Report.Warnings.ShouldNotContain(static warning => warning.Code == ParseWarnings.OverlappingMergedRange);
