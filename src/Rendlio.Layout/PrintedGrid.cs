@@ -111,6 +111,27 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     /// <returns>The height in points; a whole number of printer pixels.</returns>
     internal double FittedRowHeightPt(int heightPx) => PrintedRowPt((double)heightPx * Quarters);
 
+    /// <summary>§5.3: a printed width or height on a page printed at a scale.</summary>
+    /// <remarks>
+    /// Every column and every row is a whole number of printer pixels on a scaled page too: its pixels at 100 %
+    /// times the scale, rounded. Read off 40 widths at 42 scales in two fonts, and off rows at 45 scales; none
+    /// is a pixel off.
+    /// </remarks>
+    /// <param name="lengthPt">The width or height at 100 %, in points; a whole number of printer pixels.</param>
+    /// <param name="scalePercent">The scale.</param>
+    /// <returns>The length whose scaled value is a whole number of printer pixels, in points at 100 %.</returns>
+    internal static double AtScale(double lengthPt, int scalePercent)
+    {
+        if (scalePercent == 100)
+        {
+            return lengthPt;
+        }
+
+        // In hundredths of a pixel, which are whole: half a pixel is a common case, and it goes up.
+        double hundredths = Math.Round(lengthPt * PrinterDpi / 72.0 * scalePercent, 3);
+        return Points(Math.Floor((hundredths + 50.0) / 100.0)) / (scalePercent / 100.0);
+    }
+
     private double PrintedColumnPt(double displayPx) =>
         Points(Math.Floor((displayPx * PrintedDigitPx / DisplayDigitPx) + 0.5));
 

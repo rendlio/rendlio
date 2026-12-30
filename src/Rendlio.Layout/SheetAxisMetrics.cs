@@ -85,6 +85,7 @@ internal sealed class SheetAxisMetrics
     /// that row outright — including its hidden arm, which §3.2 never produces an entry for — so a
     /// caller passes the rows the paginated grid marked <c>AutoGrown</c> and nothing else.
     /// </param>
+    /// <param name="scalePercent">The scale the sheet is printed at (§5.3), which the edges follow.</param>
     /// <returns>The metrics.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The face's bytes cannot be read as an sfnt.</exception>
@@ -92,7 +93,8 @@ internal sealed class SheetAxisMetrics
         Sheet sheet,
         ResolvedFont normalFace,
         double normalSizePt,
-        IReadOnlyDictionary<int, double>? grownHeightsPt = null)
+        IReadOnlyDictionary<int, double>? grownHeightsPt = null,
+        int scalePercent = 100)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
@@ -104,8 +106,8 @@ internal sealed class SheetAxisMetrics
         double defaultRowHeightPt = SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed);
 
         return new SheetAxisMetrics(
-            ColumnOffsets(sheet, printed, defaultColumnWidthPt),
-            RowRuns(sheet, printed, defaultRowHeightPt, grownHeightsPt, out double sheetHeightPt),
+            ColumnOffsets(sheet, printed, defaultColumnWidthPt, scalePercent),
+            RowRuns(sheet, printed, defaultRowHeightPt, grownHeightsPt, scalePercent, out double sheetHeightPt),
             sheetHeightPt);
     }
 
@@ -260,7 +262,7 @@ internal sealed class SheetAxisMetrics
     /// §2.4 for every addressable column, as a prefix sum: entry <c>i</c> is the left edge of
     /// column <c>i + 1</c>, and the last entry is the sheet's full width.
     /// </summary>
-    private static double[] ColumnOffsets(Sheet sheet, PrintedGrid printed, double defaultWidthPt)
+    private static double[] ColumnOffsets(Sheet sheet, PrintedGrid printed, double defaultWidthPt, int scalePercent)
     {
         ColumnSpan?[] winners = SheetGridBuilder.WinningSpans(
             sheet.Columns,
@@ -271,7 +273,9 @@ internal sealed class SheetAxisMetrics
         for (int index = 1; index <= CellRef.MaxColumn; index++)
         {
             offsets[index - 1] = running;
-            running += SheetGridBuilder.ColumnMetric(index, winners[index - 1], printed, defaultWidthPt).WidthPt;
+            running += PrintedGrid.AtScale(
+                SheetGridBuilder.ColumnMetric(index, winners[index - 1], printed, defaultWidthPt).WidthPt,
+                scalePercent);
         }
 
         offsets[CellRef.MaxColumn] = running;
@@ -333,11 +337,12 @@ internal sealed class SheetAxisMetrics
         PrintedGrid printed,
         double defaultHeightPt,
         IReadOnlyDictionary<int, double>? grownHeightsPt,
+        int scalePercent,
         out double sheetHeightPt)
     {
         // §3.1's zeroHeight bullet decides what a row with no entry of its own is: hidden at 0 pt
         // with the flag set, the sheet default without it. A gap run is exactly that case.
-        double gapHeightPt = sheet.Format.ZeroHeight ? 0.0 : defaultHeightPt;
+        double gapHeightPt = sheet.Format.ZeroHeight ? 0.0 : PrintedGrid.AtScale(defaultHeightPt, scalePercent);
 
         List<RowRun> runs = new(Math.Max(1, (2 * (sheet.Rows.Count + (grownHeightsPt?.Count ?? 0))) + 1));
         double offset = 0.0;
@@ -364,7 +369,7 @@ internal sealed class SheetAxisMetrics
             // §3.1's precedence and §3.2's growth over it.
             double heightPt = grownHeightsPt is not null && grownHeightsPt.TryGetValue(index1, out double grown)
                 ? grown
-                : row is { } stated ? RowHeightPt(stated, printed, defaultHeightPt) : gapHeightPt;
+                : row is { } stated ? PrintedGrid.AtScale(RowHeightPt(stated, printed, defaultHeightPt), scalePercent) : gapHeightPt;
 
             runs.Add(new RowRun(index1, index1, heightPt, offset));
             offset += heightPt;

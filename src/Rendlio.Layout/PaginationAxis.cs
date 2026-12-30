@@ -55,15 +55,17 @@ namespace Rendlio.Layout;
 internal sealed class PaginationAxis
 {
     private readonly double[] _extents;
+    private readonly double[] _titles;
     private readonly int _first;
 
-    private PaginationAxis(double[] extents, int first, int firstTitleIndex, int lastTitleIndex, double titleExtent)
+    private PaginationAxis(double[] extents, int first, int firstTitleIndex, int lastTitleIndex, double[] titles)
     {
         _extents = extents;
         _first = first;
+        _titles = titles;
         FirstTitleIndex = firstTitleIndex;
         LastTitleIndex = lastTitleIndex;
-        TitleExtent = titleExtent;
+        TitleExtent = titles.Sum();
     }
 
     /// <summary>The area's first column or row, 1-based.</summary>
@@ -168,19 +170,19 @@ internal sealed class PaginationAxis
         int last = first + copy.Length - 1;
         if (titles is not { } band || band.Last >= last)
         {
-            return new PaginationAxis(copy, first, 0, 0, 0.0);
+            return new PaginationAxis(copy, first, 0, 0, []);
         }
 
-        double titleExtent = 0.0;
+        double[] repeated = new double[band.Last - band.First + 1];
         for (int index = band.First; index <= band.Last; index++)
         {
             if (index >= first)
             {
-                titleExtent += copy[index - first];
+                repeated[index - band.First] = copy[index - first];
             }
             else if (titleExtents is not null && index - band.First < titleExtents.Count)
             {
-                titleExtent += Extent(titleExtents[index - band.First]);
+                repeated[index - band.First] = Extent(titleExtents[index - band.First]);
             }
             else
             {
@@ -189,7 +191,7 @@ internal sealed class PaginationAxis
             }
         }
 
-        return new PaginationAxis(copy, first, band.First, band.Last, titleExtent);
+        return new PaginationAxis(copy, first, band.First, band.Last, repeated);
     }
 
     /// <summary>§6.3's inflated budget: <c>printable / (s/100)</c>, in sheet-space points.</summary>
@@ -231,7 +233,7 @@ internal sealed class PaginationAxis
     /// before assuming it is monotone in <paramref name="scalePercent"/> — with titles it is not.
     /// </remarks>
     internal int Count(double printablePt, int scalePercent) =>
-        Walk(BudgetPt(printablePt, scalePercent), breaksAfter: null, oversize: null, emit: null);
+        Walk(BudgetPt(printablePt, scalePercent), scalePercent, breaksAfter: null, oversize: null, emit: null);
 
     /// <summary>§6.3 steps 1–6 on this axis: the ordered strips or bands.</summary>
     /// <param name="printablePt">The printable extent at scale 1, in points.</param>
@@ -257,7 +259,7 @@ internal sealed class PaginationAxis
         ArgumentNullException.ThrowIfNull(breaksAfter);
 
         List<PageBand> bands = [];
-        Walk(BudgetPt(printablePt, scalePercent), breaksAfter, oversize, bands.Add);
+        Walk(BudgetPt(printablePt, scalePercent), scalePercent, breaksAfter, oversize, bands.Add);
         return bands;
     }
 
@@ -318,7 +320,7 @@ internal sealed class PaginationAxis
         if (titles is not { } band || band.Last >= last)
         {
             // No page of this area can start after the titles, so none repeats them (§6.1).
-            return new PaginationAxis(extents, first, 0, 0, 0.0);
+            return new PaginationAxis(extents, first, 0, 0, []);
         }
 
         if (band.First < gridFirst)
@@ -326,13 +328,13 @@ internal sealed class PaginationAxis
             throw new ArgumentOutOfRangeException(nameof(titles), titles, "The grid does not cover the title band.");
         }
 
-        double titleExtent = 0.0;
+        double[] repeated = new double[band.Last - band.First + 1];
         for (int index = band.First; index <= band.Last; index++)
         {
-            titleExtent += Extent(extentOf(metrics[index - gridFirst]));
+            repeated[index - band.First] = Extent(extentOf(metrics[index - gridFirst]));
         }
 
-        return new PaginationAxis(extents, first, band.First, band.Last, titleExtent);
+        return new PaginationAxis(extents, first, band.First, band.Last, repeated);
     }
 
     /// <summary>One extent as the walk may hold it: finite and non-negative.</summary>
@@ -350,6 +352,7 @@ internal sealed class PaginationAxis
     /// <summary>§6.3 steps 1–6, once. Returns the number of bands; emits each when asked to.</summary>
     private int Walk(
         double budget,
+        int scalePercent,
         IReadOnlySet<int>? breaksAfter,
         Action<int, double>? oversize,
         Action<PageBand>? emit)
@@ -361,10 +364,18 @@ internal sealed class PaginationAxis
         double used = 0.0;
         double avail = 0.0;
 
+        // §5.3: on a scaled page an entry is a whole number of printer pixels too. An axis that was cut from the
+        // scaled grid already is one, and does not change.
+        double titles = 0.0;
+        foreach (double title in _titles)
+        {
+            titles += PrintedGrid.AtScale(title, scalePercent);
+        }
+
         for (int at = 0; at < _extents.Length; at++)
         {
             int index = _first + at;
-            double extent = _extents[at];
+            double extent = PrintedGrid.AtScale(_extents[at], scalePercent);
 
             if (!open)
             {
@@ -401,7 +412,7 @@ internal sealed class PaginationAxis
         void Open(int index, double extent)
         {
             // Step 2: the title deduction applies to a strip that starts after the titles.
-            avail = budget - (index > LastTitleIndex ? TitleExtent : 0.0);
+            avail = budget - (index > LastTitleIndex ? titles : 0.0);
             used = extent;
             stripFirst = index;
             stripLast = index;

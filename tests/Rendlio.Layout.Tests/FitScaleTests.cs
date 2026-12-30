@@ -46,6 +46,58 @@ public sealed class FitScaleTests
         FitScale.MaxScalePercent.ShouldBeLessThan(PageSetupResolver.MaxScalePercent);
     }
 
+    /// <summary>The scale Excel prints 9 to 40 default columns of Calibri 11 at, fitted to one page of Letter with 1 inch margins.</summary>
+    private static IReadOnlyList<int> ExcelByColumns { get; } =
+    [
+        99, 89, 81, 74, 69, 63, 59, 56, 52, 49, 47, 44, 42, 40, 39, 37,
+        35, 34, 33, 31, 30, 29, 28, 27, 27, 26, 25, 24, 24, 23, 22, 22,
+    ];
+
+    /// <summary>The same for 44 to 80 rows, with 0.75 inch above and below.</summary>
+    private static IReadOnlyList<int> ExcelByRows { get; } =
+    [
+        100, 100, 100, 100, 97, 96, 93, 92, 90, 88, 87, 85, 83, 82, 81, 79, 78, 77, 75,
+        74, 73, 72, 71, 69, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 59, 59,
+    ];
+
+    [Fact]
+    public void The_scale_is_the_one_Excel_prints_the_same_sheet_at()
+    {
+        // 14 columns are the telling ones: 64 % of 434 printer pixels is 278 for each of them, 3,892 for all, of
+        // a page of 3,900. Excel takes 63.
+        for (int at = 0; at < ExcelByColumns.Count; at++)
+        {
+            Fitted(OnPaper.DefaultColumnPt, 9 + at, 468.0).ShouldBe(ExcelByColumns[at], $"{9 + at} columns");
+        }
+
+        for (int at = 0; at < ExcelByRows.Count; at++)
+        {
+            Fitted(OnPaper.LinePt, 44 + at, 684.0).ShouldBe(ExcelByRows[at], $"{44 + at} rows");
+        }
+
+        static int? Fitted(double extentPt, int count, double printablePt) => FitScale.LargestFitting(
+            [Axis(Enumerable.Repeat(extentPt, count))],
+            printablePt - LayoutConstants.PageReservePt - LayoutConstants.FitReservePt,
+            target: 1);
+    }
+
+    [Theory]
+    [InlineData(434, 63, 273)]
+    [InlineData(434, 69, 299)]
+    [InlineData(503, 50, 252)]
+    [InlineData(987, 50, 494)]
+    [InlineData(121, 93, 113)]
+    [InlineData(121, 86, 104)]
+    [InlineData(4, 10, 0)]
+    [InlineData(434, 200, 868)]
+    public void A_scaled_column_or_row_is_a_whole_number_of_printer_pixels(int px, int percent, int printed)
+    {
+        double length = PrintedGrid.AtScale(px * 0.12, percent);
+
+        (length * percent / 100.0).ShouldBe(printed * 0.12, 1e-9);
+        PrintedGrid.AtScale(length, percent).ShouldBe(length, 1e-9, "a length that was scaled before stays as it is");
+    }
+
     [Fact]
     public void Both_targets_zero_is_a_hundred_with_nothing_searched()
     {

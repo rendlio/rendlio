@@ -34,8 +34,6 @@ Six columns (**700.56 pt**) by a hundred rows (1452 pt), `_xlnm.Print_Area` `Rea
   at 70 and 2 at 71, so an off-by-one at either end shows up as a different number.
 - **Step 6, the height.** `fitToHeight="0"`, so §5.3 step 2's "0 means that axis is unconstrained"
   applies and `sY = 100`. Step 7's `min(sX, sY)` is therefore 70.
-- **The bands that follow.** At 70 the height budget is **1047.21 pt**, which holds 72 default rows: bands
-  **1–72** and **73–100**. Two pages, one strip wide — which is what an unconstrained height axis is *for*.
 - **Step 3, the breaks.** The file states both
 
   ```
@@ -43,10 +41,9 @@ Six columns (**700.56 pt**) by a hundred rows (1452 pt), `_xlnm.Print_Area` `Rea
   <colBreaks count="1" manualBreakCount="1"><brk id="3" min="0" max="1048575" man="1"/></colBreaks>
   ```
 
-  and fit mode ignores both. Honoured they would give two bands (1–50, 51–100) and two
-  strips (A–C, D–F); the fixture asserts the two bands and the one strip above, so a build that
-  forgot §5.3 step 3 cannot pass. `W3005` (info) is raised **once for the sheet** — not once per
-  break and not once per print area.
+  The width has a target, so the column break is ignored, and `W3005` (info) says so **once for the
+  sheet**. The height has none, so the row break counts: bands **1–50** and **51–100**, two pages and
+  one strip. Excel prints these very bytes so. A page has room for 71 rows of 85 printer pixels.
 
 ### Sheet `Unreachable` — step 7
 
@@ -108,15 +105,15 @@ like after a user with manual breaks switches Page Setup to "Fit to".
 committed bytes:
 
 1. `Reached` resolves to scale **70**, one strip A–F, and the count really is 1 at 70 and 2 at 71.
-2. Its bands are rows 1–72 and 73–100 — the unconstrained height axis taking the pages it needs.
-3. `W3005` is raised once, `info`, at the sheet, with FS-03's wording verbatim; no
-   `F-LAY-breaks` occurrence is recorded, and neither break cut anything.
+2. Its bands are rows 1–50 and 51–100, cut by the row break.
+3. `W3005` is raised once, `info`, at the sheet, with FS-03's wording verbatim, for the column break;
+   `F-LAY-breaks` is recorded for the row break.
 4. `Unreachable` resolves to **10** with strips A–AP, AQ–AT and one band.
 5. `W3014` is raised once, `warn`, with the message above, and the sheet's page map says 2.
 6. `F-LAY-fit` is `rendered` on the first sheet and `approximated` on the second — the two ways
    §5.3 can end — and neither sheet records `F-LAY-scale`, whose branch is step 1's.
 7. Every page carries the search's scale as its emission factor: 0.70 and 0.1. The first sheet's
-   block is 700.56 × 0.70 = 490.392 pt, inside the 494.48 pt body.
+   block is six columns of 681 printer pixels, 490.32 pt, inside the 494.48 pt body.
 8. The fixture raises exactly those two warnings across both sheets, and the parse raises none.
 
 ## Expectation at this milestone

@@ -23,7 +23,7 @@ Two sheets, five chart frames, and one question each:
 | sheet | pages | what it states |
 |---|---|---|
 | `Straddle` | 2 | a frame cut in two by a horizontal page break, painted on both and clipped on each to **that page's part**; a second frame page 1 holds whole and page 2 does not hold at all; a third with `cNvPr/@hidden` |
-| `Scaled` | 1 | §5.3's fit search at **`s = 46`**, which scales every coordinate and every extent of the frame; and a frame **no page holds**, which is still planned once |
+| `Scaled` | 1 | §5.3's fit search at **`s = 47`**, which scales every coordinate and every extent of the frame; and a frame **no page holds**, which is still planned once |
 
 Every rectangle below is arithmetic over a grid the file states, so nothing here is a font
 measurement — see *The grid is stated, not measured*.
@@ -106,8 +106,8 @@ This sheet **states** `_xlnm.Print_Area` = `Scaled!$A$1:$R$5`, so §4.2 does not
 rectangle is exactly eighteen columns by five rows.
 
 `sheetPr/pageSetUpPr/@fitToPage="1"` with `pageSetup fitToWidth="1" fitToHeight="0"`. §5.3 step 5:
-the largest integer `s` in [10, 100] whose one column strip holds 18 × 60.36 = **1 086.48 pt**
-against the inflated budget `510.36 / (s/100)`: 1 109.48 pt at 46 and 1 085.87 pt at 47. So **`s = 46`**.
+a column is 503 printer pixels, 236 at 47 % and 241 at 48, and eighteen of them are 4,248 and 4,338 of the 4,251
+that the search may fill. So **`s = 47`**, which is the scale Excel prints this sheet at.
 `fitToHeight="0"` leaves the other axis unconstrained, and five rows are one band. **One page.**
 
 `xl/drawings/drawing2.xml`, in document order:
@@ -117,9 +117,9 @@ against the inflated budget `510.36 / (s/100)`: 1 109.48 pt at 46 and 1 085.87 p
 | 4 | `xdr:oneCellAnchor` | from `col=1 row=1`, `ext cx="2143125" cy="1016000"` (168.75 × 80 pt) | `(60.36, 19.92, 168.75, 80)` |
 | 5 | `xdr:twoCellAnchor` | from `col=25 row=39`, to `col=27 row=43` | `(1509, 776.88, 120.72, 79.68)` |
 
-Frame 4 starts at `B2` and states its own size. Mapped at `s/100 = 0.46` from `sliceOrigin = (0, 0)` and
-`bodyOrigin = (50.4, 54)` it is **`(78.1656, 63.1632, 77.625, 36.8)`**, and the transform the painter is
-handed reports `Scale = 0.46`
+Frame 4 starts at `B2` and states its own size. Mapped at `s/100 = 0.47` from `sliceOrigin = (0, 0)` and
+`bodyOrigin = (50.4, 54)` it is **`(78.72, 63.36, 79.3125, 37.6)`**, and the transform the painter is
+handed reports `Scale = 0.47`
 itself, which is what a real painter multiplies its font sizes and stroke widths by (§5.3's closing
 paragraph).
 
@@ -220,7 +220,7 @@ computed is readable off the IR as a rectangle rather than inferred from a chart
 2. **The straddling frame on both pages**, at the two rectangles derived above, and their heights sum
    to the frame's own 159.36 pt.
 3. **The absolute frame on page 1 and on no other**, by rectangle and by count.
-4. **The fit sheet's scale**, and `FrameTransform.Scale` is `0.46`.
+4. **The fit sheet's scale**, and `FrameTransform.Scale` is `0.47`.
 5. **Each painted frame is wrapped in its own `save`/`clipRect`/`restore`**, and the clip is the
    rectangle the frame was painted into.
 6. **Layer 7 follows layer 6**, and the two frames of page 1 appear in the drawing part's document

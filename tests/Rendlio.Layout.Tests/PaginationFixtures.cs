@@ -65,7 +65,7 @@ internal static class PaginationFixtures
 
     /// <summary>
     /// FS-03 §5.3 steps 2–7 — the fit search on two sheets: one whose target the search reaches at an
-    /// exact integer with its manual breaks dropped (W3005), one whose target 10 % cannot reach (W3014).
+    /// exact integer with its column break dropped (W3005) and its row break kept, one whose target 10 % cannot reach (W3014).
     /// </summary>
     internal const string FitToWidth = "LAY/fit-to-width";
 
@@ -265,10 +265,10 @@ internal static class PaginationFixtures
             // Six 116.76 pt columns (700.56 pt) and a hundred default rows (1452 pt), fitToWidth=1 and
             // fitToHeight=0. Step 5 searches the width alone: 70 is the largest integer whose budget
             // (705.19 pt) holds all six, and 71's (695.26) does not — one strip. Step 6 leaves the
-            // height unconstrained, so the 1047.21 pt budget at 70 cuts rows 1–72 (1045.44 pt) and
-            // 73–100: two bands, two pages. The cells' own texts tell of an older reading of the grid
-            // and stay, because the file is the input. Both manual breaks are in the file and
-            // both are dropped (step 3, W3005) — honoured they would give two strips and three bands.
+            // height unconstrained, so the 1047.21 pt budget at 70 has
+            // room for 71 rows, and the row break after row 50 comes first: two bands, two pages. The
+            // cells' own texts tell of an older reading and stay, because the file is the input. The
+            // column break is dropped (step 3, W3005), because the width has a target.
             Worksheet(
                 "Reached",
                 index: 0,

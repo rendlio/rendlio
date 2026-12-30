@@ -213,7 +213,8 @@ public sealed class DrawingLayer
                 continue;
             }
 
-            metrics ??= SheetAxisMetrics.For(sheet.Sheet, normalFace, normalSizePt, GrownHeights(sheet));
+            metrics ??= SheetAxisMetrics.For(
+                sheet.Sheet, normalFace, normalSizePt, GrownHeights(sheet), sheet.Setup?.ScalePercent ?? 100);
 
             // §14's three bullets. A null rect is an anchor that does not state the elements its own
             // kind is defined by, and §14 defines no rectangle for one; a rect with no area on

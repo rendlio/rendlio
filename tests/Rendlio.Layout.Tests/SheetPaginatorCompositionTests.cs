@@ -179,7 +179,8 @@ public sealed class SheetPaginatorCompositionTests
     public void The_budget_is_inflated_by_the_scale_and_the_block_is_shrunk_by_it()
     {
         // Eight 116.76 pt columns are 934.08 pt. At 100 % they are two strips of Letter's 510.36 pt;
-        // at 50 % the budget is 1020.72 and they are one strip whose block is 467.04 pt on the page;
+        // at 50 % the budget is 1020.72 and they are one strip whose block is 467.52 pt on the page,
+        // eight columns of 487 printer pixels;
         // at 200 % the budget is 255.18 and each strip holds two.
         Sheet sheet = Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(10, TestSheets.Text("H10", "x"))]) with { Columns = [Wide(1, 8)] };
 
@@ -192,8 +193,8 @@ public sealed class SheetPaginatorCompositionTests
         half.ColStrips.ShouldBe([new PageBand(1, 8)]);
         PagePlacement page = half.Pages.ShouldHaveSingleItem();
         page.ScaleFactor.ShouldBe(0.5);
-        page.BlockWidthPt.ShouldBe(467.04, tolerance: 1e-9);
-        page.BlockHeightPt.ShouldBe(5 * OnPaper.LinePt, tolerance: 1e-9);
+        page.BlockWidthPt.ShouldBe(467.52, tolerance: 1e-9);
+        page.BlockHeightPt.ShouldBe(10 * OnPaper.At(OnPaper.LinePt, 50), tolerance: 1e-9);
 
         twice.ColStrips.ShouldBe([new PageBand(1, 2), new PageBand(3, 4), new PageBand(5, 6), new PageBand(7, 8)]);
         twice.Pages[0].ScaleFactor.ShouldBe(2.0);

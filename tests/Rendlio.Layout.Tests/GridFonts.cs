@@ -69,6 +69,13 @@ internal static class OnPaper
     /// <summary>The first column's left edge from the left margin, and the first row's top edge from the top one.</summary>
     internal const double InsetPt = LayoutConstants.BlockInsetPt;
 
+    /// <summary>A length on a page printed at a scale: a whole number of printer pixels (FS-03 §5.3).</summary>
+    /// <param name="lengthPt">The length at 100 %.</param>
+    /// <param name="scalePercent">The scale.</param>
+    /// <returns>The length on the scaled page, in points.</returns>
+    internal static double At(double lengthPt, int scalePercent) =>
+        Math.Floor((Math.Round(lengthPt / 0.12 * scalePercent, 3) + 50.0) / 100.0) * 0.12;
+
     /// <summary>A row that states a height with <c>customHeight</c>.</summary>
     /// <param name="heightPt">The stated height in points.</param>
     /// <returns>The printed one.</returns>

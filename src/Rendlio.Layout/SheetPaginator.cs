@@ -257,12 +257,12 @@ internal static class SheetPaginator
 
         gridBudget.Commit(gridEntries);
 
-        // §5.3 step 3: manual breaks are ignored in fit mode. FitToWidth is non-null exactly in fit
-        // mode (ResolvedPageSetup's invariant), so this is the flag and nothing is re-read from the
-        // carrier.
+        // §5.3 step 3: in fit mode the manual breaks of an axis count only where that axis is left free, as in
+        // "one page wide, as many tall as it takes". FitToWidth is non-null exactly in fit mode
+        // (ResolvedPageSetup's invariant), so this is the flag and nothing is re-read from the carrier.
         bool fitMode = setup.FitToWidth is not null;
-        IReadOnlyList<PageBreak> rowBreaks = fitMode ? [] : sheet.Print?.RowBreaks ?? [];
-        IReadOnlyList<PageBreak> columnBreaks = fitMode ? [] : sheet.Print?.ColumnBreaks ?? [];
+        IReadOnlyList<PageBreak> rowBreaks = IsFree(setup.FitToHeight) ? sheet.Print?.RowBreaks ?? [] : [];
+        IReadOnlyList<PageBreak> columnBreaks = IsFree(setup.FitToWidth) ? sheet.Print?.ColumnBreaks ?? [] : [];
 
         // §3.2, bound to this sheet before the first grid is built. It has to run on every grid
         // this method makes — the fixed-scale branch's and the measuring pass's — because §5.3's
@@ -302,12 +302,12 @@ internal static class SheetPaginator
             // Built here for a fixed-scale sheet, and handed over by the measuring pass for a
             // fit-mode one — where rebuilding it would be the same grid from the same inputs.
             CellRange gridRange = GridRange(area, titles);
-            SheetGrid grid = measured?[index]
+            SheetGrid grid = (measured?[index]
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
-                    gridRange);
-            PaginationAxis columns = measuredColumns?[index] ?? PaginationAxis.Columns(grid, area, titles.Columns);
-            PaginationAxis rows = measuredRows?[index] ?? PaginationAxis.Rows(grid, area, titles.Rows);
+                    gridRange)).AtScale(setup.ScalePercent);
+            var columns = PaginationAxis.Columns(grid, area, titles.Columns);
+            var rows = PaginationAxis.Rows(grid, area, titles.Rows);
 
             SortedSet<int> columnBreaksAfter = ManualBreaks.After(columnBreaks, new PageBand(area.From.Col1, area.To.Col1));
             SortedSet<int> rowBreaksAfter = ManualBreaks.After(rowBreaks, new PageBand(area.From.Row1, area.To.Row1));
@@ -468,12 +468,14 @@ internal static class SheetPaginator
         ReportBuilder report,
         ReportLocation location)
     {
-        // Step 3, "W3005 info if any existed": the breaks were dropped from the two lists the
-        // pagination loop reads, and this is the entry that says so, raised at that decision
+        // Step 3, "W3005 info if any existed": the breaks of an axis with a target were dropped from the
+        // two lists the pagination loop reads, and this is the entry that says so, raised at that decision
         // (FS-00 §3 R2) and once for the sheet. "Manual page break" is §6.2's own term — @man="1",
-        // never a cached auto-break — and position is not asked about, because fit mode honours no
-        // break wherever it sits, so there is no edge for one to be a no-op at.
-        if (StatesAManualBreak(sheet.Print))
+        // never a cached auto-break — and position is not asked about, because no break of such an axis
+        // is honoured wherever it sits, so there is no edge for one to be a no-op at.
+        if (sheet.Print is { } print
+            && ((!IsFree(setup.FitToHeight) && StatesAManualBreak(print.RowBreaks))
+                || (!IsFree(setup.FitToWidth) && StatesAManualBreak(print.ColumnBreaks))))
         {
             report.Warn(
                 LayoutWarnings.ManualBreaksIgnoredInFitMode,
@@ -485,10 +487,10 @@ internal static class SheetPaginator
         // Steps 2 and 4–7. Both targets are non-null in fit mode, which is the branch this is on.
         FitScaleResult fit = FitScale.Resolve(
             columns,
-            printableWidth,
+            Math.Max(0.0, printableWidth - LayoutConstants.FitReservePt),
             setup.FitToWidth!.Value,
             rows,
-            printableHeight,
+            Math.Max(0.0, printableHeight - LayoutConstants.FitReservePt),
             setup.FitToHeight!.Value);
 
         if (fit.TargetMet)
@@ -514,9 +516,13 @@ internal static class SheetPaginator
         return setup with { ScalePercent = fit.ScalePercent };
     }
 
+    /// <summary>Whether §5.3 leaves an axis free: the sheet is not in fit mode, or states 0 pages for this axis.</summary>
+    /// <param name="target">The axis' target, or <see langword="null"/> outside fit mode.</param>
+    private static bool IsFree(int? target) => target is null or FitScale.Unconstrained;
+
     /// <summary>
-    /// Whether the sheet states a break on either axis that fit mode is what stops from being
-    /// honoured — step 3's "if any existed".
+    /// Whether one axis states a break that its fit target is what stops from being honoured — step 3's
+    /// "if any existed".
     /// </summary>
     /// <remarks>
     /// <c>@man="1"</c> is §6.2's definition of manual, and a <c>brk</c> with no <c>@id</c> states no
@@ -525,13 +531,10 @@ internal static class SheetPaginator
     /// exactly <see cref="ManualBreaks.After"/>'s first two. Position is deliberately <em>not</em> asked
     /// about, and that is the one difference: §6.2's "breaks at or outside the print range edges are
     /// no-ops" is a fact about one area's edges, while this is a per-sheet entry raised before any
-    /// area is paginated — and in fit mode no break is honoured wherever it sits, so there is no
-    /// edge for one to be a no-op at.
+    /// area is paginated.
     /// </remarks>
-    private static bool StatesAManualBreak(PrintSettings? print) =>
-        print is not null
-        && (print.RowBreaks.Any(static brk => brk is { Manual: true, Id: not null })
-            || print.ColumnBreaks.Any(static brk => brk is { Manual: true, Id: not null }));
+    private static bool StatesAManualBreak(IReadOnlyList<PageBreak> breaks) =>
+        breaks.Any(static brk => brk is { Manual: true, Id: not null });
 
     /// <summary>
     /// The rectangle the area's grid is built over: the area, widened to the first title row and

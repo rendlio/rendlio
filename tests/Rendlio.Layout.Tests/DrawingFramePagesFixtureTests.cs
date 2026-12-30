@@ -102,7 +102,7 @@ public sealed class DrawingFramePagesFixtureTests
     /// Every rectangle below is stated relative to a page, so which page is which has to be pinned
     /// first: <c>Straddle</c> is two pages because its §4.2(e) rectangle is 737.04 pt of rows against a
     /// 683.16 pt page, and <c>Scaled</c> is one because §5.3's fit search took its eighteen columns to
-    /// 46 %. Either number moving would silently re-index the assertions.
+    /// 47 %. Either number moving would silently re-index the assertions.
     /// </remarks>
     [Fact]
     public void The_two_sheets_paginate_to_two_pages_and_one()
@@ -237,7 +237,7 @@ public sealed class DrawingFramePagesFixtureTests
         painter.Paints
             .Where(paint => string.Equals(paint.Request.Sheet.Name, LayoutFixtures.ScaledSheetName, StringComparison.Ordinal))
             .ShouldHaveSingleItem()
-            .Transform.Scale.ShouldBe(0.46);
+            .Transform.Scale.ShouldBe(0.47);
     }
 
     /// <summary>

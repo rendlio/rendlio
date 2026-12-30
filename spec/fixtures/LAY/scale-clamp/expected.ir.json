@@ -448,8 +448,8 @@
           "rect": {
             "x": 51.03,
             "y": 54.48,
-            "w": 4.908,
-            "h": 1.452
+            "w": 4.86,
+            "h": 1.44
           }
         },
         {
@@ -458,7 +458,7 @@
           "sizePt": 1.1,
           "rgba": "#000000ff",
           "xPt": 51.03,
-          "yBaselinePt": 55.5616,
+          "yBaselinePt": 55.5496,
           "dir": "ltr",
           "unicode": "Scale below the floor",
           "glyphs": [
@@ -593,7 +593,7 @@
           "sizePt": 1.1,
           "rgba": "#000000ff",
           "xPt": 51.03,
-          "yBaselinePt": 57.0136,
+          "yBaselinePt": 56.9896,
           "dir": "ltr",
           "unicode": "scale=5",
           "glyphs": [
@@ -648,9 +648,9 @@
           "op": "clipRect",
           "rect": {
             "x": 51.03,
-            "y": 57.384,
-            "w": 4.908,
-            "h": 1.452
+            "y": 57.36,
+            "w": 4.86,
+            "h": 1.44
           }
         },
         {
@@ -659,7 +659,7 @@
           "sizePt": 1.1,
           "rgba": "#000000ff",
           "xPt": 51.03,
-          "yBaselinePt": 58.4656,
+          "yBaselinePt": 58.4296,
           "dir": "ltr",
           "unicode": "expect 10 + W3002",
           "glyphs": [
@@ -810,7 +810,7 @@
             "x": 54.63,
             "y": 54.48,
             "w": 122.7,
-            "h": 36.3
+            "h": 36.36
           }
         },
         {
@@ -819,7 +819,7 @@
           "sizePt": 27.5,
           "rgba": "#000000ff",
           "xPt": 54.63,
-          "yBaselinePt": 81.5197,
+          "yBaselinePt": 81.5797,
           "dir": "ltr",
           "unicode": "Scale inside the range",
           "glyphs": [
@@ -966,7 +966,7 @@
           "sizePt": 27.5,
           "rgba": "#000000ff",
           "xPt": 54.63,
-          "yBaselinePt": 117.8197,
+          "yBaselinePt": 117.9397,
           "dir": "ltr",
           "unicode": "scale=250",
           "glyphs": [
@@ -1033,9 +1033,9 @@
           "op": "clipRect",
           "rect": {
             "x": 54.63,
-            "y": 127.08,
+            "y": 127.2,
             "w": 122.7,
-            "h": 36.3
+            "h": 36.36
           }
         },
         {
@@ -1044,7 +1044,7 @@
           "sizePt": 27.5,
           "rgba": "#000000ff",
           "xPt": 54.63,
-          "yBaselinePt": 154.1197,
+          "yBaselinePt": 154.2997,
           "dir": "ltr",
           "unicode": "expect 250, no warning",
           "glyphs": [

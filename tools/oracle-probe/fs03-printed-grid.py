@@ -11,6 +11,7 @@ with a width a FILE states, and an Excel-authored file only ever states widths E
     python fs03-printed-grid.py number-room <dir>            # prints Excel's answers for LAY/number-room
     python fs03-printed-grid.py check <dir>                  # Excel's columns against GDI's digits
     python fs03-printed-grid.py hash <dir>                   # which columns show a number, which print ####
+    python fs03-printed-grid.py scales <dir>                 # the scale Excel fitted each sheet of fit-*.xlsx to
     python fs03-printed-grid.py table <dir>                  # writes spec/fonts/excel-line-metrics.txt
 
 Every sheet prints its gridlines, so a column edge is a painted line. Excel paints each of them on the
@@ -278,6 +279,8 @@ def author(directory, groups):
         write_rows(directory)
     if want("viewless"):
         write_viewless(directory)
+    if want("fit-scale"):
+        write_fit_scale(directory)
     if want("dense"):
         for font in [("Calibri", 11), ("Arial", 10)]:
             dense = {k: ({"ht": round(k * 0.05, 2), "customHeight": 1}, {1: (k, 0)}) for k in range(1, 500)}
@@ -948,6 +951,48 @@ def write_rows(directory):
         write_book(directory, "rows-" + book_name(font)[2:], sheets, styles_xml(fonts, cell_xfs=xfs))
 
 
+def write_fit_scale(directory):
+    """Sheets fitted to one page wide or high, and to two and three pages wide (section 5.3)."""
+    def fitted(name, cols, rows, wide, high):
+        pages = {"paperSize": 1}
+        pages.update({} if wide == 1 else {"fitToWidth": wide})
+        pages.update({} if high == 1 else {"fitToHeight": high})
+        return Sheet(name, cols, rows, {"defaultRowHeight": 15}, pages, margins=1, fit=True)
+
+    calibri = styles_xml([("Calibri", 11)])
+    write_book(directory, "fit-width", [fitted("n%d" % n, (), one_row(n), 1, 0) for n in range(9, 41)] + [
+        # One column in steps of three display pixels beside eight default ones.
+        fitted("v%d" % k, [(9, 9, {"width": round(6 + k * 3 / 13, 4), "customWidth": 1})], one_row(9), 1, 0)
+        for k in range(60)], calibri)
+    write_book(directory, "fit-width-arial", [fitted("n%d" % n, (), one_row(n), 1, 0) for n in range(9, 30)],
+               styles_xml([("Arial", 10)]))
+    lines = {r: ({}, {1: (r, 0)}) for r in range(1, 200)}
+    write_book(directory, "fit-height", [
+        fitted("r%d" % n, (), {r: lines[r] for r in range(1, n + 1)}, 0, 1)
+        for n in list(range(44, 80)) + list(range(80, 200, 7))] + [
+        fitted("h%d" % k, (), {**{r: lines[r] for r in range(1, 41)},
+                               41: ({"ht": 60 + k * 2.5, "customHeight": 1}, {1: (1, 0)})}, 0, 1)
+        for k in range(40)], calibri)
+    write_book(directory, "fit-pages", [
+        fitted("p%dn%d" % (p, n), (), one_row(n), p, 0)
+        for p in (2, 3) for n in list(range(9, 40, 2)) + list(range(40, 60, 4))], calibri)
+
+    def breaks(axis, last, *after):
+        return '<%s count="%d" manualBreakCount="%d">%s</%s>' % (axis, len(after), len(after), "".join(
+            '<brk id="%d" max="%d" man="1"/>' % (at, last) for at in after), axis)
+
+    # Breaks set by hand in sheets of 12 columns and 60 rows, by the two targets.
+    down, across = breaks("rowBreaks", 16383, 20, 40), breaks("colBreaks", 1048575, 3)
+    block = {r: ({}, {c: (r * 100 + c, 0) for c in range(1, 13)}) for r in range(1, 61)}
+    sheets = []
+    for wide, high, set_by_hand in [(1, 0, down), (1, 1, down), (0, 1, across), (1, 0, down + across), (1, 2, down),
+                                    (1, 3, down), (0, 0, down + across), (2, 0, down + across), (2, 1, across)]:
+        sheet = fitted("w%dh%d%s" % (wide, high, "c" if across in set_by_hand else ""), (), block, wide, high)
+        sheet.breaks = set_by_hand
+        sheets.append(sheet)
+    write_book(directory, "fit-breaks", sheets, calibri)
+
+
 def write_viewless(directory):
     """Stated heights on a sheet without a `sheetViews` element, beside a sheet that has one."""
     heights = [15, 14.4, 14.6, 20, 12.75, 13.5, 16.2, 10.1, 30.05, 7.5, 1, 2.3, 0.4, 18, 18.75, 17.25, 21, 33.3,
@@ -1125,6 +1170,22 @@ ALIASES = {
     "\u9ed1\u4f53": "SimHei", "\u30e1\u30a4\u30ea\u30aa": "Meiryo"}
 
 
+def read_scales(directory):
+    """Per sheet of the group fit-scale: its pages, the scale, and the pixels of its columns and rows on page 1."""
+    import pymupdf
+    for name, digit in (("fit-width", 434), ("fit-width-arial", 425), ("fit-height", 434), ("fit-pages", 434)):
+        side, at = load(directory, name + ".json"), 0
+        with pymupdf.open(os.path.join(directory, name + ".pdf")) as document:
+            for sheet in side["sheets"]:
+                columns, rows, _ = printed_edges(document[at])
+                at += sheet["pages"]
+                first = round(columns[1] - columns[0])
+                scales = [s for s in range(10, 101) if int(digit * s / 100 + 0.5) == first]
+                print("%-16s %-6s %d pages, scale %s, %d columns to %d px, %d rows to %d px" % (
+                    name, sheet["name"], sheet["pages"], scales, len(columns) - 1, round(columns[-1] - columns[0]),
+                    len(rows) - 1, round(rows[-1] - rows[0])))
+
+
 def rounded(value):
     return int(value + 0.5)
 
@@ -1274,6 +1335,8 @@ if __name__ == "__main__":
         check(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "number-room":
         print(json.dumps(number_room_answers(sys.argv[2]), separators=(",", ":")).replace("[[", "[" + LF + "[").replace("],[", "]," + LF + "["))
+    elif len(sys.argv) == 3 and sys.argv[1] == "scales":
+        read_scales(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         read_hash(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "table":

@@ -96,4 +96,16 @@ public sealed record SheetGrid(
     IReadOnlyList<RowMetric> Rows,
     double DefaultColWidthPt,
     double DefaultRowHeightPt,
-    int MdwPx);
+    int MdwPx)
+{
+    /// <summary>The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there.</summary>
+    /// <param name="scalePercent">The scale.</param>
+    /// <returns>This grid at 100 %, else one whose widths and heights are the scaled page's, in points at 100 %.</returns>
+    internal SheetGrid AtScale(int scalePercent) => scalePercent == 100
+        ? this
+        : this with
+        {
+            Cols = [.. Cols.Select(column => column with { WidthPt = PrintedGrid.AtScale(column.WidthPt, scalePercent) })],
+            Rows = [.. Rows.Select(row => row with { HeightPt = PrintedGrid.AtScale(row.HeightPt, scalePercent) })],
+        };
+}

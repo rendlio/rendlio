@@ -124,6 +124,15 @@ internal static class LayoutConstants
     internal const double PageReservePt = 7 * PrintedGrid.PrinterPixelPt;
 
     /// <summary>
+    /// FS-03 §5.3: what the search for a scale that fits keeps free beside <see cref="PageReservePt"/>, <b>0.24 pt</b>.
+    /// </summary>
+    /// <remarks>
+    /// Two printer pixels: at 99 % Excel fits 3,891 pixels into the 3,900 of a page, and it leaves 64 % for 63 % and
+    /// 32 % for 31 % where the columns would come to 3,892. Of the height it fills 5,691 of 5,700 and refuses 5,694.
+    /// </remarks>
+    internal const double FitReservePt = 2 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>
     /// FS-03 §6.5: what Excel adds to the block when it centres it, <b>1.8 pt</b>, on both axes and whether or
     /// not the sheet prints gridlines.
     /// </summary>

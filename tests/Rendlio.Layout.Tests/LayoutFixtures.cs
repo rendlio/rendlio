@@ -129,9 +129,8 @@ internal static class LayoutFixtures
     /// it.
     /// </summary>
     /// <remarks>
-    /// Eighteen columns of 60.36 pt are 1 086.48 pt, and FS-03 §5.3 step 5's largest integer <c>s</c>
-    /// with one column strip on a 510.36 pt page is <b>46</b> — 510.36 / 0.46 = 1 109.48 pt admits the
-    /// area and 510.36 / 0.47 = 1 085.87 pt does not. So the sheet's scale is a consequence of its own
+    /// A column is 503 printer pixels, 236 at 47 % and 241 at 48, and eighteen of them are 4,248 and 4,338 of
+    /// the 4,251 that FS-03 §5.3's search may fill on this page: <b>47</b>. So the sheet's scale is a consequence of its own
     /// numbers and not an <c>@scale</c> this fixture asked for, which is what makes it evidence
     /// that §5.3's search reached layer 7.
     /// </remarks>
@@ -464,10 +463,10 @@ internal static class LayoutFixtures
     /// states it, wholly inside page 1's band and outside page 2's.
     /// </para>
     /// <para>
-    /// <b>Scaled.</b> §5.3's fit search lands on <b>46</b> (<see cref="ScaledPrintAreaText"/>), so
+    /// <b>Scaled.</b> §5.3's fit search lands on <b>47</b> (<see cref="ScaledPrintAreaText"/>), so
     /// the one-cell frame's sheet rectangle <c>(60.36, 19.92, 168.75, 80)</c> paints at that size,
-    /// offset from the page origin by as much of its own sheet offset: x = 50.4 + 0.46 × 60.36,
-    /// y = 54 + 0.46 × 19.92.
+    /// offset from the page origin by the column and the row before it as they are at that scale: 236 and 78
+    /// printer pixels.
     /// </para>
     /// </remarks>
     internal static class FramePageRects
@@ -490,8 +489,8 @@ internal static class LayoutFixtures
         /// <summary>The absolute-anchored frame, whole, on page 1 and on no other page.</summary>
         internal static IrRect AbsoluteFirstPage { get; } = new(50.4, 94.0, 56.25, 40.0);
 
-        /// <summary>The one-cell frame on the fit-to-page sheet, at §5.3's <c>s = 46</c>.</summary>
-        internal static IrRect ScaledPage { get; } = new(78.1656, 63.1632, 77.625, 36.8);
+        /// <summary>The one-cell frame on the fit-to-page sheet, at §5.3's <c>s = 47</c>, as Excel prints it.</summary>
+        internal static IrRect ScaledPage { get; } = new(78.72, 63.36, 79.3125, 37.6);
     }
 
     /// <summary>
@@ -1031,7 +1030,7 @@ internal static class LayoutFixtures
         ]);
 
     /// <summary>
-    /// <see cref="DrawingFramePages"/>' second sheet: §5.3's fit search at <c>s = 46</c>, and a
+    /// <see cref="DrawingFramePages"/>' second sheet: §5.3's fit search at <c>s = 47</c>, and a
     /// frame no page holds.
     /// </summary>
     /// <remarks>

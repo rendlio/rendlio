@@ -25,7 +25,7 @@ public sealed class FitToWidthFixtureTests
 
         AreaPages area = sheet.Areas.ShouldHaveSingleItem();
         area.ColStrips.ShouldBe([new PageBand(1, 6)]);
-        area.Columns.Extent(new PageBand(1, 6)).ShouldBe(700.56, tolerance: 1e-9);
+        (area.Columns.Extent(new PageBand(1, 6)) * 0.70).ShouldBe(6 * OnPaper.At(OnPaper.TwentyCharsPt, 70), tolerance: 1e-9);
 
         // Not vacuous, and not off by one: the count is 1 at 70 and 2 at 71, which is what "largest"
         // means here.
@@ -37,19 +37,18 @@ public sealed class FitToWidthFixtureTests
     public void The_unconstrained_height_axis_takes_as_many_bands_as_it_needs()
     {
         // Step 2: "0 means that axis is unconstrained." fitToHeight=0, so step 6 contributes 100 to
-        // the min and the sheet is two pages tall at the width's scale — 733.05 / 0.70 is
-        // 1047.21 pt, which holds 72 default rows (1045.44) and not 73.
+        // the min, and the row break after row 50 counts: the page that begins at row 51 has room for 71 rows of
+        // 85 printer pixels and holds the 50 that are left.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Reached").Areas[0];
 
-        area.RowBands.ShouldBe([new PageBand(1, 72), new PageBand(73, 100)]);
+        area.RowBands.ShouldBe([new PageBand(1, 50), new PageBand(51, 100)]);
     }
 
     [Fact]
-    public void The_manual_breaks_in_the_file_are_ignored_and_reported_once()
+    public void The_column_break_in_the_file_is_ignored_and_reported_and_the_row_break_counts()
     {
-        // Step 3: "Manual page breaks are ignored in fit mode (W3005 info if any existed)." The file
-        // states both a row break after row 50 and a column break after column C; honoured they would
-        // give three bands and two strips instead of the two and one above.
+        // Step 3: the width is fitted to one page, so the column break after column C is ignored (W3005); the
+        // height is left free, so the row break after row 50 counts, as in Excel.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         ReportWarning ignored = run.Warning(LayoutWarnings.ManualBreaksIgnoredInFitMode);
@@ -60,10 +59,11 @@ public sealed class FitToWidthFixtureTests
         // Once for the sheet, not once per break and not once per area — and only for the sheet that
         // states one: the second sheet has no breaks to drop.
         run.WarningsOf(LayoutWarnings.ManualBreaksIgnoredInFitMode).Count.ShouldBe(1);
-        run.Mentions(Features.F_LAY_Breaks).ShouldBeFalse();
+        run.Feature(Features.F_LAY_Breaks, FeatureStatus.Rendered).Locations
+            .ShouldBe([ReportLocation.ForCell("Reached", "A50:F50")]);
 
         AreaPages area = LayoutEngineRun.Paginate(run.Parse, "Reached").Areas[0];
-        area.RowBands.ShouldNotContain(new PageBand(1, 50));
+        area.RowBands[0].ShouldBe(new PageBand(1, 50));
         area.ColStrips.Count.ShouldBe(1);
     }
 
@@ -131,10 +131,10 @@ public sealed class FitToWidthFixtureTests
         LayoutEngineRun.Paginate(parse, "Unreachable").Pages
             .ShouldAllBe(static page => page.ScaleFactor == 0.1);
 
-        // The block is the strip's sheet-space extent times that factor: 700.56 × 0.70 = 490.392 pt,
+        // The block is six columns of 681 printer pixels: 490.32 pt,
         // which is inside the 494.48 pt body — the point of fitting to width.
         PagePlacement first = LayoutEngineRun.Paginate(parse, "Reached").Pages.First();
-        first.BlockWidthPt.ShouldBe(490.392, tolerance: 1e-9);
+        first.BlockWidthPt.ShouldBe(490.32, tolerance: 1e-9);
         (first.BlockWidthPt <= PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
     }
 

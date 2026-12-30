@@ -49,7 +49,7 @@
           "sizePt": 7.7,
           "rgba": "#000000ff",
           "xPt": 51.93,
-          "yBaselinePt": 62.0511,
+          "yBaselinePt": 62.0871,
           "dir": "ltr",
           "unicode": "fitToWidth=1: A-F on one strip at s=75",
           "glyphs": [
@@ -282,8 +282,8 @@
           "fontId": 0,
           "sizePt": 7.7,
           "rgba": "#000000ff",
-          "xPt": 297.126,
-          "yBaselinePt": 62.0511,
+          "xPt": 297.09,
+          "yBaselinePt": 62.0871,
           "dir": "ltr",
           "unicode": "colBreaks brk id=3 man=1 is ignored",
           "glyphs": [
@@ -505,7 +505,7 @@
           "sizePt": 7.7,
           "rgba": "#000000ff",
           "xPt": 51.93,
-          "yBaselinePt": 560.0871,
+          "yBaselinePt": 561.8871,
           "dir": "ltr",
           "unicode": "rowBreaks brk id=50 man=1 is ignored: no band boundary here",
           "glyphs": [
@@ -866,12 +866,43 @@
           ]
         },
         {
+          "op": "restore"
+        }
+      ]
+    },
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 494.4756,
+            "h": 733.8898
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 7.7,
           "rgba": "#000000ff",
           "xPt": 51.93,
-          "yBaselinePt": 722.7111,
+          "yBaselinePt": 215.0871,
           "dir": "ltr",
           "unicode": "first row of band 2",
           "glyphs": [
@@ -986,43 +1017,12 @@
           ]
         },
         {
-          "op": "restore"
-        }
-      ]
-    },
-    {
-      "widthPt": 595.2756,
-      "heightPt": 841.8898,
-      "ops": [
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 0,
-            "y": 0,
-            "w": 595.2756,
-            "h": 841.8898
-          },
-          "rgba": "#ffffffff"
-        },
-        {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 50.4,
-            "y": 54,
-            "w": 494.4756,
-            "h": 733.8898
-          }
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 7.7,
           "rgba": "#000000ff",
-          "xPt": 460.59,
-          "yBaselinePt": 336.4791,
+          "xPt": 460.53,
+          "yBaselinePt": 561.8871,
           "dir": "ltr",
           "unicode": "last cell",
           "glyphs": [
@@ -1119,7 +1119,7 @@
           "sizePt": 1.1,
           "rgba": "#000000ff",
           "xPt": 51.03,
-          "yBaselinePt": 55.5616,
+          "yBaselinePt": 55.5496,
           "dir": "ltr",
           "unicode": "fitToWidth=1 fitToHeight=1 over 5002.5 x 7350 pt",
           "glyphs": [
@@ -1407,7 +1407,7 @@
           "sizePt": 1.1,
           "rgba": "#000000ff",
           "xPt": 51.03,
-          "yBaselinePt": 764.1376,
+          "yBaselinePt": 758.2696,
           "dir": "ltr",
           "unicode": "last row of band 1 at 10%",
           "glyphs": [
@@ -1600,10 +1600,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 86.058,
+            "x": 85.95,
             "y": 54.48,
-            "w": 11.376,
-            "h": 1.452
+            "w": 11.34,
+            "h": 1.44
           }
         },
         {
@@ -1611,8 +1611,8 @@
           "fontId": 0,
           "sizePt": 1.1,
           "rgba": "#000000ff",
-          "xPt": 86.058,
-          "yBaselinePt": 55.5616,
+          "xPt": 85.95,
+          "yBaselinePt": 55.5496,
           "dir": "ltr",
           "unicode": "column 46 opens strip 2 even at 10%",
           "glyphs": [
@@ -1837,10 +1837,10 @@
         {
           "op": "clipRect",
           "rect": {
-            "x": 86.058,
-            "y": 764.508,
-            "w": 11.376,
-            "h": 1.452
+            "x": 85.95,
+            "y": 758.64,
+            "w": 11.34,
+            "h": 1.44
           }
         },
         {
@@ -1848,8 +1848,8 @@
           "fontId": 0,
           "sizePt": 1.1,
           "rgba": "#000000ff",
-          "xPt": 86.058,
-          "yBaselinePt": 765.5896,
+          "xPt": 85.95,
+          "yBaselinePt": 759.7096,
           "dir": "ltr",
           "unicode": "row 490 opens band 2: W3014, emitting 2x2 pages",
           "glyphs": [

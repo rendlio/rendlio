@@ -1569,10 +1569,13 @@ public sealed class CellContentLayoutTests
         halfOriginX.ShouldBe(naturalOriginX, 1e-9);
         halfOriginY.ShouldBe(naturalOriginY, 1e-9);
 
+        // The row itself is 121 printer pixels high and 61 at half size, and what stands at its bottom goes with it.
+        const double HalfPixelPt = (0.5 * PrintedGrid.PrinterPixelPt) + 1e-9;
+
         // The run first, so the ratio the rule is held to is the one the glyphs really took.
         halfText.SizePt.ShouldBe(naturalText.SizePt / 2.0, 1e-9);
         (halfText.XPt - halfOriginX).ShouldBe((naturalText.XPt - naturalOriginX) / 2.0, 1e-9);
-        (halfText.YBaselinePt - halfOriginY).ShouldBe((naturalText.YBaselinePt - naturalOriginY) / 2.0, 1e-9);
+        (halfText.YBaselinePt - halfOriginY).ShouldBe((naturalText.YBaselinePt - naturalOriginY) / 2.0, HalfPixelPt);
 
         // And the rule, by the same multiplication: its corner as a distance from the same origin,
         // and its two lengths. Each of the four is an independent way for the rect arm to be missing
@@ -1580,8 +1583,8 @@ public sealed class CellContentLayoutTests
         // content edge (an indent inside the inset) rather than at the pen.
         (naturalRule.Rect.X - naturalOriginX).ShouldBeGreaterThan(0.0, "the accounting box starts inside the cell");
         (halfRule.Rect.X - halfOriginX).ShouldBe((naturalRule.Rect.X - naturalOriginX) / 2.0, 1e-9);
-        (halfRule.Rect.Y - halfOriginY).ShouldBe((naturalRule.Rect.Y - naturalOriginY) / 2.0, 1e-9);
-        halfRule.Rect.W.ShouldBe(naturalRule.Rect.W / 2.0, 1e-9);
+        (halfRule.Rect.Y - halfOriginY).ShouldBe((naturalRule.Rect.Y - naturalOriginY) / 2.0, HalfPixelPt);
+        halfRule.Rect.W.ShouldBe(naturalRule.Rect.W / 2.0, HalfPixelPt);
         halfRule.Rect.H.ShouldBe(naturalRule.Rect.H / 2.0, 1e-9);
 
         // What the reader of a page actually sees: the rule stays the same distance below the
