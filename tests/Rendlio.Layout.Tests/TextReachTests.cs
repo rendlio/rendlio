@@ -54,6 +54,50 @@ public sealed class TextReachTests
 
     [Theory]
 
+    // The heights just below and above the ones where Excel (16.0.20625) prints one column more, for 90 digits.
+    [InlineData("A1", HorizontalAlignment.General, 45, 42, 1)]
+    [InlineData("A1", HorizontalAlignment.General, 45, 43.5, 2)]
+    [InlineData("A1", HorizontalAlignment.General, 45, 93, 2)]
+    [InlineData("A1", HorizontalAlignment.General, 45, 96, 3)]
+    [InlineData("A1", HorizontalAlignment.General, 60, 69, 1)]
+    [InlineData("A1", HorizontalAlignment.General, 60, 72, 2)]
+    [InlineData("A1", HorizontalAlignment.Left, 135, 36, 1)]
+    [InlineData("A1", HorizontalAlignment.Left, 135, 48, 2)]
+    [InlineData("A1", HorizontalAlignment.Left, 135, 96, 3)]
+    [InlineData("C1", HorizontalAlignment.Center, 45, 42, 3)]
+    [InlineData("C1", HorizontalAlignment.Center, 45, 48, 4)]
+    [InlineData("C1", HorizontalAlignment.Center, 45, 96, 4)]
+    public void A_turned_text_reaches_as_far_as_its_row_lets_it(
+        string cell, HorizontalAlignment horizontal, int rotation, double rowHeightPt, int column) =>
+        LastColumn(
+            Of([RowOfHeight(1, rowHeightPt, TestSheets.Text(cell, Long + Long + Long))]),
+            CellAlignment.Default with { Horizontal = horizontal, TextRotation = rotation }).ShouldBe(column);
+
+    [Fact]
+    public void A_text_on_one_line_is_counted_up_to_1024_characters_and_a_turned_one_whole()
+    {
+        string long1 = string.Concat(Enumerable.Repeat("0123456789", 300));
+
+        LastColumn(Of([PlainRow(1, TestSheets.Text("A1", long1))]), CellAlignment.Default)
+            .ShouldBe(LastColumn(Of([PlainRow(1, TestSheets.Text("A1", long1[..1024]))]), CellAlignment.Default));
+
+        // Turned by one degree: a fitted row holds all of it, 3,000 digits of 5.64 pt over columns of 52.08 pt.
+        LastColumn(Of([PlainRow(1, TestSheets.Text("A1", long1))]), CellAlignment.Default with { TextRotation = 1 }).ShouldBe(325);
+    }
+
+    [Fact]
+    public void A_row_that_keeps_the_default_height_of_the_sheet_ends_a_turned_text_too()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
+
+        LastColumn(sheet with { Format = SheetFormat.Unspecified with { CustomHeight = true, DefaultRowHeightPt = 20 } }, CellAlignment.Default with { TextRotation = 45 })
+            .ShouldBe(1);
+        LastColumn(sheet with { Format = SheetFormat.Unspecified with { DefaultRowHeightPt = 20 } }, CellAlignment.Default with { TextRotation = 45 })
+            .ShouldBe(3, "without customHeight Excel fits the row");
+    }
+
+    [Theory]
+
     // A column is 434 printer pixels and a digit 47. A left-aligned text begins a quarter of a digit, 12 pixels, in.
     [InlineData("123456789", HorizontalAlignment.Left, 0, 2)]
     [InlineData("12345678", HorizontalAlignment.Left, 0, 1)]

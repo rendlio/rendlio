@@ -63,24 +63,24 @@ internal static class ContentGeometry
     internal static double InnerHeight(double heightPt) => heightPt - (2.0 * LayoutConstants.VerticalTextInsetPt);
 
     /// <summary>
-    /// §8.4's indent in points: the stored count clamped to <c>0–250</c>, times the measured unit
+    /// §8.4's indent: the stored count as Excel keeps it, in a byte, times the measured unit
     /// (<see cref="LayoutConstants.IndentSpaceAdvances"/> space advances — OPEN-2, resolved).
     /// </summary>
     /// <param name="indentUnits">The <c>alignment/@indent</c> the cell states.</param>
-    /// <param name="spaceAdvancePt">
+    /// <param name="spaceAdvance">
     /// The advance of U+0020 in the workbook's <b>Normal</b> font at the Normal font's size, in
-    /// points — <em>not</em> the cell's. Which font this is measured on is what OPEN-2's rig run
+    /// points or in printer pixels — <em>not</em> the cell's. Which font this is measured on is what OPEN-2's rig run
     /// changed; the caller resolves it, because this seam has no style table.
     /// </param>
-    /// <returns>The indent, in points; zero for a zero count.</returns>
+    /// <returns>The indent, in the unit of the advance; zero for a zero count.</returns>
     /// <remarks>
     /// Whether the indent applies at all is the caller's: §8.4 admits it for <c>left</c>,
     /// <c>right</c> and <c>distributed</c> only, and that is an alignment question rather than a
-    /// measurement. Clamped before the multiplication and not after, which is the half of the rule
-    /// that matters — see <see cref="LayoutConstants.MaxIndentUnits"/>.
+    /// measurement. One function for the page and for the range (<see cref="TextReach"/>), so that a cell is not
+    /// drawn past the columns that were counted for it.
     /// </remarks>
-    internal static double IndentPt(int indentUnits, double spaceAdvancePt) =>
-        Math.Clamp(indentUnits, 0, LayoutConstants.MaxIndentUnits) * LayoutConstants.IndentSpaceAdvances * spaceAdvancePt;
+    internal static double Indent(int indentUnits, double spaceAdvance) =>
+        Math.Max(0, indentUnits) % LayoutConstants.IndentModulus * LayoutConstants.IndentSpaceAdvances * spaceAdvance;
 
     /// <summary>§8.2's three edge rules: where a text block of a given width starts.</summary>
     /// <param name="edge">Which edge the alignment measures from.</param>

@@ -190,24 +190,13 @@ internal static class LayoutConstants
     internal const double IndentSpaceAdvances = 3.0;
 
     /// <summary>
-    /// FS-03 §8.4's upper clamp on <c>alignment/@indent</c>: <b>250</b> units.
+    /// FS-03 §8.4: Excel keeps <c>alignment/@indent</c> in a byte, so a count of <b>256</b> is one of 0.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// FS-stated, not provisional: §8.4 opens with the range outright ("clamp 0–250") and no OPEN
-    /// row questions it — OPEN-2 asks how wide one unit is, not how many of them a cell may state.
-    /// Only the upper bound is a constant of this module; the lower one is the model's, since
-    /// <c>CellAlignment.Indent</c> is "never negative" by FS-01 §6.8's read of the attribute.
-    /// </para>
-    /// <para>
-    /// A count of units and not a width, because the clamp is applied to the stored number before
-    /// §8.4's multiplication and not to its product — the same half of the rule that matters for
-    /// <see cref="MaxColumnWidthChars"/>: 250 units of a 16 pt font is not the clamp of 250 units of
-    /// an 8 pt one. Silent by specification — §8 defines no W3xxx row for an indent outside the
-    /// range, so nothing is reported and nothing may be invented (CONTRIBUTING.md's warning-codes rule).
-    /// </para>
+    /// Measured: 250 and 255 are indented as far as they say, 256 not at all, 300 as 44 and 100,000 as 160. Excel
+    /// itself writes no more than 250. Nothing is reported, because nothing differs.
     /// </remarks>
-    internal const int MaxIndentUnits = 250;
+    internal const int IndentModulus = 256;
 
     /// <summary>
     /// FS-03 §8.7 step 3's shrink-to-fit floor: the shrunk font size never goes below <b>1.0 pt</b>.

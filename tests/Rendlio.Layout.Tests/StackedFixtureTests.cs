@@ -226,7 +226,7 @@ public sealed class StackedFixtureTests
 
         // §8.4's indent is measured on the OTHER sheet, off the stacked column C2 moved — so this
         // asserts that two different consumers of one indent agree about it, rather than re-running
-        // ContentGeometry.IndentPt against itself. This pair survives the multiplier moving — which
+        // ContentGeometry.Indent against itself. This pair survives the multiplier moving — which
         // it did, when FS-03 OPEN-2 was measured on 2026-11-28 — while a span that had quietly
         // dropped the indent would not.
         rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + InsetPt + IndentPt(), 1e-9);
@@ -398,7 +398,7 @@ public sealed class StackedFixtureTests
     /// its own inner edge.
     /// </summary>
     /// <remarks>
-    /// Measured rather than recomputed through <see cref="ContentGeometry.IndentPt"/>: a test that
+    /// Measured rather than recomputed through <see cref="ContentGeometry.Indent"/>: a test that
     /// re-ran the expression would pin the code against itself, which is worth avoiding whether or
     /// not the multiplier is settled — and it is now, FS-03 OPEN-2 having been measured on
     /// 2026-11-28. Both sheets state one family at one size, so the number this returns is the one

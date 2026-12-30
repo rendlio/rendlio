@@ -83,7 +83,7 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 internal sealed class RowAutoHeight
 {
     /// <summary>409.5 pt, the highest row Excel makes, in display pixels.</summary>
-    private const int MaxRowPx = 956;
+    internal const int MaxRowPx = 956;
 
     private readonly Sheet _sheet;
     private readonly StyleTable _styles;
@@ -150,9 +150,14 @@ internal sealed class RowAutoHeight
             }
         }
 
-        _listedRowsKeepTheDefault = sheet.Format.CustomHeight
-            && !sheet.Rows.Any(static row => row.HeightPt is not null);
+        _listedRowsKeepTheDefault = ListedRowsKeepTheDefault(sheet);
     }
+
+    /// <summary>Whether a listed row that states no height keeps the sheet's default one, whatever is in it.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <returns><see langword="true"/> under <c>sheetFormatPr/@customHeight</c>, unless a row states a height.</returns>
+    internal static bool ListedRowsKeepTheDefault(Sheet sheet) =>
+        sheet.Format.CustomHeight && !sheet.Rows.Any(static row => row.HeightPt is not null);
 
     /// <summary>Applies the sheet's §3.2 heights to one area's grid.</summary>
     /// <param name="grid">The grid <see cref="SheetGridBuilder.Build"/> produced for the area.</param>

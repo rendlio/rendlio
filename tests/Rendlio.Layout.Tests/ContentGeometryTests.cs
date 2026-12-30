@@ -53,27 +53,26 @@ public sealed class ContentGeometryTests
         // so what it owns is the arithmetic — linear in the count, and zero for a count of zero.
         // Which advance it is handed is CellContentLayout's choice, and IndentUnitsFixtureTests is
         // what holds that to the Normal face.
-        ContentGeometry.IndentPt(0, 2.5).ShouldBe(0.0);
-        ContentGeometry.IndentPt(1, 2.5).ShouldBe(LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);
-        ContentGeometry.IndentPt(4, 2.5).ShouldBe(4.0 * LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);
+        ContentGeometry.Indent(0, 2.5).ShouldBe(0.0);
+        ContentGeometry.Indent(1, 2.5).ShouldBe(LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);
+        ContentGeometry.Indent(4, 2.5).ShouldBe(4.0 * LayoutConstants.IndentSpaceAdvances * 2.5, tolerance: Eps);
     }
 
-    [Fact]
-    public void The_indent_count_is_clamped_before_it_is_multiplied_and_not_after()
-    {
-        // §8.4 opens with the range and the clamp is on the count: 250 units of an 18 pt font is not
-        // the same width as 250 units of an 8 pt one, so a clamp applied to the product would make
-        // the cap a width and cap the two fonts alike.
-        double wide = ContentGeometry.IndentPt(LayoutConstants.MaxIndentUnits + 100, 4.0);
-        double capped = ContentGeometry.IndentPt(LayoutConstants.MaxIndentUnits, 4.0);
-        wide.ShouldBe(capped, tolerance: Eps);
+    [Theory]
 
-        double narrow = ContentGeometry.IndentPt(LayoutConstants.MaxIndentUnits + 100, 2.0);
-        narrow.ShouldBe(capped / 2.0, tolerance: Eps);
+    // Where Excel (16.0.20625) prints one letter behind the indent, in units of 7.56 pt, left- and right-aligned alike.
+    [InlineData(250, 250)]
+    [InlineData(255, 255)]
+    [InlineData(256, 0)]
+    [InlineData(257, 1)]
+    [InlineData(300, 44)]
+    [InlineData(1000, 232)]
+    [InlineData(100000, 160)]
 
-        // A negative count cannot reach here through FS-01, and the low end of the clamp answers it.
-        ContentGeometry.IndentPt(-3, 4.0).ShouldBe(0.0);
-    }
+    // A negative count cannot reach here through FS-01.
+    [InlineData(-3, 0)]
+    public void The_indent_count_is_the_lowest_byte_of_the_stated_one(int stated, int units) =>
+        ContentGeometry.Indent(stated, 2.52).ShouldBe(units * 7.56, tolerance: Eps);
 
     [Fact]
     public void The_three_edge_rules_measure_where_section_8_2_says()

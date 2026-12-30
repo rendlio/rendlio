@@ -656,7 +656,7 @@ internal sealed class PageContent : IDisposable
     {
         double sizePt = _fonts.Of(format.FontId).SizePt;
         double longest = 0.0;
-        foreach (RichRun run in text.Value.Runs)
+        foreach (RichRun run in OneLineText.Of(text.Value).Runs)
         {
             longest += run.Text.Length * WidestEm * Math.Max(sizePt, run.Props?.SizePt ?? 0.0);
         }

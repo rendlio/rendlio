@@ -158,18 +158,15 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_indent_clamp_is_the_range_section_8_4_opens_with()
+    public void The_indent_modulus_is_the_one_section_8_4_opens_with()
     {
-        // FS-stated, no OPEN row: §8.4's first sentence gives the range, and OPEN-2 is about the
-        // width of one unit rather than how many a cell may state. Read as a count of units, which
-        // is what the attribute stores and what the clamp is applied to before the multiplication.
         Match stated = Regex.Match(
             Section(RepoPaths.Text(Fs03), "### 8.4 ", "### 8.5 "),
-            @"`alignment/@indent` \(clamp 0–(?<value>[0-9]+)\)",
+            @"`alignment/@indent`, modulo (?<value>[0-9]+)",
             RegexOptions.None);
 
         stated.Success.ShouldBeTrue();
-        LayoutConstants.MaxIndentUnits.ShouldBe(Integer(stated.Groups["value"].Value));
+        LayoutConstants.IndentModulus.ShouldBe(Integer(stated.Groups["value"].Value));
     }
 
     [Fact]

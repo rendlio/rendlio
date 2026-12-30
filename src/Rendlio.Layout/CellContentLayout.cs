@@ -715,6 +715,12 @@ internal sealed class CellContentLayout
         }
 
         CellAlignment alignment = site.Format.Alignment;
+        if (!WrapApplies(alignment) && !alignment.WrapText && !alignment.IsStacked)
+        {
+            (ModelValue printed, display) = OneLineText.Of(cell.Value, display);
+            cell = cell with { Value = printed };
+        }
+
         CellFont font = _fonts.Of(site.Format.FontId);
         if (site.Look is CfTextLook look)
         {
@@ -755,15 +761,15 @@ internal sealed class CellContentLayout
         var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
         var advances = new CellAdvances(_shaper, font, display.ColorOverride, location);
 
-        // §8.4: applies to left, right and distributed only; the count is clamped before it is
-        // multiplied. One unit is three space advances of the WORKBOOK'S NORMAL font — measured on
-        // the rig for OPEN-2, and the font is the half of that reading worth being careful about.
+        // §8.4: applies to left, right and distributed only. One unit is three space advances of the
+        // WORKBOOK'S NORMAL font — measured on the rig for OPEN-2, and the font is the half of that
+        // reading worth being careful about.
         // The cell's own advance is deliberately NOT used: nine cells across three families and
         // three sizes gave one indent step in one workbook, and holding the cell font fixed while
         // varying only the Normal style moved it (probe record §2). Excel counts the space in whole
         // pixels: 21 of the printer's for Calibri 11, so a unit is 63 of them.
         bool indented = horizontal.TakesIndent && alignment.Indent > 0;
-        double indentPt = indented ? ContentGeometry.IndentPt(alignment.Indent, SpaceAdvancePt(location)) : 0.0;
+        double indentPt = indented ? ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) : 0.0;
 
         // §8.1: a number that does not fit prints shorter or as hashes, and then the fill of whatever is left is expanded
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is

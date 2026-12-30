@@ -2059,6 +2059,18 @@ public sealed class CellContentLayoutTests
         string.Concat(printed[^1].Ops.OfType<IrTextOp>().Select(static op => op.Unicode)).TrimEnd().ShouldEndWith(last);
     }
 
+    [Fact]
+    public void A_wrapped_text_is_printed_past_1024_characters()
+    {
+        string numbers = string.Concat(Enumerable.Range(0, 400).Select(static n => n.ToString("0000 ", CultureInfo.InvariantCulture)));
+
+        IReadOnlyList<IrPage> printed = Pages(
+            [TestSheets.Text("A1", numbers)],
+            Xf() with { Alignment = CellAlignment.Default with { WrapText = true, Vertical = VerticalAlignment.Bottom } });
+
+        string.Concat(printed.SelectMany(static page => page.Ops.OfType<IrTextOp>()).Select(static op => op.Unicode)).ShouldContain("0399");
+    }
+
     /// <summary>
     /// How many pages Excel prints for one letter behind an indent. It keeps the indent in a byte: 300 is 44, 1000 is
     /// 232 and 100000 is 160 (measured, build 16.0.20625).
@@ -2068,6 +2080,8 @@ public sealed class CellContentLayoutTests
     [Theory]
     [InlineData(15, 1)]
     [InlineData(250, 5)]
+    [InlineData(255, 5)]
+    [InlineData(256, 1)]
     [InlineData(300, 1)]
     [InlineData(1000, 4)]
     [InlineData(100000, 3)]

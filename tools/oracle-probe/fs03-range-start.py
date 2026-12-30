@@ -313,6 +313,68 @@ CASES.update({"next-" + name: texts(cells) for name, cells in {
     "eight-value-k": dict(H1=8, K3="x"), "eight-value-l": dict(H1=8, L3="x"), "eight-value-m": dict(H1=8, M3="x"),
 }.items()})
 
+
+
+def numbers(count):
+    """So many characters, every fifth place a new number: the last number read says where a text ends."""
+    return "".join("%04d " % i for i in range(count // 5 + 1))[:count]
+
+
+def runs(*parts):
+    """One cell of several runs, each (text, whether it is bold) or (text, None) for one without a format of its own."""
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    return CellRichText(*(text if bold is None else TextBlock(InlineFont(rFont="Calibri", sz=11, b=bold or None), text)
+                          for text, bold in parts))
+
+
+def slope(angle, height, cell="A1", text=LONG * 3, **how):
+    """A text turned by an angle in a row somebody set to a height."""
+    return lambda sheet: (value(sheet, cell, text), align(sheet, cell, text_rotation=angle, **how),
+                          setattr(sheet.row_dimensions[1], "height", height))
+
+
+# How much of a text on one line Excel prints (FS-03 section 8.8): its first 1,024 characters.
+MANY = numbers(3000)
+CASES.update({
+    "long-plain": lambda s: value(s, "A1", MANY),
+    "long-code-before": lambda s: (value(s, "A1", MANY), setattr(s["A1"], "number_format", '"a literal of thirty characters"@')),
+    "long-code-behind": lambda s: (value(s, "A1", numbers(1010)), setattr(s["A1"], "number_format", '@"a literal of thirty characters"')),
+    "long-formula": lambda s: value(s, "A1", "EMPTY"),
+    "long-continuous": lambda s: (value(s, "C1", MANY), [align(s, c + "1", horizontal="centerContinuous") for c in "CD"]),
+    "long-shrunk": lambda s: (value(s, "A1", numbers(2000)), align(s, "A1", shrink_to_fit=True), setattr(s.column_dimensions["A"], "width", 80)),
+    "long-turned": lambda s: (value(s, "A1", MANY), align(s, "A1", text_rotation=1)),
+    "long-turned-set": slope(1, 200, text=MANY),
+    "long-runs-bold": lambda s: value(s, "A1", runs((MANY[:1500], True), (MANY[1500:], True))),
+    "long-runs-cell-font": lambda s: value(s, "A1", runs((MANY[:1500], None), (MANY[1500:], False))),
+    "long-runs-three": lambda s: value(s, "A1", runs((MANY[:600], None), (MANY[600:1200], True), (MANY[1200:], None))),
+    "long-runs-right": lambda s: (value(s, "CZ1", runs((MANY[:1500], None), (MANY[1500:], True))), align(s, "CZ1", horizontal="right")),
+})
+
+# The same in a cell whose format is a code of its own.
+CASES.update({"code-%s-%d" % (name, count): (lambda s, code=code, count=count, wrap=wrap: (
+    value(s, "A1", numbers(count)), setattr(s["A1"], "number_format", code), align(s, "A1", wrap_text=wrap)))
+    for name, code, wrap, counts in (("text", "@", False, (250, 260, 1000, 3000)), ("adds", '"abcd"@', False, (250, 251, 252, 255, 256, 260)),
+                                     ("adds-wrap", '"abcd"@', True, (250, 260)), ("date", "yyyy-mm-dd", False, (250, 260, 3000)))
+    for count in counts})
+
+# An indent is kept in a byte (section 8.4). openpyxl writes none above 255, so the file gets it afterwards.
+INDENTS = {"indent-%s-%d" % (side, count): (side, count) for side in ("left", "right") for count in (250, 255, 256, 257, 300, 1000, 100000)}
+CASES.update({name: (lambda s, side=side: (value(s, "A1" if side == "left" else "AZ1"),
+                                          align(s, "A1" if side == "left" else "AZ1", horizontal=side, indent=97)))
+              for name, (side, _) in INDENTS.items()})
+
+# How far a turned text reaches in a row lower than the text is high (section 4.2 (f)).
+CASES.update({"slope-%d-%g" % (angle, height): slope(angle, height) for angle, heights in {
+    10: (6, 7.5, 9, 10.5, 12), 30: (22.5, 24, 25.5, 27, 28.5, 30, 31.5, 54, 57, 60), 45: (39, 40.5, 42, 43.5, 45, 48, 51, 54, 93, 96, 99, 102, 105),
+    60: (66, 69, 72, 75, 78, 81, 84, 87, 90), 75: (138, 144, 150, 156, 162, 168, 180, 192)}.items() for height in heights})
+CASES.update({"slope-%s-%g" % (name, height): slope(45, height, **how) for name, how in {
+    "left": dict(horizontal="left"), "indent": dict(horizontal="left", indent=2), "centre": dict(cell="C1", horizontal="center"),
+    "top": dict(vertical="top"), "middle": dict(vertical="center"), "right": dict(cell="C1", horizontal="right")}.items()
+    for height in (36, 42, 48, 54, 96)})
+CASES.update({"slope-down-%s-%g" % (side, height): slope(135, height, cell="C1", horizontal=side)
+              for side in ("left", "center") for height in (36, 48, 96)})
+
 EMPTY = '<c r="D4" t="inlineStr"><is><t>EMPTY</t></is></c>'
 
 
@@ -327,6 +389,7 @@ ZERO = {"zero-column-width": ('<sheetData>', '<cols><col min="5" max="5" width="
         "touch-formula-empty": (EMPTY, '<c r="D4" t="str"><f>IF(A9="","","")</f><v></v></c>'),
         "touch-inline-empty": (EMPTY, '<c r="D4" t="inlineStr"><is><t></t></is></c>'),
         "touch-text-empty-neighbour": (EMPTY.replace("D4", "B1"), '<c r="B1" t="str"><v></v></c>'),
+        "long-formula": (EMPTY.replace("D4", "A1"), '<c r="A1" t="str"><f>REPT("0123 ",600)</f><v>%s</v></c>' % ("0123 " * 600)),
         "touch-row-style": whole(6), "touch-row-border": whole(6), "touch-row-bold": whole(6),
         "touch-row-hidden": ("</sheetData>", '<row r="6" s="1" customFormat="1" hidden="1"/></sheetData>'),
         "touch-row-plain": ("</sheetData>", '<row r="6" s="1"/></sheetData>'),
@@ -337,12 +400,12 @@ ZERO = {"zero-column-width": ('<sheetData>', '<cols><col min="5" max="5" width="
         "touch-rows-after-20": whole(*range(22, 90)), "touch-rows-after-16": whole(*range(17, 90))}
 
 
-def patch(path, old, new):
+def patch(path, old, new, part="xl/worksheets/sheet1.xml"):
     with zipfile.ZipFile(path) as package:
         parts = {name: package.read(name) for name in package.namelist()}
-    sheet = parts["xl/worksheets/sheet1.xml"].decode()
-    assert sheet.count(old) == 1, path
-    parts["xl/worksheets/sheet1.xml"] = sheet.replace(old, new).encode()
+    text = parts[part].decode()
+    assert text.count(old) == 1, path
+    parts[part] = text.replace(old, new).encode()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
         for name, data in parts.items():
             package.writestr(name, data)
@@ -365,6 +428,8 @@ def author(directory):
         book.save(path)
         if name in ZERO:
             patch(path, *ZERO[name])
+        if name in INDENTS:
+            patch(path, 'indent="97"', 'indent="%d"' % INDENTS[name][1], "xl/styles.xml")
 
 
 EXPORT = r"""
@@ -436,9 +501,10 @@ def read(directory):
         across = sorted({round(r.x0, 2) for r in lines if r.width <= 0.2 < r.height})
         down = sorted({round(r.y0, 2) for r in lines if r.height <= 0.2 < r.width})
         text = "size %.2f first (%.2f, %.2f)" % (spans[0]["size"], *spans[0]["origin"]) if spans else "no text"
+        shown = " ".join(leaf.get_text() for leaf in document).split()
         images = [tuple(round(v, 2) for v in i["bbox"]) for i in page.get_image_info()]
-        print("%-30s %d pages, %s, %d columns from %s to %s, %d rows from %s to %s%s" % (
-            name, count, text, max(0, len(across) - 1), across[:1], across[-1:], max(0, len(down) - 1), down[:1],
+        print("%-30s %d pages, %s, last word %s, %d columns from %s to %s, %d rows from %s to %s%s" % (
+            name, count, text, shown[-1:], max(0, len(across) - 1), across[:1], across[-1:], max(0, len(down) - 1), down[:1],
             down[-1:], ", picture " + str(images) if images else ""))
 
 

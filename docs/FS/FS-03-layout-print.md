@@ -149,10 +149,10 @@ f. a text runs over it that is wider than its own column. Excel prints every col
 ```
 left      reach = Floor((d + 3) / 4) + indent + text      // from the left edge of its column
 centred   reach = (column + text + Floor((d + 3) / 4) - 1) / 2
-turned    text  = text * cos + em * sin                    // upwards; turned downwards it runs to the left
+turned    text  = min(text * cos, row / tan) + em * sin    // upwards; turned downwards it runs to the left
 ```
 
-   With 31 widths about the edge of a column, left-aligned and centred, the column that is touched is Excel's in every case;
+   With 31 widths about the edge of a column, left-aligned and centred, the column that is touched is Excel's in every case. `text` is what §8.8 prints of it, its first 1,024 characters, and `indent` is §8.4's. A turned text ends where its row ends: `row` is the height somebody set, or 409.5 pt for a row that is fitted. Of 81 workbooks about the edge of a column, 10 to 75 degrees, the column is Excel's in 77; in the other four the row is within 1 pt of the height at which one more column is touched, or within 6 pt at 75 degrees. A turned text is counted whole: 3,000 characters turned by one degree take 37 pages across in Excel, though 1,024 of them are printed (measured, RE-1890);
 g. its row has a fill or a border as a whole (`row/@s` with `customFormat`) and stands in the same block of 16 rows — 1 to 16, 17 to 32 — as the last row the clauses above count. Such a row adds no column. Below a value in row 1 Excel prints filled rows down to row 16, below one in row 20 down to 32, and a filled row 40 alone not at all (measured, RE-1890).
 
 A column's own format (`col/@style`) makes no cell significant, and neither does a row's beyond (g).
@@ -174,7 +174,7 @@ A column's own format (`col/@style`) makes no cell significant, and neither does
 
 **A text is cut at the end of the automatic range only where it is drawn wider than Excel counts it**, as with another font in the place of the one the workbook names. Then the walk of §8.8 ran out of columns at the range's own edge with text left over, and the cell records one `F-LAY-spill` **`approximated`** occurrence (FS-00 §3 R2). No warning code accompanies it — §16's table has no row for a clipped overflow and FS-00 §15 rule 2 bans inventing one. A text stopped by a neighbour that holds a value, by an explicit §4.1 print area or by the grid's own bound is cut there in Excel too and records nothing, and one that runs over the edge of a page goes on on the next (§8.8, which says when that is recorded).
 
-**Not yet as in Excel**: a text that is both turned and wrapped (Excel spreads its lines over several columns), and a sheet that holds nothing but a form control, for which Excel prints no page and we print one.
+**Not yet as in Excel**: a text that is both turned and wrapped (Excel spreads its lines over several columns); a text its format adds something to, as `"No. "@` does, once the two are longer than 255 characters (Excel prints `#` in the column and widens nothing, measured, RE-1890); and a sheet that holds nothing but a form control, for which Excel prints no page and we print one.
 
 ### 4.3 Sheets and chartsheets
 
@@ -404,7 +404,7 @@ Effective `horizontal` from the resolved xf (`alignment/@horizontal`), exhaustiv
 
 ### 8.4 Indent
 
-`alignment/@indent` (clamp 0–250). Applies to `left`, `right`, and `distributed` alignments only. **Measured (OPEN-2, resolved 2026-11-28):** 1 indent unit = 3 × the advance of U+0020 in the **workbook's Normal font at the Normal font's size**, the advance in whole printer pixels (21 for Calibri 11, so a unit is 7.56 pt). Indent reduces `wIn` for wrapping and shrink-to-fit purposes.
+`alignment/@indent`, modulo 256: Excel keeps the count in a byte. 250 and 255 are indented as far as they say, 256 not at all, 257 by one, 300 by 44, 1,000 by 232 and 100,000 by 160, left- and right-aligned (measured, RE-1890). Applies to `left`, `right`, and `distributed` alignments only. **Measured (OPEN-2, resolved 2026-11-28):** 1 indent unit = 3 × the advance of U+0020 in the **workbook's Normal font at the Normal font's size**, the advance in whole printer pixels (21 for Calibri 11, so a unit is 7.56 pt). Indent reduces `wIn` for wrapping and shrink-to-fit purposes.
 
 **The font is the half of that rule to be careful about, and it is not the cell's.** The rig run (the unpublished oracle-probe record FS-03-open-2-3-4-5 §2) measured Calibri, Arial and Times New Roman at 8, 11 and 14 pt in one workbook and got **one** indent step for all nine, while the same pages' rulers put those fonts' space advances between 1.80 and 3.96 pt — so the step cannot be proportional to the cell's advance. Holding the cell font fixed at Calibri 11 and varying only the `Normal` cell style then moved the step to 7.56 / 8.28 / 7.20 pt under a Calibri / Times New Roman / Cambria Normal, each exactly three times *that workbook's* Normal space advance. The committed `LAY/indent-units` fixture states `Normal` = Calibri 11 and prints 7.56 pt, which is the same number from a third direction. This is the same font §2.1 measures MDW on, and for the same reason: an indent is a grid quantity, not a text one.
 
@@ -474,6 +474,8 @@ Applies when `shrinkToFit=1`, `wrapText=0`, rotation = 0. Multi-line (hard LF) c
 ### 8.8 Overflow into neighbours (spill)
 
 Applies only to: FS-02-classified **text** (never numbers/dates — §8.1 hash rule), `wrapText=0`, no shrink, rotation = 0, not merged, cell's own value non-empty, text wider than `wIn`.
+
+**Of a text on one line Excel prints the first 1,024 characters**, and so does this engine, without an entry in the report; the range (§4.2 (f)), the middle of a centred text, shrinking and the page all take these. Measured (RE-1890, build `16.0.20625`, 27 workbooks, the unpublished oracle-probe record FS-03-range-start): 1,020 to 32,767 characters are 11 pages each. They are the first ones for a right-aligned text too, they are UTF-16 units, and a line feed that the cell does not divide is one of them. A run with a format of its own has 1,024 for itself, also beside one that looks the same; runs without one share theirs with the runs of that kind next to them. A wrapped or a stacked text is not cut, and neither is the height of a row fitted to a turned one.
 
 1. Spill direction(s): left-aligned → right; right-aligned → left; center → both, half the overhang each side; `fill`/`centerContinuous` → never.
 2. A neighbour admits spill iff it has **no value** (style-only cells admit spill; an empty text is a value and stops it, as in Excel) and is not part of a merged range and is not hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Extend cell by cell until the first non-admitting cell or the end of the text. At the end of the automatic range §4.2 says what is recorded.
