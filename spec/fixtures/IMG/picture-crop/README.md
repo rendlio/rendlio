@@ -105,6 +105,6 @@ W4212, a fact about a pagination.
   source columns and drawn, one keeping 0.64 of a row and `skipped` by both verbs.
 - `tests/Rendlio.Layout.Tests/DrawingLayerClassifyTests` — the diagnose grade over this workbook
   agrees with layer 7's, row for row.
-- Four censuses count it as a desktop save: `Fs06Open2ProbeEvidenceTests`,
+- Four places name it as a desktop save: `Fs06Open2ProbeEvidenceTests`,
   `WorkbookProbeReaderTests` (the tree's first save from a second Excel build),
-  `CommittedWorkbookCompressionTests` and FS-13 OPEN-26's prose.
+  `CommittedWorkbookCompressionTests` and FS-13 OPEN-26.
