@@ -30,7 +30,7 @@ margins is `(50.4, 54)` sized `494.4756 × 733.8898`.
 | 2 — printed gridlines | `printOptions gridLines="1"` | 34 `line` ops in `#000000ff` — §7's colour as **measured** on the rig (FS-03 OPEN-5, 2026-11-28), not the provisional grey this row named until then |
 | 3 — cell fills | three kinds of effective fill (below) | 7 `fillRect` ops in `#fff2ccff` |
 | 4 — CF geometry | nothing — no `conditionalFormatting` element | empty |
-| 5 — borders | four `thin` sides on the merged anchor | 4 `line` ops in `#1f1f1fff` |
+| 5 — borders | four `thin` sides on the merged anchor `A2` | 3 `line` ops in `#1f1f1fff`: the right side of the range is `B2`'s, which states none (§8.9) |
 | 6 — cell content | seven drawn cells, one of them angled | 4 loose `text` ops + 3 §8.10 wrappers |
 | 7 — drawings | nothing — no `drawing` part | empty |
 | 8 — header & footer | `&LAssembly&Corder` / `&Cpage &P` | 3 `text` ops, outside the clip |

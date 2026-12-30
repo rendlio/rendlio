@@ -8,19 +8,8 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="BorderPrecedence"/> read back out of the FS-03 §9.1 table that states it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The direction is the one <see cref="LayoutConstantsTests"/> takes and for the same reason: §9.1
-/// says its own order is "normative for determinism" and that "its match to Excel is verified by
-/// OPEN-9", so nobody yet knows whether the order is <em>right</em> — only that it is what the
-/// document publishes. A rank nudged to make the fixture's golden look better is exactly the failure
-/// CONTRIBUTING.md's first hard rule forbids, and it would otherwise leave no trace, because the golden
-/// would agree with the nudge.
-/// </para>
-/// <para>
-/// So the table is parsed out of the document rather than duplicated here. A change that reorders a
-/// rank without moving FS-03's table fails; so does an FS edit whose code has not followed; and a
-/// measurement that legitimately closes OPEN-9 lands as one change to both.
-/// </para>
+/// The table is parsed out of the document and not written down a second time here: a rank that moves in the
+/// code and not in FS-03 fails, and so does the other way round. What Excel does is in the document, measured.
 /// </remarks>
 public sealed class BorderPrecedenceTests
 {
@@ -55,13 +44,12 @@ public sealed class BorderPrecedenceTests
         declared.Length.ShouldBe(14);
         BorderPrecedence.Table.Select(static row => row.Style).Order().ShouldBe(declared.Order());
         BorderPrecedence.Table.Select(static row => row.Rank).Order()
-            .ShouldBe(Enumerable.Range(BorderPrecedence.NoneRank, BorderPrecedence.HighestRank + 1));
+            .ShouldBe(Enumerable.Range(0, BorderPrecedence.HighestRank + 1));
 
         foreach (BorderRankRow row in BorderPrecedence.Table)
         {
             BorderPrecedence.Rank(row.Style).ShouldBe(row.Rank);
             BorderPrecedence.WeightPx(row.Style).ShouldBe(row.WeightPx);
-            BorderPrecedence.Draws(row.Style).ShouldBe(row.Style != BorderStyle.None);
         }
     }
 
@@ -70,8 +58,8 @@ public sealed class BorderPrecedenceTests
     {
         // §9.1: "rank 0 never draws". Asserted as an equivalence rather than as one direction: a
         // second style at rank 0 would stop drawing, and a non-zero rank on `none` would start.
-        BorderPrecedence.Rank(BorderStyle.None).ShouldBe(BorderPrecedence.NoneRank);
-        BorderPrecedence.Table.Where(static row => row.Rank == BorderPrecedence.NoneRank)
+        BorderPrecedence.Rank(BorderStyle.None).ShouldBe(0);
+        BorderPrecedence.Table.Where(static row => row.Rank == 0)
             .Select(static row => row.Style)
             .ShouldBe([BorderStyle.None]);
 
@@ -93,42 +81,57 @@ public sealed class BorderPrecedenceTests
         {
             foreach (BorderRankRow low in BorderPrecedence.Table.Where(row => row.Rank < high.Rank))
             {
+                // The weaker one is the darker one, so the colours cannot decide it.
                 var strong = new BorderEdge(high.Style, Rgba.FromRgb(0xAA0000u));
-                var weak = new BorderEdge(low.Style, Rgba.FromRgb(0x0000AAu));
+                var weak = new BorderEdge(low.Style, Rgba.FromRgb(0x000011u));
 
-                BorderPrecedence.Winner(strong, weak).ShouldBe(new BorderPaint(high.Style, strong.Color!.Value));
-                BorderPrecedence.Winner(weak, strong).ShouldBe(new BorderPaint(high.Style, strong.Color!.Value));
+                BorderPrecedence.Winner(strong, weak).ShouldBe(BorderPaint.Of(strong));
+                BorderPrecedence.Winner(weak, strong).ShouldBe(BorderPaint.Of(strong));
             }
         }
     }
 
-    [Fact]
-    public void A_tie_goes_to_the_near_side_which_is_the_upper_and_the_left_cell()
+    /// <summary>The nineteen pairs of sheet <c>Ties</c>, the winner first; an empty string is a side without a colour.</summary>
+    [Theory]
+    [InlineData("0000FF", "FF0000")]
+    [InlineData("FF0000", "00FF00")]
+    [InlineData("0000FF", "00FF00")]
+    [InlineData("FF0000", "808080")]
+    [InlineData("0000FF", "404040")]
+    [InlineData("0000FF", "202020")]
+    [InlineData("FF00FF", "00FF00")]
+    [InlineData("FF0000", "00A000")]
+    [InlineData("005500", "FF0000")]
+    [InlineData("808080", "00FF00")]
+    [InlineData("101010", "E0E0E0")]
+    [InlineData("004000", "FF0000")]
+    [InlineData("400000", "0000FF")]
+    [InlineData("FF80FF", "FFFF00")]
+    [InlineData("", "FF0000")]
+    [InlineData("", "101010")]
+    public void Of_two_equal_styles_the_colour_that_is_darker_to_the_eye_wins(string darker, string lighter)
     {
-        // §9.1: "Tie (equal rank, different color): for a horizontal edge the upper cell wins; for a
-        // vertical edge the left cell wins". BorderPrecedence takes the near side first and
-        // BorderLayer passes the upper cell for a horizontal edge and the left cell for a vertical
-        // one — asserted there; here the primitive's own half.
-        string section = Section("### 9.1 ", "### 9.2 ");
-        section.ShouldContain("for a horizontal edge the **upper** cell wins");
-        section.ShouldContain("for a vertical edge the **left** cell wins");
+        static BorderEdge Thin(string rgb) => new(
+            BorderStyle.Thin, rgb.Length == 0 ? null : Rgba.FromRgb(Convert.ToUInt32(rgb, 16)));
 
-        foreach (BorderRankRow row in BorderPrecedence.Table.Where(static row => row.Style != BorderStyle.None))
-        {
-            var near = new BorderEdge(row.Style, Rgba.FromRgb(0xAA0000u));
-            var far = new BorderEdge(row.Style, Rgba.FromRgb(0x0000AAu));
+        BorderPrecedence.Winner(Thin(darker), Thin(lighter)).ShouldBe(BorderPaint.Of(Thin(darker)));
+        BorderPrecedence.Winner(Thin(lighter), Thin(darker)).ShouldBe(BorderPaint.Of(Thin(darker)));
+    }
 
-            BorderPrecedence.Winner(near, far).ShouldBe(new BorderPaint(row.Style, near.Color!.Value));
-            BorderPrecedence.Winner(far, near).ShouldBe(new BorderPaint(row.Style, far.Color!.Value));
-        }
+    [Fact]
+    public void A_hair_line_is_black_whatever_colour_it_states()
+    {
+        var hair = new BorderEdge(BorderStyle.Hair, Rgba.FromRgb(0xAAAAAAu));
+
+        BorderPrecedence.Winner(hair, BorderEdge.None).ShouldBe(new BorderPaint(BorderStyle.Hair, Rgba.Black));
+        BorderPaint.Of(hair).ShouldBe(new BorderPaint(BorderStyle.Hair, Rgba.Black));
     }
 
     [Fact]
     public void A_side_that_states_no_colour_draws_FS01s_black_default()
     {
         // FS-01 §6.7 rule 1: the border default is FF000000, "which is the consumer's to apply", and
-        // this is the consumer. Applied before the comparison, so two equal-rank colourless sides are
-        // the same stroke and §9.1's "different color" clause has nothing to distinguish.
+        // this is the consumer.
         var stated = new BorderEdge(BorderStyle.Thin, null);
 
         BorderPrecedence.Winner(stated, BorderEdge.None).ShouldBe(new BorderPaint(BorderStyle.Thin, Rgba.Black));
@@ -146,8 +149,6 @@ public sealed class BorderPrecedenceTests
 
         Should.Throw<ArgumentOutOfRangeException>(() => BorderPrecedence.Rank(outside));
         Should.Throw<ArgumentOutOfRangeException>(() => BorderPrecedence.WeightPx(outside));
-        Should.Throw<ArgumentOutOfRangeException>(() => BorderStroke.WidthPt(outside));
-        Should.Throw<ArgumentOutOfRangeException>(() => BorderStroke.Dash(outside));
     }
 
     [Fact]

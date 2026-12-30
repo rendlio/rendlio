@@ -360,14 +360,13 @@ public sealed class LayoutEngine : ILayoutEngine
             ICellFacets facets = rules is null ? NoCellFacets.Instance : rules;
             rules?.Prepare(sheet.Areas);
 
-            // §7's and §9's layers are per sheet and drawn per page: a shared edge on a strip
-            // boundary is drawn on both adjacent pages (§9.3 step 5) and is still one occurrence, so
-            // each record is written once, after the sheet's last page.
+            // §7's and §9's layers are per sheet and drawn per page, and each record is written once,
+            // after the sheet's last page.
             // §8.9's layer is per sheet for the same reason §7's and §9's are: its two records —
             // F-LAY-merge and W3013 — are once per merged range however many pages draw it, and one
             // MergeIndex then serves the cell walk and §7's interior-edge rule.
             var merges = new MergeLayout(sheet.Sheet, sheet.Areas);
-            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, facets);
+            var borders = new BorderLayer(sheet.Sheet, _inputs.Styles, merges.Index, facets);
             var gridlines = new GridlineLayer(
                 sheet.Sheet,
                 _inputs.Styles,
@@ -396,27 +395,18 @@ public sealed class LayoutEngine : ILayoutEngine
                     double titleWidthPt = placement.Slice.TitleCols ? area.Columns.TitleExtent : 0.0;
                     double titleHeightPt = placement.Slice.TitleRows ? area.Rows.TitleExtent : 0.0;
 
+                    // §12's body layers are placed against one set of axes and one list of §8.9
+                    // placements, built here rather than by each of them (PageFrame).
+                    var frame = PageFrame.Of(sheet, placement, merges);
+
                     // §7 reads §9.3's per-edge decision rather than resolving §9.1 a second time, so
                     // layer 2 is collected by the walk that emits layer 5 — which is also what keeps
                     // the two layers' strokes on the same lines.
                     GridlinePage grid = gridlines.Page(area.Grid, placement.Slice);
-                    IReadOnlyList<IrOp> strokes = borders.Page(
-                        area.Grid,
-                        placement,
-                        titleWidthPt,
-                        titleHeightPt,
-                        grid);
+                    IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid);
 
                     var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
                     pageInSheet++;
-
-                    // §12's layers 3 and 6 are placed against one set of axes and one list of §8.9
-                    // placements, built here rather than by each of them (PageFrame). The border and
-                    // gridline layers above take the same geometry as prefix sums off the grid —
-                    // §9.3 step 1 states its two edge grids in the area's own indices — and are left
-                    // as they are; what the frame exists to keep together is the pair that both draw
-                    // a merged range over "the union of the member cell rects".
-                    var frame = PageFrame.Of(sheet, placement, merges);
 
                     pages.Add(PageAssembly.Page(
                         setup,

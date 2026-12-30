@@ -9,16 +9,16 @@ namespace Rendlio.Layout;
 /// <b>§7 names this dependency in its own words.</b> "An edge is not drawn as a gridline where (a) a
 /// border (any style ≠ none, incl. CF borders) paints that edge" — so the gridline layer does not
 /// re-resolve §9.1 over the same two cells, it reads what §9.3 decided. Re-resolving would be a
-/// second spelling of the conflict, of §8.9's merge mapping and of the gather that reaches one cell
-/// outside the slice, and the two spellings would then have to be kept agreeing by hand.
+/// second spelling of the conflict, of §8.9's rule for merged ranges and of which cells meet on an edge,
+/// and the two spellings would then have to be kept agreeing by hand.
 /// </para>
 /// <para>
 /// <b>Pushed per edge rather than published as a grid, because a page can be enormous.</b> A grid of
 /// booleans would be <c>rows × columns</c> of the slice, and FS-12 §2 T18's shape — a print area
 /// over hidden rows and columns — puts 1 048 576 × 16 384 zero-extent entries on one page.
-/// <see cref="BorderLayer"/>'s own state is <c>O(rows + columns)</c> for exactly that reason, and a
-/// consumer that materialised the cross-product would undo it. What a sink accumulates instead is
-/// its own output, which exists only for an edge with extent.
+/// <see cref="BorderLayer"/> walks the visible ones and its own state is <c>O(rows + columns)</c> of them,
+/// and a consumer that materialised the cross-product would undo it. What a sink accumulates instead is
+/// its own output.
 /// </para>
 /// <para>
 /// <b>The coordinates come with the edge.</b> They are the prefix sums §9.3 already computed at
@@ -27,10 +27,9 @@ namespace Rendlio.Layout;
 /// same line is precisely the defect §7's suppression exists to avoid.
 /// </para>
 /// <para>
-/// <b>The <c>painted</c> flag means ink, not a winner.</b> §9.1 ranks a hidden neighbour like any
-/// other and the drop is at emission (<see cref="BorderLayer"/>'s remarks), so an edge whose own
-/// entry has zero extent has a winner and paints nothing. Rule (a) suppresses where a border
-/// "paints that edge", so the flag carries the emission test and not the ranking's outcome.
+/// <b>Which edges are told.</b> Those of the body slice that have a length. Several edges of the sheet lie
+/// on one line of the page where the rows or columns between them are hidden: each of them is told, with
+/// what is painted on that line.
 /// </para>
 /// </remarks>
 internal interface IEdgeWinners

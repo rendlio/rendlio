@@ -67,8 +67,8 @@ dash arrays a style prints as are the layout module's, so nothing is approximate
 
 **FS-01 §6.6's own text, which is normative**, plus §6.7's ladder for the three colour cases. No
 oracle reading is involved. In particular this fixture makes **no claim about how any of the
-fourteen styles prints** — the stroke widths and dash arrays are **OPEN-11**, owned by the layout
-FS and measured by a fixture shared with it. The readings §6.6 does not state — an unknown style
+fourteen styles prints** — the stroke widths and dash arrays are
+FS-03 §9.2's, and measured there. The readings §6.6 does not state — an unknown style
 token, a repeated side, a colour on a `none` side — are **OPEN-32**.
 
 ## Assertions
@@ -136,5 +136,4 @@ Excel measurement — §6.6's readings come from the FS text.
 ## Expectation at this milestone
 
 Every assertion runs today. There is no `expected.ir.json`: what a border *prints* as is the layout
-module's and is not settled (OPEN-11), so a golden IR would pin an answer this repo has not
-measured.
+module's (FS-03 §9.2), and `LAY/border-conflict` holds it.

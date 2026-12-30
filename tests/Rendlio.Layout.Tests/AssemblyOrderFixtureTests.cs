@@ -143,7 +143,7 @@ public sealed class AssemblyOrderFixtureTests
 
         gridlines.ShouldNotBeEmpty("layer 2 — the sheet states printOptions/@gridLines");
         fills.ShouldNotBeEmpty("layer 3 — the sheet states three kinds of effective fill");
-        borders.ShouldNotBeEmpty("layer 5 — the merged anchor states four thin sides");
+        borders.ShouldNotBeEmpty("layer 5 — the merged anchor states its thin sides");
         content.ShouldNotBeEmpty("layer 6 — the sheet states text and one angled run");
 
         gridlines[^1].ShouldBeLessThan(fills[0], "FS-03 §12: layer 3 follows layer 2");

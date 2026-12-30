@@ -58,31 +58,24 @@ namespace Rendlio.Layout;
 /// "either adjacent cell has an effective fill", with its reason stated beside it: "fills paint over
 /// gridlines anyway — layer order §12 — but suppressing avoids hairline bleed at fill boundaries".
 /// Bleed comes from ink, and §12 scopes layer 3 to "the page slice", so a cell outside the slice
-/// puts no fill on this page and there is nothing for its neighbour edge to bleed at. That is the
-/// difference from rule (a), and it is not an invention: a border declared outside the slice
-/// <em>is</em> drawn on this page (§9.3 step 2's gather reaches one cell out on every side, so that
-/// two pages sharing an edge agree about it), and a fill declared outside it is not.
+/// puts no fill on this page and there is nothing for its neighbour edge to bleed at. A merged range is
+/// filled by its first cell (§8.9), so that cell answers for every member (measured, FS-03 <b>OPEN-33</b>).
 /// </para>
 /// <para>
 /// <b>A third suppression, and it is §8.9's rather than §7's.</b> §8.9 says of a merged range that
 /// "interior edges have no borders <b>and no gridlines</b>" — one sentence covering both layers,
 /// which is why §7 does not restate it and why reading §7 alone leaves it out. <see cref="BorderLayer"/>
-/// implements the first half (the perimeter takes the anchor's record, the interior sides declare
-/// nothing, FS-03 <b>OPEN-29</b>); the second is <see cref="GridlinePage.Interior"/>, and it is not
-/// the same rule seen twice: an interior edge whose two members declare no border wins §9.1 with
-/// <c>none</c>, so it arrives here <em>unpainted</em> and would be drawn as a gridline exactly like
-/// any other empty edge. FS-03 <b>OPEN-33</b>'s half (i) recorded the opposite reading and quoted
-/// §8.9's sentence with the gridline clause elided; the row now carries the correction.
+/// implements the first half; the second is <see cref="GridlinePage.Interior"/>, and it is not
+/// the same rule seen twice: an interior edge arrives here <em>unpainted</em> and would be drawn as a
+/// gridline exactly like any other empty edge.
 /// </para>
 /// <para>
 /// <b>Zero extent drops out of both halves — FS-03 OPEN-32.</b> §7 closes with "edges adjacent to
 /// hidden rows/cols with zero extent don't exist", which reads two ways, and one of them puts a gap
 /// in the grid. Implemented as <em>an edge exists iff its own entry has extent</em> — a horizontal
 /// edge needs its column's width, a vertical edge its row's height — with the same test applied to a
-/// suppressor: a hidden cell paints nothing, so its fill suppresses nothing. That keeps this layer
-/// agreeing with <see cref="BorderLayer"/>, which draws a hidden row's top and bottom as two
-/// coincident edges and would otherwise be drawing a border across a seam this layer had decided did
-/// not exist. The row's discovery task is in FS-03's Open-decisions table.
+/// suppressor: a hidden cell paints nothing, so its fill suppresses nothing. The row's discovery task
+/// is in FS-03's Open-decisions table.
 /// </para>
 /// <para>
 /// <b>Colour and width are <see cref="LayoutConstants"/>'s, and measured.</b>
@@ -123,7 +116,8 @@ internal sealed class GridlineLayer
     /// <see langword="false"/>.
     /// </param>
     /// <param name="merges">
-    /// The sheet's merged ranges, for §8.9's "interior edges have no borders <b>and no gridlines</b>" —
+    /// The sheet's merged ranges, for §8.9's "interior edges have no borders <b>and no gridlines</b>" and
+    /// for the cell whose fill they show —
     /// <see cref="MergeLayout.Index"/>, so that this layer, the cell walk and §8.9's own records
     /// answer membership from one place.
     /// </param>
@@ -154,7 +148,7 @@ internal sealed class GridlineLayer
     }
 
     /// <summary>
-    /// §7 for one page: the collector <see cref="BorderLayer.Page(SheetGrid, PagePlacement, double, double, IEdgeWinners)"/>
+    /// §7 for one page: the collector <see cref="BorderLayer.Page(PagePlacement, PageFrame, IEdgeWinners)"/>
     /// reports that page's edges to, and which afterwards holds the layer-2 ops.
     /// </summary>
     /// <param name="grid">The area's grid, for rule (b)'s zero-extent test on a neighbour.</param>
@@ -365,7 +359,7 @@ internal sealed class GridlinePage : IEdgeWinners
 
         return WidthPt(column) > 0.0
             && HeightPt(row) > 0.0
-            && _fills.At(new CellRef(row, column));
+            && _fills.At(_merges.Covering(row, column)?.From ?? new CellRef(row, column));
     }
 
     /// <summary>
@@ -390,10 +384,8 @@ internal sealed class GridlinePage : IEdgeWinners
     /// <para>
     /// <b>Unscoped by the slice, unlike rule (b).</b> An interior edge is interior on whichever page
     /// draws it: a range crossing a strip boundary has interior edges on both of them, and the cell
-    /// on the far side of the boundary is off this page's slice but is still a member. That is the
-    /// same reasoning §9.3 step 2's gather uses to reach one cell out on every side — the two pages
-    /// sharing an edge have to agree about it — and the opposite of rule (b), which is scoped to the
-    /// slice because a fill outside it lays down no ink to bleed.
+    /// on the far side of the boundary is off this page's slice but is still a member. Rule (b) is
+    /// scoped to the slice because a fill outside it lays down no ink to bleed.
     /// </para>
     /// </remarks>
     private bool Interior(int firstRow, int firstColumn, int secondRow, int secondColumn) =>

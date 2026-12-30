@@ -111,8 +111,8 @@ by *Rendlio Sheets at M1*, not by Excel.
 Measured on 2026-12-29 against Excel's export of these bytes (build 16.0.20625): structural similarity
 of page 1, with Excel's own column widths and row heights put under this engine's page, because the
 grid is another module's. The whole page: **0.994**. The box round everything on it that is not text —
-fills, borders, bars, icons, sparklines: **0.907**. The rest is the weight of the borders, 0.75 pt
-here and 0.96 in Excel (FS-03 §9.2), which is not conditional formatting's own. With the text the box
+fills, borders, bars, icons, sparklines: **0.907**. The rest was the weight of the borders,
+0.75 pt then and 0.96 as in Excel since 2026-12-30 (FS-03 §9.2). With the text the box
 is 0.865: the letters are Carlito's and not Calibri's.
 
 ## Rebuilding

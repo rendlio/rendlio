@@ -500,7 +500,7 @@ public static class StyleTableReader
             // §6.4, §6.6 and §6.8 are model contracts: the record carries what the file stated,
             // and every question of how it prints belongs to a later module — physical font
             // resolution to Rendlio.Text (W5xxx), stroke widths and edge conflicts to the layout
-            // module (§6.6, OPEN-11), and every alignment semantic to FS-03 §8. So a parsed record
+            // module (FS-03 §9.2), and every alignment semantic to FS-03 §8. So a parsed record
             // is `rendered` and there is no `approximated` arm here. A value outside its declared
             // set is carried by its own W2010 rather than by a demoted occurrence, which is the
             // reading §5's F-PARSE-rich-text already takes for the very same unknown `u/@val`, and

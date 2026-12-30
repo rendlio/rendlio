@@ -37,33 +37,24 @@ namespace Rendlio.Layout.Tests;
 /// and the subject singular.
 /// </para>
 /// <para>
-/// <b>Red is the left cell and blue is the right one, and that is the OPEN-9 instrument.</b> Every
-/// style gets a distinct red for its left-cell declaration and a distinct blue for its right-cell
-/// one, so a printed edge's <em>hue</em> says which of the two cells won it and its <em>shade</em>
-/// says which style did. §9.1's tie-break ("for a vertical edge the left cell wins") is therefore
-/// visible as a red edge at the one boundary per row where the two styles are equal, and a zoomed
-/// Excel print of this sheet answers both halves of OPEN-9 by eye.
-/// </para>
-/// <para>
-/// <b>The rows are ordered by ascending §9.1 rank</b>, so the winner at boundary <c>j</c> is blue
-/// for every row above <c>j</c>, red at row <c>j</c> and red below it — which makes §9.3 step 3's
-/// coalescing do real work (the blue rows share a style <em>and</em> a colour and collapse into one
-/// op whose length is exactly <c>j−1</c> rows) and makes the golden's shape an encoding of the rank
-/// order itself. A reordered table moves the collapse and the golden fails.
+/// <b>Red is the left cell and blue is the right one.</b> Every style gets a distinct red for its
+/// left-cell declaration and a distinct blue for its right-cell one, so a drawn edge's <em>hue</em>
+/// says which of the two cells won it and its <em>shade</em> says which style did. Where the two styles
+/// are equal the darker colour wins, which is the blue.
 /// </para>
 /// <para>
 /// <b>Calibri 11, A4 portrait, Normal margins, default widths</b> — the terms every LAY fixture is
 /// stated under (<see cref="PaginationFixtures"/>' remarks). MDW 7 makes every column 48 pt and the
 /// printable width 494.48 pt, so ten columns fit a strip (480) and eleven do not (528): the fifteen
-/// columns are two strips, A–J and K–O, and the boundary between J and K is a strip boundary that
-/// §9.3 step 5 draws on <em>both</em> pages. Fourteen rows at 15 pt are 210 pt and one band.
+/// columns are two strips, A–J and K–O, and the boundary between J and K is a page break: each page draws
+/// there what its own cell states. Fourteen rows at 15 pt are 210 pt and one band.
 /// </para>
 /// <para><b>No theme part</b>, for the reason the sibling generators give
 /// (<c>spec/fixtures/README.md</c> §3): no colour here is a theme colour.</para>
 /// </remarks>
 internal static class BorderFixtures
 {
-    /// <summary>FS-03 §9.1 and §9.3 — the 14 × 14 adjacent-conflict grid, and OPEN-9's discovery vehicle.</summary>
+    /// <summary>FS-03 §9.1 to §9.3 — the 14 × 14 adjacent-conflict grid.</summary>
     internal const string BorderConflict = "LAY/border-conflict";
 
     /// <summary>Every fixture this generator produces.</summary>
@@ -94,8 +85,8 @@ internal static class BorderFixtures
     internal const int FirstStripLastColumn = 10;
 
     /// <summary>
-    /// The fourteen <c>ST_BorderStyle</c> tokens in the order the grid's rows carry them —
-    /// <b>ascending §9.1 rank</b>, <c>none</c> first and <c>double</c> last.
+    /// The fourteen <c>ST_BorderStyle</c> tokens in the order the grid's rows carry them, <c>none</c>
+    /// first and <c>double</c> last: roughly from the weakest to the strongest.
     /// </summary>
     /// <remarks>
     /// A layout choice of this fixture and not an oracle: which rank each token holds is FS-03

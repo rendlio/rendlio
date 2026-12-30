@@ -35,7 +35,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>What is deliberately absent.</b> No fills, no header/footer, no theme part
 /// (<c>spec/fixtures/README.md</c> §3) and no rotation. <c>merged-layout</c>'s first sheet states
-/// printed gridlines and one four-sided <c>thin</c> border, because §8.9's border sentence covers
+/// printed gridlines and one box of <c>thin</c> borders, because §8.9's border sentence covers
 /// both layers ("interior edges have no borders <b>and no gridlines</b>") and a workbook declaring
 /// neither could not tell whether either half held. <c>spill</c> declares neither, so its golden is
 /// §12's layer 6 and its clips alone.
@@ -107,7 +107,9 @@ internal static class MergeSpillFixtures
     /// <summary>The <c>cellXfs</c> index that states <c>wrapText="1"</c> and nothing else.</summary>
     internal const int WrapXf = 4;
 
-    /// <summary>The <c>cellXfs</c> index a merged anchor takes: centred both ways, four <c>thin</c> sides.</summary>
+    /// <summary>
+    /// The <c>cellXfs</c> index of a boxed range's first cell: centred both ways, the left and the top side.
+    /// </summary>
     internal const int MergeBorderedXf = 5;
 
     /// <summary>The <c>cellXfs</c> index a merged anchor takes when the range carries no border.</summary>
@@ -115,6 +117,15 @@ internal static class MergeSpillFixtures
 
     /// <summary>The <c>cellXfs</c> index the wrapped merged anchor takes: centred, wrapped, no border.</summary>
     internal const int MergeWrapXf = 7;
+
+    /// <summary>The <c>cellXfs</c> indices of the other three corners of the box, each with its own two sides.</summary>
+    internal const int BoxTopRightXf = 8;
+
+    /// <inheritdoc cref="BoxTopRightXf"/>
+    internal const int BoxBottomLeftXf = 9;
+
+    /// <inheritdoc cref="BoxTopRightXf"/>
+    internal const int BoxBottomRightXf = 10;
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -138,7 +149,14 @@ internal static class MergeSpillFixtures
         Aligned(HorizontalAlignment.Center, vertical: VerticalAlignment.Center, borderId: 1),
         Aligned(HorizontalAlignment.Center, vertical: VerticalAlignment.Center),
         Aligned(HorizontalAlignment.Center, wrap: true),
+        Aligned(HorizontalAlignment.Left, borderId: 2),
+        Aligned(HorizontalAlignment.Left, borderId: 3),
+        Aligned(HorizontalAlignment.Left, borderId: 4),
     ];
+
+    /// <summary>The sides each record of the <c>borders</c> table states, after the empty one.</summary>
+    private static readonly string[][] BoxCorners =
+        [["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]];
 
     /// <summary>The sheets of each fixture, in workbook order.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -276,14 +294,15 @@ internal static class MergeSpillFixtures
                 columns: [Span(1, 4, TenChars)],
                 rows:
                 [
-                    // Rows 2–3 — B2:C3, a two-by-two range with a four-sided thin border on the
-                    // anchor. C2 and C3 hold values §8.9 ignores; the anchor's text is centred in the
-                    // union both ways, which is a different place from its own cell rect.
+                    // Rows 2–3 — B2:C3, a two-by-two range in a thin box, written as Excel writes one:
+                    // each cell states the two sides that are its own. C2 and C3 hold values §8.9 ignores;
+                    // the anchor's text is centred in the union both ways, which is a different place from
+                    // its own cell rect.
                     PlainRow(
                         2,
                         Text("B2", AnchorText, MergeBorderedXf),
-                        Text("C2", IgnoredText, LeftXf)),
-                    PlainRow(3, Number("C3", 42.0)),
+                        Text("C2", IgnoredText, BoxTopRightXf)),
+                    PlainRow(3, Blank("B3", BoxBottomLeftXf), Number("C3", 42.0, BoxBottomRightXf)),
 
                     // Row 5 — B5:D5, three columns wide and one row high, anchor wrapped. The union's
                     // inner width is what §8.5 fills to, and the row does not grow for it (§3.2).
@@ -656,8 +675,8 @@ internal static class MergeSpillFixtures
 
     /// <summary>
     /// Calibri 11 as the Normal font, the two fills Excel always writes, the empty border record and
-    /// the four-sided <c>thin</c> one <c>merged-layout</c>'s range carries, and one <c>cellXfs</c>
-    /// entry per combination the sheets use.
+    /// the four corners of <c>merged-layout</c>'s <c>thin</c> box, and one <c>cellXfs</c> entry per
+    /// combination the sheets use.
     /// </summary>
     /// <remarks>
     /// Each <c>border</c> states its children in <c>CT_Border</c>'s own sequence — <c>left</c>,
@@ -672,17 +691,21 @@ internal static class MergeSpillFixtures
         xml.Append("""<fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>""");
         xml.Append("""<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
 
-        xml.Append("""<borders count="2">""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<borders count="{BoxCorners.Length + 1}">""");
         xml.Append("""<border><left/><right/><top/><bottom/><diagonal/></border>""");
-        xml.Append("<border>");
-        foreach (string side in (string[])["left", "right", "top", "bottom"])
+        foreach (string[] corner in BoxCorners)
         {
-            xml.Append(
-                CultureInfo.InvariantCulture,
-                $"""<{side} style="thin"><color rgb="{Argb(BorderColor)}"/></{side}>""");
+            xml.Append("<border>");
+            foreach (string side in (string[])["left", "right", "top", "bottom"])
+            {
+                xml.Append(corner.Contains(side)
+                    ? $"""<{side} style="thin"><color rgb="{Argb(BorderColor)}"/></{side}>"""
+                    : $"<{side}/>");
+            }
+
+            xml.Append("<diagonal/></border>");
         }
 
-        xml.Append("<diagonal/></border>");
         xml.Append("</borders>");
 
         xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");

@@ -103,7 +103,7 @@ of page 1, with Excel's own column widths and row heights put under this engine'
 grid is another module's. The whole page: **0.997**. The box round everything on it that is not text —
 fills, borders, bars, icons, sparklines: **0.905**. What is missing is `C1`'s gradient, which is one
 colour here (W2511), and what Excel draws of `D1`'s format beyond FS-04 §6 (W2510, Open 47); then the
-weight of the borders. With the text the box is 0.806: the letters are Carlito's and not Calibri's.
+weight of the borders, which is Excel's since 2026-12-30 (FS-03 §9.2). With the text the box is 0.806: the letters are Carlito's and not Calibri's.
 
 ## Rebuilding
 

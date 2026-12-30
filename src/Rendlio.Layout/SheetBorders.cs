@@ -36,8 +36,8 @@ internal readonly record struct CellBorders(
     CellSides Ruled = CellSides.None)
 {
     /// <summary>
-    /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid,
-    /// which is §9.3 step 2's "≤2 adjacent cells" case.
+    /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid, and
+    /// the other side of an edge that has one cell on the page.
     /// </summary>
     internal static CellBorders None { get; } = new(
         BorderEdge.None,
@@ -48,6 +48,19 @@ internal readonly record struct CellBorders(
         DiagonalUp: false,
         DiagonalDown: false);
 
+    /// <summary>One of the four edges.</summary>
+    /// <param name="side">Which one.</param>
+    /// <returns>What the cell states for it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> does not name one edge.</exception>
+    internal BorderEdge Edge(CellSides side) => side switch
+    {
+        CellSides.Left => Left,
+        CellSides.Right => Right,
+        CellSides.Top => Top,
+        CellSides.Bottom => Bottom,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "One edge has to be named."),
+    };
+
     /// <summary>The same cell with its four edges replaced and its diagonal left alone.</summary>
     /// <param name="left">The left edge.</param>
     /// <param name="right">The right edge.</param>
@@ -55,8 +68,8 @@ internal readonly record struct CellBorders(
     /// <param name="bottom">The bottom edge.</param>
     /// <returns>The rewritten value.</returns>
     /// <remarks>
-    /// The one rewrite the module performs: FS-03 §8.9's merge mapping, which replaces a member
-    /// cell's four sides and says nothing about its diagonal (§9.3 step 4 keeps that per-cell).
+    /// For the edges a conditional-formatting rule gives the cell, and for FS-03 §8.9, which takes from a
+    /// member of a merged range the edges that lie inside the range.
     /// </remarks>
     internal CellBorders WithEdges(BorderEdge left, BorderEdge right, BorderEdge top, BorderEdge bottom) =>
         this with { Left = left, Right = right, Top = top, Bottom = bottom };
@@ -89,9 +102,8 @@ internal enum CellSides
 /// <remarks>
 /// <para>
 /// <b>Everything §9.1 needs before the conflict, and nothing after it.</b> §9.1 resolves an edge
-/// "after FS-01 style resolution, FS-04 CF borders, and merge perimeter mapping": the first two are
-/// here and the third is <see cref="BorderLayer"/>'s, because a merge maps a <em>range's</em>
-/// perimeter onto its members' sides and is therefore not a fact about one cell's declaration.
+/// "after FS-01 style resolution, FS-04 CF borders, and §8.9's rule for merged ranges": the first two are
+/// here and the third is <see cref="BorderLayer"/>'s, which knows where a cell lies in its range.
 /// </para>
 /// <para>
 /// <b>§6.2's ladder is <see cref="CellStyleLadder"/>'s</b>, because §7's fill pass
@@ -134,8 +146,7 @@ internal sealed class SheetBorders
     /// <param name="cell">The cell; may name a cell the sheet states nothing for, or none at all.</param>
     /// <returns>
     /// The declaration, or <see cref="CellBorders.None"/> for a reference outside FS-01 §4.2's
-    /// addressable grid — the case §9.3 step 2's "≤2 adjacent cells" covers, where an edge on the
-    /// sheet's outer boundary has one neighbour and not two.
+    /// addressable grid.
     /// </returns>
     internal CellBorders At(CellRef cell)
     {

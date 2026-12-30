@@ -11,8 +11,8 @@ boundary with the `W3013` that names it once.
 §8.9 verbatim: "Layout rect = union of the member cell rects (including hidden members' zero sizes).
 Content, alignment, wrap, rotation come from the **top-left anchor** cell only; values stored in
 non-anchor members are ignored. Fill: the anchor's effective fill paints the whole union rect.
-Borders: the range perimeter takes the border resolved per FS-01's merged-range rule; interior edges
-have no borders and no gridlines. Wrapping width = union inner width; auto row height is **not**
+Borders: every cell on the range's edge gives its own side; interior edges have no borders and no
+gridlines. Wrapping width = union inner width; auto row height is **not**
 triggered by merged cells (§3.2). A merge crossing a strip/band boundary is laid out once in sheet
 space; every page draws it clipped to that page's slice (`W3013` info, once per merge). Content may
 therefore appear partially on two pages — this is faithful."
@@ -23,15 +23,15 @@ strips with the boundary between H and I.
 
 | sheet | range | what it probes |
 |---|---|---|
-| `Union` | `B2:C3` | the union rect two columns by two rows; the anchor centred in it both ways; `C2` and `C3` hold values §8.9 ignores; the anchor's four `thin` sides become the union's perimeter and its interior edges draw nothing |
+| `Union` | `B2:C3` | the union rect two columns by two rows; the anchor centred in it both ways; `C2` and `C3` hold values §8.9 ignores; a `thin` box written as Excel writes one, each corner stating the two sides that are its own: the box is whole and its interior edges draw nothing |
 | `Union` | `B5:D5` | wrapping width = union inner width (165.75 pt, not 53.25); the row does not grow for it (§3.2); its interior edges lose their gridlines although it carries no border |
 | `Break` | `G1:I1` | a range crossing the H\|I strip boundary: laid out once in sheet space, drawn on both pages clipped to each page's slice, `W3013` once |
 | `Break` | `A3:B3` | the control — a range inside the first strip whole, which raises no `W3013` |
 | `Hidden` | `B1:D1` | "including hidden members' zero sizes": column C is hidden, so the union is two columns wide and the anchor centres on the B\|D boundary |
 
 `Union` is the one sheet that states `printOptions/@gridLines="1"`, and it is the only way to tell
-the two halves of §8.9's border sentence apart. `B2:C3`'s anchor carries a border, so §7's own rule
-(a) would suppress its perimeter gridlines anyway — but `B5:D5`'s anchor carries none, and its
+the two halves of §8.9's border sentence apart. `B2:C3` has a border all round, so §7's own rule
+(a) would suppress its perimeter gridlines anyway — but `B5:D5` has none, and its
 interior edges still draw nothing while its perimeter edges keep their gridlines. That difference is
 §8.9's sentence and not §7's.
 
@@ -40,14 +40,6 @@ on both axes, and each range's centre is a different place from its anchor's own
 than a rounding.
 
 ## Open decisions
-
-**FS-03 OPEN-29** — §8.9's border cross-reference names a rule FS-01 does not carry. The implemented
-reading is that the anchor's four sides are the union's four sides, with §8.9's other half verbatim.
-`B2:C3` is that row's probe: a four-sided `thin` border on the anchor alone.
-
-**FS-03 OPEN-33** — half (ii) is open (whether a member whose own effective format states no fill
-counts as "having an effective fill" under §7's rule (b)); this workbook declares no fill at all, so
-it encodes no answer to it. Half (i) is closed by §8.9's own sentence and is asserted here.
 
 **FS-03 OPEN-43** — a range that reaches §6.1's repeated title band has no rect that is both its
 sheet-space union and the box its drawn members occupy, because a page that repeats titles puts two
@@ -71,7 +63,7 @@ re-probe `spec/excel-verdicts.json` afterwards.
 
 ## Excel verdict
 
-**Desktop Excel opens it** — build 16.0.20326, recorded in
+**Desktop Excel opens it** — build 16.0.20625, recorded in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json) and obtained by handing the committed
 bytes to `tools/fixture-verdicts -- probe`. Each `border` states its children in `CT_Border`'s own
 sequence — `left`, `right`, `top`, `bottom`, `diagonal` — and `mergeCells` and `printOptions` sit in
@@ -88,8 +80,8 @@ repair prompt rather than an open (`spec/fixtures/README.md` §3).
 3. §8.5 fills to the union's inner width — two lines, each wider than the anchor's own box, each
    centred across the union — and the row is still the stated 15 pt with `AutoGrown` clear, which is
    §3.2's "merged cells never trigger auto-height" read off the grid.
-4. The perimeter takes the anchor's four sides; the interior vertical and the interior horizontal
-   carry no ink at all.
+4. The box is four strokes round the union, closed at the corners, although no cell states all four
+   sides; the interior vertical and the interior horizontal carry no ink at all.
 5. A range with no border still loses its interior gridlines and keeps its perimeter ones — the half
    §7's rule (a) cannot account for.
 6. `G1:I1` is drawn on both strips from one block in sheet space, and each page's wrapper is that
@@ -107,7 +99,7 @@ band, after it, across both, outside it, and across §6.1's title seam.
 (`Union`, `Break`'s two strips, `Hidden`), each holding §12's layer 1, its body clip frame, and
 layer 6 with §8.10's per-cell wrappers. Layers 2 (§7's gridlines) and 5 (§9's borders) are drawn
 here too — `Union` states `printOptions/@gridLines` and `B2:C3` carries a border, so that page holds
-53 gridline strokes and the four perimeter strokes §8.9 maps onto the union. Layer 3 (§12's cell
+53 gridline strokes and the four strokes of the box. Layer 3 (§12's cell
 fills) is implemented as well: since RE-657 it draws §8.9's "the anchor's effective fill paints the
 whole union rect" over exactly the geometry `MergeLayout` exposes for it
 (`MergePlacement.UnionRect`), so a filled range is one `fillRect` and not one per member. None of

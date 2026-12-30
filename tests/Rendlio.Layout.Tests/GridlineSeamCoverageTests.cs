@@ -56,10 +56,8 @@ namespace Rendlio.Layout.Tests;
 /// rule (b) that reads FS-01 §6.2 alone from one wired to the same seam as rule (a).
 /// </item>
 /// <item>
-/// <b>Nothing on the branch puts a merged range under a gridline</b> — FS-03 <b>OPEN-33</b>, whose
-/// two halves are the reading that ships: §7 states no merge carve-out, so a range's interior edges
-/// are gridlined where §8.9's mapping leaves them unpainted; and rule (b) is each member's own
-/// effective format rather than §8.9's "the anchor's effective fill paints the whole union rect".
+/// <b>A merged range under gridlines</b>: none inside it, and none round it where its first cell is
+/// filled (FS-03 §8.9, <b>OPEN-33</b>).
 /// </item>
 /// <item>
 /// <b>Every sheet whose <c>F-LAY-gridlines</c> occurrence is counted anywhere has exactly one
@@ -397,7 +395,7 @@ public sealed class GridlineSeamCoverageTests
             page,
             NoCellFacets.Instance,
             UniformGrid(rows: 1, columns: 3),
-            titleWidthPt: 2 * ColumnPt);
+            titleColumns: new PageBand(1, 2));
 
         ops.ShouldNotBeEmpty();
         ops.Select(static op => op.X1).Min().ShouldBe(2 * ColumnPt);
@@ -443,114 +441,48 @@ public sealed class GridlineSeamCoverageTests
             .ShouldBe([(ColumnPt, 0.0), (ColumnPt, RowPt)]);
     }
 
-    /// <summary>
-    /// FS-03 <b>OPEN-33</b> half (i): a merged range's interior edges are gridlined, and the same
-    /// declaration unmerged paints over two of them.
-    /// </summary>
-    /// <remarks>
-    /// §7 draws "on every interior and boundary cell edge of the page's body region" and states no
-    /// merge carve-out, so the interior of a merged range is gridlined like any other block. What
-    /// makes that a claim rather than an absence is §8.9's mapping, which this test drives both ways
-    /// over one declaration: merged, the anchor's four borders become the <em>union's</em> perimeter
-    /// and the interior edges declare nothing, so §7 draws them; unmerged, the same four borders are
-    /// the anchor cell's own and two of them are those very interior edges, so §7 does not. A
-    /// <see cref="GridlinePage"/> that had grown a merge sweep of its own would leave the four
-    /// interior edges out of both arms.
-    /// </remarks>
+    /// <summary>An edge inside a merged range has neither a border nor a gridline (FS-03 §8.9).</summary>
     [Fact]
-    public void A_merged_ranges_interior_is_gridlined_where_the_same_declaration_unmerged_paints_over_it()
+    public void A_merged_range_has_no_gridline_inside_and_none_where_its_cells_state_a_border()
     {
-        StyleTable styles = Styles(
-            [Xf(), Xf(borderId: 1)],
-            borders:
-            [
-                BorderRecord.None,
-                BorderRecord.None with
-                {
-                    Left = Thin,
-                    Right = Thin,
-                    Top = Thin,
-                    Bottom = Thin,
-                },
-            ]);
+        BorderRecord box = BorderRecord.None with { Left = Thin, Right = Thin, Top = Thin, Bottom = Thin };
+        StyleTable styles = Styles([Xf(), Xf(borderId: 1)], borders: [BorderRecord.None, box]);
 
-        HashSet<Segment> merged =
-            [.. Geometry(Draw(Of(Block(anchor: 1), merges: [Range("B2", "C3")]), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
+        HashSet<Segment> Drawn(int anchor, int members) =>
+            [.. Geometry(Draw(Of(Block(anchor, members), merges: [Range("B2", "C3")]), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
 
-        // 5 x 4 horizontal edges and 4 x 5 vertical ones, less the eight the union's perimeter takes.
-        merged.Count.ShouldBe(40 - 8);
-        foreach (Segment edge in UnionPerimeter)
-        {
-            merged.ShouldNotContain(edge);
-        }
+        // 5 x 4 horizontal edges and 4 x 5 vertical ones, less the four between the members.
+        HashSet<Segment> bare = Drawn(anchor: 0, members: 0);
+        bare.Count.ShouldBe(40 - 4);
+        UnionInterior.ShouldAllBe(edge => !bare.Contains(edge));
 
-        foreach (Segment edge in UnionInterior)
-        {
-            merged.ShouldContain(edge);
-        }
+        // Every member gives the range its own sides, so the whole of its perimeter is painted.
+        HashSet<Segment> boxed = Drawn(anchor: 1, members: 1);
+        boxed.Count.ShouldBe(40 - 12);
+        UnionPerimeter.ShouldAllBe(edge => !boxed.Contains(edge));
 
-        // The same four borders on a cell that is not an anchor: they are B2's own edges, so two of
-        // them are interior edges of the range that is no longer there, and those two are painted.
-        HashSet<Segment> apart =
-            [.. Geometry(Draw(Of(Block(anchor: 1)), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
-
-        apart.Count.ShouldBe(40 - 4);
-        apart.ShouldNotContain(UnionInterior[0]);
-        apart.ShouldNotContain(UnionInterior[2]);
-        apart.ShouldContain(UnionInterior[1]);
-        apart.ShouldContain(UnionInterior[3]);
+        // The first cell alone gives two: the edges above and to the left of itself.
+        Drawn(anchor: 1, members: 0).Count.ShouldBe(40 - 4 - 2);
     }
 
     /// <summary>
-    /// FS-03 <b>OPEN-33</b> half (ii): rule (b) reads a merge member's own effective fill, not the
-    /// anchor's.
+    /// A merged range is filled by its first cell, and that fill takes the gridlines round the whole of it: Excel's
+    /// page of sheet <c>Grid</c> of <c>tools/oracle-probe/fs03-borders.py</c> (FS-03 <b>OPEN-33</b>).
     /// </summary>
-    /// <remarks>
-    /// §8.9's "the anchor's effective fill paints the whole union rect" is a statement about what
-    /// layer 3 <em>paints</em>; §7 asks what a cell <em>has</em>, and FS-01 §6.2 answers that per
-    /// cell (<see cref="SheetFills"/>). So a fill on the anchor's own <c>@s</c>, with the three other
-    /// members left at the plain <c>xf</c>, removes the anchor cell's four edges and no more — where
-    /// the union reading would remove all twelve edges of the four members, the range's own perimeter
-    /// among them.
-    /// </remarks>
     [Fact]
-    public void Rule_b_reads_a_merge_members_own_effective_fill_and_not_the_anchors()
+    public void Rule_b_reads_the_fill_a_merged_range_shows_which_is_its_first_cells()
     {
         StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: [Fill.None, Painting]);
 
-        HashSet<Segment> drawn =
-            [.. Geometry(Draw(Of(Block(anchor: 1), merges: [Range("B2", "C3")]), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
+        HashSet<Segment> Drawn(int anchor, int members) =>
+            [.. Geometry(Draw(Of(Block(anchor, members), merges: [Range("B2", "C3")]), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
 
-        drawn.Count.ShouldBe(40 - 4);
+        HashSet<Segment> first = Drawn(anchor: 1, members: 0);
+        first.Count.ShouldBe(40 - 12);
+        UnionPerimeter.Concat(UnionInterior).ShouldAllBe(edge => !first.Contains(edge));
 
-        // B2's own four: its top and left are two of the union's perimeter, its bottom and right two
-        // of the union's interior.
-        Segment[] anchorEdges = [UnionPerimeter[0], UnionPerimeter[4], UnionInterior[0], UnionInterior[2]];
-        foreach (Segment edge in anchorEdges)
-        {
-            drawn.ShouldNotContain(edge);
-        }
-
-        // The other eight of the twelve edges the four members have between them are drawn, so the
-        // union rect is not what was asked about — the range's own perimeter survives its anchor's fill.
-        Segment[] others = [.. UnionPerimeter.Concat(UnionInterior).Except(anchorEdges)];
-        others.Length.ShouldBe(8);
-        foreach (Segment edge in others)
-        {
-            drawn.ShouldContain(edge);
-        }
-
-        // The counterfactual, and the shape §8.9's union reading would have produced from the anchor
-        // alone: the same fill on all four members takes all twelve of their edges. Without it, "the
-        // other eight are drawn" is also what a rule (b) that had stopped reading fills would say.
-        HashSet<Segment> every =
-            [.. Geometry(Draw(Of(Block(anchor: 1, members: 1), merges: [Range("B2", "C3")]), styles, Slice(1, 4, 1, 4), NoCellFacets.Instance))];
-
-        every.Count.ShouldBe(40 - 12);
-        foreach (Segment edge in others)
-        {
-            every.ShouldNotContain(edge);
-        }
+        Drawn(anchor: 1, members: 1).ShouldBe(first, ignoreOrder: true);
+        Drawn(anchor: 0, members: 1).Count.ShouldBe(40 - 4, "a fill nobody sees takes no line");
     }
 
     /// <summary>
@@ -675,11 +607,8 @@ public sealed class GridlineSeamCoverageTests
     /// <param name="anchor">The <c>xf</c> index <c>B2</c> carries.</param>
     /// <param name="members">The index the other three members of <c>B2:C3</c> carry.</param>
     /// <remarks>
-    /// At <c>members = 0</c> the three non-anchor cells stay plain, which is what separates the two
-    /// readings of rule (b): a range formatted through the Excel UI carries the anchor's <c>@s</c> on
-    /// every member (FS-03 <b>OPEN-29</b>'s note) and answers the same either way, so the shape that
-    /// distinguishes them is the one where it does not. The other setting is that same UI-authored
-    /// range, and the counterfactual for it.
+    /// At <c>members = 0</c> the three non-anchor cells stay plain; at <c>members = 1</c> the range is
+    /// formatted the way Excel's own commands format one.
     /// </remarks>
     private static IReadOnlyList<Row> Block(int anchor, int members = 0) =>
     [
@@ -753,12 +682,14 @@ public sealed class GridlineSeamCoverageTests
         PagePlacement page,
         ICellFacets facets,
         SheetGrid? grid = null,
-        double titleWidthPt = 0.0)
+        PageBand? titleColumns = null)
     {
         SheetGrid metrics = grid ?? UniformGrid(page.Slice.R2, page.Slice.C2);
-        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(metrics, page.Slice);
+        var merges = new MergeIndex(sheet.Merges);
+        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, merges).Page(metrics, page.Slice);
 
-        new BorderLayer(sheet, styles, facets).Page(metrics, page, titleWidthPt, titleHeightPt: 0.0, collected);
+        new BorderLayer(sheet, styles, merges, facets)
+            .Page(page, PageFrames.Of(sheet, metrics, page, titleColumns: titleColumns), collected);
 
         return [.. collected.Ops.Cast<IrLineOp>()];
     }

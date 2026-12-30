@@ -55,9 +55,8 @@ internal sealed record MergePlacement(
 /// "wrapping width = union inner width" fall out of §8.1 rather than be a second rule; "values
 /// stored in non-anchor members are ignored" is the cell pass's own early return; the fill sentence
 /// is <see cref="MergePlacement.UnionRect"/>, exposed for layer 3; the border sentence is
-/// <see cref="BorderLayer"/>'s, which landed with §9 and already maps the anchor's four sides onto
-/// the union's and leaves the interior edges declaring nothing (FS-03 <b>OPEN-29</b>); the "no
-/// gridlines" half of that same sentence is <see cref="GridlinePage"/>'s; and <b>W3013</b> is here.
+/// <see cref="BorderLayer"/>'s; the "no gridlines" half of that same sentence is
+/// <see cref="GridlinePage"/>'s; and <b>W3013</b> is here.
 /// </para>
 /// <para>
 /// <b>"Laid out once in sheet space; every page draws it clipped to that page's slice."</b> The

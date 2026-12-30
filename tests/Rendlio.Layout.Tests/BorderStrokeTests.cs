@@ -1,213 +1,167 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+using Rendlio.Ir;
 using Rendlio.Model;
 
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <see cref="BorderStroke"/> read back out of the FS-03 §9.2 sentence that states it.
+/// <see cref="BorderStroke"/> against the numbers read off Excel's own PDF (FS-03 §9.2,
+/// <c>tools/oracle-probe/fs03-borders.py</c>, sheets <c>S100</c> to <c>S10</c> and <c>Phase</c>).
 /// </summary>
-/// <remarks>
-/// <para>
-/// Every number in that section is provisional under FS-03 OPEN-10 — the section heads itself
-/// "provisional dash arrays" — so these tests are not asserting that the arrays are <em>right</em>;
-/// nobody knows that until the rig has sampled Excel. They assert that the arrays are the ones
-/// FS-03 currently publishes, which is the only thing that can be checked and the one thing a
-/// nudged value would break.
-/// </para>
-/// <para>
-/// So each array is parsed out of the document. A change that moves a dash length without moving
-/// §9.2's prose fails; so does an FS edit whose code has not followed; and the measurement that
-/// closes OPEN-10 lands as one change to both, which is what §9.2 asks for.
-/// </para>
-/// </remarks>
 public sealed class BorderStrokeTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+    private const uint Ink = 0x112233FF;
 
-    /// <summary>§9.2's width table: <c>1 px = 0.75 pt</c>.</summary>
-    private static readonly Regex Width = new(@"(?<px>[0-9]+) px = (?<pt>[0-9.]+) pt", RegexOptions.None);
-
-    /// <summary>§9.2's dash arrays: <c>`dashed` [2.25, 0.75]</c>.</summary>
-    private static readonly Regex DashArray = new(
-        @"`(?<style>[A-Za-z]+)` \[(?<values>[0-9., ]+)\]",
-        RegexOptions.None);
-
-    [Fact]
-    public void The_three_widths_are_the_ones_section_9_2_prints_and_the_weight_class_picks_them()
+    /// <summary>
+    /// The width of a thin, a medium and a thick line, and the distance between the two of a double one, in
+    /// points at a print scale. The lines of <c>double</c> are as wide as a thin one.
+    /// </summary>
+    [Theory]
+    [InlineData(200, 1.92, 3.84, 5.76, 3.84)]
+    [InlineData(150, 1.44, 2.88, 4.32, 2.88)]
+    [InlineData(100, 0.96, 1.92, 2.88, 1.92)]
+    [InlineData(90, 0.84, 1.68, 2.64, 1.80)]
+    [InlineData(75, 0.72, 1.44, 2.16, 1.44)]
+    [InlineData(60, 0.60, 1.20, 1.68, 1.08)]
+    [InlineData(50, 0.48, 0.96, 1.44, 0.96)]
+    [InlineData(30, 0.24, 0.60, 0.84, 0.60)]
+    [InlineData(10, 0.12, 0.24, 0.24, 0.12)]
+    public void The_lines_are_as_wide_as_Excels_at_every_print_scale(
+        int percent, double thin, double medium, double thick, double apart)
     {
-        // §9.2 states three widths against §9.1's three weight classes and does not spell the
-        // pairing per style, so the pairing is asserted rather than the fourteen numbers: every
-        // rank-1 style is 0.75 pt, every rank-2 style 1.5, and `thick` — the one 3 px style that is
-        // not `double` — 2.25.
-        MatchCollection widths = Width.Matches(Section("### 9.2 ", "### 9.3 "));
-        widths.Count.ShouldBe(3);
-
-        var byClass = widths.ToDictionary(
-            static match => int.Parse(match.Groups["px"].Value, CultureInfo.InvariantCulture),
-            static match => double.Parse(match.Groups["pt"].Value, CultureInfo.InvariantCulture));
-
-        byClass.Keys.Order().ShouldBe([1, 2, 3]);
-        byClass[1].ShouldBe(BorderStroke.OnePixelPt);
-        byClass[2].ShouldBe(BorderStroke.TwoPixelsPt);
-        byClass[3].ShouldBe(BorderStroke.ThreePixelsPt);
-
-        foreach (BorderRankRow row in BorderPrecedence.Table.Where(static row => row.Style != BorderStyle.None))
+        foreach (BorderStyle style in Enum.GetValues<BorderStyle>().Where(static style => style != BorderStyle.None))
         {
-            // `double` is the one style whose drawn width is not its weight class: §9.1 calls it
-            // "3 px total (1-1-1)" and §9.2 draws it as two 1 px lines.
-            double expected = row.Style == BorderStyle.Double
-                ? byClass[1]
-                : byClass[row.WeightPx];
-
-            BorderStroke.WidthPt(row.Style).ShouldBe(expected, row.Style.ToString());
-        }
-
-        BorderStroke.WidthPt(BorderStyle.None).ShouldBe(0.0, "rank 0 never draws");
-    }
-
-    [Fact]
-    public void Double_is_two_one_pixel_lines_at_the_offsets_section_9_2_states()
-    {
-        string section = Section("### 9.2 ", "### 9.3 ");
-
-        Match pair = Regex.Match(
-            section,
-            @"two (?<line>[0-9.]+) pt lines with a (?<gap>[0-9.]+) pt gap",
-            RegexOptions.None);
-        pair.Success.ShouldBeTrue();
-
-        Match offsets = Regex.Match(section, @"offsets ±(?<offset>[0-9.]+) pt", RegexOptions.None);
-        offsets.Success.ShouldBeTrue();
-
-        double line = Number(pair.Groups["line"].Value);
-        double gap = Number(pair.Groups["gap"].Value);
-        double offset = Number(offsets.Groups["offset"].Value);
-
-        BorderStroke.WidthPt(BorderStyle.Double).ShouldBe(line);
-        BorderStroke.DoubleOffsetPt.ShouldBe(offset);
-        BorderStroke.Offsets(BorderStyle.Double).ShouldBe([-offset, offset]);
-        BorderStroke.Dash(BorderStyle.Double).ShouldBeNull("§9.2 states two solid lines");
-
-        // The two sentences have to agree with each other: two lines of `line` pt at ∓offset and
-        // ±offset span `line + gap + line`, which is §9.1's own "3 px total (1-1-1)" for `double`.
-        double span = (offset + (line / 2.0)) - (-offset - (line / 2.0));
-        span.ShouldBe(line + gap + line, tolerance: 1e-9);
-        span.ShouldBe(
-            BorderPrecedence.WeightPx(BorderStyle.Double) * BorderStroke.OnePixelPt,
-            tolerance: 1e-9);
-    }
-
-    [Fact]
-    public void Every_other_style_draws_one_line_on_the_edge()
-    {
-        foreach (BorderStyle style in Enum.GetValues<BorderStyle>().Where(static style => style != BorderStyle.Double))
-        {
-            BorderStroke.Offsets(style).ShouldBe([0.0], style.ToString());
+            var stroke = BorderStroke.Of(style, percent / 100.0);
+            stroke.LinePt.ShouldBe(
+                (style, BorderPrecedence.WeightPx(style)) switch
+                {
+                    (BorderStyle.Hair, _) => 0.12,
+                    (BorderStyle.Double, _) or (_, 1) => thin,
+                    (_, 2) => medium,
+                    _ => thick,
+                },
+                tolerance: 1e-9,
+                style.ToString());
+            stroke.IsDouble.ShouldBe(style == BorderStyle.Double);
+            (2.0 * stroke.OffsetPt).ShouldBe(stroke.IsDouble ? apart : 0.0, tolerance: 1e-9, style.ToString());
         }
     }
 
-    [Fact]
-    public void The_five_dash_arrays_are_the_ones_section_9_2_lists()
+    /// <summary>Dash, gap, dash, gap … in points, and where on the page the first dash begins.</summary>
+    [Theory]
+    [InlineData(BorderStyle.Dotted, 100, 0.0, new[] { 0.48, 0.48 })]
+    [InlineData(BorderStyle.Dotted, 150, 0.0, new[] { 1.44, 1.44 })]
+    [InlineData(BorderStyle.Dotted, 60, 0.0, new[] { 0.60, 0.60 })]
+    [InlineData(BorderStyle.Dashed, 100, 0.48, new[] { 2.88, 0.96 })]
+    [InlineData(BorderStyle.Dashed, 90, 0.0, new[] { 2.64, 0.84 })]
+    [InlineData(BorderStyle.Dashed, 30, 0.0, new[] { 0.84, 0.36 })]
+    [InlineData(BorderStyle.MediumDashed, 100, 0.0, new[] { 8.64, 2.88 })]
+    [InlineData(BorderStyle.MediumDashed, 90, 0.0, new[] { 7.80, 2.52 })]
+    [InlineData(BorderStyle.MediumDashed, 60, 0.0, new[] { 5.16, 1.80 })]
+    [InlineData(BorderStyle.DashDot, 100, 0.0, new[] { 8.64, 2.88, 2.88, 2.88 })]
+    [InlineData(BorderStyle.DashDot, 60, 0.0, new[] { 5.16, 1.68, 1.68, 1.68 })]
+    [InlineData(BorderStyle.MediumDashDot, 90, 0.0, new[] { 7.80, 2.64, 2.64, 2.64 })]
+    [InlineData(BorderStyle.DashDotDot, 100, 0.0, new[] { 8.64, 2.88, 2.88, 2.88, 2.88, 2.88 })]
+    [InlineData(BorderStyle.MediumDashDotDot, 10, 0.0, new[] { 0.84, 0.24, 0.24, 0.24, 0.24, 0.24 })]
+    public void The_dashes_are_Excels_at_every_print_scale(BorderStyle style, int percent, double phase, double[] dash)
     {
-        MatchCollection arrays = DashArray.Matches(Section("### 9.2 ", "### 9.3 "));
+        // A line that begins exactly where the pattern does is one op.
+        double begin = phase + (3 * dash.Sum());
+        IrLineOp line = Draw(style, percent / 100.0, begin, begin + 100.0).ShouldHaveSingleItem().ShouldBeOfType<IrLineOp>();
 
-        // dashed, dotted, hair, dashDot, dashDotDot — the five §9.2 spells out. The medium variants
-        // and slantDashDot are stated by reference to these, which the next test reads.
-        arrays.Count.ShouldBe(5);
-
-        var stated = arrays.ToDictionary(
-            static match => match.Groups["style"].Value,
-            static match => Values(match.Groups["values"].Value),
-            StringComparer.Ordinal);
-
-        stated.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            ["dashDot", "dashDotDot", "dashed", "dotted", "hair"]);
-
-        BorderStroke.Dash(BorderStyle.Dashed).ShouldBe(stated["dashed"]);
-        BorderStroke.Dash(BorderStyle.Dotted).ShouldBe(stated["dotted"]);
-        BorderStroke.Dash(BorderStyle.Hair).ShouldBe(stated["hair"]);
-        BorderStroke.Dash(BorderStyle.DashDot).ShouldBe(stated["dashDot"]);
-        BorderStroke.Dash(BorderStyle.DashDotDot).ShouldBe(stated["dashDotDot"]);
+        line.X1.ShouldBe(begin, tolerance: 1e-9);
+        line.X2.ShouldBe(begin + 100.0, tolerance: 1e-9);
+        line.Dash!.Count.ShouldBe(dash.Length);
+        line.Dash.Zip(dash).ShouldAllBe(static pair => Math.Abs(pair.First - pair.Second) < 1e-9);
     }
 
     [Fact]
-    public void The_medium_variants_and_slantDashDot_reuse_the_arrays_section_9_2_points_them_at()
+    public void The_dashes_of_a_line_that_begins_elsewhere_stay_where_the_page_has_them()
     {
-        string section = Section("### 9.2 ", "### 9.3 ");
-        section.ShouldContain("medium variants use the same arrays at 1.5 pt width");
-        section.ShouldContain("`slantDashDot` uses the `dashDot` array");
+        // Sheet Phase: dashDot repeats every 17.28 pt from the page's corner on. This line begins 3 pt into
+        // the pattern: 5.64 pt are left of the long dash, then the short one comes, and the pattern begins anew.
+        const double period = 17.28;
+        IReadOnlyList<IrOp> ops = Draw(BorderStyle.DashDot, 1.0, period + 3.0, 100.0);
 
-        BorderStroke.Dash(BorderStyle.MediumDashed).ShouldBe(BorderStroke.Dash(BorderStyle.Dashed)!);
-        BorderStroke.Dash(BorderStyle.MediumDashDot).ShouldBe(BorderStroke.Dash(BorderStyle.DashDot)!);
-        BorderStroke.Dash(BorderStyle.MediumDashDotDot).ShouldBe(BorderStroke.Dash(BorderStyle.DashDotDot)!);
-        BorderStroke.Dash(BorderStyle.SlantDashDot).ShouldBe(BorderStroke.Dash(BorderStyle.DashDot)!);
+        ops.Cast<IrLineOp>().Select(static op => (Math.Round(op.X1, 6), Math.Round(op.X2, 6), op.Dash is null)).ShouldBe(
+        [
+            (period + 3.0, period + 8.64, true),
+            (period + 11.52, period + 14.40, true),
+            (2 * period, 100.0, false),
+        ]);
 
-        // "at 1.5 pt width" — the reuse is of the array and not of the width.
-        BorderStroke.WidthPt(BorderStyle.MediumDashed).ShouldBe(BorderStroke.TwoPixelsPt);
-        BorderStroke.WidthPt(BorderStyle.MediumDashDot).ShouldBe(BorderStroke.TwoPixelsPt);
-        BorderStroke.WidthPt(BorderStyle.MediumDashDotDot).ShouldBe(BorderStroke.TwoPixelsPt);
-        BorderStroke.WidthPt(BorderStyle.SlantDashDot).ShouldBe(BorderStroke.TwoPixelsPt);
-        BorderStroke.WidthPt(BorderStyle.Dashed).ShouldBe(BorderStroke.OnePixelPt);
+        // One that ends inside a gap or a dash has no more than that.
+        Draw(BorderStyle.DashDot, 1.0, period + 9.0, period + 11.0).ShouldBeEmpty();
+        Draw(BorderStyle.DashDot, 1.0, period + 9.0, period + 13.0).Cast<IrLineOp>().Single().X2.ShouldBe(period + 13.0);
     }
 
     [Fact]
-    public void The_four_solid_styles_carry_no_dash_array_at_all()
+    public void Solid_lines_carry_no_dash_array_at_all_and_a_hair_line_is_solid()
     {
-        // FS-08 §3.1 and §7: `dash` absent means solid, and an empty array in its place is an
-        // `EmptyDash` validation error. So "no dash" has to be null and not [].
+        // FS-08 §7 refuses an empty array in the place of none.
         foreach (BorderStyle style in (BorderStyle[])
-            [BorderStyle.None, BorderStyle.Thin, BorderStyle.Medium, BorderStyle.Thick, BorderStyle.Double])
+            [BorderStyle.Hair, BorderStyle.Thin, BorderStyle.Medium, BorderStyle.Thick, BorderStyle.Double])
         {
-            BorderStroke.Dash(style).ShouldBeNull(style.ToString());
-        }
-
-        foreach (BorderStyle style in Enum.GetValues<BorderStyle>())
-        {
-            BorderStroke.Dash(style)?.Count.ShouldNotBe(0, style.ToString());
+            Draw(style, 1.0, 1.0, 50.0).Cast<IrLineOp>().ShouldAllBe(static op => op.Dash == null, style.ToString());
         }
     }
 
     [Fact]
-    public void SlantDashDot_is_the_one_style_whose_own_appearance_is_not_reproduced()
+    public void The_dashes_of_slantDashDot_lean_and_are_cut_off_square_where_the_line_ends()
     {
-        // §9.2 states the approximation for exactly one style, so the predicate must single out
-        // exactly one — a second would report a deviation the FS does not admit, and none would
-        // hide the one it does.
-        Section("### 9.2 ", "### 9.3 ").ShouldContain("approximation recorded per occurrence as `approximated`");
+        // Sheet S100. The lower side of a dash is where dashDot has it, and the upper one is as much further
+        // along as the line is wide.
+        IrFillPathOp path = Draw(BorderStyle.SlantDashDot, 1.0, 17.28, 17.28 + 13.0).ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>();
 
-        Enum.GetValues<BorderStyle>()
-            .Where(static style => !BorderStroke.ReproducesItsStyleFaithfully(style))
-            .ShouldBe([BorderStyle.SlantDashDot]);
+        path.Rgba.ShouldBe(Ink);
+        List<List<(double, double)>> dashes = Corners(path);
+        dashes.Count.ShouldBe(2);
+        dashes[0].ShouldBe([(17.28, 0.96), (25.92, 0.96), (27.84, -0.96), (19.20, -0.96)]);
+        dashes[1].ShouldBe([(28.80, 0.96), (30.28, 0.96), (30.28, -0.52)], ignoreOrder: true);
+
+        // Down a page the side on the right is the one that begins the pattern.
+        List<IrOp> down = [];
+        BorderStroke.Of(BorderStyle.SlantDashDot, 1.0).Draw(down, BorderTrack.Vertical(5.0), static _ => (0.0, 10.7), Ink);
+        Corners(down.ShouldHaveSingleItem().ShouldBeOfType<IrFillPathOp>())[0]
+            .ShouldBe([(5.96, 0.0), (5.96, 8.64), (4.04, 10.56), (4.04, 1.92)]);
     }
 
     [Fact]
     public void The_dash_arrays_cannot_be_written_through_by_a_consumer()
     {
-        // One array instance per style reaches every IrLineOp that style produces, and IrLineOp is
-        // public surface: a consumer that cast the list back to double[] and wrote to it would
-        // rewrite every border of that style in the document.
-        foreach (BorderStyle style in Enum.GetValues<BorderStyle>())
-        {
-            (BorderStroke.Dash(style) as double[]).ShouldBeNull(style.ToString());
-            (BorderStroke.Offsets(style) as double[]).ShouldBeNull(style.ToString());
-        }
+        // One array per style reaches every line of a page, and IrLineOp is public surface.
+        var line = (IrLineOp)Draw(BorderStyle.Dashed, 1.0, 0.48, 50.0)[0];
+        (line.Dash as double[]).ShouldBeNull();
+        (line.Dash as IList<double>)!.IsReadOnly.ShouldBeTrue();
     }
 
-    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
-
-    private static double[] Values(string list) =>
-    [
-        .. list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(Number),
-    ];
-
-    private static string Section(string from, string to)
+    [Fact]
+    public void A_style_that_draws_nothing_has_no_stroke()
     {
-        string document = RepoPaths.Text(Fs03);
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
+        Should.Throw<ArgumentOutOfRangeException>(() => BorderStroke.Of(BorderStyle.None, 1.0));
+        Should.Throw<ArgumentOutOfRangeException>(() => BorderStroke.Of((BorderStyle)99, 1.0));
+    }
+
+    private static List<IrOp> Draw(BorderStyle style, double scale, double from, double to)
+    {
+        List<IrOp> ops = [];
+        BorderStroke.Of(style, scale).Draw(ops, BorderTrack.Horizontal(0.0), _ => (from, to), Ink);
+        return ops;
+    }
+
+    /// <summary>The polygons of a path.</summary>
+    private static List<List<(double X, double Y)>> Corners(IrFillPathOp path)
+    {
+        List<List<(double, double)>> polygons = [];
+        foreach (IrPathSeg segment in path.Path.Where(static segment => segment.Cmd != 'Z'))
+        {
+            if (segment.Cmd == 'M')
+            {
+                polygons.Add([]);
+            }
+
+            polygons[^1].Add((Math.Round(segment.Args[0], 2), Math.Round(segment.Args[1], 2)));
+        }
+
+        return polygons;
     }
 }

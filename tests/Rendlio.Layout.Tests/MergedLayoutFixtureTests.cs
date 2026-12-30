@@ -122,11 +122,12 @@ public sealed class MergedLayoutFixtureTests
     }
 
     [Fact]
-    public void The_range_perimeter_takes_the_anchors_border_and_the_interior_edges_take_none()
+    public void A_box_whose_corners_state_their_own_sides_is_whole_and_its_interior_edges_draw_nothing()
     {
-        // §8.9's border sentence, both halves, over B2:C3 — whose anchor states four `thin` sides.
-        // The perimeter is drawn as four strokes bounding the union; the interior vertical at C's
-        // left edge and the interior horizontal at row 3's top are drawn by nothing at all.
+        // §8.9's border sentence, both halves, over B2:C3 as Excel writes a box: no cell states all four
+        // sides. The perimeter is four strokes bounding the union, each half a stroke longer than its
+        // side at both ends so that the corners are closed; the interior vertical at C's left edge and
+        // the interior horizontal at row 3's top are drawn by nothing at all.
         var run = MergeSpillRun.Of(Fixture);
         IReadOnlyList<IrLineOp> lines = run.LinesOn(Union);
 
@@ -140,14 +141,16 @@ public sealed class MergedLayoutFixtureTests
         IReadOnlyList<IrLineOp> perimeter =
             [.. lines.Where(line => line.Rgba != LayoutConstants.GridlineRgba.Value)];
 
+        const double half = 0.96 / 2.0;
         perimeter.Count.ShouldBe(4);
-        perimeter.ShouldContain(line => Horizontal(line, left, right, top));
-        perimeter.ShouldContain(line => Horizontal(line, left, right, bottom));
-        perimeter.ShouldContain(line => Vertical(line, top, bottom, left));
-        perimeter.ShouldContain(line => Vertical(line, top, bottom, right));
+        perimeter.ShouldAllBe(static line => Math.Abs(line.WidthPt - 0.96) <= Eps);
+        perimeter.ShouldContain(line => Horizontal(line, left - half, right + half, top));
+        perimeter.ShouldContain(line => Horizontal(line, left - half, right + half, bottom));
+        perimeter.ShouldContain(line => Vertical(line, top - half, bottom + half, left));
+        perimeter.ShouldContain(line => Vertical(line, top - half, bottom + half, right));
 
-        // The interior edges: no border, and — the half FS-03 OPEN-33 recorded the other way round —
-        // no gridline either, although this sheet states `printOptions/@gridLines`.
+        // The interior edges: no border and no gridline either, although this sheet states
+        // `printOptions/@gridLines`.
         lines.ShouldAllBe(line => !Crosses(line, interiorX, top, bottom));
         lines.ShouldAllBe(line => !Along(line, interiorY, left, right));
     }
@@ -155,7 +158,7 @@ public sealed class MergedLayoutFixtureTests
     [Fact]
     public void A_range_with_no_border_still_loses_its_interior_gridlines_and_keeps_its_perimeter_ones()
     {
-        // B5:D5's anchor states no border, so nothing but §8.9's own sentence can take its interior
+        // B5:D5 states no border, so nothing but §8.9's own sentence can take its interior
         // edges away — which separates the "no gridlines" half from §7's rule (a), where a border is
         // what suppresses the gridline. Its perimeter edges keep theirs, because §8.9 takes the
         // interior only.

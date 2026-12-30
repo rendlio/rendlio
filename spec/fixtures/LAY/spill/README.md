@@ -91,7 +91,7 @@ re-probe `spec/excel-verdicts.json` afterwards.
 
 ## Excel verdict
 
-**Desktop Excel opens it** — build 16.0.20326, recorded in
+**Desktop Excel opens it** — build 16.0.20625, recorded in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json) and obtained by handing the committed
 bytes to `tools/fixture-verdicts -- probe`. `mergeCells` sits in `CT_Worksheet`'s sequence after
 `sheetData` and before `pageMargins`, and `cols` carries `customWidth` beside every `width` and

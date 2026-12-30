@@ -5,7 +5,7 @@ namespace Rendlio.Model;
 /// <summary>
 /// One <c>ST_BorderStyle</c> value (FS-01 §6.6). All fourteen the schema declares are members:
 /// the model stores the style verbatim, and the widths and dash arrays they print as belong to
-/// the layout module (§6.6, shared <b>OPEN-11</b>).
+/// the layout module (FS-03 §9.2).
 /// </summary>
 /// <remarks>
 /// <see cref="None"/> is the zero value because it is the schema default for

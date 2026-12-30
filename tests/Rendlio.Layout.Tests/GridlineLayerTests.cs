@@ -69,8 +69,8 @@ public sealed class GridlineLayerTests
         var layer = new GridlineLayer(sheet, Plain(), print: false, MergeIndex.Empty);
 
         GridlinePage page = layer.Page(Grid(1, 1), Slice(1, 1, 1, 1).Slice);
-        new BorderLayer(sheet, Plain(), NoCellFacets.Instance)
-            .Page(Grid(1, 1), Slice(1, 1, 1, 1), 0.0, 0.0, page);
+        new BorderLayer(sheet, Plain(), MergeIndex.Empty, NoCellFacets.Instance)
+            .Page(Slice(1, 1, 1, 1), PageFrames.Of(sheet, Grid(1, 1), Slice(1, 1, 1, 1)), page);
 
         page.Ops.ShouldBeEmpty();
         layer.Report(report);
@@ -242,13 +242,12 @@ public sealed class GridlineLayerTests
     [Fact]
     public void The_repeated_title_band_is_not_drawn_over()
     {
-        // FS-03 OPEN-30: every §12 body layer is scoped to the page slice, and PageSlice excludes
-        // the titles a page repeats. The band's extent shifts this layer's origin exactly as it
-        // shifts §9.3's, and nothing is drawn inside it.
+        // FS-03 OPEN-30: this layer is scoped to the page slice, and PageSlice excludes the titles a
+        // page repeats. The band's extent shifts its origin, and nothing is drawn inside it.
         Sheet sheet = Of([PlainRow(3, Blank("A3", 0))]);
         PagePlacement page = Slice(3, 3, 1, 1, titleRows: true);
 
-        List<IrLineOp> ops = Draw(sheet, Plain(), page, Grid(3, 1), titleHeightPt: 2 * RowPt);
+        List<IrLineOp> ops = Draw(sheet, Plain(), page, Grid(3, 1), titleRows: new PageBand(1, 2));
 
         ops.Select(static op => op.Y1).Min().ShouldBe(2 * RowPt);
     }
@@ -321,13 +320,13 @@ public sealed class GridlineLayerTests
         StyleTable styles,
         PagePlacement page,
         SheetGrid? grid = null,
-        double titleHeightPt = 0.0)
+        PageBand? titleRows = null)
     {
         SheetGrid metrics = grid ?? Grid(page.Slice.R2, page.Slice.C2);
         GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(metrics, page.Slice);
 
-        new BorderLayer(sheet, styles, NoCellFacets.Instance)
-            .Page(metrics, page, titleWidthPt: 0.0, titleHeightPt: titleHeightPt, collected);
+        new BorderLayer(sheet, styles, MergeIndex.Empty, NoCellFacets.Instance)
+            .Page(page, PageFrames.Of(sheet, metrics, page, titleRows), collected);
 
         return [.. collected.Ops.Cast<IrLineOp>()];
     }

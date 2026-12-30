@@ -11,10 +11,9 @@ namespace Rendlio.Layout;
 /// §9.1's rank, 13 (<c>double</c>) down to 0 (<c>none</c>). Higher wins; 0 never draws.
 /// </param>
 /// <param name="WeightPx">
-/// The weight class §9.1's third column states, in 96-dpi pixels: 3, 2, 1, or 0 for <c>none</c>.
-/// This is the <em>class</em> the table groups styles by and not the width a stroke is drawn at —
-/// <c>double</c> is class 3 ("3 px total (1-1-1)") and is drawn as two 1 px lines, which is
-/// <see cref="BorderStroke.WidthPt"/>'s business.
+/// The weight class §9.1's third column states: how many thin lines the border is wide, 3, 2, 1, or 0 for
+/// <c>none</c>. <c>double</c> is class 3, two thin lines and the gap between them; <c>hair</c> is class 1 and
+/// is drawn finer (<see cref="BorderStroke.Of"/>).
 /// </param>
 internal readonly record struct BorderRankRow(BorderStyle Style, int Rank, int WeightPx);
 
@@ -22,45 +21,45 @@ internal readonly record struct BorderRankRow(BorderStyle Style, int Rank, int W
 /// A stroke FS-03 §9.1 decided for one edge: the winning style and the colour it draws in.
 /// </summary>
 /// <param name="Style">The winning style; never <see cref="BorderStyle.None"/>.</param>
-/// <param name="Color">
-/// The colour, already through FS-01 §6.7 rule 1's <c>FF000000</c> default, so a consumer never has
-/// to ask whether the side stated one.
-/// </param>
-internal readonly record struct BorderPaint(BorderStyle Style, Rgba Color);
+/// <param name="Color">The colour on paper.</param>
+internal readonly record struct BorderPaint(BorderStyle Style, Rgba Color)
+{
+    /// <summary>What a stated side looks like on paper.</summary>
+    /// <param name="edge">The side.</param>
+    /// <returns>
+    /// The style in its colour — black where the side states none (FS-01 §6.7 rule 1), and black for
+    /// <c>hair</c> whatever it states, as Excel prints it — or <see langword="null"/> for a side that draws nothing.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="edge"/> is <see langword="null"/>.</exception>
+    internal static BorderPaint? Of(BorderEdge edge)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        return edge.Style switch
+        {
+            BorderStyle.None => null,
+            BorderStyle.Hair => new BorderPaint(BorderStyle.Hair, Rgba.Black),
+            _ => new BorderPaint(edge.Style, edge.Color ?? Rgba.Black),
+        };
+    }
+}
 
 /// <summary>
-/// FS-03 §9.1's conflict resolution — the fourteen-row rank table as data, and the winner of one
-/// shared edge.
+/// FS-03 §9.1's conflict resolution: the fourteen-row rank table as data, and the winner of one shared edge.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The table is the code.</b> §9.1 prints fourteen rows and <see cref="Table"/> holds those
-/// fourteen rows and nothing else; the two lookups below are indexes built from it, so there is one
-/// place a rank lives and no second spelling of the order to fall out of step with it.
+/// <b>The table is the code</b>, and it is Excel's: every pair of the thirteen styles that draw was printed
+/// side by side and one above the other (<c>tools/oracle-probe/fs03-borders.py</c>, sheets <c>PairsH</c> and
+/// <c>PairsV</c>), and the 338 winners are one order. A rank moves by another reading and for no other reason.
 /// </para>
 /// <para>
-/// <b>The order is normative for determinism and may not be reordered to make output look
-/// right.</b> §9.1: "This total order is normative for determinism; its match to Excel is verified
-/// by OPEN-9." So the table is not a guess to be tuned — it is the published rule, and the fixture
-/// <c>LAY/border-conflict</c> exists to measure it against Excel. Until that measurement has been
-/// taken, moving a row here would replace a documented order with an undocumented one, and the
-/// fixture's golden would then agree with the change rather than catch it. The row's discovery task
-/// is in FS-03's Open-decisions table; <see cref="LayoutConstants"/>' remarks state the same
-/// discipline for the provisional numbers.
-/// </para>
-/// <para>
-/// <b>The tie-break is part of the total order, not a fallback.</b> §9.1: "Tie (equal rank,
-/// different color): for a horizontal edge the <b>upper</b> cell wins; for a vertical edge the
-/// <b>left</b> cell wins". Equal rank at equal colour draws the same stroke either way, so
-/// <see cref="Winner"/> applies the tie-break without asking whether the colours differ — the
-/// section's parenthetical says when the choice is <em>observable</em>, not when it is made.
+/// <b>Of two equal styles the darker colour wins</b>, whichever side states it (sheet <c>Ties</c>: 19 pairs of
+/// colours, each both ways round). Dark is what is dark to the eye: blue wins over a dark grey, and a dark
+/// green over red.
 /// </para>
 /// </remarks>
 internal static class BorderPrecedence
 {
-    /// <summary>§9.1's rank 0 — <c>none</c>, the rank that "never draws".</summary>
-    internal const int NoneRank = 0;
-
     /// <summary>§9.1's highest rank, 13 (<c>double</c>).</summary>
     internal const int HighestRank = 13;
 
@@ -77,15 +76,15 @@ internal static class BorderPrecedence
         new(BorderStyle.Double, 13, 3),
         new(BorderStyle.Thick, 12, 3),
         new(BorderStyle.Medium, 11, 2),
-        new(BorderStyle.SlantDashDot, 10, 2),
-        new(BorderStyle.MediumDashed, 9, 2),
-        new(BorderStyle.MediumDashDot, 8, 2),
+        new(BorderStyle.MediumDashed, 10, 2),
+        new(BorderStyle.MediumDashDot, 9, 2),
+        new(BorderStyle.SlantDashDot, 8, 2),
         new(BorderStyle.MediumDashDotDot, 7, 2),
         new(BorderStyle.Thin, 6, 1),
         new(BorderStyle.Dashed, 5, 1),
-        new(BorderStyle.DashDot, 4, 1),
-        new(BorderStyle.DashDotDot, 3, 1),
-        new(BorderStyle.Dotted, 2, 1),
+        new(BorderStyle.Dotted, 4, 1),
+        new(BorderStyle.DashDot, 3, 1),
+        new(BorderStyle.DashDotDot, 2, 1),
         new(BorderStyle.Hair, 1, 1),
         new(BorderStyle.None, 0, 0),
     ];
@@ -103,53 +102,35 @@ internal static class BorderPrecedence
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
     internal static int Rank(BorderStyle style) => Ranks[Slot(style)];
 
-    /// <summary>The weight class §9.1 prints beside a style, in 96-dpi pixels.</summary>
+    /// <summary>The weight class §9.1 prints beside a style.</summary>
     /// <param name="style">The style.</param>
     /// <returns>3, 2, 1, or 0 for <c>none</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
     internal static int WeightPx(BorderStyle style) => Weights[Slot(style)];
 
-    /// <summary>Whether a style draws at all — §9.1's "rank 0 never draws".</summary>
-    /// <param name="style">The style.</param>
-    /// <returns><see langword="false"/> for <c>none</c>, otherwise <see langword="true"/>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
-    internal static bool Draws(BorderStyle style) => Rank(style) > NoneRank;
-
-    /// <summary>
-    /// §9.1 for one shared edge: the winner of the two adjacent cells' declarations, or
-    /// <see langword="null"/> when neither draws.
-    /// </summary>
-    /// <param name="near">
-    /// The declaration of the cell on the <em>near</em> side — the upper cell of a horizontal edge,
-    /// the left cell of a vertical one. This is the side the tie-break favours.
-    /// </param>
-    /// <param name="far">The declaration of the cell on the other side.</param>
-    /// <returns>
-    /// The stroke to paint — the winning style with its colour resolved through FS-01 §6.7 rule 1 —
-    /// or <see langword="null"/> when both sides are <c>none</c>.
-    /// </returns>
+    /// <summary>§9.1 for one shared edge: which of the two adjacent cells' declarations is drawn.</summary>
+    /// <param name="near">What the cell above or to the left states for the edge.</param>
+    /// <param name="far">What the cell below or to the right states for it.</param>
+    /// <returns>The stroke to paint, or <see langword="null"/> when neither side draws.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="near"/> or <paramref name="far"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// <b>The colour default is applied here because this is the consumer.</b> FS-01 §6.6 stores a
-    /// side's <c>(style, rgba)</c> verbatim and <see cref="BorderEdge.Color"/> is
-    /// <see langword="null"/> for a side that wrote no <c>color</c> element; §6.7 rule 1 makes the
-    /// border default <c>FF000000</c>, "which is the consumer's to apply". Applying it before the
-    /// comparison rather than after also keeps the tie-break honest: two equal-rank sides that both
-    /// state no colour are the same stroke, and §9.1's "different color" clause then has nothing to
-    /// distinguish.
-    /// </remarks>
     internal static BorderPaint? Winner(BorderEdge near, BorderEdge far)
     {
-        ArgumentNullException.ThrowIfNull(near);
-        ArgumentNullException.ThrowIfNull(far);
+        if (BorderPaint.Of(near) is not { } first)
+        {
+            return BorderPaint.Of(far);
+        }
 
-        // The near side wins the tie: for a horizontal edge that is the upper cell, for a vertical
-        // one the left cell (§9.1), which is what the caller's argument order says.
-        BorderEdge won = Rank(near.Style) >= Rank(far.Style) ? near : far;
-        return Draws(won.Style)
-            ? new BorderPaint(won.Style, won.Color ?? Rgba.Black)
-            : null;
+        if (BorderPaint.Of(far) is not { } second)
+        {
+            return first;
+        }
+
+        int order = Rank(first.Style).CompareTo(Rank(second.Style));
+        return order > 0 || (order == 0 && Lightness(first.Color) <= Lightness(second.Color)) ? first : second;
     }
+
+    /// <summary>How light a colour is to the eye, in thousandths of a step of 255.</summary>
+    private static int Lightness(Rgba color) => (299 * color.R) + (587 * color.G) + (114 * color.B);
 
     private static int Slot(BorderStyle style)
     {

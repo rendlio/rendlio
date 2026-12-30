@@ -2,7 +2,7 @@
   "irVersion": "1.0",
   "meta": {
     "engineVersion": "0.0.0",
-    "sourceSha256": "677a2c05a4fda3b5440bfd95b12e11944c7c3fdfb591bb59427e0b7869d8c1a9",
+    "sourceSha256": "71dc40330b57b8a111e96ba4b58cdb6248e0d8e09216b58ba80885780f4c3f86",
     "deterministic": true,
     "title": null
   },
@@ -522,39 +522,39 @@
         },
         {
           "op": "line",
-          "x1": 106.65,
+          "x1": 106.17,
           "y1": 69,
-          "x2": 219.15,
+          "x2": 219.63,
           "y2": 69,
           "rgba": "#1f1f1fff",
-          "widthPt": 0.75
+          "widthPt": 0.96
         },
         {
           "op": "line",
-          "x1": 106.65,
+          "x1": 106.17,
           "y1": 99,
-          "x2": 219.15,
+          "x2": 219.63,
           "y2": 99,
           "rgba": "#1f1f1fff",
-          "widthPt": 0.75
+          "widthPt": 0.96
         },
         {
           "op": "line",
           "x1": 106.65,
-          "y1": 69,
+          "y1": 68.52,
           "x2": 106.65,
-          "y2": 99,
+          "y2": 99.48,
           "rgba": "#1f1f1fff",
-          "widthPt": 0.75
+          "widthPt": 0.96
         },
         {
           "op": "line",
           "x1": 219.15,
-          "y1": 69,
+          "y1": 68.52,
           "x2": 219.15,
-          "y2": 99,
+          "y2": 99.48,
           "rgba": "#1f1f1fff",
-          "widthPt": 0.75
+          "widthPt": 0.96
         },
         {
           "op": "text",

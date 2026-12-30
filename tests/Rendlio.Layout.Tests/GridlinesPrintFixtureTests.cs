@@ -84,11 +84,16 @@ public sealed class GridlinesPrintFixtureTests
         drawn.ShouldBe(Expected(AllEdges(), MarkedCellEdges), ignoreOrder: true);
 
         // The four that are gone are exactly the four the border layer paints — the same edges, from
-        // the other side, so neither set can drift without the other noticing.
+        // the other side, so neither set can drift without the other noticing. A border is half its own
+        // width longer than its edge at a corner.
         IReadOnlyList<IrLineOp> strokes =
             [.. Lines(GridlineFixtures.Borders).Where(static line => line.Rgba != LayoutConstants.GridlineRgba.Value)];
         strokes.Count.ShouldBe(4);
-        strokes.Select(Geometry).ShouldBe(MarkedCellEdges, ignoreOrder: true);
+        const double half = 0.96 / 2.0;
+        strokes.Select(line => line.Y1 == line.Y2
+                ? new Segment(Math.Round(line.X1 + half, 6), line.Y1, Math.Round(line.X2 - half, 6), line.Y2)
+                : new Segment(line.X1, Math.Round(line.Y1 + half, 6), line.X2, Math.Round(line.Y2 - half, 6)))
+            .ShouldBe(MarkedCellEdges, ignoreOrder: true);
         strokes.ShouldAllBe(line => line.Rgba == GridlineFixtures.BorderColor.Value);
 
         // FS-03 §12 and FS-08 §5: layer 2 before layer 5, on the page as well as in the spec.

@@ -1,253 +1,260 @@
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
+using Rendlio.Ir;
 using Rendlio.Model;
 
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-03 §9.2's stroke geometry — the three widths, the fourteen dash arrays and
-/// <c>double</c>'s pair of offsets, in one place.
+/// What one border style looks like on paper at one print scale (FS-03 §9.2): the lines, their dashes, and
+/// the slant of <c>slantDashDot</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every value here is provisional under FS-03 OPEN-10, and none of them may be tuned.</b> §9.2
-/// heads itself "provisional dash arrays — OPEN-10" and the row's discovery task is a measurement:
-/// "zoomed Excel print-to-PDF sampling per style; replace §9.2's provisional arrays". No automated
-/// run can drive that, and nudging an array to make a rendered page look better would replace a
-/// documented provisional number with an undocumented invented one — CONTRIBUTING.md's first hard rule.
-/// So the whole of §9.2 lives in this one type, and the rig's answer lands as a data edit to
-/// <see cref="Widths"/> and <see cref="Dashes"/> with FS-03's own prose beside it.
+/// <b>Measured, every number of it.</b> Read off Excel's own PDF of <c>tools/oracle-probe/fs03-borders.py</c>
+/// at nine scales from 10 to 200 %. A border is a whole number of printer pixels: eight for each step of the
+/// style's weight, times the scale, rounded. The dashes are rounded the same way, each length by itself.
 /// </para>
 /// <para>
-/// <b>Not in <see cref="LayoutConstants"/>, on purpose.</b> That class is FS-03's scalar constants,
-/// one per member with a census over them; §9.2 is a <em>table</em> — fourteen rows of (width, dash
-/// array) — and folding it in would put eighteen more members into a class whose whole point is
-/// that each member is classified and counted. The 1 px width here also has to stay separable from
-/// <see cref="LayoutConstants.GridlineWidthPt"/>, which is the same number today under a
-/// <em>different</em> open row (§7's OPEN-5): one measurement must be able to move a gridline
-/// without moving every hair border.
+/// <b>A dash belongs to the page and not to the line.</b> The pattern begins at the top left corner of the
+/// paper and every line shows the part of it that it covers, so the dashes of two cells that follow one
+/// another go on without a joint. <see cref="Draw"/> writes what is left of the pattern at the line's
+/// beginning as lines of their own, because a dash array of the IR begins with its first dash.
 /// </para>
-/// <para>
-/// <b>The widths follow §9.1's weight class, and <c>double</c> is where the two part company.</b>
-/// §9.2: "Widths: 1 px = 0.75 pt, 2 px = 1.5 pt, 3 px = 2.25 pt. <c>double</c> = two 0.75 pt lines
-/// with a 0.75 pt gap, centered on the edge (offsets ±0.75 pt)". So <c>double</c>'s weight
-/// <em>class</em> is 3 px (§9.1's table says "3 px total (1-1-1)") while each of the two strokes it
-/// draws is 1 px — which is why <see cref="WidthPt"/> is a table of its own rather than
-/// <c>0.75 × BorderPrecedence.WeightPx</c>.
-/// </para>
-/// <para>
-/// <b><c>slantDashDot</c>'s slant is not reproduced, and that is a recorded approximation.</b>
-/// §9.2: "<c>slantDashDot</c> uses the <c>dashDot</c> array (the slant hatching is a raster-era
-/// artefact; approximation recorded per occurrence as <c>approximated</c>)". The FS states the
-/// approximation, so it is FS-09's honest-flag path — a <c>F-LAY-borders</c> occurrence at
-/// <see cref="Rendlio.Report.FeatureStatus.Approximated"/> per cell that draws one — and not a
-/// warning: §9 defines no W3xxx row and inventing a code would be an FS change.
-/// <see cref="ReproducesItsStyleFaithfully"/> is the one predicate that says which styles owe it.
-/// </para>
-/// <para>Points everywhere, per FS-00 §6; no value here is derived from a px→pt conversion at run
-/// time, because §9.2 spells each one in points and the document is the requirement.</para>
 /// </remarks>
-internal static class BorderStroke
+internal sealed class BorderStroke
 {
-    /// <summary>§9.2's 1 px width, <b>0.75 pt</b> — every rank-1 style, and each line of <c>double</c>.</summary>
-    internal const double OnePixelPt = 0.75;
+    /// <summary>One pixel of the printer Excel lays a PDF out for, 1/600 inch.</summary>
+    internal const double PrinterPixelPt = 0.12;
 
-    /// <summary>§9.2's 2 px width, <b>1.5 pt</b> — <c>medium</c>, the three medium dashes and <c>slantDashDot</c>.</summary>
-    internal const double TwoPixelsPt = 1.5;
+    /// <summary>The printer pixels of one step of a border's weight at 100 %.</summary>
+    private const int PixelsPerWeight = 8;
 
-    /// <summary>§9.2's 3 px width, <b>2.25 pt</b> — <c>thick</c>.</summary>
-    internal const double ThreePixelsPt = 2.25;
+    private readonly ImmutableArray<double> _dash;
+    private readonly double _phasePt;
+    private readonly bool _slanted;
 
-    /// <summary>
-    /// §9.2's offset of each of <c>double</c>'s two lines from the edge it is centered on,
-    /// <b>0.75 pt</b>.
-    /// </summary>
-    /// <remarks>
-    /// Two <see cref="OnePixelPt"/> lines at ∓ and ± this offset span
-    /// <c>0.75 + 0.75 + 0.75 = 2.25 pt</c> with a 0.75 pt gap between them, which is §9.1's "3 px
-    /// total (1-1-1)" for the same style. The two sentences agreeing is not a coincidence to be
-    /// tidied away — it is the check that the pair of numbers is right.
-    /// </remarks>
-    internal const double DoubleOffsetPt = 0.75;
-
-    /// <summary>The offsets of a style that draws one line: on the edge.</summary>
-    /// <remarks>
-    /// Wrapped read-only because these instances are <em>shared</em>: one array per style reaches
-    /// every <see cref="Rendlio.Ir.IrLineOp.Dash"/> that style produces, and
-    /// <see cref="Rendlio.Ir.IrLineOp"/> is public surface — a consumer that cast the list back to
-    /// <c>double[]</c> and wrote to it would rewrite every border of that style in the document.
-    /// </remarks>
-    private static readonly ReadOnlyCollection<double> OnTheEdge = Array.AsReadOnly<double>([0.0]);
-
-    /// <summary>The offsets of <c>double</c>: one line each side of the edge.</summary>
-    private static readonly ReadOnlyCollection<double> EitherSide =
-        Array.AsReadOnly<double>([-DoubleOffsetPt, DoubleOffsetPt]);
-
-    /// <summary>§9.2's <c>dashed</c> array, which <c>mediumDashed</c> also uses at 1.5 pt.</summary>
-    private static readonly ReadOnlyCollection<double> Dashed = Array.AsReadOnly<double>([2.25, 0.75]);
-
-    /// <summary>§9.2's <c>dotted</c> array.</summary>
-    private static readonly ReadOnlyCollection<double> Dotted = Array.AsReadOnly<double>([0.75, 0.75]);
-
-    /// <summary>§9.2's <c>hair</c> array.</summary>
-    private static readonly ReadOnlyCollection<double> Hair = Array.AsReadOnly<double>([0.75, 1.5]);
-
-    /// <summary>§9.2's <c>dashDot</c> array, which <c>mediumDashDot</c> and <c>slantDashDot</c> also use.</summary>
-    private static readonly ReadOnlyCollection<double> DashDot =
-        Array.AsReadOnly<double>([2.25, 0.75, 0.75, 0.75]);
-
-    /// <summary>§9.2's <c>dashDotDot</c> array, which <c>mediumDashDotDot</c> also uses.</summary>
-    private static readonly ReadOnlyCollection<double> DashDotDot =
-        Array.AsReadOnly<double>([2.25, 0.75, 0.75, 0.75, 0.75, 0.75]);
-
-    /// <summary>
-    /// The stroke width of each style, in points, indexed by <see cref="BorderStyle"/> —
-    /// §9.2's three widths spread over §9.1's weight classes, with <c>double</c>'s per-line width.
-    /// </summary>
-    /// <remarks>
-    /// <c>none</c> holds 0: it never draws (§9.1 rank 0), and a width is the one thing a caller
-    /// could read off it by mistake, so the slot says what drawing nothing is worth rather than
-    /// carrying a plausible number.
-    /// </remarks>
-    private static readonly double[] Widths = Table(
-        none: 0.0,
-        hair: OnePixelPt,
-        thin: OnePixelPt,
-        medium: TwoPixelsPt,
-        thick: ThreePixelsPt,
-        @double: OnePixelPt,
-        dotted: OnePixelPt,
-        dashed: OnePixelPt,
-        dashDot: OnePixelPt,
-        dashDotDot: OnePixelPt,
-        mediumDashed: TwoPixelsPt,
-        mediumDashDot: TwoPixelsPt,
-        mediumDashDotDot: TwoPixelsPt,
-        slantDashDot: TwoPixelsPt);
-
-    /// <summary>
-    /// The dash array of each style, in points, indexed by <see cref="BorderStyle"/>;
-    /// <see langword="null"/> for a solid stroke, which is what FS-08 §3.1's absent <c>dash</c>
-    /// means.
-    /// </summary>
-    private static readonly ReadOnlyCollection<double>?[] Dashes = Table<ReadOnlyCollection<double>?>(
-        none: null,
-        hair: Hair,
-        thin: null,
-        medium: null,
-        thick: null,
-        @double: null,
-        dotted: Dotted,
-        dashed: Dashed,
-        dashDot: DashDot,
-        dashDotDot: DashDotDot,
-        mediumDashed: Dashed,
-        mediumDashDot: DashDot,
-        mediumDashDotDot: DashDotDot,
-        slantDashDot: DashDot);
-
-    /// <summary>The width one line of a style is stroked at, in points.</summary>
-    /// <param name="style">The style.</param>
-    /// <returns>0.75, 1.5 or 2.25 pt; 0 for <c>none</c>, which never draws.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
-    internal static double WidthPt(BorderStyle style) => Widths[Slot(style)];
-
-    /// <summary>The on/off dash lengths of a style, in points.</summary>
-    /// <param name="style">The style.</param>
-    /// <returns>
-    /// The array, or <see langword="null"/> for a solid stroke — the form FS-08 §3.1 gives
-    /// <see cref="Rendlio.Ir.IrLineOp.Dash"/> for "solid", and FS-08 §7 rejects an empty array in
-    /// its place.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
-    internal static IReadOnlyList<double>? Dash(BorderStyle style) => Dashes[Slot(style)];
-
-    /// <summary>
-    /// Where a style's lines sit relative to the edge, in points — signed, positive being +x for a
-    /// vertical edge and +y for a horizontal one.
-    /// </summary>
-    /// <param name="style">The style.</param>
-    /// <returns>
-    /// One offset of 0 for every style but <c>double</c>, which gets <c>−0.75</c> and <c>+0.75</c>
-    /// (§9.2). The count is therefore how many <c>line</c> ops one coalesced segment emits.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
-    internal static IReadOnlyList<double> Offsets(BorderStyle style) =>
-        Slot(style) == (int)BorderStyle.Double ? EitherSide : OnTheEdge;
-
-    /// <summary>
-    /// Whether a style's own appearance is reproduced, or whether drawing it is a documented
-    /// deviation §9.2 states.
-    /// </summary>
-    /// <param name="style">The style.</param>
-    /// <returns>
-    /// <see langword="false"/> for <c>slantDashDot</c> alone — §9.2 draws it with the
-    /// <c>dashDot</c> array and does not reproduce the slant hatching — and
-    /// <see langword="true"/> for the other thirteen.
-    /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> is not one of FS-01 §6.6's fourteen.</exception>
-    /// <remarks>
-    /// A predicate over the style rather than a flag on the table's rows, because it is a fact
-    /// about one style that §9.2 states in prose; a column would invite a second style being marked
-    /// approximate without the section saying so.
-    /// </remarks>
-    internal static bool ReproducesItsStyleFaithfully(BorderStyle style) =>
-        Slot(style) != (int)BorderStyle.SlantDashDot;
-
-    private static int Slot(BorderStyle style)
+    private BorderStroke(double linePt, double offsetPt, ImmutableArray<double> dash, double phasePt, bool slanted)
     {
-        int slot = (int)style;
-        if (slot < 0 || slot > BorderPrecedence.HighestRank)
+        LinePt = linePt;
+        OffsetPt = offsetPt;
+        _dash = dash;
+        _phasePt = phasePt;
+        _slanted = slanted;
+    }
+
+    /// <summary>How wide one line of the border is.</summary>
+    internal double LinePt { get; }
+
+    /// <summary>How far each line of <c>double</c> is from the edge; 0 for a border of one line.</summary>
+    internal double OffsetPt { get; }
+
+    /// <summary>How far the border reaches to each side of its edge.</summary>
+    internal double HalfPt => OffsetPt + (LinePt / 2.0);
+
+    /// <summary>Whether the border is the two lines of <c>double</c>.</summary>
+    internal bool IsDouble => OffsetPt > 0.0;
+
+    /// <summary>The stroke of a style.</summary>
+    /// <param name="style">The style; never <see cref="BorderStyle.None"/>, which draws nothing.</param>
+    /// <param name="scale">The print scale, 1 for 100 %.</param>
+    /// <returns>The stroke.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> draws nothing or is not one of FS-01 §6.6's fourteen.</exception>
+    internal static BorderStroke Of(BorderStyle style, double scale)
+    {
+        int weight = BorderPrecedence.WeightPx(style);
+        ArgumentOutOfRangeException.ThrowIfZero(weight, nameof(style));
+
+        // Lengths are counted in the steps a thin line is wide.
+        int one = Pixels(1, scale);
+        int width = Pixels(weight, scale);
+        return style switch
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(style),
-                style,
-                "FS-01 §6.6 declares fourteen ST_BorderStyle values and this is not one of them.");
+            // One pixel at every scale, and never dashed.
+            BorderStyle.Hair => new BorderStroke(PrinterPixelPt, 0.0, [], 0.0, slanted: false),
+            BorderStyle.Double => new BorderStroke(
+                Points(one), Points(Math.Max(width - one, 1)) / 2.0, [], 0.0, slanted: false),
+
+            // At 100 %, and only there, Excel writes these two as a pattern of eight by eight pixels.
+            BorderStyle.Dotted when scale == 1.0 => Dashed(width, [one / 2, one / 2]),
+            BorderStyle.Dashed when scale == 1.0 => Dashed(width, [Pixels(3, scale), one], one / 2),
+
+            BorderStyle.Dotted => Dashed(width, [one, one]),
+            BorderStyle.Dashed => Dashed(width, OnOff(3, 4, scale)),
+            BorderStyle.MediumDashed => Dashed(width, OnOff(9, 12, scale)),
+            BorderStyle.DashDot or BorderStyle.MediumDashDot => Dashed(width, DashDots(1, scale)),
+            BorderStyle.DashDotDot or BorderStyle.MediumDashDotDot => Dashed(width, DashDots(2, scale)),
+            BorderStyle.SlantDashDot => Dashed(width, DashDots(1, scale), slanted: true),
+            _ => new BorderStroke(Points(width), 0.0, [], 0.0, slanted: false),
+        };
+    }
+
+    /// <summary>Draws the border along a track.</summary>
+    /// <param name="into">The ops, in paint order.</param>
+    /// <param name="track">The line the border is centred on.</param>
+    /// <param name="reach">
+    /// Where a line of the border begins and ends, asked once for each line with the side of the track it
+    /// is on: 0, or −1 and 1 for <c>double</c>.
+    /// </param>
+    /// <param name="rgba">The colour.</param>
+    internal void Draw(List<IrOp> into, BorderTrack track, Func<int, (double From, double To)> reach, uint rgba)
+    {
+        ReadOnlySpan<int> sides = IsDouble ? [-1, 1] : [0];
+        foreach (int side in sides)
+        {
+            (double from, double to) = reach(side);
+            if (_slanted)
+            {
+                Slanted(into, track, from, to, rgba);
+                continue;
+            }
+
+            double across = side * OffsetPt;
+            foreach ((double start, double end, IReadOnlyList<double>? dash) in Pieces(from, to, track.Diagonal ? 0.0 : _phasePt))
+            {
+                (double x1, double y1) = track.At(start, across);
+                (double x2, double y2) = track.At(end, across);
+                into.Add(new IrLineOp(x1, y1, x2, y2, rgba, LinePt, dash));
+            }
+        }
+    }
+
+    /// <summary>The line in pieces: the rest of the pattern that began before it, then the pattern itself.</summary>
+    private IEnumerable<(double From, double To, IReadOnlyList<double>? Dash)> Pieces(double from, double to, double phase)
+    {
+        if (_dash.IsEmpty)
+        {
+            yield return (from, to, null);
+            yield break;
         }
 
-        return slot;
+        double period = _dash.Sum();
+        double first = phase + (Math.Ceiling((from - phase - LayoutConstants.Eps) / period) * period);
+        double at = first - period;
+        for (int dash = 0; dash < _dash.Length; dash += 2)
+        {
+            double start = Math.Max(at, from);
+            double end = Math.Min(at + _dash[dash], to);
+            if (end - start > LayoutConstants.Eps)
+            {
+                yield return (start, end, null);
+            }
+
+            at += _dash[dash] + _dash[dash + 1];
+        }
+
+        if (to - first > LayoutConstants.Eps)
+        {
+            yield return (first, to, _dash);
+        }
     }
 
     /// <summary>
-    /// One table indexed by <see cref="BorderStyle"/>, written out style by style so that a row
-    /// cannot land on the wrong slot.
+    /// The dashes of <c>slantDashDot</c>: parallelograms whose far side is as much further along the line as
+    /// the line is wide, cut off square where the line ends.
     /// </summary>
-    /// <remarks>
-    /// Named arguments rather than a positional array literal: the enum's declaration order
-    /// (FS-01 §6.6's token order) is not §9.1's rank order and not §9.2's grouping either, so a
-    /// bare list of fourteen values would be fourteen chances to write the third one into the
-    /// fourth slot with nothing to catch it.
-    /// </remarks>
-    private static T[] Table<T>(
-        T none,
-        T hair,
-        T thin,
-        T medium,
-        T thick,
-        T @double,
-        T dotted,
-        T dashed,
-        T dashDot,
-        T dashDotDot,
-        T mediumDashed,
-        T mediumDashDot,
-        T mediumDashDotDot,
-        T slantDashDot)
+    private void Slanted(List<IrOp> into, BorderTrack track, double from, double to, uint rgba)
     {
-        var table = new T[BorderPrecedence.HighestRank + 1];
-        table[(int)BorderStyle.None] = none;
-        table[(int)BorderStyle.Hair] = hair;
-        table[(int)BorderStyle.Thin] = thin;
-        table[(int)BorderStyle.Medium] = medium;
-        table[(int)BorderStyle.Thick] = thick;
-        table[(int)BorderStyle.Double] = @double;
-        table[(int)BorderStyle.Dotted] = dotted;
-        table[(int)BorderStyle.Dashed] = dashed;
-        table[(int)BorderStyle.DashDot] = dashDot;
-        table[(int)BorderStyle.DashDotDot] = dashDotDot;
-        table[(int)BorderStyle.MediumDashed] = mediumDashed;
-        table[(int)BorderStyle.MediumDashDot] = mediumDashDot;
-        table[(int)BorderStyle.MediumDashDotDot] = mediumDashDotDot;
-        table[(int)BorderStyle.SlantDashDot] = slantDashDot;
-        return table;
+        ImmutableArray<HalfPlane> line = [new HalfPlane(1.0, 0.0, from), new HalfPlane(-1.0, 0.0, -to)];
+        double half = LinePt / 2.0;
+        double period = _dash.Sum();
+        List<IrPathSeg> path = [];
+        double at = Math.Floor((from - LinePt) / period) * period;
+        while (at < to)
+        {
+            for (int dash = 0; dash < _dash.Length; dash += 2)
+            {
+                double end = at + _dash[dash];
+                ImmutableArray<(double Along, double Across)> leaning =
+                    [(at, half), (end, half), (end + LinePt, -half), (at + LinePt, -half)];
+                char command = 'M';
+                foreach ((double along, double across) in
+                    at >= from - LayoutConstants.Eps && end + LinePt <= to ? leaning : PolygonClip.Clip(leaning, line))
+                {
+                    (double x, double y) = track.At(along, across);
+                    path.Add(new IrPathSeg(command, [x, y]));
+                    command = 'L';
+                }
+
+                if (command == 'L')
+                {
+                    path.Add(new IrPathSeg('Z', []));
+                }
+
+                at = end + _dash[dash + 1];
+            }
+        }
+
+        if (path.Count > 0)
+        {
+            into.Add(new IrFillPathOp(path, rgba, IrFillRule.Nonzero));
+        }
     }
+
+    private static BorderStroke Dashed(int width, int[] dash, int phase = 0, bool slanted = false) =>
+        new(Points(width), 0.0, [.. dash.Select(Points)], Points(phase), slanted);
+
+    /// <summary>A dash and the gap that makes the two of them a rounded length together.</summary>
+    private static int[] OnOff(int on, int period, double scale) =>
+        [Pixels(on, scale), Math.Max(Pixels(period, scale) - Pixels(on, scale), 1)];
+
+    /// <summary>One long dash and one or two short ones, a short one's length apart.</summary>
+    private static int[] DashDots(int dots, double scale) =>
+        [Pixels(9, scale), .. Enumerable.Repeat(Pixels(3, scale), (2 * dots) + 1)];
+
+    private static int Pixels(int steps, double scale) =>
+        Math.Max((int)Math.Round(PixelsPerWeight * steps * scale, MidpointRounding.AwayFromZero), 1);
+
+    private static double Points(int pixels) => pixels * 12 / 100.0;
+}
+
+/// <summary>
+/// The line a border runs along: a point of it is a length <c>along</c> it, and <c>across</c> how far beside it.
+/// </summary>
+/// <param name="X">Where <c>along</c> is 0.</param>
+/// <param name="Y">The same.</param>
+/// <param name="AlongX">The direction of the line, one point long.</param>
+/// <param name="AlongY">The same.</param>
+/// <param name="AcrossX">The direction beside the line, one point long.</param>
+/// <param name="AcrossY">The same.</param>
+/// <param name="Diagonal">Whether the line is a cell's diagonal, whose dashes begin where it does.</param>
+internal readonly record struct BorderTrack(
+    double X,
+    double Y,
+    double AlongX,
+    double AlongY,
+    double AcrossX,
+    double AcrossY,
+    bool Diagonal = false)
+{
+    /// <summary>A horizontal edge. <c>Along</c> is the page's own x, and <c>across</c> goes down.</summary>
+    /// <param name="y">Where the edge is.</param>
+    /// <returns>The track.</returns>
+    internal static BorderTrack Horizontal(double y) => new(0.0, y, 1.0, 0.0, 0.0, 1.0);
+
+    /// <summary>A vertical edge. <c>Along</c> is the page's own y, and <c>across</c> goes to the right.</summary>
+    /// <param name="x">Where the edge is.</param>
+    /// <returns>The track.</returns>
+    internal static BorderTrack Vertical(double x) => new(x, 0.0, 0.0, 1.0, 1.0, 0.0);
+
+    /// <summary>A diagonal, from its left end to its right one; <c>across</c> is the side below it.</summary>
+    /// <param name="x1">The left end.</param>
+    /// <param name="y1">The same.</param>
+    /// <param name="x2">The right end.</param>
+    /// <param name="y2">The same.</param>
+    /// <param name="lengthPt">How long it is.</param>
+    /// <returns>The track.</returns>
+    internal static BorderTrack Between(double x1, double y1, double x2, double y2, out double lengthPt)
+    {
+        lengthPt = Math.Sqrt(((x2 - x1) * (x2 - x1)) + ((y2 - y1) * (y2 - y1)));
+        double alongX = (x2 - x1) / lengthPt;
+        double alongY = (y2 - y1) / lengthPt;
+        return new BorderTrack(x1, y1, alongX, alongY, -alongY, alongX, Diagonal: true);
+    }
+
+    /// <summary>A point beside the line.</summary>
+    /// <param name="along">How far along it.</param>
+    /// <param name="across">How far beside it.</param>
+    /// <returns>The point on the page.</returns>
+    internal (double X, double Y) At(double along, double across) =>
+        (X + (along * AlongX) + (across * AcrossX), Y + (along * AlongY) + (across * AcrossY));
 }

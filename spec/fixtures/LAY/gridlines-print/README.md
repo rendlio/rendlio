@@ -56,10 +56,8 @@ cell suppresses nothing. This sheet pins both halves at once, and the row and th
   coincide at `x = 194.4` are both drawn, although column D is filled.
 
 The other reading — that an edge *adjacent to* a hidden entry does not exist — would delete both
-members of each coincident pair and leave a gap in the grid where two visible entries meet. It would
-also disagree with `BorderLayer`, which draws a hidden row's top and bottom as two coincident edges
-(FS-03 §9.3 and that type's own remarks), so a border would be painting across a seam this layer had
-decided did not exist.
+members of each coincident pair and leave a gap in the grid where two visible entries meet. A border
+is drawn there too, once (FS-03 §9.3).
 
 ### One `line` op per edge — FS-03 OPEN-34
 
@@ -85,9 +83,8 @@ halves of §7 separable.
 
 ### What is deliberately absent
 
-- **No merged range.** §7 states no rule for one and `SheetFills` reads each member's own effective
-  format; that reading is FS-03 **OPEN-33** and belongs with the fixture the row's discovery task
-  asks for, not here.
+- **No merged range.** `LAY/merged-layout` has one under gridlines, and `GridlineSeamCoverageTests` one
+  with a fill.
 - **No conditional formatting.** §7's rule (a) says "incl. CF borders"; what a rule's fill does to the
   gridlines is `Rendlio.Layout.Tests.CfPageTests`' subject.
 - **No `gray125` cell.** The pattern is in the `fills` table because Excel always writes it, and it

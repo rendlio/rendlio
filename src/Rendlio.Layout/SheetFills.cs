@@ -39,16 +39,9 @@ namespace Rendlio.Layout;
 /// paint is FS-01 §6.5's <see cref="Fill.M1Solid"/>, and the two questions stay apart.
 /// </para>
 /// <para>
-/// <b>No merge mapping — FS-03 OPEN-33 half (ii).</b> §8.9 says "the anchor's effective fill paints
-/// the whole union rect", which is a statement about what layer 3 <em>paints</em>; §7 asks what a
-/// cell <em>has</em>, and FS-01 §6.2 answers that per cell. Read as written, a member of a merged
-/// range whose own effective format states no fill does not suppress the gridline beside it — which
-/// for a range formatted through the Excel UI, where every member carries the anchor's <c>@s</c>
-/// (FS-03 OPEN-29's own note), is the same answer either way. The reading is filed rather than
-/// inferred quietly; the row's discovery task is in FS-03's Open-decisions table. Half (i) of that
-/// row is closed: §8.9 states the interior-gridline rule in so many words, and
-/// <see cref="GridlinePage"/> now applies it — so this predicate is asked only of edges a merged
-/// range has not already taken out.
+/// <b>Per cell, merged or not.</b> A merged range shows the fill of its first cell (FS-03 §8.9), and
+/// both layers that ask about a member ask about that cell (<see cref="GridlinePage"/>,
+/// <see cref="CellFillLayer"/>).
 /// </para>
 /// <para>
 /// <b>A rule's fill is the cell's fill.</b> FS-04 §6 composes what the rules state of a fill over the
