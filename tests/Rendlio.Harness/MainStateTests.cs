@@ -9,6 +9,8 @@ namespace Rendlio.Harness;
 /// </summary>
 public sealed partial class MainStateTests : IDisposable
 {
+    private const string Refused = "The tables are written once a day from main. Name before and after in your hand-over.";
+
     private readonly string _folder = Directory.CreateTempSubdirectory("main-state-").FullName;
 
     public void Dispose()
@@ -78,7 +80,7 @@ public sealed partial class MainStateTests : IDisposable
 
         state.ShouldBe(new MainState(
             null,
-            "The tables are written once a day from main. Name before and after in your hand-over.\nNot main's here: " + file,
+            Refused + "\nNot main's here: " + file,
             null));
     }
 
@@ -92,6 +94,60 @@ public sealed partial class MainStateTests : IDisposable
 
         static string Without(string why) =>
             "There is no commit main here to compare with (" + why + "), so nobody can say whether these are main's numbers.";
+    }
+
+    /// <summary>
+    /// Whoever may not publish does not wait for it: the script says so before it builds anything. On main it goes on, and
+    /// here that is to a program that is not there.
+    /// </summary>
+    [Fact]
+    public void The_script_that_measures_the_workbooks_asks_before_it_builds()
+    {
+        string scripts = Path.Combine(_folder, "tools", "real-workbooks");
+        Directory.CreateDirectory(scripts);
+        foreach (string script in (string[])["run.ps1", "from-main.ps1"])
+        {
+            File.Copy(Path.Combine(HarnessRepoPaths.Root, "tools", "real-workbooks", script), Path.Combine(scripts, script));
+        }
+
+        Write(_folder, "store/groups.json", "{}");
+        Commit(_folder, _folder);
+
+        (int exit, string output, string errors) = Publish();
+        exit.ShouldBe(1);
+        (output + errors).ShouldContain("src/Rendlio.Cli does not build.");
+        errors.ShouldNotContain(Refused);
+
+        Write(_folder, "src/Width.cs", "one line more");
+        (exit, output, errors) = Publish();
+        exit.ShouldBe(2);
+        output.ShouldBeEmpty("nothing is built");
+        errors.ShouldEndWith(Refused + "\nNot main's here: src/Width.cs");
+
+        (int Exit, string Output, string Errors) Publish() =>
+            Run("pwsh", _folder, [], "-NoProfile", "-NonInteractive", "-File", Path.Combine(scripts, "run.ps1"), "-Store", Path.Combine(_folder, "store"), "-Publish");
+    }
+
+    /// <summary>
+    /// The program under that script writes the table, so it asks as well. Here it measures this engine, and git is told of
+    /// a repository with another one on main.
+    /// </summary>
+    [Fact]
+    public void The_program_that_measures_the_workbooks_asks_too()
+    {
+        Commit(_folder, _folder);
+        Write(_folder, "store/groups.json", "{}");
+
+        (int exit, string output, string errors) = Run(
+            "dotnet",
+            HarnessRepoPaths.Root,
+            new() { ["GIT_DIR"] = Path.Combine(_folder, ".git"), ["GIT_WORK_TREE"] = HarnessRepoPaths.Root },
+            Path.Combine(AppContext.BaseDirectory, "real-workbooks.dll"),
+            "measure", "--store", Path.Combine(_folder, "store"), "--out", Path.Combine(_folder, "out"), "--only", "time-sheet", "--publish");
+
+        exit.ShouldBe(2);
+        output.ShouldBeEmpty("nothing is measured");
+        errors.ShouldStartWith("Not published: " + Refused + "\nNot main's here: ");
     }
 
     /// <summary>git says nothing about a path that is not there, so a folder that got another name would guard nothing.</summary>
@@ -133,9 +189,19 @@ public sealed partial class MainStateTests : IDisposable
 
     private static string Git(string folder, params string[] arguments)
     {
-        var start = new ProcessStartInfo(
+        (int exit, string output, string errors) = Run(
             "git",
-            ["-c", "user.name=Rendlio", "-c", "user.email=tests@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", .. arguments])
+            folder,
+            [],
+            ["-c", "user.name=Rendlio", "-c", "user.email=tests@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", .. arguments]);
+        exit.ShouldBe(0, errors);
+        return output;
+    }
+
+    private static (int Exit, string Output, string Errors) Run(
+        string program, string folder, Dictionary<string, string> environment, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program, arguments)
         {
             WorkingDirectory = folder,
             RedirectStandardOutput = true,
@@ -143,11 +209,17 @@ public sealed partial class MainStateTests : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        foreach ((string name, string value) in environment)
+        {
+            start.Environment[name] = value;
+        }
+
         using Process process = Process.Start(start).ShouldNotBeNull();
         Task<string> errors = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        process.ExitCode.ShouldBe(0, errors.GetAwaiter().GetResult());
-        return output.Trim();
+        return (process.ExitCode, Said(output), Said(errors.GetAwaiter().GetResult()));
+
+        static string Said(string text) => text.ReplaceLineEndings("\n").Trim();
     }
 }

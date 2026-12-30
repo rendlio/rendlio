@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Rendlio.Harness.Cli.Tests;
@@ -264,6 +265,31 @@ public sealed class FirstPageTableTests
         File.ReadAllText(Path.Combine(published, FirstPageTable.MarkdownFileName)).ShouldContain(" State of the source: `a1cc8675` ");
     }
 
+    /// <summary>The same as it is typed: the command itself asks git, and over an engine that is not main's it writes nothing.</summary>
+    [Fact]
+    public void The_command_asks_git_before_it_publishes()
+    {
+        using var repo = new SyntheticRepo(signed: true);
+        repo.WriteEntry(Id, SyntheticRepo.IdenticalPair);
+        string published = Path.Combine(repo.Root, "data", "benchmarks");
+        Git(repo.Root, "init", "-q", "-b", "main");
+        Git(repo.Root, "-c", "user.name=Rendlio", "-c", "user.email=tests@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "nothing yet");
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(repo.Root, ".git"), "*", SearchOption.AllDirectories))
+        {
+            // git writes its objects read-only, and Windows would not delete them with the repository.
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        ToolRun run = TestCorpus.Run("score", "--profile", repo.Profile, "--table", published, "--repo-root", repo.Root);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stdout.ShouldBeEmpty();
+        run.Stderr.ShouldStartWith(
+            "harness score: The tables are written once a day from main. Name before and after in your hand-over.\n"
+                + "Not main's here: spec/features.yaml");
+        Directory.Exists(published).ShouldBeFalse();
+    }
+
     /// <summary>
     /// Main has moved since the published table was written, and one's own change spoils a file that main has repaired:
     /// beside the published table that is a gain, and beside what the change started from it is named.
@@ -379,6 +405,14 @@ public sealed class FirstPageTableTests
         paths.Oracle.ShouldBe(Path.Combine(data, "oracle"));
         paths.Fonts.ShouldBe(Path.Combine(data, "fonts"));
         paths.Runs.ShouldBe("runs");
+    }
+
+    private static void Git(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git", arguments) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true };
+        using Process process = Process.Start(start).ShouldNotBeNull();
+        process.WaitForExit();
+        process.ExitCode.ShouldBe(0);
     }
 
     private static FirstPageRow Row(string id, double likeness) =>
