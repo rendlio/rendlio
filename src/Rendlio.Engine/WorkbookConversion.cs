@@ -678,8 +678,7 @@ public static class WorkbookConversion
                 // the two lines above, and for the reason FS-07 §1 gives: the seam is IR in, bytes
                 // out, so the emitter decides at the moment of decision and the driver of the
                 // playback records it. Unconditional on the images[] table being non-empty, because
-                // Record says nothing about an empty list; until a producer emits an `image` op
-                // (FS-08 OPEN-3) every document reaching here declares none.
+                // Record says nothing about an empty list.
                 PdfImageReport.Record(emitter.ImageOutcomes, report);
 
                 Write(outputs, destination, pdf, document);
@@ -695,9 +694,8 @@ public static class WorkbookConversion
             // hands back a surface and reaches no ReportBuilder — the same freeze §1 puts on the
             // PDF emitter — so the driver of the rasterisation records what it decided, which is
             // this. Unconditional on whether any image drew: Record says nothing about an empty
-            // list, and today LAYOUT emits no images[] entry at all (LayoutEngine), so a workbook
-            // route produces none until the pictures front lands. The pairing is
-            // PdfSizeBudget.Record's and PdfNotdefPlaceholders.Record's, two arms below.
+            // list. The pairing is PdfSizeBudget.Record's and PdfNotdefPlaceholders.Record's in the
+            // PDF arm above.
             PngImageReport.Record(pictures, report);
         }
 
@@ -1008,7 +1006,9 @@ public static class WorkbookConversion
     /// using a face therefore embeds a subset nothing draws — larger than it needs to be, and not a
     /// rendering deviation: FS-07 §7 row 4 requires every declared font embedded, and the glyph
     /// union FS-06 §11.1 subsets from is the <em>conversion's</em> (FS-06 OPEN-18), not the
-    /// document's.
+    /// document's. <b><c>images[]</c> is not narrowed either</b>, for the same reason: the ids on
+    /// every <c>IrImageOp</c> index it. The PDF writes an XObject only for a picture a page draws, and
+    /// the report's rows about pictures are the workbook's, whichever pages were asked for.
     /// </para>
     /// </remarks>
     private static DocumentIr SelectPages(

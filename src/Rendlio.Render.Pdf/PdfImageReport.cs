@@ -54,7 +54,7 @@ public static class PdfImageReport
     /// <param name="outcomes">
     /// What the emission decided, one entry per <c>RegisterImage</c> call in <c>images[]</c> order —
     /// <c>PdfSharpEmitter.ImageOutcomes</c> after <see cref="IPdfEmitter.EndDoc"/>. Empty for a
-    /// document that declares no image, which is every document until a producer emits one.
+    /// document that declares no image.
     /// </param>
     /// <param name="report">
     /// The run's accumulator. Its message table must know W7003 and W7006 — compose
