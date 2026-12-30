@@ -94,3 +94,6 @@ Thumbs.db
 # NOTE: native/rendlio-recalc-shim/Cargo.lock IS committed — FS-12 §15.1 requires it and the
 # licence gate's DEP017 fails the build without it. Never add a `Cargo.lock` rule here.
 native/**/target/
+
+# ---- Python bytecode of the scripts under tools/ -----------------------------
+__pycache__/
