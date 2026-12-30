@@ -227,6 +227,30 @@ public sealed class ResourceGovernorTests
     }
 
     [Fact]
+    public void Buffers_registered_from_several_threads_at_once_are_all_counted()
+    {
+        // The count is judged and moved in one step. Judged first and added afterwards, a registration of
+        // another thread in between would be lost.
+        using ResourceGovernor governor = Governor(ResourceLimits.Defaults, new FakeTimeProvider());
+        const int threads = 8;
+        const int buffers = 20_000;
+
+        Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads }, thread =>
+        {
+            for (int buffer = 1; buffer <= buffers; buffer++)
+            {
+                // The first thread keeps one byte of each of its buffers, the others keep nothing.
+                governor.AddTrackedNativeBytes(buffer);
+                governor.AddTrackedNativeBytes(thread == 0 ? 1 - buffer : -buffer);
+            }
+        });
+
+        governor.TrackedNativeBytes.ShouldBe(buffers);
+        governor.AddTrackedNativeBytes(-buffers);
+        governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
+    [Fact]
     public void A_disposed_governor_refuses_to_be_used()
     {
         var time = new FakeTimeProvider();

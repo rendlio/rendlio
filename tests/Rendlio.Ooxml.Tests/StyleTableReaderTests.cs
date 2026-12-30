@@ -795,6 +795,27 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
+    public void Every_malformed_entry_past_the_palette_is_named_by_its_own_place()
+    {
+        // What the reader keeps stops growing at 64, so the place it names is the one it counted and not the
+        // length of what it kept.
+        string list = "<colors><indexedColors>"
+            + string.Concat(Enumerable.Repeat("""<rgbColor rgb="FF102030"/>""", IndexedPalette.TableSize))
+            + """<rgbColor rgb="nope"/><rgbColor rgb="FF102030"/><rgbColor rgb="nope"/></indexedColors></colors>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(MinimalTables + StylePackage.CellFormats(1) + list));
+
+        run.Report.Warnings.Where(static warning => warning.Code == ParseWarnings.InvalidColour)
+            .Select(static warning => warning.Message)
+            .ShouldBe(
+            [
+                "Invalid colour on colors/indexedColors/rgbColor[65]; default substituted.",
+                "Invalid colour on colors/indexedColors/rgbColor[67]; default substituted.",
+            ]);
+        run.Table.Palette.Table.Count.ShouldBe(IndexedPalette.TableSize);
+    }
+
+    [Fact]
     public void A_workbook_with_no_colors_element_keeps_the_default_palette()
     {
         StyleRun.Build(StylePackage.With(MinimalTables + StylePackage.CellFormats(1)))

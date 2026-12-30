@@ -68,6 +68,28 @@ public sealed class MergeIndexTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(CellRef.MaxColumn)]
+    public void A_title_over_every_merged_column_of_a_sheet_is_found_in_each_of_them(int columns)
+    {
+        // A1:D1 and nothing merged further right: where the columns are a power of two, the range is as wide
+        // as all that the index divides, and stands in the one part that is not a half of another.
+        var index = new MergeIndex([Range(1, 1, 1, columns), Range(3, 1, 4, columns)]);
+
+        foreach (int column in new[] { 1, (columns + 1) / 2, columns })
+        {
+            index.Covering(1, column).ShouldBe(Range(1, 1, 1, columns));
+            index.Covering(2, column).ShouldBeNull();
+            index.Covering(4, column).ShouldBe(Range(3, 1, 4, columns));
+        }
+
+        index.Covering(1, columns + 1).ShouldBeNull();
+    }
+
     [Fact]
     public void Every_cell_gets_the_range_a_search_through_all_of_them_finds()
     {

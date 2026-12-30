@@ -481,6 +481,33 @@ public sealed class DrawingLayerSvgPictureTests
     }
 
     /// <summary>
+    /// A picture's style sheet is one string however many comments cut it, so its pieces meet the cap
+    /// together (FS-12 §4 item 3). A sheet of exactly that length still colours the picture's paths.
+    /// </summary>
+    /// <param name="over">How many characters past the cap the sheet is.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_style_sheet_in_pieces_past_the_string_cap_draws_the_fallback(int over)
+    {
+        const string rule = ".c{fill:#00ff00}";
+        string css = rule.PadRight(ResourceLimits.Defaults.MaxStringLength + over);
+        string pieces = string.Join("<!-- cut -->", css.Chunk(1_000).Select(static piece => new string(piece)));
+
+        Dictionary<string, MediaImage> media = Media();
+        media[SquarePart] = Svg(
+            SquarePart,
+            $"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>{pieces}</style><rect class="c" width="10" height="10"/></svg>""");
+
+        Laid laid = Lay(Sheet([Cell("A1")], SvgPicture("Styled", SquarePart, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0)), media);
+
+        laid.Result.Ir.Pages[0].Ops.OfType<IrImageOp>().Count().ShouldBe(over);
+        laid.Report.Warnings(ParseWarnings.SvgConstructNotCarried)
+            .Count(static warning => warning.Message.Contains("construct 'limit:string-length'", StringComparison.Ordinal))
+            .ShouldBe(over);
+    }
+
+    /// <summary>
     /// A host that holds an SVG payload and composed no governor is refused loudly: the payload can
     /// only have come from FS-01 §2.1's images module, which runs under one.
     /// </summary>

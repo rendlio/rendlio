@@ -90,6 +90,33 @@ public sealed class ChartGuardTests
         fault.Fault.ExitCode.ShouldBe(4);
     }
 
+    [Theory]
+    [InlineData("</a:t><a:t>")]
+    [InlineData("<!-- cut -->")]
+    [InlineData("]]><![CDATA[")]
+    public void A_title_run_in_pieces_is_held_to_the_string_cap_as_one_string(string cut)
+    {
+        // A run's text is one string however many elements, comments and CDATA sections it is written in
+        // (FS-12 §4 item 3). At the cap it is read whole, and one character more ends the run.
+        int cap = ResourceLimits.Defaults.MaxStringLength;
+
+        ChartRun.Model(Titled(cap)).ShouldNotBeNull().Title.ShouldNotBeNull().Runs.ShouldNotBeNull()
+            .ShouldHaveSingleItem().Text.ShouldBe(new string('t', cap));
+
+        ResourceLimitException fault = Should.Throw<ResourceLimitException>(() => ChartRun.Model(Titled(cap + 1)));
+
+        fault.Kind.ShouldBe(LimitKind.StringLength);
+        fault.Fault.Code.ShouldBe(SecurityWarnings.StringTooLong);
+        fault.Fault.ExitCode.ShouldBe(4);
+
+        string Titled(int length)
+        {
+            string text = string.Join(cut, new string('t', length).Chunk(1_000).Select(static piece => new string(piece)));
+            string content = cut.Contains("CDATA", StringComparison.Ordinal) ? $"<![CDATA[{text}]]>" : text;
+            return $"""<c:chartSpace xmlns:c="{ChartParts.ChartNamespace}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>{content}</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:pieChart><c:ser/></c:pieChart></c:plotArea></c:chart></c:chartSpace>""";
+        }
+    }
+
     [Fact]
     public void A_chart_relationship_whose_target_is_not_in_the_package_is_skipped()
     {

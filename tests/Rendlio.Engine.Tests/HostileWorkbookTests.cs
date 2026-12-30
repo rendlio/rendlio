@@ -169,9 +169,60 @@ public sealed class HostileWorkbookTests
         using ConversionRunResult run = Convert(before + OneCell + after, emitIr: true);
 
         run.Outcome.Failure.ShouldBeNull();
-        IrValidator.Validate(IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))))
-            .IsValid.ShouldBeTrue();
+        Page(run).IsValid.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(20, true)]
+    public void Groups_in_groups_that_multiply_what_they_hold_reach_no_page(int levels, bool refused)
+    {
+        // Each level takes what it holds 4.6 × 10^10 times as far. No number of the file is out of reach by
+        // itself, only what the levels make of it together, so the place has to be asked at every level.
+        const string place = """<a:off x="9223372036854775807" y="9223372036854775807"/><a:ext cx="9223372036854775807" cy="9223372036854775807"/>""";
+        string member = $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Member"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm rot="2700000">{place}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></xdr:spPr><xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Text</a:t></a:r></a:p></xdr:txBody></xdr:sp>""";
+        for (int level = 0; level < levels; level++)
+        {
+            member = $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm rot="2700000" flipH="1">{place}<a:chOff x="0" y="0"/><a:chExt cx="200000000" cy="200000000"/></a:xfrm></xdr:grpSpPr>{member}</xdr:grpSp>""";
+        }
+
+        using ConversionRunResult run = Convert(
+            OneCell + """<drawing r:id="rId1"/>""",
+            drawing: $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="1270000" cy="1270000"/>{member}<xdr:clientData/></xdr:absoluteAnchor>""",
+            emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Warnings.Any(static warning => warning.Code == ShapeWarnings.FrameSkipped).ShouldBe(refused);
+        Page(run).IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("""<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>""")]
+    [InlineData("""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>""")]
+    [InlineData("""<conditionalFormatting sqref="A1:A2"><cfRule type="iconSet" priority="1"><iconSet><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule></conditionalFormatting>""")]
+    [InlineData(SparklineStart + "line" + SparklineEnd)]
+    [InlineData(SparklineStart + "column" + SparklineEnd)]
+    [InlineData(SparklineStart + "stacked" + SparklineEnd)]
+    public void Two_values_no_double_can_subtract_reach_no_page(string drawnFromBoth)
+    {
+        // Each is a number a cell may hold. How far apart they are is not a number, and neither is a place
+        // worked out from it.
+        using ConversionRunResult run = Convert(
+            """<sheetData><row r="1"><c r="A1"><v>-1.7976931348623157E+308</v></c></row><row r="2"><c r="A2"><v>1.7976931348623157E+308</v></c></row></sheetData>"""
+            + drawnFromBoth,
+            emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        Page(run).IsValid.ShouldBeTrue();
+    }
+
+    private const string SparklineStart =
+        """<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:sparklineGroup displayXAxis="1" markers="1" type='""";
+
+    private const string SparklineEnd =
+        """'><x14:colorSeries rgb="FF376092"/><x14:colorAxis rgb="FF000000"/><x14:colorMarkers rgb="FF000000"/><x14:sparklines><x14:sparkline><xm:f>S!A1:A2</xm:f><xm:sqref>B1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>""";
 
     [Theory]
     [InlineData("IMG/svg-icons", "stroke-width=\"6\" stroke-linecap", "stroke-width=\"1e39\" stroke-linecap", ParseWarnings.SvgConstructNotCarried)]
@@ -223,6 +274,10 @@ public sealed class HostileWorkbookTests
         Assert.Fail($"'{from}' is in no part of {path}.");
     }
 
+    /// <summary>What <see cref="IrValidator"/> says of the pages of a run that wrote them down.</summary>
+    private static IrValidationResult Page(ConversionRunResult run) =>
+        IrValidator.Validate(IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))));
+
     private static void Refused(ConversionRunResult run, LimitKind limit, string code)
     {
         run.Outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(limit);
@@ -233,11 +288,11 @@ public sealed class HostileWorkbookTests
     }
 
     private static ConversionRunResult Convert(
-        string sheet, string styles = Fonts + OneFormat, string names = "", bool emitIr = false)
+        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, bool emitIr = false)
     {
         using var input = new OutputDirectory();
         string path = input.PathTo("input.xlsx");
-        File.WriteAllBytes(path, Package(sheet, styles, names));
+        File.WriteAllBytes(path, Package(sheet, styles, names, drawing));
         return new ConversionRunResult(
             path: path,
             emitIr: emitIr,
@@ -248,7 +303,7 @@ public sealed class HostileWorkbookTests
             });
     }
 
-    private static byte[] Package(string sheet, string styles, string names)
+    private static byte[] Package(string sheet, string styles, string names, string? drawing)
     {
         const string main = OoxmlNamespaces.SpreadsheetMl;
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -259,15 +314,22 @@ public sealed class HostileWorkbookTests
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
             Part("[Content_Types].xml",
-                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/></Types>""");
+                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>""");
             Part("_rels/.rels",
                 $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
             Part("xl/workbook.xml",
                 $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{names}</workbook>""");
             Part("xl/_rels/workbook.xml.rels",
                 $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>""");
-            Part("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{main}">{sheet}</worksheet>""");
+            Part("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{main}" xmlns:r="{office}">{sheet}</worksheet>""");
             Part("xl/styles.xml", $"""<styleSheet xmlns="{main}">{styles}</styleSheet>""");
+            if (drawing is not null)
+            {
+                Part("xl/worksheets/_rels/sheet1.xml.rels",
+                    $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""");
+                Part("xl/drawings/drawing1.xml",
+                    $"""<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{drawing}</xdr:wsDr>""");
+            }
 
             // Stored, because what repeats one line a million times would meet the ratio guard first.
             void Part(string name, string xml)
