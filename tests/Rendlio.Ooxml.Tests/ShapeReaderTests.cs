@@ -1236,7 +1236,7 @@ public sealed class ShapeReaderTests
         photo.Transform.ShouldBe(new PictureTransform(
             5_400_000, true, false, new EmuVector(127_000, 63_500), new EmuVector(-12_700, 25_400)));
         photo.Crop.ShouldBe(new PictureCrop(25_000, 0, 0, 0));
-        photo.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:grayscl", "xdr:style"]);
+        photo.Constructs.ShouldBe(new PictureConstructs(["xdr:style"], new PictureRecolour(Greyscale: true)));
 
         // An anchored picture's a:off places nothing and is not carried (FS-03 §14).
         DrawingFrame anchored = Read(Root(Anchor(Picture))).Frames.ShouldHaveSingleItem();

@@ -141,7 +141,7 @@ internal static class SvgPictureArm
         }
 
         string name = where.ObjectId ?? string.Empty;
-        string? constructs = PictureFramePainter.Unapplied(frame, box);
+        string? constructs = PictureFramePainter.Unapplied(frame, box, recoloured: false);
 
         if (frame.SvgSource != PictureSource.Embedded
             || frame.SvgPartName is not { } part
@@ -215,7 +215,7 @@ internal static class SvgPictureArm
             }
             else
             {
-                Record(report, where, name, FeatureStatus.Approximated, constructs);
+                Record(report, where, name, FeatureStatus.Approximated, PictureFramePainter.Unapplied(frame, box, recoloured: true));
             }
 
             return raster;
@@ -262,10 +262,6 @@ internal static class SvgPictureArm
             "the emitter's miter limit of 10 is drawn, because the IR's stroke carries none",
         SvgConstructs.StrokeWidth =>
             "one width is drawn under a non-uniform scale, the geometric mean of the two axis scales",
-        SvgConstructs.PreserveAspectRatio =>
-            "a nested viewport is fitted as the SVG specification states (FS-01 §2.1.1's viewport rule)",
-        SvgConstructs.Overflow =>
-            "content outside a nested viewport's viewBox is drawn as the SVG specification states, inside the frame's clip (FS-01 §2.1.1's viewport rule)",
         _ when construct.StartsWith("MsftOfcThm_", StringComparison.Ordinal) =>
             "the theme hook names a colour transform this release does not resolve, so the colour the file declares is painted (FS-01 OPEN-40)",
         _ => "it is approximated as FS-01 §2.1.1's table states",
@@ -283,6 +279,7 @@ internal static class SvgPictureArm
         SvgConstructs.Root => "the part's root is not an SVG element",
         SvgConstructs.PathData => "a path's data is not well-formed",
         SvgConstructs.ViewBox => "no viewport extent can be resolved",
+        SvgConstructs.PreserveAspectRatio => "its value is none the SVG specification spells",
         SvgConstructs.Viewport => "a viewport is not axis-aligned, so no clip rectangle can express it",
         SvgConstructs.ClipPath => "only a clip that is a single axis-aligned rectangle is carried",
         SvgConstructs.Use => "a reference cannot be followed",

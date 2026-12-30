@@ -344,14 +344,15 @@ public sealed class DrawingReaderTests
 
     /// <summary>
     /// Every other construct §14.1's arm cannot paint is named once, in the order the markup states
-    /// it: the blip's effects, Office's artistic effects, a stated <c>a:fillRect</c>, and the
-    /// geometry, fill, outline and effect blocks of the picture's own <c>xdr:spPr</c>.
+    /// it: a blip effect with no rule or stated twice, Office's artistic effects, a stated
+    /// <c>a:fillRect</c>, and the geometry, fill, outline and effect blocks of the picture's own
+    /// <c>xdr:spPr</c>.
     /// </summary>
     [Fact]
     public void Every_other_construct_is_named_once_in_the_order_the_markup_states_it()
     {
         DrawingFrame frame = Picture(
-            """<a:blip r:embed="rId1"><a:alphaModFix amt="50000"/><a:lum bright="20000"/><a:lum contrast="10000"/>"""
+            """<a:blip r:embed="rId1"><a:alphaRepl a="50000"/><a:lum bright="20000"/><a:lum contrast="10000"/>"""
             + """<a:extLst><a:ext uri="{BEBA8EAE-BF5A-486C-A8C5-ECC9F3942E4B}">"""
             + $"""<a14:imgProps xmlns:a14="{A14}"><a14:imgLayer r:embed="rId9"/></a14:imgProps></a:ext></a:extLst></a:blip>"""
             + """<a:stretch><a:fillRect l="1000"/></a:stretch>""",
@@ -363,7 +364,7 @@ public sealed class DrawingReaderTests
 
         frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(
         [
-            "a:alphaModFix",
+            "a:alphaRepl",
             "a:lum",
             "a14:imgProps",
             "a:fillRect",
@@ -378,6 +379,43 @@ public sealed class DrawingReaderTests
         // The xfrm stated no turn, and the outline's and the shadow's own colours are not fills of
         // the picture's: each is recognised on its own path and nowhere else.
         frame.Transform.ShouldBe(new PictureTransform(0, false, false, new EmuVector(1, 1)));
+    }
+
+    /// <summary>
+    /// The blip effects FS-03 §14.1 has a rule for are read as values, whatever order the markup states
+    /// them in; and one whose value no rule covers, or whose colour is not a plain one, is a name.
+    /// </summary>
+    /// <param name="effects">The children of <c>a:blip</c>.</param>
+    /// <param name="named">The names left over, comma-separated.</param>
+    [Theory]
+    [InlineData(
+        """<a:clrChange><a:clrFrom><a:srgbClr val="D5CCBB"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange><a:lum bright="6000" contrast="18000"/><a:grayscl/><a:biLevel thresh="50000"/><a:alphaModFix amt="25000"/>""",
+        "")]
+    [InlineData(
+        """<a:alphaModFix amt="25000"/><a:biLevel thresh="50000"/><a:grayscl/><a:lum contrast="18000" bright="6000"/><a:clrChange><a:clrFrom><a:srgbClr val="D5CCBB"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>""",
+        "")]
+    [InlineData("""<a:lum contrast="100000"/>""", "a:lum")]
+    [InlineData("""<a:lum bright="100001"/>""", "a:lum")]
+    [InlineData("<a:biLevel/>", "a:biLevel")]
+    [InlineData("""<a:alphaModFix amt="150000"/>""", "a:alphaModFix")]
+    [InlineData("""<a:duotone><a:srgbClr val="203040"/><a:srgbClr val="F0E0A0"/></a:duotone>""", "a:duotone")]
+    [InlineData("<a:clrChange/>", "a:clrChange")]
+    [InlineData("""<a:clrChange><a:clrFrom><a:schemeClr val="accent1"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"/></a:clrTo></a:clrChange>""", "a:clrChange")]
+    [InlineData("""<a:clrChange><a:clrFrom><a:srgbClr val="D5CCBB"/></a:clrFrom><a:clrTo><a:srgbClr val="D5CCBB"><a:lumMod val="5"/></a:srgbClr></a:clrTo></a:clrChange>""", "a:clrChange")]
+    public void An_effect_with_a_rule_is_read_as_its_values(string effects, string named)
+    {
+        PictureConstructs constructs = Picture($"""<a:blip r:embed="rId1">{effects}</a:blip><a:stretch><a:fillRect/></a:stretch>""")
+            .Constructs.ShouldNotBeNull();
+
+        string.Join(",", constructs.Elements).ShouldBe(named);
+        constructs.Recolour.ShouldBe(named.Length > 0
+            ? null
+            : new PictureRecolour(
+                new PictureColourKey(Rgba.FromRgb(0xD5, 0xCC, 0xBB), new Rgba(0xD5CC_BB00u)),
+                Greyscale: true,
+                Threshold: 50_000,
+                new PictureLuminance(6_000, 18_000),
+                Alpha: 25_000));
     }
 
     /// <summary>

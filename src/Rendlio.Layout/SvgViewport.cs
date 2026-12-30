@@ -41,7 +41,8 @@ internal readonly record struct SvgViewportFit(
 /// <para><b>The specification's fit is a nested viewport's, not the picture's.</b> Excel stretches a
 /// picture's viewBox onto the frame, whatever <c>preserveAspectRatio</c> says and whatever the frame's
 /// aspect is (FS-01 §2.1.1's viewport rule), so the root takes <see cref="SvgAspectRatio.Stretched"/>
-/// and its attribute is not read. A nested <c>svg</c> and a <c>symbol</c> take what they state.</para>
+/// and its attribute is not read. A nested <c>svg</c> and a <c>symbol</c> take what they state, in
+/// Excel's export as here.</para>
 /// <para><b>The clip rectangle is the viewBox's, not the viewport's</b>: what <c>overflow: visible</c>
 /// buys a nested viewport is the content outside its viewBox, so the rectangle <c>hidden</c> withholds
 /// is the viewBox, which under <c>meet</c> is smaller than the viewport and under <c>slice</c>

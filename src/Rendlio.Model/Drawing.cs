@@ -222,21 +222,24 @@ public readonly record struct PictureCrop(int Left, int Top, int Right, int Bott
 /// and whether it tiles — each by the name the markup gives it, in document order (FS-03 §14.1).
 /// </summary>
 /// <param name="Elements">
-/// The names, each spelled as the markup spells it: an <c>a:blip</c> effect child
-/// (<c>a:grayscl</c>, <c>a:lum</c>, <c>a:alphaModFix</c>, …, the whole of <c>EG_Effect</c> and
+/// The names of those no rule states, each spelled as the markup spells it: an <c>a:blip</c> effect
+/// child <paramref name="Recolour"/> does not carry (<c>a:duotone</c>, <c>a:alphaRepl</c>, …, the
+/// rest of <c>EG_Effect</c>, one stated twice or with a value outside its rule, and
 /// anything else the blip states but <c>a:extLst</c>); <c>a14:imgProps</c>, the blip extension
 /// that carries Office's artistic effects; <c>a:fillRect</c> where the <c>a:stretch</c> states
 /// sides (an empty one is the default and is not listed); and from <c>xdr:spPr</c> a geometry other
 /// than <c>rect</c> (<c>a:prstGeom (ellipse)</c>, <c>a:custGeom</c>), a fill behind the picture
 /// (<c>a:solidFill</c>, …), an <c>a:ln</c> that states a fill other than <c>a:noFill</c>, and the
 /// effect blocks (<c>a:effectLst</c> with an effect in it, <c>a:effectDag</c>, <c>a:scene3d</c>,
-/// <c>a:sp3d</c>). Never empty: a picture that states none of them carries no record.
+/// <c>a:sp3d</c>).
+/// </param>
+/// <param name="Recolour">
+/// The blip effects FS-03 §14.1 states as arithmetic on the picture's samples, or
+/// <see langword="null"/>. A picture that states neither a name nor one of these carries no record.
 /// </param>
 /// <remarks>
 /// <para>
-/// <b>Names, not values, and that is deliberate.</b> FS-03 §14.1 measured some of these as rules —
-/// the three recolour transfer functions, the two transparency mechanisms — and the module that
-/// implements one models its values when it does. What every consumer needs from the rest is that
+/// <b>Names, not values, for what is not drawn.</b> What every consumer needs from these is that
 /// they are there and what they are called, so that a picture drawn without one says so (FS-00 §3
 /// R2); a name is the whole of that and commits the model to no reading of a construct no section
 /// states.
@@ -252,15 +255,52 @@ public readonly record struct PictureCrop(int Left, int Top, int Right, int Bott
 /// holding: two reads of one picture are equal frames, and a list compares by reference.
 /// </para>
 /// </remarks>
-public sealed record PictureConstructs(IReadOnlyList<string> Elements)
+public sealed record PictureConstructs(IReadOnlyList<string> Elements, PictureRecolour? Recolour = null)
 {
     /// <inheritdoc/>
     public bool Equals(PictureConstructs? other) =>
-        other is not null && ModelSequence.Equal(Elements, other.Elements);
+        other is not null && ModelSequence.Equal(Elements, other.Elements) && Recolour == other.Recolour;
 
     /// <inheritdoc/>
-    public override int GetHashCode() => ModelSequence.Hash(Elements);
+    public override int GetHashCode() => HashCode.Combine(ModelSequence.Hash(Elements), Recolour);
 }
+
+/// <summary>
+/// The effects of a picture's <c>a:blip</c> that FS-03 §14.1 states as arithmetic on its samples. The
+/// order they act in is fixed — the order of the members here — and not the markup's.
+/// </summary>
+/// <param name="Key"><c>a:clrChange</c>: one colour of the source given another, or none; or null.</param>
+/// <param name="Greyscale"><c>a:grayscl</c>.</param>
+/// <param name="Threshold"><c>a:biLevel/@thresh</c>, 0 to 100000; or null.</param>
+/// <param name="Luminance"><c>a:lum</c>, or null.</param>
+/// <param name="Alpha"><c>a:alphaModFix/@amt</c>, 0 to 100000; or null.</param>
+public sealed record PictureRecolour(
+    PictureColourKey? Key = null,
+    bool Greyscale = false,
+    int? Threshold = null,
+    PictureLuminance? Luminance = null,
+    int? Alpha = null)
+{
+    /// <summary>The elements that stated them, by the names the markup gives them.</summary>
+    public IReadOnlyList<string> Elements =>
+    [
+        .. Key is null ? (string[])[] : ["a:clrChange"],
+        .. Greyscale ? (string[])["a:grayscl"] : [],
+        .. Threshold is null ? (string[])[] : ["a:biLevel"],
+        .. Luminance is null ? (string[])[] : ["a:lum"],
+        .. Alpha is null ? (string[])[] : ["a:alphaModFix"],
+    ];
+}
+
+/// <summary><c>a:clrChange</c>: the colour a source sample has, and what it becomes.</summary>
+/// <param name="From"><c>a:clrFrom</c>, opaque.</param>
+/// <param name="To"><c>a:clrTo</c>, whose alpha is what is left of the sample's.</param>
+public readonly record struct PictureColourKey(Rgba From, Rgba To);
+
+/// <summary><c>a:lum</c>'s two attributes, in thousandths of a percent.</summary>
+/// <param name="Bright"><c>@bright</c>, −100000 to 100000.</param>
+/// <param name="Contrast"><c>@contrast</c>, −100000 up to but not including 100000.</param>
+public readonly record struct PictureLuminance(int Bright, int Contrast);
 
 /// <summary>
 /// One corner of a cell-relative anchor: the cell it hangs off, and the offset into that cell

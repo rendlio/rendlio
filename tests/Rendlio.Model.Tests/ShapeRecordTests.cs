@@ -123,9 +123,9 @@ public sealed class ShapeRecordTests
         // §7.3: EG_TextRun's three.
         { typeof(TextRun), ["Text", "Field", "Break"] },
 
-        // §1: the three content elements this module reads, with a picture, a graphic frame and a
-        // content part carrying no record at all.
-        { typeof(DrawingContent), ["ShapeContent", "ConnectorContent", "GroupContent"] },
+        // §1: the three content elements this module reads, and a picture standing in a group (§9.3).
+        // An anchored picture, a graphic frame and a content part carry no record at all.
+        { typeof(DrawingContent), ["ShapeContent", "ConnectorContent", "GroupContent", "PictureContent"] },
     };
 
     /// <summary>

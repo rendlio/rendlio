@@ -81,19 +81,19 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
-    /// A picture with no usable bytes is <c>unsupported</c>, draws nothing, and is worded by how it
-    /// reached none — keyed on a phrase nothing else in the four details carries.
+    /// A picture with no usable bytes is <c>unsupported</c> and draws nothing, and the one sentence every
+    /// such picture shares names how it reached none.
     /// </summary>
     /// <param name="source">How the frame names its bytes.</param>
     /// <param name="part">The part it resolved to, if any.</param>
-    /// <param name="phrase">The phrase only its detail carries.</param>
+    /// <param name="phrase">The part of the sentence that is about it.</param>
     [Theory]
     [InlineData(PictureSource.Embedded, "xl/media/image9.bmp", "not a payload layer 7 draws")]
     [InlineData(PictureSource.Embedded, null, "not a payload layer 7 draws")]
-    [InlineData(PictureSource.Dangling, null, "does not hold the bytes")]
+    [InlineData(PictureSource.Dangling, null, "resolves to no image part")]
     [InlineData(PictureSource.Linked, null, "@r:link")]
-    [InlineData(PictureSource.None, null, "states no a:blip")]
-    public void A_picture_with_no_usable_bytes_is_unsupported_in_the_words_its_source_earns(
+    [InlineData(PictureSource.None, null, "there is no a:blip")]
+    public void A_picture_with_no_usable_bytes_is_unsupported_and_its_cause_is_named(
         PictureSource source,
         string? part,
         string phrase)
@@ -109,25 +109,6 @@ public sealed class PictureFramePainterTests : IDisposable
         entry.Detail.ShouldNotBeNull().ShouldContain(phrase);
 
         images.Images.ShouldBeEmpty();
-    }
-
-    /// <summary>
-    /// The three byteless arms say they are the final reading — the claim that separates them from
-    /// a payload this milestone merely does not draw yet, whose detail does not make it.
-    /// </summary>
-    [Fact]
-    public void A_byteless_picture_is_the_final_reading_and_says_so()
-    {
-        foreach (PictureSource source in new[] { PictureSource.Dangling, PictureSource.Linked, PictureSource.None })
-        {
-            Graded(Picture(source, part: null)).Features.ShouldHaveSingleItem().Detail
-                .ShouldNotBeNull()
-                .ShouldContain("final reading rather than a milestone gap", customMessage: source.ToString());
-        }
-
-        Graded(Picture(PictureSource.Embedded, "xl/media/image9.bmp")).Features.ShouldHaveSingleItem().Detail
-            .ShouldNotBeNull()
-            .ShouldNotContain("final reading");
     }
 
     /// <summary>
@@ -179,7 +160,7 @@ public sealed class PictureFramePainterTests : IDisposable
             Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: true),
             Crop = crop,
             Tiled = true,
-            Constructs = new PictureConstructs(["a:lum", "a:ln"]),
+            Constructs = new PictureConstructs(["a:duotone", "a:ln"], new PictureRecolour(Greyscale: true)),
         };
 
         PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
@@ -195,13 +176,48 @@ public sealed class PictureFramePainterTests : IDisposable
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Location.ShouldBe(Where);
         warning.Message.ShouldBe(
-            "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:tile, a:lum, a:ln "
+            "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:tile, a:duotone, a:ln "
             + "not applied; the picture is drawn stretched to its rectangle (FS-03 §14.1)");
 
-        // The fallback is drawn, not dropped — and drawn through its crop, which is the one construct
-        // here the arm reproduces: an outset below the raster leaves paper under it.
+        // The fallback is drawn, not dropped — and drawn through its crop and in its grey, which are the
+        // constructs here the arm reproduces: an outset below the raster leaves paper under it.
+        DecodedImage grey = Decoded(plan.Image.Bytes.ToArray());
+        grey.Rgb.Chunk(3).ShouldAllBe(static sample => sample[0] == sample[1] && sample[1] == sample[2]);
         plan.Paint(Page, SheetRect).ShouldBe(
             [new IrImageOp(0, Page.Map(SheetRect with { H = SheetRect.H * (100_000.0 / 100_500.0) }))]);
+    }
+
+    /// <summary>
+    /// A blip effect with a rule is drawn rather than approximated: <c>rendered</c>, no W3023, and one
+    /// payload for every picture that states the same effects on the same part.
+    /// </summary>
+    [Fact]
+    public void A_recoloured_picture_is_drawn_in_its_colours()
+    {
+        var images = new ImageTable(MediaSized(PngPart, 4, 2));
+        ReportBuilder builder = LayoutReport.Builder();
+        DrawingFrame frame = Picture() with
+        {
+            Constructs = new PictureConstructs(
+                [],
+                new PictureRecolour(Luminance: new PictureLuminance(25_000, 0), Alpha: 50_000)),
+        };
+
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+        PictureFramePlan same = PictureFramePainter.Plan(frame, SheetRect, Where, Sources(images), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldBeEmpty();
+
+        same.Image.ShouldBeSameAs(plan.Image);
+        plan.Image.HasAlpha.ShouldBeTrue();
+        DecodedImage drawn = Decoded(plan.Image.Bytes.ToArray());
+        (drawn.Width, drawn.Height).ShouldBe((4, 2));
+        drawn.Rgb[0].ShouldBe((byte)63);
+        drawn.Alpha.ShouldNotBeNull().ShouldAllBe(static alpha => alpha == 128);
     }
 
     /// <summary>
@@ -622,7 +638,7 @@ public sealed class PictureFramePainterTests : IDisposable
     /// </param>
     /// <param name="prints">The frame's <c>@fPrintsWithSheet</c>.</param>
     /// <param name="status">The grade.</param>
-    /// <param name="phrase">A phrase only that grade's detail carries.</param>
+    /// <param name="phrase">The part of the grade's one sentence that is about it.</param>
     [Theory]
     [InlineData(nameof(ShapeFrameSkip.Hidden), true, FeatureStatus.Skipped, "xdr:cNvPr/@hidden")]
     [InlineData(nameof(ShapeFrameSkip.Hidden), false, FeatureStatus.Skipped, "xdr:cNvPr/@hidden")]

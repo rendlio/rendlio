@@ -37,14 +37,8 @@ internal static class SvgConstructs
     /// <summary>The <c>viewBox</c>/<c>width</c>/<c>height</c> triple, when no extent can be resolved.</summary>
     internal const string ViewBox = "viewBox";
 
-    /// <summary>
-    /// <c>preserveAspectRatio</c> other than the default on a nested viewport — carried per the
-    /// specification (§2.1.1's viewport paragraph).
-    /// </summary>
+    /// <summary>A nested viewport's <c>preserveAspectRatio</c> that no keyword of SVG 1.1 §7.8 spells.</summary>
     internal const string PreserveAspectRatio = "preserveAspectRatio";
-
-    /// <summary><c>overflow: visible</c> on a nested viewport — honoured as written.</summary>
-    internal const string Overflow = "overflow";
 
     /// <summary>
     /// A viewport whose rectangle is not axis-aligned under the CTM, so <c>clipRect</c> cannot

@@ -183,40 +183,35 @@ public sealed class SvgConstructTableTests
     }
 
     /// <summary>
-    /// <c>preserveAspectRatio</c> other than the default, on a nested viewport, is carried per the
-    /// specification. Excel ignores the root's and nobody has measured a nested one, so it is reported.
+    /// A nested viewport's <c>preserveAspectRatio</c> is honoured, as Excel's export honours it: the
+    /// default fits a 2 : 1 viewBox into a square viewport, and <c>none</c> fills it.
     /// </summary>
-    [Fact]
-    public void A_non_default_aspect_ratio_is_approximated()
-    {
-        SvgTranslation translation = SvgHarness.Body(
-            """<svg width="40" height="40" viewBox="0 0 10 5" preserveAspectRatio="none"><rect width="10" height="5"/></svg>""");
-
-        translation.Outcome.ShouldBe(SvgOutcome.Approximated);
-        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.PreserveAspectRatio);
-    }
-
-    /// <summary>The default spelled out is still the default.</summary>
+    /// <param name="attribute">What the nested <c>svg</c> states.</param>
+    /// <param name="top">Where the picture's own 2 : 1 rectangle begins.</param>
+    /// <param name="height">How high it is.</param>
     [Theory]
-    [InlineData("xMidYMid meet")]
-    [InlineData("xMidYMid")]
-    public void The_default_aspect_ratio_spelled_out_is_rendered(string value)
+    [InlineData("", 10.0, 20.0)]
+    [InlineData("""preserveAspectRatio="xMidYMid meet" """, 10.0, 20.0)]
+    [InlineData("""preserveAspectRatio="none" """, 0.0, 40.0)]
+    public void A_nested_viewports_aspect_ratio_is_honoured(string attribute, double top, double height)
     {
         SvgTranslation translation = SvgHarness.Body(
-            $"""<svg width="40" height="40" viewBox="0 0 10 5" preserveAspectRatio="{value}"><rect width="10" height="5"/></svg>""");
+            $"""<svg width="40" height="40" viewBox="0 0 10 5" {attribute}><rect width="10" height="5"/></svg>""");
 
         translation.Outcome.ShouldBe(SvgOutcome.Rendered);
+        List<(double X, double Y)> corners = SvgGeometry.Endpoints(SvgHarness.OneFill(translation));
+        corners[0].ShouldBe((0.0, top));
+        corners[2].ShouldBe((40.0, top + height));
     }
 
-    /// <summary><c>overflow: visible</c> is honoured on a nested viewport, and reported.</summary>
+    /// <summary><c>overflow: visible</c> is honoured on a nested viewport, as in Excel's export.</summary>
     [Fact]
-    public void Overflow_visible_is_honoured_and_reported()
+    public void A_nested_viewports_visible_overflow_is_drawn()
     {
         SvgTranslation translation = SvgHarness.Body(
             """<svg width="40" height="40" style="overflow:visible"><rect x="-50" y="-50" width="10" height="10"/></svg>""");
 
-        translation.Outcome.ShouldBe(SvgOutcome.Approximated);
-        SvgHarness.OnlyFinding(translation).Construct.ShouldBe(SvgConstructs.Overflow);
+        translation.Outcome.ShouldBe(SvgOutcome.Rendered);
 
         // The frame clip stays unconditional: one clipRect, and it is the frame.
         translation.Ops.OfType<IrClipRectOp>().Single().Rect.ShouldBe(SvgHarness.UnitFrame);

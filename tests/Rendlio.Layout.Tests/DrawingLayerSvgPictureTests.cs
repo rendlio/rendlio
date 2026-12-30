@@ -615,6 +615,31 @@ public sealed class DrawingLayerSvgPictureTests
     ];
 
     /// <summary>
+    /// A blip effect is drawn on an SVG picture's fallback raster, whose samples the rules are about, and
+    /// named where the picture is drawn as paths, which no measurement covers.
+    /// </summary>
+    /// <param name="part">The SVG part.</param>
+    /// <param name="named">Whether W3023 names the effect.</param>
+    [Theory]
+    [InlineData(SquarePart, true)]
+    [InlineData(GradientPart, false)]
+    public void A_blip_effect_is_drawn_on_the_fallback_and_named_on_the_paths(string part, bool named)
+    {
+        DrawingFrame frame = SvgPicture("Icon", part, column0: 1, row0: 1, widthPt: 40.0, heightPt: 40.0) with
+        {
+            Constructs = new PictureConstructs([], new PictureRecolour(Greyscale: true)),
+        };
+
+        Laid laid = Lay(Sheet([Cell("A1")], frame));
+
+        laid.Report.Warnings(LayoutWarnings.PictureConstructNotApplied)
+            .Select(static warning => warning.Message.Contains("a:grayscl", StringComparison.Ordinal))
+            .ShouldBe(named ? [true] : []);
+        laid.Result.Ir.Images.Count.ShouldBe(named ? 0 : 1);
+        laid.Report.Feature(Features.F_IMG_Svg, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    /// <summary>
     /// The media table these tests draw from: a PNG fallback every picture names, and the three SVGs
     /// — never <c>xl/media/image9.svg</c>, the part an unadmitted <c>asvg:svgBlip</c> names.
     /// </summary>

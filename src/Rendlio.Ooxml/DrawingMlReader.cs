@@ -2126,5 +2126,8 @@ internal sealed class DrawingMlReader
             : OutOfSet<int?>(value, path, null);
     }
 
+    /// <summary>The same for an attribute of an element <see cref="DrawingReader"/> walks itself.</summary>
+    internal int? ReadPercentage(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
+
     private int? Angle(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
 }

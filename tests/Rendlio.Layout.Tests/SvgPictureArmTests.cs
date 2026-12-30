@@ -165,8 +165,6 @@ public sealed class SvgPictureArmTests
     [InlineData("stroke-dashoffset", "drawn from phase 0")]
     [InlineData("stroke-miterlimit", "miter limit of 10 is drawn")]
     [InlineData("stroke-width", "geometric mean of the two axis scales")]
-    [InlineData("preserveAspectRatio", "viewport rule")]
-    [InlineData("overflow", "inside the frame's clip")]
     [InlineData("MsftOfcThm_Accent1_satMod_150_Fill", "OPEN-40")]
     [InlineData("something-new", "FS-01 §2.1.1's table")]
     public void An_in_place_construct_names_its_rule(string construct, string phrase) =>
@@ -177,6 +175,7 @@ public sealed class SvgPictureArmTests
     /// <param name="phrase">A phrase only its reason carries.</param>
     [Theory]
     [InlineData("xml", "not well-formed XML")]
+    [InlineData("preserveAspectRatio", "none the SVG specification spells")]
     [InlineData("svg", "root is not an SVG element")]
     [InlineData("fill", "url() reference")]
     [InlineData("stroke", "url() reference")]

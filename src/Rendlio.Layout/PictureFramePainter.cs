@@ -24,14 +24,14 @@ namespace Rendlio.Layout;
 /// operator in FS-08 §3.1, and all three keep every pixel they show unchanged, so
 /// <see cref="PictureEdits"/> makes a payload that holds exactly what the page shows. That is also
 /// what keeps the part an author cropped away out of the document (RE-1887). A crop that leaves less
-/// than one source pixel is painted by Excel on no page and is <c>skipped</c>.
+/// than one source pixel is painted by Excel on no page and is <c>skipped</c>. The blip effects
+/// <see cref="PictureRecolour"/> carries are drawn the same way, by computing the samples (RE-1883).
 /// </para>
 /// <para>
 /// <b>What is not drawn, and the grade each owes.</b> <c>cNvPr/@hidden</c> and
 /// <c>clientData/@fPrintsWithSheet="0"</c> are faithful absences and earn <c>skipped</c>. A picture
 /// with no usable bytes — dangling, linked, no <c>a:blip</c>, or a part the images module did not
-/// admit — is <c>unsupported</c>, in the words FS-01 §2.1 owes each, and so is one that has to be
-/// cropped or turned and does not decode. A picture whose anchor states no rectangle is
+/// admit — is <c>unsupported</c>, and so is one that has to be decoded to be drawn and does not decode. A picture whose anchor states no rectangle is
 /// <c>unsupported</c>: §14 defines nothing for it and this module mints no code to carry the loss. A
 /// rectangle with no area covers no part of any page and is <c>skipped</c>.
 /// </para>
@@ -68,68 +68,35 @@ internal static class PictureFramePainter
     private const string RenderedDetail =
         "§14.1: the picture is drawn into its rectangle on every page that rectangle reaches, each "
         + "time whole and clipped to that page's own part of the sheet; a cropped one is the window "
-        + "its a:srcRect leaves, a mirrored or quarter-turned one its own pixels rearranged.";
+        + "its a:srcRect leaves, a mirrored or quarter-turned one its own pixels rearranged, and a "
+        + "recoloured one has the colours and the transparency its blip's effects give it.";
 
     private const string FallbackDetail =
         "§14.1: the picture carries a construct layer 7 does not reproduce yet — a turn that is no "
-        + "multiple of 90°, a tile or a stated a:fillRect, an a:blip effect such as a recolour or a "
-        + "transparency, or an outline, fill, geometry or effect in its xdr:spPr — so the documented "
+        + "multiple of 90°, a tile or a stated a:fillRect, an a:blip effect with no stated rule, such "
+        + "as a duotone, or an outline, fill, geometry or effect in its xdr:spPr — so the documented "
         + "fallback is drawn instead: the picture without that construct, stretched to its rectangle. "
         + "W3023 names which constructs each picture carries.";
 
-    private const string NoWindowDetail =
-        "§14.1: the picture's a:srcRect leaves less than one pixel of its source visible on at least "
-        + "one axis — opposite sides that sum to 100 % or more, or a window narrower than a pixel — "
-        + "and Excel paints such a picture on no page. Nothing is drawn: a faithful absence, so this "
-        + "is skipped rather than approximated.";
+    /// <summary>
+    /// The one sentence of every picture that does not print. FS-09 §6 keeps the first <c>detail</c> an id
+    /// and a status get and lists the rest under it, so the sentence speaks for all of them.
+    /// </summary>
+    private const string AbsentDetail =
+        "§14.1: the picture does not print, so nothing is drawn for it: it carries xdr:cNvPr/@hidden or "
+        + "xdr:clientData/@fPrintsWithSheet=\"0\", or its a:srcRect leaves less than one pixel of its source "
+        + "visible, or its rectangle has no area. A faithful absence, so this is skipped rather than "
+        + "approximated.";
 
-    private const string HiddenDetail =
-        "§14.1: the picture carries xdr:cNvPr/@hidden, which Excel does not paint on any page, and "
-        + "FS-03 OPEN-50 gives it no cell coverage. Nothing is drawn: a faithful absence, so this is "
-        + "skipped rather than unsupported.";
-
-    private const string UnprintedDetail =
-        "§14.1: the picture carries xdr:clientData/@fPrintsWithSheet=\"0\", so the standard says it "
-        + "does not print (ECMA-376 Part 1 §20.5.2.3) and Excel paints it on no page. Nothing is "
-        + "drawn: a faithful absence, so this is skipped rather than approximated.";
-
-    private const string NoRectangleDetail =
-        "§14: nothing places the picture. Its anchor does not state the elements its kind is defined by "
-        + "— a oneCellAnchor with no xdr:ext, a twoCellAnchor missing a corner, an absoluteAnchor "
-        + "without both — or, inside a group, its a:xfrm states no a:off or no a:ext. Nothing is drawn.";
-
-    private const string NoAreaDetail =
-        "§14: the picture's rectangle has no area on one axis — a collapsed row or column, or an "
-        + "extent of zero — so it covers no part of any page and nothing is drawn (FS-03 OPEN-49).";
-
-    private const string NotAdmittedDetail =
-        "An anchored picture is present and nothing is drawn in its anchor rectangle: its bytes are "
-        + "not a payload layer 7 draws (FS-01 §2.1, FS-03 §14.1) — a metafile, an SVG part, a BMP, "
-        + "GIF or TIFF whose decoder refused it, or an image whose header does not read or whose "
-        + "declared bounds FS-12 §11.2's guard refused. FS-01 §2.1's own row on the media part, or "
-        + "the guard's entry, says which.";
-
-    private const string UndecodableDetail =
-        "A picture that is cropped, mirrored or turned is decoded to be drawn, and this one's bytes do "
-        + "not decode, so nothing is drawn in its rectangle (FS-03 §14.1). W4103 names the media part.";
-
-    private const string DanglingDetail =
-        "An anchored picture is present and the package does not hold the bytes it references: "
-        + "a:blip/@r:embed resolves to no image part (FS-01 §2.1). Nothing is drawn in its anchor "
-        + "rectangle, and unlike a picture whose payload this milestone does not draw, that is the "
-        + "final reading rather than a milestone gap — no release can draw bytes the file does not "
-        + "carry. W4106 is the warning, located at this same frame.";
-
-    private const string LinkedDetail =
-        "An anchored picture is present and links to an image outside the package: a:blip states "
-        + "@r:link and no @r:embed, so the package holds no image part for it (FS-01 §2.1). Nothing "
-        + "is drawn in its anchor rectangle. Rendlio Sheets reads no file the input does not carry, "
-        + "so this is the final reading rather than a milestone gap.";
-
-    private const string NoBlipDetail =
-        "An anchored picture is present and its xdr:blipFill states no a:blip, so the package names "
-        + "no bytes for it (FS-01 §2.1) and nothing is drawn in its anchor rectangle. That is the "
-        + "final reading rather than a milestone gap.";
+    /// <summary>The one sentence of every picture that is in the file and not on the page.</summary>
+    private const string LostDetail =
+        "§14.1 and FS-01 §2.1: the picture is in the file and nothing is drawn for it. The package does "
+        + "not hold its bytes — a:blip/@r:embed resolves to no image part (W4106), or a:blip states only "
+        + "@r:link, a file outside the package that is never read, or there is no a:blip — and no release "
+        + "can draw bytes the file does not carry. Or its bytes are not a payload layer 7 draws, or do not "
+        + "decode: W4102, W4103 or the guard's own entry names the media part. Or nothing places the "
+        + "picture: its anchor leaves out an element its kind is defined by, or inside a group its a:xfrm "
+        + "states no a:off or no a:ext.";
 
     /// <summary>Whether this arm draws frames of one kind: an <c>xdr:pic</c>, and nothing else.</summary>
     /// <param name="kind">The frame's kind.</param>
@@ -237,7 +204,7 @@ internal static class PictureFramePainter
         // §14.1: "not painted at all" — on any page, so before the bytes are asked about.
         if (!frame.PrintsWithSheet)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, UnprintedDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
             return null;
         }
 
@@ -247,7 +214,7 @@ internal static class PictureFramePainter
         // this part name is another picture's (RE-1254) and is no raster an op can draw.
         if (Payload(frame, sources) is not { } image)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, Byteless(frame.Source));
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, LostDetail);
             return null;
         }
 
@@ -255,17 +222,17 @@ internal static class PictureFramePainter
         // whatever else the picture states — so nothing else it states is a loss either.
         if (Cropped(frame.Crop) is { } crop && !PictureWindow.LeavesAPixel(crop, image))
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, NoWindowDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
             return null;
         }
 
         if (Lay(frame, box, image, sources, report) is not { } plan)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, UndecodableDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, LostDetail);
             return null;
         }
 
-        if (Unapplied(frame, box) is { } constructs)
+        if (Unapplied(frame, box, recoloured: true) is { } constructs)
         {
             report.Add(Features.F_IMG_Picture, FeatureStatus.Approximated, where, FallbackDetail);
             report.Warn(
@@ -316,23 +283,23 @@ internal static class PictureFramePainter
 
         if (reason == ShapeFrameSkip.Hidden)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, HiddenDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
             return;
         }
 
         if (!frame.PrintsWithSheet)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, UnprintedDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
             return;
         }
 
         if (reason == ShapeFrameSkip.NoRectangle)
         {
-            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, NoRectangleDetail);
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Unsupported, where, LostDetail);
             return;
         }
 
-        report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, NoAreaDetail);
+        report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, AbsentDetail);
     }
 
     /// <summary>The raster a picture's own <c>a:blip</c> brings, or <see langword="null"/> for none usable.</summary>
@@ -366,7 +333,7 @@ internal static class PictureFramePainter
         ReportBuilder report)
     {
         var window = PictureWindow.Of(box.Local, Cropped(frame.Crop), image);
-        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright);
+        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright, frame.Constructs?.Recolour);
 
         if (sources.Images.Edits.Make(image, edit, sources.Governor, out bool firstRefusal) is not { } drawn)
         {
@@ -391,21 +358,15 @@ internal static class PictureFramePainter
             ? stated
             : null;
 
-    /// <summary>The sentence FS-01 §2.1 owes a picture with no usable bytes, by how it reached none.</summary>
-    private static string Byteless(PictureSource source) => source switch
-    {
-        PictureSource.Dangling => DanglingDetail,
-        PictureSource.Linked => LinkedDetail,
-        PictureSource.None => NoBlipDetail,
-        _ => NotAdmittedDetail,
-    };
-
     /// <summary>
     /// Every §14.1 construct this picture carries that layer 7 does not reproduce yet, as W3023's
     /// second argument names them — or <see langword="null"/> when it carries none.
     /// </summary>
     /// <param name="frame">The picture.</param>
     /// <param name="box">Where it lies; its orientation says whether the turns were drawn.</param>
+    /// <param name="recoloured">
+    /// Whether the blip's effects were drawn: they are for a raster, and not for an SVG's paths.
+    /// </param>
     /// <remarks>
     /// <para>
     /// <b>In a fixed order</b> — turn, the two mirrors, a group's turn, tile, then the rest in the order
@@ -419,7 +380,7 @@ internal static class PictureFramePainter
     /// does not carry it.
     /// </para>
     /// </remarks>
-    internal static string? Unapplied(DrawingFrame frame, PictureBox box)
+    internal static string? Unapplied(DrawingFrame frame, PictureBox box, bool recoloured)
     {
         List<string>? constructs = null;
 
@@ -456,7 +417,12 @@ internal static class PictureFramePainter
             (constructs ??= []).Add("a:tile");
         }
 
-        if (frame.Constructs is { } others)
+        if (!recoloured && frame.Constructs?.Recolour is { } recolour)
+        {
+            (constructs ??= []).AddRange(recolour.Elements);
+        }
+
+        if (frame.Constructs is { Elements.Count: > 0 } others)
         {
             (constructs ??= []).AddRange(others.Elements);
         }

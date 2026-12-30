@@ -101,24 +101,27 @@ internal readonly record struct PictureWindow(PixelWindow Window, IrRect Rect)
 /// <summary>What is done to a part's pixels before a page draws them.</summary>
 /// <param name="Window">The pixels to keep.</param>
 /// <param name="Orientation">How they lie.</param>
-internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation Orientation)
+/// <param name="Recolour">What their blip's effects make of them, or <see langword="null"/> for nothing.</param>
+internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation Orientation, PictureRecolour? Recolour = null)
 {
     /// <summary>Whether the edit leaves a payload as it is stored.</summary>
     /// <param name="image">The payload.</param>
-    /// <returns><see langword="true"/> for the whole raster, upright.</returns>
+    /// <returns><see langword="true"/> for the whole raster, upright and in its own colours.</returns>
     internal bool KeepsWhole(MediaImage image) =>
-        Orientation == ImageOrientation.Upright && Window == new PixelWindow(0, 0, image.Width, image.Height);
+        Recolour is null
+        && Orientation == ImageOrientation.Upright
+        && Window == new PixelWindow(0, 0, image.Width, image.Height);
 
     /// <summary>The edit as a suffix of a part name: what makes two payloads of one part two entries.</summary>
     /// <returns>The suffix.</returns>
     internal string Key() => string.Create(
         CultureInfo.InvariantCulture,
-        $"|{Window.X},{Window.Y},{Window.Width},{Window.Height}|{(Orientation.Mirrored ? "m" : "")}{Orientation.QuarterTurns}");
+        $"|{Window.X},{Window.Y},{Window.Width},{Window.Height}|{(Orientation.Mirrored ? "m" : "")}{Orientation.QuarterTurns}{(Recolour is { } recolour ? RecolouredSamples.Key(recolour) : "")}");
 }
 
 /// <summary>
 /// The payloads FS-03 §14.1 draws in place of a part's own bytes: only the pixels a page shows of a
-/// picture, mirrored and turned as it lies there, as a PNG.
+/// picture, mirrored and turned as it lies there and in the colours its effects give it, as a PNG.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -129,7 +132,7 @@ internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation
 /// changing one, so the edited payload is the same picture.
 /// </para>
 /// <para>
-/// <b>Each edit is made once</b> — per part, window and orientation, for the whole document — and a
+/// <b>Each edit is made once</b> — per part, window, orientation and colours, for the whole document — and a
 /// refusal is remembered like a success, so a broken picture forty frames embed is decoded once.
 /// Every decode is registered with the run's governor before it allocates (FS-12 §11 item 3) and is
 /// followed by a checkpoint.
@@ -138,10 +141,10 @@ internal readonly record struct PictureEdit(PixelWindow Window, ImageOrientation
 internal sealed class PictureEdits
 {
     /// <summary>
-    /// What a kept pixel costs beyond the source's decode: the cut raster and
+    /// What a kept pixel costs beyond the source's decode: the cut raster, the recoloured one and
     /// <see cref="PngEncoder"/>'s three buffers, at most four bytes each.
     /// </summary>
-    private const long KeptPixelBytes = 16;
+    private const long KeptPixelBytes = 20;
 
     private readonly Dictionary<string, MediaImage?> _made = new(StringComparer.OrdinalIgnoreCase);
 
@@ -186,7 +189,7 @@ internal sealed class PictureEdits
             if (governor is null)
             {
                 throw new InvalidOperationException(
-                    $"Picture '{source.PartName}' has to be decoded to be cropped or turned, and this layout run "
+                    $"Picture '{source.PartName}' has to be decoded to be cropped, turned or recoloured, and this layout run "
                     + "was composed without the run's ResourceGovernor (FS-12 §11 item 3).");
             }
 
@@ -224,6 +227,11 @@ internal sealed class PictureEdits
             }
 
             DecodedImage cut = ImageEdits.Apply(decoded, edit.Window, edit.Orientation);
+            if (edit.Recolour is { } recolour)
+            {
+                cut = RecolouredSamples.Of(cut, recolour);
+            }
+
             if (Encode(cut) is not { } png)
             {
                 return null;

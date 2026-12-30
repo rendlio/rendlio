@@ -1302,10 +1302,20 @@ public static class DrawingReader
         /// <summary>Office 2010's drawing namespace: <c>a14:imgProps</c>, artistic effects.</summary>
         private const string Office2010Drawing = "http://schemas.microsoft.com/office/drawing/2010/main";
 
+        private const string ColourChange = "a:clrChange";
+
+        /// <summary>100 % in thousandths of a percent.</summary>
+        private const int Whole = 100_000;
+
         /// <summary>The open ancestors, one per level below the <c>xdr:pic</c>: null where off-path.</summary>
-        private readonly string?[] _path = new string?[4];
+        private readonly string?[] _path = new string?[6];
 
         private readonly List<string> _constructs = [];
+
+        private PictureRecolour _recolour = new();
+
+        /// <summary>The open <c>a:clrChange</c>, or null: its two colours, and whether both are plain ones.</summary>
+        private (Rgba? From, Rgba? To, bool Plain)? _key;
 
         /// <summary>Whether the open <c>a:xfrm</c> is the first, the one whose <c>a:ext</c> is the picture's.</summary>
         private bool _firstTransform;
@@ -1316,23 +1326,44 @@ public static class DrawingReader
 
         internal bool Tiled { get; private set; }
 
-        internal PictureConstructs? Constructs =>
-            _constructs.Count == 0 ? null : new PictureConstructs([.. _constructs]);
+        internal PictureConstructs? Constructs
+        {
+            get
+            {
+                PictureRecolour recolour = _recolour;
+                List<string> names = [.. _constructs];
+                switch (_key)
+                {
+                    case { From: { } from, To: { } to, Plain: true }:
+                        recolour = recolour with { Key = new PictureColourKey(from, to) };
+                        break;
+
+                    case not null when !names.Contains(ColourChange, StringComparer.Ordinal):
+                        names.Add(ColourChange);
+                        break;
+
+                    default:
+                        break;
+                }
+
+                bool recoloured = recolour != new PictureRecolour();
+                return names.Count == 0 && !recoloured
+                    ? null
+                    : new PictureConstructs(names, recoloured ? recolour : null);
+            }
+        }
 
         /// <summary>One element of the picture's subtree, in document order.</summary>
         internal void Visit(XmlReader reader)
         {
             int level = reader.Depth - depth;
-            if (level < 1 || level > _path.Length + 1)
+            if (level < 1 || level > _path.Length)
             {
                 return;
             }
 
-            if (level <= _path.Length)
-            {
-                // A new element at this level closes every deeper one the walk had open.
-                Array.Clear(_path, level - 1, _path.Length - (level - 1));
-            }
+            // A new element at this level closes every deeper one the walk had open.
+            Array.Clear(_path, level - 1, _path.Length - (level - 1));
 
             switch (level)
             {
@@ -1350,8 +1381,17 @@ public static class DrawingReader
                     Grandchild(reader, root, twig, reader.LocalName);
                     break;
 
-                case 4 when _path[2] is ExtensionListElement && IsDrawingMl(reader):
+                case 4 when _path[2] is ExtensionListElement or "clrChange" && IsDrawingMl(reader):
                     _path[3] = reader.LocalName;
+                    break;
+
+                case 5 when Keys && IsDrawingMl(reader):
+                    _path[4] = reader.LocalName;
+                    KeyColour(reader, _path[3]);
+                    break;
+
+                case 6 when Keys && _path[4] is not null:
+                    KeyTransform(reader, _path[3]);
                     break;
 
                 // xdr:blipFill / a:blip / a:extLst / a:ext / a14:imgProps — Office's artistic effects,
@@ -1367,6 +1407,99 @@ public static class DrawingReader
                 default:
                     break;
             }
+        }
+
+        /// <summary>Whether the walk stands inside the blip's <c>a:clrChange</c>.</summary>
+        private bool Keys => _path[0] is PictureFillElement && _path[1] is BlipElement && _path[2] is "clrChange";
+
+        /// <summary>
+        /// A colour of <c>a:clrChange</c>. A plain <c>a:srgbClr</c> is what Excel writes for a colour picked
+        /// off a picture; any other spelling leaves the element a construct with no rule.
+        /// </summary>
+        private void KeyColour(XmlReader reader, string? side)
+        {
+            if (_key is not { } key)
+            {
+                return;
+            }
+
+            Rgba? colour = string.Equals(reader.LocalName, "srgbClr", StringComparison.Ordinal)
+                && reader.GetAttribute("val") is { } value
+                && Rgba.TryParseRgb(value, out Rgba parsed)
+                    ? parsed
+                    : null;
+
+            _key = side switch
+            {
+                "clrFrom" when key.From is null => key with { From = colour, Plain = key.Plain && colour is not null },
+                "clrTo" when key.To is null => key with { To = colour, Plain = key.Plain && colour is not null },
+                _ => key with { Plain = false },
+            };
+        }
+
+        /// <summary>A transform of one of the two: <c>a:alpha</c> on the new colour, and no other.</summary>
+        private void KeyTransform(XmlReader reader, string? side)
+        {
+            if (_key is not { } key)
+            {
+                return;
+            }
+
+            bool alpha = IsDrawingMl(reader)
+                && string.Equals(reader.LocalName, "alpha", StringComparison.Ordinal)
+                && string.Equals(side, "clrTo", StringComparison.Ordinal);
+
+            _key = alpha && key.To is { } to && Share(reader, "val", "clrTo/srgbClr/alpha/@val") is { } share
+                ? key with { To = new Rgba((to.Value & 0xFFFF_FF00u) | (uint)(((share * 255) + 50_000) / 100_000)) }
+                : key with { Plain = false };
+        }
+
+        /// <summary>A percentage from nothing to the whole, or null for any other value.</summary>
+        private int? Share(XmlReader reader, string attribute, string path) =>
+            drawingMl.ReadPercentage(reader, attribute, path) is { } value and >= 0 and <= Whole ? value : null;
+
+        /// <summary>
+        /// An effect of the blip: one with a rule and a value inside it is carried as that, and any other,
+        /// or a second of the same, as a name.
+        /// </summary>
+        private void Effect(XmlReader reader, string name)
+        {
+            PictureRecolour? read = name switch
+            {
+                "grayscl" when !_recolour.Greyscale => _recolour with { Greyscale = true },
+                "biLevel" when _recolour.Threshold is null && Share(reader, "thresh", "biLevel/@thresh") is { } threshold =>
+                    _recolour with { Threshold = threshold },
+                "lum" when _recolour.Luminance is null && Luminance(reader) is { } luminance =>
+                    _recolour with { Luminance = luminance },
+                "alphaModFix" when _recolour.Alpha is null => reader.GetAttribute("amt") is null
+                    ? _recolour with { Alpha = Whole }
+                    : Share(reader, "amt", "alphaModFix/@amt") is { } amount ? _recolour with { Alpha = amount } : null,
+                _ => null,
+            };
+
+            if (read is not null)
+            {
+                _recolour = read;
+            }
+            else if (string.Equals(name, "clrChange", StringComparison.Ordinal) && _key is null)
+            {
+                _key = (null, null, true);
+            }
+            else
+            {
+                Add("a:" + name);
+            }
+        }
+
+        private PictureLuminance? Luminance(XmlReader reader)
+        {
+            int bright = drawingMl.ReadPercentage(reader, "bright", "lum/@bright") ?? 0;
+            int contrast = drawingMl.ReadPercentage(reader, "contrast", "lum/@contrast") ?? 0;
+
+            // At a contrast of 100 % the rule's slope has no value.
+            return bright is >= -Whole and <= Whole && contrast is >= -Whole and < Whole
+                ? new PictureLuminance(bright, contrast)
+                : null;
         }
 
         /// <summary>A child of <c>xdr:blipFill</c> or <c>xdr:spPr</c>.</summary>
@@ -1467,7 +1600,7 @@ public static class DrawingReader
                     break;
 
                 case (PictureFillElement, BlipElement) when !string.Equals(name, ExtensionListElement, StringComparison.Ordinal):
-                    Add("a:" + name);
+                    Effect(reader, name);
                     break;
 
                 case (PictureFillElement, "stretch")

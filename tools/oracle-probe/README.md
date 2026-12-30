@@ -141,8 +141,9 @@ half of FS-03 **OPEN-52**, and FS-07 **OPEN-3**'s marked-file half; it opened FS
 **OPEN-54/55/56**, FS-01 **OPEN-42** and FS-07
 **OPEN-23**, each with the driver change its discovery task needs already named. `fs03-pictures.ps1`
 also carries the only raster builders in this directory — hand-written PNG, GIF and CMYK JPEG bytes,
-no encoder — and `tests/Rendlio.Layout.Tests/Fs03PictureProbeTests.cs` holds the record to their
-hashes and to its own arithmetic.
+no encoder. `fs03-grouped-pictures.ps1` (2026-12-29, RE-1857 and RE-1883) borrows them and closed
+**OPEN-54** and **OPEN-59**; `tests/Rendlio.Layout.Tests/RecolouredSamplesTests.cs` and
+`GroupedPictureTests.cs` hold the engine to what it read.
 
 FS-19 **OPEN-1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20** — every Open row of
 the drawing-shapes module that named a runnable rig task (measured 2026-12-03, RE-1162 phase 7) —

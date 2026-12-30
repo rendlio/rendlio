@@ -294,13 +294,6 @@ internal sealed partial class SvgWalker
             return false;
         }
 
-        if (ratio != SvgAspectRatio.Default)
-        {
-            // Carried per the specification. What Excel does with a nested viewport's value is not
-            // measured, and it ignores the root's, so the reading is reported.
-            Approximate(SvgConstructs.PreserveAspectRatio, element.Path);
-        }
-
         return true;
     }
 
@@ -603,11 +596,7 @@ internal sealed partial class SvgWalker
         var inner = SvgAffine.Concat(ctm, fit.Transform);
         bool clipped = false;
 
-        if (style.OverflowVisible)
-        {
-            Approximate(SvgConstructs.Overflow, element.Path);
-        }
-        else
+        if (!style.OverflowVisible)
         {
             if (!TryAxisAlignedRect(inner, fit.ContentX, fit.ContentY, fit.ContentWidth, fit.ContentHeight, out IrRect clip))
             {

@@ -87,6 +87,17 @@ function Invoke-Images {
     Set-Content -LiteralPath (Join-Path $SrcDir 'mark.svg') -NoNewline -Encoding utf8NoBOM -Value (
         '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48" viewBox="0 0 96 48">' +
         '<path d="M0 0H96V48H0Z" fill="#1EA01E"/><path d="M0 0H32V48H0Z" fill="#C81EC8"/></svg>')
+    # The same with no viewBox, and with one that holds a viewport of its own whose fit and overflow
+    # Excel may or may not honour: a square viewBox in a 2 : 1 viewport, and a path that leaves it.
+    Set-Content -LiteralPath (Join-Path $SrcDir 'bare.svg') -NoNewline -Encoding utf8NoBOM -Value (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48">' +
+        '<path d="M0 0H96V48H0Z" fill="#1EA01E"/><path d="M0 0H32V48H0Z" fill="#C81EC8"/></svg>')
+    Set-Content -LiteralPath (Join-Path $SrcDir 'nested.svg') -NoNewline -Encoding utf8NoBOM -Value (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">' +
+        '<path d="M0 0H96V96H0Z" fill="#1EA01E"/>' +
+        '<svg x="8" y="8" width="80" height="24" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="#C81EC8"/></svg>' +
+        '<svg x="8" y="40" width="80" height="24" viewBox="0 0 10 10" preserveAspectRatio="none"><path d="M0 0H10V10H0Z" fill="#DC1E1E"/></svg>' +
+        '<svg x="8" y="72" width="20" height="16" viewBox="0 0 10 8" overflow="visible"><path d="M0 0H20V8H0Z" fill="#1E3CDC"/></svg></svg>')
 }
 
 function Add-Box {
@@ -285,6 +296,47 @@ $Lums = [ordered] @{
     'b-40 c-20' = 'bright="-40000" contrast="-20000"'
 }
 
+# FS-03 §14.1: blip effects beside each other, in both orders where the order could be read, and the two
+# that no route of the object model writes. The whole list of effects replaces the a:lum of the save.
+$Dim = '<a:lum bright="20000" contrast="-40000"/>'
+$Steep = '<a:lum bright="10000" contrast="50000"/>'
+$Grey = '<a:grayscl/>'
+$Half = '<a:biLevel thresh="50000"/>'
+$Low = '<a:biLevel thresh="20000"/>'
+$Key = '<a:clrChange><a:clrFrom><a:srgbClr val="640000"/></a:clrFrom><a:clrTo><a:srgbClr val="640000"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>'
+$KeyDim = '<a:clrChange><a:clrFrom><a:srgbClr val="8A4D4D"/></a:clrFrom><a:clrTo><a:srgbClr val="8A4D4D"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>'
+$Swap = '<a:clrChange><a:clrFrom><a:srgbClr val="640000"/></a:clrFrom><a:clrTo><a:srgbClr val="0000FF"/></a:clrTo></a:clrChange>'
+$Chains = [ordered] @{
+    'lum, grey'          = $Dim + $Grey
+    'grey, lum'          = $Grey + $Dim
+    'lum, two'           = $Steep + $Low
+    'two, lum'           = $Low + $Dim
+    'lum, grey, two'     = $Steep + $Grey + $Low
+    'two, grey, lum'     = $Low + $Grey + $Dim
+    'key'                = $Key
+    'key, lum'           = $Key + $Dim
+    'lum, key'           = $Dim + $Key
+    'lum, key of result' = $Dim + $KeyDim
+    'swap'               = $Swap
+    'swap, grey'         = $Swap + $Grey
+    'key, alpha'         = $Key + '<a:alphaModFix amt="50000"/>'
+    'alpha, lum'         = '<a:alphaModFix amt="50000"/>' + $Dim
+    'alpha replaced'     = '<a:alphaRepl a="50000"/>'
+    'duotone'            = '<a:duotone><a:srgbClr val="203040"/><a:srgbClr val="F0E0A0"/></a:duotone>'
+    'duotone, lum'       = '<a:duotone><a:srgbClr val="203040"/><a:srgbClr val="F0E0A0"/></a:duotone>' + $Dim
+}
+
+# FS-03 OPEN-56: a stated fill rectangle, and tiles away from the identity.
+$Fills = [ordered] @{
+    'inset'       = '<a:stretch><a:fillRect l="10000" t="20000" r="30000" b="40000"/></a:stretch>'
+    'outset'      = '<a:stretch><a:fillRect l="-10000" t="-20000" r="20000" b="0"/></a:stretch>'
+    'tile'        = '<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>'
+    'tile half'   = '<a:tile tx="0" ty="0" sx="50000" sy="50000" flip="none" algn="tl"/>'
+    'tile centre' = '<a:tile tx="0" ty="0" sx="50000" sy="50000" flip="none" algn="ctr"/>'
+    'tile offset' = '<a:tile tx="127000" ty="63500" sx="50000" sy="50000" flip="none" algn="tl"/>'
+    'tile flipped' = '<a:tile tx="0" ty="0" sx="50000" sy="50000" flip="xy" algn="tl"/>'
+}
+
 # FS-03 §14.1: an xdr:style on a picture, one non-zero reference at a time.
 $Reference = { param($l, $f, $e) '<xdr:style><a:lnRef idx="{0}"><a:schemeClr val="accent2"/></a:lnRef><a:fillRef idx="{1}"><a:schemeClr val="accent6"/></a:fillRef><a:effectRef idx="{2}"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"/></xdr:style>' -f $l, $f, $e }
 $Styles = [ordered] @{
@@ -348,9 +400,12 @@ function Build-Vectors {
     <# .SYNOPSIS A cropped, a mirrored and a turned SVG picture: are they paths or a raster in the PDF? #>
     param([object] $Workbook)
 
-    foreach ($id in @('svg-plain', 'svg-crop', 'svg-flip', 'svg-90')) {
+    $images = [ordered] @{ 'svg-plain' = 'mark.svg'; 'svg-crop' = 'mark.svg'; 'svg-flip' = 'mark.svg'; 'svg-90' = 'mark.svg'
+        'svg-stretch' = 'mark.svg'; 'svg-bare' = 'bare.svg'; 'svg-nested' = 'nested.svg' }
+    foreach ($id in $images.Keys) {
         $sheet = New-Sheet -Workbook $Workbook -Name $id
-        $shape = Add-ProbePicture -Sheet $sheet -Image 'mark.svg' -Name 'subject' -Left 200 -Top 200 -Width 120 -Height 60
+        $height = if ($id -in 'svg-stretch', 'svg-bare', 'svg-nested') { 120 } else { 60 }
+        $shape = Add-ProbePicture -Sheet $sheet -Image $images[$id] -Name 'subject' -Left 200 -Top 200 -Width 120 -Height $height
         switch ($id) {
             'svg-crop' { $shape.PictureFormat.CropLeft = 18 }
             'svg-flip' { $shape.Flip($MsoFlipHorizontal) }
@@ -435,6 +490,17 @@ function Build-Ramps {
     }
 }
 
+function Build-Fills {
+    param([object] $Workbook)
+
+    $sheet = $Workbook.Worksheets.Item(1)
+    $top = 20
+    foreach ($name in $Fills.Keys) {
+        $null = Add-ProbePicture -Sheet $sheet -Image 'quad.png' -Name $name -Left 60 -Top $top -Width 200 -Height 60
+        $top += 90
+    }
+}
+
 function Build-OneCell {
     param([object] $Workbook)
 
@@ -469,7 +535,7 @@ function Convert-Anchors {
 
 function Edit-Drawing {
     <# .SYNOPSIS Rewrites one element of named pictures in a saved package's first drawing part. #>
-    param([string] $Package, [System.Collections.IDictionary] $Rewrites, [string] $Element, [string] $As = $Element)
+    param([string] $Package, [System.Collections.IDictionary] $Rewrites, [string] $Element, [string] $As = $Element, [switch] $Whole)
 
     $zip = [IO.Compression.ZipFile]::Open($Package, [IO.Compression.ZipArchiveMode]::Update)
     try {
@@ -477,9 +543,11 @@ function Edit-Drawing {
         $reader = New-Object IO.StreamReader($entry.Open())
         try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
         foreach ($name in $Rewrites.Keys) {
-            $pattern = '(name="' + [regex]::Escape($name) + '".*?)<' + $Element + '[^/]*/>'
+            $body = if ($Element -eq 'a:stretch') { '<a:stretch>.*?</a:stretch>' } else { '<' + $Element + '[^/]*/>' }
+            $pattern = '(name="' + [regex]::Escape($name) + '".*?)' + $body
+            $text = if ($Whole) { $Rewrites[$name] } else { '<' + $As + ' ' + $Rewrites[$name] + '/>' }
             $next = ([regex] $pattern).Replace($xml, [System.Text.RegularExpressions.MatchEvaluator] {
-                    param($m) $m.Groups[1].Value + '<' + $As + ' ' + $Rewrites[$name] + '/>' }, 1)
+                    param($m) $m.Groups[1].Value + $text }, 1)
             if ($next -eq $xml) { Write-Warning "No $Element was rewritten for '$name'." }
             $xml = $next
         }
@@ -520,6 +588,8 @@ $Probes = [ordered] @{
     'onecell'      = { param($w) Build-OneCell -Workbook $w }
     'ties'         = { param($w) Build-Ramps -Workbook $w -Cases $Ties -Image 'ramp200.png' -Token { param($s) $s.PictureFormat.CropLeft = 1 } }
     'alpha'        = { param($w) Build-Ramps -Workbook $w -Cases $Alphas -Token { param($s) $s.PictureFormat.Brightness = 0.6 } }
+    'chains'       = { param($w) Build-Ramps -Workbook $w -Cases $Chains -Token { param($s) $s.PictureFormat.Brightness = 0.6 } }
+    'fills'        = { param($w) Build-Fills -Workbook $w }
 }
 
 function Get-Selected { @($Probes.Keys | Where-Object { -not $Only -or $_ -like "*$Only*" }) }
@@ -553,6 +623,8 @@ switch ($Verb) {
             if ($id -eq 'ties') { Edit-Drawing -Package $book -Rewrites $Ties -Element 'a:srcRect' }
             if ($id -eq 'styled') { Add-Styles -Package $book }
             if ($id -eq 'onecell') { Convert-Anchors -Package $book }
+            if ($id -eq 'chains') { Edit-Drawing -Package $book -Rewrites $Chains -Element 'a:lum' -Whole }
+            if ($id -eq 'fills') { Edit-Drawing -Package $book -Rewrites $Fills -Element 'a:stretch' -Whole }
             if ($id -eq 'alpha') { Edit-Drawing -Package $book -Rewrites $Alphas -Element 'a:lum' -As 'a:alphaModFix' }
             Export-Markup -Package $book -Id $id
         }
