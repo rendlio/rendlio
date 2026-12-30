@@ -449,7 +449,12 @@ internal sealed partial class ChartPlanBuilder
             : body.H - (LabelsShown(other) ? beside.LineHeightPt + BelowLabelGap(beside) : 0.0);
         double pitch = size * (horizontal ? ChartDefaults.SideBySideLabelPitchFactor : ChartDefaults.LabelPitchFactor);
         double fit = Math.Floor(length / pitch);
-        return fit >= ChartDefaults.MaxDivisions ? ChartDefaults.MaxDivisions : Math.Max(1, (int)fit);
+
+        // Never fewer than two: an axis with zero inside it has a tick there whatever its unit, so no
+        // step up the ladder would bring it to one.
+        return fit >= ChartDefaults.MaxDivisions ? ChartDefaults.MaxDivisions
+            : fit >= ChartDefaults.MinDivisions ? (int)fit
+            : ChartDefaults.MinDivisions;
     }
 
     /// <summary>The widest label of the axis that runs up the plot.</summary>
