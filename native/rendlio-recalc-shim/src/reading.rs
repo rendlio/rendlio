@@ -33,13 +33,13 @@ pub fn is_day(day: f64, dates: DateSystem) -> bool {
 }
 
 /// The number a text spells with digits, a sign, a point and an exponent. What it has past 15 digits
-/// is cut off.
+/// is cut off. From 1E+308 on Excel takes none.
 pub fn numeral(text: &str) -> Option<f64> {
     let text = text.trim_matches(' ');
     if !text.bytes().any(|b| b.is_ascii_digit()) {
         return None;
     }
-    let n = text.parse::<f64>().ok().filter(|n| n.is_finite())?;
+    let n = text.parse::<f64>().ok().filter(|n| n.abs() < 1e308)?;
     if text.len() <= 15 {
         return Some(n);
     }

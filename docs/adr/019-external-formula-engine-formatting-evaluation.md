@@ -77,17 +77,20 @@ carries the full record, including what the absent directory cost while the row 
    - Normalising `LiteralValue::Int` to `f64` at the ABI boundary: FS-11 §4's `EngineValue` has one
      numeric kind and the engine returns two.
    - **What a rule's formula means** (amended 2026-12-29 and 2026-12-30, RE-1896; FS-11 §2.7 (b) states it, measured
-     in Excel over 673 rules). A defined name is a formula read from the cell that asks, so the shim
+     in Excel over 701 rules). A defined name is a formula read from the cell that asks, so the shim
      writes its tree in where the rule names it and registers no name with the engine: a name kept as
      one value was wrong for every reader but one. A rule is an array formula, so the shim turns the
      parsed tree into one that says it cell by cell. And where the engine answers a comparison, an `&`,
-     `TEXT`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim registers a corrected
-     function with the engine beside its own and names that one in the tree.
+     `TEXT`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim names a corrected
+     function in the tree. It asks the engine one call at a time and answers those between two questions;
+     through the engine, which copies every cell of a range for each call, they took several times as long.
    - **Some answers the shim gives itself** (same amendment), over the values in the engine's cells,
      because the engine's own cannot be put right from outside: `SUM` and `AVERAGE`, which it adds in an
      order of its own, so that a column that balances comes out as another number than Excel's; `COUNTIF`,
      `COUNTIFS`, `SUMIF` and `SUMIFS`, whose criteria it reads otherwise in more than ten ways; the place
-     `MATCH`, `VLOOKUP` and `HLOOKUP` find, for which it wants the cells in order; and `RANK`.
+     `MATCH`, `VLOOKUP` and `HLOOKUP` find, for which it wants the cells in order; `RANK`; and the adding
+     in `SUMPRODUCT`, which takes truth values and texts for numbers and arguments of different sizes. The
+     engine multiplies.
 
    **Where the line to an engine of our own runs** (ADR-002). The engine parses, resolves every reference,
    holds the cells and evaluates every expression. The shim changes what is asked, and answers in the

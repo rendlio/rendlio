@@ -3,9 +3,10 @@
 //! The engine evaluates every expression (ADR-002: Rendlio has no formula engine of its own). Some
 //! of its operators and argument conversions differ from Excel's, though, and a rule whose
 //! comparison differs paints other cells without a word. [`correct`] rewrites the parsed tree so
-//! that those places call one of the functions below, which [`register`] adds to the engine's own
-//! registry under the reserved prefix [`PREFIX`]. A rule cannot call them itself: no such name is
-//! in the published profile, so FS-11 §2.7 (c) row 1 refuses it.
+//! that those places call one of the functions below, under the reserved prefix [`PREFIX`]. They read
+//! what is given to them ([`answer`]) and never go through the engine, which would copy every cell of
+//! a range first. A rule cannot call them itself: no such name is in the published profile, so
+//! FS-11 §2.7 (c) row 1 refuses it.
 //!
 //! Every difference was measured in Excel 16.0.20625 on 2026-12-29; `spec/fixtures/REC/
 //! format-eval-rules` holds a rule for each with the cells Excel paints. In short:
@@ -27,15 +28,12 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::sync::{Arc, Once};
 
 use formualizer_common::{DateSystem, ExcelError, ExcelErrorKind, LiteralValue};
-use formualizer_eval::function::Function;
-use formualizer_eval::function_registry::register_function;
-use formualizer_eval::traits::{ArgumentHandle, CalcValue, FunctionContext};
 use formualizer_parse::parser::{ASTNode, ASTNodeType};
 
 use crate::cells::fold;
+use crate::given::{size_of_all, Given, List};
 use crate::lookup::LONGEST;
 use crate::pattern::{self, Pattern};
 use crate::preflight::plain_name;
@@ -43,8 +41,7 @@ use crate::reading::{is_day, read, Reading};
 use crate::reanchor::{children, map_children};
 use crate::shape::takes_all;
 
-/// The names this module adds to the engine's registry begin with this. `supported_functions`
-/// leaves them out: they are not functions a workbook can call.
+/// The names of the functions here begin with this. The engine knows none of them.
 pub const PREFIX: &str = "RENDLIO.";
 
 /// What stands before the name of a call that [`expand`] writes out once its arguments are values or
@@ -80,160 +77,109 @@ pub fn unanswered(why: &'static str) -> LiteralValue {
 
 // -- the functions ------------------------------------------------------------------------------
 
-/// What a function is given: one value, or the cells of a reference or an array.
-enum Given {
-    One(LiteralValue),
-    Cells(Vec<Vec<LiteralValue>>),
-}
-
-type Answer = fn(&[Given], DateSystem) -> LiteralValue;
-
-struct Correction {
-    name: &'static str,
-    answer: Answer,
-}
-
-impl Function for Correction {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-
-    fn eval<'a, 'b, 'c>(
-        &self,
-        args: &'c [ArgumentHandle<'a, 'b>],
-        ctx: &dyn FunctionContext<'b>,
-    ) -> Result<CalcValue<'b>, ExcelError> {
-        let mut given = Vec::with_capacity(args.len());
-        for arg in args {
-            let value = arg.value()?;
-            let is_range = matches!(value, CalcValue::Range(_));
-            given.push(match (is_range, value.into_literal()) {
-                (_, LiteralValue::Array(rows)) => Given::Cells(rows),
-                (true, one) => Given::Cells(vec![vec![one]]),
-                (false, one) => Given::One(one),
-            });
-        }
-        Ok(CalcValue::Scalar((self.answer)(&given, ctx.date_system())))
-    }
-
-    fn dispatch<'a, 'b, 'c>(
-        &self,
-        args: &'c [ArgumentHandle<'a, 'b>],
-        ctx: &dyn FunctionContext<'b>,
-    ) -> Result<CalcValue<'b>, ExcelError> {
-        self.eval(args, ctx)
-    }
-}
-
 /// Whether an error is one Excel has, and not one of the engine's own failures.
 pub fn is_excels(kind: ExcelErrorKind) -> bool {
     !matches!(kind, ExcelErrorKind::NImpl | ExcelErrorKind::Circ | ExcelErrorKind::Cancelled)
 }
 
-/// Adds the functions to the engine's registry, once for the process.
-pub fn register() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        formualizer_workbook::ensure_builtins_loaded();
-        let all: [(&'static str, Answer); 50] = [
-            ("RENDLIO.EQ", |g, _| compare(g, |o| o == Ordering::Equal, false)),
-            ("RENDLIO.NE", |g, _| compare(g, |o| o != Ordering::Equal, false)),
-            ("RENDLIO.LT", |g, _| compare(g, |o| o == Ordering::Less, true)),
-            ("RENDLIO.LE", |g, _| compare(g, |o| o != Ordering::Greater, true)),
-            ("RENDLIO.GT", |g, _| compare(g, |o| o == Ordering::Greater, true)),
-            ("RENDLIO.GE", |g, _| compare(g, |o| o != Ordering::Less, true)),
-            ("RENDLIO.JOIN", |g, _| pairwise(g, join)),
-            ("RENDLIO.TEXT", |g, _| each(&g[0], to_text)),
-            ("RENDLIO.OPERAND", |g, d| each(&g[0], |v| operand(v, d))),
-            ("RENDLIO.NUMBER", |g, d| each(&g[0], |v| to_number(v, d, true))),
-            ("RENDLIO.NEAR", |g, d| each(&g[0], |v| near(v, d))),
-            ("RENDLIO.PARITY", |g, d| each(&g[0], |v| parity(v, d))),
-            ("RENDLIO.VALUE", |g, d| each(&g[0], |v| to_number(v, d, false))),
-            ("RENDLIO.NO_TRUTH", |g, d| each(&g[0], |v| no_truth(v, d))),
-            ("RENDLIO.LOGICAL", |g, _| each(&g[0], to_logical)),
-            ("RENDLIO.NUMBERS", |g, d| numbers_of(&g[0], d, false)),
-            ("RENDLIO.COUNTED", |g, d| numbers_of(&g[0], d, true)),
-            ("RENDLIO.FILLED", |g, _| each(&g[0], filled)),
-            ("RENDLIO.GIVEN", |g, _| each(&g[0], filled)),
-            ("RENDLIO.LISTED", |g, _| listed(&g[0])),
-            ("RENDLIO.EITHER", |g, _| either(&g[0], false)),
-            ("RENDLIO.EITHER_TRUTH", |g, _| either(&g[0], true)),
-            ("RENDLIO.ANY_DAY", |g, d| each(&g[0], |v| any_day(v, d))),
-            ("RENDLIO.ZEROED", |g, _| each(&g[0], zeroed)),
-            ("RENDLIO.AND", |g, _| all_or_any(g, true)),
-            ("RENDLIO.OR", |g, _| all_or_any(g, false)),
-            ("RENDLIO.LAST_ADDED", |g, _| pairwise(g, last_added)),
-            ("RENDLIO.BASE", |g, _| pairwise(g, base)),
-            ("RENDLIO.DIVIDED", |g, _| pairwise(g, divided)),
-            ("RENDLIO.LARGEST", |g, _| each(&g[0], |v| rank(v, f64::ceil))),
-            ("RENDLIO.SMALLEST", |g, _| each(&g[0], |v| rank(v, f64::floor))),
-            ("RENDLIO.SERIAL", |g, d| each(&g[0], |v| serial(v, d))),
-            ("RENDLIO.DAY_OF", |g, d| each(&g[0], |v| day_of(v, d))),
-            ("RENDLIO.SCALE", |g, d| each(&g[0], |v| places(v, d, true))),
-            ("RENDLIO.PLACES", |g, d| each(&g[0], |v| places(v, d, false))),
-            ("RENDLIO.EARLY", |g, d| each(&g[0], |v| early(v, d))),
-            ("RENDLIO.DATED", dated),
-            ("RENDLIO.DATEPART", date_part),
-            ("RENDLIO.MONTHS_ON", months_on),
-            ("RENDLIO.LEAP_DAY", |g, d| each(&g[0], |v| leap_day(v, d))),
-            ("RENDLIO.DATEVALUE", |g, d| each(&g[0], |v| date_value(v, d))),
-            ("RENDLIO.VALUE_OF", |g, d| each(&g[0], |v| value_of(v, d))),
-            ("RENDLIO.SAID", |g, d| pairwise(g, |said, v| shown(said, v, d))),
-            ("RENDLIO.FIND", |g, _| find_text(g, false)),
-            ("RENDLIO.SEARCH", |g, _| find_text(g, true)),
-            ("RENDLIO.UPPER", |g, _| each(&g[0], |v| in_letters(v, true))),
-            ("RENDLIO.LOWER", |g, _| each(&g[0], |v| in_letters(v, false))),
-            ("RENDLIO.TRIM", |g, _| each(&g[0], trim)),
-            ("RENDLIO.UNITS", |g, _| each(&g[0], units)),
-            ("RENDLIO.CHARACTERS", |g, _| each(&g[0], characters)),
-        ];
-        for (name, answer) in all {
-            register_function(Arc::new(Correction { name, answer }));
-        }
-    });
+/// What `name`, one of the functions here, makes of `given`.
+pub fn answer(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
+    let of_each: fn(&LiteralValue, DateSystem) -> LiteralValue = match name {
+        "RENDLIO.TEXT" => |v, _| to_text(v),
+        "RENDLIO.OPERAND" => operand,
+        "RENDLIO.NUMBER" => |v, dates| to_number(v, dates, true),
+        "RENDLIO.NEAR" => near,
+        "RENDLIO.PARITY" => parity,
+        "RENDLIO.VALUE" => |v, dates| to_number(v, dates, false),
+        "RENDLIO.NO_TRUTH" => no_truth,
+        "RENDLIO.LOGICAL" => |v, _| to_logical(v),
+        "RENDLIO.FILLED" | "RENDLIO.GIVEN" => |v, _| filled(v),
+        "RENDLIO.ANY_DAY" => any_day,
+        "RENDLIO.ZEROED" => |v, _| zeroed(v),
+        "RENDLIO.LARGEST" => |v, _| rank(v, f64::ceil),
+        "RENDLIO.SMALLEST" => |v, _| rank(v, f64::floor),
+        "RENDLIO.SERIAL" => serial,
+        "RENDLIO.DAY_OF" => day_of,
+        "RENDLIO.SCALE" => |v, dates| places(v, dates, true),
+        "RENDLIO.PLACES" => |v, dates| places(v, dates, false),
+        "RENDLIO.EARLY" => early,
+        "RENDLIO.LEAP_DAY" => leap_day,
+        "RENDLIO.DATEVALUE" => date_value,
+        "RENDLIO.VALUE_OF" => value_of,
+        "RENDLIO.UPPER" => |v, _| in_letters(v, true),
+        "RENDLIO.LOWER" => |v, _| in_letters(v, false),
+        "RENDLIO.TRIM" => |v, _| trim(v),
+        "RENDLIO.UNITS" => |v, _| units(v),
+        "RENDLIO.CHARACTERS" => |v, _| characters(v),
+        _ => return of_all(name, given, dates),
+    };
+    given.swap_remove(0).map(|v| of_each(v, dates))
 }
 
-fn each(given: &Given, f: impl Fn(&LiteralValue) -> LiteralValue) -> LiteralValue {
-    match given {
-        Given::One(v) => f(v),
-        Given::Cells(rows) => {
-            array(rows.iter().map(|r| r.iter().map(&f).collect::<Vec<_>>()).collect())
-        }
+/// What a function makes of its arguments together.
+fn of_all(name: &str, mut given: Vec<Given>, dates: DateSystem) -> Given {
+    use Ordering::{Equal, Greater, Less};
+    match name {
+        "RENDLIO.EQ" => compare(&given, |o| o == Equal, false),
+        "RENDLIO.NE" => compare(&given, |o| o != Equal, false),
+        "RENDLIO.LT" => compare(&given, |o| o == Less, true),
+        "RENDLIO.LE" => compare(&given, |o| o != Greater, true),
+        "RENDLIO.GT" => compare(&given, |o| o == Greater, true),
+        "RENDLIO.GE" => compare(&given, |o| o != Less, true),
+        "RENDLIO.JOIN" => pairwise(&given, join),
+        "RENDLIO.LAST_ADDED" => pairwise(&given, last_added),
+        "RENDLIO.BASE" => pairwise(&given, base),
+        "RENDLIO.DIVIDED" => pairwise(&given, divided),
+        "RENDLIO.SAID" => pairwise(&given, |said, v| shown(said, v, dates)),
+        "RENDLIO.PICK" => pick(&given),
+        "RENDLIO.NUMBERS" => numbers_of(given.swap_remove(0), dates, false),
+        "RENDLIO.COUNTED" => numbers_of(given.swap_remove(0), dates, true),
+        "RENDLIO.LISTED" => listed(given.swap_remove(0)),
+        "RENDLIO.EITHER" => either(given.swap_remove(0), false),
+        "RENDLIO.EITHER_TRUTH" => either(given.swap_remove(0), true),
+        "RENDLIO.AND" => Given::One(all_or_any(&given, true)),
+        "RENDLIO.OR" => Given::One(all_or_any(&given, false)),
+        "RENDLIO.DATED" => Given::One(dated(&given, dates)),
+        "RENDLIO.DATEPART" => Given::One(date_part(&given, dates)),
+        "RENDLIO.MONTHS_ON" => Given::One(months_on(&given, dates)),
+        "RENDLIO.FIND" => Given::One(find_text(&given, false)),
+        "RENDLIO.SEARCH" => Given::One(find_text(&given, true)),
+        _ => unreachable!("only this module writes such a name: {name}"),
     }
 }
 
-fn array(rows: Vec<Vec<LiteralValue>>) -> LiteralValue {
-    match rows.as_slice() {
-        [row] if row.len() == 1 => rows[0][0].clone(),
-        _ => LiteralValue::Array(rows),
-    }
+/// One answer for each row and column that the arguments have together.
+fn for_each(given: &[Given], f: impl Fn(usize, usize) -> LiteralValue) -> Given {
+    let (rows, columns) = size_of_all(given);
+    let places = (0..rows).flat_map(|i| (0..columns).map(move |j| (i, j)));
+    Given::list(rows, columns, places.map(|(i, j)| f(i, j)).collect())
 }
 
 /// Two arguments pair by pair. One value goes with every cell of the other side; where one side is
 /// shorter, the pair is `#N/A`.
-fn pairwise(
-    given: &[Given],
-    f: impl Fn(&LiteralValue, &LiteralValue) -> LiteralValue,
-) -> LiteralValue {
-    let size = |g: &Given| match g {
-        Given::One(_) => (1, 1),
-        Given::Cells(rows) => (rows.len(), rows.first().map_or(0, Vec::len)),
-    };
-    fn at(g: &Given, i: usize, j: usize) -> Option<&LiteralValue> {
-        match g {
-            Given::One(v) => Some(v),
-            Given::Cells(rows) => {
-                let row = rows.get(if rows.len() == 1 { 0 } else { i })?;
-                row.get(if row.len() == 1 { 0 } else { j })
-            }
-        }
-    }
-    let ((r1, c1), (r2, c2)) = (size(&given[0]), size(&given[1]));
-    let pair = |i, j| match (at(&given[0], i, j), at(&given[1], i, j)) {
+fn pairwise(given: &[Given], f: impl Fn(&LiteralValue, &LiteralValue) -> LiteralValue) -> Given {
+    for_each(given, |i, j| match (given[0].at(i, j), given[1].at(i, j)) {
         (Some(a), Some(b)) => f(a, b),
-        _ => LiteralValue::Error(ExcelError::new(ExcelErrorKind::Na)),
+        _ => error(ExcelErrorKind::Na),
+    })
+}
+
+/// `IF` over several cells: `PICK(the conditions, what stands where one holds, and where not)`.
+fn pick(given: &[Given]) -> Given {
+    let branch = |at: usize, i, j| match given.get(at) {
+        Some(branch) => branch.at(i, j).map_or_else(|| error(ExcelErrorKind::Na), filled),
+        None => LiteralValue::Boolean(false),
     };
-    array((0..r1.max(r2)).map(|i| (0..c1.max(c2)).map(|j| pair(i, j)).collect()).collect())
+    for_each(given, |i, j| match given[0].at(i, j).map(to_logical) {
+        Some(LiteralValue::Boolean(false) | LiteralValue::Empty) => branch(2, i, j),
+        Some(LiteralValue::Boolean(true)) => branch(1, i, j),
+        Some(e @ LiteralValue::Error(_)) => e,
+        Some(other) => match number_of(&other) {
+            Some(n) => branch(if n != 0.0 { 1 } else { 2 }, i, j),
+            None => error(ExcelErrorKind::Value),
+        },
+        None => error(ExcelErrorKind::Na),
+    })
 }
 
 /// The first error of two values, the left one before the right.
@@ -251,9 +197,11 @@ pub fn number_of(v: &LiteralValue) -> Option<f64> {
     }
 }
 
-/// A number as Excel reads it to compare or to cut: its first 15 digits.
+/// A number as Excel reads it to compare or to cut: its first 15 digits. Those of the very largest
+/// ones make a number past the last there is, and Excel compares these to the last bit.
 pub fn first_digits(n: f64) -> f64 {
-    format!("{n:.*e}", DIGITS - 1).parse().unwrap_or(n)
+    let digits = format!("{n:.*e}", DIGITS - 1).parse();
+    digits.ok().filter(|digits: &f64| digits.is_finite()).unwrap_or(n)
 }
 
 /// The lowest and the highest number with the first 15 digits of `n`, which has no more of them.
@@ -263,11 +211,12 @@ pub fn digits_of(n: f64) -> (f64, f64) {
     }
     let half = 0.5 * 10f64.powi(n.abs().log10().floor() as i32 - (DIGITS as i32 - 1));
     let edge = |from: f64, out: fn(f64) -> f64, back: fn(f64) -> f64| {
-        let mut at = from;
+        // Beside the largest number there is none, and past it no step leads on.
+        let mut at = from.clamp(f64::MIN, f64::MAX);
         while first_digits(at) != n {
             at = back(at);
         }
-        while first_digits(out(at)) == n {
+        while out(at).is_finite() && first_digits(out(at)) == n {
             at = out(at);
         }
         at
@@ -303,7 +252,7 @@ pub fn has_lost_digits(text: &str) -> bool {
     })
 }
 
-fn compare(given: &[Given], holds: fn(Ordering) -> bool, ordered: bool) -> LiteralValue {
+fn compare(given: &[Given], holds: fn(Ordering) -> bool, ordered: bool) -> Given {
     pairwise(given, |a, b| {
         error_of(a, b).unwrap_or_else(|| match order(a, b, ordered) {
             Some(o) => LiteralValue::Boolean(holds(o)),
@@ -338,6 +287,15 @@ pub fn text_order(a: &str, b: &str) -> Option<Ordering> {
         SIGNS.find(c).or_else(of_letter)
     }
     let is_passed = |c: &char| matches!(c, '-' | '\'');
+    if a.is_ascii() && b.is_ascii() {
+        // Most pairs differ in one of the first letters, and a long column has many pairs.
+        fn letters(t: &str) -> impl Iterator<Item = char> + '_ {
+            t.bytes().filter(|b| !b"-'".contains(b)).map(|b| b.to_ascii_lowercase().into())
+        }
+        if let Some((c, d)) = letters(a).zip(letters(b)).find(|(c, d)| c != d) {
+            return Some(weight(c)?.cmp(&weight(d)?));
+        }
+    }
     let (a, b) = (a.to_lowercase(), b.to_lowercase());
     if a == b {
         return Some(Ordering::Equal);
@@ -942,8 +900,10 @@ fn all_or_any(given: &[Given], all: bool) -> LiteralValue {
     };
     for arg in given {
         let failed = match arg {
+            Given::Omitted => read(&LiteralValue::Number(0.0), true),
             Given::One(v) => read(v, true),
-            Given::Cells(rows) => rows.iter().flatten().find_map(|v| read(v, false)),
+            Given::List(list) => list.values.iter().find_map(|v| read(v, false)),
+            Given::Cells(cells) => cells.filled().find_map(|(_, _, v)| read(v, false)),
         };
         if let Some(error) = failed {
             return error;
@@ -958,50 +918,59 @@ fn all_or_any(given: &[Given], all: bool) -> LiteralValue {
 /// What `SUM`, `MIN` or `LARGE` reads of computed values. Of several it is the numbers, an empty cell
 /// being 0; one alone counts as what it is, and a text as the number in it. `COUNT` passes over an
 /// error and a text without one (`is_count`), and the others hand both on.
-fn numbers_of(given: &Given, dates: DateSystem, is_count: bool) -> LiteralValue {
-    match given {
-        Given::One(v @ LiteralValue::Text(t)) => match read(t, dates) {
-            Reading::No if is_count => v.clone(),
-            _ => to_number(v, dates, false),
-        },
-        Given::One(LiteralValue::Error(_)) if is_count => LiteralValue::Text(String::new()),
-        Given::One(v) => filled(v),
-        Given::Cells(rows) => {
-            let is_read = |v: &LiteralValue| match v {
-                LiteralValue::Boolean(_) | LiteralValue::Text(_) => false,
-                LiteralValue::Error(_) => !is_count,
-                _ => true,
-            };
-            let mut numbers: Vec<_> =
-                rows.iter().flatten().map(filled).filter(|v| is_read(v)).collect();
-            // An array has to hold something, and a text is passed over; one alone would be a value.
-            numbers.resize(numbers.len().max(1) + 1, LiteralValue::Text(String::new()));
-            LiteralValue::Array(vec![numbers])
-        }
+fn numbers_of(given: Given, dates: DateSystem, is_count: bool) -> Given {
+    if !matches!(given, Given::List(_) | Given::Cells(_)) {
+        return given.map(|v| match v {
+            LiteralValue::Text(t) if is_count && read(t, dates) == Reading::No => v.clone(),
+            LiteralValue::Text(_) => to_number(v, dates, false),
+            LiteralValue::Error(_) if is_count => LiteralValue::Text(String::new()),
+            other => filled(other),
+        });
     }
+    let (rows, columns) = given.size();
+    let mut numbers = given.spread(rows, columns);
+    numbers.retain(|v| match v {
+        LiteralValue::Boolean(_) | LiteralValue::Text(_) => false,
+        LiteralValue::Error(_) => !is_count,
+        _ => true,
+    });
+    for v in numbers.iter_mut().filter(|v| **v == LiteralValue::Empty) {
+        *v = LiteralValue::Number(0.0);
+    }
+    // A list has to hold something, and a text is passed over; one alone would be a value.
+    numbers.resize(numbers.len().max(1) + 1, LiteralValue::Text(String::new()));
+    Given::List(List { rows: numbers.len(), columns: 1, values: numbers })
 }
 
 /// One value as a list of one, which is what `ROW()` makes of it: `SUM(ROW()>3)` is 0 in every row,
 /// because `SUM` passes over a truth value and a text in a list.
-fn listed(given: &Given) -> LiteralValue {
-    LiteralValue::Array(match given {
-        Given::One(v) => vec![vec![filled(v)]],
-        Given::Cells(rows) => rows.iter().map(|r| r.iter().map(filled).collect()).collect(),
-    })
+fn listed(given: Given) -> Given {
+    let (rows, columns) = given.size();
+    let values = given.spread(rows, columns).iter().map(filled).collect();
+    Given::List(List { rows, columns, values })
 }
 
 /// A value of which only the branch taken says whether it is a list of one: no matter for a number,
 /// nor for a truth value that `AND` or `OR` asks for (`is_truth`).
-fn either(given: &Given, is_truth: bool) -> LiteralValue {
-    match given {
-        Given::Cells(rows) if rows.iter().flatten().any(|v| *v == LiteralValue::Empty) => {}
+fn either(given: Given, is_truth: bool) -> Given {
+    let is_same = match &given {
+        Given::One(LiteralValue::Text(_) | LiteralValue::Empty) => false,
+        Given::One(LiteralValue::Boolean(_)) => is_truth,
+        Given::Omitted | Given::One(_) => true,
         // Both a list and a cell pass over a text.
-        Given::Cells(_) => return listed(given),
-        Given::One(LiteralValue::Text(_) | LiteralValue::Empty) => {}
-        Given::One(LiteralValue::Boolean(_)) if !is_truth => {}
-        Given::One(v) => return v.clone(),
+        several => {
+            let (rows, columns) = several.size();
+            let is_empty = |i, j| several.at(i, j) == Some(&LiteralValue::Empty);
+            !(0..rows).any(|i| (0..columns).any(|j| is_empty(i, j)))
+        }
+    };
+    match given {
+        _ if !is_same => {
+            Given::One(unanswered("a choice between ROW() or COLUMN() and another value"))
+        }
+        several @ (Given::List(_) | Given::Cells(_)) => listed(several),
+        one => one,
     }
-    unanswered("a choice between ROW() or COLUMN() and another value")
 }
 
 /// `DATEPART(which, serial, the engine's answer)`: the days Excel has and the calendar has not.
@@ -1638,6 +1607,17 @@ mod tests {
         {
             assert!(!has_lost_digits(text), "{text}");
         }
+    }
+
+    /// `COUNTIF` asked for the numbers beside the largest one there is, and never came to an end.
+    #[test]
+    fn the_numbers_with_the_same_digits_end_at_the_largest_one() {
+        for n in [f64::MAX, f64::MIN, 1.79769313486231e308, 1e308, 0.3, -7.0, 5e-324, 0.0] {
+            let (low, high) = digits_of(first_digits(n));
+            assert!(low <= n && n <= high && low.is_finite() && high.is_finite(), "{n:e}");
+            assert_eq!((first_digits(low), first_digits(high)), (first_digits(n), first_digits(n)));
+        }
+        assert_eq!(digits_of(first_digits(f64::MAX)).1, f64::MAX);
     }
 
     #[test]

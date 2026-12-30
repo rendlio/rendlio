@@ -19,10 +19,10 @@
 use std::cmp::Ordering;
 
 use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
-use formualizer_parse::parser::{ASTNode, ASTNodeType};
 
 use crate::cells::{fold, Block, Cells, Key};
 use crate::corrections::{digits_of, error, first_digits, number_of, text_order, unanswered};
+use crate::given::Given;
 use crate::lookup::LONGEST;
 use crate::pattern::{units, Pattern};
 use crate::reading::{could_be, could_be_same, read, Reading};
@@ -203,18 +203,22 @@ fn error_named(text: &str) -> Option<ExcelErrorKind> {
         .find(|kind| kind.to_string().eq_ignore_ascii_case(text))
 }
 
-/// `name(args)`, the ranges being references and the criteria values. `None` leaves it to the engine:
-/// where an argument is something else or stands on no sheet of the workbook.
+/// `name(args)`, the ranges being cells and the criteria values. `None` leaves it to the engine where
+/// an argument is something else. `look` is told how many cells are looked at.
 pub fn answer(
     name: &str,
-    args: &[ASTNode],
+    args: &[Given],
     dates: DateSystem,
-    cells: impl Fn(&Block) -> Option<Cells>,
+    cells: impl Fn(Block) -> Option<Cells>,
+    look: impl Fn(usize) -> bool,
 ) -> Option<LiteralValue> {
-    let block = |at: usize| args.get(at).and_then(Block::of);
+    let range = |at: usize| match args.get(at) {
+        Some(Given::Cells(cells)) => Some(cells),
+        _ => None,
+    };
     let (sum, pairs) = match name {
-        "SUMIF" => (block(2).or_else(|| block(0)), &args[..args.len().min(2)]),
-        "SUMIFS" => (block(0), &args[args.len().min(1)..]),
+        "SUMIF" => (range(2).or_else(|| range(0)), &args[..args.len().min(2)]),
+        "SUMIFS" => (range(0), &args[args.len().min(1)..]),
         _ => (None, args),
     };
     if name.starts_with("SUM") && sum.is_none() || pairs.is_empty() || pairs.len() % 2 == 1 {
@@ -222,56 +226,57 @@ pub fn answer(
     }
     let mut conditions = Vec::new();
     for pair in pairs.chunks(2) {
-        let (Some(range), ASTNodeType::Literal(criterion)) =
-            (Block::of(&pair[0]), &pair[1].node_type)
-        else {
+        let Given::Cells(range) = &pair[0] else {
             return None;
         };
-        let range = cells(&range)?;
-        match Wanted::read(criterion, dates) {
+        match Wanted::read(&pair[1].value(), dates) {
             Ok(wanted) => conditions.push((range, wanted)),
             Err(answer) => return Some(answer),
         }
     }
     let size = |cells: &Cells| (cells.block.rows, cells.block.columns);
-    let (rows, columns) = size(&conditions[0].0);
+    let (rows, columns) = size(conditions[0].0);
     let sum = match sum {
         // `SUMIF` adds as many cells as it looks at, from the first one on.
-        Some(block) if name == "SUMIF" => Some(cells(&block.part((0, 0), (rows, columns)))?),
-        Some(block) => Some(cells(&block)?),
-        None => None,
+        Some(sum) if name == "SUMIF" => Some(cells(sum.block.part((0, 0), (rows, columns)))?),
+        other => other.cloned(),
     };
-    if conditions.iter().map(|(range, _)| range).chain(&sum).any(|c| size(c) != (rows, columns)) {
+    if conditions.iter().map(|(range, _)| *range).chain(&sum).any(|c| size(c) != (rows, columns)) {
         return Some(error(ExcelErrorKind::Value));
     }
     Some(match sum {
-        None => count(&conditions, dates).map_or_else(|why| why, LiteralValue::Number),
+        None => count(&conditions, dates, look).map_or_else(|why| why, LiteralValue::Number),
         Some(sum) => {
             let mut total = 0.0;
             let mut failed = None;
-            let answer =
-                each(&conditions, Some(&sum), dates, |down, across| match sum.at(down, across) {
+            let answer = each(&conditions, Some(&sum), dates, look, |down, across| {
+                match sum.at(down, across) {
                     e @ LiteralValue::Error(_) => {
                         failed.get_or_insert_with(|| e.clone());
                     }
                     v => total += number_of(v).unwrap_or(0.0),
-                });
+                }
+            });
             answer.err().or(failed).unwrap_or(LiteralValue::Number(total))
         }
     })
 }
 
 /// A range and what is asked of its cells. All of them are of one size.
-type Condition = (Cells, Wanted);
+type Condition<'a> = (&'a Cells, Wanted);
 
-fn count(conditions: &[Condition], dates: DateSystem) -> Result<f64, LiteralValue> {
+fn count(
+    conditions: &[Condition],
+    dates: DateSystem,
+    look: impl Fn(usize) -> bool,
+) -> Result<f64, LiteralValue> {
     if let [(range, wanted)] = conditions {
         if let Some(key) = wanted.key().filter(|key| !range.has_unsure(key)) {
             return Ok(range.count_places(&key) as f64);
         }
     }
     let mut found = 0_u64;
-    let looked_at = each(conditions, None, dates, |_, _| found += 1)?;
+    let looked_at = each(conditions, None, dates, look, |_, _| found += 1)?;
     // The others are empty in every range.
     let rest = conditions[0].0.block.count() - looked_at;
     let is_met = |(_, wanted): &Condition| wanted.meets(&LiteralValue::Empty, dates) == Some(true);
@@ -283,14 +288,15 @@ fn count(conditions: &[Condition], dates: DateSystem) -> Result<f64, LiteralValu
 
 /// Calls `with` for every place that meets the conditions, row by row, and says how many it looked at:
 /// all that hold something in one of the ranges or in `sum`, or fewer where the others meet nothing.
-/// `Err` where nobody but Excel can say whether one does.
+/// `Err` where nobody but Excel can say whether one does, or where there are too many for `look`.
 fn each(
     conditions: &[Condition],
     sum: Option<&Cells>,
     dates: DateSystem,
+    look: impl Fn(usize) -> bool,
     mut with: impl FnMut(u32, u32),
 ) -> Result<u64, LiteralValue> {
-    let mut look = |down: u32, across: u32| {
+    let mut meet = |down: u32, across: u32| {
         let mut is_sure = true;
         for (range, wanted) in conditions {
             match wanted.meets(range.at(down, across), dates) {
@@ -310,7 +316,7 @@ fn each(
     let places = match keyed.min_by_key(|(range, key)| range.count_places(key)) {
         Some((range, key)) => range.places(&key),
         None => {
-            let ranges = conditions.iter().map(|(range, _)| range).chain(sum);
+            let ranges = conditions.iter().map(|(range, _)| *range).chain(sum);
             let filled = ranges.flat_map(|c| c.filled().map(|(down, across, _)| (down, across)));
             let mut all: Vec<_> = filled.collect();
             // What is in order already, one range after the other, is merged and not sorted.
@@ -319,7 +325,10 @@ fn each(
             all
         }
     };
-    places.iter().try_for_each(|(down, across)| look(*down, *across))?;
+    if !look(places.len()) {
+        return Err(error(ExcelErrorKind::Value));
+    }
+    places.iter().try_for_each(|(down, across)| meet(*down, *across))?;
     Ok(places.len() as u64)
 }
 
@@ -327,12 +336,12 @@ fn each(
 mod tests {
     use super::*;
     use crate::cells::tests::{column, text};
-    use crate::corrections::{literal, take_unanswered};
+    use crate::corrections::take_unanswered;
 
     /// What `COUNTIF` says over the cells, and `None` for no answer.
     fn count_if(cells: &[LiteralValue], criterion: LiteralValue) -> Option<f64> {
         let wanted = Wanted::read(&criterion, DateSystem::Excel1900).ok()?;
-        count(&[(column(3, cells), wanted)], DateSystem::Excel1900).ok()
+        count(&[(&column(3, cells), wanted)], DateSystem::Excel1900, |_| true).ok()
     }
 
     #[test]
@@ -408,11 +417,14 @@ mod tests {
         let names = [text("a"), text("b"), text("a"), text("a"), text("c")];
         let amounts =
             [number(0.1), number(5.0), number(0.2), number(-0.3), error(ExcelErrorKind::Div)];
-        let tree = |t: &str| crate::parse_formula(t).expect("parse");
         let sum = |criterion: &str| {
-            let args = [tree("$A$1:$A$5"), literal(text(criterion)), tree("$B$1:$B$5")];
-            let cells = |b: &Block| Some(column(1, if b.left == 1 { &names } else { &amounts }));
-            answer("SUMIF", &args, DateSystem::Excel1900, cells).expect("an answer")
+            let [names, amounts] = [&names, &amounts].map(|c| Given::Cells(column(1, c)));
+            let args = [names, Given::One(text(criterion)), amounts.clone()];
+            let cells = |_| match &amounts {
+                Given::Cells(cells) => Some(cells.clone()),
+                _ => None,
+            };
+            answer("SUMIF", &args, DateSystem::Excel1900, cells, |_| true).expect("an answer")
         };
         assert_eq!(sum("a"), number(0.1 + 0.2 - 0.3));
         assert_eq!(sum("<>a"), error(ExcelErrorKind::Div));

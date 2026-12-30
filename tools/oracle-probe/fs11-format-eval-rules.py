@@ -335,6 +335,29 @@ for i, f in enumerate(('done_in_plan', 'done', 'late', 'planned', 'K$4=chosen', 
     sheets.append((f'Plan {i + 1}', plan, [('K5:AN21', f)]))
 
 
+# --- the sheet Columns: a column looked at whole for every cell, blocks of other sizes, whole lines -----
+
+listed = {}
+for r, row in enumerate([
+        ('North', 120.5, 46385, 1.7976931348623157e308), ('South', 80, 46320, 5), ('North', 99, 46391, -1.7976931348623157e308),
+        ('East', None, 46385, 1e308), ('South', 310, 46300, 1.7976931348623157e308), ('east', 'n/a', 46022, 0),
+        ('North', 120.5, None, 7), ('West', -4, 46401, None), ('South', 310, 46385, 5), (None, 15, 46355, 3)], 1):
+    for c, v in enumerate(row, 1):
+        if v is not None:
+            listed[r, c] = v
+sheets.append(('Columns', listed, [(f'{column(FIRST + i)}1:{column(FIRST + i)}10', f) for i, f in enumerate([
+    'COUNTIF($D$1:$D$10,$D1)>1', 'COUNTIFS($D$1:$D$10,$D1,$A$1:$A$10,"<>")=1', 'SUMIF($D$1:$D$10,$D1,$B$1:$B$10)>300',
+    '$D1=$D$1', '$D1<$D$1', 'MATCH($D1,$D$1:$D$10,0)=ROW()',
+    '$B1=MAX(IF($A$1:$A$10=$A1,$B$1:$B$10))', '$B1=MIN(IF($A$1:$A$10=$A1,IF($B$1:$B$10>0,$B$1:$B$10)))',
+    'SUM(IF($A$1:$A$10=$A1,$B$1:$B$10,0))>300', 'COUNT(IF($B$1:$B$10,$C$1:$C$10,"x"))=ROW()',
+    'SUMPRODUCT(--(MONTH($C$1:$C$10)=MONTH($C1)))>2', 'SUMPRODUCT((LEN($A$1:$A$10)>LEN($A1))*$C$1:$C$10)>200000',
+    'SUMPRODUCT(--ISNUMBER(SEARCH($A1,$A$1:$A$10)))>2', 'MAX(($A$1:$A$10=$A1)*$C$1:$C$10)=$C1',
+    'SUM(($A$1:$A$10=$A1)*(LEN($A$1:$A$10)^2))>50', 'SUM(IF(MONTH($C$1:$C$10)=12,$B$1:$B$10))=$B1+629.5',
+    'SUMPRODUCT($C$1:$C$10,$D1)', 'ISERROR(SUMPRODUCT($C$1:$C$10,$C1))', 'ISERROR(SUMPRODUCT($C$1:$C$10*1,$C$1:$C$9))',
+    'COUNT($C$1:$C$3*$C$1:$C$5)=3', 'MATCH(1,($A$1:$A$3=$A1)*($C$1:$C$10=$C1),0)=ROW()', 'ISNA(MATCH(46385,$B$1:$C$10,0))',
+    'ISNA(MATCH(46385,$B$1:$C$10*1,0))', 'ISNA(MATCH($C1,$C1+0,0))', 'ROW($5:$5)=ROW()', 'ROW(1:1)>5',
+    'COLUMN($C:$C)=$D1', 'COUNTIF($A$1:$A$10,">"&$A1)<4'])]))
+
 # --- the package ----------------------------------------------------------------------------------
 
 def cell(ref, v):

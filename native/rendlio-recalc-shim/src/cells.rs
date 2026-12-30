@@ -21,17 +21,21 @@ pub struct Block {
     pub left: u32,
     pub rows: u32,
     pub columns: u32,
+    /// Whether it is written as one cell and not as a range, `A1` and not `A1:A1`.
+    pub is_cell: bool,
 }
 
 impl Block {
-    pub fn of(node: &ASTNode) -> Option<Block> {
-        let ASTNodeType::Reference { reference, .. } = &node.node_type else {
-            return None;
-        };
+    pub fn of(reference: &ReferenceType) -> Option<Block> {
         match reference {
-            ReferenceType::Cell { sheet, row, col, .. } => {
-                Some(Block { sheet: sheet.clone(), top: *row, left: *col, rows: 1, columns: 1 })
-            }
+            ReferenceType::Cell { sheet, row, col, .. } => Some(Block {
+                sheet: sheet.clone(),
+                top: *row,
+                left: *col,
+                rows: 1,
+                columns: 1,
+                is_cell: true,
+            }),
             ReferenceType::Range { sheet, start_row, start_col, end_row, end_col, .. } => {
                 let (top, bottom) = (start_row.unwrap_or(1), end_row.unwrap_or(MAX_ROW as u32));
                 let (left, right) = (start_col.unwrap_or(1), end_col.unwrap_or(MAX_COL as u32));
@@ -41,6 +45,7 @@ impl Block {
                     left: left.min(right),
                     rows: top.abs_diff(bottom) + 1,
                     columns: left.abs_diff(right) + 1,
+                    is_cell: false,
                 })
             }
             _ => None,
@@ -55,6 +60,7 @@ impl Block {
             left: self.left + across,
             rows,
             columns,
+            is_cell: (rows, columns) == (1, 1),
         }
     }
 
@@ -66,37 +72,40 @@ impl Block {
         u64::from(self.rows) * u64::from(self.columns)
     }
 
-    /// The reference again. One cell is a cell, and [`Block::range`] says it as a range.
+    /// The reference again. Where it is all of a column or a row it names no end, and the engine
+    /// goes no further than the sheet is used.
     pub fn node(&self) -> ASTNode {
-        if !self.is_one() {
-            return self.range();
-        }
-        node(ReferenceType::Cell {
-            sheet: self.sheet.clone(),
-            row: self.top,
-            col: self.left,
-            row_abs: true,
-            col_abs: true,
-        })
+        let sheet = self.sheet.clone();
+        let reference = if self.is_cell {
+            let (row, col) = (self.top, self.left);
+            ReferenceType::Cell { sheet, row, col, row_abs: true, col_abs: true }
+        } else {
+            let axis = |from: u32, count: u32, all: i64| {
+                if i64::from(count) == all {
+                    (None, None)
+                } else {
+                    (Some(from), Some(from + (count - 1)))
+                }
+            };
+            let (start_row, end_row) = axis(self.top, self.rows, MAX_ROW);
+            let (start_col, end_col) = match start_row {
+                None => (Some(self.left), Some(self.left + (self.columns - 1))),
+                Some(_) => axis(self.left, self.columns, MAX_COL),
+            };
+            ReferenceType::Range {
+                sheet,
+                start_row,
+                start_col,
+                end_row,
+                end_col,
+                start_row_abs: true,
+                start_col_abs: true,
+                end_row_abs: true,
+                end_col_abs: true,
+            }
+        };
+        ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None)
     }
-
-    pub fn range(&self) -> ASTNode {
-        node(ReferenceType::Range {
-            sheet: self.sheet.clone(),
-            start_row: Some(self.top),
-            start_col: Some(self.left),
-            end_row: Some(self.top + (self.rows - 1)),
-            end_col: Some(self.left + (self.columns - 1)),
-            start_row_abs: true,
-            start_col_abs: true,
-            end_row_abs: true,
-            end_col_abs: true,
-        })
-    }
-}
-
-fn node(reference: ReferenceType) -> ASTNode {
-    ASTNode::new(ASTNodeType::Reference { original: String::new(), reference }, None)
 }
 
 /// What a cell can be equal to.
@@ -235,7 +244,7 @@ impl Book {
     pub fn cells(
         &self,
         sheet: usize,
-        block: &Block,
+        block: Block,
         read: impl Fn(u32, u32) -> LiteralValue,
     ) -> Cells {
         let last = block.left + (block.columns - 1);
@@ -246,11 +255,12 @@ impl Book {
         let columns = self.sheets[sheet].range(block.left..=last).map(|(left, (rows, column))| {
             (left - block.left, column.get_or_init(|| load(*left, rows)).clone())
         });
-        Cells { block: block.clone(), columns: columns.collect() }
+        Cells { columns: columns.collect(), block }
     }
 }
 
 /// A block, and those of its columns that hold something.
+#[derive(Clone)]
 pub struct Cells {
     pub block: Block,
     /// Each with how far across it stands, in order.
@@ -288,12 +298,35 @@ impl Cells {
         Box::new(all.into_iter())
     }
 
-    /// How far down and across it holds something, one cell at least.
-    pub fn extent(&self) -> (u32, u32) {
-        let last = self
-            .filled()
-            .fold((0, 0), |last, (down, across, _)| (last.0.max(down), last.1.max(across)));
-        (last.0 + 1, last.1 + 1)
+    /// Those of a single column that hold something, from `down` on.
+    pub fn below(&self, down: u32) -> impl Iterator<Item = (u32, &LiteralValue)> {
+        let (top, last) = (self.block.top, self.block.top + (self.block.rows - 1));
+        let column = self.columns.iter().flat_map(move |(_, c)| c.within(top + down, last));
+        column.map(move |(row, value)| (row - top, value))
+    }
+
+    /// Those of a single row that hold something, from `across` on.
+    pub fn beside(&self, across: u32) -> impl Iterator<Item = (u32, &LiteralValue)> {
+        let from = self.columns.partition_point(|(there, _)| *there < across);
+        let row = self.columns[from..].iter().map(|(there, c)| (*there, c.at(self.block.top)));
+        row.filter(|(_, value)| **value != LiteralValue::Empty)
+    }
+
+    /// How many hold something.
+    pub fn count(&self) -> usize {
+        let (top, last) = (self.block.top, self.block.top + (self.block.rows - 1));
+        let of = |c: &Column| {
+            c.rows.partition_point(|r| *r <= last) - c.rows.partition_point(|r| *r < top)
+        };
+        self.columns.iter().map(|(_, column)| of(column)).sum()
+    }
+
+    /// How many rows there are down to the last one that holds something.
+    pub fn depth(&self) -> u32 {
+        let (top, end) = (self.block.top, self.block.top + self.block.rows);
+        let of = |c: &Column| c.rows[..c.rows.partition_point(|r| *r < end)].last().copied();
+        let last = self.columns.iter().filter_map(|(_, column)| of(column)).max();
+        last.map_or(0, |last| (last + 1).saturating_sub(top))
     }
 
     /// Whether it may hold something that `SUMPRODUCT` takes for 0 and the engine for a number.
@@ -344,11 +377,19 @@ impl Cells {
 pub(crate) mod tests {
     use super::*;
 
+    pub(crate) fn reference(text: &str) -> ReferenceType {
+        match crate::parse_formula(text).expect("a formula").node_type {
+            ASTNodeType::Reference { reference, .. } => reference,
+            other => panic!("{other:?}"),
+        }
+    }
+
     /// One column from `top` on.
     pub(crate) fn column(top: u32, values: &[LiteralValue]) -> Cells {
         let held = (top..).zip(values).filter(|(_, v)| **v != LiteralValue::Empty);
         let (rows, cells) = held.map(|(row, v)| (row, v.clone())).unzip();
-        let block = Block { sheet: None, top, left: 1, rows: values.len() as u32, columns: 1 };
+        let block = Block::of(&reference(&format!("A{top}:A{}", top + values.len() as u32 - 1)));
+        let block = block.expect("a range");
         Cells::new(block, vec![(0, Arc::new(Column::new(rows, cells, DateSystem::Excel1900)))])
     }
 
@@ -377,7 +418,7 @@ pub(crate) mod tests {
         assert_eq!(cells.places(&Key::Text("smith ".to_string())), [(3, 0), (6, 0)]);
         assert_eq!(cells.places(&Key::number(0.3)), [(4, 0), (5, 0)]);
         assert!(cells.has_odd());
-        assert_eq!(cells.filled().count(), 6);
+        assert_eq!((cells.filled().count(), cells.count(), cells.depth()), (6, 6, 7));
         for (down, expected) in [(0, number(7.0)), (2, NOTHING.clone()), (3, text("Smith "))] {
             assert_eq!(cells.at(down, 0), &expected);
         }
@@ -385,7 +426,9 @@ pub(crate) mod tests {
         // Of a part only what lies in it.
         cells.block = cells.block.part((1, 0), (2, 1));
         assert_eq!(cells.places(&Key::number(7.0)), [(0, 0)]);
-        assert_eq!(cells.filled().count(), 1);
+        assert_eq!((cells.filled().count(), cells.count(), cells.depth()), (1, 1, 1));
+        cells.block = cells.block.part((1, 0), (1, 1));
+        assert_eq!((cells.count(), cells.depth()), (0, 0));
     }
 
     /// A sheet with one cell in its last row and column costs one cell and not all before it.
@@ -394,12 +437,21 @@ pub(crate) mod tests {
         let last = (MAX_ROW as u32, MAX_COL as u32);
         let book = Book::new(vec![vec![(2, 2), last, (1, 3), (2, 1)]], DateSystem::Excel1900);
         let read = |row, column| LiteralValue::Int(i64::from(row * 10 + column));
-        let whole = Block { sheet: None, top: 1, left: 1, rows: last.0, columns: last.1 };
-        let cells = book.cells(0, &whole, read);
+        let whole = Block::of(&reference("$1:$1048576")).expect("all rows");
+        let cells = book.cells(0, whole.clone(), read);
         let places: Vec<_> = cells.filled().map(|(down, across, _)| (down, across)).collect();
         assert_eq!(places, [(0, 2), (1, 0), (1, 1), (last.0 - 1, last.1 - 1)]);
         assert_eq!(cells.at(1, 1), &LiteralValue::Int(22));
         assert_eq!(cells.at(5, 5), &LiteralValue::Empty);
-        assert_eq!(book.cells(0, &whole.part((0, 1), (2, 1)), read).filled().count(), 1);
+        assert_eq!(book.cells(0, whole.part((0, 1), (2, 1)), read).filled().count(), 1);
+    }
+
+    #[test]
+    fn a_block_is_a_reference_again() {
+        for text in ["$B$2", "$B$2:$B$2", "$B$2:$D$9", "$B:$D", "$2:$9", "Other!$A$1"] {
+            let block = Block::of(&reference(text)).expect("cells");
+            let said = formualizer_parse::pretty::canonical_formula(&block.node());
+            assert_eq!(said, format!("={text}"));
+        }
     }
 }

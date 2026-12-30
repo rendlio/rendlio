@@ -44,7 +44,7 @@ public sealed class FormatEvalRulesFixtureTests
         ];
 
         stated.Zip(listed).Where(static pair => pair.First != pair.Second).ShouldBeEmpty();
-        (stated.Length, listed.Length).ShouldBe((673, 673));
+        (stated.Length, listed.Length).ShouldBe((701, 701));
 
         // And every one of them was read off Excel: the generator leaves a question mark.
         File.ReadAllText(Path.Combine(directory, "rules.tsv")).ShouldNotContain("\t?\n");

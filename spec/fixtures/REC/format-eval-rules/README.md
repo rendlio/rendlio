@@ -1,7 +1,7 @@
 # REC/format-eval-rules
 
 **Exercises:** FS-11 §2.7 (b), how a conditional-formatting rule's formula is read, and FS-04 §5.11,
-what a rule makes of its answer. 673 formula rules on twenty sheets, each with the cells desktop Excel
+what a rule makes of its answer. 701 formula rules on twenty-one sheets, each with the cells desktop Excel
 paints for it.
 
 **Registered under:** `F-REC-format-eval`.
@@ -29,6 +29,7 @@ paints for it.
 | `Ledger` | a column of amounts that balances, by accounts, errors among amounts, `RANK`, and `SUMPRODUCT` over numbers kept as texts |
 | `Places` | `MATCH`, `VLOOKUP` and `HLOOKUP` in order over cells that are in none, that fall, or that are of several kinds |
 | `Edges` | numbers just below a whole one, half a second before midnight, 29 February 1900, places of `ROUND` in a cell |
+| `Columns` | a column looked at whole for every cell (`MAX(IF(…))`, `SUMPRODUCT(--(MONTH(…)=…))`), ranges of different sizes, `MATCH` in a block, `ROW(5:5)`, and the largest number there is as a criterion |
 | `Plan 1` to `Plan 8` | seventeen tasks over thirty periods, drawn with cells. The bars are names that read names, with relative rows and columns; the eight rules cover the same cells, so each has a sheet of its own |
 
 `Rules` reads its answers off the row: under `SUM(LEN($D$1:$D$3))=ROW()-1` the painted row is the sum
@@ -37,7 +38,7 @@ plus one. So a rule that is evaluated otherwise paints another row, not merely n
 ## Expected
 
 Every rule paints exactly the cells of `rules.tsv`, or it is refused and W2502 names the cause. No rule
-paints anything else. Today 641 agree and 32 are refused; the test below holds the list.
+paints anything else. Today 669 agree and 32 are refused; the test below holds the list.
 
 `native/tests/Rendlio.Recalc.Native.Tests/FormatEvalRulesTests.cs`, in the native lane, because it needs
 the formula library:

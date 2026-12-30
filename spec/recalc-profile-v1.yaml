@@ -28,7 +28,7 @@
 # a scope entry with no fixture is visible as a missing key rather than as an absent argument.
 # `argForms` states the forms in which the function is certified, and a call in any other form refuses
 # the rule: the engine may answer for the first of several cells only, or hand back a number for a
-# TEXT format it does not know. REC/format-eval-rules compares 673 rules in these forms with what
+# TEXT format it does not know. REC/format-eval-rules compares 701 rules in these forms with what
 # Excel paints. The notation, one entry per form, its arguments separated by commas:
 #   range        cells: one, several, whole rows or columns
 #   array        cells or several computed values

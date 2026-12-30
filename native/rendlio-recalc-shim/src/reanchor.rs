@@ -98,7 +98,7 @@ pub fn reanchor(node: &ASTNode, dr: i64, dc: i64) -> ASTNode {
     }
 }
 
-fn shift_reference(r: &ReferenceType, dr: i64, dc: i64) -> ReferenceType {
+pub fn shift_reference(r: &ReferenceType, dr: i64, dc: i64) -> ReferenceType {
     match r {
         ReferenceType::Cell { sheet, row, col, row_abs, col_abs } => ReferenceType::Cell {
             sheet: sheet.clone(),

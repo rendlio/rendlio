@@ -7,7 +7,10 @@
 //!
 //! The engine does the first for operators and not the second: `LEN($D$1:$D$3)` is its answer for
 //! D1 alone, in silence. So such a call is written out — `{LEN($D$1);LEN($D$2);LEN($D$3)}` — and the
-//! engine evaluates every one of them. Nothing here computes a value (ADR-002).
+//! engine evaluates every one of them. Only the call is: what stands around it is an operator, which
+//! takes the list as it takes a range, and written out with it a column of 5,000 cells would be asked
+//! 5,000 times over for every cell a rule covers. An `IF` that only picks between cells is not written
+//! out either ([`is_picked`]). Nothing here computes a value (ADR-002).
 //!
 //! Which functions Excel really asks once for each cell is not decided here: `VLOOKUP` and `INDEX`
 //! take the first cell only, `EDATE` answers with an error. [`calls`] says what every call is given,
@@ -77,6 +80,10 @@ fn is_whole_line(arg: &ASTNode) -> bool {
 
 pub fn shape(node: &ASTNode) -> Shape {
     match &node.node_type {
+        // A part that is the same for every cell and was computed once.
+        ASTNodeType::Literal(LiteralValue::Array(rows)) => {
+            Shape::Grid(rows.len() as u32, rows.first().map_or(0, Vec::len) as u32)
+        }
         ASTNodeType::Literal(_) | ASTNodeType::Omitted => Shape::One,
         ASTNodeType::Reference { reference, .. } => match reference {
             ReferenceType::Cell { .. } => Shape::One,
@@ -112,9 +119,36 @@ pub fn shape(node: &ASTNode) -> Shape {
     }
 }
 
+/// Whether `ROW` is asked for one whole row (`ROW(5:5)`), or `COLUMN` for one whole column: one number.
+fn is_line(name: &str, of: &ASTNode) -> bool {
+    let ASTNodeType::Reference { reference, .. } = &of.node_type else {
+        return false;
+    };
+    let ReferenceType::Range {
+        start_row,
+        start_col,
+        end_row,
+        end_col,
+        start_row_abs,
+        start_col_abs,
+        end_row_abs,
+        end_col_abs,
+        ..
+    } = reference
+    else {
+        return false;
+    };
+    let (from, to) = match name {
+        "ROW" => ((start_row, start_row_abs), (end_row, end_row_abs)),
+        _ => ((start_col, start_col_abs), (end_col, end_col_abs)),
+    };
+    from.0.is_some() && from == to
+}
+
 fn call_shape(name: &str, args: &[ASTNode]) -> Shape {
     let every = |args: &[ASTNode]| args.iter().map(shape).fold(Shape::One, join);
     match (name, args) {
+        ("ROW" | "COLUMN", [of]) if is_line(name, of) => Shape::One,
         ("ROW", [of]) => match shape(of) {
             Shape::Grid(1, _) => Shape::One,
             Shape::Grid(rows, _) => Shape::Grid(rows, 1),
@@ -279,21 +313,43 @@ fn settle(node: &ASTNode, room: &mut u64) -> Result<ASTNode, String> {
                     return Err("an operator over a whole column or row".to_string());
                 }
             }
-            map_children(node, &mut |child| keep(settle(child, room), child))
+            map_children(node, &mut |child| keep(part(child, room), child))
         }
-        _ => map_children(node, &mut |child| {
-            let answer = match shape(child) {
-                Shape::One => settle(child, room),
-                Shape::Grid(rows, cols) if one_for_each(child) => {
-                    write_out(child, rows, cols, room)
-                }
-                Shape::Loose if one_for_each(child) => Err(NOT_ONE_BY_ONE.to_string()),
-                _ => settle(child, room),
-            };
-            keep(answer, child)
-        }),
+        _ => map_children(node, &mut |child| keep(part(child, room), child)),
     };
     failed.map_or(Ok(out), Err)
+}
+
+/// A part of a call or of an operator.
+fn part(node: &ASTNode, room: &mut u64) -> Result<ASTNode, String> {
+    let ASTNodeType::Function { name, args } = &node.node_type else {
+        return settle(node, room);
+    };
+    match shape(node) {
+        _ if !one_for_each(node) => settle(node, room),
+        Shape::Grid(..) if is_picked(name, args) => {
+            let args = args.iter().map(|arg| part(arg, room)).collect::<Result<_, _>>()?;
+            Ok(crate::corrections::call("RENDLIO.PICK", args))
+        }
+        Shape::Grid(rows, cols) => write_out(node, rows, cols, room),
+        _ => Err(NOT_ONE_BY_ONE.to_string()),
+    }
+}
+
+/// Whether a call is an `IF` that picks between cells and constants, which are there whatever the
+/// conditions say. Another branch may have an answer only where a condition picks it.
+fn is_picked(name: &str, args: &[ASTNode]) -> bool {
+    fn is_plain(arg: &ASTNode) -> bool {
+        match &arg.node_type {
+            ASTNodeType::Literal(_) | ASTNodeType::Reference { .. } => true,
+            ASTNodeType::BinaryOp { op, left, right } => {
+                op.contains(['=', '<', '>']) && is_plain(left) && is_plain(right)
+            }
+            ASTNodeType::Function { name, args } => is_picked(name, args) && is_plain(&args[0]),
+            _ => false,
+        }
+    }
+    name.eq_ignore_ascii_case("IF") && args.len() > 1 && args[1..].iter().all(is_plain)
 }
 
 fn write_out(node: &ASTNode, rows: u32, cols: u32, room: &mut u64) -> Result<ASTNode, String> {
@@ -406,15 +462,35 @@ mod tests {
         assert_eq!(out("SUM(LEN($D$1:$D$3))"), "=SUM({LEN($D$1);LEN($D$2);LEN($D$3)})");
         assert_eq!(
             out("SUMPRODUCT(--(MONTH($A$1:$A$2)=C1),$B$1:$B$2)"),
-            "=SUMPRODUCT({--(MONTH($A$1)=C1);--(MONTH($A$2)=C1)},$B$1:$B$2)"
+            "=SUMPRODUCT(--({MONTH($A$1);MONTH($A$2)}=C1),$B$1:$B$2)"
         );
         assert_eq!(
-            out("SUM(IF($A$1:$B$1>1,5))"),
-            "=SUM({RENDLIO.FILLED(IF($A$1>1,5)),RENDLIO.FILLED(IF($B$1>1,5))})"
+            out("SUM(IF($A$1:$B$1>1,$C1+1))"),
+            "=SUM({RENDLIO.FILLED(IF($A$1>1,$C1+1)),RENDLIO.FILLED(IF($B$1>1,$C1+1))})"
         );
         assert_eq!(out("SUM(ROW($A$2:$C$3))"), "=SUM({ROW($A$2);ROW($A$3)})");
         // Relative corners move with the rule, both of them; the cells between do the same.
         assert_eq!(out("OR(EXACT($A1:$B1,\"x\"))"), "=OR({EXACT($A1,\"x\"),EXACT($B1,\"x\")})");
+    }
+
+    /// A condition over a column of 5,000 cells is asked for all of them at once.
+    #[test]
+    fn an_if_between_cells_and_constants_is_picked_value_by_value() {
+        assert_eq!(
+            out("MAX(IF($A$1:$A$9=A1,$B$1:$B$9))"),
+            "=MAX(RENDLIO.PICK($A$1:$A$9=A1,$B$1:$B$9))"
+        );
+        assert_eq!(
+            out("SUM(IF(LEN($A$1:$A$2)>1,$B$1:$B$2,0))"),
+            "=SUM(RENDLIO.PICK({LEN($A$1);LEN($A$2)}>1,$B$1:$B$2,0))"
+        );
+        assert_eq!(out("SUM(IF($A$1:$A$99999=A1,1))"), "=SUM(RENDLIO.PICK($A$1:$A$99999=A1,1))");
+        assert_eq!(
+            out("MAX(IF($A$1:$A$9=A1,IF($B$1:$B$9>0,$B$1:$B$9)))"),
+            "=MAX(RENDLIO.PICK($A$1:$A$9=A1,RENDLIO.PICK($B$1:$B$9>0,$B$1:$B$9)))"
+        );
+        // `=1/A1` has no answer where the condition does not ask for it.
+        assert!(out("SUM(IF($A$1:$A$2<>0,1/$A$1:$A$2))").contains("IF($A$2<>0,1/$A$2)"));
     }
 
     /// What the engine reads the way Excel does stays as it is written.
@@ -428,6 +504,7 @@ mod tests {
             "SUM(INDEX($A$1:$B$3,0,1))",
             "SUM(IF(TRUE,$A$1:$A$3))",
             "COUNTIF($A$1:$A1,$A1)",
+            "ROW(3:3)+COLUMN($B:$B)",
         ] {
             let same = formualizer_parse::pretty::canonical_formula(&tree(text)).replace(' ', "");
             assert_eq!(out(text), same, "{text}");

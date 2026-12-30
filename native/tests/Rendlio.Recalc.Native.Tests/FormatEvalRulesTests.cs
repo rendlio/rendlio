@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Recalc.Native.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/REC/format-eval-rules</c>: 673 formula rules, each compared cell by cell with
+/// <c>spec/fixtures/REC/format-eval-rules</c>: 701 formula rules, each compared cell by cell with
 /// what desktop Excel paints. A rule paints exactly Excel's cells, or it is refused and the report
 /// says why. A rule that paints other cells is the one thing that may never happen.
 /// </summary>
@@ -135,7 +135,7 @@ public sealed class FormatEvalRulesTests
         refused.Distinct(StringComparer.Ordinal).ShouldBe(Refused.Keys, ignoreOrder: true);
 
         // The control: every rule of the workbook was compared.
-        (equal + refused.Count).ShouldBe(673);
+        (equal + refused.Count).ShouldBe(701);
     }
 
     /// <summary>The cells of a rule's <c>@sqref</c>.</summary>

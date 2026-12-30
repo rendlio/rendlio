@@ -20,10 +20,14 @@ use formualizer_common::{ExcelErrorKind, LiteralValue};
 
 use crate::cells::{fold, Cells, Key};
 use crate::corrections::{error, number_of, text_order, unanswered};
+use crate::given::Given;
 use crate::pattern::{units, Pattern};
 
 /// The longest text that can be looked for, or be a criterion, in units of UTF-16.
 pub const LONGEST: usize = 255;
+
+/// A text with one of these is looked for as a [`Pattern`].
+const PATTERN: [char; 3] = ['*', '?', '~'];
 
 /// Which way the cells are in order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,19 +39,41 @@ pub enum Way {
 }
 
 /// The cells to look in, one after the other.
-pub enum Line {
-    Column(Cells),
-    Row(Cells),
-    Values(Vec<LiteralValue>),
+pub enum Line<'a> {
+    Column(&'a Cells),
+    Row(&'a Cells),
+    Values(&'a [LiteralValue]),
 }
 
-impl Line {
-    /// Those that hold something, with the place of each.
-    fn held(&self) -> Vec<(u32, &LiteralValue)> {
+impl Line<'_> {
+    /// `None` where it is no line.
+    pub fn of(given: &Given) -> Option<Line<'_>> {
+        match (given, given.size()) {
+            (Given::Cells(cells), (_, 1)) => Some(Line::Column(cells)),
+            (Given::Cells(cells), (1, _)) => Some(Line::Row(cells)),
+            (Given::List(list), (1, _) | (_, 1)) => Some(Line::Values(&list.values)),
+            _ => None,
+        }
+    }
+
+    /// Those that hold something from `place` on, with the place of each.
+    fn from(&self, place: u32) -> Box<dyn Iterator<Item = (u32, &LiteralValue)> + '_> {
         match self {
-            Line::Column(cells) => cells.filled().map(|(down, _, v)| (down, v)).collect(),
-            Line::Row(cells) => cells.filled().map(|(_, across, v)| (across, v)).collect(),
-            Line::Values(values) => (0..).zip(values).collect(),
+            Line::Column(cells) => Box::new(cells.below(place)),
+            Line::Row(cells) => Box::new(cells.beside(place)),
+            Line::Values(values) => Box::new((place..).zip(&values[place as usize..])),
+        }
+    }
+
+    /// How many cells [`Line::find`] looks at one after the other. Otherwise it halves the line, or
+    /// knows what stands where in a column.
+    pub fn looked_at(&self, what: &LiteralValue, way: Way) -> usize {
+        let is_pattern = matches!(what, LiteralValue::Text(t) if t.contains(PATTERN));
+        match self {
+            Line::Column(cells) if way == Way::Falling || way == Way::None && is_pattern => {
+                cells.count()
+            }
+            _ => 0,
         }
     }
 
@@ -84,7 +110,7 @@ impl Line {
 
     fn equal(&self, what: &LiteralValue) -> Option<u32> {
         if let LiteralValue::Text(text) = what {
-            if text.contains(['*', '?', '~']) {
+            if text.contains(PATTERN) {
                 let pattern = Pattern::read(text);
                 return self.first(|v| match v {
                     LiteralValue::Text(t) => pattern.is_all_of(&units(t)),
@@ -111,32 +137,29 @@ impl Line {
     }
 
     fn first(&self, is_it: impl Fn(&LiteralValue) -> bool) -> Option<u32> {
-        self.held().into_iter().find(|(_, v)| is_it(v)).map(|(i, _)| i)
+        self.from(0).find(|(_, v)| is_it(v)).map(|(i, _)| i)
     }
 
     /// `None` where only Excel could say which of two texts comes first.
     fn rising(&self, what: &LiteralValue) -> Option<Option<u32>> {
-        let held = self.held();
         let is_kind = |v: &LiteralValue| kind(v) == kind(what);
         // The cells `from` to `to`, without the last.
         let (mut from, mut to, mut best) = (0, self.length(), None);
         while from < to {
             let middle = from + (to - from - 1) / 2;
-            let place = held.partition_point(|(i, _)| *i < middle);
-            let mut below = held[place..].iter().take_while(|(i, _)| *i < to);
+            let mut below = self.from(middle).take_while(|(i, _)| *i < to);
             let Some((i, v)) = below.find(|(_, v)| is_kind(v)) else {
                 to = middle;
                 continue;
             };
             match order(v, what)? {
-                Ordering::Greater => to = *i,
-                Ordering::Less => (best, from) = (Some(*i), i + 1),
+                Ordering::Greater => to = i,
+                Ordering::Less => (best, from) = (Some(i), i + 1),
                 Ordering::Equal => {
-                    let place = held.partition_point(|(j, _)| j < i);
-                    let is_equal = |(next, (j, v)): &(u32, &(u32, &LiteralValue))| {
+                    let is_equal = |(next, (j, v)): &(u32, (u32, &LiteralValue))| {
                         next == j && is_kind(v) && order(v, what) == Some(Ordering::Equal)
                     };
-                    let equal = (*i..).zip(&held[place..]).take_while(is_equal);
+                    let equal = (i..).zip(self.from(i)).take_while(is_equal);
                     return Some(equal.map(|(i, _)| i).last());
                 }
             }
@@ -146,7 +169,7 @@ impl Line {
 
     fn falling(&self, what: &LiteralValue) -> Option<Option<u32>> {
         let mut best = None;
-        for (i, v) in self.held().into_iter().filter(|(_, v)| kind(v) == kind(what)) {
+        for (i, v) in self.from(0).filter(|(_, v)| kind(v) == kind(what)) {
             match order(v, what)? {
                 Ordering::Greater => best = Some(i),
                 Ordering::Equal => return Some(Some(i)),
@@ -187,13 +210,12 @@ mod tests {
     #[test]
     fn cells_that_are_not_in_order_are_searched_all_the_same() {
         let of = |numbers: &[f64]| {
-            Line::Column(column(
-                2,
-                &numbers.iter().map(|n| LiteralValue::Number(*n)).collect::<Vec<_>>(),
-            ))
+            column(2, &numbers.iter().map(|n| LiteralValue::Number(*n)).collect::<Vec<_>>())
         };
         let line = of(&[20.0, 45.0, 22.0, 21.0, 47.0, 49.0, 19.0, 36.0, 4.0, 11.0]);
-        let find = |line: &Line, n: f64, way| line.find(&LiteralValue::Number(n), way).ok();
+        let find = |cells: &Cells, n: f64, way| {
+            Line::Column(cells).find(&LiteralValue::Number(n), way).ok()
+        };
         for (n, rising, falling) in [
             (45.0, Some(1), None),
             (47.0, Some(4), None),
@@ -213,7 +235,7 @@ mod tests {
     #[test]
     fn cells_of_another_kind_are_stepped_over() {
         let number = LiteralValue::Number;
-        let line = Line::Column(column(
+        let cells = column(
             1,
             &[
                 text("Head"),
@@ -223,7 +245,8 @@ mod tests {
                 number(9.0),
                 LiteralValue::Empty,
             ],
-        ));
+        );
+        let line = Line::Column(&cells);
         assert_eq!(line.find(&number(1e300), Way::Rising), Ok(4));
         assert_eq!(line.find(&text("zzz"), Way::Rising), Ok(3));
         assert_eq!(line.find(&text("HEAD"), Way::None), Ok(0));

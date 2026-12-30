@@ -1228,27 +1228,86 @@ fn the_reported_engine_version_is_the_one_cargo_lock_resolved() {
     assert_eq!(ABI_VERSION, 1, "the `v1` in every exported symbol");
 }
 
-/// Of several values a rule takes the top-left one, as Excel does; an error value is a value.
+/// What `text` answers at A1, a number.
+fn number_at_a1(s: &Session, text: &str) -> f64 {
+    let mut out = s.run((1, 1), text, &[(1, 1)]);
+    let answer = numbers_of(&out, 1)[0];
+    unsafe { rendlio_recalc_v1_free(&mut out) };
+    answer
+}
+
+/// Of several values a rule takes the top-left one, as Excel does. An operator over ranges of two sizes
+/// says `#N/A` where one of them ends, and `SUMPRODUCT` says `#VALUE!`.
 #[test]
-fn several_values_are_their_first_one_on_the_wire() {
+fn several_values_at_once() {
+    let cells: Vec<_> =
+        (1..=4).flat_map(|r| [(r, 1, f64::from(r)), (r, 2, f64::from(10 * r))]).collect();
+    let s = Session::open(&options(), &numeric_workbook(&cells, wire::DATE_SYSTEM_1900));
+    for (text, expected) in [
+        ("$A$2:$B$4", 2.0),
+        ("INDEX($A$1:$B$4,0,2)", 10.0),
+        ("SUM($A$1:$A$4*$B$1:$B$4)", 300.0),
+        ("COUNT($A$1:$A$2*$B$1:$B$4)", 2.0),
+        ("SUM($A$1:$A$2*$A$1:$B$1)", 33.0),
+        ("MAX(IF($A$1:$A$4<3,$B$1:$B$4))", 20.0),
+        ("SUM(IF($A$1:$A$4<3,IF($B$1:$B$4>10,$B$1:$B$4),1))", 22.0),
+        ("SUMPRODUCT(--($A$1:$A$4>1),$B$1:$B$4)", 90.0),
+        ("SUMPRODUCT($A:$A,$B:$B)", 300.0),
+        ("IFERROR(SUMPRODUCT($A$1:$A$4,$B$1),-1)", -1.0),
+        ("IFERROR(SUMPRODUCT($A$1:$A$4*1,$B$1:$B$3),-1)", -1.0),
+        ("IFERROR(MATCH(20,$A$1:$B$4*1,0),-1)", -1.0),
+        ("IFERROR(MATCH(20,$B$2+0,0),-1)", -1.0),
+        ("ROW($3:$3)", 3.0),
+    ] {
+        assert_eq!(number_at_a1(&s, text), expected, "{text}");
+    }
+}
+
+/// `COUNTIF` over the largest number there is came to no end. The dates and texts of a column are read
+/// through the same search.
+#[test]
+fn the_largest_number_is_counted() {
+    let cells = [(1, 1, f64::MAX), (2, 1, f64::MIN), (3, 1, 1.0), (4, 1, f64::MAX)];
+    let s = Session::open(&options(), &numeric_workbook(&cells, wire::DATE_SYSTEM_1900));
+    for (text, expected) in [
+        ("COUNTIF($A$1:$A$4,$A1)", 2.0),
+        ("COUNTIF($A$1:$A$4,$A$2)", 1.0),
+        ("SUMIF($A$1:$A$4,\"<>\"&$A$2,$A$3:$A$6)", f64::MAX),
+    ] {
+        assert_eq!(number_at_a1(&s, text), expected, "{text}");
+    }
+}
+
+/// Once the rules of a workbook were as much work as they may be, a rule that reads much is refused by
+/// name, and one that does not is answered all the same.
+#[test]
+fn a_rule_that_is_too_much_work_is_refused_and_the_others_are_not() {
+    let cells: Vec<_> = (1..=900).map(|r| (r, 1, f64::from(r))).collect();
+    let s = Session::open(&options(), &numeric_workbook(&cells, wire::DATE_SYSTEM_1900));
+    let handle = unsafe { &*(s.wb as *mut WorkbookHandle) };
+    handle.spent.store(evaluate::MOST, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(number_at_a1(&s, "WEEKDAY($A1+1)"), 2.0);
+    assert_eq!(number_at_a1(&s, "SUMPRODUCT(--($A$1:$A$900=$A1))"), 1.0);
+
+    let many: Vec<(u32, u32)> = (1..=20_000).map(|r| (r, 5)).collect();
+    let rule = Expression::Text("SUMPRODUCT(--($A$1:$A$900=$A1))>1");
+    let (status, _) = s.call((1, 5), rule, &many);
+    assert_eq!(status, ERR_REFUSED);
+    assert!(
+        last_error(s.engine).starts_with("more cells to read than"),
+        "{}",
+        last_error(s.engine)
+    );
+}
+
+/// An error value is a value, and a kind that the engine's value model has and this wire does not is a
+/// fault that names the cell.
+#[test]
+fn a_kind_the_wire_does_not_have_is_a_fault() {
     let mut w = wire::ValueWriter::new();
-    let number = LiteralValue::Number;
-    let several = LiteralValue::Array(vec![vec![number(7.0), number(2.0)], vec![number(3.0)]]);
-    write_value(&mut w, several, "Sheet1", 12, 7).expect("the first of several");
-    write_value(&mut w, LiteralValue::Empty, "Sheet1", 1, 2).expect("an empty cell");
     let error = LiteralValue::Error(ExcelError::new(ExcelErrorKind::Div));
     write_value(&mut w, error, "Sheet1", 1, 3).expect("an error value");
-
-    let bytes = w.finish();
-    let mut r = wire::Reader::new(&bytes);
-    r.expect_magic(wire::MAGIC_VALUES).expect("magic");
-    assert_eq!(r.u32().expect("count"), 3);
-    assert_eq!(bytes[wire::VALUE_HEADER_BYTES], wire::KIND_NUMBER);
-    let first = wire::VALUE_HEADER_BYTES + 3;
-    assert_eq!(bytes[first..first + 8], 7.0f64.to_le_bytes());
-
-    // A kind the engine's value model has and this wire does not is a fault that names the cell.
-    let fault = write_value(&mut wire::ValueWriter::new(), LiteralValue::Pending, "Sheet1", 11, 4)
+    let fault = write_value(&mut w, LiteralValue::Pending, "Sheet1", 11, 4)
         .expect_err("not a value of this scope");
     assert_eq!(fault.code, ERR_ENGINE);
     assert!(fault.message.contains("Sheet1!D11"), "{}", fault.message);

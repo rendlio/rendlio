@@ -32,7 +32,8 @@
 //! | FS-11 §3.3 "never just the first" | [`preflight::Inspection`] collects every violation in one walk |
 //! | FS-11 §4 `RelativeExtent` | [`reanchor::relative_extent`], over exactly the parts [`reanchor::reanchor`] moves |
 //! | FS-11 §1 constraint 1 | [`names`], [`shape`], [`corrections`] and [`reanchor`] walk the AST; no formula text is ever rewritten |
-//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel, and [`criteria`] and [`lookup`] look at the cells themselves where Excel looks at them in a way of its own |
+//! | ADR-002 | the engine computes every value; [`corrections`] answers what it answers differently from Excel, and [`criteria`] and [`lookup`] look at the cells themselves where Excel looks at them in a way of its own |
+//! | FS-11 §2.7 (f) | [`evaluate::MOST`], the work that the rules of one workbook may be |
 //! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
 //! | FS-04 §5.1 | [`reanchor::reanchor`], wrap included |
@@ -44,13 +45,13 @@
 //! answer, which is taken back before the evaluation that left it ends. Two engine handles never
 //! share state: each owns its own workbook, its own evaluation config and its own error slot, so two
 //! conversions running side by side cannot observe each other. The engine's function registry is one
-//! for the process: its own functions and those of [`corrections`] are added once, and after that it
-//! is only read.
+//! for the process: its functions are added once, and after that it is only read.
 
 pub mod cells;
 pub mod corrections;
 pub mod criteria;
 pub mod evaluate;
+pub mod given;
 pub mod lookup;
 pub mod names;
 pub mod pattern;
@@ -63,6 +64,7 @@ pub mod wire;
 use std::cell::RefCell;
 use std::os::raw::{c_int, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{DateTime, TimeZone, Utc};
@@ -184,6 +186,8 @@ struct Prepared {
     ast: Option<ASTNode>,
     /// The same with every part that is one value for the whole rule computed, on the first ask.
     settled: OnceLock<ASTNode>,
+    /// The work its evaluation was so far ([`evaluate::MOST`]).
+    spent: AtomicU64,
     inspection: Inspection,
     parse_status: u32,
     /// FS-11 §4's `RelativeExtent`, measured once at analysis. It is a property of (expression,
@@ -203,6 +207,8 @@ pub struct WorkbookHandle {
     /// every entry point does. A `Mutex` rather than a `RefCell` so that a caller which does hand
     /// one handle between threads cannot trip a non-atomic borrow counter.
     prepared: Mutex<Vec<Prepared>>,
+    /// The work all of them were.
+    spent: AtomicU64,
     last_error: ErrorSlot,
 }
 
@@ -535,7 +541,6 @@ pub unsafe extern "C" fn rendlio_recalc_v1_supported_functions(
             formualizer_workbook::ensure_builtins_loaded();
             let mut names: Vec<String> = formualizer_eval::function_registry::snapshot_registered()
                 .into_iter()
-                .filter(|(_, name, _)| !name.starts_with(corrections::PREFIX))
                 // With its other spellings: `RANK` is one of `RANK.EQ`.
                 .flat_map(|(ns, name, function)| {
                     let other = function.aliases().iter().map(|alias| alias.to_string());
@@ -622,7 +627,6 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         timezone: TimeZoneSpec::Utc,
     };
     let mut wb = Workbook::new_with_config(config);
-    corrections::register();
 
     // `Vec::new()`, NOT `with_capacity(sheet_count)`. The count is a field in the blob and nothing
     // has bounded it yet: a 13-byte blob saying `0xFFFFFFFF` would ask for 4,294,967,295 × 24 bytes
@@ -727,6 +731,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         dates: date_system,
         names,
         prepared: Mutex::new(Vec::new()),
+        spent: AtomicU64::new(0),
         last_error: e.last_error.clone(),
     })
 }
@@ -1014,6 +1019,7 @@ fn analyse(
         anchor_col,
         ast,
         settled: OnceLock::new(),
+        spent: AtomicU64::new(0),
         inspection,
         parse_status,
         extent,
@@ -1121,6 +1127,7 @@ fn evaluate_cells(
         number: p.sheet_index,
         book: &h.book,
         dates: h.dates,
+        spent: [&p.spent, &h.spent],
     };
     let ast = p.settled.get_or_init(|| on.settled(ast));
 
@@ -1128,12 +1135,9 @@ fn evaluate_cells(
     for _ in 0..cells {
         let row = r.u32()?;
         let col = r.u32()?;
-        let shifted = reanchor::reanchor(
-            ast,
-            i64::from(row) - i64::from(p.anchor_row),
-            i64::from(col) - i64::from(p.anchor_col),
-        );
-        let value = on.value(&shifted, row, col).map_err(|failure| match failure {
+        let moved =
+            (i64::from(row) - i64::from(p.anchor_row), i64::from(col) - i64::from(p.anchor_col));
+        let value = on.value(ast, evaluate::At { row, col, moved }).map_err(|why| match why {
             evaluate::Failure::Engine(why) => ShimError {
                 code: ERR_ENGINE,
                 message: format!("evaluating at {}: {why}", cell_name(sheet, row, col)),
@@ -1180,12 +1184,6 @@ fn write_value(
         // An error VALUE is an ordinary result and is the one thing here that legitimately
         // reaches a cell: the engine computed it, and FS-04 §5.1 is entitled to read it.
         LiteralValue::Error(e) => w.error(error_code_of(e.kind), &e.to_string()),
-        // Several values where the formula's own is asked for: Excel takes the top-left one. An
-        // `INDEX` whose row number turned out to be 0 is the case no parse can see.
-        LiteralValue::Array(rows) => {
-            let first = rows.into_iter().next().and_then(|row| row.into_iter().next());
-            return write_value(w, first.unwrap_or(LiteralValue::Empty), sheet, row, col);
-        }
         // A kind this crate does not map. A fault rather than a guess at which of FS-11 §4's
         // five `EngineValue` kinds it resembles — the mapping above is the whole of what the
         // engine's value model and this wire format have agreed on.
