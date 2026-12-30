@@ -55,8 +55,9 @@ What does not work yet, or is not built:
 
 - **1.0.2 does not draw conditional formatting or sparklines.** The current source draws them: colour
   scales, data bars, icon sets, line, column and win/loss sparklines, and the fills, fonts, borders and
-  number formats that a rule sets. Rules of a pivot table and sparklines with an axis or a direction of
-  their own are still left out, and the report names each;
+  number formats that a rule sets. Still left out are the icon sets of stars, triangles and boxes, rules
+  that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
+  own. The report names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them;
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
