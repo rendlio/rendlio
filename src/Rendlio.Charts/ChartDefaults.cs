@@ -328,6 +328,9 @@ internal static class ChartDefaults
     /// <summary>§4 step 1: the radius of a rounded chart area's corners, in points.</summary>
     internal const double CornerRadiusPt = 10.0;
 
+    /// <summary>§7: how far from its accent the first and the last group of a chart with no style part may stand.</summary>
+    internal const double CycleReach = 0.7;
+
     /// <summary>§5 step 7: the fewest divisions a short axis is cut to.</summary>
     internal const int MinDivisions = 2;
 

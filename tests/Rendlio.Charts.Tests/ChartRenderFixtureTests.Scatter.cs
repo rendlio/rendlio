@@ -84,39 +84,39 @@ public sealed partial class ChartRenderFixtureTests
         left.ShouldBe(ChartFixtureExpectations.StyleLabels, $"{sheet}: the vertical axis, 0 … 7");
     }
 
-    /// <summary>§11 scatter F3: what each <c>c:scatterStyle</c> draws — the line, the markers, or both.</summary>
+    /// <summary>
+    /// §11 scatter F3: <c>c:scatterStyle</c> decides nothing. Desktop Excel draws all five pages alike — a
+    /// line and markers — and so does the engine: alpha's one run, beta's two, five markers a series.
+    /// </summary>
     [Theory]
-    [InlineData("Marker", 0, 10)]
-    [InlineData("Line", 3, 0)]
-    [InlineData("LineMarker", 3, 10)]
-    [InlineData("Smooth", 3, 0)]
-    [InlineData("SmoothMarker", 3, 10)]
-    public void F3_the_style_matrix(string sheet, int polylines, int markers)
+    [InlineData("Marker")]
+    [InlineData("Line")]
+    [InlineData("LineMarker")]
+    [InlineData("Smooth")]
+    [InlineData("SmoothMarker")]
+    public void F3_every_style_draws_lines_and_markers(string sheet)
     {
         IReadOnlyList<IrOp> page = ScatterPage(sheet);
         (double X, double Y, double W, double H) plot = ChartFixtureExpectations.StylePlot;
 
-        // Three polylines where a style draws a line: alpha's one run and beta's two, broken by
-        // §6's gap at its blank point. Ten markers where it draws markers: five a series.
-        SeriesStrokes(page, plot).Count.ShouldBe(polylines, $"{sheet}: polylines");
+        SeriesStrokes(page, plot).Count.ShouldBe(3, $"{sheet}: polylines");
         (MarkerCentres(page, AlphaColor, plot).Count() + MarkerCentres(page, BetaColor, plot).Count())
-            .ShouldBe(markers, $"{sheet}: markers");
+            .ShouldBe(10, $"{sheet}: markers");
     }
 
     /// <summary>
-    /// §11 scatter F3 for §3.5's sixth style: <c>none</c> draws markers and no line, as §3.5 reads —
-    /// FS-05 <c>OPEN-39</c>(a) records that ECMA-376 defines it otherwise, and that desktop Excel
-    /// refuses the workbook, which is why the style has a workbook of its own.
+    /// §11 scatter F3 for the sixth style, <c>none</c>, which desktop Excel refuses to open and which so
+    /// has a workbook of its own: drawn as every other style is (FS-05 <c>OPEN-39</c>(a)).
     /// </summary>
     [Fact]
-    public void F3_the_none_style_draws_markers_and_no_line_as_section_3_5_reads()
+    public void F3_the_none_style_draws_lines_and_markers_too()
     {
         ChartConversion run = ScatterNone();
         IReadOnlyList<IrOp> page = run.Page(0);
         (double X, double Y, double W, double H) plot = ChartFixtureExpectations.StylePlot;
 
         HasPlotClip(page, plot).ShouldBeTrue();
-        SeriesStrokes(page, plot).ShouldBeEmpty("§3.5: none → markers only");
+        SeriesStrokes(page, plot).Count.ShouldBe(3);
 
         // alpha's circles are filled; beta's plus signs, at c:size 7, are two stroked lines each.
         page.OfType<IrFillPathOp>().Count(op => op.Rgba == AlphaColor && Inside(op.Path, plot)).ShouldBe(5);

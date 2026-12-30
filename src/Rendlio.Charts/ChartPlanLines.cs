@@ -168,7 +168,7 @@ internal sealed partial class ChartPlanBuilder
     /// Whether a line series is drawn as §3.6's curve: its own <c>c:smooth</c>, or the plot's where the
     /// series states none (FS-05 <c>OPEN-35</c>(g)).
     /// </summary>
-    private static bool Smoothed(PlannedPlot member, ChartSeries one) => one.Smooth ?? member.Plot.Smooth == true;
+    private bool Smoothed(PlannedPlot member, ChartSeries one) => one.Smooth ?? member.Plot.Smooth ?? !_chart.StatesLanguage;
 
     /// <summary>A stacked line plot's own <c>c:smooth</c>, which is not drawn any more than its series are.</summary>
     private void ReportPlotSmooth(PlannedPlot member)

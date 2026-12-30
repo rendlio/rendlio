@@ -50,7 +50,42 @@ internal static class SeriesPalette
         ThemeColorSlot.Accent6,
     ];
 
-    /// <summary>The colour §7 gives index <paramref name="index"/> of the cycle.</summary>
+    /// <summary>
+    /// The colour §7 gives index <paramref name="index"/> of <paramref name="count"/> in a part with no
+    /// chart-style part: every group of six accents at its own step between dark and light.
+    /// </summary>
+    /// <param name="index">§7's <c>j</c>.</param>
+    /// <param name="count">How many series — or, where colours vary, points — the chart has.</param>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/>.</param>
+    /// <returns>The resolved sRGB colour.</returns>
+    /// <remarks>
+    /// Fewer than six take the accents themselves. From six on, group <c>c</c> of <c>g = floor(count / 6)</c>
+    /// stands at <c>1.4 · (c + 1) / (g + 2) − 0.7</c>: below zero an <c>a:shade</c> by that much, above it an
+    /// <c>a:tint</c>. Measured on 14 charts of 5 to 24 series and points, every colour of them (FS-05 §7).
+    /// </remarks>
+    internal static Rgba Color(int index, int count, ResolvedTheme? theme)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+        Rgba accent = theme?.Color(Accents[index % ChartDefaults.AccentCount]) ?? Rgba.FromRgb(89, 89, 89);
+        int groups = count / ChartDefaults.AccentCount;
+        if (groups < 1)
+        {
+            return accent;
+        }
+
+        double group = Math.Min(index / ChartDefaults.AccentCount, groups);
+        double step = (ChartDefaults.CycleReach * 2.0 * (group + 1.0) / (groups + 2.0)) - ChartDefaults.CycleReach;
+        int kept = (int)Math.Round((1.0 - Math.Abs(step)) * DrawingMlColorTransforms.PercentageScale, MidpointRounding.AwayFromZero);
+        return step < 0.0
+            ? DrawingMlColorTransforms.Shade(accent, kept)
+            : DrawingMlColorTransforms.Tint(accent, kept);
+    }
+
+    /// <summary>
+    /// The colour §7 gives index <paramref name="index"/> of the cycle a chart-style part carries — what
+    /// Excel 2013 and later write beside every chart of their own.
+    /// </summary>
     /// <param name="index">§7's <c>j</c> — the series index, or the point index when varyColors applies.</param>
     /// <param name="theme">The workbook's theme, or <see langword="null"/>.</param>
     /// <returns>The resolved sRGB colour.</returns>

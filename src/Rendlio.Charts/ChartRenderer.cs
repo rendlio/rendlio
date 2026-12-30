@@ -1050,6 +1050,14 @@ internal sealed partial class ChartPlanBuilder
         return plots;
     }
 
+    /// <summary>How many series the chart has, across every chart-type child — what §7's cycle is spread over.</summary>
+    private int SeriesCount => _chart.PlotArea.Plots.Sum(static plot => plot.Series.Count);
+
+    /// <summary>§7's colour at one step of the cycle, by whether a chart-style part stands beside the chart.</summary>
+    private Rgba CycleColor(int index, int count) => _chart.HasStylePart
+        ? SeriesPalette.Color(index, _context.Theme)
+        : SeriesPalette.Color(index, count, _context.Theme);
+
     /// <summary>§7's index for one series — its <c>c:idx</c>, held to a number the cycle can take.</summary>
     private static int SeriesIndex(ChartSeries one) => Math.Max(0, one.Idx);
 
@@ -1200,10 +1208,10 @@ internal sealed partial class ChartPlanBuilder
                 Warn(ChartWarnings.FillApproximatedAsSolid, []);
                 Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, SolidFillDetail);
                 ReportColorTransforms(fill);
-                return fill.FirstStopOrForeground ?? SeriesPalette.Color(index, _context.Theme);
+                return fill.FirstStopOrForeground ?? CycleColor(index, SeriesCount);
 
             default:
-                return SeriesPalette.Color(index, _context.Theme);
+                return CycleColor(index, SeriesCount);
         }
     }
 

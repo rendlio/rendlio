@@ -109,43 +109,38 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// FS-05 OPEN-39(c): an absent style is ECMA-376's default <c>marker</c> and reports nothing; a
-    /// token outside §3.5's six is drawn the same way and reported.
+    /// §3.5: <c>c:scatterStyle</c> decides nothing — under every one of its values, an unknown one and none
+    /// at all, a series draws its line and its markers, and nothing is reported.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void An_absent_style_is_marker_and_an_unknown_one_is_marker_reported(bool unknown)
+    [InlineData(null)]
+    [InlineData(ScatterStyle.Marker)]
+    [InlineData(ScatterStyle.Line)]
+    [InlineData(ScatterStyle.LineMarker)]
+    [InlineData(ScatterStyle.Smooth)]
+    [InlineData(ScatterStyle.SmoothMarker)]
+    [InlineData(ScatterStyle.None)]
+    [InlineData(ScatterStyle.Unknown)]
+    public void The_scatter_style_is_not_read(ScatterStyle? style)
     {
-        ScatterStyle? style = unknown ? ScatterStyle.Unknown : null;
         ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(style, ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], null))])).ShouldNotBeNull();
 
-        // Markers — the series states none, so §3.5's cycle at index 0 — and no polyline.
-        MarkerCentres(plan).Count.ShouldBe(3);
-        SeriesPolylines(plan).ShouldBeEmpty();
-
-        CompatibilityReport report = Report();
-        Status(report, Features.F_CHT_Scatter).ShouldBe(unknown ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+        SeriesPolylines(plan).ShouldHaveSingleItem().Path.Count.ShouldBe(3);
+        MarkerCentres(plan).Count.ShouldBe(3, "the series states none, so §8's cycle at index 0");
+        Status(Report(), Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
     }
 
-    /// <summary>FS-05 OPEN-39(d): a marker the series states under a style that draws none is not drawn, and is reported.</summary>
+    /// <summary>§3.5: a symbol of <c>none</c> is what leaves a series its line alone.</summary>
     [Fact]
-    public void A_marker_under_a_line_style_is_not_drawn_and_the_entry_says_so()
+    public void A_series_whose_symbol_is_none_draws_its_line_alone()
     {
-        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.Line, ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], Symbol("circle")))])).ShouldNotBeNull();
+        ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2, 3], [3, 1, 2], Symbol("none")))])).ShouldNotBeNull();
 
         SeriesPolylines(plan).ShouldHaveSingleItem();
         MarkerCentres(plan).ShouldBeEmpty();
-
-        FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
-        markers.Status.ShouldBe(FeatureStatus.Approximated);
-        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
     }
 
-    /// <summary>
-    /// FS-05 OPEN-39(d): the style decides whether, the series how — a line style whose series
-    /// switches its line off with <c>a:noFill</c> draws markers alone.
-    /// </summary>
+    /// <summary>§3.5: a series that switches its line off with <c>a:noFill</c> draws markers alone.</summary>
     [Fact]
     public void A_series_whose_line_is_switched_off_draws_markers_alone()
     {
@@ -368,20 +363,21 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §3.5: a smooth style curves the series that do not state <c>c:smooth</c>, and one that states 0
-    /// is straight whatever the style — which is what Excel draws of the parts it writes.
+    /// §3.6: a series that says nothing of <c>c:smooth</c> is a curve in a part Excel did not write and
+    /// straight in one it did; one that states 0 is straight in both.
     /// </summary>
-    [Fact]
-    public void A_smooth_style_curves_only_the_series_that_do_not_state_smooth_0()
+    [Theory]
+    [InlineData(false, "MCC")]
+    [InlineData(true, "MLL")]
+    public void A_series_that_states_no_smooth_depends_on_who_wrote_the_part(bool excelWrote, string drawn)
     {
-        ChartPlot smooth = ScatterPlotOf(
-            ScatterStyle.SmoothMarker,
-            ScatterSeriesOf(0, [1, 2, 3], [3, 4, 1], null),
-            ScatterSeriesOf(1, [1, 2, 3], [4, 3, 5], null) with { Smooth = false });
-        ChartPlan plan = Plan(ScatterChart([smooth])).ShouldNotBeNull();
+        ChartPlot plot = ScatterPlotOf(
+            ScatterStyle.LineMarker,
+            ScatterSeriesOf(0, [1, 2, 3], [3, 4, 1], null) with { Smooth = null },
+            ScatterSeriesOf(1, [1, 2, 3], [4, 3, 5], null));
+        ChartPlan plan = Plan(ScatterChart([plot]) with { StatesLanguage = excelWrote }).ShouldNotBeNull();
 
-        SeriesPolylines(plan).Select(static op => string.Concat(op.Path.Select(static seg => seg.Cmd))).ShouldBe(["MCC", "MLL"]);
-        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight);
+        SeriesPolylines(plan).Select(static op => string.Concat(op.Path.Select(static seg => seg.Cmd))).ShouldBe([drawn, "MLL"]);
     }
 
     /// <summary>§3.6: a series' own <c>c:smooth</c> is a curve whatever the style, and is <c>rendered</c>.</summary>
@@ -571,7 +567,7 @@ public sealed partial class ChartRendererTests
         Values: null,
         XValues: x is null ? null : NumericCache(x),
         YValues: NumericCache(y),
-        Smooth: null,
+        Smooth: false,
         Explosion: null,
         Decorations: []);
 

@@ -836,7 +836,7 @@ internal sealed partial class ChartPlanBuilder
                 }
 
                 PointLook? own = one.PointLooks?.GetValueOrDefault(i);
-                Rgba color = own?.Color ?? (one.VaryColors ? SeriesPalette.Color(i, _context.Theme) : one.Color);
+                Rgba color = own?.Color ?? (one.VaryColors ? CycleColor(i, one.Values.SlotCount) : one.Color);
                 if (!(own?.NoFill ?? one.NoFill))
                 {
                     body.Add(new IrFillRectOp(bar, color.Value));

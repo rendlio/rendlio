@@ -2,8 +2,8 @@
 
 **Exercises:** FS-05 **§3.5** — the XY scatter family over the **§4** layout pipeline: x from
 `c:xVal` and y from `c:yVal` on two value axes scaled by **§5** steps 1–8 (step 3's include-zero on
-both), points joined in document `idx` order, the six `c:scatterStyle` values, §3.5's ordinal
-fallback with **W4009**, the smooth styles over series that state `c:smooth` 0, **§8**'s marker
+both), points joined in document `idx` order, the six `c:scatterStyle` values and that
+none of them decides anything, §3.5's ordinal fallback with **W4009**, `c:smooth` 0 under every style, **§8**'s marker
 constructions with **W4014** for a name §8 does not list, **§6**'s `gap`, **§9**'s line/scatter
 legend sample, and §5's axis number formats through FS-02 on a workbook stating `date1904`.
 
@@ -106,30 +106,30 @@ bottom-left corner.
 
 `x(v) = P.left + v/8 × W` and `y(v) = P.bottom − v/7 × H` on the style sheets.
 
-Where a style draws a line it is one 1.5 pt polyline for `alpha`, through its five points in `idx` order —
-x along it reads 1, 3, 2, 5, 4, doubling back twice — and two for `beta`, `idx` 0–2 and `idx` 4–5, the
-blank between them breaking the run (§6's `gap`). 1.5 pt is three times the theme's first line style (§7).
+The line is one 1.5 pt polyline for `alpha`, through its five points in `idx` order — x along it reads
+1, 3, 2, 5, 4, doubling back twice — and two for `beta`, `idx` 0–2 and `idx` 4–5, the blank between them
+breaking the run (§6's `gap`). 1.5 pt is three times the theme's first line style (§7).
 
 ### §3.5's style matrix
 
-| sheet | line | markers | what decides it |
+| sheet | line | markers | what the file says |
 |---|---|---|---|
-| `Marker` | no | 10 | `marker` → markers only |
-| `None` | no | 10 | `none` → markers only, **as §3.5 reads** (FS-05 OPEN-39(a)) |
-| `Line` | 3 polylines | none | `line` → line only; neither series states a marker, so nothing is withheld |
-| `LineMarker` | 3 | 10 | `lineMarker` → both |
-| `Smooth` | 3, **straight** | none | `smooth` → line only, and each series' own `c:smooth` 0 keeps it straight |
-| `SmoothMarker` | 3, straight | 10 | `smoothMarker` → line and markers (ECMA-376 §21.2.3.40 states the markers; OPEN-39(b)), straight for the same reason |
+| `Marker` | 3 polylines | 10 | `marker` |
+| `None` | 3 | 10 | `none` |
+| `Line` | 3 | 10, §8's cycle | `line`, and no `c:marker` on either series |
+| `LineMarker` | 3 | 10 | `lineMarker` |
+| `Smooth` | 3, straight | 10, §8's cycle | `smooth`, and `c:smooth` 0 on each series |
+| `SmoothMarker` | 3, straight | 10 | `smoothMarker`, and `c:smooth` 0 on each series |
 
-The `Smooth` and `SmoothMarker` polylines are the `Line` sheet's vertex for vertex: **the curve is the
-series' own `c:smooth`**, not the style's, and desktop Excel draws these sheets with straight segments
-too. The curve itself is in `CHT/line-markers-gaps` and `CHT/smooth-curves`.
+**The style decides nothing.** Desktop Excel draws the five sheets of `input.xlsx` alike — a line and
+markers on every series — and so does the engine (29 December 2026, build 16.0.20625). What would leave a
+line out is the series' own `a:ln/a:noFill`, what would leave markers out is `c:symbol` `none`, and the
+curve is the series' own `c:smooth`; the last is in `CHT/line-markers-gaps` and `CHT/smooth-curves`.
 
-**`none` is the row to read twice.** §3.5 puts it beside `marker` under "markers only". ECMA-376 Part 1
-§21.2.3.40 defines it as "the points on the scatter chart shall not be connected with straight lines
-and markers shall not be drawn". The section is the requirement and is what is drawn; the
-disagreement is FS-05 OPEN-39(a), and the one measurement available cannot settle it, because
-**desktop Excel refuses the workbook** — see the verdicts below.
+**`none` is drawn with the rest and seen in no Excel output**, because **desktop Excel refuses the
+workbook** — see the verdicts below. ECMA-376 Part 1 §21.2.3.40 defines it as "the points on the scatter
+chart shall not be connected with straight lines and markers shall not be drawn"; FS-05 OPEN-39(a) keeps
+the question.
 
 ### §8 — the markers
 
@@ -183,8 +183,7 @@ vertical axis's title is drawn turned, as an outline, with **W4022** (§10).
 ### §9 — the legends
 
 At `r`, one column, centred between the title and the chart area's bottom edge, each sample the series'
-own look: its 19.20 pt line where the style draws one, and its marker, centred on the sample, where the
-style draws markers (OPEN-39(d)). A sample's marker is at most 6 pt, so `Marker`'s 9 pt diamond is drawn
+own look: its 19.20 pt line with its marker centred on it. A sample's marker is at most 6 pt, so `Marker`'s 9 pt diamond is drawn
 smaller there.
 
 ## Expected report
@@ -230,7 +229,7 @@ being refused.
 
 - `F1_every_point_sits_at_its_x_and_its_y_on_the_two_value_scales` — both series, marker by marker.
 - `F2_both_axes_take_section_5s_forced_zero` — 0 … 8 across and 0 … 7 up, on every style sheet.
-- `F3_the_style_matrix` and `F3_the_none_style_draws_markers_and_no_line_as_section_3_5_reads`.
+- `F3_every_style_draws_lines_and_markers` and `F3_the_none_style_draws_lines_and_markers_too`.
 - `F4_a_smooth_style_over_series_that_state_c_smooth_0_draws_straight_segments`.
 - `F5_string_and_missing_x_take_the_ordinals_with_W4009_each`.
 - `F6_the_points_are_joined_in_idx_order_not_x_order`.

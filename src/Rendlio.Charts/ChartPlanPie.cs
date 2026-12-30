@@ -212,7 +212,7 @@ internal sealed partial class ChartPlanBuilder
         if (plot.Series.Count == 0)
         {
             Record(ChartConstruct.Pie, FeatureStatus.Approximated, PieEmptyDetail);
-            return new PieData(null, 0, [], start, new Dictionary<int, Rgba?>(), Vary: true, default, _context.Theme);
+            return new PieData(null, 0, [], start, new Dictionary<int, Rgba?>(), Vary: true, default, static _ => default);
         }
 
         ChartSeries series = plot.Series[0];
@@ -251,11 +251,11 @@ internal sealed partial class ChartPlanBuilder
         {
             if (point.Fill is { } fill)
             {
-                overrides[slot] = PointColor(fill, vary ? SeriesPalette.Color(slot, _context.Theme) : seriesColor);
+                overrides[slot] = PointColor(fill, vary ? CycleColor(slot, count) : seriesColor);
             }
         }
 
-        var data = new PieData(series, count, [], start, overrides, vary, seriesColor, _context.Theme) { Explosion = explosion };
+        var data = new PieData(series, count, [], start, overrides, vary, seriesColor, slot => CycleColor(slot, count)) { Explosion = explosion };
 
         var slices = new List<PieSlice>();
         foreach ((int slot, double? value) in StatedValues(series, count))
@@ -545,7 +545,7 @@ internal readonly record struct PieSlice(
 /// <param name="Overrides">The colour each point whose <c>c:dPt</c> states a fill takes from it.</param>
 /// <param name="Vary">Whether colours vary by point — <c>c:varyColors</c>, default 1 for a pie.</param>
 /// <param name="SeriesColor">Every slice's colour when they do not vary.</param>
-/// <param name="Theme">The workbook's theme, for §7's per-point cycle.</param>
+/// <param name="Cycle">§7's per-point cycle: the colour of one point.</param>
 internal sealed record PieData(
     ChartSeries? Series,
     int CategoryCount,
@@ -554,7 +554,7 @@ internal sealed record PieData(
     IReadOnlyDictionary<int, Rgba?> Overrides,
     bool Vary,
     Rgba SeriesColor,
-    ResolvedTheme? Theme)
+    Func<int, Rgba> Cycle)
 {
     /// <summary>The series' <c>c:explosion</c>, as a fraction of the drawn radius.</summary>
     internal double Explosion { get; init; }
@@ -562,7 +562,7 @@ internal sealed record PieData(
     /// <summary>The colour §7 gives a point before any <c>c:dPt</c> of its own.</summary>
     /// <param name="slot">The point's index.</param>
     /// <returns>The per-point cycle's colour, or the series colour when colours do not vary.</returns>
-    internal Rgba Base(int slot) => Vary ? SeriesPalette.Color(slot, Theme) : SeriesColor;
+    internal Rgba Base(int slot) => Vary ? Cycle(slot) : SeriesColor;
 
     /// <summary>The colour a point is drawn in — its legend swatch, and its slice if it has one.</summary>
     /// <param name="slot">The point's index.</param>

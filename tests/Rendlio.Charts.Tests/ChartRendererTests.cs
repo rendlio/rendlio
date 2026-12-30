@@ -768,7 +768,7 @@ public sealed partial class ChartRendererTests : IDisposable
             [.. values.Select((value, at) => new CachePoint(at, value, null, null))]),
         XValues: null,
         YValues: null,
-        Smooth: null,
+        Smooth: false,
         Explosion: null,
         Decorations: []);
 

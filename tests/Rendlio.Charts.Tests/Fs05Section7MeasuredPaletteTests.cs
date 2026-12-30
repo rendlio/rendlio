@@ -142,6 +142,37 @@ public sealed class Fs05Section7MeasuredPaletteTests
         bands[2].R.ShouldBeGreaterThan(bands[0].R);
     }
 
+    /// <summary>
+    /// §7's other cycle, of a part with no chart-style part: the colours Excel drew, series by series and
+    /// slice by slice, under the 2007 Office theme and under the test workbooks' own.
+    /// </summary>
+    [Theory]
+    [InlineData("4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646", 5, "4F81BD C0504D 9BBB59 8064A2 4BACC6")]
+    [InlineData("4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646", 6, "4572A7 AA4643 89A54E 71588F 4198AF DB843D")]
+    [InlineData("4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646", 7, "4572A7 AA4643 89A54E 71588F 4198AF DB843D 93A9CF")]
+    [InlineData("4F81BD C0504D 9BBB59 8064A2 4BACC6 F79646", 13, "40699C 9E413E 7F9A48 695185 3C8DA3 CC7B38 4F81BD")]
+    [InlineData("4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47", 16, "375DA1 C46627 888888 D39E00 4A7FB0 5B8E39 4472C4 ED7D31 A5A5A5 FFC000")]
+    [InlineData("4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47", 18, "335899 BA6124 818181 C89600 4679A7 568736 3F6AB7 DE752D 9A9A9A EFB300 5591C7 68A242 7991CE F09971 B5B5B5 FFCA69 84AEDC 90BB7A")]
+    public void Without_a_style_part_every_group_of_six_stands_at_its_own_step(string accents, int count, string drawn)
+    {
+        Rgba[] six = [.. accents.Split(' ').Select(Parse)];
+        var theme = new ResolvedTheme(
+            [Rgba.Black, Rgba.White, Rgba.Black, Rgba.White, .. six, Rgba.Black, Rgba.Black],
+            "Calibri Light",
+            "Calibri");
+
+        string[] expected = drawn.Split(' ');
+        for (int index = 0; index < expected.Length; index++)
+        {
+            Rgba ours = SeriesPalette.Color(index, count, theme);
+            Rgba excels = Parse(expected[index]);
+
+            // Two levels: FS-01 §6.7.2 linearises by a plain 2.2 power, and Excel by the sRGB curve.
+            Math.Max(Math.Abs(ours.R - excels.R), Math.Max(Math.Abs(ours.G - excels.G), Math.Abs(ours.B - excels.B)))
+                .ShouldBeLessThanOrEqualTo(2, $"{index} of {count}: {ours} against {excels}");
+        }
+    }
+
     /// <summary>The rig's theme, with the six accents in the twelve-slot order the model takes.</summary>
     private static ResolvedTheme RigTheme { get; } = new(
         [

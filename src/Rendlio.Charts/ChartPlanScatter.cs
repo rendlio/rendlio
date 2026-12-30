@@ -44,17 +44,6 @@ internal sealed partial class ChartPlanBuilder
         + "scatter's y on a value axis and states no rule for the pairing. The y values are plotted on "
         + "a value scale and the axis is drawn as a value axis (FS-05 OPEN-39).";
 
-    /// <summary>The detail an out-of-vocabulary <c>c:scatterStyle</c> carries — OPEN-39(c).</summary>
-    private const string UnknownScatterStyleDetail =
-        "The plot's c:scatterStyle names a style outside FS-05 §3.5's six, so it is drawn as "
-        + "'marker' — the default ECMA-376 gives the attribute — with markers and no line "
-        + "(FS-05 OPEN-39).";
-
-    /// <summary>The detail a marker under a style that draws none carries — OPEN-39(d).</summary>
-    private const string StyleDrawsNoMarkersDetail =
-        "A series states a marker, but its plot's c:scatterStyle (line or smooth) draws none, and "
-        + "FS-05 §3.5 lets the style decide; the marker is not drawn (FS-05 OPEN-39).";
-
     /// <summary>The detail a point's own line styling carries — OPEN-39(n).</summary>
     private const string ScatterPointLineDetail =
         "A data point (c:dPt) restyles the series' line through its own c:spPr. FS-05 states no rule "
@@ -271,13 +260,6 @@ internal sealed partial class ChartPlanBuilder
         foreach (PlannedPlot member in group.Members)
         {
             ChartPlot plot = member.Plot;
-            ScatterDraws style = StyleOf(plot);
-
-            if (style.Smooth)
-            {
-                Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
-            }
-
             if (plot.VaryColors == true && plot.Series.Count == 1)
             {
                 Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, ScatterVaryColorsDetail);
@@ -286,55 +268,13 @@ internal sealed partial class ChartPlanBuilder
             var series = new List<PlottedSeries>(plot.Series.Count);
             foreach (ChartSeries one in plot.Series)
             {
-                series.Add(ReadOneScatterSeries(member, style, one, SeriesIndex(one), axes.OrdinalX));
+                series.Add(ReadOneScatterSeries(member, one, SeriesIndex(one), axes.OrdinalX));
             }
 
             plots.Add(new ScatterPlot(plot, series));
         }
 
         return plots;
-    }
-
-    /// <summary>
-    /// What one plot's <c>c:scatterStyle</c> draws — §3.5's matrix, with ECMA-376 §21.2.3.40 for
-    /// the half of it §3.5 does not spell out.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// §3.5: "<c>marker</c>/<c>none</c> → markers only; <c>lineMarker</c> → line + markers; <c>line</c>
-    /// → line only; <c>smooth</c>/<c>smoothMarker</c> → the curve of §3.6", for a series
-    /// that states no <c>c:smooth</c>. <b><c>none</c> is drawn as §3.5 reads</b>, markers and no line — and
-    /// ECMA-376 defines it as "not … connected with straight lines and markers shall not be drawn",
-    /// which is FS-05 <c>OPEN-39</c>(a): the section is the requirement and the disagreement is a row,
-    /// not a fix. <b>Which smooth style draws markers</b> §3.5 does not say; ECMA-376 states markers
-    /// for <c>smoothMarker</c> and none for <c>smooth</c>, the same pairing as <c>line</c>/
-    /// <c>lineMarker</c> (<c>OPEN-39</c>(b)).
-    /// </para>
-    /// <para>
-    /// <b>An absent style is <c>marker</c>.</b> <c>CT_ScatterChart</c> requires the element and gives
-    /// its <c>@val</c> the default <c>marker</c>; the model carries an absent attribute and an absent
-    /// element alike, and both read as that default. A token outside the six is drawn as the same
-    /// default and reported (<c>OPEN-39</c>(c)).
-    /// </para>
-    /// </remarks>
-    private ScatterDraws StyleOf(ChartPlot plot)
-    {
-        switch (plot.ScatterStyle)
-        {
-            case ScatterStyle.Line:
-                return new ScatterDraws(Line: true, Markers: false, Smooth: false);
-            case ScatterStyle.LineMarker:
-                return new ScatterDraws(Line: true, Markers: true, Smooth: false);
-            case ScatterStyle.Smooth:
-                return new ScatterDraws(Line: true, Markers: false, Smooth: true);
-            case ScatterStyle.SmoothMarker:
-                return new ScatterDraws(Line: true, Markers: true, Smooth: true);
-            case ScatterStyle.Marker or ScatterStyle.None or null:
-                return new ScatterDraws(Line: false, Markers: true, Smooth: false);
-            default:
-                Record(ChartConstruct.Scatter, FeatureStatus.Approximated, UnknownScatterStyleDetail);
-                return new ScatterDraws(Line: false, Markers: true, Smooth: false);
-        }
     }
 
     /// <summary>
@@ -348,17 +288,14 @@ internal sealed partial class ChartPlanBuilder
     /// §7's own "explicit <c>c:spPr</c> solidFill overrides", and then to the cycle.
     /// </para>
     /// <para>
-    /// <b>The style decides whether, the series decides how</b> (FS-05 <c>OPEN-39</c>(d)). A style
-    /// that draws a line draws it in the series' stroke unless the series' <c>a:ln</c> states
-    /// <c>a:noFill</c> — a markers-only scatter is commonly written exactly so, as a line style with
-    /// its line switched off. A style that draws markers draws each point's §8 marker unless its
-    /// symbol is <c>none</c>, and a series with no <c>c:marker</c> at all draws §8's cycle
-    /// (<c>OPEN-39</c>(e)).
+    /// <b>The series decides, and <c>c:scatterStyle</c> does not</b> (FS-05 §3.5, measured): the line is
+    /// drawn unless the series' <c>a:ln</c> states <c>a:noFill</c>, which is how Excel writes a scatter of
+    /// markers alone, and each point's §8 marker unless its symbol is <c>none</c>; a series with no
+    /// <c>c:marker</c> at all takes §8's cycle.
     /// </para>
     /// </remarks>
     private PlottedSeries ReadOneScatterSeries(
         PlannedPlot member,
-        ScatterDraws style,
         ChartSeries one,
         int index,
         bool ordinalAxis)
@@ -385,20 +322,16 @@ internal sealed partial class ChartPlanBuilder
         }
 
         Rgba color = one.Line is { NoLine: false, Color: { } stated } ? stated : SeriesColor(index, one.Fill);
-        LineStroke? stroke = style.Line && one.Line is not { NoLine: true }
+        LineStroke? stroke = one.Line is not { NoLine: true }
             ? new LineStroke(color, Width(one.Line?.WidthPt, SeriesLineWidthPt))
             : null;
 
-        SeriesMarker? marker = null;
         var points = new Dictionary<int, SeriesMarker?>();
         bool restyled = false;
 
-        if (style.Markers)
-        {
-            WarnUnknownSymbol(one.Marker?.Symbol);
-            WarnNonSolidFill(one.Marker?.Fill);
-            marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: true);
-        }
+        WarnUnknownSymbol(one.Marker?.Symbol);
+        WarnNonSolidFill(one.Marker?.Fill);
+        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: true);
 
         foreach (DataPoint point in one.Points)
         {
@@ -409,7 +342,7 @@ internal sealed partial class ChartPlanBuilder
 
             restyled |= Restyles(point.Line, stroke);
 
-            if (!style.Markers || (point.Marker is null && point.Fill is null))
+            if (point.Marker is null && point.Fill is null)
             {
                 continue;
             }
@@ -424,13 +357,8 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.Markers, FeatureStatus.Rendered);
         }
 
-        if (!style.Markers && StatesMarkers(one))
-        {
-            Record(ChartConstruct.Markers, FeatureStatus.Approximated, StyleDrawsNoMarkersDetail);
-        }
-
-        // §3.6's curve, asked for by the style or by the series itself.
-        bool smooth = one.Smooth ?? style.Smooth;
+        // §3.6's curve, unless the series says no — or says nothing in a part Excel wrote.
+        bool smooth = one.Smooth ?? !_chart.StatesLanguage;
         if (smooth)
         {
             Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
@@ -756,12 +684,6 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 }
-
-/// <summary>What one <c>c:scatterStyle</c> draws.</summary>
-/// <param name="Line">Whether the points are joined by a polyline.</param>
-/// <param name="Markers">Whether each point draws its §8 marker.</param>
-/// <param name="Smooth">Whether the line is §3.6's curve.</param>
-internal readonly record struct ScatterDraws(bool Line, bool Markers, bool Smooth);
 
 /// <summary>The two axes §1 binds a scatter plot to.</summary>
 /// <param name="X">The horizontal axis — the pair's first, or <see langword="null"/>.</param>

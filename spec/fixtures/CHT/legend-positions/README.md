@@ -124,10 +124,9 @@ Sixteen entries in one column, and Excel opens no second one beside a plot (§9)
 - **five are clipped**, and the occurrence is **W4012**, `Legend entries clipped after 11`, with
   `F-CHT-legend` `approximated`.
 
-The eleven samples are §7's cycle: the six accents, then five darker variants (`L × 0.60`) — `264478`,
-`9E480E`, `636363`, `997300`, `255E91`, derived in `CHT/series-color-cycle`'s README. All sixteen series
-are plotted, the others in `43682B` and the lighter variants `698ED0`, `F1975A`, `B7B7B7` and `FFCD33`: a
-clipped entry is the legend's loss, not the plot's.
+The eleven samples are §7's colours for sixteen series: the accents one step dark — `385EA1`, `C36728`, `888888`,
+`D29E00`, `4B7FAF`, `5C8E3A` — then the accents themselves. All sixteen series are plotted, the last four one step
+light: a clipped entry is the legend's loss, not the plot's.
 
 ## Expected report
 

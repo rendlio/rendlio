@@ -266,31 +266,51 @@ internal static class ChartFixtureExpectations
     // ------------------------------------------------ CHT/series-color-cycle ---
 
     /// <summary>
-    /// §7's cycle over its whole period, in series order, computed by hand from the theme's six
-    /// accents: <c>r = 0</c> the accents, <c>r = 1</c> HSL <c>L × 0.60</c>, <c>r = 2</c>
-    /// <c>L × 0.80 + 0.20</c>, each channel rounded to the nearest integer. The README carries the
-    /// arithmetic for accent 1.
+    /// §7's colours for eighteen series in a part with no chart-style part, in series order: four steps
+    /// between dark and light for the three groups, worked out from the theme's six accents. Each is within
+    /// two levels of what Excel draws.
     /// </summary>
     internal static IReadOnlyList<Rgba> CycleColors =>
     [
+        Rgba.FromRgb(0x35, 0x59, 0x99),
+        Rgba.FromRgb(0xB9, 0x62, 0x26),
+        Rgba.FromRgb(0x81, 0x81, 0x81),
+        Rgba.FromRgb(0xC7, 0x96, 0x00),
+        Rgba.FromRgb(0x47, 0x79, 0xA6),
+        Rgba.FromRgb(0x57, 0x87, 0x37),
+        Rgba.FromRgb(0x3F, 0x6A, 0xB7),
+        Rgba.FromRgb(0xDD, 0x75, 0x2E),
+        Rgba.FromRgb(0x9A, 0x9A, 0x9A),
+        Rgba.FromRgb(0xEE, 0xB3, 0x00),
+        Rgba.FromRgb(0x55, 0x91, 0xC7),
+        Rgba.FromRgb(0x69, 0xA2, 0x42),
+        Rgba.FromRgb(0x77, 0x90, 0xCE),
+        Rgba.FromRgb(0xF0, 0x98, 0x70),
+        Rgba.FromRgb(0xB5, 0xB5, 0xB5),
+        Rgba.FromRgb(0xFF, 0xCA, 0x68),
+        Rgba.FromRgb(0x83, 0xAD, 0xDB),
+        Rgba.FromRgb(0x8F, 0xBB, 0x78),
+    ];
+
+    /// <summary>The same for sixteen series, whose groups stand one step dark, on the accent, one step light.</summary>
+    internal static IReadOnlyList<Rgba> SixteenColors =>
+    [
+        Rgba.FromRgb(0x38, 0x5E, 0xA1),
+        Rgba.FromRgb(0xC3, 0x67, 0x28),
+        Rgba.FromRgb(0x88, 0x88, 0x88),
+        Rgba.FromRgb(0xD2, 0x9E, 0x00),
+        Rgba.FromRgb(0x4B, 0x7F, 0xAF),
+        Rgba.FromRgb(0x5C, 0x8E, 0x3A),
         Rgba.FromRgb(0x44, 0x72, 0xC4),
         Rgba.FromRgb(0xED, 0x7D, 0x31),
         Rgba.FromRgb(0xA5, 0xA5, 0xA5),
         Rgba.FromRgb(0xFF, 0xC0, 0x00),
         Rgba.FromRgb(0x5B, 0x9B, 0xD5),
         Rgba.FromRgb(0x70, 0xAD, 0x47),
-        Rgba.FromRgb(0x26, 0x44, 0x78),
-        Rgba.FromRgb(0x9E, 0x48, 0x0E),
-        Rgba.FromRgb(0x63, 0x63, 0x63),
-        Rgba.FromRgb(0x99, 0x73, 0x00),
-        Rgba.FromRgb(0x25, 0x5E, 0x91),
-        Rgba.FromRgb(0x43, 0x68, 0x2B),
-        Rgba.FromRgb(0x69, 0x8E, 0xD0),
-        Rgba.FromRgb(0xF1, 0x97, 0x5A),
-        Rgba.FromRgb(0xB7, 0xB7, 0xB7),
-        Rgba.FromRgb(0xFF, 0xCD, 0x33),
-        Rgba.FromRgb(0x7C, 0xAF, 0xDD),
-        Rgba.FromRgb(0x8C, 0xC1, 0x68),
+        Rgba.FromRgb(0xA5, 0xB3, 0xDB),
+        Rgba.FromRgb(0xF3, 0xB8, 0xA2),
+        Rgba.FromRgb(0xCA, 0xCA, 0xCA),
+        Rgba.FromRgb(0xFF, 0xD9, 0x9E),
     ];
 
     /// <summary>

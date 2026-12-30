@@ -301,17 +301,17 @@ internal static class ChartFixtureCharts
     // --------------------------------------------------- CHT/scatter-styles ---
 
     /// <summary>
-    /// Seven scatters over two series: a line style draws alpha one polyline and beta two (its blank
-    /// at idx 3), a marker style draws each of them five markers.
+    /// Seven scatters over two series. Whatever the style, alpha is one polyline and beta two (its blank is
+    /// at idx 3), and each has five markers.
     /// </summary>
     private static IReadOnlyList<ChartExpectation> ScatterStyles =>
     [
-        ScatterStyle(0, "Marker", line: false, markers: true),
-        ScatterStyle(1, "Line", line: true, markers: false),
-        ScatterStyle(2, "LineMarker", line: true, markers: true),
-        ScatterStyle(3, "Smooth", line: true, markers: false),
-        ScatterStyle(4, "SmoothMarker", line: true, markers: true),
-        Scatter(5, "TextX", 79.8, line: true, markers: true) with
+        Scatter(0, "Marker", 71.9),
+        Scatter(1, "Line", 71.9),
+        Scatter(2, "LineMarker", 71.9),
+        Scatter(3, "Smooth", 71.9),
+        Scatter(4, "SmoothMarker", 71.9),
+        Scatter(5, "TextX", 79.8) with
         {
             Legend = new LegendExpectation(
                 LegendSide.Right,
@@ -320,21 +320,16 @@ internal static class ChartFixtureCharts
             NoCacheSeries = ["gamma"],
         },
         // Ours on the right: Excel labels this axis from the cells, which carry no date format.
-        Scatter(6, "Dates", 83.0, line: true, markers: true, left: 50.5, bottom: 54.8),
+        Scatter(6, "Dates", 83.0, left: 50.5, bottom: 54.8),
     ];
 
     /// <summary>A filled marker is a fill and an edge; the x and the star of <c>SmoothMarker</c> are strokes alone.</summary>
     private static int MarksPerMarker(string sheet) => sheet == "SmoothMarker" ? 1 : 2;
 
-    private static ChartExpectation ScatterStyle(int page, string sheet, bool line, bool markers) =>
-        Scatter(page, sheet, 71.9, line, markers);
-
     private static ChartExpectation Scatter(
         int page,
         string sheet,
         double right,
-        bool line,
-        bool markers,
         double left = 20.8,
         double bottom = 25.1) =>
         new(sheet, sheet + " 1", page, Frame(50.4, 174.0), Inside(Frame(50.4, 174.0), left, 40.8, right, bottom))
@@ -343,14 +338,13 @@ internal static class ChartFixtureCharts
             Legend = new LegendExpectation(
                 LegendSide.Right,
                 [new("alpha", Accent[0]), new("beta", Accent[1])],
-                LineSamples: line,
-                MarkerSamples: !line),
+                LineSamples: true),
             ValueAxis = new ValueAxisExpectation(0.0, 7.0, 1.0, [.. ChartFixtureExpectations.StyleLabels]),
             Gridlines = true,
             Series =
             [
-                new("alpha", Accent[0], (line ? 1 : 0) + (markers ? 5 * MarksPerMarker(sheet) : 0)),
-                new("beta", Accent[1], (line ? 2 : 0) + (markers ? 5 * MarksPerMarker(sheet) : 0)),
+                new("alpha", Accent[0], 1 + (5 * MarksPerMarker(sheet))),
+                new("beta", Accent[1], 2 + (5 * MarksPerMarker(sheet))),
             ],
         };
 
@@ -482,10 +476,10 @@ internal static class ChartFixtureCharts
         new("Overflow", "Overflow 1", 4, Frame(50.4, 324.0), Inside(Frame(50.4, 324.0), 25.9, 40.8, 102.5, 25.1))
         {
             Title = Plain("sixteen entries"),
-            Legend = new LegendExpectation(LegendSide.Right, [.. Enumerable.Range(0, 11).Select(at => new LegendEntryExpectation(Store(at), Cycle(at)))]),
+            Legend = new LegendExpectation(LegendSide.Right, [.. Enumerable.Range(0, 11).Select(at => new LegendEntryExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at]))]),
             ValueAxis = new ValueAxisExpectation(0.0, 80.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80")),
             Gridlines = true,
-            Series = [.. Enumerable.Range(0, 16).Select(at => new SeriesExpectation(Store(at), Cycle(at), 4))],
+            Series = [.. Enumerable.Range(0, 16).Select(at => new SeriesExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at], 4))],
         },
     ];
 
@@ -510,8 +504,6 @@ internal static class ChartFixtureCharts
         };
 
     private static string Store(int at) => "Store number " + (at + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-
-    private static Rgba Cycle(int at) => at < 6 ? Accent[at] : Variant[at - 6];
 
     // --------------------------------------------- CHT/numfmt-sourcelinked ---
 

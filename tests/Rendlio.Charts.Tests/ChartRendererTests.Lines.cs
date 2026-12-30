@@ -162,7 +162,7 @@ public sealed partial class ChartRendererTests
             <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
             <c:ser><c:idx val="0"/><c:order val="0"/>
             <c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>
-            <c:val><c:numRef><c:numCache><c:ptCount val="6"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>7</c:v></c:pt><c:pt idx="2"><c:v>#N/A</c:v></c:pt><c:pt idx="3"><c:v>4</c:v></c:pt><c:pt idx="4"><c:v>9</c:v></c:pt><c:pt idx="5"><c:v>#DIV/0!</c:v></c:pt></c:numCache></c:numRef></c:val>
+            <c:val><c:numRef><c:numCache><c:ptCount val="6"/><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>7</c:v></c:pt><c:pt idx="2"><c:v>#N/A</c:v></c:pt><c:pt idx="3"><c:v>4</c:v></c:pt><c:pt idx="4"><c:v>9</c:v></c:pt><c:pt idx="5"><c:v>#DIV/0!</c:v></c:pt></c:numCache></c:numRef></c:val><c:smooth val="0"/>
             </c:ser>
             <c:axId val="1"/><c:axId val="2"/></c:lineChart>
             <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
@@ -282,7 +282,9 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void A_plot_level_smooth_flag_curves_every_series()
     {
-        ChartPlot plot = LinePlot(Line(0, "first", [10.0, 30.0, 20.0]), Line(1, "second", [5.0, 15.0, 25.0]));
+        ChartPlot plot = LinePlot(
+            Line(0, "first", [10.0, 30.0, 20.0]) with { Smooth = null },
+            Line(1, "second", [5.0, 15.0, 25.0]) with { Smooth = null });
         IReadOnlyList<IrOp> ops = Paint(Chart(plot with { Smooth = true }, Axes()));
 
         foreach (uint accent in new[] { Accent1, Accent2 })
@@ -700,7 +702,7 @@ public sealed partial class ChartRendererTests
             <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
             <c:ser><c:idx val="0"/><c:order val="0"/>
             <c:errBars><c:errBarType val="both"/><c:errValType val="fixedVal"/><c:val val="1"/></c:errBars>
-            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:val>
+            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>15</c:v></c:pt></c:numCache></c:numRef></c:val><c:smooth val="0"/>
             </c:ser>
             <c:axId val="1"/><c:axId val="2"/></c:lineChart>
             <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
@@ -1300,7 +1302,7 @@ public sealed partial class ChartRendererTests
             <c:plotArea><c:layout/>
             <c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
             <c:ser><c:idx val="0"/><c:order val="0"/>
-            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="2"><c:v>15</c:v></c:pt><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt></c:numCache></c:numRef></c:val>
+            <c:val><c:numRef><c:numCache><c:ptCount val="3"/><c:pt idx="2"><c:v>15</c:v></c:pt><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt></c:numCache></c:numRef></c:val><c:smooth val="0"/>
             </c:ser>
             <c:axId val="1"/><c:axId val="2"/></c:lineChart>
             <c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx>
