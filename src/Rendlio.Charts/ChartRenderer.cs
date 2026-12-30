@@ -266,7 +266,7 @@ internal sealed partial class ChartPlanBuilder
     private const string SpanNotFiniteDetail =
         "The bounds FS-05 §5 arrived at for this axis are a pair whose difference is not a finite "
         + "number — two cached values at opposite ends of the double range are enough, as is a "
-        + "c:min/c:max pair — or is too small to divide by, and §3's mapping divides by that span. They were dropped and §5 step "
+        + "c:min/c:max pair — and §3's mapping divides by that span. They were dropped and §5 step "
         + "1's empty scale, 0 to 1 by 0.1, drawn in their place, so the axis is labelled 0 to 1 and "
         + "every plotted value is clamped onto it. FS-05 states no rule for this (OPEN-32).";
 
