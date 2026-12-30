@@ -21,7 +21,7 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 | `B1` | `t="s"` `v=99` | "out of range → `Blank` + **W1017**" | `Blank`, W1017 located at `B1` and **not** quoting `99`, one `skipped` occurrence |
 | `C1` | `t="str"` `v="cached-string"` | "plain single-run `Text`" | `Text("cached-string")` |
 | `D1` | `t="inlineStr"` `<is><t>inline-text</t></is>` | "`is` element, same structure as `si` (§5)" | `Text("inline-text")` |
-| `E1` | `t="b"` `v=1` | "`v` ∈ {0,1}" | `Boolean(true)` |
+| `E1` | `t="b"` `v=1` | "`v` ∈ {0,1,false,true}" | `Boolean(true)` |
 | `F1` | `t="b"` `v=0` | same | `Boolean(false)` |
 | `G1` | *no* `@t`, `v=42.5` | "absent or `n`" | `Number(42.5)` |
 | `H1` | `t="n"` `v=-1.25E+2` | same row, explicit, exponent form | `Number(-125)` |
