@@ -62,12 +62,13 @@ public sealed class NotDrawnYetReportTests
     [Fact]
     public void Every_picture_and_shape_that_is_a_link_and_prints_is_named()
     {
-        // "Off" is hidden, "Screen" does not print with its sheet, and "Plain" is no link.
-        string[] named = ["Data!A1 Button", "Data!A1 Inner", "Data!A1 Logo"];
+        // "Off" is hidden, "Screen" does not print with its sheet, and "Plain" is no link. In the group, "Ghost"
+        // is hidden and "Lost" stands in a group that is, so neither prints; "Deep" is a group further down.
+        string[] named = ["Data!A1 Button", "Data!A1 Inner", "Data!A1 Deep", "Data!A1 Logo"];
 
         FeatureEntry converted = Of(Convert(Workbook(), sheets: ["Data"]), Features.F_LAY_DrawingLinks);
         converted.Status.ShouldBe(FeatureStatus.Approximated);
-        converted.Count.ShouldBe(3);
+        converted.Count.ShouldBe(named.Length);
         Named(converted).ShouldBe(named, ignoreOrder: true);
 
         Named(Of(Diagnose(Workbook()), Features.F_LAY_DrawingLinks)).ShouldBe(named, ignoreOrder: true);
@@ -116,7 +117,7 @@ public sealed class NotDrawnYetReportTests
             static _ => { }).Report;
     }
 
-    /// <summary>A sheet with a cell, five shapes and a picture, and a chart sheet after it.</summary>
+    /// <summary>A sheet with a cell, shapes, a group and a picture, and a chart sheet after it.</summary>
     private static byte[] Workbook(bool chartHidden = false)
     {
         const string Link = """<a:hlinkClick r:id="rId1"/>""";
@@ -125,8 +126,12 @@ public sealed class NotDrawnYetReportTests
             Anchor(Shape("Plain", string.Empty)),
             Anchor(Shape("Off", Link, """ hidden="1" """)),
             Anchor(Shape("Screen", Link), """ fPrintsWithSheet="0" """),
-            Anchor(
-                $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="8" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>{Box}<a:chOff x="0" y="0"/><a:chExt cx="914400" cy="457200"/></a:xfrm></xdr:grpSpPr>{Shape("Inner", Link)}</xdr:grpSp>"""),
+            Anchor(Group(
+                "Group",
+                Shape("Inner", Link)
+                + Shape("Ghost", Link, """ hidden="1" """)
+                + Group("Below", Shape("Deep", Link))
+                + Group("Gone", Shape("Lost", Link), """ hidden="1" """))),
             Anchor(
                 $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="Logo">{Link}</xdr:cNvPr><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm>{Box}</a:xfrm></xdr:spPr></xdr:pic>"""));
 
@@ -171,6 +176,9 @@ public sealed class NotDrawnYetReportTests
 
     private static string Shape(string name, string link, string more = "") =>
         $"""<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="{name}"{more}>{link}</xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm>{Box}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp>""";
+
+    private static string Group(string name, string members, string more = "") =>
+        $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="8" name="{name}"{more}/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>{Box}<a:chOff x="0" y="0"/><a:chExt cx="914400" cy="457200"/></a:xfrm></xdr:grpSpPr>{members}</xdr:grpSp>""";
 
     private static string Anchor(string content, string client = "") =>
         $"""<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="914400" cy="457200"/>{content}<xdr:clientData{client}/></xdr:oneCellAnchor>""";

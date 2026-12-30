@@ -87,6 +87,12 @@ public sealed class ChartPartsTests
             Plot("""<c:bar3DChart><c:barDir val="col"/><c:grouping val="stacked"/></c:bar3DChart>""")
         },
         {
+            "area3DChart with grouping percentStacked",
+            ChartConstruct.Stacked,
+            Features.F_CHT_Stacked,
+            Plot("""<c:area3DChart><c:grouping val="percentStacked"/></c:area3DChart>""")
+        },
+        {
             "area3DChart with grouping percentStacked, which is another family as well",
             ChartConstruct.Other,
             Features.F_CHT_Other,

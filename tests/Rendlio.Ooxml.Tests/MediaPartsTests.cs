@@ -470,6 +470,29 @@ public sealed class MediaPartsTests
         result.Feature(Features.F_IMG_Metafile, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData("<Relationships><Relationship></Relationships>", 1)]
+    [InlineData("", 1)]
+    [InlineData("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>""", 0)]
+    public void A_legacy_drawing_whose_relationships_do_not_read_costs_a_warning_and_no_page(string rels, int warned)
+    {
+        // The list is read for the metafiles alone, so a broken one loses those entries and never the
+        // conversion, nor the entry of the object itself.
+        WorksheetRunResult result = Run(TestPackage.WithWorksheetBody(
+            """<sheetData/><legacyDrawing r:id="rId1"/>""",
+            [
+                Rel.Office("rId1", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
+                Rel.Office("rId2", "oleObject", "../embeddings/oleObject1.bin"),
+            ],
+            ("xl/drawings/vmlDrawing1.vml", "<xml/>"),
+            ("xl/drawings/_rels/vmlDrawing1.vml.rels", rels),
+            ("xl/embeddings/oleObject1.bin", NotAnImage)));
+
+        result.Count(ParseWarnings.MalformedOptionalPart).ShouldBe(warned);
+        result.Count(ParseWarnings.MetafileNotRendered).ShouldBe(0);
+        result.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(1);
+    }
+
     [Fact]
     public void A_relationship_pointing_at_nothing_reports_no_picture()
     {
