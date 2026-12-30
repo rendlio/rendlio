@@ -211,6 +211,19 @@ public sealed partial class RealWorkbooksTests
         worse.ShouldBe(said is null ? [] : ["invoice: " + said]);
     }
 
+    /// <summary>The numbers of the pages stand in the table as text, and are read again to be compared.</summary>
+    [Fact]
+    public void What_is_worse_is_read_and_said_alike_where_a_comma_is_the_decimal_point()
+    {
+        WorkbookResult result = Result("invoice", Group.Ours) with { Pages = [Page(50.0)] };
+        PublishedTable before = Published(result);
+        PublishedTable now = Published(result with { Pages = [Page(49.4)], WordsMissing = 1200 });
+
+        HostileNumberCulture.Run(() => Movement.Worse(before, now, everything: true))
+            .ShouldBe(["invoice: page 1 of 'S' 50.0 -> 49.4, words missing or too many 0 -> 1200"]);
+        HostileNumberCulture.Run(() => Movement.Worse(before, before, everything: true)).ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_page_too_many_is_worse_and_a_sheet_under_another_name_is_not()
     {

@@ -55,6 +55,32 @@ public sealed class FirstPageTests
         likeness.ShouldBeLessThan(80.0);
     }
 
+    /// <summary>
+    /// Black on white is one picture in all three colours and is looked at once. A page with a colour beside one
+    /// without any is not such a pair, whichever of the two it is and whichever colour.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 255, 255)]
+    [InlineData(255, 0, 255)]
+    [InlineData(255, 255, 0)]
+    public void A_colour_that_only_one_page_has_is_seen(int red, int green, int blue)
+    {
+        byte[] white = Pdf([]);
+        byte[] coloured = Pdf([], new MinimalPdfFill(72, 72, 300, 200, new MinimalPdfColour((byte)red, (byte)green, (byte)blue)));
+
+        FirstPage.Measure(coloured, white).Likeness.ShouldBe(0.0);
+        FirstPage.Measure(white, coloured).Likeness.ShouldBe(0.0);
+    }
+
+    [Fact]
+    public void Looking_once_at_black_on_white_gives_the_number_of_looking_at_every_colour()
+    {
+        double once = PageLikeness.Compare(Blocks(0, tinted: false), Blocks(3, tinted: false));
+
+        once.ShouldBeInRange(1.0, 99.0, "or the two say nothing about each other");
+        PageLikeness.Compare(Blocks(0, tinted: true), Blocks(3, tinted: true)).ShouldBe(once);
+    }
+
     [Fact]
     public void A_page_of_another_paper_says_so_before_anything_else()
     {
@@ -168,6 +194,33 @@ public sealed class FirstPageTests
 
         missing.ShouldBe(new Dictionary<string, int> { ["Key"] = 1, ["Not"] = 0, ["Found"] = 0 }, ignoreOrder: true);
         extra["KeyNotFound"].ShouldBe(1, "there were parts for one of them only");
+    }
+
+    // Rows of black blocks on white, a number of pixels to the right. One pixel in the corner that is hardly not white,
+    // and another number in every colour, is enough for the page not to be black on white any more.
+    private static RasterPage Blocks(int right, bool tinted)
+    {
+        const int Side = 800;
+        byte[] rgb = new byte[Side * Side * 3];
+        Array.Fill(rgb, (byte)255);
+        for (int y = 100; y < 700; y++)
+        {
+            for (int x = 100; x < 600 && y % 40 < 12; x++)
+            {
+                if (x % 25 < 15)
+                {
+                    Array.Fill(rgb, (byte)0, ((y * Side) + x + right) * 3, 3);
+                }
+            }
+        }
+
+        if (tinted)
+        {
+            rgb[1] = 254;
+            rgb[2] = 253;
+        }
+
+        return new RasterPage(Side, Side, Side, Side, rgb, PdfRaster.Luma(rgb));
     }
 
     private static double Likeness(MinimalPdfText[] excel, MinimalPdfText[] ours) =>
