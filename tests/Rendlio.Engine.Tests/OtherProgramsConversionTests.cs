@@ -40,8 +40,8 @@ public sealed class OtherProgramsConversionTests
     ];
 
     /// <summary>
-    /// One cell a row: its <c>@t</c>, its <c>v</c> as the file has it (the <c>is</c> of an inline string), and
-    /// what Excel shows.
+    /// One cell a row: its <c>@t</c>, its <c>v</c> as the file has it (the <c>is</c> of an inline string, or the
+    /// formula and its <c>v</c>), and what Excel shows.
     /// </summary>
     private static readonly (string Type, string Value, string Excel)[] ValueCases =
     [
@@ -70,6 +70,11 @@ public sealed class OtherProgramsConversionTests
         ("inlineStr", "<t> a  b </t>", "a  b"),
         ("inlineStr", """<t xml:space="preserve"> a  b </t>""", " a  b "),
         ("inlineStr", "<r><t>one </t></r><r><t> two</t></r>", "onetwo"),
+
+        // The text of a formula keeps them, whatever the file says: Excel calculates it again.
+        ("str", """<f>REPT(" ",4)&amp;"in front"</f><v>    in front</v>""", "    in front"),
+        ("str", """<f>"behind"&amp;REPT(" ",4)</f><v>behind    </v>""", "behind    "),
+        ("str", """<f>REPT(" ",4)&amp;"asked for"</f><v xml:space="preserve">    asked for</v>""", "    asked for"),
     ];
 
     /// <summary>
@@ -282,8 +287,10 @@ public sealed class OtherProgramsConversionTests
         for (int index = 0; index < ValueCases.Length; index++)
         {
             (string type, string value, _) = ValueCases[index];
-            string element = type == "inlineStr" ? "is" : "v";
-            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="A{index + 1}" t="{type}"><{element}>{value}</{element}></c></row>""");
+            string content = type == "inlineStr" ? $"<is>{value}</is>"
+                : value.StartsWith("<f>", StringComparison.Ordinal) ? value
+                : $"<v>{value}</v>";
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="A{index + 1}" t="{type}">{content}</c></row>""");
         }
 
         return Package(rows.ToString(), PlainStyles("<font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font>"));

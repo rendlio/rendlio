@@ -201,7 +201,11 @@ internal sealed class TypedCellValueReader : ICellValueReader
                 switch (reader.LocalName)
                 {
                     case ValueElement:
-                        raw = XmlText.ReadTrimmed(reader);
+                        // §4.3: the text a formula gave keeps the blanks around it, also where the
+                        // file does not ask for that. `f` stands before `v`, so it is known by now.
+                        raw = formula is not null && string.Equals(type, "str", StringComparison.Ordinal)
+                            ? XmlText.Read(reader)
+                            : XmlText.ReadTrimmed(reader);
                         break;
 
                     case FormulaElement:

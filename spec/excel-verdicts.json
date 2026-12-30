@@ -1523,7 +1523,7 @@
     },
     {
       "path": "spec/fixtures/PARSE/value-blanks/input.xlsx",
-      "sha256": "111f034834788679756bc790272d35b3cae057a692b313905ab719d242a1e910",
+      "sha256": "1fe84396627e1a5ad20893af476d9b29492a4aa37178ca77afee899eea6b4ed5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/value-blanks/README.md §\"Excel verdict\" — an ordinary readable workbook: numbers, shared-string indices, booleans, errors, dates and texts with blanks around them. Nothing in it is meant to be refused.",
