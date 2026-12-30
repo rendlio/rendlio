@@ -294,7 +294,150 @@ internal sealed class ChartText
         return (ops, stack.Clusters.Count * pitch);
     }
 
+    /// <summary>
+    /// §4 step 2's wrap for a title of several styled runs: the same fill as <see cref="Wrap"/>, each
+    /// candidate line measured run by run.
+    /// </summary>
+    /// <param name="segments">The title's runs, in order, each with its resolved style.</param>
+    /// <param name="widthPt">The width to wrap to, in points.</param>
+    /// <returns>
+    /// Each line as a <c>[Start, End)</c> range over the runs' concatenated text, trailing white space
+    /// excluded; never empty for a non-empty input.
+    /// </returns>
+    /// <remarks>
+    /// One segment wraps exactly as <see cref="Wrap"/> wraps its text: the candidate a line is
+    /// measured on is the same substring at the same key and size, and a run's advance does not
+    /// depend on its colour. That is what keeps every single-run title on the page where it was.
+    /// </remarks>
+    internal IReadOnlyList<(int Start, int End)> WrapSegments(IReadOnlyList<TextSegment> segments, double widthPt)
+    {
+        string text = string.Concat(segments.Select(static segment => segment.Text));
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(text);
+        List<(int Start, int End)> lines = [];
+        int lineStart = -1;
+        int lineEnd = -1;
+
+        foreach (LineBreakUnit unit in units)
+        {
+            if (lineStart < 0)
+            {
+                (lineStart, lineEnd) = (unit.Start, unit.Start + unit.Length);
+            }
+            else
+            {
+                int candidateEnd = unit.Start + unit.Length;
+                if (MeasureRuns(Slice(segments, lineStart, TrimmedEnd(text, lineStart, candidateEnd))) <= widthPt)
+                {
+                    lineEnd = candidateEnd;
+                }
+                else
+                {
+                    lines.Add((lineStart, TrimmedEnd(text, lineStart, lineEnd)));
+                    (lineStart, lineEnd) = (unit.Start, candidateEnd);
+                }
+            }
+
+            if (unit.Mandatory)
+            {
+                lines.Add((lineStart, TrimmedEnd(text, lineStart, lineEnd)));
+                (lineStart, lineEnd) = (-1, -1);
+            }
+        }
+
+        if (lineStart >= 0)
+        {
+            lines.Add((lineStart, TrimmedEnd(text, lineStart, lineEnd)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// The styled runs <c>[start, end)</c> of the segments' concatenated text covers, in order, with
+    /// any run the range leaves empty dropped.
+    /// </summary>
+    /// <param name="segments">The segments.</param>
+    /// <param name="start">The range's start, in the concatenated text.</param>
+    /// <param name="end">The range's end, exclusive.</param>
+    /// <returns>The runs.</returns>
+    internal static IReadOnlyList<StyledRun> Slice(IReadOnlyList<TextSegment> segments, int start, int end)
+    {
+        List<StyledRun> runs = [];
+        int offset = 0;
+        foreach (TextSegment segment in segments)
+        {
+            int from = Math.Max(start, offset);
+            int to = Math.Min(end, offset + segment.Text.Length);
+            if (to > from)
+            {
+                runs.Add(new StyledRun(
+                    segment.Text[(from - offset)..(to - offset)],
+                    segment.Font,
+                    segment.SizePt,
+                    segment.Color.Value));
+            }
+
+            offset += segment.Text.Length;
+        }
+
+        return runs;
+    }
+
+    /// <summary>The advance of several styled runs set on one line, in points.</summary>
+    /// <param name="runs">The runs, in order.</param>
+    /// <returns>The advance; zero for no runs.</returns>
+    internal double MeasureRuns(IReadOnlyList<StyledRun> runs) =>
+        runs.Count == 0 ? 0.0 : _context.Shaper.Measure(runs, _location).AdvancePt;
+
+    /// <summary>Several styled runs drawn as one line, the first glyph's origin at <paramref name="xPt"/>.</summary>
+    /// <param name="runs">The runs, in order.</param>
+    /// <param name="xPt">Where the line starts, in sheet points.</param>
+    /// <param name="baselinePt">The line's one baseline, in sheet points.</param>
+    /// <returns>The ops, already at that origin; empty for no runs.</returns>
+    internal IReadOnlyList<IrOp> DrawRuns(IReadOnlyList<StyledRun> runs, double xPt, double baselinePt)
+    {
+        if (runs.Count == 0)
+        {
+            return [];
+        }
+
+        ShapedLine line = _context.Shaper.Shape(runs, _location);
+        var ops = new List<IrOp>(line.Ops.Count);
+        foreach (IrTextOp op in line.Ops)
+        {
+            ops.Add(op with { XPt = op.XPt + xPt, YBaselinePt = op.YBaselinePt + baselinePt });
+        }
+
+        return ops;
+    }
+
     /// <summary>The substring <c>[start, end)</c> with its trailing white space removed.</summary>
     private static string Trimmed(string text, int start, int end) =>
         text[start..end].TrimEnd();
+
+    /// <summary><paramref name="end"/> moved back over trailing white space, never past <paramref name="start"/>.</summary>
+    private static int TrimmedEnd(string text, int start, int end)
+    {
+        while (end > start && char.IsWhiteSpace(text[end - 1]))
+        {
+            end--;
+        }
+
+        return end;
+    }
 }
+
+/// <summary>
+/// One styled stretch of a chart text: a <c>c:rich</c> run, with FS-05 §7's defaults and the run's
+/// own <c>a:rPr</c> already applied.
+/// </summary>
+/// <param name="Text">The run's characters.</param>
+/// <param name="Font">The face it is shaped in.</param>
+/// <param name="SizePt">Its size, in points.</param>
+/// <param name="Color">Its colour.</param>
+internal readonly record struct TextSegment(string Text, FontKey Font, double SizePt, Rgba Color);

@@ -108,6 +108,48 @@ public sealed partial class ChartRendererTests : IDisposable
             .ShouldBeFalse("a stacked bar plot is not §12's column-clustered row");
     }
 
+    /// <summary>
+    /// §5 scales "plotted numeric data (union over all rendered series on the axis)", and a stacked
+    /// plot's series are not rendered at this milestone — W4003 says so — so they scale nothing.
+    /// </summary>
+    /// <remarks>
+    /// Measured before the fix, on <c>CHT/unsupported-detect</c>'s stacked bar: its value axis was
+    /// labelled 0 … 60 from values no op on the page draws. Two arms: a chart whose only plot is
+    /// stacked takes §5 step 1's empty scale, and a stacked plot beside a drawn one leaves the axis to
+    /// the drawn one's data — 10 … 30 → 0 … 35 by 5, where its own 300 would have made it 0 … 350.
+    /// </remarks>
+    [Theory]
+    [InlineData(false, new[] { "0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1" })]
+    [InlineData(true, new[] { "0", "5", "10", "15", "20", "25", "30", "35" })]
+    public void A_stacked_plots_series_are_not_rendered_so_they_do_not_scale_the_value_axis(
+        bool besideADrawnPlot,
+        string[] labels)
+    {
+        ChartPlot stacked = besideADrawnPlot
+            ? LinePlot(Line(2, "stacked", [100.0, 200.0, 300.0])) with { Grouping = Grouping.Stacked }
+            : ColumnPlot() with { Grouping = Grouping.Stacked };
+
+        ChartSpace chart = Chart(stacked, Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                besideADrawnPlot ? [ColumnPlot(), stacked] : [stacked],
+                Axes(),
+                Fill: null,
+                Line: null),
+        };
+
+        IReadOnlyList<IrOp> ops = Plan(chart)
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+        // The categories are `cat0` … `cat2`, so every text that reads as a number is a value label.
+        ops.OfType<IrTextOp>()
+            .Select(static op => op.Unicode)
+            .Where(static text => double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+            .ShouldBe(labels);
+    }
+
     /// <summary>§1's combo rule: a child this milestone does not draw is omitted and reported.</summary>
     /// <remarks>
     /// A bubble plot, because §3.10 keeps that family unsupported for a measured reason: a family a

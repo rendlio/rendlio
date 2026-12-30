@@ -284,7 +284,7 @@ internal sealed partial class ChartPlanBuilder
         IReadOnlyList<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
         CategoryLabels categories = ReadCategories(group);
 
-        ValueScale scale = BuildScale(axes, series);
+        ValueScale scale = BuildScale(axes, plots);
         IReadOnlyList<string> valueLabels = ValueLabels(axes, scale);
 
         // §4 steps 1–5. The scale is settled first because step 4's left band is "max formatted
@@ -889,16 +889,35 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>§5 steps 1–8 over the plotted data on this plot's value axis.</summary>
     /// <remarks>
+    /// <para>
+    /// <b>Over the series that are drawn, and only those.</b> §5 scales "plotted numeric data (union
+    /// over all rendered series on the axis)", and a stacked plot's series are not rendered at this
+    /// milestone — W4003's own sentence is "series not rendered". So a stacked plot contributes
+    /// nothing to the union, and a chart whose only plot is stacked takes step 1's empty scale, the
+    /// one §2 also gives a chart whose series carry no data. Measured before this:
+    /// <c>CHT/unsupported-detect</c>'s stacked bar labelled its axis 0 … 60 from values no op on the
+    /// page draws.
+    /// </para>
+    /// <para>
     /// The scale steps 1–8 produce is then held to what the frame can draw: see
     /// <see cref="DrawableTicks"/>, and FS-05 <c>OPEN-32</c>(m) for why §5 needed a bound it does
     /// not state.
+    /// </para>
     /// </remarks>
-    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlottedSeries> series)
+    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlotSeries> plots)
     {
         var plotted = new List<double>();
-        foreach (PlottedSeries one in series)
+        foreach (PlotSeries plot in plots)
         {
-            plotted.AddRange(one.Values.Plotted);
+            if (plot.Plot.Stacked)
+            {
+                continue;
+            }
+
+            foreach (PlottedSeries one in plot.Series)
+            {
+                plotted.AddRange(one.Values.Plotted);
+            }
         }
 
         // §5 step 3's include-zero applies on every family, so there is no family argument to pass
@@ -1104,13 +1123,29 @@ internal sealed partial class ChartPlanBuilder
     // --------------------------------------------------------------- §4 step 2 ---
 
     private string? _titleText;
-    private IReadOnlyList<string> _titleLines = [];
+    private IReadOnlyList<TextSegment> _titleSegments = [];
+    private IReadOnlyList<(int Start, int End)> _titleLines = [];
+    private List<TextSegment> _titleLineLeads = [];
     private double _titleBandTop;
-    private FontKey? _titleFont;
-    private double _titleSizePt;
-    private Rgba _titleColor;
 
     /// <summary>§4 step 2: the title's text, its band, and what the band leaves.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Each run keeps its own properties.</b> §7 makes the text defaults "overridable by
+    /// <c>c:txPr</c>/<c>c:title/c:tx/c:rich</c> run properties", so a run's <c>a:rPr</c> is applied
+    /// over the title's — its size, weight, slant, face and colour each where the run states it and
+    /// the title's where it does not (FS-05 <c>OPEN-36</c>(c) records the attribute-by-attribute
+    /// reading). Read as one string at the title's properties, a two-run title of 18 pt bold red
+    /// and 12 pt blue drew both runs at 14 pt grey (<c>CHT/title-legend-text</c>).
+    /// </para>
+    /// <para>
+    /// <b>A line is as tall as its tallest run.</b> §4 step 2's band is "wrappedTextHeight + 6 pt"
+    /// and §4 step 4 defines a font line height as 1.2 × size; a line carrying two sizes takes the
+    /// larger, and every run on it sits on that run's baseline (OPEN-36(b)). A title of one run —
+    /// every title before this change — is one segment, wraps and measures exactly as it did, and
+    /// draws on the page where it did.
+    /// </para>
+    /// </remarks>
     private IrRect ReserveTitle(IrRect inner)
     {
         _titleText = TitleText();
@@ -1122,15 +1157,77 @@ internal sealed partial class ChartPlanBuilder
         Record(ChartConstruct.Title, FeatureStatus.Rendered);
 
         TextProps? props = _chart.Title?.TxPr ?? _chart.TxPr;
-        _titleFont = _text.Key(props);
-        _titleSizePt = ChartText.Size(props, ChartDefaults.TitleSizePt);
-        _titleColor = ChartText.Color(props);
-        _titleLines = _text.Wrap(_titleText, _titleFont, _titleSizePt, inner.W);
+        _titleSegments = TitleSegments(_titleText, props);
+        _titleLines = _text.WrapSegments(_titleSegments, inner.W);
 
-        double band = (_titleLines.Count * ChartDefaults.LineHeightFactor * _titleSizePt)
-            + ChartDefaults.TitleBandPadPt;
+        var leads = new List<TextSegment>(_titleLines.Count);
+        double band = ChartDefaults.TitleBandPadPt;
+        foreach ((int start, int end) in _titleLines)
+        {
+            TextSegment lead = Tallest(_titleSegments, start, end);
+            leads.Add(lead);
+            band += ChartDefaults.LineHeightFactor * lead.SizePt;
+        }
+
+        _titleLineLeads = leads;
         _titleBandTop = inner.Y;
         return new IrRect(inner.X, inner.Y + band, inner.W, Math.Max(0.0, inner.H - band));
+    }
+
+    /// <summary>
+    /// The title's runs with §7's defaults and each run's own <c>a:rPr</c> applied — or the whole
+    /// text as one segment, for §4 step 2's automatic title and for runs that state nothing.
+    /// </summary>
+    private List<TextSegment> TitleSegments(string text, TextProps? props)
+    {
+        FontKey font = _text.Key(props);
+        double size = ChartText.Size(props, ChartDefaults.TitleSizePt);
+        Rgba color = ChartText.Color(props);
+
+        if (_chart.Title?.Runs is not { Count: > 0 } runs)
+        {
+            return [new TextSegment(text, font, size, color)];
+        }
+
+        var segments = new List<TextSegment>(runs.Count);
+        foreach (ChartTextRun run in runs)
+        {
+            if (run.Text.Length == 0)
+            {
+                continue;
+            }
+
+            TextProps? own = run.Props;
+            segments.Add(new TextSegment(
+                run.Text,
+                new FontKey(
+                    own?.Family is { } family && !string.IsNullOrWhiteSpace(family) ? family : font.Family,
+                    own?.Bold ?? font.Bold,
+                    own?.Italic ?? font.Italic),
+                own?.SizePt is { } stated && double.IsFinite(stated) && stated > 0.0 ? stated : size,
+                own?.Color ?? color));
+        }
+
+        return segments;
+    }
+
+    /// <summary>The largest-size run a title line carries — the one its height and baseline are taken from.</summary>
+    private static TextSegment Tallest(IReadOnlyList<TextSegment> segments, int start, int end)
+    {
+        TextSegment? tallest = null;
+        int offset = 0;
+        foreach (TextSegment segment in segments)
+        {
+            bool on = Math.Min(end, offset + segment.Text.Length) > Math.Max(start, offset);
+            if (on && (tallest is null || segment.SizePt > tallest.Value.SizePt))
+            {
+                tallest = segment;
+            }
+
+            offset += segment.Text.Length;
+        }
+
+        return tallest ?? segments[0];
     }
 
     /// <summary>
@@ -1177,25 +1274,24 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§4 step 7's title, painted after the axes and before the legend.</summary>
     private void PaintTitle(IrRect inner)
     {
-        if (_titleText is null || _titleFont is not { } font)
+        if (_titleText is null)
         {
             return;
         }
 
-        double lineHeight = ChartDefaults.LineHeightFactor * _titleSizePt;
+        double top = _titleBandTop;
         for (int index = 0; index < _titleLines.Count; index++)
         {
-            string line = _titleLines[index];
-            double width = _text.Measure(line, font, _titleSizePt);
+            (int start, int end) = _titleLines[index];
+            TextSegment lead = _titleLineLeads[index];
+            double lineHeight = ChartDefaults.LineHeightFactor * lead.SizePt;
+
+            IReadOnlyList<StyledRun> runs = ChartText.Slice(_titleSegments, start, end);
+            double width = _text.MeasureRuns(runs);
             double x = inner.X + ((inner.W - width) / 2.0);
-            double centre = _titleBandTop + (index * lineHeight) + (lineHeight / 2.0);
-            _ops.AddRange(_text.Draw(
-                line,
-                font,
-                _titleSizePt,
-                _titleColor,
-                x,
-                _text.CentredBaseline(font, _titleSizePt, centre)));
+            double centre = top + (lineHeight / 2.0);
+            _ops.AddRange(_text.DrawRuns(runs, x, _text.CentredBaseline(lead.Font, lead.SizePt, centre)));
+            top += lineHeight;
         }
     }
 

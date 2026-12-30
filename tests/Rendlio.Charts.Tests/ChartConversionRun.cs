@@ -100,6 +100,24 @@ internal static class ChartConversionRun
     internal static ChartConversion Convert(string fixture) =>
         ConvertFile(RepoPaths.FixtureFile(fixture, "input.xlsx"));
 
+    /// <summary>
+    /// One conversion of a fixture's <c>input.xlsx</c>, shared by every read-only assertion that asks
+    /// for it in this test run.
+    /// </summary>
+    /// <param name="fixture">The fixture id.</param>
+    /// <returns>The conversion — the same instance on every call for one fixture.</returns>
+    /// <remarks>
+    /// For <c>ChartSharedAssertionTests</c>' seven rows that read a run and do not compare two: S1–S7
+    /// over every render fixture would otherwise convert each workbook seven times for one answer. S8, the
+    /// golden and every determinism row still call <see cref="Convert"/>, because a cached run is the
+    /// one thing that cannot show two runs differing.
+    /// </remarks>
+    internal static ChartConversion Cached(string fixture) =>
+        Conversions.GetOrAdd(fixture, static id => new Lazy<ChartConversion>(() => Convert(id))).Value;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<ChartConversion>> Conversions =
+        new(StringComparer.Ordinal);
+
     /// <summary>Converts one workbook by path.</summary>
     /// <param name="path">The workbook.</param>
     /// <returns>The canonical IR, the parsed document and the report.</returns>

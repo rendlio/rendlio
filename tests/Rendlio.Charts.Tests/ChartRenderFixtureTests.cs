@@ -5,8 +5,9 @@ using Rendlio.Report;
 namespace Rendlio.Charts.Tests;
 
 /// <summary>
-/// FS-05 §11's shared assertions S1–S8 and the column-clustered and bar-clustered F-rows, over the
-/// four render fixtures — plus the golden each of them owes.
+/// FS-05 §11's shared assertions S1–S8 and the column-clustered and bar-clustered F-rows, over phase
+/// 2's four render fixtures — plus the golden every render fixture owes. §11's S1–S8 over all of them
+/// are <c>ChartSharedAssertionTests</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,16 +26,8 @@ namespace Rendlio.Charts.Tests;
 /// </remarks>
 public sealed partial class ChartRenderFixtureTests
 {
-    /// <summary>The six fixtures, each of which owes a golden.</summary>
-    public static TheoryData<string> Fixtures =>
-    [
-        ChartRenderFixtures.ColumnClusteredBasic,
-        ChartRenderFixtures.BarClusteredNegative,
-        ChartRenderFixtures.AxisAutoscaleMatrix,
-        ChartRenderFixtures.NoCacheDetect,
-        ChartRenderFixtures.LineMarkersGaps,
-        ChartRenderFixtures.SeriesColorCycle,
-    ];
+    /// <summary>The render fixtures, each of which owes a golden.</summary>
+    public static TheoryData<string> Fixtures => [.. ChartFixtureCharts.Fixtures];
 
     /// <summary>The theme accents the render fixtures' theme part declares, in §7's <c>k</c> order.</summary>
     private static readonly Rgba[] Accents =

@@ -104,7 +104,7 @@ public sealed class Fs05Open13ChartExFixtureTests
     /// The negative is the half that makes FS-01 §2.1's row load-bearing rather than decorative. A
     /// reader that resolves <c>PartRole</c> from the relationship type alone finds no arrow it
     /// knows anywhere in this workbook: not one relationship in any <c>.rels</c> part carries the
-    /// type the other fifteen chart fixtures are reached by. That is why the part resolved to
+    /// type every other chart fixture is reached by. That is why the part resolved to
     /// <c>PartRole.Unknown</c> and raised W1009 before FS-01 §2.1's row was registered, and why
     /// that row on its own is what
     /// <c>ChartExFixtureTests.Both_chartEx_parts_are_reached_by_relationship_and_neither_raises_W1009</c>

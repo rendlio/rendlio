@@ -110,12 +110,20 @@ public sealed class DiagnoseConvertRungTests
             "a c:barChart ChartRenderer draws: the conversion grades what it drew and refuses nothing, "
             + "while a diagnose runs no LAYOUT, offers the part to no renderer and keeps FS-05 §12's "
             + "sentence — W4021 and every construct unsupported (FS-05 Open 32 (l)).",
+        ["CHT/category-label-skip"] =
+            "same, over two clustered column charts whose sixty category labels §5 thins by its own "
+            + "formula and by an explicit c:tickLblSkip, which the conversion draws and a diagnose "
+            + "leaves at FS-05 §12's sentence.",
         ["CHT/column-clustered-basic"] =
             "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
             + "sentence.",
         ["CHT/date-axis"] =
             "same, for a c:lineChart: three line charts on a c:dateAx, which the conversion draws with "
             + "the date axis as a category axis (W4017) and a diagnose leaves at FS-05 §12's sentence.",
+        ["CHT/legend-positions"] =
+            "same, over eight clustered column charts whose legends sit at every c:legendPos, overlay "
+            + "the plot, wrap and clip (W4012) — all drawn by the conversion, all left at FS-05 §12's "
+            + "sentence by a diagnose.",
         ["CHT/line-markers-gaps"] =
             "same: three line charts with markers, one per c:dispBlanksAs value, which the conversion "
             + "draws and a diagnose leaves at FS-05 §12's sentence.",
@@ -124,9 +132,17 @@ public sealed class DiagnoseConvertRungTests
         ["CHT/no-cache-detect"] =
             "same, over two clustered column charts — one whose series carries no value cache, which "
             + "the conversion draws as no-data with W4001, and one stating no series at all.",
+        ["CHT/numfmt-sourcelinked"] =
+            "same, over four clustered column charts whose axis labels FS-05 §5 formats through FS-02 "
+            + "— linked, explicit, absent, and dates — which the conversion draws and a diagnose "
+            + "leaves at FS-05 §12's sentence.",
         ["CHT/series-color-cycle"] =
             "same: an eighteen-series line chart the conversion draws, clipping its legend with W4012, "
             + "and a diagnose leaves at FS-05 §12's sentence.",
+        ["CHT/title-legend-text"] =
+            "same, over one clustered column chart with a two-run rich title and its own text "
+            + "properties on both axes and the legend, which the conversion draws with two W4010s and "
+            + "a diagnose leaves at FS-05 §12's sentence.",
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
         ["REAL/yearly-budget"] =
@@ -385,18 +401,19 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a SIXTEENTH row added to silence a real gap, because
+        // its reason — but it would pass a TWENTIETH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it.
         Stated.Count.ShouldBe(
-            15,
-            "fifteen stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            19,
+            "nineteen stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and nine fixtures whose charts a conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — four of bar charts, four of line charts, "
-            + "two of those the same bytes under two paths, and one whole workbook. A sixteenth is an FS-09 §5 "
-            + "decision — either the refusal is knowable without a page and §5 owes it a pass, or §5 "
-            + "owes it a sentence — and not a table edit.");
+            + "outside a diagnose; and thirteen fixtures whose charts a conversion draws and a diagnose "
+            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eight of bar charts, four of "
+            + "line charts, two of the line ones the same bytes under two paths, and one whole workbook. "
+            + "A twentieth is an "
+            + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
+            + "pass, or §5 owes it a sentence — and not a table edit.");
     }
 
     /// <summary>FS-09 §4's exit-2 rung for one run.</summary>

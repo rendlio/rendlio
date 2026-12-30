@@ -330,6 +330,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/axis-explicit/input.xlsx",
+      "sha256": "bcfaf8d6a694704dca913ae6f669d6ef4f71f8063c7783eedb5f72b440277a53",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/axis-explicit/README.md §\"Desktop Excel verdict\" — the FS-05 §5 step 8 render fixture: eight clustered column charts over one data set, two to a sheet — an explicit c:min, c:max and c:majorUnit each on its own, a c:min/c:max pair, all three together, c:orientation maxMin, a deleted value axis and a c:logBase of 10. The logarithmic axis is a construct Excel draws and this engine does not, which is a rendering difference and not a loading one. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/bar-clustered-negative/input.xlsx",
       "sha256": "bf8f1a61e47c77b44c03d37921836c02a6054d8551cfeff7c4d15c66a6b8c9a0",
       "verdict": "opens",
@@ -344,6 +352,14 @@
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-05-m6-families §6 and spec/fixtures/CHT/bubble/README.md §\"Excel verdict\" — five charts Excel itself authored and saved for FS-05 §3.10: the default bubble plot, c:bubbleScale at 50 and at 200, c:sizeRepresents=\"w\", and negative sizes with c:showNegBubbles. The family is unsupported at M6 for a measured reason, not a malformed one — nothing here is meant to be refused, and every chart part is Excel’s own writer’s output. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/category-label-skip/input.xlsx",
+      "sha256": "1d7637f7bcb4697b49038df2739a003c654c131ed8bff6842b75f8657c688c4b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/category-label-skip/README.md §\"Desktop Excel verdict\" — the FS-05 §5 label-skipping render fixture: two clustered column charts over sixty categories, anchored beside a sixty-one-row grid, the second with an explicit c:tickLblSkip and c:tickMarkSkip. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
     },
     {
       "path": "spec/fixtures/CHT/chartex/input.xlsx",
@@ -410,6 +426,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/legend-positions/input.xlsx",
+      "sha256": "3d06a20d118f130b8a6b0a4f698d6883e4abfaf85dd4aa564f9894690bb507a8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/legend-positions/README.md §\"Desktop Excel verdict\" — the FS-05 §4 step 3 and §9 render fixture: eight clustered column charts whose legends sit at r, l, t, b and tr, overlay the plot, carry names too wide for the 0.30 cap, and hold more entries than one column fits. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/line-markers-gaps/input.xlsx",
       "sha256": "ff3170bdf3a7d74367e9817c45a81a66bdc56c0536de3b57504d22096b789be8",
       "verdict": "opens",
@@ -432,6 +456,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CHT/no-cache-detect/README.md §\"Desktop Excel verdict\" — FS-05 §2's no-data series and §5 step 1's empty chart, one sheet each. A c:numRef with no c:numCache is schema-valid — the cache is an optional performance record and not the data — and a c:barChart with no c:ser is an empty chart, which Excel draws as empty axes. Hand-authored OPC package, not produced by Excel: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/numfmt-sourcelinked/input.xlsx",
+      "sha256": "532b971083fd3bd709816c6347adada25b1cc6bac789644ae420568ae960394d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/numfmt-sourcelinked/README.md §\"Desktop Excel verdict\" — the FS-05 §5 axis-number-format render fixture: four clustered column charts, one per arm — an axis linked to a cache whose points carry a currency code, an explicit 0.0%, an absent c:numFmt over a cache stating no code, and mmm yyyy over serial categories. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
     },
     {
       "path": "spec/fixtures/CHT/pie-explosion/input.xlsx",
@@ -496,6 +528,30 @@
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-05-m6-families §7 and spec/fixtures/CHT/surface/README.md §\"Excel verdict\" — three charts Excel itself authored and saved for FS-05 §3.10: a surface, a wireframe surface and a top view over one 5 × 5 table. The family is unsupported at M6 because Excel’s own PDF export draws the plot as a single placed bitmap, which is a fact about the export and not about the package — nothing here is meant to be refused. An ordinary workbook, probed with the probe verb on the committed bytes.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CHT/title-legend-text/input.xlsx",
+      "sha256": "323f208dcba7670372e80e839165130e51589849ab421a0d5066cfc442eff1a0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/title-legend-text/README.md §\"Desktop Excel verdict\" — the FS-05 §7 and §10 render fixture: one clustered column chart with a two-run c:rich title, a c:txPr on each axis and on the legend, a title on both axes and an a:bodyPr/@rot on the category labels. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
+    },
+    {
+      "path": "spec/fixtures/CHT/unsupported-detect/dialect.xlsx",
+      "sha256": "d5d5628ecd07b60a90f84611b9a3a727833cdc48acdcaca478b71646909047b4",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/unsupported-detect/README.md §\"Desktop Excel verdict\" — REFUSED BY DESIGN. The one chart part is a cx:chartSpace in the chartEx namespace FS-05 §1 states, reached by an ordinary chart relationship and a ChartML content type rather than by the chartEx relationship type and mc:AlternateContent frame FS-05 §1 measured (CHT/chartex carries that route as Excel wrote it). FS-05 §12 decides F-CHT-other from the root alone, whatever reached it, and that is the row this workbook exists to show at render time — the refusal is the construct. It is a separate workbook from input.xlsx for exactly that reason, the same trade and the same reason as CHT/detect-families' dialect.xlsx. Probed with the probe verb on the committed bytes; Excel refused the package.",
+      "excelBuild": "16.0.20430"
+    },
+    {
+      "path": "spec/fixtures/CHT/unsupported-detect/input.xlsx",
+      "sha256": "c8341bed14dbcb648366c9d317f8338c49c2de3ad45b03bbbf2ddd14db0395f0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/unsupported-detect/README.md §\"Desktop Excel verdict\" — the FS-05 render-time status fixture: a clustered column + doughnut combo, a stacked bar, a lone c:bar3DChart and a column chart with a series on a second value-axis pair, two to a sheet. Each is a chart Excel draws and this engine does not, which is a rendering difference and not a loading one. Hand-authored OPC package, not produced by Excel: a twoCellAnchor graphic frame per chart, a complete theme (STY/theme-sysclr-no-lastclr's shape, spec/fixtures/README.md §3) and a minimal style table, with every chart element written in its CT_* sequence order — measured on CHT/detect-families' first draft, desktop Excel refuses a whole workbook over one out-of-order series child. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "excelBuild": "16.0.20430"
     },
     {
       "path": "spec/fixtures/CHT/view3d/input.xlsx",

@@ -3,8 +3,8 @@ using Rendlio.Ir;
 namespace Rendlio.Charts.Tests;
 
 /// <summary>
-/// The contracts the chart seam states about the documents it helps produce, over the four
-/// <c>CHT/</c> render fixtures: FS-08 §7's IR contract, the one-font-table invariant FS-05 §1's seam
+/// The contracts the chart seam states about the documents it helps produce, over every
+/// <c>CHT/</c> render fixture: FS-08 §7's IR contract, the one-font-table invariant FS-05 §1's seam
 /// rests on, and the byte-for-byte determinism of the PDF beside the IR.
 /// </summary>
 /// <remarks>
@@ -28,7 +28,7 @@ namespace Rendlio.Charts.Tests;
 /// </remarks>
 public sealed class ChartConversionInvariantTests
 {
-    /// <summary>The four fixtures, as <see cref="ChartRenderFixtureTests.Fixtures"/> lists them.</summary>
+    /// <summary>The render fixtures, as <see cref="ChartRenderFixtureTests.Fixtures"/> lists them.</summary>
     public static TheoryData<string> Fixtures => ChartRenderFixtureTests.Fixtures;
 
     /// <summary>FS-08 §7: the IR a chart contributes to is valid IR.</summary>

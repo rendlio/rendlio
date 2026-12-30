@@ -213,7 +213,7 @@ RE-1163 has since added thirteen **measurement** fixtures beside this one. Six a
 Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
 (the unpublished oracle-probe record FS-05-m4-features and `FS-05-m6-families.md`), not render
 fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
-unchanged. Six of those fifteen have since landed — see "What is still owed" below. The M4 six are
+unchanged. Twelve of those fifteen have since landed — see "What is still owed" below. The M4 six are
 each registered on their own M4 `F-CHT-*` id **in addition to** this package; the M6 seven are
 registered on `F-CHT-stacked` and `F-CHT-other`, which this package already reaches. So the 22-id
 union asserted below is untouched by either set.
@@ -255,9 +255,17 @@ after LAYOUT for the parts no plan consumed. So this package still produces, thr
 `ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
 `unsupported` — and through `rendlio sheets convert` it produces three of the eight.
 
-**What is still owed.** Six of FS-05's fifteen render fixtures have landed beside this package —
+**What is still owed.** Twelve of FS-05's fifteen render fixtures have landed beside this package —
 `CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
-`CHT/no-cache-detect`, `CHT/line-markers-gaps` and `CHT/series-color-cycle`, each with a golden IR — so
-**nine** are still owed, one family at a time: pie, area and scatter, with their smooth curves and
-their data labels, and the axis, legend and text fixtures beside them. Each family takes its rows out
-of the table above.
+`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle` and the six cross-family
+ones, `CHT/axis-explicit`, `CHT/category-label-skip`, `CHT/legend-positions`,
+`CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`, each with a golden
+IR — so **three** are still owed, one family each: `CHT/pie-firstsliceang`, `CHT/area-basic` and
+`CHT/scatter-styles`, the pie, area and scatter families with their smooth curves and their data
+labels. Each family takes its rows out of the table above.
+
+`CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:
+where every part here is §12's, that one shows what a *conversion* reports for the constructs this
+milestone does not draw — a doughnut beside a drawn column plot (W4002), a stacked bar (W4003), a
+plot area with no drawable plot (§12's W4021, nothing painted), a secondary group (W4019) and a
+dialect part.

@@ -2,7 +2,7 @@ using Rendlio.Model;
 
 namespace Rendlio.Charts.Tests;
 
-/// <summary>The six <c>CHT/</c> render fixtures, by id.</summary>
+/// <summary>The <c>CHT/</c> render fixtures, by id.</summary>
 /// <remarks>
 /// Spelled here as well as in <c>Rendlio.Ooxml.Tests.ChartFixtures</c> because the generator and the
 /// expectations are in different assemblies by design — that project owns how a package is put
@@ -29,10 +29,28 @@ internal static class ChartRenderFixtures
 
     /// <summary>§7's eighteen-series cycle, and §9's legend past one column.</summary>
     internal const string SeriesColorCycle = "CHT/series-color-cycle";
+
+    /// <summary>§5 step 8 one override at a time and together, <c>maxMin</c>, a deleted axis, W4016.</summary>
+    internal const string AxisExplicit = "CHT/axis-explicit";
+
+    /// <summary>§5's category-label skipping, computed and explicit.</summary>
+    internal const string CategoryLabelSkip = "CHT/category-label-skip";
+
+    /// <summary>§4 step 3 and §9 at every position, overlay, wrapping and W4012.</summary>
+    internal const string LegendPositions = "CHT/legend-positions";
+
+    /// <summary>§5's axis number formats through FS-02.</summary>
+    internal const string NumFmtSourceLinked = "CHT/numfmt-sourcelinked";
+
+    /// <summary>§7's text overrides and §10's two rotation arms.</summary>
+    internal const string TitleLegendText = "CHT/title-legend-text";
+
+    /// <summary>The render-time statuses of what this milestone does not draw.</summary>
+    internal const string UnsupportedDetect = "CHT/unsupported-detect";
 }
 
 /// <summary>
-/// What FS-05 says the six render fixtures should come back as, computed by hand from the sections
+/// What FS-05 says the render fixtures named below should come back as, computed by hand from the sections
 /// that state the rules.
 /// </summary>
 /// <remarks>
@@ -101,6 +119,9 @@ internal static class ChartFixtureExpectations
         ["-600", "-400", "-200", "0", "200", "400", "600", "800"];
 
     // ------------------------------------------- CHT/axis-autoscale-matrix ---
+
+    /// <summary>The one series name every chart of the matrix shares.</summary>
+    internal const string AutoscaleSeriesName = "measure";
 
     /// <summary>The matrix's sheets, in workbook order — one §5 case each.</summary>
     internal static IReadOnlyList<string> AutoscaleSheets =>

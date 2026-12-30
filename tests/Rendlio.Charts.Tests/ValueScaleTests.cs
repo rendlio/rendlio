@@ -141,7 +141,7 @@ public sealed class ValueScaleTests
         divisions.ShouldBeLessThanOrEqualTo(10);
     }
 
-    /// <summary>Step 8: each explicit value replaces its computed one and the others stand.</summary>
+    /// <summary>Step 8: each explicit value replaces its computed one.</summary>
     [Fact]
     public void Step_8_lets_an_explicit_min_max_and_unit_each_override_their_computed_value()
     {
@@ -150,13 +150,121 @@ public sealed class ValueScaleTests
         ValueScaleFactory.Create(data, new AxisScaling(10.0, 90.0, null, false), 40.0)
             .Scale.ShouldBe(new ValueScale(10.0, 90.0, 40.0, false));
 
-        // Only the max stated: the min and the unit are still §5's.
+        // Only the max stated: the min is still step 3's zero, and the unit the ladder gives 0 … 90.
         ValueScale partial = ValueScaleFactory.Create(
             data,
             new AxisScaling(null, 90.0, null, false),
             null).Scale;
         partial.Max.ShouldBe(90.0);
         partial.Min.ShouldBe(0.0);
+    }
+
+    /// <summary>
+    /// Step 8's "others recomputed around them": steps 5–7 run again over the span the stated values
+    /// make, each stated value held as stated — FS-05 <c>OPEN-36</c>(a)'s reading.
+    /// </summary>
+    /// <remarks>
+    /// Over 20 … 80, whose steps 1–4 leave 0 … 84 and steps 5–7 0 … 90 at 10 — <c>CHT/axis-explicit</c>'s
+    /// data. Each row needs the recomputation to come out right: kept as computed, a <c>c:min</c> of
+    /// −40 would have drawn fourteen labels at 10, a <c>c:max</c> of 200 twenty-one, a unit of 25 an
+    /// axis whose top (90) is no tick of 25, and the stated pair −100 … 150 twenty-six labels at 10.
+    /// </remarks>
+    [Theory]
+    [InlineData(-40.0, null, null, -40.0, 100.0, 20.0)]
+    [InlineData(null, 200.0, null, 0.0, 200.0, 20.0)]
+    [InlineData(null, null, 25.0, 0.0, 100.0, 25.0)]
+    [InlineData(-100.0, 150.0, null, -100.0, 150.0, 50.0)]
+    public void Step_8_recomputes_what_the_file_does_not_state_around_what_it_does(
+        double? statedMin,
+        double? statedMax,
+        double? statedUnit,
+        double min,
+        double max,
+        double unit)
+    {
+        ValueScaleFactory.Create(
+            new ValueRange(20.0, 80.0),
+            new AxisScaling(statedMin, statedMax, null, false),
+            statedUnit).Scale.ShouldBe(new ValueScale(min, max, unit, false));
+    }
+
+    /// <summary>
+    /// The clauses of <c>OPEN-36</c>(a)'s reading the rows above cannot tell apart: a stated bound is
+    /// held even where it is no multiple of the unit, a stated unit snaps the bound the file leaves
+    /// out and is never stepped, and a unit the file leaves out is walked up step 7's ladder when
+    /// step 6's snap leaves more than ten divisions.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every bound stated above is already a multiple of the unit it ends up with, and every unit
+    /// step 5 recomputes there lands inside the band at its first rung — so snapping a stated bound,
+    /// stepping a stated unit and skipping step 7's walk each leave all four of those rows green.
+    /// </para>
+    /// <para>
+    /// <c>c:min −35</c> over 20 … 80: step 5 over −35 … 84 gives 20, and −35 is held where a snap would
+    /// make it −40; the top is step 6's <c>ceil(84/20) × 20 = 100</c>. <c>c:min −40</c> with
+    /// <c>c:majorUnit 25</c>: the stated unit snaps the top to <c>ceil(84/25) × 25 = 100</c>.
+    /// <c>c:majorUnit 2</c> alone: 0 … 84 at 2 is forty-two divisions, kept, because step 7 walks a
+    /// computed unit and this one is the file's. And over −0.25 … 4.75, whose steps 1–4 leave
+    /// −0.5 … 5, a <c>c:max</c> of 99.5 makes a span of exactly 100: step 5 gives 10, step 6 snaps the
+    /// min to −10 for 10.95 divisions, and step 7 walks to 20, which snaps it to −20 — 5.975.
+    /// </para>
+    /// </remarks>
+    [Theory]
+    [InlineData(20.0, 80.0, -35.0, null, null, -35.0, 100.0, 20.0)]
+    [InlineData(20.0, 80.0, -40.0, null, 25.0, -40.0, 100.0, 25.0)]
+    [InlineData(20.0, 80.0, null, null, 2.0, 0.0, 84.0, 2.0)]
+    [InlineData(-0.25, 4.75, null, 99.5, null, -20.0, 99.5, 20.0)]
+    public void Step_8_holds_what_the_file_states_and_walks_only_a_unit_it_does_not(
+        double dataMin,
+        double dataMax,
+        double? statedMin,
+        double? statedMax,
+        double? statedUnit,
+        double min,
+        double max,
+        double unit)
+    {
+        ValueScaleFactory.Create(
+            new ValueRange(dataMin, dataMax),
+            new AxisScaling(statedMin, statedMax, null, false),
+            statedUnit).Scale.ShouldBe(new ValueScale(min, max, unit, false));
+    }
+
+    /// <summary>Step 8's recomputation keeps the <c>c:orientation</c> the file states.</summary>
+    [Fact]
+    public void A_recomputed_scale_keeps_a_maxMin_orientation()
+    {
+        ValueScaleFactory.Create(
+            new ValueRange(20.0, 80.0),
+            new AxisScaling(-40.0, null, null, true),
+            null).Scale.ShouldBe(new ValueScale(-40.0, 100.0, 20.0, true));
+    }
+
+    /// <summary>
+    /// Step 8's crossed pair: a <c>c:min</c> above the <c>c:max</c> is used as stated rather than
+    /// reordered, and every position along it is still a finite number.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ValueScaleFactory"/>'s step-8 remarks give the reason — reordering would draw an
+    /// axis the file did not ask for — and <see cref="ValueScale.Position"/>'s guard is what keeps a
+    /// negative span from producing NaN coordinates. The tick count is the one tick at the stated
+    /// min: a negative division count is clamped there rather than wrapped.
+    /// </remarks>
+    [Fact]
+    public void A_crossed_stated_pair_is_used_as_stated_and_still_maps_to_finite_positions()
+    {
+        ValueScale scale = ValueScaleFactory.Create(
+            new ValueRange(20.0, 80.0),
+            new AxisScaling(90.0, 10.0, null, false),
+            null).Scale;
+
+        scale.Min.ShouldBe(90.0);
+        scale.Max.ShouldBe(10.0);
+        scale.TickCount.ShouldBe(1);
+        scale.Position(90.0).ShouldBe(0.0);
+        scale.Position(10.0).ShouldBe(1.0);
+        scale.Position(50.0).ShouldBe(0.5);
     }
 
     /// <summary>Step 8's <c>c:orientation maxMin</c>: the mapping mirrors and the bounds do not.</summary>

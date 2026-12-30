@@ -436,22 +436,22 @@ internal sealed partial class ChartPlanBuilder
         CategoryLabels categories,
         IReadOnlyList<string> valueLabels)
     {
-        FontKey font = _text.Key(_chart.TxPr);
-        double sizePt = ChartText.Size(_chart.TxPr, ChartDefaults.TextSizePt);
-        double lineHeight = ChartDefaults.LineHeightFactor * sizePt;
+        AxisText value = LabelTextOf(axes.Value);
+        AxisText category = LabelTextOf(axes.Category);
+        AxisText title = AxisTitleTextOf();
         double tick = ChartDefaults.AxisLabelGapPt + ChartDefaults.TickLengthPt;
 
         double widestValue = 0.0;
         foreach (string label in valueLabels)
         {
-            widestValue = Math.Max(widestValue, _text.Measure(label, font, sizePt));
+            widestValue = Math.Max(widestValue, _text.Measure(label, value.Font, value.SizePt));
         }
 
         // Through CategoryLabels.Widest rather than a loop over n: §2's n is a count the file
         // declares, and measuring a declared two hundred million ordinals through the shaper is the
         // same amplification the sparse representation exists to refuse. That type's remarks carry
         // why the answer is still the widest label.
-        double widestCategory = categories.Widest(label => _text.Measure(label, font, sizePt));
+        double widestCategory = categories.Widest(label => _text.Measure(label, category.Font, category.SizePt));
 
         // A deleted axis drops its band and keeps its scale (§4 step 4's last sentence).
         bool valueShown = axes.Value is { Deleted: false };
@@ -460,24 +460,27 @@ internal sealed partial class ChartPlanBuilder
         // §3.1's transposition decides which band each axis takes: a column chart's value axis is
         // vertical (a width on the left) and its category axis horizontal (a height at the bottom);
         // barDir=bar swaps them, which is §11's bar-clustered F8, "value-axis labels below plot".
+        // Each band is measured at its OWN axis's text — §7's 9 pt unless that axis's c:txPr says
+        // otherwise — because step 4's "category label height" and "max formatted value-label
+        // width" are properties of the labels that axis draws.
         double left = plot.Transposed
             ? (categoryShown ? widestCategory + tick : 0.0)
             : (valueShown ? widestValue + tick : 0.0);
         double bottom = plot.Transposed
-            ? (valueShown ? lineHeight + tick : 0.0)
-            : (categoryShown ? lineHeight + tick : 0.0);
+            ? (valueShown ? value.LineHeightPt + tick : 0.0)
+            : (categoryShown ? category.LineHeightPt + tick : 0.0);
 
         // A deleted axis reserves nothing, and its title is part of what the reserve was for
         // (§4 step 4's "its reserve is dropped"). AxisTitleOf returns none for one, so the band below
         // is not taken and left blank; ResolveAxes is where the occurrence that omission owes is
         // recorded (FS-05 OPEN-32(o)).
-        _valueTitle = AxisTitleOf(axes.Value, font, sizePt);
-        _categoryTitle = AxisTitleOf(axes.Category, font, sizePt);
+        _valueTitle = AxisTitleOf(axes.Value, title.Font, title.SizePt);
+        _categoryTitle = AxisTitleOf(axes.Category, title.Font, title.SizePt);
 
         // "Axis titles add one line height + 2 pt each (category: below bottom band; value: left of
         // left band, vertical text per §10)" — and on the transposed axes each title follows its own
         // axis, so a bar chart's value-axis title is the horizontal one below the plot.
-        double titleBand = lineHeight + ChartDefaults.AxisTitleGapPt;
+        double titleBand = title.LineHeightPt + ChartDefaults.AxisTitleGapPt;
         if (_valueTitle is not null)
         {
             if (plot.Transposed)
@@ -822,18 +825,67 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        FontKey font = _text.Key(_chart.TxPr);
-        double sizePt = ChartText.Size(_chart.TxPr, ChartDefaults.TextSizePt);
-        Rgba color = ChartText.Color(_chart.TxPr);
+        AxisText title = AxisTitleTextOf();
 
         if (axes.Value is { Deleted: false } valueAxis)
         {
-            PaintValueAxis(plotRect, plot, valueAxis, scale, valueLabels, font, sizePt, color);
+            PaintValueAxis(plotRect, plot, valueAxis, scale, valueLabels, LabelTextOf(valueAxis), title);
         }
 
         if (axes.Category is { Deleted: false } categoryAxis)
         {
-            PaintCategoryAxis(plotRect, plot, categoryAxis, scale, categories, font, sizePt, color);
+            PaintCategoryAxis(plotRect, plot, categoryAxis, scale, categories, LabelTextOf(categoryAxis), title);
+        }
+    }
+
+    /// <summary>
+    /// The text one axis's labels are drawn in: §7's defaults, overridden by that axis's own
+    /// <c>c:txPr</c> — or, where the axis states none, the chart's.
+    /// </summary>
+    /// <remarks>
+    /// <b>The axis's own <c>c:txPr</c> is the override §7 names for its labels</b> — "overridable by
+    /// <c>c:txPr</c>" — and it is the nearest one, so it is read first and whole, the reading the
+    /// legend's <c>c:txPr</c> already takes against the chart's (FS-05 <c>OPEN-36</c>(c)). Read
+    /// from the chart-level properties alone, an axis stating 10 pt bold labels drew them at 9 pt
+    /// regular (<c>CHT/title-legend-text</c>).
+    /// </remarks>
+    private AxisText LabelTextOf(ChartAxis? axis)
+    {
+        TextProps? props = axis?.TxPr ?? _chart.TxPr;
+        return new AxisText(
+            _text.Key(props),
+            ChartText.Size(props, ChartDefaults.TextSizePt),
+            ChartText.Color(props),
+            props?.RotationDeg);
+    }
+
+    /// <summary>
+    /// The text an axis title is drawn in: §7's defaults under the chart's <c>c:txPr</c>, which is
+    /// what this renderer has always given a title on an axis.
+    /// </summary>
+    private AxisText AxisTitleTextOf() => new(
+        _text.Key(_chart.TxPr),
+        ChartText.Size(_chart.TxPr, ChartDefaults.TextSizePt),
+        ChartText.Color(_chart.TxPr),
+        null);
+
+    /// <summary>
+    /// §10's last sentence: a rotated label is drawn horizontally, and W4010 says so.
+    /// </summary>
+    /// <remarks>
+    /// Any <c>a:bodyPr/@rot</c> other than zero is a rotation the IR cannot carry at this milestone
+    /// (§10, Open 5) — §10 names no value that is not one (FS-05 <c>OPEN-36</c>(d)). Raised where the
+    /// labels are drawn, so an axis that draws none — deleted, or with no category to label — owes
+    /// nothing. Before this the attribute was read into the model and never consulted, so a −45°
+    /// category axis was drawn level with no entry saying it was not tilted
+    /// (<c>CHT/title-legend-text</c>).
+    /// </remarks>
+    private void ReportRotatedLabels(AxisText text, ChartConstruct construct)
+    {
+        if (text.RotationDeg is { } rotation && double.IsFinite(rotation) && rotation != 0.0)
+        {
+            Warn(ChartWarnings.RotatedTextApproximated, []);
+            Record(construct, FeatureStatus.Approximated, RotatedTextDetail);
         }
     }
 
@@ -844,10 +896,14 @@ internal sealed partial class ChartPlanBuilder
         ChartAxis axis,
         ValueScale scale,
         IReadOnlyList<string> labels,
-        FontKey font,
-        double sizePt,
-        Rgba color)
+        AxisText text,
+        AxisText title)
     {
+        FontKey font = text.Font;
+        double sizePt = text.SizePt;
+        Rgba color = text.Color;
+        ReportRotatedLabels(text, ChartConstruct.AxisValue);
+
         // A column chart's value axis runs up the left edge; a bar chart's runs along the bottom.
         double lineAt = plot.Transposed ? plotRect.Y + plotRect.H : plotRect.X;
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
@@ -905,7 +961,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        PaintAxisTitle(plotRect, plot, _valueTitle, onValueAxis: true, font, sizePt, color);
+        PaintAxisTitle(plotRect, plot, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
     }
 
     /// <summary>§5's category axis: the line at the value axis's zero crossing, its ticks and labels.</summary>
@@ -915,10 +971,13 @@ internal sealed partial class ChartPlanBuilder
         ChartAxis axis,
         ValueScale scale,
         CategoryLabels categories,
-        FontKey font,
-        double sizePt,
-        Rgba color)
+        AxisText text,
+        AxisText title)
     {
+        FontKey font = text.Font;
+        double sizePt = text.SizePt;
+        Rgba color = text.Color;
+
         uint line = (axis.Line?.Color ?? ChartDefaults.AxisLine).Value;
         double width = axis.Line?.WidthPt ?? ChartDefaults.AxisLineWidthPt;
 
@@ -936,10 +995,11 @@ internal sealed partial class ChartPlanBuilder
 
         if (categories.Count == 0)
         {
-            PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, font, sizePt, color);
+            PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
             return;
         }
 
+        ReportRotatedLabels(text, ChartConstruct.AxisCategory);
         (double outward, double inward) = TickExtents(axis.MajorTickMark);
 
         // §5's label skipping: N = ceil(n × maxLabelWidth / axisLengthPt), maxLabelWidth being the
@@ -1017,7 +1077,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, font, sizePt, color);
+        PaintAxisTitle(plotRect, plot, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
     }
 
     /// <summary>§5's tick-mark tokens, as lengths outward from and inward past the axis line.</summary>
@@ -1169,3 +1229,14 @@ internal sealed record LegendPlan(
 /// <param name="Font">The font.</param>
 /// <param name="SizePt">Its size, in points.</param>
 internal readonly record struct AxisTitle(string Text, FontKey Font, double SizePt);
+
+/// <summary>The text one axis draws its labels, or its title, in.</summary>
+/// <param name="Font">The face.</param>
+/// <param name="SizePt">The size, in points.</param>
+/// <param name="Color">The colour.</param>
+/// <param name="RotationDeg">The <c>a:bodyPr/@rot</c> the properties state, in degrees, or <see langword="null"/>.</param>
+internal readonly record struct AxisText(FontKey Font, double SizePt, Rgba Color, double? RotationDeg)
+{
+    /// <summary>§4 step 4's "font line height = 1.2 × size".</summary>
+    internal double LineHeightPt => ChartDefaults.LineHeightFactor * SizePt;
+}

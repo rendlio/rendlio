@@ -142,8 +142,8 @@ internal static class ValueScaleFactory
     {
         bool maxMin = scaling?.MaxMin ?? false;
 
-        ValueScale computed = Computed(data, maxMin, out bool spanNotFinite);
-        ValueScale scale = Override(computed, scaling, majorUnit);
+        ValueScale computed = Computed(data, maxMin, out bool spanNotFinite, out ValueRange padded);
+        ValueScale scale = Override(computed, padded, scaling, majorUnit);
 
         // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
         // its own above — but a c:min of −1e308 beside a c:max of 1e308 is a pair of ordinary
@@ -174,13 +174,19 @@ internal static class ValueScaleFactory
     /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
     /// 1's empty scale was used in their place.
     /// </param>
+    /// <param name="padded">
+    /// The data bounds step 4 left — <c>dMin</c>/<c>dMax</c> after the include-zero and the pad — or
+    /// step 1's empty scale's bounds when steps 2–4 did not run. Step 8 recomputes around them.
+    /// </param>
     /// <returns>The computed scale.</returns>
     private static ValueScale Computed(
         ValueRange? data,
         bool maxMin,
-        out bool spanNotFinite)
+        out bool spanNotFinite,
+        out ValueRange padded)
     {
         spanNotFinite = false;
+        padded = new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax);
 
         // Step 1. No data at all: the stated empty scale, and straight to step 8.
         if (data is not { } range)
@@ -262,6 +268,8 @@ internal static class ValueScaleFactory
             spanNotFinite = true;
             return Empty(maxMin);
         }
+
+        padded = new ValueRange(min, max);
 
         // Step 5. The unit ladder.
         double span = max - min;
@@ -440,21 +448,109 @@ internal static class ValueScaleFactory
         return coarsened;
     }
 
-    /// <summary>§5 step 8: <c>c:min</c>, <c>c:max</c> and <c>c:majorUnit</c> each replace their computed value.</summary>
-    private static ValueScale Override(ValueScale scale, AxisScaling? scaling, double? majorUnit)
+    /// <summary>
+    /// §5 step 8: <c>c:min</c>, <c>c:max</c> and <c>c:majorUnit</c> each replace their computed
+    /// value, and the others are recomputed around them.
+    /// </summary>
+    /// <param name="scale">Steps 1–7's scale.</param>
+    /// <param name="padded">The data bounds step 4 left, which steps 5–7 snapped.</param>
+    /// <param name="scaling">The file's <c>c:min</c> and <c>c:max</c>.</param>
+    /// <param name="majorUnit">The file's <c>c:majorUnit</c>.</param>
+    /// <returns>The scale.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>"Recomputed" is steps 5–7 run again with the stated values held.</b> §5 states no other
+    /// procedure for it, and those three steps are the ones whose inputs an explicit value changes:
+    /// an explicit bound replaces the padded data bound it stands for and is used as stated rather
+    /// than snapped; a unit the file does not state comes out of step 5 over the span the bounds now
+    /// make, with step 7's walk; and a bound the file does not state is snapped by step 6 to whichever
+    /// unit that is. Steps 1–4 are the data's and do not move, so step 4's pad is the one taken over
+    /// the data's own span — the reading FS-05 <c>OPEN-36</c>(a) records. Measured before this: a
+    /// <c>c:max</c> of 200 over data of 20 … 80 kept the data's unit of 10 and drew twenty-one
+    /// labels, and a <c>c:majorUnit</c> of 25 kept the data's 0 … 90, whose top is no tick of 25
+    /// (<c>CHT/axis-explicit</c>).
+    /// </para>
+    /// <para>
+    /// <b>When the two explicit bounds cross</b> the scale is used as stated rather than reordered:
+    /// reordering would draw an axis the file did not ask for, and <see cref="ValueScale.Position"/>
+    /// answers a zero-or-negative span without producing NaN coordinates.
+    /// </para>
+    /// </remarks>
+    private static ValueScale Override(ValueScale scale, ValueRange padded, AxisScaling? scaling, double? majorUnit)
     {
-        double min = scaling?.Min is { } explicitMin && double.IsFinite(explicitMin) ? explicitMin : scale.Min;
-        double max = scaling?.Max is { } explicitMax && double.IsFinite(explicitMax) ? explicitMax : scale.Max;
-        double unit = majorUnit is { } explicitUnit && double.IsFinite(explicitUnit) && explicitUnit > 0.0
-            ? explicitUnit
-            : scale.Unit;
+        double? explicitMin = scaling?.Min is { } min && double.IsFinite(min) ? min : null;
+        double? explicitMax = scaling?.Max is { } max && double.IsFinite(max) ? max : null;
+        double? explicitUnit = majorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
 
-        // "others recomputed around them" — and the one recomputation §5 leaves undefined is what to
-        // do when the two explicit bounds cross. The scale is used as stated rather than reordered:
-        // reordering would draw an axis the file did not ask for, and Position() answers a
-        // zero-or-negative span without producing NaN coordinates.
-        return scale with { Min = min, Max = max, Unit = unit };
+        if (explicitMin is null && explicitMax is null && explicitUnit is null)
+        {
+            return scale;
+        }
+
+        double low = explicitMin ?? padded.Min;
+        double high = explicitMax ?? padded.Max;
+
+        // A pair whose difference is not a finite number is no span to recompute around. It is
+        // returned as stated, and Create's own guard drops it whole for step 1's empty scale
+        // (OPEN-32(q)) rather than this method walking a ladder towards an infinite unit.
+        if (!IsFiniteSpan(low, high))
+        {
+            return scale with
+            {
+                Min = explicitMin ?? scale.Min,
+                Max = explicitMax ?? scale.Max,
+                Unit = explicitUnit ?? scale.Unit,
+            };
+        }
+
+        // Step 5 over the span the stated bounds make — unless the unit is stated too.
+        double recomputed = explicitUnit ?? FirstUnit(high - low);
+        ValueScale around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
+
+        // Step 7's walk, for a unit the file did not state. A stated one is the file's and is not
+        // stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
+        if (explicitUnit is null)
+        {
+            while (Divisions(around) > ChartDefaults.MaxDivisions)
+            {
+                recomputed = Step(recomputed, up: true);
+                around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
+            }
+        }
+
+        return around;
     }
+
+    /// <summary>
+    /// Step 6 for step 8: snap each bound the file did not state to <paramref name="unit"/>, and keep
+    /// each one it did.
+    /// </summary>
+    /// <remarks>
+    /// A unit small enough that a bound divided by it is not a finite number — a denormal
+    /// <c>c:majorUnit</c> — cannot be snapped to, so that bound keeps steps 1–7's value and the
+    /// coarsening that follows is what draws it.
+    /// </remarks>
+    private static ValueScale Around(
+        double low,
+        double high,
+        double unit,
+        double? explicitMin,
+        double? explicitMax,
+        ValueScale scale)
+    {
+        double min = explicitMin ?? Snapped(Math.Floor, low, unit, scale.Min);
+        double max = explicitMax ?? Snapped(Math.Ceiling, high, unit, scale.Max);
+        return scale with { Min = min, Max = max, Unit = unit };
+
+        static double Snapped(Func<double, double> round, double bound, double unit, double fallback)
+        {
+            double snapped = round(Round(bound / unit)) * unit;
+            return double.IsFinite(snapped) ? snapped : fallback;
+        }
+    }
+
+    /// <summary>Step 6's <c>d</c>, the divisions a scale's bounds hold at its unit.</summary>
+    private static double Divisions(ValueScale scale) => Round((scale.Max - scale.Min) / scale.Unit);
 
     /// <summary>
     /// The one rounding this file applies, and only to a quotient that a snap or a rung test is

@@ -12,11 +12,23 @@ namespace Rendlio.Ooxml.Tests;
 /// <see cref="ChartFixtures.FrameRows"/>; <c>CHT/series-color-cycle</c> takes a shorter frame,
 /// because FS-05 §9's extra-column-then-clip arm needs a column shorter than its eighteen entries.
 /// </param>
+/// <param name="FrameColumn">
+/// The 0-based column every frame's left edge is anchored at. Column A for every fixture but one:
+/// <c>CHT/category-label-skip</c>'s grid is sixty-one rows tall, which is more than a Letter page
+/// holds, so its frames sit beside the grid rather than below it and stay on the first page.
+/// </param>
+/// <param name="FrameTopRow">
+/// The 0-based row the first frame's top edge is anchored at, or <see langword="null"/> for the row
+/// after the grid and its <see cref="ChartFixtures.FrameGapRows"/> — where every other fixture puts
+/// it.
+/// </param>
 internal sealed record RenderSheet(
     string Name,
     IReadOnlyList<IReadOnlyList<RenderCell>> Rows,
     IReadOnlyList<ChartSpec> Charts,
-    int FrameRows = ChartFixtures.FrameRows);
+    int FrameRows = ChartFixtures.FrameRows,
+    int FrameColumn = 0,
+    int? FrameTopRow = null);
 
 /// <summary>One cell of a render fixture's grid — a label or a number, never a formula.</summary>
 /// <param name="Text">The inline string, or <see langword="null"/> for a numeric cell.</param>
@@ -288,16 +300,17 @@ internal static partial class ChartFixtures
             CultureInfo.InvariantCulture,
             $"""<xdr:wsDr xmlns:xdr="{SpreadsheetDrawingNamespace}" xmlns:a="{OoxmlNamespaces.DrawingMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">""");
 
+        int first = sheet.FrameTopRow ?? sheet.Rows.Count + FrameGapRows;
         for (int index = 0; index < sheet.Charts.Count; index++)
         {
-            int top = sheet.Rows.Count + FrameGapRows + (index * (sheet.FrameRows + FrameGapRows));
+            int top = first + (index * (sheet.FrameRows + FrameGapRows));
             xml.Append("<xdr:twoCellAnchor>");
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>""");
+                $"""<xdr:from><xdr:col>{sheet.FrameColumn}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>""");
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<xdr:to><xdr:col>{FrameColumns}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top + sheet.FrameRows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""");
+                $"""<xdr:to><xdr:col>{sheet.FrameColumn + FrameColumns}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{top + sheet.FrameRows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>""");
             xml.Append("""<xdr:graphicFrame macro="">""");
             xml.Append(
                 CultureInfo.InvariantCulture,
