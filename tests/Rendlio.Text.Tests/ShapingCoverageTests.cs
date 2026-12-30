@@ -133,17 +133,17 @@ public sealed class ShapingCoverageTests
         });
 
         // Step 4 answers the request with Caladea — through the BUNDLED set, which is the only
-        // place FS-06 §3's substitute is matched — and then U+A730 is a range Caladea does not
-        // cover, so §6.4 hops it on to the last resort. FS-06 §1 appends a family to
+        // place FS-06 §3's substitute is matched — and then U+05D0 is a character Caladea does not
+        // have and Liberation Sans does, so §6.4 hops there. FS-06 §1 appends a family to
         // fonts.missing[] when it was "resolved ONLY by step 5/6", and §3's own rule says a step-4
         // hit must not append; the third source in ResolvedBeforeStepFive's list of steps 1–4 is
         // this one, and it is the only one no other case here reaches.
-        ShapedLine line = run.Shape(ShapedRuns.Of("A" + UncoveredLatin, MetricRequest));
+        ShapedLine line = run.Shape(ShapedRuns.Of("Aא", MetricRequest));
 
         line.Ops.Count.ShouldBe(2);
         run.Resolver.GetFace(line.Ops[0].FontId).Source.ShouldBe(FontSource.MetricSubstitute);
         run.Resolver.GetFace(line.Ops[0].FontId).UsedFamily.ShouldBe(CaladeaTables.Family);
-        run.Resolver.GetFace(line.Ops[1].FontId).Source.ShouldBe(FontSource.LastResort);
+        run.Resolver.GetFace(line.Ops[1].FontId).Source.ShouldBe(FontSource.ScriptFallback);
 
         run.Report.Fonts.Missing.ShouldBeEmpty();
 
@@ -152,11 +152,42 @@ public sealed class ShapingCoverageTests
         run.Report.Fonts.Substitutions.Select(row => (row.Used, row.Reason)).ShouldBe(
         [
             (CaladeaTables.Family, FontSubstitutionReason.MetricSubstitute),
-            (FontResolver.LastResortFamily, FontSubstitutionReason.Fallback),
+            ("Liberation Sans", FontSubstitutionReason.Fallback),
         ]);
         run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldHaveSingleItem();
         run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldHaveSingleItem();
         run.Warnings(TextWarnings.FontNotAvailable).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Calibri", "Carlito")]
+    [InlineData("Cambria", "Caladea")]
+    [InlineData("Nobody's Font", "Carlito")]
+    public void Characters_no_font_has_are_a_missing_glyph_and_no_second_substitution(string requested, string used)
+    {
+        // The box is the last resort's, and that is no news about the family: W5004 says what is missing.
+        // "Drawn with 'Carlito'" would be false of a character that is not drawn, and in a Calibri cell
+        // Carlito is the font already.
+        using var run = new ShaperRun(TestOptions.Default);
+
+        run.Shaper.ShapeCell([[ShapedRuns.Of("A" + UncoveredLatin + "日", requested)]], TestLocations.Cell).MissingGlyphCount.ShouldBe(2);
+        run.Report.Fonts.Substitutions.ShouldHaveSingleItem().Used.ShouldBe(used);
+        run.Warnings(TextWarnings.CharactersFromAnotherFont).ShouldBeEmpty();
+        run.Warnings(TextWarnings.MissingGlyphs).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void The_report_does_not_say_of_a_font_in_use_that_it_is_not_there()
+    {
+        // F-TXT-resolution has one detail for a missing family and for one that lacks some characters, so
+        // it has to be true of both (RE-522).
+        using var run = new ShaperRun(TestOptions.Default);
+
+        run.Shape(ShapedRuns.Of("Aא"));
+
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Detail
+            .ShouldNotBeNull().ShouldContain("was not available or lacks some of the characters");
     }
 
     [Fact]

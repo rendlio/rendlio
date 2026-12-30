@@ -55,10 +55,16 @@ public sealed class FontResolver
     /// makes <c>detail</c> describe the rule that fired and not the occurrence — the requested and
     /// used families are in <c>fonts.substitutions[]</c>, which is where a reader looks for them.
     /// </summary>
+    /// <remarks>
+    /// One sentence for a family that is not there and for one that is there and lacks some characters
+    /// (§6.4), because <see cref="ReportBuilder.Add"/> keeps one detail for a feature and a status: of two
+    /// sentences a workbook with both cases would show whichever came first.
+    /// </remarks>
     private const string SubstitutionDetail =
-        "A requested font family was not available and resolution substituted another whose metrics "
-        + "differ, so advances, and the text widths and breaks derived from them, move; "
-        + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1, §3.1).";
+        "Text is drawn in another font family than the one requested, because that family was not "
+        + "available or lacks some of the characters; the metrics differ, so advances, and the text "
+        + "widths and breaks derived from them, move; fonts.substitutions[] names each requested/used "
+        + "pair and its reason (FS-06 §1, §3.1).";
 
     /// <summary>
     /// The detail carried by every <c>F-TXT-resolution</c> <c>rendered</c> entry, from
@@ -453,17 +459,19 @@ public sealed class FontResolver
     /// family that already has one.
     /// </para>
     /// <para>
-    /// <b>What it reports.</b> When the family it lands on differs from the requested one, this is
-    /// a substitution and takes FS-06 §1's reporting contract through the same call
-    /// <see cref="Resolve"/>'s step 6 uses: a <c>fonts.substitutions[]</c> row with reason
-    /// <c>fallback</c>, one warning per conversion, and an <c>F-TXT-resolution</c>
-    /// <c>approximated</c> occurrence. The warning is W5003 for a family nothing before the chain
-    /// answered, and W5010 for one that is in use and lacks these characters: "not available" would be
-    /// false of it. When the family is the requested one
-    /// — a Carlito run whose uncovered range sends it down the chain and back to Carlito — nothing
-    /// is reported and the reason stays null: §1's contract turns on
-    /// <c>UsedFamily != Requested.Family</c>, and the family was honoured. The characters that still
-    /// have no glyph are then §6.7's W5004, which is a different fact about a different thing.
+    /// <b>What it reports.</b> When a face covers the range and its family is another than the one the
+    /// request is drawn with, the characters really go to another font. That is a substitution and takes
+    /// FS-06 §1's reporting contract through the same call <see cref="Resolve"/>'s step 6 uses: a
+    /// <c>fonts.substitutions[]</c> row with reason <c>fallback</c>, one warning per conversion, and an
+    /// <c>F-TXT-resolution</c> <c>approximated</c> occurrence. The warning is W5003 for a family nothing
+    /// before the chain answered, and W5010 for one that is in use and lacks these characters: "not
+    /// available" would be false of it.
+    /// </para>
+    /// <para>
+    /// <b>Nothing is reported where nothing went anywhere.</b> When no face covers the range, step 6
+    /// draws a box, and §6.7's W5004 says so; that the box is Carlito's is no substitution anybody could
+    /// act on. When the covering family is the requested one, or the one its substitute already is, the
+    /// text stays in the font the report names already.
     /// </para>
     /// <para>
     /// <b><c>fonts.missing[]</c> is the one part of that contract this does not always take.</b>
@@ -507,7 +515,10 @@ public sealed class FontResolver
 
         lock (_gate)
         {
-            bool missing = !ResolvedBeforeStepFive(key, requested);
+            // Both spellings of the key, because Resolve memoises under the key it was handed and trims
+            // only inside; a caller that trimmed before one call and not the other would otherwise get an
+            // answer that depends on padding.
+            ResolvedFont? inUse = Memoised(key) ?? Memoised(requested);
 
             foreach (string family in BundledFamilies())
             {
@@ -529,7 +540,7 @@ public sealed class FontResolver
                 // cover is drawn sheared and says so. A family the `continue` above walks past says
                 // nothing at all, because `Select` only carries the downgrade and `Create` — which
                 // a discarded candidate never reaches — is what reports it.
-                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, missing);
+                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, inUse);
             }
 
             return FallbackTo(
@@ -538,7 +549,7 @@ public sealed class FontResolver
                 LastResortFamily,
                 FontSource.LastResort,
                 location,
-                missing);
+                inUse);
         }
     }
 
@@ -583,16 +594,13 @@ public sealed class FontResolver
     /// <c>fonts.missing[]</c> is a list of.
     /// </para>
     /// <para>
-    /// Both spellings of the key are probed because <see cref="Resolve"/> memoises under the key it
-    /// was handed and trims only inside; a caller that trimmed before one call and not the other
-    /// would otherwise get an answer that depends on padding. A request nothing resolved at all
-    /// answers <see langword="false"/>, which is the conservative direction: with no evidence the
-    /// family was available, it is reported missing.
+    /// A request nothing resolved at all answers <see langword="false"/>, which is the conservative
+    /// direction: with no evidence the family was available, it is reported missing.
     /// </para>
     /// </remarks>
-    private bool ResolvedBeforeStepFive(FontKey key, FontKey trimmed) =>
-        (Memoised(key) ?? Memoised(trimmed)) is { } primary
-        && primary.Source is not (FontSource.ScriptFallback or FontSource.FamilyClass or FontSource.LastResort);
+    /// <param name="inUse">What this conversion resolved the request to, or <see langword="null"/>.</param>
+    private static bool ResolvedBeforeStepFive(ResolvedFont? inUse) =>
+        inUse is { Source: not (FontSource.ScriptFallback or FontSource.FamilyClass or FontSource.LastResort) };
 
     private ResolvedFont? Memoised(FontKey key) =>
         _memo.TryGetValue(key, out ResolvedFont? resolved) ? resolved : null;
@@ -651,11 +659,11 @@ public sealed class FontResolver
     /// <param name="chosenFamily">Its family, as the bundled manifest names it.</param>
     /// <param name="source">Step 5 or step 6.</param>
     /// <param name="location">Where the request came from.</param>
-    /// <param name="missing">
-    /// Whether the requested family is reached <em>only</em> through this chain —
-    /// <see cref="ResolvedBeforeStepFive"/>. False when steps 1–4 already answered the same request,
-    /// in which case the family is in <c>fonts[]</c> and in use and must not also be reported
-    /// missing.
+    /// <param name="inUse">
+    /// What the request itself resolved to in this conversion, or <see langword="null"/> when nothing
+    /// has asked for it yet. It says whether the characters change fonts at all, and whether the
+    /// requested family is reached <em>only</em> through this chain
+    /// (<see cref="ResolvedBeforeStepFive"/>), which is when it is missing.
     /// </param>
     private ResolvedFont FallbackTo(
         FontKey requested,
@@ -663,7 +671,7 @@ public sealed class FontResolver
         string chosenFamily,
         FontSource source,
         ReportLocation location,
-        bool missing)
+        ResolvedFont? inUse)
     {
         // Case-insensitively, because FS-06 §1 matches families that way and echoing the font's own
         // spelling back would make a case difference read as a substitution. When the family was
@@ -675,7 +683,16 @@ public sealed class FontResolver
             return Create(requested, face, source, requested.Family, substitutionReason: null, location);
         }
 
-        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing, hop: !missing);
+        // Step 6 is reached because no face has the characters, which is W5004's to say; and a range the
+        // substitute in use covers after all has gone nowhere. Neither is a second substitution.
+        if (inUse is null
+            || (source != FontSource.LastResort
+                && !StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, inUse.UsedFamily)))
+        {
+            bool missing = !ResolvedBeforeStepFive(inUse);
+            ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing, hop: !missing);
+        }
+
         return Create(
             requested,
             face,

@@ -449,12 +449,8 @@ public sealed class CellContentLayoutTests
             .ShouldBe(drawsAsPlaceholder ? FeatureStatus.Approximated : FeatureStatus.Rendered);
     }
 
-    [Theory]
-    [InlineData(0x05D0, "Liberation Sans")]
-    [InlineData(0x65E5, "Carlito")]
-    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows(
-        int codePoint,
-        string hopped)
+    [Fact]
+    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows()
     {
         // The residue of the test above, pinned rather than left to be rediscovered. §6.7's per-cell
         // entries are about the page — that is what the test above establishes — but FS-06 §1's
@@ -469,7 +465,7 @@ public sealed class CellContentLayoutTests
         // section's — suppressing §1's report for a measurement without also suppressing the memo
         // would lose the row for a later cell that *does* draw the family — so what this section owes
         // is that the deviation stay visible, which is what this pins.
-        var literal = new Dictionary<int, string> { [164] = $"\"{(char)codePoint}\"#,##0" };
+        var literal = new Dictionary<int, string> { [164] = "\"א\"#,##0" };
         var plain = new Dictionary<int, string> { [164] = "#,##0" };
 
         // The premise, and the whole force of the finding: the literal never reaches the page, so the
@@ -497,18 +493,15 @@ public sealed class CellContentLayoutTests
         // sheet has cells. Since FS-06 §3.1 grades the two reasons apart, that second row is also
         // the page's only `approximated` occurrence, standing for a drift no drawn glyph took.
         //
-        // Which family §6.4 hops to is the row's parameter and not a constant, because ADR-018 gave
-        // the chain somewhere to go for one of the two: Liberation Sans covers Hebrew, so the U+05D0
-        // row hops there; nothing bundled covers U+65E5, so that row ends at the last resort, which
-        // is the Carlito the cell was already using. The finding is the same either way — a
-        // substitution row for a family the page never shows — and naming the family keeps it from
-        // being satisfiable by a chain that had stopped hopping at all.
+        // A Hebrew letter, because a hop is reported only where a font has the character (FS-06 §1), and
+        // Liberation Sans has it. Naming the family keeps this from being satisfiable by a chain that had
+        // stopped hopping at all.
         hashed.Fonts.Substitutions.Select(static substitution => substitution.Reason)
             .ShouldBe([FontSubstitutionReason.MetricSubstitute, FontSubstitutionReason.Fallback]);
         hashed.Fonts.Substitutions.ShouldAllBe(static substitution =>
             string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal));
         hashed.Fonts.Substitutions.Select(static substitution => substitution.Used)
-            .ShouldBe(["Carlito", hopped]);
+            .ShouldBe(["Carlito", "Liberation Sans"]);
         Codes(hashed).ShouldContain("W5010");
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);

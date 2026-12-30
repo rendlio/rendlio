@@ -287,7 +287,7 @@ public sealed class TextShaper : IDisposable
     /// written. Where the caller <b>discards</b> it, it is not: the entries are then about
     /// characters the page never showed. Measured on the one call site that discards today —
     /// FS-03 §8.1's hash trigger, which measures a display the <c>#</c> repeats then replace — a
-    /// numeric cell whose format code carries a literal the cell font does not cover draws the same
+    /// numeric cell whose format code carries a literal only another font covers draws the same
     /// <c>###</c> as one whose code carries none, and carries three entries the plain code does not:
     /// a second <c>fonts.substitutions[]</c> row whose only new content is a <c>Fallback</c> reason,
     /// its W5010 ("drawn with"), and one more <c>F-TXT-resolution</c> occurrence than the drawn
