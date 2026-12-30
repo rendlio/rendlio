@@ -82,7 +82,7 @@ produced.
 additionally appear in `fonts.substitutions`. This probe runs `diagnose`, which writes no document
 (FS-10 §3), so no run of it says anything about that sentence either way. Nine of the honest-flagging
 population's workbooks default to Aptos precisely to exercise it, and the POI half holds a tenth
-(`PUB-0265`, measured 2026-12-02 off font id 0 and the theme's minor latin face — the **only** one of
+(`PUB-0265`, measured 2026-09-15 off font id 0 and the theme's minor latin face — the **only** one of
 the 328).
 
 > **The blocker on that sentence has moved twice and is now the profile.** It was written as
@@ -113,19 +113,21 @@ the unpublished corpus-intake record gap-batch-2 §3.1:
 
 | Reading | Population | Artifact | Result |
 | --- | --- | --- | ---: |
-| 2026-10-30 | all 360 entries | `gap-batch-2-flagging.json` (`schemaVersion` 1) | 61 of 145 |
-| 2026-12-02 | the 328 POI entries alone | superseded in place by the row below it | 65 of 123 |
-| 2026-12-02 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 79 of 140 |
-| 2026-12-03 | the 328 POI entries alone | superseded in place by the row below it | 70 of 122 |
-| 2026-12-03 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 83 of 138 |
-| 2026-12-10 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 72 of 118 |
-| 2026-12-10 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **85 of 134** |
+| 2026-08-30 | all 360 entries | `gap-batch-2-flagging.json` (`schemaVersion` 1) | 61 of 145 |
+| 2026-09-15 | the 328 POI entries alone | superseded in place by the row below it | 65 of 123 |
+| 2026-09-15 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 79 of 140 |
+| 2026-09-16 | the 328 POI entries alone | superseded in place by the row below it | 70 of 122 |
+| 2026-09-16 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 83 of 138 |
+| 2026-10-10 | the 328 POI entries alone | superseded in place by the row below it | 72 of 118 |
+| 2026-10-10 | all 360 entries, both halves rebuilt | superseded in place by the row below it | 85 of 134 |
+| 2026-10-11 | the 328 POI entries alone | `poi-batch-1-flagging.json` (`schemaVersion` 2) | 82 of 118 |
+| 2026-10-11 | all 360 entries, both halves rebuilt | `mirror-360-flagging.json` (`schemaVersion` 2) | **94 of 132** |
 
 The last is the current one and the one above it is its POI half taken separately — row for row
 identical, which is what a run over the whole mirror and a run over one half of it should be. §3.1
 attributes every file of the movement between the first and the last.
 
-**Both `schemaVersion` 2 artifacts were re-emitted on 2026-12-03 from the probe as it now stands**,
+**Both `schemaVersion` 2 artifacts were re-emitted on 2026-09-16 from the probe as it now stands**,
 each over a mirror rebuilt from this repository and verified entry by entry against the batch records,
 and **neither reading moved**: 79 of 140 and 65 of 123 again, with zero pass flips on either half.
 What did move is the population. `F-SEC-image-guard` was promoted from M1S to M1 while this branch was
@@ -147,7 +149,7 @@ names all eight. A `diagnose`-only probe sees nothing of the rendering that earn
 that verb runs no LAYOUT stage, so the charts front's new occurrences reach `convert` and not this
 measurement.
 
-**A third promotion, 2026-12-10, by the same mechanism** (RE-1163, FS-05 §3.2's line family with
+**A third promotion, 2026-10-10, by the same mechanism** (RE-1163, FS-05 §3.2's line family with
 §8's markers). `F-CHT-line` and `F-CHT-markers` went M1S → M1, and **24 file-tag pairs across 16
 files** left *O(f)* with them: 215 pairs to **191** on the whole mirror, 191 to **169** on the POI half,
 `absentUnreported` 63 to **55** and 60 to **52**. Both artifacts were re-taken over rebuilt mirrors —
@@ -155,6 +157,20 @@ files** left *O(f)* with them: 215 pairs to **191** on the whole mirror, 191 to 
 unchanged — and **not one pair that stayed changed its verdict**. Four files' *O(f)* went empty
 (`PUB-0114`, `PUB-0168`, `PUB-0237`, `PUB-0270`) and three crossed the pass line (`PUB-0002`,
 `PUB-0246`, `PUB-0247`); gap-batch-2.md §3.1 names them.
+
+**On 2026-10-11 both artifacts were re-taken again (RE-1253), and this time the readings moved as
+well as the population — for two different reasons.** RE-1253's raster transcode took
+`F-IMG-transcode` from M1S to M1, so its **2 file-tag pairs** left *O(f)* — 191 pairs to **189** on
+the whole mirror, the POI half's 169 untouched — and two files left the population with it:
+`PUB-0353`, whose *O(f)* was that id alone, and `PUB-0358`, whose *O(f)* the third promotion had
+narrowed to it. Separately, RE-1458 reached `main` after the 2026-10-10 re-take was measured and gave
+`diagnose` FS-03 §5's print-settings classification, so `F-LAY-headings`, `F-LAY-hf-path` and
+`F-LAY-bw-draft` are reported now on all **12** of the file-tag pairs the earlier artifacts recorded
+absent: **11 files crossed the pass line**, ten on the POI half and `PUB-0356` on the synthetic one,
+and `absentUnreported` fell 55 to **43** and 52 to **41**. Outside those twelve pairs every id,
+status, count and pass flag is byte-equal across the re-take, and the two runs agree row for row on
+the POI entries. Both mirrors were rebuilt from this repository and verified entry by entry — 360 of
+360 against the two batch records. gap-batch-2.md §3.1 names every file.
 
 The dates in the table are the dates the *readings* were
 taken; the artifacts on disk are reproducible from this tree today,
@@ -166,8 +182,9 @@ The missing render is also why an **absent** tag is two findings, and the report
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
 the construct and no stage of any build would report it — a gap against "no silent approximation".
 An `absence` of `unreported` means a front does reference it and `diagnose` did not reach that stage:
-`F-LAY-bw-draft` is the standing example, emitted `approximated` by `Rendlio.Layout`'s
-`PageSetupResolver`. The first is about the product, the second about this measurement, and reading
+`F-LAY-halign-justify` is the standing example, emitted `approximated` by `Rendlio.Layout`'s
+cell-content pass at LAYOUT. It was `F-LAY-bw-draft` until RE-1458 gave `diagnose` the print-settings
+classification that reports that id (the 2026-10-11 re-take above). The first is about the product, the second about this measurement, and reading
 them as one overstates the product's silence. Both still fail §8, which asks for the entry and does
 not care why it is missing.
 
@@ -187,7 +204,7 @@ so `unreported` is the defensible word for it, and what the render's silence exp
 in the charts front (**RE-1267**, via §3.1's chartsheet census). Acting on 23 would move
 `F-CHT-stacked` to `unreferenced`, which its emit site makes false.
 
-The unpublished corpus-intake record gap-batch-2-flagging.json is the 2026-10-30 reading and is
+The unpublished corpus-intake record gap-batch-2-flagging.json is the 2026-08-30 reading and is
 `schemaVersion` 1, which has neither the `absence` split nor the `measured`/`notMeasured` fields; a
 run today writes `schemaVersion` 2.
 

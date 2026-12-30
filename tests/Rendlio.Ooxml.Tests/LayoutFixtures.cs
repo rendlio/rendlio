@@ -611,7 +611,7 @@ internal static class LayoutFixtures
     /// <para>
     /// <b>Internal rather than private</b>, and read by <see cref="ImageFixtures"/> too: FS-01
     /// §2.1's pass-through fixture needs a PNG with exactly these properties, and a second
-    /// hand-authored copy of the same twenty-eight bytes would be two things to keep in step for no
+    /// hand-authored copy of the same eighty-two bytes would be two things to keep in step for no
     /// gain. The sheet background and the anchored picture are different constructs over one
     /// payload, which is the same relationship <c>MediaParts</c> draws between them.
     /// </para>

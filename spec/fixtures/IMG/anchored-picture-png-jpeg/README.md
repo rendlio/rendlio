@@ -58,26 +58,45 @@ produced by a library is an image whose bytes move when the library moves.
 - The **PNG** is the 2 × 2 truecolour one `LayoutFixtures.Png()` writes, shared with
   [`LAY/background-image`](../../LAY/background-image/README.md) rather than copied. A sheet
   background and an anchored picture are different constructs over one payload — which is exactly
-  the boundary `MediaParts` draws between them — so one set of twenty-eight audited bytes serves
+  the boundary `MediaParts` draws between them — so one set of eighty-two audited bytes serves
   both.
-- The **JPEG** is a 1 × 1 greyscale baseline image hand-packed in `ImageFixtures.Jpeg()`: `SOI`, one
-  flat quantisation table, `SOF0`, two Huffman tables holding **one code each** (DC category 0 and
-  AC `EOB`, both two bits), `SOS`, a single entropy byte `0x0F`, `EOI`. One MCU codes as four bits
-  padded to a byte, which is what makes the file this small. There is no JFIF `APP0`: ITU T.81 does
-  not require one, a single-component baseline image declares no colour transform, and the axis here
-  is the *declared format* rather than density metadata.
+- The **JPEG** is a 1 × 1 greyscale baseline image hand-packed in `ImageFixtures.Jpeg()`, 141
+  bytes: `SOI`, one flat quantisation table, `SOF0` (one component — id 1, 1 × 1 sampling,
+  table 0), two Huffman tables holding **one code each** (DC category 0 and AC `EOB`, both two
+  bits), `SOS`, a single entropy byte `0x0F`, `EOI`. One MCU codes as four bits padded to a byte,
+  which is what makes the file this small, and every coefficient is zero, so its one sample is
+  T.81's level shift: 128. There is no JFIF `APP0`: ITU T.81 does not require one, a
+  single-component baseline image declares no colour transform, and the axis here is the
+  *declared format* rather than density metadata.
 
-Both are **real** images rather than stubs, because desktop Excel opens this package and a picture
-it cannot decode is a repair prompt — which would take the fixture's whole subject with it.
+### Both decode, and a decoder is what says so
+
+Until RE-1880 the JPEG did not. `ImageFixtures.Jpeg()` wrote `SOF0` without its component
+identifier, so the segment was one byte shorter than its own length field and a reader took the
+next marker's `FF` for the component's quantisation table. No conforming decoder read those 140
+bytes — `Rendlio.Ir.JpegDecoder`, MuPDF and Pillow all refuse them — and the package still looked
+sound from every side this directory watched: desktop Excel opened it and called both anchors
+`msoPicture`, and the PDF route copied the stream verbatim under a report that said nothing. Only a
+conversion to PNG refused it (W7005, exit 2), and none of this fixture's tests converted it to PNG. RE-1880 put the byte back, regenerated this package, and made FS-07 §6 row 1
+read a JPEG through `Rendlio.Ir.JpegDecoder` before it copies one; the 140 bytes survive as a
+negative asset in `Rendlio.Engine.Tests`, where both back-ends now refuse them.
+
+So "both are real images rather than stubs" is a decoder's claim and not this README's:
+`AnchoredPicturesConversionTests` reads the committed JPEG part with `Rendlio.Ir.JpegDecoder` and
+with Skia's decoder, and converts the package through both back-ends at exit 0, each decoding both
+payloads. Excel opening the package proves neither — see below.
 
 ## Excel verdict
 
-`opens`. Observed in desktop Excel **16.0.20326** by a `tools/fixture-verdicts -- probe` run, and
-read back over COM: the sheet is `Logos` and it carries **two shapes**, `Logo PNG` and `Logo JPEG`,
-each reported as `msoPicture`. That is what settles the thing this directory would otherwise only
-assert about itself — that both payloads really decode, and that the anchors really place two
-pictures rather than one picture and one broken link. Nothing about the *report* comes from Excel;
-the row records a load observation, not an oracle export.
+`opens`. Observed in desktop Excel **16.0.20430** by a `tools/fixture-verdicts -- probe` run over
+the bytes RE-1880 regenerated, and read back over COM: the sheet is `Logos` and it carries **two
+shapes**, `Logo PNG` at `A1` and `Logo JPEG` at `C1`, each reported as `msoPicture` and each
+72 × 72 pt. That settles that the anchors really place two pictures rather than one picture and
+one broken link. It does **not** settle that the payloads decode, though this section used to say
+it did: build 16.0.20326 reported the same two `msoPicture` shapes over the misframed JPEG above,
+so a shape type is no evidence that the bytes behind it decode. Decoding is held where the
+previous section says. Nothing about the *report* comes from Excel; the row records a load
+observation, not a rendering Excel exported.
 
 ## Assertions
 
@@ -97,6 +116,19 @@ the whole command over the committed bytes, not a stage:
 `tests/Rendlio.Engine.Tests/WorkbookInspectionTests` holds the two verbs to the same picture rows
 and the same rung over this package and every other that anchors a picture.
 
+`tests/Rendlio.Engine.Tests/AnchoredPicturesConversionTests` holds the pictures themselves, through
+both back-ends:
+
+- A PDF and a PNG conversion each exit **0**, with no warning and nothing `unsupported` or
+  `approximated`.
+- The PDF's `DCTDecode` stream is `xl/media/image2.jpg` byte for byte (FS-07 §6 row 1), and that
+  part decodes to one sample of 128 through `Rendlio.Ir.JpegDecoder` and through Skia's decoder.
+- The PNG page is `(128, 128, 128)` at the centre of the `Logo JPEG` frame, located from the
+  display list the run drew.
+- The misframed 140 bytes above, anchored alone, are refused by both back-ends — W7006 and W7005,
+  one sentence (`its bytes could not be decoded`), `F-PDF-images` `unsupported`, exit 2 — and the PDF
+  carries no image object for them.
+
 `tests/Rendlio.Ooxml.Tests/ImageFixtureTests` holds the other side of that boundary: at the parse
 stage this package raises **no warning at all** and records no feature, because the entry it earns
 belongs to a later stage. The magic-byte assertions there hold the committed PNG signature and the
@@ -108,7 +140,9 @@ carry; what the picture arm draws is `IMG/anchored-pictures`' golden, over every
 
 ## Expectation at this milestone
 
-`F-IMG-picture` is **M1**, and since RE-1248 a JPEG and a PNG are drawn verbatim — this fixture's
-entry is `rendered`, the reading the `unsupported` one it carried from RE-1157 to RE-1248 promised as
-the close of a milestone gap. The two codec rows move on a different schedule (W4101, `rendered`,
+`F-IMG-picture` is **M1**, and since RE-1248 layer 7 draws a JPEG and a PNG — this fixture's entry
+is `rendered`, the reading the `unsupported` one it carried from RE-1157 to RE-1248 promised as the
+close of a milestone gap. Since RE-1880 both back-ends really draw this fixture's JPEG: until then
+its bytes did not decode, so the PDF carried a stream no conforming decoder reads and a PNG page left
+the frame unpainted with W7005. The two codec rows move on a different schedule (W4101, `rendered`,
 exit 0) and the metafile row never moves at all.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Rendlio.Images.Tests;
@@ -35,8 +36,22 @@ public sealed class AnchoredPicturesConversionTests
 {
     private const string Fixture = "IMG/anchored-pictures";
 
+    /// <summary>The sibling whose two anchored payloads are the pass-through pair, one JPEG and one PNG.</summary>
+    private const string PassThroughFixture = "IMG/anchored-picture-png-jpeg";
+
     /// <summary>FS-08 §8's resolution for these assertions: 150 dpi, the default.</summary>
     private const int Dpi = 150;
+
+    /// <summary>
+    /// The 140-byte JPEG <see cref="PassThroughFixture"/> carried until RE-1880 (SHA-256
+    /// <c>08298b05…b024</c>), kept as a negative asset: its <c>SOF0</c> is
+    /// <c>FF C0 00 0B 08 00 01 00 01 01 11 00</c>, one component and no component identifier, so the
+    /// segment is a byte shorter than its own length field and a reader takes the next marker's
+    /// <c>FF</c> for the component's quantization table.
+    /// </summary>
+    private const string MisframedJpegBase64 =
+        "/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/"
+        + "wAALCAABAAEBEQD/xAAUAAABAAAAAAAAAAAAAAAAAAAA/8QAFBAAAQAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwAP/9k=";
 
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
 
@@ -235,12 +250,17 @@ public sealed class AnchoredPicturesConversionTests
     /// the conversion at exit 5, and this is the test that would say so.
     /// </para>
     /// <para>
-    /// The JPEG is asked of the rasteriser only. FS-07 §6 row 1 copies a baseline JPEG into the PDF
-    /// verbatim and decodes nothing, so the PDF emitter cannot see what the rasteriser refuses.
+    /// The JPEG is asked of both back-ends. Until RE-1880 it was asked of the rasteriser only:
+    /// FS-07 §6 row 1 copied a baseline JPEG into the PDF verbatim and decoded nothing, so the PDF
+    /// emitter could not see what the rasteriser refused, and wrote the header-only stream into the
+    /// file under a report that said nothing. Row 1 now reads the payload through the same decoder
+    /// first.
     /// </para>
     /// </remarks>
     [Theory]
     [InlineData(OutputFormat.Pdf, false, Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn)]
+    [InlineData(OutputFormat.Pdf, true, Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn)]
+    [InlineData(OutputFormat.PdfA, true, Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn)]
     [InlineData(OutputFormat.Png, false, Rendlio.Render.Png.PngWarnings.ImageNotDrawn)]
     [InlineData(OutputFormat.Png, true, Rendlio.Render.Png.PngWarnings.ImageNotDrawn)]
     public void A_picture_whose_pixels_do_not_decode_is_lost_by_the_back_end_and_reported(
@@ -269,6 +289,137 @@ public sealed class AnchoredPicturesConversionTests
         // Layer 7 drew the picture — `rendered`, which FS-09 §3 drops from a conversion's report — so
         // the one loss in the report is the back-end's, and the picture is not reported lost twice.
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Picture);
+    }
+
+    /// <summary>
+    /// <see cref="MisframedJpegBase64"/> — a header every reader admits over a stream no decoder
+    /// reads — is refused by both back-ends with one sentence at one rung, and the PDF carries no
+    /// image at all rather than a stream a viewer has to refuse.
+    /// </summary>
+    /// <remarks>
+    /// The two back-ends disagreed about these bytes until RE-1880: the rasteriser refused them
+    /// with W7005 at exit 2, and the PDF emitter copied them verbatim into a <c>DCTDecode</c>
+    /// stream under a report that said nothing, at exit 1 — a stream MuPDF and Pillow refuse as
+    /// well. <c>ImageHeader</c> reads a 1 × 1, 8-bit, one-component baseline
+    /// frame from them, which is every field FS-07 §6 row 1 asks, so only the decode can say no.
+    /// </remarks>
+    [Fact]
+    public void The_misframed_JPEG_is_refused_by_both_back_ends_with_one_sentence_at_one_rung()
+    {
+        byte[] jpeg = Convert.FromBase64String(MisframedJpegBase64);
+        jpeg.Length.ShouldBe(140);
+
+        Rendlio.Ir.ImageHeader.TryRead(jpeg, out Rendlio.Ir.ImageHeader header).ShouldBeTrue("the frame header reads");
+        (header.Width, header.Height, header.Components, header.JpegPrecision).ShouldBe((1, 1, 1, 8));
+        header.JpegProcess.ShouldBe(Rendlio.Ir.JpegProcess.Baseline);
+        Should.Throw<InvalidDataException>(() => Rendlio.Ir.JpegDecoder.Decode(jpeg, 100_000_000L));
+
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        File.WriteAllBytes(path, MediaPackages.Build(
+            "Logos",
+            [new MediaPart("xl/media/image1.jpg", "jpg", "image/jpeg", jpeg)],
+            [new PictureFrame("Logo JPEG", MediaPart.EmbedId(0))]));
+
+        using var pdf = new Run(OutputFormat.Pdf, path);
+        using var png = new Run(OutputFormat.Png, path);
+
+        string sentence = NotDrawn(pdf, Rendlio.Render.Pdf.PdfWarnings.ImageNotDrawn);
+        sentence.ShouldBe("Image '0' not drawn: its bytes could not be decoded.");
+        NotDrawn(png, Rendlio.Render.Png.PngWarnings.ImageNotDrawn).ShouldBe(sentence);
+
+        new PdfFile(pdf.Single()).Objects.ShouldNotContain(static candidate => candidate.Name("/Subtype") == "Image");
+
+        static string NotDrawn(Run run, string code)
+        {
+            run.Outcome.Failure.ShouldBeNull();
+            run.All().ShouldNotBeEmpty("FS-00 §10: a picture that does not draw is a report entry, not a refusal to write");
+            run.Outcome.ExitCode.ShouldBe(2);
+
+            CompatibilityReport report = run.Outcome.Report;
+            report.Features.Single(static entry => entry.Id == Features.F_PDF_Images && entry.Status == FeatureStatus.Unsupported)
+                .Count.ShouldBe(1);
+
+            ReportWarning refusal = report.Warnings.Single(warning => warning.Code == code);
+            refusal.Location.ShouldNotBeNull().ObjectId.ShouldBe("images[0]");
+            return refusal.Message;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="PassThroughFixture"/> draws its JPEG on both back-ends at exit 0, with no warning,
+    /// and the JPEG is a picture rather than bytes a viewer has to refuse: the PDF's <c>DCTDecode</c> stream is the part's own bytes, this tree's decoder and
+    /// Skia's both read them as one grey sample, and the PNG page carries that sample at the frame.
+    /// </summary>
+    /// <remarks>
+    /// The package's JPEG decoded nowhere until RE-1880 — its generator dropped the component
+    /// identifier from <c>SOF0</c> — and nothing here could see it: the PDF route copied the stream
+    /// unread under a clean report, and no test converted the package to PNG, where the raster route
+    /// refused it at exit 2. <c>WorkbookInspectionTests</c> holds the PDF conversion to the
+    /// diagnose's rung; this holds both conversions to the picture.
+    /// </remarks>
+    [Fact]
+    public void The_pass_through_fixture_draws_its_JPEG_on_both_back_ends_at_exit_0()
+    {
+        string input = Path.Combine(RepoPaths.Fixture(PassThroughFixture), "input.xlsx");
+        byte[] part = Part(input, "xl/media/image2.jpg");
+
+        // A decoder this repository did not write reads the committed bytes, and so does the one
+        // both back-ends call.
+        using (SKBitmap outside = SKBitmap.Decode(part) ?? throw new InvalidOperationException("Skia did not decode the JPEG part."))
+        {
+            (outside.Width, outside.Height).ShouldBe((1, 1));
+            outside.GetPixel(0, 0).ShouldBe(new SKColor(128, 128, 128));
+        }
+
+        Rendlio.Ir.DecodedImage decoded = Rendlio.Ir.JpegDecoder.Decode(part, 100_000_000L);
+        (decoded.Width, decoded.Height).ShouldBe((1, 1));
+        decoded.Rgb.ShouldBe([128, 128, 128]);
+
+        using var pdf = new Run(OutputFormat.Pdf, input);
+        using var png = new Run(OutputFormat.Png, input);
+        HasNothingToReport(pdf);
+        HasNothingToReport(png);
+
+        // FS-07 §6 row 1 at the far end: the stream is the part, byte for byte.
+        var file = new PdfFile(pdf.Single());
+        PdfObject stream = file.Objects.Single(static candidate =>
+            candidate.Name("/Subtype") == "Image" && candidate.Name("/Filter") == "DCTDecode");
+        PdfStreams.StreamBytes(file, stream).ShouldBe(part);
+
+        // The PNG page, at the centre of the frame the display list put the JPEG in.
+        using ConversionRunResult laidOut = ConversionRun.Run(emitIr: true, path: input);
+        Rendlio.Ir.DocumentIr ir = Rendlio.Ir.IrJson.ReadUtf8(File.ReadAllBytes(laidOut.Output.PathTo(ConversionRun.IrName)));
+        int jpegId = ir.Images.Single(static image => image.Codec == "jpeg").Id;
+        Rendlio.Ir.IrRect frame = ir.Pages.ShouldHaveSingleItem().Ops
+            .OfType<Rendlio.Ir.IrImageOp>()
+            .Single(op => op.ImageId == jpegId)
+            .Rect;
+
+        using SKBitmap page = Decode(png.All().ShouldHaveSingleItem());
+        page.GetPixel(Px(frame.X + (frame.W / 2)), Px(frame.Y + (frame.H / 2))).ShouldBe(new SKColor(128, 128, 128));
+
+        static void HasNothingToReport(Run run)
+        {
+            run.Outcome.Failure.ShouldBeNull();
+            run.Outcome.ExitCode.ShouldBe(0);
+            run.Outcome.Report.Warnings.ShouldNotContain(static warning => warning.Severity >= WarningSeverity.Warn);
+            run.Outcome.Report.Features.ShouldNotContain(static entry =>
+                entry.Status == FeatureStatus.Unsupported || entry.Status == FeatureStatus.Approximated);
+        }
+    }
+
+    /// <summary>One entry of a committed package, read the way any ZIP reader would.</summary>
+    /// <param name="package">The package's path.</param>
+    /// <param name="entryName">The entry.</param>
+    /// <returns>Its bytes.</returns>
+    private static byte[] Part(string package, string entryName)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(package);
+        using Stream entry = archive.GetEntry(entryName).ShouldNotBeNull(entryName).Open();
+        using var bytes = new MemoryStream();
+        entry.CopyTo(bytes);
+        return bytes.ToArray();
     }
 
     /// <summary>

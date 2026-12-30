@@ -11,9 +11,9 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <para>
 /// The two committed fixtures assert §6 end to end over documents a person can look at; those are
 /// the rows that draw. This is where the arms a picture would never show are held: the JPEG frames
-/// row 1 declines, the codec a payload lies about, the PNG the decoder refuses. Every one of them is
-/// a documented fallback (FS-00 §10), so what is asserted throughout is that nothing throws and that
-/// the cause is named.
+/// row 1 declines, the codec a payload lies about, the PNG and the JPEG scan a decoder refuses.
+/// Every one of them is a documented fallback (FS-00 §10), so what is asserted throughout is that
+/// nothing throws and that the cause is named.
 /// </para>
 /// <para>
 /// <b>Nothing here builds a PDF.</b> <see cref="PdfImageXObject"/> names no PdfSharp type on
@@ -32,6 +32,17 @@ public class PdfImageXObjectTests
         { 0xC1, 3, "DeviceRGB" },
         { 0xC2, 1, "DeviceGray" },
         { 0xC2, 3, "DeviceRGB" },
+    };
+
+    /// <summary>The same six frames as (marker, components), for the arm that refuses their scans.</summary>
+    public static TheoryData<byte, byte> RowOneFrames => new()
+    {
+        { 0xC0, 1 },
+        { 0xC0, 3 },
+        { 0xC1, 1 },
+        { 0xC1, 3 },
+        { 0xC2, 1 },
+        { 0xC2, 3 },
     };
 
     /// <summary>The frames row 1 declines and row 2 would have to decode, with the cause each is.</summary>
@@ -53,8 +64,9 @@ public class PdfImageXObjectTests
         // §6 row 1, and the reading §6 states rather than leaves to an implementer: SOF2 is row 1
         // and not row 2, because ISO 32000-1 §7.4.8 makes DCTDecode's input "a JPEG baseline or
         // progressive DCT" stream. A build that had keyed row 1 on "baseline" alone would recompress
-        // — or here, decline — every progressive photograph in a workbook.
-        byte[] payload = SyntheticImages.Jpeg(sofMarker, precision: 8, components, width: 40, height: 24);
+        // — or here, decline — every progressive photograph in a workbook. The payload is a whole
+        // JPEG and not a header, because row 1 copies only what JpegDecoder reads (RE-1880).
+        byte[] payload = SyntheticImages.DecodableJpeg(sofMarker, components, width: 40, height: 24);
         var decided = PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance);
 
         Assert.True(decided.Drawn);
@@ -69,6 +81,54 @@ public class PdfImageXObjectTests
         // "Copied verbatim — no recompression", as identity rather than as equality: a build that
         // round-tripped the bytes through anything would produce an equal array and fail this.
         Assert.Same(payload, decided.Data);
+    }
+
+    [Theory]
+    [MemberData(nameof(RowOneFrames))]
+    public void A_frame_row_1_admits_over_a_scan_the_decoder_refuses_is_not_drawn(byte sofMarker, byte components)
+    {
+        // RE-1880. Row 1 used to decide a JPEG from its SOFn alone, so a header that parsed over a
+        // scan nothing could read went into the file verbatim — a DCTDecode stream a viewer refuses
+        // or paints wrong, reported as drawn, while §11's raster refused the same bytes with W7005.
+        // Row 1 now decodes before it copies. The payload is the plainest one the decoder refuses:
+        // every frame field row 1 asks about is one it admits, and no coded block follows the scan
+        // header — so the header-level arms all pass and only the decode can say no.
+        byte[] payload = SyntheticImages.Jpeg(sofMarker, precision: 8, components);
+
+        Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
+        Assert.Equal((int)components, header.Components);
+        Assert.Throws<InvalidDataException>(() => JpegDecoder.Decode(payload, PdfImageXObject.MaxPixels));
+
+        var decided = PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance);
+
+        Assert.False(decided.Drawn);
+        Assert.Equal(PdfImageFallback.Undecodable, decided.Fallback);
+        Assert.Empty(decided.Data);
+        Assert.Equal(string.Empty, decided.Filter);
+        Assert.NotEmpty(PdfWarnings.ImageNotDrawnReasons(decided.Fallback));
+    }
+
+    [Fact]
+    public void A_sampling_factor_the_decoder_does_not_implement_is_not_drawn_on_row_1()
+    {
+        // The price §6 states for reading row 1 first, held rather than only written down: T.81
+        // admits sampling factors up to 4 and DCTDecode carries them, and JpegDecoder implements 1
+        // and 2. A 4:1:1 frame — luma sampled 4 × 1 — was copied into the file before RE-1880 and
+        // is refused now, here as on §11's raster; FS-07 OPEN-26 owns whether to implement it.
+        byte[] payload = SyntheticImages.DecodableJpeg(0xC0, components: 3, width: 32, height: 8);
+        int frame = payload.AsSpan().IndexOf([(byte)0xFF, (byte)0xC0]);
+        Assert.Equal((byte)0x11, payload[frame + 11]);
+        payload[frame + 11] = 0x41;
+
+        Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
+        Assert.Equal((3, JpegProcess.Baseline, 8), (header.Components, header.JpegProcess, header.JpegPrecision));
+        InvalidDataException refusal = Assert.Throws<InvalidDataException>(
+            () => JpegDecoder.Decode(payload, PdfImageXObject.MaxPixels));
+        Assert.Contains("sampling factors 4x1", refusal.Message, StringComparison.Ordinal);
+
+        Assert.Equal(
+            PdfImageFallback.Undecodable,
+            PdfImageXObject.For(Image(0, "jpeg", payload), PinnedFlate.Instance).Fallback);
     }
 
     [Theory]
@@ -161,7 +221,7 @@ public class PdfImageXObjectTests
         // §6's rows are keyed on what the payload IS, and IrValidator holds the token to jpeg or png
         // without reading a byte of the payload — so the two can disagree in a document it accepts.
         // Drawing either answer would be the guess CONTRIBUTING.md's first hard rule forbids.
-        byte[] jpeg = SyntheticImages.Jpeg(0xC0, precision: 8, components: 3);
+        byte[] jpeg = SyntheticImages.DecodableJpeg(0xC0, components: 3);
         byte[] png = SyntheticImages.Png(2, 1, 8, 2, [0, 0, 0, 255, 255, 255]);
 
         Assert.Equal(

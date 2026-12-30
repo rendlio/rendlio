@@ -5,7 +5,7 @@ namespace Rendlio.Render.Pdf.Tests;
 
 /// <summary>
 /// The payloads <c>PdfImageXObjectTests</c> hands FS-07 §6's table: one JPEG header per frame shape
-/// the table distinguishes, and PNGs built chunk by chunk.
+/// the table distinguishes, the decodable JPEGs row 1 draws, and PNGs built chunk by chunk.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,12 +15,15 @@ namespace Rendlio.Render.Pdf.Tests;
 /// reviewing. Building them in code keeps the fixture directories about the rows that draw.
 /// </para>
 /// <para>
-/// <b>A JPEG here is a header and nothing else, which is exactly what the branch needs.</b>
-/// <c>Rendlio.Ir.ImageHeader</c> stops at <c>SOS</c> by contract and
-/// <see cref="PdfImageXObject.For"/> decides row 1 against the frame alone, so a
-/// <c>SOI</c>-<c>SOFn</c>-<c>SOS</c>-<c>EOI</c> stream reaches every arm the table has. The
-/// committed fixture is where a whole decodable JPEG is asserted — see
-/// <c>spec/fixtures/PDF/image-jpeg-passthrough/README.md</c>.
+/// <b>Two JPEG shapes, because the table reads a JPEG twice.</b> <see cref="Jpeg"/> is a header
+/// and nothing else: <c>Rendlio.Ir.ImageHeader</c> stops at <c>SOS</c> by contract and every
+/// refusal <see cref="PdfImageXObject.For"/> takes from the frame alone — precision, coding
+/// process, component count — is decided before a decoder is asked, so a
+/// <c>SOI</c>-<c>SOFn</c>-<c>SOS</c>-<c>EOI</c> stream reaches all of them; past them, it is a
+/// payload the decoder refuses. <see cref="DecodableJpeg"/> is the other shape: since RE-1880 row
+/// 1 draws only a payload <c>Rendlio.Ir.JpegDecoder</c> reads, so a test that expects row 1 to
+/// draw needs scans behind the header. The committed fixture is where a JPEG whose bytes are
+/// documented one by one is asserted — see <c>spec/fixtures/PDF/image-jpeg-passthrough/README.md</c>.
 /// </para>
 /// </remarks>
 internal static class SyntheticImages
@@ -40,26 +43,148 @@ internal static class SyntheticImages
     internal static byte[] Jpeg(byte sofMarker, byte precision, byte components, int width = 8, int height = 8)
     {
         List<byte> bytes = [0xFF, 0xD8];
+        bytes.AddRange(FrameHeader(sofMarker, precision, components, width, height));
 
+        // SOS, so the header walk stops where its contract says it stops rather than at the end of
+        // the buffer, and EOI so the stream is closed.
+        bytes.AddRange(ScanHeader(1, components, spectralStart: 0, spectralEnd: 63));
+        bytes.AddRange([0xFF, 0xD9]);
+        return [.. bytes];
+    }
+
+    /// <summary>
+    /// A JPEG <c>Rendlio.Ir.JpegDecoder</c> decodes, every sample of it 128: one flat quantization
+    /// table, one DC and one AC Huffman table of a single code each, and scans in which every block
+    /// codes a DC difference of zero and an end-of-block.
+    /// </summary>
+    /// <param name="sofMarker">
+    /// The <c>SOFn</c> marker's second byte — <c>0xC0</c> baseline, <c>0xC1</c> extended or
+    /// <c>0xC2</c> progressive, the three Huffman 8-bit processes the decoder implements.
+    /// </param>
+    /// <param name="components">How many components the frame declares — 1, 3 or 4 — each sampled 1 × 1.</param>
+    /// <param name="width">Pixel width.</param>
+    /// <param name="height">Pixel height.</param>
+    /// <returns>The bytes.</returns>
+    /// <remarks>
+    /// <para>
+    /// The construction is <c>ImageFixtures.Jpeg()</c>'s, widened to any size, component count and
+    /// process: each Huffman table holds one two-bit code for the symbol <c>0x00</c>, which is DC
+    /// category 0 in the DC table and end-of-block in the AC one, so every coefficient is zero and
+    /// every sample is T.81 §A.3.1's level shift. Every coded bit is therefore a zero and the
+    /// padding at a scan's end is 1-bits, so no byte of entropy-coded data is <c>FF</c> and no
+    /// stuffing is ever needed.
+    /// </para>
+    /// <para>
+    /// A sequential frame is one scan over every component. A progressive one is T.81 §G.1.1.1's
+    /// full progression at full precision: one DC scan over every component, then one AC scan per
+    /// component over coefficients 1–63, in which the same one code is <c>EOB0</c> — so the payload
+    /// is a complete progressive image rather than a DC-only one a decoder might fill in.
+    /// </para>
+    /// </remarks>
+    internal static byte[] DecodableJpeg(byte sofMarker, byte components, int width = 8, int height = 8)
+    {
+        List<byte> bytes = [0xFF, 0xD8];
+
+        // DQT: one 8-bit table, id 0, every entry 1.
+        bytes.AddRange([0xFF, 0xDB, 0x00, 0x43, 0x00]);
+        bytes.AddRange(Enumerable.Repeat((byte)0x01, 64));
+
+        bytes.AddRange(FrameHeader(sofMarker, precision: 8, components, width, height));
+
+        // DHT ×2 — class/id 0x00 (DC 0) and 0x10 (AC 0): one code of length two apiece, symbol 0x00.
+        foreach (byte classAndId in (byte[])[0x00, 0x10])
+        {
+            bytes.AddRange([0xFF, 0xC4, 0x00, 0x14, classAndId, 0x00, 0x01]);
+            bytes.AddRange(new byte[14]);
+            bytes.Add(0x00);
+        }
+
+        // Every component is sampled 1 × 1, so a component's blocks and the frame's MCUs are one
+        // grid, whether a scan is interleaved or not.
+        int blocks = ((width + 7) / 8) * ((height + 7) / 8);
+
+        if (sofMarker == 0xC2)
+        {
+            bytes.AddRange(ScanHeader(1, components, spectralStart: 0, spectralEnd: 0));
+            bytes.AddRange(ZeroBits(blocks * components * 2));
+
+            for (byte component = 1; component <= components; component++)
+            {
+                bytes.AddRange(ScanHeader(component, 1, spectralStart: 1, spectralEnd: 63));
+                bytes.AddRange(ZeroBits(blocks * 2));
+            }
+        }
+        else
+        {
+            bytes.AddRange(ScanHeader(1, components, spectralStart: 0, spectralEnd: 63));
+            bytes.AddRange(ZeroBits(blocks * components * 4));
+        }
+
+        bytes.AddRange([0xFF, 0xD9]);
+        return [.. bytes];
+    }
+
+    /// <summary>
+    /// An <c>SOFn</c> segment whose components are numbered from 1, each sampled 1 × 1 and
+    /// quantized by table 0.
+    /// </summary>
+    /// <param name="sofMarker">The marker's second byte.</param>
+    /// <param name="precision">The sample precision, in bits.</param>
+    /// <param name="components">How many components the frame declares.</param>
+    /// <param name="width">Pixel width.</param>
+    /// <param name="height">Pixel height.</param>
+    /// <returns>The segment, marker included.</returns>
+    private static byte[] FrameHeader(byte sofMarker, byte precision, byte components, int width, int height)
+    {
         int frameLength = 8 + (3 * components);
-        bytes.AddRange([0xFF, sofMarker, (byte)(frameLength >> 8), (byte)frameLength, precision]);
+        List<byte> bytes = [0xFF, sofMarker, (byte)(frameLength >> 8), (byte)frameLength, precision];
         bytes.AddRange([(byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, components]);
         for (byte component = 1; component <= components; component++)
         {
             bytes.AddRange([component, 0x11, 0x00]);
         }
 
-        // SOS, so the header walk stops where its contract says it stops rather than at the end of
-        // the buffer, and EOI so the stream is closed.
-        int scanLength = 6 + (2 * components);
-        bytes.AddRange([0xFF, 0xDA, (byte)(scanLength >> 8), (byte)scanLength, components]);
-        for (byte component = 1; component <= components; component++)
+        return [.. bytes];
+    }
+
+    /// <summary>
+    /// An <c>SOS</c> header over <paramref name="count"/> consecutive components from
+    /// <paramref name="first"/>, every one on Huffman tables 0, at full precision.
+    /// </summary>
+    /// <param name="first">The first component's identifier.</param>
+    /// <param name="count">How many components the scan names.</param>
+    /// <param name="spectralStart"><c>Ss</c>.</param>
+    /// <param name="spectralEnd"><c>Se</c>.</param>
+    /// <returns>The segment, marker included.</returns>
+    private static byte[] ScanHeader(byte first, byte count, byte spectralStart, byte spectralEnd)
+    {
+        int scanLength = 6 + (2 * count);
+        List<byte> bytes = [0xFF, 0xDA, (byte)(scanLength >> 8), (byte)scanLength, count];
+        for (int component = first; component < first + count; component++)
         {
-            bytes.AddRange([component, 0x00]);
+            bytes.AddRange([(byte)component, 0x00]);
         }
 
-        bytes.AddRange([0x00, 0x3F, 0x00, 0xFF, 0xD9]);
+        bytes.AddRange([spectralStart, spectralEnd, 0x00]);
         return [.. bytes];
+    }
+
+    /// <summary>
+    /// <paramref name="bits"/> zero bits, padded to a whole byte with the 1-bits T.81 §F.1.2.3
+    /// requires.
+    /// </summary>
+    /// <param name="bits">How many coded bits.</param>
+    /// <returns>The entropy-coded bytes.</returns>
+    private static byte[] ZeroBits(int bits)
+    {
+        byte[] data = new byte[(bits + 7) / 8];
+        int padding = (data.Length * 8) - bits;
+        if (padding > 0)
+        {
+            data[^1] = (byte)((1 << padding) - 1);
+        }
+
+        return data;
     }
 
     /// <summary>

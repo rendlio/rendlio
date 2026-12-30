@@ -80,9 +80,9 @@ public sealed record DecodedImage(int Width, int Height, byte[] Rgb, byte[]? Alp
 /// <c>pHYs</c> never alter a sample here — <see cref="ImageHeader"/> exposes their presence and
 /// what a renderer owes them is FS-07's images question, not this decoder's. Text chunks are
 /// skipped by length and never interpreted. JPEG is not decoded here: FS-07 §6 row 1 copies a
-/// DCT stream's bytes verbatim rather than decoding them, and the rows that do need JPEG pixels
-/// — §6 row 2's four-component transcode and §11's raster draw — are
-/// <see cref="JpegDecoder"/>'s, which sits beside this type for the same reason.
+/// DCT stream's bytes verbatim rather than re-encoding them, and everything that reads JPEG pixels
+/// — row 1's check that its payload decodes, §6 row 2's four-component transcode and §11's
+/// raster draw — is <see cref="JpegDecoder"/>'s, which sits beside this type for the same reason.
 /// </para>
 /// </remarks>
 public static class PngDecoder

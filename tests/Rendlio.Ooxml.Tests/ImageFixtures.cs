@@ -190,7 +190,7 @@ internal static class ImageFixtures
     /// the package carries and one it only promises.
     /// </summary>
     /// <remarks>
-    /// The present half is <see cref="LayoutFixtures.Png()"/>, the same twenty-eight-byte payload
+    /// The present half is <see cref="LayoutFixtures.Png()"/>, the same eighty-two-byte payload
     /// <see cref="AnchoredMedia"/>'s first part carries — so a report that named the wrong picture
     /// could not hide behind a difference in the bytes. Both specs declare <c>png</c>, which is
     /// what makes the second one's absence the only difference between them.
@@ -848,10 +848,13 @@ internal static class ImageFixtures
     /// </summary>
     /// <returns>The image bytes.</returns>
     /// <remarks>
-    /// <para><b>A real JPEG, and a decodable one.</b> Desktop Excel opens this package, and a
-    /// picture it cannot decode is a repair prompt — which would take the fixture's whole subject
-    /// with it. <c>ImageMediaFormatTests</c> decodes the committed bytes rather than trusting a
-    /// viewer, for the reason the GIF above records.</para>
+    /// <para><b>A real JPEG, and a decodable one — which an Excel load cannot tell you.</b> Until
+    /// RE-1880 this method dropped the component identifier from <c>SOF0</c>, and desktop Excel
+    /// still opened the package and still called the anchor <c>msoPicture</c>: neither observation
+    /// decodes a pixel. What holds the payload now is a decoder:
+    /// <c>Rendlio.Engine.Tests.AnchoredPicturesConversionTests</c> reads the committed part with
+    /// <c>Rendlio.Ir.JpegDecoder</c> and with Skia's decoder — one grey sample, 128 — and converts
+    /// the package through both back-ends.</para>
     /// <para><b>Both Huffman tables hold one code each</b>, which is what makes the file this
     /// small. The DC table (class 0) and the AC table (class 1) each declare one code of length
     /// two — counts <c>00 01 00…</c> — over the single symbol <c>0x00</c>: for DC that is
@@ -877,7 +880,12 @@ internal static class ImageFixtures
         }
 
         // SOF0: 8-bit precision, 1 × 1, one component (id 1, 1 × 1 sampling, quantisation table 0).
-        jpeg.AddRange([0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x11, 0x00]);
+        // Eleven bytes after the marker, as the length field says: P, Y, X, Nf, then Ci Hi/Vi Tqi.
+        // Until RE-1880 the Ci byte was missing, so a reader took the next marker's FF for Tqi and
+        // no conforming decoder read the file — Rendlio.Engine.Tests keeps those 140 bytes as a
+        // negative asset.
+        jpeg.AddRange([0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01]);
+        jpeg.AddRange([0x01, 0x11, 0x00]);
 
         // DHT ×2 — class/id 0x00 (DC 0) and 0x10 (AC 0), one code of length two apiece.
         foreach (byte classAndId in (byte[])[0x00, 0x10])

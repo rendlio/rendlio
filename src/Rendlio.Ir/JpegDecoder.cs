@@ -22,12 +22,14 @@ namespace Rendlio.Ir;
 /// that must not reference each other.
 /// </para>
 /// <para>
-/// <b>Row 1 does not come through here.</b> A greyscale or RGB JPEG is a <c>DCTDecode</c>
-/// passthrough in the PDF — bytes copied verbatim, no recompression — so the PDF front decodes
-/// only what row 2 names. This type decodes every process below whatever the component count,
-/// because the raster front (§11) needs pixels for all of them and because a decoder that refused
-/// three components would be one the differential tests could not check against an outside
-/// decoder.
+/// <b>Row 1 comes through here to be read, not to be drawn.</b> A greyscale or RGB JPEG is a
+/// <c>DCTDecode</c> passthrough in the PDF — bytes copied verbatim, no recompression — so the PDF
+/// front deflates only what row 2 names. It decodes row 1's payloads as well and discards the
+/// samples, so that a stream this decoder refuses takes FS-07 §6's fallback in a PDF exactly as it
+/// does on a raster page, rather than reaching the file as bytes a viewer cannot read. This type
+/// decodes every process below whatever the component count, because the raster front (§11)
+/// needs pixels for all of them and because a decoder that refused three components would be one
+/// the differential tests could not check against an outside decoder.
 /// </para>
 /// <para>
 /// <b>Determinism is the whole reason it is integer arithmetic.</b> FS-00 §3 R4 requires the same

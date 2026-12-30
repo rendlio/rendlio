@@ -61,7 +61,7 @@ relationship declares is a second malformation on a file that needs exactly one.
 
 ### Why the two payloads are identical
 
-`xl/media/image1.png` and the phantom `xl/media/image2.png` are the same twenty-eight bytes —
+`xl/media/image1.png` and the phantom `xl/media/image2.png` are the same eighty-two bytes —
 `LayoutFixtures.Png()`, the 2 × 2 truecolour PNG shared with
 [`anchored-picture-png-jpeg`](../anchored-picture-png-jpeg/README.md) and
 [`LAY/background-image`](../../LAY/background-image/README.md). A report that named the wrong
