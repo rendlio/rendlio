@@ -138,6 +138,38 @@ public sealed class FormatEvalRulesTests
         (equal + refused.Count).ShouldBe(701);
     }
 
+    /// <summary>
+    /// A server converts several workbooks at once. What the library could not answer it notes by the
+    /// thread that asked and takes back before the call ends; a note that reached another conversion
+    /// would refuse a rule there or lose a refusal here, and nothing would say so.
+    /// </summary>
+    [Fact]
+    public async Task Workbooks_converted_side_by_side_get_the_answers_each_gets_alone()
+    {
+        string alone = Said();
+        alone.ShouldContain("a text beside a criterion", Case.Sensitive, "some rules are refused by their values");
+
+        string[] together = await Task.WhenAll(Enumerable.Range(0, 8).Select(static _ => Task.Run(Said)));
+
+        together.Count(said => said == alone).ShouldBe(together.Length);
+    }
+
+    /// <summary>Neither what a rule paints nor why one is refused follows the computer's settings.</summary>
+    [Fact]
+    public void The_answers_are_the_same_where_a_comma_is_the_decimal_point() =>
+        NativeShim.WhereACommaIsTheDecimalPoint(Said).ShouldBe(Said());
+
+    /// <summary>Every cell the rules paint and every refusal, as one text.</summary>
+    private static string Said()
+    {
+        CfFixtureEngineTests.Run run = CfFixtureEngineTests.Of(Fixture, "REC");
+        return string.Join(
+            '\n',
+            run.Painted.Select(static sheet => sheet.Key + ": " + string.Join(' ', sheet.Value))
+                .Concat(run.Report.Warnings.Select(static warning =>
+                    warning.Location?.Sheet + "!" + warning.Location?.Ref + " " + warning.Message)));
+    }
+
     /// <summary>The cells of a rule's <c>@sqref</c>.</summary>
     private static IEnumerable<string> Cells(string sqref)
     {

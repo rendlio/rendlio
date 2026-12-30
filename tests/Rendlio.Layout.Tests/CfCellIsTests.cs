@@ -326,6 +326,29 @@ public sealed class CfCellIsTests
             .ShouldBe(!expected);
     }
 
+    /// <summary>
+    /// The bounds are read to fifteen digits too, in either order. Read off Excel 16.0.20625 on
+    /// 2026-12-30, <c>between</c> and <c>notBetween</c> each.
+    /// </summary>
+    [Theory]
+    [InlineData(0.1, 0.3, 0.30000000000000004, true)]
+    [InlineData(0.1, 0.3, 0.30000000000001, false)]
+    [InlineData(0.1, 0.3, 0.09999999999999999, true)]
+    [InlineData(0.3, 0.1, 0.30000000000000004, true)]
+    [InlineData(0.3, 0.1, 0.30000000000001, false)]
+    [InlineData(0.3, 0.5, 0.29999999999999993, true)]
+    [InlineData(2.35, 3, 2.3499999999999996, true)]
+    [InlineData(0, 1, 1.0000000000000002, true)]
+    [InlineData(-0.3, 0.05, -0.30000000000000004, true)]
+    [InlineData(0.30000000000000004, 0.30000000000000004, 0.3, true)]
+    public void The_bounds_of_between_are_compared_over_fifteen_digits(
+        double from, double to, double cell, bool expected)
+    {
+        Match(Rule(CfOperator.Between, Number(from), Number(to)), new CellValue.Number(cell)).ShouldBe(expected);
+        Match(Rule(CfOperator.NotBetween, Number(from), Number(to)), new CellValue.Number(cell))
+            .ShouldBe(!expected);
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]

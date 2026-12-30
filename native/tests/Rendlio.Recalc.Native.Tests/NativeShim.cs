@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -99,6 +100,32 @@ internal static class NativeShim
         }
 
         return engine!;
+    }
+
+    /// <summary>
+    /// What <paramref name="ask"/> answers on a computer that writes <c>1,5</c> and <c>!1</c>. A clone,
+    /// because under the repo-wide invariant globalization a culture's name brings no such settings.
+    /// </summary>
+    /// <typeparam name="T">The answer.</typeparam>
+    /// <param name="ask">The question.</param>
+    /// <returns>The answer.</returns>
+    internal static T WhereACommaIsTheDecimalPoint<T>(Func<T> ask)
+    {
+        CultureInfo before = CultureInfo.CurrentCulture;
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        culture.NumberFormat.NegativeSign = "!";
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            (-1.5).ToString(CultureInfo.CurrentCulture).ShouldBe("!1,5");
+            return ask();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     /// <summary>

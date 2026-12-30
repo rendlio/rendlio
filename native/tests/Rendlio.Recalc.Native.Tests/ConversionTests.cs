@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Rendlio.Engine;
+using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
 
 namespace Rendlio.Recalc.Native.Tests;
@@ -13,7 +15,7 @@ namespace Rendlio.Recalc.Native.Tests;
 /// does a build that stopped looking for the library, and so refused every formula rule in every
 /// conversion, fail.
 /// </remarks>
-public sealed class ConversionTests
+public sealed partial class ConversionTests
 {
     [Fact]
     public void A_converted_Gantt_chart_has_its_four_formula_rules_evaluated()
@@ -26,9 +28,53 @@ public sealed class ConversionTests
             .ShouldBeEmpty();
         TheEngine(report, prepared: 4, refused: 0);
 
-        // What the rules put on the page is ExpressionGanttEvaluatedTests' question; the document is
-        // only asked to be one.
         Encoding.ASCII.GetString(pdf, 0, 5).ShouldBe("%PDF-");
+    }
+
+    /// <summary>
+    /// What a person looks for in the PDF: the today line, the weekends, the bars and the rule over two
+    /// areas. The numbers are the cells that Excel computed TRUE in the workbook's helper block, the
+    /// earlier rule first, as the fixture's README has them.
+    /// </summary>
+    [Theory]
+    [InlineData("1.0000 0.0000 0.0000", 12, "the today line")]
+    [InlineData("0.7529 0.7529 0.7529", 72, "the weekends")]
+    [InlineData("0.0000 0.0000 1.0000", 26, "the bars")]
+    [InlineData("0.0000 1.0000 0.0000", 20, "the rule over two areas")]
+    public void Every_cell_a_rule_paints_is_filled_on_the_pages(string colour, int cells, string what)
+    {
+        (_, byte[] pdf) = Convert("expression-gantt");
+        var file = new PdfFile(pdf);
+
+        int filled = 0;
+        foreach (PdfObject page in PdfStreams.PageContents(file))
+        {
+            string current = string.Empty;
+            foreach (Match match in ColourOrRectangle().Matches(
+                PdfStreams.InflateToText(PdfStreams.StreamBytes(file, page))))
+            {
+                if (match.Groups["colour"] is { Success: true } stated)
+                {
+                    current = stated.Value;
+                }
+                else if (current == colour)
+                {
+                    filled++;
+                }
+            }
+        }
+
+        filled.ShouldBe(cells, what);
+    }
+
+    /// <summary>The same workbook and options are the same bytes, whatever the computer's settings.</summary>
+    [Fact]
+    public void A_Gantt_chart_is_the_same_file_again_and_where_a_comma_is_the_decimal_point()
+    {
+        byte[] first = Convert("expression-gantt").Pdf;
+
+        Convert("expression-gantt").Pdf.ShouldBe(first);
+        NativeShim.WhereACommaIsTheDecimalPoint(static () => Convert("expression-gantt").Pdf).ShouldBe(first);
     }
 
     [Fact]
@@ -56,6 +102,9 @@ public sealed class ConversionTests
         warning.Message.ShouldContain("function INDIRECT is on the excluded-by-design list");
         TheEngine(report, prepared: 4, refused: 1);
     }
+
+    [GeneratedRegex(@"(?<colour>\S+ \S+ \S+) rg\s|\sre f\s")]
+    private static partial Regex ColourOrRectangle();
 
     private static void TheEngine(CompatibilityReport report, int prepared, int refused)
     {

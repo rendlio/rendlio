@@ -92,4 +92,11 @@
     <ProjectReference Include="..\..\..\src\Rendlio.Engine\Rendlio.Engine.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The reader of a PDF that FS-07's own suite uses, by source as Rendlio.Engine.Tests has it:
+         ConversionTests looks for the rules' colours on the pages. -->
+    <Compile Include="..\..\..\tests\Rendlio.Render.Pdf.Tests\PdfFile.cs" />
+    <Compile Include="..\..\..\tests\Rendlio.Render.Pdf.Tests\PdfStreams.cs" />
+  </ItemGroup>
+
 </Project>

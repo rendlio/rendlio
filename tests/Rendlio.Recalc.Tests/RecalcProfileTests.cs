@@ -372,6 +372,25 @@ public sealed class RecalcProfileTests
     /// Two parses of the same bytes give the same document — FS-00 §3 R4, read at the one place
     /// where a dictionary's iteration order could otherwise leak into a refusal message.
     /// </summary>
+    /// <summary>
+    /// A form that is not in §6's notation stops the profile where it is read. Later it would be a
+    /// function certified in no form or in any, and the rules that call it could not tell.
+    /// </summary>
+    [Theory]
+    [InlineData("array..., number")]
+    [InlineData("(range, any), number")]
+    [InlineData("number,, number")]
+    [InlineData("number|")]
+    [InlineData("?")]
+    public void A_form_outside_the_notation_is_refused_with_the_profile(string form)
+    {
+        string document = Populated("COUNTIF");
+        document.ShouldContain("[\"any\"]");
+
+        Record.Exception(() => Parse(document.Replace("[\"any\"]", "[\"" + form + "\"]", StringComparison.Ordinal)))
+            .ShouldNotBeNull();
+    }
+
     [Fact]
     public void Two_parses_of_the_committed_file_agree()
     {
