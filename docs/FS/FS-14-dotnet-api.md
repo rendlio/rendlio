@@ -148,7 +148,7 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 |---|---|---|
 | `ArgumentException` and its kinds | a path, a stream or an option that is not allowed; the output is the workbook | 3 |
 | `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, `IOException` | the workbook cannot be opened, or the output cannot be written | 3 |
-| `SheetsInvalidInputException` | the file is not a workbook that can be read, or has not got the sheet, page or range the options name; `Code` is the W-code, or `null` for the second kind | 3 |
+| `SheetsInvalidInputException` | the file is not a workbook that can be read, or has not got the sheet, page or range the options name, or has nothing to print; `Code` is the W-code of the first kind and `null` for the other two. It is `null` for a workbook in the strict format too, which the report names (W1008) | 3 |
 | `SheetsResourceLimitException` | a limit of FS-12 §5; `Code` is its W-code | 4 |
 | `OperationCanceledException` | the caller's token | 4 |
 | `SheetsConversionException` | a fault in the engine; `InnerException` is the fault | 5 |
