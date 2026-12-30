@@ -49,34 +49,34 @@ wider rectangle belong to a frame.
 
 `cols` covers columns 1–40 at `width="10.7109375"`, which is the number
 [`LAY/col-width-mdw`](../col-width-mdw/README.md) pins: FS-03
-§2.2 takes it to **60.36 pt** on paper. `sheetFormatPr/@defaultRowHeight="20"` makes
-every row 20 pt (§3.1).
+§2.2 takes it to **60.36 pt** on paper. `sheetFormatPr/@defaultRowHeight="20"` with
+`customHeight="1"` makes every row **19.92 pt** (§3.1).
 
 That is deliberate and it is what makes the fixture an assertion about §14 rather than about a font.
 An `xdr:ext` is an absolute size in EMU, so which cells a one-cell or absolute anchor covers is a
 function of the column widths and row heights it is resolved against; a fixture that left those to
 the Normal font's metrics would re-baseline on any change to FS-06 §5 and would be asserting a
 measurement wearing an anchor's clothes. With the grid stated, `colX(n) = (n − 1) × 60.36` and
-`rowY(n) = (n − 1) × 20`, and every number below is arithmetic.
+`rowY(n) = (n − 1) × 19.92`, and every number below is arithmetic.
 
 ## The frames
 
 `xl/drawings/drawing1.xml` carries one anchor of each kind §14 names, plus a hidden one. Each of the
-three visible frames owns at least one edge of the block they cover together, `A2:M16`, so no two of
+three visible frames owns at least one edge of the block they cover together, `A2:M17`, so no two of
 them can cover for each other:
 
 | # | anchor | markup | `frameRect` (pt) | cells | owns |
 |---|---|---|---|---|---|
-| 1 | `xdr:twoCellAnchor` | from `col=10 row=7`, to `col=13 row=11`, all four offsets `0` | x ∈ [562.5, 731.25), y ∈ [140, 220) | **K8:M11** | the right edge (column M) |
-| 2 | `xdr:oneCellAnchor` | from `col=9 row=1`, `ext cx="1428750" cy="762000"` (112.5 × 60 pt) | x ∈ [506.25, 618.75), y ∈ [20, 80) | **J2:K4** | the top edge (row 2) |
+| 1 | `xdr:twoCellAnchor` | from `col=10 row=7`, to `col=13 row=11`, all four offsets `0` | x ∈ [603.6, 784.68), y ∈ [139.44, 219.12) | **K8:M11** | the right edge (column M) |
+| 2 | `xdr:oneCellAnchor` | from `col=9 row=1`, `ext cx="1428750" cy="762000"` (112.5 × 60 pt) | x ∈ [543.24, 655.74), y ∈ [19.92, 79.92) | **J2:K5** | the top edge (row 2) |
 | 3 | `xdr:absoluteAnchor` | `pos x="0" y="3556000"`, `ext cx="714375" cy="508000"` (0, 280 pt; 56.25 × 40 pt) | x ∈ [0, 56.25), y ∈ [280, 320) | **A15:A17** | the left edge (column A) and the bottom edge (row 17, by a point) |
-| 4 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=29`, to `col=30 row=39` | x ∈ [1406.25, 1687.5), y ∈ [580, 780) | **Z30:AD39** | nothing — see *Hidden frames* |
+| 4 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=29`, to `col=30 row=39` | x ∈ [1509, 1810.8), y ∈ [577.68, 776.88) | **Z30:AD39** | nothing — see *Hidden frames* |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based in the model, which is the `+ 1` the
 table's second and fourth columns differ by.
 
 Frame 3 is the one no shortcut could place: an absolute anchor names no cell at all, so the only way
-to `A15:A16` is through §14's cumulative offsets. Frame 2 is the one that needs a *size* resolved
+to `A15:A17` is through §14's cumulative offsets. Frame 2 is the one that needs a *size* resolved
 against those offsets rather than a second cell reference.
 
 ### The boundary — FS-03 OPEN-49
@@ -92,7 +92,7 @@ settle the degenerate half of it.
 
 ### Hidden frames — FS-03 OPEN-50
 
-Frame 4 is anchored at `Z30:AD39`, which is seventeen columns and twenty-three rows past the answer.
+Frame 4 is anchored at `Z30:AD39`, which is seventeen columns and twenty-two rows past the answer.
 It is **read** — `DrawingReader` returns four frames and the fourth's `Hidden` is set — and it
 contributes nothing, which is what makes the exclusion a decision rather than a reader that dropped
 an anchor it did not understand. §14 states no rule for `cNvPr/@hidden`; the row records the reading
@@ -173,10 +173,10 @@ OPEN-50.
 2. **The model A/B.** The same sheet with `Drawings` emptied, through the *wired* seam, is trimmed
    to `A1:D5` — which rules out an implementation whose real input is something else about the
    sheet, the stated column widths above all.
-3. `DrawingAnchorBounds.AnchorBounds` alone is `A2:M16` — (e)'s contribution on its own, before
-   §4.2 unions it with anything.
+3. `DrawingAnchorBounds.AnchoredBlocks` alone gives the blocks of the three visible frames — (e)'s
+   contribution on its own, before §4.2 unions it with anything.
 4. **Each anchor kind on its own**, through `AnchorGeometry.Rect` and `AnchorGeometry.Cells`:
-   `K8:M11`, `J2:K4`, `A15:A16`. The union cannot see a frame that resolved wrongly as long as
+   `K8:M11`, `J2:K5`, `A15:A17`. The union cannot see a frame that resolved wrongly as long as
    another covers the same edge, so each is taken separately.
 5. The hidden frame is read, is the fourth of four, and would have contributed `Z30:AD39`.
 6. Both pictures' `a:blip/@r:embed` resolves to `xl/media/image1.png` through the **drawing part's**
