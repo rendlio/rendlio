@@ -531,7 +531,7 @@ Rasterised from the **same** `DocumentIr` via SkiaSharp — never from the PDF.
 |---|---|---|
 | Save | `canvas.Save()` | |
 | Restore | `canvas.Restore()` | |
-| ClipRect | `canvas.ClipRect(rect, SKClipOperation.Intersect, antialias: true)` | |
+| ClipRect | `canvas.ClipRect(rect, SKClipOperation.Intersect, antialias: true)` | `antialias: false` where the clip holds one Image op and nothing else: it then ends on whole device pixels, as the Image row does, so two crops of one photograph that touch leave no line between them |
 | FillRect | `canvas.DrawRect(rect, fillPaint)` | paint: `IsAntialias=true`, color = rgba |
 | FillPath | `SKPath` (`FillType = Winding` or `EvenOdd`) → `canvas.DrawPath` | |
 | StrokePath | stroke paint: `StrokeWidth=widthPt`, `SKStrokeCap` from the op's `cap`, `SKStrokeJoin` from the op's `join`, `StrokeMiter=10`, `SKPathEffect.CreateDash(dash, 0)` → `DrawPath` | constants must equal §4's PDF stroke state, and so must the cap/join mapping — value for value with §4's `J`/`j` table (OPEN-5, resolved). Nothing here is approximated, so this back-end owes no report entry |

@@ -230,6 +230,39 @@ public sealed class Fs07ImageRowTests
         Assert.NotEqual(page.At(20, 20).Green, page.At(20, 44).Green);
     }
 
+    [Theory]
+    [InlineData(24.0)]
+    [InlineData(24.2)]
+    [InlineData(24.375)]
+    [InlineData(24.6)]
+    public void Two_crops_that_touch_leave_no_line_between_them(double seam)
+    {
+        // A cropped photograph is laid under a clip of its own, because its blocks begin before its
+        // window. The clip lies on whole device pixels like the picture itself: with a soft edge, two
+        // that meet at a fraction of a pixel would each cover a part of it and leave the paper through.
+        SKColor ink = new(0x20, 0x40, 0x60, 0xFF);
+        using RasterisedPage page = Rasterise(
+            Table(Payloads.Grey(0x20, 0x40, 0x60)),
+            new IrFillRectOp(new IrRect(0.0, 0.0, PageWidthPt, PageHeightPt), White),
+            new IrSaveOp(),
+            new IrClipRectOp(new IrRect(12.0, 12.0, seam - 12.0, 24.0)),
+            new IrImageOp(0, new IrRect(6.0, 6.0, 42.0, 42.0)),
+            new IrRestoreOp(),
+            new IrSaveOp(),
+            new IrClipRectOp(new IrRect(seam, 12.0, 12.0, 24.0)),
+            new IrImageOp(0, new IrRect(6.0, 6.0, 42.0, 42.0)),
+            new IrRestoreOp());
+
+        for (int x = 16; x < 46; x++)
+        {
+            Assert.Equal(ink, page.At(x, 30));
+        }
+
+        // The windows' own edges are where a picture's would be: 12 pt is device pixel 16.
+        Assert.Equal(new SKColor(0xFF, 0xFF, 0xFF, 0xFF), page.At(15, 30));
+        Assert.Equal(new SKColor(0xFF, 0xFF, 0xFF, 0xFF), page.At((int)Math.Round((seam + 12.0) * Dpi / 72.0) + 1, 30));
+    }
+
     [Fact]
     public void The_clip_the_ops_before_it_established_still_bounds_an_image()
     {

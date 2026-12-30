@@ -354,9 +354,16 @@ public static class PngRasteriser
 
         try
         {
-            foreach (IrOp op in ops)
+            for (int at = 0; at < ops.Count; at++)
             {
-                PlayOp(canvas, op, fill, stroke, embolden, text, pictures);
+                if (ops[at] is IrClipRectOp window && CutsOnlyAPicture(ops, at))
+                {
+                    canvas.ClipRect(RectOf(window.Rect), SKClipOperation.Intersect, antialias: false);
+                }
+                else
+                {
+                    PlayOp(canvas, ops[at], fill, stroke, embolden, text, pictures);
+                }
             }
         }
         finally
@@ -370,6 +377,14 @@ public static class PngRasteriser
             stroke.PathEffect = null;
         }
     }
+
+    /// <summary>Whether a clip holds one <c>image</c> op and nothing else: a picture's own window, or a page's edge.</summary>
+    /// <remarks>
+    /// §11's Image row lays a picture on whole device pixels, so a clip that cuts one does the same. With a
+    /// soft edge two crops of one photograph that touch would let the paper through where they meet.
+    /// </remarks>
+    private static bool CutsOnlyAPicture(IReadOnlyList<IrOp> ops, int at) =>
+        at + 2 < ops.Count && ops[at + 1] is IrImageOp && ops[at + 2] is IrRestoreOp;
 
     /// <summary>One SkiaSharp call for one op — the FS-07 §11 table, row by row and in its order.</summary>
     /// <param name="canvas">The canvas to draw on.</param>
