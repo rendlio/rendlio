@@ -53,7 +53,7 @@ An ordinary workbook — three charts over one 5 × 5 table. Probed with
 
 ## Expectation at this milestone
 
-**Not met, and §3.10 says it will stay unmet.** Nothing renders a chart at M1, and a surface chart is
+**Not met, and §3.10 says it will stay unmet.** A surface chart is not drawn: it is
 one of the five constructs §3.10 keeps at `unsupported` past M6 — W4002, for the measured reason
 above. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup; the image census that
 carries the refusal lives in the probe record, since the PDF it was taken from is oracle output and

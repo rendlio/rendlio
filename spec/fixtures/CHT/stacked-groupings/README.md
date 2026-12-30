@@ -95,10 +95,8 @@ An ordinary workbook — fourteen charts over three small tables. Probed with
 **Not met, and that is the fixture's place in the order.** `F-CHT-stacked` is M6. A conversion plans
 every chart in it — the bar, column, line and area charts alike, `ChartRenderer` drawing their
 frames, axes and legends — and leaves out every stacked or percent-stacked plot's series with
-**W4003**, `F-CHT-stacked` at `unsupported` on each of those thirteen charts; the three line ones also
-report `F-CHT-markers` `approximated` (each plot sets the show-markers flag and its series states no
-`c:marker`, FS-05 `OPEN-35`(a)), and every planned chart's labels are `approximated` under W4013. No
-part keeps FS-05 §12's W4021: the three area charts kept it until §3.4's family was drawn, and are
+**W4003**, `F-CHT-stacked` at `unsupported` on each of those thirteen charts; the line ones'
+markers go with their series, `F-CHT-markers` `unsupported`. No part keeps FS-05 §12's W4021: the three area charts kept it until §3.4's family was drawn, and are
 planned like the rest since. What this package is for is the FS text
 §3.1/§3.2/§3.4 now carry — every
 sentence there is backed by a sheet here — and the assertions in

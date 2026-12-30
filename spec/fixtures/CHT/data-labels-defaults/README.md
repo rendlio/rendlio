@@ -72,12 +72,9 @@ an assumption.
 
 **Drawn without their labels.** All eighteen charts are of families `ChartRenderer` draws — clustered
 column, clustered bar, line, area, pie and XY scatter — so a conversion draws each and reports
-`F-CHT-data-labels` at `approximated` with **W4013** per chart, the labels not drawn at this milestone;
-the five line charts also report `F-CHT-markers` `approximated` (each plot sets the show-markers flag
-and its series states no `c:marker`, FS-05 `OPEN-35`(a)).
-The package carries no golden IR. It is committed **ahead of** the implementation, which is the order CONTRIBUTING.md
-requires: the numbers above are what the M4 data-label assertions will pin, and they were measured
-before any of it was built.
+`F-CHT-data-labels` at `approximated` with **W4013** per chart: each series' `c:showVal` is 1, and labels
+are not drawn at this milestone. The package carries no golden IR. The numbers above are what the M4
+data-label assertions will pin.
 
 ## Both verbs
 

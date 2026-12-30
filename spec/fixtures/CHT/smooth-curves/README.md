@@ -1,6 +1,6 @@
 # CHT/smooth-curves — the curve Excel actually draws through a stated set of points
 
-**Exercises:** FS-05 **§3.6** (reached from §3.2 and §3.5). Registered on `F-CHT-smooth` (M4).
+**Exercises:** FS-05 **§3.6** (reached from §3.2 and §3.5). Registered on `F-CHT-smooth` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
@@ -38,8 +38,8 @@ Fitted on the second segment by solving for the divisor in each coordinate separ
 1/5.93 for `C1`, 1/5.99 and 1/6.03 for `C2`. Predicted forward onto the third segment of
 `line-smooth`, `C1` comes out (250.84, 262.60) against (250.84, 262.55) measured.
 
-`line-smooth`'s five `C1` control points, which are what the phase-2 assertions pin, predicted from
-`line-straight`'s vertices — worst residual **0.06 pt**:
+`line-smooth`'s five `C1` control points, predicted from `line-straight`'s vertices — worst residual
+**0.06 pt**:
 
 | segment | predicted `C1` | measured `C1` |
 |---|---|---|
@@ -51,8 +51,7 @@ Fitted on the second segment by solving for the divisor in each coordinate separ
 
 That residual is the ≤0.05 pt by which `line-straight`'s vertices differ from `line-smooth`'s own
 segment endpoints, not slack in the rule: taking the knots off the smoothed path itself, all five
-`C1` and all five `C2` come out exact to the printed digit. An assertion may pin either, provided it
-says which knots it used — the two differ by more than a tolerance of 0.01 pt would forgive.
+`C1` and all five `C2` come out exact to the printed digit.
 
 **The endpoints are closed by reflection.** Measured, the first segment's `C1` is `P_0 + (P_1 −
 P_0)/3` (0.3331 in x, 0.3336 in y) and the last segment's `C2` is `P_n − (P_n − P_n−1)/3` — which is
@@ -79,15 +78,14 @@ An ordinary workbook — four charts over two small tables.
 
 ## Expectation at this milestone
 
-**All four charts drawn straight.** `line-smooth` and
-`line-straight` are line charts, which `ChartRenderer` draws, so a conversion draws `line-smooth`
-through its points with straight segments and reports `F-CHT-smooth` at `approximated` with **W4004**
-(`info`) — §3.2's M1S arm — and both charts' `F-CHT-data-labels` at `approximated` with W4013 and
-`F-CHT-markers` at `approximated` (each plot sets the show-markers flag and its series states no
-`c:marker`, FS-05 `OPEN-35`(a)). `scatter-smooth` and `scatter-uneven` are drawn through their
-points the same way, each with its own W4004 (§3.5's M1S arm). No golden IR. When §3.6 lands, W4004 is
-retired to the M1S arm and the control points above are what the assertions pin — including the
-`line-straight` control, which is what keeps "the curve passes through the points" honest.
+**The three smoothed charts are drawn as curves, the control straight.** A conversion draws `line-smooth`,
+`scatter-smooth` and `scatter-uneven` through §3.6's rule above and `line-straight` with straight
+segments, which is `rendered`, so W4004 is not raised. The two line charts draw markers, because their
+plots set the show-markers flag (§3.2), and the two scatters because their style is `smoothMarker`
+(§3.5). No label is owed: every `c:show…` flag here is 0. So a `convert` report carries nothing from
+FS-05, and the run ends at exit 1 for its font: Aptos Narrow has no metric-compatible open substitute
+(W5001, `warn`). No golden IR; `CHT/line-markers-gaps` has a curve in one, and
+`ChartRendererTests.A_smoothed_series_is_one_curve_through_its_points` holds the rule.
 
 ## Both verbs
 

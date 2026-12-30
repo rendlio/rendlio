@@ -17,8 +17,7 @@ approximated"* — and **§5 step 1**'s empty chart, one sheet each.
   step 1 gives its axes the empty default scale and its plot is empty. W4001 is **not** raised, and a
   run that raised it would be inventing a series the file does not carry.
 
-Keeping both in one fixture is what stops either being read as the other. A renderer that treated an
-absent cache as an absent series would pass every assertion on one sheet and fail on the other.
+Keeping both in one fixture is what stops either being read as the other.
 
 ## The workbook
 
@@ -38,7 +37,7 @@ A `c:legend` at `r`, so the kept entry is visible.
 **What §5 makes of it.** Only the first series is plotted, so the data spans 95 … 210; step 3 pulls
 the floor to 0, step 4 pads the ceiling by `0.05 × 210 = 10.5` → `[0, 220.5]`;
 `rough = span/10 = 22.05`, `k = 1`, `f = 2.205 ≤ 5` → `u = 5 × 10 =` **50**; snap `[0, 250]` at
-`d = 5`, inside §5 step 7's 5–10 band.
+`d = 5`.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
@@ -46,21 +45,24 @@ the floor to 0, step 4 pads the ceiling by `0.05 × 210 = 10.5` → `[0, 220.5]`
 
 **What §7 makes of it.** The no-data series still takes its slot in the cycle: `measured` is
 accent 1 (`4472C4`) and `forecast` is accent 2 (`ED7D31`). The only `ED7D31` rectangle in the
-document is its 4.94 pt legend sample — it draws a swatch and no bars, which is exactly §2's sentence
+document is its 5.5 pt legend sample — it draws a swatch and no bars, which is exactly §2's sentence
 rendered.
+
+**Where the plot is.** Its margins are the ones desktop Excel leaves (FS-05 §4.9), stated in
+`ChartFixtureCharts`: 31.0 left, 11.1 top, 74.6 right and 25.1 bottom here, and 28.4, 11.1, 11.0 and 25.1
+on `Empty`.
 
 ### Sheet `Empty` — §5 step 1
 
 One `c:barChart` with **no `c:ser`**, a `c:catAx` and a `c:valAx`, and no legend (there is nothing to
 put in one). §5 step 1: `axisMin 0`, `axisMax 1`, `unit 0.1`, straight to step 8 — eleven ticks
 reading `0`, `0.1`, `0.2`, `0.3`, `0.4`, `0.5`, `0.6`, `0.7`, `0.8`, `0.9`, `1`. The unit is the one
-§5 step 1 measures ("data that is all zeros gives 0 … 1 at unit 0.1 on all three families"), and it
-is the same number the two documented fallbacks below step 1 fall back to. The category axis has no slots, so no category tick and no
-category label is drawn, and the plot rectangle is empty.
+§5 step 1 measures ("data that is all zeros gives 0 … 1 at unit 0.1 on all three families"). The
+category axis has no slots, so no category tick and no category label is drawn, and the plot rectangle is
+empty.
 
 The frame, its fill, its border and both axes are still drawn: §4 steps 1–6 do not depend on there
-being a series, and a chart area that vanished because its data did would be a hole the report does
-not mention.
+being a series.
 
 ## Expected report
 

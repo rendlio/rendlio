@@ -3,7 +3,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// <c>CHT/title-legend-text</c> — FS-05 §7's text overrides on every text a clustered column chart
 /// draws: a two-run <c>c:rich</c> title, a <c>c:txPr</c> on each axis's labels and on the legend, a
-/// title on both axes (§10's upright stack on the value axis), and an <c>a:bodyPr/@rot</c> on the
+/// title on both axes (§10's turned text on the value axis), and an <c>a:bodyPr/@rot</c> on the
 /// category labels (§10's horizontal fallback).
 /// </summary>
 /// <remarks>
@@ -12,7 +12,7 @@ namespace Rendlio.Ooxml.Tests;
 /// height, the left band is the widest value label at the value axis's own size, the bottom band is
 /// one category line at the category axis's, and the legend reserve is its widest entry at the
 /// legend's. A renderer that read only the chart-level defaults would draw every one of them at
-/// §7's 9 pt and land every band somewhere else.
+/// §7's 10 pt and land every band somewhere else.
 /// </remarks>
 internal static partial class ChartFixtures
 {
@@ -29,7 +29,7 @@ internal static partial class ChartFixtures
     /// <summary>The category axis's title — horizontal, below its labels.</summary>
     internal const string TextCategoryAxisTitle = "quarter";
 
-    /// <summary>The value axis's title — §10's upright stack.</summary>
+    /// <summary>The value axis's title, which §10 draws turned.</summary>
     internal const string TextValueAxisTitle = "units";
 
     /// <summary>

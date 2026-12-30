@@ -176,7 +176,7 @@ public sealed partial class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.AreaBasic);
 
-        // §9: an area sample is the same 4.94 pt filled square a bar's is, in the series' colour.
+        // §9: an area sample is the same filled square a bar's is, in the series' colour.
         List<IrRect> samples =
         [
             .. Enumerable.Range(0, 2).Select(series => run.Page(AreaPage).OfType<IrFillRectOp>()

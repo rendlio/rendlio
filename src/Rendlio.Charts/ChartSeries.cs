@@ -53,8 +53,8 @@ public sealed record DataPoint(
 /// <param name="XValues"><c>c:xVal</c> (scatter), or <see langword="null"/> when absent.</param>
 /// <param name="YValues"><c>c:yVal</c> (scatter), or <see langword="null"/> when absent.</param>
 /// <param name="Smooth">
-/// <c>c:smooth/@val</c>, or <see langword="null"/> when absent — §3.2's W4004 fires on the stated
-/// value, so a file that says <c>0</c> and a file that says nothing must not read alike.
+/// <c>c:smooth/@val</c>, or <see langword="null"/> when absent — a smooth style reaches only the
+/// series that states none, so a file that says <c>0</c> and a file that says nothing must not read alike.
 /// </param>
 /// <param name="Explosion">
 /// <c>c:explosion/@val</c> on the series, or <see langword="null"/> when absent (§3.3, W4007).

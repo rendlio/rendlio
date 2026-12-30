@@ -7,7 +7,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// Every string a chart draws, shaped through the conversion's own <see cref="TextShaper"/>: FS-05
-/// §7's text defaults, §4 step 2's and §9's wrapping, and §10's upright stack.
+/// §7's text defaults, §4 step 2's and §9's wrapping, and §10's turned text.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -99,7 +99,7 @@ internal sealed class ChartText
 
     /// <summary>One text's size, with <c>c:txPr</c>'s override applied over §7's default.</summary>
     /// <param name="props">The properties the file states, or <see langword="null"/>.</param>
-    /// <param name="defaultSizePt">§7's default for this text — 14 pt for a title, 10 pt otherwise.</param>
+    /// <param name="defaultSizePt">§7's default for this text — 18 pt for a title, 10 pt otherwise.</param>
     /// <returns>The size, in points.</returns>
     internal static double Size(TextProps? props, double defaultSizePt) =>
         props?.SizePt is { } size && double.IsFinite(size) && size > 0.0 ? size : defaultSizePt;

@@ -1,6 +1,6 @@
 # CHT/manual-layout — what a c:manualLayout fraction is a fraction OF
 
-**Exercises:** FS-05 **§4.5**. Registered on `F-CHT-manual-layout` (M4).
+**Exercises:** FS-05 **§4.5**. Registered on `F-CHT-manual-layout` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
@@ -48,10 +48,9 @@ every fraction reproduces the drawn axis box exactly:
 *including* the axis-label bands. On `outer` the fractions predict (98.02, 133.52)–(316.76, 284.14)
 while the drawn axis box is (118.89, 139.62)–(316.75, 264.18) — contained, with the right edges
 coinciding (no right-hand band), the left (20.87) and bottom (19.96) insets being the value-label
-and category-label bands, and the top inset — 6.10 pt — unaccounted for. One sheet cannot say
-whether that 6.10 is half a label's height, a fixed pad or a fraction of the band, so FS-05 §4.5
-states no rule for it and keeps the `outer` arm `approximated` with W4005; FS-05 **Open 24** carries
-the measurement that would close it.
+and category-label bands, and the top inset, **6.10 pt**, being half the height of the topmost label,
+which rises over the plot. FS-05 §4.5 states both arms, and **Open 24**, which asked about those 6.10 pt,
+is settled.
 
 **A limitation, recorded rather than hidden.** `PlotArea.Left` and `PlotArea.InsideLeft` **cannot be
 set** through COM in this Excel build — both raise `Unexpected HRESULT`, and the driver records the
@@ -65,12 +64,13 @@ An ordinary workbook; Excel wrote the `c:manualLayout` itself.
 
 ## Expectation at this milestone
 
-**Drawn, with the manual layout ignored.** All three charts are clustered column charts, which
-`ChartRenderer` draws, so a conversion reports `F-CHT-manual-layout` at `approximated` with **W4005**
-(`info`) per chart — §4's automatic layout is used in its place — and `F-CHT-data-labels` at
-`approximated` with **W4013**, the labels not being drawn; no golden IR. A diagnose still reports
-every construct at `unsupported` under FS-05 §12's W4021 (below). When §4.5 lands, W4005 is retired
-to the M1S arm and the predicted/measured table above is what the assertions pin.
+**Drawn, with the manual layout honoured.** All three charts are clustered column charts, and a
+conversion puts each plot in the rectangle its `c:manualLayout` states: the axis box itself on the two
+`inner` sheets, the rectangle that includes the axis labels on `outer` (FS-05 §4.5). That is `rendered`,
+so W4005 is not raised and a `convert` report carries no `F-CHT-manual-layout` row. Every `c:show…` flag
+of every `c:dLbls` here is 0, which asks for no label, so W4013 is not raised either. The run ends at
+exit 1 for its font: the text is Aptos Narrow, which has no metric-compatible open substitute (W5001,
+`warn`). No golden IR.
 
 ## Both verbs
 

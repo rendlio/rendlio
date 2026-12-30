@@ -12,11 +12,9 @@ difference between them is the axis's.
 
 ## Intent
 
-**Every number below is computed by hand from the section that states it, and then checked against
-the golden** — the rule `CHT/column-clustered-basic` set for the render fixtures. The single overrides
-are chosen so that keeping the computed companions would draw a visibly different axis, which is what
-makes step 8's "others recomputed around them" observable: before RE-1163 the renderer kept them, and
-the table under §5 says what that drew.
+**The scales below are worked out by hand from the section that states them; the coordinates are the
+golden's.** The single overrides are chosen so that keeping the computed companions would draw a
+visibly different axis, which is what makes step 8's "others recomputed around them" observable.
 
 ### The workbook
 
@@ -52,12 +50,14 @@ No `c:spPr` anywhere, so every bar is §7's first accent, `4472C4`.
 
 ### §4 steps 1–5 — what every chart shares
 
-Step 1 insets the frame 6 pt: inner `(56.4, 135) 276 × 228` on the upper frame and
-`(56.4, 390) 276 × 228` on the lower. Step 2's title band is `1.2 × 14 + 6 = 22.8` pt — one line of
-§7's 14 pt title — and there is no legend, so step 3 reserves nothing. Step 4's bottom band is one
-category line, `1.2 × 9 + 2 + 2.25 = 15.05`, so every plot is **190.15** pt tall, its top at **157.8**
-or **412.8**. The left band is the widest value label at §7's 9 pt plus `2 + 2.25`, and is the one
-rectangle that moves from chart to chart.
+The upper frame is `(50.4, 129) 288 × 240` and the lower one `(50.4, 384) 288 × 240`. There is no legend.
+
+The title is 18 pt regular Arial: its run's paragraph states no `a:defRPr`, which leaves it on
+DrawingML's own defaults (§7). Every other text of the chart is 10 pt.
+
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
 
 ### §5 steps 1–7 — the data's own scale
 
@@ -85,55 +85,49 @@ are the data's, so the 0 … 84 above is what an unstated bound starts from.
 
 The all-stated row is the one where nothing moves to meet anything: its unit does not divide its span,
 so the ticks are `10 + 15i` up to and not past 95 — **85** is the top label, and 95, the plot's top edge,
-carries no gridline. **What the renderer drew before RE-1163**, keeping the data's 0 … 90 at 10 for
-whatever the file did not state: `min -40` fourteen labels at 10, `max 200` twenty-one, `majorUnit 25` an
-axis whose top, 90, is no tick of 25, and `min -100, max 150` twenty-six. §5 step 7 caps the computed
-ladder at ten divisions, and each of those is past it.
+carries no gridline.
 
 ### §4 step 4 — the left band, chart by chart
 
-| chart | widest label at 9 pt | left band | `rect_plot` |
-|---|---|---|---|
-| `min -40` | `100`, 13.6846 | 17.9346 | (74.3346, 157.8) 258.0654 × 190.15 |
-| `max 200` | `100`, 13.6846 | 17.9346 | (74.3346, 412.8) 258.0654 × 190.15 |
-| `majorUnit 25` | `100`, 13.6846 | 17.9346 | (74.3346, 157.8) 258.0654 × 190.15 |
-| `min -100, max 150` | `-100`, 16.4399 | 20.6899 | (77.0899, 412.8) 255.3101 × 190.15 |
-| `min 10, max 95, majorUnit 15` | `10`, 9.1230 | 13.373 | (69.773, 157.8) 262.627 × 190.15 |
-| `maxMin` | `10`, 9.1230 | 13.373 | (69.773, 412.8) 262.627 × 190.15 |
-| `deleted value axis` | — | **0** | (56.4, 157.8) 276 × 190.15 |
-| `logBase 10` | `100`, 13.6846 | 17.9346 | (74.3346, 412.8) 258.0654 × 190.15 |
+| chart | left | top | right | bottom |
+|---|---|---|---|---|
+| `min -40` | 31.0 | 40.8 | 11.0 | 11.1 |
+| `max 200` | 31.0 | 40.8 | 11.0 | 25.1 |
+| `majorUnit 25` | 31.0 | 40.8 | 11.0 | 25.1 |
+| `min -100, max 150` | 34.0 | 40.8 | 11.0 | 11.1 |
+| `min 10, max 95, majorUnit 15` | 25.9 | 40.8 | 11.0 | 25.1 |
+| `maxMin` | 25.9 | 54.8 | 11.0 | 11.1 |
+| `deleted value axis` | 11.0 | 40.7 | 11.0 | 25.1 |
+| `logBase 10` | 31.0 | 40.8 | 11.0 | 25.1 |
 
-Label widths are the bundled Carlito's advances at 9 pt (Calibri, the theme's minor latin face,
-resolves to its metric-compatible substitute, W5002), kerning and ligatures applied: every digit is
-**4.5615** wide, so `100` is `3 × 4.5615 = 13.6846` and the widest of any label set it is in, and the
-minus sign adds **2.7554**.
+The left margin follows the widest value label. The bottom one is the category labels' band, and only
+labels outside the plot take one: on `min -40` and `min -100, max 150` the category axis lies at zero,
+inside the plot, and its labels with it; on `maxMin` it lies on the plot's top edge, so the band is
+there. `logBase 10` is the engine's own number: Excel draws that axis logarithmic, with other labels,
+5 pt wider.
 
 ### §3.1 — the bars
 
-`m = 1`, `g = 1.5`, `o = 0`: `b = S / 2.5` with `S = W / 3`, and the bar sits centred in its slot,
-`x0 = P.left + i·S + 0.3·S`. On a 258.0654 pt plot that is `S = 86.0218`, `b = 34.4087`, bars at
-`x = 100.1411, 186.1629, 272.1847`. The extent runs from `y(clamp(0))` to `y(clamp(v))` with
-`y(v) = P.bottom − (v − axisMin)/(axisMax − axisMin) × 190.15`:
+`m = 1`, `g = 1.5`, `o = 0`: `b = S / 2.5` with `S = W / 3`, each bar centred in its slot. The extent runs
+from `y(clamp(0))` to `y(clamp(v))` with `y(v) = P.bottom − (v − axisMin)/(axisMax − axisMin) × H`:
 
-- **`min -40`** — `y(0) = 347.95 − 40/140 × 190.15 = 293.6214`, so the bar of 20 runs up to
-  `347.95 − 60/140 × 190.15 = 266.4571`: **27.1643** pt tall, and the zero line is a gridline in
-  mid-plot, which is where the category axis's own line lies (§5, "at the value-axis zero crossing").
+- **`min -40`** — the zero line is a gridline in mid-plot, at y 304.2281. The category axis's own line
+  lies on it (§5, "at the value-axis zero crossing") and the bars stand on it.
 - **`min 10, max 95, majorUnit 15`** — zero is below `axisMin`, so `clamp(0) = 10` and every bar stands
-  on the plot's bottom edge: the bar of 20 is `10/85 × 190.15 = 22.3706` pt.
+  on the plot's bottom edge: the bar of 20 is `10/85` of the plot, **20.4876** pt.
 - **`maxMin`** — §3's preamble, "orientation maxMin mirrors": `y(0)` is the plot's **top** edge and each
-  bar hangs down from it, the bar of 80 `80/90 × 190.15 = 169.0222` pt long.
-- **`deleted value axis`** — `S = 92`, `b = 36.8`, bars at `x = 84, 176, 268`, on the same 0 … 90 scale
-  as `maxMin`: the bar of 80 is again 169.0222 pt.
-- **`logBase 10`** — linear: the bars of 5, 50 and 500 are `1.5846`, `15.8458` and `158.4583` pt, each
-  exactly ten times the last, where a logarithmic axis would have put them one decade apart.
+  bar hangs down from it, the bar of 80 `80/90` of the plot, **154.7953** pt long.
+- **`deleted value axis`** — the same 0 … 90 scale as `maxMin`, over a wider plot: the bar of 80 is again
+  154.7953 pt.
+- **`logBase 10`** — linear: the bars of 5, 50 and 500 are 1.4512, 14.5121 and 145.1206 pt, each ten
+  times the last, where a logarithmic axis would have put them one decade apart.
 
 ### §4 step 4 — the deleted value axis
 
 `c:delete val="1"` omits the axis's line, ticks and labels and **drops its reserve**, and its scale is
-still computed — so the plot starts at the inner rect's left edge, **56.4**, and the bars still stand
-on 0 … 90. Its `c:majorGridlines` are still drawn: §4 step 4's list names the line, the ticks and the
-labels and not the gridlines, which are §4 step 7's own layer (`OPEN-32`(o)). So the chart carries ten
-gridlines and no label.
+still computed — so the plot starts 11 pt inside the frame, at **61.4**, and the bars still stand on
+0 … 90. Its `c:majorGridlines` are still drawn: §4 step 4's list names the line, the ticks and the labels
+and not the gridlines (`OPEN-32`(o)). So the chart carries ten gridlines and no value label.
 
 ### W4016 — and why it is the one `unsupported` here
 
@@ -141,20 +135,17 @@ Step 8: "`c:logBase` → linear scale used, W4016, occurrence unsupported". So `
 `F-CHT-axis-value` is **`unsupported`**, with the detail naming step 8, and the axis is the linear
 0 … 600 of steps 1–7 over 5 … 500 (`pad = 25` → 525, `rough = 52.5`, `u = 100`, `d = 6`).
 
-**It is the only `unsupported` occurrence an M1 id can carry in this workbook**, because it is the
-only rule §5 states with that outcome: every other arm here is one the renderer draws — an override,
-a recomputation, a mirror, a deleted axis — and so reports `rendered`, which FS-09 §6 keeps out of a
-`convert` report. A deleted axis's band and labels are not a deviation: §4 step 4 is what says to drop
-them. `F-CHT-axis-value` is an M1 id, so the occurrence is an M1 id carrying `unsupported`, and the
-run's terminal condition is the exit-2 rung.
+It is the only rule §5 states with that outcome. Every other arm here — an override, a recomputation, a
+mirror, a deleted axis — is drawn as the section says, so it reports `rendered`, which FS-09 §6 keeps
+out of a `convert` report.
 
 ## Expected report
 
 One **`warn` W4016**, `Logarithmic axis unsupported; linear scale used`, located on its frame
 (`Furniture!A23!Furniture 2`), and one `features[]` entry: **`F-CHT-axis-value` `unsupported`**, count
 1, at the same location. Every other construct is `rendered` and absent from a `convert` report. The
-run also carries the font front's W5002 (Calibri → Carlito) and, unlicensed, W9001, neither of which is
-this fixture's subject. The terminal condition is FS-09 §4's **`unsupported-content`, exit 2**.
+run also carries the font front's W5002, which is not this fixture's subject. The terminal condition is
+FS-09 §4's **`unsupported-content`, exit 2**.
 
 `diagnose` over the same bytes also answers exit 2 — every chart part keeps §12's sentence there — so
 the two verbs agree on the rung and this fixture is not a row of
@@ -182,7 +173,7 @@ a rendering difference, not a loading one.
 ## Assertions
 
 `tests/Rendlio.Charts.Tests/ChartSharedAssertionTests.cs` holds all eight charts to §11's S1–S8, with
-the rectangles, scales and labels above (`ChartFixtureCharts.AxisExplicit`).
+the margins, scales and labels above (`ChartFixtureCharts.AxisExplicit`).
 `tests/Rendlio.Charts.Tests/ChartCrossFamilyFixtureTests.cs`:
 
 - `A_single_stated_bound_or_unit_has_the_others_recomputed_around_it` — the four single-override

@@ -1,21 +1,20 @@
 # CHT/pie-firstsliceang
 
 **Exercises:** FS-05 **§3.3** — the pie: first series only, slice sweeps `|v_i|/Σ|v| × 360°`
-clockwise from `c:firstSliceAng`, the centre and the `min(W,H)/2 − 11 pt` radius, each arc split
-into segments of at most 90° drawn as cubics with `k = 4/3 × tan(θseg/4)`, and the M1S explosion
-arm — over **§4** steps 1–3 and 7 with the axis steps skipped, **§7**'s per-point colour cycle and
-its `c:dPt` overrides, and **§9**'s per-category legend at `r` and at `b`. Three charts, one per
-sheet.
+clockwise from `c:firstSliceAng`, the plot's centre and the `min(W,H)/2` radius, each arc split
+into segments of at most 90° drawn as cubics with `k = 4/3 × tan(θseg/4)`, and one point's own
+explosion, which is reported and not drawn — over **§4** steps 1–3 and 7 with the axis steps skipped,
+**§7**'s per-point colour cycle and its `c:dPt` overrides, and **§9**'s per-category legend at `r` and at
+`b`. Three charts, one per sheet.
 
 **Registered under:** `F-CHT-pie`, `F-CHT-pie-explosion`, `F-CHT-series-colors`, `F-CHT-legend`,
 `F-CHT-title` — the ids this fixture draws or, for the explosion, reports.
 
 ## Intent
 
-**Every number below is computed by hand from the section that states it, and then checked against
-the golden.** A golden alone pins arithmetic without saying which rule produced it, so §3.3's angles,
-radius and control points are worked through here and `ChartPieFixtureTests` asserts §11's pie row
-— F1 to F7 — off the drawn paths.
+**The angles below are worked out by hand from §3.3; the coordinates are the golden's.** A golden alone
+pins numbers without saying which rule produced them, and `ChartPieFixtureTests` asserts §11's pie row —
+F1 to F7 — off the drawn paths.
 
 ### The workbook
 
@@ -42,24 +41,22 @@ takes §7's per-point cycle. No `c:dLbls` anywhere: data labels are §4 step 8's
 
 ## What FS-05 says the output is
 
-**Carry the full quotient, not the printed one.** Every operand below is shown at the IR's 1e-4 pt
-and computed at full precision; where the last place of a printed sum disagrees with the golden, the
-printed operand is the approximate one — **the golden is the authority, and the tests read it.**
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
+
+Excel reports a pie's plot as the square the circle fills; the rectangles here are what that square is
+centred in.
+
+| chart | left | top | right | bottom | `rect_plot` | centre | radius |
+|---|---|---|---|---|---|---|---|
+| A | 11.0 | 40.7 | 57.8 | 11.0 | (61.4, 184.7982) 219.0816 × 188.2018 | (170.9408, 278.8991) | 94.1009 |
+| B | 11.0 | 11.0 | 11.0 | 35.1 | (61.4, 170) 266 × 193.943 | (194.4, 266.9715) | 96.9715 |
+| C | 11.0 | 11.0 | 11.0 | 11.0 | (61.4, 110) 266 × 218 | (194.4, 219) | 109 |
+
+Each radius is half the plot's shorter side, which is its height on all three.
 
 ### Chart A — `Angles`
-
-**§4 steps 1–3.** `rect_chart` is **(50.4, 144) → (338.4, 384)**. Step 1 insets 6 pt: the inner rect
-is (56.4, 150) 276 × 228. Step 2's title band is `1.2 × 14 + 6 =` **22.8**, so the inner rect's top
-moves to **172.8** and its height to **205.2**. Step 3's `r` legend reserves the widest entry plus its
-sample, its gap and the 8 pt pad — `4.94 + 2.15 + 21.4365 + 8 =` **36.5265**, `North` at 9 pt being
-the widest — well under the cap of `0.30 × 276 = 82.8`. Steps 4–6 are skipped for a pie, so
-
-    rect_plot = (56.4, 172.8) 239.4735 × 205.2
-
-which is the `clipRect` §4 step 7 wraps the slices in.
-
-**§3.3's radius and centre.** The plot is wider than it is tall, so `r = 205.2/2 − 11 =` **91.6**,
-about the plot's centre **(176.1367, 275.4)**.
 
 **§3.3's sweeps.** Σ|v| = 100, so `θ = |v|/100 × 360°`, drawn clockwise in point order from
 `A0 = 90°` (3 o'clock):
@@ -75,31 +72,18 @@ South's 90° is the row worth reading twice: `⌈90/90⌉ = 1`, so it is one qua
 quarter-turn plus an empty remainder. And the last boundary is 450°, which ChartMath reduces to 90°
 exactly — the pie closes on the point it started from.
 
-North's path, in full: `M 176.1367 275.4`, `L 267.7367 275.4` (the arc start at 90°,
-`(cx + r, cy)`), then two cubics with `k·r = 0.4332262616 × 91.6 = 39.6835`:
-
-    C 267.7367 315.0835   242.1840 350.2539   204.4427 362.5168      (90° → 162°)
-    C 166.7014 374.7797   125.3562 361.3458   102.0308 329.2411      (162° → 234°)
-
-— the first control point being `p0 + k·r·(cos 90°, sin 90°) = (267.7367, 275.4 + 39.6835)`, the
-tangent under the clockwise-from-12 convention, and each end point `(cx + r·sin α, cy − r·cos α)`.
-
-**§3.3's explosion, M1S arm.** Point 2's `c:explosion val="25"` is not drawn: South is a slice of the
+**A point's own explosion.** Point 2's `c:explosion val="25"` is not drawn: South is a slice of the
 same centre and the same radius as the other three, the occurrence is reported `approximated` on
-`F-CHT-pie-explosion`, and **W4007** says so.
+`F-CHT-pie-explosion`, and **W4007** says so. What Excel does with one is **Open 21**.
 
 **§9's legend.** One entry per **category**, in point order, each swatch the point's colour: a column
-of four 4.94 pt squares at x **299.8735** — §9's last row puts the box 10 pt inside the chart area's
-right edge — stepping 16.875 pt from y **247.6175**, the column centred on the 205.2 pt band.
+of four squares of 5.5 pt, centred between the title and the chart area's bottom edge.
+
+The title is 18 pt regular Arial: its run's paragraph states no `a:defRPr` (§7).
 
 ### Chart B — `Signs`
 
-**§4 steps 1–3.** `rect_chart` is **(50.4, 159) → (338.4, 399)**; inner (56.4, 165) 276 × 228; no
-title. The `b` legend is one row of five entries — they fit the inner width — so its reserve is one
-pitch plus the 4 pt pad, `16.875 + 4 =` **20.875**, and the plot is **(56.4, 165) 276 × 207.125**.
-
-**§3.3.** `r = 207.125/2 − 11 =` **92.5625** about **(194.4, 268.5625)**, from `A0 = 0` — the element
-is absent, and §3.3's default is 0. The first series' points read:
+**§3.3**, from `A0 = 0` — the element is absent, and §3.3's default is 0. The first series' points read:
 
 | point | cached | §3.3 | slice |
 |---|---|---|---|
@@ -116,26 +100,23 @@ been skipped instead, Σ would be 80 and Alpha alone would sweep 135°.
 **The second series** — the five tens — is §3.3's "extra series → W4006, skipped": **W4006** reads
 `Pie chart has 1 extra series; only the first rendered`, and no slice of it is drawn.
 
-**§9's legend** lists all five categories, the two with no slice in their own slots' colours: a row
-of squares at y **378.0925**, left to right `4472C4`, `ED7D31`, `A5A5A5`, `FFC000`, `5B9BD5`.
+**§9's legend** lists all five categories, the two with no slice in their own slots' colours: one row
+under the pie, centred on the chart, left to right `4472C4`, `ED7D31`, `A5A5A5`, `FFC000`, `5B9BD5`.
 
 ### Chart C — `Whole`
 
-`rect_chart` is **(50.4, 99) → (338.4, 339)**; no title and no legend, so the plot is the inner rect,
-**(56.4, 105) 276 × 228**, `r = 228/2 − 11 =` **103** about **(194.4, 219)**.
-
-**One value is a 360° slice.** `⌈360/90⌉ = 4` quarter-turns, `k·r = 0.5522847498 × 103 = 56.8853`,
+**One value is a 360° slice.** `⌈360/90⌉ = 4` quarter-turns, `k·r = 0.5522847498 × 109 = 60.199`,
 and the path is exactly:
 
     M 194.4 219
-    L 194.4 116
-    C 251.2853 116       297.4 162.1147      297.4 219
-    C 297.4 275.8853     251.2853 322        194.4 322
-    C 137.5147 322       91.4 275.8853       91.4 219
-    C 91.4 162.1147      137.5147 116        194.4 116
+    L 194.4 110
+    C 254.599 110        303.4 158.801       303.4 219
+    C 303.4 279.199      254.599 328         194.4 328
+    C 134.201 328        85.4 279.199        85.4 219
+    C 85.4 158.801       134.201 110         194.4 110
     Z
 
-The fourth cubic ends on `(194.4, 116)` — the arc start — to the last bit: its angle is 360°, which
+The fourth cubic ends on `(194.4, 110)` — the arc start — to the last bit: its angle is 360°, which
 ChartMath reduces to 0° exactly before taking its sine and cosine. The `L` from the centre lies inside
 the fill and draws nothing a filled path can show, so the disc has **no seam**. Its colour is
 accent 1, `4472C4`.
@@ -149,9 +130,8 @@ report.
 
 The chart warnings are four: **W4006** (warn) and two **W4008** (warn), on chart B's frame
 (`Signs!A8!Signs 1`), and **W4007** (info) on chart A's (`Angles!A7!Angles 1`). No **W4021**: all
-three parts are drawn, so §12's sentence is written for none of them. The run's own warnings beside
-them are the unlicensed run's W9001 and the Calibri → Carlito substitution's W5002, neither a
-chart's. The terminal condition is FS-09 §4's `warnings`, **exit 1**.
+three parts are drawn, so §12's sentence is written for none of them. The run also carries the font
+front's W5002. The terminal condition is FS-09 §4's `warnings`, **exit 1**.
 
 ## Both verbs
 
@@ -202,7 +182,7 @@ ordinary sheets with three ordinary pie charts.
 - `A_pie_of_one_value_is_four_quarter_turns_closing_on_its_start`,
   `The_exploded_point_is_drawn_unexploded_and_reported`,
   `The_convert_report_carries_the_explosion_and_the_four_pie_warnings_and_nothing_else_of_the_charts`,
-  `S2_the_pie_title_is_drawn_at_fourteen_points`
+  `S2_the_pie_title_is_drawn_at_section_7s_size`
 
 `tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.cs` holds the golden byte for byte and §11's S8,
 and `ChartConversionInvariantTests` the IR contract, the one font table and the PDF's determinism.

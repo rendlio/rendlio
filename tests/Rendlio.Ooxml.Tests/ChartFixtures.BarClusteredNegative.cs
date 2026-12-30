@@ -30,7 +30,7 @@ internal static partial class ChartFixtures
 
     /// <summary>
     /// This fixture's category-axis title. On a <c>barDir=bar</c> chart the category axis is the
-    /// vertical one, so it is this title that becomes §10's upright stack and raises W4010 — the
+    /// vertical one, so it is this title that is drawn turned, as §10's outline, with W4022 — the
     /// transposition of the column fixture, where the value-axis title does.
     /// </summary>
     internal const string BarClusteredCategoryAxisTitle = "quarter";

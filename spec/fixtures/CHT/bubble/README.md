@@ -58,8 +58,7 @@ An ordinary workbook — five charts over two small tables. Probed with
 
 ## Expectation at this milestone
 
-**Not met, and it will stay unmet until Open 29 runs.** Nothing renders a chart at M1, and
-`c:bubbleChart` is one of the five constructs §3.10 keeps at `unsupported` past M6.
+**Not met, and it will stay unmet until Open 29 runs.** `c:bubbleChart` is not drawn: it is one of the five constructs §3.10 keeps at `unsupported` past M6.
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup the measured half rests on, so a
 later run that settles `r_max` starts from a fixture whose other constants are already gated.
 

@@ -158,7 +158,7 @@ public sealed partial class ChartRendererTests
     /// <c>CHT/title-legend-text</c> gives both axes a <c>c:txPr</c> of their own and the chart none, so
     /// the fall-through to the chart's properties is held here: the value axis states 7 pt green and
     /// the category axis states nothing, under a chart-level 12 pt maroon — neither of them §7's
-    /// 9 pt grey.
+    /// 10 pt black.
     /// </remarks>
     [Fact]
     public void An_axis_with_no_text_properties_of_its_own_draws_its_labels_in_the_charts()

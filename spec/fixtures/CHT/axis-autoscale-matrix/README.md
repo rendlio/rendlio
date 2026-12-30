@@ -13,6 +13,8 @@ golden that moves says **the ladder** moved — §3.1's own arithmetic is
 
 **One chart per sheet.** A `twoCellAnchor` below a three-row grid puts each frame whole on its own
 Letter page, so a case's ticks are read off one page and no case can be confused with its neighbour.
+The plot's margins are the ones desktop Excel leaves (FS-05 §4.9), stated sheet by sheet in
+`ChartFixtureCharts`.
 
 ## The table §5 steps 1–8 produce
 
@@ -30,27 +32,25 @@ carries the tick labels and `ChartRenderFixtureTests.S4_…` asserts them off th
 | `Logarithmic` | 1, 10, 100 | 0 | 120 | 20 | step 8's `c:logBase` — **W4016**, `unsupported` |
 | `NoData` | *(a cache stating `ptCount 0`)* | 0 | 1 | 0.1 | step 1 |
 
-**Every `rough` below is `span/10`, and no row walks back down.** §5 step 5 measured the divisor as
-ten (steps 1–7 with it reproduce Excel's minimum, maximum and unit together on 42 of the rig's 45
-readings; with five, 21) and step 7 measured the absence of a lower clause (the `while d < 5` it used
-to carry fired on none of fifteen cases). Five of these eight rows are the same table either way —
-which is exactly why the three that are not are worth having in a fixture.
+Every `rough` below is `span/10`, the divisor §5 step 5 measured. Step 7 moves nothing here: no case
+has more than ten divisions, and every plot is tall enough for those it has. No case is **far from
+zero** either; `ValueScaleTests.Step_3_leaves_data_far_from_zero_where_it_stands` holds that arm of
+step 3.
+
+`Negatives` and `Crossing` draw their negative bars **hollow**, white with a black edge: the parts state
+no `c:invertIfNegative` and no `c:lang`, and that is what Excel draws for such a part (§3.1).
 
 ### The arithmetic, row by row
 
 **`Single`.** Step 2 expands the single value **to zero** rather than about itself:
 `dMin = min(0, 42) = 0`, `dMax = max(0, 42) = 42`. Step 3 is then a no-op. Step 4 pads only the end
 that is not zero: `0.05 × 42 = 2.1` → `[0, 44.1]`. Step 5: `rough = 4.41`, `k = 0`, `f = 4.41 ≤ 5`
-→ `u = 5`. Step 6 snaps to `[0, 45]` — `ceil(44.1/5) = 9` — at `d = 9`, inside the band.
-
-This is §5 step 2's **own worked example** ("a single point of 42 → 0 … 45 at unit 5"), and the row
-that separates the two readings at a glance: the superseded symmetric expansion gave `[21, 63]`, then
-`[0, 80]` at unit 20, an axis on which the one bar reaches barely half the plot.
+→ `u = 5`. Step 6 snaps to `[0, 45]` — `ceil(44.1/5) = 9` — at `d = 9`. This is §5 step 2's **own
+worked example** ("a single point of 42 → 0 … 45 at unit 5").
 
 **`Negatives`.** Step 3's second arm: every value is negative, so `dMax` is pulled **up** to 0. Step
 4 pads the floor alone: `0.05 × 50 = 2.5` → `[−52.5, 0]`. Step 5: `rough = 5.25`, `k = 0`,
-`f = 5.25 > 5` → `u = 10 × 10⁰ = 10`; step 6 gives `[−60, 0]` at `d = 6`. The divisor of ten lands
-the unit on 10 in one step, where five reached 20 and needed a walk back down to get here.
+`f = 5.25 > 5` → `u = 10 × 10⁰ = 10`; step 6 gives `[−60, 0]` at `d = 6`.
 
 **`Crossing`.** The data already straddles zero, so step 3 is a no-op. `pad = 0.05 × 55 = 2.75` →
 `[−17.75, 42.75]`; `rough = 6.05`, `k = 0`, `f = 6.05 > 5` → `u = 10`; snap

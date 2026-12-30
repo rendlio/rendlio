@@ -3,24 +3,21 @@
 **Exercises:** FS-05 **§3.5** — the XY scatter family over the **§4** layout pipeline: x from
 `c:xVal` and y from `c:yVal` on two value axes scaled by **§5** steps 1–8 (step 3's include-zero on
 both), points joined in document `idx` order, the six `c:scatterStyle` values, §3.5's ordinal
-fallback with **W4009**, the smooth styles drawn straight with **W4004**, **§8**'s marker
+fallback with **W4009**, the smooth styles over series that state `c:smooth` 0, **§8**'s marker
 constructions with **W4014** for a name §8 does not list, **§6**'s `gap`, **§9**'s line/scatter
 legend sample, and §5's axis number formats through FS-02 on a workbook stating `date1904`.
 
-**Registered under:** `F-CHT-scatter` and `F-CHT-markers` (FS-05). `F-CHT-scatter` reached **M1**
-with this fixture (RE-1163); `F-CHT-markers` stays M1S until the line family lands.
+**Registered under:** `F-CHT-scatter` and `F-CHT-markers` (FS-05).
 
 ## Intent
 
-**Every number below is computed by hand from the section that states it, and then checked against
-the golden** — the convention `CHT/column-clustered-basic` set. A golden pins arithmetic without
-saying which rule produced it; the rules are worked here, and
-`tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.Scatter.cs` asserts the ones a reader checks first.
+**The scales and the shapes below are worked out by hand from the section that states them; the
+coordinates are the golden's.** `tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.Scatter.cs` computes
+every point from the formulas.
 
-**FS-05 is read as it stands at this change, and two of its sentences are easy to read the other
-way.** §3.5 applies §5 step 3's include-zero to **both** axes ("measured on both of them"), so §11's
-scatter F2 is the forced zero and not its absence; and a series whose symbol is `auto` or absent takes
-§8's **cycle** by §3.5's own decision, not a circle. Both are pinned below as the section reads.
+**Two sentences of FS-05 are easy to read the other way.** §3.5 applies §5 step 3's include-zero to
+**both** axes ("measured on both of them"), so §11's scatter F2 is the forced zero and not its absence;
+and a series whose symbol is `auto` or absent takes §8's **cycle** by §3.5's own decision, not a circle.
 
 ### The two workbooks
 
@@ -51,7 +48,8 @@ x)" draws a line that doubles back with them, where an x-sorted one would run le
 `c:yVal` has no point at `idx` 3, so that point is blank (FS-05 OPEN-39(l): a point is plotted only
 where both its values are numbers) and §6's `gap` — the chart's `c:dispBlanksAs` — breaks the line
 there. No series states a fill or a line, so §7's cycle colours them: `alpha` accent1 `4472C4`,
-`beta` accent2 `ED7D31`, and `TextX`'s third series accent3 `A5A5A5`.
+`beta` accent2 `ED7D31`, and `TextX`'s third series accent3 `A5A5A5`. Every series states
+`c:smooth val="0"`.
 
 | sheet | `c:scatterStyle` | `alpha`'s marker | `beta`'s marker |
 |---|---|---|---|
@@ -73,67 +71,44 @@ vertical one.
 
 Every frame is the anchor's **(50.4, 174) → (338.4, 414)**, 288 × 240 pt: six default columns by
 sixteen default rows, anchored one row below each sheet's seven-row grid (a header row and up to six
-points), which a Letter page holds whole. Step 1 insets 6 pt, leaving an inner rect of
-**(56.4, 180) 276 × 228**.
+points), which a Letter page holds whole.
 
-| band | §4 | arithmetic | pt |
-|---|---|---|---|
-| title, top | step 2 | `1.2 × 14 + 6` | 22.8 |
-| legend, right | step 3 | widest entry + 8 — `19.20 + 2.15 + w("alpha") + 8`, under the `0.30 × 276` cap | 49.4945 |
-| vertical-axis labels, left | step 4 | widest label + 2 + 2.25 — `w("0")` … `w("7")` are 4.5615 each at 9 pt | 8.8115 |
-| horizontal-axis labels, bottom | step 4 | `1.2 × 9 + 2 + 2.25` | 15.05 |
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
 
-`w("alpha")` is 20.1445 pt at 9 pt — Carlito, the metric-compatible face this run resolved Calibri to
-(W5002). The legend's entry is §9's **19.20 pt** line sample, not the 4.94 pt square, because this is
-a line/scatter series. So the five style sheets and `None` share one plot rectangle:
+| sheet | left | top | right | bottom | `rect_plot` |
+|---|---|---|---|---|---|
+| the five style sheets and `None` | 20.8 | 40.8 | 71.9 | 25.1 | (71.2684, 214.7982) 194.8146 × 174.1447 |
+| `TextX` | 20.8 | 40.8 | 79.8 | 25.1 | (71.2684, 214.7982) 187.1193 × 174.1447 |
+| `Dates` | 50.5 | 40.8 | 83.0 | 54.8 | (101.0166, 214.7982) 154.3853 × 144.3965 |
 
-    rect_plot = (65.2115, 202.8) 217.6939 × 190.15 pt
-
-— `276 − 49.4945 − 8.8115` wide, carried at full precision as `column-clustered-basic`'s README asks,
-and `228 − 22.8 − 15.05` tall. The bottom band is §4 step 4's category band applied to the horizontal
-**value** axis: one line of labels, the shape §11's bar-clustered F8 already gives a value axis below
-its plot.
-
-`TextX`'s legend holds a third entry, `gamma`, 27.0703 pt wide, which widens the column to
-56.4203 pt and leaves **(65.2115, 202.8) 210.7682 × 190.15**. `Dates` carries an axis title on each
-axis, each adding `1.2 × 9 + 2 = 12.8` pt to its band, which leaves **(78.0115, 202.8)
-204.8939 × 177.35**.
+`TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis. Its right margin
+is the engine's own number: Excel labels that axis from the cells, which carry no date format, and half
+of the last label stands outside the plot.
 
 ### §5 — both axes
 
 Over the style sheets' plotted points — `beta`'s `idx` 3 is not one, so its x of 4.5 is no part of
 the horizontal scale:
 
-| axis | data | step 3 | step 4 | step 5 | step 6 | ticks |
+| axis | data | step 3 | step 4 | step 5 | steps 6–7 | ticks |
 |---|---|---|---|---|---|---|
-| horizontal | 1 … 6.5 | floor to **0** | `6.5 + 0.325 = 6.825` | `rough = 0.6825`, `k = −1`, `f = 6.825` → `u = 1` | 0 … 7, `d = 7` | 0, 1, …, 7 |
+| horizontal | 1 … 6.5 | floor to **0** | `6.5 + 0.325 = 6.825` | `rough = 0.6825`, `k = −1`, `f = 6.825` → `u = 1` | seven divisions where the axis has room for five, so `u = 2`: 0 … 8, `d = 4` | 0, 2, 4, 6, 8 |
 | vertical | 1 … 6 | floor to **0** | `6 + 0.3 = 6.3` | `rough = 0.63` → `u = 1` | 0 … 7, `d = 7` | 0, 1, …, 7 |
 
 **This row is §11's scatter F2, and it is the forced zero.** Both data ranges start at 1 and neither
 axis starts there: step 3 pulls each floor to 0, on the horizontal axis exactly as on the vertical,
-because §3.5 says it was measured on both. The axes cross at each other's zero (FS-05 OPEN-39(i)),
-which here is the plot's bottom-left corner on both.
+because §3.5 says it was measured on both. The axes cross at each other's zero, which here is the plot's
+bottom-left corner.
 
 ### §3.5 — the points, in `idx` order
 
-`x(v) = 65.2115 + v/7 × 217.6939` and `y(v) = 392.95 − v/7 × 190.15` on the style sheets:
+`x(v) = P.left + v/8 × W` and `y(v) = P.bottom − v/7 × H` on the style sheets.
 
-| series | `idx` | (x, y) | page point |
-|---|---:|---|---|
-| `alpha` | 0 | (1, 2) | (96.3107, 338.6214) |
-| `alpha` | 1 | (3, 3) | (158.5089, 311.4571) |
-| `alpha` | 2 | (2, 5) | (127.4098, 257.1286) |
-| `alpha` | 3 | (5, 4) | (220.7072, 284.2929) |
-| `alpha` | 4 | (4, 6) | (189.6081, 229.9643) |
-| `beta` | 0 | (1.5, 1) | (111.8602, 365.7857) |
-| `beta` | 1 | (2.5, 2.5) | (142.9594, 325.0393) |
-| `beta` | 2 | (3.5, 1.5) | (174.0585, 352.2036) |
-| `beta` | 4 | (5.5, 3.5) | (236.2568, 297.8750) |
-| `beta` | 5 | (6.5, 2) | (267.3559, 338.6214) |
-
-Where a style draws a line it is one 2.25 pt polyline for `alpha`, through its five points in the
-order above — x along it reads 96.31, 158.51, 127.41, 220.71, 189.61, doubling back twice — and two
-for `beta`, `idx` 0–2 and `idx` 4–5, the blank between them breaking the run (§6's `gap`).
+Where a style draws a line it is one 1.5 pt polyline for `alpha`, through its five points in `idx` order —
+x along it reads 1, 3, 2, 5, 4, doubling back twice — and two for `beta`, `idx` 0–2 and `idx` 4–5, the
+blank between them breaking the run (§6's `gap`). 1.5 pt is three times the theme's first line style (§7).
 
 ### §3.5's style matrix
 
@@ -143,11 +118,12 @@ for `beta`, `idx` 0–2 and `idx` 4–5, the blank between them breaking the run
 | `None` | no | 10 | `none` → markers only, **as §3.5 reads** (FS-05 OPEN-39(a)) |
 | `Line` | 3 polylines | none | `line` → line only; neither series states a marker, so nothing is withheld |
 | `LineMarker` | 3 | 10 | `lineMarker` → both |
-| `Smooth` | 3, **straight** | none | `smooth` → §3.6's curve, drawn straight at this milestone with **W4004** |
-| `SmoothMarker` | 3, straight | 10 | `smoothMarker` → curve and markers (ECMA-376 §21.2.3.40 states the markers; OPEN-39(b)), straight with **W4004** |
+| `Smooth` | 3, **straight** | none | `smooth` → line only, and each series' own `c:smooth` 0 keeps it straight |
+| `SmoothMarker` | 3, straight | 10 | `smoothMarker` → line and markers (ECMA-376 §21.2.3.40 states the markers; OPEN-39(b)), straight for the same reason |
 
-The `Smooth` and `SmoothMarker` polylines are the `Line` sheet's vertex for vertex: §3.6 is M4, and
-§3.5's M1 arm draws the same points with straight segments.
+The `Smooth` and `SmoothMarker` polylines are the `Line` sheet's vertex for vertex: **the curve is the
+series' own `c:smooth`**, not the style's, and desktop Excel draws these sheets with straight segments
+too. The curve itself is in `CHT/line-markers-gaps` and `CHT/smooth-curves`.
 
 **`none` is the row to read twice.** §3.5 puts it beside `marker` under "markers only". ECMA-376 Part 1
 §21.2.3.40 defines it as "the points on the scatter chart shall not be connected with straight lines
@@ -157,21 +133,18 @@ disagreement is FS-05 OPEN-39(a), and the one measurement available cannot settl
 
 ### §8 — the markers
 
-Every marker is centred on its point; a filled shape is a `fillPath` in the series colour and a stroked
-one a 0.75 pt `strokePath`.
+Every marker is centred on its point. A filled shape is a `fillPath` in the series colour and an edge of
+the same colour; a stroked one is a `strokePath`. Edge and pen are the theme's first line width, 0.5 pt,
+and a marker with no `c:size` is 1 pt and eight times that, **5 pt**.
 
-- `Marker`: `alpha`'s **diamond at `c:size` 9** — at `idx` 0 its vertices are (96.3107, 334.1214),
-  (100.8107, 338.6214), (96.3107, 343.1214), (91.8107, 338.6214): the square rotated within its 9 pt box.
-  `beta` states **no `c:marker`**, so §3.5's "symbol is `auto`/absent" takes §8's cycle at series
-  index 1 — a **square**, at the default **5**: (109.3602, 363.2857) → (114.3602, 368.2857) at `idx` 0
-  (FS-05 OPEN-39(e)).
+- `Marker`: `alpha`'s **diamond at `c:size` 9**. `beta` states **no `c:marker`**, so §3.5's "symbol is
+  `auto`/absent" takes §8's cycle at series index 1 — a **square**, at the default 5 (FS-05 OPEN-39(e)).
 - `None`: `alpha`'s circle at the default 5, four Béziers at `k = 0.5523`; `beta`'s **plus at
   `c:size` 7**, two stroked lines spanning 7 × 7.
 - `LineMarker`: `alpha`'s **triangle**, equilateral at side 5 — height `5·√3/2 = 4.3301` — its box
-  centred on the point: (96.3107, 336.4564), (98.8107, 340.7865), (93.8107, 340.7865) at `idx` 0
-  (OPEN-39(o)). Its `c:dPt` at `idx` 2 states `circle` and `c:size` 8 and no paint, so that one point is
-  an 8 pt circle in the series colour — a point's own marker overriding the series' field by field.
-  `beta`'s **`picture`** is a name §8 does not list: a **circle**, and **W4014** naming it.
+  centred on the point (OPEN-39(o)). Its `c:dPt` at `idx` 2 states `circle` and `c:size` 8 and no paint,
+  so that one point is an 8 pt circle in the series colour — a point's own marker overriding the series'
+  field by field. `beta`'s **`picture`** is a name §8 does not list: a **circle**, and **W4014** naming it.
 - `SmoothMarker`: `alpha`'s **x** — two crossed strokes — and `beta`'s **star**, the x plus a vertical.
 - `TextX`: `alpha`'s **dot**, a bar `0.5 × 5 = 2.5` long and `0.19 × 5 = 0.95` tall; `beta`'s
   `c:marker` states a size and no symbol, so §8's cycle at index 1 — a square — at **6**.
@@ -181,9 +154,8 @@ one a 0.75 pt `strokePath`.
 
 `alpha`'s `c:xVal` is a **string** cache (`a` … `e`) and `beta` has **no `c:xVal`** at all, so both
 take §3.5's ordinals: point `idx` is placed at x = `idx + 1`, and **W4009** is raised once per series
-— twice. The horizontal scale is §5's over the ordinals, 1 … 6 (beta's `idx` 5 is 6), so 0 … 7 at 1 as
-on the style sheets, now over 210.7682 pt: `alpha`'s polyline runs through
-x = 95.3213, 125.4310, 155.5407, 185.6505, 215.7602.
+— twice. The horizontal scale is §5's over the ordinals, 1 … 6 (beta's `idx` 5 is 6), so 0 … 8 at 2 as
+on the style sheets.
 
 `gamma`'s `c:yVal` carries a `c:f` and no cache: §2's no-data series, **W4001**. It keeps its legend
 entry — a line sample and §8's cycle at index 2, a triangle, in accent3 — and plots nothing.
@@ -205,26 +177,25 @@ formats each tick with it — on the **1904** date system, because the workbook 
 | 5 | 25 | `26-Jan` |
 
 On the 1900 system the same ticks would read `0-Jan` — FS-02 §10.1 rule 2's fictitious 1900-01-00 —
-then `5-Jan`, `10-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The vertical axis's title is §10's upright stack, with **W4010**.
+then `5-Jan`, `10-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The
+vertical axis's title is drawn turned, as an outline, with **W4022** (§10).
 
 ### §9 — the legends
 
-At `r`, one column, entries at §9's 16.875 pt pitch, the box centred in the band: on the style sheets
-the samples run from x 286.9055 to 306.1055 at y 296.9625 and 313.8375, each the series' own look —
-its 2.25 pt line where the style draws one, and its marker, centred on the sample, where the style draws
-markers (OPEN-39(d)).
+At `r`, one column, centred between the title and the chart area's bottom edge, each sample the series'
+own look: its 19.20 pt line where the style draws one, and its marker, centred on the sample, where the
+style draws markers (OPEN-39(d)). A sample's marker is at most 6 pt, so `Marker`'s 9 pt diamond is drawn
+smaller there.
 
 ## Expected report
 
-`input.xlsx`, converted: **W4004** twice (`Smooth 1`, `SmoothMarker 1`), **W4014** once
-(`LineMarker 1`, `'picture'`), **W4009** twice and **W4001** once (`TextX 1`), and **W4010** once
-(`Dates 1`) — beside the unlicensed run's W9001 and the face substitution's W5002. `features[]`
-carries `F-CHT-smooth` `approximated` (two charts), `F-CHT-markers` `approximated` (W4014),
-`F-CHT-scatter` `approximated` (W4009's coercion), `F-CHT-series-colors` `approximated` (W4001) and
-`F-CHT-title` `approximated` (W4010); everything else is `rendered`, which FS-09 §6 keeps out of a
+`input.xlsx`, converted: **W4014** once (`LineMarker 1`, `'picture'`), **W4009** twice and **W4001** once
+(`TextX 1`), and **W4022** once (`Dates 1`) — beside the face substitution's W5002. `features[]`
+carries `F-CHT-markers` `approximated` (W4014), `F-CHT-scatter` `approximated` (W4009's coercion) and
+`F-CHT-series-colors` `approximated` (W4001); everything else is `rendered`, which FS-09 §6 keeps out of a
 convert report. Nothing is `unsupported`, so the run ends at FS-09 §4's `warnings`, exit 1.
 
-`none.xlsx`, converted: no W40xx code and no `F-CHT-*` row — everything it carries is drawn — exit 1.
+`none.xlsx`, converted: no W40xx code and no `F-CHT-*` row — everything it carries is drawn — exit 0.
 
 ## Provenance
 
@@ -257,10 +228,10 @@ being refused.
 
 `tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.Scatter.cs`, every row read off a whole conversion:
 
-- `F1_every_point_sits_at_its_x_and_its_y_on_the_two_value_scales` — the table above, marker by marker.
-- `F2_both_axes_take_section_5s_forced_zero` — 0 … 7 on both axes of every style sheet.
+- `F1_every_point_sits_at_its_x_and_its_y_on_the_two_value_scales` — both series, marker by marker.
+- `F2_both_axes_take_section_5s_forced_zero` — 0 … 8 across and 0 … 7 up, on every style sheet.
 - `F3_the_style_matrix` and `F3_the_none_style_draws_markers_and_no_line_as_section_3_5_reads`.
-- `F4_the_smooth_styles_draw_straight_segments_and_raise_W4004`.
+- `F4_a_smooth_style_over_series_that_state_c_smooth_0_draws_straight_segments`.
 - `F5_string_and_missing_x_take_the_ordinals_with_W4009_each`.
 - `F6_the_points_are_joined_in_idx_order_not_x_order`.
 - `F7_every_marker_is_section_8s_construction`.

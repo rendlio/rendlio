@@ -110,7 +110,7 @@ public static class Features
     /// <summary>line charts (standard grouping) (FS-05, milestone M1).</summary>
     public const string F_CHT_Line = "F-CHT-line";
 
-    /// <summary>manual plot-area layout (FS-05, milestone M4).</summary>
+    /// <summary>manual plot-area layout (FS-05, milestone M1).</summary>
     public const string F_CHT_ManualLayout = "F-CHT-manual-layout";
 
     /// <summary>line/scatter markers (FS-05, milestone M1).</summary>
@@ -122,7 +122,7 @@ public static class Features
     /// <summary>pie charts (single series) (FS-05, milestone M1).</summary>
     public const string F_CHT_Pie = "F-CHT-pie";
 
-    /// <summary>exploded pie slices (FS-05, milestone M4).</summary>
+    /// <summary>exploded pie slices (FS-05, milestone M1).</summary>
     public const string F_CHT_PieExplosion = "F-CHT-pie-explosion";
 
     /// <summary>XY scatter charts (FS-05, milestone M1).</summary>
@@ -134,7 +134,7 @@ public static class Features
     /// <summary>how a series is coloured (accent cycle + luminance variants) (FS-05, milestone M1).</summary>
     public const string F_CHT_SeriesColors = "F-CHT-series-colors";
 
-    /// <summary>smoothed line/scatter curves (FS-05, milestone M4).</summary>
+    /// <summary>smoothed line/scatter curves (FS-05, milestone M1).</summary>
     public const string F_CHT_Smooth = "F-CHT-smooth";
 
     /// <summary>stacked/percentStacked groupings (FS-05, milestone M6).</summary>
@@ -947,15 +947,15 @@ public static class Features
         new(F_CHT_Gridlines, "M1"),
         new(F_CHT_Legend, "M1"),
         new(F_CHT_Line, "M1"),
-        new(F_CHT_ManualLayout, "M4"),
+        new(F_CHT_ManualLayout, "M1"),
         new(F_CHT_Markers, "M1"),
         new(F_CHT_Other, "M6"),
         new(F_CHT_Pie, "M1"),
-        new(F_CHT_PieExplosion, "M4"),
+        new(F_CHT_PieExplosion, "M1"),
         new(F_CHT_Scatter, "M1"),
         new(F_CHT_SecondaryAxis, "M4"),
         new(F_CHT_SeriesColors, "M1"),
-        new(F_CHT_Smooth, "M4"),
+        new(F_CHT_Smooth, "M1"),
         new(F_CHT_Stacked, "M6"),
         new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),

@@ -12,14 +12,12 @@ and `F-CHT-series-colors`.
 
 ## Intent
 
-**Every number below is computed by hand from the section that states it, and then checked against
-the golden** — the rule `CHT/column-clustered-basic` set for the render fixtures. **Each arm is built so
-that the other arms would draw something else**: the linked axis states `formatCode="General"` beside
-`sourceLinked="1"` while its cache states a currency code, so reading the attribute rather than the
-cache would draw `3500` where §5 draws `$3,500.00`; the explicit axis states a percentage over a
-`General` cache, so linking would draw `0.9` where §5 draws `90.0%`; and the absent case's cache states
-**no** code, which is the only way to reach §5's "else General" — a cache that said `General` would be
-the linked arm reaching the same string by another route.
+**Each arm is built so that the other arms would draw something else**: the linked axis states
+`formatCode="General"` beside `sourceLinked="1"` while its cache states a currency code, so reading the
+attribute rather than the cache would draw `3500` where §5 draws `$3,500.00`; the explicit axis states a
+percentage over a `General` cache, so linking would draw `0.9` where §5 draws `90.0%`; and the absent
+case's cache states **no** code, which is the only way to reach §5's "else General" — a cache that said
+`General` would be the linked arm reaching the same string by another route.
 
 ### The workbook
 
@@ -81,27 +79,26 @@ widest is `0.2` and not `1`.
 
 ### §4 step 4 — the left band follows the format
 
-The one rectangle the formats move is the value band, `widest label + 2 + 2.25`, because §4 step 4
-measures **formatted** labels. In the bundled Carlito at 9 pt every digit and `$` is **4.5615**, `,`
-**2.2456**, `.` **2.2720** and `%` **6.4336**, so:
+The one margin the formats move is the left one, because §4 step 4 measures **formatted** labels.
 
-| chart | widest label | left band | `rect_plot` |
-|---|---|---|---|
-| `Linked 1` | `$1,000.00` (and every label after it), **36.4482** | 40.6982 | (97.0982, 157.8) 235.3018 × 190.15 |
-| `Linked 2` | `10.0%` (and every label after it), **22.3901** | 26.6401 | (83.0401, 412.8) 249.3599 × 190.15 |
-| `Dates 1` | `0.2`, **11.3950** | 15.645 | (72.045, 172.8) 260.355 × 190.15 |
-| `Dates 2` | `100`, **13.6846** | 17.9346 | (74.3346, 427.8) 258.0654 × 190.15 |
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
 
-— each under a `1.2 × 14 + 6 = 22.8` title band in a 228 pt inner rect, over a `15.05` category band.
-The same data at General would have made `Linked 1`'s band `4 × 4.5615 + 4.25 = 22.496`: 18.2 pt of plot
-width is the currency format's.
+| chart | left | top | right | bottom |
+|---|---|---|---|---|
+| `Linked 1` | 56.3 | 40.8 | 11.0 | 25.1 |
+| `Linked 2` | 40.7 | 40.8 | 11.0 | 25.1 |
+| `Dates 1` | 28.4 | 40.8 | 11.0 | 25.1 |
+| `Dates 2` | 31.0 | 40.8 | 11.0 | 25.1 |
+
+`Linked 1`'s left margin is the engine's own number: the cached code is a currency one and the cells
+carry none, and Excel labels this axis from the cells.
 
 ### §3.1 — the bars
 
-`m = 1`, `g = 1.5`: `b = S / 2.5`. `Linked 1`: `S = 235.3018 / 3 = 78.4339`, `b = 31.3736`; the
-bar of 1250.5 is `1250.5 / 3500 × 190.15 =` **67.9379** pt. `Linked 2`: the bar of 0.12 is
-`0.12 / 0.9 × 190.15 =` **25.3533**. `Dates 1`: `S = 65.0888`, `b = 26.0355`, the bar of 0.35
-`0.35 / 1.4 × 190.15 =` **47.5375**. One series each, no `c:spPr`: every bar is accent 1, `4472C4`.
+`m = 1`, `g = 1.5`: `b = S / 2.5`, each bar centred in its slot. One series each, no `c:spPr`: every bar
+is accent 1, `4472C4`. `Linked 1`'s bar of 1250.5 is `1250.5 / 3500` of the plot, **62.2194** pt.
 
 ## Expected report
 
@@ -109,8 +106,8 @@ bar of 1250.5 is `1250.5 / 3500 × 190.15 =` **67.9379** pt. `Linked 2`: the bar
 and §12 keys `F-CHT-axis-numfmt` on that, and each is `rendered` — no format code here asks for a `*`
 fill, a `_` skip or a section colour, the three answers `OPEN-32`(j) says an axis label has nowhere to
 put. `rendered` is kept out of a `convert` report (FS-09 §6), so the `features[]` array carries **no
-`F-CHT-*` row**. The run carries the font front's W5002 and, unlicensed, W9001; its terminal condition is
-FS-09 §4's `warnings`, **exit 1**.
+`F-CHT-*` row**. The run carries the font front's W5002, which is `info`; its terminal condition is
+FS-09 §4's `success`, **exit 0**.
 
 ## Provenance
 
@@ -142,7 +139,7 @@ golden.
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
-**exit 1**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT,
+**exit 0**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT,
 so it offers none of the four chart parts to a renderer and each keeps FS-05 §12's sentence:
 **W4021**, and every construct §12's table keys on reported `unsupported` — `F-CHT-axis-category`,
 `F-CHT-axis-value`, `F-CHT-column-clustered`, `F-CHT-gridlines`, `F-CHT-series-colors` and

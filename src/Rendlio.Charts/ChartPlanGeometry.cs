@@ -47,7 +47,7 @@ internal sealed partial class ChartPlanBuilder
 
         Record(ChartConstruct.Legend, FeatureStatus.Rendered);
 
-        TextProps? props = legend.TxPr ?? _chart.TxPr;
+        TextProps? props = OverChart(legend.TxPr);
         FontKey font = _text.Key(props);
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         Rgba color = _text.Color(props);
@@ -581,7 +581,7 @@ internal sealed partial class ChartPlanBuilder
 
         TextSegment look = TitleRunLook(
             runs[0],
-            stated.TxPr ?? _chart.TxPr,
+            OverChart(stated.TxPr),
             ChartDefaults.TextSizePt);
         if (runs.Skip(1).Any(run => run.Props != runs[0].Props && run.Text.Trim().Length > 0))
         {
@@ -835,19 +835,21 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                if (!one.NoFill)
+                PointLook? own = one.PointLooks?.GetValueOrDefault(i);
+                Rgba color = own?.Color ?? (one.VaryColors ? SeriesPalette.Color(i, _context.Theme) : one.Color);
+                if (!(own?.NoFill ?? one.NoFill))
                 {
-                    body.Add(new IrFillRectOp(bar, one.Color.Value));
+                    body.Add(new IrFillRectOp(bar, color.Value));
                 }
 
                 // §3.1 step 4: "No outline by default; c:spPr/a:ln honoured when explicit." A
                 // width outside a:ln's type — negative, which the IR validator refuses — is read as
                 // absent, the same guard §3.2's stroke takes.
-                if (one.Outline is { } outline)
+                if ((own?.Line ?? one.Outline) is { NoLine: false } outline)
                 {
                     body.Add(new IrStrokePathOp(
                         Rectangle(bar),
-                        (outline.Color ?? one.Color).Value,
+                        (outline.Color ?? color).Value,
                         Width(outline.WidthPt, SeriesLineWidthPt)));
                 }
             }
@@ -969,19 +971,32 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// The text one axis's labels are drawn in: §7's defaults, overridden by that axis's own
-    /// <c>c:txPr</c> — or, where the axis states none, the chart's.
+    /// §7: an element's own <c>c:txPr</c> over the chart's, attribute by attribute — an axis that states a
+    /// size alone keeps the chart's face and colour (measured, FS-05 §7).
     /// </summary>
-    /// <remarks>
-    /// <b>The axis's own <c>c:txPr</c> is the override §7 names for its labels</b> — "overridable by
-    /// <c>c:txPr</c>" — and it is the nearest one, so it is read first and whole, the reading the
-    /// legend's <c>c:txPr</c> already takes against the chart's (FS-05 <c>OPEN-36</c>(c)). Read
-    /// from the chart-level properties alone, an axis stating 10 pt bold labels drew them at 9 pt
-    /// regular (<c>CHT/title-legend-text</c>).
-    /// </remarks>
+    private TextProps? OverChart(TextProps? own)
+    {
+        if (own is null || _chart.TxPr is not { } chart)
+        {
+            return own ?? _chart.TxPr;
+        }
+
+        return own with
+        {
+            Family = own.Family ?? chart.Family,
+            SizePt = own.SizePt ?? chart.SizePt,
+            Bold = own.Bold ?? chart.Bold,
+            Italic = own.Italic ?? chart.Italic,
+            Color = own.Color ?? chart.Color,
+        };
+    }
+
+    /// <summary>
+    /// The text one axis's labels are drawn in: its own <c>c:txPr</c>, the chart's, and §7's defaults.
+    /// </summary>
     private AxisText LabelTextOf(ChartAxis? axis)
     {
-        TextProps? props = axis?.TxPr ?? _chart.TxPr;
+        TextProps? props = OverChart(axis?.TxPr);
         FontKey font = _text.Key(props);
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         return new AxisText(font, sizePt, _text.Color(props), props?.RotationDeg, _text.LineHeight(font, sizePt));

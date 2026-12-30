@@ -11,7 +11,7 @@ namespace Rendlio.Charts;
 /// <remarks>
 /// <para>
 /// <b>The same plan/paint split as §3.1's bars.</b> Every report entry a scatter series owes — W4009
-/// for an x §3.5 reads as ordinals, W4004 for a smooth style, W4014 for a symbol §8 does not know,
+/// for an x §3.5 reads as ordinals, W4014 for a symbol §8 does not know,
 /// the readings <c>OPEN-39</c> records — is written while the series is read, and the paint methods
 /// only turn what was decided into ops. The two exceptions are the vertex hold of
 /// <c>OPEN-39</c>(j) and the zero-marker thinning of <c>OPEN-39</c>(l), which need the plot
@@ -302,8 +302,8 @@ internal sealed partial class ChartPlanBuilder
     /// <remarks>
     /// <para>
     /// §3.5: "<c>marker</c>/<c>none</c> → markers only; <c>lineMarker</c> → line + markers; <c>line</c>
-    /// → line only; <c>smooth</c>/<c>smoothMarker</c> → the curve of §3.6", which this milestone draws
-    /// straight with W4004. <b><c>none</c> is drawn as §3.5 reads</b>, markers and no line — and
+    /// → line only; <c>smooth</c>/<c>smoothMarker</c> → the curve of §3.6", for a series
+    /// that states no <c>c:smooth</c>. <b><c>none</c> is drawn as §3.5 reads</b>, markers and no line — and
     /// ECMA-376 defines it as "not … connected with straight lines and markers shall not be drawn",
     /// which is FS-05 <c>OPEN-39</c>(a): the section is the requirement and the disagreement is a row,
     /// not a fix. <b>Which smooth style draws markers</b> §3.5 does not say; ECMA-376 states markers
@@ -760,7 +760,7 @@ internal sealed partial class ChartPlanBuilder
 /// <summary>What one <c>c:scatterStyle</c> draws.</summary>
 /// <param name="Line">Whether the points are joined by a polyline.</param>
 /// <param name="Markers">Whether each point draws its §8 marker.</param>
-/// <param name="Smooth">Whether the line is §3.6's curve — drawn straight at this milestone, W4004.</param>
+/// <param name="Smooth">Whether the line is §3.6's curve.</param>
 internal readonly record struct ScatterDraws(bool Line, bool Markers, bool Smooth);
 
 /// <summary>The two axes §1 binds a scatter plot to.</summary>

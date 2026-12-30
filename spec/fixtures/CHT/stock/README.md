@@ -68,8 +68,9 @@ An ordinary workbook — four charts over four small tables. Probed with
 
 ## Expectation at this milestone
 
-**Not met.** Nothing renders a chart at M1: the whole report contribution is FS-05 §12's one W4021 per
-part with every construct `unsupported`. Note that `vhlc` and `vohlc` also carry §12's
+**Not met.** This family is not drawn yet. `hlc` and `ohlc` report FS-05 §12's W4021 with every construct
+`unsupported`; `vhlc` and `vohlc` draw their volume columns and leave the stock plot out with **W4002** and
+**W4019**. Note that `vhlc` and `vohlc` also carry §12's
 `F-CHT-secondary-axis` evidence, which is a true positive — they really are two chart-type children on
 two axis pairs. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup §3.9 is read from.
 

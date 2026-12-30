@@ -64,7 +64,7 @@ An ordinary workbook — seven charts over three small tables. Probed with
 
 ## Expectation at this milestone
 
-**Not met.** Nothing renders a chart at M1: the whole report contribution is FS-05 §12's one W4021 per
+**Not met.** This family is not drawn yet: the whole report contribution is FS-05 §12's one W4021 per
 part with every construct `unsupported`. What this package is for is §3.7's text, every sentence of
 which is backed by a sheet here, and §3.10's ofPie paragraph, whose claim is a **negative** — that the
 part states no layout — which only a real Excel-written `c:ofPieChart` can support.

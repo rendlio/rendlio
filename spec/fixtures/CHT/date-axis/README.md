@@ -70,10 +70,8 @@ Ordinary date-formatted cells throughout; nothing here is meant to be refused.
 **Drawn, with the date axis as a category axis.** All three charts are line charts, which
 `ChartRenderer` draws, so a conversion reports `F-CHT-date-axis` at `approximated` with **W4017**
 (`info`) per chart — the dates evenly spaced rather than placed on a time scale, so `gap-days`'
-seven-day gap is not drawn to scale — beside `F-CHT-data-labels` at `approximated` with W4013, and
-`F-CHT-markers` at `approximated`: each plot sets the show-markers flag and its series states no
-`c:marker`, which is FS-05 `OPEN-35`(a)'s arm, so no marker is drawn. No golden IR. A diagnose still
-reports every construct at `unsupported` under FS-05 §12's W4021 (below). When §5.2 lands, W4017
+seven-day gap is not drawn to scale. Each plot sets the show-markers flag, so each point has a marker
+(§3.2). The dates do not fit level and are drawn turned (**W4022**). No label is owed: every `c:show…` flag here is 0. No golden IR. When §5.2 lands, W4017
 narrows to a `c:dateAx` whose cached categories are not numeric, and the pitch table above is what
 the assertions pin.
 
@@ -85,10 +83,9 @@ offers no chart part to a renderer and each of the three keeps FS-05 §12's sent
 every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-numfmt`,
 `F-CHT-axis-value`, `F-CHT-data-labels`, `F-CHT-date-axis`, `F-CHT-gridlines`, `F-CHT-legend`,
 `F-CHT-line`, `F-CHT-series-colors` and `F-CHT-title` — with a detail that names the verb rather
-than implying a render. W4013 and W4017 are a conversion's alone, raised by the renderer that draws
-the plot. That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is
-why FS-09 §4 makes a diagnose's exit 2 a statement about the file and not a forecast of a
-conversion's exit.
+than implying a render. W4017 is a conversion's alone, raised by the renderer that draws the plot.
+That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09
+§4 makes a diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
 
 `spec/fixtures/LAY/hash-hinting-budget` holds these same bytes and states the same verdicts.
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries both as stated rows and **asserts

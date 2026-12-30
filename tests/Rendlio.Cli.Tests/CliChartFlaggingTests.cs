@@ -185,7 +185,7 @@ public sealed class CliChartFlaggingTests : IDisposable
         // here first.
         IReadOnlyList<string> published = PublishedCodes();
 
-        published.Count.ShouldBe(21, "FS-05's table is twenty-one rows; the census matched " + published.Count);
+        published.Count.ShouldBe(22, "FS-05's table is twenty-two rows; the census matched " + published.Count);
         foreach (string code in published)
         {
             if (!string.Equals(code, ChartWarnings.ChartNotRendered, StringComparison.Ordinal))

@@ -91,7 +91,7 @@ public enum ChartConstruct
     /// </summary>
     SeriesColors,
 
-    /// <summary>§3.2, §3.5 and W4004 — <c>c:smooth</c>, or a smooth <c>c:scatterStyle</c>.</summary>
+    /// <summary>§3.2, §3.5 and §3.6 — <c>c:smooth</c>, or a smooth <c>c:scatterStyle</c>.</summary>
     Smooth,
 
     /// <summary>§4.5 and W4005 — <c>c:manualLayout</c> under <c>c:plotArea/c:layout</c>.</summary>

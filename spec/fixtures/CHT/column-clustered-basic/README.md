@@ -2,7 +2,7 @@
 
 **Exercises:** FS-05 **§3.1** steps 1–4 (`b`, `gw`, `x0`, `x_j`, the bar extent), the **§4** layout
 pipeline steps 1–7, **§5**'s value-axis ladder and its axis number format, **§7**'s accent cycle and
-text defaults, **§9**'s right-hand legend and **§10**'s upright glyph stack — one clustered column
+text defaults, **§9**'s right-hand legend and **§10**'s turned axis title — one clustered column
 chart, three series, four categories, with an **explicit** `c:gapWidth` and `c:overlap`.
 
 **Registered under:** `F-CHT-column-clustered`, `F-CHT-axis-value`, `F-CHT-axis-category`,
@@ -11,9 +11,9 @@ eight M1 ids RE-1244 flipped that this fixture draws.
 
 ## Intent
 
-**Every number below is computed by hand from the section that states it, and then checked against
-the golden.** That is the whole point of the fixture: a golden alone pins arithmetic without saying
-which rule produced it, so §3.1's and §5's formulas are worked through here and
+**The scale and the bars below are worked out by hand from the section that states them; the other
+coordinates are the golden's.** That is the whole point of the fixture: a golden alone pins numbers
+without saying which rule produced them, so §3.1's and §5's formulas are worked through here and
 `ChartRenderFixtureTests` asserts the ones a reader would check first.
 
 ### The workbook
@@ -47,68 +47,49 @@ than the file's.
 ### §4 steps 1–5 — the rectangles
 
 `rect_chart` is the anchor's: **(50.4, 144) → (338.4, 384)**, 288 × 240 pt. Step 1 fills it with the
-theme's bg1 and strokes its border at 0.75 pt sRGB(217,217,217), then insets 6 pt on all sides.
-Step 2's title band, step 3's legend reserve and step 4's axis bands leave
+theme's bg1 and strokes a grey border at the theme's first line width, **0.5 pt**. Its corners are
+rounded: the part states no `c:roundedCorners` and Excel did not write it.
 
-    rect_plot = (93.9417, 172.8) 205.1222 × 190.15 pt
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
 
-which is the `clipRect` §4 step 7 wraps the series in. Each band, from the section:
+Here they are **68.3** left, **40.8** top, **54.3** right and **25.1** bottom, which leaves
 
-| band | §4 | arithmetic | pt |
-|---|---|---|---|
-| title, top | step 2 | `wrappedTextHeight + 6` = `1.2 × 14 + 6` | 22.8 |
-| legend, right | step 3 | widest entry + 8, under the 0.30 × 276 cap — `4.94 + 2.15 + 18.2461 + 8` | 33.3361 |
-| value labels, left | step 4 | widest label + 2 + 2.25 — `1,800` at 9 pt is 20.4917 | 24.7417 |
-| value-axis title, left | step 4 | one line height + 2 = `1.2 × 9 + 2` | 12.8 |
-| category labels, bottom | step 4 | `1.2 × 9 + 2 + 2.25` | 15.05 |
+    rect_plot = (118.7168, 184.7982) 165.3098 × 174.1447 pt
 
-— which leaves `276 − 33.3361 − 24.7417 − 12.8 =` **205.1222** wide and
-`228 − 22.8 − 15.05 =` **190.15** tall. **Every one of those bands is computed from §7's 9 pt**, so
-a chart's whole geometry moves with that one number and not just its glyphs.
+— the `clipRect` §4 step 7 wraps the series in. The left margin holds the value axis's title and its
+labels, the right one the legend.
 
 ### §5 — the value axis
 
-Plotted data spans **720 … 1600**. Step 3's include-zero pulls the floor to **0**; step 4 pads only
-the end that is not zero, `pad = 0.05 × 1600 = 80` → **1680**. Step 5: `span = 1680`,
-`rough = span/10 = 168`, `k = floor(log10 168) = 2`, `f = 1.68 ≤ 2`, so `u = 2 × 10² =` **200**.
-Step 6 snaps to `[0, 1800]` — `ceil(1680/200) = 9` — and `d = 9`, which is inside §5 step 7's
-5–10 band, so the ladder stops there.
+Plotted data spans **720 … 1600**, which is not far from zero, so step 3's include-zero pulls the floor
+to **0**; step 4 pads only the end that is not zero, `pad = 0.05 × 1600 = 80` → **1680**. Step 5:
+`span = 1680`, `rough = span/10 = 168`, `k = floor(log10 168) = 2`, `f = 1.68 ≤ 2`, so
+`u = 2 × 10² =` **200**. Step 6 snaps to `[0, 1800]` — `ceil(1680/200) = 9` — and `d = 9`, for which the
+axis has room.
 
 | axisMin | axisMax | unit | ticks |
 |---|---|---|---|
 | 0 | 1800 | 200 | 0, 200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800 |
 
-**The divisor is ten and there is no walk back down**, which is what this row is worth reading
-twice: `rough = span/5` would give `f = 3.36` and `u = 500`, snapping to `[0, 2000]` at `d = 4` — a
-different axis, a different plot rectangle and a different height for every bar on the page. §5 step
-5 measured the ten (42 of the rig's 45 readings against 21), and step 7 measured the absence of the
-lower clause (it fired on none of fifteen cases).
-
 Through the axis's own `#,##0` (§5's explicit-`@formatCode` arm) the labels read
 **`0`, `200`, `400`, `600`, `800`, `1,000`, `1,200`, `1,400`, `1,600`, `1,800`**, and
-`c:majorGridlines` draws one 0.75 pt sRGB(217,217,217) line across the plot at each. The category
-axis's line lies at the value axis's zero crossing, which here is the same y as the first gridline —
-so the golden holds **eleven** such lines and **ten** distinct tick positions.
+`c:majorGridlines` draws one 0.5 pt black line across the plot at each — black because the part states no
+colour and Excel did not write it (§7). The category axis's line lies at the value axis's zero crossing,
+which here is the same y as the first gridline — so the golden holds **eleven** such lines and **ten**
+distinct tick positions.
 
 ### §3.1 — the bars
 
-`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 205.1222/4 =` **51.28055**.
+`m = 3`, `g = gapWidth/100 = 0.5`, `o = overlap/100 = −0.2`, `S = W/n = 165.3098/4 =` **41.3275**.
 
-1. `b = S / (m − (m−1)·o + g) = 51.28055 / (3 + 0.4 + 0.5) = 51.28055 / 3.9 = 13.148859`, which
-   the golden holds as **13.1489**
-2. `gw = b × (m − (m−1)·o) = 13.148859 × 3.4 = 44.706121`; `x0 = P.left + (S − gw)/2
-   = 93.9417 + 3.287214 = 97.228914`, which the golden holds as **97.2289**
-3. `x_j = x0 + j·b·(1−o) = x0 + j × 15.778631` → **97.2289, 113.0075, 128.7862** in slot 0
-4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/1800 × 190.15`
+1. `b = S / (m − (m−1)·o + g) = S / 3.9 =` **10.5968**
+2. `gw = b × (m − (m−1)·o) = b × 3.4`; `x0 = P.left + (S − gw)/2 =` **121.366**
+3. `x_j = x0 + j·b·(1−o) = x0 + j × 1.2·b` → **121.366, 134.0821, 146.7983** in slot 0
+4. bar extent from `y(0)` to `y(v)`; `y(v) = P.bottom − v/1800 × H`
 
-So `2024`'s North bar is `1200/1800 × 190.15 =` **126.7667** pt tall with its top at
-`362.95 − 126.7667 =` **236.1833**, which is what the golden holds.
-
-**Carry the full quotient, not the printed one.** Every operand above is shown at the precision the
-IR prints it and the chain is computed at full precision — rounding `b` to `12.5774` before
-multiplying by 3.4 moves `x0` by a ten-thousandth of a point and puts the prose one digit off its own
-golden. Where the last place of a sum disagrees with the golden it is the printed operand that is
-approximate: **the golden is the authority, and the tests read it.**
+So `2024`'s North bar is `1200/1800 × 174.1447 =` **116.0965** pt tall, which is what the golden holds.
 
 ### §7 — the colours
 
@@ -119,35 +100,26 @@ system colour.
 
 ### §9 — the legend
 
-`c:legendPos val="r"`, so a single column on the right: one **4.94 pt** filled square per series in
-document order, a **2.15 pt** gap to the text, and a row pitch of **16.875 pt** — §9's measured
-`Legend.Height` for one row at the 9 pt text §7 gives it. The three samples share an x
-(**303.0639**) and step 16.875 pt apart: 256.055, 272.93, 289.805.
-
-That x is §9's last row rather than step 3's arithmetic. The widest entry's text ends at
-**328.4**, which is **10 pt** inside the chart area's right edge of 338.4 — §9's
-"legend box → chart-area edge", measured on the rig at 10.03 pt. Step 3 states how wide the
-reserve is and not where in it the box sits, so half of its 8 pt pad falls outside the box
-(4 pt, on top of step 1's 6 pt inset) and half between the plot and the legend — a split
-neither section states, carried by `OPEN-32`(r).
-
-No entry wraps here. The widest of `2024`/`2025`/`2026` is 18.2461 pt at 9 pt, so the column is
-`4.94 + 2.15 + 18.2461 + 8 =` 33.3361 pt against a cap of `0.30 × 276 =` 82.8 — well under it, and
-§9's wrap arm (`CHT/`… none yet; `ChartRendererTests` is what exercises it) is not reached.
+`c:legendPos val="r"`, so a single column on the right: one filled square of **5.5 pt** per series in
+document order, a **2.5 pt** gap to the text, and a row pitch of **18.077 pt** — a line of the 10 pt text
+and 5.87 pt (§4.9). The widest entry's text ends **10.1 pt** inside the chart area's right edge, and the
+column is centred between the title's band and the chart area's bottom edge. No entry wraps here;
+`CHT/legend-positions` is where one does.
 
 ### §10 — the value-axis title
 
-The IR carries no rotation op at this milestone, so `revenue` is drawn as an upright stack: one
-`text` op per grapheme cluster, each centred on one axis, baselines descending by `1.1 × 9 =`
-**9.9 pt**. The occurrence is reported with **W4010**, which is the only code this fixture raises.
+`revenue` is drawn as an **outline**: its glyphs' own contours, turned a quarter, as one filled path left
+of the labels. It cannot be selected or searched, which **W4022** says; it is the only code this fixture
+raises. Both titles are 18 pt regular Arial, because neither run's paragraph states an `a:defRPr`, which
+leaves them on DrawingML's own defaults (§7). Every other text of the chart is 10 pt.
 
 ## Expected report
 
-One `info` warning, **W4010**, located on the frame (`Revenue!A7!Revenue 1`). Every construct the
+One `info` warning, **W4022**, located on the frame (`Revenue!A7!Revenue 1`). Every construct the
 chart carries is `rendered`, and FS-09 §6 keeps `rendered` entries out of a `convert` report — so the
-`features[]` array carries **no `F-CHT-*` row at all** and the run's terminal condition is FS-09 §4's
-`warnings`, exit 1. `ChartRendererTests` is what reads the statuses themselves, off an accumulator
-the renderer was handed directly.
+`features[]` array carries **no `F-CHT-*` row at all**. The font front's W5002 is `info` as well, so the
+run's terminal condition is FS-09 §4's `success`, exit 0. `ChartRendererTests` is what reads the statuses
+themselves, off an accumulator the renderer was handed directly.
 
 ## Provenance
 
@@ -181,7 +153,7 @@ ordinary one-sheet workbook with one ordinary clustered column chart.
 
 - `The_committed_golden_is_the_canonical_IR_of_the_conversion` — the whole document, byte for byte.
 - `S8_two_runs_of_one_workbook_produce_identical_IR` — §11 S8.
-- `S1`, `S2`, `S3`, `S5`, `S6` — the chart area, the title and the §10 stack, the legend, the
+- `S1`, `S2`, `S3`, `S5`, `S6` — the chart area, the title and the §10 turn, the legend, the
   gridlines, the accent cycle.
 - `F1_to_F6_the_column_bars_are_where_section_3_1_puts_them` — the four formulas above, each read off
   the drawn rectangles rather than restated.
@@ -190,7 +162,7 @@ ordinary one-sheet workbook with one ordinary clustered column chart.
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** where the conversion above answers
-**exit 1**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no
+**exit 0**, and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no
 LAYOUT, so it offers the chart part to no renderer and the part keeps FS-05 §12's sentence:
 **W4021**, and every construct §12's table keys on reported `unsupported` — `F-CHT-axis-category`,
 `F-CHT-axis-numfmt`, `F-CHT-axis-value`, `F-CHT-column-clustered`, `F-CHT-gridlines`,

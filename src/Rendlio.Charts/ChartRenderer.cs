@@ -183,16 +183,13 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
-        "The legend does not fit the reserve FS-05 §4 step 3 caps at 0.30 of the chart's inner "
-        + "rectangle, and the entries past it are not drawn (FS-05 §9).";
+        "The legend has more entries than the chart has room for, and the ones past it are not drawn "
+        + "(FS-05 §9).";
 
     /// <summary>The detail §9's wrapping arm carries — a name folded, not an entry dropped.</summary>
     private const string LegendWrappedDetail =
-        "A legend entry's text is wider than the reserve FS-05 §4 step 3 caps at 0.30 of the chart's "
-        + "inner rectangle, so §9 wraps it onto further lines rather than shortening it. Every entry "
-        + "is drawn whole; what moves is the entries after it, and the plot, because the legend is "
-        + "taller than one line per series. §9 states the wrap and not the pitch of the lines it "
-        + "makes (FS-05 OPEN-32).";
+        "A legend entry is wider than a side legend holds, so FS-05 §9 wraps it onto further lines. Every "
+        + "entry is drawn whole; a line may break a word away from where Excel breaks it (OPEN-40).";
 
     /// <summary>The detail §5's dense-category arm carries — FS-05 OPEN-32(p).</summary>
     private const string DenseCategoryAxisDetail =
@@ -1078,6 +1075,13 @@ internal sealed partial class ChartPlanBuilder
 
         ReportSeriesDecorations(member, one);
 
+        // §7: a bar plot of one series that varies its colours takes the cycle point by point.
+        bool vary = member.Plot.VaryColors == true && member.Plot.Series.Count == 1 && one.Fill is null;
+        if (vary && _chart.Legend is not null)
+        {
+            Record(ChartConstruct.Legend, FeatureStatus.Approximated, VariedBarsLegendDetail);
+        }
+
         return new PlottedSeries(
             index,
             one.Name ?? PlottedData.FallbackName(index),
@@ -1091,8 +1095,36 @@ internal sealed partial class ChartPlanBuilder
             // The element's absence is not a no: the schema's own default is yes, and Excel follows it for
             // any part it did not write itself.
             InvertNegative = one.InvertIfNegative ?? !_chart.StatesLanguage,
+            VaryColors = vary,
+            PointLooks = PointLooks(one, index),
         };
     }
+
+    /// <summary>What each <c>c:dPt</c> of a bar series states for its own bar.</summary>
+    private Dictionary<int, PointLook>? PointLooks(ChartSeries one, int index)
+    {
+        Dictionary<int, PointLook>? looks = null;
+        foreach (DataPoint point in one.Points)
+        {
+            if (point.Idx is not { } at || (point.Fill is null && point.Line is null))
+            {
+                continue;
+            }
+
+            looks ??= [];
+            looks[at] = new PointLook(
+                point.Fill is null or { Kind: FillKind.None } ? null : SeriesColor(index, point.Fill),
+                point.Fill is null ? null : point.Fill.Kind == FillKind.None,
+                point.Line);
+        }
+
+        return looks;
+    }
+
+    /// <summary>The detail a legend beside varied bars carries.</summary>
+    private const string VariedBarsLegendDetail =
+        "Each bar takes its own colour and the legend names the series once; Excel lists every category "
+        + "(FS-05 §9).";
 
     /// <summary>§2's no-data arm: W4001, and the colour slot and legend entry kept.</summary>
     /// <returns>Whether the series has a value cache to plot.</returns>
@@ -1502,11 +1534,10 @@ internal sealed partial class ChartPlanBuilder
     /// <c>c:txPr</c>/<c>c:title/c:tx/c:rich</c> run properties", so a run's <c>a:rPr</c> is applied
     /// over the title's — its size, weight, slant, face and colour each where the run states it and
     /// the title's where it does not (FS-05 <c>OPEN-36</c>(c) records the attribute-by-attribute
-    /// reading). Read as one string at the title's properties, a two-run title of 18 pt bold red
-    /// and 12 pt blue drew both runs at 14 pt grey (<c>CHT/title-legend-text</c>).
+    /// reading).
     /// </para>
     /// <para>
-    /// <b>A line is as tall as its tallest run.</b> §4 step 2's band is "wrappedTextHeight + 6 pt"
+    /// <b>A line is as tall as its tallest run.</b> §4 step 2's band is the title's lines and 20.1 pt
     /// and §4 step 4 defines a font line height as 1.2 × size; a line carrying two sizes takes the
     /// larger, and every run on it sits on that run's baseline (OPEN-36(b)). A title of one run —
     /// every title before this change — is one segment, wraps and measures exactly as it did, and
@@ -1523,7 +1554,7 @@ internal sealed partial class ChartPlanBuilder
 
         Record(ChartConstruct.Title, FeatureStatus.Rendered);
 
-        TextProps? props = _chart.Title?.TxPr ?? _chart.TxPr;
+        TextProps? props = OverChart(_chart.Title?.TxPr);
         _titleSegments = TitleSegments(_titleText, props);
         _titleLines = _text.WrapSegments(_titleSegments, inner.W);
 

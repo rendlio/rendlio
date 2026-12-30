@@ -63,11 +63,9 @@ Excel wrote the four-axis shape itself, so the package is by construction one it
 charts, which `ChartRenderer` draws, so no part keeps FS-05 §12's W4021. On `two-axes` and
 `two-axes-line` the plot bound to the second `c:axId` pair is a secondary axis group, which a
 conversion does not draw: `F-CHT-secondary-axis` at `unsupported` with **W4019** per chart, and the
-omitted plot's own `F-CHT-column-clustered` or `F-CHT-line`, and its `F-CHT-data-labels`, at
-`unsupported` beside it; the plot on the first pair is drawn. `all-secondary` is drawn, its labels
-`approximated`. W4013 is raised on all three sheets, the labels not being drawn, and `two-axes-line`
-also reports `F-CHT-markers` `approximated` (its plot sets the show-markers flag and its series
-states no `c:marker`, FS-05 `OPEN-35`(a)). This package carries no golden IR. When §5.1 lands, W4019
+omitted plot's own `F-CHT-column-clustered` or `F-CHT-line` at `unsupported` beside it; the plot on the
+first pair is drawn. `all-secondary` is drawn whole. No chart asks for a data label: every `c:show…` flag
+is 0. This package carries no golden IR. When §5.1 lands, W4019
 is retired and this fixture's axis table is what the assertions pin.
 
 ## Do not re-pack this file

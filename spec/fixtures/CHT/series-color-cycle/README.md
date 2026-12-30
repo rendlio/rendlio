@@ -2,8 +2,8 @@
 
 **Exercises:** FS-05 **§7**'s series colour cycle over its whole period — the six accents, the six
 darker variants and the six lighter ones — on an eighteen-series line chart; **§8**'s `auto` symbol
-cycle past its eighth series; and **§9**'s `r` legend past one column: a second column under the 0.30
-cap, then the clip and **W4012**.
+cycle past its eighth series; and **§9**'s `r` legend with more entries than its one column holds: the
+clip and **W4012**.
 
 **Registered under:** `F-CHT-series-colors`, `F-CHT-line`, `F-CHT-markers` and `F-CHT-legend`.
 
@@ -12,8 +12,7 @@ cap, then the clip and **W4012**.
 **One assertion per series colour.** §7's cycle is one formula with three arms, and a chart with
 fewer than thirteen series never reaches the third; this one has eighteen, so every arm is drawn six
 times and `ChartRenderFixtureTests.S6_series_j_takes_section_7s_colour_for_j` is one row per series.
-Every colour below is computed by hand from §7's own rule, and the legend's packing from §4 step 3 and
-§9 — then checked against the golden.
+Every colour below is computed by hand from §7's own rule, then checked against the golden.
 
 ### The workbook
 
@@ -73,48 +72,44 @@ series — §8's own decision, since the rig authored eight:
 | symbol | diamond | square | triangle | x | star | circle | plus | dot |
 
 At size 5: the triangle's side is 5 and its height `5 × √3/2 = 4.3301`, its box centred on the
-point; the dot is a filled bar 2.5 × 0.95 (`0.5 × size` by `0.19 × size`); x, star and plus are
-stroked at §8's 0.75 pt pen.
+point; the dot is a filled bar 2.5 × 0.95 (`0.5 × size` by `0.19 × size`). A filled shape has an edge in
+its own colour; x, star and plus are strokes alone. Edge and pen are the theme's first line width, 0.5 pt.
 
 ### §4 steps 1–5 — the rectangles
 
-`rect_chart` is **(50.4, 144) → (338.4, 294)**, 288 × 150 pt; the inner rect is (56.4, 150) 276 × 138.
-No title. The bands are step 4's value labels on the left — `10`…`25` at 9 pt are 9.1230, so
-`9.1230 + 2 + 2.25 = 13.373` — and the category labels at the bottom, `1.2 × 9 + 2 + 2.25 = 15.05`;
-the legend's is below. They leave
+`rect_chart` is **(50.4, 144) → (338.4, 294)**, 288 × 150 pt. No title.
 
-    rect_plot = (69.773, 150) 185.6809 × 122.95 pt
+The plot's four margins inside its frame are the ones desktop Excel leaves (FS-05 §4.9, read from
+Excel's own plot area on 29 December 2026 at build 16.0.20625.20254), and `ChartFixtureCharts` holds
+the engine to them within half a point.
+
+Here they are **25.9** left, **11.1** top, **57.1** right and **25.1** bottom, which leaves
+
+    rect_plot = (76.3367, 155) 204.5266 × 113.943 pt
 
 ### §9 — the legend, past one column
 
-Every name is one or two digits, `1`…`9` at **4.5615** pt and `10`…`18` at **9.1230**, so one entry is
-`19.20 + 2.15 + 9.1230 = 30.4730` wide and §4 step 3's column `30.4730 + 8 = 38.4730`. The cap is
-`0.30 × 276 = 82.8`, which holds `floor(82.8 / 38.4730) = 2` columns. The column's height is the inner
-rect's 138 pt at §9's pitch of **16.875**: eight rows are 135 pt, nine would be 151.875, so
+A legend beside a plot is **one column, always**: Excel opens no second one, however many entries are left
+over. This frame's height holds seven rows of 18.077 pt, so
 
-- **column 1** holds `1` … `8`, **column 2** holds `9` … `16`, and a third column does not fit the cap;
-- **`17` and `18` are clipped**, and the occurrence is **W4012** (`Legend entries clipped after 16`)
+- **`1` … `7` are drawn**, top to bottom;
+- **`8` … `18` are clipped**, and the occurrence is **W4012** (`Legend entries clipped after 7`)
   with `F-CHT-legend` `approximated`.
 
-The reserve is the two columns' **76.9461** pt, not the cap's 82.8, so the box's outer edge stands
-§9's **10 pt** from the chart area's: the second column's two-digit names end at
-`319.277 + 9.1230 = 328.4` against the right edge at 338.4 (FS-05 `OPEN-32`(r)). The box is
-`8 × 16.875 = 135` pt tall, centred in the inner rect, so the rows centre at
-`y = 159.9375 + 16.875·m`, and the columns' samples start at x **259.4539** and **297.927** — one
-column width apart.
+Every clipped series is still plotted. The column is as wide as its widest entry, drawn or not, so a
+two-digit name would end 10.1 pt inside the chart area's right edge.
 
 ### §5 and §3.2 — the axis and the vertices
 
 Plotted data spans **1 … 20**: step 3 pulls the floor to 0, step 4 pads `0.05 × 20 = 1` → 21, step 5
 gives `u = 5`, step 6 snaps to **0 … 25** at `d = 5`: labels `0`, `5`, `10`, `15`, `20`, `25`, six
-gridlines. With `S = 185.6809 / 4 = 46.4202`, the slots centre at **x = 92.9832, 139.4034, 185.8236,
-232.2438**, and `y(v) = 272.95 − v/25 × 122.95 = 272.95 − 4.918·v` — series 1's four vertices are
-`(92.9832, 268.032)`, `(139.4034, 263.114)`, `(185.8236, 265.573)`, `(232.2438, 258.196)`. Every
-series is one run of four, `gap` having nothing to break.
+gridlines. With `S = W / 4`, each vertex is at its slot's centre and at `y(v) = P.bottom − v/25 × H`. Every
+series is one run of four, `gap` having nothing to break, drawn **1.5 pt** wide, three times the theme's
+first line style (§7).
 
 ## Expected report
 
-From FS-05's table, **one `info` W4012**, `Legend entries clipped after 16`, located on the frame
+From FS-05's table, **one `info` W4012**, `Legend entries clipped after 7`, located on the frame
 (`Cycle!A7!Cycle 1`), and one `features[]` entry, **`F-CHT-legend` `approximated`**. Everything else is
 `rendered` and so absent from a `convert` report (FS-09 §6). The run also carries the font front's
 W5002; its terminal condition is FS-09 §4's `warnings`, exit 1.
@@ -149,8 +144,8 @@ bytes at Excel 16.0.20430. Nothing in it is meant to be refused.
   in paint order, and its four markers in the same colour.
 - `F1_the_cycles_vertices_are_at_their_slot_centres_and_values`.
 - `The_symbol_less_markers_take_section_8s_cycle_with_period_eight`.
-- `S3_W4012_the_legend_takes_a_second_column_and_clips_the_last_two_entries` — the sixteen names in
-  two columns of eight at the 16.875 pt pitch, the 10 pt edge, W4012 and its entry.
+- `S3_W4012_the_legend_is_one_column_and_clips_the_entries_past_its_end` — the seven names in one
+  column at one pitch, W4012 and its entry.
 - `S4_the_cycles_value_axis_is_zero_to_twenty_five_by_five`.
 
 `tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.cs` holds the golden and §11 S8 for it with the

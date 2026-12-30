@@ -52,10 +52,10 @@ public enum ScatterStyle
     /// <summary><c>lineMarker</c> — line and markers.</summary>
     LineMarker,
 
-    /// <summary><c>smooth</c> — straight-line rendering + W4004 at M1S.</summary>
+    /// <summary><c>smooth</c> — §3.6's curve, for a series that states no <c>c:smooth</c>.</summary>
     Smooth,
 
-    /// <summary><c>smoothMarker</c> — straight-line rendering with markers + W4004 at M1S.</summary>
+    /// <summary><c>smoothMarker</c> — the same with markers.</summary>
     SmoothMarker,
 }
 

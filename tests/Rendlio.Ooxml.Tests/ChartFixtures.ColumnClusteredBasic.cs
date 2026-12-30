@@ -34,7 +34,7 @@ internal static partial class ChartFixtures
     /// <summary>This fixture's chart title.</summary>
     internal const string ColumnClusteredTitle = "Regional revenue";
 
-    /// <summary>This fixture's value-axis title — §10's upright stack, and W4010.</summary>
+    /// <summary>This fixture's value-axis title — §10's turned outline, and W4022.</summary>
     internal const string ColumnClusteredValueAxisTitle = "revenue";
 
     /// <summary>This fixture's value-axis number format.</summary>

@@ -42,7 +42,7 @@ internal readonly record struct LegendEntryExpectation(string Text, Rgba Color);
 /// <param name="Entries">The entries DRAWN, in paint order — not the ones W4012 clipped.</param>
 /// <param name="LineSamples">
 /// Whether §9's sample is the line/scatter one — a 19.20 pt line at the series' width with its
-/// marker centred on it — rather than the bar/area/pie family's 4.94 pt square.
+/// marker centred on it — rather than the bar/area/pie family's square.
 /// </param>
 /// <param name="Columns">How many columns §9's <c>r</c>/<c>l</c>/<c>tr</c> arm packs the entries into.</param>
 /// <param name="MarkerSamples">
@@ -172,7 +172,7 @@ internal sealed record ChartExpectation(
 /// <b>What a family adds.</b> Nothing here is family-specific except S6's mark count, which the
 /// expectation states — a bar per numeric point, or for a line its polyline runs plus its markers,
 /// as the README counts them — and S3's sample, which <see cref="LegendExpectation.LineSamples"/>
-/// selects: §9's 4.94 pt square for the bar/area/pie families, its 19.20 pt line for line and
+/// selects: §9's square for the bar/area/pie families, its 19.20 pt line for line and
 /// scatter. A family with a third kind of sample adds its matcher to <see cref="Samples"/>.
 /// </para>
 /// </remarks>

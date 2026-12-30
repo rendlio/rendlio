@@ -133,6 +133,63 @@ public sealed partial class ChartRendererTests
         bars.ShouldBe([Accent1, hollow ? Rgba.White.Value : Accent1]);
     }
 
+    /// <summary>§7: a bar's own <c>c:dPt</c> fill, no-fill and outline are that bar's alone.</summary>
+    [Fact]
+    public void A_points_own_fill_recolours_its_bar_and_no_other()
+    {
+        var red = Rgba.FromRgb(0xC0, 0x00, 0x00);
+        ChartSeries series = Series(0, "only", [10.0, 20.0, 30.0]) with
+        {
+            Points =
+            [
+                new DataPoint(1, Solid(red), new LineStyle(red, 1.0, false, false, false), null, null),
+                new DataPoint(2, new FillStyle(FillKind.None, null, null, false, false), null, null, null),
+            ],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, Axes()));
+
+        ops.OfType<IrFillRectOp>().Where(static op => op.Rect.W < 300.0).Select(static op => op.Rgba).ShouldBe([Accent1, red.Value]);
+        ops.OfType<IrStrokePathOp>().Count(op => op.Rgba == red.Value).ShouldBe(1);
+    }
+
+    /// <summary>§7: <c>c:varyColors</c> on a bar plot of one series gives each bar the cycle's next colour.</summary>
+    [Fact]
+    public void Varied_colours_on_one_bar_series_run_the_cycle_over_its_points()
+    {
+        ChartPlot plot = ColumnPlot() with { VaryColors = true, Series = [Series(0, "only", [10.0, 20.0, 30.0])] };
+
+        Paint(Chart(plot, Axes())).OfType<IrFillRectOp>().Where(static op => op.Rect.W < 300.0).Select(static op => op.Rgba)
+            .ShouldBe([Accent1, Accent2, Accent3]);
+
+        using var two = new ChartRendererTests();
+        two.Paint(Chart(plot with { Series = [Series(0, "a", [10.0]), Series(1, "b", [20.0])] }, Axes()))
+            .OfType<IrFillRectOp>().Where(static op => op.Rect.W < 300.0).Select(static op => op.Rgba)
+            .ShouldBe([Accent1, Accent2], "two series keep their own colours");
+    }
+
+    /// <summary>§7: an axis that states a size alone keeps the face and the colour the chart states.</summary>
+    [Fact]
+    public void An_axis_takes_what_it_does_not_state_from_the_charts_own_text()
+    {
+        var navy = Rgba.FromRgb(0x1F, 0x38, 0x64);
+        IReadOnlyList<ChartAxis> axes =
+        [
+            Axes()[0],
+            Axes()[1] with { TxPr = Sized(9.0) },
+        ];
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), axes) with
+        {
+            TxPr = new TextProps("Caladea", 12.0, null, null, navy, null, false, false),
+        });
+
+        IrTextOp value = Text(ops, "30");
+        value.SizePt.ShouldBe(9.0);
+        value.Rgba.ShouldBe(navy.Value);
+        Face(value).UsedFamily.ShouldBe("Caladea");
+    }
+
     /// <summary>§5: <c>c:crosses val="max"</c> on the category axis takes the value axis to the plot's right.</summary>
     [Fact]
     public void An_axis_that_crosses_at_the_far_end_moves_the_other_one_there()

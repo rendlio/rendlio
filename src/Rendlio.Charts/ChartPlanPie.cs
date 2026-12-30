@@ -414,7 +414,7 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private double LegendCapacity(IrRect inner)
     {
-        TextProps? props = _chart.Legend?.TxPr ?? _chart.TxPr;
+        TextProps? props = OverChart(_chart.Legend?.TxPr);
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         double lineHeight = _text.LineHeight(_text.Key(props), sizePt) + ChartDefaults.LegendEntryGapPt;
         double sample = SampleLead(line: null, sizePt);

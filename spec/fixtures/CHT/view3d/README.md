@@ -43,8 +43,8 @@ the floor, the walls and the gridlines drawn on them are all bitmap; the title, 
 the legend text are vector.
 
 **So the projection cannot be measured from this oracle**, and FS-05 §3.10 refuses the family for that
-reason rather than choosing between "Excel's projection" and "the flat 2-D counterpart" on taste. The
-`c:view3D` the file states is read into the model per §1 and rendered from by nothing.
+reason, all but the pie, which §3.3 draws flat. The `c:view3D` the file states is read into the model per
+§1 and rendered from by nothing.
 
 **`c:view3D` as Excel writes it**, with `c:perspective` **absent** although the object model resolves
 it to 30:
@@ -73,11 +73,13 @@ An ordinary workbook — seven charts over three small tables. Probed with
 
 ## Expectation at this milestone
 
-**Not met, and §3.10 says it will stay unmet.** Nothing renders a chart at M1, and the four 3-D
-elements are among the five constructs §3.10 keeps at `unsupported` past M6 — W4002, for the measured
-reason above. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup; the image census
-that carries the refusal lives in the probe record, since the PDF it was taken from is oracle output
-and oracle output is never committed (FS-13; URS SEC-07).
+**One of the seven is drawn, flat.** A conversion draws `pie3d` as the flat pie of the same slices and
+reports `F-CHT-other` at `approximated` with a detail that says so. The other six are left as the sheet
+beneath them: each part keeps FS-05 §12's **W4021** and its constructs are `unsupported`, exit 2, and
+§3.10 says they will stay so. `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pins the markup, and
+`ChartRendererTests.A_three_dimensional_pie_is_drawn_flat_and_named` the flat pie; the image census that
+carries the refusal lives in the probe record, since the PDF it was taken from is oracle output and
+oracle output is never committed (FS-13; URS SEC-07).
 
 ## Do not re-pack this file
 

@@ -1,6 +1,6 @@
 # CHT/pie-explosion — what c:explosion moves a slice by, and what it does to the radius
 
-**Exercises:** FS-05 **§3.3**. Registered on `F-CHT-pie-explosion` (M4).
+**Exercises:** FS-05 **§3.3**. Registered on `F-CHT-pie-explosion` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
@@ -49,9 +49,8 @@ The pie shrinks so the exploded figure occupies the radius the unexploded one wo
 10.88 pt is within 0.13 pt of the distance from that slice's outermost point to the chart area's
 bottom edge (centre y 232.68 + r 99.03 = 331.71; chart area ends at 342.72; margin **11.01 pt**).
 That is consistent with Excel moving the slice as far as it can without leaving the chart area — and
-it is **one sample against one boundary**, so FS-05 records it as the candidate explanation and
-**Open 21** carries the question. §3.3's interim rule clamps to that distance and reports
-`approximated`.
+it is **one sample against one boundary**, so **Open 21** carries the question. Until it is settled a
+point's own explosion is not drawn, and is reported (§3.3).
 
 ## Excel verdict: opens
 
@@ -59,23 +58,20 @@ An ordinary workbook; Excel wrote every `c:explosion` itself.
 
 ## Expectation at this milestone
 
-**Drawn, every slice unexploded.** Since RE-1163 a conversion draws all five pies through FS-05
-§3.3, whose explosion arm at this milestone is the M1S one: every slice is drawn at the radius the
-unexploded pie takes, and each of the four sheets that asks for an explosion reports
-`F-CHT-pie-explosion` `approximated` with **W4007** — four occurrences, one per chart. The five
-charts' data labels are §4 step 8's arm, `approximated` with **W4013**. No golden IR. Note that
-`none` carries **no** `c:explosion` element at all, so it does not satisfy §12's
-`F-CHT-pie-explosion` row — that row needs `@val` greater than 0, which the other four sheets
-supply. When §3.3's M4 explosion arm lands, the radius and offset tables above are what the
-assertions pin.
+**Drawn, the whole-series explosions included.** A conversion draws all five pies through FS-05 §3.3. On
+`all-10`, `all-25` and `all-50` the radius shrinks and every slice moves out by the two laws above, which
+is `rendered`. On `one-25` the slice stays in place, and `F-CHT-pie-explosion` is `approximated` with
+**W4007** — one occurrence, on that chart. `none` carries **no** `c:explosion` element at all.
+
+No label is owed: in the `c:dLbls` Excel wrote here every flag that asks for one is 0, so W4013 is not
+raised. No golden IR.
 
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
-and the difference is stated rather than accidental (FS-09 §5). Since RE-1163 drew FS-05 §3.3's pie,
-a conversion draws all five charts and refuses nothing: it reports the four explosions
-`approximated` with **W4007** and the five charts' data labels `approximated` with **W4013**. A
-diagnose runs no LAYOUT, so it offers no chart part to a renderer and each of the five keeps FS-05
+and the difference is stated rather than accidental (FS-09 §5). A conversion draws all five charts and
+refuses nothing: it reports `one-25`'s explosion `approximated` with **W4007**. A diagnose runs no
+LAYOUT, so it offers no chart part to a renderer and each of the five keeps FS-05
 §12's sentence: **W4021**, and every construct §12's table keys on reported `unsupported` —
 `F-CHT-data-labels`, `F-CHT-legend`, `F-CHT-pie`, `F-CHT-series-colors` and `F-CHT-title` five times
 each and `F-CHT-pie-explosion` four times — with a detail that names the verb rather than implying a

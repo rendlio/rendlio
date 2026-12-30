@@ -146,22 +146,22 @@ public sealed class DiagnoseConvertRungTests
             + "leaves at FS-05 §12's sentence.",
         ["CHT/scatter-styles"] =
             "the same sentence for FS-05 §3.5's family: seven c:scatterChart parts the conversion draws "
-            + "and grades — W4004, W4009, W4014, W4001 and W4010 at info and warn, nothing unsupported "
+            + "and grades — W4009, W4014, W4001 and W4022 at info and warn, nothing unsupported "
             + "— which a diagnose offers to no renderer and leaves at FS-05 §12's sentence.",
         ["CHT/series-color-cycle"] =
             "same: an eighteen-series line chart the conversion draws, clipping its legend with W4012, "
             + "and a diagnose leaves at FS-05 §12's sentence.",
         ["CHT/smooth-curves"] =
-            "same, over two line and two scatter charts the conversion draws straight (W4004).",
+            "same, over two line and two scatter charts, whose curves the conversion draws.",
         ["CHT/title-legend-text"] =
             "same, over one clustered column chart with a two-run rich title and its own text "
-            + "properties on both axes and the legend, which the conversion draws with two W4010s and "
-            + "a diagnose leaves at FS-05 §12's sentence.",
+            + "properties on both axes and the legend, which the conversion draws with its turned text as "
+            + "outlines (W4022) and a diagnose leaves at FS-05 §12's sentence.",
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
         ["CHT/pie-explosion"] =
             "same, over five pie charts since RE-1163 drew FS-05 §3.3's pie: the conversion reports "
-            + "the four explosions and the five label sets approximated (W4007, W4013) and refuses "
+            + "one point's own explosion approximated (W4007) and refuses "
             + "nothing, while a diagnose leaves all five at FS-05 §12's sentence.",
         ["CHT/pie-firstsliceang"] =
             "same, over the three pies of FS-05 §3.3's render fixture.",

@@ -10,8 +10,7 @@ namespace Rendlio.Charts;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The same plan/paint split as §3.1's bars.</b> Every report entry a line series owes — W4004 for
-/// a smoothed one, W4014 for a symbol §8 does not know, the deviations <c>OPEN-33</c>–<c>OPEN-35</c>
+/// <b>The same plan/paint split as §3.1's bars.</b> Every report entry a line series owes — W4014 for a symbol §8 does not know, the deviations <c>OPEN-33</c>–<c>OPEN-35</c>
 /// record — is written by <see cref="ReadLineSeries"/> while the series is read, and
 /// <see cref="PaintLines"/> only turns what was decided into ops. The one exception is the vertex
 /// clamp of <c>OPEN-35</c>(i), which needs the plot rectangle and is recorded where it bites, still

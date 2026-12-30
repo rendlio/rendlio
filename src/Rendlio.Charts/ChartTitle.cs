@@ -8,7 +8,7 @@ namespace Rendlio.Charts;
 /// </summary>
 /// <remarks>
 /// Every member is nullable and null means <b>the file said nothing</b> — §7's defaults (title
-/// 14 pt, labels 10 pt, theme minor latin, sRGB(89,89,89)) are the renderer's to apply, and a
+/// 18 pt, labels 10 pt, theme minor latin, dk1) are the renderer's to apply, and a
 /// model that applied them here could not tell a file that asked for 10 pt from one that asked
 /// for nothing.
 /// </remarks>

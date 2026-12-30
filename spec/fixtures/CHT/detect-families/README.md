@@ -1,18 +1,13 @@
 # CHT/detect-families
 
-**Exercises:** FS-05 **§12** — chart detection at M1, before any family renders ("For every part
-reached by a `chart` relationship, one forward-only pass over the part's element names… **W4021**
-(warn)… Every occurrence is `unsupported`") — and, since the model read landed, FS-05 **§1–§2**:
-the same eight parts read into the `ChartSpace` model the families of §3 will render from. One
-package, two readers, and the second one owes the first nothing: §12's sentence is unchanged.
+**Exercises:** FS-05 **§12** — chart detection at M1 ("For every part reached by a `chart`
+relationship, one forward-only pass over the part's element names… **W4021** (warn)… Every occurrence is
+`unsupported`") — and FS-05 **§1–§2**: the same eight parts read into the `ChartSpace` model the families
+of §3 render from. One package, two readers, and the second one owes the first nothing.
 
-**Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
-twenty-two reached **M1** when RE-1244 landed the clustered bar families, two more, `F-CHT-line`
-and `F-CHT-markers`, when RE-1163 landed the line family, a twelfth, `F-CHT-area`, when it
-landed the area family, and a thirteenth, `F-CHT-pie`, with the pie, and a fourteenth, `F-CHT-scatter`, with the scatter; the other eight
-are still beyond the release under test, which makes detection and honest flagging mandatory
-rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
-FS-00 §7's "silence is a defect".
+**Registered under:** all **22** `F-CHT-*` rows (FS-05). Seventeen of them are M1; the other five are M4
+and M6, and for a tag beyond the release under test `docs/RUBRIC.md` §8 asks for an entry in the report,
+which is FS-00 §7's "silence is a defect".
 
 ## Intent
 
@@ -66,11 +61,9 @@ both conditions would produce the same id set and a different count.
 chart1's `c:chartSpace/c:spPr/a:blipFill` — a real picture fill, not an unreferenced relationship.
 FS-01 §2.1 keeps it out of `F-IMG-*` ("an `image` part reached from a **chart** part belongs to FS-05
 with the rest of the chart") and FS-05 §12's last paragraph is where it lands: the chart's own
-sentence is the fill's, and the media part gets no second entry. Before §12 that was a **silence**.
-Under §12's detection pass the sentence is chart1's W4021 and its per-construct entries; since §3.3's
-pie landed, a **conversion** draws chart1, so §7's picture-fill rule runs and the sentence is
-**W4015** on chart1's frame beside the pie's own entries. The package is what makes the hand-off
-observable, and
+sentence is the fill's, and the media part gets no second entry. Under §12's detection pass that
+sentence is chart1's W4021 and its per-construct entries. A **conversion** draws chart1, so there §7's
+picture-fill rule runs and the sentence is **W4015** on chart1's frame.
 `ChartFixtureTests.The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it` asserts
 every half — no `F-IMG-*` entry and no W4102/W4103 in either run, *and* the chart reported.
 
@@ -99,14 +92,10 @@ one of those instead and the report would read differently for the same file.
 ### `dialect.xlsx` — §12's chartEx row, without guessing a URI
 
 One chart part whose root is `cx:chartSpace` in the namespace `urn:rendlio-tests:chart-dialect`. §12
-decides `F-CHT-other` from **"the root is not ChartML"** rather than from the chartEx URI. When this
-fixture was written no in-tree artefact stated that URI and CONTRIBUTING.md's hard rule forbids inferring
-one, so FS-05 **Open 13** carried the question of which relationship type actually reaches a chartEx
-part and what `[Content_Types].xml` calls it. RE-1240 settled it on the rig and committed the answer
-as `CHT/chartex`, an Excel save that states both. **The decision here is unaffected and stands**: §12
-keys `F-CHT-other` on the root, which is what makes it reach a dialect no registry knows as well as
-the real thing. A `urn:` namespace rather than a plausible `http:` one so the fixture can never be
-mistaken for a record of the real thing.
+decides `F-CHT-other` from **"the root is not ChartML"** rather than from the chartEx URI, which is what
+makes it reach a dialect no registry knows as well as the real thing — `CHT/chartex` is the real thing,
+saved by Excel. A `urn:` namespace rather than a plausible `http:` one so the fixture can never be
+mistaken for a record of it.
 
 The dialect part carries a `c:pieChart` **inside** it, in the real ChartML namespace. That is
 deliberate: a pass that kept walking a dialect it does not read would report a pie chart that is not
@@ -195,82 +184,36 @@ resolution itself is `tests/Rendlio.Ooxml.Tests/DrawingMlColorsTests.cs`'.
 
 ## Expectation at this milestone
 
-**Met, and this fixture arrives with its implementation rather than ahead of it.** CONTRIBUTING.md's hard
-rule puts fixtures before implementation and `spec/fixtures/CHT/` was empty for several milestones —
-FS-05's fixture table named fifteen render fixtures and, when this package landed, not one of them was
-on disk, because rendering charts was M1-stretch and none of it existed. (The table's other fifteen
-rows are not render fixtures. Two are detection fixtures and both are on disk: this package, and
-`CHT/chartex`, which RE-1240 added when the oracle rig measured the `chartEx` relationship type. The
-other thirteen are RE-1163's six M4 measurement workbooks and RE-1246's seven M6 family probes, and
-the paragraph below says why they are not render fixtures either.)
-What did exist was a measured honest-flagging failure
-(the unpublished corpus-intake record gap-batch-2-flagging.json: 214 chart file-tag pairs, every one
-`absent`), which RUBRIC §8 calls "a release blocker at every gate, regardless of visual scores". This
-package is the detection half of that, and it is still the whole of what a family that has not landed
-gets.
-
-RE-1163 has since added thirteen **measurement** fixtures beside this one. Six are M4 —
-`CHT/data-labels-defaults`, `CHT/secondary-axis`, `CHT/date-axis`, `CHT/smooth-curves`,
-`CHT/manual-layout`, `CHT/pie-explosion` — and seven are RE-1246's M6 family probes:
-`CHT/stacked-groupings`, `CHT/doughnut-ofpie`, `CHT/radar`, `CHT/bubble`, `CHT/stock`,
-`CHT/surface`, `CHT/view3d`. So `spec/fixtures/CHT/` is no longer this package alone. They are
-Excel-authored workbooks carrying the behaviour FS-05's M4 and M6 sections were written from
-(the unpublished oracle-probe record FS-05-m4-features and `FS-05-m6-families.md`), not render
-fixtures: none of them asserts rendered output either, and the fifteen the sentence above counts are
-unchanged. Twelve of those fifteen have since landed — see "What is still owed" below. The M4 six are
-each registered on their own M4 `F-CHT-*` id **in addition to** this package; the M6 seven are
-registered on `F-CHT-stacked` and `F-CHT-other`, which this package already reaches. So the 22-id
-union asserted below is untouched by either set.
-
-**The first families have landed, and the red this package promised was taken.** RE-1244 implemented
-FS-05 §3.1's two clustered bar families over the §4 pipeline, so `xl/charts/chart2.xml` (column) and
-`xl/charts/chart3.xml` (bar) are **drawn**: their frames carry geometry, they raise **no W4021**,
-and the constructs in them are reported at the status the renderer decided rather than at §12's
-`unsupported`.
-
-**The second family took three more.** RE-1163 implemented §3.2's line family with §8's markers, and
-three more parts left §12's sentence. **The third family then took `chart7`'s other half.** RE-1163's
-§3.4 area family landed after the line family, and `chart7`'s `c:areaChart` is the first drawable plot
-in the part, so the pair its own `c:axId`s name — **`444444444`, the `c:dateAx`, and `222222222`, the
-first `c:valAx`** — is the pair that is drawn, and the area series is drawn on it. The **line** series
-is the one on the second pair (`666666666`, a deleted `c:catAx`, and `555555555`, the second
-`c:valAx`), so it is the series that is not rendered: the line family draws, but that pair is §5.1's
-secondary group, which is M4, so the line plot is left out with **W4019** and `F-CHT-line`
-`unsupported` rather than with W4002. Through `rendlio sheets convert` the package now reads:
+**Two verbs, two answers, and this package holds both.** §12's detection pass reports what a part
+*carries*: through it — and so through `rendlio sheets diagnose` — the package gives eight W4021s and the
+whole registry at `unsupported`, exit 2. A **conversion** draws the families of §3.1 to §3.5 and leaves
+§12's sentence to the parts it draws nothing for, which here is one:
 
 | part | what `convert` does with it | what its report rows say |
 |---|---|---|
-| `chart1` (pie) | drawn, §3.3 — its slices, its title and its per-category legend | `F-CHT-pie-explosion` `approximated` with **W4007**, drawn unexploded; its live `c:dLbls` `approximated` with **W4013**; its picture-filled chart area **W4015** (above) |
+| `chart1` (pie) | drawn, §3.3 — its slices pulled apart by the series' explosion, its title and its per-category legend | its live `c:dLbls` `approximated` with **W4013**; its picture-filled chart area **W4015** (above) |
 | `chart2` (column) | drawn, §3.1 | nothing of its own: every construct `rendered` |
 | `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
-| `chart4` (line with markers) | drawn, §3.2 and §8 — the line, its markers, its colours, both axes | `F-CHT-smooth` `approximated` with **W4004**, its smoothed series drawn straight; `F-CHT-manual-layout` `approximated` with **W4005**, §4.5's arm; its deleted labels request nothing |
-| `chart5` (percent-stacked line) | planned as a stacked bar plot is: frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
-| `chart6` (scatter) | drawn, §3.5 — its line, without markers, on its own two value axes | `F-CHT-smooth` `approximated` with **W4004**, its `smoothMarker` style drawn straight; its live `c:dLbls` `approximated` with **W4013** |
+| `chart4` (line with markers) | drawn, §3.2, §3.6 and §8 — its smoothed curve, its markers, both axes, in the rectangle its manual layout states (§4.5) | nothing of its own; its deleted labels request nothing |
+| `chart5` (percent-stacked line) | its frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
+| `chart6` (scatter) | drawn, §3.5 — its `smoothMarker` style's curve on two value axes, without markers, because its symbol is `none` | its live `c:dLbls` `approximated` with **W4013** |
 | `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` `unsupported`; the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
-The package declares no theme, so every planned chart also carries `F-CHT-series-colors`
-`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The doughnut waits for its own
-milestone.
+The package declares no theme, so every drawn chart also carries `F-CHT-series-colors`
+`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The run ends at exit 2.
 
-That split is a **per-part table** rather than one sentence, and it lives in
+That table is held part by part by
 `ChartFixtureTests.Every_chart_but_the_doughnut_renders_and_the_doughnut_keeps_section_12s_sentence`,
 which drives the package through a whole conversion. A count could not see two parts swapping sides.
 
-**§12's own stage did not move, and that is why assertions 1–8 above did not either.** The detection
-pass reports what a part *carries*; a family landing changes what a *conversion* draws. The two are
-on opposite sides of the intake by design (**Open 14**), and RE-1244 split §12's read from §12's
-sentence rather than moving either: the read stays ahead of the intake, and the sentence is written
-after LAYOUT for the parts no plan consumed. So this package still produces, through
-`ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
-`unsupported` — and through `rendlio sheets convert` it produces one of the eight.
-
-**Every one of FS-05's fifteen render fixtures has landed beside this package**, each with a golden IR:
+**What is beside this package.** FS-05's fifteen render fixtures each carry a golden IR:
 `CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
 `CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic`,
-`CHT/pie-firstsliceang`, `CHT/scatter-styles` and the six cross-family ones, `CHT/axis-explicit`,
-`CHT/category-label-skip`, `CHT/legend-positions`, `CHT/numfmt-sourcelinked`, `CHT/title-legend-text`
-and `CHT/unsupported-detect`.
+`CHT/pie-firstsliceang`, `CHT/scatter-styles`, `CHT/axis-explicit`, `CHT/category-label-skip`,
+`CHT/legend-positions`, `CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`.
+Thirteen more are workbooks Excel authored, from which FS-05's M4 and M6 sections were measured; they
+carry no golden. `CHT/chartex` is the other detection fixture.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:
 where every part here is §12's, that one shows what a *conversion* reports for the constructs this

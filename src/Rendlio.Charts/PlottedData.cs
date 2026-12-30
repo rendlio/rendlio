@@ -260,12 +260,24 @@ internal sealed record PlottedSeries(
     /// <summary>Whether the series' negative bars are drawn hollow (§3.1).</summary>
     internal bool InvertNegative { get; init; }
 
+    /// <summary>Whether each bar takes §7's cycle at its own point rather than the series' colour.</summary>
+    internal bool VaryColors { get; init; }
+
+    /// <summary>What a <c>c:dPt</c> states for its own bar, by point, or <see langword="null"/> for no such point.</summary>
+    internal IReadOnlyDictionary<int, PointLook>? PointLooks { get; init; }
+
     /// <summary>
     /// A scatter series' (x, y) points, or <see langword="null"/> for a series of a family §3.5 does
     /// not draw — whose values are <see cref="Values"/>, one per category slot.
     /// </summary>
     internal ScatterValues? Scatter { get; init; }
 }
+
+/// <summary>One bar's own look, from its <c>c:dPt</c> (§7); what it does not state is the series'.</summary>
+/// <param name="Color">Its fill's colour, or <see langword="null"/> when it states none.</param>
+/// <param name="NoFill">Whether its fill is <c>a:noFill</c>, or <see langword="null"/> when it states no fill.</param>
+/// <param name="Line">Its outline, or <see langword="null"/> when it states none.</param>
+internal sealed record PointLook(Rgba? Color, bool? NoFill, LineStyle? Line);
 
 /// <summary>
 /// One scatter series' plotted points, (x, y) pairs in document <c>idx</c> order, held as the sparse

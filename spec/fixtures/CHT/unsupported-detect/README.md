@@ -14,10 +14,9 @@ fixture's statuses are about — and the drawn `F-CHT-column-clustered`, `F-CHT-
 
 ## Intent
 
-**Every status below is read off the section that states it, and every number computed by hand and
-then checked against the golden** — the rule `CHT/column-clustered-basic` set for the render fixtures.
-The point of the fixture is the statuses, so each case's row in the table under "Expected report" names
-the codes and statuses it owes and the sentence that owes them.
+**Every status below is read off the section that states it.** The point of the fixture is the statuses, so
+each case's row in the table under "Expected report" names the codes and statuses it owes and the
+sentence that owes them. The coordinates are the golden's.
 
 ### The workbooks
 
@@ -48,6 +47,15 @@ Every chart has a one-run `c:title`. No `c:spPr` anywhere, so every colour is §
 
 ## What FS-05 says the output is
 
+The plot's margins are stated in `ChartFixtureCharts`, and **here they are the engine's own**, laid out by
+FS-05 §4.9's rules: Excel also draws the doughnut, the stacks and the second axis, and makes room for them.
+
+| chart | left | top | right | bottom |
+|---|---|---|---|---|
+| `Combo 1` | 25.9 | 40.8 | 59.8 | 25.1 |
+| `Combo 2` | 39.6 | 40.8 | 62.3 | 25.1 |
+| `Families 2` | 25.9 | 40.8 | 55.3 | 25.1 |
+
 ### `Combo 1` — §1: the column renders, the doughnut is W4002
 
 "Every supported chart-type child of `c:plotArea` renders in document order … Unsupported children →
@@ -57,11 +65,7 @@ W4002." The column plot is drawn and the doughnut is omitted: **W4002**,
 
 The legend lists the drawn plot's series, **`Plan`** and **`Actual`**, and not `Share`: §9 gives one
 entry per series, and §1 omits the plot `Share` sits in — read as that plot's series having no entry
-(FS-05 `OPEN-36`(e)). The axis is §5 over the drawn series' 20 … 50: **0 … 60** at 10. The legend column
-is `4.94 + 2.15 + 23.1328 (Actual) + 8 = 38.2228`, its box at x **298.1772**, the two samples at y
-**264.4925** and **281.3675**, and the plot
-
-    rect_plot = (69.773, 172.8) 224.4041 × 190.15        276 − 38.2228 − 13.373
+(FS-05 `OPEN-36`(e)). The axis is §5 over the drawn series' 20 … 50: **0 … 60** at 10.
 
 ### `Combo 2` — §3.1's stacked arm: frame, axes and legend, no series, W4003
 
@@ -73,35 +77,26 @@ series geometry there is no series clip at all.
 **The value axis is §5 step 1's empty scale.** §5 scales "plotted numeric data (union over all
 **rendered** series on the axis)", and W4003's own sentence is that these series are not rendered — so
 the union is empty and step 1 gives **0 … 1 at 0.1**, labelled `0`, `0.1`, … `1` below the plot, each
-centred on its tick (a horizontal value axis, `OPEN-32`(e)). The renderer used to scale over the undrawn
-values and labelled this axis 0 … 60 — a scale no bar on the page was drawn to; RE-1163 made it §5's.
+centred on its tick.
 
-The bands are §3.1's transposition: the category axis is vertical, so the left band is the widest region,
-`North` **21.4365**, `+ 4.25`; the value axis horizontal, so the bottom band is one line, `15.05`. The
-legend holds all three series — the stacked plot is a drawn plot whose series are not — in a column of
-`38.2228` (`Actual` again the widest), samples at y **511.055, 527.93, 544.805**:
-
-    rect_plot = (82.0865, 427.8) 212.0907 × 190.15       276 − 38.2228 − 25.6865
+The legend holds all three series — the stacked plot is a drawn plot whose series are not — in the
+reversed order §9 gives a horizontal bar plot and a stacked one: **`Share`, `Actual`, `Plan`**.
 
 ### `Families 1` — a plot area with no drawable plot keeps §12's sentence
 
-The part's only chart-type element is a `c:bar3DChart`, which no family at this milestone draws. That is
-the case FS-05 `OPEN-32`(l) carries — "its family is not implemented" is one of the four facts a part no
-plan consumed can stand for — and its documented fallback is **§12's sentence, unchanged**: nothing is
-painted in the frame, not the chart area's fill, not its border, not a title (so §4 steps 1–3 paint
-nothing), the sheet beneath shows through, and the part reports **W4021**,
-`Chart 'xl/charts/chart3.xml' (bar3DChart) not rendered.`, with every construct §12's table keys on
-**`unsupported`** — `F-CHT-other`, `F-CHT-axis-category`, `F-CHT-axis-value`, `F-CHT-gridlines`,
-`F-CHT-legend`, `F-CHT-title` and `F-CHT-series-colors` — located on the part name, as §12's entries are
-(Open 14).
+The part's only chart-type element is a `c:bar3DChart`, which this engine does not draw. That is the case
+FS-05 `OPEN-32`(l) carries, and its documented fallback is **§12's sentence, unchanged**: nothing is
+painted in the frame, not the chart area's fill, not its border, not a title, the sheet beneath shows
+through, and the part reports **W4021**, `Chart 'xl/charts/chart3.xml' (bar3DChart) not rendered.`, with
+every construct §12's table keys on **`unsupported`** — `F-CHT-other`, `F-CHT-axis-category`,
+`F-CHT-axis-value`, `F-CHT-gridlines`, `F-CHT-legend`, `F-CHT-title` and `F-CHT-series-colors` — located
+on the part name, as §12's entries are (Open 14).
 
-**Not W4002.** The task that commissioned this fixture asked for "a `c:bar3DChart` → W4002 +
-F-CHT-other". W4002's sentence is a rendering's — "plot omitted" from a chart that is drawn — and §12 says
-so directly: "The family-specific codes above — W4002, W4003, W4007, W4013 — are not raised here". A
-`c:bar3DChart` beside a drawn plot would be W4002's, which is `Combo 1`'s doughnut in another family; on
-its own it is §12's, and FS-05 at this head is the requirement. Three axis-id elements do not make this a
-secondary pair either: `c:bar3DChart`'s third `c:axId` of 0 has no `c:serAx` behind it, and §12 counts
-axis **elements** — two here.
+**Not W4002.** That code's sentence is a rendering's — "plot omitted" from a chart that is drawn — and §12
+says so directly: "The family-specific codes above — W4002, W4003, W4007, W4013 — are not raised here". A
+`c:bar3DChart` beside a drawn plot would be W4002's, as `Combo 1`'s doughnut is. Three axis ids do not
+make this a secondary pair either: `c:bar3DChart`'s third `c:axId` of 0 has no `c:serAx` behind it, and
+§12 counts axis **elements** — two here.
 
 ### `Families 2` — §5.1's secondary group: W4019, and its plot reported left out
 
@@ -115,12 +110,9 @@ a `c:barChart` is a family this milestone draws, and "Chart type barChart not su
 — "a chart-type element the plan leaves out reports the constructs inside it **as well as its own
 family**" — and the left-out element is a clustered column plot. The chart's one column-clustered
 occurrence is the worse of the drawn plot's `rendered` and that one. `Revenue` draws neither a bar nor a
-legend entry (`OPEN-36`(e)): the legend holds `Units` alone, column `4.94 + 2.15 + 19.103 + 8 = 34.193`,
-box at x **302.207**, sample at y **527.93**. The axis is §5 over the drawn `Units`' 7 … 19 alone —
-§5.1's independent scales — step 4 `0.05 × 19 = 0.95` → 19.95, `rough 1.995`, `f = 1.995` → `u = 2`,
-**0 … 20**, `d = 10`, eleven labels:
-
-    rect_plot = (69.773, 427.8) 228.4339 × 190.15        276 − 34.193 − 13.373
+legend entry (`OPEN-36`(e)): the legend holds `Units` alone. The axis is §5 over the drawn `Units`'
+7 … 19 alone — §5.1's independent scales — step 4 `0.05 × 19 = 0.95` → 19.95, `rough 1.995`,
+`f = 1.995` → `u = 2`, **0 … 20**, `d = 10`, eleven labels.
 
 ### `dialect.xlsx` — §12's last row at render time
 
@@ -142,7 +134,7 @@ names the root the pass stopped at, the reading FS-05 **Open 26** records — an
 
 So `F-CHT-other` is one entry of **count 2**, located on `xl/charts/chart3.xml` and `Combo 1`. Everything
 the four parts draw is `rendered` and absent from a `convert` report. The run carries the font front's
-W5002 and, unlicensed, W9001; its terminal condition is FS-09 §4's **`unsupported-content`, exit 2**.
+W5002; its terminal condition is FS-09 §4's **`unsupported-content`, exit 2**.
 
 `dialect.xlsx`: **W4021** and **`F-CHT-other` `unsupported`**, located on `xl/charts/chart1.xml`, and
 nothing else from FS-05 — **exit 2**.
