@@ -69,6 +69,48 @@ public sealed class UserFontTests
         facts.StemV.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(810, -190, 810, -190)]
+    [InlineData(0, -190, 905, -310)]
+    [InlineData(810, 0, 905, -310)]
+    [InlineData(-810, 190, 905, -310)]
+    public void Height_and_depth_are_those_the_line_height_is_made_of(int ascender, int descender, int ascent, int descent)
+    {
+        // FS-06 §5 rule 2: an hhea table with no height or no depth is not believed, and the two of OS/2 are
+        // taken together. The descriptor and the rows of the page have to say the same of one font.
+        byte[] face = SubsetFaces.TrueType();
+        int hhea = SyntheticSfnt.TableOffset(face, "hhea");
+        int os2 = SyntheticSfnt.TableOffset(face, "OS/2");
+        foreach ((int at, int value) in new[] { (hhea + 4, ascender), (hhea + 6, descender), (os2 + 74, 905), (os2 + 76, 310) })
+        {
+            face = SyntheticSfnt.PatchUInt16(face, at, value & 0xFFFF);
+        }
+
+        FontDescriptorFacts facts = Facts(face);
+        FontMetrics line = FontMeasurement.ReadMetrics(Resolved(face));
+
+        facts.Ascent.ShouldBe(ascent);
+        facts.Descent.ShouldBe(descent);
+        (line.Ascent * SubsetFaces.UnitsPerEm).ShouldBe(facts.Ascent, 1e-9);
+        (-line.Descent * SubsetFaces.UnitsPerEm).ShouldBe(facts.Descent, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 650)]
+    [InlineData(4, 0)]
+    public void Capitals_the_face_states_no_height_of_are_measured_on_the_H(int os2Version, int stated)
+    {
+        // A version 1 table has no such field, whatever stands behind it, and 0 is no height. The H of this
+        // face is 700 high.
+        byte[] face = CffFace.Font();
+        int os2 = SyntheticSfnt.TableOffset(face, "OS/2");
+        face = SyntheticSfnt.PatchUInt16(face, os2, os2Version);
+        face = SyntheticSfnt.PatchUInt16(face, os2 + 88, stated);
+
+        Facts(face).CapHeight.ShouldBe(700);
+    }
+
     [Fact]
     public void An_otf_font_in_the_fonts_folder_is_found_shaped_and_embedded()
     {
@@ -237,21 +279,20 @@ public sealed class UserFontTests
     private static FontDescriptorFacts Facts(byte[] face)
     {
         using var run = new ShaperRun(TestOptions.Default);
-        return new FontSubsetter(run.Resolver, run.Builder).Subset(
-            new ResolvedFont(
-                0,
-                new FontKey("Any", Bold: false, Italic: false),
-                "Any",
-                UsedBold: false,
-                UsedItalic: false,
-                FontSource.UserDir,
-                SubstitutionReason: null,
-                face,
-                Convert.ToHexString(SHA256.HashData(face)).ToLowerInvariant(),
-                SyntheticStyle.None),
-            new GlyphUsage(),
-            TestLocations.Cell).Descriptor;
+        return new FontSubsetter(run.Resolver, run.Builder).Subset(Resolved(face), new GlyphUsage(), TestLocations.Cell).Descriptor;
     }
+
+    private static ResolvedFont Resolved(byte[] face) => new(
+        0,
+        new FontKey("Any", Bold: false, Italic: false),
+        "Any",
+        UsedBold: false,
+        UsedItalic: false,
+        FontSource.UserDir,
+        SubstitutionReason: null,
+        face,
+        Convert.ToHexString(SHA256.HashData(face)).ToLowerInvariant(),
+        SyntheticStyle.None);
 
     private static byte[] Damaged(byte[] font, string damage)
     {

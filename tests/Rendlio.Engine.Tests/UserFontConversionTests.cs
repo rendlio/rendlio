@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Ir.Tests;
@@ -102,6 +103,92 @@ public sealed class UserFontConversionTests
         string.Concat(shown.Select(code => texts[code])).ShouldBe("2500");
         texts[silent].ShouldBe(" ");
         shown.ShouldNotContain(silent);
+    }
+
+    [Theory]
+    [InlineData("Price ⌘ here 漢 10")]
+    [InlineData("สวัสดี ครับ")]
+    [InlineData("مرحبا بك")]
+    [InlineData("office find ﬁne A b")]
+    [InlineData("é 漢́ ö")]
+    [InlineData("A\U0001F600B \U0001F468‍\U0001F469 end")]
+    [InlineData("￥2500 ￥100.00")]
+    public void Every_cell_comes_back_as_it_stands_in_the_workbook(string text)
+    {
+        // A sign, Thai, Arabic, one ligature for two spellings, marks, emoji, amounts. The page is read as a
+        // reader does that knows /ActualText: the stated text where a stretch states one, else what the
+        // font's own ToUnicode gives for each code.
+        foreach (OutputFormat format in new[] { OutputFormat.Pdf, OutputFormat.PdfA })
+        {
+            using var folder = new OutputDirectory();
+            using ConversionRunResult run = Convert(folder, format, CffFace.Font(), text);
+
+            // The turned cell is a path (W3017) and gives nothing; the other two are the .otf font's.
+            ReadBack(run, out List<string> codes).ShouldBe("HAlHAl" + text, format.ToString());
+            if (format == OutputFormat.PdfA)
+            {
+                codes.ShouldNotContain("0000", "ISO 19005-2 §6.2.11.8");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    [InlineData(OutputFormat.Png)]
+    public void A_users_font_gives_the_same_bytes_again_and_where_numbers_have_other_signs(OutputFormat format)
+    {
+        // FS-00 §3 R4 over what such a font adds to a file: a slant in the descriptor, a glyph stretched over
+        // a box, a scale the font spells as a decimal. German writes a comma for the point, Swedish another
+        // character for the minus. Self-check first: without culture data this would test nothing.
+        CultureInfo german = new("de-DE");
+        CultureInfo swedish = new("sv-SE");
+        (-1.5).ToString(german).ShouldBe("-1,5");
+        (-1.5).ToString(swedish).ShouldBe("−1,5");
+
+        // 0.001 twice, as a font spells it: half-bytes, A for the point, F for the end; 139 is 0.
+        byte[] font = CffFace.Font(
+            CffFace.Table(fontMatrix: [30, 0xA0, 0x01, 0xFF, 139, 139, 30, 0xA0, 0x01, 0xFF, 139, 139]), italicAngle: -9.5);
+
+        // One folder for all of them: the document id is made of the options too, and --fonts-dir is one.
+        using var folder = new OutputDirectory();
+        List<string> expected = Files(CultureInfo.InvariantCulture);
+
+        Files(CultureInfo.InvariantCulture).ShouldBe(expected, "again");
+        Files(german).ShouldBe(expected, german.Name);
+        Files(swedish).ShouldBe(expected, swedish.Name);
+
+        List<string> Files(CultureInfo culture)
+        {
+            CultureInfo before = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = culture;
+            try
+            {
+                using ConversionRunResult run = Convert(folder, format, font);
+
+                run.Outcome.Failure.ShouldBeNull(culture.Name);
+                run.Report.Fonts.Missing.ShouldBeEmpty();
+                if (format == OutputFormat.PdfA)
+                {
+                    // The two numbers this is about are in the file.
+                    Content(run).ShouldContain(" Tz\n");
+                    new PdfFile(run.Pdf).Objects.ShouldContain(static entry => Regex.IsMatch(entry.Body, @"/ItalicAngle\s+-9\.5\b"));
+                }
+
+                string[] files = Directory.GetFiles(run.Output.FullPath);
+                files.ShouldNotBeEmpty();
+                return
+                [
+                    .. files.Order(StringComparer.Ordinal).Select(static path =>
+                        Path.GetFileName(path) + " " + System.Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))),
+                    .. run.Report.Warnings.Select(static warning => warning.Code + " " + warning.Message),
+                ];
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = before;
+            }
+        }
     }
 
     [Theory]
@@ -216,6 +303,66 @@ public sealed class UserFontConversionTests
 
         static string Row(int row, int style, string text) =>
             $"<row r=\"{row}\"><c r=\"A{row}\" s=\"{style}\" t=\"inlineStr\"><is><t>{text}</t></is></c></row>";
+    }
+
+    /// <summary>The text of all pages to a reader that knows <c>/ActualText</c>, in the order it is painted.</summary>
+    /// <param name="run">The run.</param>
+    /// <param name="codes">Every code that is shown, inside a stated stretch or not.</param>
+    /// <returns>The text.</returns>
+    private static string ReadBack(ConversionRunResult run, out List<string> codes)
+    {
+        var file = new PdfFile(run.Pdf);
+        var fonts = file.Objects.SelectMany(static entry => Regex.Matches(entry.Body, @"/(F\d+)\s+(\d+)\s+0\s+R\b"))
+            .DistinctBy(static entry => entry.Groups[1].Value)
+            .ToDictionary(
+                static entry => entry.Groups[1].Value,
+                entry => ToUnicode(file, file.Object(int.Parse(entry.Groups[2].Value, CultureInfo.InvariantCulture))));
+
+        var text = new StringBuilder();
+        codes = [];
+        string font = string.Empty;
+        bool stated = false;
+        foreach (string line in Content(run).Split('\n'))
+        {
+            if (Regex.Match(line, "^/Span <</ActualText<FEFF([0-9A-F]*)>>> BDC$") is { Success: true } span)
+            {
+                stated.ShouldBeFalse("one stretch inside another");
+                text.Append(Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(span.Groups[1].Value)));
+                stated = true;
+            }
+            else if (line == "EMC")
+            {
+                stated = false;
+            }
+            else if (Regex.Match(line, @"^/(F\d+) \S+ Tf$") is { Success: true } selected)
+            {
+                font = selected.Groups[1].Value;
+            }
+
+            foreach (string code in PdfStreams.GlyphCodes(line))
+            {
+                codes.Add(code);
+                if (!stated)
+                {
+                    text.Append(fonts[font].GetValueOrDefault(code));
+                }
+            }
+        }
+
+        stated.ShouldBeFalse("a stretch that does not end");
+        return text.ToString();
+    }
+
+    /// <summary>What one font's <c>ToUnicode</c> gives for each code.</summary>
+    private static Dictionary<string, string> ToUnicode(PdfFile file, PdfObject font)
+    {
+        string cmap = PdfStreams.InflateToText(PdfStreams.StreamBytes(file, PdfFontObjects.Referenced(file, font, "/ToUnicode")));
+        int entries = cmap.IndexOf("beginbfchar", StringComparison.Ordinal);
+        return entries < 0
+            ? []
+            : Regex.Matches(cmap[entries..], "^<([0-9A-F]{4})> <([0-9A-F]+)>$", RegexOptions.Multiline).ToDictionary(
+                static entry => entry.Groups[1].Value,
+                static entry => Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(entry.Groups[2].Value)));
     }
 
     /// <summary>The operators of all pages.</summary>

@@ -329,6 +329,8 @@ public sealed class PdfEmbeddedFontTests
             SyntheticStyle.None, SyntheticFont.Facts)).ParamName);
         Assert.Equal("gidToAdvance", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), null!, 2048, 2048,
             SyntheticStyle.None, SyntheticFont.Facts)).ParamName);
+        Assert.Equal("descriptor", Assert.Throws<ArgumentNullException>(() => new PdfEmbeddedFont(Carlito, SubsetBytes, Tag, [0], Map(), Advances(), 2048, 2048,
+            SyntheticStyle.None, null!)).ParamName);
     }
 
     [Fact]

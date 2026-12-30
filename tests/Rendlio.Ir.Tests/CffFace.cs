@@ -139,8 +139,9 @@ internal static class CffFace
     /// <summary>The whole font file.</summary>
     /// <param name="cff">Its <c>CFF&#160;</c> table; the name-keyed one when none is given.</param>
     /// <param name="capitalA">The glyph its character map gives the letter A, which is 2.</param>
+    /// <param name="italicAngle">The slant its <c>post</c> table states, in degrees.</param>
     /// <returns>The bytes.</returns>
-    internal static byte[] Font(byte[]? cff = null, int capitalA = 2) => Assemble(
+    internal static byte[] Font(byte[]? cff = null, int capitalA = 2, double italicAngle = 0.0) => Assemble(
         0x4F54544F,
         ("CFF ", cff ?? Table()),
         ("OS/2", Os2()),
@@ -150,23 +151,29 @@ internal static class CffFace
         ("hmtx", [.. Advances.SelectMany(static advance => (byte[])[(byte)(advance >> 8), (byte)advance, 0, 0])]),
         ("maxp", [0, 0, 0x50, 0, 0, (byte)Advances.Length]),
         ("name", Name()),
-        ("post", Post()));
+        ("post", Post(italicAngle)));
 
     /// <summary>The name-keyed <c>CFF&#160;</c> table.</summary>
     /// <param name="charstrings">Its charstrings; this face's own when none are given.</param>
     /// <param name="locals">Its local subroutines; this face's own when none are given.</param>
     /// <param name="fontMatrix">The operands of a FontMatrix, already spelled, or nothing.</param>
+    /// <param name="charset">
+    /// Its charset; the list of this face's own names when none is given, and an empty one for a program
+    /// that states no charset, which then has the format's own first one.
+    /// </param>
     /// <returns>The bytes.</returns>
-    internal static byte[] Table(byte[][]? charstrings = null, byte[][]? locals = null, byte[]? fontMatrix = null)
+    internal static byte[] Table(
+        byte[][]? charstrings = null, byte[][]? locals = null, byte[]? fontMatrix = null, byte[]? charset = null)
     {
         charstrings ??= Charstrings;
-        byte[] charset = [0, .. Names[1..].SelectMany(static name => (byte[])[(byte)(name >> 8), (byte)name])];
+        charset ??= [0, .. Names[1..].SelectMany(static name => (byte[])[(byte)(name >> 8), (byte)name])];
         byte[] privateDict = Private(locals ?? Locals, out int privateLength);
 
         return Laid(
             at =>
             [
-                .. fontMatrix is null ? (byte[])[] : [.. fontMatrix, 12, 7], .. Offset(at[0]), 15, .. Offset(at[1]), 17,
+                .. fontMatrix is null ? (byte[])[] : [.. fontMatrix, 12, 7],
+                .. charset.Length == 0 ? (byte[])[] : [.. Offset(at[0]), 15], .. Offset(at[1]), 17,
                 .. Offset(privateLength), .. Offset(at[2]), 18,
             ],
             charset,
@@ -178,11 +185,14 @@ internal static class CffFace
     /// The same glyphs CID-keyed, as a CJK face is: glyph <c>g</c> has the id <c>10·g</c>, and the glyphs
     /// from 5 on belong to a second font dictionary with other local subroutines.
     /// </summary>
+    /// <param name="fdSelectOfEach">Whether the font dictionary is listed for each glyph and not for ranges.</param>
     /// <returns>The bytes.</returns>
-    internal static byte[] CidTable()
+    internal static byte[] CidTable(bool fdSelectOfEach = false)
     {
         byte[] charset = [0, .. Enumerable.Range(1, Charstrings.Length - 1).SelectMany(static gid => (byte[])[0, (byte)(gid * 10)])];
-        byte[] fdSelect = [3, 0, 2, 0, 0, 0, 0, 5, 1, 0, (byte)Charstrings.Length];
+        byte[] fdSelect = fdSelectOfEach
+            ? [0, .. Enumerable.Range(0, Charstrings.Length).Select(static gid => (byte)(gid < 5 ? 0 : 1))]
+            : [3, 0, 2, 0, 0, 0, 0, 5, 1, 0, (byte)Charstrings.Length];
         byte[] first = Private([[Return]], out int firstLength);
         byte[] second = Private(Locals, out int secondLength);
 
@@ -298,10 +308,11 @@ internal static class CffFace
         return os2;
     }
 
-    private static byte[] Post()
+    private static byte[] Post(double italicAngle)
     {
         byte[] post = new byte[32];
         post[1] = 3;
+        BinaryPrimitives.WriteInt32BigEndian(post.AsSpan(4), (int)(italicAngle * 65536.0));
         Write(post, 8, -100);
         Write(post, 10, 50);
         return post;

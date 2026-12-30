@@ -236,6 +236,73 @@ public sealed class CffOutlineTests
         Assert.Equal(string.Empty, Draw(after, 3));
     }
 
+    /// <summary>
+    /// The ways a program lists its glyphs' names beside one for each: ranges with a count of one byte and
+    /// of two, some of one glyph and some of three. The e is glyph 6 and the acute glyph 7 in all of them.
+    /// </summary>
+    public static TheoryData<byte[]> Charsets() =>
+    [
+        [1, 0, 1, 1, 0, 41, 2, 0, 70, 0, 0, 125, 1],
+        [2, 0, 1, 0, 1, 0, 41, 0, 2, 0, 70, 0, 0, 0, 125, 0, 1],
+    ];
+
+    [Theory]
+    [MemberData(nameof(Charsets))]
+    public void Names_in_ranges_find_the_parts_of_an_accented_letter_before_and_after_a_subset(byte[] charset)
+    {
+        string expected = Draw(Open(CffFace.Font()), 8);
+        byte[] table = CffFace.Table(charset: charset);
+
+        byte[] subset = CffFontProgram.Read(table, Provenance).Subset([0, 8]);
+
+        Assert.Equal(expected, Draw(Open(CffFace.Font(table)), 8));
+        Assert.Equal(expected, Draw(Open(CffFace.Font(subset)), 8));
+        Assert.True(subset.AsSpan().IndexOf(charset) > 0, "the list goes into the subset as it stands");
+    }
+
+    [Fact]
+    public void A_face_that_states_no_charset_has_the_formats_own_before_and_after_a_subset()
+    {
+        // ISOAdobe: a glyph's name has the number of the glyph, so the e is glyph 70 and the acute glyph 125.
+        byte[][] charstrings = [.. Enumerable.Repeat((byte[])[CffFace.Endchar], 126)];
+        charstrings[1] = CffFace.Charstrings[8];
+        charstrings[70] = CffFace.Charstrings[6];
+        charstrings[125] = CffFace.Charstrings[7];
+        byte[] table = CffFace.Table(charstrings, charset: []);
+
+        byte[] subset = CffFontProgram.Read(table, Provenance).Subset([0, 1]);
+
+        string expected = Draw(Open(CffFace.Font()), 8);
+        Assert.Equal(expected, Draw(Open(CffFace.Font(table)), 1));
+        Assert.Equal(expected, Draw(Open(CffFace.Font(subset)), 1));
+    }
+
+    [Fact]
+    public void A_font_dictionary_listed_for_each_glyph_is_read_and_kept_like_one_listed_for_ranges()
+    {
+        byte[] table = CffFace.CidTable(fdSelectOfEach: true);
+        SfntGlyphOutlines ranges = Open(CffFace.Font(CffFace.CidTable()));
+        SfntGlyphOutlines each = Open(CffFace.Font(table));
+        SfntGlyphOutlines subset = Open(CffFace.Font(CffFontProgram.Read(table, Provenance).Subset([0, 3, 5])));
+
+        for (int gid = 0; gid < CffFace.Charstrings.Length; gid++)
+        {
+            Assert.Equal(Draw(ranges, gid), Draw(each, gid));
+            Assert.Equal(gid is 0 or 3 or 5 ? Draw(ranges, gid) : string.Empty, Draw(subset, gid));
+        }
+    }
+
+    [Fact]
+    public void What_a_caller_gets_wrong_is_refused_by_name_and_a_glyph_past_the_program_with_a_sentence()
+    {
+        var program = CffFontProgram.Read(CffFace.Table(), Provenance);
+
+        Assert.Equal("provenance", Assert.Throws<ArgumentNullException>(() => CffFontProgram.Read(CffFace.Table(), null!)).ParamName);
+        Assert.Equal("retainedGids", Assert.Throws<ArgumentNullException>(() => program.Subset(null!)).ParamName);
+        InvalidOperationException past = Assert.Throws<InvalidOperationException>(() => program.Subset([0, (ushort)program.GlyphCount]));
+        Assert.Contains("glyph 9 was asked for", past.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_CID_keyed_subset_maps_every_id_to_the_glyph_of_that_number()
     {
