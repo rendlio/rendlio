@@ -19,6 +19,14 @@ public static class IrValidator
     /// <summary>Largest page side PDF accepts, pt (FS-08 §7).</summary>
     public const double MaxPageSidePt = 14400.0;
 
+    /// <summary>
+    /// The largest geometry value an IR document may carry, in points: the largest real number a PDF reader can
+    /// hold (ISO 32000-1 Annex C, table C.1: about 3.403 × 10^38), which is also the largest one the PNG
+    /// back-end's single-precision canvas can. No file reaches it by stating a length: the largest one
+    /// DrawingML can state is 7.3 × 10^14 pt.
+    /// </summary>
+    public const double MaxMagnitudePt = float.MaxValue;
+
     private const int Sha256HexLength = 64;
 
     /// <summary>Validates a document.</summary>
@@ -416,9 +424,19 @@ public static class IrValidator
 
     private static bool CheckFinite(List<IrValidationError> errors, double value, string path)
     {
-        if (double.IsFinite(value))
+        if (Math.Abs(value) <= MaxMagnitudePt)
         {
             return true;
+        }
+
+        if (double.IsFinite(value))
+        {
+            Add(
+                errors,
+                IrValidationErrorCode.MagnitudeOutOfRange,
+                path,
+                FormattableString.Invariant($"{value} is further from zero than any real number of a PDF, {MaxMagnitudePt} (FS-08 §7)."));
+            return false;
         }
 
         Add(

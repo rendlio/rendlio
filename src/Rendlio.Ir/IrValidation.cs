@@ -34,6 +34,12 @@ public enum IrValidationErrorCode
     /// <summary>A geometry value is NaN or infinite.</summary>
     NonFiniteValue,
 
+    /// <summary>
+    /// A geometry value is further from zero than <see cref="IrValidator.MaxMagnitudePt"/>, the largest real
+    /// number a PDF reader can hold.
+    /// </summary>
+    MagnitudeOutOfRange,
+
     /// <summary>A width, height, size or dash length is negative.</summary>
     NegativeLength,
 

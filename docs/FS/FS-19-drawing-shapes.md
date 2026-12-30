@@ -1196,6 +1196,11 @@ member's unturned box is stretched as it stands.
 A `chExt` of zero on either axis makes the mapping undefined; the group and its members are not drawn
 and the frame records `skipped` with **W4211**.
 
+**A mapping that takes a member farther than 10³⁰ pt is no mapping either**, and has the same outcome. The
+farthest a file can state a place is 7.3 × 10¹⁴ pt; five groups inside each other, each with a child space one
+unit wide, made 10⁹⁴ of it, a number of 95 digits in the PDF. The points of a preset or custom geometry are
+held to the same bound (§2.3 rule 7's refusal for a result that is not finite).
+
 **A group that does not state both `a:chOff` and `a:chExt` has no mapping at all, and none is
 invented for it.** Both are `minOccurs="0"` in `CT_GroupTransform2D`, so a conformant producer can
 write a group carrying neither, or carrying one of the two, and the mapping above needs both; the

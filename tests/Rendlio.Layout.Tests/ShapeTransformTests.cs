@@ -194,6 +194,21 @@ public sealed class ShapeTransformTests
             .ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(1.0, true)]
+    [InlineData(1e10, true)]
+    [InlineData(1e12, false)]
+    [InlineData(double.PositiveInfinity, false)]
+    [InlineData(double.NaN, false)]
+    public void A_child_space_that_takes_its_members_out_of_reach_is_refused(double scale, bool drawn)
+    {
+        // A member can stand at 9.2 × 10^18 EMU, and nothing is drawn past 10^30 pt.
+        EngineTransform.TryChildSpace(
+            new IrRect(0.0, 0.0, 1.0, 1.0), new IrRect(0.0, 0.0, scale, 1.0), out _).ShouldBe(drawn);
+        EngineTransform.TryChildSpace(
+            new IrRect(0.0, 0.0, 1.0, 1.0), new IrRect(0.0, 0.0, 1.0, scale), out _).ShouldBe(drawn);
+    }
+
     [Fact]
     public void Nested_group_composition_is_the_two_maps_applied_in_order()
     {

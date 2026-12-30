@@ -111,14 +111,15 @@ internal static class SheetGridBuilder
     /// <remarks>
     /// Without <c>@customHeight</c> Excel does not read the stored number at all: a sheet stating 20 pt and
     /// one stating none open with the same rows. A stated value that is not a finite number of points above
-    /// zero becomes zero, because <see cref="RowMetric"/> is never negative.
+    /// zero becomes zero, because <see cref="RowMetric"/> is never negative, and none is higher than the
+    /// 409.5 pt of a stated row: 1000 and 1e300 give that in Excel.
     /// </remarks>
     /// <param name="format">The sheet's <c>sheetFormatPr</c> defaults.</param>
     /// <param name="printed">The workbook's printed grid.</param>
     /// <returns>The default row height in points; finite and never negative.</returns>
     internal static double DefaultRowHeightPt(SheetFormat format, PrintedGrid printed) =>
         format is { CustomHeight: true, DefaultRowHeightPt: double stated }
-            ? printed.RowHeightPt(double.IsFinite(stated) ? Math.Max(0.0, stated) : 0.0)
+            ? printed.RowHeightPt(GridMath.ClampStoredHeight(double.IsFinite(stated) ? stated : 0.0))
             : printed.FittedRowHeightPt(printed.DisplayLinePx);
 
     /// <summary>§2.4, applied to every column of the range in ascending order.</summary>

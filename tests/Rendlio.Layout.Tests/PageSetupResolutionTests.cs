@@ -118,6 +118,11 @@ public sealed class PageSetupResolutionTests
     [InlineData(null, "297mm")]
     [InlineData("210mm", "297xx")]
     [InlineData("210", "297")]
+
+    // Sheets no PDF can have: 14400 pt is 5080 mm.
+    [InlineData("1000000000mm", "1000000000mm")]
+    [InlineData("210mm", "5081mm")]
+    [InlineData("0.9pt", "297mm")]
     [InlineData("0mm", "297mm")]
     public void A_pair_that_is_half_stated_or_unreadable_leaves_the_code_in_charge(string? width, string? height)
     {
@@ -397,6 +402,21 @@ public sealed class PageSetupResolutionTests
 
         run.Setup.Margins.ShouldBe(new MarginsPt(18.0, 36.0, 72.0, 90.0, 9.0, 27.0));
         run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_margin_wider_than_any_paper_is_held_to_the_widest()
+    {
+        PageSetupRunResult run = PageSetupRun.Resolve(new PrintSettings(
+            null,
+            null,
+            null,
+            new PageMargins(1e300, 200.0, 201.0, -1e300, 1e30, 0.3),
+            null,
+            [],
+            []));
+
+        run.Setup.Margins.ShouldBe(new MarginsPt(14400.0, 14400.0, 14400.0, -14400.0, 14400.0, 0.3 * 72.0));
     }
 
     [Fact]

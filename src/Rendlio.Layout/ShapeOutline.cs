@@ -412,7 +412,7 @@ internal static class ShapeOutline
         x = rawX * sx;
         y = rawY * sy;
 
-        if (!double.IsFinite(x) || !double.IsFinite(y))
+        if (!PageReach.Holds(x) || !PageReach.Holds(y))
         {
             refusal = GeometryRefusal.NotFinite($"the point at {where}");
             return false;
@@ -476,7 +476,7 @@ internal static class ShapeOutline
         double centreX = x - (rx * cosStart);
         double centreY = y - (ry * sinStart);
 
-        if (!double.IsFinite(centreX) || !double.IsFinite(centreY))
+        if (!PageReach.Holds(centreX) || !PageReach.Holds(centreY))
         {
             refusal = GeometryRefusal.NotFinite($"the arc centre at {where}");
             return false;
@@ -539,9 +539,9 @@ internal static class ShapeOutline
             double c2x = x3 + (k * rx * sinB);
             double c2y = y3 - (k * ry * cosB);
 
-            if (!double.IsFinite(c1x) || !double.IsFinite(c1y)
-                || !double.IsFinite(c2x) || !double.IsFinite(c2y)
-                || !double.IsFinite(x3) || !double.IsFinite(y3))
+            if (!PageReach.Holds(c1x) || !PageReach.Holds(c1y)
+                || !PageReach.Holds(c2x) || !PageReach.Holds(c2y)
+                || !PageReach.Holds(x3) || !PageReach.Holds(y3))
             {
                 refusal = GeometryRefusal.NotFinite($"an arc piece at {where}");
                 return false;

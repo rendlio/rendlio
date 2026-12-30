@@ -358,6 +358,9 @@ public sealed class SheetGridTests
     [InlineData(double.NaN, true, 0.0)]
     [InlineData(double.PositiveInfinity, true, 0.0)]
     [InlineData(double.NegativeInfinity, true, 0.0)]
+    [InlineData(409.5, true, 408.0)]
+    [InlineData(1000.0, true, 408.0)]
+    [InlineData(1e300, true, 408.0)]
     public void The_default_row_height_is_one_line_of_the_grid_font_unless_the_sheet_fixes_it(
         double? stated,
         bool customHeight,

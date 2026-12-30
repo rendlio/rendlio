@@ -72,8 +72,8 @@ public static class PngGeometry
     /// <param name="dpi">A resolution <see cref="IsSupportedDpi"/> admits.</param>
     /// <returns>The side in whole pixels.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="lengthPt"/> is not a positive finite number, or <paramref name="dpi"/> is
-    /// outside FS-07 §10.1's range.
+    /// <paramref name="lengthPt"/> is not a number of points above zero and up to
+    /// <see cref="IrValidator.MaxPageSidePt"/>, or <paramref name="dpi"/> is outside FS-07 §10.1's range.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -94,12 +94,14 @@ public static class PngGeometry
     /// </remarks>
     public static int PixelsFor(double lengthPt, int dpi)
     {
-        if (!double.IsFinite(lengthPt) || lengthPt <= 0.0)
+        // The upper bound is here and not left to the caller: a side past int.MaxValue pixels would come back
+        // as int.MaxValue, because that is what the conversion below makes of it, and not as a refusal.
+        if (!(lengthPt > 0.0 && lengthPt <= IrValidator.MaxPageSidePt))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(lengthPt),
                 lengthPt,
-                "A page side must be a positive finite number of points (FS-08 §7 admits 1 pt to "
+                "A page side must be a number of points above zero and up to 14400 (FS-08 §7 admits 1 pt to "
                 + "14400 pt, and reports anything else as PageSizeOutOfRange or NonFiniteValue).");
         }
 

@@ -157,20 +157,21 @@ internal static class PdfOperands
     /// <param name="valuePt">The value in points, top-left origin (FS-00 §6).</param>
     /// <returns>The operand text, positional and exponent-free, e.g. <c>36</c> or <c>-0.5</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="valuePt"/> is NaN or infinite. FS-08 §7 makes IR geometry finite and
-    /// <c>IrValidator</c> rejects anything else, so a non-finite value here is an engine bug rather
-    /// than bad input — and the alternative, writing <c>NaN</c> into a content stream, is a
-    /// corrupt PDF that no viewer can diagnose back to this line.
+    /// <paramref name="valuePt"/> is NaN, infinite, or further from zero than
+    /// <see cref="IrValidator.MaxMagnitudePt"/>. FS-08 §7 bounds IR geometry so and
+    /// <c>IrValidator</c> rejects anything else, so such a value here is an engine bug rather
+    /// than bad input — and the alternative, writing <c>NaN</c> or a number of 300 digits into a
+    /// content stream, is a corrupt PDF that no viewer can diagnose back to this line.
     /// </exception>
     internal static string Coordinate(double valuePt)
     {
-        if (!double.IsFinite(valuePt))
+        if (!(Math.Abs(valuePt) <= IrValidator.MaxMagnitudePt))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(valuePt),
                 valuePt,
-                "A PDF content-stream operand must be a finite number (ISO 32000-1 §7.3.3), and "
-                + "FS-08 §7 already makes IR geometry finite. Run IrValidator before emitting.");
+                "A PDF content-stream operand must be a real number a reader can hold (ISO 32000-1 §7.3.3 and "
+                + "Annex C), and FS-08 §7 already bounds IR geometry so. Run IrValidator before emitting.");
         }
 
         // Rounding the binary64 value rather than a decimal the producer typed is deliberate and is

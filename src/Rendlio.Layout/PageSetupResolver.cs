@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -214,9 +215,11 @@ internal static class PageSetupResolver
         // half-stated or not a readable ST_PositiveUniversalMeasure reads as not stated at all and
         // the code governs — OPEN-16's implemented fallback, which needs no code of its own because
         // it leaves the sheet in exactly the state §5.1's "unknown code without explicit dimensions"
-        // branch already describes.
+        // branch already describes. So does a sheet of paper no PDF can have (FS-08 §7: 1 pt to 14400 pt).
         if (UniversalMeasure.TryReadPoints(setup?.PaperWidth, out double width)
-            && UniversalMeasure.TryReadPoints(setup?.PaperHeight, out double height))
+            && UniversalMeasure.TryReadPoints(setup?.PaperHeight, out double height)
+            && Math.Min(width, height) >= IrValidator.MinPageSidePt
+            && Math.Max(width, height) <= IrValidator.MaxPageSidePt)
         {
             report.Add(Features.F_LAY_Paper, FeatureStatus.Rendered, location);
             return new PaperSize(width, height);
@@ -299,10 +302,14 @@ internal static class PageSetupResolver
     /// Per <em>attribute</em> rather than per element. §5.4 keys the preset on the element ("if the
     /// element is absent"), and states nothing for a <c>pageMargins</c> present with only some of its
     /// six attributes — which is out of contract anyway, each one being individually required — so
-    /// this is <b>OPEN-18</b>'s implemented reading.
+    /// this is <b>OPEN-18</b>'s implemented reading. A margin wider than the largest sheet of paper leaves
+    /// nothing of any sheet, however much wider it is, so it is held to that: Excel keeps a stated
+    /// <c>1e300</c> (measured 2026-12-30), and the page would carry the number of three hundred digits.
     /// </remarks>
     private static double Points(double? inches, double presetPt) =>
-        inches is { } stated ? stated * PaperSizes.PointsPerInch : presetPt;
+        inches is { } stated
+            ? Math.Clamp(stated * PaperSizes.PointsPerInch, -IrValidator.MaxPageSidePt, IrValidator.MaxPageSidePt)
+            : presetPt;
 
     /// <summary>§5.5's <c>@errors</c> row.</summary>
     /// <param name="setup">The <c>pageSetup</c> carrier, or null.</param>

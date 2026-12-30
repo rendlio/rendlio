@@ -163,6 +163,11 @@ public sealed class Fs07GeometryTests
     [InlineData(-1.0)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
+
+    // Past the largest page of a PDF. The last one is more pixels than an int counts, and the conversion
+    // would make int.MaxValue of it without a word.
+    [InlineData(14400.1)]
+    [InlineData(3e8)]
     public void A_page_side_that_is_not_a_positive_finite_length_is_refused(double side)
     {
         ArgumentOutOfRangeException failure = Assert.Throws<ArgumentOutOfRangeException>(

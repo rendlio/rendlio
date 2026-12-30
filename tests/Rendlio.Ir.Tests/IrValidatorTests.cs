@@ -122,6 +122,24 @@ public class IrValidatorTests
         Assert.True(IrValidator.Validate(document).IsValid);
     }
 
+    [Theory]
+    [InlineData(1e39)]
+    [InlineData(-1e300)]
+    [InlineData(double.MaxValue)]
+    public void Validate_ACoordinateNoPdfCanHold_IsReported(double x)
+    {
+        DocumentIr document = WithOps([new IrFillRectOp(new IrRect(x, 0.0, 1.0, 1.0), 0x000000FFu)]);
+
+        AssertSingle(document, IrValidationErrorCode.MagnitudeOutOfRange, "pages[0].ops[0].rect.x");
+    }
+
+    [Theory]
+    [InlineData(IrValidator.MaxMagnitudePt)]
+    [InlineData(-IrValidator.MaxMagnitudePt)]
+    public void Validate_TheFarthestCoordinate_IsAdmitted(double x) =>
+        Assert.True(IrValidator.Validate(
+            WithOps([new IrFillRectOp(new IrRect(x, 0.0, 1.0, 1.0), 0x000000FFu)])).IsValid);
+
     [Fact]
     public void Validate_NonFiniteGeometry_IsReported()
     {

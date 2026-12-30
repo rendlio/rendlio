@@ -35,18 +35,11 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal readonly record struct ShapeTransform(double A, double B, double C, double D, double E, double F)
 {
+    /// <summary>The largest coordinate <c>ST_Coordinate</c> admits, and an offset and an extent add up.</summary>
+    private const double FarthestEmu = 2.0 * long.MaxValue;
+
     /// <summary>The transform that changes nothing.</summary>
     internal static ShapeTransform Identity { get; } = new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-
-    /// <summary>Whether every coefficient is a finite number.</summary>
-    /// <remarks>
-    /// A transform composed from a degenerate group box can hold an infinity, and FS-19 §9.1 has
-    /// its own disposition for that case (<c>skipped</c> + W4211). Asked rather than thrown so the
-    /// caller decides.
-    /// </remarks>
-    internal bool IsFinite =>
-        double.IsFinite(A) && double.IsFinite(B) && double.IsFinite(C)
-        && double.IsFinite(D) && double.IsFinite(E) && double.IsFinite(F);
 
     /// <summary>
     /// Places a shape's local box — <c>(0, 0, w, h)</c> — at <paramref name="frame"/>, with no
@@ -131,7 +124,8 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
     /// <param name="transform">The mapping, or <see cref="Identity"/> on a degenerate child space.</param>
     /// <returns>
     /// <see langword="false"/> when either <c>chExt</c> side is zero, which FS-19 §9.1 makes the
-    /// group and its members <c>skipped</c> with W4211 rather than a division by zero.
+    /// group and its members <c>skipped</c> with W4211 rather than a division by zero, and when the
+    /// mapping takes a member farther than <see cref="PageReach.FarthestPt"/>.
     /// </returns>
     /// <remarks>
     /// FS-19 §9.1's two lines, verbatim:
@@ -160,7 +154,13 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
             groupBox.X - (childOffset.X * sx),
             groupBox.Y - (childOffset.Y * sy));
 
-        if (!mapped.IsFinite)
+        // Asked of the farthest place a member can state, so that a group whose child space is one unit wide,
+        // in a group whose child space is, takes nothing off to where no page can say it is. An infinity and a
+        // NaN, which a degenerate box makes, are no place either.
+        if (!PageReach.Holds(sx * FarthestEmu)
+            || !PageReach.Holds(sy * FarthestEmu)
+            || !PageReach.Holds(mapped.E)
+            || !PageReach.Holds(mapped.F))
         {
             return false;
         }

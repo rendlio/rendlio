@@ -156,6 +156,7 @@ The rules above leave a few choices open, and a golden-file format cannot afford
 | every `fontId` / `imageId` resolves | `UnknownFontId`, `UnknownImageId` |
 | page sides within 1 pt … 14400 pt (PDF limit) | `PageSizeOutOfRange` |
 | all geometry finite, non-NaN | `NonFiniteValue` |
+| no geometry value further from zero than 3.403 × 10³⁸ pt, the largest real number a PDF reader can hold (ISO 32000-1 Annex C) and the largest the raster canvas can | `MagnitudeOutOfRange` |
 | rect `w`/`h`, `widthPt`, `sizePt` and dash lengths are non-negative (FS-00 §6: they are lengths) | `NegativeLength` |
 | `save`/`restore` balance within the page | `UnbalancedSave`, `UnbalancedRestore` |
 | `clipRect` only at save depth ≥ 1 | `ClipOutsideSave` |

@@ -105,8 +105,8 @@ public static class PngRasteriser
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
-    /// finite number of points.
+    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not above
+    /// zero and up to 14400 pt.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// The page carries a <c>text</c> op, which needs FS-07 §11's <c>fontId</c> → face lookup that
@@ -144,8 +144,8 @@ public static class PngRasteriser
     /// <paramref name="page"/> or <paramref name="faces"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
-    /// finite number of points.
+    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not above
+    /// zero and up to 14400 pt.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The surface could not be allocated; a face's bytes are not a font with outlines, or its outline
@@ -184,8 +184,8 @@ public static class PngRasteriser
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not a positive
-    /// finite number of points.
+    /// <paramref name="dpi"/> is outside FS-07 §10.1's range, or a page side is not above
+    /// zero and up to 14400 pt.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// As the overload above, plus: Skia refused an image surface for a resample the backstop had

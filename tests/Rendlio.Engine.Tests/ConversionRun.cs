@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Report;
 
@@ -35,16 +36,21 @@ internal sealed class ConversionRunResult : IDisposable
     /// FS-11 §2.7's engine source; <see cref="RecalcEngineSources.None"/> when omitted — see that
     /// type for why this suite never lets the shipped probe decide.
     /// </param>
+    /// <param name="limits">The FS-12 §5 limits; the defaults when omitted.</param>
     internal ConversionRunResult(
         ConvertOptions? options = null,
         bool emitIr = false,
         string? path = null,
         string? fileName = "",
-        Func<IRecalcEngine?>? engineFactory = null)
+        Func<IRecalcEngine?>? engineFactory = null,
+        ResourceLimits? limits = null)
     {
         Output = new OutputDirectory();
         string input = path ?? ConversionRun.InputPath;
-        Request = ConversionRun.Request(input, options ?? ConversionRun.Options(), fileName);
+        Request = ConversionRun.Request(input, options ?? ConversionRun.Options(), fileName) with
+        {
+            Limits = limits ?? ResourceLimits.Defaults,
+        };
 
         Outcome = ConversionEngine.Convert(
             Request,

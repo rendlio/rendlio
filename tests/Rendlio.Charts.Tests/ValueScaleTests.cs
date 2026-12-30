@@ -32,6 +32,19 @@ public sealed class ValueScaleTests
         scale.TickCount.ShouldBe(11);
     }
 
+    /// <summary>Values so small that a double has lost its digits make no scale, and end no conversion.</summary>
+    [Theory]
+    [InlineData(0.0, 5e-324)]
+    [InlineData(5e-324, 1e-323)]
+    [InlineData(-1e-300, 1e-300)]
+    public void Values_too_small_to_take_a_unit_from_give_the_empty_scale(double min, double max)
+    {
+        ScaleDecision decision = ValueScaleFactory.Create(new ValueRange(min, max), null, null);
+
+        decision.SpanNotFinite.ShouldBeTrue();
+        decision.Scale.ShouldBe(ValueScaleFactory.Empty(maxMin: false));
+    }
+
     /// <summary>
     /// Step 2: a single value is expanded <em>to zero</em> — <c>dMin = min(0, v)</c>,
     /// <c>dMax = max(0, v)</c> — and never symmetrically about itself.

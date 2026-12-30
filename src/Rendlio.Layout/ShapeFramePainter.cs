@@ -768,11 +768,12 @@ internal sealed class ShapeFramePainter
         if (!ShapeTransform.TryChildSpace(child, box, out ShapeTransform toGroup))
         {
             // §9.1: "A `chExt` of zero on either axis makes the mapping undefined; the group and
-            // its members are not drawn and the frame records `skipped` with W4211."
+            // its members are not drawn and the frame records `skipped` with W4211." One that takes the
+            // members farther away than anything on a page can be is no more a mapping than that.
             Note(Rule.DegenerateGroup, FeatureStatus.Skipped);
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "its a:chExt has no extent on one axis, so §9.1's child-space mapping is undefined"],
+                [where.ObjectId ?? string.Empty, "its a:chExt has no extent on one axis or takes its members out of reach of any page, so §9.1's child-space mapping is undefined"],
                 where);
             return;
         }

@@ -82,6 +82,18 @@ public sealed class PdfOperandsTests
     }
 
     [Theory]
+    [InlineData(1e39)]
+    [InlineData(-1e300)]
+    [InlineData(double.NaN)]
+    [InlineData(double.NegativeInfinity)]
+    public void Coordinate_refuses_what_no_reader_can_hold(double value) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfOperands.Coordinate(value));
+
+    [Fact]
+    public void Coordinate_writes_the_farthest_one_with_39_digits() =>
+        Assert.Equal(39, PdfOperands.Coordinate(Rendlio.Ir.IrValidator.MaxMagnitudePt).Length);
+
+    [Theory]
     [InlineData(1e17, "100000000000000000")]
     [InlineData(-1e17, "-100000000000000000")]
     [InlineData(1e-7, "0")]

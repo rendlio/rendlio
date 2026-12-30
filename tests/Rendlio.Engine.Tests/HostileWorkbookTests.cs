@@ -1,0 +1,253 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using Rendlio.Ir;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// FS-12 over whole conversions: small files made to use up memory or time, or to make a number no page can
+/// hold. Each one ends at its limit with exit 4 and a sentence, or converts.
+/// </summary>
+/// <remarks>
+/// The files are made here and not committed, for the reason FS-12 §Fixtures gives: what makes them hostile is
+/// how often one line is repeated. Every run has a deadline of a minute and a memory cap of 4 GB, less than
+/// what the same files took before they had a limit, so a limit that is lost shows as W8109 or W8110 and not
+/// as a machine that stands still.
+/// </remarks>
+public sealed class HostileWorkbookTests
+{
+    private const string OneCell = """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""";
+
+    private const string Fonts = "<fonts><font/></fonts>";
+
+    private const string OneFormat = "<cellXfs><xf/></cellXfs>";
+
+    [Fact]
+    public void A_string_cut_into_single_characters_ends_at_the_string_cap()
+    {
+        using ConversionRunResult run = Convert(
+            """<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>""" + Repeat("a<!---->", 2_000_000)
+            + "</t></is></c></row></sheetData>");
+
+        Refused(run, LimitKind.StringLength, SecurityWarnings.StringTooLong);
+    }
+
+    [Fact]
+    public void A_string_in_a_million_runs_ends_at_the_string_cap()
+    {
+        using ConversionRunResult run = Convert(
+            """<sheetData><row r="1"><c r="A1" t="inlineStr"><is>""" + Repeat("<r><t>a</t></r>", 1_000_000)
+            + "</is></c></row></sheetData>");
+
+        Refused(run, LimitKind.StringLength, SecurityWarnings.StringTooLong);
+    }
+
+    [Theory]
+    [InlineData("numFmts", """<numFmt numFmtId="{0}" formatCode="0"/>""")]
+    [InlineData("fonts", "<font/>")]
+    [InlineData("fills", "<fill/>")]
+    [InlineData("borders", "<border/>")]
+    [InlineData("cellStyleXfs", "<xf/>")]
+    [InlineData("cellXfs", "<xf/>")]
+    [InlineData("cellStyles", "<cellStyle/>")]
+    [InlineData("tableStyles", "<tableStyle/>")]
+    public void A_style_table_without_end_ends_at_the_style_cap(string table, string record)
+    {
+        using ConversionRunResult run = Convert(
+            OneCell, $"<{table}>{Repeat(record, ResourceLimits.Defaults.MaxStyles + 1)}</{table}>");
+
+        Refused(run, LimitKind.Styles, SecurityWarnings.StylesExceeded);
+    }
+
+    [Fact]
+    public void A_million_unreadable_cells_make_a_short_report()
+    {
+        var rows = new StringBuilder("<sheetData>");
+        for (int row = 1; row <= 200_000; row++)
+        {
+            rows.Append(CultureInfo.InvariantCulture, $"""<row r="{row}">{Repeat("<c><v>x</v></c>", 5)}</row>""");
+        }
+
+        // One page of the two hundred thousand rows, so that the run ends as a success and not at the page cap.
+        using ConversionRunResult run = Convert(
+            rows.Append("</sheetData>").ToString(),
+            names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$E$20</definedName></definedNames>""");
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Result.ExitCode.ShouldBe(1);
+        ReportWarning[] unreadable = [.. run.Report.Warnings
+            .Where(static warning => warning.Code == ParseWarnings.UnparseableNumericValue)];
+        unreadable.Length.ShouldBe(ReportBuilder.MaxWarningsPerCode + 1);
+        unreadable.ShouldContain(static warning =>
+            warning.Message == "This warning was raised 1000000 times; the first 1000 are listed.");
+    }
+
+    [Theory]
+    [InlineData(1100)]
+    [InlineData(1)]
+    public void A_sheet_full_of_merges_no_index_can_part_is_read_before_the_deadline(int rows)
+    {
+        // None overlaps another: 1100 rows tall, or single cells side by side. A quarter of the cap, because
+        // the work grows with the square and an unoptimised build takes twenty seconds over the whole of it.
+        var merges = new StringBuilder(OneCell + "<mergeCells>");
+        for (int merge = 0; merge < ResourceLimits.Defaults.MaxMergedRanges / 4; merge++)
+        {
+            string column = Column((merge % 16_384) + 1);
+            int top = (merge / 16_384 * rows) + 1;
+            merges.Append(CultureInfo.InvariantCulture, $"""<mergeCell ref="{column}{top}:{column}{top + rows - 1}"/>""");
+        }
+
+        using ConversionRunResult run = Convert(merges.Append("</mergeCells>").ToString());
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Warnings.ShouldNotContain(static warning => warning.Code == ParseWarnings.OverlappingMergedRange);
+    }
+
+    [Fact]
+    public void Merges_as_tall_as_the_sheet_over_many_rows_stay_within_memory()
+    {
+        // Before the lookup was bounded this file, half a megabyte, took more than 24 GB.
+        var sheet = new StringBuilder(
+            """<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="0.1" customHeight="1"/><sheetData>""");
+        for (int row = 1; row <= 20_000; row++)
+        {
+            sheet.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}"><v>1</v></c></row>""");
+        }
+
+        sheet.Append("</sheetData><mergeCells>");
+        for (int column = 2; column <= 16_384; column++)
+        {
+            sheet.Append(CultureInfo.InvariantCulture, $"""<mergeCell ref="{Column(column)}1:{Column(column)}1048576"/>""");
+        }
+
+        using ConversionRunResult run = Convert(
+            sheet.Append("""</mergeCells><pageSetup fitToWidth="1" fitToHeight="1"/>""").ToString(),
+            names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$A$20000</definedName></definedNames>""");
+
+        run.Outcome.Failure.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cell_format_that_names_no_record_says_so()
+    {
+        using ConversionRunResult run = Convert(
+            """<sheetData><row r="1"><c r="A1" s="1"><v>1</v></c></row></sheetData>""",
+            Fonts + """<cellXfs><xf/><xf fontId="98" fillId="99" borderId="97"/></cellXfs>""");
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Result.ExitCode.ShouldBe(1);
+        run.Report.Warnings.Where(static warning => warning.Code == ParseWarnings.StyleRecordMissing)
+            .Select(static warning => warning.Message)
+            .ShouldBe(
+            [
+                "A cell format states fontId 98, which names no record; the default was used.",
+                "A cell format states fillId 99, which names no record; the default was used.",
+                "A cell format states borderId 97, which names no record; the default was used.",
+            ]);
+    }
+
+    [Fact]
+    public void A_default_font_of_1e30_points_is_no_size_and_ends_no_conversion()
+    {
+        using ConversionRunResult run = Convert(
+            OneCell, """<fonts><font><sz val="1e30"/><name val="Calibri"/></font></fonts>""" + OneFormat);
+
+        run.Outcome.Failure.ShouldBeNull();
+        run.Report.Warnings.ShouldContain(static warning => warning.Code == ParseWarnings.UnknownEnumValue);
+    }
+
+    [Theory]
+    [InlineData("""<sheetFormatPr defaultRowHeight="1e300" customHeight="1"/>""", "")]
+    [InlineData("", """<pageMargins left="1e300" right="1e300" top="1e300" bottom="1e300" header="1e300" footer="1e300"/><headerFooter><oddHeader>Head</oddHeader></headerFooter>""")]
+    [InlineData("", """<pageSetup paperWidth="1000000000mm" paperHeight="1000000000mm"/>""")]
+    public void An_absurd_length_reaches_no_page_as_a_number_of_three_hundred_digits(string before, string after)
+    {
+        using ConversionRunResult run = Convert(before + OneCell + after, emitIr: true);
+
+        run.Outcome.Failure.ShouldBeNull();
+        IrValidator.Validate(IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))))
+            .IsValid.ShouldBeTrue();
+    }
+
+    private static void Refused(ConversionRunResult run, LimitKind limit, string code)
+    {
+        run.Outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(limit);
+        run.Report.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.Report.Result.ExitCode.ShouldBe(4);
+        run.Report.Warnings.ShouldContain(warning => warning.Code == code);
+        Directory.EnumerateFileSystemEntries(run.Output.FullPath).ShouldBeEmpty("FS-12 §10: no document, whole or partial.");
+    }
+
+    private static ConversionRunResult Convert(
+        string sheet, string styles = Fonts + OneFormat, string names = "", bool emitIr = false)
+    {
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        File.WriteAllBytes(path, Package(sheet, styles, names));
+        return new ConversionRunResult(
+            path: path,
+            emitIr: emitIr,
+            limits: ResourceLimits.Defaults with
+            {
+                Timeout = TimeSpan.FromMinutes(1),
+                MaxMemoryBytes = 4L << 30,
+            });
+    }
+
+    private static byte[] Package(string sheet, string styles, string names)
+    {
+        const string main = OoxmlNamespaces.SpreadsheetMl;
+        const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string package = "http://schemas.openxmlformats.org/package/2006/";
+        const string type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+
+        using var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Part("[Content_Types].xml",
+                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/></Types>""");
+            Part("_rels/.rels",
+                $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
+            Part("xl/workbook.xml",
+                $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{names}</workbook>""");
+            Part("xl/_rels/workbook.xml.rels",
+                $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>""");
+            Part("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{main}">{sheet}</worksheet>""");
+            Part("xl/styles.xml", $"""<styleSheet xmlns="{main}">{styles}</styleSheet>""");
+
+            // Stored, because what repeats one line a million times would meet the ratio guard first.
+            void Part(string name, string xml)
+            {
+                using Stream part = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                part.Write(Encoding.UTF8.GetBytes(xml));
+            }
+        }
+
+        return bytes.ToArray();
+    }
+
+    private static string Repeat(string piece, int times)
+    {
+        var text = new StringBuilder(piece.Length * times);
+        for (int at = 0; at < times; at++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{(piece.Contains("{0}", StringComparison.Ordinal) ? string.Format(CultureInfo.InvariantCulture, piece, at + 200) : piece)}");
+        }
+
+        return text.ToString();
+    }
+
+    private static string Column(int number)
+    {
+        string name = string.Empty;
+        for (int rest = number; rest > 0; rest = (rest - 1) / 26)
+        {
+            name = (char)('A' + ((rest - 1) % 26)) + name;
+        }
+
+        return name;
+    }
+}

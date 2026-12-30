@@ -80,7 +80,7 @@ Outline collapse needs no logic: when Excel collapses a group it writes `hidden=
 ### 3.1 Sources and precedence
 
 - Row heights are stored in points: `row/@ht` (double, clamp to [0, 409.5]). **A stored height counts only where `row/@customHeight="1"` says so.** Excel fits every other row anew when it opens the file (§3.2), larger or smaller, whichever program wrote the number.
-- Default: `sheetFormatPr/@defaultRowHeight` where `sheetFormatPr/@customHeight="1"` fixes it, for the rows the file does not list and for the listed ones that state no height — unless any row of the sheet states one: then Excel fits the listed ones. Without `@customHeight` the attribute is not read, and a row is one line of the grid font.
+- Default: `sheetFormatPr/@defaultRowHeight` where `sheetFormatPr/@customHeight="1"` fixes it, for the rows the file does not list and for the listed ones that state no height — unless any row of the sheet states one: then Excel fits the listed ones. It has the clamp of `row/@ht`: a stated 1000 or 1e300 gives rows of 409.5 pt in Excel (measured 2026-12-30, Excel 16.0.20625). Without `@customHeight` the attribute is not read, and a row is one line of the grid font.
 - `sheetFormatPr/@zeroHeight="1"`: rows **without** an explicit `row` entry have height 0 (hidden-by-default sheets).
 - `row/@hidden="1"` → height 0 pt.
 
@@ -192,7 +192,7 @@ All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, 
 
 ### 5.1 Paper size
 
-`pageSetup/@paperSize`. If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. Unknown code without explicit dimensions → Letter + `W3001`.
+`pageSetup/@paperSize`. If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. A pair with a side outside 1 pt … 14400 pt, which no page of a PDF can have (FS-08 §7), reads as not stated. Unknown code without explicit dimensions → Letter + `W3001`.
 
 **A sheet names no paper** when it states neither both dimensions nor a code: it has no `pageSetup`, its `pageSetup` leaves `@paperSize` out, or the code is `0`. It prints on the run's **default paper**, FS-10 §2's `--default-paper`: Letter, the file format's own default, unless the run says otherwise. Nothing is reported, because nothing is approximated. The option reaches no other sheet: one that names a paper keeps it, and one with an unknown code did name one, so it stays Letter + `W3001`.
 
@@ -263,7 +263,7 @@ Fitted to **three or more pages** on an axis Excel often takes a smaller scale t
 
 ### 5.4 Margins and the header/footer bands
 
-`pageMargins` attributes `left,right,top,bottom,header,footer` are **inches**; × 72 → pt. If the element is absent use Excel's Normal preset: left/right 0.7″ (50.4 pt), top/bottom 0.75″ (54 pt), header/footer 0.3″ (21.6 pt).
+`pageMargins` attributes `left,right,top,bottom,header,footer` are **inches**; × 72 → pt. If the element is absent use Excel's Normal preset: left/right 0.7″ (50.4 pt), top/bottom 0.75″ (54 pt), header/footer 0.3″ (21.6 pt). A margin past 14400 pt, the largest page side, is held to that: it leaves nothing of any page either way, and Excel keeps whatever is stated, 1e300 as well (measured 2026-12-30), which is a coordinate no PDF can hold.
 
 - Printable body rect: `x ∈ [left, pageW − right]`, `y ∈ [top, pageH − bottom]`.
 - Header band: the header block's **top** edge sits at `y = header` (distance from page top). Lines stack downward. The body does not move for it — if `header ≥ top` the header can overlap body content; render both, no warning (matches the format's semantics).

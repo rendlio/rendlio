@@ -125,6 +125,12 @@ internal static class ValueScaleFactory
     private static readonly int[] Mantissas = [1, 2, 5];
 
     /// <summary>
+    /// The smallest span that is still a scale. Near 1e-308 a double loses its digits, a fifth of the smallest
+    /// one is zero, and there is no decade to take a unit from.
+    /// </summary>
+    private const double SmallestSpan = 1e-290;
+
+    /// <summary>
     /// Runs §5 steps 1–8 over one axis's plotted data.
     /// </summary>
     /// <param name="data">
@@ -309,7 +315,11 @@ internal static class ValueScaleFactory
     /// One test rather than three: the difference of two doubles is finite only when both of them
     /// are, so this covers a non-finite bound and a finite pair whose difference overflows alike.
     /// </remarks>
-    private static bool IsFiniteSpan(double min, double max) => double.IsFinite(max - min);
+    private static bool IsFiniteSpan(double min, double max)
+    {
+        double span = Math.Abs(max - min);
+        return double.IsFinite(span) && (span == 0.0 || span >= SmallestSpan);
+    }
 
     /// <summary>§5 step 5, on its own: the first unit the ladder offers for a span.</summary>
     private static double FirstUnit(double span)
