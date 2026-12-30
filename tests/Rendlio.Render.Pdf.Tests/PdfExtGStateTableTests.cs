@@ -100,9 +100,9 @@ public sealed class PdfExtGStateTableTests
         // §5's rule is "< 255", with no floor and no near-opaque tolerance. Both ends are where a
         // comparison slip hides: 0 is falsy-looking and 254 is one off the boundary.
         PdfExtGStateTable table = Collect(
+            new IrFillRectOp(Unit, 0x000000FFu),
             new IrFillRectOp(Unit, 0x00000000u),
-            new IrFillRectOp(Unit, 0x000000FEu),
-            new IrFillRectOp(Unit, 0x000000FFu));
+            new IrFillRectOp(Unit, 0x000000FEu));
 
         Assert.Equal<byte>([0x00, 0xFE], [.. table.States.Select(state => state.Alpha)]);
         Assert.Equal("0.0000", table.States[0].AlphaConstant);
@@ -198,14 +198,33 @@ public sealed class PdfExtGStateTableTests
     }
 
     [Fact]
-    public void NameFor_returns_null_for_an_opaque_colour()
+    public void Full_opacity_has_a_state_only_where_an_opaque_op_follows_a_translucent_one_in_its_scope()
     {
-        // §4's `[gs]` bracket, at its source: 255 has no state, so there is no operand, so a paint
-        // row writes nothing. Null rather than an empty string, because "" would concatenate into
-        // a stray blank line in a content stream.
-        Assert.Null(Collect(new IrFillRectOp(Unit, 0x00000080u)).NameFor(PdfExtGStateTable.Opaque));
-        Assert.Equal(0xFF, PdfExtGStateTable.Opaque);
+        // §5: 255 is where a content stream starts, so a document needs a state for it only to come
+        // back from a lower one. Every other document keeps the objects it had.
+        var clear = new IrFillRectOp(Unit, 0x00000080u);
+        var solid = new IrFillRectOp(Unit, 0x000000FFu);
+        var image = new IrImageOp(0, Unit);
+
+        Assert.Equal([0x80, 0xFF], Alphas(clear, solid));
+        Assert.Equal([0x80, 0xFF], Alphas(clear, image));
+        Assert.Equal([0x80, 0xFF], Alphas(clear, new IrSaveOp(), solid, new IrRestoreOp()));
+        Assert.Equal([0x80, 0xFF], Alphas(clear, new IrSaveOp(), new IrRestoreOp(), solid));
+
+        Assert.Equal([0x80], Alphas(solid, clear));
+        Assert.Equal([0x80], Alphas(new IrSaveOp(), clear, new IrRestoreOp(), solid));
+        Assert.Equal([0x80], Alphas(clear, new IrSaveOp(), new IrClipRectOp(Unit), new IrRestoreOp()));
+
+        static int[] Alphas(params IrOp[] ops) => [.. Collect(ops).States.Select(static state => (int)state.Alpha)];
     }
+
+    [Fact]
+    public void NameFor_refuses_full_opacity_where_the_document_never_came_back_to_it() =>
+        Assert.Contains(
+            "alpha 255",
+            Assert.Throws<InvalidOperationException>(
+                () => Collect(new IrFillRectOp(Unit, 0x00000080u)).NameFor(PdfExtGStateTable.Opaque)).Message,
+            StringComparison.Ordinal);
 
     [Fact]
     public void NameFor_refuses_an_alpha_the_document_never_painted()

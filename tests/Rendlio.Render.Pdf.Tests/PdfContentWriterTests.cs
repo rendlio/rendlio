@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf.Tests;
@@ -41,12 +40,6 @@ public sealed class PdfContentWriterTests
         new IrPathSeg('L', [5.0, 8.0]),
         new IrPathSeg('Z', []),
     ];
-
-    /// <summary>The module whose Open table the refusal below cites, read as text.</summary>
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
-    /// <summary>An Open-decisions id as FS-07's table and this type's refusal spell it.</summary>
-    private static readonly Regex OpenDecisionId = new("OPEN-[0-9]+", RegexOptions.CultureInvariant);
 
     [Theory]
     [InlineData(144.0, "1 0 0 -1 0 144 cm")]
@@ -196,30 +189,37 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
-    public void FillRect_refuses_an_opaque_fill_under_an_established_translucent_alpha()
+    public void An_opaque_fill_after_a_translucent_one_gives_full_opacity_back()
     {
-        // FS-07 OPEN-13. `gs` is written only for alpha < 255 and §5 mints no state for 255, so an
-        // opaque fill after a translucent one inherits the translucent `ca`/`CA` and paints wrong.
-        // FS-07 states no rule for restoring opacity, so this refuses rather than inferring one:
-        // a throw is diagnosable, a page that is quietly 50% transparent is not.
-        var stream = new PdfContentWriter(10.0, Table(0x80));
+        // FS-07 §5. Without a `gs` of its own the opaque fill would inherit the translucent `ca`/`CA`
+        // and paint half-transparent. A third fill, opaque under an opaque state, writes none.
+        var stream = new PdfContentWriter(10.0, Table(0x80, 0xFF));
 
         stream.FillRect(Unit, 0x4472C480u);
+        stream.FillRect(Unit, 0x000000FFu);
+        stream.FillRect(Unit, 0x000000FFu);
 
-        NotSupportedException error =
-            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
-
-        Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
-        Assert.Contains("fillRect", error.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                "1 0 0 -1 0 10 cm",
+                "/GS1 gs",
+                "0.2667 0.4471 0.7686 rg",
+                "1 2 3 4 re f",
+                "/GS2 gs",
+                "0.0000 0.0000 0.0000 rg",
+                "1 2 3 4 re f",
+                "0.0000 0.0000 0.0000 rg",
+                "1 2 3 4 re f",
+            ],
+            Lines(stream));
     }
 
     [Fact]
     public void A_restore_gives_back_the_opacity_a_translucent_fill_established()
     {
-        // Why the guard above is per graphics-state scope and not per page: `Q` restores `ca`/`CA`
-        // along with the rest of the state, so this sequence is well formed and must be accepted.
-        // A blanket "this page has painted something translucent" guard would refuse it, and would
-        // then be refusing the one construction that already solves OPEN-13's case.
+        // Why the alpha is kept per graphics-state scope and not per page: `Q` restores `ca`/`CA`
+        // along with the rest of the state, so the opaque fill behind it needs no `gs`, and this
+        // table, which holds no state for full opacity, would refuse one.
         var stream = new PdfContentWriter(10.0, Table(0x80));
 
         stream.Save();
@@ -237,14 +237,16 @@ public sealed class PdfContentWriterTests
     {
         // The mirror of the test above, and the half a stack could get wrong in the other
         // direction: `q` COPIES the graphics state, so the inner scope opens already translucent
-        // and an opaque fill inside it is refused too. A stack that pushed "opaque" on `q` would
-        // accept it and emit a wrong page.
-        var stream = new PdfContentWriter(10.0, Table(0x80));
+        // and an opaque fill inside it has to give opacity back too. A stack that pushed "opaque" on
+        // `q` would write no `gs` and emit a wrong page.
+        var stream = new PdfContentWriter(10.0, Table(0x80, 0xFF));
 
         stream.FillRect(Unit, 0x4472C480u);
         stream.Save();
+        stream.FillRect(Unit, 0x000000FFu);
+        stream.Restore();
 
-        Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
+        Assert.Equal(["/GS1 gs", "/GS2 gs"], States(stream));
     }
 
     [Fact]
@@ -253,92 +255,39 @@ public sealed class PdfContentWriterTests
         // The nesting the two tests above cannot separate. Both run at depth 0 or 1, where "the
         // enclosing scope's alpha" and "the page scope's alpha" are the same slot — so a `q` that
         // copied the page's alpha instead of the current one passes both. Here the translucent fill
-        // is at depth 1 and the `q` after it opens depth 2: the inner scope inherits 0x80 because
-        // `q` copies the graphics state, and the opaque fill inside it is therefore refused. Reading
-        // the page scope instead would find opacity and emit a fill that renders 50% transparent.
-        var stream = new PdfContentWriter(10.0, Table(0x80));
+        // is at depth 1 and the `q` after it opens depth 2. Reading the page scope instead would find
+        // opacity and emit a fill that renders 50% transparent.
+        var stream = new PdfContentWriter(10.0, Table(0x80, 0xFF));
 
         stream.Save();
         stream.FillRect(Unit, 0x4472C480u);
         stream.Save();
-
-        NotSupportedException error =
-            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
-
-        Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
+        stream.FillRect(Unit, 0x000000FFu);
         Assert.Equal(2, stream.SaveDepth);
-    }
+        stream.Restore();
+        stream.Restore();
 
-    [Fact]
-    public void The_open_decision_the_refusal_cites_is_FS_07s_row_for_the_opaque_after_translucent_case()
-    {
-        // The tests above check that the message names OPEN-13, and OPEN-13 is the third id this
-        // row has carried: it was filed as OPEN-9, and twice since a sibling front has landed an
-        // FS-07 Open row under the number this refusal was citing, the table has kept the sibling's
-        // row under that id and this one has been renumbered — at nineteen citations in eight
-        // files, found by hand each time. A literal `Assert.Contains("OPEN-13", …)` is green on
-        // both sides of that event, so the coupling is read rather than spelled: the id in the
-        // thrown message is looked up in FS-07's table, the row it lands on has to be the one about
-        // an opaque op under an established translucent alpha, and §5's own paragraph has to send
-        // its reader to the same row. A renumber that misses the message, or the paragraph, or
-        // moves the question to another row, reddens here and names which.
-        var stream = new PdfContentWriter(10.0, Table(0x80));
-        stream.FillRect(Unit, 0x4472C480u);
-
-        NotSupportedException error =
-            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, OpaqueBlue));
-
-        string id = Assert.Single(
-            OpenDecisionId.Matches(error.Message).Select(match => match.Value).Distinct(StringComparer.Ordinal));
-
-        string document = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
-        string row = Assert.Single(
-            Section(document, "## Open decisions").Split('\n'),
-            line => line.StartsWith($"| {id} |", StringComparison.Ordinal));
-        string question = row.Split('|')[2];
-
-        Assert.Contains("opaque", question, StringComparison.Ordinal);
-        Assert.Contains("translucent", question, StringComparison.Ordinal);
-        Assert.Contains("`gs`", question, StringComparison.Ordinal);
-
-        Assert.Contains(
-            $"**{id}** owns the question",
-            Section(document, "## 5. Colour and transparency"),
-            StringComparison.Ordinal);
+        Assert.Equal(["/GS1 gs", "/GS2 gs"], States(stream));
     }
 
     [Fact]
     public void A_restore_gives_back_the_outer_scopes_alpha_rather_than_full_opacity()
     {
         // `Q` restores the graphics state the matching `q` saved — which is the OUTER scope's alpha,
-        // not opacity and not the inner scope's. Three ways to get it wrong and one right, and the
-        // page-scope translucency is what tells them apart: resetting to opaque on `Q` would accept
-        // the opaque fill, keeping the inner 0x20 would name 32 in the refusal, and both would pass
-        // `A_restore_gives_back_the_opacity_a_translucent_fill_established`, whose outer scope is
-        // the page's own and therefore already opaque.
-        //
-        // The refusal is asserted with NOTHING between it and the `Q`, and that ordering is the
-        // test: an earlier draft painted the outer alpha again first, which re-establishes 0x80 by
-        // itself and made a `Q` that reset to opacity indistinguishable from a correct one.
-        var stream = new PdfContentWriter(10.0, Table(0x20, 0x80));
+        // not opacity. The page-scope translucency is what tells them apart: resetting to opaque on
+        // `Q` would write nothing before the opaque fill, and
+        // `A_restore_gives_back_the_opacity_a_translucent_fill_established`, whose outer scope is the
+        // page's own and therefore already opaque, could not see it. The opaque fill stands directly
+        // behind the `Q`, because painting the outer alpha again first would re-establish it by itself.
+        var stream = new PdfContentWriter(10.0, Table(0x20, 0x80, 0xFF));
 
         stream.FillRect(Unit, 0x4472C480u);
         stream.Save();
         stream.FillRect(Unit, 0x00000020u);
         stream.Restore();
+        stream.FillRect(Unit, 0x000000FFu);
 
-        NotSupportedException error =
-            Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, 0x000000FFu));
-
-        Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
-
-        // The refusal writes nothing, so the restored scope still names 0x80's own state — and the
-        // three operands are the document-wide names rather than a per-scope numbering.
-        stream.FillRect(Unit, 0x4472C480u);
-
-        Assert.Equal(
-            ["/GS2 gs", "/GS1 gs", "/GS2 gs"],
-            [.. Lines(stream).Where(line => line.EndsWith(" gs", StringComparison.Ordinal))]);
+        Assert.Equal(["/GS2 gs", "/GS1 gs", "/GS3 gs"], States(stream));
     }
 
     [Fact]
@@ -675,44 +624,34 @@ public sealed class PdfContentWriterTests
     }
 
     [Fact]
-    public void Every_paint_row_refuses_an_opaque_colour_under_an_established_translucent_alpha_and_names_itself()
+    public void Every_opaque_paint_row_gives_full_opacity_back_after_a_translucent_one()
     {
-        // FS-07 OPEN-13 on every row that is not the establishing fill: the guard is one guard, so
-        // an opaque path, stroke or text run after a translucent fill is refused exactly as an
-        // opaque fill is — and the message names the row that arrived, because "fillRect" in a
-        // refusal raised by a strokePath would send the reader to the wrong op. The text row is
-        // here because OPEN-13's own text makes the question one about all four rows at once, and
-        // because `TextRun`'s <exception> doc claims this refusal.
+        // FS-07 §5 on every row that is not the establishing fill: the rule is one rule, so an opaque
+        // path, stroke or text run after a translucent fill opens with the state for full opacity.
         foreach (string row in (string[])[IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line, IrOpNames.Text])
         {
-            var stream = new PdfContentWriter(10.0, Table(0x80));
+            var stream = new PdfContentWriter(10.0, Table(0x80, 0xFF));
             stream.FillRect(Unit, 0x4472C480u);
+            Paint(stream, row, OpaqueBlue);
 
-            NotSupportedException error =
-                Assert.Throws<NotSupportedException>(() => Paint(stream, row, OpaqueBlue));
-
-            Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
-            Assert.Contains($"'{row}'", error.Message, StringComparison.Ordinal);
+            Assert.Equal(["/GS1 gs", "/GS2 gs"], States(stream));
         }
     }
 
     [Fact]
-    public void A_translucent_path_stroke_or_text_run_establishes_the_alpha_the_guard_reads()
+    public void A_translucent_path_stroke_or_text_run_establishes_the_alpha_the_next_op_finds()
     {
         // The direction the test above cannot see: the alpha a path, stroke or text row writes is
-        // recorded in its scope, so an opaque fill AFTER a translucent one of them is refused too.
-        // A row that wrote the `gs` and skipped the bookkeeping would pass every positional
+        // recorded in its scope, so an opaque fill AFTER a translucent one of them gives opacity back
+        // too. A row that wrote the `gs` and skipped the bookkeeping would pass every positional
         // assertion here and let the fill after it paint half-transparent.
         foreach (string row in (string[])[IrOpNames.FillPath, IrOpNames.StrokePath, IrOpNames.Line, IrOpNames.Text])
         {
-            var stream = new PdfContentWriter(10.0, Table(0x80));
+            var stream = new PdfContentWriter(10.0, Table(0x80, 0xFF));
             Paint(stream, row, 0x4472C480u);
+            stream.FillRect(Unit, OpaqueBlue);
 
-            NotSupportedException error =
-                Assert.Throws<NotSupportedException>(() => stream.FillRect(Unit, OpaqueBlue));
-
-            Assert.Contains("alpha 128", error.Message, StringComparison.Ordinal);
-            Assert.Contains("'fillRect'", error.Message, StringComparison.Ordinal);
+            Assert.Equal(["/GS1 gs", "/GS2 gs"], States(stream));
         }
     }
 
@@ -867,9 +806,12 @@ public sealed class PdfContentWriterTests
     /// convenience worth hiding.
     /// </remarks>
     /// <param name="first">One alpha, below 255.</param>
-    /// <param name="second">The other, below 255 and different.</param>
+    /// <param name="second">The other, different; 255 for a page that comes back to full opacity.</param>
     /// <returns>The table.</returns>
     private static PdfExtGStateTable Table(byte first, byte second) => Table([first, second]);
+
+    /// <summary>Two states and the one for full opacity, which the page comes back to last.</summary>
+    private static PdfExtGStateTable Table(byte first, byte second, byte opaque) => Table([first, second, opaque]);
 
     /// <summary>A document's <c>ExtGState</c> table, collected over one page of translucent fills.</summary>
     /// <remarks>
@@ -893,10 +835,9 @@ public sealed class PdfContentWriterTests
     /// </summary>
     /// <remarks>
     /// <b>The four are <c>fillRect</c>, <c>fillPath</c>, <c>strokePath</c>/<c>line</c> and
-    /// <c>text</c></b> — §4 puts a <c>[gs]</c> on each, and FS-07 OPEN-13 makes the alpha question
-    /// "answerable only for all four <c>[gs]</c> rows of §4 at once", so a claim quantified over
-    /// three of them would leave the fourth's spelling to a suite that cannot see the rule. The text
-    /// row draws through <see cref="SyntheticFont"/>; its bracket sits inside the text object, which
+    /// <c>text</c></b> — §4 puts a <c>[gs]</c> on each, and §5's rule is one for all four, so a claim
+    /// quantified over three of them would leave the fourth's spelling to a suite that cannot see the
+    /// rule. The text row draws through <see cref="SyntheticFont"/>; its bracket sits inside the text object, which
     /// is what <see cref="GsLine"/> carries.
     /// </remarks>
     /// <param name="table">The document's table, handed to every stream.</param>
@@ -971,6 +912,10 @@ public sealed class PdfContentWriterTests
     private static string ColorOperator(string row) =>
         row is IrOpNames.StrokePath or IrOpNames.Line ? "RG" : "rg";
 
+    /// <summary>The stream's <c>gs</c> operators, in order.</summary>
+    private static string[] States(PdfContentWriter stream) =>
+        [.. Lines(stream).Where(static line => line.EndsWith(" gs", StringComparison.Ordinal))];
+
     /// <summary>The stream's lines, without the trailing empty one the final LF produces.</summary>
     /// <param name="stream">The stream.</param>
     /// <returns>One entry per operator sequence.</returns>
@@ -985,18 +930,5 @@ public sealed class PdfContentWriterTests
         IEnumerable<Type> parameters = member.GetParameters().Select(parameter => parameter.ParameterType);
 
         return member is MethodInfo method ? parameters.Append(method.ReturnType) : parameters;
-    }
-
-    /// <summary>One section of FS-07, from its heading line to the next second-level heading.</summary>
-    /// <param name="document">FS-07's text, LF-normalised.</param>
-    /// <param name="heading">The exact heading line.</param>
-    /// <returns>The section's text.</returns>
-    private static string Section(string document, string heading)
-    {
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{Fs07} no longer has the heading '{heading}'");
-
-        int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return next < 0 ? document[start..] : document[start..next];
     }
 }

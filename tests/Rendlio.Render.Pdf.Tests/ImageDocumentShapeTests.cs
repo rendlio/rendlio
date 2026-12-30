@@ -11,7 +11,7 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <c>images[]</c> entry becomes however many pages draw it, where those objects sit in §8.3's
 /// traversal, what an entry no page draws leaves behind, what a destination rectangle with a zero
 /// side draws, and what the row does beside the other thing §7 row 9 admits — §5's shared
-/// <c>ExtGState</c>, on both sides of FS-07 OPEN-13's guard.
+/// <c>ExtGState</c>, before and after FS-07 §5's return to full opacity.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -227,21 +227,13 @@ public class ImageDocumentShapeTests
     }
 
     [Fact]
-    public void An_image_after_a_translucent_fill_in_the_same_scope_is_refused_and_names_itself()
+    public void An_image_after_a_translucent_fill_in_the_same_scope_is_drawn_opaque()
     {
-        // FS-07 OPEN-13, on the row §6 landed. The image row carries no colour, so it is outside
-        // §4's `[gs]` bracket and outside the four-row loop
-        // PdfContentWriterTests.Every_paint_row_refuses_an_opaque_colour_under_an_established_translucent_alpha_and_names_itself
-        // walks — but an opaque op still inherits whatever `ca`/`CA` the last `gs` established, so
-        // an image drawn after a translucent fill in the same scope would composite translucent.
-        // `PdfContentWriter.Image` and `PdfSharpEmitter.Image` both claim that refusal in their
-        // <exception> docs and `PdfContentWriter.Image`'s remarks argue it; this is what holds them
-        // to it. Drop the EstablishAlpha call from the image row and the picture goes
-        // half-transparent with nothing else in the tree reddening.
-        //
-        // Reachability is asserted for the same reason the zero-side theory asserts it: OPEN-13's
-        // subject is a display list "FS-08 §3.1 admits and IrValidator accepts", so a document that
-        // did not validate would be describing a refusal nothing can provoke.
+        // FS-07 §5, on the row §6 landed. The image row carries no colour, so it is outside §4's
+        // `[gs]` bracket and outside the four-row loop of PdfContentWriterTests — but it still
+        // inherits whatever `ca`/`CA` the last `gs` established, so an image drawn after a
+        // translucent fill in the same scope would composite translucent. Drop the EstablishAlpha
+        // call from the image row and the picture goes half-transparent with nothing else reddening.
         DocumentIr document = Document(
             [Rgba],
             [
@@ -250,11 +242,15 @@ public class ImageDocumentShapeTests
             ]);
 
         Assert.Empty(IrValidator.Validate(document).Errors);
+        Assert.Equal([(byte)0x80, (byte)0xFF], PdfExtGStateTable.Collect(document).States.Select(static state => state.Alpha));
 
-        NotSupportedException error = Assert.Throws<NotSupportedException>(() => PdfEmission.Emit(document));
+        var writer = new PdfContentWriter(144.0, PdfExtGStateTable.Collect(document));
+        writer.FillRect(new IrRect(0, 0, 216, 144), 0x4472C480u);
+        writer.Image("Im0", new IrRect(0, 0, 10, 10));
+        string[] lines = writer.ToStreamText().Split('\n');
+        Assert.Equal("/GS2 gs", lines[Array.IndexOf(lines, "/Im0 Do") - 3]);
 
-        Assert.Contains("OPEN-13", error.Message, StringComparison.Ordinal);
-        Assert.Contains($"'{IrOpNames.Image}'", error.Message, StringComparison.Ordinal);
+        _ = PdfEmission.Emit(document);
     }
 
     [Theory]
@@ -272,9 +268,8 @@ public class ImageDocumentShapeTests
         // fixture whose whole subject is §5's table, draws no image at all — and both image
         // fixtures paint opaque.
         //
-        // The fill is wrapped in save/restore, which is OPEN-13's own documented escape — "the 'Q'
-        // gives the opacity back" — so this document is the accepted sibling of the refused one
-        // above, and the pair says the guard is per graphics-state scope rather than per page.
+        // The fill is wrapped in save/restore, so the `Q` gives the opacity back and one state is
+        // enough: the sibling above, without the pair, needs a second one.
         DocumentIr document = Document(
             [Rgba],
             [

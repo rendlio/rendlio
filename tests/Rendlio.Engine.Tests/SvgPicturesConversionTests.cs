@@ -240,6 +240,38 @@ public sealed partial class SvgPicturesConversionTests
         run.All().ShouldNotBeEmpty();
     }
 
+    /// <summary>
+    /// An icon with a tinted path under an opaque one, as Office's own icons have it, is drawn by both
+    /// back-ends in the same colours: the opaque path is opaque, and not tinted by what stands before it.
+    /// </summary>
+    [Fact]
+    public void An_opaque_path_over_a_tinted_one_is_opaque()
+    {
+        byte[] svg = Encoding.UTF8.GetBytes(
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="#FF0000" fill-opacity="0.5"/><path d="M5 0H10V10H5Z" fill="#0000FF"/></svg>""");
+
+        using var input = new OutputDirectory();
+        string path = input.PathTo("input.xlsx");
+        File.WriteAllBytes(path, MediaPackages.Build(
+            "Tinted",
+            [
+                new MediaPart("xl/media/image1.png", "png", "image/png", ImageGuardFixtures.Png(1, 1)),
+                new MediaPart("xl/media/image2.svg", "svg", "image/svg+xml", svg),
+            ],
+            [new PictureFrame("Tinted Icon", MediaPart.EmbedId(0)) { SvgEmbedId = MediaPart.EmbedId(1) }]));
+
+        using var pdf = new Run(path, OutputFormat.Pdf, isPath: true);
+        pdf.Outcome.Failure.ShouldBeNull();
+        pdf.Outcome.ExitCode.ShouldBe(0);
+        pdf.All().ShouldNotBeEmpty();
+
+        using var png = new Run(path, OutputFormat.Png, isPath: true);
+        using SKBitmap page = Decode(png.All().ShouldHaveSingleItem());
+        List<SKColor> seen = [.. page.Pixels.Distinct().Where(static pixel => !IsWhite(pixel))];
+        seen.ShouldContain(static pixel => Near(pixel, 0xFF7F7Fu));
+        seen.ShouldContain(static pixel => Near(pixel, 0x0000FFu));
+    }
+
     private static string InputPath(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 
     /// <summary>One diagnose of a workbook, the way <c>WorkbookInspectionTests</c> asks for one.</summary>

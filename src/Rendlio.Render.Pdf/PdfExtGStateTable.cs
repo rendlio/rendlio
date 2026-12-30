@@ -31,7 +31,10 @@ namespace Rendlio.Render.Pdf;
 /// </para>
 /// </remarks>
 /// <param name="Name">The PDF name object, <c>/GS1</c> … <c>/GSn</c> — with the solidus, because that is what both the <c>gs</c> operand and the resource dictionary key are.</param>
-/// <param name="Alpha">The alpha channel this state carries, always &lt; 255 (FS-07 §5).</param>
+/// <param name="Alpha">
+/// The alpha channel this state carries. 255 is the state that gives full opacity back, and a document has
+/// it only when it needs it (FS-07 §5).
+/// </param>
 internal sealed record PdfExtGState(string Name, byte Alpha)
 {
     /// <summary>The <c>ca</c>/<c>CA</c> operand text: <c>a / 255</c> at four decimals (FS-07 §5).</summary>
@@ -82,8 +85,8 @@ internal sealed record PdfExtGState(string Name, byte Alpha)
 internal sealed class PdfExtGStateTable
 {
     /// <summary>
-    /// The one alpha that gets no <c>ExtGState</c> and no <c>gs</c>: FS-07 §5 collects values
-    /// &lt; 255, and §4's rows prefix a paint op "only when alpha &lt; 255".
+    /// Full opacity, where every content stream starts. It gets an <c>ExtGState</c> and a <c>gs</c> only
+    /// where an op paints with it after a translucent one in the same scope (FS-07 §5).
     /// </summary>
     internal const byte Opaque = 0xFF;
 
@@ -110,8 +113,9 @@ internal sealed class PdfExtGStateTable
     internal IReadOnlyList<PdfExtGState> States { get; }
 
     /// <summary>
-    /// Collects one <c>ExtGState</c> per distinct alpha &lt; 255 the document paints with, named
-    /// <c>/GS1</c> … <c>/GSn</c> in ascending alpha order (FS-07 §5).
+    /// Collects one <c>ExtGState</c> per distinct alpha &lt; 255 the document paints with, and one for 255
+    /// where an opaque op follows a translucent one in its scope, named <c>/GS1</c> … <c>/GSn</c> in
+    /// ascending alpha order (FS-07 §5).
     /// </summary>
     /// <param name="document">The whole display list — every page, because §5's order is document-wide.</param>
     /// <returns>The table; <see cref="Empty"/>'s contents when nothing translucent is painted.</returns>
@@ -127,12 +131,34 @@ internal sealed class PdfExtGStateTable
         HashSet<byte> distinct = [];
         foreach (IrPage page in document.Pages)
         {
+            // What PdfContentWriter.EstablishAlpha will find: q copies the state, Q gives it back.
+            Stack<byte> outer = new();
+            byte established = Opaque;
             foreach (IrOp op in page.Ops)
             {
-                byte alpha = AlphaOf(op);
-                if (alpha != Opaque)
+                switch (op)
                 {
-                    distinct.Add(alpha);
+                    case IrSaveOp:
+                        outer.Push(established);
+                        break;
+
+                    case IrRestoreOp:
+                        // An unbalanced restore is IrValidator's to report, and the writer's to refuse.
+                        established = outer.TryPop(out byte before) ? before : Opaque;
+                        break;
+
+                    case IrClipRectOp:
+                        break;
+
+                    default:
+                        byte alpha = AlphaOf(op);
+                        if (alpha != Opaque || established != Opaque)
+                        {
+                            distinct.Add(alpha);
+                        }
+
+                        established = alpha;
+                        break;
                 }
             }
         }
@@ -154,25 +180,17 @@ internal sealed class PdfExtGStateTable
         return new PdfExtGStateTable(states);
     }
 
-    /// <summary>
-    /// The <c>gs</c> operand for one paint op's colour, or <see langword="null"/> when the colour is
-    /// opaque and FS-07 §4 prefixes it with nothing.
-    /// </summary>
+    /// <summary>The <c>gs</c> operand that establishes one alpha.</summary>
     /// <param name="alpha">The paint op's alpha channel.</param>
-    /// <returns>The <c>ExtGState</c> name, or <see langword="null"/> for <see cref="Opaque"/>.</returns>
+    /// <returns>The <c>ExtGState</c> name.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The alpha is translucent and this table has no state for it, which means the op being
-    /// painted was not in the document <see cref="Collect"/> walked. Emitting no <c>gs</c> instead
-    /// would paint the op opaque — the silent approximation FS-00 §10 forbids — and naming an
-    /// object that was never written would produce a PDF no viewer can render.
+    /// This table has no state for the alpha, which means the op being painted was not in the document
+    /// <see cref="Collect"/> walked. Emitting no <c>gs</c> instead would paint the op at the alpha
+    /// before it — the silent approximation FS-00 §10 forbids — and naming an object that was never
+    /// written would produce a PDF no viewer can render.
     /// </exception>
-    internal string? NameFor(byte alpha)
+    internal string NameFor(byte alpha)
     {
-        if (alpha == Opaque)
-        {
-            return null;
-        }
-
         if (_names.TryGetValue(alpha, out string? name))
         {
             return name;

@@ -60,18 +60,14 @@ alpha and text-run children lands second.
 
 ## Why the white is first
 
-FS-07 **OPEN-13**. §4 prefixes a paint row with a `gs` only when alpha < 255, and §5 mints an
-`ExtGState` only for alphas below 255 — so an opaque op has no object to name and inherits the
-`ca`/`CA` the last `gs` established. Two adjacent paint ops, the first translucent and the second
-opaque, would therefore paint the second one translucent, from a display list FS-08 admits. FS-07
-states no rule for restoring full opacity, so the emitter infers none and refuses that sequence
-(`PdfContentWriter.EstablishAlpha`, on every paint row).
+FS-07 §5. An opaque op after a translucent one in the same scope needs a state of its own, `ca`/`CA` 1,
+to come back to full opacity. This golden is about the states below 255 and the order of their names, so
+the page has no such sequence.
 
-This fixture is therefore **not** a test of that refusal, and its op order is a property rather than
+This fixture is therefore **not** a test of that return, and its op order is a property rather than
 an accident: the opaque fill leads, every op after it — fill, path, stroke and line — is
-translucent, and `The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_12`
-says so. The refusal's own assertions are unit-level, in `PdfContentWriterTests`, because a fixture
-cannot carry a display list its owner declines to play.
+translucent, and `The_opaque_fill_is_painted_first_so_the_page_has_no_state_for_full_opacity`
+says so. The return's own assertions are unit-level, in `PdfContentWriterTests`.
 
 ## The numbers, and why these ones
 
@@ -246,7 +242,7 @@ above:
   `The_input_is_the_geometry_and_the_colours_its_readme_describes` — the op table above.
 - `The_three_bars_overlap_so_the_alphas_composite_rather_than_sit_side_by_side` and
   `The_path_the_stroke_and_the_line_all_cross_the_bars` — what a well-meaning edit would flatten.
-- `The_opaque_fill_is_painted_first_which_is_what_keeps_the_page_inside_OPEN_12` — the order the
+- `The_opaque_fill_is_painted_first_so_the_page_has_no_state_for_full_opacity` — the order the
   section above explains.
 - `The_input_is_a_valid_IR_document` — `IrValidator` reports nothing, checked in this assembly so
   the fixture does not depend on another one's discovery still finding it.

@@ -312,12 +312,8 @@ public sealed class PdfRasterAgreementFixtureTests
     [Fact]
     public void The_translucent_fill_names_its_ExtGState_inside_a_save_restore_pair()
     {
-        // FS-07 §5's `gs`, and FS-07 OPEN-13's constraint on where a translucent op may sit: §4
-        // writes a `gs` only below alpha 255 and §5 mints no ExtGState for 255, so an opaque op
-        // after a translucent one in the same scope would paint translucent — which the writer
-        // refuses. The fixture wraps its one translucent fill in save/restore, which is the route
-        // OPEN-13 records as accepted, and this is what keeps the page a page both back-ends can
-        // draw rather than one the vector side declines.
+        // FS-07 §5's `gs`. The fixture wraps its one translucent fill in save/restore, so the opaque
+        // ops behind it stand under the state the `Q` gives back and write none of their own.
         string[] lines = Lines(Play(1.0));
 
         Assert.Equal(1, Page().Ops.OfType<IrFillRectOp>().Count(fill => (fill.Rgba & 0xFFu) != 0xFFu));

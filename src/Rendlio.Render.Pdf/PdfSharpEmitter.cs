@@ -116,10 +116,9 @@ namespace Rendlio.Render.Pdf;
 /// <see cref="EmbedFont"/>; <c>spec/fixtures/PDF/min-text</c> is that child's fixture. The
 /// <c>[gs]</c> bracket on all four of §4's paint rows — the text row included — is the writer's too,
 /// from the table this emitter was constructed with; <c>spec/fixtures/PDF/alpha-extgstate</c> is the
-/// fixture that reaches it, and the two refusals the writer keeps are FS-07 OPEN-13's (an opaque op
-/// under an established translucent alpha) and <c>PdfExtGStateTable.NameFor</c>'s (an alpha the
-/// constructed document never painted, which means the document being played is not the one this
-/// emitter was built over).
+/// fixture that reaches it, and the one refusal the writer keeps is <c>PdfExtGStateTable.NameFor</c>'s
+/// (an alpha the constructed document never painted, which means the document being played is not the
+/// one this emitter was built over).
 /// <c>Image</c> routes to the writer's ninth row, which the images child landed together with
 /// <see cref="RegisterImage"/>; <c>spec/fixtures/PDF/image-jpeg-passthrough</c> and
 /// <c>spec/fixtures/PDF/image-png-alpha</c> are that child's fixtures, one per drawing route of
@@ -849,25 +848,17 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// constructed over never painted its alpha, so FS-07 §5's table holds no <c>ExtGState</c> for
     /// it (<c>PdfExtGStateTable.NameFor</c>) — the page being played is not that document's.
     /// </exception>
-    /// <exception cref="NotSupportedException">
-    /// <paramref name="rgba"/> is opaque while a translucent alpha is established in the enclosing
-    /// graphics-state scope: FS-07 §4 writes a <c>gs</c> only when alpha &lt; 255 and §5 mints no
-    /// state for 255, so the op would paint translucent — FS-07 OPEN-13, refused by
-    /// <c>PdfContentWriter.EstablishAlpha</c> rather than inferred.
-    /// </exception>
     public void FillRect(IrRect rect, uint rgba) => Content.FillRect(rect, rgba);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No page is open, a segment is outside <c>M</c>/<c>L</c>/<c>C</c>/<c>Z</c> or carries the wrong argument count, <paramref name="fillRule"/> is outside its enum, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
-    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule) =>
         Content.FillPath(path, rgba, fillRule);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, <paramref name="cap"/> or <paramref name="join"/> is outside its enum, a segment is malformed as for <see cref="FillPath"/>, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
-    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void StrokePath(
         IReadOnlyList<IrPathSeg> path,
         uint rgba,
@@ -879,7 +870,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">No page is open, <paramref name="dash"/> is present but empty, or the alpha has no <c>ExtGState</c> — see <see cref="FillRect"/>.</exception>
-    /// <exception cref="NotSupportedException">An opaque op under an established translucent alpha (FS-07 OPEN-13) — see <see cref="FillRect"/>.</exception>
     public void Line(
         double x1,
         double y1,
@@ -921,10 +911,6 @@ public sealed class PdfSharpEmitter : IPdfEmitter
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">
     /// No page is open, or the op names an image no <see cref="RegisterImage"/> call registered.
-    /// </exception>
-    /// <exception cref="NotSupportedException">
-    /// A translucent alpha is established in the enclosing graphics-state scope, so the image would
-    /// composite translucent — FS-07 OPEN-13, and see <see cref="FillRect"/>.
     /// </exception>
     /// <remarks>
     /// <b>An image FS-07 §6's table could not reach draws nothing here, and says nothing here

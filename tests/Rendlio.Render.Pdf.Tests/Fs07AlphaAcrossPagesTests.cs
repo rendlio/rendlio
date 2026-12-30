@@ -18,12 +18,10 @@ namespace Rendlio.Render.Pdf.Tests;
 /// <c>/GS1</c>. Only a play over more than one page can see it.
 /// </para>
 /// <para>
-/// The second claim is the one that runs the other way. <see cref="PdfContentWriter"/> refuses an
-/// opaque paint op under an established translucent alpha (FS-07 OPEN-13), and that guard has to be
-/// per <em>page</em>: ISO 32000-1 Table 58 gives <c>ca</c> and <c>CA</c> an initial value of 1.0 in
-/// every content stream, so page two starts opaque however page one ended. A guard hoisted to the
-/// emitter or the document — the obvious place to put it if the page writer's per-instance state
-/// looked like an accident — would refuse a document that is perfectly well formed.
+/// The second claim is the one that runs the other way. An opaque paint op after a translucent one
+/// opens with the state for full opacity (FS-07 §5), and what it follows is asked per <em>page</em>:
+/// ISO 32000-1 Table 58 gives <c>ca</c> and <c>CA</c> an initial value of 1.0 in every content stream,
+/// so page two starts opaque however page one ended, and needs no state for it.
 /// </para>
 /// <para>
 /// Synthetic documents rather than a second fixture, for <see cref="Fs07PageFlipTests"/>'s reason:
@@ -76,13 +74,11 @@ public sealed class Fs07AlphaAcrossPagesTests
     }
 
     [Fact]
-    public void Every_page_opens_at_full_opacity_so_an_opaque_fill_on_the_next_page_is_not_refused()
+    public void Every_page_opens_at_full_opacity_so_an_opaque_fill_on_the_next_page_needs_no_state()
     {
-        // The complement, and the reason OPEN-13's guard is per page. Page one ends translucent;
+        // The complement, and the reason the alpha is kept per page. Page one ends translucent;
         // page two opens with an opaque fill, which ISO 32000-1 Table 58 makes correct — a new
-        // content stream starts at ca/CA = 1.0 and the §3 flip prefix does not touch them. A guard
-        // that remembered "this document painted something translucent" would throw here, and the
-        // throw would be the emitter refusing a document nothing is wrong with.
+        // content stream starts at ca/CA = 1.0 and the §3 flip prefix does not touch them.
         IReadOnlyList<string> pages = Play(Document(
             Page(Fill(0x80)),
             Page(new IrFillRectOp(Unit, OpaqueWhite), Fill(0x20))));

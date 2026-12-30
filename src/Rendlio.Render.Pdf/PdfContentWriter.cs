@@ -69,7 +69,7 @@ internal sealed class PdfContentWriter
     /// <summary>
     /// What an op with no colour of its own presents to <see cref="EstablishAlpha"/>: FS-08 §4's
     /// 0xRRGGBBAA with an alpha of <c>PdfExtGStateTable.Opaque</c> and channels nothing reads,
-    /// because the guard takes only the low byte. It is <see cref="PdfExtGStateTable"/>'s own
+    /// because only the low byte is taken. It is <see cref="PdfExtGStateTable"/>'s own
     /// classification of an <c>image</c> op — the one FS-07 §4 row that paints without a colour —
     /// written down where that row is emitted rather than inferred there.
     /// </summary>
@@ -91,7 +91,7 @@ internal sealed class PdfContentWriter
     /// starts: ISO 32000-1 Table 58 gives <c>ca</c> and <c>CA</c> an initial value of 1.0, and the
     /// §3 flip prefix does not touch them. <c>q</c> copies the whole graphics state, so a new scope
     /// inherits the current alpha; <c>Q</c> discards it. That is what
-    /// <see cref="EstablishAlpha"/>'s guard reads — see its remarks for what it is guarding.
+    /// <see cref="EstablishAlpha"/> reads.
     /// </remarks>
     private readonly List<byte> _alphaByDepth = [PdfExtGStateTable.Opaque];
 
@@ -243,16 +243,12 @@ internal sealed class PdfContentWriter
     /// </remarks>
     /// <param name="rect">The rectangle in points, IR coordinates (FS-07 §3).</param>
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
-    /// <exception cref="NotSupportedException">
-    /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha.
+    /// The document's table holds no <c>ExtGState</c> for the fill's alpha.
     /// </exception>
     internal void FillRect(IrRect rect, uint rgba)
     {
-        EstablishAlpha(rgba, IrOpNames.FillRect);
+        EstablishAlpha(rgba);
         Sequence(FillColor(rgba));
         Sequence(Rectangle(rect) + " re f");
     }
@@ -280,12 +276,8 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">Fill colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <param name="fillRule">The winding rule (FS-08 §3.1).</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="NotSupportedException">
-    /// The fill is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The fill is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
+    /// The document's table holds no <c>ExtGState</c> for the fill's alpha;
     /// or a segment carries a command outside <c>M</c>, <c>L</c>, <c>C</c>, <c>Z</c> or the wrong
     /// number of arguments for its command, or <paramref name="fillRule"/> is outside
     /// <see cref="IrFillRule"/> — FS-08 §7's <c>InvalidPathCommand</c>,
@@ -294,7 +286,7 @@ internal sealed class PdfContentWriter
     internal void FillPath(IReadOnlyList<IrPathSeg> path, uint rgba, IrFillRule fillRule)
     {
         ArgumentNullException.ThrowIfNull(path);
-        EstablishAlpha(rgba, IrOpNames.FillPath);
+        EstablishAlpha(rgba);
 
         Sequence(FillColor(rgba));
         AppendPath(path);
@@ -329,12 +321,8 @@ internal sealed class PdfContentWriter
     /// <param name="cap">The end-cap style the op carries (FS-08 §3.1).</param>
     /// <param name="join">The join style the op carries (FS-08 §3.1).</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="NotSupportedException">
-    /// The stroke is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The stroke is translucent and the document's table holds no <c>ExtGState</c> for its alpha;
+    /// The document's table holds no <c>ExtGState</c> for the stroke's alpha;
     /// or a path segment is malformed, the dash array is present but empty, or the cap or join is
     /// outside its enum — FS-08 §7's <c>InvalidPathCommand</c>, <c>InvalidPathArgumentCount</c>,
     /// <c>EmptyDash</c> and <c>UndefinedEnumValue</c>.
@@ -349,7 +337,7 @@ internal sealed class PdfContentWriter
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        AppendStrokeState(IrOpNames.StrokePath, rgba, widthPt, dash, cap, join);
+        AppendStrokeState(rgba, widthPt, dash, cap, join);
         AppendPath(path);
         Sequence("S");
     }
@@ -381,12 +369,8 @@ internal sealed class PdfContentWriter
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA (FS-08 §4).</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off dash lengths in pt, or <see langword="null"/> for a solid stroke.</param>
-    /// <exception cref="NotSupportedException">
-    /// The line is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The line is translucent and the document's table holds no <c>ExtGState</c> for its alpha,
+    /// The document's table holds no <c>ExtGState</c> for the line's alpha,
     /// or the dash array is present but empty — FS-08 §7's <c>EmptyDash</c>.
     /// </exception>
     internal void Line(
@@ -399,7 +383,6 @@ internal sealed class PdfContentWriter
         IReadOnlyList<double>? dash)
     {
         AppendStrokeState(
-            IrOpNames.Line,
             rgba,
             widthPt,
             dash,
@@ -496,12 +479,8 @@ internal sealed class PdfContentWriter
     /// </param>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="font"/> is not the font the run names.</exception>
-    /// <exception cref="NotSupportedException">
-    /// The run is opaque and the enclosing graphics-state scope has a translucent alpha
-    /// established — FS-07 OPEN-13. See <see cref="EstablishAlpha"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The run is translucent and the document's table holds no <c>ExtGState</c> for its alpha; or
+    /// The document's table holds no <c>ExtGState</c> for the run's alpha; or
     /// a glyph is outside the font's retained set — see <see cref="PdfEmbeddedFont.Width"/>.
     /// </exception>
     internal void TextRun(IrTextOp run, PdfEmbeddedFont font, PdfProfile profile)
@@ -595,14 +574,14 @@ internal sealed class PdfContentWriter
     /// scope opens and the alpha stack those two methods keep must not move.
     /// </para>
     /// <para>
-    /// <b>No <c>[gs]</c>, and the opaque guard still applies.</b> §4 puts the <c>[gs]</c> bracket on
+    /// <b>No <c>[gs]</c> of its own, and full opacity all the same.</b> §4 puts the <c>[gs]</c> bracket on
     /// the four colour-bearing paint rows and not on this one — an <c>image</c> op carries no colour
     /// for §5 to take an alpha from, which is why <c>PdfExtGStateTable.Collect</c> classifies it as
     /// opaque — and §7 row 9 makes an image's transparency its <c>SMask</c> rather than a constant
     /// alpha. But an opaque op still inherits whatever <c>ca</c>/<c>CA</c> the last <c>gs</c>
     /// established, so an image drawn after a translucent fill in the same scope would be
-    /// composited translucent. That is FS-07 OPEN-13 exactly, on one more row, and it is refused
-    /// here for the reason <see cref="EstablishAlpha"/> gives rather than painted.
+    /// composited translucent; <see cref="EstablishAlpha"/> gives full opacity back before it, as
+    /// before any other opaque op.
     /// </para>
     /// <para>
     /// <b>A rectangle with a zero side is written verbatim like any other.</b> §4's row is
@@ -619,14 +598,14 @@ internal sealed class PdfContentWriter
     /// <param name="rect">The destination rectangle in points, IR coordinates (FS-07 §3).</param>
     /// <exception cref="ArgumentException"><paramref name="resourceName"/> is <see langword="null"/> or empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A side of <paramref name="rect"/> is not finite — <see cref="PdfOperands.Coordinate"/>'s rule.</exception>
-    /// <exception cref="NotSupportedException">
-    /// A translucent alpha is established in the enclosing graphics-state scope — FS-07 OPEN-13. See
-    /// <see cref="FillRect"/>.
+    /// <exception cref="InvalidOperationException">
+    /// A translucent alpha is established and the document's table holds no <c>ExtGState</c> for full
+    /// opacity. See <see cref="EstablishAlpha"/>.
     /// </exception>
     internal void Image(string resourceName, IrRect rect)
     {
         ArgumentException.ThrowIfNullOrEmpty(resourceName);
-        EstablishAlpha(OpaqueNoColour, IrOpNames.Image);
+        EstablishAlpha(OpaqueNoColour);
 
         Sequence("q");
         Sequence(PlacementMatrix(rect) + " cm");
@@ -745,7 +724,7 @@ internal sealed class PdfContentWriter
     /// </remarks>
     private void EmboldenedFillPath(IReadOnlyList<IrPathSeg> path, uint rgba, double sizePt)
     {
-        EstablishAlpha(rgba, IrOpNames.FillPath);
+        EstablishAlpha(rgba);
 
         Sequence(FillColor(rgba));
         Sequence(StrokeColor(rgba));
@@ -781,7 +760,7 @@ internal sealed class PdfContentWriter
             Sequence("2 Tr");
         }
 
-        EstablishAlpha(run.Rgba, IrOpNames.Text);
+        EstablishAlpha(run.Rgba);
         Sequence(FillColor(run.Rgba));
 
         if (font.Synthetic.HasFlag(SyntheticStyle.Bold))
@@ -887,7 +866,7 @@ internal sealed class PdfContentWriter
 
     /// <summary>
     /// Writes the <c>[gs]</c> half of a FS-07 §4 paint row: the document's <c>ExtGState</c> for this
-    /// colour's alpha, or nothing at all when the colour is opaque.
+    /// colour's alpha, or nothing when the colour is opaque and so is the scope.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -899,50 +878,28 @@ internal sealed class PdfContentWriter
     /// how a producer happened to order two fills.
     /// </para>
     /// <para>
-    /// <b>Why an opaque op after a translucent one is refused (FS-07 OPEN-13).</b> §4 prefixes a
-    /// paint row with a <c>gs</c> "only when alpha &lt; 255" and §5 mints an <c>ExtGState</c> only
-    /// for alphas below 255 — so there is no object an opaque op could name, and it inherits the
-    /// <c>ca</c>/<c>CA</c> the last <c>gs</c> established. Two adjacent <c>fillRect</c>s, the first
-    /// translucent and the second opaque, would therefore paint the second one translucent: a wrong
-    /// page, from a display list FS-08 admits. FS-07 states no rule for re-establishing full
-    /// opacity, so this emitter infers none — CONTRIBUTING.md's first hard rule — and refuses instead,
-    /// because a throw is diagnosable and a wrong page is not. The refusal is reachable only from a
-    /// hand-authored display list today. A <c>q</c>/<c>Q</c> pair around the
-    /// translucent op restores opacity properly and is accepted, which is why the guard is per scope
-    /// rather than per page.
+    /// <b>An opaque op after a translucent one gives full opacity back</b> (FS-07 §5). It would inherit
+    /// the <c>ca</c>/<c>CA</c> the last <c>gs</c> established and paint translucent: a wrong page, from a
+    /// display list in which every op states its own alpha. An SVG icon with a tinted path under an
+    /// opaque one is such a list, and so is a shape with a translucent fill and text in it. Everywhere
+    /// else an opaque op writes nothing, because a content stream starts opaque and a <c>Q</c> returns
+    /// to what stood before its <c>q</c>; so a document without such a sequence has no byte of this.
     /// </para>
     /// </remarks>
     /// <param name="rgba">The op's colour, 0xRRGGBBAA (FS-08 §4).</param>
-    /// <param name="op">The FS-08 §3.1 op discriminator, for the refusal's message.</param>
-    /// <exception cref="NotSupportedException">The op is opaque under an established translucent alpha.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The op is translucent and the document's table holds no <c>ExtGState</c> for its alpha —
+    /// The document's table holds no <c>ExtGState</c> for the alpha —
     /// <see cref="PdfExtGStateTable.NameFor"/> raises it.
     /// </exception>
-    private void EstablishAlpha(uint rgba, string op)
+    private void EstablishAlpha(uint rgba)
     {
         byte alpha = (byte)(rgba & 0xFFu);
-        string? name = _extGStates.NameFor(alpha);
-
-        if (name is null)
+        if (alpha == PdfExtGStateTable.Opaque && _alphaByDepth[^1] == PdfExtGStateTable.Opaque)
         {
-            byte established = _alphaByDepth[^1];
-            if (established != PdfExtGStateTable.Opaque)
-            {
-                string establishedText = established.ToString(CultureInfo.InvariantCulture);
-
-                throw new NotSupportedException(
-                    $"'{op}' is opaque, but alpha {establishedText} is established in the enclosing "
-                    + "graphics-state scope and FS-07 §4 writes a 'gs' only when alpha < 255 — so "
-                    + "the op would be painted translucent. FS-07 §5 mints no ExtGState for alpha "
-                    + "255 and FS-07 states no rule for restoring full opacity, which is FS-07 "
-                    + "OPEN-13. Wrap the translucent op in save/restore so the 'Q' gives the "
-                    + "opacity back.");
-            }
-
             return;
         }
 
+        string name = _extGStates.NameFor(alpha);
         _alphaByDepth[^1] = alpha;
         Sequence(name + " gs");
     }
@@ -1077,8 +1034,6 @@ internal sealed class PdfContentWriter
     /// §5's alpha travels on the stroking constant <c>CA</c> exactly as on <c>ca</c>, from the one
     /// object.
     /// </remarks>
-    /// <param name="op">The FS-08 §3.1 op discriminator of the row being written — <c>strokePath</c>
-    /// or <c>line</c> — so a refusal names the row that arrived and not the helper both share.</param>
     /// <param name="rgba">Stroke colour, 0xRRGGBBAA.</param>
     /// <param name="widthPt">Stroke width, pt.</param>
     /// <param name="dash">On/off lengths in pt, or <see langword="null"/> for a solid stroke.</param>
@@ -1086,17 +1041,15 @@ internal sealed class PdfContentWriter
     /// <see cref="EmitterStrokeState.LineOpCap"/> for a <c>line</c>.</param>
     /// <param name="join">The join to draw: a <c>strokePath</c>'s own, or
     /// <see cref="EmitterStrokeState.LineOpJoin"/> for a <c>line</c>.</param>
-    /// <exception cref="NotSupportedException">The stroke is opaque under an established translucent alpha — FS-07 OPEN-13.</exception>
     /// <exception cref="InvalidOperationException">The alpha has no <c>ExtGState</c> in the document's table, the dash array is present but empty, or the cap or join is outside its enum.</exception>
     private void AppendStrokeState(
-        string op,
         uint rgba,
         double widthPt,
         IReadOnlyList<double>? dash,
         IrLineCap cap,
         IrLineJoin join)
     {
-        EstablishAlpha(rgba, op);
+        EstablishAlpha(rgba);
 
         Sequence(StrokeColor(rgba));
         Sequence(PdfOperands.Coordinate(widthPt) + " w");

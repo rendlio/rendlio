@@ -282,7 +282,7 @@ public sealed class PdfContentWriterTextRunTests
         // The other three claims about this row's bracket are next door, in PdfContentWriterTests,
         // where §5's rule is asserted over all four paint rows at once rather than once per row:
         // that a translucent run over a table that DOES hold its alpha writes `/GSn gs` between the
-        // `Tf` and the `rg`, that an opaque one writes none, and OPEN-13's refusal in both
+        // `Tf` and the `rg`, that an opaque one writes none, and the return to full opacity in both
         // directions across the text row and a fill.
         var writer = new PdfContentWriter(PageHeight, PdfExtGStateTable.Empty);
 

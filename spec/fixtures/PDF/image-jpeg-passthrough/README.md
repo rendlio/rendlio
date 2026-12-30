@@ -16,7 +16,7 @@ is separable from the other three:
 
 | # | op | what it separates |
 |---|---|---|
-| 1 | `fillRect` 0 0 216 144, white `#ffffffff` | the page background (FS-08 §5 layer 1). Opaque and painted first, so nothing on this page can reach FS-07 OPEN-13's refusal — see `PDF/alpha-extgstate`'s "Why the white is first" for that argument, which applies to the `image` row too because §4 puts no `[gs]` on it |
+| 1 | `fillRect` 0 0 216 144, white `#ffffffff` | the page background (FS-08 §5 layer 1). Opaque, like everything on this page |
 | 2 | `image` id 0 into 18 24 72 72 | **row 1.** An 8 × 8 grayscale baseline JPEG scaled into a 72 pt square. The XObject's stream is `images[0].bytes`, byte for byte — read through `Rendlio.Ir.JpegDecoder` first and the samples discarded (RE-1880), so row 1 copies only a payload the raster back-end would draw too |
 | 3 | `image` id 0 into 108 24 36 36 | **the same payload again, at a different size.** One XObject, two `Do`s, one `/Im0` in the page's `/XObject` resources — so the fixture tells "one XObject per `images[]` entry" from "one per op" |
 | 4 | `image` id 1 into 90 108 108 24 | **row 2.** A four-component (CMYK) JPEG: `DCTDecode` would carry the bytes and §6 row 1 is a grayscale-or-RGB row, so row 2 decodes it through `Rendlio.Ir.JpegDecoder`, converts it to RGB and deflates it. The XObject is `/DeviceRGB` `FlateDecode`, its inflated stream is the decoder's own buffer, and one W7003 `jpeg-cmyk → rgb` is recorded at `info` |
