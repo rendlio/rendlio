@@ -172,4 +172,4 @@ git log --format="%T %h %cs %s" main | grep "^<state>"
 
 What makes the numbers was that commit's: the engine, its packages, the fonts it brings along, the programs that measure
 and our own workbooks. `tools/real-workbooks/from-main.ps1` lists it, and nothing is published where any of it differs.
-The field is null, or left out, where there was no `main` to compare with, and in tables written before 31 December 2026.
+The field is null, or left out, where there was no `main` to compare with, and in tables that are older than the field.

@@ -7,10 +7,12 @@ own machines. It makes no network calls. It aims to print what Excel prints, and
 write a machine-readable **compatibility report** that lists what the engine knows it did not
 reproduce, down to sheet, cell and object.
 
-How close it is today: in the first corpus run, with version 1.0.0, 153 of 349
+How close it is to Excel today: every page of real workbooks is held beside the page Excel prints, and
+[data/benchmarks/real-files.md](https://github.com/rendlio/rendlio/blob/main/data/benchmarks/real-files.md)
+says how alike they are. In the first corpus run, on 17 September 2026 with version 1.0.0, 153 of 349
 public test workbooks came out acceptable against Excel's own print output, and the report was
-complete for 94 of the 132 workbooks that needed one. The figures are in
-[data/benchmarks/latest.json](https://github.com/rendlio/rendlio/blob/main/data/benchmarks/latest.json).
+complete for 94 of the 132 workbooks that needed one
+([every workbook's result](https://github.com/rendlio/rendlio/blob/main/data/benchmarks/2026-09-17.json)).
 
 This package installs the `rendlio` command as a .NET global tool. The same binary ships as
 the container `ghcr.io/rendlio/sheets` and as self-contained archives on the
