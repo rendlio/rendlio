@@ -98,6 +98,31 @@ internal static class RegionalProfiles
     internal static bool TryResolve(
         string value,
         [NotNullWhen(true)] out RegionalProfile? profile,
+        [NotNullWhen(false)] out string? why) =>
+        TryResolve(value, derives: true, out profile, out why);
+
+    /// <summary>
+    /// The same for a host that never reads the machine it runs on: a preset or a path, and nothing else.
+    /// </summary>
+    /// <param name="value">A preset name or a path.</param>
+    /// <param name="profile">The resolved profile, on success.</param>
+    /// <param name="why">Why the value was refused, on failure.</param>
+    /// <returns>Whether the value resolved.</returns>
+    /// <remarks>
+    /// The .NET library (FS-14 §4). <see cref="TryDerive"/> is refused by every command line because its
+    /// executable has no locale database, and a program that uses the library has one: the same call would
+    /// give the settings of whichever computer it runs on.
+    /// </remarks>
+    internal static bool TryResolveStated(
+        string value,
+        [NotNullWhen(true)] out RegionalProfile? profile,
+        [NotNullWhen(false)] out string? why) =>
+        TryResolve(value, derives: false, out profile, out why);
+
+    private static bool TryResolve(
+        string value,
+        bool derives,
+        [NotNullWhen(true)] out RegionalProfile? profile,
         [NotNullWhen(false)] out string? why)
     {
         profile = null;
@@ -113,7 +138,7 @@ internal static class RegionalProfiles
             return Composable(preset, out profile, out why);
         }
 
-        if (value.StartsWith(WindowsDefaultPrefix, StringComparison.Ordinal))
+        if (derives && value.StartsWith(WindowsDefaultPrefix, StringComparison.Ordinal))
         {
             return TryDerive(value[WindowsDefaultPrefix.Length..], out profile, out why);
         }
@@ -126,8 +151,10 @@ internal static class RegionalProfiles
             // relative path, so the message can print the set the user meant to pick from instead
             // of a file-not-found for a file they never meant to name.
             why = "the shipped profiles are " + string.Join(", ", PresetNames)
-                + ", or " + WindowsDefaultPrefix + "<culture>, or a path to a profile file ("
-                + SourceDirectory + "/README.md)";
+                + (derives
+                    ? ", or " + WindowsDefaultPrefix + "<culture>, or a path to a profile file ("
+                        + SourceDirectory + "/README.md)"
+                    : ", and anything else is the path of a profile file");
             return false;
         }
 

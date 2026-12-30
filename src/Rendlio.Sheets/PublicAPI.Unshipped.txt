@@ -29,6 +29,8 @@ Rendlio.Sheets.SheetsConvertOptions.ActiveSheetOnly.get -> bool
 Rendlio.Sheets.SheetsConvertOptions.ActiveSheetOnly.init -> void
 Rendlio.Sheets.SheetsConvertOptions.Culture.get -> string?
 Rendlio.Sheets.SheetsConvertOptions.Culture.init -> void
+Rendlio.Sheets.SheetsConvertOptions.DefaultPaper.get -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsConvertOptions.DefaultPaper.init -> void
 Rendlio.Sheets.SheetsConvertOptions.Deterministic.get -> bool
 Rendlio.Sheets.SheetsConvertOptions.Deterministic.init -> void
 Rendlio.Sheets.SheetsConvertOptions.Dpi.get -> int
@@ -70,6 +72,12 @@ Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsOutputFormat.Pdf = 0 -> Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsOutputFormat.PdfA = 1 -> Rendlio.Sheets.SheetsOutputFormat
 Rendlio.Sheets.SheetsOutputFormat.Png = 2 -> Rendlio.Sheets.SheetsOutputFormat
+Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsPaperSize.A3 = 2 -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsPaperSize.A4 = 3 -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsPaperSize.A5 = 4 -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsPaperSize.Legal = 1 -> Rendlio.Sheets.SheetsPaperSize
+Rendlio.Sheets.SheetsPaperSize.Letter = 0 -> Rendlio.Sheets.SheetsPaperSize
 Rendlio.Sheets.SheetsReportFeature
 Rendlio.Sheets.SheetsReportFeature.Count.get -> int
 Rendlio.Sheets.SheetsReportFeature.Detail.get -> string?

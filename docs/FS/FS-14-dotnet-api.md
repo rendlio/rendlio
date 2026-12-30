@@ -92,11 +92,12 @@ and default, checked by the same code. A value that is not allowed throws before
 | `ActiveSheetOnly` | `bool` | `false` | `--active-sheet` |
 | `PrintRanges` | `IReadOnlyList<string>` | empty | `--range`, once for each entry |
 | `SplitSheets` | `bool` | `false` | `--split-sheets` |
+| `DefaultPaper` | `SheetsPaperSize` | `Letter` | `--default-paper` |
 | `Dpi` | `int` | 150 | `--dpi` |
 | `PngPattern` | `string` | `{stem}-{page}.png` | `--png-pattern` |
 | `Title` | `string?` | `null` | `--title` |
 | `Culture` | `string?` | `null`: the profile's, else `en-US` | `--culture` |
-| `RegionalProfile` | `string?` | `null` | `--regional-profile` |
+| `RegionalProfile` | `string?` | `null` | `--regional-profile`, a shipped name or a path |
 | `FontDirectories` | `IReadOnlyList<string>` | empty | `--fonts-dir`, once for each entry |
 | `UseSystemFonts` | `bool` | `false` | `--use-system-fonts` |
 | `ReferenceDate` | `DateOnly?` | `null`: today in UTC | `--reference-date` |
@@ -105,7 +106,12 @@ and default, checked by the same code. A value that is not allowed throws before
 | `MaxMemoryMegabytes` | `int?` | `null`: none or `RENDLIO_MAX_MEMORY` | `--max-memory` |
 
 Not here: `--recalculate`, whose only other value no build carries yet; `--emit-ir`, a tool for work on the engine; and
-`--report`, `--quiet`, `--verbose` and `--log-json`, which are about a console.
+`--report`, `--quiet`, `--verbose` and `--log-json`, which are about a console. A test holds the table and this list to
+the options `convert` has, so that a new one is taken in or named here.
+
+**Regional profile.** The form `windows-default:<culture>` is refused. It takes the settings of the computer. Every
+command line refuses it because its executable has no locale database (FS-10 §2); a program that uses the library has
+one, so the library refuses the form itself.
 
 **Environment.** The limits of FS-12 §5 (`RENDLIO_MAX_*`, `RENDLIO_TIMEOUT`) and `RENDLIO_SANDBOX` (FS-12 §16) hold here
 as on the command line: they protect a server whatever program runs on it, and the message of a limit names the variable
@@ -115,9 +121,9 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
 
 ## 5. Behaviour
 
-1. **An input stream** is read from its position to its end into memory, up to the file size limit, before anything
-   else. It does not have to seek, and it stays open. It has no name, so `Title` has no fallback, and `SplitSheets` and
-   a `{stem}` are refused.
+1. **An input stream** is read from its position to its end into memory, up to one byte past the file size limit, before
+   anything else. It does not have to seek, and it stays open. It has no name, so `Title` has no fallback, and
+   `SplitSheets` and a `{stem}` are refused.
 2. **An output stream** receives the finished document in one piece, from its position on. It is neither flushed nor
    closed. An exception it throws reaches the caller as it is.
 3. **An output path** names the document; its folder has to exist. For PNG and `SplitSheets` it names an existing
@@ -125,8 +131,10 @@ What decides how a document looks comes from the options alone: `RENDLIO_CULTURE
    input is a `FileStream` on it.
 4. **The process is the caller's.** The library never ends it. FS-12 §8 item 4, the end of a process whose conversion is
    stuck in a native call, is for the command alone. A conversion that is stuck there outlives its limit here.
-5. **Limit and cancellation** are looked at between the stages, before every page that is laid out or written, and at
-   every thousandth cell that is read or measured. On a sheet of 40,000 rows and 889 pages, both ended a conversion
+5. **Limit and cancellation.** The bytes of the workbook are read once before the conversion begins, a file for its
+   digest and a stream into memory. That reading asks the token at every 80 KB and ends one byte past the size limit;
+   the time counts from there. From then on both are looked at between the stages, before every page that is laid out or
+   written, and at every thousandth cell that is read or measured. On a sheet of 40,000 rows and 889 pages, both ended a conversion
    within 0.2 seconds, wherever it stood (29 December 2026). Nothing is written then.
 6. **An older document** stays as it is when a conversion ends before its files get their names (FS-12 §10).
 7. **Memory** is measured for the process (FS-12 §7), so `MaxMemoryMegabytes` counts the rest of the program too.

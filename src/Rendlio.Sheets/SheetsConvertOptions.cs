@@ -13,6 +13,25 @@ public enum SheetsOutputFormat
     Png = 2,
 }
 
+/// <summary>A paper that <see cref="SheetsConvertOptions.DefaultPaper"/> can name.</summary>
+public enum SheetsPaperSize
+{
+    /// <summary>Letter, 8.5 × 11 inches.</summary>
+    Letter = 0,
+
+    /// <summary>Legal, 8.5 × 14 inches.</summary>
+    Legal = 1,
+
+    /// <summary>A3, 297 × 420 millimetres.</summary>
+    A3 = 2,
+
+    /// <summary>A4, 210 × 297 millimetres.</summary>
+    A4 = 3,
+
+    /// <summary>A5, 148 × 210 millimetres.</summary>
+    A5 = 4,
+}
+
 /// <summary>
 /// The options of one conversion. They are the options of the command <c>rendlio sheets convert</c>, with
 /// the same defaults: a new instance prints every visible sheet of the workbook into one PDF.
@@ -65,6 +84,13 @@ public sealed record SheetsConvertOptions
     public bool SplitSheets { get; init; }
 
     /// <summary>
+    /// The paper of a sheet that names none (<c>--default-paper</c>). A sheet that names its paper keeps it. A
+    /// workbook that a program wrote often names none, and prints on <see cref="SheetsPaperSize.Letter"/> unless
+    /// this says otherwise.
+    /// </summary>
+    public SheetsPaperSize DefaultPaper { get; init; }
+
+    /// <summary>
     /// The resolution of PNG pages, from 96 to 600 (<c>--dpi</c>). The other formats do not use it.
     /// </summary>
     public int Dpi { get; init; } = Engine.ConvertOptions.DefaultDpi;
@@ -92,7 +118,8 @@ public sealed record SheetsConvertOptions
     /// <summary>
     /// The regional settings of the computer whose Excel is to be matched (<c>--regional-profile</c>): the name
     /// of a built-in profile such as <c>de-CH</c>, or the path of a profile file. <see langword="null"/> uses
-    /// one fixed set, the same everywhere.
+    /// one fixed set, the same everywhere. The settings of the computer the program runs on are never read. A value
+    /// that comes from outside the program can name any file; hand on only the names that are meant.
     /// </summary>
     public string? RegionalProfile { get; init; }
 
@@ -122,8 +149,9 @@ public sealed record SheetsConvertOptions
     public bool Deterministic { get; init; }
 
     /// <summary>
-    /// How long the conversion may take, in whole seconds (<c>--timeout</c>). <see langword="null"/> takes the
-    /// default of 300 seconds, or what <c>RENDLIO_TIMEOUT</c> says.
+    /// How long the conversion may take, in whole seconds (<c>--timeout</c>). It counts from the moment the bytes
+    /// of the workbook have been read. <see langword="null"/> takes the default of 300 seconds, or what
+    /// <c>RENDLIO_TIMEOUT</c> says.
     /// </summary>
     public TimeSpan? Timeout { get; init; }
 

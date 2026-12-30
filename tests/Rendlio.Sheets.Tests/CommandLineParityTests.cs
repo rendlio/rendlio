@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Sheets.Tests;
@@ -21,6 +22,7 @@ public sealed class CommandLineParityTests
         ("active", new() { ActiveSheetOnly = true }, ["--active-sheet"]),
         ("ranges", new() { PrintRanges = ["First!A1:B5", "First!C1:C9"] }, ["--range", "First!A1:B5", "--range", "First!C1:C9"]),
         ("split", new() { SplitSheets = true }, ["--split-sheets"]),
+        ("paper", new() { DefaultPaper = SheetsPaperSize.A4 }, ["--default-paper", "a4"]),
         ("png", new() { Format = SheetsOutputFormat.Png, Dpi = 96, PngPattern = "{page}of{pages}.png" }, ["--format", "png", "--dpi", "96", "--png-pattern", "{page}of{pages}.png"]),
         ("title", new() { Title = "İstanbul & <co>" }, ["--title", "İstanbul & <co>"]),
         ("culture", new() { Culture = "de-CH" }, ["--culture", "de-CH"]),
@@ -29,6 +31,33 @@ public sealed class CommandLineParityTests
         ("system", new() { UseSystemFonts = true }, ["--use-system-fonts"]),
         ("limits", new() { Timeout = TimeSpan.FromMinutes(2), MaxMemoryMegabytes = 8000 }, ["--timeout", "120", "--max-memory", "8000"]),
     ];
+
+    // What every run here has, and what the library has no option for: FS-14 §4 says of each why.
+    private static readonly string[] EveryRun = ["--output", "--report", "--deterministic", "--reference-date"];
+    private static readonly string[] NotInTheLibrary = ["--recalculate", "--emit-ir", "--quiet", "--verbose", "--log-json"];
+
+    [Fact]
+    public void Every_option_the_command_line_has_is_here_or_is_left_out_on_purpose()
+    {
+        using var spec = JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "cli-spec-snapshot", "cli-spec.json")));
+        string[] commandLine =
+        [
+            .. spec.RootElement.GetProperty("commands").EnumerateArray()
+                .Single(static command => command.GetProperty("name").GetString() == "convert")
+                .GetProperty("options").EnumerateArray()
+                .Select(static option => option.GetProperty("long").GetString()!)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Cases.SelectMany(static one => one.Arguments)
+            .Where(static argument => argument.StartsWith("--", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .Concat(EveryRun)
+            .Concat(NotInTheLibrary)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(commandLine);
+    }
 
     [Fact]
     public void Every_option_means_what_it_means_on_the_command_line()
@@ -72,7 +101,7 @@ public sealed class CommandLineParityTests
                 set ? ours : Path.Combine(ours, "out.pdf"),
                 run.Options with { Deterministic = true, ReferenceDate = Day });
             int exitCode = Programs.Convert(
-                [run.Workbook, "-o", set ? theirs : Path.Combine(theirs, "out.pdf"), "--deterministic", "--reference-date", "2026-12-29", "--report", reportPath, .. run.Arguments]);
+                [run.Workbook, "--output", set ? theirs : Path.Combine(theirs, "out.pdf"), "--deterministic", "--reference-date", "2026-12-29", "--report", reportPath, .. run.Arguments]);
 
             if (code != exitCode)
             {

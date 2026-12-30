@@ -1,6 +1,7 @@
 using System.Globalization;
 using Rendlio.Cli;
 using Rendlio.Engine;
+using Rendlio.Layout;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Render.Png;
@@ -39,6 +40,7 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
                 ActiveSheet = options.ActiveSheetOnly,
                 Ranges = ranges,
                 SplitSheets = options.SplitSheets,
+                DefaultPaper = ReadPaper(options),
                 Dpi = options.Dpi,
                 PngPattern = options.PngPattern,
                 Title = options.Title,
@@ -60,6 +62,17 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
         SheetsOutputFormat.Png => OutputFormat.Png,
         _ => throw new ArgumentOutOfRangeException(
             nameof(options), options.Format, $"{nameof(options.Format)}: there is no such format."),
+    };
+
+    private static DefaultPaper ReadPaper(SheetsConvertOptions options) => options.DefaultPaper switch
+    {
+        SheetsPaperSize.Letter => DefaultPaper.Letter,
+        SheetsPaperSize.Legal => DefaultPaper.Legal,
+        SheetsPaperSize.A3 => DefaultPaper.A3,
+        SheetsPaperSize.A4 => DefaultPaper.A4,
+        SheetsPaperSize.A5 => DefaultPaper.A5,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(options), options.DefaultPaper, $"{nameof(options.DefaultPaper)}: there is no such paper."),
     };
 
     private static (PageSelection Pages, string[]? Sheets, string[] Ranges) ReadSelection(SheetsConvertOptions options)
@@ -141,10 +154,10 @@ internal sealed record CheckedOptions(ConvertOptions Options, ResourceLimits Lim
     {
         RegionalProfile? profile = null;
         if (options.RegionalProfile is not null
-            && !RegionalProfiles.TryResolve(options.RegionalProfile, out profile, out string? why))
+            && !RegionalProfiles.TryResolveStated(options.RegionalProfile, out profile, out string? why))
         {
             throw new ArgumentException(
-                $"{nameof(options.RegionalProfile)} '{options.RegionalProfile}': {why}.", nameof(options));
+                $"{nameof(options.RegionalProfile)} '{options.RegionalProfile}': {why.TrimEnd('.')}.", nameof(options));
         }
 
         string culture = options.Culture ?? profile?.Culture ?? ConvertOptions.DefaultCulture;

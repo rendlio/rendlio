@@ -177,7 +177,11 @@ public sealed class SheetsConverterTests
         { "PngPattern: a file name cannot be empty", new() { PngPattern = "" } },
         { "PngPattern '{pag}.png'", new() { PngPattern = "{pag}.png" } },
         { "Culture 'de-ch'", new() { Culture = "de-ch" } },
-        { "RegionalProfile 'nowhere'", new() { RegionalProfile = "nowhere" } },
+        { "DefaultPaper", new() { DefaultPaper = (SheetsPaperSize)9 } },
+        { "RegionalProfile 'nowhere': the shipped profiles are ", new() { RegionalProfile = "nowhere" } },
+
+        // It would take the settings of the computer, which this project has and the command line has not.
+        { "RegionalProfile 'windows-default:da-DK': the shipped profiles are ", new() { RegionalProfile = "windows-default:da-DK" } },
         { "FontDirectories has an empty entry", new() { FontDirectories = [""] } },
         { "Timeout", new() { Timeout = TimeSpan.Zero } },
         { "Timeout", new() { Timeout = TimeSpan.FromSeconds(1.5) } },
@@ -314,6 +318,25 @@ public sealed class SheetsConverterTests
         output.Length.ShouldBe(0);
         Should.Throw<OperationCanceledException>(
             () => SheetsConverter.Convert(folder.At("never opened.xlsx"), output, null, cancellation.Token));
+    }
+
+    [Fact]
+    public void A_large_file_is_left_when_the_token_says_so_and_not_when_it_has_been_read()
+    {
+        // As large as a workbook may be, and nothing but zeros.
+        using var folder = new Folder();
+        using (FileStream large = File.Create(folder.At("large.xlsx")))
+        {
+            large.SetLength(500L * 1024 * 1024);
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.CancelAfter(100);
+
+        // A conversion that was cancelled has the engine's exception inside. This one never began.
+        Should.Throw<OperationCanceledException>(
+                () => SheetsConverter.Convert(folder.At("large.xlsx"), folder.At("out.pdf"), null, cancellation.Token))
+            .InnerException.ShouldBeNull();
     }
 
     /// <summary>A stream as a network gives it: no length, no position, a few bytes at a time.</summary>
