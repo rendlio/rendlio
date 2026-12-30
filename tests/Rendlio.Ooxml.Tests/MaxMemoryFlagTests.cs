@@ -250,7 +250,7 @@ public sealed class MaxMemoryFlagTests
     [Fact]
     public void A_parsed_value_that_is_not_positive_is_the_same_usage_error_as_the_text()
     {
-        // FS-14's MaxMemoryMb arrives as a number rather than as argv, and 0 there must not mean
+        // FS-14's MaxMemoryMegabytes arrives as a number rather than as argv, and 0 there must not mean
         // "no cap": §5 says an override is strictly greater than zero, so both routes refuse it.
         Should.Throw<LimitOverrideException>(() => ResourceLimits.Defaults.WithMaxMemoryMegabytes(0));
         Should.Throw<LimitOverrideException>(() => ResourceLimits.Defaults.WithMaxMemoryMegabytes(-1));

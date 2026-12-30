@@ -59,9 +59,8 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- GenerateDocumentationFile stays on repo-wide because IDE0005 (unnecessary
          usings) only fires in build when it is on. CS1591 (missing XML doc) is
-         suppressed until M4, when RENDLIO004 + PublicAPI baselines make the public
-         facade's documentation enforceable (FS-14 §"Public API"); remove the NoWarn
-         for packable projects then. -->
+         suppressed for all of them but src/Rendlio.Sheets, the one project whose public
+         types a caller sees (FS-14); it takes the NoWarn back. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>

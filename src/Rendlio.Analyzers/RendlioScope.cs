@@ -26,7 +26,10 @@ namespace Rendlio.Analyzers;
 /// </remarks>
 internal static class RendlioScope
 {
-    /// <summary>The M4 public facade assembly, which carries no dot-suffix.</summary>
+    /// <summary>
+    /// The family name alone, which carries no dot-suffix. No assembly has it, and one that did would be
+    /// in scope.
+    /// </summary>
     private const string Facade = "Rendlio";
 
     private const string EnginePrefix = "Rendlio.";

@@ -1,239 +1,217 @@
-# FS-14 — .NET API (`Rendlio.Sheets` NuGet package)
+# FS-14 — .NET library (`Rendlio.Sheets`)
 
-> **§2 and §3 are SUPERSEDED by A2.20 (2026-10-17), pending a dedicated redesign work item.** The facade class `Rendlio` in the bare `Rendlio` namespace, and the packaging of loose engine assemblies, both contradict two decisions taken after this module was written: the bare `Rendlio` namespace stays empty forever (FS-00 §2), and every public type in the product package must live under `Rendlio.Sheets.*` with the product in the entry type's simple name (`SheetsConverter`). The redesign — internalized spine, `Rendlio.Sheets.*` public surface, `SheetsConverter` entry type, and a pack-time CI public-namespace check — is its own work item; **this module is not redesigned here.** Read §2/§3 as the historical design, and the paragraph above as the constraint any redesign must satisfy. Package ids, product strings and the licence filename throughout this module are current; the type and namespace shape is not.
+This module specifies the .NET library: the same engine as the command line (FS-10), called from a program instead of
+started as one. It adds no rendering behaviour.
 
-Purpose: This module specifies the public .NET API of the `Rendlio.Sheets` NuGet library shipped at M4. It defines the complete public surface, options records mirroring the CLI flags, the exception policy, threading and lifetime contracts, and the packaging/versioning rules so that a contributor can implement the library and its CI gates without further design input.
+```csharp
+using Rendlio.Sheets;
 
-The library wraps the same engine pipeline the CLI uses (Rendlio.Ooxml → Rendlio.Model → Rendlio.Layout → Rendlio.Ir → Rendlio.Render.Pdf / Rendlio.Render.Png, with Rendlio.Report). FS-14 adds no rendering behaviour; it only exposes it.
+SheetsConversionResult result = SheetsConverter.Convert("invoice.xlsx", "invoice.pdf");
+int pages = result.PageCount;
+```
 
-## Scope
+State on 30 December 2026: built and tested from `src/Rendlio.Sheets`, published nowhere (§9 item 6).
 
-| Milestone | In scope | Out of scope |
+## 1. What it promises
+
+1. **The command line's result.** The same workbook with the same options gives the same files, byte for byte, and the
+   same report but for its `timings`. Measured on 30 December 2026 with `--deterministic`, in a program with a Turkish
+   culture: the 277 fixture workbooks as PDF, PDF/A and PNG and 360 public ones as PDF, each on .NET 8 and on .NET 10,
+   all equal.
+2. **Synchronous.** A conversion is computing and not waiting, so there are no `*Async` methods. A caller who wants a
+   task writes `Task.Run`.
+3. **Safe on many threads.** `SheetsConverter` has no state. The options are immutable and the lists in them are copied.
+4. **Content never throws.** What is not drawn, or drawn with a difference, is in the report (FS-09). Exceptions are for
+   a file that cannot be read, a limit, a cancellation, a wrong argument and a fault (§6).
+5. **No framework.** No dependency injection, no logging, no configuration: a static class, a record and a result.
+
+## 2. One assembly, one namespace
+
+1. The package holds **one assembly for each framework**, `Rendlio.Sheets.dll`, with the whole engine inside. The
+   engine's own assemblies are never in it: their types would become an API nobody meant to promise.
+2. **No type of the engine is public** in it.
+3. Every public type is in the namespace **`Rendlio.Sheets`**. The namespace `Rendlio` stays empty (FS-00 §2).
+4. The name of every public type begins with **`Sheets`**, so that it reads alone and clashes with nothing.
+5. What other programs may build on is the JSON of the report (FS-09 §2), not a type of the engine.
+6. The name of the command, `rendlio`, is FS-10's. This module decides nothing about it.
+
+**How it is made.** `Rendlio.Sheets.csproj` compiles the sources of all engine projects a second time, from copies in
+`obj/` with three changes: a type that is `public` becomes `internal`, the documentation comments go, and a `#line`
+leads messages, stack traces and the debugger back to the file in the repository. A tool that merges finished
+assemblies would do the first of these too. It would be one more dependency, and it would rewrite the program that
+ships after the compiler has checked it. Two rules follow for the engine's code:
+
+- A top-level type stands at the beginning of its line, in a file-scoped namespace. `dotnet format` holds this already.
+- Where one file uses two namespaces of the engine that both have a type of the same name, it writes the full name. In
+  the engine's own projects one of the two is invisible; here both are there, and the build of `Rendlio.Sheets` says so.
+
+**What guards it.** `tests/Rendlio.Sheets.Tests/PackageTests` packs the library and reads the package: the one assembly,
+its public types, their namespace and names, its documentation and what it embeds. The same check, given an engine
+assembly, finds its public types.
+
+## 3. Public surface
+
+```csharp
+public static class SheetsConverter
+{
+    // Four overloads: the workbook from a path or a stream, the document to a path or a stream.
+    public static SheetsConversionResult Convert(
+        string inputPath,   // or Stream input
+        string outputPath,  // or Stream output
+        SheetsConvertOptions? options = null,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class SheetsConversionResult
+{
+    public SheetsCompatReport Report { get; }
+    public IReadOnlyList<string> Files { get; }     // full paths, in page order; empty for a stream
+    public int PageCount { get; }
+    public SheetsConversionStatus Status { get; }   // Success, Warnings or UnsupportedContent
+}
+```
+
+`SheetsCompatReport` has what a program acts on: the verdict, the pages, the sheets, the features, the warnings and the
+fonts, as `SheetsReport…` types with the field names of FS-09 §2 written out. `ToJson()` gives the whole report, the
+bytes the command line writes with `--report`.
+
+`src/Rendlio.Sheets/PublicAPI.Unshipped.txt` is the full list. The build fails on a public member that is not in it.
+
+## 4. Options
+
+`SheetsConvertOptions` is a record with `init` properties only. Each property is a row of FS-10 §2 with the same values
+and default, checked by the same code. A value that is not allowed throws before the workbook is opened.
+
+| Property | Type | Default | Command line |
+|---|---|---|---|
+| `Format` | `SheetsOutputFormat` | `Pdf` | `--format`. A file name never decides the format. |
+| `Pages` | `string?` | `null`, all | `--pages` |
+| `Sheets` | `IReadOnlyList<string>?` | `null`, all visible | `--sheets` |
+| `ActiveSheetOnly` | `bool` | `false` | `--active-sheet` |
+| `PrintRanges` | `IReadOnlyList<string>` | empty | `--range`, once for each entry |
+| `SplitSheets` | `bool` | `false` | `--split-sheets` |
+| `Dpi` | `int` | 150 | `--dpi` |
+| `PngPattern` | `string` | `{stem}-{page}.png` | `--png-pattern` |
+| `Title` | `string?` | `null` | `--title` |
+| `Culture` | `string?` | `null`: the profile's, else `en-US` | `--culture` |
+| `RegionalProfile` | `string?` | `null` | `--regional-profile` |
+| `FontDirectories` | `IReadOnlyList<string>` | empty | `--fonts-dir`, once for each entry |
+| `UseSystemFonts` | `bool` | `false` | `--use-system-fonts` |
+| `ReferenceDate` | `DateOnly?` | `null`: today in UTC | `--reference-date` |
+| `Deterministic` | `bool` | `false` | `--deterministic` |
+| `Timeout` | `TimeSpan?`, whole seconds | `null`: 300 s or `RENDLIO_TIMEOUT` | `--timeout` |
+| `MaxMemoryMegabytes` | `int?` | `null`: none or `RENDLIO_MAX_MEMORY` | `--max-memory` |
+
+Not here: `--recalculate`, whose only other value no build carries yet; `--emit-ir`, a tool for work on the engine; and
+`--report`, `--quiet`, `--verbose` and `--log-json`, which are about a console.
+
+**Environment.** The limits of FS-12 §5 (`RENDLIO_MAX_*`, `RENDLIO_TIMEOUT`) and `RENDLIO_SANDBOX` (FS-12 §16) hold here
+as on the command line: they protect a server whatever program runs on it, and the message of a limit names the variable
+that raises it. A variable that cannot be read, or an option the sandbox refuses, throws `InvalidOperationException`.
+What decides how a document looks comes from the options alone: `RENDLIO_CULTURE`, `RENDLIO_FONTS_DIR` and
+`RENDLIO_RECALCULATE` are not read.
+
+## 5. Behaviour
+
+1. **An input stream** is read from its position to its end into memory, up to the file size limit, before anything
+   else. It does not have to seek, and it stays open. It has no name, so `Title` has no fallback, and `SplitSheets` and
+   a `{stem}` are refused.
+2. **An output stream** receives the finished document in one piece, from its position on. It is neither flushed nor
+   closed. An exception it throws reaches the caller as it is.
+3. **An output path** names the document; its folder has to exist. For PNG and `SplitSheets` it names an existing
+   folder. Files get their names when all are finished (FS-12 §10). The workbook is never written over, also when the
+   input is a `FileStream` on it.
+4. **The process is the caller's.** The library never ends it. FS-12 §8 item 4, the end of a process whose conversion is
+   stuck in a native call, is for the command alone. A conversion that is stuck there outlives its limit here.
+5. **Limit and cancellation** are looked at between the stages, before every page that is laid out or written, and at
+   every thousandth cell that is read or measured. On a sheet of 40,000 rows and 889 pages, both ended a conversion
+   within 0.2 seconds, wherever it stood (29 December 2026). Nothing is written then.
+6. **An older document** stays as it is when a conversion ends before its files get their names (FS-12 §10).
+7. **Memory** is measured for the process (FS-12 §7), so `MaxMemoryMegabytes` counts the rest of the program too.
+8. **Determinism.** Two calls with the same bytes and the same options give the same PNG pages, the same PDF when
+   `Deterministic` is set, and the same report but for its `timings`. `ReferenceDate` is an option like the others, and
+   without it the day of the call is one.
+
+## 6. Exceptions
+
+| Exception | When | FS-10 §4 |
 |---|---|---|
-| M2 | `Rendlio.Sheets.Tool` dotnet global tool package (thin wrapper over Rendlio.Cli; no library API) | Any public library surface |
-| M4 | `Rendlio.Sheets` package v1 public API: `Rendlio.Convert`, `RendlioWorkbook`, options records, `RenderResult`, `CompatReport` object model, exceptions; TFMs net8.0/net10.0; NativeAOT + trimming compatibility; PublicAPI analyzer baseline | Async method surface; DI integration packages; per-page streaming PDF emission; workbook mutation APIs |
-| M5 | Sidecar HTTP service consumes this API unchanged; performance targets apply through it | New public surface (additive only if required by sidecar) |
-| OUT | — | Formula editing, workbook authoring, UI components, plugin/extension points into the render pipeline |
+| `ArgumentException` and its kinds | a path, a stream or an option that is not allowed; the output is the workbook | 3 |
+| `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, `IOException` | the workbook cannot be opened, or the output cannot be written | 3 |
+| `SheetsInvalidInputException` | the file is not a workbook that can be read, or has not got the sheet, page or range the options name; `Code` is the W-code, or `null` for the second kind | 3 |
+| `SheetsResourceLimitException` | a limit of FS-12 §5; `Code` is its W-code | 4 |
+| `OperationCanceledException` | the caller's token | 4 |
+| `SheetsConversionException` | a fault in the engine; `InnerException` is the fault | 5 |
 
-## 1. Design principles
+The two `Sheets…` kinds derive from `SheetsConversionException`, and all three carry the report as far as it got.
+Messages name the property of the options, never the flag.
 
-1. **Idiomatic .NET, zero framework lock-in.** No dependency-injection container, no `IServiceCollection` extensions, no logging abstraction dependency. Plain constructors and static factories. Consumers wire it however they like.
-2. **Synchronous core.** Conversion is CPU-bound; there is no I/O worth `async` inside the engine. All public methods are synchronous and accept a trailing optional `CancellationToken`. No `*Async` methods in v1. Callers who want a task wrap calls in `Task.Run`. This is stated in the package README verbatim.
-3. **Stateless, thread-safe entry points.** `Rendlio.Convert` and the static `Load` factories are thread-safe and share no mutable static state. A `RendlioWorkbook` handle is safe for concurrent renders (see §5).
-4. **Options are records with `init` properties only.** Never positional records (adding a positional parameter is a binary break). Every options record has a parameterless constructor and only `init` accessors, so adding a property later is a non-breaking minor change.
-5. **Unsupported content never throws.** Fidelity gaps are reported via the compat report and `RenderResult.Status`, exactly as the CLI reports them via exit codes 1/2. Exceptions are reserved for invalid input, resource limits, cancellation, and engine defects (§6).
-6. **CLI parity.** Every option field maps 1:1 to a CLI flag (tables in §4) and produces byte-identical output to the equivalent CLI invocation, including `--deterministic` output and the compat report JSON.
+## 7. Versions
 
-## 2. Assembly and namespace layout
+1. SemVer 2.0. A break of the public surface only with a new major version.
+2. `PublicAPI.Unshipped.txt` moves into `PublicAPI.Shipped.txt` with the first release. A line that leaves the second
+   file is a break.
+3. A new option is a new `init` property of `SheetsConvertOptions`, never a new parameter; a new fact is a new property
+   of the result or the report. Neither breaks a program that is compiled already. No public type is a positional
+   record, where a new member replaces the constructor, and the classes have no public constructor at all. The engine's
+   own records take new members the same way.
+4. An `enum` may gain values. A program that switches over one needs a default.
 
-- Package `Rendlio` contains one facade assembly `Rendlio.dll` (namespace `Rendlio`) plus the engine assemblies (Rendlio.Ooxml, Rendlio.Model, Rendlio.NumberFormats, Rendlio.Layout, Rendlio.Ir, Rendlio.Text, Rendlio.Charts, Rendlio.Render.Pdf, Rendlio.Render.Png, Rendlio.Report, Rendlio.Recalc). Engine assemblies expose no public types; everything public lives in `Rendlio.dll`.
-- Runtime dependencies: SkiaSharp, HarfBuzzSharp, PdfSharp 6.2 (all MIT, per the dependency licence policy). No other runtime dependencies.
-- Native asset RIDs shipped transitively at M4: `win-x64`, `linux-x64`, `linux-musl-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`. `win-arm64` is OPEN-4.
-- The convenience static class is named `Rendlio` inside namespace `Rendlio`, so consumer code reads `Rendlio.Convert(...)` after `using Rendlio;`. Analyzer CA1724 (type name matches namespace) is suppressed once, at the type, with a justification comment; this is a deliberate UX decision, not an accident.
+## 8. Frameworks
 
-## 3. Public surface (C# sketch)
+1. `net8.0` and `net10.0`, with the same public surface: `EnablePackageValidation` compares the two.
+2. Nothing is promised about trimming or compilation ahead of time. With `IsAotCompatible` the compiler's analyzers
+   found nothing on 29 December 2026, but no program was compiled that way (OPEN-6). The switch is not left on: it adds
+   a package at the version of whichever SDK runs, and the lock file would differ from one computer to the next.
 
-```csharp
-namespace Rendlio;
+## 9. The packages
 
-/// <summary>One-call conversion convenience. Thread-safe and stateless.</summary>
-public static class Rendlio
-{
-    // Output format comes from options.Format (OutputFormat, default Pdf) —
-    // NEVER inferred from the outputPath extension (CLI parity: FS-10 §2,
-    // "extension does not infer format; --format does").
-    // Format = Png writes pages as {dir}/{name}-{page}.png, 1-based.
-    public static RenderResult Convert(
-        string inputPath, string outputPath,
-        ConvertOptions? options = null,
-        CancellationToken cancellationToken = default);
-}
-
-public sealed class RendlioWorkbook : IDisposable
-{
-    public static RendlioWorkbook Load(string path, LoadOptions? options = null,
-        CancellationToken cancellationToken = default);
-    public static RendlioWorkbook Load(Stream stream, LoadOptions? options = null,
-        CancellationToken cancellationToken = default);
-
-    public RenderResult RenderPdf(Stream output, PdfRenderOptions? options = null,
-        CancellationToken cancellationToken = default);
-
-    // pageStreamFactory is called with 1-based page numbers, strictly ascending,
-    // once per page. Engine writes one complete PNG per stream, flushes, never disposes.
-    public RenderResult RenderPng(Func<int, Stream> pageStreamFactory,
-        PngRenderOptions? options = null, CancellationToken cancellationToken = default);
-
-    // Parse + layout + feature detection, no raster/PDF emission.
-    public CompatReport Diagnose(DiagnoseOptions? options = null,
-        CancellationToken cancellationToken = default);
-
-    public IReadOnlyList<SheetInfo> Sheets { get; }
-    public void Dispose();
-}
-
-public sealed record SheetInfo
-{
-    public required string Name { get; init; }
-    public required int Index { get; init; }      // 0-based workbook order
-    public required bool Hidden { get; init; }    // hidden or veryHidden
-}
-
-public enum OutputFormat { Pdf = 0, PdfA = 1, Png = 2 }  // = CLI --format pdf|pdfa|png (FS-10)
-
-public enum RecalcMode { Off = 0, StrictV1 = 1 }  // StrictV1 = CLI --recalculate strict-v1; M4, all-or-nothing per URS
-
-public enum RendlioStatus { Success, Warnings, UnsupportedContent, InvalidInput, ResourceLimit, Error }
-
-public sealed record RenderResult
-{
-    public required CompatReport Report { get; init; }
-    public required int PageCount { get; init; }
-    public RendlioStatus Status => Report.Result.Status;
-    public int ExitCodeEquivalent => Report.Result.ExitCode; // 0..5 per shared contract
-}
-```
-
-`CompatReport` is a strongly-typed, immutable object model that mirrors the FS-09 schema field-for-field (`Result`, `Pages`, `Sheets`, `Features`, `Fonts`, `Formulas`, `Warnings`, `Timings`, `Input`, `Engine`, `Options`). It exposes `string ToJson()` and `void WriteJson(Stream)` which serialize via the source-generated `RendlioJsonContext` (System.Text.Json source generation; AOT-safe, reflection-free) and produce JSON that validates against `https://rendlio.com/schemas/compat-report/v1.json` with the same canonical property order as the CLI's `--report` output.
-
-## 4. Options records — field by field
-
-All records: non-positional, parameterless constructor, `init`-only properties. Invalid option values throw `ArgumentOutOfRangeException`/`ArgumentException` synchronously at the call site, before any parsing starts.
-
-### 4.1 LoadOptions
-
-| Field | Type | Default | CLI flag | Meaning |
-|---|---|---|---|---|
-| `Culture` | `string?` | `null` (= `en-US`) | `--culture <bcp47>` | Culture for locale-dependent number/date format tokens (FS-02). Must be a valid BCP-47 tag; invalid → `ArgumentException`. |
-| `FontsDir` | `string?` | `null` | `--fonts-dir <path>` | Extra font directory, searched before system fonts (FS-06 resolution order). |
-| `UseSystemFonts` | `bool` | **`false`** (= FS-10 default: off for determinism, FS-06) | `--use-system-fonts` | When true, adds OS fonts to resolution; when false (default), only bundled fonts + `FontsDir` are used. |
-| `Recalculate` | `RecalcMode` | `Off` | `--recalculate off\|strict-v1` | `Off` = cached-value rendering; CF expressions evaluated through the external engine when available (FS-11 §2.7 — no cell value is recalculated, and a rule the engine cannot evaluate is refused per rule, never the conversion). `StrictV1` (M4) = all-or-nothing recalculation via Rendlio.Recalc (FS-11 `strict-v1`). |
-| `ReferenceDate` | `DateOnly?` | `null` | `--reference-date <yyyy-mm-dd>` | When set: the value volatile date functions take — TODAY() = this date, NOW() = this date at 00:00:00 — **in every evaluating mode**: `StrictV1` recalculation (FS-11 §3.5) and the CF/defined-name expressions `Off` mode evaluates (FS-11 §2.7 (d)), expressed as the workbook's date serial under its own date system. Also anchors timePeriod CF (FS-04 §5.7) and the header/footer field codes `&D`/`&T` (`&T` renders 00:00:00). When null: the date is resolved without it, by the rest of FS-04 §5.7's precedence — 2000-01-01 under `Deterministic`, else the conversion-time UTC date — and the evaluating modes bind to whichever of the three branches applies (FS-11 §2.7 (d)). Setting this property and `Deterministic` together leaves `&D` on its own pin, which is FS-04 Open 22 and is not settled by this row. **This row is normative for what a set date means to the clock, and FS-11 agrees with it.** FS-11 §3.4 used to exclude `NOW`/`TODAY` from strict-v1 by design, which contradicted this sentence; the conflict was closed in both modules in one change (FS-00 §15 rule 3) and this reading was the one kept — see FS-11 §3.4's amendment paragraph for the argument. |
-| `Timeout` | `TimeSpan?` | `null` (no timeout) | `--timeout <seconds>` | Wall-clock budget per operation (`Load`, each `Render*`, `Diagnose`). Exceeded → `ResourceLimitException(Reason=Timeout)`. |
-| `MaxMemoryMb` | `int?` | `null` (no cap) | `--max-memory <mb>` | Engine-tracked allocation cap (managed + native, per FS-01 accounting). Exceeded → `ResourceLimitException(Reason=Memory)`. |
-
-`Timeout` and `MaxMemoryMb` apply to every operation performed on the resulting handle; they are engine guardrails, not per-call knobs.
-
-### 4.2 PdfRenderOptions
-
-| Field | Type | Default | CLI flag | Meaning |
-|---|---|---|---|---|
-| `PdfA` | `bool` | `false` | `--format pdfa` (there is no `--pdfa` flag — FS-10) | Emit PDF/A-2b instead of PDF 1.7 (FS-07 rules; fonts always embedded, sRGB output intent). |
-| `Deterministic` | `bool` | `false` | `--deterministic` | Fixed CreationDate/ModDate 2000-01-01T00:00:00Z; document ID = SHA-256(input bytes + canonicalized options), per shared contract. |
-
-### 4.3 PngRenderOptions
-
-| Field | Type | Default | CLI flag | Meaning |
-|---|---|---|---|---|
-| `Dpi` | `int` | `150` (= FS-10) | `--dpi <n>` | Raster resolution. Valid range 96–600 inclusive (= FS-10); outside → `ArgumentOutOfRangeException`. PNG output is deterministic by construction (no timestamps embedded), so there is no `Deterministic` flag here. |
-
-### 4.4 DiagnoseOptions
-
-Empty record at M4 (`public sealed record DiagnoseOptions;`). Exists so fields can be added without a signature break.
-
-### 4.5 ConvertOptions
-
-Flat union used by the one-call convenience; every field has the same type, default, and semantics as above: `Culture`, `FontsDir`, `UseSystemFonts`, `Recalculate`, `ReferenceDate`, `Timeout`, `MaxMemoryMb`, `Deterministic`, `Dpi` — plus `Format` (`OutputFormat`, default `Pdf`, = CLI `--format pdf|pdfa|png`), which replaces `PdfRenderOptions.PdfA` here and is the ONLY thing that selects the output format (`Convert` never infers from the `outputPath` extension — FS-10 parity). `Deterministic` is ignored when `Format == Png`; `Dpi` is ignored unless `Format == Png` (documented in XML docs, no warning emitted).
-
-## 5. Behavioural contracts
-
-1. **Load(Stream)**: requires `CanRead == true`; seekability is not required — the engine buffers the stream fully into a private array before OPC parsing (hostile-file limits from FS-01 apply during buffering). The caller retains ownership and may dispose the stream as soon as `Load` returns.
-2. **Load(string path)**: file opened with `FileShare.Read`, read fully, closed before return.
-3. **RenderPdf output stream**: must be writable; engine composes the PDF in memory and writes it in one sequential pass; it never seeks, never closes, never disposes the caller's stream.
-4. **Layout caching**: the first `RenderPdf`/`RenderPng`/`Diagnose` call on a handle computes layout + IR once under a private lock (double-checked); subsequent calls reuse it. Options that affect layout (`Culture`, fonts, `Recalculate`, `ReferenceDate`) are fixed at `Load` time — that is why they live on `LoadOptions`, not on render options.
-5. **Thread safety**: all public members of `RendlioWorkbook` may be called concurrently from multiple threads. `Dispose` is not safe concurrently with in-flight calls; calls after `Dispose` throw `ObjectDisposedException`.
-6. **Cancellation**: the engine polls the token at least once per 100 ms of CPU work (parse, layout, render checkpoints). Cancellation throws `OperationCanceledException`; the handle remains usable; any partially written output stream content is unspecified but the engine never writes after throwing.
-7. **Timeout vs cancellation**: timeout expiry throws `ResourceLimitException(Reason=Timeout)` (mirrors CLI exit 4), never `OperationCanceledException` — so callers can distinguish their own cancellation from engine limits.
-8. **Determinism**: two calls with byte-identical input and value-identical options produce byte-identical PDF (when `Deterministic = true`), byte-identical PNGs, and value-identical reports except `timings`.
-
-## 6. Exceptions policy
-
-```csharp
-public class RendlioException : Exception          // base; also wraps engine defects (exit 5 analogue)
-public sealed class InvalidInputException : RendlioException   // CLI exit 3: not a ZIP/OOXML, corrupt part, schema violation
-public sealed class ResourceLimitException : RendlioException  // CLI exit 4
-{
-    public ResourceLimitReason Reason { get; }
-}
-public enum ResourceLimitReason { Timeout, Memory, UncompressedSize, PartCount, PageCount, ImagePixels }
-```
-
-Rules:
-
-1. Unsupported content (features with status `unsupported`/`approximated`/`skipped`) NEVER throws. It surfaces as `RenderResult.Status` = `Warnings` or `UnsupportedContent` plus report entries.
-2. A licence is never read or required; no operation throws for the lack of one.
-3. Any exception escaping the engine that is not one of the above (and not `OperationCanceledException`/argument exceptions) is a defect; the facade catches unknown exceptions at the API boundary and rethrows them wrapped in `RendlioException` with the original as `InnerException` and message "internal error — please report" plus the input SHA-256.
-
-## 7. Versioning and breaking-change policy
-
-1. SemVer 2.0.0. Breaking public-API changes only in a new major version; additive changes in minors; behaviour-only fixes in patches.
-2. `Microsoft.CodeAnalysis.PublicApiAnalyzers` enforced in CI: `PublicAPI.Shipped.txt` (baseline, committed at each release) and `PublicAPI.Unshipped.txt` in the `Rendlio` facade project. Any surface diff not reflected in these files fails the build.
-3. Options records: adding an `init` property = minor; removing/renaming/retyping = major. Records are never converted to positional form.
-4. Enums (`RecalcMode`, `RendlioStatus`, `ResourceLimitReason`): adding members = minor; XML docs instruct consumers not to exhaustively switch.
-5. Deprecation: mark `[Obsolete]` in at least one minor release before removal in the next major, when feasible.
-
-## 8. TFMs, NativeAOT, trimming
-
-1. `<TargetFrameworks>net8.0;net10.0</TargetFrameworks>` on every packed assembly.
-2. `<IsAotCompatible>true</IsAotCompatible>`, `<IsTrimmable>true</IsTrimmable>`, `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`, `<EnableAotAnalyzer>true</EnableAotAnalyzer>` on all engine + facade projects. CI gate: zero IL2xxx/IL3xxx warnings.
-3. No reflection-based serialization anywhere: compat report and IR JSON use System.Text.Json source generation (`RendlioJsonContext`, `IrJsonContext`).
-4. No `Activator.CreateInstance`, no `Type.GetType` on user-influenced strings, no runtime code generation. Members that would need dynamic code are forbidden by the AOT analyzer gate.
-5. CI publishes a NativeAOT smoke app (`rendlio sheets convert` equivalent via the library) for linux-x64 and win-x64 on every release candidate and runs the M1 fixture corpus through it.
-
-## 9. XML docs and package metadata
-
-1. `<GenerateDocumentationFile>true</GenerateDocumentationFile>`; CS1591 (missing XML comment on public member) elevated to error. Docs site generated by DocFX from the XML into rendlio.com/docs/api on each release.
-2. Package metadata: `PackageId=Rendlio.Sheets`; `Product=Rendlio Sheets`; `Authors=Dimitrie Vatra`; `Company=Dimitrie Vatra`; `PackageReadmeFile=README.md` (includes the sync-core statement, 10-line quick start, licence summary); `PackageIcon=icon.png` (128×128); `RepositoryUrl` set; SourceLink enabled; `SymbolPackageFormat=snupkg`; `Deterministic=true` build with `SOURCE_DATE_EPOCH` (same value feeds `[RendlioReleaseDate]`, the release-date stamp in `Directory.Build.props`).
-3. Licence: the Purpose Source License 1.0 (`LicenseRef-PurposeSource-1.0`). Its identifier is not on the SPDX License List, so NuGet cannot take it as an expression: the package declares the licence by file, `PackageLicenseFile=LICENSE.txt`, with `PackageRequireLicenseAcceptance=false`, and the full text (`LICENSE.txt`) is packed at the package root.
-4. `Rendlio.Sheets.Tool` (M2 dotnet global tool) reuses the same metadata block with `PackAsTool=true`, `ToolCommandName=rendlio`. The tool command stays the bare binary name; the product segment lives in the command grammar (`rendlio sheets <verb>`, FS-10 §1), not in the executable name.
+1. **Documentation.** The XML holds the public types alone, and CS1591 is an error in this project.
+2. **What it needs:** SkiaSharp, HarfBuzzSharp, their Linux binaries, and PDFsharp. NuGet adds the versions this
+   repository pins for what PDFsharp needs. That is meant: with PDFsharp's own minimum a program gets
+   `System.Security.Cryptography.Pkcs` 8.0.1, which has two published advisories.
+3. **Licence:** the Purpose Source License 1.0. Its identifier is not on the SPDX list, so both packages declare it by
+   file (`PackageLicenseFile`), with `LICENSE.txt` and `NOTICE` at the root and the licences of what is inside in
+   a folder `licenses`. Accepting it is not made a condition of installing.
+4. **The tool** `Rendlio.Sheets.Tool` is a package of its own, from `src/Rendlio.Cli`: `PackAsTool`, with the bare
+   command name `rendlio`; the product stands in the grammar (`rendlio sheets <verb>`, FS-10 §1).
+5. **Formula library:** `runtimes/<rid>/native/`, for each system that `artifacts/native/` holds when the library is
+   packed (FS-11 §5.3). Without it, rules that need it are refused and reported, as on the command line. Checked on
+   29 December 2026 with the libraries of release 1.0.2 on Windows, in a plain and in a published program.
+6. **The library is not published.** `release.yml` neither packs nor pushes it. The first publication needs the owner's
+   word, a README and an icon in the package, a pack and a push step, and its name in the publishing policy on
+   nuget.org.
 
 ## 10. Feature registry entries
 
-The .NET API introduces no new workbook-content features; the rows below register API-surface capabilities in `spec/features.yaml` under the area of the subsystem they expose (registry note field marks them `scope: api`).
-
 | id | title | milestone |
 |---|---|---|
-| F-PDF-api-render | `RendlioWorkbook.RenderPdf` public API | M4 |
-| F-PNG-api-render | `RendlioWorkbook.RenderPng` page-stream API | M4 |
-| F-PARSE-api-load | `RendlioWorkbook.Load` (path + stream) and `Diagnose` | M4 |
-| F-REC-api-recalc-option | `RecalcMode.StrictV1` option passthrough to Rendlio.Recalc | M4 |
-| F-SEC-api-limits-options | `Timeout`/`MaxMemoryMb` options mapping to FS-01 limits | M4 |
+| F-PARSE-api-load | .NET library: a workbook from a path or a stream | M4 |
+| F-PDF-api-render | .NET library: PDF and PDF/A to a path or a stream | M4 |
+| F-PNG-api-render | .NET library: PNG pages into a folder | M4 |
+| F-REC-api-recalc-option | .NET library: recalculation as an option (FS-11 §3) | M4 |
+| F-SEC-api-limits-options | .NET library: time and memory limits as options | M4 |
 
-## 11. Warning codes
+This module defines no warning codes.
 
-FS-14 defines no new warning codes. The API surfaces every code emitted by the engine modules unchanged inside `CompatReport.Warnings`.
+## 11. Tests
 
-| code | severity | message template | when |
-|---|---|---|---|
-| — | — | (none defined by this module) | — |
+`tests/Rendlio.Sheets.Tests` runs on both frameworks and holds §1 to §9: every option and every twelfth fixture workbook
+against the command line, started as a program; the contracts of §5 and §6; and, once, the package with a new program
+that references nothing else. Which other tests run on .NET 8 is FS-00 §5's.
 
-## 12. Fixtures
+Traceability: **PKG-03**, the .NET library: this module. **ENG-13**, exit codes: §6 and `SheetsConversionStatus`.
+**ENG-33**, deterministic output: §1 and `Deterministic`. **ENG-34**, no network: nothing here adds any.
 
-API-level tests live in `Rendlio.Tests` (facade test project) and reuse the engine fixture corpus; the fixtures below are added specifically for API contracts.
+## 12. Open decisions
 
-| fixture id | what it exercises | key assertions |
+| # | Decision | What it needs |
 |---|---|---|
-| `PDF/api-cli-parity` | Same workbook via `Rendlio.Convert` and via CLI with identical flags incl. `--deterministic` | PDF bytes identical; report JSON identical except `timings` |
-| `PDF/api-options-matrix` | Every `ConvertOptions` field round-trips into report `options` echo | report `options` matches canonicalized inputs; invalid `Dpi=0` throws `ArgumentOutOfRangeException` |
-| `PNG/api-multipage-factory` | 3-page workbook via `RenderPng` | factory called with 1,2,3 ascending; streams flushed not disposed; `PageCount==3` |
-| `PARSE/api-nonseekable-stream` | `Load` from a wrapped non-seekable stream | load succeeds; disposing source stream after `Load` does not affect later renders |
-| `PARSE/api-unsupported-no-throw` | Workbook containing an OUT feature (VBA project) | no exception; `Status==UnsupportedContent`; feature listed with status `unsupported` |
-| `SEC/api-timeout-hostile` | FS-01 hostile slow file with `Timeout=1s` | `ResourceLimitException(Reason=Timeout)`; handle reusable afterwards |
-| `PDF/api-concurrent-renders` | 8 parallel `RenderPdf` on one handle | all outputs byte-identical; no torn state (deterministic mode) |
-
-## 13. Traceability
-
-- **PKG-03** — .NET library on NuGet (`Rendlio`): idiomatic API over the same core, source-linked docs, rich package README: whole document, esp. §2, §3, §9.
-- **ENG-13** — the CLI exit codes 0–5 surface unchanged as `RenderResult.ExitCodeEquivalent` / `RendlioStatus` (§3) and the exceptions policy mirrors codes 3/4/5 (§6).
-- **ENG-33** — deterministic output mode: `Deterministic` option produces byte-identical PDF for identical input + options, CLI-parity tested (§4.2, §5.8, fixture `PDF/api-cli-parity`).
-- **ENG-34** — no network calls, no telemetry, no phone-home: the library adds no I/O beyond the caller's streams (§1 design principle 1).
-
-## 14. Open decisions
-
-| # | Decision | Discovery task |
-|---|---|---|
-| ~~OPEN-1~~ | ~~Final LICENSE.txt text for NuGet packing~~ | **Resolved:** the project is licensed under the Purpose Source License 1.0, declared by file (`PackageLicenseFile=LICENSE.txt`); LICENSE.txt is the unmodified published text. |
-| OPEN-2 | Whether v1 adds a `PageRange` option to `PdfRenderOptions`/`PngRenderOptions` | Survey 5 design-partner use cases at M3 gate; if ≥2 need it, spec field `PageRange` (string, CLI `--pages`) and add before API freeze |
-| OPEN-3 | ~~Default `Dpi` 150 vs 96~~ **Resolved 2026-10-01: 150 — FS-10 is the parity anchor (CLI `--dpi` default 150, range 96–600)** | — |
-| OPEN-4 | `win-arm64` native asset support at M4 | Build SkiaSharp/HarfBuzzSharp win-arm64 test rig; run fixture corpus; include RID if green, else defer to M5 |
-| OPEN-5 | ~~Output format: extension inference vs explicit enum~~ **Resolved 2026-10-01: explicit `ConvertOptions.Format` (`OutputFormat`, default `Pdf`); no extension inference ever (FS-10 §2 CLI parity)** | — |
+| ~~OPEN-1~~ | ~~Licence text in the package~~ | Resolved: by file (§9 item 3). |
+| ~~OPEN-2~~ | ~~A page range~~ | Resolved: `Pages`, as `--pages`. |
+| ~~OPEN-3~~ | ~~`Dpi` 150 or 96~~ | Resolved 2026-10-01: 150, as FS-10. |
+| OPEN-4 | `win-arm64` | A run of the fixtures on such a machine. The packages bring its binaries; the formula library does not. |
+| ~~OPEN-5~~ | ~~Format from the file name~~ | Resolved 2026-10-01: never. |
+| OPEN-6 | A program compiled ahead of time with the library | Publish one for `linux-x64` and `win-x64` and run the fixtures through it before the package claims it. |
+| OPEN-7 | `diagnose`, and several documents from one reading of a workbook | A caller who needs one. Both can be added without a break. |
+| OPEN-8 | A name for a workbook that comes from a stream, for the title, `&F` and `{stem}` | A caller who needs it; one more property. |

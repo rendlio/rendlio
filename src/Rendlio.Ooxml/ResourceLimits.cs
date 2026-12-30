@@ -192,7 +192,7 @@ public sealed record ResourceLimits(
 
     /// <summary>
     /// Bytes in the megabyte <see cref="MaxMemoryFlag"/> counts in. The flag's unit is megabytes
-    /// (FS-10 §2, FS-14 §<c>MaxMemoryMb</c>) where <c>RENDLIO_MAX_MEMORY</c>'s is bytes (FS-12
+    /// (FS-10 §2, FS-14's <c>MaxMemoryMegabytes</c>) where <c>RENDLIO_MAX_MEMORY</c>'s is bytes (FS-12
     /// §5), and this is the only place the two are converted between.
     /// </summary>
     public const long BytesPerMegabyte = 1024L * 1024L;
@@ -251,7 +251,7 @@ public sealed record ResourceLimits(
     /// <summary>
     /// Applies an already-parsed <c>--max-memory</c> value over this registry — the same FS-12 §5
     /// precedence level as <see cref="WithMaxMemoryFlag(string?)"/>, for the host that arrives
-    /// with a number rather than with argv (FS-14's <c>MaxMemoryMb</c>).
+    /// with a number rather than with argv (FS-14's <c>MaxMemoryMegabytes</c>).
     /// </summary>
     /// <param name="megabytes">
     /// The cap in megabytes, or <see langword="null"/> when the caller set no cap.

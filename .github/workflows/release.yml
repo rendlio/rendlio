@@ -7,8 +7,8 @@
 # rendlio/analyzers' release.yml, which has published this way since 2026-10-18.)
 #
 # Trigger: push a tag vMAJOR.MINOR.PATCH (optionally -prerelease), e.g. v1.0.0 or v1.0.0-rc.1.
-# Produces, on EVERY tag: the Rendlio.Sheets.Tool NuGet package (the `Rendlio.Sheets` library
-# facade is M4 work, FS-14 §1, and is deliberately not packed here yet), self-contained CLI
+# Produces, on EVERY tag: the Rendlio.Sheets.Tool NuGet package (the `Rendlio.Sheets` library is
+# built and tested, FS-14 §9, and is deliberately neither packed nor pushed here), self-contained CLI
 # archives for win-x64 / linux-x64 / linux-arm64 / osx-arm64, the ghcr.io/rendlio/sheets container
 # image, a CycloneDX SBOM, SHA-256 checksums, cosign signatures for everything, and a DRAFT GitHub
 # Release carrying all of it. The operator reviews the draft and publishes it by hand.
@@ -316,10 +316,10 @@ jobs:
       - name: Test
         run: dotnet test rendlio.sln -c Release --no-build
 
-      # src/Rendlio.Cli is the one packable project today: PackAsTool, ToolCommandName `rendlio`,
-      # PackageId Rendlio.Sheets.Tool (FS-00 §2, FS-14 §9 item 4). The `Rendlio.Sheets` library
-      # facade (src/Rendlio.Engine) is M4 work and opts in with its own <IsPackable> then; add its
-      # pack line here in that PR. Packing is NOT gated: the artefact is proven on every tag and
+      # src/Rendlio.Cli is the one project packed here: PackAsTool, ToolCommandName `rendlio`,
+      # PackageId Rendlio.Sheets.Tool (FS-00 §2). The library, src/Rendlio.Sheets, packs too, and its
+      # tests read that package; it gets a line here with its first publication, which is the owner's
+      # to decide (FS-14 §9). Packing is NOT gated: the artefact is proven on every tag and
       # attached to the draft; only the push below waits for the switch.
       - name: Pack Rendlio.Sheets.Tool
         run: |

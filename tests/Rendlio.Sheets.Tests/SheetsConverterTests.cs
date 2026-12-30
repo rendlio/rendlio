@@ -1,0 +1,355 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Rendlio.Sheets.Tests;
+
+/// <summary>What FS-14 §3 to §6 promise of <see cref="SheetsConverter"/>.</summary>
+public sealed class SheetsConverterTests
+{
+    private static readonly SheetsConvertOptions Repeatable =
+        new() { Deterministic = true, ReferenceDate = new DateOnly(2026, 12, 29), Title = "Same" };
+
+    [Fact]
+    public void Paths_and_streams_in_any_pair_give_the_same_document()
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook();
+        byte[] bytes = File.ReadAllBytes(workbook);
+        using var fromPath = new MemoryStream();
+        using var fromStream = new MemoryStream();
+        using var input = new ForwardOnly(bytes);
+
+        // A page with the name of the file in its header would differ: a stream has no name.
+        SheetsConvertOptions options = Repeatable with { PrintRanges = [], Sheets = ["First"] };
+        SheetsConversionResult result = SheetsConverter.Convert(workbook, folder.At("path.pdf"), options);
+        SheetsConverter.Convert(workbook, fromPath, options).Files.ShouldBeEmpty();
+        SheetsConverter.Convert(input, fromStream, options).PageCount.ShouldBe(TestWorkbook.PagesPerSheet);
+        using (var again = new MemoryStream(bytes))
+        {
+            SheetsConverter.Convert(again, folder.At("stream.pdf"), options).Files.ShouldBe([folder.At("stream.pdf")]);
+        }
+
+        result.Files.ShouldBe([folder.At("path.pdf")]);
+        fromPath.ToArray().ShouldBe(File.ReadAllBytes(folder.At("path.pdf")));
+        fromStream.ToArray().ShouldBe(File.ReadAllBytes(folder.At("stream.pdf")));
+        Encoding.ASCII.GetString(fromStream.ToArray(), 0, 5).ShouldBe("%PDF-");
+
+        input.IsDisposed.ShouldBeFalse();
+        fromStream.CanWrite.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_stream_is_read_and_written_from_where_it_stands()
+    {
+        using var input = new MemoryStream([1, 2, 3, .. TestWorkbook.Bytes()]);
+        using var output = new MemoryStream();
+        input.Position = 3;
+        output.Write("before"u8);
+
+        SheetsConverter.Convert(input, output);
+
+        Encoding.ASCII.GetString(output.ToArray(), 0, 11).ShouldBe("before%PDF-");
+    }
+
+    [Fact]
+    public void The_report_says_what_a_program_acts_on()
+    {
+        using var folder = new Folder();
+
+        SheetsConversionResult result = SheetsConverter.Convert(folder.Workbook(), folder.At("out.pdf"));
+
+        result.PageCount.ShouldBe(3 * TestWorkbook.PagesPerSheet);
+        result.Status.ShouldBe(result.Report.Status);
+        ((int)result.Status).ShouldBeLessThanOrEqualTo(2);
+        result.Report.Sheets.Select(static sheet => (sheet.Name, sheet.Index, sheet.Printed, sheet.Hidden, sheet.PageCount))
+            .ShouldBe([("First", 0, true, false, 2), ("Second", 1, true, false, 2), ("Hidden", 2, false, true, null), ("Third", 3, true, false, 2)]);
+        result.Report.FontSubstitutions.ShouldHaveSingleItem().Requested.ShouldBe("Calibri");
+        result.Report.Warnings.ShouldContain(static warning =>
+            warning.Code == "W5002" && warning.Severity == SheetsWarningSeverity.Info && warning.Location!.PartId == "xl/styles.xml");
+        result.Report.ToJson().ShouldContain($"\"version\": \"{result.Report.EngineVersion}\"");
+    }
+
+    [Fact]
+    public void Content_that_is_not_drawn_is_in_the_report_and_no_exception()
+    {
+        using var output = new MemoryStream();
+
+        SheetsConversionResult result = SheetsConverter.Convert(
+            Path.Combine(Programs.Root, "spec", "fixtures", "PARSE", "detect-only-parts", "input.xlsx"), output);
+
+        result.Report.Features.ShouldNotBeEmpty();
+        result.Report.Features.ShouldAllBe(static feature => feature.Count > 0 && feature.Id.StartsWith("F-"));
+        output.Length.ShouldBePositive();
+    }
+
+    [Fact]
+    public void A_set_of_files_goes_into_a_folder()
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook("Report.xlsx");
+        string into = folder.Inner("out");
+
+        SheetsConversionResult pages = SheetsConverter.Convert(workbook, into, new() { Format = SheetsOutputFormat.Png, Dpi = 96, Sheets = ["First"] });
+        SheetsConversionResult documents = SheetsConverter.Convert(workbook, into, new() { SplitSheets = true });
+
+        pages.Files.ShouldBe([Path.Combine(into, "Report-1.png"), Path.Combine(into, "Report-2.png")]);
+        documents.Files.Count.ShouldBe(3);
+        documents.Files.ShouldAllBe(static file => File.Exists(file));
+        documents.Report.Sheets.Select(static sheet => sheet.FileName)
+            .ShouldBe([Path.GetFileName(documents.Files[0]), Path.GetFileName(documents.Files[1]), null, Path.GetFileName(documents.Files[2])]);
+    }
+
+    [Fact]
+    public void Many_conversions_at_once_give_what_one_gives()
+    {
+        byte[] workbook = TestWorkbook.Bytes();
+        byte[] One()
+        {
+            using var output = new MemoryStream();
+            SheetsConverter.Convert(new MemoryStream(workbook), output, Repeatable);
+            return output.ToArray();
+        }
+
+        byte[] alone = One();
+        byte[][] together = new byte[24][];
+        Parallel.For(0, together.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, at => together[at] = One());
+
+        together.Count(one => one.AsSpan().SequenceEqual(alone)).ShouldBe(together.Length);
+    }
+
+    [Theory]
+    [InlineData("PARSE/encrypted-cfb/input.xlsx", "W1002", "password")]
+    [InlineData("PARSE/legacy-xls-cfb/input.xlsx", "W1002", ".xls")]
+    [InlineData("not a workbook", "W1001", "ZIP")]
+    public void A_file_that_is_no_workbook_is_refused_with_its_reason(string fixture, string code, string word)
+    {
+        using var folder = new Folder();
+        string path = Path.Combine(Programs.Root, "spec", "fixtures", fixture);
+        if (!File.Exists(path))
+        {
+            path = folder.At("text.xlsx");
+            File.WriteAllText(path, fixture);
+        }
+
+        SheetsInvalidInputException refused =
+            Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(path, folder.At("out.pdf")));
+
+        refused.Code.ShouldBe(code);
+        refused.Message.ShouldContain(word);
+        refused.Report.Status.ShouldBe(SheetsConversionStatus.InvalidInput);
+        folder.FileNames.ShouldNotContain("out.pdf");
+    }
+
+    [Fact]
+    public void What_the_workbook_has_not_got_is_named_by_the_option()
+    {
+        byte[] workbook = TestWorkbook.Bytes();
+        SheetsInvalidInputException Refused(SheetsConvertOptions options) => Should.Throw<SheetsInvalidInputException>(
+            () => SheetsConverter.Convert(new MemoryStream(workbook), new MemoryStream(), options));
+
+        Refused(new() { Sheets = ["first"] }).Message
+            .ShouldBe("'first' (from Sheets) names no sheet in this workbook. It has one called 'First', and sheet names are matched exactly and are case-sensitive.");
+        Refused(new() { Pages = "9" }).Message.ShouldBe("Pages '9' selects page 9, and this workbook paginates to 6 pages.");
+        Refused(new() { PrintRanges = ["Nope!A1"] }).Message
+            .ShouldBe("'Nope' (from PrintRanges 'Nope!A1') names no sheet in this workbook. Sheet names are matched exactly and are case-sensitive.");
+        Refused(new() { PrintRanges = ["Nope!A1"] }).Code.ShouldBeNull();
+        Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(
+                new MemoryStream(TestWorkbook.Bytes(activeTab: 7)), new MemoryStream(), new() { ActiveSheetOnly = true }))
+            .Message.ShouldStartWith("ActiveSheetOnly prints the sheet");
+        Should.Throw<SheetsInvalidInputException>(() => SheetsConverter.Convert(
+                new MemoryStream(TestWorkbook.Bytes(rows: 0)), new MemoryStream()))
+            .Message.ShouldStartWith("No sheet has printable content");
+    }
+
+    public static TheoryData<string, SheetsConvertOptions> NotAllowed => new()
+    {
+        { "Format", new() { Format = (SheetsOutputFormat)9 } },
+        { "Pages 'x'", new() { Pages = "x" } },
+        { "Pages ''", new() { Pages = "" } },
+        { "Sheets is an empty list", new() { Sheets = [] } },
+        { "Sheets has an empty entry", new() { Sheets = ["First", ""] } },
+        { "Sheets and ActiveSheetOnly", new() { Sheets = ["First"], ActiveSheetOnly = true } },
+        { "PrintRanges 'A1:B2'", new() { PrintRanges = ["A1:B2"] } },
+        { "PrintRanges is null", new() { PrintRanges = null! } },
+        { "SplitSheets writes several documents, and Pages", new() { SplitSheets = true, Pages = "1" } },
+        { "Dpi: the range is 96 to 600", new() { Dpi = 95 } },
+        { "Dpi: the range is 96 to 600", new() { Dpi = 601 } },
+        { "PngPattern: a file name cannot be empty", new() { PngPattern = "" } },
+        { "PngPattern '{pag}.png'", new() { PngPattern = "{pag}.png" } },
+        { "Culture 'de-ch'", new() { Culture = "de-ch" } },
+        { "RegionalProfile 'nowhere'", new() { RegionalProfile = "nowhere" } },
+        { "FontDirectories has an empty entry", new() { FontDirectories = [""] } },
+        { "Timeout", new() { Timeout = TimeSpan.Zero } },
+        { "Timeout", new() { Timeout = TimeSpan.FromSeconds(1.5) } },
+        { "Timeout", new() { Timeout = TimeSpan.MaxValue } },
+        { "MaxMemoryMegabytes", new() { MaxMemoryMegabytes = 0 } },
+    };
+
+    [Theory]
+    [MemberData(nameof(NotAllowed), DisableDiscoveryEnumeration = true)]
+    public void A_value_that_is_not_allowed_is_refused_before_the_workbook_is_read(string message, SheetsConvertOptions options)
+    {
+        using var input = new ForwardOnly([]);
+
+        ArgumentException refused =
+            Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, new MemoryStream(), options));
+
+        refused.ParamName.ShouldBe("options");
+        refused.Message.ShouldStartWith(message);
+        input.WasRead.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Several_files_need_a_folder_and_a_workbook_with_a_name()
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook();
+        var png = new SheetsConvertOptions { Format = SheetsOutputFormat.Png };
+        var split = new SheetsConvertOptions { SplitSheets = true };
+        using var input = new MemoryStream(File.ReadAllBytes(workbook));
+
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(workbook, new MemoryStream(), png)).ParamName.ShouldBe("options");
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(workbook, new MemoryStream(), split)).ParamName.ShouldBe("options");
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, folder.Path, split)).ParamName.ShouldBe("options");
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, folder.Path, png)).Message.ShouldContain("{stem}");
+        Should.Throw<DirectoryNotFoundException>(() => SheetsConverter.Convert(workbook, folder.At("missing"), png));
+        SheetsConverter.Convert(input, folder.Path, png with { PngPattern = "p{page}.png", Pages = "2" }).Files.ShouldBe([folder.At("p2.png")]);
+    }
+
+    [Fact]
+    public void Paths_that_lead_nowhere_are_the_exceptions_of_the_file_system()
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook();
+
+        Should.Throw<FileNotFoundException>(() => SheetsConverter.Convert(folder.At("missing.xlsx"), folder.At("out.pdf")));
+        Should.Throw<FileNotFoundException>(() => SheetsConverter.Convert(folder.Path, folder.At("out.pdf"))).Message.ShouldContain("is a folder");
+        Should.Throw<DirectoryNotFoundException>(() => SheetsConverter.Convert(workbook, folder.At("missing/out.pdf")));
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(workbook, folder.Path)).ParamName.ShouldBe("outputPath");
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(" ", folder.At("out.pdf"))).ParamName.ShouldBe("inputPath");
+        Should.Throw<ArgumentNullException>(() => SheetsConverter.Convert((Stream)null!, folder.At("out.pdf"))).ParamName.ShouldBe("input");
+        folder.FileNames.ShouldBe(["book.xlsx"]);
+    }
+
+    [Fact]
+    public void The_workbook_is_never_the_output()
+    {
+        using var folder = new Folder();
+        string workbook = folder.Workbook();
+        byte[] before = File.ReadAllBytes(workbook);
+
+        Should.Throw<ArgumentException>(() => SheetsConverter.Convert(workbook, workbook)).ParamName.ShouldBe("outputPath");
+        using (FileStream input = File.OpenRead(workbook))
+        {
+            Should.Throw<ArgumentException>(() => SheetsConverter.Convert(input, workbook)).ParamName.ShouldBe("outputPath");
+        }
+
+        string page = folder.Workbook("page1.png");
+        var pages = new SheetsConvertOptions { Format = SheetsOutputFormat.Png, Dpi = 96, PngPattern = "page{page}.png" };
+        Should.Throw<IOException>(() => SheetsConverter.Convert(page, folder.Path, pages)).Message.ShouldContain("the input workbook itself");
+        using (FileStream input = File.OpenRead(page))
+        {
+            Should.Throw<IOException>(() => SheetsConverter.Convert(input, folder.Path, pages)).Message.ShouldContain("the input workbook itself");
+        }
+
+        File.ReadAllBytes(workbook).ShouldBe(before);
+        File.ReadAllBytes(page).ShouldBe(before);
+        folder.FileNames.ShouldBe(["book.xlsx", "page1.png"]);
+    }
+
+    [Fact]
+    public void A_stream_that_fails_says_so_itself()
+    {
+        // The second is what a web server says to a stream that is written to synchronously.
+        foreach (Exception failure in new Exception[] { new IOException("closed"), new InvalidOperationException("synchronous") })
+        {
+            Should.Throw<Exception>(() => SheetsConverter.Convert(new MemoryStream(TestWorkbook.Bytes()), new Refusing(failure)))
+                .ShouldBeSameAs(failure);
+        }
+    }
+
+    [Fact]
+    public void A_file_in_the_way_stays_when_the_conversion_fails()
+    {
+        using var folder = new Folder();
+        File.WriteAllText(folder.At("out.pdf"), "older");
+
+        Should.Throw<SheetsInvalidInputException>(
+            () => SheetsConverter.Convert(folder.Workbook(), folder.At("out.pdf"), new() { Sheets = ["Nope"] }));
+
+        File.ReadAllText(folder.At("out.pdf")).ShouldBe("older");
+        folder.FileNames.ShouldBe(["book.xlsx", "out.pdf"]);
+    }
+
+    [Fact]
+    public void A_long_conversion_ends_at_its_limit_and_leaves_the_program_running()
+    {
+        using var folder = new Folder();
+        var clock = Stopwatch.StartNew();
+
+        SheetsResourceLimitException ended = Should.Throw<SheetsResourceLimitException>(() => SheetsConverter.Convert(
+            new MemoryStream(TestWorkbook.Bytes("Long", rows: 60_000)),
+            folder.At("out.pdf"),
+            new() { Timeout = TimeSpan.FromSeconds(1) }));
+
+        ended.Code.ShouldBe("W8109");
+        ended.Message.ShouldContain("1-second");
+        ended.Report.Status.ShouldBe(SheetsConversionStatus.ResourceLimit);
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
+        folder.FileNames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cancelled_conversion_writes_nothing()
+    {
+        using var folder = new Folder();
+        using var output = new MemoryStream();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.CancelAfter(300);
+
+        OperationCanceledException cancelled = Should.Throw<OperationCanceledException>(() => SheetsConverter.Convert(
+            new MemoryStream(TestWorkbook.Bytes("Long", rows: 60_000)), output, null, cancellation.Token));
+
+        cancelled.CancellationToken.ShouldBe(cancellation.Token);
+        output.Length.ShouldBe(0);
+        Should.Throw<OperationCanceledException>(
+            () => SheetsConverter.Convert(folder.At("never opened.xlsx"), output, null, cancellation.Token));
+    }
+
+    /// <summary>A stream as a network gives it: no length, no position, a few bytes at a time.</summary>
+    private sealed class ForwardOnly(byte[] bytes) : MemoryStream(bytes)
+    {
+        internal bool WasRead { get; private set; }
+
+        internal bool IsDisposed { get; private set; }
+
+        public override bool CanSeek => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            WasRead = true;
+            return base.Read(buffer, offset, Math.Min(count, 1000));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class Refusing(Exception failure) : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw failure;
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw failure;
+    }
+}

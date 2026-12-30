@@ -90,7 +90,8 @@ rendlio/
 │   ├── Rendlio.Report/          # stage 8: ReportBuilder, schema types, serializer
 │   ├── Rendlio.Recalc/          # stage 3 adapter (M4, gated) — see FS-11
 │   ├── Rendlio.Engine/          # the orchestrator: options → pipeline → outputs
-│   └── Rendlio.Cli/             # thin shell over Rendlio.Engine — see FS-10
+│   ├── Rendlio.Cli/             # thin shell over Rendlio.Engine — see FS-10
+│   └── Rendlio.Sheets/          # the .NET library: all of the above but the shell, in one assembly — see FS-14
 ├── tests/                       # one test project per src project + Rendlio.Harness/ + Rendlio.Fuzz/ (FS-12 fuzz targets)
 ├── native/                      # Rust sources of the shipped native libraries — NOT in rendlio.sln
 │   └── rendlio-recalc-shim/     # FS-11 §5.1's cdylib over the ADR-019 formula engine; Cargo.lock committed
@@ -115,6 +116,7 @@ Dependency direction is strictly downward in the pipeline order; `Rendlio.Ir`, `
 
 - **.NET 10 / C#**, `LangVersion latest`, nullable enabled, warnings-as-errors.
 - The engine targets `net8.0;net10.0` (library) and publishes the CLI as framework-dependent dotnet tool + self-contained NativeAOT-ready binaries per RID (`win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`).
+- **Which tests run on `net8.0`.** What ships for both frameworks is tested on both: `Rendlio.Sheets.Tests` holds the library on each of them to the bytes of the command line, which runs on `net10.0`. Of the engine's own test projects those run on both where the runtime has a say: `Ooxml`, `Model`, `NumberFormats`, `Text`, `Ir`, `Report`, `Render.Pdf` and `Engine`. The others run on `net10.0` alone, because a second framework doubles their time and a difference in what they hold shows in the bytes. One difference between the runtimes to know when writing engine code: a `double` that does not fit an `int` or a `long` is cut to the nearest value from .NET 9 on, and is left to the processor on .NET 8. Check the range before the cast.
 - **MSBuild `$(Platform)` is pinned to `AnyCPU` repo-wide** in `Directory.Build.props` rather than left to the SDK default, so build output is always `bin/<Configuration>/<TFM>/` with no platform segment. `rendlio.sln` maps every project to `Any CPU`, so a project-level build must resolve the same `bin/<Config>/` a solution build writes to; without the pin, a shell that exports a `Platform` variable (every VsDevCmd does, as do CI images and developer shells) silently redirects project-level output to `bin/x64/<Config>/`, and every no-build step then reads a missing or stale assembly — reporting a verdict, green as easily as red, for code it never compiled. Architecture selection is `RuntimeIdentifier` — the per-RID publishes above — never `Platform`. The solution's `x64`/`x86` configurations are kept: they all map onto `Any CPU`, so removing them closes nothing for a bare-project build and makes a solution build fail (MSB4126) wherever `Platform` is set. Pinned by `tests/Rendlio.Cli.Tests/BuildOutputPathTests.cs` and `tests/Rendlio.Cli.Tests/RepoBuildConfigurationTests.cs`.
 - **Dependency licence policy: MIT / Apache-2.0 / BSD / OFL, plus CC0 for public-domain dedications and `Unicode-3.0` for the Unicode Character Database.**
   - Approved: `SkiaSharp`, `HarfBuzzSharp`, `PdfSharp` 6.2+ (M1 emitter, behind `IPdfEmitter` — ADR-001), `PdfPig` (harness only), veraPDF (CI only, Java acceptable in CI).
@@ -184,7 +186,7 @@ Custom analyzers ship in `Rendlio.Analyzers` and fail the build:
 | `RENDLIO001` | No `HttpClient`/sockets/DNS/`Process.Start` anywhere under `src/Rendlio.*` (engine has no network and spawns nothing) |
 | `RENDLIO002` | No `DateTime.Now`/`Random`/`Guid.NewGuid` in engine code paths — inject `IClock`/derive from input hash (determinism) |
 | `RENDLIO003` | Report feature IDs must come from the generated `Features` constants (no string literals) |
-| `RENDLIO004` | Public API changes require the `PublicAPI.txt` baseline update (M4+) |
+| `RENDLIO004` | Public API changes require the `PublicAPI.*.txt` baseline update. The library `Rendlio.Sheets` is the one public API there is, and `Microsoft.CodeAnalysis.PublicApiAnalyzers` holds this rule there (FS-14 §3) |
 | `RENDLIO005` | No unguarded `XmlReader`/`XDocument` creation — XML parsing only through the hardened settings factory (FS-12) |
 
 ## 10. Error philosophy

@@ -7,7 +7,7 @@ namespace Rendlio.Engine;
 
 /// <summary>
 /// What a conversion produces — the values of FS-10 §2's <c>--format</c>, which is the only thing
-/// that selects the format. An output path's extension never infers it (FS-10 §2, FS-14 §4.5).
+/// that selects the format. An output path's extension never infers it (FS-10 §2, FS-14 §4).
 /// </summary>
 public enum OutputFormat
 {

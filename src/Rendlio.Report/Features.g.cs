@@ -374,7 +374,7 @@ public static class Features
     /// <summary>Hijri and Buddhist calendars (B2, b) (FS-02, milestone OUT).</summary>
     public const string F_NUM_ThaiCalendar = "F-NUM-thai-calendar";
 
-    /// <summary>RendlioWorkbook.Load (path + stream) and Diagnose (FS-14, milestone M4).</summary>
+    /// <summary>.NET library: a workbook from a path or a stream (FS-14, milestone M4).</summary>
     public const string F_PARSE_ApiLoad = "F-PARSE-api-load";
 
     /// <summary>typed cell values incl. all error literals and t="d" (FS-01, milestone M1).</summary>
@@ -479,7 +479,7 @@ public static class Features
     /// <summary>annotations/forms/JS/embedded files (FS-07, milestone OUT).</summary>
     public const string F_PDF_Annotations = "F-PDF-annotations";
 
-    /// <summary>RendlioWorkbook.RenderPdf public API (FS-14, milestone M4).</summary>
+    /// <summary>.NET library: PDF and PDF/A to a path or a stream (FS-14, milestone M4).</summary>
     public const string F_PDF_ApiRender = "F-PDF-api-render";
 
     /// <summary>deterministic output mode (FS-07, milestone M1).</summary>
@@ -509,7 +509,7 @@ public static class Features
     /// <summary>ToUnicode CMaps for text extraction (FS-07, milestone M1).</summary>
     public const string F_PDF_Tounicode = "F-PDF-tounicode";
 
-    /// <summary>RendlioWorkbook.RenderPng page-stream API (FS-14, milestone M4).</summary>
+    /// <summary>.NET library: PNG pages into a folder (FS-14, milestone M4).</summary>
     public const string F_PNG_ApiRender = "F-PNG-api-render";
 
     /// <summary>page selection &amp; PNG patterns (FS-10, milestone M1).</summary>
@@ -524,7 +524,7 @@ public static class Features
     /// <summary>per-page PNG from shared IR (FS-07, milestone M1).</summary>
     public const string F_PNG_Raster = "F-PNG-raster";
 
-    /// <summary>RecalcMode.StrictV1 option passthrough to Rendlio.Recalc (FS-14, milestone M4).</summary>
+    /// <summary>.NET library: recalculation as an option (FS-11 §3) (FS-14, milestone M4).</summary>
     public const string F_REC_ApiRecalcOption = "F-REC-api-recalc-option";
 
     /// <summary>formula results rendered from cached values (FS-11, milestone M1).</summary>
@@ -572,7 +572,7 @@ public static class Features
     /// <summary>Excluded-by-design volatile/environment functions — evaluation (detection M1) (FS-11, milestone OUT).</summary>
     public const string F_REC_Volatile = "F-REC-volatile";
 
-    /// <summary>Timeout/MaxMemoryMb options mapping to FS-01 limits (FS-14, milestone M4).</summary>
+    /// <summary>.NET library: time and memory limits as options (FS-14, milestone M4).</summary>
     public const string F_SEC_ApiLimitsOptions = "F-SEC-api-limits-options";
 
     /// <summary>CancellationToken through all pipeline stages (FS-12, milestone M1).</summary>

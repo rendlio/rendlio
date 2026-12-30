@@ -41,10 +41,9 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>FS-10's front owns the flag → options mapping, and may extend or relocate this type.</b> There
-/// is no CLI parsing here and none belongs here. FS-14's <c>PdfRenderOptions</c> /
-/// <c>PngRenderOptions</c> / <c>ConvertOptions</c> are the public, M4, consumer-facing surface and are
-/// a different set of types with a different shape (nullable fields, defaults, a <c>Format</c>
-/// selector); this is the engine-internal argument the layout stage is called with.
+/// is no CLI parsing here and none belongs here. FS-14's <c>SheetsConvertOptions</c> is the public,
+/// consumer-facing surface and is a different type with a different shape (nullable fields, defaults, a
+/// <c>Format</c> selector); this is the engine-internal argument the layout stage is called with.
 /// </para>
 /// <para>
 /// <b>Nothing here is read from an ambient source.</b> RENDLIO002 bans the ambient clock read
@@ -185,7 +184,7 @@ public sealed record RenderOptions
     /// <remarks>
     /// <para>
     /// FS-10's <c>--reference-date</c> is where it usually comes from ("ISO date, default = today
-    /// UTC"); FS-14 §4.2's <c>ReferenceDate</c> is the same option on the public surface, and FS-11
+    /// UTC"); FS-14 §4's <c>ReferenceDate</c> is the same option on the public surface, and FS-11
     /// reads it for <c>TODAY()</c>/<c>NOW()</c> under <c>strict-v1</c> recalculation. It carries a
     /// time as well as a date because §11.2 has two field codes and <c>&amp;T</c> needs one.
     /// </para>

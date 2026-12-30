@@ -1,0 +1,11 @@
+# The copies of the engine sources that Rendlio.Sheets.csproj makes. The analyzers read each file where it stands, in
+# its own project. Rendlio's own rules too: they know a project by its name, and this one has another.
+[obj/**.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+
+[SheetsConverter.cs]
+# "Do not add multiple overloads with optional parameters": a later version that gives one of them another optional
+# parameter breaks programs that are compiled already. None will get one, because a new option goes into
+# SheetsConvertOptions. The four overloads differ in parameters that are required, so no call is ambiguous.
+dotnet_diagnostic.RS0026.severity = none

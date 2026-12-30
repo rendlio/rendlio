@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The library ships for both, so its tests run on both. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- A program that uses the library has the cultures of its computer, which the command line, compiled without
+         them, never sees. HostCulture runs every test here under one that breaks careless code. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Sheets\Rendlio.Sheets.csproj" />
+    <!-- Started as a program, never referenced: it is built first. It has one framework of its own, so this project's is
+         not handed to it, which would build it a second time beside the first. -->
+    <ProjectReference Include="..\..\src\Rendlio.Cli\Rendlio.Cli.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="TargetFramework" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <!-- One package holds both frameworks, and its test builds a program for each. -->
+    <Compile Remove="PackageTests.cs" />
+  </ItemGroup>
+
+</Project>

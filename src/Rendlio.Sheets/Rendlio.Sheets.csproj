@@ -1,0 +1,114 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Rendlio.Sheets, the .NET library (FS-14). One assembly holds the whole engine, and everything a caller can see
+    in it lives in the namespace Rendlio.Sheets. FS-14 §2 says why, and how it is made: this project compiles the
+    sources of the engine projects a second time, with their public types turned internal.
+  -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- For the engine's native calls, as in Rendlio.Recalc. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Every public member of this one project is documented; the root props waive that for the others. -->
+    <NoWarn>$(NoWarn.Replace(';CS1591', ''))</NoWarn>
+    <!-- The copies made below are files git does not track, and the symbols would carry every one of them. -->
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+    <!-- Where the built formula library lies, as in Rendlio.Recalc. A test names another place. -->
+    <RendlioNativeArtifactsRoot>$(MSBuildThisFileDirectory)../../artifacts/native/</RendlioNativeArtifactsRoot>
+  </PropertyGroup>
+
+  <!-- ============================ The package ============================ -->
+  <!-- Built and tested here, published nowhere: release.yml does not pack it (FS-14 §9). -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Rendlio.Sheets</PackageId>
+    <Title>Rendlio Sheets for .NET</Title>
+    <Description>Rendlio Sheets converts Excel workbooks (.xlsx, .xlsm) to PDF, PDF/A-2b and PNG inside your own .NET program, without Excel or LibreOffice, and reports every difference it knows of.</Description>
+    <PackageTags>xlsx;xlsm;excel;pdf;pdfa;png;convert;render</PackageTags>
+    <PackageProjectUrl>https://rendlio.com</PackageProjectUrl>
+    <!-- The public surface has to be the same on both frameworks. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The packages of the engine projects, and the two with the Linux binaries, which no other package brings. A
+         program that references this package alone has to run on Linux too. -->
+    <PackageReference Include="HarfBuzzSharp" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    <PackageReference Include="PDFsharp" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <!-- PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt list the public surface. A member that is not in them, or
+         is only in them, fails the build. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- ============================ The engine ============================= -->
+  <ItemGroup>
+    <!-- Every engine project there is, and of the command line only what resolves a regional profile. -->
+    <EngineSource Include="../Rendlio.*/**/*.cs"
+                  Exclude="../Rendlio.Analyzers/**;../Rendlio.Cli/**;../Rendlio.Sheets/**;../*/bin/**;../*/obj/**" />
+    <EngineSource Include="../Rendlio.Cli/EcmaPattern.cs;../Rendlio.Cli/RegionalProfiles.cs;../Rendlio.Cli/RegionalProfileSchema.cs" />
+    <EngineSource Update="@(EngineSource)" Copy="$(IntermediateOutputPath)engine/%(RecursiveDir)%(Filename)%(Extension)" />
+
+    <!-- What those projects embed, under the same names. PackageTests holds the two lists together. -->
+    <EmbeddedResource Include="../../schemas/regional-profile.v1.schema.json" LogicalName="Rendlio.Cli.regional-profile.v1.schema.json" />
+    <EmbeddedResource Include="../../spec/regional-profiles/*.json" LogicalName="Rendlio.Cli.regional-profiles.%(Filename).json" />
+    <EmbeddedResource Include="../../spec/drawing/preset-geometries.json" LogicalName="Rendlio.Layout.preset-geometries.json" />
+    <EmbeddedResource Include="../../spec/icons/cf-icons.json" LogicalName="Rendlio.Layout.cf-icons.json" />
+    <EmbeddedResource Include="../Rendlio.NumberFormats/excel-locale-names.tsv" LogicalName="Rendlio.NumberFormats.excel-locale-names.tsv" />
+    <EmbeddedResource Include="../../spec/recalc-profile-v1.yaml" LogicalName="Rendlio.Recalc.recalc-profile-v1.yaml" />
+    <EmbeddedResource Include="../Rendlio.Render.Pdf/Assets/manifest.json" LogicalName="Rendlio.Render.Pdf.Assets.manifest.json" />
+    <EmbeddedResource Include="../Rendlio.Render.Pdf/Assets/Icc/*.icc" LogicalName="Rendlio.Render.Pdf.Assets.Icc.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Rendlio.Render.Pdf/Assets/Licenses/*.txt" LogicalName="Rendlio.Render.Pdf.Assets.Licenses.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Rendlio.Text/Assets/manifest.json" LogicalName="Rendlio.Text.Assets.manifest.json" />
+    <EmbeddedResource Include="../Rendlio.Text/Assets/Fonts/*.ttf" LogicalName="Rendlio.Text.Assets.Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Rendlio.Text/Assets/Licenses/*.txt" LogicalName="Rendlio.Text.Assets.Licenses.%(Filename)%(Extension)" />
+
+    <!-- The release date the report prints, as Rendlio.Report has it. -->
+    <AssemblyAttribute Include="Rendlio.Report.RendlioReleaseDateAttribute">
+      <_Parameter1>$(RendlioReleaseDate)</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The formula library for each system, where NuGet looks for native files. The folder is empty in a fresh
+         checkout, and a package made from it does without (FS-11 §5.3). -->
+    <None Include="$(RendlioNativeArtifactsRoot)**/*.dll;$(RendlioNativeArtifactsRoot)**/*.so;$(RendlioNativeArtifactsRoot)**/*.dylib"
+          Pack="true"
+          PackagePath="runtimes/%(RecursiveDir)native/%(Filename)%(Extension)"
+          Visible="false" />
+    <!-- The licences of what is inside the assembly and beside it. The other packages bring their own. -->
+    <None Include="../Rendlio.Text/Assets/Licenses/*.txt;../Rendlio.Render.Pdf/Assets/Licenses/*.txt"
+          Pack="true"
+          PackagePath="licenses/"
+          Visible="false" />
+    <None Include="../../native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt"
+          Pack="true"
+          PackagePath="licenses/RecalcShim-THIRD-PARTY-NOTICES.txt"
+          Visible="false" />
+  </ItemGroup>
+
+  <!--
+    A copy of every engine file, with three changes. A type that is public becomes internal: each one stands at the
+    beginning of a line, because namespaces are file-scoped and dotnet format holds the indentation. The comments for
+    documentation go, so that the documentation of the package is the documentation of its public types. And the #line
+    keeps messages, stack traces and the debugger on the file in the repository.
+  -->
+  <Target Name="CopyEngineSource"
+          Inputs="@(EngineSource);$(MSBuildThisFileFullPath)"
+          Outputs="@(EngineSource->'%(Copy)')">
+    <WriteLinesToFile File="%(EngineSource.Copy)"
+                      Lines="#nullable enable;#line 1 &quot;%(EngineSource.FullPath)&quot;;$([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('%(EngineSource.FullPath)')), '(?m)^ *///.*$', '')), '(?m)^public\b', 'internal'))))"
+                      Overwrite="true" />
+  </Target>
+
+  <Target Name="CompileEngineSource" DependsOnTargets="CopyEngineSource" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Compile Include="@(EngineSource->'%(Copy)')" />
+      <FileWrites Include="@(EngineSource->'%(Copy)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

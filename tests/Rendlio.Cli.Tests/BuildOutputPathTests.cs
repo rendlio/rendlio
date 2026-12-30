@@ -32,8 +32,8 @@ public sealed class BuildOutputPathTests
     /// <item><c>tests/Rendlio.Cli.Tests</c> — the quick loop for the command line: <c>dotnet test
     /// tests/Rendlio.Cli.Tests --no-build</c> after a solution build.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Cli --no-build</c> plus the per-RID publishes.</item>
-    /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>, the M4 library pack;
-    /// the row is kept pinned ahead of the line that will run it (FS-14 §1).</item>
+    /// <item><c>tests/Rendlio.Sheets.Tests</c> — <c>dotnet pack src/Rendlio.Sheets --no-build</c>, which
+    /// reads the package of the library (FS-14 §2).</item>
     /// <item><c>tests/Rendlio.Harness</c> — kept although no workflow drives it project-level any
     /// more: release.yml's PDF/A conformance set used to <c>dotnet run</c> it <c>--no-build</c>, and
     /// now converts with the shipped binary instead. The row costs one evaluation and keeps the
@@ -51,7 +51,7 @@ public sealed class BuildOutputPathTests
     {
         "tests/Rendlio.Cli.Tests/Rendlio.Cli.Tests.csproj",
         "src/Rendlio.Cli/Rendlio.Cli.csproj",
-        "src/Rendlio.Engine/Rendlio.Engine.csproj",
+        "src/Rendlio.Sheets/Rendlio.Sheets.csproj",
         "tests/Rendlio.Harness/Rendlio.Harness.csproj",
     };
 

@@ -153,7 +153,7 @@ internal sealed class HeaderFooterFields
     /// <summary>A date-time through FS-02, or nothing when the date system has no serial for it (OPEN-35).</summary>
     private string Render(CompiledFormat format, DateTime value)
     {
-        if (DateSerial.SerialFrom(value, _dateSystem) is not double serial)
+        if (Rendlio.Model.DateSerial.SerialFrom(value, _dateSystem) is not double serial)
         {
             return string.Empty;
         }

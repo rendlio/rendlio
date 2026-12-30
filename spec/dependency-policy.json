@@ -1172,11 +1172,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1193,11 +1195,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1247,11 +1251,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1268,11 +1274,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1300,11 +1308,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "Transitive: IOptions/IValidateOptions, the typed-options model the Lane B app settings are bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1332,11 +1342,13 @@
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
         "src/Rendlio.Render.Pdf",
+        "src/Rendlio.Sheets",
         "tests/Rendlio.Charts.Tests",
         "tests/Rendlio.Cli.Tests",
         "tests/Rendlio.Engine.Tests",
         "tests/Rendlio.Render.Pdf.Tests",
         "tests/Rendlio.Render.Png.Tests",
+        "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
       "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
@@ -1476,7 +1488,7 @@
       "licence": "MIT",
       "evidence": "nuspec 6.2.0: license type=expression value=MIT",
       "restriction": "none",
-      "why": "M1 PDF emitter behind IPdfEmitter (ADR-001). ADR-001 also confines PDFsharp *types* to src/Rendlio.Render.Pdf; that is a type-visibility rule this gate cannot see, so it stays a review rule."
+      "why": "M1 PDF emitter behind IPdfEmitter (ADR-001). ADR-001 also confines PDFsharp *types* to src/Rendlio.Render.Pdf; that is a type-visibility rule this gate cannot see, so it stays a review rule. src/Rendlio.Sheets compiles the sources of that project into the one assembly of the .NET library (FS-14 §2) and carries the reference for them."
     },
     {
       "id": "PDFtoImage",

@@ -41,6 +41,13 @@ public sealed class PdfSharpContainmentTests
     /// <summary>The one project ADR-001 lets take the reference.</summary>
     private const string ContainedProject = "src/Rendlio.Render.Pdf";
 
+    /// <summary>
+    /// The .NET library, which compiles the sources of <see cref="ContainedProject"/> into its one assembly
+    /// (FS-14 §2) and needs the package for them. Its own sources open the namespace no more than any
+    /// other's do, which the second test holds.
+    /// </summary>
+    private const string Library = "src/Rendlio.Sheets";
+
     [Fact]
     public void Only_the_contained_project_may_reference_the_package()
     {
@@ -56,7 +63,7 @@ public sealed class PdfSharpContainmentTests
         ];
 
         referencing
-            .Where(project => !string.Equals(project, ContainedProject, StringComparison.Ordinal))
+            .Where(project => project is not (ContainedProject or Library))
             .ShouldBeEmpty(
                 $"ADR-001 confines {PackageId} to {ContainedProject}: the engine targets IPdfEmitter "
                 + "so the library stays swappable at M4 (ADR-001 'Swap triggers'). Take the payload "
