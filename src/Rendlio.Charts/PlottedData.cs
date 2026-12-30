@@ -212,6 +212,11 @@ internal sealed class CategoryLabels
         return widest;
     }
 
+    /// <summary>Whether something holds of every label: of those the file states, and of the longest ordinal in place of the rest.</summary>
+    /// <param name="holds">What is asked of a label.</param>
+    internal bool All(Func<string, bool> holds) =>
+        _stated.Values.All(holds) && (_stated.Count >= Count || holds(Ordinal(Count - 1)));
+
     /// <summary>§2's <c>"1".."n"</c> fallback label for one slot.</summary>
     private static string Ordinal(int slot) =>
         (slot + 1).ToString(CultureInfo.InvariantCulture);
@@ -393,8 +398,18 @@ internal sealed class ScatterValues
 
 /// <summary>§3.2's stroke for one line series.</summary>
 /// <param name="Color">§7's series colour, as the line is drawn in it.</param>
-/// <param name="WidthPt">§3.2's 2.25 pt, or the width the series' own <c>a:ln</c> states.</param>
-internal readonly record struct LineStroke(Rgba Color, double WidthPt);
+/// <param name="WidthPt">§7's width, or the one the series' own <c>a:ln</c> states.</param>
+internal readonly record struct LineStroke(Rgba Color, double WidthPt)
+{
+    /// <summary>Its dash pattern, in line widths, or <see langword="null"/> (<see cref="LineStyle.Dash"/>).</summary>
+    internal IReadOnlyList<double>? Dash { get; init; }
+
+    /// <summary>Whether that is one of the named patterns, which make every sample of a legend longer (§9).</summary>
+    internal bool PresetDash { get; init; }
+
+    /// <summary>Whether its ends are cut square at the last point rather than rounded over it.</summary>
+    internal bool FlatEnds { get; init; }
+}
 
 /// <summary>One marker §8 draws: its symbol, its side/diameter and its paint.</summary>
 /// <param name="Symbol">The symbol, never <see cref="MarkerSymbol.None"/>.</param>
@@ -409,8 +424,7 @@ internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPa
 /// </param>
 /// <param name="Marker">
 /// The series' own marker, which §9's legend sample carries too, or <see langword="null"/> when its
-/// points draw none — §3.2's "line-family default: none unless element present", or a
-/// <c>c:symbol val="none"</c>.
+/// symbol is <c>none</c>.
 /// </param>
 /// <param name="Points">
 /// What a <c>c:dPt</c> changes, keyed by the point each names. Bounded by the <c>c:dPt</c> elements the

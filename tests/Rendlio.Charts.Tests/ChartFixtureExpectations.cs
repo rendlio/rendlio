@@ -126,11 +126,11 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> BarCategories => ["Q1", "Q2", "Q3", "Q4"];
 
     /// <summary>
-    /// Its value-axis labels: §5 over −400…600 gives <c>axisMin −600</c>, <c>axisMax 800</c>,
-    /// <c>unit 200</c>, through General.
+    /// Its value-axis labels: §5 over −400…600 gives −600 … 800 at 200, and step 7 has room for six divisions
+    /// of the seven between the frame's edges, less the line of the axis title — so −500 … 1000 at 500,
+    /// through General. Excel prints this frame 24 pt wider, where the seven fit.
     /// </summary>
-    internal static IReadOnlyList<string> BarValueLabels =>
-        ["-600", "-400", "-200", "0", "200", "400", "600", "800"];
+    internal static IReadOnlyList<string> BarValueLabels => ["-500", "0", "500", "1000"];
 
     // ------------------------------------------- CHT/axis-autoscale-matrix ---
 
@@ -419,7 +419,7 @@ internal static class ChartFixtureExpectations
     /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 288 × 240 pt frame at (50.4, 174) — the
     /// four margins desktop Excel itself leaves, to a tenth of a point.
     /// </summary>
-    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 214.7982, 194.8146, 174.1447);
+    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 214.7982, 195.1646, 174.1447);
 
     /// <summary>
     /// The top of the style sheets' horizontal scale: §5 over x 1 … 6.5 pads to 6.825, and the room the
@@ -437,14 +437,14 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> StyleLabelsAcross => ["0", "2", "4", "6", "8"];
 
     /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
-    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 214.7982, 187.1193, 174.1447);
+    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 214.7982, 187.4693, 174.1447);
 
     /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
-    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 214.7982, 154.3853, 144.3965);
+    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 214.7982, 154.7353, 144.3965);
 
     /// <summary>
-    /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 gives 0 … 25 at 5, formatted
-    /// <c>d-mmm</c> through FS-02 on the workbook's 1904 date system, whose serial 0 is 1 January 1904.
+    /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 with room for four divisions gives 0 … 30 at
+    /// 10, formatted <c>d-mmm</c> through FS-02 on the workbook's 1904 date system, whose serial 0 is 1 January 1904.
     /// </summary>
-    internal static IReadOnlyList<string> DateLabels => ["1-Jan", "6-Jan", "11-Jan", "16-Jan", "21-Jan", "26-Jan"];
+    internal static IReadOnlyList<string> DateLabels => ["1-Jan", "11-Jan", "21-Jan", "31-Jan"];
 }

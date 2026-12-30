@@ -49,13 +49,44 @@ internal sealed partial class ChartPlanBuilder
             _ops.Add(new IrFillRectOp(box, color.Value));
         }
 
-        if (line is { NoLine: false })
+        if (line is { NoLine: false, FillUnstated: false })
         {
-            _ops.Add(new IrStrokePathOp(
-                Rectangle(box),
-                LineColorOf(line, BorderColor, ChartConstruct.SeriesColors).Value,
-                Width(line.WidthPt, LineWidthPt)));
+            _ops.Add(Outlined(Rectangle(box), line, BorderColor));
         }
+    }
+
+    /// <summary>
+    /// The outline a <c>c:spPr</c> states, round a bar, an area, a slice, a box or a legend's square: at 0.75 pt
+    /// where it states no width, whatever the theme's lines are (measured, FS-05 §7).
+    /// </summary>
+    private IrStrokePathOp Outlined(IReadOnlyList<IrPathSeg> path, LineStyle line, Rgba unstated, IrLineJoin join = IrLineJoin.Miter)
+    {
+        double width = Width(line.WidthPt, ChartDefaults.OutlineWidthPt);
+        return new IrStrokePathOp(
+            path,
+            LineColorOf(line, unstated, ChartConstruct.SeriesColors).Value,
+            width,
+            DashOf(line.Dash, width),
+            Join: join);
+    }
+
+    /// <summary>
+    /// A dash pattern at the width it is drawn at, or <see langword="null"/> for a line without gaps — which a
+    /// line of no width is too, since a pattern of zeros has no period.
+    /// </summary>
+    /// <param name="pattern">The pattern, in line widths.</param>
+    /// <param name="widthPt">The width.</param>
+    /// <param name="roundEnds">Whether every dash gets round ends, which stand half a width out at both.</param>
+    /// <remarks>Excel takes those ends off the dash and gives them to the gap, so that it looks as long as a flat one (measured).</remarks>
+    private static double[]? DashOf(IReadOnlyList<double>? pattern, double widthPt, bool roundEnds = false)
+    {
+        if (pattern is null || !(widthPt > 0.0))
+        {
+            return null;
+        }
+
+        double ends = roundEnds ? 1.0 : 0.0;
+        return [.. pattern.Select((length, at) => Math.Max(0.0, at % 2 == 0 ? length - ends : length + ends) * widthPt)];
     }
 
     /// <summary>What an area whose <c>c:spPr</c> states that fill is painted with, or <see langword="null"/> for nothing.</summary>
@@ -84,6 +115,11 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private Rgba LineColorOf(LineStyle? line, Rgba fallback, ChartConstruct construct)
     {
+        if (line is { Simplified: true, NoLine: false })
+        {
+            Record(construct, FeatureStatus.Approximated, LineSimplifiedDetail);
+        }
+
         if (line?.Color is not { } color)
         {
             return fallback;
@@ -184,9 +220,10 @@ internal sealed partial class ChartPlanBuilder
     {
         uint color = LineColorOf(line, unstated, ChartConstruct.Gridlines).Value;
         double width = Width(line?.WidthPt, LineWidthPt);
+        double[]? dash = DashOf(line?.Dash, width);
         return vertical
-            ? new IrLineOp(at, plotRect.Y, at, plotRect.Y + plotRect.H, color, width)
-            : new IrLineOp(plotRect.X, at, plotRect.X + plotRect.W, at, color, width);
+            ? new IrLineOp(at, plotRect.Y, at, plotRect.Y + plotRect.H, color, width, dash)
+            : new IrLineOp(plotRect.X, at, plotRect.X + plotRect.W, at, color, width, dash);
     }
 
     // ------------------------------------------------------------- §4 step 7 ---
@@ -351,10 +388,7 @@ internal sealed partial class ChartPlanBuilder
                 // absent, the same guard §3.2's stroke takes.
                 if ((own?.Line ?? varied?.Outline ?? one.Outline) is { NoLine: false } outline)
                 {
-                    body.Add(new IrStrokePathOp(
-                        Rectangle(bar),
-                        LineColorOf(outline, color, ChartConstruct.SeriesColors).Value,
-                        Width(outline.WidthPt, SeriesLineWidthPt)));
+                    body.Add(Outlined(Rectangle(bar), outline, color));
                 }
             }
         }

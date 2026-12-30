@@ -43,4 +43,31 @@ public sealed record DataLabels(
     string? Position,
     string? Separator,
     NumberFormat? NumberFormat,
-    TextProps? TxPr);
+    TextProps? TxPr)
+{
+    /// <summary>
+    /// Whether the labels are taken from cells — "Value From Cells", which Excel writes as
+    /// <c>c15:showDataLabelsRange</c> in the extension and leaves every flag above at 0.
+    /// </summary>
+    public bool ShowRange { get; init; }
+
+    /// <summary>
+    /// Whether a <c>c:dLbl</c> of a single point asks for a label: "Add Data Label" on one point, under flags
+    /// that are all 0.
+    /// </summary>
+    public bool RequestedByPoint { get; init; }
+
+    /// <summary>§4.8: whether the element asks for labels — for its own points, or for one of them.</summary>
+    /// <remarks>
+    /// Every chart Excel saves carries a <c>c:dLbls</c> whose flags are all 0, on the plot: it asks for nothing,
+    /// and an entry for it would be a deviation on every ordinary chart.
+    /// </remarks>
+    internal bool Requested => !Deleted
+        && (RequestedByPoint
+            || ShowRange
+            || ShowValue == true
+            || ShowCategoryName == true
+            || ShowSeriesName == true
+            || ShowPercent == true
+            || ShowLegendKey == true);
+}

@@ -198,8 +198,7 @@ public sealed class ChartFixtureTests
             raised.ShouldNotContain(part, "a chart that renders does not also report that it did not");
         }
 
-        // The ids nothing but the drawn charts carries are `rendered` — chart4's markers, chart7's
-        // area and chart1's pie, title and legend among them — and FS-09 §6 keeps a `rendered` entry
+        // The ids nothing but the drawn charts carries are `rendered` — chart7's area and chart1's pie, title and legend among them — and FS-09 §6 keeps a `rendered` entry
         // out of a convert report, so they are absent rather than present.
         foreach (string id in new[]
         {
@@ -207,7 +206,6 @@ public sealed class ChartFixtureTests
             Features.F_CHT_BarClustered,
             Features.F_CHT_Gridlines,
             Features.F_CHT_AxisNumfmt,
-            Features.F_CHT_Markers,
             Features.F_CHT_AxisCategory,
             Features.F_CHT_Area,
             Features.F_CHT_Pie,
@@ -231,7 +229,8 @@ public sealed class ChartFixtureTests
         run.All(ChartWarnings.DataLabelsNotRendered).Select(static warning => warning.Location?.ObjectId)
             .ShouldBe(["Pie 1", "Scatter 6"], ignoreOrder: true);
 
-        // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw.
+        // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw — and for their
+        // markers, which Excel gives a line that states none.
         run.All(ChartWarnings.GroupingNotSupported).ShouldHaveSingleItem()
             .Message.ShouldBe("Grouping 'percentStacked' not supported; series not rendered");
 
@@ -250,6 +249,7 @@ public sealed class ChartFixtureTests
         foreach (string id in new[]
         {
             Features.F_CHT_Line,
+            Features.F_CHT_Markers,
             Features.F_CHT_Other,
             Features.F_CHT_Stacked,
             Features.F_CHT_SecondaryAxis,

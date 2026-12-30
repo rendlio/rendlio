@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Ooxml;
@@ -107,9 +108,12 @@ internal static class ChartStyleReader
             ? emu / EmuPerPoint
             : null;
 
-        DrawingMlColor color = DrawingMlColor.None;
-        bool noLine = false;
-        bool colorTaken = false;
+        bool flat = reader.GetAttribute("cap") is "flat";
+        bool simplified = reader.GetAttribute("cmpd") is { } compound && compound is not "sng";
+
+        FillStyle? fill = null;
+        IReadOnlyList<double>? dash = null;
+        bool preset = false;
 
         ChartXml.Children(reader, () =>
         {
@@ -118,20 +122,29 @@ internal static class ChartStyleReader
                 return false;
             }
 
+            if (fill is null && Kind(reader.LocalName) is { } kind)
+            {
+                fill = ReadFill(reader, kind, theme);
+                return true;
+            }
+
             switch (reader.LocalName)
             {
-                case "noFill":
-                    noLine = true;
-                    return false;
-
-                case "solidFill":
-                    if (!colorTaken)
+                case "prstDash":
+                    if (DrawingMlDashes.TryPattern(reader.GetAttribute("val"), out ImmutableArray<double> pattern) && !pattern.IsEmpty)
                     {
-                        colorTaken = true;
-                        color = DrawingMlColors.ReadFirst(reader, theme);
-                        return true;
+                        dash = pattern;
+                        preset = true;
                     }
 
+                    return false;
+
+                case "custDash":
+                    dash = ReadCustomDash(reader);
+                    return true;
+
+                case "headEnd" or "tailEnd":
+                    simplified |= reader.GetAttribute("type") is { } end && end is not "none";
                     return false;
 
                 default:
@@ -139,9 +152,52 @@ internal static class ChartStyleReader
             }
         });
 
-        // A line whose colour is wholly transparent is no line: some writers turn one off that way.
-        noLine |= color.Color is { A: 0 };
-        return new LineStyle(color.Color, width, noLine, color.UnappliedTransforms, color.SubstitutedSystemColor);
+        // A line whose colour is wholly transparent is no line: some writers turn one off that way. One of
+        // several colours is drawn in the first of them, as a fill is.
+        Rgba? color = fill?.Solid ?? fill?.FirstStopOrForeground;
+        simplified |= fill is { Kind: FillKind.Gradient or FillKind.Pattern or FillKind.Picture };
+        return new LineStyle(
+            color,
+            width,
+            fill is { Kind: FillKind.None } || color is { A: 0 },
+            fill?.UnappliedTransforms ?? false,
+            fill?.SubstitutedSystemColor ?? false)
+        {
+            FillUnstated = fill is null,
+            Dash = dash,
+            PresetDash = preset,
+            FlatCap = flat,
+            Simplified = simplified,
+        };
+    }
+
+    /// <summary>
+    /// Reads an <c>a:custDash</c>: each <c>a:ds</c> is a length drawn (<c>@d</c>) and one left out
+    /// (<c>@sp</c>), in thousandths of a percent of the line's width.
+    /// </summary>
+    /// <returns>The pattern, or <see langword="null"/> when a length is missing or negative.</returns>
+    private static List<double>? ReadCustomDash(XmlReader reader)
+    {
+        List<double> pattern = [];
+        bool readable = true;
+        ChartXml.Children(reader, () =>
+        {
+            if (IsDrawingMl(reader) && reader.LocalName is "ds")
+            {
+                Add(ChartXml.Integer(reader.GetAttribute("d")));
+                Add(ChartXml.Integer(reader.GetAttribute("sp")));
+            }
+
+            return false;
+        });
+
+        return readable && pattern.Exists(static length => length > 0.0) ? pattern : null;
+
+        void Add(int? length)
+        {
+            readable &= length >= 0;
+            pattern.Add((length ?? 0) / (double)DrawingMlColorTransforms.PercentageScale);
+        }
     }
 
     /// <summary>Reads one fill element, leaving the reader on its end tag.</summary>
@@ -246,6 +302,7 @@ internal static class ChartStyleReader
     /// </summary>
     /// <param name="reader">A reader positioned on the rich-text element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <param name="turn">Told the turn its <c>a:bodyPr</c> states (<see cref="ChartTitle.TurnDeg"/>).</param>
     /// <returns>The runs; empty when the element carries none.</returns>
     /// <remarks>
     /// <c>a:r</c> children only. An <c>a:fld</c> carries an <c>a:t</c> too, but it is a field whose
@@ -253,12 +310,18 @@ internal static class ChartStyleReader
     /// <c>c:title/c:tx/c:rich</c> runs" — so reading one would put a stale cached value on the
     /// page under a rule that does not name it (FS-05 <b>Open 16</b>).
     /// </remarks>
-    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme)
+    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme, Action<double?>? turn = null)
     {
         List<ChartTextRun> runs = [];
 
         ChartXml.Children(reader, () =>
         {
+            if (IsDrawingMl(reader) && reader.LocalName is "bodyPr")
+            {
+                turn?.Invoke(ReadTurn(reader));
+                return false;
+            }
+
             if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "p", StringComparison.Ordinal))
             {
                 return false;
@@ -319,6 +382,23 @@ internal static class ChartStyleReader
         return runs;
     }
 
+    /// <summary>
+    /// The turn an <c>a:bodyPr</c> states: its <c>@rot</c> — but an angle past a quarter turn, which is what
+    /// Excel's own <c>-60000000</c> is, states none — and the quarter turn a <c>@vert</c> adds.
+    /// </summary>
+    private static double? ReadTurn(XmlReader reader)
+    {
+        double? turn = ChartXml.Integer(reader.GetAttribute("rot")) / UnitsPerDegree;
+        turn = Math.Abs(turn ?? 0.0) > 90.0 ? null : turn;
+        return reader.GetAttribute("vert") switch
+        {
+            null or "horz" => turn,
+            "vert" => (turn ?? 0.0) + 90.0,
+            "vert270" => (turn ?? 0.0) - 90.0,
+            _ => double.NaN,
+        };
+    }
+
     /// <summary>A run's own properties over its paragraph's, attribute by attribute.</summary>
     private static TextProps? Over(TextProps? own, TextProps? defaults)
     {
@@ -335,7 +415,10 @@ internal static class ChartStyleReader
             own.Color ?? defaults.Color,
             own.RotationDeg ?? defaults.RotationDeg,
             own.Color is null ? defaults.UnappliedTransforms : own.UnappliedTransforms,
-            own.Color is null ? defaults.SubstitutedSystemColor : own.SubstitutedSystemColor);
+            own.Color is null ? defaults.SubstitutedSystemColor : own.SubstitutedSystemColor)
+        {
+            Decorated = own.Decorated ?? defaults.Decorated,
+        };
     }
 
     /// <summary>Which fill element a local name is, or <see langword="null"/> when it is not one.</summary>
@@ -467,6 +550,8 @@ internal static class ChartStyleReader
         bool? bold = Boolean(reader.GetAttribute("b"));
         bool? italic = Boolean(reader.GetAttribute("i"));
 
+        bool? decorated = Decorated(reader);
+
         string? family = null;
         DrawingMlColor color = DrawingMlColor.None;
         bool colorTaken = false;
@@ -494,6 +579,14 @@ internal static class ChartStyleReader
 
                     return false;
 
+                case "ln":
+                    decorated |= ReadLine(reader, theme) is { NoLine: false, FillUnstated: false };
+                    return true;
+
+                case "gradFill" or "pattFill" or "blipFill" or "noFill":
+                    decorated = true;
+                    return false;
+
                 default:
                     return false;
             }
@@ -507,7 +600,26 @@ internal static class ChartStyleReader
             color.Color,
             null,
             color.UnappliedTransforms,
-            color.SubstitutedSystemColor);
+            color.SubstitutedSystemColor)
+        {
+            Decorated = decorated,
+        };
+    }
+
+    /// <summary>What the attributes of a run say about <see cref="TextProps.Decorated"/>.</summary>
+    /// <remarks>Excel writes <c>u="none" strike="noStrike" baseline="0"</c> on every text of a styled chart, which states that there is nothing.</remarks>
+    private static bool? Decorated(XmlReader reader)
+    {
+        bool? decorated = null;
+        foreach ((string attribute, string nothing) in new[] { ("u", "none"), ("strike", "noStrike"), ("cap", "none"), ("baseline", "0"), ("spc", "0") })
+        {
+            if (reader.GetAttribute(attribute) is { } value)
+            {
+                decorated = decorated == true || !string.Equals(value, nothing, StringComparison.Ordinal);
+            }
+        }
+
+        return decorated;
     }
 
     /// <summary>An <c>xsd:boolean</c> attribute, case-sensitive (XML Schema Part 2 §3.2.2).</summary>

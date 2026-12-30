@@ -252,7 +252,7 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void A_smoothed_series_is_one_curve_through_its_points()
     {
-        ChartSeries series = Line(0, "smooth", [10.0, 30.0, 20.0]);
+        ChartSeries series = Line(0, "smooth", [10.0, 30.0, 20.0], NoMarker());
         IReadOnlyList<IrOp> straight = Paint(Chart(LinePlot(series), Axes()));
 
         using var curved = new ChartRendererTests();
@@ -283,8 +283,8 @@ public sealed partial class ChartRendererTests
     public void A_plot_level_smooth_flag_curves_every_series()
     {
         ChartPlot plot = LinePlot(
-            Line(0, "first", [10.0, 30.0, 20.0]) with { Smooth = null },
-            Line(1, "second", [5.0, 15.0, 25.0]) with { Smooth = null });
+            Line(0, "first", [10.0, 30.0, 20.0], NoMarker()) with { Smooth = null },
+            Line(1, "second", [5.0, 15.0, 25.0], NoMarker()) with { Smooth = null });
         IReadOnlyList<IrOp> ops = Paint(Chart(plot with { Smooth = true }, Axes()));
 
         foreach (uint accent in new[] { Accent1, Accent2 })
@@ -345,17 +345,26 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// The plot's show-markers flag with no <c>c:marker</c> on the series draws §8's cycle, as Excel does.
+    /// §3.2: a line with no <c>c:marker</c> of its own has §8's cycle, whatever the plot's show-markers flag says —
+    /// at twice the line's width and three points, in whole ones: 7 pt on a line of 2.25, 15 on one of 6.
     /// </summary>
-    [Fact]
-    public void The_show_markers_flag_alone_draws_the_cycles_markers()
+    [Theory]
+    [InlineData(null, null, 7.0)]
+    [InlineData(true, 1.5, 6.0)]
+    [InlineData(false, 6.0, 15.0)]
+    public void A_line_has_markers_unless_it_says_that_it_has_none(bool? flag, double? width, double size)
     {
-        IReadOnlyList<IrOp> ops = Paint(Chart(
-            LinePlot(Line(0, "flagged", [10.0, 20.0])) with { ShowMarker = true },
-            Axes()));
+        ChartSeries series = Line(0, "unmarked", [10.0, 20.0]) with { Line = new LineStyle(null, width, false, false, false) };
 
-        Markers(ops, Accent1).Count.ShouldBe(2, "one diamond a point");
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series) with { ShowMarker = flag }, Axes()));
+
+        List<IrFillPathOp> diamonds = Markers(ops, Accent1);
+        diamonds.Count.ShouldBe(2, "one a point");
+        diamonds.ShouldAllBe(op => IsDiamond(op.Path) && Math.Abs(op.Path[1].Args[0] - op.Path[3].Args[0] - size) < 1e-9);
         Status(Report(), Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
+
+        using var none = new ChartRendererTests();
+        Markers(none.Paint(Chart(LinePlot(series with { Marker = NoMarker() }) with { ShowMarker = flag }, Axes())), Accent1).ShouldBeEmpty();
     }
 
     /// <summary>A point's own <c>c:marker</c> overrides the series' for that point alone.</summary>
@@ -420,7 +429,7 @@ public sealed partial class ChartRendererTests
 
         IrStrokePathOp line = Polylines(styled, green.Value).ShouldHaveSingleItem();
         line.WidthPt.ShouldBe(4.5);
-        Circles(styled, green.Value).Count.ShouldBe(2, "§7: the marker fill is the line colour");
+        Circles(styled, Accent1).Count.ShouldBe(2, "§7: the markers keep the cycle's colour");
 
         using var bare = new ChartRendererTests();
         IReadOnlyList<IrOp> markersOnly = bare.Paint(Chart(
@@ -821,7 +830,7 @@ public sealed partial class ChartRendererTests
         entry.Detail.ShouldContain("million plot heights");
     }
 
-    /// <summary>A <c>c:size</c> outside <c>ST_MarkerSize</c> is read as absent: §8's 7 pt under a theme that states no line.</summary>
+    /// <summary>A <c>c:size</c> outside <c>ST_MarkerSize</c> is read as absent: the 5 pt of a marker that states none.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(-4)]
@@ -833,7 +842,7 @@ public sealed partial class ChartRendererTests
             Axes()));
 
         Markers(ops, Accent1).ShouldAllBe(static op =>
-            Math.Abs(op.Path[1].Args[0] - op.Path[0].Args[0] - 7.0) < 1e-9);
+            Math.Abs(op.Path[1].Args[0] - op.Path[0].Args[0] - 5.0) < 1e-9);
     }
 
     /// <summary>
@@ -1059,7 +1068,7 @@ public sealed partial class ChartRendererTests
         IrFillPathOp square = Markers(one, Accent1).ShouldHaveSingleItem("only the point that states a symbol");
         IsSquare(square.Path).ShouldBeTrue();
         ((square.Path[0].Args[0] + square.Path[1].Args[0]) / 2.0).ShouldBe(onePlot.X + (2.5 * onePlot.W / 3.0), 1e-9);
-        (square.Path[1].Args[0] - square.Path[0].Args[0]).ShouldBe(7.0, 1e-9, "§8's default size: neither marker states one");
+        (square.Path[1].Args[0] - square.Path[0].Args[0]).ShouldBe(5.0, 1e-9, "§8's default size: neither marker states one");
         Status(lone.Report(), Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -1089,8 +1098,8 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §7: a line's colour is its <c>a:ln</c>'s, for its markers too. An <c>a:solidFill</c> beside that
-    /// <c>a:ln</c> colours neither (measured): the series keeps the cycle's colour.
+    /// §7: a line's colour is its <c>a:ln</c>'s and no marker's: those keep the cycle's colour beside a line of
+    /// any other. An <c>a:solidFill</c> beside that <c>a:ln</c> colours neither (measured).
     /// </summary>
     [Fact]
     public void A_line_series_takes_its_colour_from_its_line_and_never_from_a_fill()
@@ -1105,7 +1114,7 @@ public sealed partial class ChartRendererTests
             Axes()));
 
         Polylines(filled, Accent1).ShouldHaveSingleItem().WidthPt.ShouldBe(4.0, "the a:ln's own width");
-        Circles(filled, Accent1).Count.ShouldBe(2, "§7: marker fill = line colour");
+        Circles(filled, Accent1).Count.ShouldBe(2, "in the cycle's colour");
         Markers(filled, purple.Value).ShouldBeEmpty();
 
         using var stroked = new ChartRendererTests();
@@ -1119,7 +1128,8 @@ public sealed partial class ChartRendererTests
             Axes()));
 
         Polylines(both, red.Value).ShouldHaveSingleItem().WidthPt.ShouldBe(2.25);
-        Circles(both, red.Value).Count.ShouldBe(2);
+        Circles(both, red.Value).ShouldBeEmpty();
+        Circles(both, Accent1).Count.ShouldBe(2, "blue markers on a red line");
     }
 
     /// <summary>
@@ -1156,7 +1166,7 @@ public sealed partial class ChartRendererTests
 
         List<IrStrokePathOp> outlines = [.. outlined.OfType<IrStrokePathOp>().Where(op => op.Rgba == red.Value)];
         outlines.Count.ShouldBe(2, "one outline per bar");
-        outlines.ShouldAllBe(static op => op.WidthPt == 2.25);
+        outlines.ShouldAllBe(static op => op.WidthPt == 0.75);
     }
 
     // ------------------------------------------------- selection and order ---
@@ -1439,12 +1449,11 @@ public sealed partial class ChartRendererTests
     // ----------------------------------------------------------- §9's samples ---
 
     /// <summary>
-    /// A combo's legend is one column in which each entry carries its own family's §9 sample — a
-    /// 5.5 pt square for a bar series, a 19.20 pt line with its marker for a line series — and
-    /// each entry's text starts its own gap after its own sample.
+    /// §9: every sample of a legend is as wide as its widest. Beside a line a bar's is a box of the line's
+    /// 19.20 pt, and all the texts start at one place (measured).
     /// </summary>
     [Fact]
-    public void A_combo_legend_gives_each_entry_its_own_familys_sample_in_one_column()
+    public void Every_sample_of_a_combos_legend_is_as_wide_as_its_lines()
     {
         ChartSpace chart = Chart(ColumnPlot(), Axes()) with
         {
@@ -1460,10 +1469,10 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<IrOp> ops = Paint(chart);
         double plotRight = PlotRect(ops).X + PlotRect(ops).W;
 
-        List<IrFillRectOp> squares =
+        List<IrFillRectOp> boxes =
             [.. ops.OfType<IrFillRectOp>().Where(op => op.Rect.X > plotRight && op.Rgba is Accent1 or Accent2)];
-        squares.Count.ShouldBe(2, "one square per bar series");
-        squares.ShouldAllBe(static op => Math.Abs(op.Rect.W - 5.5) < 1e-9 && Math.Abs(op.Rect.H - 5.5) < 1e-9);
+        boxes.Count.ShouldBe(2, "one box per bar series");
+        boxes.ShouldAllBe(static op => Math.Abs(op.Rect.W - 19.20) < 1e-9 && Math.Abs(op.Rect.H - 5.5) < 1e-9);
 
         IrStrokePathOp sample = Polylines(ops, Accent3).Where(op => op.Path[0].Args[0] > plotRight)
             .ToList()
@@ -1473,11 +1482,11 @@ public sealed partial class ChartRendererTests
             .ShouldBe(sample.Path[0].Args[0] + 9.60, 1e-9, "§9: the series marker centred on its line");
 
         // One column: every sample starts at one x, and each text after its own sample.
-        double left = squares[0].Rect.X;
-        squares[1].Rect.X.ShouldBe(left, 1e-9);
+        double left = boxes[0].Rect.X;
+        boxes[1].Rect.X.ShouldBe(left, 1e-9);
         sample.Path[0].Args[0].ShouldBe(left, 1e-9);
-        Text(ops, "first").XPt.ShouldBe(left + 5.5 + 2.5, 1e-9);
-        Text(ops, "second").XPt.ShouldBe(left + 5.5 + 2.5, 1e-9);
+        Text(ops, "first").XPt.ShouldBe(left + 19.20 + 2.1, 1e-9);
+        Text(ops, "second").XPt.ShouldBe(left + 19.20 + 2.1, 1e-9);
         Text(ops, "target").XPt.ShouldBe(left + 19.20 + 2.1, 1e-9);
 
         // §9's document order, top down.
@@ -1488,14 +1497,14 @@ public sealed partial class ChartRendererTests
     /// <summary>
     /// §9's line sample is the series' own look, whatever of it there is — FS-05 OPEN-35(j): a
     /// series with no marker shows its line alone, and one whose <c>a:ln</c> is <c>a:noFill</c> its
-    /// marker alone, where a bar's square would be and with the text as close (measured).
+    /// marker alone, in the middle of the place the other's line has (measured).
     /// </summary>
     [Fact]
     public void A_legend_sample_draws_only_what_its_series_draws()
     {
         ChartSpace chart = Chart(
             LinePlot(
-                Line(0, "plain", [10.0, 20.0]),
+                Line(0, "plain", [10.0, 20.0], NoMarker()),
                 Line(1, "dots", [15.0, 25.0], Circle()) with { Line = new LineStyle(null, null, true, false, false) }),
             Axes()) with
         {
@@ -1515,8 +1524,8 @@ public sealed partial class ChartRendererTests
             .ToList()
             .ShouldHaveSingleItem("the line-less series' sample is its marker");
 
-        CircleCentreX(dot).ShouldBe(line.Path[0].Args[0] + 2.75, 1e-9);
-        Text(ops, "dots").XPt.ShouldBe(line.Path[0].Args[0] + 8.0, 1e-9);
+        CircleCentreX(dot).ShouldBe(line.Path[0].Args[0] + 9.60, 1e-9);
+        Text(ops, "dots").XPt.ShouldBe(line.Path[0].Args[0] + 21.3, 1e-9);
     }
 
     // ------------------------------------------------------------------ helpers ---
@@ -1594,6 +1603,8 @@ public sealed partial class ChartRendererTests
         new(LegendPosition.Right, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null);
 
     private static Marker Circle() => new("circle", 5, null, null);
+
+    private static Marker NoMarker() => new("none", null, null, null);
 
     private static ChartPlot LinePlot(params ChartSeries[] series) => new(
         "lineChart",

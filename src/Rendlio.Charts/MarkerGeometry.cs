@@ -39,8 +39,8 @@ internal enum MarkerSymbol
 
 /// <summary>How one marker is painted.</summary>
 /// <param name="Fill">
-/// The colour a filled shape takes — FS-05 §7's "marker fill = line colour unless
-/// <c>c:marker/c:spPr</c> overrides" — or <see langword="null"/> for a marker whose fill the file
+/// The colour a filled shape takes — FS-05 §7's colour of the series unless
+/// <c>c:marker/c:spPr</c> overrides it — or <see langword="null"/> for a marker whose fill the file
 /// switched off (<c>a:noFill</c>).
 /// </param>
 /// <param name="Outline">
@@ -51,7 +51,11 @@ internal enum MarkerSymbol
 /// <param name="OutlineWidthPt">
 /// The width every stroke of the marker is drawn at — §8's 0.75 pt pen unless the file states one.
 /// </param>
-internal readonly record struct MarkerPaint(Rgba? Fill, Rgba? Outline, double OutlineWidthPt);
+internal readonly record struct MarkerPaint(Rgba? Fill, Rgba? Outline, double OutlineWidthPt)
+{
+    /// <summary>The pen's dash pattern, in points, or <see langword="null"/>.</summary>
+    internal IReadOnlyList<double>? Dash { get; init; }
+}
 
 /// <summary>
 /// FS-05 §8's marker constructions — the symbol a <c>c:marker</c> resolves to, and the vector ops it
@@ -199,7 +203,7 @@ internal static class MarkerGeometry
 
             if (paint.Outline is { } outline)
             {
-                ops.Add(new IrStrokePathOp(path, outline.Value, paint.OutlineWidthPt));
+                ops.Add(new IrStrokePathOp(path, outline.Value, paint.OutlineWidthPt, paint.Dash));
             }
 
             return;
@@ -207,7 +211,7 @@ internal static class MarkerGeometry
 
         if ((paint.Outline ?? paint.Fill) is { } pen)
         {
-            ops.Add(new IrStrokePathOp(path, pen.Value, paint.OutlineWidthPt));
+            ops.Add(new IrStrokePathOp(path, pen.Value, paint.OutlineWidthPt, paint.Dash));
         }
     }
 

@@ -51,7 +51,7 @@ is `s = 1.4·(c + 1)/(g + 2) − 0.7`: **−0.42**, **−0.14** and **0.14**. A 
 
 Excel's own colours for the same series are within two levels of each (read from its PDF on 29 December
 2026, build 16.0.20625): it linearises by the sRGB curve and FS-01 by a 2.2 power. Each series' polyline,
-its markers and its legend sample are drawn in its colour — §7's "marker fill = line colour".
+its markers and its legend sample are drawn in its colour (§7).
 
 ### §8 — the symbols
 

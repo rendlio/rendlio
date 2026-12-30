@@ -86,7 +86,32 @@ public sealed record LineStyle(
     double? WidthPt,
     bool NoLine,
     bool UnappliedTransforms,
-    bool SubstitutedSystemColor);
+    bool SubstitutedSystemColor)
+{
+    /// <summary>
+    /// Whether the <c>a:ln</c> has no fill of any kind. A shape's outline is then none, whatever width it
+    /// states, while a series' line keeps §7's colour (measured, FS-05 §7).
+    /// </summary>
+    public bool FillUnstated { get; init; }
+
+    /// <summary>
+    /// The dash pattern — lengths drawn and left out in turn, in multiples of the line's width — or
+    /// <see langword="null"/> for a line without gaps.
+    /// </summary>
+    public IReadOnlyList<double>? Dash { get; init; }
+
+    /// <summary>Whether <see cref="Dash"/> is one of the named patterns (<c>a:prstDash</c>), which a legend gives a longer sample (FS-05 §9).</summary>
+    public bool PresetDash { get; init; }
+
+    /// <summary>Whether <c>a:ln/@cap</c> is <c>flat</c>: a chart's line has round ends otherwise.</summary>
+    public bool FlatCap { get; init; }
+
+    /// <summary>
+    /// Whether the line states what is not drawn: two or three parallel lines (<c>@cmpd</c>), a gradient or a
+    /// pattern along it, or an arrow at an end.
+    /// </summary>
+    public bool Simplified { get; init; }
+}
 
 /// <summary>
 /// One <c>c:marker</c> — the per-point symbol FS-05 §8 constructs (line and scatter families).

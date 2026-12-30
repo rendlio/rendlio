@@ -89,14 +89,6 @@ internal sealed class ChartStyleLook
     /// <summary>A series line's width when it states none, as a multiple of the theme's first line style.</summary>
     internal double SeriesLineFactor => LineFactors[_look];
 
-    /// <summary>
-    /// A marker's side when nothing states one: it grows with the look's line, from 9 pt beside a line of
-    /// 3 pt to 17 pt beside one of 7.
-    /// </summary>
-    /// <param name="lineWidthPt">The theme's first line width, in points.</param>
-    internal double MarkerSizePt(double lineWidthPt) =>
-        ChartDefaults.MarkerSizeBasePt + (((2.0 * SeriesLineFactor) + 2.0) * lineWidthPt);
-
     /// <summary>§7's colour at one step of the cycle.</summary>
     /// <param name="index">§7's <c>j</c>: the series, or the point where colours vary.</param>
     /// <param name="count">How many of them the chart has.</param>

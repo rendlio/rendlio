@@ -11,6 +11,9 @@ namespace Rendlio.Charts;
 /// </param>
 internal sealed record ValueScale(double Min, double Max, double Unit, bool MaxMin)
 {
+    /// <summary>The unit §5 gave the axis before its labels were thinned, which its minor marks go by; <see langword="null"/> when they were not.</summary>
+    internal double? UnitBeforeThinning { get; init; }
+
     /// <summary>
     /// Where <paramref name="value"/> sits on this axis as a fraction of its length, 0 at the
     /// low-coordinate end and 1 at the high-coordinate end.
@@ -266,6 +269,13 @@ internal static class ValueScaleFactory
             return Empty(maxMin);
         }
 
+        // Numbers so small that a tenth of their span is none — 5e-324 is one a cache can state — are as good as
+        // zeros, and have a zero's axis.
+        if ((max - min) / ChartDefaults.DivisionTarget < ChartDefaults.LeastUnit)
+        {
+            return Empty(maxMin);
+        }
+
         padded = new ValueRange(min, max);
 
         // Step 5. The unit ladder.
@@ -277,8 +287,10 @@ internal static class ValueScaleFactory
         // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it. The
         // band's lower end is a consequence of the divisor above and not a clause here, and the
         // `while d < 5` this loop used to carry fired on none of the rig's fifteen cases.
+        // Across zero an axis has a tick at zero whatever its unit, so no step would bring it to one division.
+        int most = min < 0.0 && max > 0.0 ? Math.Max(maxDivisions, ChartDefaults.MinDivisionsAcrossZero) : maxDivisions;
         (double snappedMin, double snappedMax, int divisions) = Snap(min, max, unit);
-        while (divisions > maxDivisions)
+        while (divisions > most)
         {
             unit = Step(unit, up: true);
             (snappedMin, snappedMax, divisions) = Snap(min, max, unit);
@@ -310,6 +322,11 @@ internal static class ValueScaleFactory
         }
 
         double rough = span / ChartDefaults.DivisionTarget;
+        if (rough < ChartDefaults.LeastUnit)
+        {
+            return ChartDefaults.EmptyAxisUnit;
+        }
+
         int decade = ChartMath.FloorLog10(rough);
         double power = ChartMath.Pow10(decade);
         double mantissa = rough / power;
@@ -512,9 +529,12 @@ internal static class ValueScaleFactory
 
         // Step 7's walk, for a unit the file did not state. A stated one is the file's and is not
         // stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
+        // An end that is stated need be no multiple of the unit, so the count can stop short of two and never come
+        // to one: less than two is as few as there is.
         if (explicitUnit is null)
         {
-            while (Divisions(around) > maxDivisions)
+            int most = low < 0.0 && high > 0.0 ? Math.Max(maxDivisions, ChartDefaults.MinDivisionsAcrossZero) : maxDivisions;
+            while (Divisions(around) is var divisions && divisions > most && divisions >= 2.0)
             {
                 recomputed = Step(recomputed, up: true);
                 around = Around(low, high, recomputed, explicitMin, explicitMax, scale);

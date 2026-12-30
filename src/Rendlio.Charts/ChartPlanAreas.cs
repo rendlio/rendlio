@@ -173,10 +173,7 @@ internal sealed partial class ChartPlanBuilder
                 // An outline goes round the whole polygon, down to the axis and along it.
                 if (one.Outline is { } outline)
                 {
-                    body.Add(new IrStrokePathOp(
-                        path,
-                        LineColorOf(outline, one.Color, ChartConstruct.SeriesColors).Value,
-                        Width(outline.WidthPt, SeriesLineWidthPt)));
+                    body.Add(Outlined(path, outline, one.Color));
                 }
             }
         }

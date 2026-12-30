@@ -206,10 +206,10 @@ public sealed partial class ChartRenderFixtureTests
         (double X, double Y, double W, double H) plot = ChartFixtureExpectations.StylePlot;
 
         // Marker: alpha's diamond at c:size 9; beta states no c:marker, so §3.5 takes §8's cycle at
-        // index 1 — a square — at the default 5.
+        // index 1 — a square — at the 6 of a line of 1.5 pt.
         IReadOnlyList<IrOp> marker = ScatterPage("Marker");
         ShapesAre(Fills(marker, AlphaColor, plot), 5, 5, 9.0, 9.0, "alpha's diamond, c:size 9");
-        ShapesAre(Fills(marker, BetaColor, plot), 5, 5, 5.0, 5.0, "beta's square, §8's cycle at index 1");
+        ShapesAre(Fills(marker, BetaColor, plot), 5, 5, 6.0, 6.0, "beta's square, §8's cycle at index 1");
 
         // LineMarker: alpha's triangle is equilateral at side 5, except idx 2, whose c:dPt asks for
         // a circle at 8; beta's `picture` is a name §8 does not list — a circle, and W4014.

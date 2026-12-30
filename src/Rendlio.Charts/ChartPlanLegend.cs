@@ -99,7 +99,7 @@ internal sealed partial class ChartPlanBuilder
         TextProps? props = OverChart(_chart.Legend?.TxPr);
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         double lineHeight = (_text.LineHeight(_text.Key(props), sizePt) + ChartDefaults.LegendEntryGapPt) / 2.0;
-        double sample = SampleLead(line: null, sizePt);
+        double sample = SampleOf([], sizePt).LeadPt;
 
         double across = Math.Floor(Math.Max(0.0, inner.W) / sample) + 1.0;
         double down = Math.Floor(Math.Max(0.0, inner.H) / lineHeight) + 1.0;
@@ -139,7 +139,8 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        List<LegendItem> items = [.. all.Where((_, index) => !legend.DeletedEntries.Contains(index))];
+        HashSet<int> deleted = [.. legend.DeletedEntries];
+        List<LegendItem> items = [.. all.Where((_, index) => !deleted.Contains(index))];
         if (items.Count == 0)
         {
             return null;
@@ -152,13 +153,12 @@ internal sealed partial class ChartPlanBuilder
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
         LegendPosition position = LegendPositionOf(legend);
         bool rows = position is LegendPosition.Top or LegendPosition.Bottom;
-        var look = new LegendLook(font, sizePt, _text.Color(props), _text.LineHeight(font, sizePt));
+        var look = new LegendLook(font, sizePt, _text.Color(props), _text.LineHeight(font, sizePt), SampleOf(items, sizePt));
+        ReportDecorated(props, ChartConstruct.Legend);
 
-        // §9's two samples are different widths — a square for bar/area/pie, a line for line/scatter — so an
-        // entry's text starts where its own sample ends. A side legend's text wraps at a fraction of the
-        // chart's width; a row's at what a row may take.
-        List<LegendEntry> entries = Entries(items, look, lead => rows
-            ? (ChartDefaults.LegendRowCap * _frame.W) - ChartDefaults.LegendCellPadPt - lead
+        // A side legend's text wraps at a fraction of the chart's width; a row's at what a row may take.
+        List<LegendEntry> entries = Entries(items, look, rows
+            ? (ChartDefaults.LegendRowCap * _frame.W) - ChartDefaults.LegendCellPadPt - look.Sample.LeadPt
             : ChartDefaults.LegendTextCap * _frame.W);
         LegendPlan plan = rows
             ? RowLegend(inner, legend, entries, position, look)
@@ -167,7 +167,7 @@ internal sealed partial class ChartPlanBuilder
         {
             // The room the plot keeps free is still the one above: only what is drawn wraps at the legend's
             // own width.
-            entries = Entries(items, look, lead => size.W - lead - ChartDefaults.OwnLegendTextPadPt);
+            entries = Entries(items, look, size.W - look.Sample.LeadPt - ChartDefaults.OwnLegendTextPadPt);
         }
 
         plan = OwnPlace(plan with { Entries = entries }, legend);
@@ -184,14 +184,13 @@ internal sealed partial class ChartPlanBuilder
         return plan;
     }
 
-    /// <summary>The entries with their text wrapped to the width their sample leaves it, and measured.</summary>
-    private List<LegendEntry> Entries(List<LegendItem> items, LegendLook look, Func<double, double> textWidth)
+    /// <summary>The entries with their text wrapped to a width, and measured.</summary>
+    private List<LegendEntry> Entries(List<LegendItem> items, LegendLook look, double textWidth)
     {
         var entries = new List<LegendEntry>(items.Count);
         foreach (LegendItem one in items)
         {
-            double lead = SampleLead(one.Line, look.SizePt);
-            IReadOnlyList<string> lines = _text.Wrap(one.Name, look.Font, look.SizePt, Math.Max(0.0, textWidth(lead)));
+            IReadOnlyList<string> lines = _text.Wrap(one.Name, look.Font, look.SizePt, Math.Max(0.0, textWidth));
             double widest = lines.Select(line => _text.Measure(line, look.Font, look.SizePt)).DefaultIfEmpty(0.0).Max();
 
             // An entry with no text at all still occupies its line: §9 gives one entry per series and the
@@ -199,7 +198,7 @@ internal sealed partial class ChartPlanBuilder
             entries.Add(new LegendEntry(
                 lines,
                 one,
-                lead + widest,
+                look.Sample.LeadPt + widest,
                 (Math.Max(1, lines.Count) * look.LineHeightPt) + ChartDefaults.LegendEntryGapPt));
         }
 
@@ -221,7 +220,7 @@ internal sealed partial class ChartPlanBuilder
         LegendLook look)
     {
         double bandTop = _titleHeightPt > 0.0 ? _frame.Y + _titleHeightPt + ChartDefaults.TitleToLegendPt : _frame.Y;
-        double available = _frame.Y + _frame.H - ChartDefaults.InnerInsetPt - bandTop;
+        double available = _frame.Y + _frame.H - bandTop;
 
         // An entry taller than the whole band is still drawn rather than dropped — the answer
         // FS-03 §8.5 gives a wrap unit that fits on no line. The column is as wide as its widest entry,
@@ -229,14 +228,17 @@ internal sealed partial class ChartPlanBuilder
         double pitch = entries.Max(static entry => entry.HeightPt);
         double widest = Math.Min(
             entries.Max(static entry => entry.WidthPt),
-            entries.Max(entry => SampleLead(entry.Item.Line, look.SizePt)) + (entries.Any(static entry => entry.Lines.Count > 1)
+            look.Sample.LeadPt + (entries.Any(static entry => entry.Lines.Count > 1)
                 ? ChartDefaults.LegendWrappedColumn * _frame.W
                 : double.PositiveInfinity));
-        int drawn = (int)Math.Clamp(Math.Floor(available / pitch), 1.0, entries.Count);
+        int drawn = (int)Math.Clamp(
+            Math.Floor((available + ChartDefaults.LegendRowsSparePt) / (pitch + ChartDefaults.LegendFitPitchPt)),
+            1.0,
+            entries.Count);
         double used = drawn * pitch;
 
         double left = position == LegendPosition.Left
-            ? _frame.X + ChartDefaults.InnerInsetPt
+            ? _frame.X + ChartDefaults.InnerInsetPt - look.Sample.TrimPt
             : _frame.X + _frame.W - ChartDefaults.LegendTextEdgePt - widest;
         double top = position == LegendPosition.TopRight
             ? inner.Y - ChartDefaults.LegendRowRisePt
@@ -250,7 +252,7 @@ internal sealed partial class ChartPlanBuilder
             y += pitch;
         }
 
-        double reserve = widest + ChartDefaults.LegendColumnPadPt;
+        double reserve = widest + ChartDefaults.LegendColumnPadPt - look.Sample.TrimPt;
         double width = Math.Max(0.0, inner.W - reserve);
         IrRect remaining = (legend.Overlay, position) switch
         {
@@ -457,9 +459,9 @@ internal sealed partial class ChartPlanBuilder
         {
             LegendEntry entry = legend.Entries[placed.Index];
             double centre = placed.TopPt + ((ChartDefaults.LegendEntryGapPt + look.LineHeightPt) / 2.0);
-            PaintSample(entry.Item, placed.LeftPt, centre, ChartDefaults.LegendSampleFactor * look.SizePt);
+            PaintSample(entry.Item, placed.LeftPt, centre, look);
 
-            double text = placed.LeftPt + SampleLead(entry.Item.Line, look.SizePt);
+            double text = placed.LeftPt + look.Sample.LeadPt;
             for (int line = 0; line < entry.Lines.Count; line++)
             {
                 _ops.AddRange(_text.Draw(
@@ -473,25 +475,23 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>§9's sample: the line and the marker of a line or scatter series, the square of any other.</summary>
+    /// <summary>§9's sample: the line and the marker of a line or scatter series, the filled box of any other.</summary>
     /// <param name="item">What the entry is for.</param>
     /// <param name="left">The sample's left edge.</param>
     /// <param name="centre">Its middle.</param>
-    /// <param name="side">The square's side.</param>
-    private void PaintSample(LegendItem item, double left, double centre, double side)
+    /// <param name="legend">The legend's look, whose samples are all of one width.</param>
+    private void PaintSample(LegendItem item, double left, double centre, LegendLook legend)
     {
+        double width = legend.Sample.WidthPt;
         if (item.Line is { } look)
         {
-            // §9: "horizontal line 19.20 pt long at series width/colour, with the series marker centred on
-            // it". A series drawn without a line shows its marker alone, where the square would be.
-            double middle = left + (side / 2.0);
+            // §9: a level line at the series' width and colour, with the series' marker centred on it. A series
+            // drawn without a line shows its marker alone, in the same place.
             if (look.Stroke is { } stroke)
             {
-                double end = left + ChartDefaults.LegendLineSampleLengthPt;
-                middle = (left + end) / 2.0;
-                _ops.Add(new IrStrokePathOp(
-                    [new IrPathSeg('M', [left, centre]), new IrPathSeg('L', [end, centre])],
-                    stroke.Color.Value,
+                _ops.Add(Stroked(
+                    [new IrPathSeg('M', [left, centre]), new IrPathSeg('L', [left + width, centre])],
+                    stroke,
                     Math.Min(stroke.WidthPt, ChartDefaults.LegendLineCapPt)));
             }
 
@@ -499,9 +499,9 @@ internal sealed partial class ChartPlanBuilder
             {
                 MarkerGeometry.Draw(
                     marker.Symbol,
-                    middle,
+                    left + (width / 2.0),
                     centre,
-                    Math.Min(marker.SizePt, ChartDefaults.LegendMarkerCapPt),
+                    Math.Min(marker.SizePt, Math.Max(ChartDefaults.LegendMarkerCapPt, ChartDefaults.LegendMarkerCapFactor * legend.SizePt)),
                     marker.Paint,
                     _ops);
             }
@@ -509,27 +509,61 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        // A series whose fill is a:noFill fills the square with nothing, and its text keeps its place after
-        // the square's width (FS-05 OPEN-37(i)). An outline the file states goes round it.
-        var square = new IrRect(left, centre - (side / 2.0), side, side);
+        // A series whose fill is a:noFill fills the box with nothing, and its text keeps its place after the
+        // box's width (FS-05 OPEN-37(i)). An outline the file states goes round it.
+        double side = ChartDefaults.LegendSampleFactor * legend.SizePt;
+        var box = new IrRect(left, centre - (side / 2.0), width, side);
         if (item.Color is { } color)
         {
-            _ops.Add(new IrFillRectOp(square, color.Value));
+            _ops.Add(new IrFillRectOp(box, color.Value));
         }
 
         if (item.Outline is { NoLine: false } outline && (outline.Color ?? item.Color) is { } edge)
         {
-            _ops.Add(new IrStrokePathOp(Rectangle(square), edge.Value, Width(outline.WidthPt, SeriesLineWidthPt)));
+            _ops.Add(Outlined(Rectangle(box), outline, edge));
         }
     }
 
     /// <summary>
-    /// §9's distance from an entry's left edge to its text: the sample and the gap after it. A line series
-    /// drawn without its line has the marker alone for a sample, and takes the square's.
+    /// §9: the sample every entry of a legend gets, as wide as the widest needs to be — a square, or a line as
+    /// soon as one series has one, and a longer line as soon as one of those is dashed (measured).
     /// </summary>
-    private static double SampleLead(LineLook? line, double sizePt) => line?.Stroke is null
-        ? ((ChartDefaults.LegendSampleFactor + ChartDefaults.LegendSampleGapFactor) * sizePt) - 1.0
-        : ChartDefaults.LegendLineSampleLengthPt + ChartDefaults.LegendLineSampleGapPt;
+    private static LegendSample SampleOf(List<LegendItem> items, double sizePt)
+    {
+        bool line = false;
+        bool dashed = false;
+        foreach (LegendItem item in items)
+        {
+            line |= item.Line?.Stroke is not null;
+            dashed |= item.Line?.Stroke is { PresetDash: true };
+        }
+
+        return (line, dashed) switch
+        {
+            (_, true) => new LegendSample(
+                ChartDefaults.LegendDashedSampleLengthPt,
+                ChartDefaults.LegendDashedSampleGapPt,
+                ChartDefaults.LegendDashedSampleTrimPt),
+            (true, _) => new LegendSample(
+                ChartDefaults.LegendLineSampleLengthPt,
+                ChartDefaults.LegendLineSampleGapPt,
+                ChartDefaults.LegendLineSampleTrimPt),
+            _ => new LegendSample(
+                ChartDefaults.LegendSampleFactor * sizePt,
+                (ChartDefaults.LegendSampleGapFactor * sizePt) - 1.0,
+                0.0),
+        };
+    }
+}
+
+/// <summary>The sample of every entry of one legend (FS-05 §9).</summary>
+/// <param name="WidthPt">How wide it is, in points.</param>
+/// <param name="GapPt">From it to the text.</param>
+/// <param name="TrimPt">How much less than that Excel keeps free for it beside a plot.</param>
+internal readonly record struct LegendSample(double WidthPt, double GapPt, double TrimPt)
+{
+    /// <summary>From an entry's left edge to its text.</summary>
+    internal double LeadPt => WidthPt + GapPt;
 }
 
 /// <summary>One thing §9 gives a legend entry to: a series, or a point of one whose colours vary.</summary>
@@ -538,7 +572,7 @@ internal sealed partial class ChartPlanBuilder
 /// The sample's fill — the series' colour, or the point's — or <see langword="null"/> for one that
 /// states <c>a:noFill</c>.
 /// </param>
-/// <param name="Line">The line family's look, which the sample is drawn from; <see langword="null"/> for a square.</param>
+/// <param name="Line">The line family's look, which the sample is drawn from; <see langword="null"/> for a filled box.</param>
 internal readonly record struct LegendItem(string Name, Rgba? Color, LineLook? Line)
 {
     /// <summary>The outline the file states for the bars, the areas or the slice, or <see langword="null"/>.</summary>
@@ -566,7 +600,8 @@ internal readonly record struct PlacedEntry(int Index, double LeftPt, double Top
 /// <param name="SizePt">Its size, in points.</param>
 /// <param name="Color">Its colour.</param>
 /// <param name="LineHeightPt">The line height of its font at that size.</param>
-internal readonly record struct LegendLook(FontKey Font, double SizePt, Rgba Color, double LineHeightPt);
+/// <param name="Sample">What stands before the text.</param>
+internal readonly record struct LegendLook(FontKey Font, double SizePt, Rgba Color, double LineHeightPt, LegendSample Sample);
 
 /// <summary>§9's legend after §4 step 3 has reserved for it.</summary>
 /// <param name="Remaining">What the inner rect has left after the reserve.</param>

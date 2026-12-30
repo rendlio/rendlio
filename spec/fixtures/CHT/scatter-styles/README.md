@@ -79,9 +79,9 @@ the engine to them within half a point.
 
 | sheet | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
-| the five style sheets and `None` | 20.8 | 40.8 | 71.9 | 25.1 | (71.2684, 214.7982) 194.8146 × 174.1447 |
-| `TextX` | 20.8 | 40.8 | 79.8 | 25.1 | (71.2684, 214.7982) 187.1193 × 174.1447 |
-| `Dates` | 50.5 | 40.8 | 83.0 | 54.8 | (101.0166, 214.7982) 154.3853 × 144.3965 |
+| the five style sheets and `None` | 20.8 | 40.8 | 71.6 | 25.1 | (71.2684, 214.7982) 195.1646 × 174.1447 |
+| `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 214.7982) 187.4693 × 174.1447 |
+| `Dates` | 50.5 | 40.8 | 82.7 | 54.8 | (101.0166, 214.7982) 154.7353 × 144.3965 |
 
 `TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis. Its right margin
 is the engine's own number: Excel labels that axis from the cells, which carry no date format, and half
@@ -135,10 +135,11 @@ the question.
 
 Every marker is centred on its point. A filled shape is a `fillPath` in the series colour and an edge of
 the same colour; a stroked one is a `strokePath`. Edge and pen are the theme's first line width, 0.5 pt,
-and a marker with no `c:size` is 1 pt and eight times that, **5 pt**.
+a `c:marker` with no `c:size` is **5 pt**, and a marker no `c:marker` states is twice its line's width and 3 pt,
+**6 pt**.
 
 - `Marker`: `alpha`'s **diamond at `c:size` 9**. `beta` states **no `c:marker`**, so §3.5's "symbol is
-  `auto`/absent" takes §8's cycle at series index 1 — a **square**, at the default 5 (FS-05 OPEN-39(e)).
+  `auto`/absent" takes §8's cycle at series index 1 — a **square**, at 6 (FS-05 OPEN-39(e)).
 - `None`: `alpha`'s circle at the default 5, four Béziers at `k = 0.5523`; `beta`'s **plus at
   `c:size` 7**, two stroked lines spanning 7 × 7.
 - `LineMarker`: `alpha`'s **triangle**, equilateral at side 5 — height `5·√3/2 = 4.3301` — its box
@@ -165,19 +166,18 @@ entry — a line sample and §8's cycle at index 2, a triangle, in accent3 — a
 The x cache carries `c:formatCode` `d-mmm` and the axis `c:numFmt formatCode="d-mmm"
 sourceLinked="1"`, so §5's `sourceLinked` arm takes the cache's code (FS-05 OPEN-39(q)) and FS-02
 formats each tick with it — on the **1904** date system, because the workbook says so. The data
-2 … 22 (beta's `idx` 3, 16, is not plotted) runs 0 … 25 at 5 — `rough = 2.31`, `u = 5`:
+2 … 22 (beta's `idx` 3, 16, is not plotted) runs 0 … 25 at 5 — `rough = 2.31`, `u = 5` — but beside the legend and
+the upright axis's title there is room for four divisions and not five (§5 step 7), so 0 … 30 at 10:
 
 | tick | serial | label |
 |---:|---:|---|
 | 0 | 0 | `1-Jan` |
-| 1 | 5 | `6-Jan` |
-| 2 | 10 | `11-Jan` |
-| 3 | 15 | `16-Jan` |
-| 4 | 20 | `21-Jan` |
-| 5 | 25 | `26-Jan` |
+| 1 | 10 | `11-Jan` |
+| 2 | 20 | `21-Jan` |
+| 3 | 30 | `31-Jan` |
 
 On the 1900 system the same ticks would read `0-Jan` — FS-02 §10.1 rule 2's fictitious 1900-01-00 —
-then `5-Jan`, `10-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The
+then `10-Jan`, `20-Jan`, …, so the labels are what says the workbook's epoch reached the chart. The
 vertical axis's title is drawn turned, as an outline, with **W4022** (§10).
 
 ### §9 — the legends

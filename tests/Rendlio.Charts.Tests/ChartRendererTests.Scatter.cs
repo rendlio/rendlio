@@ -412,7 +412,7 @@ public sealed partial class ChartRendererTests
         circles.Count.ShouldBe(2);
         foreach (IrFillPathOp circle in circles)
         {
-            (circle.Path[0].Args[0] - circle.Path[2].Args[4]).ShouldBe(7.0, 0.001, "§8's default size under a theme that states no line");
+            (circle.Path[0].Args[0] - circle.Path[2].Args[4]).ShouldBe(5.0, 0.001, "§8's default size");
         }
 
         CompatibilityReport report = Report();

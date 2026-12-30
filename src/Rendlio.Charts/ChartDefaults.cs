@@ -74,6 +74,9 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double EmptyAxisUnit = 0.1;
 
+    /// <summary>§5 step 5: the smallest unit an axis is given; below it the powers of ten run out of digits.</summary>
+    internal const double LeastUnit = 1e-300;
+
     /// <summary>§5 step 4: the padding fraction of the data span.</summary>
     /// <remarks>
     /// FS-05 <b>Open 6</b> asked whether the 0.05 was Excel's and is struck: it is, confirmed on the
@@ -226,6 +229,9 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double LegendLineSampleLengthPt = 19.20;
 
+    /// <summary>§9: the same once a line in the legend has one of the named dash patterns.</summary>
+    internal const double LegendDashedSampleLengthPt = 25.20;
+
     // ------------------------------------------------------- §4, §5, §7 and §9 ---
 
     // Every number below was read off Excel's own PDF of about a hundred charts at build
@@ -278,11 +284,26 @@ internal static class ChartDefaults
     /// <summary>§5: the room between two labels, in line heights, from which they are slanted rather than set upright.</summary>
     internal const double SlantedLineFactor = 1.4142135623730951;
 
+    /// <summary>§5: the same for labels set on end. Excel set them 1.05 lines apart and not 1.01.</summary>
+    internal const double UprightLineFactor = 1.02;
+
     /// <summary>
     /// §5: how much of the height a chart has for the plot and its category labels the labels may take: a turned
     /// one is cut to it, and wrapped ones that need more are not wrapped.
     /// </summary>
     internal const double CategoryLabelShare = 0.5;
+
+    /// <summary>
+    /// §4 step 4: what a chart has under its title, less this and shared out in halves, is the least its plot is
+    /// high: the labels under it slide out of a low chart rather than take its plot, in points.
+    /// </summary>
+    internal const double LabelShareTrimPt = 3.52;
+
+    /// <summary>§4 step 4: the least a plot is wide or high, in points, in a chart that has no room for one.</summary>
+    internal const double MinPlotPt = 0.12;
+
+    /// <summary>§5: what the half of a chart that a label beside its bars may take loses beside the text, twice over, in points.</summary>
+    internal const double SideLabelPadPt = 2.0;
 
     /// <summary>§4.5: how many times the chart a layout's fraction may be before it is no layout.</summary>
     internal const double LayoutReach = 100.0;
@@ -307,6 +328,14 @@ internal static class ChartDefaults
 
     /// <summary>§5: how many minor units a major one has when the file states none.</summary>
     internal const double MinorPerMajor = 5.0;
+
+    /// <summary>§5: how many of a label's words are asked whether they fit their slot.</summary>
+    /// <remarks>A bound on the work, not a measurement: a label of more words has more lines than a chart holds.</remarks>
+    internal const int MaxLabelWords = 1000;
+
+    /// <summary>§5: how many labels an axis may have for the fewest slots that hold their lines to be searched for.</summary>
+    /// <remarks>A bound on the work, not a measurement.</remarks>
+    internal const int MaxLabelsSearched = 5000;
 
     /// <summary>§5: the most lines a category beside a <c>barDir="bar"</c> plot is wrapped to.</summary>
     /// <remarks>A bound on the work, not a measurement: Excel takes as many as the slot has room for.</remarks>
@@ -356,9 +385,14 @@ internal static class ChartDefaults
     /// <summary>§7: the same for a minor gridline.</summary>
     internal const int MinorLineTint = 50_000;
 
-    /// <summary>§8: a marker's side when <c>c:size</c> is absent, beyond what it takes from the theme's first line width, in points.</summary>
-    /// <remarks>5, 7 and 9 pt under the 2013, 2007 and 2023 Office themes, whose lines are 0.5, 0.75 and 1 pt.</remarks>
-    internal const double MarkerSizeBasePt = 1.0;
+    /// <summary>§7: the outline of a bar, an area, a slice or a box that states a colour and no width, in points, whatever the theme.</summary>
+    internal const double OutlineWidthPt = 0.75;
+
+    /// <summary>§8: the side of a marker whose <c>c:marker</c> states no size, in points: the schema's own default.</summary>
+    internal const double MarkerSizePt = 5.0;
+
+    /// <summary>§8: the side of one no <c>c:marker</c> states at all, beyond twice the width of its series' line, in points.</summary>
+    internal const double MarkerSizeBasePt = 3.0;
 
     /// <summary>§9: from the edge of a side legend's own box to its samples, in points.</summary>
     internal const double LegendBoxLeftPt = 5.0;
@@ -384,8 +418,11 @@ internal static class ChartDefaults
     /// <summary>§9: the widest line a legend's line sample carries, in points.</summary>
     internal const double LegendLineCapPt = 4.0;
 
-    /// <summary>§9: the largest marker a legend's line sample carries, in points.</summary>
+    /// <summary>§9: the largest marker a legend's sample carries, in points.</summary>
     internal const double LegendMarkerCapPt = 6.0;
+
+    /// <summary>§9: the same beside text of more than 10 pt, as a share of its size: 8 pt were drawn whole beside 16 (FS-05 <c>OPEN-40</c>).</summary>
+    internal const double LegendMarkerCapFactor = 0.6;
 
     /// <summary>§4 step 1: the radius of a rounded chart area's corners, in points.</summary>
     internal const double CornerRadiusPt = 10.0;
@@ -393,19 +430,25 @@ internal static class ChartDefaults
     /// <summary>§7: how far from its accent the first and the last group of a chart with no style part may stand.</summary>
     internal const double CycleReach = 0.7;
 
-    /// <summary>§5 step 7: the fewest divisions a short axis is cut to.</summary>
-    internal const int MinDivisions = 2;
+    /// <summary>§5 step 7: the fewest divisions an axis with zero inside it is cut to: it has a tick there whatever its unit.</summary>
+    internal const int MinDivisionsAcrossZero = 2;
 
     /// <summary>§5 step 3: how many times the data's span must fit under its larger end for the axis not to start at zero.</summary>
     internal const double ClearOfZeroFactor = 6.0;
 
+    /// <summary>§5: from where on the General format writes an axis's label with an exponent.</summary>
+    internal const double GeneralAxisLimit = 1e9;
+
     /// <summary>§5 step 7: the least distance between two labels of a vertical value axis, as a multiple of their size.</summary>
-    /// <remarks>Excel kept labels 1.52 sizes apart and stepped the unit up rather than set them 1.31 apart.</remarks>
-    internal const double LabelPitchFactor = 1.4;
+    /// <remarks>
+    /// Of the length <c>DivisionsIn</c> counts, which is a little more than the plot's: Excel kept five divisions
+    /// at 1.496 sizes and stepped the unit up at 1.456.
+    /// </remarks>
+    internal const double LabelPitchFactor = 1.475;
 
     /// <summary>§5 step 7: the same for a horizontal value axis, whose labels stand side by side.</summary>
-    /// <remarks>Excel stepped the unit up at 3.62 sizes and kept 3.92; the lower end of that is taken.</remarks>
-    internal const double SideBySideLabelPitchFactor = 3.625;
+    /// <remarks>Of the length <c>DivisionsIn</c> counts: Excel stepped the unit up at 3.67 sizes and kept 3.87.</remarks>
+    internal const double SideBySideLabelPitchFactor = 3.77;
 
     /// <summary>§9: a square sample's side as a fraction of the entry's font size.</summary>
     internal const double LegendSampleFactor = 0.55;
@@ -415,6 +458,22 @@ internal static class ChartDefaults
 
     /// <summary>§9: from a line sample to its text, in points.</summary>
     internal const double LegendLineSampleGapPt = 2.1;
+
+    /// <summary>§9: the same from a dashed one.</summary>
+    internal const double LegendDashedSampleGapPt = 2.85;
+
+    /// <summary>§9: how much less than its samples take a side legend with lines in it keeps free for them, in points.</summary>
+    internal const double LegendLineSampleTrimPt = 0.35;
+
+    /// <summary>§9: the same with dashed ones, which keep more.</summary>
+    internal const double LegendDashedSampleTrimPt = -0.4;
+
+    /// <summary>§9: how much further apart than they are drawn the rows of a side legend are when it is asked how many fit, in points.</summary>
+    /// <remarks>With <see cref="LegendRowsSparePt"/>: measured on nine legends of two and five entries in charts of 28 to 103 pt.</remarks>
+    internal const double LegendFitPitchPt = 1.7;
+
+    /// <summary>§9: what the last of those rows may lack, in points.</summary>
+    internal const double LegendRowsSparePt = 1.5;
 
     /// <summary>§9: what one entry adds to its text's line height, in points.</summary>
     internal const double LegendEntryGapPt = 5.87;

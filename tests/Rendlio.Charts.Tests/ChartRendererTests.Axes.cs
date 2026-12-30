@@ -139,6 +139,11 @@ public sealed partial class ChartRendererTests
         plot.Y.ShouldBe(FrameTop + UnderBand, 0.001);
         Bars(max).ShouldAllBe(bar => Math.Abs(bar.Y - plot.Y) < 0.001);
         Text(max, "cat0").YBaselinePt.ShouldBeLessThan(plot.Y);
+
+        using var bottom = new ChartRendererTests();
+        IReadOnlyList<IrOp> min = bottom.Paint(Chart(OneSeries(Mixed), [Axes()[0] with { Crosses = AxisCrossing.Minimum }, Axes()[1]]));
+        plot = PlotRect(min);
+        Bars(min).ShouldAllBe(bar => Math.Abs(bar.Y + bar.H - (plot.Y + plot.H)) < 0.001, "all of them, the negative one too");
     }
 
     /// <summary>§5: a scatter's two axes follow the same rules, each on the other's scale.</summary>
@@ -158,6 +163,13 @@ public sealed partial class ChartRendererTests
         IrRect rect = PlotRect(right);
         Text(right, "6").XPt.ShouldBe(rect.X + rect.W + 9.3, 0.001);
         (rect.X + rect.W).ShouldBeLessThan(FrameRight - 11.0 - 5.0);
+
+        using var least = new ChartRendererTests();
+        IReadOnlyList<IrOp> left = least.Paint(Crossing(AxisCrossing.Minimum));
+        rect = PlotRect(left);
+        rect.X.ShouldBeGreaterThan(FrameLeft + 20.0, "at the low end, and not at zero");
+        IrTextOp six = Text(left, "6");
+        (six.XPt + Advance(six)).ShouldBe(rect.X - 9.3, 0.001);
     }
 
     // ------------------------------------------------------------ the title ---
@@ -384,7 +396,8 @@ public sealed partial class ChartRendererTests
     /// <summary>
     /// §5: a category beside horizontal bars wraps at half of what the chart has beside the title and the
     /// legend, less half of the last value label, over as many lines as its slot takes — the lines centred on
-    /// each other, the widest at the axis — and is cut with an ellipsis past them.
+    /// each other, the widest at the axis — and is cut with an ellipsis past them. The axis's title takes the half
+    /// of its line from it, and not of the gaps about it (measured).
     /// </summary>
     [Fact]
     public void Long_labels_beside_bars_wrap_and_are_cut()
@@ -401,7 +414,7 @@ public sealed partial class ChartRendererTests
         List<IrTextOp> lines = [.. ops.OfType<IrTextOp>().Where(static op => !IsNumber(op.Unicode))];
         string.Join(' ', lines.Take(lines.Count / 2).Select(static op => op.Unicode)).ShouldBe(Label, "every word is there");
         double last = Advance(Text(ops, "12"));
-        double cap = (338.0 - (last / 2.0)) / 2.0;
+        double cap = (338.0 - (last / 2.0) - 2.0) / 2.0;
         lines.ShouldAllBe(op => Advance(op) <= cap);
         double widest = lines.Max(Advance);
         plot.X.ShouldBe(FrameLeft + 6.5 + widest + 9.3, 0.001);
@@ -413,6 +426,19 @@ public sealed partial class ChartRendererTests
         lines = [.. ops.OfType<IrTextOp>().Where(static op => !IsNumber(op.Unicode))];
         lines.Count.ShouldBe(14, "one line each");
         lines.ShouldAllBe(static op => op.Unicode == "Payments received from customers in…");
+
+        // Letters without a break fill a line to within one of them.
+        ChartPlot letters = Of(2) with { Series = [Named([new string('l', 400), "B"], [10.0, 10.0])] };
+        double Widest(ChartTitle? title)
+        {
+            using var one = new ChartRendererTests();
+            return one.Paint(Chart(letters, [Axes()[0] with { Title = title }, Axes()[1]]))
+                .OfType<IrTextOp>().Where(static op => op.Unicode.StartsWith("ll", StringComparison.Ordinal)).Max(Advance);
+        }
+
+        const double Letter = 2.3;
+        Widest(null).ShouldBeInRange(cap - Letter, cap);
+        Widest(StyledTitle("Region")).ShouldBeInRange(cap - (Line10 / 2.0) - Letter, cap - (Line10 / 2.0));
     }
 
     // ------------------------------------------------------------- the marks ---

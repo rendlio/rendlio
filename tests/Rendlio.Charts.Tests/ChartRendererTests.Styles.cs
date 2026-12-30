@@ -102,13 +102,13 @@ public sealed partial class ChartRendererTests
         colours.Detail.ShouldNotBeNull().ShouldContain("c:style");
 
         using var line = new ChartRendererTests();
-        ChartSeries series = Line(0, "line", [10.0, 20.0], new Marker("square", null, null, null));
+        ChartSeries series = Line(0, "line", [10.0, 20.0]);
         IReadOnlyList<IrOp> wide = line.Paint(Chart(LinePlot(series), Axes()) with { Style = 26, Legend = RightLegend() });
         List<IrStrokePathOp> strokes = Polylines(wide, Accent1);
         strokes[0].WidthPt.ShouldBe(7.0 * 0.75, "seven times the theme's first line");
         strokes[1].WidthPt.ShouldBe(4.0, "and at most 4 pt in the legend");
         IrFillPathOp marker = Markers(wide, Accent1)[0];
-        (marker.Path[1].Args[0] - marker.Path[0].Args[0]).ShouldBe(1.0 + (16.0 * 0.75), 1e-9);
+        (marker.Path[1].Args[0] - marker.Path[3].Args[0]).ShouldBe(13.0, 1e-9, "§8: twice the line and three points, in whole ones");
     }
 
     /// <summary>§7: a workbook with no theme is drawn in Excel's own: its accents, its face and its line of 1 pt.</summary>

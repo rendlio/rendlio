@@ -35,33 +35,30 @@ internal sealed partial class ChartPlanBuilder
 
     // ------------------------------------------------------------- §4 step 4 ---
 
-    /// <summary>
-    /// Where an axis stands on the one it crosses, and which side of the plot its own things are on (§5).
-    /// </summary>
-    /// <param name="axis">The axis.</param>
-    /// <param name="at">Where it crosses the other, from the plot's left or bottom (0) to its right or top (1).</param>
-    /// <param name="reversed">Whether the axis it crosses runs backwards.</param>
-    private static AxisPlace PlaceOf(ChartAxis axis, double at, bool reversed)
-    {
-        bool far = reversed != (axis is { CrossesAt: null, Crosses: AxisCrossing.Maximum });
-        return axis.TickLabelPosition switch
-        {
-            TickLabelPosition.Low => new AxisPlace(at, far, LabelsFar: reversed, Outside: true),
-            TickLabelPosition.High => new AxisPlace(at, far, LabelsFar: !reversed, Outside: true),
-            _ => new AxisPlace(at, far, LabelsFar: far, Outside: far ? at >= 1.0 : at <= 0.0),
-        };
-    }
-
     /// <summary>One axis as it is laid out, or <see langword="null"/> for no axis at all.</summary>
     /// <remarks>A deleted one (<c>c:delete</c>) has no line, no marks and no labels, but keeps its title (measured, FS-05 §4).</remarks>
-    private AxisPlan? PlanAxis(ChartAxis? axis, double at, bool reversed) => axis is null
-        ? null
-        : new AxisPlan(
+    /// <param name="axis">The axis, or <see langword="null"/>.</param>
+    /// <param name="upright">Whether it runs up the plot.</param>
+    /// <returns>The axis, which has its place on the other one only after <see cref="AxisPlan.At"/>.</returns>
+    private AxisPlan? PlanAxis(ChartAxis? axis, bool upright)
+    {
+        if (axis is null)
+        {
+            return null;
+        }
+
+        if (LabelsShown(axis))
+        {
+            ReportDecorated(OverChart(axis.TxPr), axis.Kind == AxisKind.Value ? ChartConstruct.AxisValue : ChartConstruct.AxisCategory);
+        }
+
+        return new AxisPlan(
             axis,
-            PlaceOf(axis, at, reversed),
+            default,
             LabelTextOf(axis),
-            axis.Title is { } title ? TitleOf(title, ChartDefaults.UntitledAxis) : null,
-            axis is { Deleted: false, DisplayUnits: { Label: { } label } units } ? TitleOf(label, units.Text) : null);
+            axis.Title is { } title ? TitleOf(title, ChartDefaults.UntitledAxis, upright) : null,
+            axis is { Deleted: false, DisplayUnits: { Label: { } label } units } ? TitleOf(label, units.Text, upright) : null);
+    }
 
     /// <summary>
     /// Where along the categories the value axis crosses them: at an end, or — with a <c>c:crossesAt</c> —
@@ -107,7 +104,7 @@ internal sealed partial class ChartPlanBuilder
         ManualPlot? manual = ReadManualPlot(body);
         (double left, double right) = TitleBands(vertical);
         (double bottom, double top) = TitleBands(horizontal);
-        double titlesBeside = left + right;
+        double underTitles = body.H - bottom - top;
 
         // What the labels alone take outside the plot, which an outer layout's rectangle includes.
         double leftLabels = 0.0;
@@ -148,7 +145,7 @@ internal sealed partial class ChartPlanBuilder
                     ? stated.Rect.H - (stated.Outer ? overLabels + underLabels : 0.0)
                     : body.H - top - bottom;
                 double slot = (slots with { Plot = new IrRect(0.0, 0.0, 0.0, Math.Max(0.0, height)) }).Width;
-                _sideFit = FitSideLabels(up, slot, (body.W - titlesBeside - rightHalf) / 2.0);
+                _sideFit = FitSideLabels(up, slot, (body.W - up.TitleLinesPt - rightHalf - ChartDefaults.SideLabelPadPt) / 2.0);
                 widest = categories.Widest(label => SideLines(label, up.Text, _sideFit).Max(static line => line.WidthPt));
             }
             else
@@ -180,11 +177,11 @@ internal sealed partial class ChartPlanBuilder
         if (!slots.Transposed && slots.Count > 0 && horizontal is { Labelled: true } under)
         {
             AxisText text = under.Text;
-            double width = manual is { } stated
+            double width = Math.Max(ChartDefaults.MinPlotPt, manual is { } stated
                 ? stated.Rect.W - (stated.Outer ? leftLabels + rightLabels : 0.0)
-                : body.W - left - right;
-            double slot = (slots with { Plot = new IrRect(0.0, 0.0, Math.Max(0.0, width), 0.0) }).Width;
-            _categoryFit = FitLabels(under.Axis, text, categories, slot, body.H);
+                : body.W - left - right);
+            double slot = (slots with { Plot = new IrRect(0.0, 0.0, width, 0.0) }).Width;
+            _categoryFit = FitLabels(under.Axis, text, categories, slot, width, body);
             ReserveAlong(under, _categoryFit.HeightPt);
 
             // The first and the last label are kept inside the chart area: where one reaches past the plot
@@ -210,11 +207,22 @@ internal sealed partial class ChartPlanBuilder
         PlaceTitles(body, vertical, horizontal);
         if (manual is not { } layout)
         {
+            if (body.W <= 0.0 || body.H <= 0.0)
+            {
+                return new IrRect(body.X, body.Y, 0.0, 0.0);
+            }
+
+            // A low chart keeps half of its height for the plot, and the labels slide out under it; one with no
+            // room at all keeps a line of a plot, beside whatever its labels take (measured, FS-05 §4).
+            double least = Math.Max(ChartDefaults.MinPlotPt, (underTitles - ChartDefaults.LabelShareTrimPt) / 2.0);
+            double high = Math.Max(body.H - top - bottom, least);
+            top = horizontal is { Labelled: true, Place.LabelsFar: true } ? Math.Min(top, body.H - bottom - high) : top;
+            double wide = Math.Max(body.W - left - right, ChartDefaults.MinPlotPt);
             return new IrRect(
-                body.X + left,
-                body.Y + top,
-                Math.Max(0.0, body.W - left - right),
-                Math.Max(0.0, body.H - top - bottom));
+                slots.Transposed ? body.X + body.W - right - wide : body.X + left,
+                body.Y + Math.Max(0.0, top),
+                wide,
+                high);
         }
 
         if (!layout.Outer)
@@ -254,6 +262,40 @@ internal sealed partial class ChartPlanBuilder
                 bottom += band;
             }
         }
+    }
+
+    /// <summary>
+    /// §5 step 7's last word on a value axis along the plot: where its labels are wider than they are apart, only
+    /// every n-th of them is there, with its mark and its gridline; the ends and the minor marks stay
+    /// (measured on fifteen charts). A unit the file states is drawn as stated.
+    /// </summary>
+    /// <param name="scale">The axis's scale.</param>
+    /// <param name="labels">One label a tick.</param>
+    /// <param name="axis">The axis.</param>
+    /// <param name="length">How long it is.</param>
+    private (ValueScale Scale, string[] Labels) Thinned(ValueScale scale, string[] labels, ChartAxis? axis, double length)
+    {
+        double apart = length / ((scale.Max - scale.Min) / scale.Unit);
+        AxisText text = LabelTextOf(axis);
+        if (!LabelsShown(axis) || axis?.MajorUnit is not null || LabelTurn(text) != 0.0 || labels.Length < 2 || !(apart > 0.0))
+        {
+            return (scale, labels);
+        }
+
+        int step = (int)Math.Clamp(Math.Ceiling((Widest(labels, text) - LabelSlack) / apart), 1.0, labels.Length);
+        if (step == 1)
+        {
+            return (scale, labels);
+        }
+
+        // On an axis of more than two divisions it is sometimes a coarser unit instead, by no rule found (OPEN-40).
+        if (labels.Length > 3)
+        {
+            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, LabelsThinnedDetail);
+        }
+
+        double unit = Math.Min(step * scale.Unit, double.MaxValue);
+        return (scale with { Unit = unit, UnitBeforeThinning = scale.Unit }, [.. labels.Where((_, index) => index % step == 0)]);
     }
 
     /// <summary>The widest of a value axis's labels.</summary>
@@ -372,12 +414,13 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     /// <param name="stated">The element.</param>
     /// <param name="automatic">What Excel writes when it states no text.</param>
+    /// <param name="upright">Whether it stands beside an axis that runs up the plot, and reads upwards.</param>
     /// <remarks>
     /// §7's order: the runs' own properties, the element's <c>c:txPr</c>, the chart's, and then 10 pt bold
     /// in the theme's minor face. A title of several differently styled runs is drawn in its first run's
     /// look throughout, and said.
     /// </remarks>
-    private AxisTitle? TitleOf(ChartTitle stated, string automatic)
+    private AxisTitle? TitleOf(ChartTitle stated, string automatic, bool upright)
     {
         IReadOnlyList<ChartTextRun> runs = stated.Runs is { Count: > 0 } own
             ? own
@@ -395,6 +438,7 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.Title, FeatureStatus.Approximated, AxisTitleRunsDetail);
         }
 
+        ReportTurn(stated, upright ? -90.0 : 0.0);
         return new AxisTitle(text, look.Font, look.SizePt, look.Color, _text.LineHeight(look.Font, look.SizePt), stated);
     }
 
@@ -418,6 +462,7 @@ internal sealed partial class ChartPlanBuilder
             Bold = own.Bold ?? chart.Bold,
             Italic = own.Italic ?? chart.Italic,
             Color = own.Color ?? chart.Color,
+            Decorated = own.Decorated ?? chart.Decorated,
         };
     }
 
@@ -455,20 +500,25 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="text">Its labels' look.</param>
     /// <param name="categories">The labels.</param>
     /// <param name="slot">The room one category has along the axis.</param>
-    /// <param name="height">What the chart has for the plot and its labels together.</param>
+    /// <param name="width">How long the axis is.</param>
+    /// <param name="body">What the chart has for the plot and its labels together.</param>
     /// <returns>Which labels are drawn, at what turn and over how many lines.</returns>
     /// <remarks>
-    /// Measured over fourteen charts of 5 to 60 labels (FS-05 §5). Level while every label fits its slot, then
-    /// level over as many lines as it takes while every word does. Past that the labels turn: with every label, then
-    /// every second, then every third, at 45° as soon as the room between two of them takes a line set
-    /// slantwise, or upright as soon as it takes one set on end — and a turned label longer than half of the
-    /// chart's height leaves room for is cut with an ellipsis. A <c>c:tickLblSkip</c> is the file's and
-    /// is kept: the same steps are then taken once, with the room of that many slots. So is a stated turn.
+    /// Measured over some sixty charts of 4 to 365 labels (FS-05 §5). Every n-th label is drawn, n the least for
+    /// which n slots are enough for one of four ways, asked in this order: level on one line; level over as
+    /// many lines as its words need, while those fit half of the chart's height; at 45°, when a line set
+    /// slantwise fits; upright, when one set on end does. So years are thinned before they are set on end only
+    /// where two slots hold one of them and one slot does not hold a line. A turned label longer than half of
+    /// the chart's height leaves room for is cut with an ellipsis. A <c>c:tickLblSkip</c> is the file's and is
+    /// kept: the same four are then asked once, with the room of that many slots. So is a stated turn.
     /// </remarks>
-    private LabelFit FitLabels(ChartAxis axis, AxisText text, CategoryLabels categories, double slot, double height)
+    private LabelFit FitLabels(ChartAxis axis, AxisText text, CategoryLabels categories, double slot, double width, IrRect body)
     {
         double line = text.LineHeightPt;
-        double widest = categories.Widest(label => _text.Measure(label, text.Font, text.SizePt));
+        double height = body.H;
+
+        // No label is asked for more than the chart could show of it.
+        double widest = categories.Widest(label => _text.MeasureUpTo(label, text.Font, text.SizePt, body.W + body.H));
         int? stated = axis.TickLabelSkip is { } skips ? Math.Max(1, skips) : null;
         if (slot <= 0.0)
         {
@@ -478,50 +528,78 @@ internal sealed partial class ChartPlanBuilder
         if (text.RotationDeg is { } rotation && Math.Abs(rotation) <= 90.0)
         {
             double needed = widest + ChartDefaults.CategoryLabelPadPt;
-            double needs = rotation == 0.0 ? needed : Math.Min(needed, line / Math.Abs(ChartMath.Sin(rotation)));
-            int computed = (int)Math.Min(int.MaxValue, Math.Ceiling(needs / slot));
-            return Turned(Math.Max(1, stated ?? computed), rotation);
+            return Turned(
+                stated ?? SkipFor(rotation == 0.0 ? needed : Math.Min(needed, line / Math.Abs(ChartMath.Sin(rotation)))),
+                rotation);
         }
 
-        double room = slot * (stated ?? 1);
-        if (widest <= room + LabelSlack)
+        int level = SkipFor(widest - LabelSlack);
+        int words = SkipFor(categories.Widest(WidestWord) - LabelSlack);
+        int most = Math.Max(1, (int)Math.Floor(ChartDefaults.CategoryLabelShare * height / line));
+        if (stated is { } skip)
         {
-            return new LabelFit(stated ?? 1, 0.0, line, 1, room);
+            return level <= skip ? Level(skip)
+                : words <= skip && Holds(skip) ? Wrapped(skip)
+                : Turned(skip, slot * skip >= line * ChartDefaults.SlantedLineFactor ? -45.0 : -90.0);
         }
 
-        double widestWord = categories.Widest(label =>
-            label.Split(' ').Select(word => _text.Measure(word, text.Font, text.SizePt)).Max());
-        if (widestWord <= room + LabelSlack)
+        int onEnd = SkipFor(line * ChartDefaults.UprightLineFactor);
+        int least = Math.Min(level, onEnd);
+        if (level > 1 && words == 1 && !Holds(1))
         {
-            int lines = (int)categories.Widest(label => _text.Wrap(label, text.Font, text.SizePt, room + LabelSlack).Count);
-            if (line * lines <= ChartDefaults.CategoryLabelShare * height)
-            {
-                return new LabelFit(stated ?? 1, 0.0, line * lines, lines, room);
-            }
-
             Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, LabelsTurnedDetail);
         }
-
-        double slanted = line * ChartDefaults.SlantedLineFactor;
-        for (int skip = stated ?? 1; skip < int.MaxValue; skip++)
+        else if (words < level && words <= least)
         {
-            if (slot * skip >= slanted)
+            // More room is fewer lines, never more: the least that brings them down to what the chart holds. An axis
+            // of more labels than a page has points is asked once, not for every step on the way.
+            int end = categories.Count > ChartDefaults.MaxLabelsSearched ? words + 1 : least + 1;
+            int low = words;
+            int high = end;
+            while (low < high)
             {
-                return Turned(skip, -45.0);
+                int middle = low + ((high - low) / 2);
+                (low, high) = Holds(middle) ? (low, middle) : (middle + 1, high);
             }
 
-            if (slot * skip >= line || stated is not null)
+            if (low < end && low < level)
             {
-                return Turned(skip, -90.0);
+                return Wrapped(low);
             }
-
-            // Past the first few the answer is a division: the smallest skip that makes room for a line.
-            skip = Math.Max(skip, (int)Math.Min(int.MaxValue - 2.0, Math.Floor(line / slot)) - 1);
         }
 
-        return new LabelFit(1, 0.0, line, 1, slot);
+        if (level <= least)
+        {
+            // An axis with no room for two of them has the first alone, cut to what the chart has (measured).
+            return level > 1 && 2.0 * widest > width
+                ? new LabelFit(Math.Max(1, categories.Count), 0.0, line, 1, body.W)
+                : Level(level);
+        }
 
-        LabelFit Turned(int skip, double turn)
+        return Turned(least, slot * least >= line * ChartDefaults.SlantedLineFactor ? -45.0 : -90.0);
+
+        int SkipFor(double needs) => (int)Math.Clamp(Math.Ceiling(needs / slot), 1.0, int.MaxValue - 2.0);
+
+        // Whether no label has more lines than the chart's height holds, with the room of that many slots.
+        bool Holds(int every) => categories.All(label => LinesIn(label, every) <= most);
+
+        int LinesIn(string label, int every) =>
+            _text.Wrap(label, text.Font, text.SizePt, (slot * every) + LabelSlack, most + 1).Count;
+
+        LabelFit Level(int every) => new(every, 0.0, line, 1, slot * every);
+
+        LabelFit Wrapped(int every)
+        {
+            int lines = (int)categories.Widest(label => LinesIn(label, every));
+            return new LabelFit(every, 0.0, line * lines, lines, slot * every);
+        }
+
+        double WidestWord(string label) => label
+            .Split(' ')
+            .Take(ChartDefaults.MaxLabelWords)
+            .Max(word => _text.MeasureUpTo(word, text.Font, text.SizePt, body.W));
+
+        LabelFit Turned(int every, double turn)
         {
             double sine = Math.Abs(ChartMath.Sin(turn));
             double longest = turn == 0.0
@@ -529,9 +607,14 @@ internal sealed partial class ChartPlanBuilder
                 : ((ChartDefaults.CategoryLabelShare * height) - (line * ChartMath.Cos(turn))) / sine;
             var cut = new SideFit(1, 1, Math.Max(0.0, longest));
             double drawn = widest <= longest ? widest : categories.Widest(label => SideLines(label, text, cut)[0].WidthPt);
-            return new LabelFit(skip, turn, TurnedHeight(line, turn, drawn), 1, Math.Max(0.0, longest));
+            return new LabelFit(every, turn, TurnedHeight(line, turn, drawn), 1, Math.Max(0.0, longest));
         }
     }
+
+    /// <summary>The detail a level value axis whose labels are wider than they are apart carries.</summary>
+    private const string LabelsThinnedDetail =
+        "The labels of this value axis are wider than they are apart, so only every n-th of them is drawn, with its "
+        + "gridline. Excel does the same or takes a coarser unit; when it does which is not settled (FS-05 §5, OPEN-40).";
 
     /// <summary>The detail labels that are turned where Excel does not turn them carry.</summary>
     private const string LabelsTurnedDetail =
@@ -579,18 +662,32 @@ internal sealed partial class ChartPlanBuilder
             return [(label, whole)];
         }
 
+        // One line more than are drawn, which tells that the label is cut.
         List<string> lines = [];
-        foreach (string line in _text.Wrap(label, text.Font, text.SizePt, fit.CapPt))
+        bool blankFits = Measured(" ") <= fit.CapPt;
+        int at = 0;
+        foreach (string line in _text.Wrap(label, text.Font, text.SizePt, fit.CapPt, fit.Lines + 1))
         {
             string rest = line;
-            while (lines.Count <= fit.Lines && Measured(rest) > fit.CapPt)
+            do
             {
                 int taken = Longest(rest, string.Empty);
                 lines.Add(rest[..taken]);
                 rest = rest[taken..];
             }
+            while (rest.Length > 0 && lines.Count <= fit.Lines);
 
-            lines.Add(rest);
+            // Where not even a blank fits a line, the one between two words has a line of its own (measured).
+            at = label.IndexOf(line, at, StringComparison.Ordinal) + line.Length;
+            if (!blankFits && at < label.Length && label[at] == ' ')
+            {
+                lines.Add(string.Empty);
+            }
+
+            if (lines.Count > fit.Lines)
+            {
+                break;
+            }
         }
 
         if (lines.Count <= fit.Lines)
@@ -600,6 +697,13 @@ internal sealed partial class ChartPlanBuilder
 
         List<(string Text, double WidthPt)> drawn = [.. lines.Take(fit.Lines - 1).Select(line => (line, Measured(line)))];
         string last = lines[fit.Lines - 1];
+        if (last.Length == 0)
+        {
+            // A blank is what is cut: Excel draws nothing for it, and no ellipsis either (measured).
+            drawn.Add((last, 0.0));
+            return drawn;
+        }
+
         if (Measured(last + ChartDefaults.Ellipsis) > fit.CapPt)
         {
             // Back to the word before, and inside a word only when there is no word before.
@@ -611,13 +715,21 @@ internal sealed partial class ChartPlanBuilder
         drawn.Add((last + ChartDefaults.Ellipsis, Measured(last)));
         return drawn;
 
-        double Measured(string part) => _text.Measure(part, text.Font, text.SizePt);
+        double Measured(string part) => _text.MeasureUpTo(part, text.Font, text.SizePt, fit.CapPt);
 
-        // The most characters that fit the cap with what follows them, and never none.
+        // The most characters that fit the cap with what follows them, and never none: doubled until they do not
+        // fit, then halved, so that a label of thousands of letters is asked for the few that are drawn.
         int Longest(string part, string tail)
         {
-            int low = 1;
-            int high = part.Length;
+            int low = Math.Min(1, part.Length);
+            int high = 2;
+            while (high < part.Length && Measured(part[..high] + tail) <= fit.CapPt)
+            {
+                low = high;
+                high *= 2;
+            }
+
+            high = Math.Min(high, part.Length);
             while (low < high)
             {
                 int middle = (low + high + 1) / 2;
@@ -791,7 +903,7 @@ internal sealed partial class ChartPlanBuilder
         ChartAxis axis = plan.Axis;
         bool horizontal = !slots.Transposed;
         double lineAt = LineAt(plotRect, horizontal, plan.Place);
-        (uint Color, double WidthPt)? line = axis.Deleted ? null : PaintAxisLine(plotRect, horizontal, axis, lineAt);
+        AxisPen? line = axis.Deleted ? null : PaintAxisLine(plotRect, horizontal, axis, lineAt);
 
         // The floor under both skips. §5's own formula already thins the labels of a dense axis, but
         // an explicit c:tickLblSkip or c:tickMarkSkip of 1 overrides it, and n is a count the file
@@ -849,12 +961,16 @@ internal sealed partial class ChartPlanBuilder
             string label = categories[(int)index];
             List<(string Text, double WidthPt)> lines = fit switch
             {
-                { TurnDeg: not 0.0 } => SideLines(label, text, new SideFit(1, 1, fit.RoomPt)),
                 { Lines: > 1 } => [.. _text.Wrap(label, text.Font, text.SizePt, fit.RoomPt + LabelSlack).Select(line => (line, _text.Measure(line, text.Font, text.SizePt)))],
-                _ => [(label, _text.Measure(label, text.Font, text.SizePt))],
+                _ => SideLines(label, text, new SideFit(1, 1, fit.RoomPt + LabelSlack)),
             };
             for (int at = 0; at < lines.Count; at++)
             {
+                if (lines[at].Text.Length == 0)
+                {
+                    continue;
+                }
+
                 // Lines run downwards from the axis; over the axis the last of them is the near one.
                 double shift = (far ? at - lines.Count + 1 : at) * text.LineHeightPt;
                 DrawBesideLabel(
@@ -907,7 +1023,7 @@ internal sealed partial class ChartPlanBuilder
             : (place.LabelsFar ? plotRect.X + plotRect.W : plotRect.X);
 
     /// <summary>An axis's line, and the pen its marks take from it — <see langword="null"/> for no line, and then no marks either.</summary>
-    private (uint Color, double WidthPt)? PaintAxisLine(IrRect plotRect, bool horizontal, ChartAxis axis, double lineAt)
+    private AxisPen? PaintAxisLine(IrRect plotRect, bool horizontal, ChartAxis axis, double lineAt)
     {
         if (axis.Line is { NoLine: true })
         {
@@ -916,14 +1032,15 @@ internal sealed partial class ChartPlanBuilder
 
         uint color = LineColorOf(axis.Line, LineColor, ChartConstruct.SeriesColors).Value;
         double width = Width(axis.Line?.WidthPt, LineWidthPt);
+        var pen = new AxisPen(color, width, DashOf(axis.Line?.Dash, width));
         _ops.Add(horizontal
-            ? new IrLineOp(plotRect.X, lineAt, plotRect.X + plotRect.W, lineAt, color, width)
-            : new IrLineOp(lineAt, plotRect.Y, lineAt, plotRect.Y + plotRect.H, color, width));
-        return (color, width);
+            ? new IrLineOp(plotRect.X, lineAt, plotRect.X + plotRect.W, lineAt, pen.Color, pen.WidthPt, pen.Dash)
+            : new IrLineOp(lineAt, plotRect.Y, lineAt, plotRect.Y + plotRect.H, pen.Color, pen.WidthPt, pen.Dash));
+        return pen;
     }
 
     /// <summary>One mark across an axis line: outward is towards the side the axis's title is on.</summary>
-    private void AddMark(bool horizontal, double at, double lineAt, TickExtents mark, bool far, (uint Color, double WidthPt) pen)
+    private void AddMark(bool horizontal, double at, double lineAt, TickExtents mark, bool far, AxisPen pen)
     {
         // Down is outward under a horizontal axis, left beside a vertical one; at the far end it is the
         // other way.
@@ -932,8 +1049,8 @@ internal sealed partial class ChartPlanBuilder
         double low = lineAt + Math.Min(outward, inward);
         double high = lineAt + Math.Max(outward, inward);
         _ops.Add(horizontal
-            ? new IrLineOp(at, low, at, high, pen.Color, pen.WidthPt)
-            : new IrLineOp(low, at, high, at, pen.Color, pen.WidthPt));
+            ? new IrLineOp(at, low, at, high, pen.Color, pen.WidthPt, pen.Dash)
+            : new IrLineOp(low, at, high, at, pen.Color, pen.WidthPt, pen.Dash));
     }
 
     /// <summary>§5's tick-mark tokens, as lengths outward from and inward past the axis line.</summary>
@@ -960,7 +1077,7 @@ internal sealed partial class ChartPlanBuilder
     {
         double unit = axis.MinorUnit is { } stated && double.IsFinite(stated) && stated > 0.0
             ? stated
-            : scale.Unit / ChartDefaults.MinorPerMajor;
+            : (scale.UnitBeforeThinning ?? scale.Unit) / ChartDefaults.MinorPerMajor;
         double count = Math.Floor(((scale.Max - scale.Min) / unit) + 1e-9);
         if (!double.IsFinite(count) || count > DrawableTicks)
         {
@@ -1163,6 +1280,29 @@ internal sealed record AxisPlan(ChartAxis Axis, AxisPlace Place, AxisText Text, 
     /// <summary>Whether the axis draws labels.</summary>
     internal bool Labelled => Axis is { Deleted: false, TickLabelPosition: not TickLabelPosition.None };
 
+    /// <summary>What the lines of its title and of its units take, without the gaps about them.</summary>
+    internal double TitleLinesPt =>
+        (Title is { Overlay: false } title ? title.LineHeightPt : 0.0) + (Units is { Overlay: false } units ? units.LineHeightPt : 0.0);
+
+    /// <summary>
+    /// The same axis where it stands on the one it crosses, with the side of the plot its own things are on (§5).
+    /// </summary>
+    /// <param name="at">Where it crosses the other, from the plot's left or bottom (0) to its right or top (1).</param>
+    /// <param name="reversed">Whether the axis it crosses runs backwards.</param>
+    internal AxisPlan At(double at, bool reversed)
+    {
+        bool far = reversed != (Axis is { CrossesAt: null, Crosses: AxisCrossing.Maximum });
+        return this with
+        {
+            Place = Axis.TickLabelPosition switch
+            {
+                TickLabelPosition.Low => new AxisPlace(at, far, LabelsFar: reversed, Outside: true),
+                TickLabelPosition.High => new AxisPlace(at, far, LabelsFar: !reversed, Outside: true),
+                _ => new AxisPlace(at, far, LabelsFar: far, Outside: far ? at >= 1.0 : at <= 0.0),
+            },
+        };
+    }
+
     /// <summary>The top of the title's line box, or its left when the axis runs up the plot.</summary>
     internal double TitlePt { get; set; }
 
@@ -1178,6 +1318,12 @@ internal readonly record struct TickExtents(double OutwardPt, double InwardPt)
     /// <summary>Whether there is a mark at all.</summary>
     internal bool Drawn => OutwardPt > 0.0 || InwardPt > 0.0;
 }
+
+/// <summary>What an axis's line and its marks are drawn with.</summary>
+/// <param name="Color">The colour.</param>
+/// <param name="WidthPt">The width, in points.</param>
+/// <param name="Dash">The dash pattern, in points, or <see langword="null"/>.</param>
+internal readonly record struct AxisPen(uint Color, double WidthPt, IReadOnlyList<double>? Dash);
 
 /// <summary>The plot rectangle a <c>c:manualLayout</c> states (§4.5).</summary>
 /// <param name="Rect">The rectangle, in sheet points.</param>

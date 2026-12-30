@@ -186,6 +186,21 @@ internal sealed partial class ChartPlanBuilder
         "This chart's c:style is one whose bars, slices and lines have gradients and shadows; they are drawn "
         + "flat, in the colours the gradients are made from (FS-05 §7).";
 
+    /// <summary>The detail a line that states more than a colour, a width and a dash carries.</summary>
+    private const string LineSimplifiedDetail =
+        "A line of this chart is a double one, is coloured by a gradient or a pattern, or ends in an arrow; it is "
+        + "drawn as one line of one colour without the arrow (FS-05 §7).";
+
+    /// <summary>The detail a text that states more than a face, a size, a weight and a colour carries.</summary>
+    private const string TextDecorationDetail =
+        "Text of this chart is underlined, struck through, in capitals, raised, spaced out, outlined or filled "
+        + "with more than one colour; it is drawn without that (FS-05 §7).";
+
+    /// <summary>The detail a title turned otherwise than it is drawn carries.</summary>
+    private const string TitleTurnDetail =
+        "This title states a turn that is not drawn: a title over the chart or under it is level, and one beside "
+        + "an axis reads upwards (FS-05 §10).";
+
     /// <summary>The detail a stated shadow, glow or bevel carries.</summary>
     private const string EffectsDetail =
         "A shape of this chart states an effect — a shadow, a glow or a bevel — which is not drawn "
@@ -403,10 +418,11 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="body">What the title and the legend left.</param>
     private void PaintPlot(PlotGroup group, ChartAxes axes, IReadOnlyList<PlotSeries> plots, CategoryLabels categories, IrRect body)
     {
-        ValueScale scale = BuildScale(axes, plots, DivisionsIn(body, axes.Value, axes.Category, group.Transposed));
-        string[] labels = ValueLabels(AxisFormatCode(axes.Value), scale, axes.Value);
-        bool onTicks = axes.Value?.CrossBetween == CrossBetween.MidCat
-            && group.Members.All(static member => member.Family != PlotFamily.Bar);
+        // Excel stands an area alone on the axes' own ends when the part does not say where (measured).
+        bool areas = group.Members.All(static member => member.Family == PlotFamily.Area);
+        bool onTicks = axes.Value?.CrossBetween is { } stated
+            ? stated == CrossBetween.MidCat && group.Members.All(static member => member.Family != PlotFamily.Bar)
+            : areas;
         CategorySlots slots = new(
             default,
             group.Transposed,
@@ -414,12 +430,23 @@ internal sealed partial class ChartPlanBuilder
             categories.Count,
             onTicks);
 
+        AxisPlan? value = PlanAxis(axes.Value, upright: !group.Transposed);
+        AxisPlan? category = PlanAxis(axes.Category, upright: group.Transposed);
+        ValueScale scale = BuildScale(axes, plots, DivisionsIn(body, value, category, group.Transposed));
+        string? code = AxisFormatCode(axes.Value);
+        string[] labels = ValueLabels(code, scale, axes.Value);
+        labels = group.Transposed ? labels : Shown(labels, code, scale, axes.Value);
         double baseline = CrossingValue(axes.Category, scale);
-        AxisPlan? value = PlanAxis(axes.Value, CategoryCrossing(axes.Value, axes.Category, slots), slots.Reversed);
-        AxisPlan? category = PlanAxis(axes.Category, scale.Position(baseline), scale.MaxMin);
+        value = value?.At(CategoryCrossing(axes.Value, axes.Category, slots), slots.Reversed);
+        category = category?.At(scale.Position(baseline), scale.MaxMin);
         IrRect plotRect = group.Transposed
             ? LayOutAxes(body, category, value, slots, categories, [], labels)
             : LayOutAxes(body, value, category, slots, categories, labels, []);
+        if (group.Transposed)
+        {
+            (scale, labels) = Thinned(scale, labels, axes.Value, plotRect.W);
+            labels = Shown(labels, code, scale, axes.Value);
+        }
 
         // §4 steps 1-4's bands can take the whole inner rect — a small frame with wide value labels,
         // a title that wraps to several lines, a legend of many rows. Every paint below then
@@ -498,28 +525,24 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     /// <param name="body">What the title and the legend left of the chart area.</param>
     /// <param name="axis">The value axis.</param>
-    /// <param name="other">The axis it is paired with, whose labels shorten it.</param>
+    /// <param name="other">The axis it is paired with, whose labels and title shorten it.</param>
     /// <param name="horizontal">Whether the axis runs along the plot's bottom.</param>
-    private int DivisionsIn(IrRect body, ChartAxis? axis, ChartAxis? other, bool horizontal)
+    /// <remarks>
+    /// Excel decides this before it knows how much room the other axis's labels take: it counts one line for
+    /// those under the plot and nothing for those beside it, and beside long names it draws a value axis with
+    /// labels as near as 17 pt (measured, FS-05 §5).
+    /// </remarks>
+    private static int DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
     {
-        if (!LabelsShown(axis))
+        if (axis is not { Labelled: true })
         {
             return ChartDefaults.MaxDivisions;
         }
 
-        double size = LabelTextOf(axis).SizePt;
-        AxisText beside = LabelTextOf(other);
-        double length = horizontal
-            ? body.W - beside.LineHeightPt
-            : body.H - (LabelsShown(other) ? beside.LineHeightPt + UnderLabelGap(beside) : 0.0);
-        double pitch = size * (horizontal ? ChartDefaults.SideBySideLabelPitchFactor : ChartDefaults.LabelPitchFactor);
-        double fit = Math.Floor(length / pitch);
-
-        // Never fewer than two: an axis with zero inside it has a tick there whatever its unit, so no
-        // step up the ladder would bring it to one.
-        return fit >= ChartDefaults.MaxDivisions ? ChartDefaults.MaxDivisions
-            : fit >= ChartDefaults.MinDivisions ? (int)fit
-            : ChartDefaults.MinDivisions;
+        double length = (horizontal ? body.W : body.H - (other is { Labelled: true } ? other.Text.LineHeightPt : 0.0))
+            - (other?.TitleLinesPt ?? 0.0);
+        double pitch = axis.Text.SizePt * (horizontal ? ChartDefaults.SideBySideLabelPitchFactor : ChartDefaults.LabelPitchFactor);
+        return (int)Math.Clamp(Math.Floor(length / pitch), 1.0, ChartDefaults.MaxDivisions);
     }
 
     /// <summary>
@@ -805,7 +828,8 @@ internal sealed partial class ChartPlanBuilder
     /// them vanish with the §12 sentence the plan retired — a chart whose only markers sit on a line
     /// plot bound to a second axis pair would carry no <c>F-CHT-markers</c> entry at all. The tests
     /// are §12's own rows, read off the model rather than the markup: a series' <c>c:marker</c> whose
-    /// symbol is not <c>none</c> (a symbol-less one included), a point's <c>c:symbol</c> that is not
+    /// symbol is not <c>none</c> (a symbol-less one included, and one that a line or a scatter does not state at
+    /// all, which Excel draws too), a point's <c>c:symbol</c> that is not
     /// <c>none</c>, a <c>c:smooth</c> of 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is
     /// not deleted, a <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4004, W4013,
     /// W4007) is raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
@@ -820,7 +844,7 @@ internal sealed partial class ChartPlanBuilder
 
         foreach (ChartSeries one in plot.Series)
         {
-            markers |= StatesMarkers(one);
+            markers |= StatesMarkers(one) || (one.Marker is null && plot.Element is "lineChart" or "scatterChart");
             smooth |= one.Smooth == true;
             labels |= LabelsRequested(one.Labels);
             explosion |= StatesExplosion(one);
@@ -847,18 +871,8 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>§4.8: a <c>c:dLbls</c> requests labels when one of its five <c>c:show…</c> flags is set.</summary>
-    /// <remarks>
-    /// Every chart Excel saves carries a <c>c:dLbls</c> whose flags are all 0, on the plot — it asks for
-    /// nothing, and an entry for it would be a deviation on every ordinary chart.
-    /// </remarks>
-    private static bool LabelsRequested(DataLabels? labels) =>
-        labels is { Deleted: false }
-        && (labels.ShowValue == true
-            || labels.ShowCategoryName == true
-            || labels.ShowSeriesName == true
-            || labels.ShowPercent == true
-            || labels.ShowLegendKey == true);
+    /// <summary>§4.8: whether a <c>c:dLbls</c> asks for labels (<see cref="DataLabels.Requested"/>).</summary>
+    private static bool LabelsRequested(DataLabels? labels) => labels is { Requested: true };
 
     /// <summary>
     /// §12's markers row, read off one series: its own <c>c:marker</c> whose symbol is not
@@ -1072,12 +1086,17 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§7's colour at one step of the cycle.</summary>
     private Rgba CycleColor(int index, int count) => _style.Color(index, count);
 
-    /// <summary>What a bar, an area or a slice is edged with: the file's own line, or the one its style gives it.</summary>
+    /// <summary>
+    /// What a bar, an area or a slice is edged with: the file's own line — when that has a colour or another
+    /// fill; a width alone is no outline (measured, FS-05 §7) — or the one its style gives it.
+    /// </summary>
     private LineStyle? OutlineOf(LineStyle? stated, int index) => stated switch
     {
         { NoLine: true } => null,
-        not null => stated,
-        _ => _style.Outline(index) is { } color ? new LineStyle(color, LineWidthPt, false, false, false) : null,
+        { FillUnstated: false } => stated,
+        _ => _style.Outline(index) is { } color
+            ? new LineStyle(color, stated?.WidthPt ?? LineWidthPt, false, false, false) { Dash = stated?.Dash }
+            : null,
     };
 
     /// <summary>§7's index for one series — its <c>c:idx</c>, held to a number the cycle can take.</summary>
@@ -1118,15 +1137,17 @@ internal sealed partial class ChartPlanBuilder
             InvertNegative = one.InvertIfNegative == true,
             PointLooks = points,
 
-            // §7: the one series of a chart whose colours vary takes the cycle point by point; and one with a point
-            // of its own look, for whatever reason, is listed point by point in §9's legend.
-            Varied = (Varies(member.Plot) && one.Fill is null) || HasOwnPoints(one)
+            // §7: the one series of a chart whose colours vary takes the cycle point by point, and in §9's legend
+            // it is listed point by point even when its own fill leaves them all alike (measured). So is one with
+            // a point of its own look, for whatever reason.
+            Varied = Varies(member.Plot) || HasOwnPoints(one)
                 ? slot => new LegendItem(
                     string.Empty,
                     points?.GetValueOrDefault(slot) switch
                     {
                         { NoFill: true } => null,
                         { Color: { } own } => own,
+                        _ when one.Fill is { Kind: FillKind.None } => null,
                         _ => Varies(member.Plot) && one.Fill is null ? CycleColor(slot, categoryCount) : SeriesColor(index, one.Fill),
                     },
                     Line: null)
@@ -1162,7 +1183,7 @@ internal sealed partial class ChartPlanBuilder
             looks[at] = new PointLook(
                 point.Fill is null or { Kind: FillKind.None } ? null : SeriesColor(index, point.Fill),
                 point.Fill is null ? null : point.Fill.Kind == FillKind.None,
-                point.Line);
+                point.Line is { FillUnstated: true } ? null : point.Line);
         }
 
         return looks;
@@ -1363,8 +1384,7 @@ internal sealed partial class ChartPlanBuilder
         // because BuildScale's scale has a finite span (ValueScaleFactory.Create) and a unit
         // coarsened until its ticks fit the frame (Coarsen); that pair is the invariant every tick
         // loop in this plan — these labels, the gridlines, the marks — is bounded by.
-        double divisor = axis?.DisplayUnits?.Divisor is { } unit
-            && double.IsFinite(scale.Min / unit) && double.IsFinite(scale.Max / unit) ? unit : 1.0;
+        double divisor = LabelDivisor(scale, axis);
         string[] labels = new string[scale.TickCount];
         for (int index = 0; index < labels.Length; index++)
         {
@@ -1373,6 +1393,35 @@ internal sealed partial class ChartPlanBuilder
 
         return labels;
     }
+
+    /// <summary>
+    /// §5: the same labels as they are drawn. The General format has room for nine digits before the point on a
+    /// chart's axis and not for the eleven of a cell: a billion is <c>1E+09</c> (measured).
+    /// </summary>
+    /// <param name="labels"><see cref="ValueLabels"/>', which a level axis still keeps its room for.</param>
+    /// <param name="code">The format code, or <see langword="null"/> for General.</param>
+    /// <param name="scale">The axis's scale.</param>
+    /// <param name="axis">The axis.</param>
+    private string[] Shown(string[] labels, string? code, ValueScale scale, ChartAxis? axis)
+    {
+        if (code is { Length: > 0 } && !string.Equals(code, BuiltInFormatCodes.General, StringComparison.OrdinalIgnoreCase))
+        {
+            return labels;
+        }
+
+        double divisor = LabelDivisor(scale, axis);
+        return
+        [
+            .. labels.Select((label, index) => scale.Tick(index) / divisor is var value && Math.Abs(value) >= ChartDefaults.GeneralAxisLimit
+                ? value.ToString("0.#########E+00", System.Globalization.CultureInfo.InvariantCulture)
+                    .Replace(".", _context.Culture.DecimalSep, StringComparison.Ordinal)
+                : label),
+        ];
+    }
+
+    /// <summary>What <c>c:dispUnits</c> divides an axis's labels by, when that leaves numbers.</summary>
+    private static double LabelDivisor(ValueScale scale, ChartAxis? axis) => axis?.DisplayUnits?.Divisor is { } unit
+        && double.IsFinite(scale.Min / unit) && double.IsFinite(scale.Max / unit) ? unit : 1.0;
 
     /// <summary>
     /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the first cached point's
@@ -1514,7 +1563,7 @@ internal sealed partial class ChartPlanBuilder
         {
             double width = Width(_chart.AreaLine?.WidthPt, LineWidthPt);
             Rgba color = LineColorOf(_chart.AreaLine, BorderColor, ChartConstruct.SeriesColors);
-            _ops.Add(new IrStrokePathOp(outline, color.Value, width));
+            _ops.Add(new IrStrokePathOp(outline, color.Value, width, DashOf(_chart.AreaLine?.Dash, width)));
         }
 
         if (_chart.HasStylePart)
@@ -1584,6 +1633,7 @@ internal sealed partial class ChartPlanBuilder
         }
 
         Record(ChartConstruct.Title, FeatureStatus.Rendered);
+        ReportTurn(_chart.Title, drawnDeg: 0.0);
         TextProps? props = OverChart(_chart.Title?.TxPr);
         _titleSegments = TitleSegments(_titleText, props);
         _titleLines = _text.WrapSegments(_titleSegments, inner.W);
@@ -1613,6 +1663,7 @@ internal sealed partial class ChartPlanBuilder
     {
         if (_chart.Title?.Runs is not { Count: > 0 } runs)
         {
+            ReportDecorated(props, ChartConstruct.Title);
             return
             [
                 new TextSegment(
@@ -1650,6 +1701,7 @@ internal sealed partial class ChartPlanBuilder
         TextProps? own = run.Props;
         bool styled = run.HasParagraphDefaults;
         props = styled ? props : null;
+        ReportDecorated(own?.Decorated is null ? props : own, ChartConstruct.Title);
         return new TextSegment(
             run.Text,
             new FontKey(
@@ -1754,6 +1806,27 @@ internal sealed partial class ChartPlanBuilder
     }
 
     // --------------------------------------------------------- report plumbing ---
+
+    /// <summary>§7: the entry a text owes that asks for more than is drawn of it.</summary>
+    private void ReportDecorated(TextProps? props, ChartConstruct construct)
+    {
+        if (props is { Decorated: true })
+        {
+            Record(construct, FeatureStatus.Approximated, TextDecorationDetail);
+        }
+    }
+
+    /// <summary>§10: the entry a title owes whose stated turn is not the one it is drawn at.</summary>
+    /// <param name="title">The title.</param>
+    /// <param name="drawnDeg">The turn it is drawn at.</param>
+    private void ReportTurn(ChartTitle? title, double drawnDeg)
+    {
+        if (title?.TurnDeg is { } stated && !stated.Equals(drawnDeg))
+        {
+            Warn(ChartWarnings.RotatedTextApproximated, []);
+            Record(ChartConstruct.Title, FeatureStatus.Approximated, TitleTurnDetail);
+        }
+    }
 
     /// <summary>§4 step 8's data-label arm: nothing is drawn and the file asked for something.</summary>
     private void ReportDataLabels(IEnumerable<ChartPlot> plots)

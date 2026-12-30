@@ -225,6 +225,9 @@ public static class ChartReader
     /// <summary>The namespace of <c>c14:style</c>, which stands in the <c>mc:Choice</c> FS-01 §2.3 passes over.</summary>
     private const string Chart2010Namespace = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart";
 
+    /// <summary>The namespace Excel 2013 writes what it added to charts in.</summary>
+    private const string Chart2012Namespace = "http://schemas.microsoft.com/office/drawing/2012/chart";
+
     /// <summary>Whether the workbook's <c>fileVersion/@lastEdited</c> is Excel 2007's <c>4</c> (FS-05 §4.9).</summary>
     private static bool LastEditedByExcel2007(
         GuardedPackage package,
@@ -1416,6 +1419,7 @@ public static class ChartReader
             LineStyle? line = null;
             ManualLayout? layout = null;
             TextProps? txPr = null;
+            double? turn = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -1427,7 +1431,7 @@ public static class ChartReader
                 switch (reader.LocalName)
                 {
                     case "tx":
-                        runs ??= ReadTitleText(reader);
+                        runs ??= ReadTitleText(reader, stated => turn = stated);
                         return true;
 
                     case "overlay":
@@ -1454,6 +1458,7 @@ public static class ChartReader
             return new ChartTitle(runs, overlay ?? false, layout, txPr)
             {
                 OverlayUnstated = overlay is null,
+                TurnDeg = turn ?? (Math.Abs(txPr?.RotationDeg ?? 0.0) <= 90.0 ? txPr?.RotationDeg : null),
                 Fill = fill,
                 Line = line,
             };
@@ -1463,7 +1468,7 @@ public static class ChartReader
         /// Reads a title's <c>c:tx</c>: the runs of its <c>c:rich</c>, or the cached first point of
         /// a <c>c:strRef</c> as a single run.
         /// </summary>
-        private IReadOnlyList<ChartTextRun>? ReadTitleText(XmlReader reader)
+        private IReadOnlyList<ChartTextRun>? ReadTitleText(XmlReader reader, Action<double?> turn)
         {
             IReadOnlyList<ChartTextRun>? runs = null;
 
@@ -1477,7 +1482,7 @@ public static class ChartReader
                 switch (reader.LocalName)
                 {
                     case "rich":
-                        runs = ChartStyleReader.ReadRichText(reader, theme);
+                        runs = ChartStyleReader.ReadRichText(reader, theme, turn);
                         return true;
 
                     case "strRef":
@@ -1593,6 +1598,8 @@ public static class ChartReader
             string? separator = null;
             NumberFormat? numberFormat = null;
             TextProps? txPr = null;
+            bool range = false;
+            bool point = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1609,6 +1616,15 @@ public static class ChartReader
                         // show, and that leaves the enclosing element a live request (§4.8).
                         deleted = ChartXml.Flag(reader) ?? false;
                         return false;
+
+                    case "dLbl":
+                        // The same content for one point, read by the same walk.
+                        point |= ReadDataLabels(reader).Requested;
+                        return true;
+
+                    case "extLst":
+                        range |= StatesLabelRange(reader);
+                        return true;
 
                     case "showLegendKey":
                         legendKey = ChartXml.Flag(reader);
@@ -1666,7 +1682,31 @@ public static class ChartReader
                 position,
                 separator,
                 numberFormat,
-                txPr);
+                txPr)
+            {
+                ShowRange = range,
+                RequestedByPoint = point,
+            };
+        }
+
+        /// <summary>Whether the extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> says that the labels come from cells.</summary>
+        private static bool StatesLabelRange(XmlReader reader)
+        {
+            bool stated = false;
+            ChartXml.Children(reader, () =>
+            {
+                ChartXml.Children(reader, () =>
+                {
+                    stated |= reader.LocalName is "showDataLabelsRange"
+                        && reader.NamespaceURI is Chart2012Namespace
+                        && ChartXml.Flag(reader) == true;
+                    return false;
+                });
+
+                return true;
+            });
+
+            return stated;
         }
 
         /// <summary>

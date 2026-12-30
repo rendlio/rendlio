@@ -672,6 +672,33 @@ public sealed partial class ChartRendererTests
     private static List<IrFillPathOp> Polygons(ChartPlan plan) => [.. Paint(plan).OfType<IrFillPathOp>()];
 
     /// <summary>One standard-grouping area plot on the helpers' axis pair.</summary>
+    /// <summary>
+    /// §3.4: an area alone runs from edge to edge where the value axis does not say how it crosses, and stands in
+    /// the middle of the slots beside a line, and wherever the axis says <c>between</c> (measured).
+    /// </summary>
+    [Fact]
+    public void An_area_alone_runs_from_edge_to_edge_unless_the_axis_says_otherwise()
+    {
+        (double From, double To, IrRect Plot) Reach(CrossBetween? stated, params ChartPlot[] beside)
+        {
+            using var one = new ChartRendererTests();
+            ChartPlot area = AreaPlot(Sparse(0, "area", [10.0, 20.0, 30.0]));
+            ChartSpace chart = Chart(area, [Axes()[0], Axes()[1] with { CrossBetween = stated }]);
+            IReadOnlyList<IrOp> ops = one.Paint(chart with { PlotArea = chart.PlotArea with { Plots = [area, .. beside] } });
+            double[] across = [.. ops.OfType<IrFillPathOp>().First(static op => op.Rgba == Accent1).Path.Where(static seg => seg.Args.Length > 0).Select(static seg => seg.Args[0])];
+            return (across.Min(), across.Max(), PlotRect(ops));
+        }
+
+        (double from, double to, IrRect plot) = Reach(null);
+        (from, to).ShouldBe((plot.X, plot.X + plot.W));
+
+        foreach ((double From, double To, IrRect Plot) inside in new[] { Reach(CrossBetween.Between), Reach(null, LinePlot(Line(1, "line", [5.0, 6.0, 7.0]))) })
+        {
+            inside.From.ShouldBe(inside.Plot.X + (inside.Plot.W / 6.0), 0.001);
+            inside.To.ShouldBe(inside.Plot.X + (5.0 * inside.Plot.W / 6.0), 0.001);
+        }
+    }
+
     private static ChartPlot AreaPlot(params ChartSeries[] series) => new(
         "areaChart",
         BarDir: null,

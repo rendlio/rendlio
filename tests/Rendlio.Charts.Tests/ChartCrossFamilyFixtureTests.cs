@@ -175,18 +175,18 @@ public sealed class ChartCrossFamilyFixtureTests
     /// reserve is the one column that holds them.
     /// </summary>
     [Fact]
-    public void Sixteen_entries_in_a_column_that_holds_eleven_clip_after_eleven()
+    public void Sixteen_entries_in_a_column_that_holds_ten_clip_after_ten()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.LegendPositions);
 
         ReportWarning warning = run.All(ChartWarnings.LegendEntriesClipped).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Legend entries clipped after 11");
+        warning.Message.ShouldBe("Legend entries clipped after 10");
         warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("Overflow 1");
 
-        // One column of eleven, all inside the chart area.
+        // One column of ten, as many as Excel draws in it, all inside the chart area.
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.LegendPositions)[7];
         List<IrFillRectOp> samples = Samples(run, chart);
-        samples.Count.ShouldBe(11);
+        samples.Count.ShouldBe(10);
         samples.Select(static op => op.Rect.X).Distinct().ShouldHaveSingleItem();
         samples[^1].Rect.Y.ShouldBeLessThan(chart.Frame.Y + chart.Frame.H);
     }

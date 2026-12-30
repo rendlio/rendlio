@@ -167,6 +167,36 @@ internal sealed class ChartText
                 [new StyledRun(text, key, sizePt, DefaultColor.Value)],
                 _location).AdvancePt;
 
+    /// <summary>
+    /// The advance width of one string where it is no more than <paramref name="limitPt"/>, and some width past
+    /// the limit where it is.
+    /// </summary>
+    /// <param name="text">The string.</param>
+    /// <param name="key">The font request.</param>
+    /// <param name="sizePt">The size, in points.</param>
+    /// <param name="limitPt">What it is compared with, in points.</param>
+    /// <returns>The advance, in points.</returns>
+    /// <remarks>
+    /// A cell holds 32,767 characters and a chart shows a few dozen of them. So a long string is asked by its
+    /// beginning first, and by twice as much of it each time that still fits.
+    /// </remarks>
+    internal double MeasureUpTo(string text, FontKey key, double sizePt, double limitPt)
+    {
+        for (int length = ShortText; length < text.Length; length *= 2)
+        {
+            double begun = Measure(text[..length], key, sizePt);
+            if (begun > limitPt)
+            {
+                return begun;
+            }
+        }
+
+        return Measure(text, key, sizePt);
+    }
+
+    /// <summary>How many characters <see cref="MeasureUpTo"/> measures at once.</summary>
+    private const int ShortText = 128;
+
     /// <summary>One string drawn with its first glyph's origin at <paramref name="xPt"/>.</summary>
     /// <param name="text">The string.</param>
     /// <param name="key">The font request.</param>
@@ -208,6 +238,7 @@ internal sealed class ChartText
     /// <param name="key">The font request.</param>
     /// <param name="sizePt">The size, in points.</param>
     /// <param name="widthPt">The width to wrap to, in points.</param>
+    /// <param name="most">How many lines the caller has use for; the text past them is left.</param>
     /// <returns>The lines, in order; never empty for a non-empty input.</returns>
     /// <remarks>
     /// <b>FS-03 §8.5's fill, cited rather than re-derived.</b> That section already states what
@@ -216,7 +247,7 @@ internal sealed class ChartText
     /// line of its own rather than being broken mid-word, and a mandatory break ends a line
     /// wherever it falls. A second reading of "wrap" written here would be a second rule.
     /// </remarks>
-    internal IReadOnlyList<string> Wrap(string text, FontKey key, double sizePt, double widthPt)
+    internal IReadOnlyList<string> Wrap(string text, FontKey key, double sizePt, double widthPt, int most = int.MaxValue)
     {
         if (text.Length == 0)
         {
@@ -230,6 +261,11 @@ internal sealed class ChartText
 
         foreach (LineBreakUnit unit in units)
         {
+            if (lines.Count >= most)
+            {
+                return lines;
+            }
+
             if (lineStart < 0)
             {
                 (lineStart, lineEnd) = (unit.Start, unit.Start + unit.Length);
@@ -241,7 +277,7 @@ internal sealed class ChartText
                 // Measured on the candidate line with its trailing spaces trimmed, which is what
                 // §8.5 fits: a break opportunity carries the space in front of it, and a line
                 // rejected for the width of a space it would not have drawn wraps one unit early.
-                if (Measure(Trimmed(text, lineStart, candidateEnd), key, sizePt) <= widthPt)
+                if (MeasureUpTo(Trimmed(text, lineStart, candidateEnd), key, sizePt, widthPt) <= widthPt)
                 {
                     lineEnd = candidateEnd;
                 }

@@ -46,19 +46,14 @@ internal sealed partial class ChartPlanBuilder
     /// One line series: §2's values, §7's colour, §3.2's stroke and smooth arm, §8's markers.
     /// </summary>
     /// <remarks>
-    /// <b>A marker draws where a <c>c:marker</c> is present</b> — on the series, or on the
-    /// <c>c:dPt</c> of the point — or where the plot's own show-markers flag is set, which is how Excel
-    /// 2007 and Excel's object model write a line chart with markers (measured, FS-05 §3.2).
+    /// <b>Every line has §8's markers unless its symbol is <c>none</c></b>, as a scatter's has: Excel draws them
+    /// without a <c>c:marker</c> on the series, and whatever the plot's own show-markers flag says — 1, 0 or
+    /// nothing (measured, FS-05 §3.2).
     /// </remarks>
     private PlottedSeries ReadLineSeries(PlannedPlot member, ChartSeries one, int index, int categoryCount)
     {
         bool hasCache = ReadCache(one, index);
-        LineLook look = ReadLook(
-            one,
-            index,
-            categoryCount,
-            Varies(member.Plot),
-            absentDraws: member.Plot.ShowMarker == true) with
+        LineLook look = ReadLook(one, index, categoryCount, Varies(member.Plot)) with
         {
             Smooth = one.Smooth == true,
         };
@@ -109,14 +104,13 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="index">§7's and §8's series index.</param>
     /// <param name="count">How many points it has room for; a <c>c:dPt</c> past them is no point's.</param>
     /// <param name="vary">Whether its points take the colours of §7's cycle one by one.</param>
-    /// <param name="absentDraws">Whether a series that states no marker draws §8's cycle.</param>
     /// <remarks>
     /// <para>
-    /// <b>The series colour is the line's.</b> DrawingML draws a line with its <c>a:ln</c>, so a colour
-    /// the series' <c>c:spPr/a:ln</c> states is the colour the polyline, its legend sample and — by
-    /// §7's "marker fill = line colour" — its markers take, and one that states none takes the cycle's: an
-    /// <c>a:solidFill</c> beside the <c>a:ln</c> fills nothing a line has (measured). The <c>a:ln</c>'s width
-    /// and its <c>a:noFill</c> are honoured the way §3.1 honours a bar's explicit outline.
+    /// <b>The line's colour is its <c>a:ln</c>'s, and the markers' is not.</b> DrawingML draws a line with its
+    /// <c>a:ln</c>, so a colour that states is the polyline's and its legend sample's, and one that states none
+    /// takes the cycle's: an <c>a:solidFill</c> beside the <c>a:ln</c> fills nothing a line has. The markers keep
+    /// the cycle's colour beside a line of any other — a red line through blue diamonds — until a
+    /// <c>c:marker/c:spPr</c> of their own says otherwise (all measured, FS-05 §7).
     /// </para>
     /// <para>
     /// <b>A point's line is the segment that leads to it</b> (measured, FS-05 §7): so a <c>c:dPt</c>'s
@@ -126,25 +120,29 @@ internal sealed partial class ChartPlanBuilder
     /// nobody's: Excel leaves the marker as it is.
     /// </para>
     /// </remarks>
-    private LineLook ReadLook(ChartSeries one, int index, int count, bool vary, bool absentDraws)
+    private LineLook ReadLook(ChartSeries one, int index, int count, bool vary)
     {
+        Rgba cycle = CycleColor(index, SeriesCount);
         Rgba color = LineSeriesColor(index, one);
         LineStroke? stroke = StrokeOf(one.Line, color, SeriesLineWidthPt);
 
+        // §8: where nothing states a marker at all, its size goes by the line it stands on.
+        double automatic = Math.Floor((2.0 * Width(one.Line?.WidthPt, SeriesLineWidthPt)) + ChartDefaults.MarkerSizeBasePt);
+
         WarnUnknownSymbol(one.Marker?.Symbol);
         ReportMarkerPaint(one.Marker?.Fill, one.Marker?.Line);
-        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, index, color, absentDraws);
+        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, index, cycle, automatic);
 
-        // A series that states its own colour keeps it, whatever the plot says about its points.
+        // A line that states its own colour keeps it; its markers vary all the same.
         Func<int, LinePointLook>? varied = null;
-        if (vary && one.Line?.Color is null)
+        if (vary)
         {
             varied = point =>
             {
                 Rgba own = CycleColor(point, count);
                 return new LinePointLook(
-                    StrokeOf(one.Line, own, SeriesLineWidthPt),
-                    ResolveMarker(one.Marker, own: null, point, own, absentDraws));
+                    StrokeOf(one.Line, one.Line?.Color is null ? own : color, SeriesLineWidthPt),
+                    ResolveMarker(one.Marker, own: null, point, own, automatic));
             };
         }
 
@@ -160,30 +158,45 @@ internal sealed partial class ChartPlanBuilder
             WarnUnknownSymbol(point.Marker?.Symbol);
             ReportMarkerPaint(point.Marker?.Fill, point.Marker?.Line);
             LinePointLook series = varied?.Invoke(slot) ?? new LinePointLook(stroke, marker);
-            Rgba inherited = varied is null ? color : CycleColor(slot, count);
+            Rgba inherited = varied is null ? cycle : CycleColor(slot, count);
             points[slot] = new LinePointLook(
                 point.Line is { } line
                     ? StrokeOf(line, LineColorOf(line, series.Stroke?.Color ?? inherited, ChartConstruct.SeriesColors), series.Stroke?.WidthPt ?? SeriesLineWidthPt)
                     : series.Stroke,
                 point.Marker is null
                     ? series.Marker
-                    : ResolveMarker(one.Marker, point.Marker, varied is null ? index : slot, inherited, absentDraws));
+                    : ResolveMarker(one.Marker, point.Marker, varied is null ? index : slot, inherited, automatic));
         }
 
         return new LineLook(stroke, marker, points) { Varied = varied };
     }
 
     /// <summary>The stroke an <c>a:ln</c> asks for, over a colour and a width of the series' own; <see langword="null"/> for <c>a:noFill</c>.</summary>
-    private static LineStroke? StrokeOf(LineStyle? line, Rgba color, double widthPt) =>
-        line is { NoLine: true } ? null : new LineStroke(color, Width(line?.WidthPt, widthPt));
+    private static LineStroke? StrokeOf(LineStyle? line, Rgba color, double widthPt) => line is { NoLine: true }
+        ? null
+        : new LineStroke(color, Width(line?.WidthPt, widthPt))
+        {
+            Dash = line?.Dash,
+            PresetDash = line is { PresetDash: true },
+            FlatEnds = line is { FlatCap: true },
+        };
 
-    /// <summary>§8: a marker's side when nothing states one, from the theme's line width.</summary>
-    private double AutomaticMarkerSizePt => _style.MarkerSizePt(LineWidthPt);
+    /// <summary>A line's path in its stroke: with round ends and joins, as Excel draws one that does not state <c>cap="flat"</c> (measured).</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="pen">The stroke.</param>
+    /// <param name="widthPt">The width it is drawn at, which a legend caps.</param>
+    private static IrStrokePathOp Stroked(IReadOnlyList<IrPathSeg> path, LineStroke pen, double widthPt) => new(
+        path,
+        pen.Color.Value,
+        widthPt,
+        DashOf(pen.Dash, widthPt, roundEnds: !pen.FlatEnds),
+        pen.FlatEnds ? IrLineCap.Butt : IrLineCap.Round,
+        IrLineJoin.Round);
 
     /// <summary>§7's colour for one line series — see <see cref="ReadLook"/>'s remarks.</summary>
-    private Rgba LineSeriesColor(int index, ChartSeries one) => one.Line is { NoLine: false, Color: not null } line
-        ? LineColorOf(line, default, ChartConstruct.SeriesColors)
-        : CycleColor(index, SeriesCount);
+    private Rgba LineSeriesColor(int index, ChartSeries one) => one.Line is { NoLine: true }
+        ? CycleColor(index, SeriesCount)
+        : LineColorOf(one.Line, CycleColor(index, SeriesCount), ChartConstruct.SeriesColors);
 
     /// <summary>
     /// A width the file states, when it is one: finite and not negative. Anything else is read as
@@ -236,32 +249,19 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="series">The series' <c>c:marker</c>, or <see langword="null"/>.</param>
     /// <param name="own">The point's own <c>c:marker</c>, or <see langword="null"/>.</param>
     /// <param name="index">§8's series index, for the <c>auto</c> cycle.</param>
-    /// <param name="color">§7's series colour — the marker's fill unless something overrides it.</param>
-    /// <param name="absentDraws">
-    /// Whether a series and point that state no <c>c:marker</c> at all still draw one: §3.5 takes the
-    /// <c>auto</c> cycle for a scatter series "whose symbol is auto/absent" (FS-05 <c>OPEN-39</c>(e)),
-    /// where §3.2's line family draws nothing "unless element present".
-    /// </param>
+    /// <param name="color">§7's colour of the series, or of the point — the marker's fill unless something overrides it.</param>
+    /// <param name="automaticPt">Its side when there is no <c>c:marker</c> at all.</param>
     /// <returns>The marker, or <see langword="null"/> when the point draws none.</returns>
-    private SeriesMarker? ResolveMarker(
-        Marker? series,
-        Marker? own,
-        int index,
-        Rgba color,
-        bool absentDraws)
+    private SeriesMarker? ResolveMarker(Marker? series, Marker? own, int index, Rgba color, double automaticPt)
     {
-        if (series is null && own is null && !absentDraws)
-        {
-            return null;
-        }
-
         (MarkerSymbol symbol, _) = MarkerGeometry.Resolve(own?.Symbol ?? series?.Symbol, index);
         if (symbol == MarkerSymbol.None)
         {
             return null;
         }
 
-        double size = Size(own?.SizePt) ?? Size(series?.SizePt) ?? AutomaticMarkerSizePt;
+        double size = Size(own?.SizePt) ?? Size(series?.SizePt)
+            ?? (own is null && series is null ? automaticPt : ChartDefaults.MarkerSizePt);
         FillStyle? fill = own?.Fill ?? series?.Fill;
         LineStyle? line = own?.Line ?? series?.Line;
 
@@ -283,10 +283,8 @@ internal sealed partial class ChartPlanBuilder
             _ => line.Color ?? fillColor ?? color,
         };
 
-        return new SeriesMarker(
-            symbol,
-            size,
-            new MarkerPaint(fillColor, outline, Width(line?.WidthPt, LineWidthPt)));
+        double width = Width(line?.WidthPt, LineWidthPt);
+        return new SeriesMarker(symbol, size, new MarkerPaint(fillColor, outline, width) { Dash = DashOf(line?.Dash, width) });
     }
 
     /// <summary>
@@ -421,7 +419,7 @@ internal sealed partial class ChartPlanBuilder
 
             if (stroke is { } pen)
             {
-                body.Add(new IrStrokePathOp(Segments(run, from, to, look.Smooth), pen.Color.Value, pen.WidthPt));
+                body.Add(Stroked(Segments(run, from, to, look.Smooth), pen, pen.WidthPt));
             }
 
             from = to;

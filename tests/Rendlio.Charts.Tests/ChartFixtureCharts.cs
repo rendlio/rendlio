@@ -146,11 +146,11 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> BarClusteredNegative =>
     [
-        new("Variance", "Variance 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 18.6, 40.7, 34.7, 49.1), Transposed: true)
+        new("Variance", "Variance 1", 0, Frame(50.4, 144.0), Inside(Frame(50.4, 144.0), 21.1, 40.7, 34.7, 49.1), Transposed: true)
         {
             Title = Plain(ChartFixtureExpectations.BarTitle),
             Legend = new LegendExpectation(LegendSide.Bottom, [new("Actual", Accent[1]), new("Plan", Accent[0])]),
-            ValueAxis = new ValueAxisExpectation(-600.0, 800.0, 200.0, ChartFixtureExpectations.BarValueLabels, MaxMin: true),
+            ValueAxis = new ValueAxisExpectation(-500.0, 1000.0, 500.0, ChartFixtureExpectations.BarValueLabels, MaxMin: true),
             Series = [new("Plan", Accent[0], 2), new("Actual", Accent[1], 2)],
             HollowBars = 4,
         },
@@ -473,7 +473,7 @@ internal static class ChartFixtureCharts
         new("Overflow", "Overflow 1", 4, Frame(50.4, 324.0), Inside(Frame(50.4, 324.0), 25.9, 40.8, 102.5, 25.1))
         {
             Title = Plain("sixteen entries"),
-            Legend = new LegendExpectation(LegendSide.Right, [.. Enumerable.Range(0, 11).Select(at => new LegendEntryExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at]))]),
+            Legend = new LegendExpectation(LegendSide.Right, [.. Enumerable.Range(0, 10).Select(at => new LegendEntryExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at]))]),
             ValueAxis = new ValueAxisExpectation(0.0, 80.0, 10.0, Labels("0", "10", "20", "30", "40", "50", "60", "70", "80")),
             Gridlines = true,
             Series = [.. Enumerable.Range(0, 16).Select(at => new SeriesExpectation(Store(at), ChartFixtureExpectations.SixteenColors[at], 4))],

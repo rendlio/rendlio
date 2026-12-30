@@ -16,9 +16,9 @@ namespace Rendlio.Charts;
 /// order; the centre is the plot rectangle's and the radius is half its shorter side.
 /// </para>
 /// <para>
-/// <b>What is not drawn, and what says so.</b> Both of §3.3's explosion arms are the M1S one:
-/// drawn unexploded, W4007, <c>F-CHT-pie-explosion</c> <c>approximated</c>. Data labels are §4 step
-/// 8's, W4013, exactly as the bar families report them. Leader lines are OUT. Every reading this
+/// <b>What is not drawn, and what says so.</b> A series' own explosion is drawn; a single point's is not —
+/// W4007, <c>F-CHT-pie-explosion</c> <c>approximated</c>. Data labels are §4 step 8's, W4013, exactly as the
+/// bar families report them. Leader lines are OUT. Every reading this
 /// family needed where §3.3 is silent is FS-05 <c>OPEN-38</c>, lettered; the code below names the
 /// letter where it takes one.
 /// </para>
@@ -191,8 +191,6 @@ internal sealed partial class ChartPlanBuilder
             Warn(ChartWarnings.PieExtraSeriesSkipped, [plot.Series.Count - 1]);
         }
 
-        // §3.3's M1S arm, for both of its explosion arms: a slice drawn where an exploded one was
-        // asked for is the deviation, whichever element asked.
         double explosion = plot.Series.Count > 0 && plot.Series[0].Explosion is > 0 and var stated
             ? Math.Min(stated, ChartDefaults.MaxExplosion) / 100.0
             : 0.0;
@@ -460,13 +458,13 @@ internal sealed partial class ChartPlanBuilder
                 // construction line, not an edge it has.
                 if (slice.Outline is { NoLine: false } outline)
                 {
-                    body.Add(new IrStrokePathOp(
+                    body.Add(Outlined(
                         whole
                             ? PieGeometry.Slice(apexX, apexY, radius, boundary, next, fromCentre: false)
                             : wedge,
-                        LineColorOf(outline, slice.Fill ?? slice.BaseColor, ChartConstruct.SeriesColors).Value,
-                        Width(outline.WidthPt, SeriesLineWidthPt),
-                        Join: IrLineJoin.Round));
+                        outline,
+                        slice.Fill ?? slice.BaseColor,
+                        IrLineJoin.Round));
                 }
             }
 

@@ -767,6 +767,66 @@ public sealed class ChartReaderTests
         line.WidthPt.ShouldBeNull();
     }
 
+    /// <summary>
+    /// What an <c>a:ln</c> says beside its colour and its width: a named or a spelled-out dash pattern in line
+    /// widths, whether its ends are flat, that it has no fill at all, and what of it is not drawn.
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:ln cap="flat"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="lgDashDot"/></a:ln>""", "8 3 1 3", true, true, false, false)]
+    [InlineData("""<a:ln cap="rnd"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash><a:ds d="500000" sp="150000"/></a:custDash></a:ln>""", "5 1.5", false, false, false, false)]
+    [InlineData("""<a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash><a:ds d="-1" sp="150000"/></a:custDash><a:headEnd type="none"/></a:ln>""", "", false, false, false, false)]
+    [InlineData("""<a:ln w="9525"><a:prstDash val="solid"/><a:tailEnd type="arrow"/></a:ln>""", "", false, false, true, true)]
+    [InlineData("""<a:ln w="9525" cmpd="dbl"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="wavy"/></a:ln>""", "", false, false, false, true)]
+    [InlineData("""<a:ln><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst></a:gradFill></a:ln>""", "", false, false, false, true)]
+    public void A_line_says_how_it_is_drawn(string line, string dash, bool preset, bool flat, bool unfilled, bool simplified)
+    {
+        LineStyle style = ChartRun.Model(Wrap($"<c:plotArea><c:spPr>{line}</c:spPr></c:plotArea>")).ShouldNotBeNull().PlotArea.Line.ShouldNotBeNull();
+
+        string.Join(' ', (style.Dash ?? []).Select(static length => length.ToString(System.Globalization.CultureInfo.InvariantCulture))).ShouldBe(dash);
+        (style.PresetDash, style.FlatCap, style.FillUnstated, style.Simplified).ShouldBe((preset, flat, unfilled, simplified));
+        style.Color.ShouldBe(unfilled ? null : Rgba.FromRgb(0xFF_0000u), "a gradient's first colour, too");
+        style.NoLine.ShouldBeFalse();
+    }
+
+    /// <summary>What a run says about a look that is not drawn, and a title about its turn.</summary>
+    [Theory]
+    [InlineData("""<a:bodyPr rot="-60000000" vert="horz"/>""", """u="none" strike="noStrike" baseline="0" cap="none" spc="0" """, null, false)]
+    [InlineData("""<a:bodyPr rot="-2700000"/>""", """u="sng" """, -45.0, true)]
+    [InlineData("""<a:bodyPr rot="0" vert="vert270"/>""", """spc="300" """, -90.0, true)]
+    [InlineData("""<a:bodyPr vert="wordArtVert"/>""", """cap="all" """, double.NaN, true)]
+    [InlineData("""<a:bodyPr/>""", "", null, null)]
+    public void A_title_says_how_it_is_turned_and_decorated(string body, string attributes, double? turn, bool? decorated)
+    {
+        ChartTitle title = ChartRun.Model(Wrap(
+            $"<c:chart><c:title><c:tx><c:rich>{body}<a:p><a:r><a:rPr {attributes}/><a:t>T</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea/></c:chart>"))
+            .ShouldNotBeNull().Title.ShouldNotBeNull();
+
+        title.TurnDeg.ShouldBe(turn);
+        title.Runs.ShouldNotBeNull()[0].Props.ShouldNotBeNull().Decorated.ShouldBe(decorated);
+    }
+
+    /// <summary>
+    /// §4.8: a label asked for on one point — a <c>c:dLbl</c> with a flag set, and not a deleted one — and labels
+    /// taken from cells, in the extension Excel 2013 writes for them, on the series or on the point.
+    /// </summary>
+    [Theory]
+    [InlineData("""<c:dLbl><c:idx val="1"/><c:showVal val="1"/></c:dLbl>""", true)]
+    [InlineData("""<c:dLbl><c:idx val="1"/><c:delete val="1"/><c:showVal val="1"/></c:dLbl>""", false)]
+    [InlineData("""<c:dLbl><c:idx val="1"/><c:showVal val="0"/></c:dLbl>""", false)]
+    [InlineData("""<c:dLbl><c:idx val="1"/><c:showVal val="0"/><c:extLst><c:ext uri="x"><c15:showDataLabelsRange val="1"/></c:ext></c:extLst></c:dLbl>""", true)]
+    [InlineData("""<c:extLst><c:ext uri="x"><c15:layout/><c15:showDataLabelsRange val="1"/></c:ext></c:extLst>""", true)]
+    [InlineData("""<c:extLst><c:ext uri="x"><c15:showDataLabelsRange val="0"/></c:ext></c:extLst>""", false)]
+    [InlineData("""<c:showSerName val="1"/>""", true)]
+    [InlineData("", false)]
+    public void Labels_are_asked_for_on_a_point_and_from_cells_too(string inside, bool requested)
+    {
+        DataLabels labels = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:barChart><c:ser><c:dLbls xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart">{inside}<c:showVal val="0"/><c:showPercent val="0"/></c:dLbls></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0].Labels.ShouldNotBeNull();
+
+        labels.Requested.ShouldBe(requested);
+    }
+
     [Fact]
     public void Text_properties_arrive_in_points_and_degrees()
     {

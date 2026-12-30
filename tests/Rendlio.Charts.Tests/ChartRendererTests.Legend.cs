@@ -105,6 +105,33 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// §9: a chart of one series whose colours vary is listed point by point although its own fill leaves them all
+    /// alike — a fill of nothing too — and a line of its own colour keeps that while its markers vary (measured).
+    /// </summary>
+    [Fact]
+    public void A_varied_series_of_one_colour_is_listed_point_by_point()
+    {
+        var grey = Rgba.FromRgb(217, 217, 217);
+        ChartPlot bars = ColumnPlot() with { VaryColors = true, Series = [Series(0, "only", [10.0, 20.0]) with { Fill = Solid(grey) }] };
+        IReadOnlyList<IrOp> ops = Paint(Chart(bars, Axes()) with { Legend = RightLegend() });
+        ops.OfType<IrTextOp>().Count(static op => op.Unicode == "cat1").ShouldBe(2, "under the plot and in the legend");
+        ops.OfType<IrFillRectOp>().Count(op => op.Rgba == grey.Value).ShouldBe(4);
+
+        using var none = new ChartRendererTests();
+        ChartSeries empty = Series(0, "only", [10.0, 20.0]) with { Fill = new FillStyle(FillKind.None, null, null, false, false) };
+        ops = none.Paint(Chart(bars with { Series = [empty] }, Axes()) with { Legend = RightLegend() });
+        ops.OfType<IrTextOp>().Count(static op => op.Unicode == "cat1").ShouldBe(2);
+        ops.OfType<IrFillRectOp>().Count().ShouldBe(2, "the chart's and the plot's own backgrounds alone");
+
+        using var line = new ChartRendererTests();
+        ChartSeries stroke = Line(0, "only", [10.0, 20.0], Circle()) with { Line = RedLine() };
+        ops = line.Paint(Chart(LinePlot(stroke) with { VaryColors = true }, Axes()) with { Legend = RightLegend() });
+        RedStrokes(ops).Count.ShouldBe(3, "one line, and a sample a point");
+        Circles(ops, Accent1).Count.ShouldBe(2);
+        Circles(ops, Accent2).Count.ShouldBe(2);
+    }
+
+    /// <summary>
     /// §7 and §9: one series is the chart's only one. Bars beside a line keep their colour whatever
     /// <c>c:varyColors</c> says, and the legend lists the two series.
     /// </summary>
@@ -121,7 +148,7 @@ public sealed partial class ChartRendererTests
 
         IReadOnlyList<IrOp> ops = Paint(chart);
 
-        Bars(ops).Count(static bar => bar.W != 5.5).ShouldBe(3, "all in the first accent");
+        Bars(ops).Count(static bar => bar.W != 19.20).ShouldBe(3, "all in the first accent");
         Text(ops, "bars").ShouldNotBeNull();
         Text(ops, "line").ShouldNotBeNull();
     }

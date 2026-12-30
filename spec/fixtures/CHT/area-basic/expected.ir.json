@@ -3342,7 +3342,9 @@
             }
           ],
           "rgba": "#ed7d31ff",
-          "widthPt": 1.5
+          "widthPt": 1.5,
+          "cap": "round",
+          "join": "round"
         },
         {
           "op": "restore"

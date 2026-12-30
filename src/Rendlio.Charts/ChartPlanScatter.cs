@@ -110,23 +110,29 @@ internal sealed partial class ChartPlanBuilder
 
         // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
         // same steps 1–8 bars take, once per axis, over that axis's own values.
+        AxisPlan? x = PlanAxis(axes.X, upright: false);
+        AxisPlan? y = PlanAxis(axes.Y, upright: true);
         ValueScale xScale = BuildScale(
             axes.X,
-            DivisionsIn(body, axes.X, axes.Y, horizontal: true),
+            DivisionsIn(body, x, y, horizontal: true),
             series.SelectMany(one => one.Scatter!.PlottedX.Concat(Reach(one, static vertex => vertex.X))),
             scatter: true);
         ValueScale yScale = BuildScale(
             axes.Y,
-            DivisionsIn(body, axes.Y, axes.X, horizontal: false),
+            DivisionsIn(body, y, x, horizontal: false),
             series.SelectMany(one => one.Scatter!.PlottedY.Concat(Reach(one, static vertex => vertex.Y))),
             scatter: true);
-        string[] xLabels = ValueLabels(ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX), xScale, axes.X);
-        string[] yLabels = ValueLabels(ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX), yScale, axes.Y);
+        string? xCode = ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX);
+        string? yCode = ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX);
+        string[] xLabels = ValueLabels(xCode, xScale, axes.X);
+        string[] yLabels = Shown(ValueLabels(yCode, yScale, axes.Y), yCode, yScale, axes.Y);
 
         // §5's crossing, read both ways: each axis stands where the other's scale has the value it crosses at.
-        AxisPlan? x = PlanAxis(axes.X, yScale.Position(CrossingValue(axes.X, yScale)), yScale.MaxMin);
-        AxisPlan? y = PlanAxis(axes.Y, xScale.Position(CrossingValue(axes.Y, xScale)), xScale.MaxMin);
+        x = x?.At(yScale.Position(CrossingValue(axes.X, yScale)), yScale.MaxMin);
+        y = y?.At(xScale.Position(CrossingValue(axes.Y, xScale)), xScale.MaxMin);
         IrRect plotRect = LayOutAxes(body, y, x, default, CategoryLabels.None, yLabels, xLabels);
+        (xScale, xLabels) = Thinned(xScale, xLabels, axes.X, plotRect.W);
+        xLabels = Shown(xLabels, xCode, xScale, axes.X);
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             ReportNoPlotRoom();
@@ -347,12 +353,7 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.Scatter, FeatureStatus.Approximated, OrdinalXDetail);
         }
 
-        LineLook look = ReadLook(
-            one,
-            index,
-            (int)Math.Min(values.Count, int.MaxValue),
-            Varies(member.Plot),
-            absentDraws: true) with
+        LineLook look = ReadLook(one, index, (int)Math.Min(values.Count, int.MaxValue), Varies(member.Plot)) with
         {
             Smooth = one.Smooth == true,
         };

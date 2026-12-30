@@ -46,7 +46,15 @@ public sealed record TextProps(
     Rgba? Color,
     double? RotationDeg,
     bool UnappliedTransforms,
-    bool SubstitutedSystemColor);
+    bool SubstitutedSystemColor)
+{
+    /// <summary>
+    /// Whether the text states a look that is not drawn — a line under or through it, capitals, raised or
+    /// lowered letters, spacing between them, an outline or a fill of several colours — or
+    /// <see langword="null"/> when it says nothing about any of them.
+    /// </summary>
+    public bool? Decorated { get; init; }
+}
 
 /// <summary>
 /// One <c>a:r</c> of a chart's rich text — the text, and what the run's own <c>a:rPr</c> states.
@@ -115,6 +123,12 @@ public sealed record ChartTitle(
     /// (FS-05 §4.9).
     /// </summary>
     public bool OverlayUnstated { get; init; }
+
+    /// <summary>
+    /// The turn the title states, in degrees clockwise: <c>a:bodyPr/@rot</c> with what <c>@vert</c> adds to it,
+    /// <see cref="double.NaN"/> for letters set one under another, and <see langword="null"/> for none.
+    /// </summary>
+    public double? TurnDeg { get; init; }
 
     /// <summary><c>c:spPr</c>'s fill, or <see langword="null"/> — a title has none by default.</summary>
     public FillStyle? Fill { get; init; }

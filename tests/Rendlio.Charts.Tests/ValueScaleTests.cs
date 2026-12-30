@@ -407,6 +407,24 @@ public sealed class ValueScaleTests
     }
 
     /// <summary>
+    /// §5 step 5: a number so small that a tenth of it is none is as good as zero, and is drawn on a zero's axis —
+    /// also when the file states it as an end.
+    /// </summary>
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-310)]
+    [InlineData(-3e-305)]
+    public void A_number_too_small_to_divide_has_an_axis(double value)
+    {
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(value, value), null, null).Scale;
+        (scale.Min, scale.Max, scale.Unit).ShouldBe((0.0, 1.0, 0.1));
+
+        ValueScale stated = ValueScaleFactory.Create(new ValueRange(0.0, 5.0), new AxisScaling(0.0, Math.Abs(value), null, false), null).Scale;
+        stated.TickCount.ShouldBe(1);
+        double.IsFinite(stated.Position(0.0)).ShouldBeTrue();
+    }
+
+    /// <summary>
     /// <see cref="ValueScaleFactory.Coarsen"/> reaches the frame's capacity for every finite span,
     /// which is the property every tick loop in a plan is bounded by.
     /// </summary>

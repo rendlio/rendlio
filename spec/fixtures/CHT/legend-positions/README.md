@@ -122,12 +122,12 @@ exactly Excel breaks such a line is not settled (**Open 40**(b)).
 
 Sixteen entries in one column, and Excel opens no second one beside a plot (§9). So:
 
-- **eleven entries are drawn** — `Store number 01` … `Store number 11`, top to bottom, which is what the
-  height holds;
-- **five are clipped**, and the occurrence is **W4012**, `Legend entries clipped after 11`, with
+- **ten entries are drawn** — `Store number 01` … `Store number 10`, top to bottom, as many as desktop Excel
+  draws in the same frame (§9);
+- **six are clipped**, and the occurrence is **W4012**, `Legend entries clipped after 10`, with
   `F-CHT-legend` `approximated`.
 
-The eleven samples are §7's colours for sixteen series: the accents one step dark — `385EA1`, `C36728`, `888888`,
+The ten samples are §7's colours for sixteen series: the accents one step dark — `385EA1`, `C36728`, `888888`,
 `D29E00`, `4B7FAF`, `5C8E3A` — then the accents themselves. All sixteen series are plotted, the last four one step
 light: a clipped entry is the legend's loss, not the plot's.
 
@@ -168,7 +168,7 @@ S3 is each legend's side, entry order, text and sample colours (`ChartFixtureCha
 - `An_overlaid_legend_takes_no_reserve_and_is_painted_over_the_plot`.
 - `A_name_wider_than_the_reserve_wraps_and_draws_no_ellipsis` — the six lines, no `…` anywhere, and
   the one `F-CHT-legend` entry at both frames.
-- `Sixteen_entries_in_a_column_that_holds_eleven_clip_after_eleven`.
+- `Sixteen_entries_in_a_column_that_holds_ten_clip_after_ten`.
 
 `ChartRenderFixtureTests` holds the golden.
 

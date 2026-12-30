@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "assemblies": [
     { "assembly": "Rendlio.Analyzers.Tests", "framework": "net10.0", "minimumExecuted": 159 },
-    { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 950 },
+    { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 1016 },
     { "assembly": "Rendlio.Cli.Tests", "framework": "net10.0", "minimumExecuted": 1257 },
     { "assembly": "Rendlio.Engine.Tests", "framework": "net10.0", "minimumExecuted": 893 },
     { "assembly": "Rendlio.Engine.Tests", "framework": "net8.0", "minimumExecuted": 869 },

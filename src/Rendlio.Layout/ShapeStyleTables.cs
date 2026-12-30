@@ -5,12 +5,12 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// The three measured tables FS-19 states as data rather than as arithmetic: §2.1's four path
-/// shading modes, §4.1's fifty-four pattern coverages and §5.1's eleven dash arrays.
+/// The measured tables FS-19 states as data rather than as arithmetic: §2.1's four path shading modes and
+/// §4.1's fifty-four pattern coverages; §5.1's eleven dash arrays are in <see cref="DrawingMlDashes"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>All three are readings off desktop Excel and none is derivable.</b> §4.1's own warning is the
+/// <b>They are readings off desktop Excel and none is derivable.</b> §4.1's own warning is the
 /// clearest case — "a `pctN` preset is NOT `N/100`, and only two of the twelve are at their nominal
 /// value" — so a reader that computed a coverage from a preset's name would be wrong for ten of the
 /// twelve `pctN`s and would have nothing at all to say about the other forty-two. They live in one
@@ -98,27 +98,6 @@ internal static class ShapeStyleTables
         ["zigZag"] = 16.0 / Sixtyfourths,
     };
 
-    /// <summary>§5.1's eleven measured arrays, in multiples of the drawn line width.</summary>
-    /// <remarks>
-    /// <c>solid</c> is in the table with an empty array, because §5.1 states it — "no dash, the
-    /// stroke is continuous, and no <c>d</c> is emitted" — and a preset the table did not hold at
-    /// all would be indistinguishable here from one outside <c>ST_PresetLineDashVal</c>.
-    /// </remarks>
-    private static readonly Dictionary<string, ImmutableArray<double>> DashArrays = new(StringComparer.Ordinal)
-    {
-        ["solid"] = [],
-        ["dot"] = [1.0, 3.0],
-        ["dash"] = [4.0, 3.0],
-        ["lgDash"] = [8.0, 3.0],
-        ["dashDot"] = [4.0, 3.0, 1.0, 3.0],
-        ["lgDashDot"] = [8.0, 3.0, 1.0, 3.0],
-        ["lgDashDotDot"] = [8.0, 3.0, 1.0, 3.0, 1.0, 3.0],
-        ["sysDash"] = [3.0, 1.0],
-        ["sysDot"] = [1.0, 1.0],
-        ["sysDashDot"] = [3.0, 1.0, 1.0, 1.0],
-        ["sysDashDotDot"] = [3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-    };
-
     /// <summary>§4.1's coverage for one preset pattern.</summary>
     /// <param name="preset">The <c>a:pattFill/@prst</c> value, or <see langword="null"/>.</param>
     /// <param name="coverage">The measured foreground fraction in [0, 1].</param>
@@ -133,11 +112,8 @@ internal static class ShapeStyleTables
     /// <param name="preset">The <c>a:prstDash/@val</c> value, or <see langword="null"/>.</param>
     /// <param name="multiples">The array; empty for <c>solid</c>.</param>
     /// <returns><see langword="false"/> for a value outside <c>ST_PresetLineDashVal</c>.</returns>
-    internal static bool TryDash(string? preset, out ImmutableArray<double> multiples)
-    {
-        multiples = [];
-        return preset is not null && DashArrays.TryGetValue(preset, out multiples);
-    }
+    internal static bool TryDash(string? preset, out ImmutableArray<double> multiples) =>
+        DrawingMlDashes.TryPattern(preset, out multiples);
 
     /// <summary>
     /// §2.1's path shading modes, applied per sRGB channel to the fill a path would otherwise take.
