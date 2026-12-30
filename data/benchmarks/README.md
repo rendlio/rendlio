@@ -36,7 +36,7 @@ message. So two changes never meet in a table. Where what makes the numbers is n
 The head of [`page-1.md`](page-1.md) says it: how many files Excel prints, how alike page 1 is on average, how many
 have as many pages as Excel and every word, and how many the rubric accepts. The table under it counts what goes wrong first.
 
-Two causes stood behind most of it on 30 December 2026, in version 1.0.2, and both were ours. Columns came out
+Until the evening of 30 December 2026 two causes stood behind most of it, and both were ours. Columns came out
 narrower than Excel's, so that every later word on the page stood too far left. And long text that runs past the last
 column was cut at the column's edge, where Excel prints it to its end.
 
