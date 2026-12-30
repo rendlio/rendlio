@@ -1771,10 +1771,10 @@
     },
     {
       "path": "spec/fixtures/REC/format-eval-rules/input.xlsx",
-      "sha256": "931543f84163ff759b7cd928d90916dbfc4576d0c372d2e368ec259db7137f78",
+      "sha256": "090212bedf06696f300b3e48827f7ad3ab46f9a7b704fec652017772b66002d0",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/REC/format-eval-rules/README.md §\"Excel verdict\" — 430 formula rules on eleven sheets, written part by part by tools/oracle-probe/fs11-format-eval-rules.py, each with the cells this Excel paints for it in rules.tsv. Nothing in the package is meant to be refused; the two shapes Excel does not open, a name whose reference names no sheet and an array constant in a rule, are left out and named there.",
+      "evidence": "spec/fixtures/REC/format-eval-rules/README.md §\"Excel verdict\" — 584 formula rules on sixteen sheets, written part by part by tools/oracle-probe/fs11-format-eval-rules.py, each with the cells this Excel paints for it in rules.tsv. Nothing in the package is meant to be refused; the two shapes Excel does not open, a name whose reference names no sheet and an array constant in a rule, are left out and named there.",
       "excelBuild": "16.0.20625"
     },
     {

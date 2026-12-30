@@ -8,37 +8,46 @@
 //! in the published profile, so FS-11 §2.7 (c) row 1 refuses it.
 //!
 //! Every difference was measured in Excel 16.0.20625 on 2026-12-29; `spec/fixtures/REC/
-//! format-eval-rules` holds one rule for each with the cells Excel paints. In short:
+//! format-eval-rules` holds a rule for each with the cells Excel paints. In short:
 //!
 //! * numbers are equal when their first **15 digits** are, and `INT`, `ROUNDDOWN` or `DAY` read
 //!   them that way too: `ROUNDDOWN(100*0.29,0)` is 29 and not 28;
+//! * a rule that is one difference is nothing where the difference is: 0.1+0.2-0.3 paints no cell;
 //! * a number is less than any text and a text less than TRUE, whatever they look like; an empty
 //!   cell is `0`, `""` or FALSE, as its neighbour asks;
+//! * a text counts as the number in it, or has none, or only Excel knows ([`crate::reading`]);
 //! * `&` writes at most 15 digits, and hands an error on;
-//! * `AND` and `OR` pass over texts and empty cells, and look at every argument;
-//! * the criterion of `COUNTIF` is `0` where its cell is empty, and a numeral in it counts both the
-//!   numbers and the texts that show it;
-//! * an empty cell that `VLOOKUP` finds is empty and not 0, and `INDEX` finds the empty cells
-//!   below the last used row too;
-//! * day 0 is 0 January 1900, and its week is one of Excel's own.
+//! * `AND` and `OR` pass over texts and empty cells, and look at every argument; `SUMPRODUCT` takes
+//!   TRUE for 0; the functions of the old add-in, `EDATE` or `ISEVEN`, take no truth value;
+//! * a text has as many characters as it has UTF-16 units, and `TRIM` cuts spaces only;
+//! * day 0 is 0 January 1900, its week is one of Excel's own, and no day comes after the year 9999.
+//!
+//! What a call hands back is [`crate::evaluate`]'s, and what `COUNTIF` counts [`crate::criteria`]'s.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
 use std::sync::{Arc, Once};
 
 use formualizer_common::{DateSystem, ExcelError, ExcelErrorKind, LiteralValue};
 use formualizer_eval::function::Function;
 use formualizer_eval::function_registry::register_function;
 use formualizer_eval::traits::{ArgumentHandle, CalcValue, FunctionContext};
-use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
+use formualizer_parse::parser::{ASTNode, ASTNodeType};
 
+use crate::cells::fold;
 use crate::preflight::plain_name;
-use crate::reanchor::map_children;
+use crate::reading::{is_day, read, Reading};
+use crate::reanchor::{children, map_children};
+use crate::shape::takes_all;
 
 /// The names this module adds to the engine's registry begin with this. `supported_functions`
 /// leaves them out: they are not functions a workbook can call.
 pub const PREFIX: &str = "RENDLIO.";
+
+/// What stands before the name of a call that [`expand`] writes out once its arguments are values or
+/// references. Its correction reads one of them twice, and in the tree of the rule that would double
+/// `DAY(DAY(DAY(…)))` with every level.
+pub const LATER: &str = "RENDLIO.LATER.";
 
 /// The significant digits Excel keeps when it compares, rounds or writes a number.
 const DIGITS: usize = 15;
@@ -59,7 +68,7 @@ pub fn take_unanswered() -> Option<&'static str> {
     UNANSWERED.with(|u| u.borrow_mut().take())
 }
 
-fn unanswered(why: &'static str) -> LiteralValue {
+pub fn unanswered(why: &'static str) -> LiteralValue {
     UNANSWERED.with(|u| {
         u.borrow_mut().get_or_insert(why);
     });
@@ -123,7 +132,7 @@ pub fn register() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         formualizer_workbook::ensure_builtins_loaded();
-        let all: [(&'static str, Answer); 20] = [
+        let all: [(&'static str, Answer); 41] = [
             ("RENDLIO.EQ", |g, _| compare(g, |o| o == Ordering::Equal, false)),
             ("RENDLIO.NE", |g, _| compare(g, |o| o != Ordering::Equal, false)),
             ("RENDLIO.LT", |g, _| compare(g, |o| o == Ordering::Less, true)),
@@ -132,18 +141,39 @@ pub fn register() {
             ("RENDLIO.GE", |g, _| compare(g, |o| o != Ordering::Less, true)),
             ("RENDLIO.JOIN", |g, _| pairwise(g, join)),
             ("RENDLIO.TEXT", |g, _| each(&g[0], to_text)),
-            ("RENDLIO.NUMBER", |g, _| each(&g[0], to_number)),
+            ("RENDLIO.OPERAND", |g, d| each(&g[0], |v| operand(v, d))),
+            ("RENDLIO.NUMBER", |g, d| each(&g[0], |v| to_number(v, d, true))),
+            ("RENDLIO.VALUE", |g, d| each(&g[0], |v| to_number(v, d, false))),
+            ("RENDLIO.NO_TRUTH", |g, d| each(&g[0], |v| no_truth(v, d))),
             ("RENDLIO.LOGICAL", |g, _| each(&g[0], to_logical)),
-            ("RENDLIO.CRITERION", |g, _| each(&g[0], criterion)),
-            ("RENDLIO.NO_EMPTY", |g, _| each(&g[0], no_empty)),
-            ("RENDLIO.IF_EMPTY", |g, _| pairwise(g, if_empty)),
-            ("RENDLIO.NUMBERS", |g, _| numbers_of(&g[0])),
-            ("RENDLIO.NO_NUMERAL", |g, _| each(&g[0], no_numeral)),
-            ("RENDLIO.INDEX", |g, _| indexed(g)),
-            ("RENDLIO.SHOWS", |g, _| pairwise(g, shows)),
+            ("RENDLIO.NUMBERS", |g, d| numbers_of(&g[0], d, false)),
+            ("RENDLIO.COUNTED", |g, d| numbers_of(&g[0], d, true)),
+            ("RENDLIO.FILLED", |g, _| each(&g[0], filled)),
+            ("RENDLIO.GIVEN", |g, _| each(&g[0], filled)),
+            ("RENDLIO.LISTED", |g, _| listed(&g[0])),
+            ("RENDLIO.EITHER", |g, _| either(&g[0], false)),
+            ("RENDLIO.EITHER_TRUTH", |g, _| either(&g[0], true)),
+            ("RENDLIO.ANY_DAY", |g, d| each(&g[0], |v| any_day(v, d))),
+            ("RENDLIO.ZEROED", |g, _| each(&g[0], zeroed)),
             ("RENDLIO.AND", |g, _| all_or_any(g, true)),
             ("RENDLIO.OR", |g, _| all_or_any(g, false)),
+            ("RENDLIO.LAST_ADDED", |g, _| pairwise(g, last_added)),
+            ("RENDLIO.BASE", |g, _| pairwise(g, base)),
+            ("RENDLIO.DIVIDED", |g, _| pairwise(g, divided)),
+            ("RENDLIO.LARGEST", |g, _| each(&g[0], |v| rank(v, f64::ceil))),
+            ("RENDLIO.SMALLEST", |g, _| each(&g[0], |v| rank(v, f64::floor))),
+            ("RENDLIO.SERIAL", |g, d| each(&g[0], |v| serial(v, d))),
+            ("RENDLIO.EARLY", |g, d| each(&g[0], |v| early(v, d))),
+            ("RENDLIO.DATED", dated),
             ("RENDLIO.DATEPART", date_part),
+            ("RENDLIO.DATEVALUE", |g, d| each(&g[0], |v| date_value(v, d))),
+            ("RENDLIO.VALUE_OF", |g, d| each(&g[0], |v| value_of(v, d))),
+            ("RENDLIO.SAID", |g, d| pairwise(g, |said, v| shown(said, v, d))),
+            ("RENDLIO.FOUND", |g, _| pairwise(g, found)),
+            ("RENDLIO.TRIM", |g, _| each(&g[0], trim)),
+            ("RENDLIO.UNITS", |g, _| each(&g[0], units)),
+            ("RENDLIO.FOLDED", |g, _| each(&g[0], |v| units(&lower(v)))),
+            ("RENDLIO.CHARACTERS", |g, _| each(&g[0], characters)),
         ];
         for (name, answer) in all {
             register_function(Arc::new(Correction { name, answer }));
@@ -151,11 +181,11 @@ pub fn register() {
     });
 }
 
-fn each(given: &Given, f: fn(&LiteralValue) -> LiteralValue) -> LiteralValue {
+fn each(given: &Given, f: impl Fn(&LiteralValue) -> LiteralValue) -> LiteralValue {
     match given {
         Given::One(v) => f(v),
         Given::Cells(rows) => {
-            array(rows.iter().map(|r| r.iter().map(f).collect::<Vec<_>>()).collect())
+            array(rows.iter().map(|r| r.iter().map(&f).collect::<Vec<_>>()).collect())
         }
     }
 }
@@ -199,7 +229,7 @@ fn error_of(a: &LiteralValue, b: &LiteralValue) -> Option<LiteralValue> {
     [a, b].into_iter().find(|v| matches!(v, LiteralValue::Error(_))).cloned()
 }
 
-fn number_of(v: &LiteralValue) -> Option<f64> {
+pub fn number_of(v: &LiteralValue) -> Option<f64> {
     match v {
         LiteralValue::Text(_)
         | LiteralValue::Boolean(_)
@@ -210,8 +240,36 @@ fn number_of(v: &LiteralValue) -> Option<f64> {
 }
 
 /// A number as Excel reads it to compare or to cut: its first 15 digits.
-fn first_digits(n: f64) -> f64 {
+pub fn first_digits(n: f64) -> f64 {
     format!("{n:.*e}", DIGITS - 1).parse().unwrap_or(n)
+}
+
+/// A number as Excel takes it out of a formula: what is written past its 15 digits is cut off.
+fn typed(n: f64) -> f64 {
+    let written = format!("{n:e}");
+    let (digits, exponent) = written.split_once('e').unwrap_or((&written, "0"));
+    if digits.chars().filter(char::is_ascii_digit).count() <= DIGITS {
+        return n;
+    }
+    // The point stands after the first digit.
+    let kept = DIGITS + 1 + usize::from(n < 0.0);
+    format!("{}e{exponent}", &digits[..kept]).parse().unwrap_or(n)
+}
+
+/// Whether `text`, a formula, holds a number that [`typed`] cannot put right: its digits past the
+/// 15th are gone once the parser has rounded it, `1.9999999999999999` to 2.
+pub fn has_lost_digits(text: &str) -> bool {
+    let significant = |t: &str| {
+        let digits = t.split(['e', 'E']).next().unwrap_or(t).replace(['.', '-'], "");
+        digits.trim_matches('0').len()
+    };
+    // Every second piece stands between quotes, in a text or in the name of a sheet.
+    text.split(['"', '\'']).step_by(2).any(|piece| {
+        piece.split(|c: char| !c.is_ascii_digit() && c != '.').any(|number| {
+            significant(number) > DIGITS
+                && number.parse::<f64>().is_ok_and(|n| significant(&format!("{n:e}")) <= DIGITS)
+        })
+    })
 }
 
 fn compare(given: &[Given], holds: fn(Ordering) -> bool, ordered: bool) -> LiteralValue {
@@ -243,7 +301,9 @@ fn order(a: &LiteralValue, b: &LiteralValue, ordered: bool) -> Option<Ordering> 
     Some(match kinds {
         0 => Ordering::Equal,
         1 => {
-            let (x, y) = (number_of(a).unwrap_or(0.0), number_of(b).unwrap_or(0.0));
+            // The engine makes a negative zero of `-A1`, and Excel knows one zero.
+            let number = |v| number_of(v).unwrap_or(0.0) + 0.0;
+            let (x, y) = (number(a), number(b));
             // Far enough apart the digits cannot agree, and most pairs are.
             if (x - y).abs() > 1e-13 * x.abs().max(y.abs()) {
                 x.total_cmp(&y)
@@ -252,11 +312,19 @@ fn order(a: &LiteralValue, b: &LiteralValue, ordered: bool) -> Option<Ordering> 
             }
         }
         2 => {
-            let text = |v: &LiteralValue| match v {
-                LiteralValue::Text(t) => t.to_lowercase().replace('ß', "ss"),
-                _ => String::new(),
-            };
+            fn text(v: &LiteralValue) -> &str {
+                match v {
+                    LiteralValue::Text(t) => t,
+                    _ => "",
+                }
+            }
             let (x, y) = (text(a), text(b));
+            // Most pairs are one letter against another, and a long range has many.
+            if !ordered && x.is_ascii() && y.is_ascii() {
+                let small = |b: u8| b.to_ascii_lowercase();
+                return Some(x.bytes().map(small).cmp(y.bytes().map(small)));
+            }
+            let (x, y) = (fold(x), fold(y));
             let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric() || " .".contains(c));
             if ordered && x != y && !x.is_empty() && !y.is_empty() && !(plain(&x) && plain(&y)) {
                 return None;
@@ -285,7 +353,7 @@ fn written(v: &LiteralValue) -> String {
 
 /// A number with at most 15 digits: plain while that takes 20 characters or fewer, else with an
 /// exponent of at least two digits.
-fn write_number(n: f64) -> String {
+pub fn write_number(n: f64) -> String {
     let scientific = format!("{:.*e}", DIGITS - 1, n.abs());
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let digits = mantissa.replace('.', "");
@@ -325,13 +393,269 @@ fn to_text(v: &LiteralValue) -> LiteralValue {
     }
 }
 
-/// What a function that cuts a number is given for one.
-fn to_number(v: &LiteralValue) -> LiteralValue {
+/// What a function that takes a number is given for one, cut at 15 digits where Excel cuts it. A
+/// truth value stays one: the engine and most functions take TRUE for 1.
+pub fn to_number(v: &LiteralValue, dates: DateSystem, by_digits: bool) -> LiteralValue {
+    let number = |n: f64| LiteralValue::Number(if by_digits { first_digits(n) } else { n });
     match v {
         LiteralValue::Empty => LiteralValue::Number(0.0),
-        other => number_of(other)
-            .map_or_else(|| other.clone(), |n| LiteralValue::Number(first_digits(n))),
+        LiteralValue::Text(text) => match read(text, dates) {
+            Reading::Number(n) => number(n),
+            Reading::No => error(ExcelErrorKind::Value),
+            Reading::Unsure => {
+                unanswered("a number that Excel may read in a text, as a date or an amount")
+            }
+        },
+        other => number_of(other).map_or_else(|| other.clone(), number),
     }
+}
+
+/// One side of `+`, `-`, `*`, `/` or `^`. Only a text needs reading.
+fn operand(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Text(_) => to_number(v, dates, false),
+        other => other.clone(),
+    }
+}
+
+/// What `EDATE`, `EOMONTH`, `WORKDAY`, `NETWORKDAYS`, `WEEKNUM`, `ISEVEN` and `ISODD` are given.
+fn no_truth(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Boolean(_) => error(ExcelErrorKind::Value),
+        other => to_number(other, dates, true),
+    }
+}
+
+/// What `SUMPRODUCT` multiplies: a truth value and a text are 0.
+fn zeroed(v: &LiteralValue) -> LiteralValue {
+    match v {
+        LiteralValue::Boolean(_) | LiteralValue::Text(_) | LiteralValue::Empty => {
+            LiteralValue::Number(0.0)
+        }
+        other => other.clone(),
+    }
+}
+
+/// An empty cell among computed values is 0.
+pub fn filled(v: &LiteralValue) -> LiteralValue {
+    match v {
+        LiteralValue::Empty => LiteralValue::Number(0.0),
+        other => other.clone(),
+    }
+}
+
+/// Whether `total`, what is left of `before` after the last addition, is nothing to Excel: 50 binary
+/// places or more below it.
+pub fn vanishes(before: f64, total: f64) -> bool {
+    let exponent = |n: f64| i64::from((n.abs().to_bits() >> 52) as u32);
+    before != 0.0 && total != 0.0 && exponent(before) - exponent(total) >= 50
+}
+
+/// `LAST_ADDED(left side, sum)`: the value of a rule that is one `+` or `-`.
+fn last_added(before: &LiteralValue, total: &LiteralValue) -> LiteralValue {
+    match (number_of(before), number_of(total)) {
+        (Some(b), Some(t)) if vanishes(b, t) => LiteralValue::Number(0.0),
+        _ => total.clone(),
+    }
+}
+
+/// The left side of `^`, where the right one lets the engine answer as Excel does.
+fn base(left: &LiteralValue, right: &LiteralValue) -> LiteralValue {
+    let number = |v: &LiteralValue| match v {
+        LiteralValue::Empty => Some(0.0),
+        LiteralValue::Boolean(b) => Some(f64::from(u8::from(*b))),
+        other => number_of(other),
+    };
+    match (number(left), number(right)) {
+        (Some(b), Some(e)) if b == 0.0 && e == 0.0 => error(ExcelErrorKind::Num),
+        (Some(b), Some(e)) if b < 0.0 && e.fract() != 0.0 => {
+            unanswered("a root of a negative number")
+        }
+        _ => left.clone(),
+    }
+}
+
+/// The number `MOD` divides. From about 2^40 times the divisor on Excel has no rest for it.
+fn divided(number: &LiteralValue, by: &LiteralValue) -> LiteralValue {
+    match (number_of(number), number_of(by)) {
+        (Some(n), Some(d)) if d != 0.0 && (n / d).abs() >= 1e12 => {
+            unanswered("the rest of a very large number")
+        }
+        _ => number.clone(),
+    }
+}
+
+/// The place `LARGE` and `SMALL` count to: the one cuts a part of a place up, the other down.
+fn rank(v: &LiteralValue, whole: fn(f64) -> f64) -> LiteralValue {
+    match number_of(v) {
+        Some(n) if n < 1.0 => error(ExcelErrorKind::Num),
+        Some(n) => LiteralValue::Number(whole(n)),
+        None => v.clone(),
+    }
+}
+
+/// A day that a function works out or `TEXT` writes. In the 1904 system Excel goes on below the first
+/// one, with a minus.
+fn any_day(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    if dates == DateSystem::Excel1904 && number_of(v).is_some_and(|n| n < 0.0) {
+        return unanswered("a day before the first of the 1904 date system");
+    }
+    serial(v, dates)
+}
+
+/// A day, or the error Excel has for one before the first or after the last.
+fn serial(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match number_of(v) {
+        Some(n) if !is_day(n, dates) => error(ExcelErrorKind::Num),
+        _ => v.clone(),
+    }
+}
+
+/// The first day on which Excel's 1900 date system and the calendar agree, 1 March 1900.
+const FIRST_COMMON: f64 = 61.0;
+
+/// Whole weeks that lead from any earlier day past [`FIRST_COMMON`].
+const WEEKS_ON: f64 = 70.0;
+
+/// Whether a day comes before [`FIRST_COMMON`], where its day of the week is one of Excel's own.
+fn early(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Error(_) => v.clone(),
+        _ => LiteralValue::Boolean(is_early(number_of(v), dates)),
+    }
+}
+
+fn is_early(day: Option<f64>, dates: DateSystem) -> bool {
+    dates == DateSystem::Excel1900 && day.is_some_and(|n| n < FIRST_COMMON)
+}
+
+/// `DATED(year, month, day, the engine's answer)` for `DATE`. Excel's year 1900 has a 29 February.
+fn dated(given: &[Given], dates: DateSystem) -> LiteralValue {
+    let [Given::One(year), Given::One(month), Given::One(day), Given::One(answer)] = given else {
+        return unanswered("a part of several dates at once");
+    };
+    let year = number_of(year).map(f64::trunc);
+    if year.is_some_and(|y| !(0.0..10_000.0).contains(&y)) {
+        return error(ExcelErrorKind::Num);
+    }
+    if [month, day].iter().any(|v| number_of(v).is_some_and(|n| n.abs() > f64::from(i16::MAX))) {
+        return unanswered("a date so many months or days further");
+    }
+    let is_leap = |n: f64| (FIRST_COMMON - 2.0..=FIRST_COMMON).contains(&n);
+    if dates == DateSystem::Excel1900
+        && year == Some(1900.0)
+        && number_of(answer).is_some_and(is_leap)
+    {
+        return unanswered("a day around 29 February 1900");
+    }
+    serial(answer, dates)
+}
+
+fn date_value(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Error(_) => v.clone(),
+        // A date is written with signs: `5` and `5%` are numbers and no dates.
+        LiteralValue::Text(t) if t.trim_matches(' ').matches('-').count() == 2 => {
+            to_number(v, dates, false)
+        }
+        LiteralValue::Text(t) if read(t, dates) == Reading::Unsure => to_number(v, dates, false),
+        _ => error(ExcelErrorKind::Value),
+    }
+}
+
+/// `VALUE`: a number is one, a truth value is none.
+fn value_of(v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Boolean(_) => error(ExcelErrorKind::Value),
+        other => to_number(other, dates, false),
+    }
+}
+
+/// `SAID(the number in the format, the value)` for `TEXT`: a truth value and a text without a number
+/// in it are written as they are.
+fn shown(said: &LiteralValue, v: &LiteralValue, dates: DateSystem) -> LiteralValue {
+    match v {
+        LiteralValue::Boolean(_) => LiteralValue::Text(written(v)),
+        LiteralValue::Error(_) => v.clone(),
+        LiteralValue::Text(t) if read(t, dates) == Reading::No => v.clone(),
+        _ => said.clone(),
+    }
+}
+
+/// `FOUND(the engine's answer, the text)` for `SEARCH`: in an empty text it finds not even nothing.
+fn found(place: &LiteralValue, within: &LiteralValue) -> LiteralValue {
+    match within {
+        LiteralValue::Empty => error(ExcelErrorKind::Value),
+        LiteralValue::Text(t) if t.is_empty() => error(ExcelErrorKind::Value),
+        _ => place.clone(),
+    }
+}
+
+/// `TRIM` takes spaces away and no other blank.
+fn trim(v: &LiteralValue) -> LiteralValue {
+    match v {
+        LiteralValue::Text(t) => {
+            LiteralValue::Text(t.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))
+        }
+        LiteralValue::Empty => LiteralValue::Text(String::new()),
+        other => other.clone(),
+    }
+}
+
+/// A text with a character for each of its UTF-16 units: Excel counts those, and the engine the
+/// characters. For what counts and finds only; the units stand for themselves in no other place.
+fn units(v: &LiteralValue) -> LiteralValue {
+    match v {
+        LiteralValue::Text(t) if t.chars().any(|c| c.len_utf16() > 1) => {
+            let unit = |u: u16| match u {
+                0xD800..=0xDFFF => char::from_u32(0xF0000 + u32::from(u)),
+                u => char::from_u32(u32::from(u)),
+            };
+            LiteralValue::Text(t.encode_utf16().filter_map(unit).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// A text for `SEARCH`, which does not tell `É` from `é`.
+fn lower(v: &LiteralValue) -> LiteralValue {
+    let one = |c: char| {
+        let mut small = c.to_lowercase();
+        match (small.next(), small.next()) {
+            (Some(s), None) => s,
+            _ => c,
+        }
+    };
+    match v {
+        LiteralValue::Text(t) => LiteralValue::Text(t.chars().map(one).collect()),
+        other => other.clone(),
+    }
+}
+
+/// A piece of such a text as a text again. Half a character is one only to Excel.
+fn characters(v: &LiteralValue) -> LiteralValue {
+    let is_unit = |c: &char| (0xFD800..=0xFDFFF).contains(&u32::from(*c));
+    match v {
+        LiteralValue::Text(t) if t.chars().any(|c| is_unit(&c)) => {
+            let mut units = Vec::with_capacity(t.len());
+            for c in t.chars() {
+                if is_unit(&c) {
+                    units.push((u32::from(c) - 0xF0000) as u16);
+                } else {
+                    units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
+                }
+            }
+            String::from_utf16(&units).map_or_else(
+                |_| unanswered("a piece of a text that ends inside a character"),
+                LiteralValue::Text,
+            )
+        }
+        other => other.clone(),
+    }
+}
+
+fn error(kind: ExcelErrorKind) -> LiteralValue {
+    LiteralValue::Error(ExcelError::new(kind))
 }
 
 /// The texts `TRUE` and `FALSE` are truth values where one is asked for.
@@ -375,124 +699,53 @@ fn all_or_any(given: &[Given], all: bool) -> LiteralValue {
     )
 }
 
-/// The number a text shows.
-pub fn numeral(text: &str) -> Option<f64> {
-    text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
-}
-
-/// 1 where a cell is a text that shows the criterion's number, else 0. Excel counts such a cell
-/// with the number; the engine is asked for the numbers only.
-fn shows(cell: &LiteralValue, what: &LiteralValue) -> LiteralValue {
-    let number = match what {
-        LiteralValue::Text(t) => numeral(t.strip_prefix('=').unwrap_or(t)),
-        other => number_of(other),
-    };
-    let shown = match cell {
-        LiteralValue::Text(t) => numeral(t),
-        _ => None,
-    };
-    LiteralValue::Number(if number.is_some() && number == shown { 1.0 } else { 0.0 })
-}
-
-/// The criterion of `COUNTIF` and its family, as the engine reads it the way Excel does. The
-/// criteria it reads differently have no answer.
-fn criterion(v: &LiteralValue) -> LiteralValue {
-    let text = match v {
-        LiteralValue::Empty => return LiteralValue::Number(0.0),
-        LiteralValue::Boolean(_) => return unanswered("a criterion that is TRUE or FALSE"),
-        LiteralValue::Error(_) => return unanswered("a criterion that is an error"),
-        LiteralValue::Text(t) => t.as_str(),
-        other => return other.clone(),
-    };
-    let has_letter = |t: &str| t.chars().any(|c| c.is_alphabetic());
-    let (sign, rest) = ["<>", ">=", "<=", ">", "<", "="]
-        .into_iter()
-        .find_map(|sign| text.strip_prefix(sign).map(|rest| (sign, rest)))
-        .unwrap_or(("", text));
-    let wild = rest.contains(['*', '?', '~']);
-    let is_logical = rest.eq_ignore_ascii_case("TRUE") || rest.eq_ignore_ascii_case("FALSE");
-    match sign {
-        "" | "=" => match numeral(rest) {
-            Some(n) => LiteralValue::Number(n),
-            None if rest.is_empty() && sign.is_empty() => v.clone(),
-            None if is_logical => unanswered("a criterion that is TRUE or FALSE"),
-            // Without a letter it is a date, a pattern a number could match, or `=` for "empty".
-            None if !has_letter(rest) || rest.contains('~') => unanswered("a criterion of signs"),
-            None => LiteralValue::Text(rest.to_string()),
-        },
-        "<>" if has_letter(rest) && !wild && !is_logical && numeral(rest).is_none() => v.clone(),
-        "<>" => unanswered("a criterion with <>"),
-        _ if rest.is_empty() || numeral(rest).is_some() => v.clone(),
-        _ => unanswered("a criterion that orders texts"),
-    }
-}
-
-fn meets_empty(criterion: &LiteralValue) -> bool {
-    matches!(criterion, LiteralValue::Text(t) if t.is_empty() || t.starts_with("<>"))
-}
-
-/// A criterion over ranges that were cut to the used part of their sheets, where the empty cells
-/// that were cut off would count for it.
-fn no_empty(v: &LiteralValue) -> LiteralValue {
-    if meets_empty(v) {
-        return unanswered("a criterion that the empty cells below the last used row meet");
-    }
-    v.clone()
-}
-
-/// How many of the cells that were cut off meet a criterion: all `cells` of them, or none.
-fn if_empty(criterion: &LiteralValue, cells: &LiteralValue) -> LiteralValue {
-    if meets_empty(criterion) {
-        cells.clone()
-    } else {
-        LiteralValue::Number(0.0)
-    }
-}
-
-/// What `SUM`, `MIN` or `LARGE` reads of several computed values: the numbers. The FALSE an `IF`
-/// without a second branch leaves is not one of them, and the engine would count it as 0.
-fn numbers_of(given: &Given) -> LiteralValue {
-    let is_read = |v: &&LiteralValue| {
-        !matches!(v, LiteralValue::Boolean(_) | LiteralValue::Text(_) | LiteralValue::Empty)
-    };
+/// What `SUM`, `MIN` or `LARGE` reads of computed values. Of several it is the numbers, an empty cell
+/// being 0; one alone counts as what it is, and a text as the number in it. `COUNT` passes over an
+/// error and a text without one (`is_count`), and the others hand both on.
+fn numbers_of(given: &Given, dates: DateSystem, is_count: bool) -> LiteralValue {
     match given {
-        Given::One(v) => v.clone(),
+        Given::One(v @ LiteralValue::Text(t)) => match read(t, dates) {
+            Reading::No if is_count => v.clone(),
+            _ => to_number(v, dates, false),
+        },
+        Given::One(LiteralValue::Error(_)) if is_count => LiteralValue::Text(String::new()),
+        Given::One(v) => filled(v),
         Given::Cells(rows) => {
-            let mut read: Vec<_> = rows.iter().flatten().filter(is_read).cloned().collect();
+            let is_read = |v: &LiteralValue| match v {
+                LiteralValue::Boolean(_) | LiteralValue::Text(_) => false,
+                LiteralValue::Error(_) => !is_count,
+                _ => true,
+            };
+            let mut numbers: Vec<_> =
+                rows.iter().flatten().map(filled).filter(|v| is_read(v)).collect();
             // An array has to hold something, and a text is passed over; one alone would be a value.
-            read.resize(read.len().max(1) + 1, LiteralValue::Text(String::new()));
-            LiteralValue::Array(vec![read])
+            numbers.resize(numbers.len().max(1) + 1, LiteralValue::Text(String::new()));
+            LiteralValue::Array(vec![numbers])
         }
     }
 }
 
-/// One of several criteria, over a sheet that holds numbers as texts.
-fn no_numeral(v: &LiteralValue) -> LiteralValue {
-    match number_of(v) {
-        Some(_) => unanswered("several criteria, one of them a number that a text can show too"),
-        None => v.clone(),
-    }
+/// One value as a list of one, which is what `ROW()` makes of it: `SUM(ROW()>3)` is 0 in every row,
+/// because `SUM` passes over a truth value and a text in a list.
+fn listed(given: &Given) -> LiteralValue {
+    LiteralValue::Array(match given {
+        Given::One(v) => vec![vec![filled(v)]],
+        Given::Cells(rows) => rows.iter().map(|r| r.iter().map(filled).collect()).collect(),
+    })
 }
 
-/// `INDEX(the engine's answer, row, column, rows, columns)`: inside the range there is a cell,
-/// used or not, and only outside it is `#REF!`.
-fn indexed(given: &[Given]) -> LiteralValue {
-    let number = |at: usize| match given.get(at) {
-        Some(Given::One(v)) => number_of(v).unwrap_or(0.0),
-        _ => 0.0,
-    };
-    let answer = match given.first() {
-        Some(Given::One(v)) => v.clone(),
-        Some(Given::Cells(rows)) => array(rows.clone()),
-        None => LiteralValue::Empty,
-    };
-    let is_reference_error =
-        matches!(&answer, LiteralValue::Error(e) if e.kind == ExcelErrorKind::Ref);
-    let inside = |at: f64, of: f64| at >= 1.0 && at < of + 1.0;
-    if is_reference_error && inside(number(1), number(3)) && inside(number(2), number(4)) {
-        return LiteralValue::Empty;
+/// A value of which only the branch taken says whether it is a list of one: no matter for a number,
+/// nor for a truth value that `AND` or `OR` asks for (`is_truth`).
+fn either(given: &Given, is_truth: bool) -> LiteralValue {
+    match given {
+        Given::Cells(rows) if rows.iter().flatten().any(|v| *v == LiteralValue::Empty) => {}
+        // Both a list and a cell pass over a text.
+        Given::Cells(_) => return listed(given),
+        Given::One(LiteralValue::Text(_) | LiteralValue::Empty) => {}
+        Given::One(LiteralValue::Boolean(_)) if !is_truth => {}
+        Given::One(v) => return v.clone(),
     }
-    answer
+    unanswered("a choice between ROW() or COLUMN() and another value")
 }
 
 /// `DATEPART(which, serial, the engine's answer)`: the days Excel has and the calendar has not.
@@ -505,13 +758,31 @@ fn date_part(given: &[Given], dates: DateSystem) -> LiteralValue {
         _ => "",
     };
     let day = number_of(serial).map(f64::floor);
-    let fixed = match (dates, part, day) {
-        (DateSystem::Excel1900, "DAY", Some(0.0)) => 0.0,
-        (DateSystem::Excel1900, "MONTH", Some(0.0)) => 1.0,
-        (DateSystem::Excel1900, "YEAR", Some(0.0)) => 1900.0,
-        (DateSystem::Excel1900, "DAY", Some(60.0)) => 29.0,
-        (DateSystem::Excel1900, "WEEKNUM 2", Some(0.0)) => 1.0,
-        (DateSystem::Excel1900, "WEEKNUM 21", Some(0.0)) => 52.0,
+    let said = number_of(answer);
+    let fixed = match (part, day) {
+        // Where there is no such month, the engine says 0.
+        ("EOMONTH", Some(_)) if said.is_some_and(|n| n < 1.0) => return error(ExcelErrorKind::Num),
+        _ if dates == DateSystem::Excel1904 => return answer.clone(),
+        ("DAY", Some(0.0)) => 0.0,
+        ("MONTH", Some(0.0)) => 1.0,
+        ("YEAR", Some(0.0)) => 1900.0,
+        ("DAY", Some(60.0)) => 29.0,
+        ("WEEKNUM 1", Some(0.0)) => 0.0,
+        ("WEEKNUM 2", Some(0.0)) => 1.0,
+        ("WEEKNUM 21", Some(0.0)) => 52.0,
+        ("EDATE", Some(0.0)) if said == Some(59.0) => 60.0,
+        ("EDATE", Some(28.0 | 31.0)) if said == Some(59.0) => 59.0,
+        ("EDATE", Some(from))
+            if from == 60.0 || said.is_some_and(|n| (59.0..61.0).contains(&n)) =>
+        {
+            return unanswered("a day around 29 February 1900")
+        }
+        (part, Some(from)) if part.starts_with("WEEKNUM") && is_early(Some(from), dates) => {
+            return unanswered("a week of early 1900")
+        }
+        ("WORKDAY", Some(_)) if is_early(said, dates) => {
+            return unanswered("a working day of early 1900")
+        }
         _ => return answer.clone(),
     };
     LiteralValue::Number(fixed)
@@ -519,9 +790,42 @@ fn date_part(given: &[Given], dates: DateSystem) -> LiteralValue {
 
 // -- the rewriting ------------------------------------------------------------------------------
 
-/// `tree` with the places that differ calling the functions above.
-pub fn correct(tree: &ASTNode) -> ASTNode {
-    let node = map_children(tree, &mut |child| correct(child));
+/// `tree`, a rule's whole formula, with the places that differ calling the functions above.
+/// `text` is the formula as it is written, and says what the tree does not: whether one pair of
+/// parentheses holds all of it.
+pub fn correct(tree: &ASTNode, text: &str) -> ASTNode {
+    let tree = corrected(tree);
+    match &tree.node_type {
+        ASTNodeType::BinaryOp { op, left, .. }
+            if (op == "+" || op == "-") && !is_in_parentheses(text) =>
+        {
+            call("RENDLIO.LAST_ADDED", vec![left.as_ref().clone(), tree.clone()])
+        }
+        _ => tree,
+    }
+}
+
+fn is_in_parentheses(text: &str) -> bool {
+    let text = text.strip_prefix('=').unwrap_or(text).trim();
+    let (mut depth, mut quote) = (0, None);
+    for (at, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), _) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return at > 0 && at + 1 == text.len();
+        }
+    }
+    false
+}
+
+fn corrected(tree: &ASTNode) -> ASTNode {
+    let node = map_children(tree, &mut corrected);
     match node.node_type {
         ASTNodeType::BinaryOp { op, left, right } => {
             let name = match op.as_str() {
@@ -532,368 +836,307 @@ pub fn correct(tree: &ASTNode) -> ASTNode {
                 ">" => "RENDLIO.GT",
                 ">=" => "RENDLIO.GE",
                 "&" => "RENDLIO.JOIN",
+                "+" | "-" | "*" | "/" | "^" => {
+                    let (left, right) = (operand_of(*left), operand_of(*right));
+                    if op == "^" && !whole(&right).is_some_and(|n| n > 0) {
+                        return call(&format!("{LATER}^"), vec![left, right]);
+                    }
+                    return operator(&op, left, right);
+                }
                 _ => return ASTNode::new(ASTNodeType::BinaryOp { op, left, right }, None),
             };
             call(name, vec![*left, *right])
         }
+        ASTNodeType::UnaryOp { op, expr } if op == "-" || op == "%" => {
+            let expr = Box::new(operand_of(*expr));
+            ASTNode::new(ASTNodeType::UnaryOp { op, expr }, None)
+        }
         ASTNodeType::Function { name, args } => corrected_call(&plain_name(&name), args),
+        ASTNodeType::Literal(LiteralValue::Number(n)) => literal(LiteralValue::Number(typed(n))),
         _ => node,
+    }
+}
+
+/// One side of an operator that counts, read where it can be a text.
+fn operand_of(node: ASTNode) -> ASTNode {
+    let is_number = match &node.node_type {
+        ASTNodeType::Literal(v) => !matches!(v, LiteralValue::Text(_)),
+        ASTNodeType::BinaryOp { op, .. } => op != "&",
+        ASTNodeType::UnaryOp { op, .. } => op == "-" || op == "%",
+        ASTNodeType::Function { name, .. } => matches!(
+            name.strip_prefix(LATER).unwrap_or(name),
+            "ROW"
+                | "COLUMN"
+                | "ROWS"
+                | "COLUMNS"
+                | "TODAY"
+                | "NOW"
+                | "SUM"
+                | "MIN"
+                | "MAX"
+                | "COUNT"
+                | "COUNTA"
+                | "COUNTIF"
+                | "COUNTIFS"
+                | "SUMIF"
+                | "SUMIFS"
+                | "AVERAGE"
+                | "SUMPRODUCT"
+                | "MATCH"
+                | "ABS"
+                | "INT"
+                | "ROUND"
+                | "MOD"
+                | "LEN"
+                | "WEEKDAY"
+                | "DAY"
+                | "MONTH"
+                | "YEAR"
+                | "DATE"
+                | "EDATE"
+                | "EOMONTH"
+                | "WORKDAY"
+                | "NETWORKDAYS"
+                | "WEEKNUM"
+                | "SEARCH"
+                | "^"
+                | "RENDLIO.OPERAND"
+                | "RENDLIO.EQ"
+                | "RENDLIO.NE"
+                | "RENDLIO.LT"
+                | "RENDLIO.LE"
+                | "RENDLIO.GT"
+                | "RENDLIO.GE"
+        ),
+        _ => false,
+    };
+    if is_number {
+        node
+    } else {
+        call("RENDLIO.OPERAND", vec![node])
     }
 }
 
 fn corrected_call(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
     match (name, args.as_slice()) {
-        ("AND", _) => return call("RENDLIO.AND", args.into_iter().map(as_range).collect()),
-        ("OR", _) => return call("RENDLIO.OR", args.into_iter().map(as_range).collect()),
-        ("NOT" | "IF", [first, ..]) => args[0] = call("RENDLIO.LOGICAL", vec![first.clone()]),
-        ("TEXT", [value, format]) => {
-            if let ASTNodeType::Literal(LiteralValue::Text(format)) = &format.node_type {
-                return text(value, format);
-            }
+        ("AND" | "OR", _) => {
+            let args = args.into_iter().map(|arg| as_listed(arg, "RENDLIO.EITHER_TRUTH"));
+            return call(&format!("{PREFIX}{name}"), args.collect());
         }
+        ("NOT" | "IF", [first, ..]) => args[0] = call("RENDLIO.LOGICAL", vec![first.clone()]),
         // Excel cuts the shifted number at 15 digits: ROUND(1.005,2) is 1.01.
         ("ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC", [value, places]) => {
             if let Some(n @ 1..=9) = whole(places) {
                 let scale = literal(LiteralValue::Number(10f64.powi(n)));
-                let shifted = operator("*", value.clone(), scale.clone());
+                let shifted = operator("*", operand_of(value.clone()), scale.clone());
                 let zero = literal(LiteralValue::Number(0.0));
                 return operator("/", call(name, vec![number(shifted), zero]), scale);
             }
         }
         ("SUM" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "MEDIAN", _) => {
-            return call(name, args.into_iter().map(numbers).collect());
+            let read = if name == "COUNT" { "RENDLIO.COUNTED" } else { "RENDLIO.NUMBERS" };
+            return call(
+                name,
+                args.into_iter().map(|arg| numbers(read, as_listed(arg, EITHER))).collect(),
+            );
         }
-        ("LARGE" | "SMALL", [values, _]) => args[0] = numbers(values.clone()),
-        ("DAY" | "MONTH" | "YEAR", [serial]) => return date(name, serial.clone()),
-        // Both take an empty cell and a numeral for a number, and the engine does not.
-        ("ISEVEN" | "ISODD", [value]) => {
-            args[0] = operator("+", value.clone(), literal(LiteralValue::Number(0.0)));
+        // A computed nothing is a value: `COUNTA(IFERROR(A1,0))` is 1 for an empty A1.
+        ("COUNTA", _) => {
+            let given = |arg| numbers("RENDLIO.GIVEN", as_listed(arg, EITHER));
+            return call(name, args.into_iter().map(given).collect());
         }
-        ("WEEKNUM", [serial, kind]) => {
-            if let Some(n @ (2 | 21)) = whole(kind) {
-                let which = literal(LiteralValue::Text(format!("WEEKNUM {n}")));
-                let serial = number(serial.clone());
-                let answer = call(name, vec![serial.clone(), kind.clone()]);
-                return call("RENDLIO.DATEPART", vec![which, serial, answer]);
+        ("LARGE" | "SMALL", [values, place]) => {
+            let which = if name == "LARGE" { "RENDLIO.LARGEST" } else { "RENDLIO.SMALLEST" };
+            let place = call(which, vec![call("RENDLIO.VALUE", vec![place.clone()])]);
+            let values = numbers("RENDLIO.NUMBERS", as_listed(values.clone(), EITHER));
+            return call(name, vec![values, place]);
+        }
+        ("WEEKDAY", [day, ..]) => args[0] = call("RENDLIO.SERIAL", vec![number(day.clone())]),
+        ("ISEVEN" | "ISODD", [value]) => args[0] = no_truths(value.clone()),
+        ("VALUE", [value]) => return call("RENDLIO.VALUE_OF", vec![value.clone()]),
+        ("DATEVALUE", [value]) => return call("RENDLIO.DATEVALUE", vec![value.clone()]),
+        ("TRIM", [value]) => return call("RENDLIO.TRIM", vec![to_texts(value.clone())]),
+        ("LEN", [value]) => {
+            return call(name, vec![call("RENDLIO.UNITS", vec![to_texts(value.clone())])]);
+        }
+        // `MID` counts the units of UTF-16, and the two others characters.
+        ("LEFT" | "RIGHT", [value, ..]) => {
+            args[0] = to_texts(value.clone());
+            for places in &mut args[1..] {
+                *places = number(places.clone());
             }
         }
-        ("VLOOKUP", [what, table, column, exact]) if is_false(exact) => {
-            if let Some((first, found)) = whole(column).and_then(|n| two_columns(table, n)) {
-                let zero = literal(LiteralValue::Number(0.0));
-                let row = call("MATCH", vec![what.clone(), first, zero]);
-                return call("INDEX", vec![found, row]);
+        ("MID", [value, ..]) => {
+            args[0] = call("RENDLIO.UNITS", vec![to_texts(value.clone())]);
+            for place in &mut args[1..] {
+                *place = number(place.clone());
+            }
+            return call("RENDLIO.CHARACTERS", vec![call(name, args)]);
+        }
+        ("FIND", [what, within, ..]) => {
+            for (arg, text) in [what.clone(), within.clone()].into_iter().enumerate() {
+                args[arg] = call("RENDLIO.UNITS", vec![to_texts(text)]);
             }
         }
-        ("COUNTIF", [range, what]) => {
-            if matches!(&what.node_type, ASTNodeType::Literal(LiteralValue::Text(t)) if t == "<>") {
-                return call("COUNTA", vec![range.clone()]);
+        ("TEXT", [_, format]) => {
+            if matches!(format.node_type, ASTNodeType::Literal(LiteralValue::Text(_))) {
+                return call(&format!("{LATER}{name}"), args);
             }
         }
+        ("DAY" | "MONTH" | "YEAR", [_])
+        | ("MOD", [_, _])
+        | ("DATE", [_, _, _])
+        | ("EDATE" | "EOMONTH", [_, _])
+        | ("WORKDAY" | "NETWORKDAYS" | "SEARCH", [_, _, ..])
+        | ("WEEKNUM", [_, ..]) => return call(&format!("{LATER}{name}"), args),
         _ => {}
-    }
-    if name == "INDEX" {
-        return index(args);
     }
     let args = args
         .into_iter()
         .enumerate()
         .map(|(at, arg)| match asks_for(name, at) {
+            _ if matches!(arg.node_type, ASTNodeType::Omitted) => arg,
             Asks::Number => number(arg),
-            Asks::Text if !matches!(arg.node_type, ASTNodeType::Literal(LiteralValue::Text(_))) => {
-                call("RENDLIO.TEXT", vec![arg])
-            }
-            Asks::Criterion => call("RENDLIO.CRITERION", vec![arg]),
+            Asks::Value if operand_is_read(&arg) => call("RENDLIO.VALUE", vec![arg]),
+            Asks::Text => to_texts(arg),
             _ => arg,
         })
         .collect();
     call(name, args)
 }
 
+/// The call `name` stood for in the rule, whose arguments are values and references now.
+pub fn expand(name: &str, mut args: Vec<ASTNode>) -> ASTNode {
+    let zero = || literal(LiteralValue::Number(0.0));
+    let is_early = |day: &ASTNode| call("RENDLIO.EARLY", vec![day.clone()]);
+    // As many days further, on the same day of the week, Excel's days and the calendar's agree.
+    let weeks = || literal(LiteralValue::Number(WEEKS_ON));
+    match (name, args.as_slice()) {
+        ("^", [left, right]) => {
+            let left = call("RENDLIO.BASE", vec![left.clone(), right.clone()]);
+            operator("^", left, right.clone())
+        }
+        ("MOD", [number, by]) => {
+            let [number, by] = [number, by].map(|n| call("RENDLIO.VALUE", vec![n.clone()]));
+            call(name, vec![call("RENDLIO.DIVIDED", vec![number, by.clone()]), by])
+        }
+        ("DAY" | "MONTH" | "YEAR", [serial]) => date(name, number(serial.clone())),
+        ("DATE", [year, month, day]) => {
+            let mut given = [year, month, day].map(|n| number(n.clone())).to_vec();
+            given.push(call(name, given.clone()));
+            call("RENDLIO.DATED", given)
+        }
+        ("EDATE" | "EOMONTH", [day, months]) => {
+            let day = a_day(day.clone());
+            let mut from = day.clone();
+            if name == "EOMONTH" {
+                // Day 0 belongs to January 1900, and the engine puts it in the year before.
+                let is_first = call("RENDLIO.EQ", vec![call("INT", vec![day.clone()]), zero()]);
+                from = operator("+", from, is_first);
+            }
+            let answer = call(name, vec![from, no_truths(months.clone())]);
+            call("RENDLIO.ANY_DAY", vec![part(name, day, answer)])
+        }
+        ("WORKDAY", [from, days, ..]) => {
+            let (from, days) = (a_day(from.clone()), no_truths(days.clone()));
+            let shifted = call(name, vec![operator("+", from.clone(), weeks()), days.clone()]);
+            args[0] = from.clone();
+            args[1] = days;
+            let answer = call(
+                "IF",
+                vec![
+                    is_early(&from),
+                    operator("-", shifted, weeks()),
+                    part(name, from, call(name, args)),
+                ],
+            );
+            call("RENDLIO.ANY_DAY", vec![answer])
+        }
+        ("NETWORKDAYS", [from, to, ..]) => {
+            let (from, to) = (a_day(from.clone()), a_day(to.clone()));
+            let first = || literal(LiteralValue::Number(FIRST_COMMON));
+            let on = |day: &ASTNode| operator("+", day.clone(), weeks());
+            let last = || literal(LiteralValue::Number(FIRST_COMMON - 1.0 + WEEKS_ON));
+            let with = |from: ASTNode, to: ASTNode| {
+                let mut all = args.clone();
+                all[0] = from;
+                all[1] = to;
+                call(name, all)
+            };
+            let without = |from: ASTNode, to: ASTNode| call(name, vec![from, to]);
+            let across = |early: ASTNode, common: ASTNode| operator("+", early, common);
+            let from_early = call(
+                "IF",
+                vec![
+                    is_early(&to),
+                    without(on(&from), on(&to)),
+                    across(without(on(&from), last()), with(first(), to.clone())),
+                ],
+            );
+            let from_common = call(
+                "IF",
+                vec![
+                    is_early(&to),
+                    across(without(last(), on(&to)), with(from.clone(), first())),
+                    with(from.clone(), to.clone()),
+                ],
+            );
+            call("IF", vec![is_early(&from), from_early, from_common])
+        }
+        ("WEEKNUM", [day, ..]) => {
+            let day = a_day(day.clone());
+            args[0] = day.clone();
+            let kind = args.get(1).map_or(Some(1), whole);
+            part(&format!("WEEKNUM {}", kind.unwrap_or_default()), day, call(name, args))
+        }
+        ("SEARCH", [what, within, ..]) => {
+            let within = to_texts(within.clone());
+            args[0] = call("RENDLIO.FOLDED", vec![to_texts(what.clone())]);
+            args[1] = call("RENDLIO.FOLDED", vec![within.clone()]);
+            if let Some(from) = args.get(2).cloned() {
+                args[2] = call("RENDLIO.VALUE", vec![from]);
+            }
+            call("RENDLIO.FOUND", vec![call(name, args), within])
+        }
+        ("TEXT", [value, format]) => match &format.node_type {
+            ASTNodeType::Literal(LiteralValue::Text(format)) => text(value, format),
+            _ => call(name, args),
+        },
+        _ => call(name, args),
+    }
+}
+
 enum Asks {
     Anything,
     /// A number that is cut to a whole one, a digit or a day.
     Number,
+    /// A number as it is.
+    Value,
     Text,
-    Criterion,
 }
 
 fn asks_for(name: &str, at: usize) -> Asks {
     match (name, at) {
-        (
-            "INT" | "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC" | "ISEVEN" | "ISODD" | "WEEKDAY",
-            0,
-        )
-        | ("LEFT" | "RIGHT", 1)
-        | ("DATE", _)
-        | ("MID", 1 | 2) => Asks::Number,
-        ("LEN" | "LEFT" | "RIGHT" | "MID" | "UPPER" | "LOWER" | "TRIM", 0)
-        | ("EXACT" | "FIND" | "SEARCH", 0 | 1)
-        | ("SUBSTITUTE", 0..=2)
-        | ("CONCATENATE", _) => Asks::Text,
-        ("COUNTIF" | "SUMIF", 1) => Asks::Criterion,
-        ("COUNTIFS", at) if at % 2 == 1 => Asks::Criterion,
-        ("SUMIFS", at) if at > 0 && at % 2 == 0 => Asks::Criterion,
+        ("INT" | "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC", 0) => Asks::Number,
+        ("ABS" | "RANK", 0) => Asks::Value,
+        ("ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC" | "WEEKDAY", 1) => Asks::Value,
+        ("UPPER" | "LOWER", 0) | ("EXACT", 0 | 1) | ("SUBSTITUTE", 0..=2) | ("CONCATENATE", _) => {
+            Asks::Text
+        }
+        ("SUBSTITUTE", 3) | ("FIND", 2) => Asks::Value,
         _ => Asks::Anything,
     }
 }
 
-/// The first and the `n`th column of a table, where both are columns of it for every cell the rule
-/// covers.
-fn two_columns(table: &ASTNode, n: i32) -> Option<(ASTNode, ASTNode)> {
-    let ASTNodeType::Reference { original, reference } = &table.node_type else {
-        return None;
-    };
-    let column = |offset: u32| {
-        let mut one = reference.clone();
-        if let ReferenceType::Range {
-            start_col: Some(left),
-            end_col: Some(right),
-            start_col_abs,
-            end_col_abs,
-            ..
-        } = &mut one
-        {
-            if start_col_abs == end_col_abs && *left + offset <= *right {
-                *left += offset;
-                *right = *left;
-                let original = original.clone();
-                return Some(ASTNode::new(
-                    ASTNodeType::Reference { original, reference: one },
-                    None,
-                ));
-            }
-        }
-        None
-    };
-    Some((column(0)?, column(u32::try_from(n).ok()?.checked_sub(1)?)?))
-}
-
-/// `INDEX` over a range, with the size of the range beside it for [`indexed`].
-fn index(args: Vec<ASTNode>) -> ASTNode {
-    let size = |r: &ReferenceType| {
-        let ReferenceType::Range { start_row, start_col, end_row, end_col, .. } = r else {
-            return None;
-        };
-        let along = |a: &Option<u32>, z: &Option<u32>, all: i64| match (a, z) {
-            (Some(a), Some(z)) => i64::from(a.abs_diff(*z)) + 1,
-            _ => all,
-        };
-        Some((
-            along(start_row, end_row, crate::reanchor::MAX_ROW),
-            along(start_col, end_col, crate::reanchor::MAX_COL),
-        ))
-    };
-    let of = match args.first().map(|a| &a.node_type) {
-        Some(ASTNodeType::Reference { reference, .. }) => size(reference),
-        _ => None,
-    };
-    let (Some((rows, columns)), Some(first)) = (of, args.get(1).cloned()) else {
-        return call("INDEX", args);
-    };
-    let one = || literal(LiteralValue::Int(1));
-    // One number over a single row counts its columns.
-    let (row, column) = match args.get(2) {
-        Some(second) => (first, second.clone()),
-        None if rows == 1 => (one(), first),
-        None => (first, one()),
-    };
-    let size = [rows, columns].map(|n| literal(LiteralValue::Int(n)));
-    let answer = call("INDEX", args);
-    call("RENDLIO.INDEX", [answer, row, column].into_iter().chain(size).collect())
-}
-
-/// What a sheet holds, as far as `COUNTIF` and its family have to know.
-#[derive(Default)]
-pub struct Used {
-    /// The last row and the last column with a value.
-    pub rows: u32,
-    pub columns: u32,
-    /// The columns where a text shows a number.
-    pub numerals: BTreeSet<u32>,
-}
-
-/// `tree` with every `COUNTIF`, `COUNTIFS`, `SUMIF` and `SUMIFS` asked so that the engine answers
-/// like Excel. Done for every evaluated cell, because a relative range moves with it; `used` tells
-/// about a sheet, `None` being the rule's own.
-///
-/// * The ranges are cut to the used part of their sheets. Past it the engine compares in another
-///   way: an empty cell is 0 there. A count adds the cells that were cut off where an empty cell
-///   meets its criterion.
-/// * A number is counted twice in a column that holds numbers as texts, once among the numbers and
-///   once among the texts. The engine's own text comparison finds a number in a text or not,
-///   depending on how the cell came into its store.
-pub fn by_criteria<'u>(tree: &ASTNode, used: &dyn Fn(Option<&str>) -> &'u Used) -> ASTNode {
-    let (name, args) = match &tree.node_type {
-        ASTNodeType::Function { name, args } if is_by_criteria(name) => (name.as_str(), args),
-        _ => return map_children(tree, &mut |child| by_criteria(child, used)),
-    };
-    // The cells that are summed: `SUMIF` takes as many as it looks at, from the first one on.
-    let summed = match name {
-        "SUMIF" => Some(2),
-        "SUMIFS" => Some(0),
-        _ => None,
-    };
-    let mut keep = (u32::MAX, u32::MAX);
-    let mut cells = 0;
-    let mut has_numerals = false;
-    for (at, part) in args.iter().enumerate().filter_map(|(i, a)| Some((i, used_part(a, used)?))) {
-        if name == "SUMIF" && summed == Some(at) {
-            continue;
-        }
-        keep = (keep.0.min(part.rows), keep.1.min(part.columns));
-        has_numerals |= part.has_numerals && summed != Some(at);
-        cells = part.cells;
-    }
-    let cut_off = cells.saturating_sub(u64::from(keep.0) * u64::from(keep.1));
-    let several = args.iter().filter(|arg| is_criterion(arg)).count() > 1;
-    let is_one_count = !several && name.starts_with("COUNT");
-    let mut what = None;
-    let is_empty = keep.0 == 0 || keep.1 == 0;
-    let args: Vec<ASTNode> = args
-        .iter()
-        .enumerate()
-        .map(|(at, arg)| {
-            if !is_criterion(arg) {
-                return match name {
-                    _ if is_empty => arg.clone(),
-                    "SUMIF" if summed == Some(at) => as_large_as(arg, keep),
-                    _ => first_part(arg, keep),
-                };
-            }
-            let mut asked = by_criteria(arg, used);
-            if cut_off > 0 && !is_one_count {
-                asked = call("RENDLIO.NO_EMPTY", vec![asked]);
-            }
-            if several && has_numerals {
-                asked = call("RENDLIO.NO_NUMERAL", vec![asked]);
-            }
-            if let ASTNodeType::Function { args, .. } = &arg.node_type {
-                what = Some(by_criteria(&args[0], used));
-            }
-            asked
-        })
-        .collect();
-    let zero = || literal(LiteralValue::Number(0.0));
-    let of_empty = |criterion: &ASTNode| {
-        let cells = if is_one_count { cut_off as f64 } else { 0.0 };
-        let cells = literal(LiteralValue::Number(cells));
-        call("RENDLIO.IF_EMPTY", vec![criterion.clone(), cells])
-    };
-    let criteria = args.iter().filter(|a| used_part(a, used).is_none());
-    if is_empty {
-        // Nothing but empty cells. Every criterion is still asked, for what has no answer.
-        return criteria.fold(zero(), |sum, asked| operator("+", sum, of_empty(asked)));
-    }
-    let mut numbers = call(name, args.clone());
-    if cut_off > 0 && is_one_count {
-        numbers = criteria.fold(numbers, |sum, asked| operator("+", sum, of_empty(asked)));
-    }
-    match what {
-        Some(what) if has_numerals && !several => {
-            let (range, sum) = match name {
-                "COUNTIF" | "COUNTIFS" => (&args[0], None),
-                "SUMIF" => (&args[0], Some(args.get(2).unwrap_or(&args[0]).clone())),
-                _ => (&args[1], Some(args[0].clone())),
-            };
-            let shown = call("RENDLIO.SHOWS", vec![range.clone(), what]);
-            let texts = call("SUMPRODUCT", core::iter::once(shown).chain(sum).collect());
-            operator("+", numbers, texts)
-        }
-        _ => numbers,
+/// Whether `arg` can be a text, which has to be read.
+fn operand_is_read(arg: &ASTNode) -> bool {
+    match &arg.node_type {
+        ASTNodeType::Literal(v) => matches!(v, LiteralValue::Text(_)),
+        _ => true,
     }
 }
 
-/// Whether `node` is a criterion that [`by_criteria`] still has to find where it is.
-pub fn is_criterion(node: &ASTNode) -> bool {
-    matches!(&node.node_type, ASTNodeType::Function { name, .. } if name == "RENDLIO.CRITERION")
-}
-
-fn is_by_criteria(name: &str) -> bool {
-    matches!(name, "COUNTIF" | "COUNTIFS" | "SUMIF" | "SUMIFS")
-}
-
-/// The part of a reference that lies in the used part of its sheet.
-struct UsedPart {
-    rows: u32,
-    columns: u32,
-    /// All cells of the reference, used or not.
-    cells: u64,
-    has_numerals: bool,
-}
-
-fn used_part<'u>(arg: &ASTNode, used: &dyn Fn(Option<&str>) -> &'u Used) -> Option<UsedPart> {
-    let ASTNodeType::Reference { reference, .. } = &arg.node_type else {
-        return None;
-    };
-    let along = |a: Option<u32>, z: Option<u32>, last: u32, end: i64| {
-        let a = a.unwrap_or(1);
-        let whole = z.unwrap_or(end as u32).saturating_sub(a) + 1;
-        (whole.min((last + 1).saturating_sub(a)), u64::from(whole))
-    };
-    let (sheet, rows, columns) = match reference {
-        ReferenceType::Cell { sheet, row, col, .. } => {
-            (sheet, (Some(*row), Some(*row)), (Some(*col), Some(*col)))
-        }
-        ReferenceType::Range { sheet, start_row, start_col, end_row, end_col, .. } => {
-            (sheet, (*start_row, *end_row), (*start_col, *end_col))
-        }
-        _ => return None,
-    };
-    let sheet = used(sheet.as_deref());
-    let from = columns.0.unwrap_or(1);
-    let (rows, all_rows) = along(rows.0, rows.1, sheet.rows, crate::reanchor::MAX_ROW);
-    let (columns, all_columns) =
-        along(columns.0, columns.1, sheet.columns, crate::reanchor::MAX_COL);
-    Some(UsedPart {
-        rows,
-        columns,
-        cells: all_rows * all_columns,
-        has_numerals: sheet.numerals.range(from..from.saturating_add(columns)).next().is_some(),
-    })
-}
-
-/// The first `keep` rows and columns of a range.
-fn first_part(arg: &ASTNode, keep: (u32, u32)) -> ASTNode {
-    let mut arg = arg.clone();
-    if let ASTNodeType::Reference {
-        reference: ReferenceType::Range { start_row, start_col, end_row, end_col, .. },
-        ..
-    } = &mut arg.node_type
-    {
-        for (a, z, keep) in [(start_row, end_row, keep.0), (start_col, end_col, keep.1)] {
-            let from = a.unwrap_or(1);
-            let to = from.saturating_add(keep - 1);
-            *a = Some(from);
-            *z = Some(z.map_or(to, |z| z.min(to)));
-        }
-    }
-    arg
-}
-
-/// The range of `size` rows and columns that begins where `arg` does.
-fn as_large_as(arg: &ASTNode, size: (u32, u32)) -> ASTNode {
-    let mut arg = as_range(arg.clone());
-    if let ASTNodeType::Reference {
-        reference: ReferenceType::Range { start_row, start_col, end_row, end_col, .. },
-        ..
-    } = &mut arg.node_type
-    {
-        for (a, z, size) in [(start_row, end_row, size.0), (start_col, end_col, size.1)] {
-            let from = a.unwrap_or(1);
-            *a = Some(from);
-            *z = Some(from.saturating_add(size - 1));
-        }
-    }
-    arg
-}
-
-fn is_false(node: &ASTNode) -> bool {
-    matches!(&node.node_type, ASTNodeType::Literal(LiteralValue::Boolean(false)))
-        || whole(node) == Some(0)
-}
-
-/// `TEXT` with the formats the engine gets wrong, said with functions it gets right. A value that
-/// is no number comes back as it is.
+/// `TEXT` with the formats the engine gets wrong, said with functions it gets right.
 fn text(value: &ASTNode, format: &str) -> ASTNode {
     const DAYS: [&str; 7] =
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -916,37 +1159,46 @@ fn text(value: &ASTNode, format: &str) -> ASTNode {
         let names = names.iter().map(|n| word(if short { &n[..3] } else { n }));
         call("CHOOSE", core::iter::once(which).chain(names).collect())
     };
-    let weekday = || call("WEEKDAY", vec![number(value.clone())]);
-    let part = |name| date(name, value.clone());
-    let as_text = |n: ASTNode| call("RENDLIO.TEXT", vec![n]);
+    let day = || call("RENDLIO.ANY_DAY", vec![number(value.clone())]);
+    let weekday = || call("WEEKDAY", vec![day()]);
+    let part = |name| date(name, day());
+    // The engine rounds a half to the even digit, and writes a minus before nothing.
     let rounded = |places: i64| {
-        corrected_call("ROUND", vec![value.clone(), literal(LiteralValue::Int(places))])
+        let places = literal(LiteralValue::Int(places));
+        let number = corrected_call("ROUND", vec![value.clone(), places]);
+        operator("+", number, literal(LiteralValue::Number(0.0)))
     };
     // `YYYY` is `yyyy`; a letter that stands for itself keeps its case.
     let is_date =
         format.chars().all(|c| !c.is_alphabetic() || "dmyhs".contains(c.to_ascii_lowercase()));
+    let is_amount = !format.chars().any(char::is_alphabetic);
     let format = if is_date { format.to_ascii_lowercase() } else { format.to_string() };
     let said = match format.as_str() {
         "ddd" => pick(weekday(), &DAYS, true),
         "dddd" => pick(weekday(), &DAYS, false),
         "mmm" => pick(part("MONTH"), &MONTHS, true),
         "mmmm" => pick(part("MONTH"), &MONTHS, false),
-        "d" => as_text(part("DAY")),
-        "m" => as_text(part("MONTH")),
-        "yy" => call("RIGHT", vec![as_text(part("YEAR")), literal(LiteralValue::Number(2.0))]),
-        "0" => as_text(rounded(0)),
-        // The engine rounds a half to the even digit.
+        "d" => to_texts(part("DAY")),
+        "m" => to_texts(part("MONTH")),
+        "yy" => call("RIGHT", vec![to_texts(part("YEAR")), literal(LiteralValue::Number(2.0))]),
+        "0" => to_texts(rounded(0)),
         "#,##0" => call("TEXT", vec![rounded(0), word(&format)]),
         "0.00" | "#,##0.00" | "0%" => call("TEXT", vec![rounded(2), word(&format)]),
-        _ => return call("TEXT", vec![value.clone(), word(&format)]),
+        _ if is_amount => call("TEXT", vec![number(value.clone()), word(&format)]),
+        _ => call("TEXT", vec![day(), word(&format)]),
     };
-    call("IFERROR", vec![said, value.clone()])
+    call("RENDLIO.SAID", vec![said, value.clone()])
 }
 
-fn date(part: &str, serial: ASTNode) -> ASTNode {
-    let which = literal(LiteralValue::Text(part.to_string()));
-    let serial = number(serial);
-    call("RENDLIO.DATEPART", vec![which, serial.clone(), call(part, vec![serial])])
+/// The day, month or year of `serial`, a number.
+fn date(name: &str, serial: ASTNode) -> ASTNode {
+    part(name, serial.clone(), call(name, vec![serial]))
+}
+
+/// `answer`, what the engine says about `serial`, looked at by [`date_part`].
+fn part(name: &str, serial: ASTNode, answer: ASTNode) -> ASTNode {
+    let which = literal(LiteralValue::Text(name.to_string()));
+    call("RENDLIO.DATEPART", vec![which, serial, answer])
 }
 
 /// The whole number a literal is.
@@ -958,15 +1210,68 @@ fn whole(node: &ASTNode) -> Option<i32> {
     }
 }
 
-fn literal(v: LiteralValue) -> ASTNode {
+pub fn literal(v: LiteralValue) -> ASTNode {
     ASTNode::new(ASTNodeType::Literal(v), None)
 }
 
-/// Several computed values as the numbers among them. A reference stays one, and one value too.
-fn numbers(arg: ASTNode) -> ASTNode {
+/// Whether a computed value is a list of one because `ROW` or `COLUMN` is in it.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Listed {
+    No,
+    /// One branch of a choice is, and another is not.
+    Perhaps,
+    Yes,
+}
+
+fn is_listed(node: &ASTNode) -> Listed {
+    let most = |nodes: &mut dyn Iterator<Item = &ASTNode>| {
+        nodes.map(is_listed).fold(Listed::No, |a, b| if b > a { b } else { a })
+    };
+    let ASTNodeType::Function { name, args } = &node.node_type else {
+        return most(&mut children(node).into_iter());
+    };
+    let name = name.strip_prefix(LATER).unwrap_or(name);
+    match (name.strip_prefix(PREFIX).unwrap_or(name), args.as_slice()) {
+        ("ROW" | "COLUMN", _) => Listed::Yes,
+        // A cell stays a cell, whatever picked it.
+        ("INDEX", _) => Listed::No,
+        ("IF" | "CHOOSE" | "IFERROR" | "IFNA", [first, others @ ..]) => match is_listed(first) {
+            Listed::Yes => Listed::Yes,
+            _ if others.is_empty() => Listed::No,
+            _ if most(&mut others.iter()) == Listed::No => Listed::No,
+            _ => Listed::Perhaps,
+        },
+        ("VLOOKUP" | "HLOOKUP", [_, _, others @ ..]) => most(&mut others.iter()),
+        (name, args) => {
+            let single = args.iter().enumerate().filter(|(at, _)| !takes_all(name, *at));
+            most(&mut single.map(|(_, arg)| arg))
+        }
+    }
+}
+
+const EITHER: &str = "RENDLIO.EITHER";
+
+/// An argument of a function that reads a list otherwise than a value.
+fn as_listed(arg: ASTNode, either: &str) -> ASTNode {
+    // A number is the same in a list and alone.
     match &arg.node_type {
+        ASTNodeType::BinaryOp { .. } | ASTNodeType::UnaryOp { .. } => return arg,
+        ASTNodeType::Function { name, .. } if name == "ROW" || name == "COLUMN" => return arg,
+        _ => {}
+    }
+    match is_listed(&arg) {
+        Listed::No => arg,
+        Listed::Perhaps => call(either, vec![arg]),
+        Listed::Yes => call("RENDLIO.LISTED", vec![arg]),
+    }
+}
+
+/// Computed values as the numbers among them. A reference stays one.
+fn numbers(read: &str, arg: ASTNode) -> ASTNode {
+    match &arg.node_type {
+        ASTNodeType::Literal(LiteralValue::Text(_)) => call(read, vec![arg]),
         ASTNodeType::Reference { .. } | ASTNodeType::Literal(_) | ASTNodeType::Omitted => arg,
-        _ => call("RENDLIO.NUMBERS", vec![arg]),
+        _ => call(read, vec![arg]),
     }
 }
 
@@ -974,36 +1279,30 @@ fn number(arg: ASTNode) -> ASTNode {
     call("RENDLIO.NUMBER", vec![arg])
 }
 
+fn no_truths(arg: ASTNode) -> ASTNode {
+    call("RENDLIO.NO_TRUTH", vec![arg])
+}
+
+/// A day for a function of the old add-in.
+fn a_day(arg: ASTNode) -> ASTNode {
+    call("RENDLIO.SERIAL", vec![no_truths(arg)])
+}
+
+/// What a function that takes a text is given.
+fn to_texts(arg: ASTNode) -> ASTNode {
+    match arg.node_type {
+        ASTNodeType::Literal(LiteralValue::Text(_)) => arg,
+        _ => call("RENDLIO.TEXT", vec![arg]),
+    }
+}
+
 fn operator(op: &str, left: ASTNode, right: ASTNode) -> ASTNode {
     let (left, right) = (Box::new(left), Box::new(right));
     ASTNode::new(ASTNodeType::BinaryOp { op: op.to_string(), left, right }, None)
 }
 
-fn call(name: &str, args: Vec<ASTNode>) -> ASTNode {
+pub fn call(name: &str, args: Vec<ASTNode>) -> ASTNode {
     ASTNode::new(ASTNodeType::Function { name: name.to_string(), args }, None)
-}
-
-/// A single cell as a range of one, which is how the engine still says that it was a reference.
-fn as_range(node: ASTNode) -> ASTNode {
-    let ASTNodeType::Reference {
-        original,
-        reference: ReferenceType::Cell { sheet, row, col, row_abs, col_abs },
-    } = node.node_type
-    else {
-        return node;
-    };
-    let reference = ReferenceType::Range {
-        sheet,
-        start_row: Some(row),
-        start_col: Some(col),
-        end_row: Some(row),
-        end_col: Some(col),
-        start_row_abs: row_abs,
-        start_col_abs: col_abs,
-        end_row_abs: row_abs,
-        end_col_abs: col_abs,
-    };
-    ASTNode::new(ASTNodeType::Reference { original, reference }, None)
 }
 
 #[cfg(test)]
@@ -1041,48 +1340,43 @@ mod tests {
     }
 
     #[test]
-    fn a_criterion_the_engine_reads_differently_has_no_answer() {
-        let text = |t: &str| LiteralValue::Text(t.to_string());
-        for (given, expected) in [
-            (LiteralValue::Empty, LiteralValue::Number(0.0)),
-            (LiteralValue::Number(5.0), LiteralValue::Number(5.0)),
-            (text("5"), LiteralValue::Number(5.0)),
-            (text("=5"), LiteralValue::Number(5.0)),
-            (text(" 5 "), LiteralValue::Number(5.0)),
-            (text("open"), text("open")),
-            (text("=open"), text("open")),
-            (text("op*"), text("op*")),
-            (text("<>open"), text("<>open")),
-            (text(">=5"), text(">=5")),
-            (text(""), text("")),
-        ] {
-            assert_eq!(criterion(&given), expected);
-            assert_eq!(take_unanswered(), None, "{given:?}");
+    fn a_pair_of_parentheses_around_all_of_it_is_seen() {
+        for text in ["($A1-$B1)", "=($A1-($B1))", " (A1&\")\") "] {
+            assert!(is_in_parentheses(text), "{text}");
         }
-        for given in [
-            "*",
-            "?*",
-            "5*",
-            "x~*y",
-            "<>5",
-            "<>1e3",
-            "<>TRUE",
-            "<>",
-            "=",
-            ">b",
-            "TRUE",
-            "2026-12-29",
-        ] {
-            criterion(&text(given));
-            assert!(take_unanswered().is_some(), "{given}");
+        for text in ["$A1-$B1", "($A1)-($B1)", "", "=", "SUM(A1)", "(A1", "'(x)'!A1"] {
+            assert!(!is_in_parentheses(text), "{text}");
         }
-        // A number is counted among the texts that show it, and nothing else is.
-        let one = LiteralValue::Number(1.0);
-        let seven = LiteralValue::Number(7.0);
-        assert_eq!(shows(&text("007"), &seven), one);
-        assert_eq!(shows(&text("7.0"), &text("=7")), one);
-        for cell in [seven.clone(), text("8"), text("open"), LiteralValue::Empty] {
-            assert_ne!(shows(&cell, &seven), one, "{cell:?}");
+    }
+
+    #[test]
+    fn what_a_sum_leaves_is_nothing_from_fifty_binary_places_on() {
+        assert!(vanishes(0.1 + 0.2, 0.1 + 0.2 - 0.3));
+        assert!(vanishes(1.0, 2f64.powi(-50)) && !vanishes(1.0, 2f64.powi(-49)));
+        assert!(!vanishes(0.0, 1.0) && !vanishes(1.0, 0.0));
+    }
+
+    #[test]
+    fn a_number_in_a_formula_has_fifteen_digits() {
+        assert_eq!(typed(12345678901234567.0), 12345678901234500.0);
+        assert_eq!(typed(0.30000000000000004), 0.3);
+        assert_eq!(typed(0.1234567890123456), 0.123456789012345);
+        for n in [0.1, 1e300, 46385.0, 0.0, 123456789012345.0] {
+            assert_eq!(typed(n), n);
+        }
+        assert!(has_lost_digits("$A1=1.9999999999999999"));
+        for text in
+            ["$A1=0.30000000000000004", "$A1=\"1.9999999999999999\"", "SUM($A$1:$A$1048576)"]
+        {
+            assert!(!has_lost_digits(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_zero_has_no_sign() {
+        let (zero, nothing) = (LiteralValue::Number(0.0), LiteralValue::Empty);
+        for other in [&zero, &nothing] {
+            assert_eq!(order(&LiteralValue::Number(-0.0), other, true), Some(Ordering::Equal));
         }
     }
 }

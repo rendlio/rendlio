@@ -1,7 +1,7 @@
 # REC/format-eval-rules
 
 **Exercises:** FS-11 §2.7 (b), how a conditional-formatting rule's formula is read, and FS-04 §5.11,
-what a rule makes of its answer. 430 formula rules on eleven sheets, each with the cells desktop Excel
+what a rule makes of its answer. 584 formula rules on sixteen sheets, each with the cells desktop Excel
 paints for it.
 
 **Registered under:** `F-REC-format-eval`.
@@ -20,6 +20,11 @@ paints for it.
 | `Rules` | one rule per column from `T` on, over rows 1 to 20. An operator over several cells (`SUM($A$1:$A$3*$B$1:$B$3)`); a function of one value over several cells, inside `SUM`, inside `SUMPRODUCT` and on its own; six comparison operators over every pair of a number, a text, a boolean, an empty cell and an error; `&`; every kind of answer a rule can come to; `TEXT` format by format; and names |
 | `Other` | the same names read from a second sheet: one spelling declared by the workbook and by a sheet, directly and through another name |
 | `Areas` | seven rules over several areas, most of them stated out of order: which cell their references are written for |
+| `Numbers` | what is left when numbers cancel: a zero with a minus, the last digits of a sum, `RANK`, `LARGE` and powers |
+| `Cells` | a cell that `INDEX`, `IF`, `CHOOSE` or a lookup hands back, with a text, a boolean, an error or nothing in it |
+| `Lists` | what `COUNTIF`, `COUNTIFS`, `SUMIF` and `SUMIFS` count: a space at the end, a number and a text that shows it, `<>`, patterns, errors |
+| `Texts` | texts where a number is wanted, read the same everywhere (column A) or by the settings of the computer (column B); `SEARCH` for nothing, blanks that are no spaces, an emoji |
+| `Days` | an empty cell, the first and the last day, a boolean and a text for `EDATE`, `EOMONTH`, `WORKDAY`, `NETWORKDAYS`, `WEEKDAY` and `TEXT` |
 | `Plan 1` to `Plan 8` | seventeen tasks over thirty periods, drawn with cells. The bars are names that read names, with relative rows and columns; the eight rules cover the same cells, so each has a sheet of its own |
 
 `Rules` reads its answers off the row: under `SUM(LEN($D$1:$D$3))=ROW()-1` the painted row is the sum
@@ -28,7 +33,7 @@ plus one. So a rule that is evaluated otherwise paints another row, not merely n
 ## Expected
 
 Every rule paints exactly the cells of `rules.tsv`, or it is refused and W2502 names the cause. No rule
-paints anything else. Today 408 agree and 22 are refused; the test below holds the list.
+paints anything else. Today 551 agree and 33 are refused; the test below holds the list.
 
 `native/tests/Rendlio.Recalc.Native.Tests/FormatEvalRulesTests.cs`, in the native lane, because it needs
 the formula library:

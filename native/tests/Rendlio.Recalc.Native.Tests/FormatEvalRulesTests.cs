@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Recalc.Native.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/REC/format-eval-rules</c>: 430 formula rules, each compared cell by cell with
+/// <c>spec/fixtures/REC/format-eval-rules</c>: 584 formula rules, each compared cell by cell with
 /// what desktop Excel paints. A rule paints exactly Excel's cells, or it is refused and the report
 /// says why. A rule that paints other cells is the one thing that may never happen.
 /// </summary>
@@ -46,10 +46,6 @@ public sealed class FormatEvalRulesTests
             "function EDATE with several cells as argument 1 is outside the formatting profile",
         ["EDATE($C$1:$C$3,0)-46000=ROW()-1"] =
             "function EDATE with several cells as argument 1 is outside the formatting profile",
-        ["COUNTIF($E$1:$E$16,$E1)>1"] =
-            "a criterion that is TRUE or FALSE (Rules!R3C344) is outside the formatting profile",
-        ["COUNTIF($E$1:$E$16,\"<>0\")=ROW()"] =
-            "a criterion with <> (Rules!R1C345) is outside the formatting profile",
         ["TEXT($C1,\"mmm yyyy\")=\"Dec 2025\""] =
             "function TEXT with \"mmm yyyy\" as argument 2 is outside the formatting profile",
         ["TEXT($A1/8,\"0.0%\")=\"62.5%\""] =
@@ -64,6 +60,32 @@ public sealed class FormatEvalRulesTests
             "defined name 'twoAreas' could not be evaluated",
         ["SUM(toIndex)=ROW()"] =
             "defined name 'toIndex' could not be evaluated",
+        ["2^3^2=64"] =
+            "a power of a power is outside the formatting profile",
+        ["(-8)^(1/3)=-2"] =
+            "a root of a negative number (Numbers!AS1) is outside the formatting profile",
+        ["MOD(1000000000000000,7)>1"] =
+            "the rest of a very large number (Numbers!AU1) is outside the formatting profile",
+        ["ABS(INDEX($C$1:$C$12,0.5))=10"] =
+            "a row or column number that turns out to be 0 (Cells!AX1) is outside the formatting profile",
+        ["ISERROR(INDEX($A$1:$C$12,$A1))"] =
+            "reading a result of unknown size cell by cell is outside the formatting profile",
+        ["COUNTIF($A$1:$A$12,\"a~*b\")=0"] =
+            "a criterion with a pattern of this kind (Lists!AW1) is outside the formatting profile",
+        ["COUNTIF($A$1:$A$12,\">k\")>0"] =
+            "a criterion that orders texts (Lists!AX1) is outside the formatting profile",
+        ["SUMIF($A$1:$A$12,\"<>\",$C$1:$C$12)=ROW()"] =
+            "a sum over a criterion with <> (Lists!AY1) is outside the formatting profile",
+        ["$B1+0>0"] =
+            "a number that Excel may read in a text, as a date or an amount (Texts!AJ1) is outside the formatting profile",
+        ["MONTH($B1)=1"] =
+            "a number that Excel may read in a text, as a date or an amount (Texts!AK1) is outside the formatting profile",
+        ["ISERROR($B1*1)"] =
+            "a number that Excel may read in a text, as a date or an amount (Texts!AL1) is outside the formatting profile",
+        ["COUNTIF($B$1:$B$12,$B1)=1"] =
+            "a criterion that Excel may read as a date or an amount (Texts!AM1) is outside the formatting profile",
+        ["COUNTIF($B$1:$B$12,5)=ROW()"] =
+            "a number to count among texts that Excel may read as a date or an amount (Texts!AN1) is outside the formatting profile",
     };
 
     [Fact]
@@ -115,7 +137,7 @@ public sealed class FormatEvalRulesTests
         refused.Distinct(StringComparer.Ordinal).ShouldBe(Refused.Keys, ignoreOrder: true);
 
         // The control: every rule of the workbook was compared.
-        (equal + refused.Count).ShouldBe(430);
+        (equal + refused.Count).ShouldBe(584);
     }
 
     /// <summary>The cells of a rule's <c>@sqref</c>.</summary>

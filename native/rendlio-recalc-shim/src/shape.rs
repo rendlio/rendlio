@@ -51,7 +51,7 @@ fn join(a: Shape, b: Shape) -> Shape {
 
 /// Whether argument `at` of `name` takes all the values it is given together. Every other argument
 /// is one value, or one call for each.
-fn takes_all(name: &str, at: usize) -> bool {
+pub fn takes_all(name: &str, at: usize) -> bool {
     match name {
         "SUM" | "SUMPRODUCT" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "COUNTA" | "COUNTBLANK"
         | "AND" | "OR" | "MEDIAN" | "PRODUCT" | "ROWS" | "COLUMNS" => true,
@@ -192,13 +192,15 @@ pub fn cell_by_cell(tree: &ASTNode) -> Result<ASTNode, String> {
     if let ASTNodeType::Reference { reference, original } = &tree.node_type {
         return Ok(first_cell(reference).map_or_else(|| tree.clone(), |r| leaf(r, original)));
     }
-    if one_for_each(tree) {
-        return match shape(tree) {
-            Shape::Grid(..) => settle(&element(tree, 0, 0), &mut room),
-            _ => Err(NOT_ONE_BY_ONE.to_string()),
-        };
+    let is_operator =
+        matches!(tree.node_type, ASTNodeType::BinaryOp { .. } | ASTNodeType::UnaryOp { .. });
+    match shape(tree) {
+        Shape::Grid(..) if is_operator || one_for_each(tree) => {
+            settle(&element(tree, 0, 0), &mut room)
+        }
+        Shape::Loose if one_for_each(tree) => Err(NOT_ONE_BY_ONE.to_string()),
+        _ => settle(tree, &mut room),
     }
-    settle(tree, &mut room)
 }
 
 const NOT_ONE_BY_ONE: &str = "reading a result of unknown size cell by cell";
@@ -240,7 +242,15 @@ fn element(node: &ASTNode, i: u32, j: u32) -> ASTNode {
                 .enumerate()
                 .map(|(at, a)| if takes_all(&upper, at) { a.clone() } else { element(a, i, j) })
                 .collect();
-            ASTNode::new(ASTNodeType::Function { name: name.clone(), args }, None)
+            let one = ASTNode::new(ASTNodeType::Function { name: name.clone(), args }, None);
+            // One of these hands back the cell it picks, and of several it is the value: an empty
+            // cell among them is 0.
+            match crate::preflight::plain_name(name).as_str() {
+                "IF" | "CHOOSE" | "IFERROR" | "IFNA" => {
+                    crate::corrections::call("RENDLIO.FILLED", vec![one])
+                }
+                _ => one,
+            }
         }
         _ => map_children(node, &mut |child| element(child, i, j)),
     }
@@ -256,7 +266,14 @@ fn settle(node: &ASTNode, room: &mut u64) -> Result<ASTNode, String> {
         })
     };
     let out = match &node.node_type {
-        ASTNodeType::BinaryOp { left, right, .. } => {
+        ASTNodeType::BinaryOp { op, left, right } => {
+            // Excel raises the left power first, and the tree no longer says which of the two a pair
+            // of parentheses holds.
+            let is_power =
+                |n: &ASTNode| matches!(&n.node_type, ASTNodeType::BinaryOp { op, .. } if op == "^");
+            if op == "^" && is_power(right) {
+                return Err("a power of a power".to_string());
+            }
             for side in [left, right] {
                 if operand_cells(side) > MAX_OPERAND_CELLS {
                     return Err("an operator over a whole column or row".to_string());
@@ -391,7 +408,10 @@ mod tests {
             out("SUMPRODUCT(--(MONTH($A$1:$A$2)=C1),$B$1:$B$2)"),
             "=SUMPRODUCT({--(MONTH($A$1)=C1);--(MONTH($A$2)=C1)},$B$1:$B$2)"
         );
-        assert_eq!(out("SUM(IF($A$1:$B$1>1,5))"), "=SUM({IF($A$1>1,5),IF($B$1>1,5)})");
+        assert_eq!(
+            out("SUM(IF($A$1:$B$1>1,5))"),
+            "=SUM({RENDLIO.FILLED(IF($A$1>1,5)),RENDLIO.FILLED(IF($B$1>1,5))})"
+        );
         assert_eq!(out("SUM(ROW($A$2:$C$3))"), "=SUM({ROW($A$2);ROW($A$3)})");
         // Relative corners move with the rule, both of them; the cells between do the same.
         assert_eq!(out("OR(EXACT($A1:$B1,\"x\"))"), "=OR({EXACT($A1,\"x\"),EXACT($B1,\"x\")})");
@@ -420,6 +440,7 @@ mod tests {
         assert_eq!(out("$A:$A"), "=$A$1");
         assert_eq!(out("LEN($D$2:$D$3)=3"), "=LEN($D$2)=3");
         assert_eq!(out("$A1:$B1"), "=$A1");
+        assert_eq!(out("$A$2:$A$9+1"), "=$A$2+1");
     }
 
     #[test]
@@ -430,6 +451,8 @@ mod tests {
         assert!(out("SUM(LEN($A$1:$A$99999))").starts_with("refused"));
         assert!(out("SUM($A:$A*2)").starts_with("refused"));
         assert!(!out("SUM($A:$A)*2").starts_with("refused"));
+        assert!(out("2^A1^2").starts_with("refused"));
+        assert!(!out("(2*A1)^2").starts_with("refused"));
     }
 
     #[test]

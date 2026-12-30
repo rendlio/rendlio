@@ -77,12 +77,14 @@ carries the full record, including what the absent directory cost while the row 
    - Normalising `LiteralValue::Int` to `f64` at the ABI boundary: FS-11 §4's `EngineValue` has one
      numeric kind and the engine returns two.
    - **What a rule's formula means** (amended 2026-12-29, RE-1896; FS-11 §2.7 (b) states it, measured
-     in Excel over 430 rules). A defined name is a formula read from the cell that asks, so the shim
+     in Excel over 584 rules). A defined name is a formula read from the cell that asks, so the shim
      writes its tree in where the rule names it and registers no name with the engine: a name kept as
      one value was wrong for every reader but one. A rule is an array formula, so the shim turns the
      parsed tree into one that says it cell by cell. And where the engine answers a comparison, an `&`,
      `TEXT`, `COUNTIF`, `INDEX`, `AND`, `INT` and a few others otherwise than Excel, the shim registers
-     a corrected function with the engine beside its own and names that one in the tree.
+     a corrected function with the engine beside its own and names that one in the tree. `COUNTIF` and
+     its kind it asks in the words the engine reads as Excel does, in several questions where one would
+     count other cells.
 
    **This is no engine of our own** (ADR-002). The shim changes what is asked and adds functions to the
    engine's registry; the engine parses, resolves every reference and computes every value. What it

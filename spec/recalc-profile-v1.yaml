@@ -28,7 +28,7 @@
 # a scope entry with no fixture is visible as a missing key rather than as an absent argument.
 # `argForms` states the forms in which the function is certified, and a call in any other form refuses
 # the rule: the engine may answer for the first of several cells only, or hand back a number for a
-# TEXT format it does not know. REC/format-eval-rules compares 430 rules in these forms with what
+# TEXT format it does not know. REC/format-eval-rules compares 584 rules in these forms with what
 # Excel paints. The notation, one entry per form, its arguments separated by commas:
 #   range        cells: one, several, whole rows or columns
 #   array        cells or several computed values
@@ -66,11 +66,11 @@ scopes:
     - name: AVERAGE
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row29
-      notes: ""
+      notes: "0 where the last number takes all but the last digits away, as SUM"
     - name: CHOOSE
       argForms: ["number[], any[]..."]
       certifiedBy: REC/format-eval-certify-lookup#row20
-      notes: ""
+      notes: "hands back the cell it picks, as IF does"
     - name: COLUMN
       argForms: ["range?"]
       certifiedBy: REC/format-eval-certify-lookup#row16
@@ -98,11 +98,11 @@ scopes:
     - name: COUNTIF
       argForms: ["range, criterion[]"]
       certifiedBy: REC/format-eval-certify-math#row26
-      notes: "an empty criterion cell is 0 and a numeral a number, as in Excel. A criterion that begins with <> over a number, orders texts, is TRUE or FALSE, or is a pattern without a letter refuses the rule when it comes up. A number counts the texts that show it too; with several criteria that refuses the rule"
+      notes: "counts as Excel does: a number by its first 15 digits and with the texts that show it, a text with its space at the end, a pattern against texts only, <> as all but the equal ones. A criterion that orders texts or holds ~ refuses the rule, and so does a criterion, or a text beside a number to count, that Excel may read as a date or an amount"
     - name: COUNTIFS
       argForms: ["(range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row28
-      notes: "criteria as COUNTIF"
+      notes: "criteria as COUNTIF; ranges of different sizes are #VALUE!"
     - name: DATE
       argForms: ["number[], number[], number[]"]
       certifiedBy: REC/format-eval-certify-date#row5
@@ -110,7 +110,7 @@ scopes:
     - name: DATEVALUE
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-date#row21
-      notes: "an ISO date in text, under both date systems, and text that is no date (row 22)"
+      notes: "an ISO date in text, under both date systems, and text that is no date (row 22). Any other spelling of a date refuses the rule"
     - name: DAY
       argForms: ["serial[]"]
       certifiedBy: REC/format-eval-certify-date#row8
@@ -118,7 +118,7 @@ scopes:
     - name: EDATE
       argForms: ["serial, number"]
       certifiedBy: REC/format-eval-certify-date#row19
-      notes: "a month end with no matching day in the target month certified (row 20); certified under both date systems"
+      notes: "a month end with no matching day in the target month certified (row 20); certified under both date systems. A truth value is #VALUE!, as in every function of the old add-in"
     - name: EOMONTH
       argForms: ["serial, number"]
       certifiedBy: REC/format-eval-certify-date#row17
@@ -138,11 +138,11 @@ scopes:
     - name: HLOOKUP
       argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row12
-      notes: "exact (row 12) and approximate (row 13)"
+      notes: "exact (row 12) and approximate (row 13). An empty cell it finds is empty and not 0"
     - name: IF
       argForms: ["logical[], any[]?, any[]?"]
       certifiedBy: REC/format-eval-certify-logical#row9
-      notes: "a branch may be left out"
+      notes: "a branch may be left out; hands back the cell it picks, so that SUM(IF(TRUE,B1)) passes over a text in B1"
     - name: IFERROR
       argForms: ["any[], any[]"]
       certifiedBy: REC/format-eval-certify-logical#row11
@@ -154,7 +154,7 @@ scopes:
     - name: INDEX
       argForms: ["array, number?, number?"]
       certifiedBy: REC/format-eval-certify-lookup#row2
-      notes: "one- and two-dimensional forms certified"
+      notes: "one- and two-dimensional forms certified; hands back the cell, so that ISBLANK(INDEX(...)) can be true"
     - name: INT
       argForms: ["number[]"]
       certifiedBy: REC/format-eval-certify-math#row12
@@ -202,7 +202,7 @@ scopes:
     - name: LARGE
       argForms: ["array, number"]
       certifiedBy: REC/format-eval-certify-math#row41
-      notes: ""
+      notes: "a part of a place counts up, LARGE(range,1.5) is the second"
     - name: LEFT
       argForms: ["text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row10
@@ -210,7 +210,7 @@ scopes:
     - name: LEN
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row9
-      notes: ""
+      notes: "counts the units of UTF-16, an emoji as two"
     - name: LOWER
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row16
@@ -230,7 +230,7 @@ scopes:
     - name: MID
       argForms: ["text[], number[], number[]"]
       certifiedBy: REC/format-eval-certify-text#row13
-      notes: "a count reaching past the end of the text certified (row 14)"
+      notes: "a count reaching past the end of the text certified (row 14). A piece that ends inside an emoji refuses the rule"
     - name: MIN
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row14
@@ -266,7 +266,7 @@ scopes:
     - name: RANK
       argForms: ["number, range, number?"]
       certifiedBy: REC/format-eval-certify-math#row46
-      notes: "both orders"
+      notes: "both orders; numbers are equal here only to the last bit, as in Excel"
     - name: RIGHT
       argForms: ["text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row12
@@ -286,7 +286,7 @@ scopes:
     - name: ROW
       argForms: ["range?"]
       certifiedBy: REC/format-eval-certify-lookup#row14
-      notes: "the no-argument form is certified (row 15) and is what pins the re-anchored origin's row"
+      notes: "the no-argument form is certified (row 15) and is what pins the re-anchored origin's row. Makes a list of one of what it is part of, as in Excel: SUM(ROW()>3) is 0"
     - name: ROWS
       argForms: ["range"]
       certifiedBy: REC/format-eval-certify-lookup#row18
@@ -294,11 +294,11 @@ scopes:
     - name: SEARCH
       argForms: ["text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row26
-      notes: ""
+      notes: "in an empty text nothing is found, not even an empty text"
     - name: SMALL
       argForms: ["array, number"]
       certifiedBy: REC/format-eval-certify-math#row42
-      notes: ""
+      notes: "a part of a place counts down"
     - name: SUBSTITUTE
       argForms: ["text[], text[], text[], number[]?"]
       certifiedBy: REC/format-eval-certify-text#row27
@@ -306,19 +306,19 @@ scopes:
     - name: SUM
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row16
-      notes: "over a whole column the last bit can differ from Excel (row 31); a comparison reads 15 digits and does not see it"
+      notes: "over a whole column the last bit can differ from Excel (row 31); a comparison reads 15 digits and does not see it. 0 where the last number takes all but the last digits away: SUM(0.1,0.2,-0.3)"
     - name: SUMIF
       argForms: ["range, criterion[], range?"]
       certifiedBy: REC/format-eval-certify-math#row19
-      notes: "criteria as COUNTIF"
+      notes: "criteria as COUNTIF; most with <> refuse the rule"
     - name: SUMIFS
       argForms: ["range, (range, criterion[])..."]
       certifiedBy: REC/format-eval-certify-math#row21
-      notes: "criteria as COUNTIF"
+      notes: "criteria as SUMIF; ranges of different sizes are #VALUE!"
     - name: SUMPRODUCT
       argForms: ["array..."]
       certifiedBy: REC/format-eval-certify-math#row23
-      notes: ""
+      notes: "TRUE and a text count 0, as in Excel"
     - name: TEXT
       argForms: ["number[], '0'|'0.00'|'#,##0'|'#,##0.00'|'0%'|'d'|'dd'|'ddd'|'dddd'|'m'|'mm'|'mmm'|'mmmm'|'yy'|'yyyy'|'yyyymm'|'yyyymmdd'|'yyyy-mm-dd'|'dd.mm.yyyy'|'mm/dd/yyyy'"]
       certifiedBy: REC/format-eval-certify-text#row2
@@ -330,7 +330,7 @@ scopes:
     - name: TRIM
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row17
-      notes: "leading and trailing spaces and interior runs both certified"
+      notes: "leading and trailing spaces and interior runs both certified; other blanks stay"
     - name: TRUE
       argForms: ["()"]
       certifiedBy: REC/format-eval-certify-logical#row26
@@ -346,11 +346,11 @@ scopes:
     - name: VALUE
       argForms: ["text[]"]
       certifiedBy: REC/format-eval-certify-text#row29
-      notes: "a numeral in text is certified, and so is the error for text that is not one (row 30). KNOWN DIFFERENCE: Excel also reads an amount, a grouped number or a time written as text"
+      notes: "a numeral, a percentage and an ISO date in text, and the error for text that no setting reads as a number (row 30). What Excel reads by the regional settings of its computer, 1,000 or $5 or 15 Jan 2026, refuses the rule, here and wherever a number is taken from a text"
     - name: VLOOKUP
       argForms: ["any, range, number, logical?"]
       certifiedBy: REC/format-eval-certify-lookup#row8
-      notes: "exact and approximate certified, and the no-match error (row 11)"
+      notes: "exact and approximate certified, and the no-match error (row 11). An empty cell it finds is empty and not 0"
     - name: WEEKDAY
       argForms: ["serial[], 1|2|3|11|12|13|14|15|16|17?"]
       certifiedBy: REC/format-eval-certify-date#row11
@@ -358,7 +358,7 @@ scopes:
     - name: WEEKNUM
       argForms: ["serial, 1|2|21?"]
       certifiedBy: REC/format-eval-certify-date#row15
-      notes: ""
+      notes: "a day from 1 January to 29 February 1900 refuses the rule"
     - name: WORKDAY
       argForms: ["serial, number, range?"]
       certifiedBy: REC/format-eval-certify-date#row23

@@ -282,6 +282,10 @@ fn walk(node: &ASTNode, depth: usize, i: &mut Inspection) {
                 // The parser reads the start of `$A$1:INDEX(…)` as part of the function's name.
                 i.unsupported.push("a reference an operator builds".to_string());
             }
+            if name.eq_ignore_ascii_case("IFNA") {
+                // Excel stores its younger functions behind `_xlfn.` and knows no name without it.
+                i.unsupported.push("the function IFNA without the prefix _xlfn.".to_string());
+            }
             if EXCLUDED.contains(&plain.as_str()) {
                 i.excluded.push(plain.clone());
             }

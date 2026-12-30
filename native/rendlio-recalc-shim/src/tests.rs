@@ -940,13 +940,12 @@ fn the_analysis_form_says_what_every_call_is_given() {
 #[test]
 fn a_question_without_an_answer_ends_the_rule() {
     let s = Session::gantt();
-    let p = s.prepare((11, 4), "COUNTIF($B$11:$C$12,\"<>\"&$B11)");
+    let p = s.prepare((11, 4), "COUNTIF($B$11:$C$12,\">b\")");
     let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("no answer");
     assert_eq!(status, ERR_REFUSED);
-    assert_eq!(message, "a criterion with <> (Sheet1!R11C4)");
+    assert_eq!(message, "a criterion that orders texts (Sheet1!D11)");
 
-    let mut out =
-        s.run((11, 4), "IF($B11>0,1,COUNTIF($B$11:$C$12,\"<>\"&$B11))", &[(11, 4), (12, 4)]);
+    let mut out = s.run((11, 4), "IF($B11>0,1,COUNTIF($B$11:$C$12,\">b\"))", &[(11, 4), (12, 4)]);
     assert_eq!(numbers_of(&out, 2), [1.0, 1.0]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
@@ -959,6 +958,26 @@ fn a_formula_as_deep_as_allowed_is_answered() {
     let mut out = s.run((11, 4), &deep, &[(11, 4), (13, 4)]);
     assert_eq!(numbers_of(&out, 2), [1.0, 0.0]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
+
+    // The correction of each of these reads an argument twice, and twice of twice is not done.
+    for (open, close) in
+        [("DAY(", ")"), ("EOMONTH(", ",0)"), ("NETWORKDAYS(1,", ")"), ("2^(0*", ")")]
+    {
+        let deep = format!("{}$B11{}", open.repeat(20), close.repeat(20));
+        let mut out = s.run((11, 4), &deep, &[(11, 4)]);
+        assert_eq!(kinds_of(&out, 1), [wire::KIND_NUMBER], "{open}");
+        unsafe { rendlio_recalc_v1_free(&mut out) };
+    }
+}
+
+/// Every `<>` is counted as all but the equal ones, so forty of them would be 2^40 questions.
+#[test]
+fn very_many_criteria_with_a_sign_are_refused_and_not_waited_for() {
+    let s = Session::gantt();
+    let pairs = vec!["$B$11:$C$12,\"<>x\""; 40].join(",");
+    let p = s.prepare((11, 4), &format!("COUNTIFS({pairs})"));
+    let (status, message) = s.evaluate((11, 4), p.id, &[(11, 4)]).expect_err("no answer");
+    assert_eq!((status, message.as_str()), (ERR_REFUSED, "so many criteria at once (Sheet1!D11)"));
 }
 
 /// Every cell error of FS-01 §4.3 loads, and a rule reads it as the error it is. The engine has no
@@ -1242,7 +1261,7 @@ fn several_values_are_their_first_one_on_the_wire() {
     let fault = write_value(&mut wire::ValueWriter::new(), LiteralValue::Pending, "Sheet1", 11, 4)
         .expect_err("not a value of this scope");
     assert_eq!(fault.code, ERR_ENGINE);
-    assert!(fault.message.contains("Sheet1!R11C4"), "{}", fault.message);
+    assert!(fault.message.contains("Sheet1!D11"), "{}", fault.message);
 }
 
 /// The origin is fixed at analysis (FS-11 §4 rule 2), so a request that pairs a token with a

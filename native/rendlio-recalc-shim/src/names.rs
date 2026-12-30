@@ -118,6 +118,24 @@ pub fn count(node: &ASTNode) -> usize {
     1 + reanchor::children(node).into_iter().map(count).sum::<usize>()
 }
 
+/// `node` with every sheet named as the workbook names it: `rules!A1` is `Rules!A1`.
+pub fn spell(node: &ASTNode, sheets: &[String]) -> ASTNode {
+    let mut node = reanchor::map_children(node, &mut |child| spell(child, sheets));
+    if let ASTNodeType::Reference {
+        reference:
+            ReferenceType::Cell { sheet: Some(said), .. }
+            | ReferenceType::Range { sheet: Some(said), .. },
+        ..
+    } = &mut node.node_type
+    {
+        let is_said = |s: &&String| s.to_lowercase() == said.to_lowercase();
+        if let Some(name) = sheets.iter().find(is_said) {
+            said.clone_from(name);
+        }
+    }
+    node
+}
+
 /// `node` with every name `with` answers for replaced by the answer.
 fn replace(node: &ASTNode, with: &mut dyn FnMut(&str) -> Option<ASTNode>) -> ASTNode {
     if let ASTNodeType::Reference { reference: ReferenceType::NamedRange(name), .. } =
@@ -174,6 +192,14 @@ mod tests {
         assert_eq!(written(&n, "x", (1, 1)).unwrap(), "=P!$A$3");
         assert_eq!(written(&n, "g", (1, 1)).unwrap(), "=Q!$A$2 + 0");
         assert_eq!(written(&n, "h", (1, 1)).unwrap_err(), ["h"]);
+    }
+
+    #[test]
+    fn a_sheet_is_found_in_any_letters() {
+        let sheets = ["Plan".to_string(), "Straße".to_string()];
+        let tree = crate::parse_formula("SUM(plan!$A1,PLAN!B:B,'other'!C1)").expect("parse");
+        let said = formualizer_parse::pretty::canonical_formula(&spell(&tree, &sheets));
+        assert_eq!(said.replace(' ', ""), "=SUM(Plan!$A1,Plan!B:B,other!C1)");
     }
 
     /// Each of these refuses the rules that read it, by name, and nothing else.

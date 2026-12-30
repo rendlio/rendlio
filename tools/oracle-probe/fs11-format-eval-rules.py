@@ -172,6 +172,89 @@ sheets.append(('Areas', {**{(r, 1): r for r in range(1, 21)}, (5, 23): 1, (3, 22
     ('Z9 Z7 Z5 Z3', '$A3=ROW()'), ('AB9 AB7 AB5 AB3', '$A9=ROW()'), ('AE5:AF6 AD8:AD9', 'AE$20=7'),
     ('AH5:AI6 AG8:AG9', 'AG$20=7')]))
 
+
+def small(name, columns, *formulas):
+    """A sheet of twelve rows: `columns` hold the cells from A on, and each rule has a column from T."""
+    values = {(r, c): v for c, column_ in enumerate(columns, 1) for r, v in enumerate(column_, 1)
+              if v is not None}
+    sheets.append((name, values, [(f'{column(FIRST + i)}1:{column(FIRST + i)}12', f)
+                                  for i, f in enumerate(formulas)]))
+
+
+# What is left when numbers cancel: a zero with a minus, and the last digits of a sum.
+small('Numbers', [
+    [0, None, 5, -0.4, 99.99, 0.1, 1234.56, 1000000.1, 0.3, 0.1 + 0.2, 2.9, 7],
+    [0, 3, -5, 0, -100, 0.2, -1000.11, -1000000, -0.3, -0.3, 1, 0],
+    [None, -3, 0, 0, 0.01, -0.3, -234.45, -0.1, None, None, None, None]],
+    '-$A1<0', '-$A1=0', '$A1*-1<0', '0/-5=0', 'ROUND($A1,0)=0', 'ROUND($A1+$B1,0)<0',
+    'ROUND(SUM($A1:$C1),2)<0', 'SUM($A1:$C1)=0', 'SUM($A1:$C1)<>0', 'AVERAGE($A1:$C1)=0',
+    'SUMPRODUCT($A1:$C1)=0', '$A1+$B1+$C1=0', '$A1+$B1+$C1', '($A1+$B1+$C1)', 'SUM($A1:$C1,0)=0',
+    'MATCH($A1,$A$1:$A$12,0)=ROW()', 'COUNTIF($A$1:$A$12,$A1)=ROW()-8', 'COUNTIF($A$1:$A$12,">0.3")=ROW()',
+    'RANK($A1,$A$1:$A$12)=ROW()', 'LARGE($A$1:$A$12,$A$11-1)=7', 'SMALL($A$1:$A$12,1.9)=-0.4',
+    'ISERROR(LARGE($A$1:$A$12,0.9))', 'CHOOSE($A$11,1,2,3)=2', 'ISERROR(0^$B1)', '2^3^2=64', '(-8)^(1/3)=-2',
+    '12345678901234567&""="12345678901234500"', 'MOD(1000000000000000,7)>1')
+
+# A cell that a function hands back is that cell still, with nothing, a text or an error in it.
+small('Cells', [
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    ['7', True, 7, None, Text(''), 'x', 0, Error('#REF!'), Error('#N/A'), None, 0.5, -1],
+    [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]],
+    'SUM(INDEX($B$1:$B$7,$A1),1)=1', 'SUM(INDEX($B$1:$B$7,$A1),1)', 'COUNT(INDEX($B$1:$B$12,$A1))=1',
+    'MAX(IF($A1>0,$B$1),0)=0', 'SUM(CHOOSE(1,$B1),1)=1', 'SUM(IFERROR($B1,0),1)=1', 'COUNTA(IF(TRUE,$B1))=0',
+    'ISBLANK(INDEX($B$1:$B$12,$A1))', 'INDEX($B$1:$B$12,$A1)=""', 'ISERROR(INDEX($B$1:$B$12,$A1))',
+    'ISERROR(INDEX($B$1:$B$6,$A1))', 'ISBLANK(INDEX($B$1:$B$30,$A1+8))', 'SUM(INDEX($A$1:$C$12,$A1,0))=ROW()*11',
+    'ISERROR(INDEX($A$1:$C$12,$A1))', 'VLOOKUP($A1,$A$1:$C$12,2,FALSE)=""', 'VLOOKUP($A1,$A$1:$C$12,2)=""',
+    'VLOOKUP($A1,$A$1:$C$12,$A$2,FALSE())=""', 'ISBLANK(VLOOKUP($A1,$A$1:$C$12,2,FALSE))',
+    'HLOOKUP(10,$C$1:$C$12,1,FALSE)=10', 'HLOOKUP(1,$A$1:$B$12,$A1,FALSE)=ROW()',
+    'HLOOKUP("7",$A$1:$B$12,$A1,FALSE)=""', 'SUM(IF($A$1:$A$6>0,$B$1:$B$6))=ROW()',
+    'SUM(1*(IF($A$1:$A$6>0,$B$1:$B$6)=""))=ROW()', 'MIN(IFERROR($B1,1),1)=0',
+    'SUMPRODUCT(($A$1:$A$7>0)*1,$B$1:$B$7)=ROW()', 'SUMPRODUCT($B$1:$B$7)=ROW()', 'SUMPRODUCT(--($B$1:$B$7>0))=ROW()',
+    'MAX(VLOOKUP($A1,$A$1:$C$12,2,FALSE),0)=0', 'COUNTA(IFERROR($B1,1))=1', 'COUNT(1/0,$B1)=1',
+    'ABS(INDEX($C$1:$C$12,0.5))=10',
+    # ROW() is a list of one, and SUM passes over a truth value in a list
+    'SUM(ROW()>3)=0', 'SUM($A1>3)=1', 'COUNT(IF(ROW()>0,$B1))=1', 'AND(IF(ROW()>0,$B1),TRUE)')
+
+# What COUNTIF and its kind count: a space at the end, a number and a text that shows it, <>.
+small('Lists', [
+    ['Smith', 'Smith ', 'smith ', 'Jones ', 'Jones', 'Kim ', None, Text(''), 'Straße', 'STRASSE', 'a\\b', 'TRUE'],
+    [7, '7', '007', '7.0', '5%', 0.05, True, False, 'TRUE', Error('#N/A'), '#N/A', None],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+    'COUNTIF($A$1:$A$12,$A1)>1', 'COUNTIF($A$1:$A$12,$A1)=1', 'COUNTIF($A:$A,$A1)>1',
+    'COUNTIF($A$1:$A$12,"smith")=ROW()', 'COUNTIF($A$1:$A$12,"smith ")=ROW()', 'COUNTIF($A$1:$A$12,"smith*")=ROW()',
+    'COUNTIF($A$1:$A$12,"<>Smith ")=ROW()', 'COUNTIF($A$1:$A$12,"*")=ROW()', 'COUNTIF($A$1:$A$12,"?*")=ROW()',
+    'COUNTIF($A$1:$A$12,"<>")=ROW()', 'COUNTIF($A$1:$A$12,"=")=ROW()', 'COUNTIF($A$1:$A$12,"")=ROW()',
+    'COUNTIF($B$1:$B$12,$B1)=ROW()', 'COUNTIF($B$1:$B$12,7)=ROW()', 'COUNTIF($B$1:$B$12,"<>7")=ROW()',
+    'COUNTIF($B$1:$B$12,TRUE)=ROW()', 'COUNTIF($B$1:$B$12,"TRUE")=ROW()', 'COUNTIF($B$1:$B$12,"T*")=ROW()',
+    'COUNTIF($B$1:$B$12,"#N/A")=ROW()', 'COUNTIF($B$1:$B$12,">0")=ROW()', 'COUNTIF($B$1:$B$12,"*7*")=ROW()',
+    'COUNTIF($B1,"*"&$B$1&"*")', 'COUNTIF($B1,"*"&$D$1&"*")', 'SUMIF($A$1:$A$12,$A1,$C$1:$C$12)=ROW()',
+    'SUMIF($B$1:$B$12,7,$C$1:$C$12)=ROW()', 'COUNTIFS($A$1:$A$12,"<>",$C$1:$C$12,">3")=ROW()',
+    'COUNTIFS($A$1:$A$12,$A1,$C$1:$C$12,"<="&$C1)=2', 'ISERROR(COUNTIFS($A$1:$A$12,"*",$C$1:$C$11,">3"))',
+    'ISERROR(SUMIFS($C$1:$C$12,$A$1:$A$11,"*"))', 'COUNTIF($A$1:$A$12,"a~*b")=0', 'COUNTIF($A$1:$A$12,">k")>0',
+    'SUMIF($A$1:$A$12,"<>",$C$1:$C$12)=ROW()')
+
+# A text where a number is wanted: the first column reads the same everywhere, the second by the
+# settings of the computer. And the search for nothing, and characters of two units.
+small('Texts', [
+    ['7', '-1.5', '5%', '2026-01-15', '1901-3-1', 'Room 5', 'v1.2', '10.5.3', 'abc', ' 8 ', None, 'TRUE'],
+    ['1,000', '$5', '(5)', '15 Jan 2026', '1/2/2026', '10:30', '5 PM', '10-12', '7', 'abc', None, None],
+    ['Berlin', 'BERN', None, Text(''), ' ', 'a\u00a0', 'École', '\U0001f600ab', 'b', 'x  y', 12, True]],
+    'ISERROR($A1+0)', '$A1*1=46037', '-$A1<0', 'ISERROR(ABS($A1))', 'ROUND($A1,0)=7', 'MONTH($A1)=1', 'YEAR($A1)=2026',
+    'WEEKDAY($A1,2)=4', 'EOMONTH($A1,0)=46053', 'TEXT($A1,"yyyy")="2026"', 'TEXT($A1,"0")="7"', 'VALUE($A1)=0.05',
+    'ISERROR(VALUE($A1))', 'ISNUMBER(DATEVALUE($A1))', 'SUM($A1+0,1)=8', 'SUM($A1,1)=1', '$B1+0>0', 'MONTH($B1)=1',
+    'ISERROR($B1*1)', 'COUNTIF($B$1:$B$12,$B1)=1', 'COUNTIF($B$1:$B$12,5)=ROW()', 'COUNTIF($B$1:$B$12,100000000)=0',
+    'ISNUMBER(SEARCH($D$1,$C1))', 'ISNUMBER(FIND($D$1,$C1))', 'ISNUMBER(SEARCH("\u00c9",$C1))',
+    'ISNUMBER(SEARCH("ber",$C1))', 'LEN($C1)=4', 'LEN(TRIM($C1))=2', 'TRIM($C1)="x y"', 'LEFT($C1,1)="b"',
+    'LEFT($C1,2)="\U0001f600a"', 'MID($C1,3,1)="a"', 'FIND("b",$C1)=4', 'TEXT($C1,"0")="TRUE"')
+
+# The first days Excel has and the last, and what the functions of the old add-in do not take.
+small('Days', [[None, 0, 1, 31, 46037, 46053, 2958465, 2958466, -1, True, 46037.75, 'x']],
+      'EDATE($A1,1)=31', 'EDATE($A1,2)=60', 'EDATE($A1,-1)=46006', 'ISERROR(EDATE($A1,1))', 'EOMONTH($A1,0)=31',
+      'EOMONTH($A1,1)=59', 'ISERROR(EOMONTH($A1,-1))', 'WORKDAY($A1,1)=2', 'ISERROR(WORKDAY($A1,1))',
+      'NETWORKDAYS($A1,7)=5', 'NETWORKDAYS($A1,100)=ROW()*71', 'NETWORKDAYS($A1,46038)>5', 'WEEKDAY($A1)=1',
+      'ISERROR(WEEKDAY($A1))', 'ISERROR(ISEVEN($A1))', 'ISEVEN($A1)', 'YEAR($A1)=1900', 'ISERROR(TEXT($A1,"yyyy"))',
+      'TEXT($A1,"dd.mm.yyyy")="15.01.2026"', 'DATE(2026,1,15)=$A1', 'ISERROR(DATE(9999,12,32))',
+      'TEXT(-0.0004,"0.00")="0.00"', 'TEXT(-0.4,"0")="0"', 'rules!$A1=ROW()', '$A1>TODAY()-20000')
+
 # A plan drawn with cells: seventeen tasks over thirty periods, its bars made of names that read
 # names. E and F are when a task was to begin and how long, G and H when it began and took, I how much
 # is done; row 4 numbers the periods from K on. Every rule has a sheet of its own, because they cover

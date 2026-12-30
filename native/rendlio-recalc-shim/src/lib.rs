@@ -32,24 +32,28 @@
 //! | FS-11 §3.3 "never just the first" | [`preflight::Inspection`] collects every violation in one walk |
 //! | FS-11 §4 `RelativeExtent` | [`reanchor::relative_extent`], over exactly the parts [`reanchor::reanchor`] moves |
 //! | FS-11 §1 constraint 1 | [`names`], [`shape`], [`corrections`] and [`reanchor`] walk the AST; no formula text is ever rewritten |
-//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel |
+//! | ADR-002 | the engine computes every value; [`corrections`] adds to its registry what it answers differently from Excel, and [`criteria`] asks it to count in the words it reads as Excel does |
 //! | FS-11 §1 constraint 2 | [`rendlio_recalc_v1_load_workbook`] takes VALUES only; no formula is ever ingested |
 //! | FS-11 §3.7 | every fault is a nonzero status plus [`rendlio_recalc_v1_last_error`]; a panic is caught at the boundary and becomes one |
 //! | FS-04 §5.1 | [`reanchor::reanchor`], wrap included |
 //! | FS-11 OPEN-1 | [`wire`], the columnar format ADR-019 decision 5 measured |
 //!
 //! **Thread safety.** One engine handle per conversion, and a handle is used from one thread at a
-//! time. There are no shared mutable statics except the thread-local bootstrap error slot below,
-//! which exists only for faults raised before an engine handle is available and is per-thread by
-//! construction. Two engine handles never share state: each owns its own workbook, its own
-//! evaluation config and its own error slot, so two conversions running side by side cannot
-//! observe each other. Nothing here takes a process-wide lock, and the engine's own function
-//! registry is read-only once initialised.
+//! time. The mutable statics are two and both per thread: the bootstrap error slot below, for faults
+//! raised before an engine handle is available, and the note [`corrections`] leaves when it cannot
+//! answer, which is taken back before the evaluation that left it ends. Two engine handles never
+//! share state: each owns its own workbook, its own evaluation config and its own error slot, so two
+//! conversions running side by side cannot observe each other. The engine's function registry is one
+//! for the process: its own functions and those of [`corrections`] are added once, and after that it
+//! is only read.
 
+pub mod cells;
 pub mod corrections;
+pub mod criteria;
 pub mod evaluate;
 pub mod names;
 pub mod preflight;
+pub mod reading;
 pub mod reanchor;
 pub mod shape;
 pub mod wire;
@@ -189,8 +193,9 @@ struct Prepared {
 pub struct WorkbookHandle {
     wb: Workbook,
     sheet_names: Vec<String>,
-    /// What each sheet holds — [`corrections::by_criteria`].
-    used: Vec<corrections::Used>,
+    /// What each sheet holds.
+    used: Vec<cells::Used>,
+    dates: DateSystem,
     names: names::Names,
     /// Interior mutability because the analysis form takes the handle by shared pointer, as
     /// every entry point does. A `Mutex` rather than a `RefCell` so that a caller which does hand
@@ -201,8 +206,7 @@ pub struct WorkbookHandle {
 
 thread_local! {
     /// Errors raised before an engine handle exists — a malformed options blob, or a null handle
-    /// on a call that therefore has no slot to write into. Per-thread by construction, which is
-    /// why it is the one static this crate keeps.
+    /// on a call that therefore has no slot to write into.
     static BOOTSTRAP_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -648,7 +652,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         }
         let pool_len = r.u32()? as usize;
         let pool = r.bytes(pool_len)?;
-        let mut holds = corrections::Used::default();
+        let mut holds = cells::Used::default();
         for i in 0..n {
             let row = r.u32()?;
             let col = r.u32()?;
@@ -679,13 +683,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
                     })
                 }
             };
-            holds.rows = holds.rows.max(row);
-            holds.columns = holds.columns.max(col);
-            if let LiteralValue::Text(text) = &value {
-                if corrections::numeral(text).is_some() {
-                    holds.numerals.insert(col);
-                }
-            }
+            holds.note(row, col, &value, date_system);
             wb.set_value(&name, row, col, value)
                 .map_err(|err| format!("set_value at {name}!R{row}C{col}: {err}"))?;
         }
@@ -723,6 +721,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         wb,
         sheet_names,
         used,
+        dates: date_system,
         names,
         prepared: Mutex::new(Vec::new()),
         last_error: e.last_error.clone(),
@@ -963,17 +962,23 @@ fn analyse(
             _ => {
                 let mut written = h.names.write_out(&ast, sheet_index, anchor_row, anchor_col);
                 written.tree = reanchor::reanchor(&written.tree, 0, 0);
+                written.tree = names::spell(&written.tree, &h.sheet_names);
                 let mut i = preflight::inspect(text, &written.tree);
                 i.unresolved_names = written.unresolved;
                 i.unresolved_names.dedup();
                 if !i.unresolved_names.is_empty() {
                     i.flags |= wire::FLAG_UNRESOLVED_NAME;
                 }
+                if corrections::has_lost_digits(text) {
+                    i.unsupported.push("a number of more than 15 digits".to_string());
+                }
                 if i.limits == 0 {
                     shape::calls(&written.tree, &mut i.calls);
                     if i.refusal().is_none() {
                         match shape::cell_by_cell(&written.tree) {
-                            Ok(tree) => kept = Some((written.tree, corrections::correct(&tree))),
+                            Ok(tree) => {
+                                kept = Some((written.tree, corrections::correct(&tree, text)))
+                            }
                             Err(what) => i.unsupported.push(what),
                         }
                     }
@@ -1108,16 +1113,14 @@ fn evaluate_cells(
         .ok_or("the prepared expression names a sheet the workbook does not have")?;
 
     // The engine says `#REF!` about a sheet that is not there, as long as it is asked.
-    let elsewhere =
-        corrections::Used { rows: u32::MAX - 1, columns: u32::MAX - 1, ..Default::default() };
+    let elsewhere = cells::Used::unknown();
     let used = |named: Option<&str>| {
-        let at = named.map_or(Some(p.sheet_index), |name| {
-            h.sheet_names.iter().position(|s| s.to_lowercase() == name.to_lowercase())
-        });
+        let at =
+            named.map_or(Some(p.sheet_index), |name| h.sheet_names.iter().position(|s| s == name));
         at.map_or(&elsewhere, |at| &h.used[at])
     };
 
-    let on = evaluate::Sheet { wb: &h.wb, name: sheet, used: &used };
+    let on = evaluate::Sheet { wb: &h.wb, name: sheet, used: &used, dates: h.dates };
     let ast = p.settled.get_or_init(|| on.settled(ast));
 
     let mut w = wire::ValueWriter::new();
@@ -1132,10 +1135,11 @@ fn evaluate_cells(
         let value = on.value(&shifted, row, col).map_err(|failure| match failure {
             evaluate::Failure::Engine(why) => ShimError {
                 code: ERR_ENGINE,
-                message: format!("evaluating at {sheet}!R{row}C{col}: {why}"),
+                message: format!("evaluating at {}: {why}", cell_name(sheet, row, col)),
             },
             evaluate::Failure::Unanswered(why) => {
-                ShimError { code: ERR_REFUSED, message: format!("{why} ({sheet}!R{row}C{col})") }
+                let at = cell_name(sheet, row, col);
+                ShimError { code: ERR_REFUSED, message: format!("{why} ({at})") }
             }
         })?;
         write_value(&mut w, value, sheet, row, col)?;
@@ -1144,6 +1148,16 @@ fn evaluate_cells(
         return Err("trailing bytes after the evaluation request".into());
     }
     Ok(w.finish())
+}
+
+/// `Rules!MF3`, as the rest of a report names a cell.
+fn cell_name(sheet: &str, row: u32, col: u32) -> String {
+    let (mut letters, mut left) = (Vec::new(), col);
+    while left > 0 {
+        letters.push(char::from(b'A' + ((left - 1) % 26) as u8));
+        left = (left - 1) / 26;
+    }
+    format!("{sheet}!{}{row}", letters.iter().rev().collect::<String>())
 }
 
 /// One evaluated cell, onto the wire — the whole of FS-11 §4's `EngineValue` mapping.
@@ -1178,8 +1192,8 @@ fn write_value(
             return Err(ShimError {
                 code: ERR_ENGINE,
                 message: format!(
-                    "the engine returned a value kind this shim does not map, at \
-                     {sheet}!R{row}C{col}: {other:?}"
+                    "the engine returned a value kind this shim does not map, at {}: {other:?}",
+                    cell_name(sheet, row, col)
                 ),
             })
         }
