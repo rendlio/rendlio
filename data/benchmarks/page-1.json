@@ -6,10 +6,10 @@
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 82.2,
+    "likeness": 83.2,
     "samePages": 310,
-    "everyWord": 246,
-    "acceptable": 210,
+    "everyWord": 247,
+    "acceptable": 213,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -18,7 +18,7 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 63
+      "files": 61
     },
     {
       "kind": "columns",
@@ -26,7 +26,7 @@
     },
     {
       "kind": "drawing",
-      "files": 30
+      "files": 29
     },
     {
       "kind": "page break",
@@ -37,11 +37,11 @@
       "files": 7
     },
     {
-      "kind": "start",
-      "files": 4
+      "kind": "rows",
+      "files": 5
     },
     {
-      "kind": "rows",
+      "kind": "start",
       "files": 4
     },
     {
@@ -337,14 +337,14 @@
     {
       "id": "PUB-0024",
       "outcome": "compared",
-      "likeness": 75.6,
+      "likeness": 94.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
+      "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.91909 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.9496 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0025",
@@ -385,7 +385,7 @@
     {
       "id": "PUB-0028",
       "outcome": "compared",
-      "likeness": 74.6,
+      "likeness": 74.8,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -493,7 +493,7 @@
     {
       "id": "PUB-0037",
       "outcome": "compared",
-      "likeness": 97.3,
+      "likeness": 97.5,
       "excelPages": 23,
       "pages": 23,
       "wordsMissing": 28,
@@ -577,7 +577,7 @@
     {
       "id": "PUB-0044",
       "outcome": "compared",
-      "likeness": 98.6,
+      "likeness": 99.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -613,7 +613,7 @@
     {
       "id": "PUB-0047",
       "outcome": "compared",
-      "likeness": 53.3,
+      "likeness": 53.6,
       "excelPages": 12,
       "pages": 3,
       "wordsMissing": 0,
@@ -649,14 +649,14 @@
     {
       "id": "PUB-0050",
       "outcome": "compared",
-      "likeness": 94.1,
+      "likeness": 94.2,
       "excelPages": 48,
       "pages": 48,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.89817 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.90161 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0051",
@@ -925,7 +925,7 @@
     {
       "id": "PUB-0073",
       "outcome": "compared",
-      "likeness": 72.5,
+      "likeness": 72.3,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 1,
@@ -949,7 +949,7 @@
     {
       "id": "PUB-0075",
       "outcome": "compared",
-      "likeness": 87.3,
+      "likeness": 88.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -1801,7 +1801,7 @@
     {
       "id": "PUB-0146",
       "outcome": "compared",
-      "likeness": 94,
+      "likeness": 94.1,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -1861,14 +1861,14 @@
     {
       "id": "PUB-0151",
       "outcome": "compared",
-      "likeness": 60.9,
+      "likeness": 95,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 4,
-      "wordsExtra": 4,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u00270.10\u0027 reads \u00270.1\u0027"
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0152",
@@ -2164,8 +2164,8 @@
       "likeness": 90.3,
       "excelPages": 36,
       "pages": 37,
-      "wordsMissing": 41,
-      "wordsExtra": 157,
+      "wordsMissing": 28,
+      "wordsExtra": 28,
       "band": "D",
       "reasonKind": "pages",
       "reason": "prints 37 pages, Excel prints 36 pages"
@@ -2269,7 +2269,7 @@
     {
       "id": "PUB-0185",
       "outcome": "compared",
-      "likeness": 48.3,
+      "likeness": 48.8,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 33,
@@ -2281,7 +2281,7 @@
     {
       "id": "PUB-0186",
       "outcome": "compared",
-      "likeness": 49.6,
+      "likeness": 50.1,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 103,
@@ -2293,7 +2293,7 @@
     {
       "id": "PUB-0187",
       "outcome": "compared",
-      "likeness": 49.6,
+      "likeness": 50.1,
       "excelPages": 8,
       "pages": 11,
       "wordsMissing": 333,
@@ -2360,7 +2360,7 @@
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.90579 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.9058 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0193",
@@ -2377,7 +2377,7 @@
     {
       "id": "PUB-0194",
       "outcome": "compared",
-      "likeness": 48.2,
+      "likeness": 48.7,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 68,
@@ -2389,7 +2389,7 @@
     {
       "id": "PUB-0195",
       "outcome": "compared",
-      "likeness": 48.2,
+      "likeness": 48.6,
       "excelPages": 4,
       "pages": 3,
       "wordsMissing": 121,
@@ -2449,7 +2449,7 @@
     {
       "id": "PUB-0200",
       "outcome": "compared",
-      "likeness": 48.6,
+      "likeness": 49.1,
       "excelPages": 9,
       "pages": 9,
       "wordsMissing": 394,
@@ -2545,7 +2545,7 @@
     {
       "id": "PUB-0208",
       "outcome": "compared",
-      "likeness": 64.4,
+      "likeness": 65.4,
       "excelPages": 5,
       "pages": 5,
       "wordsMissing": 106,
@@ -2569,14 +2569,14 @@
     {
       "id": "PUB-0210",
       "outcome": "compared",
-      "likeness": 63.3,
+      "likeness": 96,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.9567 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
+      "reason": "M-CF-VISUAL: region SSIM 0.88119 over the conditional-formatting probe is below RUBRIC M4\u0027s 0.90, over 55458 window position(s)"
     },
     {
       "id": "PUB-0211",
@@ -2593,7 +2593,7 @@
     {
       "id": "PUB-0212",
       "outcome": "compared",
-      "likeness": 47.3,
+      "likeness": 47.7,
       "excelPages": 8,
       "pages": 7,
       "wordsMissing": 586,
@@ -2605,7 +2605,7 @@
     {
       "id": "PUB-0213",
       "outcome": "compared",
-      "likeness": 48.6,
+      "likeness": 49.1,
       "excelPages": 14,
       "pages": 8,
       "wordsMissing": 699,
@@ -2749,14 +2749,14 @@
     {
       "id": "PUB-0225",
       "outcome": "compared",
-      "likeness": 90.9,
+      "likeness": 91.3,
       "excelPages": 281,
       "pages": 296,
-      "wordsMissing": 14,
-      "wordsExtra": 142,
+      "wordsMissing": 0,
+      "wordsExtra": 128,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u002740,876,726\u0027 reads \u002740,876,726.0\u0027"
+      "reasonKind": "rows",
+      "reason": "from \u002770,000,000\u0027 on, words stand 4 pt too high"
     },
     {
       "id": "PUB-0226",
@@ -2797,7 +2797,7 @@
     {
       "id": "PUB-0229",
       "outcome": "compared",
-      "likeness": 49.6,
+      "likeness": 50,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 40,
@@ -2821,14 +2821,14 @@
     {
       "id": "PUB-0231",
       "outcome": "compared",
-      "likeness": 95.8,
+      "likeness": 95.9,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
+      "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-CF-VISUAL: colour error 25.154 over the conditional-formatting probe is above RUBRIC M4\u0027s 5.0"
+      "reason": "M-CF-VISUAL: colour error 5.557 over the conditional-formatting probe is above RUBRIC M4\u0027s 5.0"
     },
     {
       "id": "PUB-0232",
@@ -2917,7 +2917,7 @@
     {
       "id": "PUB-0239",
       "outcome": "compared",
-      "likeness": 86.6,
+      "likeness": 88.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3049,14 +3049,14 @@
     {
       "id": "PUB-0250",
       "outcome": "compared",
-      "likeness": 0,
+      "likeness": 96.1,
       "excelPages": 6,
       "pages": 6,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.85482 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2143890 window position(s)"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0251",
@@ -3349,7 +3349,7 @@
     {
       "id": "PUB-0275",
       "outcome": "compared",
-      "likeness": 72.7,
+      "likeness": 95.8,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -3385,7 +3385,7 @@
     {
       "id": "PUB-0278",
       "outcome": "compared",
-      "likeness": 84.8,
+      "likeness": 85.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 3,
@@ -3697,7 +3697,7 @@
     {
       "id": "PUB-0304",
       "outcome": "compared",
-      "likeness": 74.4,
+      "likeness": 74.3,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 2,
@@ -3800,7 +3800,7 @@
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.92654 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.92825 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0313",
@@ -3817,7 +3817,7 @@
     {
       "id": "PUB-0314",
       "outcome": "compared",
-      "likeness": 86,
+      "likeness": 89.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3997,38 +3997,38 @@
     {
       "id": "PUB-0329",
       "outcome": "compared",
-      "likeness": 68.4,
+      "likeness": 93.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-CF-VISUAL: colour error 22.196 over the conditional-formatting probe is above RUBRIC M4\u0027s 5.0"
+      "reason": "M-CF-VISUAL: region SSIM 0.88985 over the conditional-formatting probe is below RUBRIC M4\u0027s 0.90, over 48024 window position(s)"
     },
     {
       "id": "PUB-0330",
       "outcome": "compared",
-      "likeness": 66.1,
+      "likeness": 92.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-CF-VISUAL: colour error 17.174 over the conditional-formatting probe is above RUBRIC M4\u0027s 5.0"
+      "reason": "M-CF-VISUAL: region SSIM 0.82566 over the conditional-formatting probe is below RUBRIC M4\u0027s 0.90, over 48024 window position(s)"
     },
     {
       "id": "PUB-0331",
       "outcome": "compared",
-      "likeness": 75.6,
+      "likeness": 93.5,
       "excelPages": 3,
       "pages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "C",
       "reasonKind": "drawing",
-      "reason": "M-CF-VISUAL: colour error 22.205 over the conditional-formatting probe is above RUBRIC M4\u0027s 5.0"
+      "reason": "M-CF-VISUAL: region SSIM 0.88985 over the conditional-formatting probe is below RUBRIC M4\u0027s 0.90, over 48024 window position(s)"
     },
     {
       "id": "PUB-0332",
@@ -4285,7 +4285,7 @@
     {
       "id": "PUB-0353",
       "outcome": "compared",
-      "likeness": 8,
+      "likeness": 57.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4345,7 +4345,7 @@
     {
       "id": "PUB-0358",
       "outcome": "compared",
-      "likeness": 26.3,
+      "likeness": 40.8,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4369,7 +4369,7 @@
     {
       "id": "PUB-0360",
       "outcome": "compared",
-      "likeness": 67.4,
+      "likeness": 67.5,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,

@@ -4,69 +4,69 @@
   "excel": "16.0.20625",
   "together": {
     "workbooks": 56,
-    "likeness": 80.3,
-    "alike": 11,
+    "likeness": 81.8,
+    "alike": 13,
     "samePages": 42,
     "allWords": 28,
     "pages": 11450,
-    "pagesAlike": 8957,
-    "pagesClose": 1978,
-    "pagesDifferent": 399,
+    "pagesAlike": 8969,
+    "pagesClose": 1972,
+    "pagesDifferent": 393,
     "pagesMissing": 17,
     "pagesExtra": 99
   },
   "groups": {
     "ours": {
       "workbooks": 15,
-      "likeness": 77.4,
+      "likeness": 79.1,
       "alike": 1,
       "samePages": 15,
       "allWords": 12,
       "pages": 87,
-      "pagesAlike": 13,
-      "pagesClose": 53,
-      "pagesDifferent": 21,
+      "pagesAlike": 18,
+      "pagesClose": 51,
+      "pagesDifferent": 18,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "corpus": {
       "workbooks": 41,
-      "likeness": 81.4,
-      "alike": 10,
+      "likeness": 82.8,
+      "alike": 12,
       "samePages": 27,
       "allWords": 16,
       "pages": 11363,
-      "pagesAlike": 8944,
-      "pagesClose": 1925,
-      "pagesDifferent": 378,
+      "pagesAlike": 8951,
+      "pagesClose": 1921,
+      "pagesDifferent": 375,
       "pagesMissing": 17,
       "pagesExtra": 99
     },
     "templates": {
       "workbooks": 7,
-      "likeness": 53.4,
+      "likeness": 54,
       "alike": 1,
       "samePages": 5,
       "allWords": 5,
       "pages": 26,
       "pagesAlike": 7,
-      "pagesClose": 2,
-      "pagesDifferent": 6,
+      "pagesClose": 3,
+      "pagesDifferent": 5,
       "pagesMissing": 1,
       "pagesExtra": 10
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 60.1,
-      "alike": 0,
+      "likeness": 62.9,
+      "alike": 1,
       "samePages": 29,
       "allWords": 13,
-      "pages": 263,
-      "pagesAlike": 29,
-      "pagesClose": 65,
-      "pagesDifferent": 66,
-      "pagesMissing": 100,
-      "pagesExtra": 3
+      "pages": 272,
+      "pagesAlike": 56,
+      "pagesClose": 128,
+      "pagesDifferent": 67,
+      "pagesMissing": 9,
+      "pagesExtra": 12
     },
     "private": {
       "workbooks": 0,
@@ -107,7 +107,7 @@
       "first": "Every twelfth line has no blue band and is not bold (seen at 52.8, look again)",
       "area": "conditional formatting",
       "pages": {
-        "Prêt": "82.7 77.7 77.5 67.6",
+        "Prêt": "82.8 77.7 77.5 67.6",
         "Par année": "33.3"
       }
     },
@@ -159,7 +159,7 @@
     {
       "id": "project-plan",
       "title": "project-plan",
-      "likeness": 60,
+      "likeness": 62,
       "excelPages": 2,
       "ourPages": 2,
       "wordsMissing": 0,
@@ -167,14 +167,14 @@
       "first": "The bars, the weekends and the red line for the day are missing (seen at 42.3, look again)",
       "area": "conditional formatting",
       "pages": {
-        "Plan": "31.3",
-        "Risks": "88.7"
+        "Plan": "31.4",
+        "Risks": "92.5"
       }
     },
     {
       "id": "registration-form",
       "title": "registration-form",
-      "likeness": 92.6,
+      "likeness": 92.5,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 57,
@@ -182,7 +182,7 @@
       "first": "The check boxes are missing (seen at 56.6, look again)",
       "area": "shapes and controls",
       "pages": {
-        "Registration": "92.6"
+        "Registration": "92.5"
       }
     },
     {
@@ -221,7 +221,7 @@
     {
       "id": "stock-list",
       "title": "stock-list",
-      "likeness": 64.4,
+      "likeness": 67.1,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
@@ -229,14 +229,14 @@
       "first": "The table has no header band, no stripes and no borders (seen at 48.5, look again)",
       "area": "table and pivot styles",
       "pages": {
-        "Stock": "65.7 64.8",
+        "Stock": "69.8 68.8",
         "By place": "62.7"
       }
     },
     {
       "id": "survey",
       "title": "survey",
-      "likeness": 67.9,
+      "likeness": 88.2,
       "excelPages": 5,
       "ourPages": 5,
       "wordsMissing": 65,
@@ -244,8 +244,8 @@
       "first": "The chart is empty: stacked bars are not drawn (seen at 43.7, look again)",
       "area": "charts",
       "pages": {
-        "Results": "61.4",
-        "Answers": "70.7 69.2 68.9 69.5"
+        "Results": "65.2",
+        "Answers": "95.6 93.5 93.4 93.2"
       }
     },
     {
@@ -292,7 +292,7 @@
     {
       "id": "yearly-budget",
       "title": "yearly-budget",
-      "likeness": 93.8,
+      "likeness": 93.6,
       "excelPages": 13,
       "ourPages": 13,
       "wordsMissing": 0,
@@ -300,19 +300,19 @@
       "first": "The colour scale in the last line of the summary is missing (seen at 58.4, look again)",
       "area": "conditional formatting",
       "pages": {
-        "Summary": "82.9",
-        "January": "94.6",
-        "February": "94.7",
-        "March": "94.7",
-        "April": "94.8",
-        "May": "94.7",
-        "June": "94.7",
-        "July": "94.7",
-        "August": "94.7",
-        "September": "94.7",
-        "October": "94.7",
-        "November": "94.6",
-        "December": "94.6"
+        "Summary": "85.4",
+        "January": "94.2",
+        "February": "94.3",
+        "March": "94.4",
+        "April": "94.4",
+        "May": "94.3",
+        "June": "94.4",
+        "July": "94.4",
+        "August": "94.3",
+        "September": "94.3",
+        "October": "94.3",
+        "November": "94.3",
+        "December": "94.2"
       }
     },
     {
@@ -443,15 +443,13 @@
     {
       "id": "PUB-0024",
       "title": "48539",
-      "likeness": 75.6,
+      "likeness": 94.4,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The red boxes in the column Pass/Fail are missing (seen at 18.9, look again)",
-      "area": "conditional formatting",
       "pages": {
-        "Instance1": "75.6"
+        "Instance1": "94.4"
       }
     },
     {
@@ -477,7 +475,7 @@
       "wordsMissing": 0,
       "wordsExtra": 0,
       "pages": {
-        "Sheet1": "94.1 94.5 93.2 93.4 93.4 93.5 93.2 92.8 93.5 93.6 94.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 93.7 94.0 92.4 92.6 93.0 93.1 93.1 92.7 93.3 93.2 94.1 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4"
+        "Sheet1": "94.2 94.5 93.2 93.4 93.4 93.5 93.2 92.8 93.5 93.6 94.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 93.8 94.0 92.4 92.6 93.0 93.1 93.1 92.7 93.3 93.2 94.1 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4"
       }
     },
     {
@@ -504,7 +502,7 @@
       "area": "column widths and row heights",
       "pages": {
         "MIDCON-PJM": "95.5 94.1 94.5 92.4 95.4 93.6",
-        "SOCO-ENT": "95.1 95.8 95.0 95.3 97.9 97.6",
+        "SOCO-ENT": "95.2 95.9 95.0 95.4 98.0 97.8",
         "Midmarks": "94.0 95.1"
       }
     },
@@ -520,7 +518,7 @@
       "area": "column widths and row heights",
       "pages": {
         "MIDCON-PJM": "95.5 94.1 94.5 92.4 95.4 93.6",
-        "SOCO-ENT": "95.1 95.8 95.0 95.3 97.9 97.6",
+        "SOCO-ENT": "95.2 95.9 95.0 95.4 98.0 97.8",
         "Midmarks": "94.0 95.1"
       }
     },
@@ -672,35 +670,35 @@
         "Document submission Details": "90.0",
         "State Master": "91.9",
         "Country Master": "92.5 92.3 92.2 92.1 91.8",
-        "Dump Type": "94.4",
+        "Dump Type": "94.5",
         "KYC_MODE": "91.8"
       }
     },
     {
       "id": "PUB-0176",
       "title": "ConditionalFormattingSamples",
-      "likeness": 83,
+      "likeness": 84.2,
       "excelPages": 36,
       "ourPages": 37,
-      "wordsMissing": 41,
-      "wordsExtra": 157,
+      "wordsMissing": 28,
+      "wordsExtra": 28,
       "first": "The blue box with soft edges behind the title is missing (seen at 44.1, look again)",
       "area": "shapes and controls",
       "pages": {
         "Home": "90.3 88.0",
-        "Products1": "84.9",
-        "Products2": "94.9",
-        "Book tour": "88.0",
-        "Grades": "84.4 87.8",
-        "Customers1": "88.1 90.3",
-        "Quarters": "93.6 95.0 96.1 92.7 91.0 86.3",
-        "Bike rating": "59.8 92.2",
-        "FY months": "86.1 77.0",
-        "Regional sales": "88.6 63.1",
-        "Regional sales2": "89.7 63.1",
-        "Regional sales3": "88.8 63.1",
-        "Mountains": "85.1 86.6",
-        "Category sales": "83.6",
+        "Products1": "86.9",
+        "Products2": "96.0",
+        "Book tour": "92.6",
+        "Grades": "85.2 87.8",
+        "Customers1": "92.4 90.3",
+        "Quarters": "95.3 95.0 96.1 92.7 91.0 86.3",
+        "Bike rating": "67.9 92.2",
+        "FY months": "87.2 77.0",
+        "Regional sales": "88.9 63.1",
+        "Regional sales2": "89.9 63.1",
+        "Regional sales3": "89.0 63.1",
+        "Mountains": "92.6 86.6",
+        "Category sales": "94.3",
         "Banded rows": "74.3 90.1",
         "Compare to totals": "91.4 94.4 78.8 -",
         "Products3": "93.5",
@@ -750,7 +748,7 @@
       "first": "The columns are too narrow (seen at 34.1, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Teams": "87.2 85.7 87.9 87.6 88.3 86.3 83.6 88.3 89.0 89.2 87.2 87.2 87.3 86.7 87.1 92.9 88.8 89.4 90.2 91.0 88.4 87.3 91.0 89.2 89.4 89.3 89.1 92.8 90.0 89.1"
+        "Teams": "87.2 85.7 87.9 87.6 88.3 86.3 83.6 88.4 89.2 89.2 87.2 87.2 87.3 86.7 87.1 92.9 88.8 89.4 90.2 91.0 88.4 87.3 91.0 89.2 89.4 89.3 89.1 92.8 90.0 89.1"
       }
     },
     {
@@ -788,7 +786,7 @@
     {
       "id": "PUB-0208",
       "title": "LIBRE_OFFICE-128382-0",
-      "likeness": 78.3,
+      "likeness": 79.3,
       "excelPages": 5,
       "ourPages": 5,
       "wordsMissing": 64,
@@ -796,14 +794,14 @@
       "first": "The table has no stripes (seen at 37.6, look again)",
       "area": "table and pivot styles",
       "pages": {
-        "Basic features": "64.4 63.1",
+        "Basic features": "65.4 67.5",
         "Advanced features": "89.5 91.4 82.9"
       }
     },
     {
       "id": "PUB-0210",
       "title": "NewStyleConditionalFormattings",
-      "likeness": 63.6,
+      "likeness": 87.8,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
@@ -811,13 +809,13 @@
       "first": "None of the colours, bars and icons is there (seen at 31.9, look again)",
       "area": "conditional formatting",
       "pages": {
-        "CF": "63.3 67.6 59.8"
+        "CF": "96.0 95.7 71.6"
       }
     },
     {
       "id": "PUB-0212",
       "title": "NumberFormatApproxTests",
-      "likeness": 48.4,
+      "likeness": 48.5,
       "excelPages": 8,
       "ourPages": 7,
       "wordsMissing": 586,
@@ -825,14 +823,14 @@
       "first": "The row numbers and column letters are not printed (seen at 40.8, look again)",
       "area": "page breaks and page setup",
       "pages": {
-        "Flags": "47.3",
-        "Tests": "60.0 59.5 58.0 58.4 59.5 44.7 -"
+        "Flags": "47.7",
+        "Tests": "60.1 59.5 58.0 58.4 59.5 44.7 -"
       }
     },
     {
       "id": "PUB-0213",
       "title": "NumberFormatTests",
-      "likeness": 34.8,
+      "likeness": 34.9,
       "excelPages": 14,
       "ourPages": 8,
       "wordsMissing": 699,
@@ -840,7 +838,7 @@
       "first": "The row numbers and column letters are not printed (seen at 30.9, look again)",
       "area": "page breaks and page setup",
       "pages": {
-        "Flags": "48.6",
+        "Flags": "49.1",
         "Tests": "62.5 63.8 63.0 64.1 64.0 63.3 58.2 - - - - - -"
       }
     },
@@ -850,12 +848,12 @@
       "likeness": 60.1,
       "excelPages": 281,
       "ourPages": 296,
-      "wordsMissing": 14,
-      "wordsExtra": 142,
+      "wordsMissing": 0,
+      "wordsExtra": 128,
       "first": "The columns are too narrow, and the page fitted to them is larger (seen at 33.9, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "Profile": "90.9",
+        "Profile": "91.3",
         "List": "95.0 94.7",
         "Query": "67.5 69.5 67.6 64.8 66.1 66.9 67.5 67.3 67.5 67.3 67.5 67.3 67.5 66.8 68.8 67.7 65.9 65.9 66.2 65.9 63.8 63.4 63.9 64.3 65.6 63.0 61.5 63.1 64.7 67.0 67.6 67.3 66.6 72.8 71.2 67.2 67.7 69.1 69.5 69.3 68.0 65.9 66.3 67.3 66.5 72.1 69.9 67.8 69.6 72.2 66.5 61.4 61.7 67.7 68.7 67.6 66.3 69.3 69.5 69.3 69.4 69.9 72.2 71.7 66.4 62.3 60.7 60.4 60.7 60.4 60.7 60.4 60.7 60.4 61.9 62.3 66.1 65.8 69.0 67.8 67.3 52.3 53.0 54.2 54.3 54.3 55.2 55.3 54.9 54.9 54.6 53.8 53.1 52.7 54.1 54.0 55.6 55.4 54.8 54.8 53.9 55.3 56.3 56.3 55.6 56.7 55.9 56.0 56.1 56.2 56.6 56.5 55.1 56.8 57.0 56.8 56.5 56.1 56.2 56.3 55.7 56.3 56.5 55.6 55.8 55.9 57.0 56.7 56.6 57.4 56.5 57.3 56.8 56.1 56.6 56.4 55.4 56.7 57.1 56.9 56.1 55.8 57.0 56.9 55.6 56.9 56.9 57.1 56.8 57.0 56.8 56.4 55.6 55.4 54.9 56.8 55.5 57.2 56.1 57.0 57.0 55.0 64.9 59.4 63.5 62.4 62.1 62.1 64.5 60.1 59.1 57.6 55.5 53.5 52.3 61.3 61.5 69.5 68.5 64.6 61.0 55.7 56.9 64.8 62.0 59.3 63.1 61.0 61.5 59.6 60.1 64.2 60.4 54.0 63.7 63.7 61.7 62.1 57.1 56.9 61.4 56.6 59.3 54.2 56.0 57.3 60.1 65.4 59.8 63.8 67.2 65.0 65.4 65.7 57.1 59.6 54.4 56.0 58.5 66.5 63.3 59.3 54.6 59.1 63.4 55.6 64.5 65.6 66.0 62.4 60.7 56.7 57.5 54.8 53.6 51.9 60.1 53.5 63.0 56.7 63.8 62.0 57.0",
         "dropdowns": "92.4 90.3",
@@ -928,7 +926,7 @@
       "first": "The rows are too high, and the columns too narrow (seen at 58.0, look again)",
       "area": "column widths and row heights",
       "pages": {
-        "WGT-D01 By Production Day": "70.7 76.4 74.9 83.4 75.5 72.9 82.5 75.1 79.2 75.6 73.4 88.2 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4",
+        "WGT-D01 By Production Day": "70.7 76.4 74.9 83.4 75.4 72.9 82.5 75.0 79.2 75.6 73.4 88.2 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4 96.4",
         "WGT-D01 by Nomination Point": "69.4 69.9 70.4 70.9 71.7 72.0 72.3 93.1 96.5 96.5 96.5 96.5 96.5 96.5 96.5 96.5"
       }
     },
@@ -995,7 +993,7 @@
         "MV Calculator": "88.3 89.8 92.0 0.0 91.9 100.0",
         "MV Cont. Table - Medical": "94.2 94.4 95.1 95.0 93.5 94.6 95.3 95.1 95.0 94.8 94.6 94.7 94.6 94.7 94.5 94.4 92.7 92.6 94.3 94.4 95.6 95.6 94.6 94.4 95.0 94.4",
         "MV Cont. Table - Rx Only": "94.5 94.7 94.1 94.8 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0",
-        "MV Cont. Table - Combined": "94.2 94.4 95.1 95.0 93.5 94.6 95.3 95.1 95.0 94.9 94.6 94.7 94.8 94.9 92.8 92.8 94.4 94.4 92.5 92.3 94.3 94.5 95.5 95.9 94.9 94.8 94.8 94.3 94.6 94.2 94.9 94.8"
+        "MV Cont. Table - Combined": "94.2 94.4 95.1 95.0 93.5 94.6 95.3 95.1 95.0 94.9 94.6 94.7 94.8 94.9 92.8 92.8 94.4 94.4 92.5 92.3 94.3 94.5 95.5 95.9 94.9 94.8 94.8 94.3 94.7 94.2 94.9 94.8"
       }
     },
     {
@@ -1015,16 +1013,14 @@
     {
       "id": "PUB-0331",
       "title": "cf-gap-rules-multisheet",
-      "likeness": 82,
+      "likeness": 92.9,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The green and red cells are missing (seen at 61.1, look again)",
-      "area": "conditional formatting",
       "pages": {
-        "Text": "75.6",
-        "Numbers": "78.2",
+        "Text": "93.5",
+        "Numbers": "93.0",
         "Dates": "92.2"
       }
     }

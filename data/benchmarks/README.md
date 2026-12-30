@@ -29,20 +29,17 @@ Of 360 public files Excel prints 336. Over those:
 
 | | |
 |---|---:|
-| Page 1 alike, on average (0 to 100) | **56.9** |
-| As many pages as Excel | 278 |
-| Every word and number there, and no other | 214 |
-| Acceptable by the rubric | 176 |
+| Page 1 alike, on average (0 to 100) | **83.2** |
+| As many pages as Excel | 310 |
+| Every word and number there, and no other | 247 |
+| Acceptable by the rubric | 213 |
 
 Of the other 24, Excel prints nothing of 15 and neither do we, and Excel does not open 9.
 
-Two causes stand behind most of it, and both are ours:
-
-- **Columns come out too narrow.** In 227 files the first difference is a word that stands too far left or
-  right. Over the 127 files with enough words to tell, the median page of ours is 0.93 times as wide as Excel's.
-- **Words are cut off.** In 28 files, 107 words that Excel shows whole on page 1 are cut or cannot be seen on
-  ours. In most of these files it is long text that runs past the last column: Excel prints it to its end,
-  and we stop at the column's edge.
+In 151 files something on page 1 differs that the comparison can name. Read from the top left, the first of it is
+most often a word that stands elsewhere or is missing (61 files), a column's edge (32) or a drawing (29);
+[`page-1.md`](page-1.md) counts them all and names the first difference of every file. In 81 files a word that
+Excel shows is missing somewhere in the document, and in 55 there is one that Excel does not have.
 
 ## What the numbers mean
 
@@ -58,8 +55,8 @@ which holds a cut word whole.
 **Acceptable** is a different question, and the rubric that answers it was signed before the first
 measurement and is not adjusted to results. It asks for the right pages, the right words and no large drift
 of shared edges. It does not notice a nearly empty page whose few words stand in the wrong place, and it
-reads the PDF's text and not the page: 7 of the 176 acceptable files are less than 25 alike, and in 13 a
-word of page 1 is cut off or cannot be seen. Read the two together.
+reads the PDF's text and not the page: one of the 213 acceptable files, PUB-0077, is less than 25 alike. Read
+the two together.
 
 **These numbers do not continue the ones of 17 September** ([153 of 349 acceptable](2026-09-17.md), version
 1.0.0). Since then the engine lost an evaluation mark it printed across every page, Excel is a newer build
