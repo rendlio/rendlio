@@ -5,9 +5,9 @@
 
 .DESCRIPTION
     `rules.tsv` holds one rule per line: the sheet, the cells, the formula, and the painted cells,
-    which `fs11-format-eval-rules.py` leaves as `?`. This opens the workbook read-only and fills the
-    last column from `Range.DisplayFormat`, the colour a person sees. Every rule has its cells to
-    itself, so a coloured cell is that rule's.
+    which `fs11-format-eval-rules.py` leaves as `?`; `-` is none. This opens the workbook read-only
+    and fills the last column from `Range.DisplayFormat`, the colour a person sees. Every rule has
+    its cells to itself, so a coloured cell is that rule's.
 
     One cell at a time, because over several cells `DisplayFormat` answers for the first one only.
 
@@ -47,7 +47,7 @@ try {
                 }
             }
         }
-        $sheet, $sqref, $formula, ($hit -join ' ') -join "`t"
+        $sheet, $sqref, $formula, ($hit ? $hit -join ' ' : '-') -join "`t"
     }
     $workbook.Close($false)
     [IO.File]::WriteAllText($list, ($lines -join "`n") + "`n")

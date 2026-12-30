@@ -99,7 +99,7 @@ public sealed class FormatEvalRulesTests
                 continue;
             }
 
-            string[] excel = rule[3].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] excel = rule[3] == "-" ? [] : rule[3].Split(' ');
             HashSet<string> own = [.. Cells(sqref)];
             string[] ours = [.. run.Painted[sheet].Where(own.Contains)];
             if (excel.ToHashSet(StringComparer.Ordinal).SetEquals(ours))

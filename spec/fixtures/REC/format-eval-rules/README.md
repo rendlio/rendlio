@@ -11,7 +11,7 @@ paints for it.
 - `input.xlsx`: the workbook. Every rule has its cells to itself and one red fill, so a coloured cell is
   that rule's.
 - `rules.tsv`: one line per rule, tab-separated: the sheet, the cells it covers, the formula, and the
-  cells **Excel paints**. The last column is read, never written by hand.
+  cells **Excel paints**, `-` for none. The last column is read, never written by hand.
 
 ## The sheets
 
