@@ -244,7 +244,7 @@ public sealed class PdfSyntheticStyleTests
     }
 
     private static IrTextOp Run(double sizePt, double x, double y, params IrGlyph[] glyphs) =>
-        new(0, sizePt, Black, x, y, IrTextDirection.Ltr, new string('x', glyphs.Length), glyphs);
+        new(0, sizePt, Black, x, y, IrTextDirection.Ltr, SyntheticFont.Embedded.ExtractedText(glyphs, notdefIsDrawn: false), glyphs);
 
     private static IrGlyph Glyph(ushort gid, double advPt, double dx = 0.0, double dy = 0.0) =>
         new(gid, advPt, dx, dy);

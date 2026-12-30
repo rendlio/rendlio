@@ -119,18 +119,12 @@ fixture with all six in one run could not tell a per-run one either.
 **An `.otf` font.** Its gid 0 is a charstring and not a `glyf` record, and is drawn all the same.
 `tests/Rendlio.Render.Pdf.Tests/PdfFontCompletenessTests.cs` asserts it over a face made in code.
 
-## What the substitution costs, stated because nothing else states it
+## The missing character can be copied
 
-`font-0.handoff.json` maps gid 0 to `⌘`: FS-06 §11.6's `gid → unicode` map is per cluster lead glyph,
-and a missing character's cluster leads with gid 0. Under `Pdf17` that makes the tofu extractable as
-U+2318. Under `PdfA2b` nothing shows gid 0 at all, so the entry is present in the `ToUnicode` CMap
-and unreachable through the content stream — the character is not in the page's text.
-
-That is inherent to row 5 as FS-07 states it: a document cannot both decline to reference `.notdef`
-and carry it in its shown text. FS-07 §4's ToUnicode paragraph is about the CMap and is unaffected;
-no FS text claims extraction of a substituted glyph, and **none is invented here**. PDF has a
-construct that would recover it (`/ActualText` marked content, ISO 32000-1 §14.9.4) and FS-07 names
-no such thing, so it is filed rather than added — `[discovered:RE-691]`, tier-2.
+`font-0.handoff.json` maps gid 0 to `⌘`, because that is the only character without a glyph in this
+document; a second one would leave gid 0 without an entry (FS-06 §11.6). Under `Pdf17` a reader copies
+`⌘` from that entry. Under `PdfA2b` nothing shows gid 0, so the three runs state their text themselves:
+`/Span <</ActualText<FEFF…>>> BDC` before and `EMC` after each (FS-07 §4, ISO 32000-1 §14.9.4).
 
 ## Files
 

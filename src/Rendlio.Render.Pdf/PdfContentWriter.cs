@@ -447,6 +447,13 @@ internal sealed class PdfContentWriter
     /// with <c>Identity-H</c> (§4). A run with no glyphs writes nothing: there is nothing to draw
     /// and an empty text object would say so in five operators.
     /// </para>
+    /// <para>
+    /// <b>A run whose codes do not spell its text says the text itself.</b> A glyph has one
+    /// <c>ToUnicode</c> entry in a whole document, so a character without a glyph, or a letter that
+    /// shares its glyph with another spelling, cannot be copied from the codes alone. Such a run stands
+    /// inside <c>/Span &lt;&lt;/ActualText …&gt;&gt; BDC … EMC</c> (ISO 32000-1 §14.9.4), outside its
+    /// text object because a placeholder path may stand between two of them. An ordinary run gets none.
+    /// </para>
     /// </remarks>
     /// <param name="run">The text op, whose glyphs are already in visual order (FS-08 §3.1).</param>
     /// <param name="font">
@@ -491,6 +498,11 @@ internal sealed class PdfContentWriter
         bool substituteNotdef = profile == PdfProfile.PdfA2b;
         GlyphOrigin[] positions = GlyphPlacement.Resolve(run);
         bool textObjectOpen = false;
+        bool statesItsText = font.ExtractedText(glyphs, substituteNotdef) != run.Unicode;
+        if (statesItsText)
+        {
+            Sequence("/Span <</ActualText" + PdfOperands.TextString(run.Unicode) + ">> BDC");
+        }
 
         int first = 0;
         while (first < glyphs.Count)
@@ -530,6 +542,10 @@ internal sealed class PdfContentWriter
         }
 
         CloseTextObject(font, ref textObjectOpen);
+        if (statesItsText)
+        {
+            Sequence("EMC");
+        }
     }
 
     /// <summary>

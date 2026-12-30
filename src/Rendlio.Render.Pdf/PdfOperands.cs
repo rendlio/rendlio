@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Rendlio.Ir;
 
 namespace Rendlio.Render.Pdf;
@@ -107,6 +108,23 @@ internal static class PdfOperands
     /// <param name="alpha">The alpha channel, 0–255, as FS-08 §4 stores it.</param>
     /// <returns>The operand text, e.g. <c>0.5020</c>.</returns>
     internal static string AlphaConstant(byte alpha) => ColorComponent(alpha);
+
+    /// <summary>
+    /// A text string (ISO 32000-1 §7.9.2.2) as a hexadecimal string: UTF-16BE behind its byte-order
+    /// mark, so that every character is spelled one way and nothing in it has to be escaped.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The operand, angle brackets included.</returns>
+    internal static string TextString(string text)
+    {
+        var operand = new StringBuilder("<FEFF", 6 + (text.Length * 4));
+        foreach (char unit in text)
+        {
+            operand.Append(((int)unit).ToString("X4", CultureInfo.InvariantCulture));
+        }
+
+        return operand.Append('>').ToString();
+    }
 
     /// <summary>
     /// Formats one coordinate or length in points, for any operand of the FS-07 §4 operator table

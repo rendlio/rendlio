@@ -559,6 +559,26 @@ internal sealed class PdfEmbeddedFont
         return bits;
     }
 
+    /// <summary>What a reader gets by copying these glyphs from the page: their <c>ToUnicode</c> strings in order.</summary>
+    /// <param name="glyphs">A run's glyphs.</param>
+    /// <param name="notdefIsDrawn">
+    /// Whether gid 0 is drawn as a path (FS-07 §7 row 5), so that there is no code to copy.
+    /// </param>
+    /// <returns>The text; nothing for a glyph without an entry.</returns>
+    internal string ExtractedText(IReadOnlyList<IrGlyph> glyphs, bool notdefIsDrawn)
+    {
+        var text = new StringBuilder(glyphs.Count);
+        foreach (IrGlyph glyph in glyphs)
+        {
+            if (!(notdefIsDrawn && glyph.Gid == NotdefGid) && _gidToUnicode.TryGetValue(glyph.Gid, out string? spelled))
+            {
+                text.Append(spelled);
+            }
+        }
+
+        return text.ToString();
+    }
+
     /// <summary>
     /// FS-07 §4's <c>ToUnicode</c> CMap: <c>bfchar</c> entries mapping each two-byte glyph code to
     /// its cluster string as UTF-16BE — several code units for a multi-character cluster, a

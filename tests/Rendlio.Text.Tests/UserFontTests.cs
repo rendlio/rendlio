@@ -166,6 +166,24 @@ public sealed class UserFontTests
         }
     }
 
+    [Fact]
+    public void A_missing_glyph_has_a_text_while_it_stands_for_one_character_and_none_for_two()
+    {
+        // FS-06 §11.6. Two Thai letters are both glyph 0. Whichever were chosen, a reader would copy the
+        // one as the other.
+        using var run = new ShaperRun(TestOptions.Default);
+
+        run.ShapeText("ก");
+        int font = run.Resolver.Faces.ShouldHaveSingleItem().IrFontId;
+        run.Shaper.Usage.GidToUnicode(font)[0].ShouldBe("ก");
+
+        run.ShapeText("ข");
+        run.Shaper.Usage.GidToUnicode(font).ShouldNotContainKey((ushort)0);
+
+        run.ShapeText("ก");
+        run.Shaper.Usage.GidToUnicode(font).ShouldNotContainKey((ushort)0, "the order of the cells must not matter");
+    }
+
     private static FontDescriptorFacts Facts(byte[] face)
     {
         using var run = new ShaperRun(TestOptions.Default);

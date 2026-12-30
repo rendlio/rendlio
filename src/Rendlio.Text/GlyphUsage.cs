@@ -216,6 +216,9 @@ public sealed class GlyphUsage
         /// <summary>The lead-glyph map, ascending by gid.</summary>
         internal SortedDictionary<ushort, string> Unicode { get; } = [];
 
+        /// <summary>Whether gid 0 has stood in for more than one string.</summary>
+        private bool _placeholderSaysNothing;
+
         /// <summary>
         /// Records one cluster's string against its lead glyph, keeping the better of two answers
         /// when a gid has already been recorded.
@@ -258,9 +261,25 @@ public sealed class GlyphUsage
                 return;
             }
 
+            if (lead == AlwaysRetainedGid && _placeholderSaysNothing)
+            {
+                return;
+            }
+
             if (!Unicode.TryGetValue(lead, out string? existing))
             {
                 Unicode.Add(lead, text);
+                return;
+            }
+
+            if (lead == AlwaysRetainedGid && existing != text)
+            {
+                // Gid 0 is the box every character without a glyph is drawn as. While it stands for
+                // one character its entry is true; for a second one no entry is, and choosing one
+                // would make a reader copy a Thai sentence as one letter repeated (FS-06 §11.6). What
+                // the text really says is then on the page itself: FS-07 §4's /ActualText.
+                Unicode.Remove(lead);
+                _placeholderSaysNothing = true;
                 return;
             }
 

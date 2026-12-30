@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using Rendlio.Ir.Tests;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
@@ -39,6 +41,21 @@ public sealed class UserFontConversionTests
 
         // The angled cell is a filled path, whose l is a leaning stem of the font's own outline.
         Content(run).ShouldContain("\nf\n");
+    }
+
+    [Fact]
+    public void Text_without_glyphs_can_be_copied_from_the_pdf_and_from_the_pdfa()
+    {
+        foreach (OutputFormat format in new[] { OutputFormat.Pdf, OutputFormat.PdfA })
+        {
+            using var folder = new OutputDirectory();
+            using ConversionRunResult run = Convert(folder, format, CffFace.Font());
+
+            // A run for each script, and each says what it stands for. No other run on the page does.
+            string stated = string.Concat(Regex.Matches(Content(run), "/ActualText<FEFF([0-9A-F]*)>")
+                .Select(static match => Encoding.BigEndianUnicode.GetString(System.Convert.FromHexString(match.Groups[1].Value))));
+            stated.ShouldBe(Uncovered, format.ToString());
+        }
     }
 
     [Fact]

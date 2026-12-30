@@ -67,7 +67,15 @@ public sealed class ContentStreamSyntaxTests
         ["Tj"] = 1,  // §9.4.3 show a string
         ["TJ"] = 1,  // §9.4.3 show an array of strings and position adjustments
         ["Do"] = 1,  // §8.8 paint a named XObject — FS-07 §4's Image row, the /Im<id> resource
+        ["BDC"] = 2, // §14.6 begin marked content with properties: a run that states its own text
+        ["EMC"] = 0, // §14.6 end it
     };
+
+    /// <summary>
+    /// The one dictionary FS-07 §4 writes into a content stream: <c>BDC</c>'s property list with the
+    /// text of a run (ISO 32000-1 §14.9.4), spelled without a space so that it is one token here.
+    /// </summary>
+    private static readonly Regex PdfActualText = new(@"^<</ActualText<FEFF([0-9A-F]{4})*>>>$", RegexOptions.CultureInvariant);
 
     /// <summary>
     /// ISO 32000-1 §7.3.3's numeric syntax, which is the whole of it: an optional sign, digits, and
@@ -184,7 +192,7 @@ public sealed class ContentStreamSyntaxTests
         List<string> unknown =
         [
             .. Tokens(text)
-                .Where(token => !PdfNumber.IsMatch(token) && !PdfName.IsMatch(token)
+                .Where(token => !PdfNumber.IsMatch(token) && !PdfName.IsMatch(token) && !PdfActualText.IsMatch(token)
                     && !PdfHexString.IsMatch(token) && !token.StartsWith('['))
                 .Where(token => !Arity.ContainsKey(token))
                 .Distinct(StringComparer.Ordinal),
@@ -242,7 +250,7 @@ public sealed class ContentStreamSyntaxTests
         List<string> numbers =
         [
             .. Tokens(text)
-                .Where(token => !Arity.ContainsKey(token) && !PdfName.IsMatch(token))
+                .Where(token => !Arity.ContainsKey(token) && !PdfName.IsMatch(token) && !PdfActualText.IsMatch(token))
                 .SelectMany(token => token.StartsWith('[')
                     ? token.Trim('[', ']').Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     : [token])
