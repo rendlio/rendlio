@@ -8,7 +8,7 @@ namespace Rendlio.Charts;
 
 /// <summary>
 /// FS-05 §3.1–§10 for one chart frame: the frame-to-plot pipeline, with the two clustered bar
-/// families, the line family and the area family as the geometry it draws.
+/// families, the line family, the area family and the pie as the geometry it draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,11 +20,10 @@ namespace Rendlio.Charts;
 /// <para>
 /// <b>Which charts this renders.</b> A part with at least one <c>c:barChart</c>, <c>c:lineChart</c>
 /// or <c>c:areaChart</c> child — §3.1's, §3.2's and §3.4's families, alone or side by side on one
-/// axis pair. Everything else returns <see langword="null"/>, which means "nothing is painted and
-/// §12's sentence stands" — a pie and a scatter chart are each their own sibling of this change, and
-/// until one lands its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this
-/// renders gets one occurrence per §12-table id at the status the renderer decided and <b>no
-/// W4021</b>.
+/// axis pair — and otherwise a part with at least one <c>c:pieChart</c> child (§3.3). Everything
+/// else returns <see langword="null"/>, which means "nothing is painted and §12's sentence
+/// stands": its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this renders
+/// gets one occurrence per §12-table id at the status the renderer decided and <b>no W4021</b>.
 /// </para>
 /// <para>
 /// <b>Sheet points throughout.</b> Every rectangle, font size and stroke width below is in the
@@ -83,11 +82,12 @@ public static class ChartRenderer
 
 /// <summary>The §4 pipeline for one chart, and the state it carries between its eight steps.</summary>
 /// <remarks>
-/// Split across four files: this one is §1's plot selection, §4's frame, title and reporting;
+/// Split across five files: this one is §1's plot selection, §4's frame, title and reporting;
 /// <c>ChartPlanGeometry.cs</c> is §3.1's bars, §5's axes and §9's legend; <c>ChartPlanLines.cs</c>
-/// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons. One class
-/// rather than four because every step reads the rectangle the step before it left, and a seam
-/// between them would be a rectangle handed over rather than a pipeline.
+/// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons; and
+/// <c>ChartPlanPie.cs</c> is §3.3's pie, which takes §4 steps 1–3 and 7–8 and skips the axis steps.
+/// One class rather than five because every step reads the rectangle the step before it left, and a
+/// seam between them would be a rectangle handed over rather than a pipeline.
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
@@ -279,10 +279,13 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>Runs §4 steps 1–8, or answers that this milestone draws nothing for the chart.</summary>
     internal ChartPlan? Build()
     {
+        // §3.1's, §3.2's and §3.4's axis families first, and the pie only for a part that carries none:
+        // a pie beside a bar plot is §1's combo, and the axis families keep the axes and the W4002 for
+        // every other child that they had before the pie landed (FS-05 OPEN-38(h)).
         PlotGroup? group = SelectPlots();
         if (group is null)
         {
-            return null;
+            return BuildPie();
         }
 
         // Every construct the model carries, at the status this renderer will have decided by the
@@ -308,7 +311,7 @@ internal sealed partial class ChartPlanBuilder
         // algorithm reads the data and not the rectangle, so nothing is circular.
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
-        LegendPlan? legend = PlanLegend(inner, series);
+        LegendPlan? legend = PlanLegend(inner, [.. series.Select(static one => new LegendItem(one.Name, one.NoFill ? null : one.Color, one.Line))]);
         IrRect body = legend?.Remaining ?? inner;
         IrRect plotRect = ReserveAxes(body, group, axes, categories, valueLabels);
 
@@ -346,7 +349,7 @@ internal sealed partial class ChartPlanBuilder
         PaintAxes(plotRect, slots, axes, scale, categories, valueLabels);
         PaintTitle(inner);
         PaintLegend(legend);
-        ReportDataLabels(group);
+        ReportDataLabels(group.Members.Select(static member => member.Plot));
 
         Flush();
         return new ChartPlan(_ops);
@@ -355,9 +358,10 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------- selection ---
 
     /// <summary>
-    /// §1's combo rule over the part's chart-type children: every plot of a family this milestone
-    /// draws that is bound to the first such plot's <c>c:axId</c> pair, in document order; every
-    /// other child is reported and omitted.
+    /// §1's combo rule over the part's chart-type children: every plot of an axis family this
+    /// milestone draws that is bound to the first such plot's <c>c:axId</c> pair, in document order;
+    /// every other child is reported and omitted. A part with no such plot is
+    /// <see cref="BuildPie"/>'s to answer.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -386,8 +390,8 @@ internal sealed partial class ChartPlanBuilder
     private PlotGroup? SelectPlots()
     {
         // Two passes, and the order is load-bearing: nothing may be reported until it is settled
-        // that this chart renders at all. A part whose only plot is a pie draws nothing, keeps
-        // §12's whole sentence, and must not also collect a W4002 saying its pie was omitted from a
+        // that this chart renders at all. A part whose only plot is a radar draws nothing, keeps
+        // §12's whole sentence, and must not also collect a W4002 saying its radar was omitted from a
         // chart that was never drawn.
         ChartPlot? first = null;
         foreach (ChartPlot plot in _chart.PlotArea.Plots)
@@ -411,11 +415,7 @@ internal sealed partial class ChartPlanBuilder
         {
             if (FamilyOf(plot) is not { } family)
             {
-                // §1's "Unsupported children → W4002", and §12's own id for it so a report read on
-                // ids alone still names the family that went missing.
-                Warn(ChartWarnings.ChartTypeNotSupported, [plot.Element]);
-                Record(ConstructOf(plot), FeatureStatus.Unsupported, FamilyNotDrawnDetail);
-                ReportOmittedConstructs(plot, FamilyNotDrawnDetail);
+                ReportOmittedPlot(plot);
                 continue;
             }
 
@@ -436,9 +436,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 if (bars is not null)
                 {
-                    Warn(ChartWarnings.ChartTypeNotSupported, [plot.Element]);
-                    Record(ConstructOf(plot), FeatureStatus.Unsupported, FamilyNotDrawnDetail);
-                    ReportOmittedConstructs(plot, FamilyNotDrawnDetail);
+                    ReportOmittedPlot(plot);
                     continue;
                 }
 
@@ -499,6 +497,37 @@ internal sealed partial class ChartPlanBuilder
         }
 
         return new PlotGroup(members, transposed, categories);
+    }
+
+    /// <summary>
+    /// §1's "unsupported children → W4002" for every chart-type child but the pie this plan draws.
+    /// </summary>
+    /// <param name="chosen">The child that is drawn.</param>
+    /// <remarks>
+    /// Called only once it is settled that the chart renders at all: a part whose only plot is a
+    /// family this milestone does not draw keeps §12's whole sentence, and must not also collect a
+    /// W4002 saying its plot was omitted from a chart that was never drawn.
+    /// </remarks>
+    private void ReportOtherPlots(ChartPlot chosen)
+    {
+        foreach (ChartPlot plot in _chart.PlotArea.Plots)
+        {
+            if (!ReferenceEquals(plot, chosen))
+            {
+                ReportOmittedPlot(plot);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One chart-type child the plan leaves out for its family: W4002, §12's own id for it so a report
+    /// read on ids alone still names the family that went missing, and the constructs inside it.
+    /// </summary>
+    private void ReportOmittedPlot(ChartPlot plot)
+    {
+        Warn(ChartWarnings.ChartTypeNotSupported, [plot.Element]);
+        Record(ConstructOf(plot), FeatureStatus.Unsupported, FamilyNotDrawnDetail);
+        ReportOmittedConstructs(plot, FamilyNotDrawnDetail);
     }
 
     /// <summary>Which §3 family this milestone draws a chart-type child with, if any.</summary>
@@ -1109,6 +1138,29 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private string FormatNumber(double value, string? formatCode)
     {
+        string text = FormatText(value, formatCode, out bool lossy);
+        if (lossy)
+        {
+            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisFormatDetail);
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    /// One number through FS-02's engine, keeping the literal text segments — the half of
+    /// <see cref="FormatNumber"/> that does not know what the label is for.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <param name="formatCode">The format code, or <see langword="null"/> for General.</param>
+    /// <param name="lossy">
+    /// Whether the format asked for a fill, a skip or a section colour, none of which a chart label
+    /// has — see <see cref="FormatNumber"/>'s remarks. The caller decides which construct owes the
+    /// entry, because a pie's category label is not an axis label.
+    /// </param>
+    /// <returns>The label.</returns>
+    private string FormatText(double value, string? formatCode, out bool lossy)
+    {
         CompiledFormat compiled = _context.NumberFormats.Compile(
             formatCode ?? BuiltInFormatCodes.General,
             _context.Culture,
@@ -1132,11 +1184,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        if (dropped || result.ColorOverride is not null)
-        {
-            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisFormatDetail);
-        }
-
+        lossy = dropped || result.ColorOverride is not null;
         return text.ToString();
     }
 
@@ -1382,12 +1430,12 @@ internal sealed partial class ChartPlanBuilder
     // --------------------------------------------------------- report plumbing ---
 
     /// <summary>§4 step 8's data-label arm: nothing is drawn and the file asked for something.</summary>
-    private void ReportDataLabels(PlotGroup group)
+    private void ReportDataLabels(IEnumerable<ChartPlot> plots)
     {
-        foreach (PlannedPlot member in group.Members)
+        foreach (ChartPlot plot in plots)
         {
-            if (LabelsRequested(member.Plot.Labels)
-                || member.Plot.Series.Any(static series => LabelsRequested(series.Labels)))
+            if (LabelsRequested(plot.Labels)
+                || plot.Series.Any(static series => LabelsRequested(series.Labels)))
             {
                 RecordDataLabels();
                 return;

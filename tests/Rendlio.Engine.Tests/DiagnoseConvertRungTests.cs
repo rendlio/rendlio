@@ -79,8 +79,8 @@ public sealed class DiagnoseConvertRungTests
     /// <c>invalid-input</c>/3, while the diagnose it cannot stop reads the ladder normally. FS-09
     /// <b>OPEN-6</b>'s text half: the only unsupported ids are FS-06's two text readings, which FS-09
     /// §5 rules outside a diagnose — one turns on this host's fonts rather than on the file, the other
-    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c>, <c>c:lineChart</c>
-    /// or <c>c:areaChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
+    /// on which cells a run shapes. And FS-05's chart sentence: a <c>c:barChart</c>, <c>c:lineChart</c>,
+    /// <c>c:areaChart</c> or <c>c:pieChart</c> a conversion draws and grades, which a verb that runs no LAYOUT offers to no
     /// renderer and so leaves at §12's <c>W4021</c> with every construct of the part
     /// <c>unsupported</c> — FS-05 Open 32 (l)'s documented fallback.
     /// </para>
@@ -150,6 +150,12 @@ public sealed class DiagnoseConvertRungTests
             + "a diagnose leaves at FS-05 §12's sentence.",
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
+        ["CHT/pie-explosion"] =
+            "same, over five pie charts since RE-1163 drew FS-05 §3.3's pie: the conversion reports "
+            + "the four explosions and the five label sets approximated (W4007, W4013) and refuses "
+            + "nothing, while a diagnose leaves all five at FS-05 §12's sentence.",
+        ["CHT/pie-firstsliceang"] =
+            "same, over the three pies of FS-05 §3.3's render fixture.",
         ["REAL/yearly-budget"] =
             "same: a whole workbook whose summary has one clustered column chart, and nothing else that either "
             + "verb refuses.",
@@ -406,17 +412,19 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a TWENTY-FIRST row added to silence a real gap, because
+        // its reason — but it would pass a TWENTY-THIRD row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
-        // sentence beside it is what the next author has to answer before moving it.
+        // sentence beside it is what the next author has to answer before moving it. The eleventh
+        // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
+        // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            20,
-            "twenty stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            22,
+            "twenty-two stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and fourteen fixtures whose charts a conversion draws and a diagnose "
+            + "outside a diagnose; and sixteen fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eight of bar charts, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
-            + "beside an area-and-line combo, and one whole workbook. A twenty-first is an "
+            + "beside an area-and-line combo, two of pies, and one whole workbook. A twenty-third is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }

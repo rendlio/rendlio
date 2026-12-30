@@ -36,12 +36,15 @@ public sealed partial class ChartRendererTests : IDisposable
     /// <inheritdoc/>
     public void Dispose() => _shaper.Dispose();
 
-    /// <summary>A chart with no clustered bar plot is not drawn, and says nothing while not drawing it.</summary>
+    /// <summary>
+    /// A chart with no plot of a family this milestone draws is not drawn, and says nothing while not
+    /// drawing it.
+    /// </summary>
     [Fact]
-    public void A_chart_with_no_bar_plot_is_not_planned_and_reports_nothing()
+    public void A_chart_with_no_family_this_milestone_draws_is_not_planned_and_reports_nothing()
     {
-        ChartSpace pie = Chart(new ChartPlot(
-            "pieChart",
+        ChartSpace radar = Chart(new ChartPlot(
+            "radarChart",
             BarDir: null,
             Grouping: null,
             VaryColors: null,
@@ -56,7 +59,7 @@ public sealed partial class ChartRendererTests : IDisposable
             Decorations: [],
             Smooth: null));
 
-        Plan(pie).ShouldBeNull();
+        Plan(radar).ShouldBeNull();
 
         CompatibilityReport report = Report();
         report.Warnings.ShouldBeEmpty("§12's sentence is the whole of what an undrawn chart gets");

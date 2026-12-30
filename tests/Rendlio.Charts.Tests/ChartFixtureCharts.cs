@@ -40,6 +40,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.TitleLegendText,
         ChartRenderFixtures.UnsupportedDetect,
         ChartRenderFixtures.AreaBasic,
+        ChartRenderFixtures.PieFirstSliceAng,
     ];
 
     /// <summary>§7's chart text colour, which every title here is drawn in unless a run says otherwise.</summary>
@@ -106,6 +107,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.TitleLegendText => TitleLegendText,
         ChartRenderFixtures.UnsupportedDetect => UnsupportedDetect,
         ChartRenderFixtures.AreaBasic => AreaBasic,
+        ChartRenderFixtures.PieFirstSliceAng => PieFirstSliceAng,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "No README expectations for this fixture."),
     };
 
@@ -235,6 +237,45 @@ internal static class ChartFixtureCharts
             ValueAxis = new ValueAxisExpectation(0.0, 40.0, 5.0, Labels("0", "5", "10", "15", "20", "25", "30", "35", "40")),
             Gridlines = true,
             Series = [new("Capacity", Accent[0], 1), new("Demand", Accent[1], 1)],
+        },
+    ];
+
+    // ------------------------------------------------ CHT/pie-firstsliceang ---
+
+    /// <summary>
+    /// Three pies. A pie has no value axis and its marks are its slices, so S6's row is one wedge per
+    /// drawn point, in that point's colour.
+    /// </summary>
+    private static IReadOnlyList<ChartExpectation> PieFirstSliceAng =>
+    [
+        new("Angles", "Angles 1", 0, Frame(50.4, 144.0), new IrRect(56.4, 172.8, 239.4735, 205.2))
+        {
+            Title = Plain(ChartFixtureExpectations.PieAngleTitle),
+            Legend = new LegendExpectation(
+                LegendSide.Right,
+                [
+                    .. ChartFixtureExpectations.PieAngleCategories
+                        .Zip(ChartFixtureExpectations.PieAngleColours, static (name, color) => new LegendEntryExpectation(name, color)),
+                ]),
+            Series =
+            [
+                .. ChartFixtureExpectations.PieAngleCategories
+                    .Zip(ChartFixtureExpectations.PieAngleColours, static (name, color) => new SeriesExpectation(name, color, 1)),
+            ],
+        },
+        new("Signs", "Signs 1", 1, Frame(50.4, 159.0), new IrRect(56.4, 165.0, 276.0, 207.125))
+        {
+            Legend = new LegendExpectation(
+                LegendSide.Bottom,
+                [
+                    .. ChartFixtureExpectations.PieSignCategories
+                        .Zip(ChartFixtureExpectations.Accents, static (name, color) => new LegendEntryExpectation(name, color)),
+                ]),
+            Series = [new("Alpha", Accent[0], 1), new("Beta", Accent[1], 1), new("Epsilon", Accent[4], 1)],
+        },
+        new("Whole", "Whole 1", 2, Frame(50.4, 99.0), new IrRect(56.4, 105.0, 276.0, 228.0))
+        {
+            Series = [new("Only", Accent[0], 1)],
         },
     ];
 

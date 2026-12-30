@@ -3,7 +3,9 @@ namespace Rendlio.Charts;
 /// <summary>
 /// The arithmetic FS-05's geometry is allowed to take from, and the whole of it:
 /// <see cref="Pow10"/> and <see cref="FloorLog10"/> from an exact table, never from
-/// <see cref="Math.Log10(double)"/> or <see cref="Math.Pow(double, double)"/>.
+/// <see cref="Math.Log10(double)"/> or <see cref="Math.Pow(double, double)"/>; and
+/// <see cref="Sin"/>, <see cref="Cos"/> and <see cref="Tan"/> from fixed polynomials, never from
+/// <see cref="Math.Sin(double)"/> and its family.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,6 +45,20 @@ namespace Rendlio.Charts;
 /// nearest double to the true <c>10^k</c> by a step or two, which is a precision claim this type
 /// does not make and FS-05 does not need — a chart axis whose unit is outside <c>10^±22</c> has left
 /// the range any spreadsheet plots.
+/// </para>
+/// <para>
+/// <b>The trigonometry is §3.3's, and it is the same refusal one family over.</b> A pie slice's arc
+/// is placed by <c>sin</c> and <c>cos</c> of its boundary angles and shaped by <c>tan</c> of a
+/// quarter of each segment's sweep, and every one of those reaches the page as a coordinate. The
+/// canonical IR rounds a coordinate to 1e-4 pt (FS-08 §6.1), and a rounding boundary has no more
+/// tolerance than a <c>floor</c> does: one last-place difference between glibc's <c>sin</c> and the
+/// Windows CRT's moves a coordinate that sits on a quantum boundary by a whole quantum, and the
+/// Linux leg's golden is then a different file. <c>Rendlio.Layout.DegreeTrig</c> makes the same
+/// refusal for the same reason, and this type cannot call it: FS-00 §4 puts that module and this one
+/// at the same stage, so neither may name the other. So the construction is restated here rather
+/// than shared — symmetry reduction that is exact by Sterbenz's lemma, then a fixed Taylor
+/// polynomial in Horner form over <c>[0°, 45°]</c> — and the arguments are degrees, FS-00 §6's angle
+/// unit and the unit <c>c:firstSliceAng</c> is written in, rather than <c>ST_Angle</c>'s 60000ths.
 /// </para>
 /// </remarks>
 internal static class ChartMath
@@ -168,5 +184,162 @@ internal static class ChartMath
         }
 
         return index + MinTabulatedExponent;
+    }
+
+    // -------------------------------------------------------- trigonometry ---
+
+    /// <summary>A full turn, in degrees.</summary>
+    internal const double FullTurnDegrees = 360.0;
+
+    /// <summary>A half turn, in degrees.</summary>
+    private const double HalfTurnDegrees = 180.0;
+
+    /// <summary>A quarter turn, in degrees.</summary>
+    private const double QuarterTurnDegrees = 90.0;
+
+    /// <summary>An eighth turn, in degrees — where the reduction swaps sine for cosine.</summary>
+    private const double EighthTurnDegrees = 45.0;
+
+    /// <summary>Radians per degree. A quotient of two literals, folded by the compiler, not a call.</summary>
+    private const double RadiansPerDegree = Math.PI / HalfTurnDegrees;
+
+    /// <summary><c>sin(degrees°)</c>.</summary>
+    /// <param name="degrees">The angle, in degrees. Any finite value; it is reduced exactly.</param>
+    /// <returns>The sine, or <see cref="double.NaN"/> for an argument that is not finite.</returns>
+    /// <remarks>
+    /// Every reduction step is exact rather than merely well rounded: the negation is a sign flip,
+    /// <c>x % 360</c> is <c>fmod</c>, which IEEE 754 defines exactly, and each subtraction below is
+    /// taken only for operands within a factor of two of each other, which Sterbenz's lemma makes
+    /// exact. So the only rounding is the polynomial's own, and it is the same on every platform.
+    /// </remarks>
+    internal static double Sin(double degrees)
+    {
+        if (!double.IsFinite(degrees))
+        {
+            return double.NaN;
+        }
+
+        // sin(−x) = −sin(x), so the reduction only ever sees a non-negative angle and fmod's sign
+        // rule cannot leave it below zero.
+        if (degrees < 0.0)
+        {
+            return -Sin(-degrees);
+        }
+
+        double t = degrees % FullTurnDegrees;
+
+        // sin(180° + x) = −sin(x). t ∈ [180°, 360°) puts the subtraction inside Sterbenz.
+        double sign = 1.0;
+        if (t >= HalfTurnDegrees)
+        {
+            t -= HalfTurnDegrees;
+            sign = -1.0;
+        }
+
+        // sin(180° − x) = sin(x). t ∈ (90°, 180°) is within a factor of two of 180°.
+        if (t > QuarterTurnDegrees)
+        {
+            t = HalfTurnDegrees - t;
+        }
+
+        // sin(x) = cos(90° − x) past 45°, so the polynomials only ever see [0°, 45°].
+        return sign * (t > EighthTurnDegrees
+            ? CosPolynomial(QuarterTurnDegrees - t)
+            : SinPolynomial(t));
+    }
+
+    /// <summary><c>cos(degrees°)</c>.</summary>
+    /// <param name="degrees">The angle, in degrees. Any finite value; it is reduced exactly.</param>
+    /// <returns>The cosine, or <see cref="double.NaN"/> for an argument that is not finite.</returns>
+    /// <remarks>
+    /// Reduced on its own rather than as <c>Sin(x + 90°)</c>: that addition rounds for most
+    /// arguments, and the point of the reduction is that it never does.
+    /// </remarks>
+    internal static double Cos(double degrees)
+    {
+        if (!double.IsFinite(degrees))
+        {
+            return double.NaN;
+        }
+
+        // cos(−x) = cos(x).
+        double t = Math.Abs(degrees) % FullTurnDegrees;
+
+        // cos(360° − x) = cos(x). t ∈ [180°, 360°) is within a factor of two of 360°.
+        if (t >= HalfTurnDegrees)
+        {
+            t = FullTurnDegrees - t;
+        }
+
+        // cos(180° − x) = −cos(x). t ∈ (90°, 180°].
+        double sign = 1.0;
+        if (t > QuarterTurnDegrees)
+        {
+            t = HalfTurnDegrees - t;
+            sign = -1.0;
+        }
+
+        return sign * (t > EighthTurnDegrees
+            ? SinPolynomial(QuarterTurnDegrees - t)
+            : CosPolynomial(t));
+    }
+
+    /// <summary><c>tan(degrees°)</c>, as the quotient of <see cref="Sin"/> and <see cref="Cos"/>.</summary>
+    /// <param name="degrees">The angle, in degrees.</param>
+    /// <returns>
+    /// The tangent. Where the cosine is exactly zero the quotient is an infinity; FS-05 §3.3, the one
+    /// caller, takes it of a quarter of a sweep of at most 90°, so its argument never exceeds 22.5°.
+    /// </returns>
+    /// <remarks>
+    /// A quotient rather than a polynomial of its own, for the reason <c>DegreeTrig.Tan</c> gives:
+    /// IEEE 754 division is correctly rounded, so the result is as platform-identical as its
+    /// operands, and the three functions cannot stop agreeing with each other.
+    /// </remarks>
+    internal static double Tan(double degrees) => Sin(degrees) / Cos(degrees);
+
+    /// <summary><c>sin(t°)</c> by Taylor series, for <c>t</c> in <c>[0°, 45°]</c>.</summary>
+    /// <remarks>
+    /// <c>sin x = x·(1 − x²/3! + x⁴/5! − … + x¹⁶/17!)</c>, Horner in <c>x²</c>. The first omitted term
+    /// is <c>x¹⁹/19!</c>, 8.3e-20 at <c>x = π/4</c> — far below a <see cref="double"/>'s resolution
+    /// there, so the error is the evaluation's rounding and not the series'. .NET does not contract a
+    /// multiply and an add into an FMA, so the order written is the order every platform runs.
+    /// </remarks>
+    private static double SinPolynomial(double t)
+    {
+        double x = t * RadiansPerDegree;
+        double y = x * x;
+
+        double s = 1.0 / 355_687_428_096_000.0;   // 1/17!
+        s = (s * y) - (1.0 / 1_307_674_368_000.0); // -1/15!
+        s = (s * y) + (1.0 / 6_227_020_800.0);     // +1/13!
+        s = (s * y) - (1.0 / 39_916_800.0);        // -1/11!
+        s = (s * y) + (1.0 / 362_880.0);           // +1/9!
+        s = (s * y) - (1.0 / 5_040.0);             // -1/7!
+        s = (s * y) + (1.0 / 120.0);               // +1/5!
+        s = (s * y) - (1.0 / 6.0);                 // -1/3!
+        s = (s * y) + 1.0;
+        return s * x;
+    }
+
+    /// <summary><c>cos(t°)</c> by Taylor series, for <c>t</c> in <c>[0°, 45°]</c>.</summary>
+    /// <remarks>
+    /// <c>cos x = 1 − x²/2! + x⁴/4! − … − x¹⁸/18!</c>, Horner in <c>x²</c>. The first omitted term is
+    /// <c>x²⁰/20!</c>, 3.3e-21 at <c>x = π/4</c>.
+    /// </remarks>
+    private static double CosPolynomial(double t)
+    {
+        double x = t * RadiansPerDegree;
+        double y = x * x;
+
+        double c = -1.0 / 6_402_373_705_728_000.0;  // -1/18!
+        c = (c * y) + (1.0 / 20_922_789_888_000.0); // +1/16!
+        c = (c * y) - (1.0 / 87_178_291_200.0);     // -1/14!
+        c = (c * y) + (1.0 / 479_001_600.0);        // +1/12!
+        c = (c * y) - (1.0 / 3_628_800.0);          // -1/10!
+        c = (c * y) + (1.0 / 40_320.0);             // +1/8!
+        c = (c * y) - (1.0 / 720.0);                // -1/6!
+        c = (c * y) + (1.0 / 24.0);                 // +1/4!
+        c = (c * y) - (1.0 / 2.0);                  // -1/2!
+        return (c * y) + 1.0;
     }
 }

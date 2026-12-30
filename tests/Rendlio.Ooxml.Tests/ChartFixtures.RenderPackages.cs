@@ -30,10 +30,14 @@ internal sealed record RenderSheet(
     int FrameColumn = 0,
     int? FrameTopRow = null);
 
-/// <summary>One cell of a render fixture's grid — a label or a number, never a formula.</summary>
-/// <param name="Text">The inline string, or <see langword="null"/> for a numeric cell.</param>
-/// <param name="Number">The number, or <see langword="null"/> for a string cell.</param>
-internal readonly record struct RenderCell(string? Text, double? Number)
+/// <summary>One cell of a render fixture's grid — a label, a number or an error, never a formula.</summary>
+/// <param name="Text">The inline string, or <see langword="null"/> for a numeric or error cell.</param>
+/// <param name="Number">The number, or <see langword="null"/> for a string or error cell.</param>
+/// <param name="Error">
+/// The error value (<c>#N/A</c>), or <see langword="null"/> for every other cell — what a series
+/// cache quoting the cell writes as a <c>c:v</c> that is not a number.
+/// </param>
+internal readonly record struct RenderCell(string? Text, double? Number, string? Error = null)
 {
     /// <summary>A label cell.</summary>
     /// <param name="text">Its text.</param>
@@ -44,6 +48,11 @@ internal readonly record struct RenderCell(string? Text, double? Number)
     /// <param name="number">Its value.</param>
     /// <returns>The cell.</returns>
     internal static RenderCell Value(double number) => new(null, number);
+
+    /// <summary>An error cell.</summary>
+    /// <param name="error">Its error value, e.g. <c>#N/A</c>.</param>
+    /// <returns>The cell.</returns>
+    internal static RenderCell ErrorValue(string error) => new(null, null, error);
 }
 
 /// <summary>
@@ -279,6 +288,12 @@ internal static partial class ChartFixtures
                     xml.Append(
                         CultureInfo.InvariantCulture,
                         $"""<c r="{reference}"><v>{Number(number)}</v></c>""");
+                }
+                else if (cell.Error is { } error)
+                {
+                    xml.Append(
+                        CultureInfo.InvariantCulture,
+                        $"""<c r="{reference}" t="e"><v>{error}</v></c>""");
                 }
             }
 

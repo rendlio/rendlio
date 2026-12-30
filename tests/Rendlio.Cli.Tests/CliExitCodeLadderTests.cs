@@ -325,7 +325,7 @@ public sealed partial class CliExitCodeLadderTests
         // in this package carries leave no row at all. RE-1163's line family then drew `chart4` and
         // planned `chart5`'s stacked frame, and its area family drew `chart7`'s area half, which took
         // three more: `F-CHT-markers`, `F-CHT-area`, and `F-CHT-axis-category`, whose every carrier is
-        // now one of the five planned charts. `F-CHT-line` keeps its row: `chart7`'s line half sits on
+        // now one of the planned charts; its pie drew `chart1`, the package's only pie, title and legend. `F-CHT-line` keeps its row: `chart7`'s line half sits on
         // the second axis pair, which is §5.1's, and is reported `unsupported`. Everything still on
         // §12's sentence keeps its row.
         //
@@ -340,7 +340,7 @@ public sealed partial class CliExitCodeLadderTests
             "an empty registry slice would satisfy the comparison below without measuring "
             + "anything. CliChartFlaggingTests owns the cardinal.");
 
-        // The seven the bar, line and area families draw and nothing else in this package carries.
+        // The ten the bar, line, area and pie families draw and nothing else in this package carries.
         IReadOnlyList<string> drawnOnly =
         [
             Features.F_CHT_BarClustered,
@@ -350,6 +350,9 @@ public sealed partial class CliExitCodeLadderTests
             Features.F_CHT_Markers,
             Features.F_CHT_AxisCategory,
             Features.F_CHT_Area,
+            Features.F_CHT_Pie,
+            Features.F_CHT_Title,
+            Features.F_CHT_Legend,
         ];
 
         FeatureEntries(report)
@@ -379,16 +382,17 @@ public sealed partial class CliExitCodeLadderTests
             .ShouldBe(
                 [FeatureStatus.Approximated.ToToken(), FeatureStatus.Unsupported.ToToken()],
                 Case.Sensitive,
-                "the `approximated` is FS-05 §7's own: this package declares no theme, so the accent "
-                + "cycle has no base and `F-CHT-series-colors` says so (FS-05 OPEN-32). Exit 2 is "
-                + "the `unsupported` band's, which is a rung above it.");
+                "the `approximated` entries are the drawn charts' documented deviations: this package "
+                + "declares no theme, so the accent cycle has no base and `F-CHT-series-colors` says so "
+                + "(FS-05 OPEN-32), and the pie's explosion and labels are FS-05 §3.3's and §4.8's M1S "
+                + "arms. Exit 2 is the `unsupported` band's, which is a rung above them.");
 
         run.Diagnostics.ShouldContain(
             ChartWarnings.ChartNotRendered,
             Case.Sensitive,
             "FS-05 W4021 is the sentence a chart part NO FAMILY DRAWS earns, and exit 2 without it "
-            + "would leave the user unable to tell which content was not rendered. Three of this "
-            + "package's eight parts still earn it; the five the bar, line and area families plan do not, "
+            + "would leave the user unable to tell which content was not rendered. Two of this "
+            + "package's eight parts still earn it; the six the bar, line, area and pie families plan do not, "
             + "which is what §12 means by being replaced construct by construct.");
 
         output.ShouldBeACompleteDocumentOf(
@@ -398,9 +402,9 @@ public sealed partial class CliExitCodeLadderTests
             + "`--recalculate=strict-v1` refusal, which this row is not. Four pages, and the chart "
             + "frames are what make it four: FS-03 §4.2(e) puts an anchor rectangle in the "
             + "used-range union, and this workbook's eight `twoCellAnchor` frames span columns D "
-            + "to AH, which §6.3 cuts into four column strips. Three of the eight frames still render "
-            + "empty — their families are not implemented — and the other five, the bar, line and "
-            + "area families' charts, now draw, so what is under the rest is the five text cells and "
+            + "to AH, which §6.3 cuts into four column strips. Two of the eight frames still render "
+            + "empty — their families are not implemented — and the other six, the bar, line, "
+            + "area and pie families' charts, now draw, so what is under the rest is the five text cells and "
             + "the blank remainder of the extent the file asked for.");
     }
 

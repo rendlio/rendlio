@@ -80,7 +80,10 @@ of 145 qualified, and this is the one-page, `input.xlsx`-shaped one whose cleanl
 FS-03 §8's text rules can reach it. Row 0 is the only place the bottom rung of FS-09 §4's ladder is
 measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back with no warning of its own, `calibri.xlsx` `[W5002]`
 with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
-`unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert.
+`unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert,
+except `charts.xlsx`'s, which have moved since: RE-1244's clustered bar families and RE-1163's pie
+draw three of its eight parts, so a conversion writes five W4021 sentences and no row at all for the
+seven ids only those three charts carry — the table the exit-2 row asserts (below).
 
 ### Why exit 4 uses the clean workbook
 
@@ -164,7 +167,9 @@ scripting contract that exit ≤ 2 means the document exists.
   modes and under no filter.
 - `The_exit_2_row_returns_2_with_a_document_and_every_chart_id_unsupported` — `charts.xlsx` exits
   **2** with a complete document, `result.status` `unsupported-content`, W4021 on stderr, and a
-  `features[]` entry at `unsupported` for **every** `F-CHT-*` id — read off the generated registry
+  `features[]` entry for every `F-CHT-*` id **except** the ones only its drawn charts carry — whose
+  constructs are `rendered` and so absent from a convert report — each entry `unsupported` or, for a
+  drawn chart's documented deviation, `approximated`. The id list is read off the generated registry
   rather than transcribed, so a row added to `spec/features.yaml` arrives here as a failure.
 - `The_exit_3_row_returns_3_and_says_what_and_the_remedy` — exit 3, `W1001` on stderr, a remedy
   line.

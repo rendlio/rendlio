@@ -7,7 +7,7 @@ namespace Rendlio.Charts.Tests;
 /// <summary>
 /// FS-05 §11's shared assertions S1–S8 and the column-clustered and bar-clustered F-rows, over phase
 /// 2's four render fixtures — plus the golden every render fixture owes. §11's S1–S8 over all of them
-/// are <c>ChartSharedAssertionTests</c>.
+/// are <c>ChartSharedAssertionTests</c>; the pie's F-rows are <see cref="ChartPieFixtureTests"/>.
 /// </summary>
 /// <remarks>
 /// <para>

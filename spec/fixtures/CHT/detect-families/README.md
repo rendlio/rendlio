@@ -8,8 +8,8 @@ package, two readers, and the second one owes the first nothing: §12's sentence
 
 **Registered under:** all **22** `F-CHT-*` rows (FS-05). Milestones M1, M1S, M4 and M6 — nine of the
 twenty-two reached **M1** when RE-1244 landed the clustered bar families, two more, `F-CHT-line`
-and `F-CHT-markers`, when RE-1163 landed the line family, and a twelfth, `F-CHT-area`, when it
-landed the area family; the other ten
+and `F-CHT-markers`, when RE-1163 landed the line family, a twelfth, `F-CHT-area`, when it
+landed the area family, and a thirteenth, `F-CHT-pie`, with the pie; the other nine
 are still beyond the release under test, which makes detection and honest flagging mandatory
 rather than optional for them: `docs/RUBRIC.md` §8 forbids a beyond-release tag from being absent or `rendered`, and
 FS-00 §7's "silence is a defect".
@@ -65,11 +65,14 @@ both conditions would produce the same id set and a different count.
 `xl/media/chartfill.bmp` is reached through `xl/charts/_rels/chart1.xml.rels` and embedded by
 chart1's `c:chartSpace/c:spPr/a:blipFill` — a real picture fill, not an unreferenced relationship.
 FS-01 §2.1 keeps it out of `F-IMG-*` ("an `image` part reached from a **chart** part belongs to FS-05
-with the rest of the chart") and FS-05 §12's last paragraph is where it now lands: the chart's own
-W4021 and its per-construct entries are the sentence it gets, and the media part gets no second
-entry. Before §12 that was a **silence**; the package is what makes the hand-off observable, and
+with the rest of the chart") and FS-05 §12's last paragraph is where it lands: the chart's own
+sentence is the fill's, and the media part gets no second entry. Before §12 that was a **silence**.
+Under §12's detection pass the sentence is chart1's W4021 and its per-construct entries; since §3.3's
+pie landed, a **conversion** draws chart1, so §7's picture-fill rule runs and the sentence is
+**W4015** on chart1's frame beside the pie's own entries. The package is what makes the hand-off
+observable, and
 `ChartFixtureTests.The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it` asserts
-both halves — no `F-IMG-*` entry, no W4102/W4103, *and* the chart reported.
+every half — no `F-IMG-*` entry and no W4102/W4103 in either run, *and* the chart reported.
 
 That test also asserts the non-vacuity leg: the media part really reaches the graph, its `Source`
 really is `xl/charts/chart1.xml`, and `[Content_Types].xml` really declares it `image/bmp` — so the
@@ -219,9 +222,9 @@ each registered on their own M4 `F-CHT-*` id **in addition to** this package; th
 registered on `F-CHT-stacked` and `F-CHT-other`, which this package already reaches. So the 22-id
 union asserted below is untouched by either set.
 
-**The first family has landed, and the red this package promised was taken.** RE-1244 implemented
+**The first families have landed, and the red this package promised was taken.** RE-1244 implemented
 FS-05 §3.1's two clustered bar families over the §4 pipeline, so `xl/charts/chart2.xml` (column) and
-`xl/charts/chart3.xml` (bar) are now **drawn**: their frames carry geometry, they raise **no W4021**,
+`xl/charts/chart3.xml` (bar) are **drawn**: their frames carry geometry, they raise **no W4021**,
 and the constructs in them are reported at the status the renderer decided rather than at §12's
 `unsupported`.
 
@@ -237,7 +240,7 @@ secondary group, which is M4, so the line plot is left out with **W4019** and `F
 
 | part | what `convert` does with it | what its report rows say |
 |---|---|---|
-| `chart1` (pie) | nothing drawn — §12 | W4021, every construct `unsupported` |
+| `chart1` (pie) | drawn, §3.3 — its slices, its title and its per-category legend | `F-CHT-pie-explosion` `approximated` with **W4007**, drawn unexploded; its live `c:dLbls` `approximated` with **W4013**; its picture-filled chart area **W4015** (above) |
 | `chart2` (column) | drawn, §3.1 | nothing of its own: every construct `rendered` |
 | `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
 | `chart4` (line with markers) | drawn, §3.2 and §8 — the line, its markers, its colours, both axes | `F-CHT-smooth` `approximated` with **W4004**, its smoothed series drawn straight; `F-CHT-manual-layout` `approximated` with **W4005**, §4.5's arm; its deleted labels request nothing |
@@ -247,11 +250,11 @@ secondary group, which is M4, so the line plot is left out with **W4019** and `F
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
 The package declares no theme, so every planned chart also carries `F-CHT-series-colors`
-`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The pie, the scatter and the doughnut wait for their
+`approximated` — FS-05 `OPEN-32`(a)'s grey cycle. The scatter and the doughnut wait for their
 own children.
 
 That split is a **per-part table** rather than one sentence, and it lives in
-`ChartFixtureTests.Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence`,
+`ChartFixtureTests.Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence`,
 which drives the package through a whole conversion. A count could not see two parts swapping sides.
 
 **§12's own stage did not move, and that is why assertions 1–8 above did not either.** The detection
@@ -260,15 +263,14 @@ on opposite sides of the intake by design (**Open 14**), and RE-1244 split §12'
 sentence rather than moving either: the read stays ahead of the intake, and the sentence is written
 after LAYOUT for the parts no plan consumed. So this package still produces, through
 `ChartRun.Fixture`, exactly what it produced before — eight W4021s and the whole registry at
-`unsupported` — and through `rendlio sheets convert` it produces three of the eight.
+`unsupported` — and through `rendlio sheets convert` it produces two of the eight.
 
-**What is still owed.** Thirteen of FS-05's fifteen render fixtures have landed beside this package —
+**What is still owed.** Fourteen of FS-05's fifteen render fixtures have landed beside this package —
 `CHT/column-clustered-basic`, `CHT/bar-clustered-negative`, `CHT/axis-autoscale-matrix`,
-`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic` and the six cross-family
+`CHT/no-cache-detect`, `CHT/line-markers-gaps`, `CHT/series-color-cycle`, `CHT/area-basic`, `CHT/pie-firstsliceang` and the six cross-family
 ones, `CHT/axis-explicit`, `CHT/category-label-skip`, `CHT/legend-positions`,
 `CHT/numfmt-sourcelinked`, `CHT/title-legend-text` and `CHT/unsupported-detect`, each with a golden
-IR — so **two** are still owed, one family each: `CHT/pie-firstsliceang` and
-`CHT/scatter-styles`, the pie and scatter families with their smooth curves and their data
+IR — so **one** is still owed, `CHT/scatter-styles`, the scatter family with its smooth curves and its data
 labels. Each family takes its rows out of the table above.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:

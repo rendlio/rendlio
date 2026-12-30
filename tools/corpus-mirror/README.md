@@ -169,7 +169,7 @@ status, count and pass flag is byte-equal across the re-take, and the two runs a
 the POI entries. Both mirrors were rebuilt from this repository and verified entry by entry — 360 of
 360 against the two batch records. gap-batch-2.md §3.1 names every file.
 
-**A fourth promotion, by the same mechanism, is newer than both artifacts** (RE-1163, FS-05 §3.4's
+**A later promotion, by the same mechanism, is newer than both artifacts** (RE-1163, FS-05 §3.4's
 area family). `F-CHT-area` went M1S → M1, so its **2 file-tag pairs** — `PUB-0246` and `PUB-0247`,
 both POI entries, both already passing at `unsupported` — are in no *O(f)* any more, and
 `PUB-0247`'s is empty; the two artifacts were taken before it and still hold the pairs.

@@ -31,11 +31,12 @@ internal sealed record ChartWarning(string Code, WarningSeverity Severity, strin
 /// <see cref="WarningMessageTable.Combine"/> throws rather than picking a winner, so a second FS-05
 /// table carrying any of these rows is a hard failure at composition. The M1S family renderers will
 /// therefore <em>emit</em> these codes; they will not re-register them.</para>
-/// <para><b>Nineteen of the twenty-one are not raised yet, and they are registered anyway.</b> The
-/// alternative is a table that first grows in the change that first warns, which is the one ordering
-/// that cannot be tested before it matters — <c>Rendlio.Engine.EngineWarnings</c> makes the same
-/// argument for FS-07's three unraised rows. W4021 (§12's detection sentence) and W4020 (a malformed
-/// chart part, which §12 is the first stage to be able to observe) are the two that fire today.</para>
+/// <para><b>Rows no family raises yet are registered anyway.</b> The alternative is a table that
+/// first grows in the change that first warns, which is the one ordering that cannot be tested
+/// before it matters — <c>Rendlio.Engine.EngineWarnings</c> makes the same argument for FS-07's three
+/// unraised rows. §12 raised the first two (W4021 and W4020); the clustered bar families and the pie
+/// raise most of the rest, and what is left — W4004, W4009 and W4014 — is the line and scatter
+/// families' to raise when they land.</para>
 /// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
 /// spelling: FS-05 writes named holes (<c>{name}</c>, <c>{grouping}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is
@@ -67,7 +68,10 @@ public static class ChartWarnings
     /// <summary>§3.3: <c>c:explosion</c> ignored; the slice is drawn unexploded.</summary>
     public const string PieExplosionIgnored = "W4007";
 
-    /// <summary>§3.3: a non-positive or non-numeric pie value; the slice is skipped.</summary>
+    /// <summary>
+    /// §3.3: a zero or non-numeric pie value; the slice is skipped and the point keeps its colour
+    /// slot. A negative value is not one: §3.3 plots it at its magnitude.
+    /// </summary>
     public const string PieValueSkipped = "W4008";
 
     /// <summary>§2/§3.5: non-numeric or multi-level category/X data coerced to ordinals.</summary>
@@ -140,7 +144,7 @@ public static class ChartWarnings
         new(
             PieValueSkipped,
             WarningSeverity.Warn,
-            "Pie value at idx {0} non-positive or non-numeric; slice skipped"),
+            "Pie value at idx {0} zero or non-numeric; slice skipped"),
         new(
             CategoriesCoercedToOrdinals,
             WarningSeverity.Info,

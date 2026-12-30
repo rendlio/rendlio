@@ -32,10 +32,15 @@ internal sealed partial class ChartPlanBuilder
     /// entry is a list of lines rather than a string, its height is its own, and both arms below
     /// pack by that height rather than by a count of entries.
     /// </para>
+    /// <para>
+    /// <b>The entries are the caller's.</b> §9 gives one entry per series in document order, and a
+    /// pie — or a single series that varies its colours — one per category, swatch = point colour;
+    /// which list it is depends on the family, and everything after it does not.
+    /// </para>
     /// </remarks>
-    private LegendPlan? PlanLegend(IrRect inner, IReadOnlyList<PlottedSeries> series)
+    private LegendPlan? PlanLegend(IrRect inner, List<LegendItem> items)
     {
-        if (_chart.Legend is not { } legend || series.Count == 0 || inner.W <= 0.0 || inner.H <= 0.0)
+        if (_chart.Legend is not { } legend || items.Count == 0 || inner.W <= 0.0 || inner.H <= 0.0)
         {
             return null;
         }
@@ -68,19 +73,19 @@ internal sealed partial class ChartPlanBuilder
         // The t/b arm has no column: a row is at most the inner width, and that is its analogue of
         // "the reserve" across the axis the entries run along (OPEN-32(r)).
         double widestText = 0.0;
-        foreach (PlottedSeries one in series)
+        foreach (LegendItem one in items)
         {
             widestText = Math.Max(widestText, _text.Measure(one.Name, font, sizePt));
         }
 
-        var entries = new List<LegendEntry>(series.Count);
+        var entries = new List<LegendEntry>(items.Count);
         bool wrapped = false;
-        foreach (PlottedSeries one in series)
+        foreach (LegendItem one in items)
         {
             // §9's two samples are different widths — a 4.94 pt square for bar/area/pie, a 19.20 pt
             // line for line/scatter — so the width an entry's text may take is the entry's own, and
             // in a combo's legend the two kinds sit in one column.
-            double sample = SampleWidth(one) + ChartDefaults.LegendSampleGapPt;
+            double sample = SampleWidth(one.Line) + ChartDefaults.LegendSampleGapPt;
             double textWidth = rows
                 ? inner.W - sample
                 : Math.Min(
@@ -99,7 +104,7 @@ internal sealed partial class ChartPlanBuilder
 
             entries.Add(new LegendEntry(
                 lines,
-                one.NoFill ? null : one.Color,
+                one.Color,
                 sample + widest,
 
                 // An entry with no text at all still occupies its line: §9 gives one entry per
@@ -509,12 +514,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        // §4.5: a manual plot-area layout is not honoured at this milestone.
-        if (_chart.PlotArea.Layout is not null)
-        {
-            Warn(ChartWarnings.ManualLayoutIgnored, []);
-            Record(ChartConstruct.ManualLayout, FeatureStatus.Approximated, ManualLayoutDetail);
-        }
+        ReportManualLayout();
 
         _valueBandPt = transposed ? bottom : left;
         _categoryBandPt = transposed ? left : bottom;
@@ -524,6 +524,19 @@ internal sealed partial class ChartPlanBuilder
             inner.Y,
             Math.Max(0.0, inner.W - left),
             Math.Max(0.0, inner.H - bottom));
+    }
+
+    /// <summary>
+    /// §4 step 5's override, at this milestone: a manual plot-area layout is not honoured (§4.5),
+    /// and the automatic rectangle is used in its place.
+    /// </summary>
+    private void ReportManualLayout()
+    {
+        if (_chart.PlotArea.Layout is not null)
+        {
+            Warn(ChartWarnings.ManualLayoutIgnored, []);
+            Record(ChartConstruct.ManualLayout, FeatureStatus.Approximated, ManualLayoutDetail);
+        }
     }
 
     /// <summary>
@@ -1204,6 +1217,15 @@ internal sealed partial class ChartPlanBuilder
         return clusters * ChartDefaults.VerticalStackPitchFactor * sizePt;
     }
 }
+
+/// <summary>One thing §9 gives a legend entry to: a series, or a pie's category.</summary>
+/// <param name="Name">The entry's text — a series name, or a category label.</param>
+/// <param name="Color">
+/// The sample's fill — the series' colour, or the point's — or <see langword="null"/> for a point
+/// whose <c>c:dPt</c>, or a series whose <c>c:spPr</c>, states <c>a:noFill</c>.
+/// </param>
+/// <param name="Line">The line family's look, which the sample is drawn from; <see langword="null"/> for a square.</param>
+internal readonly record struct LegendItem(string Name, Rgba? Color, LineLook? Line);
 
 /// <summary>One legend entry as §9 measures it.</summary>
 /// <param name="Lines">

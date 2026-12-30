@@ -119,7 +119,7 @@ public static class Features
     /// <summary>doughnut/radar/bubble/stock/surface/ofPie/3-D/chartEx (FS-05, milestone M6).</summary>
     public const string F_CHT_Other = "F-CHT-other";
 
-    /// <summary>pie charts (single series) (FS-05, milestone M1S).</summary>
+    /// <summary>pie charts (single series) (FS-05, milestone M1).</summary>
     public const string F_CHT_Pie = "F-CHT-pie";
 
     /// <summary>exploded pie slices (FS-05, milestone M4).</summary>
@@ -950,7 +950,7 @@ public static class Features
         new(F_CHT_ManualLayout, "M4"),
         new(F_CHT_Markers, "M1"),
         new(F_CHT_Other, "M6"),
-        new(F_CHT_Pie, "M1S"),
+        new(F_CHT_Pie, "M1"),
         new(F_CHT_PieExplosion, "M4"),
         new(F_CHT_Scatter, "M1S"),
         new(F_CHT_SecondaryAxis, "M4"),

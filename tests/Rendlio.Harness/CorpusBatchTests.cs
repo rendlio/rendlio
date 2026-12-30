@@ -144,6 +144,11 @@ public sealed class CorpusBatchTests
     /// </remarks>
     private static readonly Dictionary<string, string> Graduated = new(StringComparer.Ordinal)
     {
+        ["PUB-0351"] =
+            "RE-1163 landed FS-05 §3.3's pie over the §4 pipeline, which took F-CHT-pie — this entry's "
+            + "whole surface — from M1S to M1. Its workbook is a pie with its title and its legend "
+            + "deleted precisely so that F-CHT-pie would be its one beyond-release tag, and that tag is "
+            + "now in the release.",
         ["PUB-0352"] =
             "RE-1244 landed FS-05 §3.1's two clustered bar families over the §4 pipeline, which took "
             + "F-CHT-column-clustered, F-CHT-axis-category and F-CHT-axis-value — this entry's whole "

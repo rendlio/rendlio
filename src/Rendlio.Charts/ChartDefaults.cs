@@ -3,7 +3,7 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// Every number FS-05 §3.1, §3.2, §4, §5, §7, §8, §9 and §10 state as a default, in one place.
+/// Every number FS-05 §3.1, §3.2, §3.3, §3.4, §4, §5, §7, §8, §9 and §10 state as a default, in one place.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,6 +44,34 @@ internal static class ChartDefaults
     /// reader agree.
     /// </remarks>
     internal const int Overlap = 0;
+
+    // ---------------------------------------------------------------- §3.3 ---
+
+    /// <summary>
+    /// §3.3: how far a pie's auto radius stands inside half the plot's shorter side, in points —
+    /// <c>r = min(W, H)/2 − 11 pt</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>An absolute inset, and measured.</b> FS-05 <b>Open 4</b> carried "0.40 × min(W, H)" as an
+    /// assumption and the rig refuted it: over four drawn chart-area frames from 188 to 402 pt — one
+    /// of them taller than it is wide, which is what separates <c>min(W, H)</c> from <c>H</c> — the
+    /// fraction drifts from 0.4416 to 0.4726, while <c>min/2 − 11</c> fits all four to better than
+    /// 0.01 pt (the unpublished oracle-probe record FS-05-open-1-13 §7).
+    /// </para>
+    /// <para>
+    /// <b>Which rectangle W and H are is a reading, and FS-05 <c>OPEN-38</c>(a) carries it.</b> §3's
+    /// preamble defines them as the plot rectangle's, and that is what the renderer takes; the four
+    /// pies the fit was measured on had no title and no legend, and were read against the chart
+    /// area, which §4 step 1's unmeasured 6 pt inset puts 6 pt outside the plot rectangle on every
+    /// side. The two readings therefore differ by that inset in exactly the case the fit was taken
+    /// on.
+    /// </para>
+    /// </remarks>
+    internal const double PieRadiusInsetPt = 11.0;
+
+    /// <summary>§3.3: the widest arc one cubic Bézier segment may sweep, in degrees.</summary>
+    internal const double PieMaxSegmentDegrees = 90.0;
 
     // ------------------------------------------------------------------ §4 ---
 

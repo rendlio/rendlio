@@ -50,6 +50,9 @@ internal static class ChartRenderFixtures
 
     /// <summary>§3.4's area family, and an area plot beside a line plot on one axis pair.</summary>
     internal const string AreaBasic = "CHT/area-basic";
+
+    /// <summary>§3.3's pie: sweeps, start angle, point colours, the explosion arm, the full circle.</summary>
+    internal const string PieFirstSliceAng = "CHT/pie-firstsliceang";
 }
 
 /// <summary>
@@ -58,7 +61,7 @@ internal static class ChartRenderFixtures
 /// </summary>
 /// <remarks>
 /// <b>Hand-computed, not read back.</b> Every number here is derived in the fixture's own README
-/// from §3.1 steps 1–4, §3.2, §3.4, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
+/// from §3.1 steps 1–4, §3.2, §3.3, §3.4, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
 /// running the engine. A value that disagrees with the engine is a defect in one of them, and which
 /// one is a question the README's arithmetic answers.
 /// </remarks>
@@ -287,4 +290,82 @@ internal static class ChartFixtureExpectations
     /// two columns under the 0.30 cap — the rest clipped, W4012.
     /// </summary>
     internal const int CycleLegendEntriesDrawn = 16;
+
+    // ------------------------------------------------ CHT/pie-firstsliceang ---
+
+    /// <summary>The theme accents every render fixture's theme declares, in §7's <c>k</c> order.</summary>
+    internal static IReadOnlyList<Rgba> Accents =>
+    [
+        Rgba.FromRgb(0x44, 0x72, 0xC4),
+        Rgba.FromRgb(0xED, 0x7D, 0x31),
+        Rgba.FromRgb(0xA5, 0xA5, 0xA5),
+        Rgba.FromRgb(0xFF, 0xC0, 0x00),
+        Rgba.FromRgb(0x5B, 0x9B, 0xD5),
+        Rgba.FromRgb(0x70, 0xAD, 0x47),
+    ];
+
+    /// <summary>Chart A's title.</summary>
+    internal const string PieAngleTitle = "Share by region";
+
+    /// <summary>Chart A's categories, in point order — the legend's entries, top to bottom.</summary>
+    internal static IReadOnlyList<string> PieAngleCategories => ["North", "East", "South", "West"];
+
+    /// <summary>
+    /// Chart A's slice colours, in point order: the cycle at points 0 and 2, the two <c>c:dPt</c>
+    /// fills at 1 and 3.
+    /// </summary>
+    internal static IReadOnlyList<Rgba> PieAngleColours =>
+    [
+        Rgba.FromRgb(0x44, 0x72, 0xC4),
+        Rgba.FromRgb(0x70, 0x30, 0xA0),
+        Rgba.FromRgb(0xA5, 0xA5, 0xA5),
+        Rgba.FromRgb(0x00, 0xB0, 0x50),
+    ];
+
+    /// <summary>
+    /// Chart A's slice boundaries, clockwise from 12 o'clock: <c>A0 = 90</c>, then sweeps of
+    /// <c>40/100 × 360 = 144</c>, 72, 90 and 54 — the last boundary 450, which is 90 again.
+    /// </summary>
+    internal static IReadOnlyList<double> PieAngleBoundaries => [90.0, 234.0, 306.0, 36.0, 90.0];
+
+    /// <summary>Chart A's segment count per slice: <c>⌈θ / 90°⌉</c> — 144° is two, 90° exactly is one.</summary>
+    internal static IReadOnlyList<int> PieAngleSegments => [2, 1, 1, 1];
+
+    /// <summary>Chart A's plot top: the frame's 144, step 1's 6 pt inset and step 2's 22.8 pt title band.</summary>
+    internal const double PieAnglePlotTop = 172.8;
+
+    /// <summary>Chart A's plot height: <c>240 − 12 − 22.8</c>.</summary>
+    internal const double PieAnglePlotHeight = 205.2;
+
+    /// <summary>Chart A's radius: the plot is wider than it is tall, so <c>205.2/2 − 11</c>.</summary>
+    internal const double PieAngleRadius = 91.6;
+
+    /// <summary>Chart B's categories, in point order.</summary>
+    internal static IReadOnlyList<string> PieSignCategories => ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
+
+    /// <summary>
+    /// Chart B's three slices' colours, in point order — points 0, 1 and 4, so the cycle's
+    /// accents 1, 2 and 5: the zero and the error kept the two between.
+    /// </summary>
+    internal static IReadOnlyList<Rgba> PieSignSliceColours =>
+    [
+        Rgba.FromRgb(0x44, 0x72, 0xC4),
+        Rgba.FromRgb(0xED, 0x7D, 0x31),
+        Rgba.FromRgb(0x5B, 0x9B, 0xD5),
+    ];
+
+    /// <summary>Chart B's boundaries: <c>A0 = 0</c>, then 30, |−20| and 50 of 100 — 108°, 72° and 180°.</summary>
+    internal static IReadOnlyList<double> PieSignBoundaries => [0.0, 108.0, 180.0, 0.0];
+
+    /// <summary>Chart B's centre: the plot <c>(56.4, 165) 276 × 207.125</c> after a one-row bottom legend.</summary>
+    internal static (double X, double Y) PieSignCentre => (194.4, 268.5625);
+
+    /// <summary>Chart B's radius: <c>207.125/2 − 11</c>.</summary>
+    internal const double PieSignRadius = 92.5625;
+
+    /// <summary>Chart C's centre: no title and no legend, so the inner rect's, <c>(56.4, 105) 276 × 228</c>.</summary>
+    internal static (double X, double Y) PieWholeCentre => (194.4, 219.0);
+
+    /// <summary>Chart C's radius: <c>228/2 − 11</c>.</summary>
+    internal const double PieWholeRadius = 103.0;
 }

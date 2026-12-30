@@ -59,10 +59,33 @@ An ordinary workbook; Excel wrote every `c:explosion` itself.
 
 ## Expectation at this milestone
 
-**Not rendered.** `F-CHT-pie-explosion` reports at `unsupported` under FS-05 §12's W4021; no golden
-IR. Note that `none` carries **no** `c:explosion` element at all, so it does not satisfy §12's
-`F-CHT-pie-explosion` row — that row needs `@val` greater than 0, which the other four sheets supply.
-When §3.3 lands, the radius and offset tables above are what the assertions pin.
+**Drawn, every slice unexploded.** Since RE-1163 a conversion draws all five pies through FS-05
+§3.3, whose explosion arm at this milestone is the M1S one: every slice is drawn at the radius the
+unexploded pie takes, and each of the four sheets that asks for an explosion reports
+`F-CHT-pie-explosion` `approximated` with **W4007** — four occurrences, one per chart. The five
+charts' data labels are §4 step 8's arm, `approximated` with **W4013**. No golden IR. Note that
+`none` carries **no** `c:explosion` element at all, so it does not satisfy §12's
+`F-CHT-pie-explosion` row — that row needs `@val` greater than 0, which the other four sheets
+supply. When §3.3's M4 explosion arm lands, the radius and offset tables above are what the
+assertions pin.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
+and the difference is stated rather than accidental (FS-09 §5). Since RE-1163 drew FS-05 §3.3's pie,
+a conversion draws all five charts and refuses nothing: it reports the four explosions
+`approximated` with **W4007** and the five charts' data labels `approximated` with **W4013**. A
+diagnose runs no LAYOUT, so it offers no chart part to a renderer and each of the five keeps FS-05
+§12's sentence: **W4021**, and every construct §12's table keys on reported `unsupported` —
+`F-CHT-data-labels`, `F-CHT-legend`, `F-CHT-pie`, `F-CHT-series-colors` and `F-CHT-title` five times
+each and `F-CHT-pie-explosion` four times — with a detail that names the verb rather than implying a
+render. That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is
+why FS-09 §4 makes a diagnose's exit 2 a statement about the file and not a forecast of a
+conversion's exit.
+
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
+**asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row
+reddens rather than rotting.
 
 ## Do not re-pack this file
 

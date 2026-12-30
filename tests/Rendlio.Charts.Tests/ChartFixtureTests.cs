@@ -113,7 +113,7 @@ public sealed class ChartFixtureTests
     /// §12's read is unchanged by a family landing — it reports what a part <em>carries</em> — so
     /// every assertion below stands exactly as it did before FS-05 §3.1 was implemented. What did
     /// change is what a <c>convert</c> of the same package produces, and that is the per-part table
-    /// of <see cref="Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence"/>.
+    /// of <see cref="Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence"/>.
     /// </remarks>
     [Fact]
     public void One_workbook_covers_the_whole_F_CHT_registry_at_unsupported()
@@ -156,20 +156,22 @@ public sealed class ChartFixtureTests
     /// saying so; and its area family (§3.4) takes <c>chart7</c>, whose area plot is drawn on the
     /// date/value pair its <c>c:axId</c>s name — the first drawable plot in the part, so its pair is
     /// the one drawn — while the line plot beside it, on the second pair, is §5.1's secondary group:
-    /// not drawn, and W4019 saying so. The pie, the scatter and the doughnut keep §12's sentence.
+    /// not drawn, and W4019 saying so. Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
+    /// with a legend and a picture-filled chart area. The scatter and the doughnut keep §12's sentence.
     /// </para>
     /// <para>
     /// A per-part table rather than a count, because a count cannot see two parts swapping sides.
     /// </para>
     /// </remarks>
     [Fact]
-    public void Five_charts_render_and_the_pie_the_scatter_and_the_doughnut_keep_section_12s_sentence()
+    public void Six_charts_render_and_the_scatter_and_the_doughnut_keep_section_12s_sentence()
     {
         ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
 
-        // The §3.1, §3.2 and §3.4 draws. None earns W4021 any more: something IS drawn in their frames.
+        // The §3.1 to §3.4 draws. None earns W4021 any more: something IS drawn in their frames.
         string[] drawn =
         [
+            Chart1,
             "xl/charts/chart2.xml",
             "xl/charts/chart3.xml",
             "xl/charts/chart4.xml",
@@ -177,8 +179,8 @@ public sealed class ChartFixtureTests
             "xl/charts/chart7.xml",
         ];
 
-        // The three still on §12's sentence. Each waits for its own child.
-        string[] undrawn = [Chart1, "xl/charts/chart6.xml", Chart8];
+        // The two still on §12's sentence.
+        string[] undrawn = ["xl/charts/chart6.xml", Chart8];
 
         IReadOnlyList<string> raised =
         [
@@ -193,9 +195,9 @@ public sealed class ChartFixtureTests
             raised.ShouldNotContain(part, "a chart that renders does not also report that it did not");
         }
 
-        // The ids nothing but the drawn charts carries are `rendered` — chart4's markers and chart7's
-        // area among them — and FS-09 §6 keeps a `rendered` entry out of a convert report, so they
-        // are absent rather than present.
+        // The ids nothing but the drawn charts carries are `rendered` — chart4's markers, chart7's
+        // area and chart1's pie, title and legend among them — and FS-09 §6 keeps a `rendered` entry
+        // out of a convert report, so they are absent rather than present.
         foreach (string id in new[]
         {
             Features.F_CHT_ColumnClustered,
@@ -205,10 +207,29 @@ public sealed class ChartFixtureTests
             Features.F_CHT_Markers,
             Features.F_CHT_AxisCategory,
             Features.F_CHT_Area,
+            Features.F_CHT_Pie,
+            Features.F_CHT_Title,
+            Features.F_CHT_Legend,
         })
         {
             run.Reports(id).ShouldBeFalse(id);
         }
+
+        // chart1's two constructs §3.3 does not draw at this milestone, each at `approximated` with
+        // its own code: the explosion, drawn unexploded (W4007), and the labels (W4013).
+        FeatureEntry explosion = run.Feature(Features.F_CHT_PieExplosion);
+        explosion.Status.ShouldBe(FeatureStatus.Approximated);
+        explosion.Count.ShouldBe(1);
+        run.All(ChartWarnings.PieExplosionIgnored).ShouldHaveSingleItem();
+
+        // The labels are two entries: chart1's `approximated` and chart6's — a scatter, still §12's —
+        // `unsupported`. ReportBuilder aggregates by (id, status), so the split is the honest one.
+        run.Report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_DataLabels, StringComparison.Ordinal))
+            .Select(static entry => entry.Status)
+            .Order()
+            .ShouldBe([FeatureStatus.Approximated, FeatureStatus.Unsupported]);
+        run.All(ChartWarnings.DataLabelsNotRendered).ShouldHaveSingleItem();
 
         // chart4's two deviations, each at the code FS-05's table gives it: the smooth flag drawn
         // straight (W4004) and the manual layout replaced by the automatic one (W4005). chart6's
@@ -233,12 +254,11 @@ public sealed class ChartFixtureTests
         run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldHaveSingleItem();
         run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // And the ids the undrawn three — and chart7's omitted line half — still carry are
+        // And the ids the undrawn two — and chart7's omitted line half — still carry are
         // `unsupported`, which is what keeps the run at exit 2: RUBRIC §8 is unmoved for every tag
         // that is still beyond the release.
         foreach (string id in new[]
         {
-            Features.F_CHT_Pie,
             Features.F_CHT_Line,
             Features.F_CHT_Scatter,
             Features.F_CHT_Other,
@@ -370,10 +390,24 @@ public sealed class ChartFixtureTests
         run.Feature(Features.F_CHT_SecondaryAxis).Count.ShouldBe(1);
     }
 
+    /// <summary>
+    /// FS-01 §2.1 hands an <c>image</c> part reached from a chart to FS-05, and FS-05 §12's last
+    /// paragraph says what the chart then owes for it.
+    /// </summary>
+    /// <remarks>
+    /// <b>The sentence moved when the pie landed, and the boundary did not.</b> chart1 is a pie
+    /// whose chart area is <c>a:blipFill</c>-ed. While no family drew it, its sentence was §12's
+    /// W4021 and the fill's was part of it. §3.3 now draws chart1, so §7's picture-fill rule runs:
+    /// W4015 on the chart's frame, and <c>F-CHT-series-colors</c> <c>approximated</c> — which, in a
+    /// package with no theme, it already is (FS-05 <c>OPEN-32</c>(a)), so the entry's detail is the
+    /// first deviation recorded against it rather than the fill's. What has not moved is FS-01
+    /// §2.1's half: no <c>F-IMG-*</c> entry and neither media code, in the detection pass or in the
+    /// conversion — the fill is the chart's, and the chart speaks for it.
+    /// </remarks>
     [Fact]
     public void The_chart_sourced_picture_fill_is_left_to_FS_05_and_FS_05_speaks_for_it()
     {
-        ChartRunResult run = ChartRun.Fixture(Fixture, Main);
+        ChartRunResult detection = ChartRun.Fixture(Fixture, Main);
 
         // The non-vacuity leg first: the media part really arrives, really came from the chart, and
         // is declared image/bmp. Since RE-1253 that declaration alone keeps the graph stage silent —
@@ -381,22 +415,41 @@ public sealed class ChartFixtureTests
         // fill — so the source filter's own half of this boundary is pinned where a code still
         // fires from that stage: MediaPartsTests.A_chart_sourced_image_is_left_to_FS_05, in
         // Rendlio.Ooxml.Tests, drives a metafile. What stays here is the committed package's reading.
-        GraphPart image = run.Graph.OfRole(PartRole.Image).ToList().ShouldHaveSingleItem();
+        GraphPart image = detection.Graph.OfRole(PartRole.Image).ToList().ShouldHaveSingleItem();
         image.Part?.Name.ShouldBe(ChartFill);
         image.Source.ShouldBe(Chart1);
-        run.Graph.ContentTypes.For(ChartFill).ShouldBe("image/bmp");
+        detection.Graph.ContentTypes.For(ChartFill).ShouldBe("image/bmp");
 
-        // FS-01 §2.1: no F-IMG-* entry and neither media code, because a picture fill reached from
-        // a chart is not an anchored picture of the sheet's.
-        run.Features.Where(static entry => entry.Id.StartsWith("F-IMG-", StringComparison.Ordinal))
+        // FS-01 §2.1 at §12's own stage: no F-IMG-* entry and neither media code, because a picture
+        // fill reached from a chart is not an anchored picture of the sheet's.
+        detection.Features.Where(static entry => entry.Id.StartsWith("F-IMG-", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+        detection.All(ParseWarnings.MediaNotRendered).ShouldBeEmpty();
+        detection.All(ParseWarnings.MetafileNotRendered).ShouldBeEmpty();
+
+        // And through a whole conversion, which is where the chart is drawn: still no F-IMG-* entry
+        // and no media code — and the chart's own sentence is §7's, located on chart1's frame.
+        ChartConversion run = ChartConversionRun.ConvertFile(RepoPaths.FixtureFile(Fixture, Main));
+
+        run.Report.Features.Where(static entry => entry.Id.StartsWith("F-IMG-", StringComparison.Ordinal))
             .ShouldBeEmpty();
         run.All(ParseWarnings.MediaNotRendered).ShouldBeEmpty();
         run.All(ParseWarnings.MetafileNotRendered).ShouldBeEmpty();
 
-        // And it is a hand-off rather than a silence: the chart the fill belongs to is reported,
-        // which is the whole difference §12 makes to that boundary.
-        Message(run, Chart1).ShouldBe("Chart 'xl/charts/chart1.xml' (pieChart) not rendered.");
-        Locations(run, Features.F_CHT_Pie).ShouldBe([Chart1]);
+        ReportWarning fill = run.All(ChartWarnings.FillApproximatedAsSolid).ShouldHaveSingleItem(
+            "chart1's chart-area a:blipFill is the one non-solid fill in the package");
+        fill.Location?.ObjectId.ShouldBe("Pie 1", "the frame that embeds chart1");
+        fill.Severity.ShouldBe(WarningSeverity.Info);
+
+        run.Report.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_SeriesColors, StringComparison.Ordinal))
+            .Select(static entry => entry.Status)
+            .ShouldContain(FeatureStatus.Approximated);
+
+        // No W4021 for it: the hand-off is to a chart that is drawn, not to §12's sentence.
+        run.All(ChartWarnings.ChartNotRendered)
+            .Where(static warning => string.Equals(warning.Location?.ObjectId, Chart1, StringComparison.Ordinal))
+            .ShouldBeEmpty();
     }
 
     [Fact]

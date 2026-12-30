@@ -482,6 +482,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/pie-firstsliceang/input.xlsx",
+      "sha256": "ee46fca5952fcaa2855854756c64fcfb4d1a3d64558e117a45694eefb4bf2472",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/pie-firstsliceang/README.md §\"Desktop Excel verdict\" — the FS-05 §3.3 render fixture: three pie charts on three sheets — a firstSliceAng of 90 with two c:dPt colours, an exploded point, a title and a right-hand legend; a negative, a zero and an #N/A cached among positives beside a second series, with a bottom legend; and a pie of one value. Hand-authored OPC package, not produced by Excel, in CHT/column-clustered-basic's shape: one sheet per chart, a twoCellAnchor graphic frame under each sheet's grid, a complete theme and a minimal style table, with every chart element written in its CT_* sequence order. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it.",
+      "excelBuild": "16.0.20430"
+    },
+    {
       "path": "spec/fixtures/CHT/radar/input.xlsx",
       "sha256": "a8616d9c93fae5097c11852abde485ec00b93f30aac0b517bb3539067eab8efb",
       "verdict": "opens",
