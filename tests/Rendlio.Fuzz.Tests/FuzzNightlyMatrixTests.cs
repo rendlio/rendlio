@@ -73,7 +73,7 @@ public class FuzzNightlyMatrixTests
         // likely to "fix" by adding the missing-looking entry. Vacuous today — no row is M1S since
         // fuzz-xml-chart went live — and wired anyway, because the reason it existed still holds
         // for the next withdrawal: fuzzing a target with no parser and no seeds would burn a
-        // 120-minute slot on the §4 guard six other targets already cover.
+        // 120-minute slot on the §4 guard other targets already cover.
         string[] matrix = MatrixTargets();
 
         foreach (string stretch in Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch))
@@ -198,6 +198,21 @@ public class FuzzNightlyMatrixTests
     }
 
     [Fact]
+    public void Every_assembly_of_ours_that_is_published_is_instrumented()
+    {
+        // A target whose assembly is not instrumented is fuzzed blind, and the job is green all the
+        // same. A list of assemblies was wrong for four months without anybody seeing it, so there
+        // must be none: the step takes what the publish made, and leaves out the harness alone.
+        Workflow().ShouldContain(
+            """
+                      for asm in fuzz-bin/Rendlio.*.dll; do
+                        if [ "$asm" != fuzz-bin/Rendlio.Fuzz.dll ]; then
+                          echo "instrumenting $asm"
+                          sharpfuzz "$asm"
+            """);
+    }
+
+    [Fact]
     public void The_schedule_runs_weekly_on_a_hosted_machine_and_reads_only()
     {
         // FS-12 §14.4. The job runs this repository's code on hostile input for hours, so it holds
@@ -280,7 +295,7 @@ public class FuzzNightlyMatrixTests
         [
             "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
             "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-            "seventeen", "eighteen",
+            "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two",
         ];
 
         value.ShouldBeInRange(

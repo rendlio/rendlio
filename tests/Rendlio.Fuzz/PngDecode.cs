@@ -12,7 +12,7 @@ namespace Rendlio.Fuzz;
 /// else's decoder, it tracks their CVEs (§15.4). <see cref="PngDecoder"/> is this repository's own
 /// — written for FS-07 §11's pixel agreement between the two back-ends, which a platform decoder
 /// cannot give (see the type's own remarks) — so the argument for not fuzzing it does not apply,
-/// and the argument for fuzzing it is the same one that put the six part-bytes targets here: it
+/// and the argument for fuzzing it is the same one that put the part targets here: it
 /// parses attacker-controlled bytes out of a workbook.</para>
 /// <para><strong>The declared refusal set is one type.</strong> FS-07 §6's decoder answers a
 /// malformed image with <see cref="InvalidDataException"/> and nothing else — every structural

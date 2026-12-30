@@ -166,7 +166,7 @@ internal static class NumberFormatParse
     /// which is where a future lazily-built member would put its work, and an indexer that
     /// materialised on demand would not be eliminable — so the loop earns its keep only if that
     /// day comes. Treat it as the harness's convention, not as a guarantee: <c>ContainerWalk</c>
-    /// drains every part and <c>GuardedXmlPart</c> reads every value, and there the reads have
+    /// drains every part and <c>WorkbookRead</c> hands every part to its reader, and there the reads have
     /// teeth (<c>XmlReader.Value</c> genuinely builds the text it returns).</para>
     /// <para>Only the two lists are walked. <see cref="CompiledFormat.Sections"/> and
     /// <see cref="FormatResult"/>'s <c>ColorOverride</c>, <c>Class</c> and <c>NumericHashEligible</c>

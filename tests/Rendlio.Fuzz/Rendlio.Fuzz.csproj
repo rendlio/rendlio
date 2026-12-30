@@ -33,6 +33,9 @@
          target drives ChartParts.Detect and ChartReader.Parse over one part's bytes, which is a
          parser rather than the guard in front of one. -->
     <ProjectReference Include="..\..\src\Rendlio.Charts\Rendlio.Charts.csproj" />
+    <!-- FS-12 §14.1's fuzz-xml-calcchain row: the reader of xl/calcChain.xml is FS-11 §2.3's. The shim
+         this project may carry in a native build is never loaded: no target recalculates. -->
+    <ProjectReference Include="..\..\src\Rendlio.Recalc\Rendlio.Recalc.csproj" />
     <!-- FS-12 §14.1's fuzz-svg row: the SvgTranslate target drives FS-01 §2.1.1's translator
          (ADR-020), which lives here. The translator is internal to its own assembly, because
          FS-14 owns the public surface and this front is not on it, so src/Rendlio.Layout grants

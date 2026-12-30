@@ -16,9 +16,8 @@ namespace Rendlio.Fuzz;
 /// with unbounded coordinate counts, a CSS cascade, and <c>use</c>/<c>symbol</c> references that can
 /// be made to point at each other. ADR-020 §B.1 declined a third-party SVG library, so there is no
 /// upstream fuzzing programme standing behind this parser.</para>
-/// <para><b>The declared refusal set is the guard's alone, and is narrower than the six XML-part
-/// targets'.</b> Those declare <see cref="System.Xml.XmlException"/> because nothing downstream of
-/// the reader catches one; the translator catches it itself and answers with FS-01 §2.1.1's
+/// <para><b>The declared refusal set is the guard's alone.</b> The translator catches an
+/// <see cref="System.Xml.XmlException"/> itself and answers with FS-01 §2.1.1's
 /// not-carried path, so an <see cref="System.Xml.XmlException"/> escaping here means malformed
 /// markup reached a caller the subsection promises will never see one — a finding, not a refusal.
 /// What stays declared is <see cref="ContainerGuardException"/>: a <c>DOCTYPE</c> is W8009, a depth

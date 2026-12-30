@@ -166,6 +166,19 @@ public class FuzzSeedProvenanceTests
         new("TableXml/tables-table2.xml", "spec/fixtures/PARSE/tables/input.xlsx", "xl/tables/table2.xml"),
         new("PivotTableXml/tables-pivotTable2.xml", "spec/fixtures/PARSE/tables/input.xlsx", "xl/pivotTables/pivotTable2.xml"),
         new("SheetXml/doctype-sheet1.xml", "spec/fixtures/SEC/xxe/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("SheetXml/detect-only-parts-sheet1.xml", "spec/fixtures/PARSE/detect-only-parts/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("SheetXml/print-settings-sheet1.xml", "spec/fixtures/PARSE/print-settings/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("SheetXml/cell-types-all-sheet1.xml", "spec/fixtures/PARSE/cell-types-all/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("SheetXml/priority-stop-sheet1.xml", "spec/fixtures/CF/priority-stop/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("SheetXml/x14-cfvo-twin-sheet2.xml", "spec/fixtures/CF/open-13-x14-cfvo-twin/input.xlsx", "xl/worksheets/sheet2.xml"),
+        new("SheetXml/sparkline-winloss-sheet1.xml", "spec/fixtures/CF/sparkline-winloss/input.xlsx", "xl/worksheets/sheet1.xml"),
+        new("StylesXml/dxf-records-styles.xml", "spec/fixtures/STY/dxf-records/input.xlsx", "xl/styles.xml"),
+        new("StylesXml/gradient-m1-styles.xml", "spec/fixtures/STY/gradient-m1/input.xlsx", "xl/styles.xml"),
+        new("StylesXml/fonts-theme-scheme-styles.xml", "spec/fixtures/STY/fonts-theme-scheme/input.xlsx", "xl/styles.xml"),
+        new("StylesXml/colors-styles.xml", "spec/fixtures/NUM/colors/input.xlsx", "xl/styles.xml"),
+        new("SharedStrings/rich-text-escapes-sharedStrings.xml", "spec/fixtures/PARSE/rich-text-escapes/input.xlsx", "xl/sharedStrings.xml"),
+        new("WorkbookXml/technical-data-sheet-workbook.xml", "spec/fixtures/REAL/technical-data-sheet/input.xlsx", "xl/workbook.xml"),
+        new("ThemeXml/cf-blocks-parse-theme1.xml", "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx", "xl/theme/theme1.xml"),
         new(
             "ChartXml/minimal-chart2.xml",
             "spec/fixtures/CHT/detect-families/input.xlsx",
@@ -218,6 +231,8 @@ public class FuzzSeedProvenanceTests
     /// <summary>The part seeds the README declares hand-authored, and therefore un-derivable.</summary>
     private static readonly string[] HandAuthored =
     [
+        "PackageParts/values-and-styles.parts",
+        "PackageParts/drawing-and-chart.parts",
         "StylesXml/minimal-styles.xml",
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
@@ -987,7 +1002,7 @@ public class FuzzSeedProvenanceTests
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
         // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
-        HandAuthored.Length.ShouldBe(9);
+        HandAuthored.Length.ShouldBe(11);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();

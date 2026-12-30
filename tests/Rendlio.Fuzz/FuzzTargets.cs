@@ -38,12 +38,20 @@ internal static class FuzzTargets
             exercise: ContainerWalk.Exercise,
             isDeclaredRefusal: IsContainerRefusal),
 
-        XmlPart("WorkbookXml", "fuzz-xml-workbook", "xl/workbook.xml"),
-        XmlPart("SheetXml", "fuzz-xml-sheet", "xl/worksheets/sheet1.xml"),
-        XmlPart("StylesXml", "fuzz-xml-styles", "xl/styles.xml"),
-        XmlPart("SharedStrings", "fuzz-xml-sst", "xl/sharedStrings.xml"),
-        XmlPart("CalcChainXml", "fuzz-xml-calcchain", "xl/calcChain.xml"),
-        XmlPart("DrawingXml", "fuzz-xml-drawing", "xl/drawings/drawing1.xml"),
+        new FuzzTarget(
+            name: "PackageParts",
+            specName: "fuzz-package-parts",
+            summary: "Every reader of the MODEL stage over a container made of the parts the input lists.",
+            exercise: WorkbookRead.Parts,
+            isDeclaredRefusal: IsContainerRefusal),
+
+        XmlPart("WorkbookXml", "fuzz-xml-workbook", SmallWorkbook.WorkbookPart),
+        XmlPart("SheetXml", "fuzz-xml-sheet", SmallWorkbook.SheetPart),
+        XmlPart("StylesXml", "fuzz-xml-styles", SmallWorkbook.StylesPart),
+        XmlPart("SharedStrings", "fuzz-xml-sst", SmallWorkbook.SharedStringsPart),
+        XmlPart("ThemeXml", "fuzz-xml-theme", SmallWorkbook.ThemePart),
+        XmlPart("CalcChainXml", "fuzz-xml-calcchain", SmallWorkbook.CalcChainPart),
+        XmlPart("DrawingXml", "fuzz-xml-drawing", SmallWorkbook.DrawingPart),
 
         new FuzzTarget(
             name: "TableXml",
@@ -65,11 +73,10 @@ internal static class FuzzTargets
             summary: "FS-05 §12's detection pass and §1-§2's model read over one ChartML part's bytes.",
             exercise: ChartPartParse.Exercise,
 
-            // Narrower than the six XmlPart targets above, and deliberately: both chart passes
-            // catch XmlException themselves and answer with FS-05's W4020, so one escaping this
-            // target is a parse failure reaching a caller §12 promises will never see one. What
-            // stays declared is the guards beneath — a DOCTYPE is W8009, a depth breach W8010, and
-            // both are the specified refusal (FS-12 §1.4).
+            // Both chart passes catch XmlException themselves and answer with FS-05's W4020, so one
+            // escaping this target is a parse failure reaching a caller §12 promises will never see
+            // one. What stays declared is the guards beneath — a DOCTYPE is W8009, a depth breach
+            // W8010, and both are the specified refusal (FS-12 §1.4).
             isDeclaredRefusal: IsContainerRefusal),
 
         new FuzzTarget(
@@ -140,7 +147,7 @@ internal static class FuzzTargets
             summary: "FS-01 §2.1.1's SVG-subset → IR translator (ADR-020) over one SVG part's bytes.",
             exercise: SvgTranslate.Exercise,
 
-            // The guards' alone, and narrower than the six XmlPart targets' on purpose: the
+            // The guards' alone: the
             // translator catches XmlException itself and answers with §2.1.1's not-carried path, so
             // one escaping means malformed markup reached a caller the subsection promises will
             // never see one. What stays declared is the guard's own refusals -- W8009, W8010 and
@@ -174,18 +181,18 @@ internal static class FuzzTargets
             (input, _) => exercise(input),
             static exception => exception is InvalidDataException);
 
-    /// <summary>Builds one of the six part-bytes targets.</summary>
+    /// <summary>Builds one of the targets whose input is one part of a workbook.</summary>
     /// <param name="name">The harness/AFL name.</param>
     /// <param name="specName">The FS-12 §14.1 row.</param>
-    /// <param name="partName">The OPC part name the guard quotes in its warnings.</param>
+    /// <param name="partName">The part of <see cref="SmallWorkbook"/> the input takes the place of.</param>
     /// <returns>The target.</returns>
     private static FuzzTarget XmlPart(string name, string specName, string partName) =>
         new(
             name,
             specName,
-            "Hardened XML reader (FS-12 §4) over the bytes of " + partName + ".",
-            (part, limits) => GuardedXmlPart.Exercise(part, limits, partName),
-            IsXmlPartRefusal);
+            "The readers of a conversion over a small workbook whose " + partName + " is the input.",
+            (part, limits) => WorkbookRead.OnePart(part, limits, partName),
+            IsContainerRefusal);
 
     /// <summary>
     /// FS-12 §1.4 and §3: the walk refuses hostile containers as a quantitative breach (exit 4)
@@ -201,7 +208,8 @@ internal static class FuzzTargets
     /// <summary>
     /// As <see cref="IsContainerRefusal"/>, plus <see cref="XmlException"/>: malformed XML is
     /// FS-01 §1.4's W1004, reported rather than crashed on, and the guarded reader rethrows the
-    /// framework's own instance to keep the parse location (FS-12 §4.1).
+    /// framework's own instance to keep the parse location (FS-12 §4.1). For the two targets that drive a
+    /// reader without <see cref="PartReader"/> around it, which is what turns that exception into the code.
     /// </summary>
     /// <param name="ex">The exception the reader raised.</param>
     /// <returns>Whether it is a refusal the FS declares.</returns>

@@ -180,6 +180,7 @@
           "Rendlio.Model": "[1.0.2, )",
           "Rendlio.NumberFormats": "[1.0.2, )",
           "Rendlio.Ooxml": "[1.0.2, )",
+          "Rendlio.Recalc": "[1.0.2, )",
           "Rendlio.Report": "[1.0.2, )",
           "SharpFuzz": "[2.3.0, )"
         }
@@ -209,6 +210,14 @@
         "dependencies": {
           "Rendlio.Model": "[1.0.2, )",
           "Rendlio.NumberFormats": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )"
+        }
+      },
+      "rendlio.recalc": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.Ooxml": "[1.0.2, )",
           "Rendlio.Report": "[1.0.2, )"
         }
       },

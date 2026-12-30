@@ -53,12 +53,27 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 |---|---|---|---|
 | `OoxmlPackage` | `minimal-workbook.xlsx` | `spec/fixtures/PARSE/report-locations-truncate/input.xlsx`, byte-for-byte | The full §3 walk over a valid 5-part container |
 | `OoxmlPackage` | `traversal-part-names.xlsx` | `spec/fixtures/SEC/zip-slip/input.xlsx`, byte-for-byte | §3.2 part-name validation — W8005 (`../../evil.xml`, `%2e%2e%2f…`) |
+| `PackageParts` | `values-and-styles.parts` | Hand-authored (see below) | Content types, relationships, two sheets, styles, shared strings and a calculation chain that name each other: a clean read of the whole MODEL stage |
+| `PackageParts` | `drawing-and-chart.parts` | Hand-authored (see below) | The same for core properties, a theme, a picture, a chart, and a macro part that is named and not there |
 | `WorkbookXml` | `minimal-workbook.xml` | `xl/workbook.xml` extracted from the PARSE fixture above | A clean read to EOF |
+| `WorkbookXml` | `technical-data-sheet-workbook.xml` | `xl/workbook.xml` extracted from `spec/fixtures/REAL/technical-data-sheet/input.xlsx`, byte-for-byte | The workbook part as Excel writes it, with its views and defined names |
 | `SheetXml` | `minimal-sheet1.xml` | `xl/worksheets/sheet1.xml` from the PARSE fixture above | 25 rows of `<c><f>` — a clean read to EOF |
 | `SheetXml` | `deep-nesting-sheet1.xml` | `xl/worksheets/sheet1.xml` from `spec/fixtures/SEC/deep-xml/` | §4.2 depth cap — W8010 |
 | `SheetXml` | `doctype-sheet1.xml` | `xl/worksheets/sheet1.xml` from `spec/fixtures/SEC/xxe/` | §4.1 DTD prohibition and its W8009-vs-W1004 classification |
+| `SheetXml` | `detect-only-parts-sheet1.xml` | `xl/worksheets/sheet1.xml` extracted from `spec/fixtures/PARSE/detect-only-parts/input.xlsx`, byte-for-byte | Hyperlinks, data validation, protection, an auto filter and columns: the content that is only noted (FS-01 §2.2) |
+| `SheetXml` | `print-settings-sheet1.xml` | `xl/worksheets/sheet1.xml` extracted from `spec/fixtures/PARSE/print-settings/input.xlsx`, byte-for-byte | Every print setting of a sheet: page setup, margins, breaks, headers and footers (FS-01 §4.8) |
+| `SheetXml` | `cell-types-all-sheet1.xml` | `xl/worksheets/sheet1.xml` extracted from `spec/fixtures/PARSE/cell-types-all/input.xlsx`, byte-for-byte | A cell of every type (FS-01 §4.3) |
+| `SheetXml` | `priority-stop-sheet1.xml` | `xl/worksheets/sheet1.xml` extracted from `spec/fixtures/CF/priority-stop/input.xlsx`, byte-for-byte | Conditional formatting: rules with priorities, `stopIfTrue` and formulas, over merged cells |
+| `SheetXml` | `x14-cfvo-twin-sheet2.xml` | `xl/worksheets/sheet2.xml` extracted from `spec/fixtures/CF/open-13-x14-cfvo-twin/input.xlsx`, byte-for-byte | A data bar stated twice, in the sheet and in its `x14` extension |
+| `SheetXml` | `sparkline-winloss-sheet1.xml` | `xl/worksheets/sheet1.xml` extracted from `spec/fixtures/CF/sparkline-winloss/input.xlsx`, byte-for-byte | A group of sparklines in the extension list |
 | `StylesXml` | `minimal-styles.xml` | Hand-authored (see below) | A clean read to EOF |
+| `StylesXml` | `dxf-records-styles.xml` | `xl/styles.xml` extracted from `spec/fixtures/STY/dxf-records/input.xlsx`, byte-for-byte | Differential formats with every facet a rule can claim (FS-01 §6.2) |
+| `StylesXml` | `gradient-m1-styles.xml` | `xl/styles.xml` extracted from `spec/fixtures/STY/gradient-m1/input.xlsx`, byte-for-byte | Gradient fills, linear and by path (FS-01 §6.5) |
+| `StylesXml` | `fonts-theme-scheme-styles.xml` | `xl/styles.xml` extracted from `spec/fixtures/STY/fonts-theme-scheme/input.xlsx`, byte-for-byte | Fonts with every member, theme colours with tints, and both schemes (FS-01 §6.4, §6.7) |
+| `StylesXml` | `colors-styles.xml` | `xl/styles.xml` extracted from `spec/fixtures/NUM/colors/input.xlsx`, byte-for-byte | A palette of the workbook's own (FS-01 §6.7.1) |
 | `SharedStrings` | `minimal-sharedStrings.xml` | Hand-authored (see below) | A clean read to EOF, including `<r>`/`rPr` rich runs and `xml:space` |
+| `SharedStrings` | `rich-text-escapes-sharedStrings.xml` | `xl/sharedStrings.xml` extracted from `spec/fixtures/PARSE/rich-text-escapes/input.xlsx`, byte-for-byte | Runs with properties, `_xHHHH_` escapes and phonetic runs (FS-01 §5) |
+| `ThemeXml` | `cf-blocks-parse-theme1.xml` | `xl/theme/theme1.xml` extracted from `spec/fixtures/PARSE/cf-blocks-parse/input.xlsx`, byte-for-byte | A whole colour scheme, both font schemes and a format scheme (FS-01 §6.7.2) |
 | `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
 | `TableXml` | `tables-table2.xml` | `xl/tables/table2.xml` extracted from `spec/fixtures/PARSE/tables/input.xlsx`, byte-for-byte | A clean read of a table with a total row and every flag stated |
 | `PivotTableXml` | `tables-pivotTable2.xml` | `xl/pivotTables/pivotTable2.xml` extracted from `spec/fixtures/PARSE/tables/input.xlsx`, byte-for-byte | A clean read of a pivot table with a page field, from its `location` to the style that comes last |
@@ -296,16 +311,14 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The nine hand-authored part seeds
+### The eleven hand-authored part seeds
 
-FS-12 §14.2 seeds from `spec/fixtures/**`, and for three targets the tree cannot supply the part:
-no committed fixture contains an `xl/styles.xml` a target wants or an `xl/calcChain.xml`, and the
-only `xl/sharedStrings.xml` in the tree is the ratio bomb this README declines to seed. Those seeds
-are written by hand: minimal, well-formed skeletons using ECMA-376 element names —
-`styleSheet`/`numFmts`/`fonts`/`cellXfs`, `sst`/`si`/`r`/`rPr`/`t`, `calcChain`/`c` — carrying the
-shapes the parser behind each one looks for, so AFL's mutations land somewhere meaningful. The
-other two targets, `DrawingXml` and `SvgTranslate`, account for the remaining six seeds and have
-their own reasons: the two paragraphs below.
+FS-12 §14.2 seeds from `spec/fixtures/**`, and most of the part seeds are taken from there. Three are
+minimal, well-formed skeletons written by hand, one each for `xl/styles.xml`, `xl/sharedStrings.xml` and
+`xl/calcChain.xml`, from the time when no fixture held such a part at the size of a seed. The two of
+`PackageParts` are written by hand because their format is the harness's own: a list of parts, each after a
+line `@@ name` (`tests/Rendlio.Fuzz/README.md`). The other two targets, `DrawingXml` and `SvgTranslate`,
+account for the remaining six seeds and have their own reasons: the two paragraphs below.
 
 **`DrawingXml`'s two hand-authored seeds are a different case, and the reason is fitness rather
 than supply.** `xl/drawings/drawingN.xml` parts are not scarce in `spec/fixtures/**` and plenty of
@@ -339,8 +352,7 @@ guard-side work in `GuardedXml` before it is parser-side work: prefix handling, 
 and qualified attribute names.
 
 The four `SvgTranslate` seeds are the fifth target and the same debt in a different shape. Their
-parser **does** exist — FS-01 §2.1.1's translator, ADR-020 — so unlike the five above they are
-driving real code rather than the guard in front of it. They were written for *supply*: when they
+parser is FS-01 §2.1.1's translator, ADR-020. They were written for *supply*: when they
 landed no committed fixture held an SVG at all, because §2.1.1's own fixtures landed with the
 pipeline wiring (RE-1254) rather than with the translator. Those fixtures, `IMG/svg-icons` and
 `IMG/svg-fallback`, hold SVG parts now, and the four stay for the `DrawingXml` pair's reason,

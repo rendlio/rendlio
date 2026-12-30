@@ -8,21 +8,17 @@ namespace Rendlio.Fuzz;
 /// FS-12 §14.1's <c>fuzz-xml-chart</c> row: the chart parser, over one ChartML part's bytes.
 /// </summary>
 /// <remarks>
-/// <para><b>This one really does fuzz a parser.</b> The six part-bytes targets in
-/// <see cref="GuardedXmlPart"/> drive the FS-12 §4 guard over bytes a parser will one day be
-/// handed; a chart part has both of its readers today, so the target drives them: FS-05 §12's
-/// detection pass and FS-05 §1–§2's model read, in the order the engine runs them, over the same
-/// input. Both are behind the same guard the other six exercise, so nothing it covers is
-/// lost.</para>
+/// <para><b>Both readers, and nothing around them</b>: FS-05 §12's detection pass and FS-05 §1–§2's
+/// model read, in the order the engine runs them, over the same input and behind the guard of
+/// FS-12 §4. <see cref="WorkbookRead"/> reaches them too, through a whole workbook and at a
+/// tenth of the speed.</para>
 /// <para><b>Two readers, two readers' worth of input.</b> They are given a reader each — an
 /// <see cref="XmlReader"/> is forward-only, so one pass cannot feed both — which is what the
 /// engine does as well, and what makes the double decompression stated in
 /// <see cref="ChartReader"/>'s remarks visible here rather than hidden behind a shared
 /// traversal.</para>
-/// <para><b>The declared-refusal set is the guards' alone, and deliberately narrower than the six
-/// other XML targets'.</b> Those declare <see cref="XmlException"/> because nothing downstream of
-/// the reader catches one; here both chart passes catch it themselves and answer with FS-05's
-/// W4020, so an <see cref="XmlException"/> escaping this target means a parse failure reached a
+/// <para><b>The declared-refusal set is the guards' alone.</b> Both chart passes catch an
+/// <see cref="XmlException"/> themselves and answer with FS-05's W4020, so an <see cref="XmlException"/> escaping this target means a parse failure reached a
 /// caller that FS-05 §12 promises will never see one — a finding, not a refusal.</para>
 /// </remarks>
 internal static class ChartPartParse

@@ -14,7 +14,7 @@ namespace Rendlio.Fuzz;
 /// <see cref="TiffDecoder"/> because Skia has no TIFF codec, because the model stage carries no
 /// SkiaSharp, and because a re-encode through a native zlib would not be byte-stable
 /// (<see cref="BmpDecoder"/>'s remarks carry the whole argument). So the reason not to fuzz them
-/// does not apply, and the reason to fuzz them is the one that put the six part-bytes targets here:
+/// does not apply, and the reason to fuzz them is the one that put the part targets here:
 /// they parse attacker-controlled bytes out of a workbook.</para>
 /// <para><strong>The declared refusal set is one type, for all three.</strong> Each decoder answers
 /// a malformed file with <see cref="InvalidDataException"/> and nothing else — every structural

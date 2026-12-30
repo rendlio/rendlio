@@ -294,32 +294,37 @@ public sealed class SupplyChainWiringTests
         versions.Distinct(StringComparer.Ordinal).Count().ShouldBe(1, string.Join(" vs ", versions));
     }
 
-    [Theory]
-    [InlineData(BuildWorkflow)]
-    [InlineData(ReleaseWorkflow)]
-    public void The_supply_chain_workflows_install_no_unpinned_dotnet_tool(string path)
+    [Fact]
+    public void No_workflow_installs_an_unpinned_dotnet_tool()
     {
-        // An unpinned `dotnet tool install` in a supply-chain step runs whatever was published
-        // last — the exact hole the licence gate exists to close, one layer up. release.yml is the
-        // proof it is not theoretical: its unpinned install silently rotted onto a CycloneDX major
-        // that rejects the flags it passed.
-        //
-        // Scoped to the two workflows this gate runs in. fuzz-nightly.yml has the same pattern
-        // (`dotnet tool install --global SharpFuzz.CommandLine`, no --version) and IS now a live
-        // harness — RE-54 landed it — so the original "its harness does not exist yet" is no
-        // longer the reason. It is scheduled and `if:`-gated rather than on the PR path, so it is
-        // tracked as a separate tier-2 item (WI 01c0f1c7) instead of widening this WI.
-        string[] unpinned =
+        // An unpinned `dotnet tool install` runs whatever was published last — the exact hole the
+        // licence gate exists to close, one layer up. release.yml is the proof it is not
+        // theoretical: its unpinned install silently rotted onto a CycloneDX major that rejects the
+        // flags it passed. Every workflow is read, and not a list of them, so that the next one is
+        // held to the rule without anybody remembering it.
+        string[] installs =
         [
-            .. Read(path)
-                .Split('\n')
-                .Select(line => line.Trim())
-                .Where(line =>
-                    line.StartsWith("dotnet tool install", StringComparison.Ordinal)
-                    && !line.Contains("--version", StringComparison.Ordinal)),
+            .. Directory.EnumerateFiles(Path.Combine(RepoRoot.Path, ".github", "workflows"), "*.yml")
+                .SelectMany(static path => File.ReadAllLines(path)
+                    .Where(static line => line.Contains("dotnet tool install", StringComparison.Ordinal)
+                        && !line.TrimStart().StartsWith('#'))
+                    .Select(line => Path.GetFileName(path) + ": " + line.Trim())),
         ];
 
-        unpinned.ShouldBeEmpty();
+        installs.Length.ShouldBeGreaterThanOrEqualTo(4, "the workflows install four tools; reading none proves nothing");
+        installs.Where(static line => !line.Contains("--version ", StringComparison.Ordinal)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_tool_that_instruments_for_the_attack_test_is_the_version_of_its_package()
+    {
+        // The tool writes calls into the assemblies that the package answers, so the two are one version.
+        string pinned = Regex.Match(
+            Read("Directory.Packages.props"), "Include=\"SharpFuzz\" Version=\"([^\"]+)\"").Groups[1].Value;
+
+        pinned.ShouldNotBeEmpty();
+        Read(".github/workflows/fuzz-nightly.yml")
+            .ShouldContain($"dotnet tool install --global SharpFuzz.CommandLine --version {pinned}\n");
     }
 
     [Fact]

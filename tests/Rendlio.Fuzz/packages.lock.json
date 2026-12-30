@@ -45,12 +45,12 @@
       "rendlio.charts": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.0, )",
-          "Rendlio.Model": "[1.0.0, )",
-          "Rendlio.NumberFormats": "[1.0.0, )",
-          "Rendlio.Ooxml": "[1.0.0, )",
-          "Rendlio.Report": "[1.0.0, )",
-          "Rendlio.Text": "[1.0.0, )"
+          "Rendlio.Ir": "[1.0.2, )",
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.NumberFormats": "[1.0.2, )",
+          "Rendlio.Ooxml": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )",
+          "Rendlio.Text": "[1.0.2, )"
         }
       },
       "rendlio.ir": {
@@ -59,12 +59,12 @@
       "rendlio.layout": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Ir": "[1.0.0, )",
-          "Rendlio.Model": "[1.0.0, )",
-          "Rendlio.NumberFormats": "[1.0.0, )",
-          "Rendlio.Ooxml": "[1.0.0, )",
-          "Rendlio.Report": "[1.0.0, )",
-          "Rendlio.Text": "[1.0.0, )"
+          "Rendlio.Ir": "[1.0.2, )",
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.NumberFormats": "[1.0.2, )",
+          "Rendlio.Ooxml": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )",
+          "Rendlio.Text": "[1.0.2, )"
         }
       },
       "rendlio.model": {
@@ -76,9 +76,17 @@
       "rendlio.ooxml": {
         "type": "Project",
         "dependencies": {
-          "Rendlio.Model": "[1.0.0, )",
-          "Rendlio.NumberFormats": "[1.0.0, )",
-          "Rendlio.Report": "[1.0.0, )"
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.NumberFormats": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )"
+        }
+      },
+      "rendlio.recalc": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.Ooxml": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )"
         }
       },
       "rendlio.report": {
@@ -88,10 +96,10 @@
         "type": "Project",
         "dependencies": {
           "HarfBuzzSharp": "[8.3.1.1, )",
-          "Rendlio.Ir": "[1.0.0, )",
-          "Rendlio.Model": "[1.0.0, )",
-          "Rendlio.Ooxml": "[1.0.0, )",
-          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Ir": "[1.0.2, )",
+          "Rendlio.Model": "[1.0.2, )",
+          "Rendlio.Ooxml": "[1.0.2, )",
+          "Rendlio.Report": "[1.0.2, )",
           "SkiaSharp": "[3.119.0, )"
         }
       },

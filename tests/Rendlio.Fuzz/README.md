@@ -1,8 +1,8 @@
 # `tests/Rendlio.Fuzz` — the FS-12 §14 fuzz harness
 
-A console app that feeds attacker-controlled bytes into the guards of FS-12 §3 (the ZIP/OPC walk)
-and §4 (the hardened XML reader) — and, for one target, straight into FS-02's format-code compiler,
-which has no guard in front of it — and reports anything they let out that the FS does not declare.
+A console app that feeds attacker-controlled bytes into every reader of a workbook: the ZIP/OPC walk
+of FS-12 §3, the readers of its parts behind the hardened XML reader of §4, the image decoders and
+FS-02's format-code compiler. It reports anything they let out that the FS does not declare.
 SharpFuzz bridges it to AFL++; see `docs/adr/005-sharpfuzz-fuzzing.md` for why that dependency and
 what its licence is.
 
@@ -26,12 +26,14 @@ and what puts the managed stack trace in the triage log.
 | Target | FS-12 §14.1 | Drives |
 |---|---|---|
 | `OoxmlPackage` | `fuzz-zip` | `GuardedPackage.Open` over raw container bytes, then every part inflated and read to completion |
-| `WorkbookXml` | `fuzz-xml-workbook` | `GuardedXml.CreateReader` over `xl/workbook.xml` bytes |
-| `SheetXml` | `fuzz-xml-sheet` | …over `xl/worksheets/sheet1.xml` bytes |
-| `StylesXml` | `fuzz-xml-styles` | …over `xl/styles.xml` bytes |
-| `SharedStrings` | `fuzz-xml-sst` | …over `xl/sharedStrings.xml` bytes |
-| `CalcChainXml` | `fuzz-xml-calcchain` | …over `xl/calcChain.xml` bytes |
-| `DrawingXml` | `fuzz-xml-drawing` | …over `xl/drawings/drawing1.xml` bytes |
+| `PackageParts` | `fuzz-package-parts` | Every reader of the MODEL stage over a container made of the parts the input lists: content types, relationships, core properties, and parts that name each other |
+| `WorkbookXml` | `fuzz-xml-workbook` | The same readers over a small workbook whose `xl/workbook.xml` is the input |
+| `SheetXml` | `fuzz-xml-sheet` | …whose `xl/worksheets/sheet1.xml` is |
+| `StylesXml` | `fuzz-xml-styles` | …whose `xl/styles.xml` is |
+| `SharedStrings` | `fuzz-xml-sst` | …whose `xl/sharedStrings.xml` is |
+| `ThemeXml` | `fuzz-xml-theme` | …whose `xl/theme/theme1.xml` is |
+| `CalcChainXml` | `fuzz-xml-calcchain` | …whose `xl/calcChain.xml` is |
+| `DrawingXml` | `fuzz-xml-drawing` | …whose `xl/drawings/drawing1.xml` is |
 | `TableXml` | `fuzz-xml-table` | `TableReader.Parse` over `xl/tables/table1.xml` bytes, behind the same guard and the Markup Compatibility filter |
 | `PivotTableXml` | `fuzz-xml-pivot-table` | `PivotTableReader.Parse` over `xl/pivotTables/pivotTable1.xml` bytes, likewise |
 | `ChartXml` | `fuzz-xml-chart` | `ChartParts.Detect` and `ChartReader.Parse` over `xl/charts/chart1.xml` bytes, both behind the same guard |
@@ -59,23 +61,24 @@ message so the bare type stayed a finding — and the front's closing work item 
 the tolerance together. One iteration still drives all five of FS-01 §4.3's value kinds against the
 same compiled program, so format-side coverage is not bought one value kind per input.
 
-**What the six XML targets actually cover today.** FS-01's part parsers do not exist, so the six
-differ only in the part name they pass and in their seed corpora. What they drive is the guarded
-reader — the DTD prohibition and its W8009/W1004 classification, the depth cap (W8010), the
-string-length cap (W8102), the governor checkpoints — which is the security boundary FS-12 §4 puts
-in front of every one of those parsers, and is worth fuzzing on its own. The part name is not
-cosmetic either: it is what each of those warnings names in its message. When a real parser lands,
-its target becomes "guarded reader → that parser" and the seeds keep their value.
+**The input of a part target is one part, and what is read is a workbook.** `SmallWorkbook` holds one
+part for every role, small enough to be written and read a few thousand times a second, and the input
+takes the place of one of them. So a style is read with a theme, a cell with a string and a style, and a
+chain with a formula, by the same calls a conversion makes (`WorkbookRead`). **`PackageParts` takes the
+choice of the parts as well.** Its input is a text, each part after a line `@@ name`:
 
-Read `DrawingXml` with that caveat sharpened, and for the opposite reason from the one it used to
-carry: its parser **exists**. `Rendlio.Ooxml.DrawingReader` reads a drawing part's anchors
-(FS-03 §14) and, since RE-1162 phase 2, the DrawingML FS-19 §1 lists — geometry, transforms, fills,
-lines, effect flags, the style matrix and text bodies. This target has not moved onto it, because
-every route into that reader takes a `ReportBuilder` (a value outside an attribute's lexical space
-is a W2010) and moving it means composing one per iteration and declaring what a report-writing
-read may throw. So the target still fuzzes the §4 guard over the bytes that parser is handed, on
-seeds shaped like the part it is handed — `spec/fuzz-seeds/DrawingXml/` carries three, spanning
-anchors, shapes and text bodies. Do not report it as shape-parser coverage.
+```
+@@ [Content_Types].xml
+<Types …/>
+@@ xl/workbook.xml
+<workbook …/>
+```
+
+A container would do no good as an input there: a byte more or less in a ZIP is a damaged ZIP, and the
+fuzzer would stay in the walk that `OoxmlPackage` drives.
+
+**A new part with a reader of its own** gets a target, or a place in `SmallWorkbook` when a target already
+reads the part that names it, in the change that brings the reader.
 
 ## The contract each target holds
 
@@ -84,8 +87,8 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 
 | Target | Declared |
 |---|---|
-| `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
-| the six XML targets, `TableXml` and `PivotTableXml` | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
+| `OoxmlPackage`, `PackageParts`, the seven part targets, `ChartXml`, `SvgTranslate` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
+| `TableXml` and `PivotTableXml` | the same, plus `XmlException` — FS-01 §1.4's W1005, which the guarded reader rethrows unwrapped to keep the parse location, and which `PartReader` turns into the code everywhere else |
 | `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. The set held FS-02's staged-path `NotImplementedException` until the front landed its last renderer; `Compile` already threw for no input at all |
 | `PngDecode`, `BmpDecode`, `GifDecode`, `TiffDecode` | `InvalidDataException`, and nothing else. Each decoder restates every refusal — its own structural rules, the pixel cap and the inflater's — as that one type with the chunk, header, block or tag named, so there is no framework exception left to tolerate beside it |
 | `ImageHeader` | **nothing.** `TryRead`'s contract is that it never throws, because FS-12 §11.2 calls it on unvalidated bytes before any decode |
@@ -166,13 +169,12 @@ server is POSIX.
 ```bash
 sudo apt-get install -y afl++
 sudo sh -c 'echo core > /proc/sys/kernel/core_pattern'
-dotnet tool install --global SharpFuzz.CommandLine
+dotnet tool install --global SharpFuzz.CommandLine --version 2.3.0
 
 dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
-sharpfuzz fuzz-bin/Rendlio.Ooxml.dll
-sharpfuzz fuzz-bin/Rendlio.Report.dll
-sharpfuzz fuzz-bin/Rendlio.Model.dll
-sharpfuzz fuzz-bin/Rendlio.NumberFormats.dll
+for asm in fuzz-bin/Rendlio.*.dll; do
+  [ "$asm" = fuzz-bin/Rendlio.Fuzz.dll ] || sharpfuzz "$asm"
+done
 
 AFL_SKIP_BIN_CHECK=1 AFL_SKIP_CPUFREQ=1 \
   afl-fuzz -i spec/fuzz-seeds/SheetXml -o findings -m none -t 10000 -- \

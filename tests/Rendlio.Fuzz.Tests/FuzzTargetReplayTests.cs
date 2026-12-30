@@ -1,3 +1,4 @@
+using System.Text;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Fuzz.Tests;
@@ -76,10 +77,25 @@ public class FuzzTargetReplayTests
 
     [Theory]
     [InlineData("OoxmlPackage", "minimal-workbook.xlsx")]
+    [InlineData("PackageParts", "values-and-styles.parts")]
+    [InlineData("PackageParts", "drawing-and-chart.parts")]
     [InlineData("WorkbookXml", "minimal-workbook.xml")]
+    [InlineData("WorkbookXml", "technical-data-sheet-workbook.xml")]
     [InlineData("SheetXml", "minimal-sheet1.xml")]
+    [InlineData("SheetXml", "detect-only-parts-sheet1.xml")]
+    [InlineData("SheetXml", "print-settings-sheet1.xml")]
+    [InlineData("SheetXml", "cell-types-all-sheet1.xml")]
+    [InlineData("SheetXml", "priority-stop-sheet1.xml")]
+    [InlineData("SheetXml", "x14-cfvo-twin-sheet2.xml")]
+    [InlineData("SheetXml", "sparkline-winloss-sheet1.xml")]
     [InlineData("StylesXml", "minimal-styles.xml")]
+    [InlineData("StylesXml", "dxf-records-styles.xml")]
+    [InlineData("StylesXml", "gradient-m1-styles.xml")]
+    [InlineData("StylesXml", "fonts-theme-scheme-styles.xml")]
+    [InlineData("StylesXml", "colors-styles.xml")]
     [InlineData("SharedStrings", "minimal-sharedStrings.xml")]
+    [InlineData("SharedStrings", "rich-text-escapes-sharedStrings.xml")]
+    [InlineData("ThemeXml", "cf-blocks-parse-theme1.xml")]
     [InlineData("CalcChainXml", "minimal-calcChain.xml")]
     [InlineData("DrawingXml", "extent-drawing1.xml")]
     [InlineData("TableXml", "tables-table2.xml")]
@@ -132,6 +148,64 @@ public class FuzzTargetReplayTests
         outcome.ShouldContain("completed");
     }
 
+    [Theory]
+    [InlineData("WorkbookXml", "xl/workbook.xml")]
+    [InlineData("SheetXml", "xl/worksheets/sheet1.xml")]
+    [InlineData("StylesXml", "xl/styles.xml")]
+    [InlineData("SharedStrings", "xl/sharedStrings.xml")]
+    [InlineData("ThemeXml", "xl/theme/theme1.xml")]
+    [InlineData("CalcChainXml", "xl/calcChain.xml")]
+    [InlineData("DrawingXml", "xl/drawings/drawing1.xml")]
+    public void The_input_of_a_part_target_is_really_read(string targetName, string partName)
+    {
+        // "completed" is also what a part says that nobody opened. A string over the cap is refused by the
+        // guard under the reader of the part, and the refusal names the part.
+        Replay(targetName, $"<a b=\"{new string('x', 40_000)}\"/>").ShouldContain($"in part '{partName}'");
+    }
+
+    [Theory]
+    [InlineData("[Content_Types].xml")]
+    [InlineData("_rels/.rels")]
+    [InlineData("docProps/core.xml")]
+    [InlineData("xl/workbook.xml")]
+    [InlineData("xl/_rels/workbook.xml.rels")]
+    [InlineData("xl/worksheets/sheet1.xml")]
+    [InlineData("xl/worksheets/_rels/sheet1.xml.rels")]
+    [InlineData("xl/styles.xml")]
+    [InlineData("xl/sharedStrings.xml")]
+    [InlineData("xl/theme/theme1.xml")]
+    [InlineData("xl/calcChain.xml")]
+    [InlineData("xl/drawings/drawing1.xml")]
+    [InlineData("xl/drawings/_rels/drawing1.xml.rels")]
+    [InlineData("xl/charts/chart1.xml")]
+    [InlineData("xl/tables/table1.xml")]
+    [InlineData("xl/pivotTables/pivotTable1.xml")]
+    public void Every_part_of_the_small_workbook_is_reached_from_a_list_of_parts(string partName)
+    {
+        // One line per part a workbook can hand to a reader. A reader that comes later gets one as well,
+        // beside its part in SmallWorkbook.
+        SmallWorkbook.Parts.Count(static part => part.Name.EndsWith(".xml", StringComparison.Ordinal)
+            || part.Name.EndsWith(".rels", StringComparison.Ordinal)).ShouldBe(16);
+
+        Replay("PackageParts", Listed(static part => part)).ShouldContain("completed");
+        Replay("PackageParts", Listed(part => part == partName ? null : part))
+            .ShouldContain($"in part '{partName}'");
+
+        static string Listed(Func<string, string?> keep) => string.Concat(SmallWorkbook.Parts.Select(part =>
+            $"@@ {part.Name}\n{(keep(part.Name) is null ? $"<a b=\"{new string('x', 40_000)}\"/>" : Encoding.UTF8.GetString(part.Content))}\n"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("@@ ")]
+    [InlineData("@@ \n")]
+    [InlineData("@@ xl/workbook.xml")]
+    [InlineData("no part at all")]
+    [InlineData("@@ a\n@@ a\n@@ A\n")]
+    [InlineData("@@ ../a\nx")]
+    public void A_list_that_names_no_workbook_is_refused_as_declared(string list) =>
+        Replay("PackageParts", list).ShouldContain("refused as declared");
+
     [Fact]
     public void Truncating_and_flipping_every_seed_stays_inside_the_declared_exception_set()
     {
@@ -183,6 +257,12 @@ public class FuzzTargetReplayTests
     {
         FuzzTargets.TryGet(name, out FuzzTarget? target).ShouldBeTrue($"No target named '{name}'.");
         return target!;
+    }
+
+    private static string Replay(string targetName, string content)
+    {
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(content), writable: false);
+        return Target(targetName).Replay(input, Limits);
     }
 
     private static string Replay(FuzzTarget target, string path)
