@@ -9,7 +9,7 @@ namespace Rendlio.CliConformance.Tests;
 /// malformed, and nothing else in this suite would notice.
 /// </summary>
 /// <remarks>
-/// Each case is the report the stub really wrote for row T1, with one deliberate mutation. Starting
+/// Each case is the report the command really wrote for row T1, with one deliberate mutation. Starting
 /// from a genuine document rather than a hand-written one is the point: it proves the mutation is
 /// what fails, not some other difference between a synthetic sample and a real report.
 /// </remarks>
@@ -170,7 +170,7 @@ public sealed class SchemaValidatorSelfTests
             { "missing warnings[]", Without(valid, "warnings") },
             // additionalProperties: false — an unknown member is a schema break, which is what
             // stops a service quietly extending the family envelope (FS-09 §2.1).
-            { "unknown top-level member", Insert(valid, "\"playgroundJobId\": \"abc\",") },
+            { "unknown top-level member", Insert(valid, "\"unknownMember\": \"abc\",") },
             // enum on result.status. Targeted through the checked Replace below, not
             // string.Replace: a mutation that silently matches nothing leaves a VALID document,
             // and the case would then pass or fail for reasons having nothing to do with the
@@ -182,11 +182,11 @@ public sealed class SchemaValidatorSelfTests
             // maximum on result.exitCode.
             { "exit code above 5", Replace(valid, "\"exitCode\": 0", "\"exitCode\": 9", 1) },
             // type: integer on pages.count.
-            { "page count as a string", Replace(valid, "\"count\": 3", "\"count\": \"3\"", 1) },
+            { "page count as a string", Replace(valid, "\"count\": 2", "\"count\": \"3\"", 1) },
             // format: date on engine.releaseDate.
-            { "release date that is not a date", Replace(valid, "\"releaseDate\": \"2026-10-07\"", "\"releaseDate\": \"last Tuesday\"", 1) },
-            // pattern on warnings[].code.
-            { "warning code that is not WNNNN", Replace(valid, "\"warnings\": []", "\"warnings\": [{ \"code\": \"OOPS\", \"severity\": \"warn\", \"message\": \"m\" }]", 1) },
+            { "release date that is not a date", Replace(valid, "\"releaseDate\": \"", "\"releaseDate\": \"last ", 1) },
+            // pattern on warnings[].code. The list has one entry already: the font that is substituted.
+            { "warning code that is not WNNNN", Replace(valid, "\"warnings\": [", "\"warnings\": [{ \"code\": \"OOPS\", \"severity\": \"warn\", \"message\": \"m\" },", 1) },
             // const on engine.name.
             { "engine name that is not Rendlio Sheets", Replace(valid, "\"name\": \"Rendlio Sheets\"", "\"name\": \"Someone Else\"", 1) },
         };

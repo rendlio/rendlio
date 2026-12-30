@@ -1,8 +1,7 @@
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// The four invocation shapes of CONFORMANCE.md §1 — "the only invocation shapes the worker ever
-/// produces". Written once here so every row executes the shape verbatim with paths substituted,
+/// The four command lines of CONFORMANCE.md. Written once here so every row executes the shape verbatim with paths substituted,
 /// rather than each test spelling out a flag list that could drift from the table.
 /// </summary>
 internal static class Invocations
@@ -20,7 +19,7 @@ internal static class Invocations
     /// </remarks>
     internal const string ProductSegment = "sheets";
 
-    /// <summary>C1 — every convert job (FS-16 §5 step 3).</summary>
+    /// <summary>C1: a convert with a report and both limits.</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="output">The document output path.</param>
     /// <param name="report">The report path.</param>
@@ -60,18 +59,14 @@ internal static class Invocations
         return arguments;
     }
 
-    /// <summary>
-    /// The ceiling FS-16 §5 step 5 puts on a thumbnail run: at most the first three pages.
-    /// </summary>
+    /// <summary>How many pages C3 asks for at most.</summary>
     internal const int ThumbnailPageLimit = 3;
 
-    /// <summary>C3 — thumbnails after a successful convert (FS-16 §5 step 5).</summary>
+    /// <summary>C3: the first pages as images.</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="thumbnailDirectory">The output directory.</param>
     /// <param name="pages">
-    /// The <c>--pages</c> selection, from <see cref="ThumbnailPages"/>. A value rather than the
-    /// literal <c>1-3</c> CONFORMANCE.md §1 used to spell, because FS-10 OPEN-10's shipped fallback
-    /// refuses a selection naming a page the document has not got — see that method.
+    /// The <c>--pages</c> selection, from <see cref="ThumbnailPages"/>.
     /// </param>
     /// <returns>The argument vector.</returns>
     internal static string[] C3(string input, string thumbnailDirectory, string pages) =>
@@ -93,9 +88,6 @@ internal static class Invocations
     /// document written — measured, on a two-page workbook: <c>--pages '1-3' selects page 3, and
     /// this workbook paginates to 2 pages</c>. So a literal <c>1-3</c> produces no thumbnail at all
     /// for any document under three pages, which is most of them.</para>
-    /// <para>The count comes from the C1 report's <c>pages.count</c>, which every C3 caller has
-    /// already read: FS-16 §5 runs step 5 after the convert of step 3, and this is the one thing
-    /// step 5 needs from it.</para>
     /// </remarks>
     /// <param name="pageCount">The document's page count, from the C1 report.</param>
     /// <returns>The selection, e.g. <c>1-2</c>.</returns>
@@ -109,7 +101,7 @@ internal static class Invocations
             $"1-{Math.Min(ThumbnailPageLimit, pageCount)}");
     }
 
-    /// <summary>C4 — diagnose-only privacy jobs (FS-16 §3.4/§5).</summary>
+    /// <summary>C4: a diagnose, which writes no document.</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="report">The report path.</param>
     /// <returns>The argument vector.</returns>

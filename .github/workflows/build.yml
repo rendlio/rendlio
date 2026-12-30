@@ -345,8 +345,7 @@ jobs:
 
       - name: Container image — build
         run: |
-          docker build -f apps/converter-worker/Dockerfile --build-arg CLI_SOURCE=real -t worker:ci .
-          docker build -f apps/converter-worker/Dockerfile.sheets --build-arg WORKER_IMAGE=worker:ci \
+          docker build -f apps/container/Dockerfile \
             --build-arg RENDLIO_VERSION=0.0.0 --build-arg VCS_REF="$GITHUB_SHA" -t sheets:ci .
 
       # The report and not the exit code: without the library the image converts all the same.
@@ -389,17 +388,8 @@ jobs:
       # apps-ci.yml), but the licence gate below scans every packages.lock.json in the repo —
       # apps/ included — and --require-nuspec needs each of those packages restored into the local
       # cache to cross-check its declared licence. Without these lines the gate would report DEP013
-      # for the whole Lane B graph on a cold runner. Restore only: nothing here builds or tests
+      # for the packages of apps/ on a cold runner. Restore only: nothing here builds or tests
       # apps/, so the engine's build, format, test and SBOM scope stay engine-only.
-      #
-      # apps/apps.sln joins the list with ADR-010, which pins the first Lane B packages the engine
-      # does not itself use. This line is still INERT and deliberately so: those 44 ids are pins
-      # only, no apps/ lock file names one yet, and every package/version pair in apps/apps.sln also
-      # appears in a rendlio.sln project's lock file — so `dotnet restore rendlio.sln` still warms
-      # all of them (apps/README.md, "Dependencies", explains how to re-check that). It stops being
-      # inert when the first playground project joins apps.sln and references one of the pins. It is
-      # here BEFORE that reference rather than in the PR that adds one, because that PR is a Lane B
-      # PR and may not edit this file.
       #
       # The coupling this creates is real and belongs to the lane: RestoreLockedMode is on under
       # this workflow's RENDLIO_LOCKED_RESTORE (Directory.Build.props), so a drifted apps lock file
@@ -410,7 +400,7 @@ jobs:
       # `native/native.sln` joins the list for exactly the same reason and is NOT a duplicate of
       # the `native-lane` job's own restore: that job warms its own runner, and this step warms
       # THIS one, where the licence gate runs. Its three packages are all in rendlio.sln's graph
-      # today, so the line is inert in the same way apps/apps.sln's was before ADR-010 — and
+      # today, and
       # `SupplyChainWiringTests.The_restore_step_warms_every_project_whose_lock_file_the_gate_reads`
       # is what refuses to let that coincidence stand in for coverage.
       - name: Restore

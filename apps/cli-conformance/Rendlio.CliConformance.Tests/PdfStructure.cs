@@ -93,11 +93,6 @@ internal sealed class PdfStructure
         }
     }
 
-    // Deliberately no accessor for the raw text. The obvious use would be asserting the stub's
-    // banner, and no FS pins that string — a suite that is the swap-day contract must not
-    // assert an implementation's wording. What the contract says about the document is that it
-    // exists, parses, and has the page count the report claims, which is all above.
-
     private void ReadCrossReferenceTable(int xrefOffset, string path)
     {
         // `xref\n<first> <count>\n` then <count> fixed-width 20-byte entries.
@@ -144,11 +139,8 @@ internal sealed class PdfStructure
     /// <remarks>
     /// <para><b>The white space between a key and a name value is optional, so this cannot be a
     /// substring search for <c>"/Type /Catalog"</c>.</b> A PDF name is self-delimiting
-    /// (ISO 32000-1 §7.3.5), and writers differ: the stub writes the space, PdfSharp — which the
-    /// engine emits through — writes <c>/Type/Catalog</c>. The spaced spelling was what this reader
-    /// asked for until RE-1037, so a perfectly ordinary catalogue read as an unparseable document,
-    /// and the failure was a property of the writer rather than of anything the contract
-    /// states.</para>
+    /// (ISO 32000-1 §7.3.5), and writers differ: PdfSharp, which the engine emits through, writes
+    /// <c>/Type/Catalog</c>.</para>
     /// <para>The name's end is checked as well as its start, so <c>/Type/Pages</c> is not a
     /// <c>/Page</c>: the two live in one page tree and the difference is the whole of what
     /// <see cref="ShouldHavePageCount"/> is counting.</para>

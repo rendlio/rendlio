@@ -281,12 +281,8 @@ a prefix pattern would ban it.
   and one run of the real committed policy over a generator-shaped BOM.
 - `RealRepositoryTests` — runs the exact CI invocations against this repo, asserts the
   cross-check is non-vacuous, asserts the walk sees every lock file, and asserts the committed
-  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans. Five of its
-  assertions cover what the gate itself cannot: that every `apps/` pin is `projects-only` rather
-  than the weaker `not-in-src` (ADR-009, ADR-010); that none of those rows names a project
-  directory outside `apps/` — DEP008 fires only *outside* `projects`, so a Lane B row naming an
-  engine directory silences the gate about precisely what the restriction is for, and that is the
-  structural `src/**` floor `not-in-src` gave for free; and that every `projects` entry in the
+  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans. Some of its
+  assertions cover what the gate itself cannot: that every `projects` entry in the
   policy names a directory with a committed `packages.lock.json` — a `projects` path matching
   nothing is never *outside* the list, so DEP008 cannot see it, and the row silently scopes its
   package to nothing at all; that every vendorable binary in the tree is declared, that every entry

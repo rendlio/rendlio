@@ -1,171 +1,45 @@
-# apps-ci.yml — PR + main CI for the applications under apps/
+# apps-ci.yml: the contract of the command line, held against the published command.
 #
-# The engine's own gates live in build.yml and run on EVERY pull request with no path filter: the
-# build, the format check, the full test suite, the test gate, the feature registry, the dependency
-# licence gate and the SBOM. This workflow is the other half — it builds and tests the apps/ tree,
-# which build.yml deliberately does not, because a lane application is not a member of rendlio.sln.
-#
-# Whichever lane lands first creates this file and the others extend it. A shared-file conflict is
-# not a dependency: add a job, do not fork the workflow.
-#
-# This workflow needs NO secrets and NO Azure login, and it must stay that way. Everything it does
-# is local: storage is an emulator a test starts, and no test may reach a cloud endpoint. Anything needing a real subscription belongs in the ops repo's
-# own pipelines, not here — deploys run from Rendlio/ops through its own gh-ops-main / gh-ops-pr
-# identities (AZURE-CI-WIRING §8). A PR that adds a credential to this file is rejected.
-#
-# Why each lane brings a standalone solution rather than a solution filter on rendlio.sln:
-# apps/README.md, "[B2-OPEN-6]". Short version — a .slnf can only filter projects that are already
-# members of rendlio.sln, and that membership would drag every apps project into the engine's
-# build-test job, its dotnet format gate, its SBOM, and its test-gate manifest
-# (spec/test-assemblies.json, an M1-owned file).
+# build.yml builds and tests the engine and builds the container image. This workflow is separate because
+# apps/ has a solution of its own, which is not part of rendlio.sln. It needs no secret.
 
 name: apps-ci
 
-# THE TRIGGER LISTS BELOW ARE IN TWO HALVES, and the second half is the one that keeps being
-# forgotten. The lanes' BUILD inputs are obvious — apps/ itself, and the root files a restore reads.
-# Their READ inputs are not: a lane suite deliberately opens files in the ENGINE's tree, so an
-# engine-side merge that moves one reddens a lane. With no row for that file the merge starts no run
-# at all, the red lands on `main` invisibly, and it is then blamed on whichever apps/ commit next
-# drags this workflow in.
-#
-# So every read-input row names the JOB that reads it. A new cross-tree read needs a new row here
-# in the same commit, because the rows name individual files rather than whole directories.
+# The two lists of paths are the same: a file the suite reads needs a line in both.
 on:
   push:
     branches: [main, 'ci/**']
     paths:
-      # ── Build inputs ────────────────────────────────────────────────────────────────────────
-      # Every row here names the JOB that consumes it, exactly as the read half does. The
-      # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
-      # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
-      # playground-real-cli — the engine sources that leg BUILDS, which is a different coupling
-      # from every row in the read half below: those are engine files a lane SUITE opens, and this
-      # is the CLI the leg publishes and points CLI_UNDER_TEST at (CONFORMANCE.md §5). Added in the
-      # commit that armed the leg, because a leg whose whole purpose is catching ENGINE drift and
-      # which no engine change can start catches none of it — the box above the job said to do the
-      # two together and this is the other half. The report schema is already a row below.
+      # The command that the second job publishes and tests, and what it embeds from outside src/.
       - 'src/**'
-      # playground-real-cli + playground — one of the five build inputs of that CLI which are NOT
-      # under src/, and the only one of them with a row here: src/Rendlio.Layout embeds
-      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names, so a change to it can
-      # red the leg's own engine build. The second job is named for a second coupling rather than
-      # out of courtesy: playground runs WorkerImageTests, which derives that include out of
-      # Rendlio.Layout.csproj and holds the worker image's COPY set to carrying it, so moving the
-      # file reds apps.sln too. The count is five and not one because the other four reach this
-      # leg through the same publish and are simply unrowed, which RE-1260 owns rather than this
-      # comment: src/Rendlio.Cli itself embeds schemas/regional-profile.v1.schema.json and
-      # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
-      # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
-      # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
-      # §5 holds the same six as the worker image's COPY set (the sixth, RE-1299's
-      # spec/drawing/preset-geometries.json, arrived on 2026-12-04); a reader adding the seventh
-      # should expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
-      # spec files for the same reason, and nothing any job here does reads the fixture corpus.
-      - 'spec/icons/**'
-      - 'spec/drawing/preset-geometries.json'
-      - 'spec/fonts/excel-line-metrics.txt'
-      # playground — the repo-wide MSBuild properties.
-      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
-      # lane's `-warnaserror` build.
+      - 'spec/**'
+      - '!spec/fixtures/**'
       - 'Directory.Build.props'
-      # playground — the central package pins every restore here reads.
       - 'Directory.Packages.props'
-      # playground — the SDK pin every `dotnet` in this workflow resolves through.
       - 'global.json'
-      # playground — the ROOT config. `root = true` lives here and apps/.editorconfig's own first line says so, so the
-      # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
-      # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
-      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into the
-      # `-warnaserror` build. `apps/**` already selects the second row; it is listed anyway, because
-      # a filter that depends on how a matcher treats a leading dot is a filter nobody can read.
       - '.editorconfig'
       - 'apps/.editorconfig'
-      # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
-      # playground — every lane suite walks up to this file to find the repo root.
+      # What the suite opens in the rest of the tree.
       - 'rendlio.sln'
-      # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — converter-worker's WorkerImageTests reads the worker image's gate ladder.
-      - '.github/workflows/apps-publish.yml'
-      # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
-      # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
-      # is here so the leg that will cannot be enabled against an untriggered lane.
-      - 'spec/fixtures/SEC/**'
-      # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
-      - 'spec/features.yaml'
-      # playground — cli-conformance, playground-telemetry and converter-worker all read
-      # the FS-09 report schema verbatim.
       - 'schemas/compat-report.v1.schema.json'
-      # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
-      - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
   pull_request:
     paths:
-      # ── Build inputs ────────────────────────────────────────────────────────────────────────
-      # Every row here names the JOB that consumes it, exactly as the read half does. The
-      # `apps/**` row is exempt and has to be — it IS the lane tree, and every job here is an apps
-      # job, so a comment on it would name all of them and mean nothing.
       - 'apps/**'
-      # playground-real-cli — the engine sources that leg BUILDS, which is a different coupling
-      # from every row in the read half below: those are engine files a lane SUITE opens, and this
-      # is the CLI the leg publishes and points CLI_UNDER_TEST at (CONFORMANCE.md §5). Added in the
-      # commit that armed the leg, because a leg whose whole purpose is catching ENGINE drift and
-      # which no engine change can start catches none of it — the box above the job said to do the
-      # two together and this is the other half. The report schema is already a row below.
+      # The command that the second job publishes and tests, and what it embeds from outside src/.
       - 'src/**'
-      # playground-real-cli + playground — one of the five build inputs of that CLI which are NOT
-      # under src/, and the only one of them with a row here: src/Rendlio.Layout embeds
-      # spec/icons/cf-icons.json, the normative artefact FS-04 §5.10 names, so a change to it can
-      # red the leg's own engine build. The second job is named for a second coupling rather than
-      # out of courtesy: playground runs WorkerImageTests, which derives that include out of
-      # Rendlio.Layout.csproj and holds the worker image's COPY set to carrying it, so moving the
-      # file reds apps.sln too. The count is five and not one because the other four reach this
-      # leg through the same publish and are simply unrowed, which RE-1260 owns rather than this
-      # comment: src/Rendlio.Cli itself embeds schemas/regional-profile.v1.schema.json and
-      # spec/regional-profiles/*.json (RE-1154), and src/Rendlio.Recalc — reached through
-      # Rendlio.Engine — embeds spec/recalc-profile-v1.yaml (RE-1176) and ships
-      # native/rendlio-recalc-shim/THIRD-PARTY-NOTICES.txt as a None item (RE-1182). CONFORMANCE.md
-      # §5 holds the same six as the worker image's COPY set (the sixth, RE-1299's
-      # spec/drawing/preset-geometries.json, arrived on 2026-12-04); a reader adding the seventh
-      # should expect to move both. Narrower than `spec/**` on purpose — the rows below name individual
-      # spec files for the same reason, and nothing any job here does reads the fixture corpus.
-      - 'spec/icons/**'
-      - 'spec/drawing/preset-geometries.json'
-      - 'spec/fonts/excel-line-metrics.txt'
-      # playground — the repo-wide MSBuild properties.
-      # TreatWarningsAsErrors and EnforceCodeStyleInBuild live here, so a change can redden the
-      # lane's `-warnaserror` build.
+      - 'spec/**'
+      - '!spec/fixtures/**'
       - 'Directory.Build.props'
-      # playground — the central package pins every restore here reads.
       - 'Directory.Packages.props'
-      # playground — the SDK pin every `dotnet` in this workflow resolves through.
       - 'global.json'
-      # playground — the ROOT config. `root = true` lives here and apps/.editorconfig's own first line says so, so the
-      # file-level rules the `Format check (.editorconfig)` step enforces — charset, end_of_line,
-      # insert_final_newline, trim_trailing_whitespace — are read from THIS file, and
-      # EnforceCodeStyleInBuild (Directory.Build.props) puts its severities into the
-      # `-warnaserror` build. `apps/**` already selects the second row; it is listed anyway, because
-      # a filter that depends on how a matcher treats a leading dot is a filter nobody can read.
       - '.editorconfig'
       - 'apps/.editorconfig'
-      # ── Read inputs: engine-tree files a lane SUITE opens (see the header above) ─────────────
-      # playground — every lane suite walks up to this file to find the repo root.
+      # What the suite opens in the rest of the tree.
       - 'rendlio.sln'
-      # playground — RealLegRosterTests and AzuriteFixtureReportTests read this file.
       - '.github/workflows/apps-ci.yml'
-      # playground — converter-worker's WorkerImageTests reads the worker image's gate ladder.
-      - '.github/workflows/apps-publish.yml'
-      # playground — CONFORMANCE.md §2's row T8 and the two stub-hook rows name this tree as their
-      # swap-day input (RealLegGaps, Integration/FixtureLedgerTests). No row opens it yet; the row
-      # is here so the leg that will cannot be enabled against an untriggered lane.
-      - 'spec/fixtures/SEC/**'
-      # playground — playground-telemetry reads the registry as the FS-16 §9 id-cardinality bound.
-      - 'spec/features.yaml'
-      # playground — cli-conformance, playground-telemetry and converter-worker all read
-      # the FS-09 report schema verbatim.
       - 'schemas/compat-report.v1.schema.json'
-      # playground — ConformanceDocumentTests reads the RFC CONFORMANCE.md's OPEN-B cites.
-      - 'docs/rfc/0001-vba-status-fs16-vs-fs09.md'
 
   # THE DISPATCH TRIGGER IS NOT A CONVENIENCE, AND IT CARRIES NO paths: LIST BY DESIGN — a
   # workflow_dispatch is not filtered by what a diff touched, and the caller below already knows
@@ -195,121 +69,8 @@ env:
   RENDLIO_LOCKED_RESTORE: 'true'
 
 jobs:
-  # One job per lane solution, named after the lane so the check list says which lane is red. This
-  # one is B2's `apps/apps.sln`: the stub CLI, the conformance suite,
-  # converter-worker and its telemetry contract.
-  playground:
-    name: playground
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    # No service container: the converter worker's storage tests start their own emulator
-    # (AzuriteFixture). An emulator is local, so this workflow needs no secret and no cloud sign-in.
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      # The SDK version is pinned by global.json at the repo root, the same one the engine uses.
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          global-json-file: global.json
-
-      # RestoreLockedMode is on under this workflow's RENDLIO_LOCKED_RESTORE (root
-      # Directory.Build.props), so a lock file that drifted from the pins fails here rather than
-      # resolving something else silently.
-      - name: Restore
-        run: dotnet restore apps/apps.sln
-
-      # TreatWarningsAsErrors is already repo-wide; -warnaserror re-asserts it so a local override
-      # in this lane could never slip through.
-      - name: Build (warnings are errors)
-        run: dotnet build apps/apps.sln -c Release --no-restore -warnaserror
-
-      # The file-level .editorconfig rules the compiler cannot see — charset (no UTF-8 BOM), LF
-      # endings, final newline, trailing whitespace. Same discipline as build.yml's gate, scoped to
-      # this lane. Fix a failure with `dotnet format apps/apps.sln`.
-      - name: Format check (.editorconfig)
-        run: dotnet format apps/apps.sln --verify-no-changes --no-restore
-
-      # The conformance suite runs against a PUBLISHED binary, never `dotnet run`: swap day
-      # replaces one file in the worker image, so the suite has to be able to point at any file
-      # (CONFORMANCE.md header). --no-build publishes exactly what the step above verified.
-      - name: Publish the stub CLI
-        run: dotnet publish apps/stub-cli -c Release -o artifacts/stub --no-build
-
-      # The seam, made explicit. CLI_UNDER_TEST / CLI_UNDER_TEST_KIND are deliberately NOT in the
-      # RENDLIO_* family — that namespace is the engine's (FS-00 §2, CONFORMANCE.md §3).
-      #
-      # The WHOLE suite, no --filter: the stub is the binary every row was written for, so a row
-      # this leg does not run is a row nothing runs. `RealLegRosterTests` asserts the same thing
-      # from inside — nothing may skip when KIND=stub — so a green count here is a complete one.
-      - name: CLI conformance suite (stub leg)
-        env:
-          CLI_UNDER_TEST_KIND: stub
-        run: |
-          CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/stub/rendlio"
-          test -x "$CLI_UNDER_TEST" || {
-            echo "::error::the published stub apphost is not at $CLI_UNDER_TEST"
-            exit 1
-          }
-          export CLI_UNDER_TEST
-          dotnet test apps/apps.sln -c Release --no-build \
-            --logger trx \
-            --results-directory artifacts/apps-test-results
-
-      # Uploaded on failure as well as success: a red run whose results cannot be read costs
-      # another push to diagnose.
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: apps-test-results-playground
-          path: artifacts/apps-test-results
-          retention-days: 30
-
-  # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. ARMED — the trigger
-  # event has happened.
-  #
-  # CONFORMANCE.md §5 ("Progressive integration") describes it: "As soon as the engine's
-  # F-PARSE-diagnose lands (well before convert), CI adds a third suite leg: real CLI, rows T4–T6,
-  # T11–T13". That feature is in spec/features.yaml with fixture PARSE/cli-diagnose,
-  # src/Rendlio.Cli carries DiagnoseCommand.cs and Program.cs is the real entry point, so there is
-  # a binary to point CLI_UNDER_TEST at and this job runs on every trigger. The row subset stayed a
-  # --filter expression over the `Row` trait and the suite needed no row rewritten to be arm-able,
-  # which is what writing the job out while it was still skipped bought.
-  #
-  # WHAT THE LEG ASSERTS ON THE REAL BINARY, AND WHAT IT DECLINES. §5's subset is T4–T6 and
-  # T11–T13, plus T15 since RE-1040. Six of those seven run: T4/T5/T6 (the invalid-input class, so
-  # FS-01's own refusals), T11 (diagnose on a clean file — exit 0, no document anywhere, and the
-  # ENG-12 sentinel-leak check), T13's four usage errors and T15 (an unknown --sheets name, which
-  # this leg is what caught: it was a T13 arm until the convert cutover moved the decision after
-  # PARSE, where it acquires a report and stops being a usage error — FS-10 §2, CONFORMANCE.md §5's
-  # 2026-11-18 amendment). Two contracts are DECLINED, both because a second normative
-  # text disagrees with §2 rather than because the binary is wrong, and both rostered in
-  # RealLegRosterTests with the RFC named in the skip reason:
-  #
-  #   * T12 — CONFORMANCE.md OPEN-A. §2 gives it exit 2 / `unsupported-content` on FS-16 §13's
-  #     authority; the real binary follows FS-09 §3 and exits 1 with W1010 ("VBA project present;
-  #     macros are never executed."). RFC-0001 §2 asks which text governs.
-  #   * standing assertion 6 (`input.fileName` absent) — CONFORMANCE.md OPEN-C. FS-09 §2's shape
-  #     block and src/Rendlio.Report pin the field PRESENT for a file input, so it is emitted by
-  #     design of the current texts on T4, T5, T6 and T11 alike. RFC-0001 §3 asks for the emission
-  #     rule. Declined at the assertion rather than by deleting the four rows that trip it —
-  #     FileNamePrivacyTests is the rostered carrier, `Row=privacy` in the filter below — because
-  #     the alternative is a leg that runs no engine parsing at all, which is the whole thing §5
-  #     exists to start.
-  #
-  # Neither expectation was adjusted locally: that is what the rows rule out, and what a green
-  # rewritten in the direction of whatever the binary happens to do would have destroyed. When each
-  # ruling lands, the roster entry and VbaContract (or assertion 6's sentence) change in the same
-  # diff and the rows come back on this leg.
-  #
-  # B2-20 widens this to the rest of the convert half: rows T7 and T14, the `selftest` rows that
-  # convert, the `determinism` group and the OPEN-B rows are what is left, and by then OPEN-A/B/C
-  # must be answered anyway. Not the convert rows as a class — T1, T2, T3 and T16 are already on
-  # this leg (RE-1037, and the step comment below says so) — and not the `selftest` rows that run
-  # no binary, which never arrive, for the reason that comment gives.
-  playground-real-cli:
-    name: playground (real CLI leg)
+  cli-contract:
+    name: cli-contract
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -319,93 +80,26 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Both solutions: the binary under test comes from the engine's, the suite from this lane's.
-      # Restoring rendlio.sln is the only thing this job does that reaches outside apps/, and it is
-      # read-only — rule 1 forbids editing the engine tree, not building it.
       - name: Restore
         run: |
           dotnet restore rendlio.sln
           dotnet restore apps/apps.sln
 
-      # Published, not `dotnet run` — same reason as the stub leg (CONFORMANCE.md header).
-      #
-      # AND THEN NAMED. FS-10 §1 names the command `rendlio`; src/Rendlio.Cli declares no
-      # <AssemblyName>, so the publish writes `Rendlio.Cli` (apps/stub-cli sets
-      # <AssemblyName>rendlio</AssemblyName> explicitly, which is the contrast that makes the gap
-      # legible). That is an engine-side gap against FS-10 §1 and this lane may not edit src/, so
-      # the leg normalises the NAME rather than the expectation: pointing CLI_UNDER_TEST at
-      # `Rendlio.Cli` would bake a spelling that FS-10 §1, /opt/rendlio/rendlio and
-      # `command -v rendlio` in apps-publish.yml all contradict, and swap day would have to undo it
-      # in three files. The apphost embeds the managed assembly's name, so a copy under another
-      # file name resolves the same dll — measured, `rendlio sheets version` answers from the copy.
-      #
-      # Self-retiring, and written so that it is: the copy happens only when the publish did not
-      # already produce `rendlio`, so the day src/Rendlio.Cli sets <AssemblyName> this becomes a
-      # no-op and then a one-line deletion. If NEITHER name is there the step fails naming both,
-      # because a guard that creates the file it checks for has stopped being a guard.
-      - name: Publish the engine CLI
-        run: |
-          dotnet publish src/Rendlio.Cli -c Release -o artifacts/engine-cli
-          cd artifacts/engine-cli
-          if [ ! -f rendlio ]; then
-            test -f Rendlio.Cli || {
-              echo "::error::the engine CLI publish produced neither 'rendlio' nor 'Rendlio.Cli'; FS-10 §1 names the command 'rendlio' — check src/Rendlio.Cli's AssemblyName and the apphost (UseAppHost)"
-              exit 1
-            }
-            cp Rendlio.Cli rendlio
-            chmod +x rendlio
-            echo "src/Rendlio.Cli declares no <AssemblyName>: copied the published apphost to 'rendlio' (FS-10 §1)"
-          fi
-
-      - name: Build the conformance suite
+      - name: Build (warnings are errors)
         run: dotnet build apps/apps.sln -c Release --no-restore -warnaserror
 
-      # The row subset is CONFORMANCE.md §5's, plus the three trait groups every leg needs: `seam`
-      # (which binary this is, and that it answers), `fixtures` (the fixtures still carry the byte
-      # properties the rows depend on) and `roster` (which contracts this leg declines to check).
-      # `privacy` is selected for the same reason `roster` is: it is standing assertion 6 as its own
-      # subject, so on this leg its skip is what puts OPEN-C in the results rather than leaving the
-      # decline visible only inside the roster's own reflection.
-      # Deliberately NOT `selftest` or `determinism`. Their original reason — both drive a full C1
-      # convert, which a diagnose-only engine build cannot do — expired with RE-992's convert
-      # cutover, and T1, T2, T3 and T16 joined the leg on the strength of it (RE-1037). What keeps
-      # these two out now is what each of them additionally claims: the `selftest` classes that
-      # convert do it from a [MemberData] factory, and `determinism` asserts byte-identical output
-      # across two runs of the engine, which is FS-00 §3 R4 held against the real binary rather than
-      # a seam property. Both arrive with B2-20. Nor `doc`, which checks CONFORMANCE.md's own
-      # cross-references and so says the same thing on every leg: the stub leg above runs it on
-      # every PR, and running it twice would only cost a second engine build. That last reason is
-      # also why the rest of `selftest` stays out and does not arrive with B2-20 —
-      # PdfStructureSelfTests and VersionAnnouncementSelfTests run no binary at all, the one
-      # reading hand-built documents and the other synthetic streams, so they say the same thing on
-      # either leg exactly as `doc` does. Those two are the whole of it, and the split is
-      # measurable rather than a reading: of the four `Row=selftest` classes only they carry
-      # neither [MemberData] nor CliUnderTest.
-      #
-      # The `selftest` exclusion only holds because those two theories carry
-      # `DisableDiscoveryEnumeration = true`: a [MemberData] factory otherwise runs at DISCOVERY,
-      # before --filter is applied, and both of these factories convert. Measured with the binary
-      # missing: the factory threw during discovery, xUnit fell back to a non-pre-enumerated case
-      # and the filter dropped it, so the leg stayed green over a swallowed failure. Take the flag
-      # off and this exclusion buys nothing.
-      #
-      # Rows T8–T10 need no exclusion: they carry [StubOnlyFact] and skip themselves against a real
-      # binary with CONFORMANCE.md OPEN-B named in the reason. T12 and `Row=privacy` are selected
-      # and skip the same way, on OPEN-A and OPEN-C — selected on purpose, because a row excluded
-      # by the filter leaves no skip in the results and therefore nothing saying which contract the
-      # leg is not holding the binary to.
-      - name: CLI conformance suite (real leg — CONFORMANCE.md §5)
-        env:
-          CLI_UNDER_TEST_KIND: real
+      - name: Format check (.editorconfig)
+        run: dotnet format apps/apps.sln --verify-no-changes --no-restore
+
+      # Published, because that is what a user runs. The project builds `Rendlio.Cli`; the downloads call
+      # the same file `rendlio` (FS-10 §1).
+      - name: Publish the command
+        run: dotnet publish src/Rendlio.Cli -c Release -o artifacts/engine-cli
+
+      - name: The contract of the command line
         run: |
-          CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/engine-cli/rendlio"
-          test -x "$CLI_UNDER_TEST" || {
-            echo "::error::the published engine apphost is not at $CLI_UNDER_TEST — FS-10 §1 names the command 'rendlio'; check src/Rendlio.Cli's AssemblyName"
-            exit 1
-          }
-          export CLI_UNDER_TEST
+          export CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/engine-cli/Rendlio.Cli"
           dotnet test apps/apps.sln -c Release --no-build \
-            --filter "Row=seam|Row=fixtures|Row=roster|Row=privacy|Row=T1|Row=T2|Row=T3|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13|Row=T15|Row=T16" \
             --logger trx \
             --results-directory artifacts/apps-test-results
 
@@ -413,6 +107,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: apps-test-results-playground-real-cli
+          name: apps-test-results
           path: artifacts/apps-test-results
           retention-days: 30

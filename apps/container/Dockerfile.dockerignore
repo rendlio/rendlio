@@ -1,0 +1,20 @@
+# What the build of apps/container/Dockerfile does not see. The context is the root of the repository;
+# BuildKit reads this file in place of a .dockerignore there.
+#
+# bin/ and obj/ stay out because a copied obj/ makes `dotnet publish` read the paths of the computer it
+# came from.
+
+**/bin/
+**/obj/
+.git/
+.github/
+.scratch/
+apps/
+artifacts/
+!artifacts/native/linux-x64/
+corpus/
+docs/
+spec/fixtures/
+spec/fuzz-seeds/
+tests/
+tools/

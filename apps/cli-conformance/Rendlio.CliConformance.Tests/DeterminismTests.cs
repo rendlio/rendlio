@@ -3,22 +3,20 @@ using System.Security.Cryptography;
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// Same bytes in, same bytes out: the worker-shaped invocations that produce a document produce
+/// Same bytes in, same bytes out: the command lines that produce a document produce
 /// the <em>same</em> document every time.
 /// </summary>
 /// <remarks>
 /// <para>Not a CONFORMANCE.md §2 row, and deliberately so — §2 is one row per input class, and this
 /// is a property that holds across all of them. It is here because C1 carries
-/// <c>--deterministic</c> on every convert job and row T1 asserts only that
+/// <c>--deterministic</c> and row T1 asserts only that
 /// <c>options</c> echoes the flag back. An echo is not an effect: a binary that accepted
 /// <c>--deterministic</c>, reported it, and then stamped a build timestamp into the document would
 /// satisfy T1 in full. Determinism is a product feature (FS-00 §3 R4), so the seam should hold the
 /// binary to it rather than to the flag's paperwork.</para>
-/// <para>Binary-agnostic on purpose: no <c>PLAY_*</c> hook, nothing stub-shaped. The real CLI is
-/// held to this the day it becomes <c>CLI_UNDER_TEST</c>.</para>
 /// <para>Scope is the <em>document</em>, not the report. <c>timings</c> is wall-clock by
 /// definition (FS-09), so a byte-identical report is not a contract anyone should write down; what
-/// the worker hands a user, and what an output-cache would key on, is the document.</para>
+/// a user gets, and what a cache would key on, is the document.</para>
 /// </remarks>
 [Trait("Row", "determinism")]
 public sealed class DeterminismTests
@@ -50,7 +48,7 @@ public sealed class DeterminismTests
         string[] second = Thumbnails(scratch, input, "second", pageCount);
 
         // The file names are part of it: --png-pattern decides them, so a run that produced the
-        // same images under different names would still break the worker's upload step.
+        // same images under different names would still break whoever reads them.
         second.Select(Path.GetFileName).ShouldBe(first.Select(Path.GetFileName));
 
         foreach ((string a, string b) in first.Zip(second))
@@ -104,7 +102,7 @@ public sealed class DeterminismTests
     /// <returns>The written images, ordered by name.</returns>
     private static string[] Thumbnails(ScratchDirectory scratch, string input, string run, int pageCount)
     {
-        // Created by the caller, like row T3's and the worker's: FS-10 OPEN-21 refuses an absent
+        // Created by the caller, like row T3's: FS-10 OPEN-21 refuses an absent
         // `-o` directory under `--format png` before the input is opened.
         string directory = scratch.File(run);
         Directory.CreateDirectory(directory);

@@ -15,8 +15,7 @@
 #
 # ONE TAG PUBLISHES EVERYTHING — AND ONE VARIABLE DECIDES WHETHER ANYTHING LEAVES THIS REPOSITORY.
 # Every artefact is built and PROVEN on every tag: the package is installed as a tool and asked
-# for its version, the image is run and asked the same, the PDF/A set is validated, and the
-# bytes the user would pull are hashed against the bytes the playground runs. The two pushes
+# for its version, the image is run and asked the same, and the PDF/A set is validated. The two pushes
 # that reach a public registry — nuget.org and GHCR — run only when the repository variable
 # RELEASE_PACK_ENABLED is 'true'. That variable is the launch-day switch (decided 2026-11-23:
 # nothing goes live before the owner says so, and on the day he does, the release is a variable
@@ -92,9 +91,6 @@ concurrency:
 
 env:
   SHEETS_IMAGE: ghcr.io/rendlio/sheets
-  # The worker image built on the real CLI, from which the product image lifts /opt/rendlio.
-  # A local tag; nothing is pushed under it.
-  WORKER_TAG: rendlio-converter-worker:release
   TOOL_ID: Rendlio.Sheets.Tool
   # Locked-mode restore. The switch is this repo's OWN, never the ambient GITHUB_ACTIONS:
   # Dependabot's updater is a GitHub Actions run too, and a bump's restore has to be free to
@@ -269,7 +265,7 @@ jobs:
       # works, because every artefact this job produces carries them and each takes them from the
       # build output rather than from here: the per-RID archives via `dotnet publish`, the
       # Rendlio.Sheets.Tool package via `PackAsTool` (which packs the publish output) and the product
-      # image via the worker Dockerfile's own publish, which copies the linux-x64 one in. A download
+      # image via its Dockerfile's own publish, which copies the linux-x64 one in. A download
       # placed after any of them would ship a native-free artefact and stay green.
       #
       # `merge-multiple` flattens the four artefacts into one tree, and they do not collide
@@ -421,7 +417,7 @@ jobs:
       #     (Rendlio.Sheets.Tool), so that wiring is live today; the refusal step further down is
       #     what stops a package without either file from being published.
       #   * this archive: the `cp` above, read back by the step below.
-      #   * the product image: `apps/converter-worker/Dockerfile.sheets` copies both from the
+      #   * the product image: `apps/container/Dockerfile` copies both from the
       #     build context, read back by "Refuse a product image that carries no licence texts".
       #
       # THE ONE UNLOCKED RESTORE IN THIS FILE, AND WHAT TAKES ITS PLACE. Run 50074881504 (the first
@@ -443,7 +439,7 @@ jobs:
       #     and System.Security.Cryptography.Pkcs, each already pinned at that version and hash;
       #   * then the committed files are put back, and the step ends by asserting nothing in the
       #     lock tree differs. That is load-bearing twice further down: "Generate CycloneDX SBOM"
-      #     restores every project LOCKED, and the worker image's in-container publish reads this
+      #     restores every project LOCKED, and the image's in-container publish reads this
       #     checkout as its build context and restores LOCKED too. A RID-stamped lock file left
       #     behind fails both on NU1004.
       #
@@ -649,50 +645,26 @@ jobs:
           if-no-files-found: warn
 
       # ---- The container image: ghcr.io/rendlio/sheets --------------------------------------
-      # Two builds. The worker Dockerfile is the one recipe that publishes src/Rendlio.Cli inside
-      # a container (digest-pinned SDK, locked restore, the `rendlio` file name settled), and
-      # CLI_SOURCE=real puts that publish at /opt/rendlio (B2-20 prepared, apps/README.md);
-      # Dockerfile.sheets then lifts that directory out verbatim under the product name with the
-      # bare binary as ENTRYPOINT (ops DOCKER-REGISTRY-DECISION §6.4, Option A). Building the
-      # worker on the real CLI here also proves, on every tag, that swap day's one-line change
-      # in apps-publish.yml builds — long before that line is flipped.
-      - name: Build the worker image on the real CLI
+      # apps/container/Dockerfile publishes the command and packs it; build.yml builds the same file on
+      # every change.
+      - name: Build ghcr.io/rendlio/sheets
         run: >
-          docker build -f apps/converter-worker/Dockerfile
-          --build-arg CLI_SOURCE=real
+          docker build -f apps/container/Dockerfile
           --build-arg RENDLIO_VERSION="$VERSION"
           --build-arg SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"
-          -t "$WORKER_TAG" .
-
-      - name: Refuse a worker image that does not carry the real CLI
-        run: |
-          source_label=$(docker inspect --format '{{index .Config.Labels "io.rendlio.cli-source"}}' "$WORKER_TAG") \
-            || { echo "::error::the worker image has no inspectable config"; exit 1; }
-          if [ "$source_label" != "real" ]; then
-            echo "::error::the worker image's io.rendlio.cli-source label reads '$source_label', not 'real' — the product image would ship the stub"
-            exit 1
-          fi
-
-      - name: Build ghcr.io/rendlio/sheets from it
-        run: >
-          docker build -f apps/converter-worker/Dockerfile.sheets
-          --build-arg WORKER_IMAGE="$WORKER_TAG"
-          --build-arg RENDLIO_VERSION="$VERSION"
           --build-arg VCS_REF="$GITHUB_SHA"
           -t "$SHEETS_IMAGE:$VERSION" .
 
       # The image's half of the same obligation the archive gets two steps above, and read back
       # the same way: out of the finished artefact rather than out of the directory it was built
-      # from. `Dockerfile.sheets` stages the two root documents with a `COPY` and inherits
-      # `licenses/` from the worker image's publish of src/Rendlio.Cli — so all seven paths are
-      # promised by two different mechanisms, and this is the one reading that can tell whether
-      # either of them actually happened. A dropped `COPY` line, or a worker publish that stopped
-      # emitting `licenses/`, both leave the build green and the user's image non-compliant.
+      # from. The Dockerfile takes the two root documents with a `COPY` and `licenses/` from the
+      # publish of src/Rendlio.Cli. A dropped `COPY` line, or a publish that stopped emitting
+      # `licenses/`, both leave the build green and the user's image non-compliant.
       #
       # Placed here, immediately after the build and before the smoke, so it is upstream of every
       # step that lets the image leave this job — "Push ghcr.io/rendlio/sheets" pushes to a
-      # registry irrevocably. Same posture as "Refuse a worker image that does not carry the real
-      # CLI" above it and "Refuse to publish a package that carries no LICENSE.txt" below.
+      # registry irrevocably. Same posture as "Refuse to publish a package that carries no
+      # LICENSE.txt" below.
       #
       # Read with `--entrypoint sh` because the image's ENTRYPOINT is the bare binary, and with
       # `test -s` rather than `test -f` so a zero-byte file counts as missing. One `docker run`
@@ -722,7 +694,7 @@ jobs:
 
       # Every capture is `x=$(…) || { echo "::error::…"; exit 1; }`, never a bare `x=$(…)`: the
       # default shell is `bash -e`, under which a failing substitution aborts the step before the
-      # line meant to explain it (apps-publish.yml states the same rule).
+      # line meant to explain it.
       - name: Smoke the product image — uid, the banner, the schema version, a real conversion
         run: |
           uid=$(docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" -c 'id -u') \
@@ -742,7 +714,7 @@ jobs:
           fi
 
           # The ENTRYPOINT is the bare binary, so `--version` is the whole command line — and the
-          # banner must be the tag's version and the tag's date, never the stub and never 1970.
+          # banner must be the tag's version and the tag's date, never 1970.
           banner=$(docker run --rm "$SHEETS_IMAGE:$VERSION" --version 2>&1) \
             || { echo "::error::\`--version\` exited non-zero in the product image: $banner"; exit 1; }
           echo "banner: $banner"
@@ -750,32 +722,11 @@ jobs:
             "Rendlio Sheets $VERSION ($RELEASE_DATE, "*) ;;
             *) echo "::error::expected 'Rendlio Sheets $VERSION ($RELEASE_DATE, <commit>)' from the product image, got '$banner'"; exit 1 ;;
           esac
-          case "$banner" in
-            *stub*) echo "::error::the product image answers with the stub CLI"; exit 1 ;;
-          esac
 
           full=$(docker run --rm "$SHEETS_IMAGE:$VERSION" sheets version 2>&1) \
             || { echo "::error::\`sheets version\` exited non-zero in the product image: $full"; exit 1; }
           printf '%s' "$full" | grep -Eq 'reportSchemaVersion[[:space:]]*:?[[:space:]]*1\.' \
             || { echo "::error::the product image did not announce reportSchemaVersion 1.x (FS-10 §3): $full"; exit 1; }
-
-          # Same bytes as the playground's: the worker image release built above and the
-          # product image both carry /opt/rendlio/rendlio, and the two hashes must agree. Both
-          # are checked for shape before the comparison — two empty strings are equal.
-          shipped=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'sha256sum /opt/rendlio/rendlio') \
-            || { echo "::error::could not hash /opt/rendlio/rendlio in the worker image"; exit 1; }
-          product=$(docker run --rm --entrypoint sh "$SHEETS_IMAGE:$VERSION" -c 'sha256sum /opt/rendlio/rendlio') \
-            || { echo "::error::could not hash /opt/rendlio/rendlio in the product image"; exit 1; }
-          shipped=${shipped%% *}; product=${product%% *}
-          if [ "${#shipped}" -ne 64 ] || [ "${#product}" -ne 64 ]; then
-            echo "::error::a sha256 did not parse: worker='$shipped' product='$product'"
-            exit 1
-          fi
-          if [ "$shipped" != "$product" ]; then
-            echo "::error::the product image's CLI ($product) is not the worker image's ($shipped)"
-            exit 1
-          fi
-          echo "/opt/rendlio/rendlio sha256=$product in both images"
 
           # A real conversion through the documented invocation shape (relative paths under the
           # /data mount): a document is written, and the report carries the tag's release date.
@@ -841,7 +792,7 @@ jobs:
             || { echo "::error::could not list the files of the product image"; exit 1; }
           docker run --rm --entrypoint dotnet "$SHEETS_IMAGE:$VERSION" --list-runtimes > "$RUNNER_TEMP/image-runtimes.txt" \
             || { echo "::error::could not ask the product image for its .NET"; exit 1; }
-          base=$(sed -n 's/^FROM \(.*\) AS sheets$/\1/p' apps/converter-worker/Dockerfile.sheets)
+          base=$(sed -n 's/^FROM \(.*\) AS sheets$/\1/p' apps/container/Dockerfile)
           runtimes=()
           for rid in win-x64 linux-x64 linux-arm64 osx-arm64; do
             runtimes+=(--self-contained "$rid=src/Rendlio.Cli/bin/Release/net10.0/$rid/Rendlio.Cli.runtimeconfig.json")

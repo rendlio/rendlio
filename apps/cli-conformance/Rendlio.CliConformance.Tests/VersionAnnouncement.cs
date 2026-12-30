@@ -6,22 +6,7 @@ namespace Rendlio.CliConformance.Tests;
 /// FS-10 §3's two version fields, and what it takes for a binary to have announced one.
 /// </summary>
 /// <remarks>
-/// <para>
-/// §3 names <c>irVersion</c> and <c>reportSchemaVersion</c> as things <c>version</c> reports and
-/// stops there: it spells neither a separator nor a line layout. The two binaries read that
-/// differently and both keep §3 — the stub appends <c>irVersion 1.0 reportSchemaVersion 1.0</c> to
-/// its banner line, the real CLI gives each its own <c>&lt;name&gt;: &lt;value&gt;</c> row. So the
-/// separator is exactly what this assertion must not pin. It used to: a literal
-/// <c>"reportSchemaVersion 1."</c> matched the stub's space and missed the real binary's colon,
-/// which would have made the seam row — whose whole job is to fail for contract reasons only — the
-/// first red on the day the real leg was armed (RE-727).
-/// </para>
-/// <para>
-/// Here rather than inside the row for the reason <see cref="CompatReport"/> is: an assertion that
-/// has to accept two spellings and still reject an absent field is one a future edit can quietly
-/// widen into a tautology, and a seam probe that passes for everything is worse than no probe at
-/// all. <see cref="VersionAnnouncementSelfTests"/> is the other half.
-/// </para>
+/// §3 names the two fields and spells neither a separator nor a line layout, so this does not pin one.
 /// </remarks>
 internal static class VersionAnnouncement
 {

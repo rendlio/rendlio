@@ -59,9 +59,6 @@ fixed elsewhere):
 
 - The **rendlio.com website**, which is a separate service and not built from this
   repository.
-- The code of the **online playground** under `apps/`. The playground is closed and
-  that code is not deployed. The parts of `apps/` the release uses, the Dockerfiles
-  of the container image, are in scope.
 - Denial of service achieved by deliberately configuring resource limits
   (`RENDLIO_MAX_*`) above the documented defaults on your own machine.
 - Reports from automated scanners without a working proof of concept.

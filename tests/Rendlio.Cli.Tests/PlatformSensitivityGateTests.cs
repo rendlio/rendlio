@@ -167,27 +167,12 @@ public sealed class PlatformSensitivityGateTests
     /// <summary>
     /// The configurations a gate scope's solution is asked for, both of which are asked for by
     /// something that then reads the output tree: CI builds <c>-c Release</c>
-    /// (<c>build.yml</c>'s <c>native-lane</c>, <c>apps-ci.yml</c>'s two lanes, and
+    /// (<c>build.yml</c>'s <c>native-lane</c>, <c>apps-ci.yml</c>, and
     /// <c>linux-gate.ps1</c>, whose <c>-Configuration</c> defaults to it) and the local loop
     /// builds the SDK default, Debug (CONTRIBUTING.md's <c>dotnet build rendlio.sln</c> and
     /// <c>dotnet test native/native.sln</c>).
     /// </summary>
     private static readonly string[] BuiltConfigurations = ["Debug", "Release"];
-
-    /// <summary>The §6 subsection that carries the container-engine outage and its regime limit.</summary>
-    private const string EngineHeading = "When the container engine goes away";
-
-    /// <summary>The shared diagnostic that subsection sends a reader to.</summary>
-    private const string EngineSource = "apps/testing/ContainerEngine.cs";
-
-    /// <summary>
-    /// Every suite <see cref="EngineSource"/> claims to be compiled into. The worker's test
-    /// project alone, since the playground's own services left the tree.
-    /// </summary>
-    private static readonly string[] EngineConsumers =
-    [
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests/Rendlio.Playground.Worker.Tests.csproj",
-    ];
 
     /// <summary>
     /// The jobs allowed to run somewhere other than Linux, and the argument for each — which is
@@ -1063,59 +1048,6 @@ public sealed class PlatformSensitivityGateTests
                 + "so this is green here and broken there, on the one class of file "
                 + $"{GateScript} cannot check for you ({DevelopmentDoc} §6 row 8). Bind it and quote it: "
                 + "`$classpath = Join-Path $bin '*'` then `-cp \"$classpath\"`.");
-    }
-
-    [Fact]
-    public void The_container_engine_subsection_survives_and_the_diagnostic_it_names_is_wired_everywhere()
-    {
-        // The second half of the same asymmetry §6 is about, and it cost an hour before it was
-        // written down: the container engine every apps/ storage row reaches its emulator through
-        // stops under sustained load, and the loss arrives as three unrelated-looking failures. The
-        // prose is a contract for the same reason the checklist above is — nothing in the build would
-        // notice it being dropped — so the same three things are pinned: that it is still there, that
-        // the recovery it publishes is still in it, and that everything it points at exists.
-        string root = RepoRoot();
-        string checklist = File.ReadAllText(
-            Path.Combine(root, DevelopmentDoc.Replace('/', Path.DirectorySeparatorChar)));
-
-        Assert.Contains("### " + EngineHeading, checklist, StringComparison.Ordinal);
-
-        // The recovery, which is the one line a reader needs at 2am and the one nobody could derive.
-        Assert.Contains("rdctl shutdown", checklist, StringComparison.Ordinal);
-
-        string source = Path.Combine(root, EngineSource.Replace('/', Path.DirectorySeparatorChar));
-        Assert.True(
-            File.Exists(source),
-            $"{EngineSource} is missing, but {DevelopmentDoc} §6 tells a reader that is what puts the"
-                + " engine's own state on a failed storage row.");
-
-        // Both directions, so the pointer cannot dangle either way: the diagnostic sends a reader to
-        // that subsection by name, and a renamed heading has to fail here rather than in a message
-        // nobody reads until something has already gone wrong.
-        string diagnostic = File.ReadAllText(source);
-        Assert.Contains(EngineHeading, diagnostic, StringComparison.Ordinal);
-        Assert.Contains(DevelopmentDoc, diagnostic, StringComparison.Ordinal);
-
-        // And the claim that makes it shared rather than copied. A lane that dropped the link would
-        // still build, still pass, and quietly stop naming the engine on its own reds — which is the
-        // whole failure this replaced, one suite at a time.
-        foreach (string consumer in EngineConsumers)
-        {
-            string project = Path.Combine(root, consumer.Replace('/', Path.DirectorySeparatorChar));
-
-            Assert.True(File.Exists(project), $"{consumer} does not exist.");
-
-            // ROUND 1 [Low]: the Include and the file name on ONE line, not both somewhere in the
-            // file. Every one of these csproj files also names ContainerEngine.cs in the comment
-            // above the item, so a lane that dropped the <Compile Include> and kept the comment
-            // satisfied a whole-file search — which is the exact regression this row is here for.
-            Assert.True(
-                File.ReadLines(project).Any(line =>
-                    line.Contains("<Compile Include", StringComparison.Ordinal)
-                    && line.Contains("ContainerEngine.cs", StringComparison.Ordinal)),
-                $"{consumer} does not compile in {EngineSource}, so that lane no longer names the"
-                    + " container engine on its own storage reds.");
-        }
     }
 
     /// <summary>

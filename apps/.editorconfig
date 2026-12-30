@@ -17,8 +17,3 @@
 [*/*.Tests/**.cs]
 dotnet_diagnostic.IDE1006.severity = suggestion
 dotnet_diagnostic.CA1707.severity = none
-
-# The other shape of the same convention: apps/<lane>/tests/... (apps/converter-worker/tests/).
-[*/tests/**.cs]
-dotnet_diagnostic.IDE1006.severity = suggestion
-dotnet_diagnostic.CA1707.severity = none

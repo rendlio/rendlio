@@ -55,22 +55,20 @@ public sealed class ReleaseArchiveLicenceGateTests
     /// The product image's recipe — the third distribution, and the one whose staging is a
     /// <c>COPY</c> rather than a <c>cp</c>.
     /// </summary>
-    private const string ImageDockerfile = "apps/converter-worker/Dockerfile.sheets";
+    private const string ImageDockerfile = "apps/container/Dockerfile";
 
     /// <summary>
     /// Where the image keeps the CLI, and therefore where both root documents and
-    /// <see cref="Licenses"/> have to be. Not <c>/usr/share/rendlio/licenses/</c>: the image is a
-    /// lift of the worker image's publish directory, so everything is beside the binary, exactly
-    /// as it is in an archive.
+    /// <see cref="Licenses"/> have to be. Not <c>/usr/share/rendlio/licenses/</c>: the image holds
+    /// the publish directory as it is, so everything is beside the binary, exactly as in an archive.
     /// </summary>
     private const string ImageCliDirectory = "/opt/rendlio";
 
     /// <summary>
-    /// The build context of every image built from this repository (<c>.dockerignore</c>'s own
-    /// header says why it is the root), and so the file that decides whether the
+    /// What the build of the image does not see, and so the file that decides whether the
     /// <see cref="ImageDockerfile"/> <c>COPY</c> can see what it names.
     /// </summary>
-    private const string DockerIgnore = ".dockerignore";
+    private const string DockerIgnore = ImageDockerfile + ".dockerignore";
 
     /// <summary>
     /// The repository variable every publishing step in <see cref="Workflow"/> is conditioned on —
@@ -241,21 +239,9 @@ public sealed class ReleaseArchiveLicenceGateTests
     [Fact]
     public void The_product_image_stages_the_root_documents_from_the_build_context()
     {
-        // The image is the THIRD distribution of the same two documents, and the only one whose
-        // staging is not a `cp`. `release.yml` builds `ghcr.io/rendlio/sheets` on every tag and
-        // pushes it behind the launch-day switch; `Dockerfile.sheets` calls it "The image a
-        // user pulls". Its whole content contract used to be one line — the lift of the worker
-        // image's `/opt/rendlio/`, which carries `licenses/` because it is a publish of
-        // src/Rendlio.Cli, and carries neither root document because no publish of any project
-        // can. So the image needed a `COPY` of its own, and this row is what keeps it there:
-        // nothing else in the repository builds this Dockerfile, so between releases there is no
-        // execution of it anywhere to notice the line going missing.
-        //
-        // Not an `<None Include="../../LICENSE.txt">` on src/Rendlio.Cli, deliberately, and
-        // `Directory.Build.targets` records why: apps/converter-worker's image tests derive the
-        // Dockerfile's COPY set from each published project's own file includes, and an include
-        // reaching out to the repo root would demand the file in a build context that has no such
-        // file.
+        // The image is the third distribution of the same two documents, and the only one whose staging
+        // is not a `cp`. No publish of a project can carry a document of the repository root, so the
+        // Dockerfile has a `COPY` of its own for them, and this row is what keeps it there.
         string dockerfile = ReadRepositoryText(ImageDockerfile);
 
         dockerfile.ShouldContain(
@@ -267,21 +253,14 @@ public sealed class ReleaseArchiveLicenceGateTests
                     + "distributed copy keep the licence and the notices that came with it, and FS-10 "
                     + "§1 says every distribution carries it.");
 
-        // Self-check: the lift is what puts `licenses/` in the image, and the assertion above is
-        // only interesting alongside it. A Dockerfile that stopped lifting the CLI directory would
-        // be a different image entirely.
+        // The published directory is what puts `licenses/` in the image.
         dockerfile.ShouldContain(
-            $"COPY --from=worker-image {ImageCliDirectory}/ {ImageCliDirectory}/",
+            $"COPY --from=build /out/cli/ {ImageCliDirectory}/",
             customMessage:
-                $"{ImageDockerfile} no longer lifts {ImageCliDirectory}/ from the worker image, so "
+                $"{ImageDockerfile} no longer copies the published command to {ImageCliDirectory}/, so "
                     + $"`{Licenses}/` reaches the image by some route this class cannot see.");
 
-        // And the context has to be able to see them. This is the silent break the `COPY` above
-        // cannot defend itself against: `.dockerignore` sits at the repo root because a build
-        // context cannot reach above its own directory, it applies to every image built here, and
-        // an entry excluding either document turns the `COPY` into a build failure on a tag —
-        // which is the one place nobody is watching. `WorkerImageTests` makes the same
-        // cross-check for the worker Dockerfile, from the other side.
+        // And the context has to be able to see them.
         string[] excluded =
         [
             .. ReadRepositoryText(DockerIgnore)
@@ -299,30 +278,17 @@ public sealed class ReleaseArchiveLicenceGateTests
             excluded.ShouldNotContain(
                 document,
                 customMessage:
-                    $"{DockerIgnore} excludes '{document}' from every build context in this "
-                        + $"repository, so {ImageDockerfile}'s `COPY` of it cannot succeed and the "
-                        + "image build fails on a tag.");
+                    $"{DockerIgnore} excludes '{document}', so {ImageDockerfile}'s `COPY` of it "
+                        + "cannot succeed.");
         }
     }
 
     [Fact]
     public void The_product_image_is_built_with_the_repository_root_as_its_context()
     {
-        // The other half of the `.dockerignore` cross-check above, on the same argument. That one
-        // holds the context's EXCLUSIONS; this one holds which directory the context is. A `COPY`
-        // naming a repo-root file is satisfiable only from a context rooted there, and
-        // `Dockerfile.sheets`' own comment states the dependency as a fact about this workflow —
-        // "The build context is the repository root (release.yml passes `.`)". Narrow the context
-        // to `apps/converter-worker/` and every assertion in this class stays green while the two
-        // root documents leave the reach of the `COPY` that carries them.
-        //
-        // The failure it prevents is a build failure rather than a silent ship, which is exactly
-        // what the row above prevents too, and the reason both are worth holding is the reason
-        // that row gives: the workflow runs on a `v*` tag and on nothing else, so the one place
-        // this breaks is the one place nobody is watching.
-        //
-        // Docker takes the context as the last positional argument, so that is what this reads —
-        // not a substring match on " .", which the `-f` path or an image tag could satisfy.
+        // A `COPY` that names a file of the repository root is satisfied only by a context rooted there.
+        // Docker takes the context as the last positional argument, so that is what this reads, and not a
+        // substring match on " .", which the `-f` path or an image tag could satisfy.
         List<(string Label, string Body)> steps = Steps();
 
         (string Label, string Body)[] builds =
@@ -354,8 +320,8 @@ public sealed class ReleaseArchiveLicenceGateTests
     public void The_product_image_is_read_back_and_requires_what_an_archive_requires()
     {
         // The image's half of "read the finished artefact, not the directory it was built from".
-        // Two mechanisms promise those seven paths — a `COPY` for the two root documents and the
-        // worker lift for the five under `licenses/` — and a step that reads the built image is the
+        // Two mechanisms promise those paths — a `COPY` for the two root documents and the publish of
+        // the command for those under `licenses/` — and a step that reads the built image is the
         // only thing that can say whether either happened. The required list is cross-checked
         // against the build output for the same reason the archive's is: a sixth text added to
         // `licenses/` by any project is a red here until the workflow knows to look for it.
@@ -404,7 +370,7 @@ public sealed class ReleaseArchiveLicenceGateTests
                 + ImageDockerfile
                 + " ships in silence.");
 
-        int build = steps.FindIndex(step => step.Body.Contains("Dockerfile.sheets", StringComparison.Ordinal));
+        int build = steps.FindIndex(step => step.Body.Contains(ImageDockerfile, StringComparison.Ordinal));
         build.ShouldBeGreaterThanOrEqualTo(
             0,
             $"No step in {Workflow} builds {ImageDockerfile} any more — this assertion would pass "

@@ -64,17 +64,7 @@ public sealed class StandingAssertionsSelfTests
     /// <param name="assertion">Which standing assertion the mutation breaks.</param>
     /// <param name="json">The mutated report.</param>
     [Theory]
-    // DisableDiscoveryEnumeration, and it is load-bearing: BrokenReports drives a real C1 convert,
-    // and xUnit calls a [MemberData] factory at DISCOVERY, which happens before VSTest applies
-    // --filter. Without this the convert runs on every leg — including the real-CLI leg, which
-    // excludes `Row=selftest` because the classes that convert, this one among them, do it from a
-    // [MemberData] factory (.github/workflows/apps-ci.yml; the diagnose-only reason that file used
-    // to give expired with RE-992's convert cutover, and the flag is what the current one rests
-    // on). Measured: with the binary unavailable the factory threw during discovery, xUnit fell
-    // back to a single non-pre-enumerated case, and the row filter then dropped it — a swallowed
-    // failure reading as a green leg. Deferred to execution, the filter reaches the theory first
-    // and the factory never runs. The stub leg, which excludes nothing, is unaffected: the cases
-    // still run and still report one result each.
+    // Not at discovery: the factory converts a workbook.
     [MemberData(nameof(BrokenReports), DisableDiscoveryEnumeration = true)]
     public void A_report_that_breaks_one_standing_assertion_is_rejected(string assertion, string json)
     {
@@ -99,7 +89,7 @@ public sealed class StandingAssertionsSelfTests
         return new TheoryData<string, string>
         {
             // Assertion 1 — schema. `additionalProperties: false` on the envelope (FS-09 §2.1).
-            { "assertion 1 (schema)", Insert(valid, "\"playgroundJobId\": \"abc\",") },
+            { "assertion 1 (schema)", Insert(valid, "\"unknownMember\": \"abc\",") },
 
             // Assertion 2, first clause — result.exitCode == the process exit code. Schema-valid:
             // 2 is inside the 0..5 range, and it is the pairing that is wrong.
@@ -113,11 +103,6 @@ public sealed class StandingAssertionsSelfTests
             // it: the schema has no cross-field constraint, and each §2 row asserts only its own
             // status.
             { "assertion 2 (ladder)", Replace(valid, "\"status\": \"success\"", "\"status\": \"warnings\"") },
-
-            // Assertion 6 — filename privacy (FS-16 §3.1 step 10). `fileName` is schema-optional, so
-            // the schema is happy and the assertion is the only thing standing between the report
-            // and the uploader's file name.
-            { "assertion 6 (input.fileName)", Replace(valid, "\"sizeBytes\":", "\"fileName\": \"leak.xlsx\",\n    \"sizeBytes\":") },
         };
     }
 

@@ -45,8 +45,6 @@
 /.github/                       @DimitrieVatra
 /src/Rendlio.Analyzers/         @DimitrieVatra
 
-# The converter worker and the command-line contract under apps/
-/apps/converter-worker/         @DimitrieVatra
-/apps/playground-telemetry/     @DimitrieVatra
-/apps/stub-cli/                 @DimitrieVatra
+# The container image and the command-line contract under apps/
+/apps/container/                @DimitrieVatra
 /apps/cli-conformance/          @DimitrieVatra

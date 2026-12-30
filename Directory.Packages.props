@@ -58,30 +58,20 @@
     <PackageVersion Include="PDFsharp" Version="6.2.0" />
   </ItemGroup>
 
-  <ItemGroup Label="PdfSharp's mandatory transitives — engine graph and the Lane B services">
+  <ItemGroup Label="PdfSharp's mandatory transitives">
     <!-- ADR-001 Addendum A §A.7, settled 2026-11-06. PDFsharp 6.2.0's nuspec depends on
          Microsoft.Extensions.Logging 8.0.1 and System.Security.Cryptography.Pkcs 8.0.1 in ALL
          THREE of its dependency groups (net6.0, net8.0, netstandard2.0), so neither is
          declinable: "PdfSharp in M1" and "no Microsoft.Extensions.* in the engine graph" cannot
-         both hold, and ADR-001's decision line already chose the first. These pins live here
-         rather than in an apps/-labelled group below because that is the whole mechanical content
-         of the ruling.
+         both hold, and ADR-001's decision line already chose the first.
 
-         WHY THE PIN HAD TO MOVE AND WIDENING THE POLICY ALONE WOULD NOT DO. The six
-         Microsoft.Extensions.* rows are projects-only. Widen them to name the engine projects and
-         RealRepositoryTests.No_apps_only_pin_is_scoped_to_an_engine_directory fires — no pin in an
-         apps/-labelled ItemGroup may name a directory outside apps/. Leave them and the gate
-         fires DEP008, 36 times over six projects. Both arms were run; there is no third setting of
-         that dial, and a pin outside the lane groups is what lets one row serve both.
-
-         ONLY THREE OF THE SIX ARE HERE. DependencyInjection.Abstractions, Options and Primitives
-         are pinned nowhere at all: they are in the NU1004 set ADR-010 records (recorded, not
-         pinnable), they reach every graph that needs them transitively, and their policy rows are
-         the whole of their containment. That asymmetry is ADR-010's and this group does not touch
-         it.
+         ONLY THREE OF THE SIX Microsoft.Extensions.* IDS ARE HERE. DependencyInjection.Abstractions,
+         Options and Primitives are pinned nowhere at all: pinning one invalidates every lock file that
+         has it (NU1004). They reach every graph that needs them transitively, and their policy rows are
+         the whole of their containment.
 
          THE TWO System.* IDS ARE THE REST OF THE FORCED CLOSURE. They were pinned ahead of their
-         first consumer, exactly as the two lane groups below pin theirs, because a policy row stays
+         first consumer, because a policy row stays
          live only while it matches a pin or the graph (DEP010) and at that point nothing in the
          tree referenced PDFsharp. The consumer has since arrived: src/Rendlio.Render.Pdf carries
          the reference (RE-689), so both ids now resolve as CentralTransitive in real lock files —
@@ -211,49 +201,6 @@
          diff not reflected in the baselines fails the build). Pinned now so the
          M4 wiring is a one-line PackageReference. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
-  </ItemGroup>
-
-  <ItemGroup Label="apps/converter-worker (Lane B) — lane-only; the shared Microsoft.Extensions.* pins moved out (ADR-001 §A.7)">
-    <!-- The converter worker, whose image the release builds on, and the FS-16 metric contract it
-         shares with apps/playground-telemetry. Licence checks: ADR-010. Every id below stands in
-         spec/dependency-policy.json with restriction "projects-only", so DEP008 fires on one of them
-         in any other graph. The transitive graph is pinned too, except the ids an engine lock file
-         also resolves: pinning one of those invalidates every lock file that has it (NU1004).
-         The online playground's own services are gone, and their pins with them. -->
-    <!-- Storage data planes. Azure.Storage.Common and System.IO.Hashing are transitive. -->
-    <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.1" />
-    <PackageVersion Include="Azure.Storage.Common" Version="12.28.0" />
-    <PackageVersion Include="Azure.Storage.Queues" Version="12.27.1" />
-    <PackageVersion Include="System.IO.Hashing" Version="10.0.3" />
-    <!-- Hosting: the parts of the generic host the worker resolves outside the shared framework. -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Configuration" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
-    <!-- Telemetry: OpenTelemetry with the OTLP exporter. -->
-    <PackageVersion Include="OpenTelemetry" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Api" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Api.ProviderBuilderExtensions" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.18.0" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.18.0" />
-    <!-- Integration tests against a local Azurite container — test-only, and the one family here
-         that never reaches a deployed service. Testcontainers 4.14.0 talks to the Docker daemon
-         through Docker.DotNet.Enhanced (its own maintained fork of Docker.DotNet, seven ids) and
-         reaches remote daemons over SSH.NET; BouncyCastle.Cryptography and SharpZipLib are
-         SSH.NET's. SharpZipLib is MIT from 1.0 onward — the GPL-with-exception licence it carried
-         before that is why the id is spelled out here rather than waved through. -->
-    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
-    <PackageVersion Include="Docker.DotNet.Enhanced" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.Handler.Abstractions" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.LegacyHttp" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.NPipe" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.NativeHttp" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.Unix" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.X509" Version="4.3.3" />
-    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
-    <PackageVersion Include="SharpZipLib" Version="1.4.2" />
-    <PackageVersion Include="Testcontainers" Version="4.14.0" />
-    <PackageVersion Include="Testcontainers.Azurite" Version="4.14.0" />
   </ItemGroup>
 
 </Project>

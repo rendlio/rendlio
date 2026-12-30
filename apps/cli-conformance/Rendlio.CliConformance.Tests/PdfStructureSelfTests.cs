@@ -63,10 +63,7 @@ public sealed class PdfStructureSelfTests
         string page,
         string catalogue)
     {
-        // The RE-1037 defect, pinned here rather than only on the real leg: the stub writes the
-        // spaced spelling and PdfSharp — which the engine emits through — writes the tight one, so
-        // a reader that asks for either substring literally is green against one binary and red
-        // against the other for a reason the CLI contract never mentions.
+        // PdfSharp writes the tight spelling, other writers the spaced one. Both are lawful.
         //
         // The `tight` row found a second one while it was being written: `Reference` split the
         // trailing `R>>` of `/Pages 2 0 R>>` on white space only and read the token as `R>>`, so a
@@ -148,8 +145,7 @@ public sealed class PdfStructureSelfTests
     /// offsets are measured rather than asserted.
     /// </summary>
     /// <remarks>
-    /// The same layout <c>apps/stub-cli/Program.cs</c> writes, which is what makes these documents
-    /// answerable by the rest of the reader: an offset that does not land on <c>N 0 obj</c> is the
+    /// An offset that does not land on <c>N 0 obj</c> is the
     /// one thing it refuses before it reads any dictionary at all.
     /// </remarks>
     /// <param name="objects">The object bodies, in order.</param>

@@ -99,7 +99,8 @@ internal static class SelfTest
         // policy is edited.
         string testOnly = FirstWithRestriction(policy, Restriction.NotInSrc);
         PolicyPackage harnessOnly = policy.Packages.First(static entry =>
-            entry.Restriction == Restriction.ProjectsOnly);
+            entry.Restriction == Restriction.ProjectsOnly
+            && !entry.Projects.Any(static project => project.StartsWith("src/", StringComparison.Ordinal)));
         PackageUse sample = PolicyEvaluator.DistinctPackages(graph)[0];
 
         // One vendored component to mutate, and one file it declares. Read from the policy for the

@@ -20,8 +20,8 @@ namespace Rendlio.CliConformance.Tests;
 /// <para>Held centrally rather than per row because assertion 2 is a <em>standing</em> assertion:
 /// each §2 row asserts the status its own class produces, which pins the pair the row cares about
 /// and leaves every other pairing free. A report claiming <c>warnings</c> beside exit 4 would
-/// satisfy the schema (both values are in range), satisfy the row that never looked, and tell the
-/// worker's exit-code mapping (FS-16 §5 step 4) one thing while telling a human another.</para>
+/// satisfy the schema (both values are in range), satisfy the row that never looked, and tell a
+/// program one thing while telling a person another.</para>
 /// <para>"<c>diagnose</c> mode uses the same ladder", so this is not conditioned on the verb.</para>
 /// </remarks>
 internal static class Fs09Ladder

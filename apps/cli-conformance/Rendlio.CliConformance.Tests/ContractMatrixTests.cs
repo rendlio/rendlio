@@ -5,46 +5,20 @@ using System.Text.Json;
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// CONFORMANCE.md §2, executed. One row per test — T1..T12 and T14..T16 as facts, T13's four usage
-/// errors as a theory. Every invocation of the binary under test is one of the four §1 shapes
-/// verbatim with paths substituted, and every one carries <c>RENDLIO_SANDBOX=1</c>.
+/// The rows of CONFORMANCE.md. Every run is one of its four command lines with the paths filled in, and has
+/// <c>RENDLIO_SANDBOX=1</c>.
 /// </summary>
 /// <remarks>
-/// <para>Binary-agnostic: the same rows run against the stub today and the real CLI at swap day,
-/// selected by <c>CLI_UNDER_TEST</c>, with <c>CLI_UNDER_TEST_KIND</c> choosing the per-row trigger
-/// from §2's two trigger columns. Most rows have the same trigger on both binaries — §2 calls those
-/// "the strongest contract rows … same bytes in, same code out" — and their bodies never mention a
-/// kind. Three do not: T8, T9 and T10 have a stub-only trigger because the real CLI offers no way to
-/// force those outcomes, so they carry <see cref="StubOnlyFactAttribute"/> and skip against the real
-/// binary with the reason CONFORMANCE.md gives (<see cref="RealLegGaps"/>). T12 joined them when
-/// the progressive leg was armed, on OPEN-A rather than on a missing trigger: §2's exit 2 and
-/// FS-09 §3's <c>skipped</c> are two normative texts and RFC-0001 §2 asks which governs. T14's two
-/// triggers differ in what they assert rather than in whether they run, and
-/// <see cref="AssertTheSandboxWasAcknowledged"/> is the switch.</para>
-/// <para>Every row's standing assertions (schema validity, exit-code and ladder consistency,
-/// absent <c>input.fileName</c>) run inside
-/// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only what
-/// §2's "Report assertions" column says that the standing three do not already cover. The last of
-/// them is per-binary — declined against the real CLI under OPEN-C and carried there by
-/// <see cref="FileNamePrivacyTests"/> — and no row's body mentions that either.</para>
-/// <para>The <c>Row</c> trait carries each row's id, which is how a leg selects a row subset:
-/// CONFORMANCE.md §5's progressive leg is "real CLI, rows T4–T6, T11–T13" — and T15 since
-/// RE-1040 — i.e. a <c>--filter</c> expression rather than an edit to this file. A row that leaves
-/// the filter leaves the leg, so the two move together or the leg quietly stops asking.</para>
+/// What every row is held to (the schema, the exit code and FS-09 §4's word for it) stands in
+/// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only what is
+/// special to it.
 /// </remarks>
 public sealed class ContractMatrixTests
 {
     /// <summary>
-    /// Row T16's <c>--pages</c> value: a selection that overruns every fixture in this lane, on
-    /// either binary.
+    /// Row T16's <c>--pages</c> value: far past the end of every fixture, so the row needs no page count of
+    /// its own.
     /// </summary>
-    /// <remarks>
-    /// Far past the end rather than one page past it, so the row needs no page count of its own and
-    /// says the same thing to two binaries that paginate the same workbook differently — the stub's
-    /// document is three pages, the engine's two. FS-10 OPEN-10 names the <b>smallest</b> page the
-    /// selection reaches past the end, which is why the row asserts the value it typed and not the
-    /// number in the message: that number is a property of the document and differs per binary.
-    /// </remarks>
     private const string OverrunningSelection = "1-99";
 
     // ---- T1: valid xlsx -> exit 0 -----------------------------------------------------------
@@ -66,7 +40,7 @@ public sealed class ContractMatrixTests
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
 
         // FS-09 §4's severity floor: exit 0 leaves room for `info` entries and for nothing above
-        // them. The engine writes one here, W5002, for the font it substitutes; the stub writes none.
+        // them. The engine writes one here, W5002, for the font it substitutes.
         report.WarningCodesAboveInfo.ShouldBeEmpty(
             "A clean convert carries no warning that would move its verdict.");
 
@@ -123,12 +97,8 @@ public sealed class ContractMatrixTests
         using var scratch = ScratchDirectory.ForRow("T3");
         string input = RepoPaths.Fixture(Fixtures.Valid);
 
-        // C1 first, and not as scenery: FS-16 §5 runs step 5 after the convert of step 3, and
-        // `pages.count` is the one thing step 5 needs from that report. C3's selection is clamped
-        // to it (Invocations.ThumbnailPages) because FS-10 OPEN-10 refuses one that overruns the
-        // document — row T16 is that refusal. Reading the count rather than assuming a fixture
-        // property is also what keeps this row binary-agnostic: the same two sheets paginate to
-        // three pages on the stub and to two on the engine, and the row holds on both.
+        // C1 first, for its `pages.count`: C3's selection is clamped to it (Invocations.ThumbnailPages),
+        // because a selection past the end of the document is refused (row T16).
         string reportPath = scratch.File("report.json");
         CliUnderTest.Result convert = CliUnderTest.Run(
             Invocations.C1(input, scratch.File("out.pdf"), reportPath));
@@ -140,7 +110,7 @@ public sealed class ContractMatrixTests
 
         // The directory is the caller's to create. FS-10 OPEN-21's shipped fallback makes an absent
         // `-o` directory invalid input under `--format png`, refused before the input is opened —
-        // so every C3 caller creates it, the worker (FS-16 §5 step 5) included.
+        // so every caller of C3 creates it.
         string thumbnails = scratch.File("thumbs");
         Directory.CreateDirectory(thumbnails);
 
@@ -236,25 +206,6 @@ public sealed class ContractMatrixTests
         AssertInvalidInput("T5", Fixtures.Encrypted);
     }
 
-    /// <summary>
-    /// The other half of row T5 — "stderr message mentions password removal". A remedy the user can
-    /// act on is the FS-10 §4 exit-3 contract ("Message says exactly what and the remedy").
-    /// </summary>
-    /// <remarks>
-    /// Its own test, and stub-only, because it is the one claim in the row that this fixture cannot
-    /// put to the real binary: CONFORMANCE.md OPEN-D. The class assertions above hold on both
-    /// binaries and stay on the leg; only the message claim is declined, for the same reason
-    /// assertion 6 is declined at the assertion rather than by deleting the rows that trip it.
-    /// </remarks>
-    [StubOnlyFact(RealLegGaps.OpenD)]
-    [Trait("Row", "T5")]
-    public void T5_the_message_names_the_remedy_for_a_password_protected_container()
-    {
-        CliUnderTest.Result run = AssertInvalidInput("T5-remedy", Fixtures.Encrypted);
-
-        run.StdErr.ShouldContain("password", Case.Insensitive);
-    }
-
     [Fact]
     [Trait("Row", "T6")]
     public void T6_a_zip_that_is_not_a_workbook_is_invalid_input()
@@ -262,7 +213,7 @@ public sealed class ContractMatrixTests
         AssertInvalidInput("T6", Fixtures.Renamed);
     }
 
-    // ---- T7: xlsm with VBA -> exit 2, output written -----------------------------------------
+    // ---- T7: xlsm with VBA -> exit 1, output written -----------------------------------------
 
     [Fact]
     [Trait("Row", "T7")]
@@ -275,9 +226,6 @@ public sealed class ContractMatrixTests
 
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C1(input, output, reportPath));
 
-        // Every expectation this row has of a VBA workbook comes from VbaContract, and nothing else
-        // in this file states any of it: CONFORMANCE.md OPEN-A says these values move the day the
-        // RFC is ruled on, and both rows have to move with them in one edit.
         run.ExitCode.ShouldBe(VbaContract.ExitCode, run.StdErr);
         AssertStreamContract(run, output);
 
@@ -286,81 +234,6 @@ public sealed class ContractMatrixTests
 
         // "output written" — exit <= 2 means the document exists (FS-10 §4 scripting contract).
         PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
-    }
-
-    // ---- T8: resource limit -> exit 4, no output ---------------------------------------------
-
-    [StubOnlyFact(RealLegGaps.OpenBZipBombFixture)]
-    [Trait("Row", "T8")]
-    public void T8_a_resource_limit_deletes_the_output_and_reports_resource_limit()
-    {
-        using var scratch = ScratchDirectory.ForRow("T8");
-        string output = scratch.File("out.pdf");
-        string reportPath = scratch.File("report.json");
-
-        CliUnderTest.Result run = CliUnderTest.Run(
-            Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), output, reportPath),
-            StubOnlyHook("PLAY_STUB_EXIT", "4"));
-
-        run.ExitCode.ShouldBe(4, run.StdErr);
-        AssertStreamContract(run, output);
-
-        // status `resource-limit` is §1 assertion 2's ladder value for exit 4, asserted centrally.
-        CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-    }
-
-    // ---- T9: timeout -> exit 4 with W8109 ---------------------------------------------------
-
-    [StubOnlyFact(RealLegGaps.OpenB)]
-    [Trait("Row", "T9")]
-    public void T9_a_timeout_reports_resource_limit_and_carries_W8109()
-    {
-        using var scratch = ScratchDirectory.ForRow("T9");
-        string output = scratch.File("out.pdf");
-        string reportPath = scratch.File("report.json");
-
-        CliUnderTest.Result run = CliUnderTest.Run(
-            Invocations.C1WithTimeout(RepoPaths.Fixture(Fixtures.Valid), output, reportPath, 1),
-            StubOnlyHook("PLAY_STUB_SLEEP_MS", "1500"));
-
-        run.ExitCode.ShouldBe(4, run.StdErr);
-        AssertStreamContract(run, output);
-
-        var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-
-        // W8109 is what lets the worker tell `failed/timeout` from `failed/resource_limit`
-        // (FS-16 §5 step 4) — the two share exit 4, so the code is the only discriminator.
-        report.WarningCodes.ShouldContain("W8109");
-        report.WarningMessage("W8109").ShouldContain("1", Case.Sensitive);
-        report.WarningMessage("W8109").ShouldContain("timeout", Case.Insensitive);
-    }
-
-    // ---- T10: internal error -> exit 5, no report --------------------------------------------
-
-    [StubOnlyFact(RealLegGaps.OpenB)]
-    [Trait("Row", "T10")]
-    public void T10_an_internal_error_exits_5_and_asks_for_an_issue()
-    {
-        using var scratch = ScratchDirectory.ForRow("T10");
-        string output = scratch.File("out.pdf");
-        string reportPath = scratch.File("report.json");
-
-        CliUnderTest.Result run = CliUnderTest.Run(
-            Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), output, reportPath),
-            StubOnlyHook("PLAY_STUB_EXIT", "5"));
-
-        run.ExitCode.ShouldBe(5, run.StdErr);
-        AssertStreamContract(run, output);
-
-        // FS-10 §4: "Message asks to file an issue with --verbose log; never silently swallowed."
-        run.StdErr.ShouldContain("issue", Case.Insensitive);
-        run.StdErr.ShouldContain("--verbose", Case.Sensitive);
-
-        // §3's hook table: exit 5 produces no report. The worker maps this to
-        // failed/internal_error plus an ops alert on the strength of the exit code alone. This is
-        // also why exit 5 is outside assertion 1's "exit <= 4" scope.
-        File.Exists(reportPath).ShouldBeFalse(
-            "PLAY_STUB_EXIT=5 simulates a crash, and a crashed run has no report to write.");
     }
 
     // ---- T11: diagnose, clean file -> exit 0 -------------------------------------------------
@@ -398,15 +271,9 @@ public sealed class ContractMatrixTests
         run.StdErr.ShouldNotContain(Fixtures.CellSentinel, Case.Sensitive);
     }
 
-    // ---- T12: diagnose, VBA file -> exit 2 --------------------------------------------------
+    // ---- T12: diagnose, VBA file -> exit 1 --------------------------------------------------
 
-    // OPEN-A, not a real-CLI defect. §2 gives this row exit 2 / `unsupported-content` on FS-16
-    // §13's authority; the real binary follows FS-09 §3 and exits 1 with W1010. Both are a
-    // normative text, RFC-0001 §2 asks which governs, and nothing here anticipates the answer — so
-    // the row declines against the real binary and is rostered, the same shape T8–T10 use. Its
-    // twin T7 states the same expectation through the same VbaContract and carries no attribute:
-    // see RealLegGaps.OpenA for why a skip no leg observes is worse than none.
-    [StubOnlyFact(RealLegGaps.OpenA)]
+    [Fact]
     [Trait("Row", "T12")]
     public void T12_diagnose_on_a_vba_file_reports_the_vba_contract_and_still_writes_no_document()
     {
@@ -416,7 +283,6 @@ public sealed class ContractMatrixTests
         CliUnderTest.Result run = CliUnderTest.Run(
             Invocations.C4(RepoPaths.Fixture(Fixtures.Vba), reportPath));
 
-        // Same single source as T7: OPEN-A moves both rows or neither.
         run.ExitCode.ShouldBe(VbaContract.ExitCode, run.StdErr);
         AssertStreamContract(run, documentPath: null);
 
@@ -523,8 +389,6 @@ public sealed class ContractMatrixTests
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
         PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
-
-        AssertTheSandboxWasAcknowledged(run, report);
     }
 
     // ---- T15: the option names a sheet the workbook has not got -> exit 3 with a report -------
@@ -541,12 +405,8 @@ public sealed class ContractMatrixTests
     /// package. So this row and T13 partition §4's exit-3 class by <em>when</em> the refusal is
     /// decided rather than by how the mistake reads to a user, and the report is the observable
     /// difference between the two halves.</para>
-    /// <para>What it deliberately does not read: <c>sheets[]</c>. The two binaries answer
-    /// differently there — the engine's payload section is empty because nothing was laid out, the
-    /// stub's lists the workbook's declared sheets on every terminal condition, including T8's —
-    /// and no FS section says which a refused run should carry. <c>pages.count</c> is the field
-    /// FS-09 §2 does pin for this case ("0 for diagnose / failures"), and it is the one asserted.
-    /// </para>
+    /// <para>What it deliberately does not read: <c>sheets[]</c>. No FS section says what a refused run
+    /// carries there.</para>
     /// </remarks>
     [Fact]
     [Trait("Row", "T15")]
@@ -579,37 +439,6 @@ public sealed class ContractMatrixTests
 
         // FS-09 §2: "0 for diagnose / failures".
         report.PageCount.ShouldBe(0);
-    }
-
-    // ---- helpers ---------------------------------------------------------------------------
-
-    /// <summary>
-    /// Row T14's per-binary trigger — the one §2 row whose two trigger cells ask for different
-    /// assertions rather than the same ones twice.
-    /// </summary>
-    /// <remarks>
-    /// The stub's cell is "acknowledge no-op", and the acknowledgement is observable: a line on
-    /// stderr and <c>sandbox: true</c> in the free-form <c>options</c> echo. Neither is pinned for
-    /// the real CLI — FS-10 §7 says the effective values are echoed but names no key, and no FS
-    /// pins a wording — so asserting them against the real binary would be this suite inventing
-    /// contract. The real cell instead reads "FS-12 §16 … asserted by the engine's own
-    /// SEC-sandbox-options fixture, not re-tested here", which leaves the row's own claim as the
-    /// exit code the caller already asserted: the variable does not fail the run.
-    /// </remarks>
-    /// <param name="run">The invocation's outcome.</param>
-    /// <param name="report">Its report.</param>
-    private static void AssertTheSandboxWasAcknowledged(CliUnderTest.Result run, CompatReport report)
-    {
-        if (!string.Equals(CliUnderTest.Kind, CliUnderTest.StubKind, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        run.StdErr.ShouldContain("RENDLIO_SANDBOX=1", Case.Sensitive);
-
-        // Non-vacuous only because StubFidelityTests runs the same invocation without the variable
-        // and asserts this reads false; on its own, a constant would satisfy it.
-        report.Option("sandbox").GetBoolean().ShouldBeTrue();
     }
 
     /// <summary>
@@ -683,11 +512,6 @@ public sealed class ContractMatrixTests
     /// key <c>timeoutSeconds</c> and <c>--max-memory</c> the key <c>maxMemoryBytes</c> — in
     /// <b>bytes</b>, which that row argues for because <c>RENDLIO_MAX_MEMORY</c> is a byte count and
     /// megabytes cannot carry it without rounding.</para>
-    /// <para>Shared by the two rows rather than spelled twice, and asserted at all because the two
-    /// binaries once disagreed about it: until RE-1037 the stub echoed <c>timeout</c> and
-    /// <c>maxMemoryMb</c>, which no normative table names, so these rows were green on the stub and
-    /// red the moment they were pointed at a binary implementing §7.1. A key this suite reads is a
-    /// key both binaries have to write.</para>
     /// </remarks>
     /// <param name="report">The run's report.</param>
     private static void AssertTheLimitsAreEchoedInTheFS10Spelling(CompatReport report)
@@ -724,18 +548,6 @@ public sealed class ContractMatrixTests
             report.WarningCodes.ShouldContain(code);
         }
     }
-
-    /// <summary>
-    /// A hook that exists only on the stub (CONFORMANCE.md §3), guarded so that a row reaching one
-    /// without <see cref="StubOnlyFactAttribute"/> fails loudly rather than sending a
-    /// <c>PLAY_*</c> variable to a binary that ignores it. Lives on <see cref="CliUnderTest"/>
-    /// because <see cref="StubHookTests"/> needs the same guard.
-    /// </summary>
-    /// <param name="name">The <c>PLAY_*</c> variable.</param>
-    /// <param name="value">Its value.</param>
-    /// <returns>The environment overlay for the run.</returns>
-    private static Dictionary<string, string> StubOnlyHook(string name, string value) =>
-        CliUnderTest.StubOnlyHook(name, value);
 
     private static string Sha256Of(string path) =>
         Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));

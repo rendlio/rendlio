@@ -100,7 +100,7 @@ public sealed class FixtureIntegrityTests
     [Fact]
     public void Renamed_xlsx_is_a_zip_with_no_workbook_part()
     {
-        // FS-16 §13 `play-renamed-zip`: it passes the API's magic check and fails in the engine.
+        // It passes a look at the first bytes and fails in the engine.
         Head(Fixtures.Renamed, 4).ShouldBe(ZipLocalFileHeader);
 
         using ZipArchive zip = Open(Fixtures.Renamed);

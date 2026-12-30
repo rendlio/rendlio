@@ -102,8 +102,8 @@ rendlio/
 ├── schemas/
 │   └── compat-report.v1.schema.json
 ├── apps/
-│   ├── playground-api/          # FS-16 (M2)
-│   └── converter-worker/        # FS-16 (M2)
+│   ├── container/               # the image ghcr.io/rendlio/sheets
+│   └── cli-conformance/         # the contract suite of the command line
 ├── site/                        # FS-17 Astro + Starlight (M2)
 └── docs/                        # URS, FS, RUBRIC, MANAGER-TODO, ADRs
 ```

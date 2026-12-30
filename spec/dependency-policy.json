@@ -1179,143 +1179,11 @@
   ],
   "packages": [
     {
-      "id": "Azure.Core",
-      "licence": "MIT",
-      "evidence": "nuspec 1.62.0: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables and Azure.Storage.Blobs — the 12.12.0 floor of the former is the binding one and is what moved the resolved version from 1.49.0 to 1.62.0, above the 1.55.0 the latter's 12.29.1 asks for. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it."
-    },
-    {
-      "id": "Azure.Storage.Blobs",
-      "licence": "MIT",
-      "evidence": "nuspec 12.29.1: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Upload and artefact storage for the FS-16 playground API (Lane B), and the containers the converter worker and the playground-cleanup job read and write."
-    },
-    {
-      "id": "Azure.Storage.Common",
-      "licence": "MIT",
-      "evidence": "nuspec 12.28.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in the Lane B lanes (see the Azure.Storage.Blobs row). It follows Azure.Storage.Queues alone into apps/playground-email, which opens a queue and no container (RE-442)."
-    },
-    {
-      "id": "Azure.Storage.Queues",
-      "licence": "MIT",
-      "evidence": "nuspec 12.27.1: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker, and the FS-16 section 7 'emails' queue that apps/playground-email consumes and the converter worker produces onto (RE-442 — the only id that lane references directly, and the one whose base64 message encoding both halves pin)."
-    },
-    {
-      "id": "BouncyCastle.Cryptography",
-      "licence": "MIT",
-      "evidence": "nuspec 2.7.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via SSH.NET, itself transitive via Testcontainers."
-    },
-    {
       "id": "DiffEngine",
       "licence": "MIT",
       "evidence": "nuspec 11.3.0: license type=expression value=MIT",
       "restriction": "not-in-src",
       "why": "Transitive via Shouldly — diff-tool launcher for failed assertions."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Testcontainers — its maintained fork of the Docker daemon client."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.Handler.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.LegacyHttp",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.NPipe",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced (Windows named-pipe daemon transport)."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.NativeHttp",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.Unix",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced (Unix-socket daemon transport)."
-    },
-    {
-      "id": "Docker.DotNet.Enhanced.X509",
-      "licence": "MIT",
-      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Docker.DotNet.Enhanced (TLS client certificates for a remote daemon)."
     },
     {
       "id": "EmptyFiles",
@@ -1353,17 +1221,6 @@
       "why": "Native assets for the osx-arm64 CLI publish. Transitive via HarfBuzzSharp on the same terms as the Win32 satellite above."
     },
     {
-      "id": "Microsoft.Bcl.AsyncInterfaces",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.10: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Core."
-    },
-    {
       "id": "Microsoft.CodeAnalysis.Analyzers",
       "licence": "MIT",
       "evidence": "nuspec 3.11.0: license type=expression value=MIT",
@@ -1399,57 +1256,11 @@
       "why": "Transitive via Microsoft.NET.Test.Sdk."
     },
     {
-      "id": "Microsoft.Extensions.Configuration",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions: reads the app settings the options classes bind."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive: IConfiguration, which every options class in the lane binds from."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.Binder",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions."
-    },
-    {
-      "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
       "id": "Microsoft.Extensions.DependencyInjection",
       "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-001",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1463,7 +1274,7 @@
         "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
+      "why": "Transitive via Microsoft.Extensions.Logging in the engine's PDF graph — PDFsharp's nuspec makes that one non-declinable (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
@@ -1471,8 +1282,6 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1489,46 +1298,11 @@
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on, and part of the closure PDFsharp's nuspec forces into the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
-      "id": "Microsoft.Extensions.Diagnostics.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
-    },
-    {
-      "id": "Microsoft.Extensions.FileProviders.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
-    },
-    {
-      "id": "Microsoft.Extensions.Hosting.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive under Microsoft.Extensions.Hosting in the Lane B services. OptionsBuilder.ValidateOnStart lives here, which turns a missing app setting into a boot error."
-    },
-    {
       "id": "Microsoft.Extensions.Logging",
       "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-001",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1542,7 +1316,7 @@
         "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host, and a declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
+      "why": "A declared dependency of PDFsharp in all three of its nuspec groups — which is the whole reason the engine's PDF graph carries this family (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Logging.Abstractions",
@@ -1550,8 +1324,6 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1568,24 +1340,11 @@
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
-      "id": "Microsoft.Extensions.Logging.Configuration",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
-    },
-    {
       "id": "Microsoft.Extensions.Options",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1599,18 +1358,7 @@
         "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive: IOptions/IValidateOptions, the typed-options model the Lane B app settings are bound to; also under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
-    },
-    {
-      "id": "Microsoft.Extensions.Options.ConfigurationExtensions",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.11: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Binds the Lane B app settings onto the typed options classes."
+      "why": "Transitive: IOptions/IValidateOptions, under Microsoft.Extensions.Logging in the engine's PDF graph (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.Extensions.Primitives",
@@ -1618,8 +1366,6 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "native/tests/Rendlio.Recalc.Native.Tests",
         "src/Rendlio.Cli",
         "src/Rendlio.Engine",
@@ -1633,40 +1379,7 @@
         "tests/Rendlio.Sheets.Tests",
         "tools/cli-spec"
       ],
-      "why": "Transitive via the Microsoft.Extensions.* family, in the Lane B hosts and in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
-    },
-    {
-      "id": "Microsoft.Identity.Client",
-      "licence": "MIT",
-      "evidence": "nuspec 4.84.2: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Identity: MSAL, the token acquisition behind the app's managed identity."
-    },
-    {
-      "id": "Microsoft.Identity.Client.Extensions.Msal",
-      "licence": "MIT",
-      "evidence": "nuspec 4.84.2: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Identity: MSAL token-cache persistence."
-    },
-    {
-      "id": "Microsoft.IdentityModel.Abstractions",
-      "licence": "MIT",
-      "evidence": "nuspec 8.14.0: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Identity.Client."
+      "why": "Transitive via the Microsoft.Extensions.* family in the engine's PDF graph under PDFsharp (ADR-001 Addendum A §A.7). native/tests/Rendlio.Recalc.Native.Tests reaches that same PDF graph through the Rendlio.Engine project reference RE-1186 added for the CF fixtures' end-to-end measurement; it declares none of this family itself."
     },
     {
       "id": "Microsoft.NET.Test.Sdk",
@@ -1711,61 +1424,6 @@
       "why": "Transitive via Microsoft.TestPlatform.TestHost. The engine's own JSON is System.Text.Json (FS-08)."
     },
     {
-      "id": "OpenTelemetry",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Tracing and metrics pipeline for the Lane B services; see ADR-010."
-    },
-    {
-      "id": "OpenTelemetry.Api",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via OpenTelemetry."
-    },
-    {
-      "id": "OpenTelemetry.Api.ProviderBuilderExtensions",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via OpenTelemetry.Extensions.Hosting."
-    },
-    {
-      "id": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Candidate OTLP sink for the Lane B OpenTelemetry pipeline; see ADR-010."
-    },
-    {
-      "id": "OpenTelemetry.Extensions.Hosting",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Hosted-service wiring for the Lane B OpenTelemetry pipeline."
-    },
-    {
       "id": "PDFsharp",
       "licence": "MIT",
       "evidence": "nuspec 6.2.0: license type=expression value=MIT",
@@ -1806,17 +1464,6 @@
       "why": "FS-00 §5 exception: PDF *reading* for the corpus harness only. The engine writes PDFs, it never reads them. Widened from tests/Rendlio.Harness alone to the pdfium closure on 2026-11-21 (RE-624, ADR-012 amendment): FS-13 §3 step 4 builds text-region and table masks from the ORACLE pdf 'via PdfPig path enumeration' and step 5 extracts both text layers with it, and since the RE-1047 lift the `harness` binary reaches step code only through tests/Rendlio.Harness.Pipeline -- so the one reader has to resolve there or steps 4-5 are inert in every run FS-13 §7 specifies as 'Steps 1-6'. The reference is in tests/Rendlio.Harness.Pipeline; tests/Rendlio.Harness also names it, because three of its rows bind the reader directly to prove the §Fixtures pairs extractable; tests/Rendlio.Harness.Cli names it as well since RE-1099 (see below); tests/Rendlio.Harness.RealWorkbooks names it since 2026-12-29 (RE-1905) because it reads the words of both PDFs in its own process; and the other three directories are referrers, transitively, and the list is the whole closure so DEP008 fires on an eighth. Four Direct and three CentralTransitive, measured on the lock files. Same containment as PDFtoImage above -- every project IsPackable=false, none under src/, the one engine edge inside points outward -- and PdfPig is pure managed with no native assets, so nothing platform-specific rides in with it. NARROWER THAN THE pdfium ROW SINCE 2026-11-23 (RE-1099), AND THAT IS THE POINT: tests/Rendlio.Render.Png.Tests now references the pipeline for the FS-13 §3 step 2 rasteriser, and if the reader rode along with it, FS-12 §15.6's normative 'PdfPig appears only inside the tests/Rendlio.Harness* family's dependency graph' would become false -- or vacuous if reworded to tests/Rendlio.*. So the pipeline marks its PdfPig reference PrivateAssets=all and the package stops at the directories that NAME it, leaving this list exactly the harness family it has always been. PrivateAssets=all withholds the runtime asset as well as the compile-time one, so tests/Rendlio.Harness.Cli declares PdfPig itself -- another direct namer -- because the `harness` binary runs steps 4-5 in its own process: without that declaration harness.deps.json carries no PdfPig at a build that is still clean at 0 warnings, and PdfReaderReachabilityTests.The_reader_resolves_at_run_time_in_this_binarys_graph fails FileNotFoundException on UglyToad.PdfPig. That declaration is why the three remaining referrers are still on this list rather than dropping off it."
     },
     {
-      "id": "SSH.NET",
-      "licence": "MIT",
-      "evidence": "nuspec 2026.0.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Testcontainers — reaching a remote Docker daemon over SSH."
-    },
-    {
       "id": "SharpFuzz",
       "licence": "MIT",
       "evidence": "nuspec 2.3.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git. Read from the restored package on disk and independently from nuget.org, not transcribed from docs/adr/005-sharpfuzz-fuzzing.md.",
@@ -1829,17 +1476,6 @@
       "evidence": "nuspec 2.2.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git; declares no dependencies of its own",
       "restriction": "not-in-src",
       "why": "Transitive via SharpFuzz — the shared trace-bits surface between the instrumented assembly and the runtime."
-    },
-    {
-      "id": "SharpZipLib",
-      "licence": "MIT",
-      "evidence": "nuspec 1.4.2: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via SSH.NET. MIT from 1.0 onward; the pre-1.0 GPL-with-exception licence is why the version is stated here."
     },
     {
       "id": "Shouldly",
@@ -1918,17 +1554,6 @@
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
     },
     {
-      "id": "System.ClientModel",
-      "licence": "MIT",
-      "evidence": "nuspec 1.15.0: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Core: the shared client model the Azure SDK pipeline is built on."
-    },
-    {
       "id": "System.CodeDom",
       "licence": "MIT",
       "evidence": "nuspec 6.0.0: license type=expression value=MIT",
@@ -1950,17 +1575,6 @@
       "why": "PDFsharp's forced closure, one level down: Microsoft.Extensions.Logging.Abstractions 10.0.11 declares it on net8.0, where the type is not in the shared framework, so it reaches the net8.0 leg of the engine projects that resolve PDFsharp and no other graph. Pinned ahead of its first consumer, when a row stayed live only by matching a pin; the consumer arrived with the PDFsharp reference (RE-689), so the row is now matched by the graph too."
     },
     {
-      "id": "System.IO.Hashing",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.3: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in the two Lane B lanes that open containers (see the Azure.Storage.Blobs row), and via Azure.Storage.Queues into apps/playground-email, which takes Queues alone (RE-442)."
-    },
-    {
       "id": "System.Management",
       "licence": "MIT",
       "evidence": "nuspec 6.0.1: license type=expression value=MIT",
@@ -1973,17 +1587,6 @@
       "evidence": "nuspec 4.5.5 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
       "restriction": "none",
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
-    },
-    {
-      "id": "System.Memory.Data",
-      "licence": "MIT",
-      "evidence": "nuspec 10.0.10: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Azure.Core: BinaryData, the Azure SDK's payload type."
     },
     {
       "id": "System.Numerics.Vectors",
@@ -2014,17 +1617,6 @@
       "why": "PDFsharp 6.2.0 declares it in all three of its nuspec dependency groups, so the M1 PDF emitter cannot decline it; the pin is 8.0.2, above PDFsharp's own 8.0.1 floor, because 8.0.0 and 8.0.1 carry the advisories GHSA-846f-f764-76mx and GHSA-2fmv-rv2c-59x7. Pinned ahead of its first consumer, when a row stayed live only by matching a pin; the consumer arrived with the PDFsharp reference (RE-689), so the row is now matched by the graph too."
     },
     {
-      "id": "System.Security.Cryptography.ProtectedData",
-      "licence": "MIT",
-      "evidence": "nuspec 6.0.0: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Transitive via Microsoft.Identity.Client.Extensions.Msal: DPAPI protection for the MSAL token cache."
-    },
-    {
       "id": "System.Text.Encoding.CodePages",
       "licence": "MIT",
       "evidence": "nuspec 7.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
@@ -2037,28 +1629,6 @@
       "evidence": "nuspec 4.5.4 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
       "restriction": "none",
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
-    },
-    {
-      "id": "Testcontainers",
-      "licence": "MIT",
-      "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "Azurite-backed integration tests for the Lane B services; test-only. Named for all three lanes' project directories as of RE-442; its Docker.DotNet.Enhanced, SSH.NET and SharpZipLib closure is scoped the same way."
-    },
-    {
-      "id": "Testcontainers.Azurite",
-      "licence": "MIT",
-      "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/converter-worker/src/Rendlio.Playground.Worker",
-        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests"
-      ],
-      "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only. apps/playground-email joined at RE-442, where the FS-16 section 7 queue round trip is the only coverage its Azure adapter has."
     },
     {
       "id": "YamlDotNet",

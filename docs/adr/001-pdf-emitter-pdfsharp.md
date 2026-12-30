@@ -481,8 +481,7 @@ The six Extensions rows are `projects-only` and scoped to Lane B; three of them 
 **two** `apps/`-labelled `Directory.Packages.props` groups — `Logging.Abstractions` under a lane
 group since removed, `DependencyInjection` and `Logging` under *apps/playground-api +
 apps/converter-worker* — whose labels both end *"(Lane B) — never referenced from `src/` or
-`tests/`"*, and `LicenceGate.Tests.RealRepositoryTests.No_apps_only_pin_is_scoped_to_an_engine_directory`
-enforces that
+`tests/`"*, and a test of the licence gate enforced that
 no such pin may name **any** directory outside `apps/`. So the two available edits cancel each
 other: leave the rows alone and the gate fires DEP008; widen them and that test fires instead.
 There is no third setting of the dial. Both were run — this is measured, not predicted.

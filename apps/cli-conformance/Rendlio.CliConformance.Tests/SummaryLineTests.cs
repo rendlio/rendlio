@@ -21,12 +21,8 @@ namespace Rendlio.CliConformance.Tests;
 /// other instead of to two independent transcriptions that could drift apart while both stay
 /// green. The schema is already consumed verbatim from the engine lane (CONFORMANCE.md §1 standing
 /// assertion 1), so this reaches nowhere new.</para>
-/// <para>Binary-agnostic, and deliberately not a §2 row: FS-10 §6 governs the real CLI exactly as
-/// it governs the stub, so this runs against both with no <see cref="RealLegGaps"/> entry. Only
-/// the name is asserted, because everything after it legitimately differs — the stub prints its
-/// own version and a <c>(stub)</c> marker. ASCII only, for the reason
-/// <see cref="CliUnderTest.Run"/> documents: the line's arrow does not survive the Windows OEM
-/// round trip, and the name does.</para>
+/// <para>Only the name is asserted. ASCII only, for the reason <see cref="CliUnderTest.Run"/> documents: the
+/// line's arrow does not survive the Windows OEM round trip, and the name does.</para>
 /// </remarks>
 [Trait("Row", "summary")]
 public sealed class SummaryLineTests

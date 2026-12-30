@@ -1,15 +1,6 @@
 namespace Rendlio.CliConformance.Tests;
 
-/// <summary>
-/// The seam itself: which binary this run is testing, and that it is the one the rows were written
-/// for. Swap day replaces one file in the worker image and re-runs this suite, so "which binary"
-/// has to be an assertion rather than an assumption.
-/// </summary>
-/// <remarks>
-/// Every leg runs this class, whichever row subset it selects (CONFORMANCE.md §5), which is why its
-/// <c>Row</c> trait is <c>seam</c> rather than a row id: a filtered leg that excluded these would
-/// lose the one place that says the binary and the kind agree.
-/// </remarks>
+/// <summary>That there is a command to test, and that it says which one it is.</summary>
 [Trait("Row", "seam")]
 public sealed class BinaryUnderTestTests
 {
@@ -19,20 +10,6 @@ public sealed class BinaryUnderTestTests
         // Resolving through the property is the test: it fails with the remedy in the message when
         // CLI_UNDER_TEST is wrong and when the fallback build output is absent.
         File.Exists(CliUnderTest.Path).ShouldBeTrue(CliUnderTest.Path);
-    }
-
-    [Fact]
-    public void The_kind_of_binary_under_test_is_one_this_suite_knows()
-    {
-        // The failure this prevents is silent and total. `CLI_UNDER_TEST_KIND=Stub` — or `reaL`, or
-        // a trailing space — is not `real`, so RealLegGaps skips nothing and the stub-only rows run;
-        // and it is not `stub` either, so StubOnlyHook fails them all with a confusing message. A
-        // typo is a misconfigured leg, and this is the one test that says so in those words.
-        CliUnderTest.KnownKinds.ShouldContain(
-            CliUnderTest.Kind,
-            $"CLI_UNDER_TEST_KIND is '{CliUnderTest.Kind}'. The suite knows "
-            + $"'{CliUnderTest.StubKind}' and '{CliUnderTest.RealKind}' (the WI's stub|real), and "
-            + "the value is compared case-sensitively.");
     }
 
     [Fact]
@@ -95,32 +72,6 @@ public sealed class BinaryUnderTestTests
             $"`--version` announced '{banner}', and `{Invocations.ProductSegment} version` "
             + $"announced '{FirstLine(command.StdErr)}'. FS-10 §3 makes them the same banner line, "
             + "so a consumer reading either form gets the same answer about which build this is.");
-    }
-
-    [Fact]
-    public void The_kind_of_binary_matches_what_the_binary_says_it_is()
-    {
-        // The failure this prevents: CLI_UNDER_TEST pointed at the real CLI while
-        // CLI_UNDER_TEST_KIND still says `stub`. The stub-hook rows (T8-T10) would then send
-        // PLAY_* variables to a binary that ignores them and assert exit codes it never produces —
-        // a red suite with a misleading reason. Caught here, once, with the reason named.
-        CliUnderTest.Result run = CliUnderTest.Run([Invocations.ProductSegment, "version"]);
-
-        if (string.Equals(CliUnderTest.Kind, CliUnderTest.StubKind, StringComparison.Ordinal))
-        {
-            run.StdErr.ShouldContain(
-                "stub",
-                Case.Insensitive,
-                "CLI_UNDER_TEST_KIND says `stub`, but the binary's version line does not identify "
-                + "itself as one. Set CLI_UNDER_TEST_KIND=real for the real CLI.");
-            return;
-        }
-
-        run.StdErr.ShouldNotContain(
-            "stub",
-            Case.Insensitive,
-            $"CLI_UNDER_TEST_KIND is '{CliUnderTest.Kind}', but the binary identifies itself as a "
-            + "stub.");
     }
 
     /// <summary>The first line of a stream, without its line terminator.</summary>

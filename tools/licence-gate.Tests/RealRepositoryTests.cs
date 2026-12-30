@@ -503,37 +503,6 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
-    public void Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it()
-    {
-        // ADR-010 pins the lane services' Azure / OpenTelemetry / Testcontainers sets,
-        // and most of ADR-010's 44 are pinned before a lane project references them — so no lock
-        // file names them and the graph checks have nothing to fire on yet. What decides whether
-        // they ever CAN fire is each entry's `restriction`: DEP007 and DEP008 are both
-        // restriction-driven, so `none` — the value the M4
-        // Microsoft.CodeAnalysis.PublicApiAnalyzers pin legitimately carries — would let an Azure
-        // data-plane client or a container-orchestration library into a src/ graph in silence.
-        // FS-00 §9 is that the engine reaches no network and spawns nothing, so that is a defect
-        // by construction whatever it was added for.
-        //
-        // `projects-only` and not merely `not-in-src`: ADR-010's 44 carried the weaker form only
-        // while the playground project directories did not exist, and `not-in-src` still admits a
-        // lane package into a tests/** or tools/** graph unnoticed. Both lane ADRs now name their
-        // directories, so the containment is exact and this asserts the exact form.
-        DependencyPolicy policy = LoadPolicy();
-
-        string[] uncontained =
-        [
-            .. AppsOnlyPins()
-                .Where(id => (policy.Find(id)?.Restriction ?? Restriction.None) != Restriction.ProjectsOnly)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        uncontained.ShouldBeEmpty(
-            "every apps/-only pin needs a spec/dependency-policy.json entry with restriction "
-            + "projects-only naming the lane project directories that may resolve it");
-    }
-
-    [Fact]
     public void Every_projects_only_entry_names_a_directory_the_gate_can_see()
     {
         // The gate has no staleness check on a `projects` entry. DEP008 fires on a project OUTSIDE
@@ -571,157 +540,26 @@ public sealed class RealRepositoryTests
             + "its package to nothing");
     }
 
-    [Fact]
-    public void No_apps_only_pin_is_scoped_to_an_engine_directory()
-    {
-        // The tightening this repo just made — ADR-010's Lane B rows from `not-in-src` to
-        // `projects-only` — gives up a structural floor for an exact list, and the floor has to be
-        // re-asserted here or the tightening is a loosening in one direction. DEP007 fires on
-        // ProjectDirectory.StartsWith("src/") and consults no list at all, so `not-in-src` CANNOT
-        // admit a package into an engine src/ graph however the row is edited. DEP008 has no such
-        // floor: it fires only when the directory is OUTSIDE `projects`, so a row that names an
-        // engine directory makes the gate silent about exactly the thing ADR-010 §Containment
-        // calls the mechanism rather than the convention. An Azure data-plane client or a
-        // container-orchestration library in src/Rendlio.Engine's graph is an FS-00 §9 breach
-        // (the engine reaches no network and spawns nothing) whatever it was added for.
-        //
-        // Every path here is asserted against the pins file's own labels rather than a literal
-        // list, so a further lane directory needs no edit and an engine one fails on arrival.
-        DependencyPolicy policy = LoadPolicy();
-
-        (string Id, string Project)[] scoped =
-        [
-            .. AppsOnlyPins()
-                .Select(id => policy.Find(id))
-                .Where(entry => entry is not null)
-                .SelectMany(entry => entry!.Projects, (entry, project) => (entry!.Id, Project: project)),
-        ];
-
-        scoped.ShouldNotBeEmpty(
-            "no apps/-only pin names a project directory, so this asserts nothing — the pins file's "
-            + "apps/ groups or the policy rows behind them moved");
-
-        string[] outsideTheLanes =
-        [
-            .. scoped
-                .Where(pair => !pair.Project.StartsWith("apps/", StringComparison.Ordinal))
-                .Select(pair => $"{pair.Id} -> {pair.Project}")
-                .Order(StringComparer.Ordinal),
-        ];
-
-        outsideTheLanes.ShouldBeEmpty(
-            "these spec/dependency-policy.json rows scope a Lane B package to a directory outside "
-            + "apps/ — projects-only makes DEP008 silent inside the list, so naming an engine "
-            + "directory admits the package the restriction exists to keep out");
-    }
-
-    [Fact]
-    public void Every_apps_only_pin_names_every_lane_project_directory_its_group_serves()
-    {
-        // The widening is the half of `projects-only` no other assertion here reaches. Its siblings
-        // check the restriction's *form* — projects-only rather than not-in-src, every named path
-        // under apps/, every named path visible to the walk — and all three still pass on a row
-        // that names its lane's OTHER service and not the one whose group pins it. That row is
-        // silent until the lane's first restore resolves the id, and then it is DEP008 on the
-        // engine's CI rather than on the lane PR that caused it: the failing gate runs in a repo
-        // whose diff contains nothing to explain it.
-        //
-        // So it is asserted from the two sides that cannot drift apart without one of them being
-        // wrong. The pins file labels each apps/ group with the lane roots it serves, and a lane
-        // root's project directories are whatever under it has a lock file — the same strings
-        // DEP008 compares. A root that does not exist yet contributes nothing, which is why
-        // apps/converter-worker costs nothing today and reds this test the day B2 scaffolds it
-        // without widening these rows. That is the reminder ADR-010 §Containment promises in prose.
-        DependencyPolicy policy = LoadPolicy();
-
-        string[] projectDirectories =
-        [
-            .. RepoScanner.FindLockFiles(RepoRoot.Path).Select(ProjectDirectoryOf),
-        ];
-
-        var covered = new List<string>();
-        var unwidened = new List<string>();
-
-        foreach (XElement group in AppsOnlyPinGroups())
-        {
-            string[] roots =
-            [
-                .. (group.Attribute("Label")?.Value ?? string.Empty)
-                    .Split(' ')
-                    .Select(token => token.TrimEnd(','))
-                    .Where(token => token.StartsWith("apps/", StringComparison.Ordinal)),
-            ];
-
-            roots.ShouldNotBeEmpty(
-                "an apps/ pin group's Label names the lane roots it serves, and this one names none");
-
-            string[] laneDirectories =
-            [
-                .. projectDirectories
-                    .Where(directory => roots.Any(root =>
-                        directory.Equals(root, StringComparison.Ordinal)
-                        || directory.StartsWith(root + "/", StringComparison.Ordinal)))
-                    .Distinct(StringComparer.Ordinal)
-                    .Order(StringComparer.Ordinal),
-            ];
-
-            foreach (string id in PinnedIdsOf(group))
-            {
-                IReadOnlyList<string> scopedTo = policy.Find(id)?.Projects ?? [];
-
-                foreach (string directory in laneDirectories)
-                {
-                    covered.Add($"{id} -> {directory}");
-                    if (!scopedTo.Contains(directory, StringComparer.Ordinal))
-                    {
-                        unwidened.Add($"{id} -> {directory}");
-                    }
-                }
-            }
-        }
-
-        covered.ShouldNotBeEmpty(
-            "no apps/ pin group has a lane project directory with a lock file, so this asserts "
-            + "nothing — the pins file's group labels or the lane scaffolds moved");
-
-        unwidened.Order(StringComparer.Ordinal).ShouldBeEmpty(
-            "these spec/dependency-policy.json rows do not name a project directory of the very "
-            + "lane whose Directory.Packages.props group pins them — projects-only fires DEP008 on "
-            + "every project outside the list, so the lane's first restore of the id fails the "
-            + "engine's gate");
-    }
-
     /// <summary>
-    /// The <c>Directory.Packages.props</c> group ADR-001 Addendum A §A.7 created for the pins that
-    /// left the two <c>apps/</c> groups. Its label deliberately does NOT start with <c>apps/</c>:
-    /// <see cref="AppsOnlyPinGroups"/> selects on that prefix and
-    /// <see cref="No_apps_only_pin_is_scoped_to_an_engine_directory"/> forbids an engine directory
-    /// on anything it selects, so taking these ids out of that selection is the whole mechanical
-    /// content of the ruling. The three assertions below are what stands in its place for them.
+    /// The <c>Directory.Packages.props</c> group ADR-001 Addendum A §A.7 created for the packages that
+    /// PDFsharp brings with it.
     /// </summary>
     private const string SharedTransitiveGroupLabel = "PdfSharp's mandatory transitives";
 
     /// <summary>
-    /// The six <c>Microsoft.Extensions.*</c> ids PdfSharp 6.2.0's nuspec forces into the engine
-    /// graph — ADR-001 §A.7 closing note item 2, the same six its re-measurement saw DEP008 fire on
-    /// 36 times — each with the <c>apps/</c> lane roots of the group that used to pin it.
-    ///
-    /// The ids are spelled out rather than read from the pins file because three of them are pinned
-    /// NOWHERE: they are ADR-010's NU1004 set, recorded rather than pinnable, reaching every graph
-    /// that needs them transitively, and their policy rows are the whole of their containment.
-    /// Those three carry no lane roots for the same reason — they never sat in a group whose label
-    /// named any, so there is no former footprint to hold them to.
-    /// <see cref="The_moved_PdfSharp_transitive_pins_are_the_three_the_ruling_names"/> holds the
-    /// other three against the pins file, so this table cannot drift away from it in silence.
+    /// The six <c>Microsoft.Extensions.*</c> ids PdfSharp 6.2.0's nuspec forces into the engine graph
+    /// (ADR-001 §A.7). Spelled out rather than read from the pins file, because three of them are pinned
+    /// nowhere: pinning one invalidates every lock file that has it (NU1004), and their policy rows are the
+    /// whole of their containment.
     /// </summary>
-    private static readonly (string Id, string[] FormerLaneRoots)[] SharedPdfSharpTransitives =
+    private static readonly string[] SharedPdfSharpTransitives =
     [
-        ("Microsoft.Extensions.DependencyInjection", ["apps/converter-worker"]),
-        ("Microsoft.Extensions.DependencyInjection.Abstractions", []),
-        ("Microsoft.Extensions.Logging", ["apps/converter-worker"]),
-        ("Microsoft.Extensions.Logging.Abstractions", ["apps/converter-worker"]),
-        ("Microsoft.Extensions.Options", []),
-        ("Microsoft.Extensions.Primitives", []),
+        "Microsoft.Extensions.DependencyInjection",
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.Logging",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.Options",
+        "Microsoft.Extensions.Primitives",
     ];
 
     /// <summary>
@@ -749,13 +587,6 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_shared_PdfSharp_transitive_is_still_projects_only()
     {
-        // ADR-001 §A.7 closing note item 2 promises this in prose —
-        // "they stay projects-only: a seventh engine project that reaches PdfSharp is still DEP008,
-        // which is the containment the ruling keeps rather than gives up". Three of the six were
-        // covered by Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it until
-        // §A.7 moved their pins out of the apps/ groups it reads; the other three were never in a
-        // group and so were never covered at all. This asserts the value for all six.
-        //
         // `none` is the loosening that matters. DEP007 and DEP008 are both restriction-driven, so at
         // `none` the id is unrestricted repo-wide and the gate goes silent about any graph that
         // takes it — the FS-00 §9 breach RealRepositoryTests:295 spells out, one edit away from a
@@ -770,7 +601,7 @@ public sealed class RealRepositoryTests
         string[] loosened =
         [
             .. SharedPdfSharpTransitives
-                .Select(shared => (shared.Id, Entry: policy.Find(shared.Id)))
+                .Select(id => (Id: id, Entry: policy.Find(id)))
                 .Where(pair => pair.Entry?.Restriction != Restriction.ProjectsOnly)
                 .Select(pair => $"{pair.Id} -> {pair.Entry?.RestrictionToken ?? "(no policy row)"}")
                 .Order(StringComparer.Ordinal),
@@ -785,77 +616,30 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_shared_PdfSharp_transitive_names_every_directory_that_resolves_it()
     {
-        // The widening half, and the other assertion §A.7's pin move took out of reach: for the
-        // three that moved, Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
-        // derived the lane directories from their group's label, and they have no such group any
-        // more. projects-only fires DEP008 on every project OUTSIDE the list, so a dropped
-        // directory does not fail here — it fails on the first restore that resolves the id, and
-        // for five of the six lane directories those two rows name that restore has not happened
-        // yet (only apps/converter-worker/tests resolves them today). A silent narrowing now is
-        // DEP008 on some later lane PR, in a repo whose diff contains nothing to explain it.
-        //
-        // Two sources, both real: the lane half is every directory under the former group's roots
-        // that has a lock file — the same derivation and the same strings DEP008 compares, so a new
-        // project scaffolded under apps/converter-worker reds this until the rows widen — and the
-        // engine half is §A.7's admitted set of engine directories. The check is a lower bound,
-        // exactly as its apps/-group sibling is: extra directories are fine.
+        // projects-only fires DEP008 on every project OUTSIDE the list, so a dropped directory does not
+        // fail here first: it fails on the next restore that resolves the id. A lower bound; further
+        // directories are fine.
         DependencyPolicy policy = LoadPolicy();
 
-        string[] projectDirectories =
+        string[] unnamed =
         [
-            .. RepoScanner.FindLockFiles(RepoRoot.Path).Select(ProjectDirectoryOf),
+            .. SharedPdfSharpTransitives
+                .SelectMany(id => EngineDirectoriesForcedOntoPdfSharp
+                    .Except(policy.Find(id)?.Projects ?? [], StringComparer.Ordinal)
+                    .Select(directory => $"{id} -> {directory}"))
+                .Order(StringComparer.Ordinal),
         ];
 
-        var rootless = new List<string>();
-        var unnamed = new List<string>();
-
-        foreach ((string id, string[] formerLaneRoots) in SharedPdfSharpTransitives)
-        {
-            string[] laneDirectories =
-            [
-                .. projectDirectories
-                    .Where(directory => formerLaneRoots.Any(root =>
-                        directory.Equals(root, StringComparison.Ordinal)
-                        || directory.StartsWith(root + "/", StringComparison.Ordinal)))
-                    .Distinct(StringComparer.Ordinal),
-            ];
-
-            if (formerLaneRoots.Length > 0 && laneDirectories.Length == 0)
-            {
-                rootless.Add($"{id} -> {string.Join(", ", formerLaneRoots)}");
-            }
-
-            IReadOnlyList<string> scopedTo = policy.Find(id)?.Projects ?? [];
-
-            foreach (string directory in laneDirectories.Concat(EngineDirectoriesForcedOntoPdfSharp))
-            {
-                if (!scopedTo.Contains(directory, StringComparer.Ordinal))
-                {
-                    unnamed.Add($"{id} -> {directory}");
-                }
-            }
-        }
-
-        rootless.ShouldBeEmpty(
-            "these table rows name an apps/ lane root with no committed packages.lock.json under it, "
-            + "so the lane half of this test silently asserts nothing for them — the root was "
-            + "renamed, or mistyped when the row was written");
-
-        unnamed.Order(StringComparer.Ordinal).ShouldBeEmpty(
+        unnamed.ShouldBeEmpty(
             "these spec/dependency-policy.json rows stopped naming a project directory that resolves "
-            + "PdfSharp's forced transitives — one of the engine directories ADR-001 §A.7 admits, "
-            + "or a project directory of the lane whose Directory.Packages.props group used to pin "
-            + "the id");
+            + "PdfSharp's forced transitives, one of the engine directories ADR-001 §A.7 admits");
     }
 
     [Fact]
     public void The_moved_PdfSharp_transitive_pins_are_the_three_the_ruling_names()
     {
-        // Ties the hand-written table above back to the pins file, in the one direction the file can
-        // still speak about: the ids that left the apps/ groups are pinned in the group §A.7 made
-        // for them. Without this, a fourth Microsoft.Extensions.* pin arriving in that group would
-        // be unasserted by both of the tests above and by the apps/-group pair as well — the exact
-        // gap §A.7 opened, reopened one pin at a time.
+        // Ties the table above to the pins file: a fourth Microsoft.Extensions.* pin in this group has to
+        // be written into the table too.
         string[] pinnedHere =
         [
             .. XDocument
@@ -872,22 +656,15 @@ public sealed class RealRepositoryTests
 
         pinnedHere.ShouldNotBeEmpty(
             $"Directory.Packages.props has no ItemGroup labelled '{SharedTransitiveGroupLabel}…' "
-            + "pinning a Microsoft.Extensions.* id — ADR-001 §A.7's pin move was undone or "
-            + "relabelled, and the apps/-group assertions do not cover these ids");
-
-        string[] expected =
-        [
-            .. SharedPdfSharpTransitives
-                .Where(shared => shared.FormerLaneRoots.Length > 0)
-                .Select(shared => shared.Id)
-                .Order(StringComparer.Ordinal),
-        ];
+            + "pinning a Microsoft.Extensions.* id");
 
         pinnedHere.ShouldBe(
-            expected,
-            "the Microsoft.Extensions.* ids pinned in ADR-001 §A.7's group are the ones that left an "
-            + "apps/-labelled group, and every one of them needs a row in the table this test guards "
-            + "— otherwise it is scoped by nothing but prose");
+        [
+            "Microsoft.Extensions.DependencyInjection",
+            "Microsoft.Extensions.Logging",
+            "Microsoft.Extensions.Logging.Abstractions",
+        ]);
+        pinnedHere.Except(SharedPdfSharpTransitives, StringComparer.Ordinal).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -978,40 +755,6 @@ public sealed class RealRepositoryTests
     {
         int slash = lockFile.LastIndexOf('/');
         return slash < 0 ? "." : lockFile[..slash];
-    }
-
-    /// <summary>
-    /// The ids pinned in the root pins file's <c>apps/</c> item groups, which that file labels by
-    /// the lane directory they serve.
-    /// </summary>
-    private static string[] AppsOnlyPins()
-    {
-        string[] ids = [.. AppsOnlyPinGroups().SelectMany(PinnedIdsOf)];
-
-        ids.ShouldNotBeEmpty();
-        ids.ShouldAllBe(id => id.Length > 0);
-        return ids;
-    }
-
-    /// <summary>
-    /// The root pins file's <c>apps/</c> item groups. The lookup asserts it found a non-empty set,
-    /// so a relabelled group fails here rather than quietly leaving its pins unasserted.
-    /// </summary>
-    private static XElement[] AppsOnlyPinGroups()
-    {
-        XElement[] groups =
-        [
-            .. XDocument
-                .Load(Path.Combine(RepoRoot.Path, Message.PinsRelativePath))
-                .Descendants()
-                .Where(element =>
-                    string.Equals(element.Name.LocalName, "ItemGroup", StringComparison.Ordinal)
-                    && element.Attribute("Label")?.Value
-                        .StartsWith("apps/", StringComparison.Ordinal) == true),
-        ];
-
-        groups.ShouldNotBeEmpty("the apps/ pin groups are identified by an ItemGroup Label starting 'apps/'");
-        return groups;
     }
 
     private static IEnumerable<string> PinnedIdsOf(XElement group) =>
