@@ -22,7 +22,7 @@ public static class PartReader
     /// </summary>
     /// <param name="package">The open container.</param>
     /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; W1005 lands here.</param>
+    /// <param name="report">The run accumulator; W1005 and FS-12's W8015 land here.</param>
     /// <param name="part">The part to read.</param>
     /// <param name="requirement">Whether a failure ends the run.</param>
     /// <param name="parse">
@@ -61,7 +61,7 @@ public static class PartReader
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(parse);
 
-        using MemoryStream bytes = package.OpenPart(part);
+        using MemoryStream bytes = package.OpenPart(part, report);
 
         string? declared = XmlPrologue.ReadDeclaredEncoding(bytes);
         if (!XmlPrologue.IsHonoured(declared))

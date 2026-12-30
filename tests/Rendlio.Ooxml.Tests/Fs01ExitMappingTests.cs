@@ -71,7 +71,7 @@ public sealed partial class Fs01ExitMappingTests
     ];
 
     /// <summary>
-    /// The W8xxx code in neither half of §5's split, with the reason it is out. A list rather than
+    /// The W8xxx codes in neither half of §5's split, with the reason each is out. A list rather than
     /// a predicate: a code escaping the split is a decision, and a decision belongs somewhere a
     /// person has to write it down.
     /// </summary>
@@ -82,6 +82,11 @@ public sealed partial class Fs01ExitMappingTests
         // exit 4 with the outputs deleted, and the site that builds it is Rendlio.Engine's output
         // protocol, outside the projects this front owns.
         SecurityWarnings.Cancelled,
+
+        // FS-12 §3.1 step 8. A damaged part is named and the conversion goes on, so neither code
+        // ends a run: they are `warn`, and exit 1 is the ladder's answer to them.
+        SecurityWarnings.DamagedPart,
+        SecurityWarnings.PartsNotChecked,
     ];
 
     public static TheoryData<string> InvalidInputCodes
@@ -289,7 +294,7 @@ public sealed partial class Fs01ExitMappingTests
         Fs12CodesPublishedAtExit("4").Order(StringComparer.Ordinal).ShouldBe(
             quantitative
                 .Except([SecurityWarnings.ImagePixelsExceeded], StringComparer.Ordinal)
-                .Concat(Fs12OutsideTheSplit)
+                .Append(SecurityWarnings.Cancelled)
                 .Order(StringComparer.Ordinal));
     }
 

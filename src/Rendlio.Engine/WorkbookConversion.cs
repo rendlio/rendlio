@@ -74,8 +74,9 @@ namespace Rendlio.Engine;
 /// <c>EngineDeterminismSourceTests</c> sweeps this project's sources for the APIs by name.
 /// </para>
 /// <para>
-/// <b>Five things are refused rather than approximated</b>, four with an Open-decisions row and a
-/// documented fallback: a <c>--sheets</c> name the workbook has not got (FS-10 §2's own "unknown
+/// <b>Six things are refused rather than approximated</b>, four with an Open-decisions row and a
+/// documented fallback: a workbook in the strict format, of which the parse read no sheet (FS-01
+/// §2.3, <see cref="StrictWorkbookException"/>), a <c>--sheets</c> name the workbook has not got (FS-10 §2's own "unknown
 /// name → exit 3", <see cref="UnknownSheetException"/>), a <c>--pages</c> selection naming a page
 /// the document has not got (FS-10 <b>OPEN-10</b>, <see cref="PageSelectionOutOfRangeException"/>),
 /// a workbook whose selection paginates to nothing (FS-10 <b>OPEN-19</b>,
@@ -83,7 +84,7 @@ namespace Rendlio.Engine;
 /// document's pages (FS-07 §10.4 and FS-07 <b>OPEN-9</b>,
 /// <see cref="PngNamePatternRefusedException"/>) and a <c>{stem}</c> pattern over an input with no
 /// file name (FS-10 <b>OPEN-22</b>, <see cref="PngStemUnavailableException"/>). None invents a
-/// warning code, which FS-00 §15 rule 2 forbids; all five leave the report FS-12 §10.4 still emits.
+/// warning code, which FS-00 §15 rule 2 forbids; all six leave the report FS-12 §10.4 still emits.
 /// </para>
 /// </remarks>
 public static class WorkbookConversion
@@ -348,6 +349,14 @@ public static class WorkbookConversion
 
         TimeSpan parsedAt = governor.Elapsed;
         WorkbookModel workbook = loaded.Workbook;
+
+        // FS-01 §2.3, ahead of every question about sheets: the parse read none of them, so the
+        // checks below would blame a --sheets name or an empty print area for it.
+        if (workbook.Detections.StrictNamespace)
+        {
+            double parseMs = (parsedAt - startedAt).TotalMilliseconds;
+            throw new StrictWorkbookException { Measured = new Timings(parseMs, LayoutMs: 0, RenderMs: 0, parseMs) };
+        }
 
         // FS-10 §2's "unknown name → exit 3", at the first moment there is a workbook for a name to
         // be unknown to and before a single page is laid out. Ahead of LAYOUT rather than after it

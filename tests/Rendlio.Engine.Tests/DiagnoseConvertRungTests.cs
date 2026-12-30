@@ -92,8 +92,8 @@ public sealed class DiagnoseConvertRungTests
             + "(invalid-input, exit 3) before FS-09 §4's ladder is read at all; the diagnose reads it "
             + "and finds the chartsheet, dialog sheet and macro sheet unsupported.",
         ["PARSE/strict-namespace"] =
-            "same pre-flight: the strict-namespace workbook reaches no printable sheet, so convert "
-            + "answers exit 3 and diagnose answers the ladder.",
+            "a conversion refuses a strict workbook by name (FS-10 §2, exit 3) before the ladder is "
+            + "read, and diagnose answers the ladder.",
         ["PARSE/workbook-sheets"] =
             "same pre-flight; this is the workbook PARSE/cli-diagnose is a byte-for-byte copy of.",
         ["TXT/cjk-detect"] =

@@ -525,7 +525,7 @@ public sealed class OpcPartGraphTests
 
         ReportWarning warning = result.Warning(ParseWarnings.StrictNamespace);
         warning.Severity.ShouldBe(WarningSeverity.Error);
-        warning.Message.ShouldBe("Strict OOXML namespace not supported until M5.");
+        warning.Message.ShouldBe("Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry.");
 
         FeatureEntry entry = result.Features.ShouldHaveSingleItem();
         entry.Id.ShouldBe(Features.F_PARSE_StrictOoxml);
@@ -548,6 +548,32 @@ public sealed class OpcPartGraphTests
         OpcPartGraph graph = result.Graph.ShouldNotBeNull();
         graph.StrictNamespace.ShouldBeTrue();
         graph.OfRole(PartRole.Worksheet).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(OoxmlNamespaces.SpreadsheetMlStrict)]
+    [InlineData(OoxmlNamespaces.SpreadsheetMl)]
+    public void A_package_with_the_strict_relationships_Excel_writes_is_W1008_and_nothing_else(string root)
+    {
+        // The three package relationships of a workbook Excel 16.0.20625 saved as "Strict Open XML
+        // Spreadsheet": two of them are strict types and the core properties are not. Before RE-1920
+        // this was "Required part missing: workbook", with the workbook itself named as an unknown
+        // part. The second row is the relationship alone: it says strict whatever the root says.
+        byte[] container = TestPackage.Of(
+            ("[Content_Types].xml", TestPackage.ContentTypes(("/xl/workbook.xml", TestPackage.WorkbookType))),
+            ("_rels/.rels", TestPackage.Rels(
+                new Rel("rId3", RelationshipRegistry.StrictOfficeDocumentPrefix + "extendedProperties", "docProps/app.xml"),
+                new Rel("rId2", RelationshipRegistry.PackagePrefix + "metadata/core-properties", "docProps/core.xml"),
+                new Rel("rId1", RelationshipRegistry.StrictOfficeDocumentPrefix + "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", TestPackage.Workbook(root)));
+
+        GraphRunResult result = GraphRun.Build(container);
+
+        result.Fault.ShouldBeNull();
+        result.ExitCode.ShouldBe(2);
+        result.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.StrictNamespace);
+        result.Features.ShouldHaveSingleItem().Id.ShouldBe(Features.F_PARSE_StrictOoxml);
+        result.Graph.ShouldNotBeNull().StrictNamespace.ShouldBeTrue();
     }
 
     [Fact]

@@ -70,9 +70,9 @@ element mapping with W1008 gone. Keep the file; change the expectations.
 
 ## Both verbs
 
-The two verbs answer this workbook differently by design. `rendlio sheets convert` is refused by
-FS-10 §2's pre-flight — no sheet reaches it with printable content — so it answers `invalid-input`,
-**exit 3**, before FS-09 §4's ladder is read. `rendlio sheets diagnose` has no pre-flight and reads
+The two verbs answer this workbook differently by design. `rendlio sheets convert` has no sheet to
+print and is refused as a strict workbook (FS-10 §2), so it answers `invalid-input`, **exit 3**,
+before FS-09 §4's ladder is read. `rendlio sheets diagnose` has no pre-flight and reads
 the ladder, answering **exit 2** for what the file holds.
 
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and

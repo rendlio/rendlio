@@ -1080,7 +1080,7 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-30, and the enumeration is now twenty-eight landings deep. Six of them
+        // Re-counted 2026-12-30, and the enumeration is now twenty-nine landings deep. Six of them
         // moved the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -1217,7 +1217,10 @@ public sealed class WorkbookProbeReaderTests
         // from a THIRD build, 16.0.20625, rupBuild="30625"; it moves all three totals by one, carries
         // the same wrapper, and its one drawing part is unwrapped.
         //
-        // So the first two totals stand seventy-eight above the 2026-11-22 measurement and the third
+        // The twenty-ninth is RE-1920's SEC/damaged-part, which HostileFileFactory writes stored: the
+        // first two move by one again.
+        //
+        // So the first two totals stand seventy-nine above the 2026-11-22 measurement and the third
         // stands thirty-four above it, at forty-two — of which thirty-three are new saves and one is
         // a copy.
         //
@@ -1228,8 +1231,8 @@ public sealed class WorkbookProbeReaderTests
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(268, RefreshTheProse);
-        census.Packages.ShouldBe(260, RefreshTheProse);
+        census.Workbooks.ShouldBe(269, RefreshTheProse);
+        census.Packages.ShouldBe(261, RefreshTheProse);
         census.ExcelSaves.Count.ShouldBe(42, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice

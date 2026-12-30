@@ -335,7 +335,7 @@ public sealed class ParseFixtureTests
             .Warning(ParseWarnings.StrictNamespace);
 
         warning.Severity.ShouldBe(WarningSeverity.Error);
-        warning.Message.ShouldBe("Strict OOXML namespace not supported until M5.");
+        warning.Message.ShouldBe("Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry.");
     }
 
     [Fact]

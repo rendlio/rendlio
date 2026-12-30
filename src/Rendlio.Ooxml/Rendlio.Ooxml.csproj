@@ -25,6 +25,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-12 §3.1 step 5 holds every part against its CRC-32, which is the sum the PNG encoder
+         writes. One source file in two assemblies: a reference to Rendlio.Ir would put the
+         display list within reach of the parser for the sake of one function. -->
+    <Compile Include="..\Rendlio.Ir\Crc32.cs" Link="Crc32.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The governor's clock and memory probe are injected internally so the timeout and
          soft-cap paths are testable without widening the public surface. -->
     <InternalsVisibleTo Include="Rendlio.Ooxml.Tests" />

@@ -35,7 +35,7 @@ public sealed partial class ParseWarningsTests
         ("W1004", "Malformed XML in required part {0}: {1}."),
         ("W1005", "Malformed XML in optional part {0}; part skipped."),
         ("W1006", "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
-        ("W1008", "Strict OOXML namespace not supported until M5."),
+        ("W1008", "Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry."),
         ("W1009", "Unknown part ignored: {0}."),
         ("W1010", "VBA project present; macros are never executed."),
         ("W1011", "External links present; not refreshed; cached values rendered."),

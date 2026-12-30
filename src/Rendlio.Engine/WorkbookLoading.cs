@@ -287,6 +287,11 @@ public static class WorkbookLoading
         FormulaReport formulas = CachedValues.ReportOffMode(workbook, report);
         Staleness.Detect(package, graph, governor, report, workbook);
 
+        // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts
+        // read above were held against their checksums as they were opened; this is the rest of the
+        // file, so that a damaged one never ends as a success because the damage missed the pages.
+        package.CheckUnreadParts(report);
+
         // A caller that did not defer gets exactly what this stage did before the split: §12's
         // sentence for every chart part, at the moment stages 1–2 finish. A caller that deferred
         // owns the timing instead — it will settle which charts a painter drew and report the rest,

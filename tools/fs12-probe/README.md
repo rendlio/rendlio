@@ -65,6 +65,10 @@ Offsets are strided so no model exceeds 6,000 variants; every table prints the s
 There is no randomness anywhere — a variant is a pure function of (corpus, model, offset), so two
 runs give identical tables.
 
+The bucket for a part that inflates to its declared length and holds something else is what FS-12
+**OPEN-14** was about. The probe opens parts without a report, so it counts them; a conversion names
+each of them (W8015, FS-12 §3.1 step 8, RE-1920).
+
 One bucket needs explaining. The probe has to **string-match** `"undecodable Deflate"` in a
 W8008 fault's message arguments to tell a damaged entry from a genuinely unsupported ZIP
 feature. That was not a shortcut — it was the finding, and it is why the case now has its own

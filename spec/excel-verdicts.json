@@ -1817,6 +1817,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/SEC/damaged-part/input.xlsx",
+      "sha256": "8c8bf354c60ddbc69b7d97ed58634664050b26c8096445e16086738ad71fe85f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/damaged-part/README.md §Excel — one digit of a stored worksheet part has changed since its checksum was taken. Excel does not hold a part against its checksum: it opens the workbook without a repair prompt and prints the changed number.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/SEC/deep-xml/input.xlsx",
       "sha256": "0ac6212529f1784d87eed452ed873cc40b291f024109a84c8762279f1b60899f",
       "verdict": "opens",

@@ -201,7 +201,7 @@ internal static class ZipCorruptionProbe
             }
 
             return differs
-                ? "inflated, declared length, content silently differs"
+                ? "inflated, declared length, content differs (a conversion names it: W8015)"
                 : "inflated, content identical";
         }
         catch (ContainerGuardException guard)

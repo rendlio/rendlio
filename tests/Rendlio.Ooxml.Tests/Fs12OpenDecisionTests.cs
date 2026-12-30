@@ -471,7 +471,7 @@ public sealed class Fs12OpenDecisionTests
 
         // Step 6 passes — so the walk arrives at step 5 with a supported method and consistent
         // headers, which is the only state in which W8014 is reachable at all.
-        long data = Should.NotThrow(() => ZipCentralDirectory.VerifyLocalHeaderAndFindData(
+        (long data, _) = Should.NotThrow(() => ZipCentralDirectory.VerifyLocalHeaderAndFindData(
             stream,
             sheet,
             "xl/worksheets/sheet1.xml"));

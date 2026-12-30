@@ -49,6 +49,15 @@ public static class SecurityWarnings
     /// </summary>
     public const string UndecodableEntryData = "W8014";
 
+    /// <summary>
+    /// A part is not what the file's own records say it is (§3.1 step 8): the file is damaged, and
+    /// the conversion goes on.
+    /// </summary>
+    public const string DamagedPart = "W8015";
+
+    /// <summary>Parts nothing is printed from were too large together to be checked for damage (§3.1 step 8).</summary>
+    public const string PartsNotChecked = "W8016";
+
     /// <summary>The shared-string table declared more items than the cap allows (§5).</summary>
     public const string SharedStringsExceeded = "W8101";
 
@@ -99,6 +108,20 @@ public static class SecurityWarnings
     /// </summary>
     public const string GridEntriesExceeded = "W8114";
 
+    /// <summary><see cref="DamagedPart"/> detail for a part the conversion reads.</summary>
+    public const string PrintedContentDiffersDetail =
+        "its content does not match its checksum; what is printed from it may be wrong";
+
+    /// <summary><see cref="DamagedPart"/> detail for a part the conversion does not read.</summary>
+    public const string UnprintedContentDiffersDetail =
+        "its content does not match its checksum; nothing is printed from it";
+
+    /// <summary><see cref="DamagedPart"/> detail for an unread part whose content cannot be recovered.</summary>
+    public const string UnprintedUnreadableDetail = "its content cannot be read; nothing is printed from it";
+
+    /// <summary><see cref="DamagedPart"/> detail for a part whose content matches its checksum.</summary>
+    public const string RecordsDifferDetail = "the file's two records of it differ; its content is intact";
+
     /// <summary>
     /// The workbook's cropped, mirrored, turned and recoloured pictures have more pixels to write again
     /// than the cap allows (§5; FS-03 §14.1). Raised by <c>Rendlio.Layout</c> before the edit is made.
@@ -128,6 +151,11 @@ public static class SecurityWarnings
         new(
             UndecodableEntryData,
             "Entry '{0}' does not hold a decodable deflate stream (damaged or truncated container)"),
+        new(DamagedPart, "Damaged part '{0}': {1}."),
+        new(
+            PartsNotChecked,
+            "Not checked for damage: {0} of the parts that nothing is printed from; together they exceed "
+                + "{1} bytes (RENDLIO_MAX_UNCOMPRESSED_TOTAL)"),
         new(SharedStringsExceeded, "Shared string count exceeds {0} (RENDLIO_MAX_SHARED_STRINGS)"),
         new(StringTooLong, "String longer than {0} characters in part '{1}' (RENDLIO_MAX_STRING_LENGTH)"),
         new(StylesExceeded, "Style record count exceeds {0} (RENDLIO_MAX_STYLES)"),

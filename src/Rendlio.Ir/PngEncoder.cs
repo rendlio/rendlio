@@ -66,8 +66,6 @@ public static class PngEncoder
     /// <summary>RFC 1950 §9's modulus.</summary>
     private const uint AdlerModulus = 65521;
 
-    private static readonly uint[] CrcTable = BuildCrcTable();
-
     /// <summary>
     /// Encodes one raster as a PNG.
     /// </summary>
@@ -326,23 +324,9 @@ public static class PngEncoder
         // The CRC covers the type and the payload and not the length (PNG 1.2 §5.3).
         BinaryPrimitives.WriteUInt32BigEndian(
             png.Slice(at + 8 + payload.Length, 4),
-            Crc32(png.Slice(at + 4, 4 + payload.Length)));
+            Crc32.Of(png.Slice(at + 4, 4 + payload.Length)));
 
         return ChunkOverhead + payload.Length;
-    }
-
-    /// <summary>CRC-32 as PNG 1.2 §D defines it.</summary>
-    /// <param name="data">The chunk's type and payload.</param>
-    /// <returns>The checksum.</returns>
-    private static uint Crc32(ReadOnlySpan<byte> data)
-    {
-        uint crc = 0xFFFFFFFF;
-        foreach (byte value in data)
-        {
-            crc = CrcTable[(crc ^ value) & 0xFF] ^ (crc >> 8);
-        }
-
-        return crc ^ 0xFFFFFFFF;
     }
 
     /// <summary>Adler-32 as RFC 1950 §9 defines it.</summary>
@@ -359,25 +343,6 @@ public static class PngEncoder
         }
 
         return (high << 16) | low;
-    }
-
-    /// <summary>PNG 1.2 §D's table for the reflected polynomial 0xEDB88320.</summary>
-    /// <returns>The 256 entries.</returns>
-    private static uint[] BuildCrcTable()
-    {
-        uint[] table = new uint[256];
-        for (uint index = 0; index < table.Length; index++)
-        {
-            uint value = index;
-            for (int bit = 0; bit < 8; bit++)
-            {
-                value = (value & 1) != 0 ? 0xEDB88320 ^ (value >> 1) : value >> 1;
-            }
-
-            table[index] = value;
-        }
-
-        return table;
     }
 
     /// <summary>Renders a count for a diagnostic, culture-independently.</summary>

@@ -98,21 +98,36 @@ public sealed class WorkbookReaderContractTests
         result.ExitCode.ShouldBe(0);
     }
 
-    [Fact]
-    public void A_workbook_scoped_print_name_that_fails_the_grammar_is_still_unsupported()
+    [Theory]
+    [InlineData("_xlnm.Print_Area", "OFFSET(S!$A$1,0,0,2,2)")]
+    [InlineData("_xlnm.Print_Area", "S!#REF!")]
+    [InlineData("_xlnm.Print_Titles", "OFFSET(S!$1:$1,0,0)")]
+    public void An_unreadable_print_name_for_the_whole_workbook_costs_no_page_and_no_exit_code(
+        string printName,
+        string text)
     {
-        // Pinned, not endorsed. §4.6 says both print built-ins are "always sheet-scoped via
-        // @localSheetId", so PrintNames.For never consults this name and no sheet paginates
-        // differently for it — yet the status split in ResolveDefinedNames keys on the spelling
-        // alone, so it reads `unsupported` and exits 2. That is §4.6's "anything else → W1023"
-        // taken literally, which is the reading FS-01 OPEN-18(c) records as unsettled. The
-        // assertion exists so that settling it has to change this test on purpose.
+        // Measured in Excel 16.0.20625: a print area or print titles without @localSheetId apply to
+        // no sheet, whether they can be read or not, and every sheet prints whole (FS-01 §4.6).
+        // PrintNames.For agrees, so nothing was ignored that would have printed.
         WorkbookRunResult result = Read(
-            """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area">OFFSET(S!$A$1,0,0,2,2)</definedName></definedNames>""");
+            $"""<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="{printName}">{text}</definedName></definedNames>""");
 
         IReadOnlyList<DefinedName> names = result.Workbook.ShouldNotBeNull().DefinedNames;
         names.ShouldHaveSingleItem().LocalSheetId.ShouldBeNull();
         PrintNames.For(names, 0).AreaUnresolved.ShouldBeFalse();
+        PrintNames.For(names, 0).TitlesUnresolved.ShouldBeFalse();
+
+        result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Skipped).Count.ShouldBe(1);
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_unreadable_print_area_whose_sheet_number_cannot_be_read_is_still_unsupported()
+    {
+        // This one was meant for a sheet, and which one is what the file no longer says.
+        WorkbookRunResult result = Read(
+            """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="x">OFFSET(S!$A$1,0,0,2,2)</definedName></definedNames>""");
 
         result.Feature(Features.F_PARSE_DefinedNames, FeatureStatus.Unsupported).Count.ShouldBe(1);
         result.ExitCode.ShouldBe(2);

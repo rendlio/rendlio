@@ -175,7 +175,7 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
-    public void A_hostile_part_nothing_references_is_never_inflated_and_never_reported()
+    public void A_hostile_part_nothing_references_is_never_refused_and_never_reported()
     {
         // The rule the theory above rests on, stated once against the smallest case that shows
         // it: the same 1027:1 constant run SEC/ratio-bomb carries, in an entry the package
@@ -183,7 +183,8 @@ public sealed class SecFixtureTests
         // directory is read (FS-12 §3.1 step 4, eager over every entry) and then nothing else
         // happens to it: the local-header cross-check of step 6 and step 5's three counters both
         // live in OpenPart, which is never called for a part the graph did not reach. So there is
-        // no warning to report and nothing to refuse. Without this, "the fixture had to be wired"
+        // no warning to report and nothing to refuse. (Step 8 runs its bytes through the checksum
+        // and through nothing else; DamagedPartTests holds that a bomb is no reason to complain.) Without this, "the fixture had to be wired"
         // is a claim about a fixture rather than about the walk, and the next payload lands
         // undeclared too.
         byte[] bomb = new byte[HostileFileFactory.RatioBombBytes];
@@ -404,8 +405,30 @@ public sealed class SecFixtureTests
         // W8112 assertions; Rendlio.Engine.Tests owns the W8111 ones.
         Expectations.Select(static row => (string)row[0])
             .ShouldBe(
-                HostileFileFactory.All.Except(HostileFileFactory.BenignControlFixtures),
+                HostileFileFactory.All
+                    .Except(HostileFileFactory.BenignControlFixtures)
+                    .Except(HostileFileFactory.NamedAndConvertedFixtures),
                 ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_damaged_part_fixture_is_named_and_not_refused()
+    {
+        // One digit of a number has changed and the part is as long and as well-formed as before, so
+        // the checksum is all that can tell. FS-12 §3.1 step 8: named, exit 1, and read to the end.
+        GuardedRunResult walk = GuardedRun.WalkFile(RepoPaths.FixtureInput(HostileFileFactory.DamagedPart));
+
+        walk.Fault.ShouldBeNull();
+        walk.ExitCode.ShouldBe(1);
+        walk.PartsRead.ShouldContain("xl/worksheets/sheet1.xml");
+
+        ReportWarning warning = walk.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe("W8015");
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("xl/worksheets/sheet1.xml");
+        warning.Message.ShouldBe(
+            "Damaged part 'xl/worksheets/sheet1.xml': its content does not match its checksum; "
+                + "what is printed from it may be wrong.");
     }
 
     [Theory]

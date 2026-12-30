@@ -183,7 +183,7 @@ internal static class CompressionRatioProbe
 
             try
             {
-                long dataOffset = ZipCentralDirectory.VerifyLocalHeaderAndFindData(stream, entry, name);
+                (long dataOffset, _) = ZipCentralDirectory.VerifyLocalHeaderAndFindData(stream, entry, name);
                 parts.Add(MeasureEntry(stream, entry, name, dataOffset));
             }
             catch (ContainerGuardException exception)

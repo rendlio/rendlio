@@ -51,7 +51,7 @@ public static class ParseWarnings
     /// </summary>
     public const string BinaryWorkbookRefused = "W1006";
 
-    /// <summary>The workbook root element is in the strict ECMA-376 namespace (§2.3).</summary>
+    /// <summary>The workbook is in the strict ECMA-376 format (§2.3).</summary>
     public const string StrictNamespace = "W1008";
 
     /// <summary>A relationship type FS-01 §2 does not recognise; its target is not read (§2.1).</summary>
@@ -274,7 +274,7 @@ public static class ParseWarnings
         new(MalformedRequiredPart, "Malformed XML in required part {0}: {1}."),
         new(MalformedOptionalPart, "Malformed XML in optional part {0}; part skipped."),
         new(BinaryWorkbookRefused, "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
-        new(StrictNamespace, "Strict OOXML namespace not supported until M5."),
+        new(StrictNamespace, "Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry."),
         new(UnknownPart, "Unknown part ignored: {0}."),
         new(VbaProjectPresent, "VBA project present; macros are never executed."),
         new(ExternalLinksPresent, "External links present; not refreshed; cached values rendered."),

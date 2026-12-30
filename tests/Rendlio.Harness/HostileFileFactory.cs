@@ -71,6 +71,9 @@ internal static class HostileFileFactory
     /// <summary>An entry whose stored data is not a decodable deflate stream (W8014).</summary>
     internal const string UndecodableDeflate = "SEC/undecodable-deflate";
 
+    /// <summary>A worksheet part with one byte changed since its checksum was taken (W8015).</summary>
+    internal const string DamagedPart = "SEC/damaged-part";
+
     /// <summary>A sound package: the control container for the sandbox option deny-list (W8112).</summary>
     internal const string SandboxOptions = "SEC/sandbox-options";
 
@@ -340,6 +343,10 @@ internal static class HostileFileFactory
     private const string BenignSheet =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ok</t></is></c></row></sheetData></worksheet>""";
 
+    // What the damaged-part fixture's author wrote, before the byte changed.
+    private const string TotalSheet =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Total</t></is></c><c r="B1"><v>1234567</v></c></row></sheetData></worksheet>""";
+
     // The shadow half of the duplicate-part pair. Different text on purpose: two entries with
     // identical content would still be a duplicate, but they would not show what is at stake —
     // which of the two a reader treats as the worksheet.
@@ -389,7 +396,7 @@ internal static class HostileFileFactory
     internal static IReadOnlyList<string> ZipFixtures =>
     [
         ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry,
-        SandboxOptions, BillionLaughs, Cancel, UndecodableDeflate,
+        SandboxOptions, BillionLaughs, Cancel, UndecodableDeflate, DamagedPart,
     ];
 
     /// <summary>
@@ -443,6 +450,12 @@ internal static class HostileFileFactory
     /// </summary>
     internal static IReadOnlyList<string> BenignControlFixtures => [SandboxOptions, Cancel];
 
+    /// <summary>
+    /// Fixtures the walk names and does not refuse: a workbook with a wrong checksum still prints,
+    /// at exit 1 (FS-12 §3.1 step 8).
+    /// </summary>
+    internal static IReadOnlyList<string> NamedAndConvertedFixtures => [DamagedPart];
+
     /// <summary>The compound-file signature (MS-CFB §2.2).</summary>
     internal static ReadOnlySpan<byte> CompoundFileSignature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -468,6 +481,7 @@ internal static class HostileFileFactory
         HeaderMismatch => BuildHeaderMismatch(),
         ZipEncryptedEntry => BuildZipEncryptedEntry(),
         UndecodableDeflate => BuildUndecodableDeflate(),
+        DamagedPart => BuildDamagedPart(),
 
         // The one SEC fixture whose container is not the hostile part: FS-12 §16 refuses the
         // OPTION before the file is opened, so the workbook has to be beyond reproach for the
@@ -655,7 +669,7 @@ internal static class HostileFileFactory
     // without a relationship are the ones the package format fixes by name — [Content_Types].xml
     // and the _rels/ parts (ECMA-376 Part 2 §9.3, §10.2). Three of the five above are exactly
     // those; the other two are reached by relationship, and so is anything a sixth entry could
-    // be. An undeclared part is therefore never inflated: no counter it would have tripped ever
+    // be. An undeclared part is therefore never read: no counter it would have tripped ever
     // runs, and no guard it was written for can fire. Every hostile payload in a *part* rather
     // than in the archive around it has to be declared here, or the fixture is hostile in a way
     // nothing can observe (RE-194).
@@ -954,6 +968,24 @@ internal static class HostileFileFactory
         {
             Method = ZipMethod.Deflate,
             RawPayload = UndecodableDeflatePayload.ToArray(),
+        };
+        return ZipBuilder.Build(entries);
+    }
+
+    /// <summary>
+    /// A sound package whose worksheet says 9234567 where its author wrote 1234567: one byte has
+    /// changed and both headers still state the checksum of the original (FS-12 §3.1 step 8, W8015).
+    /// </summary>
+    /// <remarks>
+    /// The part is stored, so the changed byte is a digit of the number itself and the part stays as
+    /// long and as well-formed as it was. Nothing but the checksum can tell the two apart.
+    /// </remarks>
+    private static byte[] BuildDamagedPart()
+    {
+        List<ZipEntrySpec> entries = BasePackage(TotalSheet);
+        entries[^1] = entries[^1] with
+        {
+            RawPayload = Encoding.UTF8.GetBytes(TotalSheet.Replace("1234567", "9234567", StringComparison.Ordinal)),
         };
         return ZipBuilder.Build(entries);
     }

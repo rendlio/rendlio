@@ -84,7 +84,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
   `resource-limit` through a composition shaped like the pipeline's: the FS-01 §2 part graph,
   then only the parts it reaches. This is the assertion RE-194 added, and the one that would
   have caught the undeclared bomb.
-- `A_hostile_part_nothing_references_is_never_inflated_and_never_reported` — the same 1027:1 run
+- `A_hostile_part_nothing_references_is_never_refused_and_never_reported` — the same 1027:1 run
   in an entry the package declares nowhere converts cleanly at exit 0, and fires W8004 under the
   read-every-part rig. The pair is what makes "the part had to be declared" a fact about the
   walk rather than a claim about this fixture.

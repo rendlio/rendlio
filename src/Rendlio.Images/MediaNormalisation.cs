@@ -514,7 +514,7 @@ public static class MediaNormalisation
             _checkpoints.Advance();
 
             byte[] bytes;
-            using (MemoryStream content = package.OpenPart(part))
+            using (MemoryStream content = package.OpenPart(part, report))
             {
                 bytes = content.ToArray();
             }
@@ -602,7 +602,7 @@ public static class MediaNormalisation
             _checkpoints.Advance();
 
             byte[] bytes;
-            using (MemoryStream content = package.OpenPart(part))
+            using (MemoryStream content = package.OpenPart(part, report))
             {
                 bytes = content.ToArray();
             }

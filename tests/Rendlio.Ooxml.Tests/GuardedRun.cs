@@ -93,7 +93,7 @@ internal static class GuardedRun
             using GuardedPackage package = open(governor);
             foreach (OpcPart part in package.Parts)
             {
-                using MemoryStream bytes = package.OpenPart(part);
+                using MemoryStream bytes = package.OpenPart(part, builder);
                 if (part.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
                     || part.Name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
                 {

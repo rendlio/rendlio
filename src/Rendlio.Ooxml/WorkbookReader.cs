@@ -301,15 +301,20 @@ public static class WorkbookReader
                         break;
                     }
 
+                    string? statedSheet = reader.GetAttribute("localSheetId");
                     int? localSheetId = XmlAttributes.ReadIndex(
-                        reader.GetAttribute("localSheetId"),
+                        statedSheet,
                         "definedName/@localSheetId",
                         report,
                         ReportLocation.ForObject(null, definedName));
 
                     // XmlText.Read leaves the reader on the element's end tag, so the outer
                     // Read() below continues with the next sibling.
-                    names.Add(new DefinedNameEntry(definedName, localSheetId, XmlText.Read(reader)));
+                    names.Add(new DefinedNameEntry(
+                        definedName,
+                        localSheetId,
+                        ForWholeWorkbook: statedSheet is null,
+                        XmlText.Read(reader)));
                     break;
 
                 default:
@@ -444,8 +449,15 @@ public static class WorkbookReader
             // ladder does not list among its disjuncts. It read "and stays at exit 1" until
             // §4.6's scoping below took W1023 off those names (2026-11-27, RE-1148); with the
             // warning gone the occurrence is all that is left, and the run exits 0.
-            bool print = string.Equals(entry.Name, DefinedName.PrintArea, StringComparison.Ordinal)
-                || string.Equals(entry.Name, DefinedName.PrintTitles, StringComparison.Ordinal);
+            //
+            // A print name for the whole workbook is one of those others. Excel prints every sheet
+            // as if the name were not there, whether or not it can be read (measured, §4.6), and
+            // PrintNames.For does the same, so an unreadable one costs no page anything. An
+            // @localSheetId that is there and cannot be read is not this case: that name was meant
+            // for a sheet.
+            bool print = !entry.ForWholeWorkbook
+                && (string.Equals(entry.Name, DefinedName.PrintArea, StringComparison.Ordinal)
+                    || string.Equals(entry.Name, DefinedName.PrintTitles, StringComparison.Ordinal));
 
             // §4.6 scopes W1023 to the two print built-ins (FS-01 OPEN-18(c), settled). The code
             // reads "ignored for print", and about `TaxRate = 0.19` that sentence is not merely
@@ -537,7 +549,11 @@ public static class WorkbookReader
         int? SheetId);
 
     /// <summary>One <c>definedNames/definedName</c> element, before its text has been parsed.</summary>
-    private sealed record DefinedNameEntry(string Name, int? LocalSheetId, string Text);
+    /// <param name="Name">The <c>@name</c>.</param>
+    /// <param name="LocalSheetId">The <c>@localSheetId</c>, or null when it is absent or unreadable.</param>
+    /// <param name="ForWholeWorkbook">Whether <c>@localSheetId</c> is absent.</param>
+    /// <param name="Text">The element's text.</param>
+    private sealed record DefinedNameEntry(string Name, int? LocalSheetId, bool ForWholeWorkbook, string Text);
 
     /// <summary>What one pass over the part found.</summary>
     private sealed record WorkbookContent(

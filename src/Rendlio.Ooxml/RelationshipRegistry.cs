@@ -44,6 +44,13 @@ public static class RelationshipRegistry
     public const string OfficeDocumentPrefix =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 
+    /// <summary>
+    /// What a workbook saved in the strict format writes in place of <see cref="OfficeDocumentPrefix"/>
+    /// (FS-01 §2.3).
+    /// </summary>
+    public const string StrictOfficeDocumentPrefix =
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+
     /// <summary>The prefix for relationships the OPC package itself defines, rather than the format.</summary>
     public const string PackagePrefix = "http://schemas.openxmlformats.org/package/2006/relationships/";
 
@@ -227,10 +234,38 @@ public static class RelationshipRegistry
     /// <param name="type">The relationship-type URI from the <c>.rels</c> part.</param>
     /// <returns>The row, or <see langword="null"/> when FS-01 §2 does not list the type.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+    /// <remarks>
+    /// A strict type resolves to the row of its transitional spelling, so the strict package is
+    /// recognised for what it is and refused with its own sentence (§2.3) instead of looking like a
+    /// package with no workbook in it.
+    /// </remarks>
     public static RelationshipDefinition? Find(string type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return ByType.TryGetValue(type, out RelationshipDefinition? row) ? row : null;
+        return ByType.TryGetValue(Transitional(type), out RelationshipDefinition? row) ? row : null;
+    }
+
+    /// <summary>Whether a relationship type is one of the strict format's.</summary>
+    /// <param name="type">The relationship-type URI from the <c>.rels</c> part.</param>
+    /// <returns>Whether it begins with <see cref="StrictOfficeDocumentPrefix"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+    public static bool IsStrict(string type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return type.StartsWith(StrictOfficeDocumentPrefix, StringComparison.Ordinal);
+    }
+
+    // Measured on a package Excel saved (FS-01 §2.3): the suffixes are the same in both formats but
+    // for this one, which strict writes in one word.
+    private static string Transitional(string type)
+    {
+        if (!IsStrict(type))
+        {
+            return type;
+        }
+
+        string suffix = type[StrictOfficeDocumentPrefix.Length..];
+        return OfficeDocumentPrefix + (suffix == "extendedProperties" ? "extended-properties" : suffix);
     }
 
     // Deliberately no For(PartRole) accessor: the map is many-to-one — `comments` and

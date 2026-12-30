@@ -11,6 +11,8 @@ namespace Rendlio.Ooxml;
 /// <param name="RawName">The name bytes exactly as stored, before any decoding.</param>
 /// <param name="GeneralPurposeFlags">The general-purpose bit flag word.</param>
 /// <param name="CompressionMethod">0 (Stored) or 8 (Deflate); anything else is refused.</param>
+/// <param name="VersionNeeded">The ZIP version a reader needs. Read only to compare the two headers.</param>
+/// <param name="LastModified">MS-DOS time and date as stored. Read only to compare the two headers.</param>
 /// <param name="Crc32">The declared CRC-32 of the uncompressed data.</param>
 /// <param name="CompressedSize">The declared compressed size, after ZIP64 resolution.</param>
 /// <param name="UncompressedSize">The declared uncompressed size, after ZIP64 resolution.</param>
@@ -20,6 +22,8 @@ internal sealed record ZipEntryRecord(
     byte[] RawName,
     ushort GeneralPurposeFlags,
     ushort CompressionMethod,
+    ushort VersionNeeded,
+    uint LastModified,
     uint Crc32,
     long CompressedSize,
     long UncompressedSize,
@@ -57,10 +61,15 @@ internal static class ZipCentralDirectory
     private const uint Zip64LocatorSignature = 0x0706_4B50;
     private const uint CentralFileHeaderSignature = 0x0201_4B50;
     private const uint LocalFileHeaderSignature = 0x0403_4B50;
+    private const uint DataDescriptorSignature = 0x0807_4B50;
 
     private const int EndOfCentralDirectoryLength = 22;
     private const int LocalFileHeaderLength = 30;
     private const int CentralFileHeaderLength = 46;
+
+    /// <summary>The longest data descriptor: signature, CRC and two ZIP64 sizes (APPNOTE 4.3.9).</summary>
+    private const int MaxDataDescriptorLength = 24;
+
     private const ushort Zip64ExtraFieldId = 0x0001;
 
     /// <summary>The largest trailing window an end-of-central-directory record can hide in.</summary>
@@ -130,9 +139,17 @@ internal static class ZipCentralDirectory
     /// <param name="stream">The seekable container.</param>
     /// <param name="entry">The central-directory record.</param>
     /// <param name="name">The validated part name, for the warning message.</param>
-    /// <returns>The absolute offset of the entry's compressed data.</returns>
+    /// <returns>
+    /// The absolute offset of the entry's compressed data, and whether the fields that decide
+    /// nothing agree as well: the version, the time stamp and the data descriptor. A difference
+    /// there is damage to name (W8015) and no reason to refuse, because the data is found and
+    /// checked without them.
+    /// </returns>
     /// <exception cref="InvalidContainerException">The headers disagree (W8007, exit 3).</exception>
-    internal static long VerifyLocalHeaderAndFindData(Stream stream, ZipEntryRecord entry, string name)
+    internal static (long DataOffset, bool RecordsAgree) VerifyLocalHeaderAndFindData(
+        Stream stream,
+        ZipEntryRecord entry,
+        string name)
     {
         if (entry.LocalHeaderOffset < 0 || entry.LocalHeaderOffset > stream.Length - LocalFileHeaderLength)
         {
@@ -166,6 +183,9 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
+        bool recordsAgree = ReadUInt16(header, 4) == entry.VersionNeeded
+            && ReadUInt32(header, 10) == entry.LastModified;
+
         // APPNOTE 4.3.9/4.4.4: with the data-descriptor bit set the local CRC and sizes are
         // written as zero and repeated after the data, so comparing them to the central values
         // would reject every archive a streaming producer wrote. The bit itself is cross-checked
@@ -177,7 +197,7 @@ internal static class ZipCentralDirectory
                 throw Mismatch(name);
             }
 
-            return dataOffset;
+            return (dataOffset, recordsAgree && DataDescriptorAgrees(stream, entry, dataOffset + entry.CompressedSize));
         }
 
         uint localCompressed = ReadUInt32(header, 18);
@@ -214,7 +234,33 @@ internal static class ZipCentralDirectory
             throw Mismatch(name);
         }
 
-        return dataOffset;
+        return (dataOffset, recordsAgree);
+    }
+
+    /// <summary>
+    /// Whether the data descriptor repeats the central record. APPNOTE 4.3.9 leaves its signature
+    /// optional and its two sizes 4 or 8 bytes long, so all four spellings are read.
+    /// </summary>
+    private static bool DataDescriptorAgrees(Stream stream, ZipEntryRecord entry, long offset)
+    {
+        byte[] descriptor = ReadExactly(
+            stream,
+            offset,
+            (int)Math.Min(MaxDataDescriptorLength, stream.Length - offset));
+
+        return Repeats(descriptor)
+            || (descriptor.Length > 4
+                && ReadUInt32(descriptor, 0) == DataDescriptorSignature
+                && Repeats(descriptor.AsSpan(4)));
+
+        bool Repeats(ReadOnlySpan<byte> fields) =>
+            fields.Length >= 12
+            && BinaryPrimitives.ReadUInt32LittleEndian(fields) == entry.Crc32
+            && ((BinaryPrimitives.ReadUInt32LittleEndian(fields[4..]) == entry.CompressedSize
+                    && BinaryPrimitives.ReadUInt32LittleEndian(fields[8..]) == entry.UncompressedSize)
+                || (fields.Length >= 20
+                    && BinaryPrimitives.ReadInt64LittleEndian(fields[4..]) == entry.CompressedSize
+                    && BinaryPrimitives.ReadInt64LittleEndian(fields[12..]) == entry.UncompressedSize));
     }
 
     private static (long Offset, long Size, long Count) ReadDirectoryLocation(Stream stream)
@@ -318,8 +364,10 @@ internal static class ZipCentralDirectory
             throw Unsupported("truncated central directory");
         }
 
+        ushort versionNeeded = ReadUInt16(directory, cursor + 6);
         ushort flags = ReadUInt16(directory, cursor + 8);
         ushort method = ReadUInt16(directory, cursor + 10);
+        uint lastModified = ReadUInt32(directory, cursor + 12);
         uint crc = ReadUInt32(directory, cursor + 16);
         uint compressed = ReadUInt32(directory, cursor + 20);
         uint uncompressed = ReadUInt32(directory, cursor + 24);
@@ -380,6 +428,8 @@ internal static class ZipCentralDirectory
             rawName,
             flags,
             method,
+            versionNeeded,
+            lastModified,
             crc,
             resolvedCompressed,
             resolvedUncompressed,

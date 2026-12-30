@@ -356,7 +356,9 @@ it.
 
 ### 2.3 Namespaces and markup compatibility
 
-Rendlio parses **transitional** ECMA-376 only at M1–M4. If the root element of `xl/workbook.xml` is in the strict namespace (`http://purl.oclc.org/ooxml/spreadsheetml/main`) → **W1008** (error), result `unsupported-content`, exit 2. Strict support is M5.
+Rendlio parses **transitional** ECMA-376 only at M1–M4. A workbook is strict if the root element of `xl/workbook.xml` is in the strict namespace (`http://purl.oclc.org/ooxml/spreadsheetml/main`), or if the relationship that reaches it is the strict `http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument`. Either → **W1008** (error) and result `unsupported-content`; no sheet of it is read. A `diagnose` ends there, exit 2. A conversion has no page to write and is refused with that sentence, exit 3 (FS-10 §2). Strict support is M5.
+
+Excel writes both signs (measured with 16.0.20625, "Strict Open XML Spreadsheet"): the content types are the ordinary ones, and of the six `officeDocument` relationship types in the workbook measured, five are the strict prefix with the ordinary suffix (`officeDocument`, `worksheet`, `styles`, `theme`, `sharedStrings`) and the sixth is `extendedProperties` in one word. §2's tables therefore answer a strict type with the row of its transitional spelling. Without that the walk finds no workbook in the package and says so (W1003), which is a wrong statement about a sound file.
 
 `mc:AlternateContent` rule: the understood-namespace set is `{spreadsheetml/2006/main, officeDocument/2006/relationships, markup-compatibility/2006, schemas.microsoft.com/office/spreadsheetml/2009/9/ac, schemas.microsoft.com/office/spreadsheetml/2014/revision}`. Process the first `mc:Choice` whose `@Requires` prefixes all map into that set; otherwise process `mc:Fallback`; if neither, skip the element and record the `F-PARSE-mc-compat`
 `skipped` occurrence. **No warning**: W1029 said what the occurrence says — same fact, same part,
@@ -647,7 +649,12 @@ earns depends on whether the name was for print at all** — settled 2026-11-27 
 OPEN-18 (c). `_xlnm.Print_Area` and `_xlnm.Print_Titles` → **W1023** (warn) and
 `F-PARSE-defined-names` `unsupported`: the sheet paginates from something other than what the file
 asked for. Every **other** name → the `F-PARSE-defined-names` `skipped` occurrence and **nothing
-else**. W1023's sentence is "ignored for print", and about an ordinary `TaxRate = 0.19` that is not
+else**. **A print name for the whole workbook, one without `@localSheetId`, is one of the others**
+(measured 2026-12-29 with Excel 16.0.20625, RE-1920): Excel applies it to no sheet and prints every
+sheet whole, whether its text is a readable area, an `OFFSET`, a `#REF!` or a string, and
+`PrintNames.For` does the same — so an unreadable one costs no page and no exit code. A
+`@localSheetId` that is there and cannot be read is not this case: that name was meant for a sheet,
+and it stays `unsupported`. W1023's sentence is "ignored for print", and about an ordinary `TaxRate = 0.19` that is not
 merely noisy but false — the name was never for print, nothing was ignored, and the workbook renders
 exactly as the file asks. Scoped, the code means one thing again:
 
@@ -1159,7 +1166,7 @@ The table below is every code FS-01 **owns**, and `ParseWarnings.Messages` is ch
 | W1004 | error | Malformed XML in required part {part}: {detail}. | bad encoding, malformed markup (DOCTYPE rejection is FS-12 W8009) |
 | W1005 | warn | Malformed XML in optional part {part}; part skipped. | theme/drawing/comments/table parse failure |
 | W1006 | error | Binary .xlsb workbook: {part}; not supported — save as .xlsx and retry. | §1.1 — the main part declares the `.xlsb` binary content type |
-| W1008 | error | Strict OOXML namespace not supported until M5. | §2.3 |
+| W1008 | error | Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry. | §2.3 |
 | W1009 | warn | Unknown part ignored: {part}. | unrecognised relationship type |
 | W1010 | warn | VBA project present; macros are never executed. | vbaProject.bin |
 | W1011 | warn | External links present; not refreshed; cached values rendered. | externalLink parts |
@@ -1173,7 +1180,7 @@ The table below is every code FS-01 **owns**, and `ParseWarnings.Messages` is ch
 | W1020 | warn | Overlapping merged range {ref} dropped. | §4.7 |
 | W1021 | warn | Embedded object '{name}' not rendered. | embeddings/OLE/ActiveX |
 | W1022 | warn | ISO date outside date-system range; rendered as text. | t="d" inverse fails |
-| W1023 | warn | Defined name '{name}' is not a literal reference union; ignored for print. | §4.6 grammar fails **on `_xlnm.Print_Area` or `_xlnm.Print_Titles`** — any other name records the `F-PARSE-defined-names` occurrence and nothing else (RE-1148, OPEN-18 (c)) |
+| W1023 | warn | Defined name '{name}' is not a literal reference union; ignored for print. | §4.6 grammar fails **on `_xlnm.Print_Area` or `_xlnm.Print_Titles` of a sheet** — any other name, and either of the two for the whole workbook, records the `F-PARSE-defined-names` occurrence and nothing else (RE-1148, OPEN-18 (c)) |
 | W1024 | warn | Sheet '{name}' ({kind}) not rendered. | chartsheet selected before charts enabled (pre-M1S), dialog/macro sheet |
 | W1025 | info/warn | Phonetic guide text present{, displayed but not rendered}. | warn + unsupported when displayed |
 | W1026 | warn | Table formatting on '{name}' not applied. | tableParts |
@@ -1223,7 +1230,7 @@ All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malf
 | PARSE/detect-only-parts | xlsm with vba, externalLink, connections, pivot, customXml, comments + threadedComments + vmlDrawing, calcChain, and the §4.9/§4.8 content rules (validations, sheetProtection, autoFilter, `col/@phonetic`, hyperlinks) | W1010/11/13 with the cardinality each template implies (a placeholder-free code once); W1025 info, W1027 info, W1016 for the one unplaceable `hyperlink/@ref`; calcChain and autoFilter silent; **W1012 and W1015 not raised at all** since RE-1148, their constructs recorded as `F-PARSE-pivot-refresh` and `F-PARSE-data-validation` occurrences only; every status `skipped` with count ≥ 1 and **exit 1**, which is now W1010/W1011/W1016's and no longer the detections'. The `unsupported` rows of the same tables (tables, embedded objects, `c/@ph`, a selected chartsheet) are deliberately absent — one would take the fixture off its exit-1 claim — and are pinned by `DetectOnlyPartsTests`, `DetectOnlyContentTests` and `UnrenderedSheetsTests` |
 | PARSE/tables | §4.11: five tables (total row, no header row, no style, a style of the workbook's own) and two pivot tables, made by Excel | the model says what Excel says of each (`expected-tables.json`); **W1026** once per table part and exit 2, as before the parts were read |
 | PARSE/mc-alternatecontent | Choice requiring unknown ns + Fallback | Fallback content parsed; W1029 when no Fallback |
-| PARSE/strict-namespace | strict workbook.xml | exit 2, W1008 |
+| PARSE/strict-namespace | strict workbook.xml | W1008; `diagnose` exit 2, `convert` exit 3 |
 | PARSE/sheetdata-unordered | §3 out-of-order rows / out-of-order cells / all-implicit `@r` | unordered inputs normalised by stable sort + **W1030** once per sheet, exit 1; the implicit-`@r` control emits **no** W1030 (OPEN-9) |
 | PARSE/cf-blocks-parse | §3's `conditionalFormatting*` and `extLst` rows: four blocks spanning FS-04 §1's classic shapes — six `cellIs` operand forms, a three-stop `colorScale` across all three rungs of §6.7's colour ladder, a `dataBar` stating none of its defaults, an `iconSet` stating all of them, one minimal rule per `ST_CfType`, and two `formula` cfvos — plus the sheet's x14 twin carrier | FS-04 §2's records field by field incl. every §1 default; document order preserved (no priority sort); colours resolved sRGB with alpha `FF`; the x14 carrier **unmerged**, GUID and `xm:sqref` intact, and classic 10/90/1 uncontaminated by x14's 0/100; a faithful parse reports nothing (exit 0) |
 | PARSE/worksheet-stream | §3's whole document-order list in one part — `sheetPr` (`tabColor`, `pageSetUpPr/@fitToPage`), `dimension`, `sheetViews`, `sheetFormatPr`, `cols`, `sheetData`, the sibling-owned elements, `drawing`/`legacyDrawing` — plus §4.2's A1 rules | `sheetFormatPr` and both `cols` spans round-trip; RTL from `sheetView` only; rows `1, implicit, 4, 3, 9` resolve to `[1,2,3,4,9]` with **one** W1030 for the sheet and none for the implicit row; `XFE9` skipped with **W1016** while `D9` beside it renders; both `r:id`s recorded with **no** warning (OPEN-22); used range **36** from the cells, not 147 456 from `dimension`; `mergeCells`/`pageMargins`/`pageSetup` parsed by their own children (§4.7, §4.10) and reached only because the pass read the whole document-order tail; exit 1 |

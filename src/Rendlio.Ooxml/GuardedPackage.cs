@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using Rendlio.Ir;
+using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
 
@@ -12,8 +14,10 @@ public sealed record OpcPart(string Name, long CompressedSize, long Uncompressed
 /// <summary>
 /// The guarded ZIP/OPC container walk of FS-12 §3. Opening one of these performs steps 1–4
 /// (size, magic, single central-directory read, entry-count cap, part-name validation,
-/// duplicate detection); <see cref="OpenPart(OpcPart)"/> performs steps 5–6 (local-header
-/// cross-check and streaming decompression under the per-entry, total and ratio counters).
+/// duplicate detection); <see cref="OpenPart(OpcPart, ReportBuilder)"/> performs steps 5–6
+/// (local-header cross-check and streaming decompression under the per-entry, total and ratio
+/// counters) and step 8, which holds the part against its checksum;
+/// <see cref="CheckUnreadParts"/> does step 8 for the parts nobody opened.
 /// </summary>
 /// <remarks>
 /// <para>Parts are decompressed to memory only. Nothing in this type writes to the file
@@ -24,6 +28,8 @@ public sealed record OpcPart(string Name, long CompressedSize, long Uncompressed
 /// </remarks>
 public sealed class GuardedPackage : IDisposable
 {
+    private const int CopyBufferBytes = 81_920;
+
     private readonly Stream _stream;
     private readonly bool _ownsStream;
     private readonly ResourceGovernor _governor;
@@ -47,8 +53,35 @@ public sealed class GuardedPackage : IDisposable
         _parts = parts;
     }
 
+    /// <summary>What holding a part against the file's own records of it found (FS-12 §3.1 step 8).</summary>
+    private enum PartCondition
+    {
+        /// <summary>The content matches its checksum, and the file's two records of it agree.</summary>
+        Sound,
+
+        /// <summary>The content matches its checksum; a field that decides nothing differs.</summary>
+        RecordsDiffer,
+
+        /// <summary>The content has the stated length and does not match its checksum.</summary>
+        ContentDiffers,
+
+        /// <summary>The content is not where the file says, or does not decompress to the stated length.</summary>
+        Unreadable,
+    }
+
     /// <summary>A validated part paired with the central-directory record it came from.</summary>
-    private sealed record PartEntry(ZipEntryRecord Entry, OpcPart Part);
+    private sealed class PartEntry(ZipEntryRecord entry, OpcPart part)
+    {
+        internal ZipEntryRecord Entry { get; } = entry;
+
+        internal OpcPart Part { get; } = part;
+
+        /// <summary>What the checks found, or <see langword="null"/> while nobody has read the part.</summary>
+        internal PartCondition? Condition { get; set; }
+
+        /// <summary>Whether the report has the condition already: a part may be opened twice.</summary>
+        internal bool Reported { get; set; }
+    }
 
     /// <summary>The validated parts, in central-directory order.</summary>
     public IReadOnlyList<OpcPart> Parts => _parts;
@@ -138,19 +171,78 @@ public sealed class GuardedPackage : IDisposable
     /// (exit 3). These are the only two ways this method fails: a hostile entry never leaves the
     /// walk as a framework exception type (FS-12 §1.4).
     /// </exception>
-    public MemoryStream OpenPart(OpcPart part)
+    /// <remarks>
+    /// For a caller that has no report. Content that does not match its checksum is handed over
+    /// without a word here, so a conversion takes the other overload.
+    /// </remarks>
+    public MemoryStream OpenPart(OpcPart part) => Open(part).Content;
+
+    /// <summary>
+    /// The same read for a conversion: a part whose content does not match its checksum is named in
+    /// the report (W8015) and handed over like any other. It is never refused, because the workbook
+    /// may still print as its author saw it (FS-12 §3.1 step 8).
+    /// </summary>
+    /// <param name="part">A part from <see cref="Parts"/>.</param>
+    /// <param name="report">The run accumulator. A part is named once, however often it is opened.</param>
+    /// <returns>A rewound, seekable stream over the part's bytes. The caller disposes it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="part"/> or <paramref name="report"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="part"/> does not belong to this package.</exception>
+    /// <exception cref="ResourceLimitException">The entry, total, or ratio cap was breached (exit 4).</exception>
+    /// <exception cref="InvalidContainerException">See <see cref="OpenPart(OpcPart)"/>.</exception>
+    public MemoryStream OpenPart(OpcPart part, ReportBuilder report)
     {
-        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(report);
+
+        (MemoryStream content, PartEntry found) = Open(part);
+        ReportCondition(report, found, printed: true);
+        return content;
+    }
+
+    /// <summary>
+    /// Holds every part nobody has opened against the file's own records of it, so that a damaged
+    /// file is called damaged wherever the damage is (FS-12 §3.1 step 8). Called once, when a
+    /// conversion has read everything it prints from.
+    /// </summary>
+    /// <param name="report">The run accumulator: W8015 for each damaged part.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
+    /// <exception cref="ResourceLimitException">The deadline or the memory cap was reached (exit 4).</exception>
+    /// <remarks>
+    /// Nothing is printed from these parts, so nothing about them ends a run: their bytes go through
+    /// the checksum and nowhere else, are never kept and are not charged to the step 5 counters.
+    /// <see cref="ResourceLimits.MaxUncompressedTotal"/> over their stated sizes bounds the work, and
+    /// W8016 counts the parts beyond it.
+    /// </remarks>
+    public void CheckUnreadParts(ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (!_byName.TryGetValue(part.Name, out PartEntry? found) || !ReferenceEquals(found.Part, part))
+        long remaining = _governor.Limits.MaxUncompressedTotal;
+        int leftOut = 0;
+        foreach (OpcPart part in _parts)
         {
-            throw new ArgumentException($"Part '{part.Name}' does not belong to this package.", nameof(part));
+            PartEntry found = _byName[part.Name];
+            bool read = found.Condition is not null;
+            if (!read)
+            {
+                found.Condition = Examine(found.Entry, part.Name, ref remaining);
+                if (found.Condition is null)
+                {
+                    leftOut++;
+                    continue;
+                }
+            }
+
+            ReportCondition(report, found, printed: read);
         }
 
-        _governor.Checkpoint(PipelineStage.Parse);
-        long dataOffset = ZipCentralDirectory.VerifyLocalHeaderAndFindData(_stream, found.Entry, part.Name);
-        return Inflate(found.Entry, part.Name, dataOffset);
+        if (leftOut > 0)
+        {
+            report.Warn(
+                SecurityWarnings.PartsNotChecked,
+                WarningSeverity.Warn,
+                [leftOut, _governor.Limits.MaxUncompressedTotal]);
+        }
     }
 
     /// <summary>Closes the container if this package opened it.</summary>
@@ -239,8 +331,116 @@ public sealed class GuardedPackage : IDisposable
         });
     }
 
-    private MemoryStream Inflate(ZipEntryRecord entry, string name, long dataOffset)
+    private (MemoryStream Content, PartEntry Found) Open(OpcPart part)
     {
+        ArgumentNullException.ThrowIfNull(part);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!_byName.TryGetValue(part.Name, out PartEntry? found) || !ReferenceEquals(found.Part, part))
+        {
+            throw new ArgumentException($"Part '{part.Name}' does not belong to this package.", nameof(part));
+        }
+
+        _governor.Checkpoint(PipelineStage.Parse);
+        (long dataOffset, bool recordsAgree) =
+            ZipCentralDirectory.VerifyLocalHeaderAndFindData(_stream, found.Entry, part.Name);
+        MemoryStream content = Inflate(found.Entry, part.Name, dataOffset, out uint crc);
+        found.Condition = Judge(found.Entry, crc, recordsAgree);
+        return (content, found);
+    }
+
+    private static PartCondition Judge(ZipEntryRecord entry, uint crc, bool recordsAgree)
+    {
+        if (crc != entry.Crc32)
+        {
+            return PartCondition.ContentDiffers;
+        }
+
+        return recordsAgree ? PartCondition.Sound : PartCondition.RecordsDiffer;
+    }
+
+    /// <summary>Reads an unprinted part for its checksum alone. Damage is an answer here, never a refusal.</summary>
+    /// <param name="entry">The part's central-directory record.</param>
+    /// <param name="name">The part's name.</param>
+    /// <param name="remaining">How many more bytes this pass may decompress.</param>
+    /// <returns>What was found, or <see langword="null"/> when the part is larger than that.</returns>
+    private PartCondition? Examine(ZipEntryRecord entry, string name, ref long remaining)
+    {
+        try
+        {
+            (long dataOffset, bool recordsAgree) =
+                ZipCentralDirectory.VerifyLocalHeaderAndFindData(_stream, entry, name);
+
+            // The headers come first: a damaged size is most often an enormous one, and a part that
+            // states two sizes is damaged and not large.
+            if (entry.UncompressedSize > remaining)
+            {
+                return recordsAgree ? null : PartCondition.Unreadable;
+            }
+
+            remaining -= entry.UncompressedSize;
+            using var window = new SubStream(_stream, dataOffset, entry.CompressedSize);
+            using Stream source = Decompress(entry, window);
+
+            byte[] buffer = new byte[CopyBufferBytes];
+            uint crc = 0;
+            long bytesOut = 0;
+            int read;
+
+            // An entry that states little and produces much is dropped at its stated size, which is
+            // what lets the caller bound this pass by the stated sizes.
+            while (bytesOut <= entry.UncompressedSize && (read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                bytesOut += read;
+                crc = Crc32.Append(crc, buffer.AsSpan(0, read));
+                _governor.Checkpoint(PipelineStage.Parse);
+            }
+
+            return bytesOut == entry.UncompressedSize
+                ? Judge(entry, crc, recordsAgree)
+                : PartCondition.Unreadable;
+        }
+        catch (Exception fault) when (fault is InvalidContainerException or InvalidDataException)
+        {
+            return PartCondition.Unreadable;
+        }
+    }
+
+    private static void ReportCondition(ReportBuilder report, PartEntry found, bool printed)
+    {
+        if (found.Reported)
+        {
+            return;
+        }
+
+        found.Reported = true;
+        string? detail = (found.Condition, printed) switch
+        {
+            (PartCondition.ContentDiffers, true) => SecurityWarnings.PrintedContentDiffersDetail,
+            (PartCondition.ContentDiffers, false) => SecurityWarnings.UnprintedContentDiffersDetail,
+            (PartCondition.Unreadable, _) => SecurityWarnings.UnprintedUnreadableDetail,
+            (PartCondition.RecordsDiffer, _) => SecurityWarnings.RecordsDifferDetail,
+            _ => null,
+        };
+
+        if (detail is not null)
+        {
+            report.Warn(
+                SecurityWarnings.DamagedPart,
+                WarningSeverity.Warn,
+                [found.Part.Name, detail],
+                ReportLocation.ForObject(null, found.Part.Name));
+        }
+    }
+
+    private static Stream Decompress(ZipEntryRecord entry, SubStream window) =>
+        entry.CompressionMethod == ZipCentralDirectory.MethodStored
+            ? window
+            : new DeflateStream(window, CompressionMode.Decompress, leaveOpen: true);
+
+    private MemoryStream Inflate(ZipEntryRecord entry, string name, long dataOffset, out uint crc)
+    {
+        crc = 0;
         ResourceLimits limits = _governor.Limits;
 
         // §3.1 step 5 declares the caps against the produced bytes, so the declared sizes are
@@ -258,11 +458,9 @@ public sealed class GuardedPackage : IDisposable
         {
             _stream.Position = dataOffset;
             using var window = new SubStream(_stream, dataOffset, entry.CompressedSize);
-            using Stream source = entry.CompressionMethod == ZipCentralDirectory.MethodStored
-                ? window
-                : new DeflateStream(window, CompressionMode.Decompress, leaveOpen: true);
+            using Stream source = Decompress(entry, window);
 
-            byte[] buffer = new byte[81_920];
+            byte[] buffer = new byte[CopyBufferBytes];
             long bytesOut = 0;
             while (true)
             {
@@ -298,6 +496,7 @@ public sealed class GuardedPackage : IDisposable
                         LimitKind.CompressionRatio, name, limits.MaxCompressionRatio);
                 }
 
+                crc = Crc32.Append(crc, buffer.AsSpan(0, read));
                 output.Write(buffer, 0, read);
                 _governor.Checkpoint(PipelineStage.Parse);
             }
