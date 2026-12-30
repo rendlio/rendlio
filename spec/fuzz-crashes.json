@@ -1,4 +1,27 @@
 {
   "schemaVersion": 1,
-  "crashes": []
+  "crashes": [
+    {
+      "id": "empty-cell-reference",
+      "target": "SheetXml",
+      "state": "fixed",
+      "discoveredUtc": "2026-12-30T06:07:00Z",
+      "filedUtc": "2026-12-30T06:07:00Z",
+      "assessedUtc": "2026-12-30T06:07:00Z",
+      "fixedUtc": "2026-12-30T06:07:00Z",
+      "repro": "spec/fuzz-corpus/SheetXml/empty-cell-reference.xml",
+      "summary": "A cell whose reference is the empty string ended the conversion as an internal error (ArgumentException from ReportLocation.ForCell), instead of being skipped with W1016."
+    },
+    {
+      "id": "relationship-without-target",
+      "target": "PackageParts",
+      "state": "fixed",
+      "discoveredUtc": "2026-12-30T06:07:00Z",
+      "filedUtc": "2026-12-30T06:07:00Z",
+      "assessedUtc": "2026-12-30T06:07:00Z",
+      "fixedUtc": "2026-12-30T06:07:00Z",
+      "repro": "spec/fuzz-corpus/PackageParts/relationship-without-target.parts",
+      "summary": "An external relationship whose target is the empty string ended the conversion as an internal error (ArgumentException from ReportLocation.ForObject) before a part was read."
+    }
+  ]
 }

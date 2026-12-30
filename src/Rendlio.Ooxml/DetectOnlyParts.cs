@@ -132,7 +132,9 @@ public static class DetectOnlyParts
 
     private static void Detect(GraphPart part, ReportBuilder report, HashSet<string> said)
     {
-        var where = ReportLocation.ForObject(null, part.Target);
+        // A relationship may state no target, and then its own name is what the report can give.
+        var where = ReportLocation.ForObject(
+            null, part.Target.Length > 0 ? part.Target : $"{part.Source}#{part.RelationshipId}");
 
         switch (part.Role)
         {

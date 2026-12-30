@@ -1107,7 +1107,10 @@ public static class WorksheetReader
                 // reference that is not a well-formed A1 cell token at all lands here too — it
                 // names no cell either, and W1016 is the module's only code for a skipped one
                 // (FS-01 OPEN-23 (a)).
-                var location = ReportLocation.ForCell(sheetName, declared);
+                // An empty @r names no place at all, and the row is all that can be said.
+                ReportLocation location = declared.Length > 0
+                    ? ReportLocation.ForCell(sheetName, declared)
+                    : RowLocation(draft.Index1);
                 report.Warn(ParseWarnings.CellOutsideSheetLimits, WarningSeverity.Warn, [declared], location);
                 report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
                 XmlSubtree.Skip(reader);

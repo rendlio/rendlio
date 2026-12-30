@@ -1,9 +1,7 @@
 # `spec/fuzz-corpus/` — minimised crash regressions
 
 FS-12 §14.2: *"New crashes are minimised and committed as regression seeds."* This tree is where
-they go. It is **empty at the time of writing** — no fuzz crash has been found yet — and it is
-committed empty on purpose, so the first crash has an obvious home and the replay net below is
-wired before it is needed rather than after.
+they go.
 
 ## Layout
 
@@ -11,8 +9,7 @@ wired before it is needed rather than after.
 spec/fuzz-corpus/<Target>/<short-descriptive-name>
 ```
 
-`<Target>` is the harness target name (`OoxmlPackage`, `WorkbookXml`, `SheetXml`, `StylesXml`,
-`SharedStrings`, `CalcChainXml`, `DrawingXml`) — the same name `spec/fuzz-seeds/` uses and the same
+`<Target>` is the harness target name (`OoxmlPackage`, `PackageParts`, `SheetXml`, …) — the same name `spec/fuzz-seeds/` uses and the same
 one the nightly matrix passes on the command line. Without it a committed crash is un-replayable:
 nothing in the bytes says which target produced it.
 
@@ -54,4 +51,16 @@ Only an undeclared exception counts, and that is what these files pin.
 
 ## Crashes filed so far
 
-_None._
+### `SheetXml`
+
+- `empty-cell-reference.xml`, 2026-12-30: `<c r=""/>`. Before the fix an `ArgumentException`, so exit 5;
+  now the cell is skipped with W1016. RE-1912.
+
+### `PackageParts`
+
+- `relationship-without-target.parts`, 2026-12-30: an external relationship with `Target=""`. Before the
+  fix an `ArgumentException`, so exit 5; now the link is reported under the relationship's own name.
+  RE-1912.
+
+Both were found within twenty seconds of the first run in which the targets drove the readers and not
+only the guard in front of them.
