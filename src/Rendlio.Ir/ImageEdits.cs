@@ -46,7 +46,7 @@ public readonly record struct ImageOrientation(bool Mirrored, int QuarterTurns)
     /// </remarks>
     public static ImageOrientation? Of(double a, double b, double c, double d)
     {
-        const double Slack = 1e-9;
+        const double slack = 1e-9;
 
         double x = Math.Max(Math.Abs(a), Math.Abs(b));
         double y = Math.Max(Math.Abs(c), Math.Abs(d));
@@ -55,8 +55,8 @@ public readonly record struct ImageOrientation(bool Mirrored, int QuarterTurns)
             return null;
         }
 
-        bool upright = Math.Abs(b) <= Slack * x && Math.Abs(c) <= Slack * y;
-        bool transposed = Math.Abs(a) <= Slack * x && Math.Abs(d) <= Slack * y;
+        bool upright = Math.Abs(b) <= slack * x && Math.Abs(c) <= slack * y;
+        bool transposed = Math.Abs(a) <= slack * x && Math.Abs(d) <= slack * y;
         if (upright == transposed)
         {
             return null;
