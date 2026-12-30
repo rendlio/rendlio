@@ -62,9 +62,8 @@ internal static class LayoutFixtures
     internal const string UsedRangeCf = "LAY/used-range-cf";
 
     /// <summary>
-    /// FS-03 §4.1's whole-axis rule (OPEN-48) — a whole-column and a whole-row print area, each met
-    /// with FS-01 §3's used range on the axis its reference left unstated and neither trimmed on the
-    /// axis it states.
+    /// FS-03 §4.1's whole-axis rule — a whole-column and a whole-row print area, each ending with its
+    /// content on the axis its reference left unstated and neither trimmed on the axis it states.
     /// </summary>
     internal const string PrintAreaWholeColumn = "LAY/print-area-whole-column";
 
@@ -518,32 +517,29 @@ internal static class LayoutFixtures
     ];
 
     /// <summary>
-    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s column-range sheet: <c>A4:H43</c>.
+    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s column-range sheet: <c>A1:H43</c>.
     /// </summary>
     /// <remarks>
-    /// <b>Both corners of the clipped axis move.</b> The sheet's cells span rows 4 to 43, so the rows
-    /// <c>$A:$H</c> never named are met at the top as well as at the bottom — an implementation that
-    /// cut only the bottom would answer <c>A1:H43</c> and pay a page for three empty rows. The
-    /// columns are the reference's own and are not trimmed, which is the other half: the cells stop
-    /// at <c>D</c> and the area still runs to <c>H</c>.
+    /// The rows <c>$A:$H</c> never named run from 1 to the last value in those columns, in row 43. The
+    /// columns are the reference's own and are not trimmed: the cells stop at <c>D</c> and the area still
+    /// runs to <c>H</c>.
     /// </remarks>
     internal static CellRange WholeColumnExpected { get; } =
-        new(new CellRef(Row1: 4, Col1: 1), new CellRef(Row1: 43, Col1: 8));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 43, Col1: 8));
 
     /// <summary>
-    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s row-range sheet: <c>C3:F9</c>.
+    /// §4.1's answer for <see cref="PrintAreaWholeColumn"/>'s row-range sheet: <c>A3:F9</c>.
     /// </summary>
     /// <remarks>
-    /// The same rule transposed. The cells span columns C to F, so the columns <c>$3:$9</c> never
-    /// named are met on both sides; rows 3 to 9 are the reference's own and stand whether or not a
-    /// cell sits on them, which is why rows 3, 4 and 7–9 are empty here.
+    /// The same rule transposed: the columns run from A to the last value in rows 3 to 9, in column F. The
+    /// rows are the reference's own and stand whether or not a cell sits on them.
     /// </remarks>
     internal static CellRange WholeRowExpected { get; } =
-        new(new CellRef(Row1: 3, Col1: 3), new CellRef(Row1: 9, Col1: 6));
+        new(new CellRef(Row1: 3, Col1: 1), new CellRef(Row1: 9, Col1: 6));
 
     /// <summary>
     /// FS-01 §3's used range of <see cref="PrintAreaWholeColumn"/>'s two sheets, in sheet order —
-    /// what the clip above is taken against, and deliberately smaller than either area on both axes.
+    /// smaller than either area on both axes, so neither answer above can be it.
     /// </summary>
     internal static IReadOnlyList<CellRange> WholeAxisUsedRanges { get; } =
     [
@@ -582,11 +578,6 @@ internal static class LayoutFixtures
     /// </remarks>
     internal static CellRange DrawingExtentExpected { get; } =
         new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 16, Col1: 13));
-
-    /// <summary>What the frames alone cover, before §4.2 puts them into its range: <c>A2:M16</c>.</summary>
-    /// <remarks>The one-cell anchor owns row 2 and the absolute one column A.</remarks>
-    internal static CellRange DrawingExtentAnchors { get; } =
-        new(new CellRef(Row1: 2, Col1: 1), new CellRef(Row1: 16, Col1: 13));
 
     /// <summary>The sheet a fixture declares.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>

@@ -84,8 +84,8 @@ says, a wrapper around a run and not a shortened one: the three `TJ` arrays hold
 glyphs inside a 51 pt clip. So what the page loses is the ink past column A and nothing else. A text
 *extractor* may report the shortened string instead, because it applies the clip — `q … re W n` is
 what that is for — so this claim is checked against `Contents` rather than against an extraction.
-Whether Excel widens the automatic print range for overflow text is unmeasured — FS-03
-**OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence (count 3) naming that
+Excel widens its automatic print range to the last column such a text touches and this engine does not
+yet — FS-03 **OPEN-46** — so the clip is one `F-LAY-spill` **`approximated`** occurrence (count 3) naming that
 row, and FS-09 §4 puts `approximated` on the same rung as a warning.
 
 So the ladder sees no warning and one `approximated`, and gives `result.status = "warnings"`,

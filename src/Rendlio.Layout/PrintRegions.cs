@@ -90,16 +90,6 @@ internal static class PrintRegions
         "The sheet's print area could not be read; its used range was printed instead.";
 
     /// <summary>
-    /// The <c>detail</c> beside a <c>F-LAY-print-area</c> <c>approximated</c> occurrence whose
-    /// whole-column or whole-row area met a sheet with no cells (§4.1).
-    /// </summary>
-    internal const string WholeAxisEmptyDetail =
-        "The sheet's print area names whole columns or whole rows, and §4.1 meets the extent the "
-        + "reference left unstated with the sheet's used range (FS-01 §3). This sheet holds no "
-        + "cell, so that intersection is empty and the area printed nothing. FS-03 OPEN-48 owns "
-        + "the rule and names the probe that would close it.";
-
-    /// <summary>
     /// Decides what one sheet prints (§4.1, §4.2, §4.3).
     /// </summary>
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
@@ -172,7 +162,7 @@ internal static class PrintRegions
             // Through ExplicitAreas, so the override goes through the same clamp, the same
             // no-trimming rule and the same F-LAY-print-area `rendered` occurrence per rectangle as
             // a stored area does — one implementation of §4.1, reached by two routes.
-            return ExplicitAreas(sheet, overridden, report);
+            return ExplicitAreas(sheet, overridden, styles, drawings, report);
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -202,7 +192,7 @@ internal static class PrintRegions
         }
         else if (names.Area.Count > 0)
         {
-            return ExplicitAreas(sheet, names.Area, report);
+            return ExplicitAreas(sheet, names.Area, styles, drawings, report);
         }
 
         return UsedRange(sheet, styles, drawings, report);
@@ -251,19 +241,20 @@ internal static class PrintRegions
     }
 
     /// <summary>
-    /// §4.1 — the sheet's own print area, clamped, whole-axis members intersected with FS-01 §3's
-    /// used range, in the order the name listed.
+    /// §4.1 — the sheet's own print area, clamped, whole-axis members ended where their content ends, in the
+    /// order the name listed.
     /// </summary>
     private static SheetPrintRegions ExplicitAreas(
         Sheet sheet,
         IReadOnlyList<NameArea> declared,
+        StyleTable styles,
+        IDrawingFacets drawings,
         ReportBuilder report)
     {
-        // Derived at most once and only when a whole-axis member asks: a name of ordinary rectangles
+        // Built at most once and only when a whole-axis member asks: a name of ordinary rectangles
         // — which is most of them — walks the sheet's rows not at all, and T18's union of 2 500
         // whole-column members walks them once rather than 2 500 times.
-        CellRange? used = null;
-        bool extentTaken = false;
+        BandEnds? ends = null;
 
         List<CellRange> areas = new(declared.Count);
         foreach (NameArea area in declared)
@@ -298,30 +289,17 @@ internal static class PrintRegions
                 continue;
             }
 
-            // §4.1's whole-axis rule (FS-03 OPEN-48). `$A:$H` states eight columns and no rows at
-            // all, and FS-01 §4.6 filled the silence with the grid's own height — so those
-            // 1 048 576 rows are the format's and not the workbook's, and meeting them with FS-01
-            // §3's used range removes nothing the file asked for. The *stated* axis is untouched:
-            // §4.1's "not trimmed" governs what the producer wrote, which is why an eight-column
-            // area over two used columns still pages out its eight.
-            if (!extentTaken)
+            // §4.1's whole-axis rule. `$A:$H` states eight columns and no rows at all, and FS-01 §4.6
+            // filled the silence with the grid's own height. Excel prints such an area from row 1 to the
+            // last cell that counts in those eight columns, and all eight columns of it, empty ones too.
+            ends ??= new BandEnds(sheet, styles, drawings);
+            if (ends.Trim(clamped, area.Kind) is not CellRange kept)
             {
-                used = SheetExtent.Of(sheet);
-                extentTaken = true;
-            }
-
-            if (WholeAxisIntersection(clamped, area.Kind, used) is not CellRange kept)
-            {
-                // The intersection is empty exactly when the sheet holds no cell at all, so there
-                // is no extent for the filled-in axis to meet. The member yields no rectangle, and
-                // when no member of the union leaves one the sheet takes the zero-page path below.
-                // `approximated` rather than `rendered`: an area the file declared came to nothing,
-                // which is a deviation this rule causes and FS-00 §3 R2 obliges the entry.
+                // Nothing in those columns counts: the member prints nothing, in Excel as here.
                 report.Add(
                     Features.F_LAY_PrintArea,
-                    FeatureStatus.Approximated,
-                    ReportLocation.ForSheet(sheet.Name),
-                    WholeAxisEmptyDetail);
+                    FeatureStatus.Rendered,
+                    ReportLocation.ForSheet(sheet.Name));
                 continue;
             }
 
@@ -334,11 +312,8 @@ internal static class PrintRegions
 
         if (areas.Count == 0)
         {
-            // Every member intersected away. The sheet prints nothing, which is the state W3021
-            // already describes — "No significant cells → the sheet emits zero pages,
-            // sheets[].printed=false, W3021" — reached here because the sheet has no cells for the
-            // whole-axis members to meet rather than none §4.2 counts as significant. One warning
-            // for the sheet however many members produced it.
+            // Every member was a whole-axis one with nothing in it. The sheet prints nothing, which is the
+            // state W3021 already describes. One warning for the sheet however many members produced it.
             Warn(
                 report,
                 LayoutWarnings.SheetHasNoPrintableContent,
@@ -349,36 +324,63 @@ internal static class PrintRegions
         return new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
     }
 
-    /// <summary>
-    /// §4.1's whole-axis clip: the axis FS-01 §4.6 filled in, met with FS-01 §3's used range.
-    /// </summary>
-    /// <param name="area">The clamped area.</param>
-    /// <param name="kind">Which of the two whole-axis productions the name was written as.</param>
-    /// <param name="used">FS-01 §3's used range, or <see langword="null"/> for a sheet with no cell.</param>
-    /// <returns>The rectangle to paginate, or <see langword="null"/> when nothing is left of it.</returns>
+    /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
     /// <remarks>
-    /// A column range's <em>rows</em> and a row range's <em>columns</em>, and never the other axis:
-    /// the other axis is what the name says, and §4.1 does not trim what the name says. The stated
-    /// axis is therefore not even compared — an area at <c>$J:$K</c> on a sheet whose cells stop at
-    /// column C keeps both columns and pages out blank, exactly as the rectangle <c>$J$1:$K$40</c>
-    /// would. Both corners of the clipped axis move, so a used range that begins at row 4 begins the
-    /// area at row 4: FS-01 §3's extent is trimmed at the top as well as the bottom, and §4.1 has no
-    /// reason to keep the three empty rows above it that a whole-column reference never named.
+    /// The same cells, merged ranges and frames count as in §4.2, but only those that stand in the band: a
+    /// value further down in another column adds no row, and a band that nothing stands in prints nothing. The
+    /// band itself is what the name says and is not trimmed. All measured (build 16.0.20625).
     /// </remarks>
-    private static CellRange? WholeAxisIntersection(CellRange area, NameAreaKind kind, CellRange? used)
+    private sealed class BandEnds(Sheet sheet, StyleTable styles, IDrawingFacets drawings)
     {
-        if (used is not { } extent)
+        private readonly int[] _shown = NextShownColumn(sheet);
+        private List<CellRange>? _blocks;
+        private int[]? _lastRow;
+        private int[]? _lastColumn;
+
+        /// <summary>The member with its open axis ended, or <see langword="null"/> when nothing stands in it.</summary>
+        internal CellRange? Trim(CellRange area, NameAreaKind kind)
         {
-            return null;
+            bool columns = kind == NameAreaKind.ColumnRange;
+            int from = columns ? area.From.Col1 : area.From.Row1;
+            int to = columns ? area.To.Col1 : area.To.Row1;
+            int[] last = columns
+                ? _lastRow ??= Last(CellRef.MaxColumn, static cell => (cell.Col1, cell.Row1))
+                : _lastColumn ??= Last(CellRef.MaxRow, static cell => (cell.Row1, cell.Col1));
+
+            int end = 0;
+            for (int at = from; at <= to; at++)
+            {
+                end = Math.Max(end, last[at]);
+            }
+
+            foreach (CellRange block in _blocks ??= [.. ShownBlocks(sheet, styles, _shown, drawings)])
+            {
+                (int first, int past, int far) = columns
+                    ? (block.From.Col1, block.To.Col1, block.To.Row1)
+                    : (block.From.Row1, block.To.Row1, block.To.Col1);
+                if (first <= to && past >= from)
+                {
+                    end = Math.Max(end, far);
+                }
+            }
+
+            return end == 0
+                ? null
+                : new CellRange(area.From, columns ? new CellRef(end, area.To.Col1) : new CellRef(area.To.Row1, end));
         }
 
-        return kind == NameAreaKind.ColumnRange
-            ? new CellRange(
-                new CellRef(Math.Max(area.From.Row1, extent.From.Row1), area.From.Col1),
-                new CellRef(Math.Min(area.To.Row1, extent.To.Row1), area.To.Col1))
-            : new CellRange(
-                new CellRef(area.From.Row1, Math.Max(area.From.Col1, extent.From.Col1)),
-                new CellRef(area.To.Row1, Math.Min(area.To.Col1, extent.To.Col1)));
+        /// <summary>For every line of one axis, how far along the other its last cell that counts stands.</summary>
+        private int[] Last(int lines, Func<CellRef, (int Line, int Along)> split)
+        {
+            int[] last = new int[lines + 1];
+            foreach (CellRef cell in ShownCells(sheet, styles, _shown))
+            {
+                (int line, int along) = split(cell);
+                last[line] = Math.Max(last[line], along);
+            }
+
+            return last;
+        }
     }
 
     /// <summary>§4.2 — the block from <c>A1</c> to the sheet's last significant row and column.</summary>
@@ -398,32 +400,31 @@ internal static class PrintRegions
         ReportBuilder report)
     {
         int[] shown = NextShownColumn(sheet);
-        CellRange? bounds = SignificantBounds(sheet, styles, shown);
+        CellRange? bounds = null;
+        foreach (CellRef cell in ShownCells(sheet, styles, shown))
+        {
+            Extend(ref bounds, new CellRange(cell, cell));
+        }
 
         // (d) A sparkline's host cell, whatever the group states: Excel prints a column that holds nothing
         // but sparklines (measured, build 16.0.20625), and it prints it for a sparkline this engine
         // refuses as well, so the page keeps its extent and only the marks are missing.
         foreach (Sparkline sparkline in sheet.SparklineGroups.SelectMany(static group => group.Sparklines))
         {
-            ExtendWhereShown(ref bounds, sheet, shown, new CellRange(sparkline.Host, sparkline.Host));
+            var host = new CellRange(sparkline.Host, sparkline.Host);
+            if (IsShown(sheet, shown, host))
+            {
+                Extend(ref bounds, host);
+            }
         }
 
-        // (e) "(M1S) a drawing anchor rectangle (FS-05) intersects it". The same shape as (d) and
-        // for the same reason: the clause contributes a rectangle, so the rectangle joins the
-        // union. What is behind the seam is FS-03 §14 applied to Sheet.Drawings — the frames
-        // Rendlio.Ooxml's DrawingReader took out of xl/drawings/drawingN.xml — resolved against
-        // §2's and §3's cumulative offsets over the whole sheet.
-        //
-        // Unioned after (a)–(d) and not before, for the reason (d) gives: a bounding box is
-        // order-independent, and the seam's answer is a function of the model alone. §14's maths
-        // is taken over the sheet's own grid metrics rather than over this rectangle, so nothing
-        // here is a fixed point being iterated towards either.
-        //
-        // A frame's rectangle is NOT intersected with anything first. §4.2's other four clauses
-        // ask about a cell that already exists in some sense; (e) asks whether a rectangle covers
-        // a cell, and a picture anchored below the last stated row covers cells that (a)–(d) can
-        // say nothing about — which is exactly the sheet §4.2(e) exists for.
-        ExtendWhereShown(ref bounds, sheet, shown, drawings.AnchorBounds(sheet));
+        // (c) and (e): the merged ranges that hold a significant cell, and the cells every frame of the
+        // sheet covers — resolved by FS-03 §14 against §2's and §3's cumulative offsets over the whole
+        // sheet, so a picture anchored below the last stated row covers cells (a)–(d) can say nothing about.
+        foreach (CellRange block in ShownBlocks(sheet, styles, shown, drawings))
+        {
+            Extend(ref bounds, block);
+        }
 
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
         // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
@@ -455,14 +456,9 @@ internal static class PrintRegions
         return new SheetPrintRegions([printed], PrintRegionSource.UsedRange);
     }
 
-    /// <summary>Joins a rectangle to the range unless every row or every column of it is without extent.</summary>
-    private static void ExtendWhereShown(ref CellRange? bounds, Sheet sheet, int[] shown, CellRange? range)
-    {
-        if (range is { } box && HasShownRow(sheet, box) && shown[box.From.Col1] <= box.To.Col1)
-        {
-            Extend(ref bounds, box);
-        }
-    }
+    /// <summary>Whether some row and some column of a block have extent.</summary>
+    private static bool IsShown(Sheet sheet, int[] shown, CellRange block) =>
+        HasShownRow(sheet, block) && shown[block.From.Col1] <= block.To.Col1;
 
     /// <summary>Whether a row the file states has height: not hidden, and not stated to be 0 pt high.</summary>
     private static bool IsShown(Row row, bool zeroHeight) =>
@@ -514,14 +510,9 @@ internal static class PrintRegions
         return stated < rows && !sheet.Format.ZeroHeight;
     }
 
-    /// <summary>
-    /// The bounding rectangle of every cell significant under §4.2 (a), (b) and (c) that stands in a row and a
-    /// column with extent, or <see langword="null"/> when the sheet has none.
-    /// </summary>
-    private static CellRange? SignificantBounds(Sheet sheet, StyleTable styles, int[] shown)
+    /// <summary>Every cell significant under §4.2 (a) or (b) that stands in a row and a column with extent.</summary>
+    private static IEnumerable<CellRef> ShownCells(Sheet sheet, StyleTable styles, int[] shown)
     {
-        CellRange? bounds = null;
-
         foreach (Row row in sheet.Rows)
         {
             if (!IsShown(row, sheet.Format.ZeroHeight))
@@ -533,26 +524,23 @@ internal static class PrintRegions
             {
                 if (shown[cell.Ref.Col1] == cell.Ref.Col1 && IsSignificant(cell, styles))
                 {
-                    Extend(ref bounds, new CellRange(cell.Ref, cell.Ref));
+                    yield return cell.Ref;
                 }
             }
         }
-
-        // (c) "it lies inside a merged range that contains a cell significant under (a) or (b)" —
-        // so the whole merged rectangle joins the union, which is how a merge anchored inside the
-        // data block but running past it extends the range. (d) and (e) are deliberately not part
-        // of the test: §4.2 names (a) and (b) and no more. A range whose first row is hidden still shows
-        // its value in the rows that are left, and Excel prints them.
-        foreach (CellRange merge in sheet.Merges)
-        {
-            if (ContainsSignificant(sheet, styles, merge))
-            {
-                ExtendWhereShown(ref bounds, sheet, shown, merge);
-            }
-        }
-
-        return bounds;
     }
+
+    /// <summary>The blocks that count as a whole while a part of them is shown: §4.2 (c) and (e).</summary>
+    /// <remarks>
+    /// (c) "it lies inside a merged range that contains a cell significant under (a) or (b)" — (d) and (e) are
+    /// deliberately not part of the test: §4.2 names (a) and (b) and no more. A merged range whose first row is
+    /// hidden still shows its value in the rows that are left, and Excel prints them.
+    /// </remarks>
+    private static IEnumerable<CellRange> ShownBlocks(
+        Sheet sheet, StyleTable styles, int[] shown, IDrawingFacets drawings) =>
+        sheet.Merges.Where(merge => ContainsSignificant(sheet, styles, merge))
+            .Concat(drawings.AnchoredBlocks(sheet))
+            .Where(block => IsShown(sheet, shown, block));
 
     /// <summary>Whether any cell inside <paramref name="merge"/> is significant under (a) or (b).</summary>
     /// <remarks>
@@ -763,7 +751,7 @@ internal static class PrintRegions
     /// <summary>Unions one rectangle into a running bounding box.</summary>
     /// <remarks>
     /// Both operands carry ordered corners — FS-01 §4.6 and §4.7 order theirs, a single cell is
-    /// trivially ordered, and <see cref="IDrawingFacets.AnchorBounds"/> is declared to
+    /// trivially ordered, and <see cref="IDrawingFacets.AnchoredBlocks"/> is declared to
     /// return a bounding rectangle — so the union is a min of the tops and a max of the bottoms
     /// rather than a sort. Normalising here instead would hide a provider that answered with a
     /// rectangle inside out.

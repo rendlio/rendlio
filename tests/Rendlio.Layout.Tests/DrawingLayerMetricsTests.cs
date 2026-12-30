@@ -67,8 +67,8 @@ public sealed class DrawingLayerMetricsTests
         // §4.2(e)'s own answer is untouched, and it is a concrete range rather than a re-derivation:
         // at the base heights the frame spans sheet y ∈ [20, 40), which is row 2 alone.
         new DrawingAnchorBounds(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt)
-            .AnchorBounds(sheet)
-            .ShouldBe(new CellRange(new CellRef(2, 1), new CellRef(2, 1)));
+            .AnchoredBlocks(sheet)
+            .ShouldBe([new CellRange(new CellRef(2, 1), new CellRef(2, 1))]);
     }
 
     /// <summary>

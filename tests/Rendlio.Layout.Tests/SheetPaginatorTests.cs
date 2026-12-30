@@ -55,7 +55,7 @@ public sealed class SheetPaginatorTests
     [Fact]
     public void A_whole_column_area_that_intersects_away_reaches_section_6_as_a_printing_source_with_no_rectangles()
     {
-        // §4.1's whole-axis rule (OPEN-48) produces a state §6 could not previously be handed: a
+        // §4.1's whole-axis rule produces a state §6 could not previously be handed: a
         // region whose Source is PrintArea and whose Areas are empty. Before the rule, an explicit
         // area always yielded at least one rectangle — SheetPrintRegions.Printed's own remarks argue
         // from "every rectangle covers at least one cell" — so `Source == PrintArea` implied pages.
@@ -100,8 +100,8 @@ public sealed class SheetPaginatorTests
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Warnings.Select(static warning => warning.Code).ShouldBe([LayoutWarnings.SheetHasNoPrintableContent]);
-        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Detail
-            .ShouldBe(PrintRegions.WholeAxisEmptyDetail);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
+            .ShouldBe([ReportLocation.ForSheet("Sheet1")]);
 
         // §6 decided nothing, exactly as it does for §4.2's own empty answer above.
         foreach (string id in (string[])[Features.F_LAY_Titles, Features.F_LAY_PageOrder, Features.F_LAY_Centering, Features.F_LAY_Pagination, Features.F_LAY_Breaks])

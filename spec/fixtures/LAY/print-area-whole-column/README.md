@@ -1,8 +1,8 @@
 # LAY/print-area-whole-column
 
 **Exercises:** FS-03 §4.1's whole-axis rule — a `_xlnm.Print_Area` written as whole columns
-(`$A:$H`) or whole rows (`$3:$9`) is met with FS-01 §3's used range on the axis its reference left
-unstated, and is **not** trimmed on the axis it states. **OPEN-48**.
+(`$A:$H`) or whole rows (`$3:$9`) runs from the first row (column) to the end of its content on the
+axis its reference left unstated, and is **not** trimmed on the axis it states.
 
 **Registered under:** `F-LAY-print-area` (FS-03 — "`_xlnm.Print_Area` incl. multi-range").
 
@@ -17,25 +17,22 @@ Two sheets, each with its own sheet-scoped name:
 
 A whole-column reference states columns and says nothing about rows; FS-01 §4.6 fills the silence
 with the grid's own height, so `Columns!$A:$H` arrives at §4.1 as `A1:H1048576`. That expansion is
-the **format's** and not the workbook's, which is the whole of OPEN-48's argument: §4.1's "explicit
-print areas are **not trimmed**" is a promise about what the producer wrote, and the producer wrote
-eight columns.
+the **format's** and not the workbook's: §4.1's "explicit print areas are **not trimmed**" is a
+promise about what the producer wrote, and the producer wrote eight columns.
 
 ### The `Columns` sheet — the column-range arm
 
-Cells at `B4`, `D4`, `C20`, `B43`, `D43`, and nowhere else. FS-01 §3's used range is therefore
-**`B4:D43`**: forty rows, three columns. §4.1's answer is **`A4:H43`**.
+Cells at `B4`, `D4`, `C20`, `B43`, `D43`, and nowhere else: forty rows, three columns. §4.1's answer
+is **`A1:H43`**.
 
 Three things about that are deliberate, and each fails a different wrong implementation:
 
-**Nothing is on rows 1, 2 or 3.** The rows `$A:$H` never named begin at 1, so an implementation that
-met only the *bottom* of the used range answers `A1:H43` — three empty rows at the top of the page,
-the content pushed down, and every `yPt` in the golden moved. Both corners are met.
+**Nothing is on rows 1, 2 or 3.** Excel prints them all the same: the area begins at row 1, and the
+content stands three rows down the page.
 
 **Nothing is in column A, or in E through H.** Those five columns are the reference's own words. An
-implementation that intersected the stated axis too would answer `B4:D43`, dropping the page's left
-gutter and five empty columns on the right. §4.1 keeps them, and the golden's page frame is eight
-columns wide.
+implementation that trimmed the stated axis too would drop the page's left gutter and four empty
+columns on the right. §4.1 keeps them, and the golden's page frame is eight columns wide.
 
 **Row 43 carries a cell of its own.** Without it the used range would end wherever the last populated
 row happened to fall, and "forty used rows" would be a number nothing in the workbook states.
@@ -43,9 +40,8 @@ row happened to fall, and "forty used rows" would be a number nothing in the wor
 ### The `Rows` sheet — the row-range arm
 
 The same rule transposed, in one workbook so that a clip written for one axis cannot satisfy the
-fixture. Cells at `C5`, `F5`, `D6`: FS-01 §3's used range is **`C5:F6`**, and §4.1's answer is
-**`C3:F9`** — rows 3 to 9 exactly as the name states them, including the five that hold nothing, and
-columns met with the used range so that A, B and everything past F fall away.
+fixture. Cells at `C5`, `F5`, `D6`, and §4.1's answer is **`A3:F9`** — rows 3 to 9 exactly as the name
+states them, including the five that hold nothing, and the columns from A to the last value, in F.
 
 ### Why it is not a one-page accident
 
@@ -92,30 +88,22 @@ which is the shape Excel itself writes when a user selects whole columns as a pr
 That it opens is the point: the two references are the fixture's whole subject, so a package Excel
 repaired would leave the assertions running against names no spreadsheet would ever contain.
 
-**The page counts asserted here are this engine's and are not Excel's**, which the ledger's own
-schema keeps separate from the `opens` verdict above. The evidence that Excel clips a whole-column
-print area to the used range is **one measurement on a different file**: the Vertex42 *Milestone and
-task project timeline* template declares `Timeline!$A:$H` over a sheet whose cells span rows 4–49,
-Excel's own export of it is **3 pages**, and this engine's was 29,960 before RE-1146 (FS-03
-OPEN-48's row carries the citation). This workbook has not been through the FS-13 §2 rig, so its own
-two arms — a row range, and the shape of the top corner — are the implemented reading rather than a
-measured one. OPEN-48's discovery task is written against exactly these two sheets.
+**The rule was measured on workbooks of its own** (FS-03 §4.1 names the record), both axes, and not on
+this file.
 
 ## Assertions
 
 `tests/Rendlio.Layout.Tests/PrintAreaWholeColumnFixtureTests.cs`:
 
-1. The `Columns` sheet's print rectangles are the single range `A4:H43`, sourced from §4.1 — and the
-   sheet's FS-01 §3 used range is `B4:D43`, so the answer is strictly inside the area on one axis and
-   strictly outside the used range on the other.
-2. The `Rows` sheet's print rectangles are the single range `C3:F9`, on the same two counts
-   transposed.
+1. The `Columns` sheet's print rectangles are the single range `A1:H43`, sourced from §4.1 — and the
+   sheet's cells span `B4:D43`, so the answer is neither the area nor the cells.
+2. The `Rows` sheet's print rectangles are the single range `A3:F9`, on the same count transposed.
 3. `F-LAY-print-area` is recorded `rendered` twice — once per sheet — located at those two ranges,
-   and no `approximated` occurrence: the clip shrank both areas and shrinking is not a deviation.
+   and no `approximated` occurrence: Excel ends both areas there too.
 4. No `W3021` and no warning at all beyond FS-06 §3's metric substitution, which every LAY fixture
    raises once.
-5. The same two sheets with their names taken away print `A1:D43` and `A1:F6` — §4.2's blocks — so
-   neither expected rectangle above could have come from the automatic range.
+5. The same two sheets with their names taken away print `A1:D43` and `A1:F6`, §4.2's range — so
+   neither expected rectangle above could have come from there.
 6. The un-intersected area — `A1:H1048576`, what FS-01 §4.6 hands §4.1 — paginates past
    `RENDLIO_MAX_PAGES`, which is why the clip is what makes this fixture's golden exist.
 7. The names' texts and their parsed `NameArea`s say the same thing, kind included: this test project
@@ -126,10 +114,10 @@ measured one. OPEN-48's discovery task is written against exactly these two shee
 
 **`expected.ir.json` is here**: two US Letter portrait pages, one per sheet, in workbook order.
 
-The golden is where the top corner is cheapest to pin. Page 1's first drawn row is the sheet's row 4
-and its body starts at the page origin; an implementation that kept rows 1–3 would move every `yPt`
-on the page by three row heights and leave the text in the same order, which no count-based assertion
-would see. Page 2 carries the transposed claim on its `xPt` values.
+The golden is where the top corner is cheapest to pin. Page 1's first value stands three row heights
+below the page origin, for the empty rows 1–3; an implementation that began at the content would move
+every `yPt` on the page and leave the text in the same order, which no count-based assertion would see.
+Page 2 carries the transposed claim on its `xPt` values.
 
 Neither page's rows are grown by §3.2 (no `F-LAY-row-auto` occurrence), so **OPEN-3** cannot
 re-baseline it.

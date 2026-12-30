@@ -38,9 +38,9 @@ internal readonly record struct SpillSides(bool Left, bool Right)
 /// <param name="RightAtTrimEdge">
 /// Whether the rightward walk ran out of columns at the right edge of a print range FS-03 §4.2
 /// <em>trimmed</em> — rather than at a neighbour that refused, at a strip boundary inside the range,
-/// or at the grid's own last column. <b>OPEN-46</b>: §4.2 states no rule for whether an overflowing
-/// cell makes the cells its overflow reaches significant, so the columns past that edge may be ones
-/// Excel prints — and <c>&lt; </c><see cref="CellRef.MaxColumn"/> is the clause that says there ARE
+/// or at the grid's own last column. <b>OPEN-46</b>: Excel's range reaches to the last column such a
+/// text touches and §4.2's does not, so there are columns past that edge that Excel prints — and
+/// <c>&lt; </c><see cref="CellRef.MaxColumn"/> is the clause that says there ARE
 /// columns past it. There is no such flag on the left: §4.2's range begins at column <c>A</c>.
 /// </param>
 internal readonly record struct SpillExtent(
@@ -110,8 +110,8 @@ internal readonly record struct SpillExtent(
 /// the print range is a page break Excel prints against too — still faithful, still silent. But when
 /// the range is FS-03 §4.2's <em>trimmed</em> used range, its right edge is one this engine
 /// derived from which cells are "significant", and §4.2 lists no clause that makes a cell
-/// significant because someone else's text would reach it. Whether Excel widens the automatic print
-/// range for overflow text is unstated in both directions, so a walk that ended there is recorded
+/// significant because someone else's text would reach it. Excel does widen its automatic range to the
+/// last column such a text touches (measured), so a walk that ended there has lost ink and is recorded
 /// (<see cref="SpillExtent.RightAtTrimEdge"/>) and
 /// <see cref="CellContentLayout.SpillTrimEdgeApproximatedDetail"/> names the row. An explicit §4.1
 /// print area is not this: the rectangle came from the file, and step 3's "clipped to the page body"

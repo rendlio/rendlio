@@ -103,9 +103,9 @@ public sealed class GridExplosionFixtureTests
         sheet.Name.ShouldBe(GridExplosionFixture.SheetName);
 
         // Two cells, at the two ends of column A — the shape RE-1146 made load-bearing. FS-01 §3's
-        // used range is therefore the whole column, which is what leaves FS-03 §4.1's whole-axis clip
-        // nothing to take off a member. On the one-cell sheet this fixture used to carry, every member
-        // would clip to A1:A1 and the union would cost 5 000 grid entries instead of 2.6 billion.
+        // used range is therefore the whole column, and the last value in it is what a whole-column area
+        // runs to (FS-03 §4.1). On the one-cell sheet this fixture used to carry, every member would end
+        // at A1 and the union would cost 5 000 grid entries instead of 2.6 billion.
         sheet.Rows.Select(static row => row.Cells.ShouldHaveSingleItem().Ref)
             .ShouldBe([new CellRef(1, 1), new CellRef(CellRef.MaxRow, 1)]);
         SheetExtent.Of(sheet).ShouldBe(MemberRange);

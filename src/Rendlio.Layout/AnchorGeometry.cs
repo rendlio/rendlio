@@ -253,12 +253,12 @@ internal static class AnchorGeometry
 }
 
 /// <summary>
-/// FS-03 §4.2(e)'s contribution to used-range trimming: the bounding rectangle of the cells every
-/// drawing anchor on a sheet covers.
+/// FS-03 §4.2(e)'s contribution to the used range, and to a §4.1 area of whole columns or rows: the cells
+/// every drawing anchor on a sheet covers.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A seam</b>: §4.2 unions rectangles, so a rectangle is the whole of what a clause contributes, and
+/// <b>A seam</b>: §4.2 unions rectangles, so rectangles are the whole of what a clause contributes, and
 /// the two implementations are the A/B that shows the clause doing something.
 /// <see cref="DrawingAnchorBounds"/> is §14 applied to the sheet's frames;
 /// <see cref="NoDrawingFacets"/> is the fixed point a workbook whose drawings were never opened
@@ -274,15 +274,14 @@ internal static class AnchorGeometry
 internal interface IDrawingFacets
 {
     /// <summary>
-    /// The bounding rectangle of every cell a drawing anchor on <paramref name="sheet"/> covers.
+    /// The block of cells each drawing anchor on <paramref name="sheet"/> covers.
     /// </summary>
     /// <param name="sheet">The sheet, as FS-03 §4.2 is working on it.</param>
     /// <returns>
-    /// The rectangle with its corners ordered, or <see langword="null"/> when the sheet anchors no
-    /// frame that covers a cell.
+    /// One block per frame that covers a cell, in document order, its corners ordered.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is <see langword="null"/>.</exception>
-    public CellRange? AnchorBounds(Sheet sheet);
+    public IReadOnlyList<CellRange> AnchoredBlocks(Sheet sheet);
 }
 
 /// <summary>
@@ -298,18 +297,18 @@ internal sealed class NoDrawingFacets : IDrawingFacets
     }
 
     /// <inheritdoc/>
-    public CellRange? AnchorBounds(Sheet sheet)
+    public IReadOnlyList<CellRange> AnchoredBlocks(Sheet sheet)
     {
         // Guarded even though the answer never depends on it — the argument contract is the
         // interface's, and a null tolerated here would fail inside a real implementation instead.
         ArgumentNullException.ThrowIfNull(sheet);
-        return null;
+        return [];
     }
 }
 
 /// <summary>
-/// FS-03 §4.2(e) over FS-03 §14: every frame of the sheet resolved to a rectangle, mapped to the
-/// cells it covers, and unioned.
+/// FS-03 §4.2(e) over FS-03 §14: every frame of the sheet resolved to a rectangle and mapped to the
+/// cells it covers.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -331,17 +330,12 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
         ?? throw new ArgumentNullException(nameof(normalFace));
 
     /// <inheritdoc/>
-    public CellRange? AnchorBounds(Sheet sheet)
+    public IReadOnlyList<CellRange> AnchoredBlocks(Sheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
 
-        if (sheet.Drawings.Count == 0)
-        {
-            return null;
-        }
-
         SheetAxisMetrics? metrics = null;
-        CellRange? bounds = null;
+        List<CellRange> blocks = [];
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
@@ -351,23 +345,13 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
             }
 
             metrics ??= SheetAxisMetrics.For(sheet, _normalFace, normalSizePt);
-            if (AnchorGeometry.Rect(frame.Anchor, metrics) is not { } rect
-                || AnchorGeometry.Cells(rect, metrics) is not { } cells)
+            if (AnchorGeometry.Rect(frame.Anchor, metrics) is { } rect
+                && AnchorGeometry.Cells(rect, metrics) is { } cells)
             {
-                continue;
+                blocks.Add(cells);
             }
-
-            bounds = bounds is { } union
-                ? new CellRange(
-                    new CellRef(
-                        Math.Min(union.From.Row1, cells.From.Row1),
-                        Math.Min(union.From.Col1, cells.From.Col1)),
-                    new CellRef(
-                        Math.Max(union.To.Row1, cells.To.Row1),
-                        Math.Max(union.To.Col1, cells.To.Col1)))
-                : cells;
         }
 
-        return bounds;
+        return blocks;
     }
 }

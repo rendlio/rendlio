@@ -1,7 +1,7 @@
 """FS-03 section 4.2: where Excel's automatic print range begins.
 
     python fs03-range-start.py author <dir>    # one workbook per case
-    python fs03-range-start.py export <dir>    # Excel's own PDF of each, through a hidden Excel of its own
+    python fs03-range-start.py export <dir>    # Excel's own PDF of each that has none, through a hidden Excel of its own
     python fs03-range-start.py read <dir>      # pages, scale, and where the first word, line and picture stand
 
 No sheet states a print area (but the two "area" cases) and none has a value in A1, unless the case says so. Every sheet prints its
@@ -20,8 +20,13 @@ import zipfile
 COLUMN, ROW = 52.08, 14.52  # a default column and row of Calibri 11 on paper, in points
 
 
-def value(sheet, cell="D4"):
-    sheet[cell] = "x"
+def value(sheet, cell="D4", text="x"):
+    sheet[cell] = text
+
+
+def bold(sheet, cell):
+    from openpyxl.styles import Font
+    sheet[cell].font = Font(name="Calibri", size=11, bold=True)
 
 
 def hide(sheet, rows=(), columns=()):
@@ -91,6 +96,19 @@ CASES = {
     "zero-row-height": lambda s: value(s, "C5"),
     "area-whole-columns": lambda s: (value(s), area(s, "$A:$E")),
     "area-whole-rows": lambda s: (value(s), area(s, "$2:$6")),
+    "area-past-content": lambda s: (value(s), area(s, "$J:$K")),
+    "area-before-content": lambda s: (value(s), area(s, "$A:$B")),
+    "area-longer-beside": lambda s: (value(s, "A5"), value(s, "D40"), area(s, "$A:$B")),
+    "area-rows-past-content": lambda s: (value(s), area(s, "$9:$12")),
+    "area-merge-below": lambda s: (value(s), value(s, "A10"), s.merge_cells("A10:B12"), area(s, "$A:$E")),
+    "area-merge-from-beside": lambda s: (value(s), value(s, "D10"), s.merge_cells("D10:F12"), area(s, "$F:$G")),
+    "area-picture-below": lambda s: (value(s), picture(s, "B20"), area(s, "$A:$E")),
+    "area-picture-beside": lambda s: (value(s), picture(s, "H20"), area(s, "$A:$E")),
+    "area-empty-sheet": lambda s: area(s, "$A:$A"),
+    "area-hidden-last": lambda s: (value(s), value(s, "B60"), hide(s, rows=[60]), area(s, "$A:$E")),
+    "area-styled-last": lambda s: (value(s), bold(s, "B60"), area(s, "$A:$E")),
+    "text-past-last": lambda s: value(s, "A1", "0123456789" * 3),
+    "text-past-paper": lambda s: value(s, "A1", "0123456789" * 12),
     "fit-from-a1": lambda s: (block(s, 1, 1), fit(s)),
     "fit-from-e41": lambda s: (block(s, 41, 5), fit(s)),
     "centre-d4": lambda s: (value(s), centre(s)),
@@ -176,7 +194,7 @@ finally {
 def export(directory):
     # Excel is ended by its own number: one that somebody else has open is never touched. A new one for every
     # eight workbooks, because one that has lived for a minute may show a window.
-    names = list(CASES)
+    names = [name for name in CASES if not os.path.exists(os.path.join(directory, name + ".pdf"))]
     for first in range(0, len(names), 8):
         environment = dict(os.environ, PROBE_DIR=os.path.abspath(directory), PROBE_CASES=" ".join(names[first:first + 8]))
         code = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", EXPORT], env=environment,

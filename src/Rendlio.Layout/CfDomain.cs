@@ -19,8 +19,7 @@ namespace Rendlio.Layout;
 /// a different set — its clause (d) counts a cell as significant when an evaluated CF rule formats
 /// it, so a statistics domain defined against it would be defined in terms of its own output. §4
 /// cites neither by name; FS-01 §3's is the one that is a function of the input alone. It is derived
-/// by <see cref="SheetExtent"/>, which FS-03 §4.1 clips a whole-column print area to for the same
-/// reason (<b>OPEN-48</b>) — one rectangle, one derivation, so the two clips cannot drift.</para>
+/// by <see cref="SheetExtent"/>.</para>
 /// <para>The rows' own order is not relied on by that derivation — every corner is a min or a max —
 /// though the bounded walk in <see cref="CfRangeStatistics.Compute"/> does rely on it, as §3's
 /// per-cell lookup already does.</para>

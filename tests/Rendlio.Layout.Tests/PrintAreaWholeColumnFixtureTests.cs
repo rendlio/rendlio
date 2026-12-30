@@ -5,10 +5,9 @@ using Rendlio.Report;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/LAY/print-area-whole-column</c> — FS-03 §4.1's whole-axis rule (<b>OPEN-48</b>)
-/// over one committed workbook: a <c>_xlnm.Print_Area</c> written as whole columns, and one written
-/// as whole rows, each met with FS-01 §3's used range on the axis its reference left unstated and
-/// neither trimmed on the axis it states.
+/// <c>spec/fixtures/LAY/print-area-whole-column</c> — FS-03 §4.1's whole-axis rule over one committed
+/// workbook: a <c>_xlnm.Print_Area</c> written as whole columns, and one written as whole rows, each
+/// running from the first row (column) to the end of its content and neither trimmed on the axis it states.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +36,7 @@ public sealed class PrintAreaWholeColumnFixtureTests
     }
 
     [Fact]
-    public void The_column_range_keeps_its_eight_columns_and_takes_the_used_ranges_rows()
+    public void The_column_range_keeps_its_eight_columns_and_ends_with_its_content()
     {
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(0, builder);
@@ -45,51 +44,34 @@ public sealed class PrintAreaWholeColumnFixtureTests
         regions.Source.ShouldBe(PrintRegionSource.PrintArea);
         regions.Areas.ShouldHaveSingleItem().ShouldBe(LayoutFixtures.WholeColumnExpected);
 
-        // The two halves of the rule, stated against the used range this clip is taken over rather
-        // than against a literal. Rows: BOTH corners moved — the area began at row 1 and the used
-        // range at row 4, so an implementation that met only the bottom answers A1:H43 and this
-        // line is the one that sees it. Columns: untouched, and demonstrably wider than the content
-        // on both sides, which is §4.1's "not trimmed" applied to the axis the name states.
-        CellRange used = LayoutFixtures.WholeAxisUsedRanges[0];
-        SheetExtent.Of(LayoutFixtures.Worksheets(Fixture)[0]).ShouldBe(used);
+        // The cells span B4:D43. The rows begin at 1 all the same, and the columns are wider than the
+        // content on both sides, which is §4.1's "not trimmed" applied to the axis the name states.
+        SheetExtent.Of(LayoutFixtures.Worksheets(Fixture)[0]).ShouldBe(LayoutFixtures.WholeAxisUsedRanges[0]);
 
-        regions.Areas[0].From.Row1.ShouldBe(used.From.Row1);
-        regions.Areas[0].To.Row1.ShouldBe(used.To.Row1);
-        regions.Areas[0].From.Col1.ShouldBeLessThan(used.From.Col1);
-        regions.Areas[0].To.Col1.ShouldBeGreaterThan(used.To.Col1);
-
-        Records(builder, LayoutFixtures.WholeColumnSheetName, "A4:H43");
+        Records(builder, LayoutFixtures.WholeColumnSheetName, "A1:H43");
     }
 
     [Fact]
-    public void The_row_range_keeps_its_seven_rows_and_takes_the_used_ranges_columns()
+    public void The_row_range_keeps_its_seven_rows_and_ends_with_its_content()
     {
+        // The same two halves transposed. A fixture with only the sheet above would pass under an
+        // implementation that ended rows and forgot columns; this one would not.
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(1, builder);
 
         regions.Source.ShouldBe(PrintRegionSource.PrintArea);
         regions.Areas.ShouldHaveSingleItem().ShouldBe(LayoutFixtures.WholeRowExpected);
+        SheetExtent.Of(LayoutFixtures.Worksheets(Fixture)[1]).ShouldBe(LayoutFixtures.WholeAxisUsedRanges[1]);
 
-        // The same two halves transposed. A fixture with only the sheet above would pass under an
-        // implementation that clipped rows and forgot columns; this one would not.
-        CellRange used = LayoutFixtures.WholeAxisUsedRanges[1];
-        SheetExtent.Of(LayoutFixtures.Worksheets(Fixture)[1]).ShouldBe(used);
-
-        regions.Areas[0].From.Col1.ShouldBe(used.From.Col1);
-        regions.Areas[0].To.Col1.ShouldBe(used.To.Col1);
-        regions.Areas[0].From.Row1.ShouldBeLessThan(used.From.Row1);
-        regions.Areas[0].To.Row1.ShouldBeGreaterThan(used.To.Row1);
-
-        Records(builder, LayoutFixtures.WholeRowSheetName, "C3:F9");
+        Records(builder, LayoutFixtures.WholeRowSheetName, "A3:F9");
     }
 
     [Fact]
     public void Shrinking_an_area_records_no_deviation_and_no_warning()
     {
         // §4.1's own disposition: the rows a `$A:$H` reference never named were the format's, so
-        // removing them is the rendering the name asked for rather than a departure from it. The
-        // `approximated` arm belongs to the empty intersection alone (PrintRegionsTests owns it), and
-        // a status recorded here would flag a faithful page on every whole-column workbook there is.
+        // removing them is the rendering the name asked for rather than a departure from it, and a
+        // status recorded here would flag a faithful page on every whole-column workbook there is.
         foreach (int index in (int[])[0, 1])
         {
             ReportBuilder builder = LayoutReport.Builder();
@@ -145,7 +127,7 @@ public sealed class PrintAreaWholeColumnFixtureTests
 
         // And the clipped one is a single page's worth of rows, which is the fixture.
         (LayoutFixtures.WholeColumnExpected.To.Row1 - LayoutFixtures.WholeColumnExpected.From.Row1 + 1)
-            .ShouldBe(40);
+            .ShouldBe(43);
     }
 
     [Fact]

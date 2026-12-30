@@ -80,17 +80,16 @@ paginated every `$A:$A` member at its stated 1,048,576 rows whatever the sheet c
 "explicit print areas are not trimmed" was applied to the rows FS-01 §4.6 had filled in as well as to
 the columns the producer wrote.
 
-RE-1146 ended that. §4.1 now meets the axis a whole-column or whole-row reference left unstated with
-FS-01 §3's used range before anything is paginated (**FS-03 OPEN-48**), because a real workbook — the
-one that filed the bug — declared `Timeline!$A:$H` over forty-six used rows and paginated to 29,960
-pages where Excel prints three. **The intersection does not rescue this fixture, and it would have.**
-On the old one-cell sheet the used range is `A1:A1`, so every member would clip to `A1:A1`, each
+RE-1146 ended that. §4.1 now ends a whole-column or whole-row reference with its content on the axis
+it left unstated, because a real workbook — the one that filed the bug — declared `Timeline!$A:$H`
+over forty-six used rows and paginated to 29,960 pages where Excel prints three. **That does not
+rescue this fixture, and it would have.** On the old one-cell sheet every member would end at `A1`, each
 member would cost 2 grid entries instead of 1,048,577, the total would be 5,000 against a cap of
 10,000,000, and the workbook would convert. That is not a smaller threat — it is the correct
 rendering of that file, and Excel prints it on one page too.
 
-So the input was re-authored rather than the expectation: a second number at **`A1048576`** puts
-FS-01 §3's used range back at the whole of column A, which is the only shape in which a whole-column
+So the input was re-authored rather than the expectation: a second number at **`A1048576`** makes the
+content the whole of column A again, which is the only shape in which a whole-column
 print area really does cost a million records per member. The threat T18 describes is unchanged and
 the arithmetic below is unchanged; what changed is that the workbook now *earns* it. A sheet that
 does not span its own print area is no longer expensive, which is the fix, and a fixture that relied

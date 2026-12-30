@@ -683,29 +683,16 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_frame_does_not_reach_a_whole_axis_areas_intersection_with_the_used_range()
+    public void A_frame_below_the_cells_lengthens_a_whole_column_area_only_when_it_stands_in_its_columns()
     {
-        // §4.1's whole-axis rule meets the filled-in axis with FS-01 §3's used range — the
-        // rectangle the CELLS span, which SheetExtent's own remarks distinguish from §4.2's — and
-        // (e) contributes to the second only. A picture below the last row must not page out the
-        // rows between it and the cells on a sheet whose producer asked for four whole columns.
-        var frame = new AnchoredRange(Range("A50", "D60"));
-        Sheet sheet = Of([PlainRow(3, TestSheets.Text("B3", "x"))]);
-        DefinedName[] names =
-        [
-            new DefinedName(
-                DefinedName.PrintArea,
-                LocalSheetId: 0,
-                "Sheet1!$A:$D",
-                [new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "D1048576"))]),
-        ];
+        // Measured: a picture over B20:C22 below a value in D4 prints `$A:$E` to row 22, and the same
+        // picture at H20 leaves it at row 4. Two frames, so that their common box cannot answer for one.
+        Sheet sheet = Of([PlainRow(4, TestSheets.Text("D4", "x"))]);
+        DefinedName[] names = [WholeColumnArea("Sheet1!$A:$E", first: 1, last: 5)];
 
-        Run(sheet, LayoutReport.Builder(), names, frame).Areas.ShouldBe([Range("A3", "D3")]);
-
-        // The control, for the reason the test above gives: the same frame with no area reaches
-        // row 60, so the line above is about where the rectangle is allowed and not about a seam
-        // that answers nothing.
-        Run(sheet, LayoutReport.Builder(), names: null, frame).Areas.ShouldBe([Range("A1", "D60")]);
+        Run(sheet, LayoutReport.Builder(), names, new AnchoredRange(Range("B20", "C22"), Range("H50", "I60")))
+            .Areas.ShouldBe([Range("A1", "E22")]);
+        Run(sheet, LayoutReport.Builder(), names, new AnchoredRange(Range("H20", "I22"))).Areas.ShouldBe([Range("A1", "E4")]);
     }
 
     [Fact]
@@ -796,7 +783,7 @@ public sealed class PrintRegionsTests
             PrintRegions.For(sheet, [], Table, null!, report));
         Should.Throw<ArgumentNullException>(() =>
             PrintRegions.For(sheet, [], Table, NoDrawingFacets.Instance, null!));
-        Should.Throw<ArgumentNullException>(() => NoDrawingFacets.Instance.AnchorBounds(null!));
+        Should.Throw<ArgumentNullException>(() => NoDrawingFacets.Instance.AnchoredBlocks(null!));
     }
 
     [Fact]
@@ -918,11 +905,8 @@ public sealed class PrintRegionsTests
     [Fact]
     public void A_whole_column_area_over_a_sheet_with_nothing_on_it_prints_nothing_and_says_so()
     {
-        // §4.1's whole-axis rule at its one reporting arm (OPEN-48). A column range is met with
-        // FS-01 §3's used range on its rows, and a sheet with no cell has no used range — so the
-        // intersection is empty, the member yields no rectangle, and the sheet takes §4.2's own
-        // zero-page path. No committed fixture reaches this: LAY/print-area-whole-column's two
-        // sheets both hold cells, and a workbook that did not would have no golden to write.
+        // §4.1's whole-axis rule over nothing, measured: Excel prints no page for `$A:$A` on an empty
+        // sheet, and none for whole columns past the content or before it.
         //
         // It is the exact opposite of the rectangle above, which is the point of putting the two
         // side by side: `$A$1:$F$40` over the same empty sheet prints forty blank rows, because
@@ -946,24 +930,19 @@ public sealed class PrintRegionsTests
         warning.Message.ShouldBe("Sheet 'Bare' has no printable content; skipped");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Bare"));
 
-        // And the occurrence, which is FS-00 §3 R2's: the file declared a printable area and the
-        // page got none of it, so the deviation is recorded where it was decided. `approximated`
-        // rather than `rendered`, at the SHEET rather than at a rectangle there is none of, with the
-        // detail naming the row that owns the rule.
-        FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldNotBeNull();
+        // The occurrence says where §4.1 was applied: at the SHEET, since there is no rectangle, and
+        // `rendered`, since Excel prints nothing there either.
+        FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([ReportLocation.ForSheet("Bare")]);
-        entry.Detail.ShouldBe(PrintRegions.WholeAxisEmptyDetail);
-        PrintRegions.WholeAxisEmptyDetail.ShouldContain("OPEN-48", Case.Sensitive);
 
         // §4.2 was not reached, so its own entry is absent: the sheet printed nothing under §4.1's
         // rule and not because a used-range trim came back empty.
-        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered).ShouldBeNull();
         report.Feature(Features.F_LAY_UsedRange, FeatureStatus.Rendered).ShouldBeNull();
     }
 
     [Fact]
-    public void Every_member_of_a_union_that_intersects_away_is_recorded_and_the_sheet_warns_once()
+    public void Every_member_of_a_union_with_nothing_in_it_is_recorded_and_the_sheet_warns_once()
     {
         // The count is per member and the warning is per sheet, which is the pair a single-member
         // case cannot separate: a warning raised inside the loop would be three here, and an
@@ -982,7 +961,7 @@ public sealed class PrintRegionsTests
         Run(Of([], name: "Bare"), builder, [name]).Printed.ShouldBeFalse();
 
         CompatibilityReport report = LayoutReport.Seal(builder);
-        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Count.ShouldBe(3);
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Count.ShouldBe(3);
         report.Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
     }
 
@@ -990,9 +969,8 @@ public sealed class PrintRegionsTests
     public void A_surviving_member_keeps_the_sheet_printing_and_the_empty_one_still_records()
     {
         // The mixed union, which is the only shape that separates "this member printed nothing" from
-        // "this sheet printed nothing". A rectangle is never met with the used range, so it survives
-        // on a sheet where every whole-column member dies — and then W3021 must NOT be raised, while
-        // the dead member's occurrence must still be.
+        // "this sheet printed nothing". A rectangle is never trimmed, so it survives on a sheet where
+        // every whole-column member comes to nothing — and then W3021 must NOT be raised.
         var name = new DefinedName(
             DefinedName.PrintArea,
             LocalSheetId: 0,
@@ -1010,34 +988,63 @@ public sealed class PrintRegionsTests
 
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Warnings.ShouldBeEmpty("the sheet prints, so W3021's sentence is false of it");
-        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated)!.Count.ShouldBe(1);
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
-            .ShouldBe([ReportLocation.ForCell("Bare", "A1:B2")]);
+            .ShouldBe([ReportLocation.ForSheet("Bare"), ReportLocation.ForCell("Bare", "A1:B2")], ignoreOrder: true);
     }
 
     [Theory]
-    [InlineData(1, 3, "A4:C43")]
-    [InlineData(2, 2, "B4:B43")]
-    [InlineData(20, 26, "T4:Z43")]
-    public void A_column_ranges_own_columns_are_kept_whatever_the_used_range_holds(int first, int last, string expected)
+    [InlineData(1, 3, "A1:C40")]
+    [InlineData(1, 8, "A1:H43")]
+    [InlineData(2, 2, "B1:B5")]
+    [InlineData(6, 7, "F1:G12")]
+    [InlineData(5, 5, null)]
+    [InlineData(20, 26, null)]
+    public void A_whole_column_area_begins_at_row_1_and_ends_with_the_content_of_its_own_columns(
+        int first, int last, string? expected)
     {
-        // §4.1's "not trimmed" survives on the axis the reference states, at three positions
-        // relative to the sheet's content: overlapping it, inside it, and entirely past it. The last
-        // row is the one that would fail an implementation intersecting both axes — columns T to Z
-        // hold nothing at all, and the area still prints them.
-        ReportBuilder builder = LayoutReport.Builder();
-        SheetPrintRegions regions = Run(
-            Of([PlainRow(4, TestSheets.Text("B4", "x")), PlainRow(43, TestSheets.Text("C43", "x"))]),
-            builder,
-            [WholeColumnArea("Sheet1!$A:$Z", first, last)]);
+        // Measured, each on its own workbook: the rows run from 1 to the last cell that counts in the
+        // area's columns — a value further down beside them adds nothing (`$A:$B` stops at A5 beside a
+        // value in D40), a merged range counts where it reaches into them, and hidden or merely styled
+        // cells do not count, as in §4.2. The columns are the name's own and stay, empty ones too. An
+        // area with nothing in its columns prints nothing.
+        Sheet sheet = Of(
+            [
+                PlainRow(5, TestSheets.Text("B5", "x")),
+                PlainRow(10, TestSheets.Text("F10", "x")),
+                PlainRow(40, TestSheets.Text("C40", "x")),
+                PlainRow(43, TestSheets.Text("H43", "x")),
+                PlainRow(50, Blank("A50", FontOnlyXf)),
+                HiddenRow(60, TestSheets.Text("A60", "x")),
+            ],
+            merges: [Range("F10", "G12")]);
 
-        regions.Areas.ShouldHaveSingleItem().ShouldBe(Range(expected.Split(':')[0], expected.Split(':')[1]));
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder(), [WholeColumnArea("Sheet1!$A:$Z", first, last)]);
 
-        // The rows are the used range's on every row of the theory, top corner included — the
-        // sheet's cells begin at row 4 and the reference began at row 1.
-        regions.Areas[0].From.Row1.ShouldBe(4);
-        regions.Areas[0].To.Row1.ShouldBe(43);
-        LayoutReport.Seal(builder).Warnings.ShouldBeEmpty();
+        regions.Areas.ShouldBe(expected is null ? [] : [Range(expected.Split(':')[0], expected.Split(':')[1])]);
+    }
+
+    [Theory]
+    [InlineData(2, 6, "A2:D6")]
+    [InlineData(9, 12, null)]
+    public void A_whole_row_area_begins_at_column_A_and_ends_with_the_content_of_its_own_rows(
+        int first, int last, string? expected)
+    {
+        // The same rule transposed, and measured as well: `$2:$6` over a value in D4 prints A2:D6.
+        DefinedName name = new(
+            DefinedName.PrintArea,
+            LocalSheetId: 0,
+            "Sheet1!$2:$6",
+            [
+                new NameArea(
+                    "Sheet1",
+                    NameAreaKind.RowRange,
+                    new CellRange(new CellRef(first, 1), new CellRef(last, CellRef.MaxColumn))),
+            ]);
+        Sheet sheet = Of([PlainRow(4, TestSheets.Text("D4", "x")), PlainRow(20, TestSheets.Text("H20", "x"))]);
+
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder(), [name]);
+
+        regions.Areas.ShouldBe(expected is null ? [] : [Range(expected.Split(':')[0], expected.Split(':')[1])]);
     }
 
     /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> of one whole-column member, as FS-01 §4.6 resolves it.</summary>
@@ -1230,10 +1237,10 @@ public sealed class PrintRegionsTests
             drawings ?? NoDrawingFacets.Instance,
             report);
 
-    /// <summary>A §4.2(e) seam that anchors one fixed rectangle.</summary>
-    private sealed class AnchoredRange(CellRange anchored) : IDrawingFacets
+    /// <summary>A §4.2(e) seam that anchors fixed rectangles.</summary>
+    private sealed class AnchoredRange(params CellRange[] anchored) : IDrawingFacets
     {
-        public CellRange? AnchorBounds(Sheet sheet)
+        public IReadOnlyList<CellRange> AnchoredBlocks(Sheet sheet)
         {
             ArgumentNullException.ThrowIfNull(sheet);
             return anchored;

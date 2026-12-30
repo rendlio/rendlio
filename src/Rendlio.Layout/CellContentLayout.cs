@@ -437,11 +437,9 @@ internal sealed class CellContentLayout
     /// </remarks>
     internal const string SpillTrimEdgeApproximatedDetail =
         "Text overflowing its column runs out of neighbours at the edge of the print range and is "
-        + "clipped there (FS-03 §8.8 step 2, §8.10). The range was not stated by the workbook: §4.2 "
-        + "trimmed it to the cells it calls significant, and no clause of §4.2 makes a cell "
-        + "significant because another cell's overflow would reach it — so whether Excel widens the "
-        + "automatic print range for overflow text decides whether this clip loses ink. FS-03 "
-        + "OPEN-46 owns the rule and names the probe that would close it. A cell stopped by a "
+        + "clipped there (FS-03 §8.8 step 2, §8.10). The workbook states no print area, and Excel "
+        + "widens its automatic one to the last column such a text touches; this version does not "
+        + "(FS-03 OPEN-46), so the rest of the text is missing from the page. A cell stopped by a "
         + "neighbour that holds a value, or by a page break inside the range, is clipped the same way "
         + "and is faithful; neither is counted here.";
 

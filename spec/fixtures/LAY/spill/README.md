@@ -52,19 +52,16 @@ disguise either.
 
 **FS-03 OPEN-46** — §4.2's five significance clauses ask only about the cell itself, so a cell whose
 text overflows into columns nothing else touches is trimmed to its own column and §8.10 clips it at
-an edge this engine derived rather than one the workbook drew. Whether Excel widens the automatic
-print range for overflow text is unmeasured in both directions. `Edges` row 5's J is that shape
+an edge this engine derived rather than one the workbook drew. Excel widens its automatic print range
+to the last column such a text touches; this engine does not yet. `Edges` row 5's J is that shape
 exactly — J is the last column §4.2 kept, and `J5`'s own text is more than four times its width — so
 the row earns one `F-LAY-spill` **`approximated`** occurrence naming OPEN-46, and it is the only cell
 in this workbook that does. **Row 3 is the control that makes the distinction observable**: `H3` also
 runs out of columns rather than meeting a value, but it runs out at the I|J page break *inside* the
 range, which Excel prints against too — so it takes the ordinary `rendered` occurrence and nothing
-more. The nine rows that stop at a value or a merged range are the other control. A third silent
-case this workbook does not hold is the grid's own bound — a leftward overflow from a range that
-begins at column `A` reaches no cell, so OPEN-46's question has no subject there and the record
-requires a column to exist past the edge; `CellSpillTests` and `CellContentLayoutTests` carry that
-pair, because it takes a sheet whose range starts somewhere other than `A` to state the contrast and
-this one's starts at `A`. No golden moves for any of it: a report entry is not an op.
+more. The nine rows that stop at a value or a merged range are the other control. A leftward overflow
+is never that shape: the range begins at column `A`, the first the format has. No golden moves for any
+of it: a report entry is not an op.
 
 **FS-03 OPEN-42** — §8.8 step 2 lists "is not hidden" among the admission conditions and then says a
 width-0 column "blocks nothing — skip over it", and the two read opposite ways for a hidden column

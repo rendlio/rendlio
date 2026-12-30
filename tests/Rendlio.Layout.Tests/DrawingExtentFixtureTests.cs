@@ -48,11 +48,11 @@ public sealed class DrawingExtentFixtureTests
 
     /// <summary>(e)'s contribution on its own, before §4.2 unions it with anything.</summary>
     [Fact]
-    public void The_anchor_bounds_are_the_union_of_the_three_visible_frames()
+    public void The_anchored_blocks_are_those_of_the_three_visible_frames()
     {
         Bounds()
-            .AnchorBounds(Parsed)
-            .ShouldBe(LayoutFixtures.DrawingExtentAnchors);
+            .AnchoredBlocks(Parsed)
+            .ShouldBe([TestSheets.Range("K8", "M11"), TestSheets.Range("J2", "K4"), TestSheets.Range("A15", "A16")]);
     }
 
     /// <summary>
@@ -231,7 +231,7 @@ public sealed class DrawingExtentFixtureTests
         Sheet first = Read();
         Sheet second = Read();
 
-        Bounds().AnchorBounds(first).ShouldBe(Bounds().AnchorBounds(second));
+        Bounds().AnchoredBlocks(first).ShouldBe(Bounds().AnchoredBlocks(second));
     }
 
     /// <summary>
