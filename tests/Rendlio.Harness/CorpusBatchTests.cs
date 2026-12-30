@@ -314,7 +314,9 @@ public sealed class CorpusBatchTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        milestones.ShouldBe(["M1S", "M4", "M5", "M6", "OUT"]);
+        // No M1S: its last two tags in this population were F-IMG-transcode and F-CHT-pie, and RE-1253
+        // and RE-1163 took them to M1. Graduated names both changes.
+        milestones.ShouldBe(["M4", "M5", "M6", "OUT"]);
     }
 
     /// <summary>
