@@ -27,16 +27,16 @@ margins is `(50.4, 54)` sized `494.4756 × 733.8898`.
 | §12 layer | what the workbook declares for it | what the golden holds |
 |---|---|---|
 | 1 — page background | nothing; it is unconditional | one `fillRect`, `#ffffffff`, `0 0 595.2756 841.8898` |
-| 2 — printed gridlines | `printOptions gridLines="1"` | 34 `line` ops in `#000000ff` — §7's colour as **measured** on the rig (FS-03 OPEN-5, 2026-11-28), not the provisional grey this row named until then |
+| 2 — printed gridlines | `printOptions gridLines="1"` | 45 `line` ops in `#000000ff`, and after the borders the 4 of the outline round the block — §7's colour as **measured** on the rig (FS-03 OPEN-5, 2026-11-28), not the provisional grey this row named until then |
 | 3 — cell fills | three kinds of effective fill (below) | 7 `fillRect` ops in `#fff2ccff` |
 | 4 — CF geometry | nothing — no `conditionalFormatting` element | empty |
 | 5 — borders | four `thin` sides on the merged anchor `A2` | 3 `line` ops in `#1f1f1fff`: the right side of the range is `B2`'s, which states none (§8.9) |
-| 6 — cell content | seven drawn cells, one of them angled | 4 loose `text` ops + 3 §8.10 wrappers |
+| 6 — cell content | seven drawn cells, one of them angled | 5 loose `text` ops + 2 §8.10 wrappers |
 | 7 — drawings | nothing — no `drawing` part | empty |
 | 8 — header & footer | `&LAssembly&Corder` / `&Cpage &P` | 3 `text` ops, outside the clip |
 
-68 ops on the page: `fillRect` 8, `line` 38, `text` 9, `fillPath` 1, and 4 each of `save`,
-`clipRect` and `restore` — one body frame plus three per-cell wrappers.
+79 ops on the page: `fillRect` 8, `line` 52, `text` 9, `fillPath` 1, and 3 each of `save`,
+`clipRect` and `restore` — one body frame plus two per-cell wrappers.
 
 ### Three kinds of effective fill, because layer 3's resolution is FS-01 §6.2's ladder
 
@@ -67,23 +67,22 @@ Every fill the sheet paints suppresses the gridlines on its own edges — "eithe
 effective fill". Both layers ask one type, `SheetFills`, which is pure over (sheet, styles) — each
 builds its own instance and two of them cannot disagree — so the ink and the suppression cannot part
 company over *which* cells have a fill; what the fixture adds is that they agree about *where*. Column D contributes **zero** gridlines at either of its edges and zero along
-any row of it, and the 34 that survive are exactly the edges no filled cell touches. A fill drawn at
+any row of it, and the 45 that survive are exactly the edges no filled cell touches. A fill drawn at
 the wrong offset would sit over gridlines that are still there and leave a gap somewhere else, which
 is what `No_gridline_is_drawn_on_an_edge_layer_3_filled` measures.
 
-### §8.10's wrapper is owed by three cells, and one of them is a `fillPath`
+### §8.10's wrapper is owed by two cells, and one of them is a `fillPath`
 
 §8.10 wraps "the cell's text runs *and* the `fillPath` ops of rotated text", and only where the
 content does not provably fit. Both halves are in the page:
 
-- **`E1` "edge"** — in the 24.75 pt column E, wrapped.
 - **`A3` "far too wide for its own column"** — `B3` holds a value, so §8.8 admits nothing and the
   allowed rect is `A3`'s own inner box, wrapped.
 - **`E5` "turned"** — `textRotation="45"`, whose rotated bounding box is wider than column E, so the
   wrapper is owed around a `fillPath` of 166 path segments rather than around a `text` op.
 
-Four cells fit and are drawn loose — `A1`, the merged anchor `A2` (centred across the union, not in
-its own cell), `B3` and `A5`. A layer 6 that wrapped every cell would draw the same ink and fail
+Five cells fit and are drawn loose — `A1`, `E1` in its narrow column, the merged anchor `A2` (centred
+across the union, not in its own cell), `B3` and `A5`. A layer 6 that wrapped every cell would draw the same ink and fail
 here, which is §8.10's other half ("cells whose content provably fits skip the clip").
 
 ### Every content row fixes its own height, deliberately
@@ -185,7 +184,7 @@ nothing about which op belongs to which layer.
    both the geometry and the row-major order are pinned at once — including the union being one rect
    two columns wide.
 5. **No gridline runs along an edge layer 3 filled** (§7's rule (b), in geometry).
-6. **§8.10's wrapper is owed by three cells and by no other**, the third of them around a
+6. **§8.10's wrapper is owed by two cells and by no other**, the second of them around a
    `fillPath`, whose flattened ink is measured to be wider than its clip (which is why the wrapper
    is owed) and inside it vertically (which is why the fixed row height clips nothing).
 7. **Layer 8** is the header and the footer and nothing of layer 6: `Assembly`, `order`, `page 1` —
@@ -203,7 +202,7 @@ bytes.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the committed workbook: one A4 portrait page of
-68 ops, in §12's order, as tabulated above. Layer 4 holds data bars and sparklines, and this
+79 ops, in §12's order, as tabulated above. Layer 4 holds data bars and sparklines, and this
 workbook states none. Layer 7 is empty for a reason no child changes: with no `drawing` part there
 is nothing anchored for its painters to draw, so this golden's layer-7 slot stays pinned by that
 assertion alone.

@@ -8,7 +8,7 @@ the zero-extent clause, and the honest flag `printOptions/@headings` earns until
 
 ## Intent
 
-Six A4 portrait sheets over the same block — `B2:E5`, four 48-pt columns by four 15-pt rows, one
+Six A4 portrait sheets over the same block — `B2:E5`, four 52.08-pt columns by four 14.52-pt rows, one
 `x` per cell and nothing anywhere else — differing only in their `printOptions` and their styling.
 No sheet states a print area, so §7's body region is §4.2's used range, `A1:E5`: it begins at `A1`,
 and Excel's lines run round the empty first row and column too.
@@ -100,12 +100,9 @@ drawn and §4.2 states the region; the coordinates are those rules over this blo
 in the table above is a prefix sum of 52.08 pt columns and 14.52 pt rows from `(50.88, 54.48)`.
 
 **The colour and the width are FS-03 OPEN-5's**, not this fixture's: `LayoutConstants.GridlineRgba`
-= sRGB (0, 0, 0) and `LayoutConstants.GridlineWidthPt` = 0.75 pt. The measurement that settles them
-is `LAY/grid-color`'s and it reported on **2026-11-28**
-(the unpublished oracle-probe record FS-03-open-2-3-4-5
-§3), moving the colour from the provisional grey to black and leaving the width where it was; this
-golden was re-baselined in that same change and in one place. Nothing here may be tuned to make a
-rendered page look better.
+= sRGB (0, 0, 0) and `LayoutConstants.GridlineWidthPt` = 0.12 pt, one pixel of the printer. The colour was
+measured on `LAY/grid-color` on **2026-11-28** (the unpublished oracle-probe record FS-03-open-2-3-4-5 §3),
+the width in Excel's own PDFs (FS-03 §7). Nothing here may be tuned to make a rendered page look better.
 
 ## Excel verdict
 
