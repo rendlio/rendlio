@@ -245,7 +245,7 @@ public sealed class DrawingLayer
                 // transform are §2–§5's unchanged, §9 says a group's members are shapes, and §7's
                 // body is the same body whichever of the two `xdr:sp` kinds holds it.
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
-                    ShapeFramePainter.Plan(frame, rect, where, report, text),
+                    ShapeFramePainter.Plan(frame, rect, where, report, text, pictures),
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic is one image op over this rectangle, or over
                 // the part of it an outset crop leaves; one that does not print, has no usable bytes
@@ -424,7 +424,7 @@ public sealed class DrawingLayer
             }
             else
             {
-                ShapeFramePainter.Grade(frame, where, report);
+                ShapeFramePainter.Grade(frame, where, pictures, report);
             }
         }
     }

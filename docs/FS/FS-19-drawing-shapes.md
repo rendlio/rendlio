@@ -62,7 +62,7 @@ declares it *informative*.
 | `xdr:cxnSp` — a connector | M1S → M1 | drawn | **this module**, `F-LAY-connector` |
 | `xdr:grpSp` — a group, nested ones included | M1S → M1 | drawn | **this module**, `F-LAY-group-shape` |
 | fills, lines, effects, text bodies of any of the above | — | §4–§7 | **this module** — no row of their own; a deviation is counted against the frame's id |
-| `xdr:pic` — an anchored picture | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's | **RE-1161**, `F-IMG-picture` (FS-01) |
+| `xdr:pic` — a picture, anchored or standing in a group (§9.3) | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's, a member's box §9.1's | **RE-1161**, `F-IMG-picture` (FS-01) |
 | a form control's shape | M1S | FS-03 §14's `ctrlProp` count, and **FS-03 OPEN-53**'s double reading | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
 | SmartArt (`xdr:graphicFrame` over diagram `graphicData`) | M1S | FS-03 §14's frame pass | **RE-784**, `F-LAY-smartart` (FS-03) |
 | a chart (`xdr:graphicFrame` over ChartML) | M1S | FS-05's | FS-05 |
@@ -464,6 +464,11 @@ placeholder for exactly this reason, and the census counts 1422 `a:xfrm` element
 whose `a:xfrm/a:off` named a rectangle 153 pt to the right printed at the anchor's x, and one whose
 `a:xfrm/a:ext` named twice the width printed at the anchor's width. The extent half is new — it is
 what `LAY/drawing-extent` does not separate, because its placeholders disagree in origin only.
+**For a frame turned by 45° up to but not including 135°, or by 225° up to but not including 315°, that
+extent is the box a quarter turn makes**: same centre, width and height exchanged (FS-03 §14.1, whose
+rule covers every kind of frame — measured on shapes and groups as well as pictures, 2026-12-29,
+Excel 16.0 build 20625). A `rightArrow` at 90° whose anchor spans 60 × 120 pt is a 120 × 60 pt arrow
+standing on its side.
 
 What *is* read off a top-level `a:xfrm`:
 
@@ -493,9 +498,9 @@ per group level, and `PathTransform` to bake it into coordinates — which is th
 carry a transform at all (FS-08 §3.2). `ForFrame` is the flip-then-rotate composition this section
 states.
 
-**RE-1162 phase 4a places it.** `ShapeFramePainter` composes `ForFrame(frameRect, flipH, flipV, rot)`
-for a top-level frame — the anchor's rectangle, and the shape's own `a:off`/`a:ext` read for nothing
-(**OPEN-1**) — and for a group composes `Rotate ∘ Flip` about the group box on top of whatever chain
+**RE-1162 phase 4a places it.** `ShapeFramePainter` composes `ForFrame(box, flipH, flipV, rot)`
+for a top-level frame — `box` is the anchor's rectangle, its sides exchanged in the two bands above
+(`TurnedBox`), and the shape's own `a:off`/`a:ext` read for nothing (**OPEN-1**) — and for a group composes `Rotate ∘ Flip` about the group box on top of whatever chain
 the group sits in, with each member's box mapped through §9.1's child space first. A flip composed
 with a rotation that is not a multiple of 90° records `approximated` with **W4216**, which is
 OPEN-2's still-open half; a flip alone and a rotation alone compose with nothing and are `rendered`.
@@ -1182,7 +1187,16 @@ y_group = off.y + (y_child − chOff.y) × (ext.cy / chExt.cy)
 Then the group's own `@flipH`, `@flipV` and `@rot` apply about the group box's centre (§3), and the
 whole composition is **recursive**: a nested group's box is a member of its parent's child space and
 its own members map through both. The census counts one `a:chOff` per `xdr:grpSp` in both corpora —
-212 against 212 — so this mapping is never skipped.
+212 against 212 — so this mapping is never skipped. The order was measured on
+pictures, over a group's flips and quarter turns composed with a member's, and on a group inside a
+group (2026-12-29, Excel 16.0 build 20625): flip, then turn, about the box's own centre, the innermost
+first.
+
+**A turned member is stretched by the box it is kept by.** `a:ext` is the unturned box always, so a
+member in §3's two bands of angles is mapped as the box its quarter turn makes and the result is
+exchanged back: a group stretched to twice its child space's width makes a member turned by 90° twice
+as *high* in its own box. Measured on the same run, on pictures, shapes and nested groups; at 30° the
+member's unturned box is stretched as it stands.
 
 A `chExt` of zero on either axis makes the mapping undefined; the group and its members are not drawn
 and the frame records `skipped` with **W4211**.
@@ -1236,7 +1250,18 @@ nor its members; a group not stating both `a:chOff` and `a:chExt` records `unsup
 same code and draws neither (OPEN-37); a member stating no `a:xfrm/a:off` and `a:ext` states no box in
 child space, and is skipped with the same code rather than given one.
 
-**A member earns no registry row of its own** (§11): a group is one `F-LAY-group-shape` occurrence
+**A picture standing in a group is a picture** (RE-1857): FS-03 §14.1's arm draws it — its crop, its
+mirrors and its quarter turns, its SVG — over the box §9.1 maps it to, turned and mirrored by every
+group around it, and between the members it was written between. Its occurrence is its own, drawn or
+hidden: `F-IMG-picture` or `F-IMG-svg` under its own `objectId` at the group's cell, because it is a
+picture whatever holds it; the group's grade speaks for shapes. A turn that comes to no multiple of 90° once
+every group is counted takes §14.1's fallback in the picture's row, not the group's.
+
+**A chart, a diagram, an embedded object and ink inside a group are not drawn.** Each belongs to
+another module, and none of them reaches inside a group: the member records `unsupported` under the
+group's id with its own `objectId`, beside a W4211 that says so.
+
+**A member that is a shape, a connector or a group earns no registry row of its own** (§11): a group is one `F-LAY-group-shape` occurrence
 however many members it holds, and a deviation inside a member is counted against it (the scope
 table's "no row of their own"). **A member that is not drawn at all names itself; a deviation inside
 a member that is drawn does not.** Three things are in the first class, because each has its own
@@ -1363,7 +1388,7 @@ unchanged, and RE-1162 phase 4a raises it in that wording (§10.3).
 ## 11. Report entries
 
 - **One occurrence per frame per id.** A group is one `F-LAY-group-shape` occurrence however many
-  members it holds; a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`, which are two
+  shapes it holds, and a picture in it is one of its own (§9.3); a shape with text is one `F-LAY-shape` **and** one `F-LAY-textbox`, which are two
   true sentences about one object rather than a double count of either.
 - **The location is FS-09 §2's three components**: the sheet name; `ref` = the anchor's from-cell as
   an A1 reference; `objectId` = `xdr:cNvPr/@name`. For an **absolute anchor**, `ref` is the cell under

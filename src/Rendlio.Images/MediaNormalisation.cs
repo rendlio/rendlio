@@ -28,14 +28,13 @@ namespace Rendlio.Images;
 /// <see cref="MediaParts"/> says what a part <em>is</em>, from the package's own declaration and
 /// without opening anything; this pass says whether its bytes are <em>usable</em>, and is the first
 /// stage that opens one.</para>
-/// <para><b>An SVG part no anchored picture embeds is reported here too, from §2.1's detection row</b>,
-/// because §2.1.1's per-picture arm cannot reach it. <see cref="MediaParts.Report"/>
-/// stays silent about an SVG part because layer 7's picture arm reports the picture that embeds it
-/// — but layer 7 reaches anchored pictures only, so an SVG part that no anchored picture embeds (a
-/// picture inside a group, which RE-1857 is still to draw, or a shape's picture fill) would
-/// otherwise be lost in silence. This is the first stage that knows the frames and so the first that
-/// can tell the two apart: such a part takes <b>W4104</b> and one <c>F-IMG-svg</c> <c>unsupported</c>
-/// occurrence, named by its part name (<see cref="ReportUnreachedSvg"/>).</para>
+/// <para><b>An SVG part no picture embeds is reported here too, from §2.1's detection row</b>, because
+/// §2.1.1's per-picture arm cannot reach it. <see cref="MediaParts.Report"/> stays silent about an SVG
+/// part because layer 7 reports the picture that embeds it; one that only a shape's picture fill
+/// reaches (FS-19 §4, RE-1858) would otherwise be lost in silence. This is the first stage that knows
+/// the frames and so the first that can tell the two apart: such a part takes <b>W4104</b> and one
+/// <c>F-IMG-svg</c> <c>unsupported</c> occurrence, named by its part name
+/// (<see cref="ReportUnreachedSvg"/>).</para>
 /// <para><b>Why it is driven from the model rather than from the part graph.</b> Three of the things
 /// this pass has to say name a sheet — FS-12 §11.1's per-sheet cap, §11.2's skipped image and §2.1's
 /// byteless picture — and the part graph knows no sheet. It also has to know which parts are
@@ -62,18 +61,11 @@ namespace Rendlio.Images;
 /// two copies costs the other nothing. What a hidden picture does still cost is FS-12 §11.1's
 /// count, which is charged in <see cref="DrawingReader"/> over every anchored picture regardless —
 /// the cap is about what a hostile file declares, not about what a page shows.</para>
-/// <para><b>A raster only pictures inside a group embed is reported, and is not opened.</b> This
-/// pass opens parts for top-level frames alone: FS-12 §11 item 1's per-sheet tally counts anchored
-/// pictures and not a group's members, and FS-12 OPEN-18 records that the tally and this pass's
-/// decode set have to name one population. Layer 7 draws no picture a group holds either (RE-1857).
-/// So a BMP, GIF or TIFF part that no printing top-level frame embeds and a member of a printing
-/// group does — through any depth of nested groups, none of them hidden, and the member not hidden
-/// itself — is a picture the page loses that no other stage reports since the graph stage's W4103
-/// about rasters retired: it gets that W4103 and <c>F-IMG-transcode</c> <c>unsupported</c> here,
-/// once per part and without being opened. That happens once every top-level frame of every sheet
-/// has been decided, so a part a printing top-level frame anywhere also embeds has been decided for
-/// that frame and its grouped copies add nothing. A grouped JPEG or PNG raises no codec question
-/// and gets nothing here. FS-01 §2.1 states the rule beside the hidden-frame one.</para>
+/// <para><b>A picture inside a group is a picture</b> (RE-1857). It is opened, guarded, transcoded and
+/// reported as an anchored one is, through <see cref="DrawingFrames.Pictures"/>, whatever the depth it
+/// stands at; it prints when neither it nor a group around it is hidden and its anchor prints.
+/// <see cref="DrawingReader"/> counts it toward FS-12 §11 item 1's cap, so the tally and this pass's
+/// decode set name one population.</para>
 /// <para><b>Per part, not per frame — the opposite of the frame pass beside it.</b> Opening,
 /// classifying, header-reading, the pixel cap and the transcode are all decisions about one part's
 /// bytes, and two frames anchoring one logo share every one of them. So each part is decided once
@@ -163,15 +155,6 @@ public static class MediaNormalisation
         + "decoded. Nothing is drawn in its anchor rectangle (FS-01 §2.1).";
 
     /// <summary>
-    /// The <c>detail</c> of a raster that only pictures inside a group embed, which this pass
-    /// reports and does not open.
-    /// </summary>
-    internal const string GroupedDetail =
-        "Every picture that embeds this raster and prints is inside a group (xdr:grpSp), and this "
-        + "release draws no picture a group holds (RE-1857), so the raster was neither opened nor "
-        + "decoded and nothing is drawn for it (FS-01 §2.1).";
-
-    /// <summary>
     /// Runs FS-01 §2.1's media normalisation and FS-12 §11's pre-decode bounds guard and decode
     /// registration over a finished model.
     /// </summary>
@@ -248,20 +231,15 @@ public static class MediaNormalisation
 
         var pass = new Pass(package, graph, governor, report, seams);
 
-        // Every part an anchored picture names, through either of its two relationships and whether
+        // Every part a picture names, through either of its two relationships and whether
         // the picture prints or not: the parts layer 7's picture arm speaks for. ReportUnreachedSvg
         // speaks for the SVG parts outside this set, and for no others.
         var anchored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (Sheet sheet in workbook.Sheets)
         {
-            foreach (DrawingFrame frame in sheet.Drawings)
+            foreach (DrawingFrame frame in sheet.Drawings.SelectMany(DrawingFrames.Pictures))
             {
-                if (frame.Kind != DrawingFrameKind.Picture)
-                {
-                    continue;
-                }
-
                 if (frame.ImagePartName is { } blip)
                 {
                     anchored.Add(blip);
@@ -339,24 +317,6 @@ public static class MediaNormalisation
             }
         }
 
-        // FS-01 §2.1's grouped-raster rule, and only once every top-level frame of every sheet has
-        // been decided: a part that a printing top-level frame anywhere in the workbook also embeds
-        // has been transcoded, refused or skipped for that frame by now, and a grouped copy of it
-        // adds nothing. What is left is a raster only pictures inside a group embed. Layer 7 draws
-        // no such picture (RE-1857), so this pass does not open it; it reports it instead, because
-        // since RE-1253 no other stage does. A group that does not print is passed over whole, for
-        // the reason a top-level frame that does not print is.
-        foreach (Sheet sheet in workbook.Sheets)
-        {
-            foreach (DrawingFrame frame in sheet.Drawings)
-            {
-                if (frame.Content is GroupContent group && !frame.Hidden && frame.PrintsWithSheet)
-                {
-                    pass.Grouped(group);
-                }
-            }
-        }
-
         ReportUnreachedSvg(graph, report, anchored);
 
         return workbook with { Media = pass.Media };
@@ -368,23 +328,13 @@ public static class MediaNormalisation
     /// </summary>
     /// <param name="graph">The part graph.</param>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="anchored">Every part an anchored picture names, through either relationship.</param>
+    /// <param name="anchored">Every part a picture names, through either relationship.</param>
     /// <remarks>
-    /// <para>
-    /// <b>Which parts.</b> Every part <see cref="MediaParts.FromDrawings"/> lists that
-    /// <see cref="MediaParts.Classify"/> calls an SVG and that no anchored picture names. A part an
-    /// anchored picture does name is that picture's to report, from layer 7 — drawn, approximated,
-    /// skipped or not drawn — and a hidden picture is still such a picture. What is left is a part
-    /// reached only from somewhere layer 7 does not draw a picture from: a picture inside an
-    /// <c>xdr:grpSp</c> (RE-1857) or a shape's <c>a:blipFill</c> (FS-19 §4, RE-1858). Both draw
-    /// nothing for the SVG, so the honest grade is <c>unsupported</c>.
-    /// </para>
-    /// <para>
-    /// <b>Per part, named by the part.</b> The frames that reach such a part are not on any list this
-    /// pass walks — a grouped picture is a member of its group's frame — so there is no picture name
-    /// to give, and FS-01 §2.1's detection rows name a part for exactly that reason. A part two
-    /// grouped pictures share is one sentence, which is the per-part rule those rows state.
-    /// </para>
+    /// Every part <see cref="MediaParts.FromDrawings"/> lists that <see cref="MediaParts.Classify"/>
+    /// calls an SVG and that no picture names. A part a picture does name is that picture's to report,
+    /// from layer 7 — drawn, approximated, skipped or not drawn — and a hidden picture is still such a
+    /// picture. What is left is reached only from a shape's <c>a:blipFill</c> (FS-19 §4, RE-1858), which
+    /// draws nothing for the SVG. There is no picture to name, so the part is named, once.
     /// </remarks>
     private static void ReportUnreachedSvg(OpcPartGraph graph, ReportBuilder report, HashSet<string> anchored)
     {
@@ -516,8 +466,7 @@ public static class MediaNormalisation
         /// <summary>
         /// Every part this pass has already ruled on — admitted or not. Both halves matter: the
         /// admitted ones are in <see cref="Media"/>, and the refused ones must not be opened,
-        /// header-read, decoded or reported a second time because a second frame, or a group's
-        /// member, embeds them.
+        /// header-read, decoded or reported a second time because a second picture embeds them.
         /// </summary>
         private readonly HashSet<string> _decided = new(StringComparer.OrdinalIgnoreCase);
 
@@ -663,63 +612,6 @@ public static class MediaNormalisation
             // reachable today — but the two arms keep separate ledgers, and the first payload a part
             // was admitted as is the one it keeps.
             Media.TryAdd(partName, new MediaImage(partName, MediaParts.SvgCodec, bytes, 0, 0, false));
-        }
-
-        /// <summary>
-        /// Walks one printing group's members for the parts FS-01 §2.1's grouped-raster rule is
-        /// about: recursively, through every nested group that is not hidden, and past every member
-        /// that is.
-        /// </summary>
-        /// <param name="group">The group.</param>
-        /// <remarks>
-        /// The depth is what the model can hold: <see cref="DrawingReader"/> builds a nested group
-        /// by the same recursion, under FS-12 §4's element-depth cap.
-        /// </remarks>
-        internal void Grouped(GroupContent group)
-        {
-            foreach (GroupMember member in group.Members)
-            {
-                // FS-19 §3's closing rule: a hidden member is not drawn, and a hidden nested group
-                // draws none of its members, so neither is content a page carries.
-                if (member.Hidden)
-                {
-                    continue;
-                }
-
-                if (member.Content is GroupContent nested)
-                {
-                    Grouped(nested);
-                }
-                else if (member is { Kind: DrawingFrameKind.Picture, Source: PictureSource.Embedded, ImagePartName: { } partName })
-                {
-                    Unopened(partName);
-                }
-            }
-        }
-
-        /// <summary>
-        /// A part only pictures inside a group embed: <b>W4103</b> and <c>F-IMG-transcode</c>
-        /// <c>unsupported</c> when it is a raster, and nothing when it is not. The part is not
-        /// opened either way.
-        /// </summary>
-        /// <param name="partName">The part a member's <c>a:blip/@r:embed</c> resolved to.</param>
-        private void Unopened(string partName)
-        {
-            if (!_decided.Add(partName))
-            {
-                return;
-            }
-
-            // The graph stage has already reported a metafile or an unrecognised format from its
-            // declaration, and a JPEG or a PNG raises no codec question: what its member earns is
-            // layer 7's to say (RE-1857). Only a raster has no other stage to speak for it — the
-            // graph stage's W4103 about it retired with RE-1253 — and the sentence is the one a
-            // raster got before the codec existed, because nothing draws it now either.
-            (MediaFormat format, string codec) = MediaParts.Classify(graph.ContentTypes.For(partName), partName);
-            if (format == MediaFormat.Raster)
-            {
-                Refuse(partName, codec, ReportLocation.ForObject(null, partName), GroupedDetail);
-            }
         }
 
         /// <summary>

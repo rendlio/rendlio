@@ -522,12 +522,20 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/grouped-pictures/input.xlsx",
+      "sha256": "0930517c5c3233276eaf7077d3c2b3f799b7353b8927e6f8f6ea5997baa45c83",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/grouped-pictures/README.md §Excel verdict — a desktop-Excel save, authored through the object model by tools/oracle-probe/fs03-grouped-pictures.ps1 -Verb author, the names and the folder Excel stamps into it taken out: one sheet, ten groups holding a picture each. Probed with the probe verb and Excel opened it; its own PDF export of these bytes is what the README's placements were compared with.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/IMG/picture-crop/input.xlsx",
-      "sha256": "1f263ea2d2756ec34ba9f5a3270aa0e831b6f9f6c77e17c37945b7fab7fbf1f1",
+      "sha256": "b208a305f960161fcf206b1185d5cb58f26e8572b12f748c6e92c6f97802bcf8",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/IMG/picture-crop/README.md §Excel verdict — a desktop-Excel save, authored through the object model by tools/oracle-probe/fs03-picture-crop.ps1 -Verb author: one sheet, five pictures of one PNG under inset, outset, flipped and page-straddling crops. Probed with the probe verb and Excel opened it; Excel's own PDF export of these bytes is read in the unpublished oracle-probe record FS-03-picture-crop §2.",
-      "excelBuild": "16.0.20430"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",

@@ -1080,7 +1080,7 @@ public sealed class WorkbookProbeReaderTests
         // mc:Fallback, has to redden here rather than leave three files quietly false.
         FixtureCensus census = Census.Value;
 
-        // Re-counted 2026-12-30, and the enumeration is now twenty-seven landings deep. Six of them
+        // Re-counted 2026-12-30, and the enumeration is now twenty-eight landings deep. Six of them
         // moved the first two totals only: RE-1149's three hand-authored TXT fixtures, RE-1148's one
         // authored package under PARSE/plain-excel-exit-0, RE-1151's four generator-authored
         // sparkline workbooks under CF/, RE-1152's four generator-authored sheet-export workbooks
@@ -1213,20 +1213,24 @@ public sealed class WorkbookProbeReaderTests
         // builds rather than seven runs on one. Its one drawing part is unwrapped and moves the
         // fourth cardinal by one.
         //
-        // So the first two totals stand seventy-seven above the 2026-11-22 measurement and the third
-        // stands thirty-three above it, at forty-one — of which thirty-two are new saves and one is
+        // The twenty-eighth is RE-1857's IMG/grouped-pictures, one more desktop save and the first
+        // from a THIRD build, 16.0.20625, rupBuild="30625"; it moves all three totals by one, carries
+        // the same wrapper, and its one drawing part is unwrapped.
+        //
+        // So the first two totals stand seventy-eight above the 2026-11-22 measurement and the third
+        // stands thirty-four above it, at forty-two — of which thirty-three are new saves and one is
         // a copy.
         //
-        // Thirty-two more real Excel saves is thirty-two more chances for OPEN-26's
+        // Thirty-three more real Excel saves is thirty-three more chances for OPEN-26's
         // counter-example, and not one of them is one: every one carries the same x15ac:absPath
         // wrapper, one mc:Choice Requires="x15" and no mc:Fallback, and drops exactly one element
         // — which is what the per-file assertions below walk. The OPEN-26 argument survives the
         // quintupling rather than assuming it. That is why the three cardinals are asserted
         // separately rather than as one tuple: which of them moved says what kind of change
         // happened.
-        census.Workbooks.ShouldBe(267, RefreshTheProse);
-        census.Packages.ShouldBe(259, RefreshTheProse);
-        census.ExcelSaves.Count.ShouldBe(41, RefreshTheProse);
+        census.Workbooks.ShouldBe(268, RefreshTheProse);
+        census.Packages.ShouldBe(260, RefreshTheProse);
+        census.ExcelSaves.Count.ShouldBe(42, RefreshTheProse);
 
         // `x15` is what every one of them requires, and it is outside the §2.3 set — so the Choice
         // cannot win, and with no Fallback beside it the element is dropped. Asserted here rather
@@ -1241,11 +1245,12 @@ public sealed class WorkbookProbeReaderTests
             save.WorkbookPart.ShouldContain("Requires=\"x15\"", Case.Sensitive, save.Path);
             save.WorkbookPart.ShouldNotContain("<mc:Fallback", Case.Sensitive, save.Path);
 
-            // Two builds, and no third. `Dropped`'s remarks say forty of these are seven authoring
-            // runs on Excel 16.0.20326 and one is a run on 16.0.20430 — so it is held here rather
-            // than left as a memory of who authored what. `fileVersion/@rupBuild` is the stamp the
-            // saving build writes into this very part.
-            if (save.WorkbookPart.Contains("rupBuild=\"30430\"", StringComparison.Ordinal))
+            // Three builds, and no fourth. `Dropped`'s remarks say forty of these are seven authoring
+            // runs on Excel 16.0.20326 and the other two one run each on 16.0.20430 and 16.0.20625 —
+            // so it is held here rather than left as a memory of who authored what.
+            // `fileVersion/@rupBuild` is the stamp the saving build writes into this very part.
+            if (save.WorkbookPart.Contains("rupBuild=\"30430\"", StringComparison.Ordinal)
+                || save.WorkbookPart.Contains("rupBuild=\"30625\"", StringComparison.Ordinal))
             {
                 laterBuild.Add(save.Path);
             }
@@ -1254,7 +1259,7 @@ public sealed class WorkbookProbeReaderTests
                 save.WorkbookPart.ShouldContain(
                     "rupBuild=\"30326\"",
                     Case.Sensitive,
-                    $"{save.Path} came from a third Excel build. A third build is a third independent "
+                    $"{save.Path} came from a fourth Excel build. A fourth build is a fourth independent "
                     + "chance at OPEN-26's counter-example, which is a STRONGER claim than the prose in "
                     + "WorkbookProbeReader.Dropped makes — so refresh that paragraph, and the "
                     + "`excelBuild` of this workbook's spec/excel-verdicts.json row with it.");
@@ -1274,9 +1279,12 @@ public sealed class WorkbookProbeReaderTests
             outcome.UnavailableReason.ShouldContain("OPEN-26");
         }
 
-        // The later build is one save, by name: a second 16.0.20430 save is a second run on that
-        // build, which `Dropped`'s remarks would then undercount.
-        laterBuild.ShouldBe(["spec/fixtures/IMG/picture-crop/input.xlsx"], RefreshTheProse);
+        // The later builds are one save each, by name: a second save of either is a second run on
+        // that build, which `Dropped`'s remarks would then undercount.
+        laterBuild.ShouldBe(
+            ["spec/fixtures/IMG/grouped-pictures/input.xlsx", "spec/fixtures/IMG/picture-crop/input.xlsx"],
+            ignoreOrder: true,
+            RefreshTheProse);
     }
 
     [Fact]
@@ -1314,7 +1322,8 @@ public sealed class WorkbookProbeReaderTests
         // four drawing parts between them and none wrapped; and forty-four since RE-1254's
         // IMG/svg-icons and IMG/svg-fallback, generator-authored, one drawing part each and neither
         // wrapped; and forty-five since RE-1298's IMG/picture-crop, a desktop-Excel save whose one
-        // drawing part is not wrapped either. The first eighteen were generator-authored, so "no drawing part a producer wrote
+        // drawing part is not wrapped either, and forty-six since RE-1857's IMG/grouped-pictures,
+        // the same again. The first eighteen were generator-authored, so "no drawing part a producer wrote
         // carries the wrapper" was a statement about our own writers. RE-1163's six are
         // desktop-Excel saves, the tree's first drawing parts a real producer wrote, and not one
         // carries an mc:AlternateContent. RE-1240's is a desktop-Excel save too, and it DOES carry
@@ -1324,7 +1333,7 @@ public sealed class WorkbookProbeReaderTests
         // parts is wrapped — so the counter-example stays the single chartEx package, and what
         // separates it is measured rather than assumed: Excel wraps a chartEx graphic frame and
         // leaves an ordinary chart frame bare.
-        census.DrawingParts.ShouldBe(45, RefreshTheProse);
+        census.DrawingParts.ShouldBe(46, RefreshTheProse);
 
         // **The tree now holds two wrapped drawing parts, and they are not the same evidence.**
         //

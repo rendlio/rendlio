@@ -159,20 +159,12 @@ public sealed class RasterTranscodeConversionTests
     }
 
     /// <summary>
-    /// FS-01 §2.1's grouped-raster rule through a whole conversion: the fixture's bitmap, embedded
-    /// only by a picture inside a group, is <b>W4103</b> and <c>F-IMG-transcode</c>
-    /// <c>unsupported</c> — no transcode, no <c>images[]</c> entry, no <c>image</c> op — and that is
-    /// the conversion's one <c>unsupported</c> entry, so the exit 2 is that loss's.
+    /// The fixture's bitmap, embedded only by a picture inside a group, is transcoded and drawn as one
+    /// outside is (RE-1857): <b>W4101</b> once, one <c>images[]</c> entry, one <c>image</c> op over the
+    /// box the group maps the picture to, and nothing lost.
     /// </summary>
-    /// <remarks>
-    /// Not the fixture itself but a package built around its first part: the group states a whole
-    /// child space, so layer 7 maps it rather than grading OPEN-37's group without one, and what the
-    /// group painter says about the picture it does not draw (RE-1857) is warn-level and nothing
-    /// worse. Before this rule a raster in that position reached exit 1, which is the regression
-    /// this row holds shut.
-    /// </remarks>
     [Fact]
-    public void A_raster_only_a_grouped_picture_embeds_is_unsupported_and_drawn_nowhere()
+    public void A_raster_only_a_grouped_picture_embeds_is_transcoded_and_drawn()
     {
         byte[] bitmap;
         using (ZipArchive fixture = ZipFile.OpenRead(InputPath))
@@ -195,23 +187,16 @@ public sealed class RasterTranscodeConversionTests
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
         CompatibilityReport report = run.Report;
 
-        report.Warnings.Single(static warning => warning.Code == ParseWarnings.MediaNotRendered).Message
-            .ShouldBe("Image 'xl/media/image1.bmp' (bmp) not rendered.");
-        report.Warnings.ShouldNotContain(static warning => warning.Code == ParseWarnings.ImageTranscoded);
-
-        FeatureEntry transcode = report.Features.Single(static entry => entry.Id == Features.F_IMG_Transcode);
-        transcode.Status.ShouldBe(FeatureStatus.Unsupported);
-        transcode.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(Parts[0]);
-        transcode.Detail.ShouldNotBeNull().ShouldContain("inside a group (xdr:grpSp)");
-
-        report.Features.Where(static entry => entry.Status == FeatureStatus.Unsupported)
-            .Select(static entry => entry.Id)
-            .ShouldBe([Features.F_IMG_Transcode]);
-        run.Outcome.ExitCode.ShouldBe(2);
+        report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.ImageTranscoded);
+        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported || entry.Status == FeatureStatus.Approximated);
+        run.Outcome.ExitCode.ShouldBe(0);
 
         Rendlio.Ir.DocumentIr ir = Rendlio.Ir.IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
-        ir.Images.ShouldBeEmpty();
-        ir.Pages.SelectMany(static page => page.Ops).OfType<Rendlio.Ir.IrImageOp>().ShouldBeEmpty();
+        ir.Images.ShouldHaveSingleItem().Codec.ShouldBe("png");
+        ir.Pages.SelectMany(static page => page.Ops).OfType<Rendlio.Ir.IrImageOp>()
+            .ShouldHaveSingleItem().Rect.ShouldSatisfyAllConditions(
+                static rect => rect.W.ShouldBeGreaterThan(0),
+                static rect => rect.H.ShouldBeGreaterThan(0));
     }
 
     [Theory]

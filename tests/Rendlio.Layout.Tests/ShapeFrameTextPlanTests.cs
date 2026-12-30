@@ -151,6 +151,10 @@ public sealed class ShapeFrameTextPlanTests
     /// <c>flipH</c> group reads as a top-level box at <c>rot="16200000"</c>, and not as one at a
     /// quarter, which composing the two the other way round would give.
     /// </summary>
+    /// <remarks>
+    /// The member's box is its <c>a:off</c>/<c>a:ext</c>, the unturned one; an anchor states the box
+    /// of a quarter-turned frame on its side (FS-03 §14.1), so the two top-level boxes are given that.
+    /// </remarks>
     [Fact]
     public void A_flipped_group_reverses_its_members_own_turn()
     {
@@ -160,8 +164,9 @@ public sealed class ShapeFrameTextPlanTests
             Unturned() with { FlipHorizontal = true },
             Member("Member", body, Unturned() with { Rotation = 5400000 }))).ShouldNotBeNull());
 
-        IReadOnlyList<IrOp> threeQuarters = Painted(Plan(TextBox(body, Rect, Unturned() with { Rotation = 16200000 })).ShouldNotBeNull());
-        IReadOnlyList<IrOp> quarter = Painted(Plan(TextBox(body, Rect, Unturned() with { Rotation = 5400000 })).ShouldNotBeNull());
+        var onItsSide = new IrRect(25.0, -25.0, 50.0, 100.0);
+        IReadOnlyList<IrOp> threeQuarters = PaintedText(TextBox(body, Rect, Unturned() with { Rotation = 16200000 }), onItsSide);
+        IReadOnlyList<IrOp> quarter = PaintedText(TextBox(body, Rect, Unturned() with { Rotation = 5400000 }), onItsSide);
 
         SamePaths(grouped, threeQuarters);
         Coordinates(grouped).SequenceEqual(Coordinates(quarter)).ShouldBeFalse("the quarter turn is the composition read inside out");
@@ -339,7 +344,7 @@ public sealed class ShapeFrameTextPlanTests
     private static ShapeFramePlan? Plan(DrawingFrame frame, IrRect rect, ReportBuilder report)
     {
         using var text = ShapeTextStage.Create(report);
-        return ShapeFramePainter.Plan(frame, rect, Where, report, text.Layout);
+        return ShapeFramePainter.Plan(frame, rect, Where, report, text.Layout, TestPictures.None);
     }
 
     /// <summary>The plan's ops on a page at the sheet's origin and scale, inside the frame box.</summary>

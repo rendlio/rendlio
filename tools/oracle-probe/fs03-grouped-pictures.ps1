@@ -9,8 +9,8 @@
     RE-1857. Verbs:
 
       author  — Excel authors the fixture workbook through its object model into `-StagingDir`, and
-                it is copied to `spec/fixtures/IMG/grouped-pictures/input.xlsx`. The saved bytes ARE
-                the fixture.
+                it is copied to `spec/fixtures/IMG/grouped-pictures/input.xlsx`. The save is the
+                fixture; only the names and the folder Excel stamps into it are taken out.
       probe   — Excel authors the probe workbooks into the output directory; where the object model
                 will not write an attribute, the saved drawing part is rewritten.
       export  — the fixture and every probe workbook to PDF under FS-13 §2.2's pinned settings.
@@ -62,7 +62,7 @@ $script:OwnExcel = 0
 $syntax = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot 'fs03-pictures.ps1'), [ref] $null, [ref] $null)
 $borrowed = @(
-    'New-Excel', 'Remove-Excel', 'Get-Crc32', 'New-PngChunk', 'Get-ZlibBytes', 'Write-Png',
+    'New-Excel', 'Remove-Excel', 'Clear-Identity', 'Get-Crc32', 'New-PngChunk', 'Get-ZlibBytes', 'Write-Png',
     'New-QuadScanlines', 'New-ChannelRampScanlines', 'Add-ProbePicture', 'Export-Markup',
     'Import-PdfPig', 'Get-OperationValue', 'Get-ImageDraws', 'Format-Matrix', 'Get-MatrixReading',
     'Get-DictionarySummary', 'Get-QuadrantSamples')
@@ -285,6 +285,15 @@ $Lums = [ordered] @{
     'b-40 c-20' = 'bright="-40000" contrast="-20000"'
 }
 
+# FS-03 §14.1: an xdr:style on a picture, one non-zero reference at a time.
+$Reference = { param($l, $f, $e) '<xdr:style><a:lnRef idx="{0}"><a:schemeClr val="accent2"/></a:lnRef><a:fillRef idx="{1}"><a:schemeClr val="accent6"/></a:fillRef><a:effectRef idx="{2}"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"/></xdr:style>' -f $l, $f, $e }
+$Styles = [ordered] @{
+    'style 000' = & $Reference 0 0 0
+    'style 300' = & $Reference 3 0 0
+    'style 010' = & $Reference 0 1 0
+    'style 003' = & $Reference 0 0 3
+}
+
 function Set-Placement {
     param([object] $Shape, [System.Collections.IDictionary] $Placement)
 
@@ -350,6 +359,68 @@ function Build-Vectors {
         Write-Host "sheet $id"
         Write-Placement -Shape $shape
     }
+}
+
+function Build-Shapes {
+    <#
+    .SYNOPSIS
+        Is the rule for turned pictures the rule for every frame? Grey boxes, turned on their own, as a
+        member of a stretched group, and as a turned group inside a stretched one.
+    #>
+    param([object] $Workbook)
+
+    foreach ($id in @('s90', 's60', 's30', 's90-stretch', 's60-stretch', 'n90-stretch', 'n60-stretch')) {
+        $sheet = New-Sheet -Workbook $Workbook -Name $id
+        $turn = [int] ($id -replace '\D', '')
+        $box = Add-Box -Sheet $sheet -Name 'subject box' -Left 200 -Top 200 -Width 120 -Height 60
+        $box.Fill.ForeColor.RGB = 0x3C1EDC
+        if ($id -like 's*') { $box.Rotation = $turn }
+        if ($id -like '*-stretch') {
+            $inner = $box
+            if ($id -like 'n*') {
+                $mate = Add-Box -Sheet $sheet -Name 'mate' -Left 330 -Top 200 -Width 20 -Height 60
+                $inner = Join-Shapes -Sheet $sheet -Members @($box.Name, $mate.Name) -Name 'inner'
+                $inner.Rotation = $turn
+            }
+            $edge = Add-Box -Sheet $sheet -Name 'edge' -Left 400 -Top 200 -Width 20 -Height 60
+            $group = Join-Shapes -Sheet $sheet -Members @($inner.Name, $edge.Name) -Name 'outer'
+            Set-Placement -Shape $group -Placement @{ Stretch = 1.5 }
+        }
+        Write-Host "sheet $id"
+        foreach ($shape in $sheet.Shapes) { Write-Placement -Shape $shape }
+    }
+}
+
+function Build-Styled {
+    <# .SYNOPSIS Pictures given an xdr:style by hand: does the export paint its line, fill or effect? #>
+    param([object] $Workbook)
+
+    $sheet = $Workbook.Worksheets.Item(1)
+    $top = 40
+    foreach ($name in $Styles.Keys) {
+        $null = Add-ProbePicture -Sheet $sheet -Image 'quad.png' -Name $name -Left 60 -Top $top -Width 120 -Height 60
+        $top += 100
+    }
+}
+
+function Add-Styles {
+    param([string] $Package)
+
+    $zip = [IO.Compression.ZipFile]::Open($Package, [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entry = $zip.GetEntry('xl/drawings/drawing1.xml')
+        $reader = New-Object IO.StreamReader($entry.Open())
+        try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        foreach ($name in $Styles.Keys) {
+            $at = $xml.IndexOf('</xdr:pic>', $xml.IndexOf('name="' + $name + '"'))
+            $xml = $xml.Insert($at, $Styles[$name])
+        }
+        $entry.Delete()
+        $writer = New-Object IO.StreamWriter(
+            $zip.CreateEntry('xl/drawings/drawing1.xml').Open(), (New-Object Text.UTF8Encoding($false)))
+        try { $writer.Write($xml) } finally { $writer.Dispose() }
+    }
+    finally { $zip.Dispose() }
 }
 
 function Build-Ramps {
@@ -444,6 +515,8 @@ $Probes = [ordered] @{
     'vectors'      = { param($w) Build-Vectors -Workbook $w }
     'windows'      = { param($w) Build-Ramps -Workbook $w -Cases $Windows -Token { param($s) $s.PictureFormat.CropLeft = 1 } }
     'lum'          = { param($w) Build-Ramps -Workbook $w -Cases $Lums -Token { param($s) $s.PictureFormat.Brightness = 0.6 } }
+    'shapes'       = { param($w) Build-Shapes -Workbook $w }
+    'styled'       = { param($w) Build-Styled -Workbook $w }
     'onecell'      = { param($w) Build-OneCell -Workbook $w }
     'ties'         = { param($w) Build-Ramps -Workbook $w -Cases $Ties -Image 'ramp200.png' -Token { param($s) $s.PictureFormat.CropLeft = 1 } }
     'alpha'        = { param($w) Build-Ramps -Workbook $w -Cases $Alphas -Token { param($s) $s.PictureFormat.Brightness = 0.6 } }
@@ -454,8 +527,8 @@ function Get-Selected { @($Probes.Keys | Where-Object { -not $Only -or $_ -like 
 switch ($Verb) {
     'author' {
         Invoke-Images
-        # Excel stamps the saving directory into xl/workbook.xml, so the file is saved somewhere
-        # neutral and copied in.
+        # Saved somewhere neutral, and cleaned of the names Excel stamps into it, before it is
+        # copied into the tree.
         $staging = [IO.Path]::GetFullPath($StagingDir)
         if ($staging.StartsWith((Split-Path -Parent $RepoRoot), [StringComparison]::OrdinalIgnoreCase)) {
             throw "-StagingDir is inside the checkout ($staging)."
@@ -463,6 +536,7 @@ switch ($Verb) {
         New-Item -ItemType Directory -Force -Path $staging, (Split-Path -Parent $FixturePath) | Out-Null
         $saved = Join-Path $staging 'input.xlsx'
         Save-Workbook -Path $saved -KeepIdentity -Build { param($w) Build-Fixture -Workbook $w }
+        Clear-Identity -Package $saved
         Copy-Item -LiteralPath $saved -Destination $FixturePath -Force
         Write-Host ("author: {0} bytes, sha256 {1}" -f (Get-Item $FixturePath).Length,
             (Get-FileHash -LiteralPath $FixturePath -Algorithm SHA256).Hash.ToLowerInvariant())
@@ -477,6 +551,7 @@ switch ($Verb) {
             if ($id -eq 'windows') { Edit-Drawing -Package $book -Rewrites $Windows -Element 'a:srcRect' }
             if ($id -eq 'lum') { Edit-Drawing -Package $book -Rewrites $Lums -Element 'a:lum' }
             if ($id -eq 'ties') { Edit-Drawing -Package $book -Rewrites $Ties -Element 'a:srcRect' }
+            if ($id -eq 'styled') { Add-Styles -Package $book }
             if ($id -eq 'onecell') { Convert-Anchors -Package $book }
             if ($id -eq 'alpha') { Edit-Drawing -Package $book -Rewrites $Alphas -Element 'a:lum' -As 'a:alphaModFix' }
             Export-Markup -Package $book -Id $id

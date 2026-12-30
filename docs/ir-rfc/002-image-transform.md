@@ -374,9 +374,13 @@ Four facts this RFC deliberately does not assert, because nobody has taken them:
    ways. The measured band is exactly the census's — the single `@rot` is 270 degrees — but it was
    measured on a **shape** and not on a **picture**, so FS-03 OPEN-55 still governs here and this
    RFC continues not to assume the order. What has fallen is the cost of settling it: the probe that
-   settled the shape exists, and one more sheet carries it to a picture.
+   settled the shape exists, and one more sheet carries it to a picture. **That sheet was taken on
+   2026-12-29** (RE-1857): at a quarter turn a picture composes as a shape does, flip, then rotate, and
+   OPEN-55 is closed for that band. What follows for this RFC is nothing: the six numbers are the
+   producer's.
 4. **A group's `a:xfrm` composing with a member picture's** — FS-03 OPEN-55 again, and 82 of the
-   census's 150 pictures sit inside an `xdr:grpSp`. Also neutral on the delta, for the same reason.
+   census's 150 pictures sit inside an `xdr:grpSp`. Also neutral on the delta, for the same reason,
+   and measured in the same run: each box about its own centre, the innermost first (FS-19 §9.1).
 
 ### 2.10 Verdict on composition
 

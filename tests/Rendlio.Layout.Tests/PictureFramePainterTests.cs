@@ -626,7 +626,7 @@ public sealed class PictureFramePainterTests : IDisposable
     [Theory]
     [InlineData(nameof(ShapeFrameSkip.Hidden), true, FeatureStatus.Skipped, "xdr:cNvPr/@hidden")]
     [InlineData(nameof(ShapeFrameSkip.Hidden), false, FeatureStatus.Skipped, "xdr:cNvPr/@hidden")]
-    [InlineData(nameof(ShapeFrameSkip.NoRectangle), true, FeatureStatus.Unsupported, "gives it no rectangle")]
+    [InlineData(nameof(ShapeFrameSkip.NoRectangle), true, FeatureStatus.Unsupported, "nothing places the picture")]
     [InlineData(nameof(ShapeFrameSkip.NoRectangle), false, FeatureStatus.Skipped, "fPrintsWithSheet")]
     [InlineData(nameof(ShapeFrameSkip.NoArea), true, FeatureStatus.Skipped, "no area")]
     [InlineData(nameof(ShapeFrameSkip.NoArea), false, FeatureStatus.Skipped, "fPrintsWithSheet")]

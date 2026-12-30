@@ -328,7 +328,7 @@ public sealed class ShapeFrameTextReportTests
     private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
     {
         using var text = ShapeTextStage.Create(report);
-        return ShapeFramePainter.Plan(frame, FrameRect, Where, report, text.Layout);
+        return ShapeFramePainter.Plan(frame, FrameRect, Where, report, text.Layout, TestPictures.None);
     }
 
     /// <summary>The plan's ops on a page at the sheet's origin and scale.</summary>

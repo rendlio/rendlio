@@ -15,14 +15,14 @@ This is a **desktop-Excel save**, and that is the point of it: an in-tree workbo
 evidence whatever it contains, and what the crop arm consumes is the markup Excel's own writer emits
 for a crop. `tools/oracle-probe/fs03-picture-crop.ps1 -Verb author` drove Excel 16.0.20430 through
 its object model — `PictureFormat.CropLeft/Top/Right/Bottom`, `Shape.Flip`, `Rows.PageBreak` — saved
-the workbook to a neutral directory, so its `x15ac:absPath` names `C:\rendlio-oracle\FS-03-picture-crop\`
-rather than a checkout, and copied it here. Nothing in this repository re-packs it: the bytes are
-Excel's, deflate, `docProps/` and theme included, and like every desktop save in the tree they carry
-the authoring identity in `docProps/core.xml`. Re-authoring is not idempotent — it moves this
+the workbook and copied it here. Excel stamps the user's name and the folder of the save into
+a workbook; on 2026-12-29 the driver's `Clear-Identity` put `Rendlio` in the place of the names and
+emptied the folder, so `docProps/core.xml` and `xl/workbook.xml` differ from Excel's in those values and
+every other part is Excel's. Re-authoring is not idempotent — it moves this
 README's hash, the golden's `sourceSha256`, the `spec/excel-verdicts.json` row and the four censuses
 that count desktop saves — so it is done only to change what the fixture is.
 
-`input.xlsx`: 11 773 bytes, SHA-256 `1f263ea2d2756ec34ba9f5a3270aa0e831b6f9f6c77e17c37945b7fab7fbf1f1`.
+`input.xlsx`: 9 425 bytes, SHA-256 `b208a305f960161fcf206b1185d5cb58f26e8572b12f748c6e92c6f97802bcf8`.
 `xl/media/image1.png` is `quad.png` of the unpublished oracle-probe record FS-03-pictures
 §2.1, byte for byte — 158 bytes, SHA-256 `27aa4901803bf54a8f2d490e464c87fc01fe99514ae9904234eda17ef764b20d`,
 64 × 32 pixels in four quadrants (top-left `dc1e1e`, top-right `1ea01e`, bottom-left `1e3cdc`,
@@ -79,9 +79,9 @@ four `images[]` entries: the part, and one payload for each of the three edits.
 
 ## Excel verdict
 
-**`opens`** — observed by a `tools/fixture-verdicts -- probe` run against desktop Excel
-**16.0.20430**, recorded as this fixture's row in [`spec/excel-verdicts.json`](../../excel-verdicts.json).
-Beyond the load, Excel's own PDF export of these bytes was read
+**`opens`** — observed 2026-12-29 by a `tools/fixture-verdicts -- probe` run against desktop Excel
+**16.0.20625**, recorded as this fixture's row in [`spec/excel-verdicts.json`](../../excel-verdicts.json).
+Beyond the load, Excel's own PDF export of this workbook was read, on 16.0.20430
 (the unpublished oracle-probe record FS-03-picture-crop §2): the inset
 crop as a 16 × 16 re-encoded window over its frame, the outset as the whole 64 × 32 raster inside a
 frame larger than itself, the flipped crop as the inset's own window under a mirrored matrix, and the

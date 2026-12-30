@@ -166,16 +166,20 @@ public enum PictureSource
 /// <param name="FlipVertical"><c>@flipV</c>; <see langword="false"/> when absent.</param>
 /// <param name="Extent">
 /// <c>a:ext</c> in EMU — the size the picture was authored at — or <see langword="null"/> when the
-/// element states none. Optional and last, so that a transform stating no extent is written the way
-/// it was before RE-1254 read one.
+/// element states none. Optional, so that a transform stating no extent is written the way it was
+/// before RE-1254 read one.
+/// </param>
+/// <param name="Offset">
+/// <c>a:off</c> in EMU, for a picture inside a group and for no other: the corner of its box in the
+/// group's child space (FS-19 §9.1). <see langword="null"/> for an anchored picture, whose rectangle
+/// is its anchor's, and for a grouped one whose element states none.
 /// </param>
 /// <remarks>
 /// <para>
-/// <b><c>a:off</c> is not carried and <c>a:ext</c> places nothing, and that is FS-03 §14 rather than
-/// an omission.</b> A top-level picture's rectangle is its anchor's, and §14.1 measured the element as
-/// the <em>unrotated</em> box that a rotation then turns about its centre — so the box's own numbers
-/// place nothing a renderer may use, and a member for the offset would be a fact no consumer may read.
-/// The extent has one reader, and it reads a size rather than a place: FS-09 §5's diagnose, which
+/// <b>An anchored picture's <c>a:off</c> is not carried and its <c>a:ext</c> places nothing, and that is
+/// FS-03 §14 rather than an omission.</b> A top-level picture's rectangle is its anchor's, and §14.1
+/// measured the element as the <em>unrotated</em> box that a rotation then turns about its centre — so
+/// the box's own numbers place nothing a renderer may use. The extent has one reader there, and it reads a size rather than a place: FS-09 §5's diagnose, which
 /// measures no grid and so grades a two-cell picture in "the frame's own <c>a:xfrm/a:ext</c>, the
 /// extent it was authored at" — the box it takes from <see cref="ShapeTransform.Extent"/> for a shape.
 /// What the element decides for a conversion is the turn and the mirrors.
@@ -186,7 +190,12 @@ public enum PictureSource
 /// decision about rounding that belongs to the module that draws.
 /// </para>
 /// </remarks>
-public readonly record struct PictureTransform(int Rotation, bool FlipHorizontal, bool FlipVertical, EmuVector? Extent = null);
+public readonly record struct PictureTransform(
+    int Rotation,
+    bool FlipHorizontal,
+    bool FlipVertical,
+    EmuVector? Extent = null,
+    EmuVector? Offset = null);
 
 /// <summary>
 /// A picture's <c>xdr:blipFill/a:srcRect</c>: how much of the <em>source raster</em> is cut away on
@@ -368,8 +377,8 @@ public sealed record DrawingAnchor(
 /// For a <see cref="DrawingFrameKind.Picture"/>, the rotation, the mirrors and the authored extent its
 /// own <c>xdr:spPr/a:xfrm</c> states, or <see langword="null"/> when it states no <c>a:xfrm</c>;
 /// <see langword="null"/> for every other kind, whose transform — where FS-19 reads one — is on
-/// <paramref name="Content"/>. Optional and last, with the two below, so that a frame of a kind that
-/// carries none of the three is written the way it was before RE-1248 read them.
+/// <paramref name="Content"/>. Optional, with the five below, so that a frame of a kind that
+/// carries none of the six is written the way it was before RE-1248 read them.
 /// </param>
 /// <param name="Crop">
 /// For a picture, its <c>xdr:blipFill/a:srcRect</c> as written, or <see langword="null"/> when the

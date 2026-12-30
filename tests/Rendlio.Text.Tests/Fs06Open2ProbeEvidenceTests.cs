@@ -540,6 +540,20 @@ public sealed class Fs06Open2ProbeEvidenceTests
     ];
 
     /// <summary>
+    /// The ninth: FS-03 §14.1's and FS-19 §9.1's grouped pictures, added 2026-12-29 by RE-1857, from a
+    /// third Excel build, 16.0.20625.
+    /// </summary>
+    /// <remarks>
+    /// Its evidence is what Excel writes for a picture in a group that is stretched, turned, mirrored,
+    /// nested or cut by a page, and where its own export puts one; it reads no row height either.
+    /// <c>tools/oracle-probe/fs03-grouped-pictures.ps1 -Verb author</c> wrote it.
+    /// </remarks>
+    private static readonly string[] Fs03GroupedPictures =
+    [
+        "IMG/grouped-pictures/input.xlsx",
+    ];
+
+    /// <summary>
     /// The workbook of FS-01 §4.11 (RE-1921): five tables and two pivot tables, and beside it what Excel says of
     /// each. Made in Excel because the question is what Excel writes for them; it has nothing to say on a row height.
     /// </summary>
@@ -592,13 +606,14 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs03Open57AutoFitColumn)
                     .Concat(Fs11CertificationFixtures)
                     .Concat(Fs03PictureCrop)
+                    .Concat(Fs03GroupedPictures)
                     .Concat(Fs01Tables)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
                 + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn, "
-                + "Fs11CertificationFixtures, Fs03PictureCrop or Fs01Tables with the reason "
+                + "Fs11CertificationFixtures, Fs03PictureCrop, Fs03GroupedPictures or Fs01Tables with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "
@@ -606,8 +621,8 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "device-pixel model rather than observed. A ninth row-height workbook may well be "
                 + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
                 + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two, the "
-                + "CHT/ six M4 probes, CHT/chartex, the seven CHT/ M6 family probes, IMG/picture-crop "
-                + "and the LAY/hash-hinting-budget copy of one of those six M4 probes are different "
+                + "CHT/ six M4 probes, CHT/chartex, the seven CHT/ M6 family probes, IMG/picture-crop, "
+                + "IMG/grouped-pictures and the LAY/hash-hinting-budget copy of one of those six M4 probes are different "
                 + "measurements and say nothing about row height; they are listed so this set "
                 + "stays closed rather than open.");
 

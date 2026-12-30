@@ -1125,11 +1125,11 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
-    /// A picture member of a group arrives with no content record and its part name resolved, so
-    /// the pictures front can reach a grouped picture (FS-19 §9.1).
+    /// A picture member of a group arrives with its part name resolved and a content record even when it
+    /// states neither a box nor a construct (FS-19 §9.1).
     /// </summary>
     [Fact]
-    public void A_picture_member_carries_its_part_name_and_no_content_record()
+    public void A_picture_member_carries_its_part_name_and_a_content_record()
     {
         ReadResult read = Read(Root(Anchor(Group(
             "Album",
@@ -1143,7 +1143,7 @@ public sealed class ShapeReaderTests
 
         member.Kind.ShouldBe(DrawingFrameKind.Picture);
         member.Name.ShouldBe("Photo");
-        member.Content.ShouldBeNull();
+        member.Content.ShouldBe(new PictureContent(null, null, Tiled: false, null, PictureSource.None, null));
         member.ImagePartName.ShouldBe("xl/media/image1.png");
         member.Source.ShouldBe(PictureSource.Embedded);
     }
@@ -1157,8 +1157,7 @@ public sealed class ShapeReaderTests
     /// <c>@r:embed</c> first, <c>@r:link</c> only when there is no embed, and <c>Dangling</c> when
     /// an embed resolves to nothing. The member is read by the same <c>ReadOpaqueContent</c>, so
     /// what this row really holds is that the group walk did not lose the classification on the way
-    /// down — and it is the only place in the tree where that is asserted, because no committed
-    /// fixture nests a picture in a group.</para>
+    /// down.</para>
     /// <para><b>Why the dangling arm is worth its own case.</b> It is the arm whose evidence a
     /// warning spends: a picture the package promises and does not carry is W4106's, and a grouped
     /// one that arrived as <see cref="PictureSource.None"/> would be indistinguishable from a
@@ -1189,41 +1188,64 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
-    /// A grouped picture is <b>not</b> charged against FS-12 §11 item 1's per-sheet image cap, and
-    /// a top-level one is — which is the coincidence FS-12 <b>OPEN-18</b> is filed over.
+    /// A grouped picture is charged against FS-12 §11 item 1's per-sheet image cap as an anchored one
+    /// is, at every depth and as it arrives (~~OPEN-18~~).
     /// </summary>
-    /// <remarks>
-    /// §11 item 1 tallies anchored pictures, and its own reason for excluding a grouped one — "the
-    /// reader does not descend into a group frame" — stopped being true at RE-1162 phase 2. What
-    /// keeps the exclusion correct is that <c>Rendlio.Images.MediaNormalisation</c> opens nothing
-    /// below <c>Sheet.Drawings</c> — it reads a group's members only to report a raster no top-level
-    /// frame embeds, unopened (FS-01 §2.1) — so a grouped picture is never decoded and a cap on
-    /// decodes has nothing to charge it for. This row pins the half that lives in this assembly:
-    /// a cap of one admits any number of grouped pictures and refuses the second top-level one.
-    /// OPEN-18's discovery task (a) is the test that would pair the two populations directly, and
-    /// it needs the images front, which this assembly does not reference.
-    /// </remarks>
     [Fact]
-    public void A_grouped_picture_is_not_charged_against_the_per_sheet_image_cap()
+    public void A_grouped_picture_is_charged_against_the_per_sheet_image_cap()
     {
         string picture(string name) =>
             $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="{name}"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
             + $"""<xdr:blipFill xmlns:r="{R}"><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic>""";
 
-        // Four pictures, all of them inside groups, against a cap of one.
-        string grouped = Root(
-            Anchor(Group("A", members: picture("One") + picture("Two"))) +
-            Anchor(Group("B", members: picture("Three") + picture("Four"))));
+        Read(Root(Anchor(Group("A", members: picture("One")))), limits: OneImagePerSheet).Frames.Count.ShouldBe(1);
 
-        ReadResult read = Read(grouped, limits: OneImagePerSheet);
+        string[] overTheCap =
+        [
+            Anchor(Group("A", members: picture("One") + picture("Two"))),
+            Anchor(Group("A", members: Group("Inner", members: picture("One")) + picture("Two"))),
+            Anchor(Group("A", members: picture("One"))) + Anchor(picture("Two")),
+        ];
+        foreach (string anchors in overTheCap)
+        {
+            Should.Throw<ResourceLimitException>(() => Read(Root(anchors), limits: OneImagePerSheet))
+                .Kind.ShouldBe(LimitKind.ImagesPerSheet);
+        }
+    }
 
-        read.Frames.Count.ShouldBe(2);
-        read.Frames.ShouldAllBe(frame => frame.Kind == DrawingFrameKind.GroupShape);
+    /// <summary>
+    /// A grouped picture brings FS-03 §14.1's facts and its box in the group's child space (FS-19
+    /// §9.1), and as a frame it stands on its group's anchor under its own name; hidden is hidden
+    /// whichever of the two says so.
+    /// </summary>
+    [Fact]
+    public void A_grouped_picture_brings_its_box_its_turn_and_its_crop()
+    {
+        const string Picture =
+            """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="9" name="Photo"/><xdr:cNvPicPr/></xdr:nvPicPr>"""
+            + """<xdr:blipFill><a:blip><a:grayscl/></a:blip><a:srcRect l="25000"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>"""
+            + """<xdr:spPr><a:xfrm rot="5400000" flipH="1"><a:off x="-12700" y="25400"/><a:ext cx="127000" cy="63500"/></a:xfrm>"""
+            + """<a:prstGeom prst="rect"/></xdr:spPr>"""
+            + """<xdr:style><a:lnRef idx="2"/><a:fillRef idx="0"/><a:effectRef idx="0"/><a:fontRef idx="minor"/></xdr:style></xdr:pic>""";
 
-        // The control, without which the row above would pass against a cap that does not work:
-        // two TOP-LEVEL pictures against the same cap are refused.
-        Should.Throw<ResourceLimitException>(
-            () => Read(Root(Anchor(picture("One")) + Anchor(picture("Two"))), limits: OneImagePerSheet));
+        DrawingFrame group = Read(Root(Anchor(Group("Album", members: Group("Inner", members: Picture)))))
+            .Frames.ShouldHaveSingleItem();
+
+        DrawingFrame photo = DrawingFrames.Pictures(group).ShouldHaveSingleItem();
+        (photo.Kind, photo.Name, photo.Anchor, photo.Hidden).ShouldBe((DrawingFrameKind.Picture, "Photo", group.Anchor, false));
+        photo.Transform.ShouldBe(new PictureTransform(
+            5_400_000, true, false, new EmuVector(127_000, 63_500), new EmuVector(-12_700, 25_400)));
+        photo.Crop.ShouldBe(new PictureCrop(25_000, 0, 0, 0));
+        photo.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a:grayscl", "xdr:style"]);
+
+        // An anchored picture's a:off places nothing and is not carried (FS-03 §14).
+        DrawingFrame anchored = Read(Root(Anchor(Picture))).Frames.ShouldHaveSingleItem();
+        anchored.Transform.ShouldNotBeNull().Offset.ShouldBeNull();
+        DrawingFrames.Pictures(anchored).ShouldHaveSingleItem().ShouldBeSameAs(anchored);
+
+        DrawingFrames.Pictures(group with { Hidden = true }).ShouldHaveSingleItem().Hidden.ShouldBeTrue();
+        DrawingFrames.Pictures(group with { Content = null }).ShouldBeEmpty();
+        Should.Throw<ArgumentNullException>(() => DrawingFrames.Pictures(null!));
     }
 
     /// <summary>

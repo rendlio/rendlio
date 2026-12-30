@@ -283,12 +283,13 @@ the generator" assertion in a multi-targeting test project becomes *unsatisfiabl
 merely failing.
 
 `tools/fixture-verdicts.Tests/CommittedWorkbookCompressionTests` holds every committed workbook to
-this, and names the exceptions: the forty-one workbooks **desktop Excel wrote** — the FS-06
+this, and names the exceptions: the forty-two workbooks **desktop Excel wrote** — the FS-06
 OPEN-2 sweep's eight, FS-03 OPEN-1's eight under `LAY/mdw-probes/`, FS-04 §5.11's
 `CF/expression-gantt` and `CF/defined-name-today`, FS-05's six M4 chart probes under `CHT/`, FS-05
 Open 13's `CHT/chartex`, FS-05's seven M6 family probes under `CHT/`, FS-03 §8.1's
 `LAY/hash-hinting-budget` (one of the six M4 probes committed a second time — same bytes, second
-path), FS-11 §6's seven under `REC/format-eval-certify-*` and FS-03 §14.1's `IMG/picture-crop` — the
+path), FS-11 §6's seven under `REC/format-eval-certify-*` and FS-03 §14.1's `IMG/picture-crop` and
+`IMG/grouped-pictures` — the
 eleven older packages no generator writes, and two entries whose compressed stream is the subject
 of their fixture (`SEC/ratio-bomb`'s shared-string table and
 `SEC/undecodable-deflate`'s worksheet). Storing costs file size — a stored package is its parts'
@@ -297,8 +298,9 @@ bytes plus the zip's own headers, several times what the same parts deflate to, 
 
 **An Excel save is not an exception to the rule; it is outside the defect the rule prevents.** The
 rule exists because a *generator* that deflates makes its fixture's bytes a function of the .NET
-runtime it ran on. Nothing in this repository re-packs a workbook Excel wrote, so there is no
-regeneration to disagree with. What such a workbook buys in exchange for the deflate is the only
+runtime it ran on. No generator in this repository re-packs a workbook Excel wrote, so there is no
+regeneration to disagree with. (A driver may take the user name and the folder out of a save before it
+is committed, as the two `IMG/` ones do; every other part stays as Excel wrote it.) What such a workbook buys in exchange for the deflate is the only
 thing it can: its own cached values. `CF/expression-gantt`'s helper block holds Excel's computed
 `TRUE`/`FALSE` for every (rule, cell) pair its conditional-formatting rules cover, and that block is
 the fixture's whole expectation — see its README under "Ground truth". A generated package cannot

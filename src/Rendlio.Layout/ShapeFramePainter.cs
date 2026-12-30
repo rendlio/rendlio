@@ -108,12 +108,32 @@ internal sealed class ShapeFramePainter
     /// <summary>How many of this frame's text runs §7.5 emitted as outlines — W4208's share.</summary>
     private int _outlinedRuns;
 
-    private ShapeFramePainter(ReportBuilder report, DrawingFrame frame, ReportLocation where, ShapeTextLayout? text)
+    /// <summary>
+    /// Where the pictures standing in a group get their payloads, or <see langword="null"/> for a frame
+    /// that is skipped before its members are asked about.
+    /// </summary>
+    private readonly PictureSources? _pictures;
+
+    /// <summary>
+    /// Whether the box the walk was given has the frame's own proportions: always for a conversion, and
+    /// for a diagnose wherever the markup states an extent (FS-09 §5).
+    /// </summary>
+    private readonly bool _extentKnown;
+
+    private ShapeFramePainter(
+        ReportBuilder report,
+        DrawingFrame frame,
+        ReportLocation where,
+        ShapeTextLayout? text,
+        PictureSources? pictures,
+        bool extentKnown)
     {
         _report = report;
         _frame = frame;
         _where = where;
         _text = text;
+        _pictures = pictures;
+        _extentKnown = extentKnown;
     }
 
     /// <summary>
@@ -165,6 +185,7 @@ internal sealed class ShapeFramePainter
     /// §7's layout — the conversion's own shaper behind it, so a body's glyphs, its font ids and its
     /// FS-06 entries are the run's.
     /// </param>
+    /// <param name="pictures">Where the pictures standing in a group get their payloads (FS-03 §14.1).</param>
     /// <returns>
     /// The plan, or <see langword="null"/> when the frame paints nothing at all — a
     /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate or absent, a
@@ -178,15 +199,17 @@ internal sealed class ShapeFramePainter
         IrRect rect,
         ReportLocation where,
         ReportBuilder report,
-        ShapeTextLayout text)
+        ShapeTextLayout text,
+        PictureSources pictures)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(pictures);
 
-        var painter = new ShapeFramePainter(report, frame, where, text);
-        return painter.Run(rect);
+        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true);
+        return painter.Run(TurnedBox.Unturned(rect, Rotation(frame)));
     }
 
     /// <summary>
@@ -199,6 +222,7 @@ internal sealed class ShapeFramePainter
     /// <c>Plan</c> settles them before it calls <see cref="Plan"/>.
     /// </param>
     /// <param name="where">FS-09 §2's location for the frame (<c>DrawingFrames.Locate</c>).</param>
+    /// <param name="pictures">Where the pictures standing in a group get their payloads (FS-03 §14.1).</param>
     /// <param name="report">The run accumulator.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
@@ -235,13 +259,15 @@ internal sealed class ShapeFramePainter
     /// number W4202 carries, and FS-09 §5 says so.
     /// </para>
     /// </remarks>
-    internal static void Grade(DrawingFrame frame, ReportLocation where, ReportBuilder report)
+    internal static void Grade(DrawingFrame frame, ReportLocation where, PictureSources pictures, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
+        ArgumentNullException.ThrowIfNull(pictures);
         ArgumentNullException.ThrowIfNull(report);
 
-        _ = new ShapeFramePainter(report, frame, where, text: null).Run(StatedBox(frame) ?? UnstatedBox);
+        IrRect? stated = StatedBox(frame);
+        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null).Run(stated ?? UnstatedBox);
     }
 
     /// <summary>
@@ -282,7 +308,7 @@ internal sealed class ShapeFramePainter
         if (frame.Anchor is { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } anchored }
             && Sized(anchored) is IrRect box)
         {
-            return box;
+            return TurnedBox.Unturned(box, Rotation(frame));
         }
 
         EmuVector? authored = frame.Content switch
@@ -307,6 +333,15 @@ internal sealed class ShapeFramePainter
     /// path FS-12 §4 keeps exception-free. The magnitude, because <see cref="AnchorGeometry"/>
     /// normalises a negative extent to its bounding box for <c>frameRect</c> too.
     /// </remarks>
+    /// <summary>The <c>@rot</c> of a frame's own transform, or 0 when it states none.</summary>
+    private static double Rotation(DrawingFrame frame) => frame.Content switch
+    {
+        ShapeContent shape => shape.Transform?.Rotation,
+        ConnectorContent connector => connector.Transform?.Rotation,
+        GroupContent group => group.Transform?.Rotation,
+        _ => frame.Transform?.Rotation,
+    } ?? 0;
+
     private static IrRect? Sized(EmuVector extent)
     {
         double width = Math.Abs(extent.XEmu / EmuPerPoint);
@@ -354,7 +389,7 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(where);
         ArgumentNullException.ThrowIfNull(report);
 
-        var painter = new ShapeFramePainter(report, frame, where, text: null);
+        var painter = new ShapeFramePainter(report, frame, where, text: null, pictures: null, extentKnown: false);
 
         string detail = reason switch
         {
@@ -784,12 +819,39 @@ internal sealed class ShapeFramePainter
             ? groupWhere
             : new ReportLocation(groupWhere.Sheet, groupWhere.Ref, member.Name);
 
+        DrawingFrame? picture = member.AsPicture(_frame);
         if (member.Hidden)
         {
             // §3's closing rule, which extends FS-03 OPEN-50 from a top-level frame to a nested
             // one. It is its own occurrence because its objectId is the member's, so the report
             // names the thing that was not drawn rather than the group that held it.
-            Emit(FeatureStatus.Skipped, where, HiddenMemberDetail);
+            if (picture is not null)
+            {
+                PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.Hidden);
+            }
+            else
+            {
+                Emit(FeatureStatus.Skipped, where, HiddenMemberDetail);
+            }
+
+            return;
+        }
+
+        if (picture is not null)
+        {
+            Picture(picture, turned, toGroup, where);
+            return;
+        }
+
+        if (member.Content is null)
+        {
+            // A chart, a diagram, an embedded object or ink: FS-19's scope table gives each to another
+            // module, and none of them reaches inside a group.
+            Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture nor a group, and no other kind is drawn there"],
+                where);
+            Emit(FeatureStatus.Unsupported, where, UndrawnMemberDetail);
             return;
         }
 
@@ -852,15 +914,59 @@ internal sealed class ShapeFramePainter
                 break;
 
             default:
-                // A picture, a chart or a content part inside a group: another module's, and
-                // FS-19's scope table says so. Nothing is drawn and nothing is reported here.
+                // A picture and a member with no content of this module's were settled above.
                 break;
+        }
+    }
+
+    /// <summary>
+    /// One picture standing in the group: FS-03 §14.1's arm over the box §9.1 maps it to, turned and
+    /// mirrored by every group around it, and drawn where the group's members paint (§9.2).
+    /// </summary>
+    /// <remarks>
+    /// <b>Its occurrence is the picture's own</b> — <c>F-IMG-picture</c>, or <c>F-IMG-svg</c>, under its
+    /// own <c>objectId</c> — because it is a picture whatever holds it: the group's grade speaks for
+    /// shapes, and a reader who lost a logo is told so by name (§9.3).
+    /// </remarks>
+    private void Picture(DrawingFrame picture, ShapeTransform turned, ShapeTransform toGroup, ReportLocation where)
+    {
+        PictureSources sources = _pictures
+            ?? throw new InvalidOperationException("A frame whose members are drawn was given no picture sources.");
+
+        if (picture.Transform is not { Offset: { } offset, Extent: { } extent } transform)
+        {
+            Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                where);
+            PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.NoRectangle);
+            return;
+        }
+
+        IrRect box = TurnedBox.ThroughGroup(
+            new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu),
+            transform.Rotation,
+            toGroup);
+        if (box.W <= 0.0 || box.H <= 0.0)
+        {
+            PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.NoArea);
+            return;
+        }
+
+        if (PictureFramePainter.PlanIn(
+            picture, PictureBox.Of(box, transform, turned), _extentKnown, where, sources, _report) is { } plan)
+        {
+            _ops.Add(new ShapePictureOp(plan));
         }
     }
 
     private const string HiddenMemberDetail =
         "§3: a member of a group carrying xdr:cNvPr/@hidden is not drawn, which extends FS-03 "
         + "OPEN-50's reading from a top-level frame to a nested one.";
+
+    private const string UndrawnMemberDetail =
+        "§9: a member of the group is a chart, a diagram, an embedded object or ink, and layer 7 draws "
+        + "none of these inside a group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
         "§9.1: the member states no a:xfrm/a:off and a:ext, so the group's child-space mapping "
@@ -1750,19 +1856,15 @@ internal sealed class ShapeFramePainter
         return new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu);
     }
 
-    /// <summary>One member's box in group space: its <c>a:off</c>/<c>a:ext</c> through §9.1's map.</summary>
-    private static IrRect? Box(ModelShapeTransform? xfrm, ShapeTransform toGroup)
-    {
-        if (xfrm?.Offset is not EmuVector offset || xfrm.Extent is not EmuVector extent)
-        {
-            return null;
-        }
-
-        (double x, double y) = toGroup.Apply(offset.XEmu, offset.YEmu);
-        (double right, double bottom) = toGroup.Apply(offset.XEmu + extent.XEmu, offset.YEmu + extent.YEmu);
-
-        return new IrRect(Math.Min(x, right), Math.Min(y, bottom), Math.Abs(right - x), Math.Abs(bottom - y));
-    }
+    /// <summary>
+    /// One member's unturned box in group space: its <c>a:off</c>/<c>a:ext</c> through §9.1's map,
+    /// which stretches the box Excel keeps a turned member by (<see cref="TurnedBox"/>).
+    /// </summary>
+    private static IrRect? Box(ModelShapeTransform? xfrm, ShapeTransform toGroup) =>
+        xfrm is { Offset: { } offset, Extent: { } extent }
+            ? TurnedBox.ThroughGroup(
+                new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), xfrm.Rotation ?? 0, toGroup)
+            : null;
 
     /// <summary>
     /// §9.1's recursion, and §11's "once per <c>grpSp</c>, nested ones included": a nested group is

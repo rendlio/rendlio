@@ -50,6 +50,26 @@ internal static class TurnedBox
         box.H,
         box.W);
 
+    /// <summary>
+    /// The unturned box of a group's member on the sheet: its <c>a:off</c>/<c>a:ext</c> taken through
+    /// the group's child space, which stretches the box the member is kept by.
+    /// </summary>
+    /// <param name="child">The member's unturned box, in child space.</param>
+    /// <param name="rotation">The member's own <c>@rot</c>.</param>
+    /// <param name="toGroup">FS-19 §9.1's mapping: a scale and a move, no turn.</param>
+    /// <returns>The box the member's turn acts on.</returns>
+    internal static IrRect ThroughGroup(IrRect child, double rotation, ShapeTransform toGroup)
+    {
+        IrRect kept = LiesAcross(rotation) ? Exchanged(child) : child;
+
+        // Both corners, because a negative child extent mirrors the box and not the member.
+        (double x, double y) = toGroup.Apply(kept.X, kept.Y);
+        (double right, double bottom) = toGroup.Apply(kept.X + kept.W, kept.Y + kept.H);
+        return Unturned(
+            new IrRect(Math.Min(x, right), Math.Min(y, bottom), Math.Abs(right - x), Math.Abs(bottom - y)),
+            rotation);
+    }
+
     /// <summary>The unturned box of a frame whose anchor covers <paramref name="anchored"/>.</summary>
     /// <param name="anchored">FS-03 §14's <c>frameRect</c>.</param>
     /// <param name="rotation">The frame's own <c>@rot</c>.</param>

@@ -51,6 +51,7 @@ public sealed class DrawingLayerClassifyTests
         Features.F_LAY_GroupShape,
         Features.F_LAY_ShapeGeometryOther,
         Features.F_IMG_Picture,
+        Features.F_IMG_Svg,
         Features.F_LAY_Textbox,
     ];
 
@@ -139,6 +140,7 @@ public sealed class DrawingLayerClassifyTests
         "IMG/anchored-picture-png-jpeg",
         "IMG/anchored-pictures",
         "IMG/dangling-blip",
+        "IMG/grouped-pictures",
         "IMG/picture-crop",
         "IMG/raster-transcode",
         "IMG/vector-metafile",
@@ -373,9 +375,9 @@ public sealed class DrawingLayerClassifyTests
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(null!, NoMedia, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), null!, LayoutReport.Builder()));
         Should.Throw<ArgumentNullException>(() => DrawingLayer.Classify(TestSheets.Of(), NoMedia, null!));
-        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(null!, where, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, null!, LayoutReport.Builder()));
-        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, where, null!));
+        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(null!, where, TestPictures.None, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, null!, TestPictures.None, LayoutReport.Builder()));
+        Should.Throw<ArgumentNullException>(() => ShapeFramePainter.Grade(frame, where, TestPictures.None, null!));
     }
 
     /// <summary>
@@ -396,11 +398,11 @@ public sealed class DrawingLayerClassifyTests
 
     /// <summary>
     /// Whether a code is one a layer-7 decision raises without a page: FS-19's W42xx less §10.1's
-    /// three page-assembly codes, and FS-03 §14.1's W3023.
+    /// three page-assembly codes, FS-03 §14.1's W3023, and FS-01 §2.1.1's two for an SVG picture.
     /// </summary>
     private static bool IsLayer7Code(string code) =>
         (code.StartsWith("W42", StringComparison.Ordinal) && !PageAssembly.Contains(code, StringComparer.Ordinal))
-        || string.Equals(code, LayoutWarnings.PictureConstructNotApplied, StringComparison.Ordinal);
+        || code is LayoutWarnings.PictureConstructNotApplied or ParseWarnings.SvgNotRendered or ParseWarnings.SvgConstructNotCarried;
 
     private static string Spell(ReportLocation? location) =>
         location is null ? string.Empty : $"{location.Sheet}!{location.Ref}!{location.ObjectId}";
@@ -422,7 +424,7 @@ public sealed class DrawingLayerClassifyTests
     {
         var builder = new ReportBuilder(LayoutStageMessages.Messages);
         using var text = ShapeTextStage.Create(builder);
-        ShapeFramePainter.Plan(frame, rect, DrawingFrames.Locate(TestSheets.Of(), frame), builder, text.Layout);
+        ShapeFramePainter.Plan(frame, rect, DrawingFrames.Locate(TestSheets.Of(), frame), builder, text.Layout, TestPictures.None);
         return LayoutReport.Seal(builder);
     }
 

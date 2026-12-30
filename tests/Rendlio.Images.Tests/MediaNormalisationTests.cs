@@ -357,14 +357,16 @@ public sealed class MediaNormalisationTests
     }
 
     /// <summary>
-    /// The cap counts anchored <em>pictures</em> and not anchors: a sheet of shapes costs no
-    /// decode and so costs nothing against FS-12 §11's budget.
+    /// The cap counts <em>pictures</em>, wherever they stand, and not anchors: a picture inside a
+    /// group is decoded as one outside is, so it is one against FS-12 §11's budget, and the group
+    /// around it is none.
     /// </summary>
-    [Fact]
-    public void The_cap_counts_pictures_and_not_every_anchor()
+    [Theory]
+    [InlineData(4, null)]
+    [InlineData(3, SecurityWarnings.ImagesPerSheetExceeded)]
+    public void The_cap_counts_pictures_and_not_every_anchor(int cap, string? code)
     {
-        // Two pictures and two groups. A group's picture member is not separately anchored — the
-        // group's anchor is the only one the markup states — so the sheet declares two, not four.
+        // Two pictures and two groups of one picture each: four anchors and four pictures.
         MediaRunResult run = MediaRun.Of(
             MediaPackages.Build(
                 Sheet,
@@ -375,46 +377,35 @@ public sealed class MediaNormalisationTests
                     Embedded("Logo B"),
                     new PictureFrame("Group B", MediaPart.EmbedId(0)) { InGroup = true },
                 ]),
-            ResourceLimits.Defaults with { MaxImagesPerSheet = 2 });
+            ResourceLimits.Defaults with { MaxImagesPerSheet = cap });
 
-        run.Fault.ShouldBeNull();
+        run.FaultCode.ShouldBe(code);
     }
 
     /// <summary>
-    /// FS-19's boundary, and this module stops at it: a PNG inside an <c>xdr:grpSp</c> is a member
-    /// of a <b>group</b> frame, so it admits nothing and is reported as the group it is. A raster in
-    /// the same place is reported, unopened — <see cref="MediaTranscodeTests"/>.
+    /// A picture inside a group is this pass's as one outside is (RE-1857): its part is admitted once,
+    /// under its own name, and nothing here speaks for the group around it — <c>F-LAY-group-shape</c>
+    /// is written at the moment of drawing (FS-19 §11).
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The narrowing is <c>DrawingReader</c>'s and this pass inherits it: the content element at
-    /// the anchor's own child depth decides the frame's kind, and a group's members reach the model
-    /// as <c>GroupMember</c>s, whose parts this pass opens none of. RE-1162 owns what a group's
-    /// members become — and since its phase 4a drew layer 7,
-    /// <c>F-LAY-group-shape</c> is written by <c>Rendlio.Layout.ShapeFramePainter</c> at the moment
-    /// of drawing rather than by the pre-render pass this run reaches (FS-19 §11).
-    /// </para>
-    /// <para>
-    /// So the assertion below is the <em>absence</em> of a picture and of an id, which is the whole
-    /// of what this module has to say about the frame: the group's own occurrence is a stage away
-    /// and <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c> is where it is read.
-    /// </para>
-    /// </remarks>
     [Fact]
-    public void A_picture_inside_a_group_admits_nothing()
+    public void A_picture_inside_a_group_is_admitted_as_one_outside_is()
     {
         MediaRunResult run = MediaRun.Of(MediaPackages.Build(
             Sheet,
             [Png()],
             [new PictureFrame("Badge Group", MediaPart.EmbedId(0)) { InGroup = true }]));
 
-        run.Media.ShouldBeEmpty();
+        MediaRunResult alone = MediaRun.Of(MediaPackages.Build(Sheet, [Png()], [Embedded("Badge")]));
+
+        MediaImage admitted = run.Media.ShouldHaveSingleItem().Value;
+        MediaImage control = alone.Media.ShouldHaveSingleItem().Value;
+        admitted.Bytes.ToArray().ShouldBe(control.Bytes.ToArray());
+        (admitted with { Bytes = default }).ShouldBe(control with { Bytes = default });
         run.MediaWarnings.ShouldBeEmpty();
         run.HasFeature(Features.F_IMG_Picture, FeatureStatus.Unsupported).ShouldBeFalse();
         run.HasFeature(Features.F_LAY_GroupShape, FeatureStatus.Unsupported).ShouldBeFalse();
 
-        // And the frame really is there to have been read as a group — the negative above is about
-        // a package that states one, not about a package that states nothing.
+        // And the frame really was read as a group, so the admission is about a member.
         run.Workbook.ShouldNotBeNull()
             .Sheets
             .SelectMany(static sheet => sheet.Drawings)

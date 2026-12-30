@@ -23,11 +23,12 @@ namespace Rendlio.Ooxml;
 /// too except for what FS-03 §14.1 states over its own content element — the turn and mirrors of
 /// its <c>xdr:spPr/a:xfrm</c>, its <c>xdr:blipFill/a:srcRect</c>, whether that fill tiles, and the
 /// names of every other construct it carries (<see cref="PictureConstructs"/>) — which since
-/// RE-1248 reach <see cref="DrawingFrame"/> for layer 7's picture arm, and are read for an
-/// <em>anchored</em> picture only (see <see cref="ReadOpaqueContent"/>). Since RE-1254 the same
+/// RE-1248 reach <see cref="DrawingFrame"/> for layer 7's picture arm. Since RE-1254 the same
 /// walk takes the <c>asvg:svgBlip</c> an Office-written SVG picture carries in its blip's
 /// extension list — FS-01 §2.1.1's file shape — onto <see cref="DrawingFrame.SvgSource"/> and
-/// <see cref="DrawingFrame.SvgPartName"/>, for an anchored picture alone as well.</para>
+/// <see cref="DrawingFrame.SvgPartName"/>. A picture inside a group brings the same facts, and its
+/// <c>a:off</c> beside them, as a <see cref="PictureContent"/> on its <see cref="GroupMember"/>
+/// (RE-1857).</para>
 /// <para><b><c>@editAs</c> is read by nobody.</b> §14: "<c>@editAs</c> has no print semantics and
 /// is ignored." It is not parsed, so there is no member for a consumer to be tempted by, and FS-19
 /// §1 restates that this module does not widen it.</para>
@@ -64,6 +65,7 @@ public static class DrawingReader
     private const string ToElement = "to";
     private const string PosElement = "pos";
     private const string ExtElement = "ext";
+    private const string OffsetElement = "off";
     private const string ColElement = "col";
     private const string ColOffsetElement = "colOff";
     private const string RowElement = "row";
@@ -252,12 +254,11 @@ public static class DrawingReader
         // SHAPE counter beside it is FS-19 §12's addition, on the same cadence and for the same
         // reason one level down — a cadence inside an existing budget, not a budget.
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
-        var shapes = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+        var tally = new Tally(governor, sheetName);
         var drawingMl = new DrawingMlReader(report, where, theme, resolve);
 
         List<DrawingFrame> frames = [];
         int rootDepth = -1;
-        int pictures = 0;
 
         while (reader.Read())
         {
@@ -318,41 +319,7 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            DrawingFrame anchored = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, shapes);
-
-            // FS-12 §11 item 1, "during drawing parse" — and §11 item 1 names this site. The tally
-            // is of anchored PICTURES rather than of anchors: §11's cap is on images and a sheet of
-            // shapes costs no decode.
-            //
-            // A picture inside an xdr:grpSp is NOT one of them, and since RE-1162 phase 2 that is
-            // true for a different reason than §11 first gave. This reader now descends into a
-            // group (FS-19 §9.1) and a grouped picture reaches the model as a GroupMember carrying
-            // its own part name — so "the reader does not descend into a group frame" is no longer
-            // the reason. The reason is that the tally and the DECODE SET still name the same
-            // population: Rendlio.Images.MediaNormalisation walks Sheet.Drawings and nothing below
-            // it, so a grouped picture is never opened, never header-read and never decoded, and a
-            // cap on decodes has nothing to charge it for. The two must move together — FS-12
-            // OPEN-18 is the row, and it fires the day the pictures front learns to descend.
-            //
-            // A HIDDEN picture counts: §11's cost is the decode, @hidden is a display property the
-            // producer wrote, and a file that hid a thousand bombs would otherwise walk through the
-            // cap. That the images module then declines to OPEN a hidden frame's part (FS-03
-            // OPEN-50) is a different question from how many this file declares.
-            //
-            // Charged as each frame arrives rather than over the finished list, so a part
-            // declaring a million pictures is refused after a thousand and one instead of after a
-            // million frames exist — the reason MergedCellsReader counts declarations rather than
-            // accepted ranges.
-            if (anchored.Kind == DrawingFrameKind.Picture
-                && ++pictures > governor.Limits.MaxImagesPerSheet)
-            {
-                throw new ResourceLimitException(
-                    LimitKind.ImagesPerSheet,
-                    sheetName,
-                    governor.Limits.MaxImagesPerSheet);
-            }
-
-            frames.Add(anchored);
+            frames.Add(ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally));
         }
 
         return frames;
@@ -377,7 +344,7 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        CheckpointCounter shapes)
+        Tally tally)
     {
         DrawingAnchorCell? from = null;
         DrawingAnchorCell? to = null;
@@ -470,7 +437,7 @@ public static class DrawingReader
                                     resolve,
                                     drawingMl,
                                     theme,
-                                    shapes,
+                                    tally,
                                     anchored: true);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
@@ -546,19 +513,19 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        CheckpointCounter shapes,
+        Tally tally,
         bool anchored)
     {
         // FS-19 §12: one checkpoint per SHAPE, taken as the shape is entered, so a part that is one
         // deeply nested group still observes cancellation on the way down.
-        shapes.Advance();
+        tally.Element(frame);
 
         return frame switch
         {
             DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
-                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, shapes)),
+                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally)),
             _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, anchored),
         };
     }
@@ -699,7 +666,7 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        CheckpointCounter shapes)
+        Tally tally)
     {
         string? name = null;
         bool hidden = false;
@@ -739,7 +706,7 @@ public static class DrawingReader
                         resolve,
                         drawingMl,
                         theme,
-                        shapes,
+                        tally,
                         anchored: false).Member);
                     return true;
 
@@ -979,12 +946,8 @@ public static class DrawingReader
     /// directly under the <c>xdr:pic</c>, and their own children directly under those, so each is
     /// taken only at its own position and an element of the same name anywhere deeper (an
     /// <c>a:xfrm</c> inside an extension, say) is not mistaken for the picture's.
-    /// <b>A grouped picture reads none of them</b> (<paramref name="anchored"/> is
-    /// <see langword="false"/>): its <c>a:xfrm</c> is in the group's child space and composes with
-    /// the group's own (FS-19 §9.1), which FS-03 <b>OPEN-55</b> records as unmeasured, and nothing
-    /// draws a grouped picture to spend them on. Its <c>asvg:svgBlip</c> is not read either, for the
-    /// same reason: the SVG alternative is a second payload for a painter, and no painter reaches a
-    /// grouped picture yet (RE-1857).
+    /// A grouped picture's are the same facts at the same depths, and one more: its <c>a:off</c>,
+    /// because the group's child space is where its box is written (FS-19 §9.1).
     /// </para>
     /// </remarks>
     private static FrameContent ReadOpaqueContent(
@@ -1006,19 +969,19 @@ public static class DrawingReader
         PictureSource source = PictureSource.None;
         bool named = false;
 
-        if (reader.IsEmptyElement)
-        {
-            return new FrameContent(new GroupMember(frame, graphic, name, hidden, null, chart, image, source));
-        }
-
-        int depth = reader.Depth;
-        PictureFacts? facts = anchored && frame == DrawingFrameKind.Picture
-            ? new PictureFacts(depth, drawingMl)
+        PictureFacts? facts = frame == DrawingFrameKind.Picture
+            ? new PictureFacts(reader.Depth, drawingMl, places: !anchored)
             : null;
-        SvgBlip? svg = anchored && frame == DrawingFrameKind.Picture
+        SvgBlip? svg = frame == DrawingFrameKind.Picture
             ? new SvgBlip(resolve)
             : null;
 
+        if (reader.IsEmptyElement)
+        {
+            return Read();
+        }
+
+        int depth = reader.Depth;
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
@@ -1100,32 +1063,47 @@ public static class DrawingReader
             }
         }
 
-        return new FrameContent(
-            new GroupMember(frame, graphic, name, hidden, null, chart, image, source),
-            facts?.Transform,
-            facts?.Crop,
-            facts?.Tiled ?? false,
-            facts?.Constructs,
-            svg?.Source ?? PictureSource.None,
-            svg?.PartName);
+        return Read();
+
+        // An anchored picture's facts travel beside its member and onto the frame; a grouped one's
+        // member has no frame, so they are its content.
+        FrameContent Read()
+        {
+            PictureContent? grouped = anchored || facts is null
+                ? null
+                : new PictureContent(
+                    facts.Transform,
+                    facts.Crop,
+                    facts.Tiled,
+                    facts.Constructs,
+                    svg?.Source ?? PictureSource.None,
+                    svg?.PartName);
+
+            return new FrameContent(
+                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source),
+                facts?.Transform,
+                facts?.Crop,
+                facts?.Tiled ?? false,
+                facts?.Constructs,
+                svg?.Source ?? PictureSource.None,
+                svg?.PartName);
+        }
     }
 
     /// <summary>
     /// What one content element's walk produced: the member every frame kind carries, and the facts
-    /// FS-03 §14.1 states for an anchored picture's own content element.
+    /// FS-03 §14.1 states for a picture's own content element.
     /// </summary>
     /// <param name="Member">The identity, the relationships and FS-19's content record.</param>
-    /// <param name="Transform">An anchored picture's <c>a:xfrm</c> turn and mirrors, or null.</param>
-    /// <param name="Crop">An anchored picture's <c>a:srcRect</c>, or null.</param>
-    /// <param name="Tiled">Whether an anchored picture's fill states <c>a:tile</c>.</param>
-    /// <param name="Constructs">Every other construct an anchored picture carries, or null.</param>
-    /// <param name="SvgSource">How an anchored picture's <c>asvg:svgBlip</c> reaches its part.</param>
-    /// <param name="SvgPartName">The SVG part an anchored picture's <c>asvg:svgBlip</c> resolves to, or null.</param>
+    /// <param name="Transform">A picture's <c>a:xfrm</c> turn and mirrors, or null.</param>
+    /// <param name="Crop">A picture's <c>a:srcRect</c>, or null.</param>
+    /// <param name="Tiled">Whether a picture's fill states <c>a:tile</c>.</param>
+    /// <param name="Constructs">Every other construct a picture carries, or null.</param>
+    /// <param name="SvgSource">How a picture's <c>asvg:svgBlip</c> reaches its part.</param>
+    /// <param name="SvgPartName">The SVG part a picture's <c>asvg:svgBlip</c> resolves to, or null.</param>
     /// <remarks>
-    /// Private, and beside <see cref="GroupMember"/> rather than on it: the facts are lifted onto
-    /// <see cref="DrawingFrame"/> for a top-level picture and dropped for a grouped one (see
-    /// <see cref="ReadOpaqueContent"/>), so a public member for them on the group record would be a
-    /// fact no consumer may read.
+    /// The facts are lifted onto <see cref="DrawingFrame"/> for an anchored picture. A grouped one has
+    /// no frame of its own and carries them in its member's <see cref="PictureContent"/>.
     /// </remarks>
     private sealed record FrameContent(
         GroupMember Member,
@@ -1253,7 +1231,50 @@ public static class DrawingReader
     }
 
     /// <summary>
-    /// FS-03 §14.1's facts about one anchored picture's own content element, collected as the flat
+    /// What a drawing part's content elements are counted for as they are read: FS-19 §12's checkpoint
+    /// cadence over all of them, and FS-12 §11 item 1's cap over the pictures.
+    /// </summary>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="sheetName">The sheet, which W8105 names.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Every <c>xdr:pic</c> counts, at whatever depth of whatever group.</b> The cap bounds decodes,
+    /// and a grouped picture is opened and decoded as an anchored one is (RE-1857), so the count and
+    /// the decode set name one population (FS-12 ~~OPEN-18~~). A sheet of shapes costs none.
+    /// </para>
+    /// <para>
+    /// <b>A hidden picture counts:</b> <c>@hidden</c> is a property the producer wrote, and a file that
+    /// hid a thousand bombs would otherwise walk through. <b>Charged as each element arrives</b>, so a
+    /// part declaring a million pictures is refused after a thousand and one.
+    /// </para>
+    /// </remarks>
+    private sealed class Tally(ResourceGovernor governor, string sheetName)
+    {
+        private readonly CheckpointCounter _elements = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
+        private int _pictures;
+
+        /// <summary>Counts one content element, before its subtree is read.</summary>
+        /// <param name="kind">What it is.</param>
+        /// <exception cref="ResourceLimitException">
+        /// The sheet states more pictures than <c>RENDLIO_MAX_IMAGES_PER_SHEET</c>, or a checkpoint found
+        /// the run over its time or its memory.
+        /// </exception>
+        internal void Element(DrawingFrameKind kind)
+        {
+            _elements.Advance();
+
+            if (kind == DrawingFrameKind.Picture && ++_pictures > governor.Limits.MaxImagesPerSheet)
+            {
+                throw new ResourceLimitException(
+                    LimitKind.ImagesPerSheet,
+                    sheetName,
+                    governor.Limits.MaxImagesPerSheet);
+            }
+        }
+    }
+
+    /// <summary>
+    /// FS-03 §14.1's facts about one picture's own content element, collected as the flat
     /// walk passes them.
     /// </summary>
     /// <remarks>
@@ -1271,12 +1292,12 @@ public static class DrawingReader
     /// <b>What a construct is, and what is not one</b>, is <see cref="PictureConstructs"/>' list:
     /// everything §14.1's arm would have to paint beyond the blip in its rectangle. An empty
     /// <c>a:fillRect</c>, an <c>a:ln</c> whose only fill is <c>a:noFill</c> (or that states none, and
-    /// so draws nothing on a picture, which carries no style matrix to supply one), an empty
+    /// so draws nothing on a picture whose <c>xdr:style</c> references no line), an empty
     /// <c>a:effectLst</c>, <c>spPr</c>'s <c>a:extLst</c> (Office's hidden fill and line) and the blip's
     /// other extensions are not.
     /// </para>
     /// </remarks>
-    private sealed class PictureFacts(int depth, DrawingMlReader drawingMl)
+    private sealed class PictureFacts(int depth, DrawingMlReader drawingMl, bool places)
     {
         /// <summary>Office 2010's drawing namespace: <c>a14:imgProps</c>, artistic effects.</summary>
         private const string Office2010Drawing = "http://schemas.microsoft.com/office/drawing/2010/main";
@@ -1370,6 +1391,20 @@ public static class DrawingReader
                 return;
             }
 
+            // CT_Picture admits an xdr:style, whose references at a non-zero @idx bring a line, a fill
+            // or an effect in from the theme, and Excel paints all three (FS-03 §14.1).
+            if (string.Equals(branch, StyleElement, StringComparison.Ordinal))
+            {
+                if (name is "lnRef" or "fillRef" or "effectRef"
+                    && reader.GetAttribute("idx") is { } index
+                    && !string.Equals(index, "0", StringComparison.Ordinal))
+                {
+                    Add("xdr:style");
+                }
+
+                return;
+            }
+
             if (!string.Equals(branch, ShapePropertiesElement, StringComparison.Ordinal))
             {
                 return;
@@ -1421,6 +1456,14 @@ public static class DrawingReader
                     && Transform is { Extent: null } transform
                     && string.Equals(name, ExtElement, StringComparison.Ordinal):
                     Transform = transform with { Extent = drawingMl.ReadPictureExtent(reader) };
+                    break;
+
+                case (ShapePropertiesElement, TransformElement)
+                    when places
+                    && _firstTransform
+                    && Transform is { Offset: null } placed
+                    && string.Equals(name, OffsetElement, StringComparison.Ordinal):
+                    Transform = placed with { Offset = drawingMl.ReadPictureOffset(reader) };
                     break;
 
                 case (PictureFillElement, BlipElement) when !string.Equals(name, ExtensionListElement, StringComparison.Ordinal):

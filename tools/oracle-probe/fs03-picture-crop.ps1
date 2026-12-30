@@ -14,8 +14,8 @@
       author  — drives Excel to author the fixture workbook, saves it into `-StagingDir` and copies
                 it to `spec/fixtures/IMG/picture-crop/input.xlsx`. Every construct is applied through
                 the OBJECT MODEL (`PictureFormat.Crop*`, `Flip`, `Rows.PageBreak`), so the markup is
-                Excel's own writer's. The saved bytes ARE the fixture: Excel's deflate, `docProps/`
-                and theme part included, and nothing in this repository re-packs them.
+                Excel's own writer's. The save is the fixture, theme part and all; only the names
+                and the folder Excel stamps into it are taken out (`Clear-Identity`).
       probe   — authors the probe workbooks into the output directory. Where the object model will
                 not write a crop — a window that sums to nothing, a window narrower than a pixel —
                 the saved drawing part's `a:srcRect` is rewritten, since what is asked is what
@@ -43,7 +43,7 @@
 
 .NOTES
     **`author` is not idempotent and is not meant to be re-run casually.** An Excel save embeds the
-    build, the save timestamp and the authoring identity, so re-authoring changes the bytes and
+    build and the save timestamp, so re-authoring changes the bytes and
     therefore the `spec/excel-verdicts.json` hash, the golden's `sourceSha256` and every census that
     counts desktop-Excel saves. Re-author only to change what the fixture IS.
 
@@ -114,7 +114,7 @@ $script:OwnExcel = 0
 $picturesDriver = Join-Path $PSScriptRoot 'fs03-pictures.ps1'
 $syntax = [System.Management.Automation.Language.Parser]::ParseFile($picturesDriver, [ref] $null, [ref] $null)
 $borrowed = @(
-    'New-Excel', 'Remove-Excel', 'Get-Crc32', 'New-PngChunk', 'Get-ZlibBytes', 'Write-Png',
+    'New-Excel', 'Remove-Excel', 'Clear-Identity', 'Get-Crc32', 'New-PngChunk', 'Get-ZlibBytes', 'Write-Png',
     'New-QuadScanlines', 'New-ChannelRampScanlines', 'Add-ProbePicture', 'Export-Markup',
     'Import-PdfPig', 'Get-OperationValue', 'Get-ImageDraws', 'Format-Matrix', 'Get-MatrixReading',
     'Get-DictionarySummary', 'Get-QuadrantSamples')
@@ -307,6 +307,7 @@ function Invoke-Author {
     }
     finally { Remove-Excel -Excel $excel }
 
+    Clear-Identity -Package $saved
     Copy-Item -LiteralPath $saved -Destination $FixturePath -Force
     $sha = (Get-FileHash -LiteralPath $FixturePath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "author: $FixturePath ($((Get-Item $FixturePath).Length) bytes, sha256 $sha)"

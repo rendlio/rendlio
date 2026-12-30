@@ -60,16 +60,17 @@ public readonly record struct ShapeConnection(int ShapeId, int SiteIndex);
 
 /// <summary>
 /// What a drawing frame's content element states, as one of the three kinds FS-19 reads
-/// (<c>xdr:sp</c>, <c>xdr:cxnSp</c>, <c>xdr:grpSp</c>).
+/// (<c>xdr:sp</c>, <c>xdr:cxnSp</c>, <c>xdr:grpSp</c>), or a picture standing inside a group.
 /// </summary>
 /// <remarks>
 /// <para>The hierarchy is closed — the constructor is inaccessible outside this assembly — the
 /// same shape <see cref="ShapeFill"/> and <see cref="ShapeGeometry"/> take.</para>
-/// <para><b><see langword="null"/> is the fourth answer and is not a kind.</b> A picture, a
+/// <para><b><see langword="null"/> is an answer and is not a kind.</b> An anchored picture, a
 /// <c>xdr:graphicFrame</c> and a <c>xdr:contentPart</c> carry no content record: FS-19's scope
-/// table gives each of the three to another module, and a record here would be model shape landed
-/// ahead of the section that states it (FS-00 §15 rule 2). What those frames need is already on
-/// <see cref="DrawingFrame"/> — the kind, the name, and the two part names.</para>
+/// table gives each of the three to another module. What those frames need is already on
+/// <see cref="DrawingFrame"/> — the kind, the name, the part names, and for a picture FS-03 §14.1's
+/// facts. A picture inside a group has no <see cref="DrawingFrame"/> of its own, so its facts are a
+/// <see cref="PictureContent"/>.</para>
 /// <para><b>Whether a shape is a text box is <see cref="DrawingFrameKind"/>'s to say</b>, at the
 /// frame's level and at a group member's, and is deliberately not restated here: that enum's own
 /// remarks argue a kind rather than a flag, and two encodings of one fact are two things that can
@@ -143,6 +144,28 @@ public sealed record ConnectorContent(
     ShapeConnection? StartConnection,
     ShapeConnection? EndConnection) : DrawingContent;
 
+/// <summary><c>xdr:pic</c> inside a group: FS-03 §14.1's facts, and where the picture lies (FS-19 §9.1).</summary>
+/// <param name="Transform">
+/// <c>xdr:spPr/a:xfrm</c>: the picture's box in the group's child space, its turn and its mirrors; or
+/// null when it states none, and then the group gives it no box.
+/// </param>
+/// <param name="Crop"><c>a:srcRect</c>, as <see cref="DrawingFrame.Crop"/>.</param>
+/// <param name="Tiled"><c>a:tile</c>, as <see cref="DrawingFrame.Tiled"/>.</param>
+/// <param name="Constructs">Every other construct, as <see cref="DrawingFrame.Constructs"/>.</param>
+/// <param name="SvgSource">How the <c>asvg:svgBlip</c> reaches its part, as <see cref="DrawingFrame.SvgSource"/>.</param>
+/// <param name="SvgPartName">That part, as <see cref="DrawingFrame.SvgPartName"/>.</param>
+/// <remarks>
+/// The bytes are named on <see cref="GroupMember"/> itself, where a chart member's are too.
+/// <see cref="GroupMember.AsPicture"/> puts the two together again as the frame the picture arm takes.
+/// </remarks>
+public sealed record PictureContent(
+    PictureTransform? Transform,
+    PictureCrop? Crop,
+    bool Tiled,
+    PictureConstructs? Constructs,
+    PictureSource SvgSource,
+    string? SvgPartName) : DrawingContent;
+
 /// <summary>
 /// One member of a group — a frame in every way except that it has no anchor of its own
 /// (FS-19 §9.1).
@@ -161,8 +184,8 @@ public sealed record ConnectorContent(
 /// which extends FS-03 <b>OPEN-50</b>'s reading from a top-level frame to a nested one.
 /// </param>
 /// <param name="Content">
-/// What the member states, or <see langword="null"/> for a picture, a graphic frame or a content
-/// part — the same three kinds a top-level frame carries no content for, and for the same reason.
+/// What the member states — a <see cref="PictureContent"/> for a picture — or <see langword="null"/>
+/// for a graphic frame or a content part, which FS-19's scope table gives to other modules.
 /// </param>
 /// <param name="ChartPartName">The OPC part name of a chart member's chart, or null.</param>
 /// <param name="ImagePartName">The OPC part name of a picture member's bytes, or null.</param>
@@ -170,11 +193,6 @@ public sealed record ConnectorContent(
 /// How a picture member reaches its bytes, read exactly as a top-level frame's is — see
 /// <see cref="DrawingFrame.Source"/>. <see cref="PictureSource.None"/> for every other kind.
 /// </param>
-/// <remarks>
-/// A picture or graphic-frame member arrives with <paramref name="Content"/> null and its part
-/// name resolved, so the front that draws pictures can reach a grouped one without this reader
-/// having to model it.
-/// </remarks>
 public sealed record GroupMember(
     DrawingFrameKind Kind,
     GraphicFrameContent Graphic,
@@ -183,7 +201,44 @@ public sealed record GroupMember(
     DrawingContent? Content,
     string? ChartPartName,
     string? ImagePartName,
-    PictureSource Source);
+    PictureSource Source)
+{
+    /// <summary>
+    /// A picture member as the frame FS-03 §14.1 and FS-01 §2.1 speak of, standing on its group's
+    /// anchor: the one shape every stage that opens, grades or draws a picture takes.
+    /// </summary>
+    /// <param name="group">The anchored group the member stands in, at whatever depth.</param>
+    /// <returns>The frame, or <see langword="null"/> when the member is no picture.</returns>
+    /// <remarks>
+    /// The anchor is the group's, which is what FS-09 §2's location reads: a member has none, and the
+    /// cell a reader looks at is where its group stands. It is not where the picture lies — that is
+    /// FS-19 §9.1's mapping of <see cref="PictureContent.Transform"/>.
+    /// </remarks>
+    public DrawingFrame? AsPicture(DrawingFrame group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+
+        return Content is not PictureContent picture
+            ? null
+            : new DrawingFrame(
+                DrawingFrameKind.Picture,
+                GraphicFrameContent.None,
+                group.Anchor,
+                Name ?? group.Name,
+                Hidden,
+                ChartPartName: null,
+                ImagePartName,
+                Source,
+                Content: null,
+                group.PrintsWithSheet,
+                picture.Transform,
+                picture.Crop,
+                picture.Tiled,
+                picture.Constructs,
+                picture.SvgSource,
+                picture.SvgPartName);
+    }
+}
 
 /// <summary><c>xdr:grpSp</c> — a group of shapes, anchored and sized as one frame (FS-19 §9).</summary>
 /// <param name="Transform">

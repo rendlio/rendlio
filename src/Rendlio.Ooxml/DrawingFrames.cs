@@ -229,6 +229,56 @@ public static class DrawingFrames
     };
 
     /// <summary>
+    /// Every picture one anchored frame puts on the page: the frame itself when it is an
+    /// <c>xdr:pic</c>, or the pictures standing in a group, through every nested group, in document
+    /// order.
+    /// </summary>
+    /// <param name="frame">The anchored frame.</param>
+    /// <returns>
+    /// The pictures as frames. One a group holds stands on that group's anchor
+    /// (<see cref="GroupMember.AsPicture"/>), so <see cref="Locate"/> names the group's cell and the
+    /// picture's own name.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Hidden pictures are listed and marked.</b> A picture is hidden when it says so or when a group
+    /// around it does, and the caller decides what that means: the images module opens no hidden
+    /// picture's part and still counts the part as spoken for.
+    /// </para>
+    /// <para>The depth is the reader's own recursion, under FS-12 §4's element-depth cap.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
+    public static IEnumerable<DrawingFrame> Pictures(DrawingFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        return frame switch
+        {
+            { Kind: DrawingFrameKind.Picture } => [frame],
+            { Content: GroupContent group } => Members(group, frame, frame.Hidden),
+            _ => [],
+        };
+
+        static IEnumerable<DrawingFrame> Members(GroupContent group, DrawingFrame anchored, bool hidden)
+        {
+            foreach (GroupMember member in group.Members)
+            {
+                if (member.AsPicture(anchored) is { } picture)
+                {
+                    yield return hidden ? picture with { Hidden = true } : picture;
+                }
+                else if (member.Content is GroupContent nested)
+                {
+                    foreach (DrawingFrame inner in Members(nested, anchored, hidden || member.Hidden))
+                    {
+                        yield return inner;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// FS-09 §2's location for one anchored frame: the sheet name, the anchor's top-left cell in
     /// A1 where the anchor states one, and <c>xdr:cNvPr/@name</c>.
     /// </summary>

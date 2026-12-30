@@ -23,8 +23,7 @@ public enum MediaFormat
 
     /// <summary>
     /// A raster §2.1 transcodes to PNG: BMP, GIF or TIFF. The images module
-    /// (<c>Rendlio.Images.MediaNormalisation</c>) opens, decodes and reports it — or, when only
-    /// pictures inside a group embed it, reports it without opening it (RE-1253);
+    /// (<c>Rendlio.Images.MediaNormalisation</c>) opens, decodes and reports it;
     /// <see cref="MediaParts.Report"/> says nothing about it.
     /// </summary>
     Raster,
@@ -53,8 +52,7 @@ public enum MediaFormat
 /// <c>unsupported</c>, FS-01 <b>OPEN-38</b>). The first two arms <em>open</em> the part, which is the
 /// images module's (<c>Rendlio.Images.MediaNormalisation</c>) one stage later, over the model — and
 /// since RE-1253 that module transcodes a raster and reports it: W4101 and <c>rendered</c> when it
-/// decodes, W4103 and <c>unsupported</c> naming the refusal when its decoder declines it, and
-/// W4103 and <c>unsupported</c> without opening it when only pictures inside a group embed it. So
+/// decodes, W4103 and <c>unsupported</c> naming the refusal when its decoder declines it. So
 /// this stage says nothing about a raster; it used to report every one as W4103, and a second
 /// sentence about one picture is what §2.1 forbids. The other two arms are opened by nobody, because nothing
 /// in this release decodes them, and they are reported here, from the declaration, before any part
@@ -131,16 +129,15 @@ public static class MediaParts
     /// </summary>
     /// <remarks>
     /// Two stages record that occurrence and they share one aggregate, whose detail is the first one
-    /// recorded (FS-09 §6): the images module, for an SVG part no anchored picture reaches, and
+    /// recorded (FS-09 §6): the images module, for an SVG part no picture embeds, and
     /// layer 7's picture arm, for an SVG picture nothing is drawn for. So the sentence is one
     /// constant, held where both can reach it, and it names both cases.
     /// </remarks>
     public const string SvgNotDrawnDetail =
         "An SVG picture is present and nothing is drawn for it (FS-01 §2.1.1): its SVG carries a "
         + "construct this release does not carry and it has no usable PNG fallback blip to draw "
-        + "instead, or its anchor states no rectangle, or no stage of this release reaches the "
-        + "picture at all — one inside a group, or a shape's picture fill. W4104 names the picture, "
-        + "or the SVG part when no anchored picture embeds it.";
+        + "instead, or nothing places it, or it is a shape's picture fill, which no stage of this "
+        + "release draws. W4104 names the picture, or the SVG part when no picture embeds it.";
 
     /// <summary>
     /// The content types the formats §2.1 names are declared with. The five in the committed
@@ -245,9 +242,6 @@ public static class MediaParts
                     //
                     // A raster only frames that do not print embed is opened by nobody and earns no
                     // entry at all, because it affects no output (FS-01 §2.1's hidden-frame rule).
-                    // One only pictures inside a group embed is opened by nobody either, and the
-                    // images module reports it — W4103 and `unsupported` — because nothing in this
-                    // release draws a picture a group holds (FS-01 §2.1's grouped-raster rule).
                     break;
 
                 case MediaFormat.PassThrough:

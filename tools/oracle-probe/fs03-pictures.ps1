@@ -131,6 +131,58 @@ function Remove-Excel {
     $script:OwnExcel = 0
 }
 
+function Clear-Identity {
+    <#
+    .SYNOPSIS
+        Takes the names Excel stamps into a saved workbook out of it, before it is copied anywhere.
+    .DESCRIPTION
+        Excel writes the machine's user name into `docProps/core.xml` as creator and last editor, a
+        company and a manager into `docProps/app.xml` where the account has them, and the folder of the
+        save into `xl/workbook.xml` (`x15ac:absPath`). A committed workbook is public, so the two names
+        become `Rendlio`, the company and the manager are emptied, and so is the folder. The
+        `mc:AlternateContent` around the folder stays: it is what a desktop save looks like, and the
+        fixture census reads it. Every other part is copied as Excel wrote it.
+    #>
+    param([string] $Package)
+
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $rules = @{
+        'docProps/core.xml' = @(
+            , @('(<dc:creator>)[^<]*(</dc:creator>)', '${1}Rendlio${2}')
+            , @('(<cp:lastModifiedBy>)[^<]*(</cp:lastModifiedBy>)', '${1}Rendlio${2}'))
+        'docProps/app.xml'  = @(
+            , @('(<Company>)[^<]*(</Company>)', '${1}${2}')
+            , @('(<Manager>)[^<]*(</Manager>)', '${1}${2}'))
+        'xl/workbook.xml'   = @(, @('(<x15ac:absPath url=")[^"]*(")', '${1}${2}'))
+    }
+
+    $clean = "$Package.clean"
+    $source = [IO.Compression.ZipFile]::OpenRead($Package)
+    $target = [IO.Compression.ZipFile]::Open($clean, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in $source.Entries) {
+            $memory = New-Object IO.MemoryStream
+            $stream = $entry.Open()
+            try { $stream.CopyTo($memory) } finally { $stream.Dispose() }
+            $bytes = $memory.ToArray()
+            if ($rules.ContainsKey($entry.FullName)) {
+                $text = [Text.Encoding]::UTF8.GetString($bytes)
+                foreach ($rule in $rules[$entry.FullName]) { $text = [regex]::Replace($text, $rule[0], $rule[1]) }
+                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+            }
+            $written = $target.CreateEntry($entry.FullName, [IO.Compression.CompressionLevel]::Optimal)
+            $written.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            $stream = $written.Open()
+            try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+        }
+    }
+    finally {
+        $target.Dispose()
+        $source.Dispose()
+    }
+    Move-Item -LiteralPath $clean -Destination $Package -Force
+}
+
 # ---------------------------------------------------------------------------------------------
 # Raster builders — hand-written bytes, no encoder
 # ---------------------------------------------------------------------------------------------

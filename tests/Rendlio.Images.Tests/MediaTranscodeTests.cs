@@ -499,38 +499,28 @@ public sealed class MediaTranscodeTests
     }
 
     /// <summary>
-    /// FS-01 §2.1's grouped-raster rule: a raster only a picture inside a printing group embeds —
-    /// one group deep or nested — is <b>W4103</b> and <c>F-IMG-transcode</c> <c>unsupported</c>, once,
-    /// at the part, exit 2. And it is never opened: its header claims 144 MP, so reading it would
-    /// have been FS-12 §11.2's W8106, and that silence with the seams' empty log is the part unread.
+    /// A raster a picture inside a printing group embeds — one group deep or nested — is transcoded as
+    /// an anchored picture's is: registered, decoded once, W4101 and <c>rendered</c> (RE-1857).
     /// </summary>
     /// <param name="nested">How many groups nest inside the frame's own.</param>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void A_raster_only_a_grouped_picture_embeds_is_W4103_and_is_never_opened(int nested)
+    public void A_raster_a_grouped_picture_embeds_is_transcoded(int nested)
     {
         var log = new List<string>();
 
         MediaRunResult run = MediaRun.Of(
             MediaPackages.Build(
                 Sheet,
-                [new MediaPart("xl/media/image1.bmp", "bmp", "image/bmp", BmpWriter.Write(new BmpImage(12_000, 12_000, 24, [])))],
+                [Bmp()],
                 [new PictureFrame("Group", MediaPart.EmbedId(0)) { InGroup = true, NestedGroups = nested }]),
             seams: governor => Watched(governor, log));
 
-        log.ShouldBeEmpty();
-        run.Media.ShouldBeEmpty();
-        run.Count(SecurityWarnings.ImagePixelsExceeded).ShouldBe(0);
-
-        ReportWarning warning = run.MediaWarnings.ShouldHaveSingleItem();
-        warning.Code.ShouldBe(ParseWarnings.MediaNotRendered);
-        warning.Message.ShouldBe("Image 'xl/media/image1.bmp' (bmp) not rendered.");
-
-        FeatureEntry entry = run.Feature(Features.F_IMG_Transcode, FeatureStatus.Unsupported);
-        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/media/image1.bmp");
-        entry.Detail.ShouldBe(MediaNormalisation.GroupedDetail);
-        run.ExitCode.ShouldBe(2);
+        log.ShouldBe([Track, Decoding("bmp"), Release]);
+        run.Media.ShouldHaveSingleItem().Key.ShouldBe("xl/media/image1.bmp");
+        run.MediaWarnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.ImageTranscoded);
+        run.Diagnosed(Features.F_IMG_Transcode, FeatureStatus.Rendered).Count.ShouldBe(1);
 
         // And the picture really is a member, at the depth asked for, so the rule is about a group.
         GroupContent group = run.Workbook.ShouldNotBeNull().Sheets.SelectMany(static sheet => sheet.Drawings)
@@ -544,9 +534,52 @@ public sealed class MediaTranscodeTests
     }
 
     /// <summary>
-    /// The rule's other direction: a raster a printing top-level frame also embeds is transcoded for
-    /// that frame — one decode, one W4101, no W4103 — even with its grouped copy first in the
-    /// drawing, because the group walk runs once every top-level frame has been decided.
+    /// FS-12 §11.2 stands in front of a grouped picture's decode as in front of any: 144 MP in the
+    /// header is W8106 at the member's own name on its group's cell, and no decoder is called.
+    /// </summary>
+    [Fact]
+    public void The_pixel_guard_reads_a_grouped_pictures_header()
+    {
+        var log = new List<string>();
+
+        MediaRunResult run = MediaRun.Of(
+            MediaPackages.Build(
+                Sheet,
+                [new MediaPart("xl/media/image1.bmp", "bmp", "image/bmp", BmpWriter.Write(new BmpImage(12_000, 12_000, 24, [])))],
+                [new PictureFrame("Bomb", MediaPart.EmbedId(0)) { InGroup = true }]),
+            seams: governor => Watched(governor, log));
+
+        log.ShouldBeEmpty();
+        run.Media.ShouldBeEmpty();
+        ReportWarning warning = run.Warning(SecurityWarnings.ImagePixelsExceeded);
+        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("Bomb Member");
+        warning.Location.Ref.ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// FS-12 §11 item 1's count and this pass's decode set name one population (~~OPEN-18~~): with
+    /// every picture of a sheet inside groups, the cap that admits them all is exactly the number of
+    /// parts opened, and one less refuses the sheet.
+    /// </summary>
+    [Fact]
+    public void The_image_cap_counts_what_this_pass_decodes()
+    {
+        MediaPart[] parts = [.. Enumerable.Range(1, 3).Select(static index => Bmp() with { PartName = $"xl/media/image{index}.bmp" })];
+        PictureFrame[] frames =
+        [
+            .. parts.Select(static (_, index) => new PictureFrame($"Group {index}", MediaPart.EmbedId(index)) { InGroup = true, NestedGroups = index }),
+        ];
+        byte[] package = MediaPackages.Build(Sheet, parts, frames);
+
+        MediaRun.Of(package, limits: ResourceLimits.Defaults with { MaxImagesPerSheet = 3 }).Media.Count.ShouldBe(3);
+        MediaRunResult refused = MediaRun.Of(package, limits: ResourceLimits.Defaults with { MaxImagesPerSheet = 2 });
+        refused.Media.ShouldBeEmpty();
+        refused.ExitCode.ShouldBe(4);
+    }
+
+    /// <summary>
+    /// Per part, not per picture: a raster an anchored and a grouped picture both embed is one decode
+    /// and one W4101.
     /// </summary>
     [Fact]
     public void A_raster_a_top_level_frame_also_embeds_is_transcoded_and_its_grouped_copy_adds_nothing()
@@ -609,39 +642,21 @@ public sealed class MediaTranscodeTests
     }
 
     /// <summary>
-    /// Per part, as every codec row is: one raster two grouped pictures embed — one of them a group
-    /// deeper — is one W4103 and one occurrence.
-    /// </summary>
-    [Fact]
-    public void Two_grouped_pictures_embedding_one_raster_are_one_W4103()
-    {
-        MediaRunResult run = MediaRun.Of(MediaPackages.Build(
-            Sheet,
-            [Bmp()],
-            [
-                new PictureFrame("Left Group", MediaPart.EmbedId(0)) { InGroup = true },
-                new PictureFrame("Right Group", MediaPart.EmbedId(0)) { InGroup = true, NestedGroups = 1 },
-            ]));
-
-        run.Count(ParseWarnings.MediaNotRendered).ShouldBe(1);
-        run.Feature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).Count.ShouldBe(1);
-    }
-
-    /// <summary>
-    /// Only a raster: a grouped JPEG or PNG raises no codec question and gets nothing from this
-    /// pass, and a grouped metafile keeps the graph stage's one <b>W4102</b> and gets no second
-    /// sentence here.
+    /// A grouped PNG is admitted verbatim and in silence, and a grouped metafile keeps the graph
+    /// stage's one <b>W4102</b> and gets no second sentence here.
     /// </summary>
     /// <param name="extension">The grouped part's extension.</param>
     /// <param name="contentType">Its declared content type.</param>
     /// <param name="code">The one W41xx the run carries, or null for none.</param>
+    /// <param name="admitted">Whether the part is on the media table.</param>
     [Theory]
-    [InlineData("png", "image/png", null)]
-    [InlineData("emf", "image/x-emf", ParseWarnings.MetafileNotRendered)]
-    public void A_grouped_part_that_is_not_a_raster_gets_nothing_from_the_grouped_rule(
+    [InlineData("png", "image/png", null, true)]
+    [InlineData("emf", "image/x-emf", ParseWarnings.MetafileNotRendered, false)]
+    public void A_grouped_part_that_is_not_a_raster_is_treated_as_an_anchored_ones_is(
         string extension,
         string contentType,
-        string? code)
+        string? code,
+        bool admitted)
     {
         MediaRunResult run = MediaRun.Of(MediaPackages.Build(
             Sheet,
@@ -650,6 +665,7 @@ public sealed class MediaTranscodeTests
 
         string[] expected = code is null ? [] : [code];
         run.MediaWarnings.Select(static warning => warning.Code).ShouldBe(expected);
+        run.Media.Count.ShouldBe(admitted ? 1 : 0);
         run.HasFeature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).ShouldBeFalse();
     }
 

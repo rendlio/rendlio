@@ -720,7 +720,7 @@ public sealed class ShapeTextLayoutTests
             BodyProperties.Default with { Vertical = TextVertical.Vertical },
             Paragraph(null, Run("2026", Properties(typeface: OttoFamily))));
 
-        ShapeFramePlan? plan = ShapeFramePainter.Plan(TextFrame(body), TextRect, Where, report, shaped.Layout);
+        ShapeFramePlan? plan = ShapeFramePainter.Plan(TextFrame(body), TextRect, Where, report, shaped.Layout, TestPictures.None);
         plan.ShouldNotBeNull().OutlinedRuns.ShouldBe(0);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);

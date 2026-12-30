@@ -502,12 +502,13 @@ public sealed class WorkbookInspectionTests
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id.</param>
-    /// <param name="pictures">How many top-level pictures its drawing parts anchor.</param>
+    /// <param name="pictures">How many pictures its drawing parts hold, in groups and out of them, SVG ones aside.</param>
     /// <param name="drawn">How many of them layer 7 draws faithfully.</param>
     [Theory]
     [InlineData("IMG/anchored-picture-png-jpeg", 2, 2)]
     [InlineData("IMG/anchored-pictures", 8, 5)]
     [InlineData("IMG/dangling-blip", 2, 1)]
+    [InlineData("IMG/grouped-pictures", 9, 7)]
     [InlineData("IMG/picture-crop", 5, 5)]
     [InlineData("IMG/raster-transcode", 3, 3)]
     [InlineData("IMG/vector-metafile", 2, 0)]

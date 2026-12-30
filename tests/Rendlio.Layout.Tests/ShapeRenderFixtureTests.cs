@@ -339,10 +339,16 @@ public sealed class ShapeRenderFixtureTests
     /// which is the other half of what §3 states and what the two flip-only frames check.
     /// </para>
     /// <para>
+    /// <b>The rectangle is the anchor's, and FS-03 §14.1 says which box an anchor states</b>: from 45°
+    /// up to 135°, and from 225° up to 315°, the one a quarter turn makes. So a frame at 90° or 270°
+    /// covers its anchor exactly, and at 45° the drawn box is the anchor's with its sides exchanged,
+    /// whose turned extent happens to be the same as the anchor's own would be.
+    /// </para>
+    /// <para>
     /// <b>It is the clip that makes this a regression test.</b> FS-19 §10.1's third measured row
-    /// clips a frame to the page's content block and not to its own rectangle, and every frame here
-    /// paints outside its rectangle — so an implementation that intersected the clip with
-    /// <c>frameRect</c> would cut the corners off all four of the turned frames and off both halves
+    /// clips a frame to the page's content block and not to its own rectangle, and two frames here
+    /// paint outside theirs — so an implementation that intersected the clip with
+    /// <c>frameRect</c> would cut the corners off <c>Rect 45</c> and off both halves
     /// of <c>Across The Break</c>.
     /// </para>
     /// </remarks>
@@ -359,15 +365,15 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Rect 45", Turned(Rect(1, 2, 3, 5), 2700000), 1, 0),
             new Expect("Ellipse FlipV", Rect(4, 2, 6, 5), 1, 0),
             new Expect("Arrow FlipH", Rect(7, 2, 9, 5), 1, 0),
-            new Expect("Text Rot90", Turned(Rect(1, 7, 3, 10), 5400000), 1, 1),
-            new Expect("Text Rot270", Turned(Rect(4, 7, 6, 10), 16200000), 1, 1),
+            new Expect("Text Rot90", Rect(1, 7, 3, 10), 1, 1),
+            new Expect("Text Rot270", Rect(4, 7, 6, 10), 1, 1),
             new Expect("Body Rot90", Rect(7, 7, 9, 10), 1, 1),
             new Expect("Across The Break", Turned(Rect(1, 13, 13, 16), 1200000), 2, 1));
 
         Frames(
             pages[1],
-            new Expect("Arrow FlipH Rot90", Turned(Rect(10, 2, 12, 5, strip: 9), 5400000), 1, 0),
-            new Expect("Upright Rotated", Turned(Rect(10, 7, 12, 10, strip: 9), 5400000), 0, 1, Texts: 1),
+            new Expect("Arrow FlipH Rot90", Rect(10, 2, 12, 5, strip: 9), 1, 0),
+            new Expect("Upright Rotated", Rect(10, 7, 12, 10, strip: 9), 0, 1, Texts: 1),
             new Expect("Across The Break", Turned(Rect(1, 13, 13, 16, strip: 9), 1200000), 2, 1));
 
         // §10.1's "drawn clipped on each page it reaches", and the frame the fixture carries for it:

@@ -167,7 +167,8 @@ public sealed class ShapeFramePainterTests
             Frame,
             Where,
             report,
-            text.Layout);
+            text.Layout,
+            TestPictures.None);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
 
@@ -208,7 +209,8 @@ public sealed class ShapeFramePainterTests
             Frame,
             Where,
             report,
-            text.Layout);
+            text.Layout,
+            TestPictures.None);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
 
@@ -519,7 +521,7 @@ public sealed class ShapeFramePainterTests
     private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
     {
         using var text = ShapeTextStage.Create(report);
-        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout);
+        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout, TestPictures.None);
     }
 
     /// <summary>The plan's ops on a page at the sheet's own origin and scale.</summary>

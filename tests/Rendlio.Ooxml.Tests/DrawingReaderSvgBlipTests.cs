@@ -138,11 +138,11 @@ public sealed class DrawingReaderSvgBlipTests
     }
 
     /// <summary>
-    /// Only an anchored picture reads its SVG: a shape's picture fill is FS-19 §4's, and a picture
-    /// inside a group is a member no painter reaches yet (RE-1857), so neither carries one.
+    /// A shape's picture fill is FS-19 §4's and reads no SVG; a picture inside a group is a picture,
+    /// and its member carries what an anchored one's frame does (RE-1857).
     /// </summary>
     [Fact]
-    public void Only_an_anchored_picture_reads_its_svg()
+    public void A_grouped_picture_reads_its_svg_and_a_shapes_fill_does_not()
     {
         DrawingFrame shape = Single(Anchor(
             """<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>"""
@@ -157,7 +157,11 @@ public sealed class DrawingReaderSvgBlipTests
             + "</xdr:grpSp>"));
         group.Kind.ShouldBe(DrawingFrameKind.GroupShape);
         group.SvgSource.ShouldBe(PictureSource.None);
-        group.SvgPartName.ShouldBeNull();
+
+        DrawingFrame picture = DrawingFrames.Pictures(group).ShouldHaveSingleItem();
+        DrawingFrame anchored = Single(Anchor(PictureElement(ExcelBlip("rId1", SvgBlip("rId3")), string.Empty)));
+        (picture.SvgSource, picture.SvgPartName, picture.ImagePartName)
+            .ShouldBe((PictureSource.Embedded, anchored.SvgPartName, anchored.ImagePartName));
     }
 
     /// <summary>

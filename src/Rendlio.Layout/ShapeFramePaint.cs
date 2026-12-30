@@ -94,6 +94,10 @@ internal sealed record ShapeStrokeOp(
 /// </remarks>
 internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp;
 
+/// <summary>A picture standing in the group, between the shapes it was written between (FS-19 §9.2).</summary>
+/// <param name="Picture">The picture arm's own plan, in sheet points like everything else here.</param>
+internal sealed record ShapePictureOp(IChartFramePlan Picture) : ShapePaintOp;
+
 /// <summary>
 /// FS-19 §10.1's half of one drawn frame: what it paints, in sheet points, emitted once per page
 /// that holds part of it.
@@ -166,6 +170,10 @@ internal sealed class ShapeFramePlan : IChartFramePlan
 
                 case ShapeTextOp text:
                     Text(emitted, text, transform, clip);
+                    break;
+
+                case ShapePictureOp picture:
+                    emitted.AddRange(picture.Picture.Paint(transform, clip));
                     break;
 
                 default:

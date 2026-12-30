@@ -533,19 +533,19 @@ desktop-Excel save under `CHT/chartex`, RE-1368 one more committed copy of an ex
 **seven** more under `REC/format-eval-certify-*` — the second, third, fourth, fifth and sixth
 landings to move all three cardinals, the fourth of those without a new Excel reading behind it
 and the last two second in size only to the first, RE-1158's eight — RE-1244 four
-generator-authored render fixtures under `CHT/`, which move the first two only, and RE-1298 one
-more desktop-Excel save under `IMG/picture-crop`, the seventh landing to move all three and the
-first from a second Excel build), and it is why
+generator-authored render fixtures under `CHT/`, which move the first two only, and RE-1298 and
+RE-1857 one more desktop-Excel save each under `IMG/picture-crop` and `IMG/grouped-pictures`, the
+seventh and eighth landings to move all three, from a second and a third Excel build), and it is why
 `OPEN-26` is narrowed rather than closed.** The cardinals below are gated rather than recorded —
 `WorkbookProbeReaderTests` walks the whole of `spec/fixtures/` and asserts each one, so a new Excel
 save or an unexpected wrapped drawing part reddens instead of leaving this paragraph quietly false.
-Of 267 workbooks under `spec/fixtures/`, 259 open as packages and **forty-one** are desktop-Excel
-saves — the third cardinal has moved six times since the measurement, when RE-1158's eight and
+Of 268 workbooks under `spec/fixtures/`, 260 open as packages and **forty-two** are desktop-Excel
+saves — the third cardinal has moved seven times since the measurement, when RE-1158's eight and
 RE-1153's two landed, again when RE-1163's six did, again when RE-1240's one did and again when
 RE-1246's seven did and again when RE-1185's seven formatting-profile certification fixtures
-did, and again when RE-1298's one did, from Excel 16.0.20430 where the forty before it are all
-16.0.20326, and not one of
-those thirty-two is the counter-example the row is waiting for; one of the forty-one is not a
+did, and again when RE-1298's one and RE-1857's one did, from Excel 16.0.20430 and 16.0.20625 where
+the forty before them are all 16.0.20326, and not one of
+those thirty-three is the counter-example the row is waiting for; one of the forty-two is not a
 move of that kind at all but a second *copy* of one of RE-1163's six (RE-1368 committed
 `CHT/date-axis`'s bytes again as `LAY/hash-hinting-budget`, for the `@bestFit` column width FS-03
 §8.1 needs and re-packing would destroy), so it is one more package carrying an Excel save's markup
@@ -553,11 +553,11 @@ and no more Excel readings than before; RE-1233's two image fixtures, RE-1244's 
 render fixtures, RE-1248's `IMG/anchored-pictures`, RE-1163's two line render fixtures, RE-1342's
 `LAY/show-zeros`, RE-1922's `LAY/default-paper`, RE-1921's `PARSE/tables` and RE-1254's `IMG/svg-icons` and
 `IMG/svg-fallback` moved the first two and not the third: thirteen are generator-authored, and `PARSE/tables`
-was made in Excel and written again without its traces; all forty-one
+was made in Excel and written again without its traces; all forty-two
 carry an `mc:AlternateContent` in `xl/workbook.xml` — the `x15ac:absPath` wrapper, one
 `mc:Choice Requires="x15"` and no `mc:Fallback` — and `x15` is not in `OoxmlNamespaces.Understood`.
 So every workbook desktop Excel saves lands on the drop branch, at the first walk. **Two of the
-forty-five** packages in the tree that hold a drawing part carry the wrapper, and only one of them
+forty-six** packages in the tree that hold a drawing part carry the wrapper, and only one of them
 leaves what the count is evidence for where it was: `LAY/shapes-basic` carries it because RE-1228
 wrote it in on purpose — FS-03 §14's form-control recognition row records Excel writing a control's
 shape inside an `mc:AlternateContent`, so FS-19's fixture carries one for the resolver to be
@@ -579,11 +579,11 @@ Fallback, so §2.3 **resolves** it rather than dropping it, and the drop census 
 on is unmoved. The twenty-eighth is RE-1368's `LAY/hash-hinting-budget`, the last of RE-1163's six
 probes committed a second time; it is the same bytes and therefore the same answer, which is why it
 moves the cardinal and nothing the cardinal argues. What has moved is the claim that no real
-producer wraps a drawing — fifteen of the sixteen *packages* here whose drawing parts a producer
+producer wraps a drawing — sixteen of the seventeen *packages* here whose drawing parts a producer
 wrote carry none, and the one carries it with a Fallback. The twenty-ninth through thirty-fifth are
 RE-1246's seven M6 family probes (the unpublished oracle-probe record FS-05-m6-families), producer
 saves every one, and not one of their forty-four drawing parts is wrapped — so what separates the
-single wrapped package is measured rather than assumed: it is the only one of the sixteen holding a
+single wrapped package is measured rather than assumed: it is the only one of the seventeen holding a
 *chartEx* frame, and Excel leaves an ordinary chart frame bare. The thirty-sixth through
 thirty-ninth are RE-1244's four `CHT/` render fixtures — `column-clustered-basic`,
 `bar-clustered-negative`, `axis-autoscale-matrix` and `no-cache-detect` — generator-authored too,
@@ -592,11 +592,9 @@ generator-authored as well, with two unwrapped drawing parts; the forty-first an
 RE-1163's two line render fixtures, `CHT/line-markers-gaps` and `CHT/series-color-cycle`,
 generator-authored too and carrying four unwrapped drawing parts between them; and the forty-third
 and forty-fourth are RE-1254's `IMG/svg-icons` and `IMG/svg-fallback`, generator-authored with one
-unwrapped drawing part each. The forty-first and forty-second are
-RE-1163's two line render fixtures, `CHT/line-markers-gaps` and `CHT/series-color-cycle`,
-generator-authored, with four unwrapped drawing parts between them. The forty-third is RE-1298's
-`IMG/picture-crop`, a producer's save from a second Excel build, whose one drawing part is
-unwrapped. The cardinal counts packages
+unwrapped drawing part each. The forty-fifth and forty-sixth are RE-1298's `IMG/picture-crop` and
+RE-1857's `IMG/grouped-pictures`, producer's saves from a second and a third Excel build, whose one
+drawing part each is unwrapped. The cardinal counts packages
 holding a drawing part rather than drawing parts, and since RE-1163 the two differ:
 `LAY/drawing-frame-pages` holds two, each chart probe holds between three and eighteen,
 `CHT/axis-autoscale-matrix` holds eight, `CHT/no-cache-detect` two and `IMG/anchored-pictures`

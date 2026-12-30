@@ -117,20 +117,17 @@ public sealed class MediaNormalisationSvgTests
     }
 
     /// <summary>
-    /// An SVG part the drawing reaches and no anchored picture embeds — here, a picture inside a
-    /// group, which no painter reaches yet (RE-1857) — takes §2.1's per-part sentence: one W4104 and
-    /// one <c>F-IMG-svg</c> <c>unsupported</c>, named by the part.
+    /// An SVG part the drawing reaches and no picture embeds — a shape's picture fill is the one way
+    /// left (RE-1858) — takes §2.1's per-part sentence: one W4104 and one <c>F-IMG-svg</c>
+    /// <c>unsupported</c>, named by the part.
     /// </summary>
     [Fact]
-    public void An_svg_part_no_anchored_picture_embeds_is_reported_once_by_its_name()
+    public void An_svg_part_no_picture_embeds_is_reported_once_by_its_name()
     {
         MediaRunResult run = MediaRun.Of(MediaPackages.Build(
             Sheet,
             [Png(), Svg()],
-            [
-                SvgPicture("Grouped icon", png: 0, svg: 1) with { InGroup = true },
-                SvgPicture("Second grouped icon", png: 0, svg: 1) with { InGroup = true },
-            ]));
+            [new PictureFrame("Plain", MediaPart.EmbedId(0))]));
 
         ReportWarning warning = run.Warning(ParseWarnings.SvgNotRendered);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
@@ -138,35 +135,34 @@ public sealed class MediaNormalisationSvgTests
         warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("xl/media/image2.svg");
 
         FeatureEntry entry = run.Feature(Features.F_IMG_Svg, FeatureStatus.Unsupported);
-        entry.Count.ShouldBe(1, "one part, two grouped pictures: the per-part rule §2.1's detection rows state");
+        entry.Count.ShouldBe(1);
         entry.Detail.ShouldBe(MediaParts.SvgNotDrawnDetail);
         run.ExitCode.ShouldBe(2);
-
-        // The grouped pictures' parts are never opened — MediaNormalisation walks anchored frames —
-        // and the PNG part, a pass-through payload, earns no sentence here at all.
-        run.Media.ShouldBeEmpty();
-        run.Count(ParseWarnings.MediaNotRendered).ShouldBe(0);
+        run.Media.ContainsKey("xl/media/image2.svg").ShouldBeFalse();
     }
 
     /// <summary>
-    /// The per-part sentence is for parts no anchored picture names, and no other: a part an
-    /// anchored SVG picture embeds is that picture's to report, even when a grouped picture embeds it
-    /// too.
+    /// A part a picture embeds is that picture's to report and never named here — an anchored picture's
+    /// or one inside a group (RE-1857) — and both its payloads are admitted; a hidden picture's part is
+    /// spoken for as well, and not opened.
     /// </summary>
-    [Fact]
-    public void A_part_an_anchored_picture_embeds_is_never_reported_by_its_name()
+    /// <param name="inGroup">Whether the picture stands in a group.</param>
+    /// <param name="hidden">Whether it is hidden.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_part_a_picture_embeds_is_never_reported_by_its_name(bool inGroup, bool hidden)
     {
         MediaRunResult run = MediaRun.Of(MediaPackages.Build(
             Sheet,
             [Png(), Svg()],
-            [
-                SvgPicture("Anchored icon", png: 0, svg: 1),
-                SvgPicture("Grouped icon", png: 0, svg: 1) with { InGroup = true },
-            ]));
+            [SvgPicture("Icon", png: 0, svg: 1) with { InGroup = inGroup, Hidden = hidden }]));
 
         run.Count(ParseWarnings.SvgNotRendered).ShouldBe(0);
         run.HasFeature(Features.F_IMG_Svg, FeatureStatus.Unsupported).ShouldBeFalse();
-        run.Media.ContainsKey("xl/media/image2.svg").ShouldBeTrue();
+        run.Media.Keys.Order(StringComparer.Ordinal)
+            .ShouldBe(hidden ? [] : ["xl/media/image1.png", "xl/media/image2.svg"]);
     }
 
     private static MediaPart Png() =>

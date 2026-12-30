@@ -94,9 +94,9 @@ internal static class PictureFramePainter
         + "drawn: a faithful absence, so this is skipped rather than approximated.";
 
     private const string NoRectangleDetail =
-        "§14: the picture's anchor does not state the elements its kind is defined by — a "
-        + "oneCellAnchor with no xdr:ext, a twoCellAnchor missing a corner, an absoluteAnchor without "
-        + "both — so the section gives it no rectangle and nothing is drawn.";
+        "§14: nothing places the picture. Its anchor does not state the elements its kind is defined by "
+        + "— a oneCellAnchor with no xdr:ext, a twoCellAnchor missing a corner, an absoluteAnchor "
+        + "without both — or, inside a group, its a:xfrm states no a:off or no a:ext. Nothing is drawn.";
 
     private const string NoAreaDetail =
         "§14: the picture's rectangle has no area on one axis — a collapsed row or column, or an "
@@ -202,13 +202,8 @@ internal static class PictureFramePainter
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        // A one-cell or absolute anchor states its own extent, turned as an anchor keeps it; a two-cell
-        // picture's extent is its a:xfrm's, which is the unturned box.
         IrRect? stated = ShapeFramePainter.StatedBox(frame);
-        IrRect size = stated ?? ShapeFramePainter.UnstatedBox;
-        PictureBox box = frame.Anchor.Kind == DrawingAnchorKind.TwoCell
-            ? PictureBox.Of(size, frame.Transform, ShapeTransform.Identity)
-            : PictureBox.Anchored(frame, size);
+        var box = PictureBox.Of(stated ?? ShapeFramePainter.UnstatedBox, frame.Transform, ShapeTransform.Identity);
         _ = PlanIn(frame, box, stated is not null, where, sources, report);
     }
 

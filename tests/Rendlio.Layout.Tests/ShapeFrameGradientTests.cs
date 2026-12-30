@@ -294,7 +294,8 @@ public sealed class ShapeFrameGradientTests
             Frame,
             Where,
             report,
-            text.Layout));
+            text.Layout,
+            TestPictures.None));
 
         ops.OfType<IrFillPathOp>().Count().ShouldBe(32);
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
@@ -719,7 +720,8 @@ public sealed class ShapeFrameGradientTests
             Frame,
             Where,
             report,
-            text.Layout));
+            text.Layout,
+            TestPictures.None));
 
         ops.OfType<IrFillPathOp>().Count().ShouldBe(32 + 26);
 
@@ -830,11 +832,11 @@ public sealed class ShapeFrameGradientTests
             PrintsWithSheet: true);
 
         var diagnosed = new ReportBuilder(LayoutStageMessages.Messages);
-        ShapeFramePainter.Grade(frame, Where, diagnosed);
+        ShapeFramePainter.Grade(frame, Where, TestPictures.None, diagnosed);
 
         var converted = new ReportBuilder(LayoutStageMessages.Messages);
         using var text = ShapeTextStage.Create(converted);
-        ShapeFramePainter.Plan(frame, new IrRect(0.0, 0.0, 100.0, 100.0), Where, converted, text.Layout)
+        ShapeFramePainter.Plan(frame, new IrRect(0.0, 0.0, 100.0, 100.0), Where, converted, text.Layout, TestPictures.None)
             .ShouldNotBeNull()
             .Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 100.0, 100.0))
             .OfType<IrFillPathOp>()
@@ -865,7 +867,7 @@ public sealed class ShapeFrameGradientTests
     private static ShapeFramePlan? Plan(DrawingFrame frame, ReportBuilder report)
     {
         using var text = ShapeTextStage.Create(report);
-        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout);
+        return ShapeFramePainter.Plan(frame, Frame, Where, report, text.Layout, TestPictures.None);
     }
 
     /// <summary>The plan's ops on a page at the sheet's own origin and scale.</summary>
@@ -943,7 +945,7 @@ public sealed class ShapeFrameGradientTests
         using var text = ShapeTextStage.Create(report);
         return
         [
-            .. (ShapeFramePainter.Plan(frame, rect, Where, report, text.Layout)?.Paint(new FrameTransform(0.0, 0.0, 1.0), rect) ?? [])
+            .. (ShapeFramePainter.Plan(frame, rect, Where, report, text.Layout, TestPictures.None)?.Paint(new FrameTransform(0.0, 0.0, 1.0), rect) ?? [])
                 .OfType<IrFillPathOp>(),
         ];
     }

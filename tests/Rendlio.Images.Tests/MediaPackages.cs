@@ -58,7 +58,7 @@ internal sealed record PictureFrame(string Name, string? EmbedId)
     /// <summary>
     /// Wraps the picture in an <c>xdr:grpSp</c>, so the anchor's content element is a group and the
     /// picture is one of its members. FS-03 §14 makes that one frame of kind
-    /// <c>GroupShape</c> — the boundary FS-19 owns — and no picture at all.
+    /// <c>GroupShape</c>, whose member is a picture like any other (FS-19 §9.3).
     /// </summary>
     /// <remarks>
     /// Every group written states a whole child space — <c>a:off</c>, <c>a:ext</c>, <c>a:chOff</c>

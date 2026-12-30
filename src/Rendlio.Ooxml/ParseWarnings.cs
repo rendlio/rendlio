@@ -180,10 +180,9 @@ public static class ParseWarnings
     /// operators.</para>
     /// <para><b>Raised by two stages since RE-1254, about two subjects.</b> Layer 7's picture arm
     /// raises it per <em>picture</em>, and its <c>{0}</c> is the picture's <c>xdr:cNvPr/@name</c>;
-    /// the images module raises it per <em>part</em> for an SVG part that no anchored picture
-    /// embeds — a picture inside a group, which no painter reaches yet, or a shape's picture fill —
-    /// and its <c>{0}</c> is then the part name. A part an anchored picture does embed is never
-    /// named here, because the picture's own sentence already covers it.</para>
+    /// the images module raises it per <em>part</em> for an SVG part that no picture embeds — a
+    /// shape's picture fill — and its <c>{0}</c> is then the part name. A part a picture does embed is
+    /// never named here, because the picture's own sentence already covers it.</para>
     /// </remarks>
     public const string SvgNotRendered = "W4104";
 

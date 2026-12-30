@@ -290,8 +290,8 @@ internal sealed class DrawingMlReader
     /// <remarks>
     /// Attributes only: <c>a:off</c> and <c>a:ext</c> are the element's children, and the caller's
     /// walk reaches them in document order — <c>a:ext</c> through <see cref="ReadPictureExtent"/>,
-    /// <c>a:off</c> not at all, because a top-level picture's rectangle is its anchor's
-    /// (<see cref="PictureTransform"/> says why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c>
+    /// and for a grouped picture alone <c>a:off</c> through <see cref="ReadPictureOffset"/>, because a
+    /// top-level picture's rectangle is its anchor's (<see cref="PictureTransform"/> says why). The same <c>@rot</c>, <c>@flipH</c> and <c>@flipV</c>
     /// readers <see cref="ReadTransform"/> uses, so a malformed value takes the same W2010 and the same
     /// default on both paths.
     /// </remarks>
@@ -311,6 +311,14 @@ internal sealed class DrawingMlReader
     /// malformed side takes the same W2010 on both paths.
     /// </remarks>
     internal EmuVector? ReadPictureExtent(XmlReader reader) => Size(reader, "cx", "cy", "xfrm/a:ext");
+
+    /// <summary>
+    /// Reads the <c>a:off</c> of a grouped picture's <c>a:xfrm</c>, which places it in the group's
+    /// child space (FS-19 §9.1), leaving the reader where it is.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The offset, with each side the element does not state at 0.</returns>
+    internal EmuVector? ReadPictureOffset(XmlReader reader) => Point(reader, "x", "y", "xfrm/a:off");
 
     /// <summary>
     /// Reads a picture's <c>a:srcRect</c> (FS-03 §14.1), leaving the reader where it is.

@@ -36,14 +36,14 @@ public sealed class CommittedWorkbookCompressionTests
     private const ushort Stored = 0;
 
     /// <summary>
-    /// The forty-one workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
+    /// The forty-two workbooks under <c>spec/</c> that <b>desktop Excel wrote</b>, deflate and all.
     /// </summary>
     /// <remarks>
-    /// <para>Eight groups and one copy of a file in one of them, and in all eight each file is a
+    /// <para>Nine groups and one copy of a file in one of them, and in all nine each file is a
     /// reading whose evidence is the bytes Excel produced. <c>Fs06Open2ProbeEvidenceTests</c> hashes
     /// the row-height eight against
     /// The unpublished oracle-probe record FS-06-open-2-row-padding, and that class also holds the
-    /// whole of this list against the tree — these forty-one are the only Excel-authored workbooks
+    /// whole of this list against the tree — these forty-two are the only Excel-authored workbooks
     /// in it as Excel saved them; <c>PARSE/tables</c> was made in Excel too and is stored again here. Re-packing one would destroy the thing it is for.</para>
     /// <para>FS-06 OPEN-2's row-height sweep is the eight under
     /// <c>spec/fixtures/TXT/default-row-height-excel-sweep/</c>; FS-03 OPEN-1's MDW sweep
@@ -85,7 +85,14 @@ public sealed class CommittedWorkbookCompressionTests
     /// pictures whose <c>a:srcRect</c>, <c>a:xfrm</c> and anchors are Excel's own writer's, which is
     /// the evidence it is — the first save in the tree from Excel 16.0.20430 rather than 20326.
     /// <c>tools/oracle-probe/fs03-picture-crop.ps1 -Verb author</c> is the driver that wrote it.</para>
-    /// <para>All forty-one are outside the defect this class exists for: nothing in this
+    /// <para><c>spec/fixtures/IMG/grouped-pictures/input.xlsx</c> is FS-19 §9.1's grouped pictures
+    /// (2026-12-29, RE-1857), saved by Excel 16.0.20625: what Excel writes for a picture in a group
+    /// that is stretched, turned, mirrored, nested or cut by a page.
+    /// <c>tools/oracle-probe/fs03-grouped-pictures.ps1 -Verb author</c> is the driver that wrote
+    /// it. In this file and in <c>picture-crop</c> the driver has emptied the names and the folder
+    /// Excel stamps into <c>docProps/</c> and <c>xl/workbook.xml</c>; every other part is as Excel
+    /// saved it.</para>
+    /// <para>All forty-two are outside the defect this class exists for: no generator in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
@@ -106,6 +113,7 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/CHT/stock/input.xlsx",
         "spec/fixtures/CHT/surface/input.xlsx",
         "spec/fixtures/CHT/view3d/input.xlsx",
+        "spec/fixtures/IMG/grouped-pictures/input.xlsx",
         "spec/fixtures/IMG/picture-crop/input.xlsx",
         "spec/fixtures/LAY/hash-hinting-budget/input.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-aptos-11-bold.xlsx",

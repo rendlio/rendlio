@@ -538,8 +538,8 @@ public sealed class DrawingReaderTests
     }
 
     /// <summary>
-    /// The cap counts anchored <em>pictures</em>: a sheet of shapes costs no decode, and a picture
-    /// inside an <c>xdr:grpSp</c> is a member of a group frame this reader does not descend into.
+    /// The cap counts <em>pictures</em>, wherever they stand: a sheet of shapes costs no decode, and a
+    /// picture inside an <c>xdr:grpSp</c> costs the one an anchored picture does (RE-1857).
     /// </summary>
     [Fact]
     public void The_image_cap_counts_pictures_and_not_every_anchor()
@@ -554,9 +554,11 @@ public sealed class DrawingReaderTests
             + """<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="G"/></xdr:nvGrpSpPr>"""
             + """<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="4" name="M"/></xdr:nvPicPr>"""
             + """<xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></xdr:grpSp>""");
+        string sheet = Root(shape + group + PictureAnchor());
 
-        Read(Root(shape + group + PictureAnchor()), ResourceLimits.Defaults with { MaxImagesPerSheet = 1 })
-            .Frames.Count.ShouldBe(3);
+        Read(sheet, ResourceLimits.Defaults with { MaxImagesPerSheet = 2 }).Frames.Count.ShouldBe(3);
+        Should.Throw<ResourceLimitException>(() => Read(sheet, ResourceLimits.Defaults with { MaxImagesPerSheet = 1 }))
+            .Kind.ShouldBe(LimitKind.ImagesPerSheet);
     }
 
     /// <summary>A hidden picture still counts: @hidden is a display property, not a decode saved.</summary>
