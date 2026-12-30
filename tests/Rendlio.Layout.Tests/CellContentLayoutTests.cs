@@ -2091,6 +2091,25 @@ public sealed class CellContentLayoutTests
             Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, Indent = indent } })
             .Count.ShouldBe(pages);
 
+    /// <summary>
+    /// A text ends with its last character, also where that shows nothing: a database fills a column of a fixed width
+    /// up with blanks, and Excel prints the pages they reach (measured, build 16.0.20625).
+    /// </summary>
+    /// <param name="shown">What can be seen of the text.</param>
+    /// <param name="filler">The character behind it.</param>
+    /// <param name="count">How many of them.</param>
+    /// <param name="pages">How many pages Excel prints.</param>
+    [Theory]
+    [InlineData("Name", ' ', 100, 1)]
+    [InlineData("Name", ' ', 200, 2)]
+    [InlineData("Name", ' ', 1000, 6)]
+    [InlineData("", ' ', 250, 2)]
+    [InlineData("", ' ', 3000, 6)]
+    [InlineData("Name", ' ', 250, 2)]
+    [InlineData("x", '\t', 300, 4)]
+    public void Blanks_at_the_end_of_a_text_take_the_pages_they_take_in_Excel(string shown, char filler, int count, int pages) =>
+        Pages([TestSheets.Text("A1", shown + new string(filler, count))], Xf()).Count.ShouldBe(pages);
+
     /// <summary>Where the one text of a row begins on each page, or <see langword="null"/> where it does not stand.</summary>
     private static List<double?> TextOnPages(Cell[] cells, HorizontalAlignment horizontal, params DefinedName[] names) =>
         [.. Pages(cells, Aligned(horizontal), names).Select(static page => page.Ops.OfType<IrTextOp>()
