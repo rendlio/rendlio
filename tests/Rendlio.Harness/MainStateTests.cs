@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Rendlio.Harness;
 
@@ -154,13 +155,48 @@ public sealed partial class MainStateTests : IDisposable
     [Fact]
     public void Everything_the_script_looks_at_is_there()
     {
-        string script = File.ReadAllText(Path.Combine(HarnessRepoPaths.Root, "tools", "real-workbooks", "from-main.ps1"));
-        string list = script[script.IndexOf("$makesTheNumbers = @(", StringComparison.Ordinal)..script.IndexOf("if ($Also)", StringComparison.Ordinal)];
-
-        string[] paths = [.. Quoted().Matches(list).Select(static match => match.Groups[1].Value).Where(static path => !path.StartsWith(':'))];
+        string[] paths = LookedAt();
 
         paths.ShouldContain("src");
         paths.Where(static path => !Path.Exists(Path.Combine(HarnessRepoPaths.Root, path))).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A project of the engine also builds in what lies outside <c>src</c>: the shapes, the icons, the heights of Excel's
+    /// lines. A change of such a file moves pages as a change of the code does.
+    /// </summary>
+    [Fact]
+    public void Everything_the_engine_is_built_from_is_looked_at()
+    {
+        string[] paths = LookedAt();
+
+        string[] outside =
+        [
+            .. Directory.EnumerateFiles(Path.Combine(HarnessRepoPaths.Root, "src"), "*.csproj", SearchOption.AllDirectories)
+                .SelectMany(BuiltIn)
+                .Where(static file => !file.StartsWith("src/", StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        outside.ShouldContain("spec/drawing/preset-geometries.json");
+        outside.Where(file => !paths.Any(path => file == path || file.StartsWith(path + "/", StringComparison.Ordinal))).ShouldBeEmpty();
+    }
+
+    /// <summary>The files a project builds in, from the folder of the engine.</summary>
+    private static IEnumerable<string> BuiltIn(string project) =>
+        XDocument.Load(project).Descendants()
+            .Where(static item => item.Name.LocalName is "EmbeddedResource" or "Compile")
+            .SelectMany(static item => ((string?)item.Attribute("Include") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(file => Path.GetFullPath(file.Replace('\\', '/'), Path.GetDirectoryName(project)!))
+            .Select(static file => Path.GetRelativePath(HarnessRepoPaths.Root, file).Replace('\\', '/'));
+
+    /// <summary>The paths the script holds against main's.</summary>
+    private static string[] LookedAt()
+    {
+        string script = File.ReadAllText(Path.Combine(HarnessRepoPaths.Root, "tools", "real-workbooks", "from-main.ps1"));
+        string list = script[script.IndexOf("$makesTheNumbers = @(", StringComparison.Ordinal)..script.IndexOf("if ($Also)", StringComparison.Ordinal)];
+        return [.. Quoted().Matches(list).Select(static match => match.Groups[1].Value).Where(static path => !path.StartsWith(':'))];
     }
 
     [GeneratedRegex(@"'([^'\s]+)'")]
