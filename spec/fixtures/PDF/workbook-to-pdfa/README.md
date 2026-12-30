@@ -11,7 +11,7 @@ assert what the emitter writes, and neither has an `input.xlsx` to show that a *
 profile at all.
 
 **Expected outcome:** one PDF/A-2b file of **13 414 bytes**, one page, `result.status = "success"`
-with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
+with no warning and no entry in the report, and `pages.count = 1`.
 
 ## Why this fixture exists
 

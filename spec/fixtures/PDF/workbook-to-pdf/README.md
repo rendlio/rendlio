@@ -13,7 +13,7 @@ that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/c
 that is this one's subject.
 
 **Expected outcome:** one PDF 1.7 file of **13 225 bytes**, one page, `result.status = "success"`
-with no warning at all — the status is the one `approximated` entry's, below — and `pages.count = 1`.
+with no warning and no entry in the report, and `pages.count = 1`.
 
 ## Intent
 
