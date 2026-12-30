@@ -190,7 +190,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }
-  - { id: F-IMG-picture,    area: IMG, title: "anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame",        milestone: M1,  fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/anchored-pictures, IMG/dangling-blip] }
+  - { id: F-IMG-picture,    area: IMG, title: "anchored JPEG/PNG picture (xdr:pic) drawn at its FS-03 §14 frame",        milestone: M1,  fs: FS-01, fixtures: [IMG/anchored-picture-png-jpeg, IMG/anchored-pictures, IMG/dangling-blip, IMG/picture-crop] }
   - { id: F-IMG-svg,        area: IMG, title: "SVG pictures translated to IR paths (vector)",                 milestone: M1,  fs: FS-01, fixtures: [IMG/svg-icons, IMG/svg-fallback] }
   - { id: F-IMG-transcode,  area: IMG, title: "Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported", milestone: M1,  fs: FS-01, fixtures: [IMG/raster-transcode] }
 

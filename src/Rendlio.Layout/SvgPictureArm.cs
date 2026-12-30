@@ -133,7 +133,7 @@ internal static class SvgPictureArm
 
         string name = where.ObjectId ?? string.Empty;
         MediaImage? fallback = Fallback(frame, media);
-        string? constructs = PictureFramePainter.Unapplied(frame);
+        string? constructs = PictureFramePainter.Unapplied(frame, cropDrawn: false);
 
         if (frame.SvgSource != PictureSource.Embedded
             || frame.SvgPartName is not { } part

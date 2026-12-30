@@ -21,7 +21,8 @@ One workbook, two sheets, and the whole of §14.1's picture arm between them:
 | one part embedded by three pictures | sheet 1 | FS-08 §3: `images[]` holds the part once and the page names it three times |
 | a transparent pixel over a filled cell | sheet 1 | FS-07 §6 row 4's alpha arriving on a page from a workbook: the fill shows through |
 | `cNvPr/@hidden` and `clientData/@fPrintsWithSheet="0"` | sheet 1 | §14.1's two faithful absences: drawn by nothing, `skipped` |
-| a 30° `a:xfrm/@rot` and an `a:srcRect` | sheet 1 | §14.1's documented fallback: drawn untransformed in the anchor rectangle, `approximated`, one **W3023** each |
+| a 30° `a:xfrm/@rot` | sheet 1 | §14.1's documented fallback: drawn untransformed in the anchor rectangle, `approximated`, one **W3023** |
+| an `a:srcRect` | sheet 1 | §14.1's crop, drawn (RE-1298): the whole source under a clip to the frame, `rendered` |
 | a picture across a manual row break | sheet 2 | §14.1's "whole frame under a per-page clip": the same rectangle on two pages, cut twice |
 
 ## The grid is stated, not measured
@@ -49,7 +50,7 @@ value. `xl/drawings/drawing1.xml` anchors seven pictures, in this document order
 | d | `Hidden picture` | `twoCellAnchor` | `col=2 row=5` → `col=4 row=7`, `cNvPr/@hidden="1"` | (112.5, 100, 112.5, 40) | `C6:D7` | `image1.png` | **not drawn**, `skipped` |
 | e | `Unprinted picture` | `twoCellAnchor` | `col=4 row=5` → `col=6 row=7`, `clientData/@fPrintsWithSheet="0"` | (225, 100, 112.5, 40) | `E6:F7` | `image1.png` | **not drawn**, `skipped` |
 | f | `Turned JPEG` | `twoCellAnchor` | `col=0 row=9` → `col=2 row=11`, `a:xfrm rot="1800000"` | (0, 180, 112.5, 40) | `A10:B11` | `image2.jpeg` | drawn unturned, `approximated` |
-| g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (168.75, 180, 112.5, 40) | `D10:E11` | `image1.png` | drawn uncropped, `approximated` |
+| g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (168.75, 180, 112.5, 40) | `D10:E11` | `image1.png` | drawn cropped (RE-1298) |
 
 `xdr:col`/`xdr:row` are 0-based in the markup and 1-based in the model; a `twoCellAnchor` whose
 `xdr:to` states offset 0 stops where that column and row begin (FS-03 **OPEN-49**'s half-open
@@ -72,7 +73,14 @@ never the frame's own rectangle (FS-03 §12 item 7):
 | b | (275.4, 74, 112.5, 40) | 1 | the second names `image2.jpeg` |
 | c | (50.4, 154, 112.5, 40) | 0 | `image1.png` again: one entry, a second op |
 | f | (50.4, 234, 112.5, 40) | 1 | `image2.jpeg` again |
-| g | (219.15, 234, 112.5, 40) | 0 | `image1.png` a third time |
+| g | (181.65, 234, 150, 40) | 0 | `image1.png` a third time |
+
+The cropped picture (g) carries a second `clipRect` inside its wrapper — its own frame,
+`(219.15, 234, 112.5, 40)` — and its op is the whole source over the rectangle FS-03 §14.1's inverse
+recovers (RE-1298): `112.5 / (1 − 0.25) = 150` pt wide, starting a quarter of that, 37.5 pt, left of
+the frame — `(168.75 − 37.5, 180, 150, 40)` in sheet points. So the frame opens at the centre of the
+source's left column: red over blue at its left edge, the transparent pixel and green beyond, and the
+quarter of the source left of the frame cut away by the clip.
 
 Five ops, two entries. The RGBA picture (a) sits over the four yellow cells, whose `fillRect`s layer 3
 draws before layer 7, and its top-right pixel is transparent — so the top-right quarter of its frame
@@ -148,15 +156,15 @@ A conversion — deterministic — writes, for the pictures:
 
 | entry | count | locations |
 |---|---|---|
-| `F-IMG-picture` `approximated` | 2 | `(Pictures, A10, "Turned JPEG")`, `(Pictures, D10, "Cropped PNG")` |
+| `F-IMG-picture` `approximated` | 1 | `(Pictures, A10, "Turned JPEG")` |
 | `F-IMG-picture` `skipped` | 2 | `(Pictures, C6, "Hidden picture")`, `(Pictures, E6, "Unprinted picture")` |
-| **W3023** (info) | 2 | `Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; …` and `Picture 'Cropped PNG': a:srcRect not applied; …` |
+| **W3023** (info) | 1 | `Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)` |
 | **W4212** (info) | 1 | `Break` — one frame cut by a page break |
 
-and exit **1** (the two `approximated`; W5002's metric substitution sits beside them). A diagnose writes the same four picture rows and W3023 × 2, and adds `F-IMG-picture`
-`rendered` count **4** — `Alpha PNG`, `Grey JPEG`, `Alpha PNG again` (no `ref`: an absolute anchor
-names no cell) and `Split PNG` — which FS-09 §3 drops from a conversion's report; it raises no W4212,
-a fact about a pagination. No `F-IMG-transcode`, `F-IMG-metafile` or W41xx: every part is a
+and exit **1** (the one `approximated`; W5002's metric substitution sits beside it). A diagnose writes the same three picture rows and the one W3023, and adds `F-IMG-picture`
+`rendered` count **5** — `Alpha PNG`, `Grey JPEG`, `Alpha PNG again` (no `ref`: an absolute anchor
+names no cell), `Cropped PNG` and `Split PNG` — which FS-09 §3 drops from a conversion's report; it
+raises no W4212, a fact about a pagination. No `F-IMG-transcode`, `F-IMG-metafile` or W41xx: every part is a
 pass-through payload.
 
 ## Assertions
@@ -177,9 +185,9 @@ pass-through payload.
 
 ## Expectation at this milestone
 
-**The golden moves when §14.1's fallbacks are retired**, and only then. The crop is expressible today
-(`clipRect` + `image` over the inflated rectangle) and is **RE-1298**'s to make faithful: `Cropped PNG`
-then gains a clip of its own and an op over `(168.75 − 0.25 × 150, 180, 150, 40)` in sheet points —
-the full picture is `112.5 / (1 − 0.25) = 150` pt wide and starts a quarter of that to the left — and
-its `approximated` entry and W3023 go. The rotation needs an IR transform (IR-RFC-002, proposed), and
-when one exists `Turned JPEG`'s op gains it. Nothing else here waits on anything.
+**The golden moves when §14.1's last fallback here is retired**, and only then. The crop moved it
+once already: **RE-1298** made it faithful, and `Cropped PNG` gained the clip and the op over
+`(168.75 − 0.25 × 150, 180, 150, 40)` in sheet points that this README used to predict, and lost its
+`approximated` entry and W3023. The rotation needs an IR transform (IR-RFC-002, proposed), and when
+one exists `Turned JPEG`'s op gains it. Nothing else here waits on anything. `IMG/picture-crop` is the
+crop arm's own fixture, over markup desktop Excel wrote.

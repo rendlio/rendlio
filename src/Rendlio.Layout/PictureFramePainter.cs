@@ -14,7 +14,8 @@ namespace Rendlio.Layout;
 /// <b>What is drawn: the admitted payload, whole, into §14's rectangle.</b> A picture whose bytes
 /// FS-01 §2.1's images module admitted to <see cref="WorkbookModel.Media"/> is drawn as one
 /// <c>image</c> op over its <c>frameRect</c> — FS-08 §3.1's op draws "scaled into rect", which is
-/// <c>a:stretch</c>'s default meaning and what §14.1 measured every ordinary picture to be.
+/// <c>a:stretch</c>'s default meaning and what §14.1 measured every ordinary picture to be — or, when
+/// it is cropped, over the larger rectangle its crop implies under a clip to <c>frameRect</c>.
 /// <see cref="DrawingLayer"/> owns the rest of the placement: it maps the rectangle onto every page
 /// whose slice it reaches and wraps each page's op in that page's own clip, so a picture straddling
 /// a break is drawn whole on each page with the same sheet-relative rectangle and cut differently —
@@ -32,19 +33,33 @@ namespace Rendlio.Layout;
 /// of any page and is <c>skipped</c>, which is FS-19 §11's grade for the same rectangle.
 /// </para>
 /// <para>
+/// <b>A crop is drawn, not approximated (RE-1298).</b> §14.1: <c>a:srcRect</c> crops the source and
+/// <c>frameRect</c> is the window that remains, so the whole raster is drawn over the rectangle the
+/// section's inverse recovers and clipped to <c>frameRect</c> — <c>clipRect</c> + <c>image</c>, the
+/// one construct of the sub-section FS-08 §3.1's op set expresses. The inverse is measured exact for
+/// an inset and for an outset, where the window is larger than the raster and the margin is paper.
+/// A crop that leaves less than one pixel of its source visible on either axis is not drawn at all,
+/// because Excel paints such a picture on no page — a faithful absence, <c>skipped</c>, the grade
+/// §14.1 gives <c>@hidden</c>. What Excel's export adds — snapping an inset window's edges to whole
+/// source pixels, under a third of a point on every crop the template census found — is FS-03
+/// <b>OPEN-60</b>'s.
+/// </para>
+/// <para>
 /// <b>What is drawn by the documented fallback.</b> §14.1: "any construct it cannot reproduce ships
 /// the documented fallback and is reported at the moment of decision … the untransformed picture
-/// in its anchor rectangle, plus one <c>F-IMG-picture</c> occurrence at <c>approximated</c>". This
-/// arm reproduces none of them yet, so every one the frame carries takes that fallback: a turn
-/// (<c>a:xfrm/@rot</c>), the two mirrors (<c>@flipH</c>, <c>@flipV</c>), a crop (<c>a:srcRect</c>), a
-/// tile (<c>a:tile</c>), and everything <see cref="PictureConstructs"/> names — a blip's recolour and
-/// transparency effects, a stated <c>a:fillRect</c>, Office's artistic effects, and the outline,
-/// fill, geometry and effect blocks of the picture's own <c>xdr:spPr</c>. The occurrence's
-/// <c>detail</c> is one fixed sentence for that whole rule (FS-09 §6), and <b>W3023</b> (info) names,
-/// per picture, every construct it carries — so a turned-and-outlined picture is two losses on one
-/// line rather than one loss in the count. Rotation and mirror need an IR transform (FS-08 §3.2 has
-/// none; IR-RFC-002 is the proposal); the crop is expressible today and is RE-1298's to make
-/// faithful, with the recolour transfer functions §14.1 measured.
+/// in its anchor rectangle, plus one <c>F-IMG-picture</c> occurrence at <c>approximated</c>". Every
+/// construct but the crop takes that fallback: a turn (<c>a:xfrm/@rot</c>), the two mirrors
+/// (<c>@flipH</c>, <c>@flipV</c>), a tile (<c>a:tile</c>), and everything
+/// <see cref="PictureConstructs"/> names — a blip's recolour and transparency effects, a stated
+/// <c>a:fillRect</c>, Office's artistic effects, and the outline, fill, geometry and effect blocks
+/// of the picture's own <c>xdr:spPr</c>. A crop beside one of them is still drawn: the fallback is
+/// the picture without the constructs it names, and the crop is not one of them. The occurrence's
+/// <c>detail</c> is one fixed sentence for that whole rule (FS-09 §6), and <b>W3023</b> (info)
+/// names, per picture, every construct it carries — so a turned-and-outlined picture is two losses
+/// on one line rather than one loss in the count. Rotation and mirror need an IR transform (FS-08
+/// §3.2 has none; IR-RFC-002 is the proposal). The recolour transfer functions §14.1 measured need
+/// a stage that rewrites a payload's samples, and none exists: this module hands the back-ends the
+/// admitted bytes verbatim and decodes nothing.
 /// </para>
 /// <para>
 /// <b>Once per (sheet, frame), whatever pages hold it.</b> Every entry is written when the plan is
@@ -85,17 +100,27 @@ internal static class PictureFramePainter
     /// </summary>
     private const string DegreesFormat = "0.######";
 
+    /// <summary><c>a:srcRect</c>'s units in a whole: thousandths of a percent, so 100000.</summary>
+    private const long WholeCrop = 100_000;
+
     private const string RenderedDetail =
-        "§14.1: the picture is drawn into its anchor rectangle, whole, on every page that rectangle "
-        + "reaches, each time clipped to that page's own part of the sheet.";
+        "§14.1: the picture is drawn into its anchor rectangle on every page that rectangle reaches, "
+        + "each time whole and clipped to that page's own part of the sheet; a cropped one is its "
+        + "whole source over the rectangle its a:srcRect implies, clipped to the anchor rectangle.";
 
     private const string FallbackDetail =
         "§14.1: the picture carries a construct layer 7 does not reproduce yet — a turn or a mirror "
-        + "(a:xfrm/@rot, @flipH, @flipV), a crop (a:srcRect), a tile or a stated a:fillRect, an "
-        + "a:blip effect such as a recolour or a transparency, or an outline, fill, geometry or "
-        + "effect in its xdr:spPr — so the documented fallback is drawn instead: the whole, "
-        + "untransformed picture stretched to its anchor rectangle. W3023 names which constructs "
-        + "each picture carries.";
+        + "(a:xfrm/@rot, @flipH, @flipV), a tile or a stated a:fillRect, an a:blip effect such as a "
+        + "recolour or a transparency, or an outline, fill, geometry or effect in its xdr:spPr — so "
+        + "the documented fallback is drawn instead: the untransformed picture stretched to its "
+        + "anchor rectangle, through its a:srcRect window when it states one. W3023 names which "
+        + "constructs each picture carries.";
+
+    private const string NoWindowDetail =
+        "§14.1: the picture's a:srcRect leaves less than one pixel of its source visible on at least "
+        + "one axis — opposite sides that sum to 100 % or more, or a window narrower than a pixel — "
+        + "and Excel paints such a picture on no page. Nothing is drawn: a faithful absence, so this "
+        + "is skipped rather than approximated.";
 
     private const string HiddenDetail =
         "§14.1: the picture carries xdr:cNvPr/@hidden, which Excel does not paint on any page, and "
@@ -164,8 +189,8 @@ internal static class PictureFramePainter
     /// <returns>
     /// The plan — a <see cref="PictureFramePlan"/> for a raster, an <see cref="SvgPicturePlan"/> for
     /// an SVG drawn as vector — or <see langword="null"/> when nothing is drawn: a picture that does
-    /// not print, or one with no usable bytes. A null plan emits no op and no
-    /// <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
+    /// not print, one with no usable bytes, or one whose crop leaves no pixel of it visible. A null
+    /// plan emits no op and no <c>save</c>/<c>restore</c> pair; the occurrence is written either way.
     /// </returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <remarks>
@@ -195,15 +220,83 @@ internal static class PictureFramePainter
             return choice switch
             {
                 { Vector: { } translation } => new SvgPicturePlan(translation, rect),
-                { Raster: { } fallback } => new PictureFramePlan(fallback, rect, images),
+                { Raster: { } fallback } => new PictureFramePlan(fallback, rect, images, uncropped: null),
                 _ => null,
             };
         }
 
-        return Decide(frame, where, images.Media, report) is { } image
-            ? new PictureFramePlan(image, rect, images)
-            : null;
+        if (Decide(frame, where, images.Media, report) is not { } image)
+        {
+            return null;
+        }
+
+        // Decide has already refused a crop that leaves no window, so a crop still here is drawn.
+        return Cropped(frame.Crop) is { } crop
+            ? new PictureFramePlan(image, rect, images, Uncropped(rect, crop))
+            : new PictureFramePlan(image, rect, images, uncropped: null);
     }
+
+    /// <summary>
+    /// §14.1's inverse for a crop: the rectangle the <em>whole</em> source raster occupies when its
+    /// <c>a:srcRect</c> leaves <paramref name="frame"/> as the visible window.
+    /// </summary>
+    /// <param name="frame">§14's <c>frameRect</c> — the cropped, visible rectangle.</param>
+    /// <param name="crop">
+    /// The crop, leaving a window on both axes (<see cref="LeavesAPixel"/>); any side may be
+    /// negative.
+    /// </param>
+    /// <returns>The rectangle the uncropped raster is drawn over, in the frame's own space.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The section's formula, term for term:</b> <c>fullW = ext.cx / (1 − l − r)</c> and
+    /// <c>fullX = ext.off.x − l · fullW</c>, with <c>frameRect</c> for <c>a:off</c>/<c>a:ext</c> —
+    /// §14 places a picture by its anchor, and §14.1 states that rectangle to be the cropped one.
+    /// Measured exact at both signs: the inset recovers the untouched control's own rectangle to the
+    /// EMU, and an outset or an all-negative crop puts the raster where Excel's export draws it,
+    /// whole and inside a frame larger than itself.
+    /// </para>
+    /// <para>
+    /// <b>The visible fraction is formed in integers</b>, <c>100000 − l − r</c> in 64 bits, so no
+    /// sum of four 32-bit attributes overflows and a fraction that is exactly representable — every
+    /// quarter, half and eighth — reaches the division exactly.
+    /// </para>
+    /// </remarks>
+    internal static IrRect Uncropped(IrRect frame, PictureCrop crop)
+    {
+        double width = frame.W * WholeCrop / (WholeCrop - crop.Left - crop.Right);
+        double height = frame.H * WholeCrop / (WholeCrop - crop.Top - crop.Bottom);
+        return new IrRect(
+            frame.X - (width * crop.Left / WholeCrop),
+            frame.Y - (height * crop.Top / WholeCrop),
+            width,
+            height);
+    }
+
+    /// <summary>
+    /// Whether a crop leaves at least one pixel of its source visible on both axes — the condition
+    /// under which Excel's export draws the picture at all.
+    /// </summary>
+    /// <param name="crop">The crop.</param>
+    /// <param name="image">The payload, whose header bounds are the source's pixel extent.</param>
+    /// <returns>
+    /// <see langword="true"/> when <c>(1 − l − r) × width ≥ 1</c> and <c>(1 − t − b) × height ≥ 1</c>
+    /// — exactly, in integers: <c>(100000 − l − r) × width ≥ 100000</c>.
+    /// </returns>
+    /// <remarks>
+    /// <b>Measured, with the boundary bracketed rather than assumed</b> (FS-03 §14.1): opposite sides
+    /// summing to 100 % and to 120 % paint nothing; on a 256-pixel source a window of 0.9907 pixels
+    /// paints nothing and one of 1.001 paints one column; a 0.16-pixel window on a 32-pixel axis
+    /// paints nothing. An outset only widens the window, so it always passes.
+    /// </remarks>
+    internal static bool LeavesAPixel(PictureCrop crop, MediaImage image) =>
+        (WholeCrop - crop.Left - crop.Right) * image.Width >= WholeCrop
+        && (WholeCrop - crop.Top - crop.Bottom) * image.Height >= WholeCrop;
+
+    /// <summary>The crop, or <see langword="null"/> when the frame states none or one of nothing.</summary>
+    private static PictureCrop? Cropped(PictureCrop? crop) =>
+        crop is { } stated && (stated.Left != 0 || stated.Top != 0 || stated.Right != 0 || stated.Bottom != 0)
+            ? stated
+            : null;
 
     /// <summary>
     /// FS-09 §5's diagnose reading of <see cref="Plan"/>: the same occurrence and the same W3023,
@@ -348,6 +441,14 @@ internal static class PictureFramePainter
             return null;
         }
 
+        // §14.1, measured: a crop that leaves no pixel of the source visible is painted by Excel on
+        // no page, whatever else the picture states — so nothing else it states is a loss either.
+        if (Cropped(frame.Crop) is { } crop && !LeavesAPixel(crop, image))
+        {
+            report.Add(Features.F_IMG_Picture, FeatureStatus.Skipped, where, NoWindowDetail);
+            return null;
+        }
+
         if (Unapplied(frame) is { } constructs)
         {
             report.Add(Features.F_IMG_Picture, FeatureStatus.Approximated, where, FallbackDetail);
@@ -380,14 +481,15 @@ internal static class PictureFramePainter
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>In a fixed order</b> — turn, the two mirrors, crop, tile, then the rest in the order the
-    /// markup states them — so the line a picture earns is a function of its markup. A turn that is a
-    /// whole number of turns is no turn: it leaves the picture where it was, so drawing it unturned
-    /// is faithful and is not listed.
+    /// <b>In a fixed order</b> — turn, the two mirrors, tile, then the rest in the order the markup
+    /// states them — so the line a picture earns is a function of its markup. A turn that is a whole
+    /// number of turns is no turn: it leaves the picture where it was, so drawing it unturned is
+    /// faithful and is not listed.
     /// </para>
     /// <para>
-    /// <b>A crop is a crop when any side is non-zero</b>, inward or outward: §14.1's formula is
-    /// stated over all four and an outset moves the picture as surely as an inset does. An
+    /// <b>The crop is never listed:</b> this arm draws it, through <see cref="Uncropped"/>, or draws
+    /// nothing when it leaves no pixel visible, and either way nothing about it is lost. An SVG
+    /// picture's paths are drawn uncropped, so <see cref="SvgPictureArm"/> asks for the name. An
     /// <c>a:stretch</c>, with or without an empty <c>a:fillRect</c>, is not a construct and the model
     /// does not carry it (§14.1: "its absence and its empty presence are the same instruction").
     /// </para>
@@ -396,7 +498,12 @@ internal static class PictureFramePainter
     /// W3023 line: <see cref="SvgPictureArm"/> asks this method rather than restating its list.
     /// </para>
     /// </remarks>
-    internal static string? Unapplied(DrawingFrame frame)
+    /// <param name="frame">The picture.</param>
+    /// <param name="cropDrawn">
+    /// Whether the caller draws the frame's <c>a:srcRect</c>. This arm does and passes
+    /// <see langword="true"/>; a caller that does not owes the construct its name.
+    /// </param>
+    internal static string? Unapplied(DrawingFrame frame, bool cropDrawn = true)
     {
         List<string>? constructs = null;
 
@@ -421,8 +528,7 @@ internal static class PictureFramePainter
             }
         }
 
-        if (frame.Crop is { } crop
-            && (crop.Left != 0 || crop.Top != 0 || crop.Right != 0 || crop.Bottom != 0))
+        if (!cropDrawn && Cropped(frame.Crop) is not null)
         {
             (constructs ??= []).Add("a:srcRect");
         }
@@ -455,6 +561,15 @@ internal static class PictureFramePainter
 /// picture on each page.
 /// </para>
 /// <para>
+/// <b>A cropped picture is the whole raster under a second clip.</b> §14.1's crop is drawn as
+/// <c>clipRect(frameRect)</c> + <c>image</c> over <see cref="UncroppedRect"/>, both mapped through
+/// the same page transform, so the window lands on the page exactly where an uncropped picture's
+/// rectangle would. The clip is the plan's own and sits inside the
+/// <c>save</c>/<c>clipRect</c>/<c>restore</c> <see cref="DrawingLayer"/> wraps around every frame,
+/// so it intersects that page's clip and is popped with it — FS-08 §3.1's <c>clipRect</c>
+/// intersects the current clip, and a straddling cropped picture is cut by both on each page.
+/// </para>
+/// <para>
 /// <b>The id is taken at paint time</b>, from <see cref="ImageTable.Use"/>, because that is FS-08
 /// §3's "first use": a plan made for a picture no page holds names no image. Like every plan, this
 /// records nothing — the occurrence was written when it was made.
@@ -464,10 +579,11 @@ internal sealed class PictureFramePlan : IChartFramePlan
 {
     private readonly ImageTable _images;
 
-    internal PictureFramePlan(MediaImage image, IrRect sheetRect, ImageTable images)
+    internal PictureFramePlan(MediaImage image, IrRect sheetRect, ImageTable images, IrRect? uncropped)
     {
         Image = image;
         SheetRect = sheetRect;
+        UncroppedRect = uncropped;
         _images = images;
     }
 
@@ -477,7 +593,19 @@ internal sealed class PictureFramePlan : IChartFramePlan
     /// <summary>§14's <c>frameRect</c>, in sheet points.</summary>
     internal IrRect SheetRect { get; }
 
+    /// <summary>
+    /// For a cropped picture, the rectangle its whole raster occupies in sheet points
+    /// (<see cref="PictureFramePainter.Uncropped"/>); <see langword="null"/> for one that is not
+    /// cropped, whose raster fills <see cref="SheetRect"/>.
+    /// </summary>
+    internal IrRect? UncroppedRect { get; }
+
     /// <inheritdoc/>
-    public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip) =>
-        [new IrImageOp(_images.Use(Image), transform.Map(SheetRect))];
+    public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
+    {
+        int id = _images.Use(Image);
+        return UncroppedRect is { } uncropped
+            ? [new IrClipRectOp(transform.Map(SheetRect)), new IrImageOp(id, transform.Map(uncropped))]
+            : [new IrImageOp(id, transform.Map(SheetRect))];
+    }
 }

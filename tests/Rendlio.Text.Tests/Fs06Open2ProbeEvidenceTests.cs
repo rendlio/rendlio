@@ -523,6 +523,23 @@ public sealed class Fs06Open2ProbeEvidenceTests
     ];
 
     /// <summary>
+    /// The eighth Excel-authored run in the tree: FS-03 §14.1's crop fixture, added 2026-10-11 by
+    /// RE-1298 — and the first save from a second Excel build, 16.0.20430.
+    /// </summary>
+    /// <remarks>
+    /// It reads neither a row height nor a column width: its evidence is the drawing markup Excel's
+    /// own writer emits for an inset crop, an outset, a crop under <c>@flipH</c> and a crop across a
+    /// manual break — <c>a:srcRect</c>, <c>a:xfrm</c> and the anchors together — which
+    /// the unpublished oracle-probe record <c>FS-03-picture-crop</c> reads and layer 7 draws. A package
+    /// this repository wrote could only show that the crop arm agrees with our own markup, so it has
+    /// to be a save; <c>tools/oracle-probe/fs03-picture-crop.ps1 -Verb author</c> wrote it.
+    /// </remarks>
+    private static readonly string[] Fs03PictureCrop =
+    [
+        "IMG/picture-crop/input.xlsx",
+    ];
+
+    /// <summary>
     /// The workbook of FS-01 §4.11 (RE-1921): five tables and two pivot tables, and beside it what Excel says of
     /// each. Made in Excel because the question is what Excel writes for them; it has nothing to say on a row height.
     /// </summary>
@@ -574,13 +591,14 @@ public sealed class Fs06Open2ProbeEvidenceTests
                     .Concat(Fs05M6FamilyProbes)
                     .Concat(Fs03Open57AutoFitColumn)
                     .Concat(Fs11CertificationFixtures)
+                    .Concat(Fs03PictureCrop)
                     .Concat(Fs01Tables)
                     .Order(StringComparer.Ordinal),
                 "the set of Excel-authored workbooks under spec/fixtures/ has moved. An Excel save is "
                 + "a measurement, so a new one here is a new claim about what Excel does and belongs "
                 + "in Fs03Open1MdwProbes, ExcelAuthoredElsewhere, Fs05M4ChartProbes, "
                 + "Fs05Open13ChartEx, Fs05M6FamilyProbes, Fs03Open57AutoFitColumn, "
-                + "Fs11CertificationFixtures or Fs01Tables with the reason "
+                + "Fs11CertificationFixtures, Fs03PictureCrop or Fs01Tables with the reason "
                 + "it had to be one — the point of the equality is that nobody can add one silently, "
                 + "not that the set is frozen. This sweep's EIGHT are still the only Excel readings "
                 + "of a default ROW HEIGHT in this repository, and all eight were authored at "
@@ -588,8 +606,8 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "device-pixel model rather than observed. A ninth row-height workbook may well be "
                 + "the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, the record §7, FS-06 §5 "
                 + "and FS-03 §3.1 all change with it. The LAY/mdw-probes eight, the CF/ two, the "
-                + "CHT/ six M4 probes, CHT/chartex, the seven CHT/ M6 family probes and the "
-                + "LAY/hash-hinting-budget copy of one of those six M4 probes are different "
+                + "CHT/ six M4 probes, CHT/chartex, the seven CHT/ M6 family probes, IMG/picture-crop "
+                + "and the LAY/hash-hinting-budget copy of one of those six M4 probes are different "
                 + "measurements and say nothing about row height; they are listed so this set "
                 + "stays closed rather than open.");
 

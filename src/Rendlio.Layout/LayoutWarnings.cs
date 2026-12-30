@@ -109,9 +109,10 @@ public static class LayoutWarnings
     public const string NumericDrawnInsideHintingBudget = "W3022";
 
     /// <summary>
-    /// §14.1: a picture construct layer 7 does not reproduce yet — a turn, a mirror, a crop, a tile,
-    /// a blip effect, an outline, a fill, a geometry or an effect — drawn by the documented fallback
-    /// instead. Once per affected picture, naming every construct it carries.
+    /// §14.1: a picture construct layer 7 does not reproduce yet — a turn, a mirror, a tile, a blip
+    /// effect, an outline, a fill, a geometry or an effect — drawn by the documented fallback
+    /// instead. Once per affected picture, naming every construct it carries. A crop is drawn and is
+    /// never one of them.
     /// </summary>
     public const string PictureConstructNotApplied = "W3023";
 
@@ -181,8 +182,8 @@ public static class LayoutWarnings
         new(
             PictureConstructNotApplied,
             WarningSeverity.Info,
-            "Picture '{0}': {1} not applied; the whole picture is drawn stretched to its anchor "
-                + "rectangle (FS-03 §14.1)"),
+            "Picture '{0}': {1} not applied; the picture is drawn stretched to its anchor rectangle "
+                + "(FS-03 §14.1)"),
     ];
 
     /// <summary>The FS-03 warning-code table (W3xxx), built from the rows FS-03 publishes.</summary>

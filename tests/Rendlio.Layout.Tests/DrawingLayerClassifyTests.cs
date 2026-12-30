@@ -120,9 +120,10 @@ public sealed class DrawingLayerClassifyTests
     /// 4a; <c>LAY/drawing-extent</c>'s two autoshapes (and its two pictures); and
     /// <c>CHT/chartex</c>, whose two ChartEx frames reach the model as their <c>mc:Fallback</c> — a
     /// rectangle each. Then every committed workbook anchoring an <c>xdr:pic</c>, which RE-1248 made
-    /// a kind layer 7 grades: the five IMG fixtures and <c>SEC/image-100mp</c>. A frame that is
-    /// anything else is no row: <c>LAY/smartart-flagged</c>'s graphic frame, for one, is graded by no
-    /// arm of the classification.
+    /// a kind layer 7 grades: the IMG fixtures — RE-1298's Excel-authored <c>IMG/picture-crop</c>
+    /// among them — and <c>SEC/image-100mp</c>. A frame that is anything else is no row:
+    /// <c>LAY/smartart-flagged</c>'s graphic frame, for one, is graded by no arm of the
+    /// classification.
     /// </remarks>
     public static TheoryData<string> Fixtures =>
     [
@@ -138,6 +139,7 @@ public sealed class DrawingLayerClassifyTests
         "IMG/anchored-picture-png-jpeg",
         "IMG/anchored-pictures",
         "IMG/dangling-blip",
+        "IMG/picture-crop",
         "IMG/raster-transcode",
         "IMG/vector-metafile",
         "SEC/image-100mp",

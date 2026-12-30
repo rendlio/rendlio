@@ -65,7 +65,7 @@ public sealed class PictureFramePainterTests
         entry.Status.ShouldBe(FeatureStatus.Rendered);
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldHaveSingleItem().ShouldBe(Where);
-        entry.Detail.ShouldNotBeNull().ShouldContain("whole, on every page");
+        entry.Detail.ShouldNotBeNull().ShouldContain("on every page that rectangle reaches");
 
         // The clip handed in is the page's, and the op ignores it: §14.1's "whole frame under a
         // per-page clip" is the layer's clip around an op that is the whole frame.
@@ -158,19 +158,21 @@ public sealed class PictureFramePainterTests
     }
 
     /// <summary>
-    /// Every construct the arm cannot paint takes the documented fallback — the whole picture,
-    /// drawn untransformed in its rectangle — and is named in one W3023, in a fixed order: the turn,
-    /// the two mirrors, the crop, the tile, then the rest as the reader listed them.
+    /// Every construct the arm cannot paint takes the documented fallback — the picture drawn
+    /// untransformed in its rectangle — and is named in one W3023, in a fixed order: the turn, the
+    /// two mirrors, the tile, then the rest as the reader listed them. A crop beside them is drawn
+    /// and named nowhere.
     /// </summary>
     [Fact]
     public void Every_unapplied_construct_is_named_in_one_W3023_in_a_fixed_order()
     {
         var images = new ImageTable(Media(PngPart));
         ReportBuilder builder = LayoutReport.Builder();
+        var crop = new PictureCrop(0, 0, 0, -500);
         DrawingFrame frame = Picture() with
         {
             Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: true),
-            Crop = new PictureCrop(0, 0, 0, -500),
+            Crop = crop,
             Tiled = true,
             Constructs = new PictureConstructs(["a:lum", "a:ln"]),
         };
@@ -188,11 +190,178 @@ public sealed class PictureFramePainterTests
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Location.ShouldBe(Where);
         warning.Message.ShouldBe(
-            "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:srcRect, a:tile, a:lum, a:ln "
-            + "not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+            "Picture 'Picture 1': a:xfrm/@rot (30°), a:xfrm/@flipH, a:xfrm/@flipV, a:tile, a:lum, a:ln "
+            + "not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
 
-        // The fallback is drawn, not dropped: the same one op an ordinary picture gets.
-        plan.Paint(Page, SheetRect).ShouldHaveSingleItem().ShouldBeOfType<IrImageOp>().Rect.ShouldBe(Page.Map(SheetRect));
+        // The fallback is drawn, not dropped — and drawn through the crop's window, which is the one
+        // construct here the arm reproduces.
+        plan.Paint(Page, SheetRect).ShouldBe(
+        [
+            new IrClipRectOp(Page.Map(SheetRect)),
+            new IrImageOp(0, Page.Map(PictureFramePainter.Uncropped(SheetRect, crop))),
+        ]);
+    }
+
+    /// <summary>
+    /// A crop is drawn rather than approximated (§14.1): <c>rendered</c>, no W3023, and the whole
+    /// raster over the rectangle the section's inverse recovers, under a clip to the frame — both
+    /// mapped through the same page transform, so the window lands where an uncropped picture would.
+    /// </summary>
+    [Fact]
+    public void A_crop_is_drawn_as_its_whole_source_under_a_clip_to_the_frame()
+    {
+        // The orientation raster's own 64 × 32, so the window is 16 × 16 pixels — well over one.
+        var images = new ImageTable(MediaSized(PngPart, 64, 32));
+        ReportBuilder builder = LayoutReport.Builder();
+
+        // RE-1241's crop: a quarter off the left, an eighth off the top, half off the right and three
+        // eighths off the bottom, so the window is a quarter of the source's width and half its height.
+        DrawingFrame frame = Picture() with { Crop = new PictureCrop(25_000, 12_500, 50_000, 37_500) };
+
+        PictureFramePlan plan = PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldBeEmpty();
+
+        // frameRect (56.25, 20, 112.5, 40) is the window: the source is 112.5 / 0.25 = 450 wide and
+        // 40 / 0.5 = 80 tall, and starts a quarter of 450 left of the window and an eighth of 80
+        // above it — (-56.25, 10, 450, 80) in sheet points, then halved onto the page.
+        plan.UncroppedRect.ShouldBe(new IrRect(-56.25, 10.0, 450.0, 80.0));
+        plan.Paint(Page, new IrRect(0, 0, 1, 1)).ShouldBe(
+        [
+            new IrClipRectOp(new IrRect(50.4 + (56.25 * 0.5), 54.0 + (20.0 * 0.5), 112.5 * 0.5, 40.0 * 0.5)),
+            new IrImageOp(0, new IrRect(50.4 - (56.25 * 0.5), 54.0 + (10.0 * 0.5), 450.0 * 0.5, 80.0 * 0.5)),
+        ]);
+    }
+
+    /// <summary>
+    /// The uncropped rectangle is §14.1's inverse over the measured cells: Excel's own markup for a
+    /// crop, fed through it, gives back where Excel's export puts the whole raster.
+    /// </summary>
+    /// <remarks>
+    /// The inset is RE-1241's cell (the unpublished oracle-probe record <c>FS-03-pictures</c> §3): the
+    /// window <c>a:off</c> 3175000 × 603250, <c>a:ext</c> 381000 × 381000 recovers the untouched
+    /// control's 2794000 × 508000 and 1524000 × 762000. The outset and the all-negative crop are
+    /// RE-1298's (<c>FS-03-picture-crop.md</c> §3): the object model's own outset grows a 120 × 60
+    /// picture at (30, 160) into a 150 × 75 frame at (0, 145) and the raster stays where it was, and
+    /// a −50 % crop on every side halves the raster about the frame's centre.
+    /// </remarks>
+    [Fact]
+    public void The_uncropped_rectangle_is_section_14_1s_inverse_over_the_measured_cells()
+    {
+        (string Cell, IrRect Frame, PictureCrop Crop, IrRect Uncropped)[] cells =
+        [
+            ("inset", Points(3_175_000, 603_250, 381_000, 381_000), new PictureCrop(25_000, 12_500, 50_000, 37_500), Points(2_794_000, 508_000, 1_524_000, 762_000)),
+            ("outset", Points(0, 1_841_500, 1_905_000, 952_500), new PictureCrop(-25_000, -25_000, 0, 0), new IrRect(30.0, 160.0, 120.0, 60.0)),
+            ("all-negative", new IrRect(62.5, 310.0, 117.5, 60.0), new PictureCrop(-50_000, -50_000, -50_000, -50_000), new IrRect(91.875, 325.0, 58.75, 30.0)),
+        ];
+
+        foreach ((string cell, IrRect frame, PictureCrop crop, IrRect uncropped) in cells)
+        {
+            IrRect actual = PictureFramePainter.Uncropped(frame, crop);
+
+            actual.X.ShouldBe(uncropped.X, 1e-9, cell);
+            actual.Y.ShouldBe(uncropped.Y, 1e-9, cell);
+            actual.W.ShouldBe(uncropped.W, 1e-9, cell);
+            actual.H.ShouldBe(uncropped.H, 1e-9, cell);
+        }
+    }
+
+    /// <summary>
+    /// A crop that leaves less than one pixel of the source visible on either axis is not drawn —
+    /// Excel paints it on no page — and is <c>skipped</c>, a faithful absence, with no W3023 for the
+    /// constructs it also carries: nothing is drawn, so nothing is drawn without them.
+    /// </summary>
+    /// <param name="left">The crop's <c>@l</c>.</param>
+    /// <param name="top">Its <c>@t</c>.</param>
+    /// <param name="right">Its <c>@r</c>.</param>
+    /// <param name="bottom">Its <c>@b</c>.</param>
+    /// <param name="width">The source's pixel width.</param>
+    /// <param name="height">Its pixel height.</param>
+    /// <remarks>
+    /// The rows are the measured cells of <c>FS-03-picture-crop.md</c> §4 and §5: opposite sides
+    /// summing to 100 % and to 120 % across, 100 % down, a 0.9907-pixel window across a 256-pixel
+    /// source and a 0.16-pixel one down a 32-pixel source.
+    /// </remarks>
+    [Theory]
+    [InlineData(62_500, 0, 37_500, 0, 64, 32)]
+    [InlineData(62_500, 0, 57_500, 0, 64, 32)]
+    [InlineData(0, 62_500, 0, 37_500, 64, 32)]
+    [InlineData(15_625, 0, 83_988, 0, 256, 3)]
+    [InlineData(0, 62_500, 0, 37_000, 64, 32)]
+    public void A_crop_that_leaves_no_pixel_visible_is_skipped_and_draws_nothing(
+        int left,
+        int top,
+        int right,
+        int bottom,
+        int width,
+        int height)
+    {
+        var images = new ImageTable(MediaSized(PngPart, width, height));
+        ReportBuilder builder = LayoutReport.Builder();
+        DrawingFrame frame = Picture() with
+        {
+            Crop = new PictureCrop(left, top, right, bottom),
+            Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false),
+        };
+
+        PictureFramePainter.Plan(frame, SheetRect, Where, images, NoSvg(), builder).ShouldBeNull();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Status.ShouldBe(FeatureStatus.Skipped);
+        entry.Detail.ShouldNotBeNull().ShouldContain("less than one pixel of its source visible");
+        report.Warnings.ShouldBeEmpty();
+        images.Images.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// One pixel is enough, and the boundary is taken exactly: half of a two-pixel source is one
+    /// pixel and is drawn, and so is the 1.0112-pixel window §5 measured drawing one column.
+    /// </summary>
+    /// <param name="left">The crop's <c>@l</c>.</param>
+    /// <param name="right">Its <c>@r</c>.</param>
+    /// <param name="width">The source's pixel width.</param>
+    [Theory]
+    [InlineData(50_000, 0, 2)]
+    [InlineData(0, 50_000, 2)]
+    [InlineData(15_625, 83_980, 256)]
+    public void A_crop_that_leaves_one_pixel_visible_is_drawn(int left, int right, int width)
+    {
+        var crop = new PictureCrop(left, 0, right, 0);
+        var images = new ImageTable(MediaSized(PngPart, width, 2));
+        ReportBuilder builder = LayoutReport.Builder();
+
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        LayoutReport.Seal(builder).Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        plan.UncroppedRect.ShouldBe(PictureFramePainter.Uncropped(SheetRect, crop));
+    }
+
+    /// <summary>
+    /// The arithmetic is done in 64 bits: four sides near <see cref="int.MinValue"/> overflow a
+    /// 32-bit sum, and the frame must still come out as a finite outset rather than a wrapped one.
+    /// </summary>
+    [Fact]
+    public void An_extreme_outset_does_not_overflow()
+    {
+        var crop = new PictureCrop(int.MinValue, int.MinValue, int.MinValue, int.MinValue);
+        var images = new ImageTable(Media(PngPart));
+        ReportBuilder builder = LayoutReport.Builder();
+
+        PictureFramePlan plan = PictureFramePainter.Plan(Picture() with { Crop = crop }, SheetRect, Where, images, NoSvg(), builder)
+            .ShouldBeOfType<PictureFramePlan>();
+
+        IrRect uncropped = plan.UncroppedRect.ShouldNotBeNull();
+        uncropped.W.ShouldBeGreaterThan(0.0);
+        uncropped.W.ShouldBeLessThan(SheetRect.W);
+        uncropped.H.ShouldBeGreaterThan(0.0);
+        uncropped.H.ShouldBeLessThan(SheetRect.H);
+        uncropped.X.ShouldBeGreaterThan(SheetRect.X);
+        (uncropped.X + uncropped.W).ShouldBeLessThan(SheetRect.X + SheetRect.W);
     }
 
     /// <summary>
@@ -228,7 +397,7 @@ public sealed class PictureFramePainterTests
 
         report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
         report.Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-            $"Picture 'Picture 1': {named} not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+            $"Picture 'Picture 1': {named} not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
     }
 
     /// <summary>
@@ -259,7 +428,7 @@ public sealed class PictureFramePainterTests
 
             Graded(Picture() with { Transform = new PictureTransform(rotation, FlipHorizontal: false, FlipVertical: false) })
                 .Warnings.ShouldHaveSingleItem().Message.ShouldBe(
-                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
+                    $"Picture 'Picture 1': a:xfrm/@rot ({degrees}) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)");
         }
         finally
         {
@@ -268,26 +437,32 @@ public sealed class PictureFramePainterTests
     }
 
     /// <summary>
-    /// A crop of nothing is no crop, and a crop is a crop whichever side moves and in whichever
-    /// direction — an outset moves the picture as surely as an inset.
+    /// A crop of nothing is no crop — one op over the frame, no clip — and a crop is never a
+    /// construct whichever side moves and in whichever direction: each is drawn, and none is named.
     /// </summary>
     [Fact]
-    public void A_crop_is_a_construct_when_any_side_is_non_zero()
+    public void A_crop_of_nothing_is_no_crop_and_no_crop_is_ever_named()
     {
-        Graded(Picture() with { Crop = new PictureCrop(0, 0, 0, 0) })
-            .Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered);
+        var images = new ImageTable(Media(PngPart));
+        PictureFramePlan plain = PictureFramePainter.Plan(
+            Picture() with { Crop = new PictureCrop(0, 0, 0, 0) }, SheetRect, Where, images, NoSvg(), LayoutReport.Builder())
+            .ShouldBeOfType<PictureFramePlan>();
+
+        plain.UncroppedRect.ShouldBeNull();
+        plain.Paint(Page, SheetRect).ShouldHaveSingleItem().ShouldBeOfType<IrImageOp>().Rect.ShouldBe(Page.Map(SheetRect));
 
         foreach (PictureCrop crop in new[]
                  {
                      new PictureCrop(1, 0, 0, 0),
                      new PictureCrop(0, -1, 0, 0),
                      new PictureCrop(0, 0, 25_000, 0),
-                     new PictureCrop(0, 0, 0, 100_000),
+                     new PictureCrop(0, 0, 0, 50_000),
+                     new PictureCrop(-10_000, 0, 30_000, 0),
                  })
         {
             CompatibilityReport report = Graded(Picture() with { Crop = crop });
-            report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated, crop.ToString());
-            report.Warnings.ShouldHaveSingleItem().Message.ShouldContain("a:srcRect not applied", customMessage: crop.ToString());
+            report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Rendered, crop.ToString());
+            report.Warnings.ShouldBeEmpty(crop.ToString());
         }
     }
 
@@ -343,6 +518,8 @@ public sealed class PictureFramePainterTests
         [
             Picture(),
             Picture(PictureSource.Embedded, JpegPart) with { Crop = new PictureCrop(5, 0, 0, 0) },
+            Picture() with { Crop = new PictureCrop(25_000, 0, 25_000, 0), Transform = new PictureTransform(0, FlipHorizontal: true, FlipVertical: false) },
+            Picture() with { Crop = new PictureCrop(50_000, 0, 60_000, 0) },
             Picture() with { Transform = new PictureTransform(1_800_000, FlipHorizontal: true, FlipVertical: false) },
             Picture() with { Constructs = new PictureConstructs(["a14:imgProps"]) },
             Picture() with { PrintsWithSheet = false },
@@ -463,6 +640,23 @@ public sealed class PictureFramePainterTests
 
         return media;
     }
+
+    /// <summary>
+    /// A media table over one PNG part whose header declares the bounds given — the one fact about a
+    /// payload §14.1's crop rule reads (<see cref="PictureFramePainter.LeavesAPixel"/>).
+    /// </summary>
+    private static Dictionary<string, MediaImage> MediaSized(string part, int width, int height) =>
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [part] = new MediaImage(part, "png", PngSignature, width, height, HasAlpha: false),
+        };
+
+    /// <summary>A rectangle stated in EMU, as a drawing part states one, in points (FS-00 §6).</summary>
+    private static IrRect Points(long x, long y, long width, long height) => new(
+        x / AnchorGeometry.EmuPerPoint,
+        y / AnchorGeometry.EmuPerPoint,
+        width / AnchorGeometry.EmuPerPoint,
+        height / AnchorGeometry.EmuPerPoint);
 
     /// <summary>One anchored picture embedding the PNG part, or the source and part given.</summary>
     private static DrawingFrame Picture(PictureSource source = PictureSource.Embedded, string? part = PngPart) => new(

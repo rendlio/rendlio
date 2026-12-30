@@ -1,0 +1,393 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "1.0.2",
+    "sourceSha256": "1f263ea2d2756ec34ba9f5a3270aa0e831b6f9f6c77e17c37945b7fab7fbf1f1",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [
+    {
+      "id": 0,
+      "codec": "png",
+      "sha256": "27aa4901803bf54a8f2d490e464c87fc01fe99514ae9904234eda17ef764b20d",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAZUlEQVR4nO3WUQ0AIQwDUETc95Qg9oRNBBJQQHI5WPh5pAJo2rVtbfEy4gjircXq/whQ4KuFTnn92g0gQAEWcsRSSIwqMk28MSWiZylGPqVAgAIs5IilkBhVZJrYlDDmrNHxd05Po97xiHK8BeYAAAAASUVORK5CYII="
+    }
+  ],
+  "pages": [
+    {
+      "widthPt": 612,
+      "heightPt": 792,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 612,
+            "h": 792
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 511.2,
+            "h": 684
+          }
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 51.9,
+          "yBaselinePt": 64.8959,
+          "dir": "ltr",
+          "unicode": "Cropped pictures",
+          "glyphs": [
+            {
+              "gid": 7,
+              "advPt": 5.8652,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 117,
+              "advPt": 3.6577,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 111,
+              "advPt": 5.8008,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 114,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 114,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 5.4731,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 55,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 2,
+              "advPt": 2.4868,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 114,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 2.5244,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 49,
+              "advPt": 4.6514,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 134,
+              "advPt": 5.7793,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 117,
+              "advPt": 3.6899,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 59,
+              "advPt": 5.4731,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 118,
+              "advPt": 4.3022,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 277.4
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 80.4,
+            "y": 94.0572,
+            "w": 113.1428,
+            "h": 60.1143
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 277.4
+          }
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 286.6857,
+            "y": 101.5857,
+            "w": 26.5714,
+            "h": 30.0571
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 260.1143,
+            "y": 94.0715,
+            "w": 106.2857,
+            "h": 60.1142
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 277.4
+          }
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 199.2572,
+            "w": 143.1428,
+            "h": 75.1714
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 79.0286,
+            "y": 214.2914,
+            "w": 114.5143,
+            "h": 60.1371
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 277.4
+          }
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 286.6857,
+            "y": 221.8143,
+            "w": 26.5714,
+            "h": 30.0572
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 260.1143,
+            "y": 214.3,
+            "w": 106.2857,
+            "h": 60.1143
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 277.4
+          }
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 193.5428,
+            "y": 313.8429,
+            "w": 83.1429,
+            "h": 45.0857
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 165.8285,
+            "y": 306.3286,
+            "w": 110.8572,
+            "h": 60.1142
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    },
+    {
+      "widthPt": 612,
+      "heightPt": 792,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 612,
+            "h": 792
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 511.2,
+            "h": 684
+          }
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 50.4,
+            "y": 54,
+            "w": 288,
+            "h": 29.2
+          }
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 193.5428,
+            "y": 36.4429,
+            "w": 83.1429,
+            "h": 45.0857
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 165.8285,
+            "y": 28.9286,
+            "w": 110.8572,
+            "h": 60.1142
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "restore"
+        }
+      ]
+    }
+  ]
+}

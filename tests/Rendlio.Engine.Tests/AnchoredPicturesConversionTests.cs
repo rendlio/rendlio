@@ -61,7 +61,8 @@ public sealed class AnchoredPicturesConversionTests
         using var run = new Run(OutputFormat.Pdf);
         CompatibilityReport report = run.Outcome.Report;
 
-        Rows(report, FeatureStatus.Approximated).ShouldBe(["Pictures!A10!Turned JPEG", "Pictures!D10!Cropped PNG"]);
+        // The crop is drawn since RE-1298, so `Cropped PNG` is `rendered` and the turn is the one loss.
+        Rows(report, FeatureStatus.Approximated).ShouldBe(["Pictures!A10!Turned JPEG"]);
         Rows(report, FeatureStatus.Skipped).ShouldBe(["Pictures!C6!Hidden picture", "Pictures!E6!Unprinted picture"]);
 
         // FS-09 §3: a conversion's report drops `rendered`, and nothing about a picture is lost.
@@ -70,11 +71,7 @@ public sealed class AnchoredPicturesConversionTests
 
         report.Warnings.Where(static warning => warning.Code == LayoutWarnings.PictureConstructNotApplied)
             .Select(static warning => warning.Message)
-            .ShouldBe(
-            [
-                "Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)",
-                "Picture 'Cropped PNG': a:srcRect not applied; the whole picture is drawn stretched to its anchor rectangle (FS-03 §14.1)",
-            ]);
+            .ShouldBe(["Picture 'Turned JPEG': a:xfrm/@rot (30°) not applied; the picture is drawn stretched to its anchor rectangle (FS-03 §14.1)"]);
 
         ReportWarning cut = report.Warnings.Single(static warning => warning.Code == ShapeWarnings.FrameCutByPageBreak);
         cut.Location.ShouldNotBeNull().Sheet.ShouldBe("Break");
@@ -83,7 +80,7 @@ public sealed class AnchoredPicturesConversionTests
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
         report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal));
 
-        // Two `approximated` occurrences are FS-09 §4's exit 1, and nothing here is unsupported.
+        // An `approximated` occurrence is FS-09 §4's exit 1, and nothing here is unsupported.
         run.Outcome.Status.ShouldBe(ReportStatus.Warnings);
         run.Outcome.ExitCode.ShouldBe(1);
     }
@@ -149,6 +146,15 @@ public sealed class AnchoredPicturesConversionTests
         // Neither absence painted: the hidden picture's and the unprinted one's rectangles are paper.
         IsWhite(first.GetPixel(Px(219.15), Px(174))).ShouldBeTrue("the hidden picture is on no page");
         IsWhite(first.GetPixel(Px(331.65), Px(174))).ShouldBeTrue("the unprinted picture is on no page");
+
+        // Cropped PNG (RE-1298): the 2 x 2 source is drawn over (181.65, 234, 150, 40) and clipped to
+        // its frame (219.15, 234, 112.5, 40), so the frame opens at the CENTRE of the left column —
+        // red over blue just inside its left edge, green at the bottom of the right column — and the
+        // quarter of the source left of the frame is cut away: paper, though the image op covers it.
+        Dominant(first.GetPixel(Px(221), Px(244))).ShouldBe("red");
+        Dominant(first.GetPixel(Px(221), Px(264))).ShouldBe("blue");
+        Dominant(first.GetPixel(Px(294.15), Px(264))).ShouldBe("green");
+        IsWhite(first.GetPixel(Px(200), Px(254))).ShouldBeTrue("the crop's own clip cuts the source left of the frame");
 
         // Split PNG: the same rectangle on two pages, cut twice. Page 2 shows its top row (red) down
         // to the clip at y 254 and nothing below; page 3 its bottom row (blue) from the clip at y 54.

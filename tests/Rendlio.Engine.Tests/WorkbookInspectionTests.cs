@@ -506,8 +506,9 @@ public sealed class WorkbookInspectionTests
     /// <param name="drawn">How many of them layer 7 draws faithfully.</param>
     [Theory]
     [InlineData("IMG/anchored-picture-png-jpeg", 2, 2)]
-    [InlineData("IMG/anchored-pictures", 8, 4)]
+    [InlineData("IMG/anchored-pictures", 8, 5)]
     [InlineData("IMG/dangling-blip", 2, 1)]
+    [InlineData("IMG/picture-crop", 5, 4)]
     [InlineData("IMG/raster-transcode", 3, 3)]
     [InlineData("IMG/vector-metafile", 2, 0)]
     [InlineData("SEC/image-100mp", 1, 0)]

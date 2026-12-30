@@ -110,7 +110,7 @@ relationships (`rId1` the PNG, `rId2`…`rId6` the SVGs).
 **16.0.20430**, recorded as this fixture's row in [`spec/excel-verdicts.json`](../../../excel-verdicts.json):
 the package loaded with no repair prompt. That is a load observation and nothing more — no geometry
 or colour here is read off Excel; the rules are FS-01 §2.1.1's, and the probe record behind them is
-[`docs/internal/oracle-probes/FS-01-svg-pictures.md`](../../../docs/internal/oracle-probes/FS-01-svg-pictures.md).
+the unpublished oracle-probe record FS-01-svg-pictures.
 
 ## Report
 
