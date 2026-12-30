@@ -25,16 +25,6 @@ namespace Rendlio.Charts;
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
-    /// <summary>The detail §3.5's M1S smooth arm carries for a smooth <c>c:scatterStyle</c>.</summary>
-    private const string SmoothStyleDetail =
-        "A smooth scatter style (smooth, smoothMarker) is drawn through the same points with straight "
-        + "segments at this milestone; FS-05 §3.6's curve is M4 (FS-05 §3.5, W4004).";
-
-    /// <summary>The detail §3.5's M1S smooth arm carries for a series' own <c>c:smooth</c>.</summary>
-    private const string SeriesSmoothDetail =
-        "A scatter series states c:smooth val=\"1\" and is drawn with straight segments at this "
-        + "milestone; FS-05 §3.6's curve is M4 (FS-05 §3.5, W4004).";
-
     /// <summary>The detail §3.5's ordinal fallback carries.</summary>
     private const string OrdinalXDetail =
         "A scatter series' x values are not a numeric cache — a string cache, a multi-level one, a "
@@ -99,14 +89,8 @@ internal sealed partial class ChartPlanBuilder
         IReadOnlyList<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
         var pair = new ChartAxes(axes.Y, axes.X);
 
-        // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
-        // same steps 1–8 bars take, once per axis, over that axis's own values.
-        ValueScale xScale = BuildScale(axes.X, series.SelectMany(static one => one.Scatter!.PlottedX));
-        ValueScale yScale = BuildScale(axes.Y, series.SelectMany(static one => one.Scatter!.PlottedY));
-        string[] xLabels = ValueLabels(ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX), xScale);
-        string[] yLabels = ValueLabels(ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX), yScale);
-
-        // §4 steps 1–5, as for §3.1 — the scales first, because step 4's bands are the labels' sizes.
+        // §4 steps 1–3 first, as for the other families: the room they leave decides how many labels an
+        // axis has.
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
         LegendPlan? legend = PlanLegend(
@@ -114,9 +98,32 @@ internal sealed partial class ChartPlanBuilder
             [.. series.Select(static one => new LegendItem(one.Name, one.Color, one.Line))]);
         IrRect body = legend?.Remaining ?? inner;
 
+        // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
+        // same steps 1–8 bars take, once per axis, over that axis's own values.
+        ValueScale xScale = BuildScale(
+            axes.X,
+            DivisionsIn(body, axes.X, axes.Y, horizontal: true),
+            series.SelectMany(static one => one.Scatter!.PlottedX),
+            scatter: true);
+        ValueScale yScale = BuildScale(
+            axes.Y,
+            DivisionsIn(body, axes.Y, axes.X, horizontal: false),
+            series.SelectMany(static one => one.Scatter!.PlottedY),
+            scatter: true);
+        string[] xLabels = ValueLabels(ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX), xScale);
+        string[] yLabels = ValueLabels(ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX), yScale);
+
         // The pair takes the bands the other families' pair takes: the vertical axis's labels on the
         // left, the horizontal axis's below. A scatter has no category label to measure.
-        IrRect plotRect = ReserveAxes(body, transposed: false, pair, CategoryLabels.None, yLabels);
+        IrRect plotRect = ReserveAxes(
+            body,
+            transposed: false,
+            pair,
+            SideLabelWidth(transposed: false, pair, CategoryLabels.None, yLabels),
+            axes.X is null ? 0.0 : yScale.Position(CrossingValue(axes.X, yScale)),
+            CategoryLabels.None,
+            onTicks: false,
+            ValueLabelWidths(axes.X, xLabels));
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             ReportNoPlotRoom();
@@ -260,23 +267,15 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private List<ScatterPlot> ReadScatterSeries(PlotGroup group, ScatterAxes axes)
     {
-        var positions = new Dictionary<ChartSeries, int>(ReferenceEqualityComparer.Instance);
-        foreach (ChartSeries one in _chart.PlotArea.Plots.SelectMany(static plot => plot.Series))
-        {
-            positions.TryAdd(one, positions.Count);
-        }
-
         var plots = new List<ScatterPlot>(group.Members.Count);
         foreach (PlannedPlot member in group.Members)
         {
             ChartPlot plot = member.Plot;
             ScatterDraws style = StyleOf(plot);
 
-            // §3.5's M1S arm: a smooth style is drawn straight, W4004 once for the plot that asks.
             if (style.Smooth)
             {
-                Warn(ChartWarnings.SmoothRenderedStraight, []);
-                Record(ChartConstruct.Smooth, FeatureStatus.Approximated, SmoothStyleDetail);
+                Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
             }
 
             if (plot.VaryColors == true && plot.Series.Count == 1)
@@ -287,7 +286,7 @@ internal sealed partial class ChartPlanBuilder
             var series = new List<PlottedSeries>(plot.Series.Count);
             foreach (ChartSeries one in plot.Series)
             {
-                series.Add(ReadOneScatterSeries(member, style, one, positions[one], axes.OrdinalX));
+                series.Add(ReadOneScatterSeries(member, style, one, SeriesIndex(one), axes.OrdinalX));
             }
 
             plots.Add(new ScatterPlot(plot, series));
@@ -387,7 +386,7 @@ internal sealed partial class ChartPlanBuilder
 
         Rgba color = one.Line is { NoLine: false, Color: { } stated } ? stated : SeriesColor(index, one.Fill);
         LineStroke? stroke = style.Line && one.Line is not { NoLine: true }
-            ? new LineStroke(color, Width(one.Line?.WidthPt, ChartDefaults.SeriesLineWidthPt))
+            ? new LineStroke(color, Width(one.Line?.WidthPt, SeriesLineWidthPt))
             : null;
 
         SeriesMarker? marker = null;
@@ -430,12 +429,11 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.Markers, FeatureStatus.Approximated, StyleDrawsNoMarkersDetail);
         }
 
-        // §3.5's M1S arm for the series' own flag, once per series, unless the plot's style already
-        // said the same thing for every series in it.
-        if (one.Smooth == true && !style.Smooth)
+        // §3.6's curve, asked for by the style or by the series itself.
+        bool smooth = one.Smooth ?? style.Smooth;
+        if (smooth)
         {
-            Warn(ChartWarnings.SmoothRenderedStraight, []);
-            Record(ChartConstruct.Smooth, FeatureStatus.Approximated, SeriesSmoothDetail);
+            Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
         }
 
         if (restyled)
@@ -447,7 +445,7 @@ internal sealed partial class ChartPlanBuilder
 
         return new PlottedSeries(index, name, SeriesValues.None, color, Outline: null, hasCache)
         {
-            Line = new LineLook(stroke, marker, points),
+            Line = new LineLook(stroke, marker, points) { Smooth = smooth },
             Scatter = values,
         };
     }
@@ -464,12 +462,12 @@ internal sealed partial class ChartPlanBuilder
 
         if (axes.X is { MajorGridlines: true })
         {
-            PaintValueGridlines(plotRect, horizontalAxis: true, xScale);
+            PaintValueGridlines(plotRect, horizontalAxis: true, xScale, axes.X.MajorGridlineLine);
         }
 
         if (axes.Y is { MajorGridlines: true })
         {
-            PaintValueGridlines(plotRect, horizontalAxis: false, yScale);
+            PaintValueGridlines(plotRect, horizontalAxis: false, yScale, axes.Y.MajorGridlineLine);
         }
     }
 
@@ -533,7 +531,7 @@ internal sealed partial class ChartPlanBuilder
                 {
                     foreach (List<IrPathSeg> run in ScatterRuns(values, X, Y))
                     {
-                        body.Add(new IrStrokePathOp(run, stroke.Color.Value, stroke.WidthPt));
+                        body.Add(new IrStrokePathOp(look.Smooth ? Curve(run) : run, stroke.Color.Value, stroke.WidthPt));
                     }
                 }
 
@@ -743,19 +741,18 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        AxisText title = AxisTitleTextOf();
         if (axes.X is { Deleted: false } horizontal)
         {
-            double lineAt = ValuePosition(plotRect, transposed: false, yScale, Clamp(0.0, yScale));
-            PaintValueAxis(plotRect, horizontal: true, horizontal, xScale, xLabels, lineAt);
-            PaintAxisTitle(plotRect, transposed: false, _categoryTitle, onValueAxis: false, title.Font, title.SizePt, title.Color);
+            double lineAt = ValuePosition(plotRect, transposed: false, yScale, CrossingValue(horizontal, yScale));
+            PaintValueAxis(plotRect, horizontal: true, horizontal, xScale, xLabels, lineAt, far: yScale.MaxMin);
+            PaintAxisTitle(plotRect, _categoryTitle, horizontal: true);
         }
 
         if (axes.Y is { Deleted: false } vertical)
         {
-            double lineAt = ValuePosition(plotRect, transposed: true, xScale, Clamp(0.0, xScale));
-            PaintValueAxis(plotRect, horizontal: false, vertical, yScale, yLabels, lineAt);
-            PaintAxisTitle(plotRect, transposed: false, _valueTitle, onValueAxis: true, title.Font, title.SizePt, title.Color);
+            double lineAt = ValuePosition(plotRect, transposed: true, xScale, CrossingValue(vertical, xScale));
+            PaintValueAxis(plotRect, horizontal: false, vertical, yScale, yLabels, lineAt, far: xScale.MaxMin);
+            PaintAxisTitle(plotRect, _valueTitle, horizontal: false);
         }
     }
 }

@@ -62,41 +62,36 @@ public sealed partial class ChartRenderFixtureTests
 
     /// <summary>§11 S1: the chart area's rectangle, its fill and its border.</summary>
     [Fact]
-    public void S1_the_chart_area_is_filled_theme_bg1_and_bordered_at_three_quarters_of_a_point()
+    public void S1_the_chart_area_is_filled_theme_bg1_and_bordered_at_the_themes_first_width()
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
 
         // The frame is six default columns wide and sixteen default rows tall (the generator's
-        // anchor), so the border path's own extent is what says the frame resolved at all. A
-        // rectangle is five segments: M, three L, Z.
+        // anchor), so the border path's own extent is what says the frame resolved at all. The part
+        // states no c:roundedCorners, so §4 step 1 rounds it: M, four curves with three lines between, Z.
         IrStrokePathOp border = run.Ops.OfType<IrStrokePathOp>()
             .Where(op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value)
             .ToList()
             .ShouldHaveSingleItem();
 
-        border.WidthPt.ShouldBe(0.75);
-        border.Path.Count.ShouldBe(5);
-        border.Path[0].Cmd.ShouldBe('M');
-        border.Path[^1].Cmd.ShouldBe('Z');
-
-        double left = border.Path[0].Args[0];
-        double top = border.Path[0].Args[1];
-        double right = border.Path[1].Args[0];
-        double bottom = border.Path[2].Args[1];
-        (right - left).ShouldBeGreaterThan(100.0);
-        (bottom - top).ShouldBeGreaterThan(100.0);
+        border.WidthPt.ShouldBe(ChartFixtureExpectations.ThemeLineWidthPt);
+        string.Concat(border.Path.Select(static seg => seg.Cmd)).ShouldBe("MCLCLCLCZ");
+        (double left, double top, double right, double bottom) = Box(border);
+        (right - left).ShouldBe(288.0, 0.001);
+        (bottom - top).ShouldBe(240.0, 0.001);
 
         // §4 step 1's chart-area fill is the theme's bg1 — lt1, which this theme states as the
         // a:sysClr `window`, FS-01 §6.7.2's pinned white. Exactly one fill covers the whole frame.
-        run.FillsOf(Rgba.White.Value)
-            .Where(rect => Math.Abs(rect.X - left) < 0.01 && Math.Abs(rect.Y - top) < 0.01)
+        IrFillPathOp fill = run.Ops.OfType<IrFillPathOp>()
+            .Where(static op => op.Rgba == Rgba.White.Value)
             .ToList()
             .ShouldHaveSingleItem("the chart area's own fill");
+        Box(fill).ShouldBe(Box(border));
     }
 
-    /// <summary>§11 S2: the title's text, size and centring, and §10's stacked axis title.</summary>
+    /// <summary>§11 S2: the title's text, size and colour, and §10's turned axis title.</summary>
     [Fact]
-    public void S2_the_title_is_drawn_at_fourteen_points_centred_over_the_inner_rect()
+    public void S2_the_title_is_eighteen_points_and_the_value_axis_title_is_turned()
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
 
@@ -105,43 +100,22 @@ public sealed partial class ChartRenderFixtureTests
             .ToList()
             .ShouldHaveSingleItem();
 
-        title.SizePt.ShouldBe(14.0);
+        title.SizePt.ShouldBe(ChartFixtureExpectations.TitleSizePt);
         title.Rgba.ShouldBe(ChartFixtureExpectations.TextColor.Value);
 
-        // §10: the value-axis title is an upright stack — one text op per grapheme cluster, sharing
-        // an x, at a baseline pitch of 1.1 x the font size. W4010 says so and the ops show it.
-        run.All(ChartWarnings.RotatedTextApproximated).ShouldHaveSingleItem();
+        // §10: the value-axis title is a quarter turn, drawn as one outline — so no text op carries
+        // it, the outline stands left of the labels, taller than it is wide, and W4022 says so.
+        run.All(ChartWarnings.TurnedTextOutlined).ShouldHaveSingleItem();
+        run.All(ChartWarnings.RotatedTextApproximated).ShouldBeEmpty();
+        run.Texts.ShouldNotContain(ChartFixtureExpectations.ColumnValueAxisTitle);
 
-        List<IrTextOp> stack =
-        [
-            .. run.Ops.OfType<IrTextOp>()
-                .Where(static op => op.Unicode.Length == 1
-                    && ChartFixtureExpectations.ColumnValueAxisTitle.Contains(op.Unicode, StringComparison.Ordinal)),
-        ];
-
-        stack.Count.ShouldBe(ChartFixtureExpectations.ColumnValueAxisTitle.Length);
-        stack.Select(static op => op.Unicode)
-            .ShouldBe(ChartFixtureExpectations.ColumnValueAxisTitle.Select(static c => c.ToString()));
-        // §10's "shared x" is the axis the clusters are centred ON, not their run origins: a
-        // narrow glyph and a wide one centred on one line start at different x. That reading is
-        // FS-06 §9's construction, which §10 says this IS, and FS-05 OPEN-32 carries the question.
-        List<double> centres =
-        [
-            .. stack.Select(static op => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt) / 2.0),
-        ];
-
-        foreach (double centre in centres)
-        {
-            centre.ShouldBe(centres[0], 0.001, "§10's stack is centred on one axis");
-        }
-
-        for (int at = 1; at < stack.Count; at++)
-        {
-            (stack[at].YBaselinePt - stack[at - 1].YBaselinePt).ShouldBe(
-                1.1 * ChartFixtureExpectations.TextSizePt,
-                0.001,
-                "§10's pitch is 1.1 x the font size");
-        }
+        IrFillPathOp turned = run.Ops.OfType<IrFillPathOp>()
+            .Where(static op => op.Rgba == ChartFixtureExpectations.TextColor.Value)
+            .ToList()
+            .ShouldHaveSingleItem();
+        (double left, double top, double right, double bottom) = Box(turned);
+        (bottom - top).ShouldBeGreaterThan(3.0 * (right - left));
+        right.ShouldBeLessThan(run.Ops.OfType<IrTextOp>().Where(static op => op.Unicode == "1,000").Min(static op => op.XPt));
     }
 
     /// <summary>§11 S3: the legend's position, its entry order and its sample colours.</summary>
@@ -150,7 +124,7 @@ public sealed partial class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
 
-        // §9: one 4.94 pt square per series, in document order, each in that series' colour.
+        // §9: one 5.5 pt square per series, in document order, each in that series' colour.
         var samples = new List<IrRect>();
         for (int series = 0; series < Accents.Length && series < 3; series++)
         {
@@ -226,7 +200,7 @@ public sealed partial class ChartRenderFixtureTests
         [
             .. run.Ops.OfType<IrLineOp>()
                 .Where(static op => op.Rgba == ChartFixtureExpectations.Gridline.Value
-                    && Math.Abs(op.WidthPt - 0.75) < 0.001
+                    && Math.Abs(op.WidthPt - ChartFixtureExpectations.ThemeLineWidthPt) < 0.001
                     && Math.Abs(op.Y1 - op.Y2) < 0.001
                     && Math.Abs(op.X2 - op.X1) > 50.0),
         ];
@@ -403,38 +377,38 @@ public sealed partial class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.BarClusteredNegative);
 
-        List<IrRect> plan =
-        [
-            .. run.FillsOf(Accents[0].Value).Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001),
-        ];
-        List<IrRect> actual =
-        [
-            .. run.FillsOf(Accents[1].Value).Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001),
-        ];
+        // Each series has two positive bars, in its colour, and two negative ones, which §3.1 leaves
+        // hollow: a white fill with an edge of its own.
+        List<IrRect> plan = [.. BarsOf(run, Accents[0].Value)];
+        List<IrRect> actual = [.. BarsOf(run, Accents[1].Value)];
+        List<IrRect> hollow = [.. BarsOf(run, Rgba.White.Value)];
 
-        plan.Count.ShouldBe(4);
-        actual.Count.ShouldBe(4);
+        plan.Count.ShouldBe(2);
+        actual.Count.ShouldBe(2);
+        hollow.Count.ShouldBe(4);
 
         // F1–F2: every bar is one height, which is the transposed b.
-        foreach (IrRect bar in plan.Concat(actual))
+        List<IrRect> all = [.. plan, .. actual, .. hollow];
+        foreach (IrRect bar in all)
         {
             bar.H.ShouldBe(plan[0].H, 0.001);
         }
 
-        // F7: the first category is at the BOTTOM — Q1's bars have the largest y.
-        List<IrRect> byCategory = [.. plan.OrderByDescending(static rect => rect.Y)];
-        byCategory.Count.ShouldBe(4);
+        // F5 + F7's maxMin half: the value axis is reversed, so every POSITIVE bar ends at the zero
+        // line from the left and every NEGATIVE one starts there.
+        double zero = plan[0].X + plan[0].W;
+        plan.Concat(actual).ShouldAllBe(bar => Math.Abs(bar.X + bar.W - zero) < 0.001);
+        hollow.ShouldAllBe(bar => Math.Abs(bar.X - zero) < 0.001);
 
-        // F5 + F7's maxMin half: the value axis is reversed, so a POSITIVE bar runs left from the
-        // zero line and a NEGATIVE one runs right. Q1's Plan is −400 and Q3's is +600.
-        double zero = byCategory[0].X + byCategory[0].W;
-        byCategory[2].X.ShouldBeLessThan(zero, "a positive bar runs left of zero under maxMin");
+        // F7: the first category is at the BOTTOM — Q1's Plan, −400, is the lowest and longest hollow bar.
+        IrRect lowest = all.MaxBy(static rect => rect.Y);
+        lowest.X.ShouldBe(zero, 0.001);
+        lowest.W.ShouldBe(hollow.Max(static rect => rect.W), 0.001);
 
         // F8: the value labels are below the plot, so their baselines are under every bar.
-        double lowest = plan.Concat(actual).Max(static rect => rect.Y + rect.H);
         run.Ops.OfType<IrTextOp>()
             .Where(static op => op.Unicode is "-600" or "800")
-            .ShouldAllBe(op => op.YBaselinePt > lowest);
+            .ShouldAllBe(op => op.YBaselinePt > lowest.Y + lowest.H);
     }
 
     /// <summary>
@@ -446,17 +420,24 @@ public sealed partial class ChartRenderFixtureTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.BarClusteredNegative);
 
-        List<IrRect> plan =
+        // All eight bars, bottom up: each quarter's pair, Plan under Actual.
+        List<IrRect> bars =
         [
-            .. run.FillsOf(Accents[0].Value)
-                .Where(static rect => Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001)
+            .. BarsOf(run, Accents[0].Value)
+                .Concat(BarsOf(run, Accents[1].Value))
+                .Concat(BarsOf(run, Rgba.White.Value))
                 .OrderByDescending(static rect => rect.Y),
         ];
 
         // m = 2, g = 1.5, o = 0 → b = S/3.5, and the slot pitch is 3.5·b.
-        double pitch = plan[0].Y - plan[1].Y;
-        pitch.ShouldBe(plan[0].H * 3.5, 0.001, "§3.1's defaults are gapWidth 150 and overlap 0");
+        double pitch = bars[0].Y - bars[2].Y;
+        pitch.ShouldBe(bars[0].H * 3.5, 0.001, "§3.1's defaults are gapWidth 150 and overlap 0");
     }
+
+    /// <summary>The horizontal bars of one colour — not the legend's squares and not the page.</summary>
+    private static IEnumerable<IrRect> BarsOf(ChartConversion run, uint rgba) =>
+        run.FillsOf(rgba).Where(static rect => rect.W < 288.0
+            && Math.Abs(rect.H - ChartFixtureExpectations.LegendSamplePt) > 0.001);
 
     /// <summary>W4016: a logarithmic axis is linear here, and the occurrence says so.</summary>
     [Fact]

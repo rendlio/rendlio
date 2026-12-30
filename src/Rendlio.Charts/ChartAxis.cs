@@ -86,6 +86,19 @@ public enum CrossBetween
     MidCat,
 }
 
+/// <summary><c>c:crosses/@val</c> — where on the axis it crosses an axis sits (FS-05 §5.1).</summary>
+public enum AxisCrossing
+{
+    /// <summary><c>autoZero</c> — at zero, or at the end nearest to it. What an absent element means.</summary>
+    AutoZero,
+
+    /// <summary><c>min</c> — at the crossed axis's minimum.</summary>
+    Minimum,
+
+    /// <summary><c>max</c> — at its maximum.</summary>
+    Maximum,
+}
+
 /// <summary>
 /// <c>c:scaling</c> — what the file states about an axis' range (FS-05 §5 step 8).
 /// </summary>
@@ -163,4 +176,17 @@ public sealed record ChartAxis(
     int? TickLabelSkip,
     int? TickMarkSkip,
     LineStyle? Line,
-    TextProps? TxPr);
+    TextProps? TxPr)
+{
+    /// <summary>
+    /// <c>c:majorGridlines/c:spPr/a:ln</c> — what the gridlines are drawn with, or <see langword="null"/>
+    /// when the element states nothing (§7's default is the renderer's).
+    /// </summary>
+    public LineStyle? MajorGridlineLine { get; init; }
+
+    /// <summary><c>c:crosses/@val</c> — where on the axis it crosses this one sits — or <see langword="null"/> when absent.</summary>
+    public AxisCrossing? Crosses { get; init; }
+
+    /// <summary><c>c:crossesAt/@val</c> — the same place as a value — or <see langword="null"/> when absent.</summary>
+    public double? CrossesAt { get; init; }
+}

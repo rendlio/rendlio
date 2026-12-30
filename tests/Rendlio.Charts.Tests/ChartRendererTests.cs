@@ -529,10 +529,10 @@ public sealed partial class ChartRendererTests : IDisposable
             .ShouldNotBeNull()
             .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
 
-        // The one entry IS drawn — one sample square, §9's 4.94 pt — and its name is on several
+        // The one entry IS drawn — one sample square, §9's 5.5 pt — and its name is on several
         // lines rather than shortened onto one.
         ops.OfType<IrFillRectOp>()
-            .Count(static op => Math.Abs(op.Rect.W - 4.94) < 0.001 && Math.Abs(op.Rect.H - 4.94) < 0.001)
+            .Count(static op => Math.Abs(op.Rect.W - 5.5) < 0.001 && Math.Abs(op.Rect.H - 5.5) < 0.001)
             .ShouldBe(1, "§9 draws every entry it did not clip");
 
         List<IrTextOp> lines =
@@ -605,80 +605,47 @@ public sealed partial class ChartRendererTests : IDisposable
     }
 
     /// <summary>
-    /// §9's last row at the two positions no <c>CHT/</c> fixture reaches: the <c>l</c> legend's box
-    /// stands 10 pt off the chart area's <b>left</b> edge, and the <c>t</c> legend's off its
-    /// <b>top</b> one.
+    /// §9 at <c>l</c> and <c>t</c>: the <c>l</c> column's samples start 11 pt inside the chart area's
+    /// left edge, and the <c>t</c> row — with no title over it — 5.86 pt under its top one, centred on
+    /// the chart 1.95 pt right of its middle.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// §9 states "legend box to chart-area edge, 10 pt" with no position beside it and the rig
-    /// measured the right-hand pages alone, so applying it at every position is a reading —
-    /// <c>OPEN-32</c>(r) carries it, and a reading nothing exercises is the one that rots.
-    /// <c>Fs05Section9MeasuredLegendTests</c> pins <c>r</c> and <c>b</c> off the two fixtures that
-    /// have them; these are the other two arms, and they are different code — <c>l</c> takes the
-    /// column arm's other origin and <c>t</c> the row arm's, each computed from its own edge rather
-    /// than mirrored from the one beside it.
-    /// </para>
-    /// <para>
-    /// The 4.94 and the 16.875 are transcribed from §9's table, not read from
-    /// <c>ChartDefaults</c>: an assertion that takes its expectation from the constant it is pinning
-    /// passes whatever the constant becomes.
-    /// </para>
+    /// <c>Fs05Section9MeasuredLegendTests</c> pins <c>r</c> and <c>b</c> off the two fixtures that have
+    /// them. The numbers are transcribed from §9's table, not read from <c>ChartDefaults</c>: an
+    /// assertion that takes its expectation from the constant it is pinning passes whatever the constant
+    /// becomes.
     /// </remarks>
     [Fact]
     public void The_l_and_t_legends_stand_the_measured_distance_off_their_own_edges()
     {
-        const double Sample = 4.94;
-        const double Pitch = 16.875;
-        const double EdgeGap = 10.0;
+        const double Sample = 5.5;
+        const double Pitch = 18.077;
 
-        ChartSpace LegendAt(LegendPosition position) => Chart(ColumnPlot(), Axes()) with
+        IReadOnlyList<IrOp> PaintAt(LegendPosition position) => Plan(Chart(ColumnPlot(), Axes()) with
         {
             Legend = new ChartLegend(position, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null),
-        };
+        }).ShouldNotBeNull().Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
 
-        // Both arms read the chart area off its own painted border — §4 step 1's M, three L, Z, and
-        // the only stroked path a chart draws — so neither asserts against a rectangle this suite
-        // handed the renderer.
-        (IrStrokePathOp Frame, IReadOnlyList<IrRect> Samples) Paint(LegendPosition position)
-        {
-            IReadOnlyList<IrOp> ops = Plan(LegendAt(position))
-                .ShouldNotBeNull()
-                .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+        static List<IrRect> Samples(IReadOnlyList<IrOp> ops) =>
+        [
+            .. ops.OfType<IrFillRectOp>()
+                .Select(static op => op.Rect)
+                .Where(static rect => Math.Abs(rect.W - Sample) < 1e-9 && Math.Abs(rect.H - Sample) < 1e-9),
+        ];
 
-            return (
-                ops.OfType<IrStrokePathOp>()
-                    .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value)
-                    .ToList()
-                    .ShouldHaveSingleItem("the chart area's border"),
-                [
-                    .. ops.OfType<IrFillRectOp>()
-                        .Select(static op => op.Rect)
-                        .Where(static rect =>
-                            Math.Abs(rect.W - Sample) < 1e-9 && Math.Abs(rect.H - Sample) < 1e-9),
-                ]);
-        }
+        // Plan's frame is (10, 20) 360 × 240.
+        List<IrRect> left = Samples(PaintAt(LegendPosition.Left));
+        left.Count.ShouldBe(2);
+        left.ShouldAllBe(static rect => Math.Abs(rect.X - 21.0) < 1e-9);
 
-        (IrStrokePathOp left, IReadOnlyList<IrRect> leftSamples) = Paint(LegendPosition.Left);
+        IReadOnlyList<IrOp> top = PaintAt(LegendPosition.Top);
+        List<IrRect> row = Samples(top);
+        row.Count.ShouldBe(2);
 
-        leftSamples.ShouldNotBeEmpty("an `l` legend draws its samples");
-        (leftSamples.Min(static rect => rect.X) - left.Path[0].Args[0]).ShouldBe(
-            EdgeGap,
-            1e-9,
-            "§9: the l legend's box stands 10 pt off the chart area's left-hand edge");
-
-        (IrStrokePathOp top, IReadOnlyList<IrRect> topSamples) = Paint(LegendPosition.Top);
-
-        topSamples.ShouldNotBeEmpty("a `t` legend draws its samples");
-
-        // The box's top edge is the first row's, and §9 centres the swatch on the row: half a pitch
-        // above the sample's own centre.
-        double box = topSamples.Min(static rect => rect.Y) + (Sample / 2.0) - (Pitch / 2.0);
-
-        (box - top.Path[0].Args[1]).ShouldBe(
-            EdgeGap,
-            1e-9,
-            "§9: the t legend's box stands 10 pt off the chart area's top edge");
+        // The row's band begins 5.14 pt above the plot's own inset, and the sample is centred in it.
+        (row[0].Y + (Sample / 2.0) - (Pitch / 2.0)).ShouldBe(20.0 + 11.0 - 5.14, 0.001);
+        double right = Text(top, "second").XPt + Text(top, "second").Glyphs.Sum(static glyph => glyph.AdvPt);
+        ((row[0].X + right) / 2.0).ShouldBe(190.0 + 1.95, 0.001);
     }
 
     /// <summary>One axis <c>c:title</c> carrying one run.</summary>
@@ -755,7 +722,10 @@ public sealed partial class ChartRendererTests : IDisposable
         Legend: null,
         DispBlanksAs: null,
         HasStylePart: false,
-        RoundedCorners: false);
+        RoundedCorners: false)
+    {
+        StatesRoundedCorners = true,
+    };
 
     private static ChartPlot ColumnPlot() => new(
         "barChart",

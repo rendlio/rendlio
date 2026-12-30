@@ -69,7 +69,19 @@ public sealed record TextProps(
 /// The run's <c>a:rPr</c>, or <see langword="null"/> when it carries none — a run that overrides
 /// nothing, which §7's defaults then reach in full.
 /// </param>
-public sealed record ChartTextRun(string Text, TextProps? Props);
+public sealed record ChartTextRun(string Text, TextProps? Props)
+{
+    /// <summary>
+    /// Whether the run's paragraph states an <c>a:pPr/a:defRPr</c>, whose properties
+    /// <see cref="Props"/> then already carries under the run's own.
+    /// </summary>
+    /// <remarks>
+    /// The element decides more than its attributes: a title whose paragraph has one, even an empty
+    /// one, takes the chart's title look for what it does not state, and one without takes DrawingML's
+    /// own defaults — Arial, 18 pt, regular (measured, FS-05 §7).
+    /// </remarks>
+    public bool HasParagraphDefaults { get; init; }
+}
 
 /// <summary>
 /// A <c>c:title</c>, at chart level or on an axis (FS-05 §4.2, §5).

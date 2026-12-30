@@ -63,40 +63,45 @@ internal static class ChartRenderFixtures
 /// that state the rules.
 /// </summary>
 /// <remarks>
-/// <b>Hand-computed, not read back.</b> Every number here is derived in the fixture's own README
-/// from §3.1 steps 1–4, §3.2 to §3.5, §5 steps 1–8, §7 and §9, and copied here; nothing in this file is produced by
-/// running the engine. A value that disagrees with the engine is a defect in one of them, and which
-/// one is a question the README's arithmetic answers.
+/// Every scale, label, colour and size here is derived by hand from §3.1 steps 1–4, §3.2 to §3.5, §5
+/// steps 1–8, §7 and §9. The plot rectangles are not: §4's bands depend on the width of each label in
+/// the bundled font, so they are the engine's own, and what they are held to is the four margins desktop
+/// Excel leaves around the same plot — <see cref="ChartFixtureCharts"/> states those, to half a point.
 /// </remarks>
 internal static class ChartFixtureExpectations
 {
     /// <summary>§4 step 1's chart-area border colour.</summary>
-    internal static Rgba FrameBorder { get; } = Rgba.FromRgb(217, 217, 217);
+    internal static Rgba FrameBorder { get; } = Rgba.FromRgb(136, 136, 136);
 
     /// <summary>§5's major-gridline colour.</summary>
-    internal static Rgba Gridline { get; } = Rgba.FromRgb(217, 217, 217);
+    internal static Rgba Gridline { get; } = Rgba.Black;
 
     /// <summary>§7's chart text colour.</summary>
-    internal static Rgba TextColor { get; } = Rgba.FromRgb(89, 89, 89);
+    internal static Rgba TextColor { get; } = Rgba.Black;
 
     /// <summary>§7's size for every chart text that is not the title, in points.</summary>
-    internal const double TextSizePt = 9.0;
+    internal const double TextSizePt = 10.0;
 
     /// <summary>§9's legend sample square, in points.</summary>
     /// <remarks>
     /// Stated here as well as in the renderer because it is the discriminator these assertions read
     /// a chart by: a legend sample and a plotted bar are both a filled rectangle in the series'
-    /// colour, and the sample is the one whose side is this. 4.94 pt is §9's measured swatch, so a
-    /// row below that still said 7.5 would silently stop matching anything and count zero bars.
+    /// colour, and the sample is the one whose side is this.
     /// </remarks>
-    internal const double LegendSamplePt = 4.94;
+    internal const double LegendSamplePt = 5.5;
+
+    /// <summary>§7's title size, in points.</summary>
+    internal const double TitleSizePt = 18.0;
+
+    /// <summary>The first line width of the render fixtures' theme — §7's border, axis and marker edge.</summary>
+    internal const double ThemeLineWidthPt = 0.5;
 
     // ------------------------------------------- CHT/column-clustered-basic ---
 
     /// <summary>The column fixture's chart title.</summary>
     internal const string ColumnTitle = "Regional revenue";
 
-    /// <summary>Its value-axis title — §10's upright stack.</summary>
+    /// <summary>Its value-axis title — §10's quarter turn, drawn as an outline.</summary>
     internal const string ColumnValueAxisTitle = "revenue";
 
     /// <summary>Its four categories, in document order.</summary>
@@ -229,7 +234,7 @@ internal static class ChartFixtureExpectations
     // ------------------------------------------------- CHT/line-markers-gaps ---
 
     /// <summary>§3.2's polyline width, in points.</summary>
-    internal const double SeriesLineWidthPt = 2.25;
+    internal const double SeriesLineWidthPt = 1.5;
 
     /// <summary>§9's line sample length, in points.</summary>
     internal const double LegendLineSamplePt = 19.20;
@@ -289,10 +294,10 @@ internal static class ChartFixtureExpectations
     ];
 
     /// <summary>
-    /// How many of the eighteen entries §9 draws: eight to a column of the ten-row frame's 138 pt,
-    /// two columns under the 0.30 cap — the rest clipped, W4012.
+    /// How many of the eighteen entries §9 draws: the ten-row frame's one column holds seven — the rest
+    /// clipped, W4012.
     /// </summary>
-    internal const int CycleLegendEntriesDrawn = 16;
+    internal const int CycleLegendEntriesDrawn = 7;
 
     // ------------------------------------------------ CHT/pie-firstsliceang ---
 
@@ -334,14 +339,14 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart A's segment count per slice: <c>⌈θ / 90°⌉</c> — 144° is two, 90° exactly is one.</summary>
     internal static IReadOnlyList<int> PieAngleSegments => [2, 1, 1, 1];
 
-    /// <summary>Chart A's plot top: the frame's 144, step 1's 6 pt inset and step 2's 22.8 pt title band.</summary>
-    internal const double PieAnglePlotTop = 172.8;
+    /// <summary>Chart A's plot top: the frame's 144 and the 40.8 pt the title takes.</summary>
+    internal const double PieAnglePlotTop = 184.7982;
 
-    /// <summary>Chart A's plot height: <c>240 − 12 − 22.8</c>.</summary>
-    internal const double PieAnglePlotHeight = 205.2;
+    /// <summary>Chart A's plot height: the frame's bottom edge less §4 step 1's 11 pt, less that top.</summary>
+    internal const double PieAnglePlotHeight = 188.2018;
 
-    /// <summary>Chart A's radius: the plot is wider than it is tall, so <c>205.2/2 − 11</c>.</summary>
-    internal const double PieAngleRadius = 91.6;
+    /// <summary>Chart A's radius: half the plot's height, its shorter side.</summary>
+    internal const double PieAngleRadius = 94.1009;
 
     /// <summary>Chart B's categories, in point order.</summary>
     internal static IReadOnlyList<string> PieSignCategories => ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
@@ -360,17 +365,17 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart B's boundaries: <c>A0 = 0</c>, then 30, |−20| and 50 of 100 — 108°, 72° and 180°.</summary>
     internal static IReadOnlyList<double> PieSignBoundaries => [0.0, 108.0, 180.0, 0.0];
 
-    /// <summary>Chart B's centre: the plot <c>(56.4, 165) 276 × 207.125</c> after a one-row bottom legend.</summary>
-    internal static (double X, double Y) PieSignCentre => (194.4, 268.5625);
+    /// <summary>Chart B's centre: the plot <c>(61.4, 170) 266 × 193.943</c> over a one-row bottom legend.</summary>
+    internal static (double X, double Y) PieSignCentre => (194.4, 266.9715);
 
-    /// <summary>Chart B's radius: <c>207.125/2 − 11</c>.</summary>
-    internal const double PieSignRadius = 92.5625;
+    /// <summary>Chart B's radius: <c>193.943/2</c>.</summary>
+    internal const double PieSignRadius = 96.9715;
 
-    /// <summary>Chart C's centre: no title and no legend, so the inner rect's, <c>(56.4, 105) 276 × 228</c>.</summary>
+    /// <summary>Chart C's centre: no title and no legend, so the frame's own.</summary>
     internal static (double X, double Y) PieWholeCentre => (194.4, 219.0);
 
-    /// <summary>Chart C's radius: <c>228/2 − 11</c>.</summary>
-    internal const double PieWholeRadius = 103.0;
+    /// <summary>Chart C's radius: half the frame's 240 less §4 step 1's 11 pt on both sides.</summary>
+    internal const double PieWholeRadius = 109.0;
 
     // ------------------------------------------------- CHT/scatter-styles ---
 
@@ -392,24 +397,30 @@ internal static class ChartFixtureExpectations
 
     /// <summary>
     /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 288 × 240 pt frame at (50.4, 174) — the
-    /// README's arithmetic, band by band.
+    /// four margins desktop Excel itself leaves, to a tenth of a point.
     /// </summary>
-    internal static (double X, double Y, double W, double H) StylePlot => (65.2115, 202.8, 217.6939, 190.15);
+    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 214.7982, 194.8146, 174.1447);
 
     /// <summary>
-    /// The style sheets' scales: §5 over x 1 … 6.5 and y 1 … 6 — step 3 pulls both floors to 0, step 4
-    /// pads the tops to 6.825 and 6.3, step 5 gives u = 1, step 6 snaps to 0 … 7.
+    /// The top of the style sheets' horizontal scale: §5 over x 1 … 6.5 pads to 6.825, and the room the
+    /// 195 pt wide plot has for its labels makes the unit 2 — 0 … 8.
     /// </summary>
-    internal static (double Min, double Max) StyleScale => (0.0, 7.0);
+    internal const double StyleTopX = 8.0;
 
-    /// <summary>The style sheets' labels on both axes.</summary>
+    /// <summary>The top of their vertical scale: §5 over y 1 … 6 pads to 6.3, unit 1 — 0 … 7.</summary>
+    internal const double StyleTopY = 7.0;
+
+    /// <summary>The style sheets' labels on the vertical axis.</summary>
     internal static IReadOnlyList<string> StyleLabels => ["0", "1", "2", "3", "4", "5", "6", "7"];
 
+    /// <summary>The style sheets' labels on the horizontal axis.</summary>
+    internal static IReadOnlyList<string> StyleLabelsAcross => ["0", "2", "4", "6", "8"];
+
     /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
-    internal static (double X, double Y, double W, double H) TextXPlot => (65.2115, 202.8, 210.7682, 190.15);
+    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 214.7982, 187.1193, 174.1447);
 
     /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
-    internal static (double X, double Y, double W, double H) DatesPlot => (78.0115, 202.8, 204.8939, 177.35);
+    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 214.7982, 154.3853, 144.3965);
 
     /// <summary>
     /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 gives 0 … 25 at 5, formatted

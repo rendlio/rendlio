@@ -47,7 +47,8 @@ public sealed partial class ChartRenderFixtureTests
 
     /// <summary>
     /// §11 line F1, F2, F5 and F6: every polyline is §6's run of the page's rule, each vertex at its
-    /// slot centre and its value, stroked 2.25 pt in the series' colour.
+    /// slot centre and its value, stroked at §3.2's width in the series' colour; east's <c>c:smooth</c>
+    /// joins the same vertices by §3.6's curves.
     /// </summary>
     [Theory]
     [MemberData(nameof(BlankRules))]
@@ -71,13 +72,13 @@ public sealed partial class ChartRenderFixtureTests
                 IrStrokePathOp polyline = drawn[run];
                 polyline.WidthPt.ShouldBe(ChartFixtureExpectations.SeriesLineWidthPt, $"§3.2's width, series {series}");
                 polyline.Path.Select(static seg => seg.Cmd)
-                    .ShouldBe(['M', .. Enumerable.Repeat('L', runs[run].Count - 1)], $"{rule}: series {series} run {run}");
+                    .ShouldBe(['M', .. Enumerable.Repeat(series == 2 ? 'C' : 'L', runs[run].Count - 1)], $"{rule}: series {series} run {run}");
 
                 for (int vertex = 0; vertex < runs[run].Count; vertex++)
                 {
                     (int slot, double value) = runs[run][vertex];
-                    polyline.Path[vertex].Args[0].ShouldBe(SlotCentre(plot, slot, 6), 0.001, $"{rule}: x of series {series} slot {slot}");
-                    polyline.Path[vertex].Args[1].ShouldBe(ValueY(plot, value), 0.001, $"{rule}: y of series {series} slot {slot}");
+                    polyline.Path[vertex].Args[^2].ShouldBe(SlotCentre(plot, slot, 6), 0.001, $"{rule}: x of series {series} slot {slot}");
+                    polyline.Path[vertex].Args[^1].ShouldBe(ValueY(plot, value), 0.001, $"{rule}: y of series {series} slot {slot}");
                 }
             }
         }
@@ -137,7 +138,7 @@ public sealed partial class ChartRenderFixtureTests
 
                 // North states circles at size 5 and overrides its last point to a diamond at 8;
                 // south's c:marker names no symbol, so §8's cycle gives series 2 a square; east's x
-                // is one of the four stroked shapes, at §8's 0.75 pt pen.
+                // is one of the four stroked shapes.
                 (string shape, double size) = (series, slot) switch
                 {
                     (0, 5) => ("diamond", 8.0),
@@ -150,33 +151,24 @@ public sealed partial class ChartRenderFixtureTests
                 Extent(markers[at]).ShouldBe(size, 0.001, $"{rule}: series {series} slot {slot}");
                 if (markers[at] is IrStrokePathOp stroked)
                 {
-                    stroked.WidthPt.ShouldBe(0.75, "§8's pen");
+                    stroked.WidthPt.ShouldBe(ChartFixtureExpectations.ThemeLineWidthPt, "§8's pen");
                 }
             }
         }
     }
 
-    /// <summary>
-    /// §11 line F4: east's <c>c:smooth val="1"</c> is drawn with straight segments, and each of the
-    /// three charts says so once with W4004.
-    /// </summary>
+    /// <summary>§11 line F4: east's <c>c:smooth val="1"</c> is §3.6's curve, and no chart says otherwise.</summary>
     [Fact]
-    public void F4_the_smoothed_series_is_drawn_straight_and_each_chart_raises_W4004()
+    public void F4_the_smoothed_series_is_one_curve_through_its_points()
     {
-        ChartConversion run = LineRun.Value;
-
         for (int page = 0; page < 3; page++)
         {
-            Polylines(SeriesBody(run.Page(page)).Body).Where(op => op.Rgba == Accents[2].Value)
+            Polylines(SeriesBody(LineRun.Value.Page(page)).Body).Where(op => op.Rgba == Accents[2].Value)
                 .ShouldHaveSingleItem()
-                .Path.ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
+                .Path.Skip(1).ShouldAllBe(static seg => seg.Cmd == 'C');
         }
 
-        run.All(ChartWarnings.SmoothRenderedStraight)
-            .Select(static warning => warning.Location?.ObjectId)
-            .ShouldBe(["Gap 1", "Zero 1", "Span 1"], ignoreOrder: true);
-        run.All(ChartWarnings.SmoothRenderedStraight).ShouldAllBe(static warning => warning.Severity == WarningSeverity.Info);
-        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Approximated);
+        LineRun.Value.All(ChartWarnings.SmoothRenderedStraight).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -248,7 +240,7 @@ public sealed partial class ChartRenderFixtureTests
 
             // The series' OWN marker: north's sample is a circle although its last point is a
             // diamond, because the sample describes the series and the c:dPt describes one point.
-            IrOp marker = ops.Where(op => op is IrFillPathOp or IrStrokePathOp { WidthPt: 0.75 })
+            IrOp marker = ops.Where(op => op is IrStrokePathOp { WidthPt: ChartFixtureExpectations.ThemeLineWidthPt })
                 .Where(op => Colour(op) == Accents[series].Value && Centre(op).X > plot.X + plot.W)
                 .ToList()
                 .ShouldHaveSingleItem($"one legend marker for series {series}");
@@ -256,34 +248,26 @@ public sealed partial class ChartRenderFixtureTests
             Centre(marker).X.ShouldBe(sample.Path[0].Args[0] + (ChartFixtureExpectations.LegendLineSamplePt / 2.0), 0.001);
             Centre(marker).Y.ShouldBe(sample.Path[0].Args[1], 0.001);
 
-            // §9's 2.15 pt sample → text gap, measured from the line's end and not from a square's.
+            // §9's 2.1 pt sample → text gap, measured from the line's end and not from a square's.
             ops.OfType<IrTextOp>()
                 .Where(op => string.Equals(op.Unicode, LineSeriesName(series), StringComparison.Ordinal) && op.XPt > plot.X + plot.W)
                 .ToList()
                 .ShouldHaveSingleItem()
-                .XPt.ShouldBe(sample.Path[1].Args[0] + 2.15, 0.001);
+                .XPt.ShouldBe(sample.Path[1].Args[0] + 2.1, 0.001);
         }
     }
 
     /// <summary>
     /// What the line fixture's report says: every construct it draws is <c>rendered</c>, so FS-09
-    /// §6 leaves it out, and the smoothed series is the one sentence it owes.
+    /// §6 leaves it out, and there is nothing to warn about.
     /// </summary>
     [Fact]
-    public void The_line_fixtures_report_carries_the_smooth_flag_and_nothing_else_from_FS_05()
+    public void The_line_fixtures_report_carries_nothing_from_FS_05()
     {
         ChartConversion run = LineRun.Value;
 
-        run.Report.Features
-            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
-            .Select(static entry => (entry.Id, entry.Status))
-            .ShouldBe([(Features.F_CHT_Smooth, FeatureStatus.Approximated)]);
-
-        run.Report.Warnings
-            .Select(static warning => warning.Code)
-            .Where(static code => code.StartsWith("W40", StringComparison.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ShouldBe([ChartWarnings.SmoothRenderedStraight]);
+        run.Report.Features.ShouldNotContain(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal));
+        run.Report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal));
     }
 
     // ------------------------------------------------ CHT/series-color-cycle ---
@@ -344,12 +328,11 @@ public sealed partial class ChartRenderFixtureTests
     }
 
     /// <summary>
-    /// §9's overflow arm, measured: eight entries fill the ten-row frame's column, a second column
-    /// fits under the 0.30 cap and a third does not, so sixteen entries are drawn and W4012 says the
-    /// last two were clipped.
+    /// §9's overflow arm: the ten-row frame's one column holds seven entries, Excel opens no second one
+    /// beside a plot, and W4012 says where the entries stop.
     /// </summary>
     [Fact]
-    public void S3_W4012_the_legend_takes_a_second_column_and_clips_the_last_two_entries()
+    public void S3_W4012_the_legend_is_one_column_and_clips_the_entries_past_its_end()
     {
         ChartConversion run = CycleRun.Value;
         IReadOnlyList<IrOp> ops = run.Page(0);
@@ -363,27 +346,20 @@ public sealed partial class ChartRenderFixtureTests
 
         entries.Select(static op => op.Unicode)
             .ShouldBe([.. Enumerable.Range(1, ChartFixtureExpectations.CycleLegendEntriesDrawn).Select(static n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+        entries.ShouldAllBe(op => Math.Abs(op.XPt - entries[0].XPt) < 0.001);
 
-        // Two columns of eight, top down: the column's x is shared and steps once.
-        List<double> columns = [.. entries.Select(static op => op.XPt).Distinct().Order()];
-        columns.Count.ShouldBe(2);
-        entries.Take(8).ShouldAllBe(op => Math.Abs(op.XPt - columns[0]) < 0.001);
-        entries.Skip(8).ShouldAllBe(op => Math.Abs(op.XPt - columns[1]) < 0.001);
-        for (int row = 1; row < 8; row++)
+        double pitch = entries[1].YBaselinePt - entries[0].YBaselinePt;
+        for (int row = 1; row < entries.Count; row++)
         {
-            (entries[row].YBaselinePt - entries[row - 1].YBaselinePt).ShouldBe(16.875, 0.001, "§9's row pitch");
+            (entries[row].YBaselinePt - entries[row - 1].YBaselinePt).ShouldBe(pitch, 0.001, "§9's row pitch");
         }
 
-        // §9's last row: the box's outer edge is 10 pt from the chart area's — measured off the
-        // widest text of the LAST column. A reserve that counted the column no entry reached took
-        // the cap's whole 82.8 pt rather than the two columns' 76.9462, and put that edge 5.8538 pt
-        // further in.
-        double chartRight = ChartArea(ops).Right;
-        entries.Skip(8).Max(static op => op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt))
-            .ShouldBe(chartRight - 10.0, 0.001);
+        // The seventh is inside the chart area and an eighth would not have been.
+        (_, _, _, double bottom) = ChartArea(ops);
+        entries[^1].YBaselinePt.ShouldBeLessThan(bottom);
 
         ReportWarning clipped = run.All(ChartWarnings.LegendEntriesClipped).ShouldHaveSingleItem();
-        clipped.Message.ShouldBe("Legend entries clipped after 16");
+        clipped.Message.ShouldBe("Legend entries clipped after 7");
         clipped.Severity.ShouldBe(WarningSeverity.Info);
         run.Feature(Features.F_CHT_Legend).Status.ShouldBe(FeatureStatus.Approximated);
     }
@@ -444,10 +420,10 @@ public sealed partial class ChartRenderFixtureTests
     private static (double Left, double Top, double Right, double Bottom) ChartArea(IReadOnlyList<IrOp> page)
     {
         IrStrokePathOp border = page.OfType<IrStrokePathOp>()
-            .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value && op.Path.Count == 5 && op.Path[^1].Cmd == 'Z')
+            .Where(static op => op.Rgba == ChartFixtureExpectations.FrameBorder.Value && op.Path[^1].Cmd == 'Z')
             .ToList()
             .ShouldHaveSingleItem("one chart-area border");
-        return (border.Path[0].Args[0], border.Path[0].Args[1], border.Path[2].Args[0], border.Path[2].Args[1]);
+        return Box(border);
     }
 
     /// <summary>§3.2's slot centre: <c>x_i = P.left + (i + 0.5)·S</c>, <c>S = W/n</c>.</summary>
@@ -509,16 +485,16 @@ public sealed partial class ChartRenderFixtureTests
         return runs;
     }
 
-    /// <summary>The series polylines in a body: the strokes at §3.2's 2.25 pt, in paint order.</summary>
+    /// <summary>The series polylines in a body: the strokes at §3.2's width, in paint order.</summary>
     private static IEnumerable<IrStrokePathOp> Polylines(List<IrOp> body) =>
         body.OfType<IrStrokePathOp>()
             .Where(static op => Math.Abs(op.WidthPt - ChartFixtureExpectations.SeriesLineWidthPt) < 1e-9);
 
-    /// <summary>The markers in one colour: every fill, and every stroke at §8's 0.75 pt pen.</summary>
+    /// <summary>The markers in one colour: a filled one has an edge, so each is one stroke at §8's pen.</summary>
     private static List<IrOp> Markers(List<IrOp> body, uint rgba) =>
     [
         .. body.Where(op => Colour(op) == rgba
-            && (op is IrFillPathOp || op is IrStrokePathOp { WidthPt: 0.75 })),
+            && op is IrStrokePathOp { WidthPt: ChartFixtureExpectations.ThemeLineWidthPt }),
     ];
 
     private static uint Colour(IrOp op) => op switch
@@ -570,7 +546,7 @@ public sealed partial class ChartRenderFixtureTests
     private static string Shape(IrOp op)
     {
         IReadOnlyList<IrPathSeg> path = PathOf(op);
-        if (op is IrFillPathOp)
+        if (path[^1].Cmd == 'Z')
         {
             if (path.Any(static seg => seg.Cmd == 'C'))
             {

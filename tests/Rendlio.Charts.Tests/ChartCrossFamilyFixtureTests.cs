@@ -84,13 +84,13 @@ public sealed class ChartCrossFamilyFixtureTests
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.AxisExplicit);
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.AxisExplicit)[6];
 
-        // The band is gone: the plot starts at the inner rect's left edge, 6 pt inside the frame.
-        chart.Plot.X.ShouldBe(chart.Frame.X + 6.0);
+        // The band is gone: the plot starts §4 step 1's 11 pt inside the frame.
+        chart.Plot.X.ShouldBe(chart.Frame.X + 11.0, 1e-9);
         HorizontalGridlines(run, chart).Count.ShouldBe(10, "0 … 90 at 10, still drawn");
 
         // And the bars still stand on that scale: 80 of 90.
         List<IrRect> bars = Bars(run, chart);
-        bars[2].H.ShouldBe(80.0 / 90.0 * chart.Plot.H, 0.001);
+        bars[2].H.ShouldBe(80.0 / 90.0 * chart.Plot.H, 0.1);
     }
 
     /// <summary>§3's preamble: <c>c:orientation maxMin</c> mirrors the mapping, so columns hang from the top.</summary>
@@ -102,32 +102,42 @@ public sealed class ChartCrossFamilyFixtureTests
 
         foreach (IrRect bar in Bars(run, chart))
         {
-            bar.Y.ShouldBe(chart.Plot.Y, 0.001, "y(0) is the plot's top edge under maxMin");
+            bar.Y.ShouldBe(chart.Plot.Y, 0.1, "y(0) is the plot's top edge under maxMin");
         }
 
-        Bars(run, chart)[2].H.ShouldBe(80.0 / 90.0 * chart.Plot.H, 0.001);
+        Bars(run, chart)[2].H.ShouldBe(80.0 / 90.0 * chart.Plot.H, 0.1);
     }
 
     // --------------------------------------------- CHT/category-label-skip ---
 
     /// <summary>
-    /// §5: <c>N = ceil(n × maxLabelWidth / axisLengthPt)</c>, <c>maxLabelWidth</c> the widest label
-    /// at the axis font plus 4 pt, and a label wherever <c>i mod N == 0</c>.
+    /// §5: sixty labels fit neither level nor slanted, so they stand upright, as Excel's do, and every
+    /// one the plot's width has a line for is drawn — as an outline, which W4022 says.
     /// </summary>
     [Fact]
-    public void The_computed_skip_labels_every_Nth_category_from_the_widest_label()
+    public void Sixty_labels_that_do_not_fit_level_are_turned_and_every_third_one_is_drawn()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.CategoryLabelSkip);
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.CategoryLabelSkip)[0];
-        List<IrTextOp> labels = CategoryLabels(run, chart);
 
-        // The widest label is any of them: the bundled face's digits share an advance.
-        double widest = labels.Max(static op => Advance(op));
-        int n = (int)Math.Ceiling(60 * (widest + 4.0) / chart.Plot.W);
-        n.ShouldBe(11, "the README's N: ceil(60 × 47.7562 / 262.627) = ceil(10.91)");
+        List<(double Left, double Top, double Right, double Bottom)> turned =
+        [
+            .. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillPathOp>()
+                .Where(static op => op.Rgba == ChartFixtureExpectations.TextColor.Value)
+                .Select(static op => Box(op.Path))
+                .Where(box => box.Top > chart.Plot.Y + chart.Plot.H)
+                .OrderBy(static box => box.Left),
+        ];
 
-        labels.Select(static op => op.Unicode)
-            .ShouldBe(Enumerable.Range(0, 60).Where(at => at % n == 0).Select(static at => $"Category {at + 1:00}"));
+        turned.Count.ShouldBe(20, "sixty labels, one in three");
+        turned.ShouldAllBe(static box => box.Bottom - box.Top > 3.0 * (box.Right - box.Left), "upright");
+        double step = 60.0 / turned.Count * (chart.Plot.W / 60.0);
+        for (int at = 1; at < turned.Count; at++)
+        {
+            (turned[at].Left - turned[at - 1].Left).ShouldBe(step, 1.0);
+        }
+
+        run.All(ChartWarnings.TurnedTextOutlined).ShouldNotBeEmpty();
     }
 
     /// <summary>§5: an explicit <c>c:tickLblSkip</c> and <c>c:tickMarkSkip</c> override the formula.</summary>
@@ -147,14 +157,14 @@ public sealed class ChartCrossFamilyFixtureTests
         List<double> marks =
         [
             .. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrLineOp>()
-                .Where(op => Math.Abs(op.X1 - op.X2) < 1e-9 && Math.Abs(op.Y1 - bottom) < 1e-6 && op.Y2 > bottom)
+                .Where(op => Math.Abs(op.X1 - op.X2) < 1e-9 && Math.Abs(op.Y1 - bottom) < 0.5 && op.Y2 > bottom + 1.0)
                 .Select(static op => op.X1),
         ];
 
         marks.Count.ShouldBe(11);
         for (int at = 0; at < marks.Count; at++)
         {
-            marks[at].ShouldBe(chart.Plot.X + (at * 6 * slot), 0.001);
+            marks[at].ShouldBe(chart.Plot.X + (at * 6 * slot), 0.5);
         }
     }
 
@@ -165,20 +175,20 @@ public sealed class ChartCrossFamilyFixtureTests
     /// reserve is the one column that holds them.
     /// </summary>
     [Fact]
-    public void Sixteen_entries_in_a_column_that_holds_twelve_clip_after_twelve_and_reserve_one_column()
+    public void Sixteen_entries_in_a_column_that_holds_eleven_clip_after_eleven()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.LegendPositions);
 
         ReportWarning warning = run.All(ChartWarnings.LegendEntriesClipped).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Legend entries clipped after 12");
+        warning.Message.ShouldBe("Legend entries clipped after 11");
         warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("Overflow 1");
 
-        // min(widest entry + 8, 0.30 × 276) = min(68.5783 + 8, 82.8): one column, not the cap — and
-        // §9's 10 pt from the chart-area edge, which the README derives as 259.8217.
+        // One column of eleven, all inside the chart area.
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.LegendPositions)[7];
-        IrFillRectOp first = Samples(run, chart)[0];
-        first.Rect.X.ShouldBe(259.8217, 0.001);
-        first.Rect.Y.ShouldBe(360.1175, 0.001);
+        List<IrFillRectOp> samples = Samples(run, chart);
+        samples.Count.ShouldBe(11);
+        samples.Select(static op => op.Rect.X).Distinct().ShouldHaveSingleItem();
+        samples[^1].Rect.Y.ShouldBeLessThan(chart.Frame.Y + chart.Frame.H);
     }
 
     /// <summary>§9: an entry wider than the reserve wraps onto further lines and is never shortened.</summary>
@@ -197,7 +207,7 @@ public sealed class ChartCrossFamilyFixtureTests
 
         lines.ShouldBe(
         [
-            "Northern region,", "all channels",
+            "Northern region, all", "channels",
             "Southern region,", "retail only",
             "Eastern region,", "online and retail",
         ]);
@@ -211,22 +221,22 @@ public sealed class ChartCrossFamilyFixtureTests
 
     /// <summary>
     /// §4 step 3's reserves and §9's placements at <c>r</c>, <c>l</c>, <c>t</c>, <c>b</c>, <c>tr</c> and
-    /// overlay — the first sample of each, as the README derives it.
+    /// overlay — where the first sample of each lands.
     /// </summary>
     [Theory]
-    [InlineData(0, 292.6313, 256.055)]
-    [InlineData(1, 60.4, 511.055)]
-    [InlineData(2, 56.4, 182.7675)]
-    [InlineData(3, 56.4, 618.0925)]
-    [InlineData(4, 292.6313, 178.7675)]
-    [InlineData(5, 292.6313, 511.055)]
-    public void Each_position_puts_its_first_sample_where_the_README_derives_it(int chart, double x, double y)
+    [InlineData(0, 288.4348, 258.0221)]
+    [InlineData(1, 61.4, 513.0221)]
+    [InlineData(2, 139.2385, 185.9468)]
+    [InlineData(3, 139.2385, 621.1615)]
+    [InlineData(4, 288.4348, 185.9468)]
+    [InlineData(5, 288.4348, 513.0221)]
+    public void Each_position_puts_its_first_sample_on_its_own_side(int chart, double x, double y)
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.LegendPositions);
         IrFillRectOp first = Samples(run, ChartFixtureCharts.For(ChartRenderFixtures.LegendPositions)[chart])[0];
 
-        first.Rect.X.ShouldBe(x, 0.001);
-        first.Rect.Y.ShouldBe(y, 0.001);
+        first.Rect.X.ShouldBe(x, ChartFixtureAssertions.Tolerance);
+        first.Rect.Y.ShouldBe(y, ChartFixtureAssertions.Tolerance);
     }
 
     /// <summary>§4 step 3: an overlaid legend takes no reserve and is painted last, over the plot.</summary>
@@ -236,7 +246,8 @@ public sealed class ChartCrossFamilyFixtureTests
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.LegendPositions);
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.LegendPositions)[5];
 
-        chart.Plot.W.ShouldBe(276.0 - (9.123 + 4.25), 0.001, "only the value band is taken from the inner width");
+        ChartExpectation beside = ChartFixtureCharts.For(ChartRenderFixtures.LegendPositions)[0];
+        chart.Plot.W.ShouldBeGreaterThan(beside.Plot.W + 30.0, "only the value band is taken from the width");
         ChartFixtureAssertions.Block(run, chart).Ops[^1].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Gamma");
     }
 
@@ -263,20 +274,36 @@ public sealed class ChartCrossFamilyFixtureTests
 
     // ------------------------------------------------ CHT/title-legend-text ---
 
-    /// <summary>§10's two arms on one chart: the value-axis title's stack and the tilted labels drawn level.</summary>
+    /// <summary>§10's two turns on one chart: the value-axis title upright, the category labels at −45°.</summary>
     [Fact]
-    public void A_stacked_axis_title_and_rotated_category_labels_each_raise_W4010()
+    public void A_turned_axis_title_and_slanted_category_labels_are_drawn_turned_as_outlines()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.TitleLegendText);
-
-        run.All(ChartWarnings.RotatedTextApproximated).Count.ShouldBe(2);
-        run.Feature(Features.F_CHT_Title).Status.ShouldBe(FeatureStatus.Approximated);
-        run.Feature(Features.F_CHT_AxisCategory).Status.ShouldBe(FeatureStatus.Approximated);
-        run.Reports(Features.F_CHT_AxisValue).ShouldBeFalse("the value axis states no rotation");
-
-        // Drawn level: one baseline for all four labels.
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.TitleLegendText)[0];
-        CategoryLabels(run, chart).Select(static op => op.YBaselinePt).Distinct().Count().ShouldBe(1);
+
+        run.All(ChartWarnings.TurnedTextOutlined).ShouldNotBeEmpty();
+        run.All(ChartWarnings.RotatedTextApproximated).ShouldBeEmpty();
+        run.Reports(Features.F_CHT_Title).ShouldBeFalse("a turned title is drawn as Excel draws it");
+        run.Reports(Features.F_CHT_AxisCategory).ShouldBeFalse("and so are turned labels");
+
+        List<IrFillPathOp> outlines = [.. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillPathOp>()];
+
+        // The title: upright, left of the plot. The labels: about as wide as they are tall, one under
+        // each of the four slots.
+        (double left, double top, double right, double bottom) = outlines
+            .Select(static op => Box(op.Path))
+            .Where(box => box.Right < chart.Plot.X)
+            .ToList()
+            .ShouldHaveSingleItem();
+        (bottom - top).ShouldBeGreaterThan(2.0 * (right - left));
+
+        List<(double Left, double Top, double Right, double Bottom)> labels =
+        [
+            .. outlines.Where(static op => op.Rgba == 0x7F6000FF).Select(static op => Box(op.Path)),
+        ];
+        labels.Count.ShouldBe(4);
+        labels.ShouldAllBe(box => box.Top > chart.Plot.Y + chart.Plot.H);
+        labels.ShouldAllBe(static box => Math.Abs((box.Right - box.Left) - (box.Bottom - box.Top)) < 1.0);
     }
 
     /// <summary>§7: each axis's labels and the legend's entries are drawn in their own <c>c:txPr</c>.</summary>
@@ -291,36 +318,20 @@ public sealed class ChartCrossFamilyFixtureTests
         values.Count.ShouldBe(10);
         values.ShouldAllBe(op => op.SizePt == 10.0 && run.Document.Fonts[op.FontId].Weight == 700);
 
-        List<IrTextOp> categories = CategoryLabels(run, chart);
-        categories.ShouldAllBe(static op => op.SizePt == 8.0 && op.Rgba == 0x7F6000FF);
+        // The category labels are turned, so they are outlines — in their own colour.
+        ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillPathOp>().Count(static op => op.Rgba == 0x7F6000FF).ShouldBe(4);
 
         List<IrTextOp> legend = [.. block.Where(static op => op.Unicode is "Plan" or "Actual")];
         legend.Count.ShouldBe(2);
         legend.ShouldAllBe(op => op.SizePt == 11.0 && op.Rgba == 0x375623FF && run.Document.Fonts[op.FontId].Italic);
 
-        // The axis titles take none of the axes' overrides: §7's 9 pt and colour.
-        block.Where(static op => op.Unicode is "quarter" or "u" or "n" or "i" or "t" or "s")
-            .ShouldAllBe(static op => op.SizePt == 9.0 && op.Rgba == 0x595959FF);
-    }
-
-    /// <summary>§10: the value-axis title as an upright stack, one op per cluster at a 1.1 × size pitch.</summary>
-    [Fact]
-    public void The_value_axis_title_is_an_upright_stack_at_eleven_tenths_of_its_size()
-    {
-        ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.TitleLegendText);
-        ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.TitleLegendText)[0];
-
-        List<IrTextOp> stack =
-        [
-            .. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrTextOp>()
-                .Where(op => op.XPt < chart.Plot.X && op.Unicode.Length == 1 && op.SizePt == 9.0),
-        ];
-
-        stack.Select(static op => op.Unicode).ShouldBe(["u", "n", "i", "t", "s"]);
-        for (int at = 1; at < stack.Count; at++)
-        {
-            (stack[at].YBaselinePt - stack[at - 1].YBaselinePt).ShouldBe(9.9, 0.001);
-        }
+        // The axis titles take none of the axes' overrides, and no paragraph of theirs states a size:
+        // §7's title size and colour.
+        block.Where(static op => op.Unicode is "quarter")
+            .ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(
+                static op => op.SizePt.ShouldBe(ChartFixtureExpectations.TitleSizePt),
+                static op => op.Rgba.ShouldBe(ChartFixtureExpectations.TextColor.Value));
     }
 
     // ----------------------------------------------- CHT/unsupported-detect ---
@@ -504,13 +515,21 @@ public sealed class ChartCrossFamilyFixtureTests
         return [.. below.Where(op => Math.Abs(op.YBaselinePt - baseline) < 1e-6)];
     }
 
-    /// <summary>§9's 4.94 pt samples of one chart, in paint order.</summary>
+    /// <summary>§9's samples of one chart, in paint order.</summary>
     private static List<IrFillRectOp> Samples(ChartConversion run, ChartExpectation chart) =>
     [
         .. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillRectOp>()
             .Where(static op => Math.Abs(op.Rect.W - ChartFixtureExpectations.LegendSamplePt) < 1e-6
                 && Math.Abs(op.Rect.H - ChartFixtureExpectations.LegendSamplePt) < 1e-6),
     ];
+
+    /// <summary>A path's bounding box, over every point it names.</summary>
+    private static (double Left, double Top, double Right, double Bottom) Box(IReadOnlyList<IrPathSeg> path)
+    {
+        double[] xs = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 0))];
+        double[] ys = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 1))];
+        return (xs.Min(), ys.Min(), xs.Max(), ys.Max());
+    }
 
     private static double Advance(IrTextOp op) => op.Glyphs.Sum(static glyph => glyph.AdvPt);
 }

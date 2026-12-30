@@ -121,6 +121,9 @@ public static class ChartWarnings
     /// </summary>
     public const string ChartNotRendered = "W4021";
 
+    /// <summary>§10: turned chart text emitted as outlines, so not text-extractable.</summary>
+    public const string TurnedTextOutlined = "W4022";
+
     /// <summary>
     /// FS-05's Warning-codes table, in FS order. Compose <see cref="Messages"/> with the other
     /// modules' tables through <see cref="WarningMessageTable.Combine"/> before handing the result to
@@ -173,6 +176,7 @@ public static class ChartWarnings
             "Series bound to secondary axis not rendered"),
         new(ChartXmlMalformed, WarningSeverity.Error, "Chart XML malformed ({0}); chart skipped"),
         new(ChartNotRendered, WarningSeverity.Warn, "Chart '{0}' ({1}) not rendered."),
+        new(TurnedTextOutlined, WarningSeverity.Info, "Turned chart text drawn as outlines; it cannot be selected or searched"),
     ];
 
     /// <summary>The FS-05 warning-code table (W40xx), built from the rows FS-05 publishes.</summary>

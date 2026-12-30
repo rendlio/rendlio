@@ -158,8 +158,8 @@ public sealed class ChartFixtureTests
     /// the one drawn — while the line plot beside it, on the second pair, is §5.1's secondary group:
     /// not drawn, and W4019 saying so. Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
     /// with a legend and a picture-filled chart area. And its scatter family (§3.5) takes <c>chart6</c>,
-    /// a <c>smoothMarker</c> scatter whose one series states <c>c:symbol val="none"</c>: drawn straight
-    /// with W4004 and without markers. The doughnut alone keeps §12's sentence.
+    /// a <c>smoothMarker</c> scatter whose one series states <c>c:symbol val="none"</c>: drawn without
+    /// markers. The doughnut alone keeps §12's sentence.
     /// </para>
     /// <para>
     /// A per-part table rather than a count, because a count cannot see two parts swapping sides.
@@ -219,26 +219,16 @@ public sealed class ChartFixtureTests
             run.Reports(id).ShouldBeFalse(id);
         }
 
-        // chart1's two constructs §3.3 does not draw at this milestone, each at `approximated` with
-        // its own code: the explosion, drawn unexploded (W4007), and the labels (W4013).
-        FeatureEntry explosion = run.Feature(Features.F_CHT_PieExplosion);
-        explosion.Status.ShouldBe(FeatureStatus.Approximated);
-        explosion.Count.ShouldBe(1);
-        run.All(ChartWarnings.PieExplosionIgnored).ShouldHaveSingleItem();
+        // chart1's series explosion and chart4's smooth line and manual layout are drawn, so they are out
+        // of a convert report with the rest.
+        run.Reports(Features.F_CHT_PieExplosion).ShouldBeFalse();
+        run.Reports(Features.F_CHT_Smooth).ShouldBeFalse();
+        run.Reports(Features.F_CHT_ManualLayout).ShouldBeFalse();
 
         // The labels are chart1's and chart6's, neither drawn at this milestone (W4013).
         run.Feature(Features.F_CHT_DataLabels).Status.ShouldBe(FeatureStatus.Approximated);
         run.All(ChartWarnings.DataLabelsNotRendered).Select(static warning => warning.Location?.ObjectId)
             .ShouldBe(["Pie 1", "Scatter 6"], ignoreOrder: true);
-
-        // chart4's two deviations, each at the code FS-05's table gives it: the smooth flag drawn
-        // straight (W4004) and the manual layout replaced by the automatic one (W4005). chart6's
-        // smoothMarker scatter takes the same W4004.
-        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Approximated);
-        run.Feature(Features.F_CHT_ManualLayout).Status.ShouldBe(FeatureStatus.Approximated);
-        run.All(ChartWarnings.SmoothRenderedStraight).Select(static warning => warning.Location?.ObjectId)
-            .ShouldBe(["Line 4", "Scatter 6"], ignoreOrder: true);
-        run.All(ChartWarnings.ManualLayoutIgnored).ShouldHaveSingleItem();
 
         // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw.
         run.All(ChartWarnings.GroupingNotSupported).ShouldHaveSingleItem()

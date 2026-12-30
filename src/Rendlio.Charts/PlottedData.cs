@@ -224,7 +224,7 @@ internal sealed class CategoryLabels
 /// The series' position among every <c>c:ser</c> of the plot area, in document order — §7's
 /// <c>j</c>, read across a combo's chart-type children (FS-05 <c>OPEN-35</c>(c)).
 /// </param>
-/// <param name="Name">§2's name, with its <c>"Series N"</c> fallback already applied.</param>
+/// <param name="Name">§2's name, with its <c>"SeriesN"</c> fallback already applied.</param>
 /// <param name="Values">The cached points, sparse — see <see cref="SeriesValues"/>.</param>
 /// <param name="Color">§7's colour for it, with any <c>c:spPr</c> solidFill already applied.</param>
 /// <param name="Outline">
@@ -256,6 +256,9 @@ internal sealed record PlottedSeries(
     /// an explicit outline that states no colour of its own still takes.
     /// </summary>
     internal bool NoFill { get; init; }
+
+    /// <summary>Whether the series' negative bars are drawn hollow (§3.1).</summary>
+    internal bool InvertNegative { get; init; }
 
     /// <summary>
     /// A scatter series' (x, y) points, or <see langword="null"/> for a series of a family §3.5 does
@@ -402,7 +405,11 @@ internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPa
 internal sealed record LineLook(
     LineStroke? Stroke,
     SeriesMarker? Marker,
-    IReadOnlyDictionary<int, SeriesMarker?> PointMarkers);
+    IReadOnlyDictionary<int, SeriesMarker?> PointMarkers)
+{
+    /// <summary>Whether the stroke is §3.6's curve through the points rather than straight segments.</summary>
+    internal bool Smooth { get; init; }
+}
 
 /// <summary>
 /// FS-05 §2's series extraction and §6's blank handling, over the model §1–§2 built.
@@ -419,7 +426,7 @@ internal static class PlottedData
     /// <param name="index">The series' position in document order, 0-based.</param>
     /// <returns>The name.</returns>
     internal static string FallbackName(int index) =>
-        string.Create(CultureInfo.InvariantCulture, $"Series {index + 1}");
+        string.Create(CultureInfo.InvariantCulture, $"Series{index + 1}");
 
     /// <summary>
     /// §2's category count: <c>n = max over series of ptCount(cat/val)</c>, clamped to what a

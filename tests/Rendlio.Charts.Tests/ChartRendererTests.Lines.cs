@@ -248,64 +248,56 @@ public sealed partial class ChartRendererTests
         markers.Detail.ShouldContain("every n-th slot");
     }
 
-    /// <summary>§3.2's M1S smooth arm: straight segments, W4004, <c>F-CHT-smooth</c> approximated.</summary>
+    /// <summary>§3.6: a series' <c>c:smooth</c> is one cubic a segment, through every point, and is <c>rendered</c>.</summary>
     [Fact]
-    public void A_smoothed_series_is_drawn_straight_with_W4004()
+    public void A_smoothed_series_is_one_curve_through_its_points()
     {
-        IReadOnlyList<IrOp> ops = Paint(Chart(
-            LinePlot(Line(0, "smooth", [10.0, 30.0, 20.0]) with { Smooth = true }),
-            Axes()));
+        ChartSeries series = Line(0, "smooth", [10.0, 30.0, 20.0]);
+        IReadOnlyList<IrOp> straight = Paint(Chart(LinePlot(series), Axes()));
 
-        Polylines(ops, Accent1).ShouldHaveSingleItem().Path
-            .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
+        using var curved = new ChartRendererTests();
+        IReadOnlyList<IrOp> ops = curved.Paint(Chart(LinePlot(series with { Smooth = true }), Axes()));
 
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal))
-            .ShouldHaveSingleItem()
-            .Severity.ShouldBe(WarningSeverity.Info);
-        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Approximated);
+        IrStrokePathOp line = ops.OfType<IrStrokePathOp>().Where(static op => op.Rgba == Accent1).ToList().ShouldHaveSingleItem();
+        string.Concat(line.Path.Select(static seg => seg.Cmd)).ShouldBe("MCC");
+
+        // The curve passes through the straight line's own vertices.
+        IrStrokePathOp plain = Polylines(straight, Accent1).ShouldHaveSingleItem();
+        for (int at = 0; at < 3; at++)
+        {
+            line.Path[at].Args[^2..].ShouldBe(plain.Path[at].Args, 1e-9);
+        }
+
+        CompatibilityReport report = curved.Report();
+        report.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal));
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Rendered);
         Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
-    /// The plot's own <c>c:smooth</c> — <c>CT_LineChart</c>'s, not a series' — is §3.2's M1S arm too:
-    /// straight segments, one W4004 for the plot, and the entry naming what is open (FS-05 OPEN-35).
+    /// The plot's own <c>c:smooth</c> — <c>CT_LineChart</c>'s, not a series' — curves every series that
+    /// states none; on a stacked plot, whose series are not drawn, it is <c>unsupported</c>.
     /// </summary>
     [Fact]
-    public void A_plot_level_smooth_flag_is_drawn_straight_with_one_W4004()
+    public void A_plot_level_smooth_flag_curves_every_series()
     {
         ChartPlot plot = LinePlot(Line(0, "first", [10.0, 30.0, 20.0]), Line(1, "second", [5.0, 15.0, 25.0]));
         IReadOnlyList<IrOp> ops = Paint(Chart(plot with { Smooth = true }, Axes()));
 
-        Polylines(ops, Accent1).ShouldHaveSingleItem().Path
-            .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
-        Polylines(ops, Accent2).ShouldHaveSingleItem().Path
-            .ShouldAllBe(static seg => seg.Cmd == 'M' || seg.Cmd == 'L');
+        foreach (uint accent in new[] { Accent1, Accent2 })
+        {
+            string.Concat(ops.OfType<IrStrokePathOp>().Single(op => op.Rgba == accent).Path.Select(static seg => seg.Cmd))
+                .ShouldBe("MCC");
+        }
 
-        CompatibilityReport report = Report();
-        report.Warnings.Count(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal))
-            .ShouldBe(1, "once for the plot that asked, not once per series");
+        Status(Report(), Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Rendered);
 
-        FeatureEntry smooth = report.Features
-            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Smooth, StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
-        smooth.Status.ShouldBe(FeatureStatus.Approximated);
-        smooth.Detail.ShouldNotBeNull();
-        smooth.Detail.ShouldContain("OPEN-35");
-
-        // A stacked plot's flag rides on series that are not drawn at all: unsupported, and no
-        // W4004, whose sentence is about segments that were drawn.
         using var stacked = new ChartRendererTests();
         stacked.Plan(Chart(
             LinePlot(Line(0, "stacked", [10.0, 20.0])) with { Smooth = true, Grouping = Grouping.Stacked },
             Axes())).ShouldNotBeNull();
-        CompatibilityReport stackedReport = stacked.Report();
-        Status(stackedReport, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
-        stackedReport.Warnings.ShouldNotContain(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal));
+        Status(stacked.Report(), Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
     }
 
     /// <summary>§8: <c>auto</c> and a symbol-less <c>c:marker</c> take the per-series cycle.</summary>
@@ -351,25 +343,17 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// The show-markers flag with no <c>c:marker</c> on the series: §3.2 draws none, and the entry
-    /// says the flag asked for some (FS-05 OPEN-35).
+    /// The plot's show-markers flag with no <c>c:marker</c> on the series draws §8's cycle, as Excel does.
     /// </summary>
     [Fact]
-    public void The_show_markers_flag_alone_draws_no_marker_and_says_so()
+    public void The_show_markers_flag_alone_draws_the_cycles_markers()
     {
         IReadOnlyList<IrOp> ops = Paint(Chart(
             LinePlot(Line(0, "flagged", [10.0, 20.0])) with { ShowMarker = true },
             Axes()));
 
-        Markers(ops, Accent1).ShouldBeEmpty("§3.2: none unless the series' element is present");
-
-        FeatureEntry markers = Report().Features
-            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Markers, StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
-        markers.Status.ShouldBe(FeatureStatus.Approximated);
-        markers.Detail.ShouldNotBeNull();
-        markers.Detail.ShouldContain("OPEN-35");
+        Markers(ops, Accent1).Count.ShouldBe(2, "one diamond a point");
+        Status(Report(), Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>A point's own <c>c:marker</c> overrides the series' for that point alone.</summary>
@@ -806,9 +790,9 @@ public sealed partial class ChartRendererTests
         double centre = (marker.Path[0].Args[0] + marker.Path[2].Args[4]) / 2.0;
         centre.ShouldBe(sample.Path[0].Args[0] + (length / 2.0), 1e-9, "§9: centred on the line");
 
-        // And the text starts 2.15 pt after the sample, not after a 4.94 pt square.
+        // And the text starts 2.1 pt after the sample, not after a square.
         IrTextOp text = ops.OfType<IrTextOp>().Single(static op => op.Unicode == "only");
-        text.XPt.ShouldBe(sample.Path[1].Args[0] + 2.15, 1e-9);
+        text.XPt.ShouldBe(sample.Path[1].Args[0] + 2.1, 1e-9);
     }
 
     /// <summary>
@@ -837,7 +821,7 @@ public sealed partial class ChartRendererTests
         entry.Detail.ShouldContain("million plot heights");
     }
 
-    /// <summary>A <c>c:size</c> outside <c>ST_MarkerSize</c> is read as absent: §8's 5 pt.</summary>
+    /// <summary>A <c>c:size</c> outside <c>ST_MarkerSize</c> is read as absent: §8's 7 pt under a theme that states no line.</summary>
     [Theory]
     [InlineData(0)]
     [InlineData(-4)]
@@ -849,7 +833,7 @@ public sealed partial class ChartRendererTests
             Axes()));
 
         Markers(ops, Accent1).ShouldAllBe(static op =>
-            Math.Abs(op.Path[1].Args[0] - op.Path[0].Args[0] - 5.0) < 1e-9);
+            Math.Abs(op.Path[1].Args[0] - op.Path[0].Args[0] - 7.0) < 1e-9);
     }
 
     /// <summary>
@@ -1071,7 +1055,7 @@ public sealed partial class ChartRendererTests
         IrFillPathOp square = Markers(one, Accent1).ShouldHaveSingleItem("only the point that states a symbol");
         IsSquare(square.Path).ShouldBeTrue();
         ((square.Path[0].Args[0] + square.Path[1].Args[0]) / 2.0).ShouldBe(onePlot.X + (2.5 * onePlot.W / 3.0), 1e-9);
-        (square.Path[1].Args[0] - square.Path[0].Args[0]).ShouldBe(5.0, 1e-9, "§8's default size: neither marker states one");
+        (square.Path[1].Args[0] - square.Path[0].Args[0]).ShouldBe(7.0, 1e-9, "§8's default size: neither marker states one");
         Status(lone.Report(), Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -1291,9 +1275,9 @@ public sealed partial class ChartRendererTests
         [
             .. ops.Select(static op => op switch
                 {
-                    IrStrokePathOp { Rgba: Accent1 } => "line 1",
+                    IrStrokePathOp { Rgba: Accent1, WidthPt: 2.25 } => "line 1",
                     IrFillPathOp { Rgba: Accent1 } => "marker 1",
-                    IrStrokePathOp { Rgba: Accent2 } => "line 2",
+                    IrStrokePathOp { Rgba: Accent2, WidthPt: 2.25 } => "line 2",
                     IrFillPathOp { Rgba: Accent2 } => "marker 2",
                     _ => null,
                 })
@@ -1454,8 +1438,8 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// A combo's legend is one column in which each entry carries its own family's §9 sample — a
-    /// 4.94 pt square for a bar series, a 19.20 pt line with its marker for a line series — and
-    /// each entry's text starts 2.15 pt after its own sample.
+    /// 5.5 pt square for a bar series, a 19.20 pt line with its marker for a line series — and
+    /// each entry's text starts its own gap after its own sample.
     /// </summary>
     [Fact]
     public void A_combo_legend_gives_each_entry_its_own_familys_sample_in_one_column()
@@ -1477,7 +1461,7 @@ public sealed partial class ChartRendererTests
         List<IrFillRectOp> squares =
             [.. ops.OfType<IrFillRectOp>().Where(op => op.Rect.X > plotRight && op.Rgba is Accent1 or Accent2)];
         squares.Count.ShouldBe(2, "one square per bar series");
-        squares.ShouldAllBe(static op => Math.Abs(op.Rect.W - 4.94) < 1e-9 && Math.Abs(op.Rect.H - 4.94) < 1e-9);
+        squares.ShouldAllBe(static op => Math.Abs(op.Rect.W - 5.5) < 1e-9 && Math.Abs(op.Rect.H - 5.5) < 1e-9);
 
         IrStrokePathOp sample = Polylines(ops, Accent3).Where(op => op.Path[0].Args[0] > plotRight)
             .ToList()
@@ -1490,9 +1474,9 @@ public sealed partial class ChartRendererTests
         double left = squares[0].Rect.X;
         squares[1].Rect.X.ShouldBe(left, 1e-9);
         sample.Path[0].Args[0].ShouldBe(left, 1e-9);
-        Text(ops, "first").XPt.ShouldBe(left + 4.94 + 2.15, 1e-9);
-        Text(ops, "second").XPt.ShouldBe(left + 4.94 + 2.15, 1e-9);
-        Text(ops, "target").XPt.ShouldBe(left + 19.20 + 2.15, 1e-9);
+        Text(ops, "first").XPt.ShouldBe(left + 5.5 + 2.5, 1e-9);
+        Text(ops, "second").XPt.ShouldBe(left + 5.5 + 2.5, 1e-9);
+        Text(ops, "target").XPt.ShouldBe(left + 19.20 + 2.1, 1e-9);
 
         // §9's document order, top down.
         Text(ops, "first").YBaselinePt.ShouldBeLessThan(Text(ops, "second").YBaselinePt);
@@ -1531,7 +1515,7 @@ public sealed partial class ChartRendererTests
 
         // Both samples sit in one column, so the marker is centred where the other entry's line is.
         CircleCentreX(dot).ShouldBe(line.Path[0].Args[0] + 9.60, 1e-9);
-        Text(ops, "dots").XPt.ShouldBe(line.Path[0].Args[0] + 19.20 + 2.15, 1e-9, "the text clears the whole sample");
+        Text(ops, "dots").XPt.ShouldBe(line.Path[0].Args[0] + 19.20 + 2.1, 1e-9, "the text clears the whole sample");
     }
 
     // ------------------------------------------------------------------ helpers ---

@@ -180,13 +180,14 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §3.3's M1S arm, from either element that can ask for it: the slices are drawn unexploded,
-    /// W4007 says so once, and <c>F-CHT-pie-explosion</c> is <c>approximated</c>.
+    /// §3.3's explosion, from either element that can ask for it. The series' own moves every slice out
+    /// along its middle and is <c>rendered</c>; a point's own is not measured, so that pie is drawn whole
+    /// with W4007 and <c>F-CHT-pie-explosion</c> <c>approximated</c>.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void An_explosion_on_the_series_or_on_a_point_is_drawn_unexploded_and_reported(bool onSeries)
+    public void A_series_explosion_moves_every_slice_and_a_points_own_is_reported(bool onSeries)
     {
         ChartSeries series = PieSeries(0, "share", [30.0, 20.0, 50.0]);
         series = onSeries
@@ -195,13 +196,13 @@ public sealed partial class ChartRendererTests
 
         List<IrFillPathOp> wedges = [.. Paint(Chart(PiePlot(series))).OfType<IrFillPathOp>()];
         wedges.Select(static wedge => wedge.Path[0].Args).Distinct(new ArgsComparer()).Count()
-            .ShouldBe(1, "every wedge starts at the one centre");
+            .ShouldBe(onSeries ? 3 : 1);
 
         CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
+        report.Warnings.Count(static warning =>
             string.Equals(warning.Code, ChartWarnings.PieExplosionIgnored, StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-        Status(report, Features.F_CHT_PieExplosion).ShouldBe(FeatureStatus.Approximated);
+            .ShouldBe(onSeries ? 0 : 1);
+        Status(report, Features.F_CHT_PieExplosion).ShouldBe(onSeries ? FeatureStatus.Rendered : FeatureStatus.Approximated);
     }
 
     /// <summary>
@@ -282,10 +283,10 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void A_frame_too_small_for_the_radius_draws_no_slice_and_reports_it()
     {
-        // 30 × 30: the 6 pt inset leaves 18, and 18/2 − 11 is negative.
+        // 22 × 22: §4 step 1's 11 pt on every side leave nothing.
         ChartRenderer.Plan(
             Chart(PiePlot(PieSeries(0, "share", [1.0, 2.0]))),
-            new IrRect(10.0, 20.0, 30.0, 30.0),
+            new IrRect(10.0, 20.0, 22.0, 22.0),
             Context(),
             ReportLocation.ForObject("Sheet1", "Chart 1"))
             .ShouldNotBeNull()
@@ -353,7 +354,7 @@ public sealed partial class ChartRendererTests
 
         // Two legend entries, one square: the hidden point's entry keeps its text and has no swatch.
         ops.OfType<IrFillRectOp>()
-            .Count(static op => Math.Abs(op.Rect.W - 4.94) < 0.001 && Math.Abs(op.Rect.H - 4.94) < 0.001)
+            .Count(static op => Math.Abs(op.Rect.W - 5.5) < 0.001 && Math.Abs(op.Rect.H - 5.5) < 0.001)
             .ShouldBe(1);
         ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldContain("cat1");
     }
@@ -477,12 +478,11 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §4.5's manual plot-area layout is not honoured on a pie either: the wedges are where the
-    /// automatic plot rectangle puts them, W4005 says so, and <c>F-CHT-manual-layout</c> is
-    /// <c>approximated</c>.
+    /// §4.5's manual plot-area layout on a pie: the plot is the stated fraction of the frame, the pie the
+    /// largest circle in it, and nothing is reported.
     /// </summary>
     [Fact]
-    public void A_manual_plot_area_layout_is_not_honoured_and_W4005_says_so()
+    public void A_manual_plot_area_layout_places_the_pie()
     {
         ChartSpace automatic = Chart(PiePlot(PieSeries(0, "share", [30.0, 20.0, 50.0])));
         ChartSpace manual = automatic with
@@ -493,18 +493,15 @@ public sealed partial class ChartRendererTests
             },
         };
 
-        double[] Geometry(ChartSpace chart) =>
-            [.. Paint(chart).OfType<IrFillPathOp>().SelectMany(static op => op.Path).SelectMany(static segment => segment.Args)];
-
-        double[] drawn = Geometry(manual);
-        drawn.ShouldNotBeEmpty();
-        drawn.ShouldBe(Geometry(automatic));
+        // The frame is (10, 20) 360 × 240: the plot is (100, 50) 180 × 90, its middle (190, 95).
+        IrFillPathOp wedge = Paint(manual).OfType<IrFillPathOp>().First();
+        wedge.Path[0].Args.ShouldBe([190.0, 95.0], 1e-9);
+        wedge.Path[1].Args.ShouldBe([190.0, 50.0], 1e-9);
 
         CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.ManualLayoutIgnored, StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-        Status(report, Features.F_CHT_ManualLayout).ShouldBe(FeatureStatus.Approximated);
+        report.Warnings.ShouldNotContain(static warning =>
+            string.Equals(warning.Code, ChartWarnings.ManualLayoutIgnored, StringComparison.Ordinal));
+        Status(report, Features.F_CHT_ManualLayout).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -530,7 +527,10 @@ public sealed partial class ChartRendererTests
             Legend: null,
             DispBlanksAs: null,
             HasStylePart: false,
-            RoundedCorners: false);
+            RoundedCorners: false)
+        {
+            StatesRoundedCorners = true,
+        };
 
         Plan(chart).ShouldNotBeNull();
 

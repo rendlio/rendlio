@@ -249,8 +249,8 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// FS-05 OPEN-39(i): the horizontal axis crosses the vertical at its zero — interior when zero
-    /// is inside the scale — and its labels stay in the band below the plot.
+    /// §5: the horizontal axis crosses the vertical at its zero — interior when zero is inside the scale —
+    /// and its labels, <c>nextTo</c>, go with it.
     /// </summary>
     [Fact]
     public void The_horizontal_axis_line_crosses_at_the_vertical_scales_zero()
@@ -260,19 +260,19 @@ public sealed partial class ChartRendererTests
         IrRect plot = PlotRect(ops);
 
         // −5 … 5 snaps to −6 … 6, so y(0) is the plot's middle — and the axis line is drawn there,
-        // across the whole plot, in §7's axis grey.
+        // across the whole plot, in §7's axis colour.
         double middle = plot.Y + (plot.H / 2.0);
         ops.OfType<IrLineOp>()
             .Count(op => Math.Abs(op.Y1 - middle) < 0.001 && Math.Abs(op.Y2 - middle) < 0.001
                 && Math.Abs(op.X1 - plot.X) < 0.001 && Math.Abs(op.X2 - (plot.X + plot.W)) < 0.001)
             .ShouldBe(1);
 
-        // The labels are below the plot, not beside the interior line.
+        // The labels are just under the interior line, not below the plot.
         // (The horizontal axis runs 0 … 3.5 at 0.5 and the vertical −6 … 6 at 2, so these three are
         // the horizontal axis's alone.)
         List<IrTextOp> horizontal = [.. ops.OfType<IrTextOp>().Where(static op => op.Unicode is "0.5" or "1" or "3")];
         horizontal.Count.ShouldBe(3);
-        horizontal.ShouldAllBe(op => op.YBaselinePt > plot.Y + plot.H);
+        horizontal.ShouldAllBe(op => op.YBaselinePt > middle && op.YBaselinePt < middle + 25.0);
     }
 
     /// <summary>§4.4: a deleted axis draws no line and no labels, keeps no band and keeps its scale.</summary>
@@ -284,8 +284,8 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<IrOp> ops = Ops(plan);
         IrRect plot = PlotRect(ops);
 
-        // No band: the plot starts where the inner rect does, at the frame's 6 pt inset.
-        plot.X.ShouldBe(16.0, 0.001);
+        // No band: the plot starts at §4 step 1's 11 pt inset.
+        plot.X.ShouldBe(21.0, 0.001);
 
         // The explicit −100 … 50 still maps the point: −25 sits half-way up.
         (double _, double y) = MarkerCentres(plan).ShouldHaveSingleItem();
@@ -367,29 +367,37 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
     }
 
-    /// <summary>§3.5's M1S smooth arm: a smooth style raises W4004 once for its plot, whatever its series count.</summary>
+    /// <summary>
+    /// §3.5: a smooth style curves the series that do not state <c>c:smooth</c>, and one that states 0
+    /// is straight whatever the style — which is what Excel draws of the parts it writes.
+    /// </summary>
     [Fact]
-    public void A_smooth_style_raises_W4004_once_for_the_plot()
+    public void A_smooth_style_curves_only_the_series_that_do_not_state_smooth_0()
     {
-        ChartPlot smooth = ScatterPlotOf(ScatterStyle.SmoothMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null), ScatterSeriesOf(1, [1, 2], [4, 3], null));
+        ChartPlot smooth = ScatterPlotOf(
+            ScatterStyle.SmoothMarker,
+            ScatterSeriesOf(0, [1, 2, 3], [3, 4, 1], null),
+            ScatterSeriesOf(1, [1, 2, 3], [4, 3, 5], null) with { Smooth = false });
         ChartPlan plan = Plan(ScatterChart([smooth])).ShouldNotBeNull();
 
-        SeriesPolylines(plan).Count.ShouldBe(2, "straight segments, one polyline a series");
-        CompatibilityReport report = Report();
-        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight).ShouldBe(1);
-        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Approximated);
+        SeriesPolylines(plan).Select(static op => string.Concat(op.Path.Select(static seg => seg.Cmd))).ShouldBe(["MCC", "MLL"]);
+        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight);
     }
 
-    /// <summary>§3.5's M1S smooth arm for a series' own <c>c:smooth</c> under a straight style: once for the series.</summary>
+    /// <summary>§3.6: a series' own <c>c:smooth</c> is a curve whatever the style, and is <c>rendered</c>.</summary>
     [Fact]
-    public void A_smooth_series_under_a_straight_style_raises_W4004_once()
+    public void A_smooth_series_is_a_curve_under_a_straight_style()
     {
-        ChartPlot flagged = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null) with { Smooth = true }, ScatterSeriesOf(1, [1, 2], [4, 3], null));
-        Plan(ScatterChart([flagged])).ShouldNotBeNull();
+        ChartPlot flagged = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2, 3], [3, 4, 1], null) with { Smooth = true }, ScatterSeriesOf(1, [1, 2, 3], [4, 3, 5], null));
+        ChartPlan plan = Plan(ScatterChart([flagged])).ShouldNotBeNull();
+
+        List<IrStrokePathOp> lines = [.. SeriesPolylines(plan)];
+        string.Concat(lines[0].Path.Select(static seg => seg.Cmd)).ShouldBe("MCC");
+        string.Concat(lines[1].Path.Select(static seg => seg.Cmd)).ShouldBe("MLL");
 
         CompatibilityReport report = Report();
-        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight).ShouldBe(1);
-        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Approximated);
+        report.Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.SmoothRenderedStraight);
+        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -407,7 +415,7 @@ public sealed partial class ChartRendererTests
         circles.Count.ShouldBe(2);
         foreach (IrFillPathOp circle in circles)
         {
-            (circle.Path[0].Args[0] - circle.Path[2].Args[4]).ShouldBe(5.0, 0.001, "§8's default size");
+            (circle.Path[0].Args[0] - circle.Path[2].Args[4]).ShouldBe(7.0, 0.001, "§8's default size under a theme that states no line");
         }
 
         CompatibilityReport report = Report();
@@ -460,7 +468,7 @@ public sealed partial class ChartRendererTests
         ChartPlan plan = Plan(ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(0, [1, 2], [3, 4], null), empty)])).ShouldNotBeNull();
 
         CompatibilityReport report = Report();
-        report.Warnings.Single(static warning => warning.Code == ChartWarnings.SeriesHasNoCache).Message.ShouldContain("Series 2");
+        report.Warnings.Single(static warning => warning.Code == ChartWarnings.SeriesHasNoCache).Message.ShouldContain("'Series2'");
         Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Approximated);
         SeriesPolylines(plan).ShouldHaveSingleItem("only the cached series plots");
     }
@@ -528,7 +536,10 @@ public sealed partial class ChartRendererTests
         Legend: null,
         DispBlanksAs: null,
         HasStylePart: false,
-        RoundedCorners: false);
+        RoundedCorners: false)
+    {
+        StatesRoundedCorners = true,
+    };
 
     private static ChartPlot ScatterPlotOf(ScatterStyle? style, params ChartSeries[] series) => new(
         "scatterChart",

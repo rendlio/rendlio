@@ -105,6 +105,48 @@ public sealed class ValueScaleTests
         scale.Unit.ShouldBe(10.0, 1e-9);
     }
 
+    /// <summary>
+    /// §5 step 3's limit: data whose span is at most a sixth of its larger end is not pulled to zero. Every
+    /// row is what desktop Excel's own object model answered for a column, a line and an area chart, and
+    /// for the two axes of a scatter, over the same two numbers.
+    /// </summary>
+    [Theory]
+    [InlineData(833.0, 1000.0, 0.0, 1200.0, 200.0, 0.0, 1200.0, 200.0)]
+    [InlineData(834.0, 1000.0, 750.0, 1050.0, 50.0, 820.0, 1020.0, 20.0)]
+    [InlineData(870.0, 1000.0, 800.0, 1050.0, 50.0, 860.0, 1020.0, 20.0)]
+    [InlineData(920.0, 1000.0, 880.0, 1020.0, 20.0, 910.0, 1010.0, 10.0)]
+    [InlineData(970.0, 1000.0, 955.0, 1005.0, 5.0, 965.0, 1005.0, 5.0)]
+    [InlineData(995.0, 1000.0, 992.0, 1001.0, 1.0, 994.0, 1001.0, 1.0)]
+    [InlineData(1010.0, 1040.0, 995.0, 1045.0, 5.0, 1005.0, 1045.0, 5.0)]
+    [InlineData(41.0, 50.0, 0.0, 60.0, 10.0, 0.0, 60.0, 10.0)]
+    [InlineData(42.0, 50.0, 38.0, 52.0, 2.0, 41.0, 51.0, 1.0)]
+    [InlineData(125.0, 150.0, 110.0, 155.0, 5.0, 120.0, 155.0, 5.0)]
+    [InlineData(98.2, 99.7, 97.0, 100.0, 0.5, 98.0, 99.8, 0.2)]
+    [InlineData(43000.0, 43100.0, 42940.0, 43120.0, 20.0, 42980.0, 43120.0, 20.0)]
+    [InlineData(-1000.0, -820.0, -1200.0, 0.0, 200.0, -1200.0, 0.0, 200.0)]
+    [InlineData(-1000.0, -840.0, -1050.0, -750.0, 50.0, -1020.0, -820.0, 20.0)]
+    [InlineData(-1040.0, -1010.0, -1045.0, -995.0, 5.0, -1045.0, -1005.0, 5.0)]
+    public void Step_3_leaves_data_far_from_zero_where_it_stands(
+        double lowest,
+        double highest,
+        double min,
+        double max,
+        double unit,
+        double scatterMin,
+        double scatterMax,
+        double scatterUnit)
+    {
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(lowest, highest), null, null).Scale;
+        ValueScale scatter = ValueScaleFactory.Create(new ValueRange(lowest, highest), null, null, scatter: true).Scale;
+
+        scale.Min.ShouldBe(min, 1e-9);
+        scale.Max.ShouldBe(max, 1e-9);
+        scale.Unit.ShouldBe(unit, 1e-9);
+        scatter.Min.ShouldBe(scatterMin, 1e-9);
+        scatter.Max.ShouldBe(scatterMax, 1e-9);
+        scatter.Unit.ShouldBe(scatterUnit, 1e-9);
+    }
+
     /// <summary>Step 4: the pad is skipped at an end that is exactly zero, so the baseline stays put.</summary>
     [Fact]
     public void Step_4_does_not_pad_an_end_that_is_already_zero()

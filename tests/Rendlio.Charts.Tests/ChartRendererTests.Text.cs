@@ -20,17 +20,20 @@ namespace Rendlio.Charts.Tests;
 /// here, each on the smallest chart that shows it.
 /// </para>
 /// <para>
-/// <see cref="Plan"/>'s frame is (10, 20) 360 × 240, so §4 step 1's inner rectangle is
-/// (16, 26) 348 × 228 — the band a title is reserved in starts at y = 26 and is centred on x = 190.
+/// <see cref="Plan"/>'s frame is (10, 20) 360 × 240: a title's band starts at y = 20 and is centred on
+/// x = 190.
 /// </para>
 /// </remarks>
 public sealed partial class ChartRendererTests
 {
-    /// <summary>§4 step 1's inner rectangle of <see cref="Plan"/>'s frame: its top edge.</summary>
-    private const double InnerTop = 26.0;
+    /// <summary><see cref="Plan"/>'s frame: its top edge.</summary>
+    private const double FrameTop = 20.0;
 
-    /// <summary>The same rectangle's horizontal centre.</summary>
-    private const double InnerCentreX = 16.0 + (348.0 / 2.0);
+    /// <summary>The same frame's horizontal centre.</summary>
+    private const double InnerCentreX = 10.0 + (360.0 / 2.0);
+
+    /// <summary>The bundled Carlito's own line — ascent, descent and line gap — as a multiple of its size.</summary>
+    private const double LineFactor = 1.220703125;
 
     /// <summary>
     /// §7: a title run's <c>a:rPr</c> overrides the title's properties attribute by attribute, so a
@@ -40,7 +43,7 @@ public sealed partial class ChartRendererTests
     /// <remarks>
     /// The title states Caladea — a bundled family, so the face drawn is the one asked for and not a
     /// substitute — bold, italic, 16 pt and a navy no default carries; §7's own defaults are the
-    /// theme's Calibri, regular, 14 pt and grey, so each attribute that fell through to them would
+    /// theme's Calibri, bold, 18 pt and black, so each attribute that fell through to them would
     /// show.
     /// </remarks>
     [Fact]
@@ -49,8 +52,8 @@ public sealed partial class ChartRendererTests
         var navy = Rgba.FromRgb(0x1F, 0x38, 0x64);
         var title = new ChartTitle(
             [
-                new ChartTextRun("Sized", new TextProps(null, 20.0, null, null, null, null, false, false)),
-                new ChartTextRun(" plain", null),
+                new ChartTextRun("Sized", new TextProps(null, 20.0, null, null, null, null, false, false)) { HasParagraphDefaults = true },
+                new ChartTextRun(" plain", null) { HasParagraphDefaults = true },
             ],
             Overlay: false,
             Layout: null,
@@ -83,8 +86,8 @@ public sealed partial class ChartRendererTests
     /// <para>
     /// The 20 pt run sits between two 10 pt ones, so the first line starts and ends at 10 pt and
     /// carries 20 pt in its middle — a line height taken from the first run on the line, or from the
-    /// last, or from §7's 14 pt title default, each gives a different band from the tallest. The last
-    /// run is long enough at 10 pt that the 348 pt inner width wraps it, so the lines after the first
+    /// last, or from §7's 18 pt title default, each gives a different band from the tallest. The last
+    /// run is long enough at 10 pt that the 338 pt inner width wraps it, so the lines after the first
     /// are 10 pt only. <c>CHT/title-legend-text</c>'s title is one line, so this is the only row that
     /// holds the band of a title of several lines.
     /// </para>
@@ -99,11 +102,14 @@ public sealed partial class ChartRendererTests
     {
         var title = new ChartTitle(
             [
-                new ChartTextRun("Revenue by ", Sized(10.0)),
-                new ChartTextRun("quarter", Sized(20.0)),
+                new ChartTextRun("Revenue by ", Sized(10.0)) { HasParagraphDefaults = true },
+                new ChartTextRun("quarter", Sized(20.0)) { HasParagraphDefaults = true },
                 new ChartTextRun(
                     " and region, for every store in the northern and southern districts, year to date",
-                    Sized(10.0)),
+                    Sized(10.0))
+                {
+                    HasParagraphDefaults = true,
+                },
             ],
             Overlay: false,
             Layout: null,
@@ -131,9 +137,9 @@ public sealed partial class ChartRendererTests
         lines[0].ShouldContain(static op => op.SizePt == 20.0);
         lines.Skip(1).SelectMany(static line => line).ShouldAllBe(static op => op.SizePt == 10.0);
 
-        // §4 step 2: "wrappedTextHeight + 6 pt", each line 1.2 × its tallest run's size.
-        double band = 6.0 + lines.Sum(static line => 1.2 * line.Max(static op => op.SizePt));
-        (plot.Y - InnerTop).ShouldBe(band, 1e-9, "the plot starts where the title band ends");
+        // §4 step 2: the title's lines and 20.1 pt, each line as high as its tallest run's own font makes it.
+        double band = 20.1 + lines.Sum(static line => LineFactor * line.Max(static op => op.SizePt));
+        (plot.Y - FrameTop).ShouldBe(band, 0.001, "the plot starts where the title band ends");
 
         // §4 step 2: "title centred horizontally in the band", line by line.
         foreach (List<IrTextOp> line in lines)

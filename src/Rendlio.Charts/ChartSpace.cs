@@ -94,4 +94,18 @@ public sealed record ChartSpace(
     ChartLegend? Legend,
     DisplayBlanks? DispBlanksAs,
     bool HasStylePart,
-    bool RoundedCorners);
+    bool RoundedCorners)
+{
+    /// <summary>Whether the part carries a <c>c:roundedCorners</c> at all.</summary>
+    /// <remarks>
+    /// An absent element is not a <c>false</c> one: desktop Excel rounds a chart that leaves it out,
+    /// unless Excel 2007 wrote the part (FS-05 §4.9).
+    /// </remarks>
+    public bool StatesRoundedCorners { get; init; }
+
+    /// <summary>
+    /// Whether the part carries a <c>c:lang</c>, which every version of Excel writes and other writers
+    /// rarely do — FS-05 §4.9's evidence that Excel itself wrote the chart.
+    /// </summary>
+    public bool StatesLanguage { get; init; }
+}

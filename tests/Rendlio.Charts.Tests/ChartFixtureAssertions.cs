@@ -53,7 +53,11 @@ internal sealed record LegendExpectation(
     IReadOnlyList<LegendEntryExpectation> Entries,
     bool LineSamples = false,
     int Columns = 1,
-    bool MarkerSamples = false);
+    bool MarkerSamples = false)
+{
+    /// <summary>The square's side: §9's factor of the entry's own text size.</summary>
+    internal double SamplePt { get; init; } = ChartFixtureExpectations.LegendSamplePt;
+}
 
 /// <summary>A value axis, as the README computes it from FS-05 §5 steps 1–8.</summary>
 /// <param name="Min">§5's <c>axisMin</c>.</param>
@@ -139,6 +143,9 @@ internal sealed record ChartExpectation(
     /// <summary>The plotted series, in document order.</summary>
     internal IReadOnlyList<SeriesExpectation> Series { get; init; } = [];
 
+    /// <summary>How many negative bars are drawn hollow: white, edged in black (§3.1).</summary>
+    internal int HollowBars { get; init; }
+
     /// <summary>The names of §2's no-data series — S7's subject.</summary>
     internal IReadOnlyList<string> NoCacheSeries { get; init; } = [];
 }
@@ -174,11 +181,17 @@ internal static class ChartFixtureAssertions
     /// <summary>§11's positional tolerance, in points.</summary>
     internal const double Tolerance = 0.5;
 
-    /// <summary>§4 step 4's distance from a value label's right edge to the axis line: tick + gap.</summary>
-    private const double LabelBandPt = 2.25 + 2.0;
+    /// <summary>§5's distance from a 10 pt value label's right edge to the axis line.</summary>
+    private const double LabelBandPt = 9.3;
 
-    /// <summary>§4 step 1 and §5's line colour — border, axes and gridlines.</summary>
-    private static readonly uint Furniture = Rgba.FromRgb(217, 217, 217).Value;
+    /// <summary>§4 step 1: the border of a part that states none — the theme's dk1 at three quarters tint.</summary>
+    private static readonly uint BorderColor = Rgba.FromRgb(136, 136, 136).Value;
+
+    /// <summary>§7: the axes and gridlines of a part Excel did not write, which state no colour.</summary>
+    private static readonly uint Furniture = Rgba.Black.Value;
+
+    /// <summary>§7: the width of both — the first line style of the render fixtures' theme.</summary>
+    private const double LineWidthPt = 0.5;
 
     /// <summary>S1–S7 over every chart a fixture's README states, and S8 over the fixture.</summary>
     /// <param name="fixture">The fixture id.</param>
@@ -211,16 +224,16 @@ internal static class ChartFixtureAssertions
         if (!chart.Painted)
         {
             borders.ShouldBeEmpty($"{Name(chart)}: FS-05 §12 — nothing is drawn in this frame");
-            page.OfType<IrFillRectOp>().Where(op => Near(op.Rect, chart.Frame))
+            page.OfType<IrFillPathOp>().Where(op => IsFrame(op.Path, chart.Frame))
                 .ShouldBeEmpty($"{Name(chart)}: no chart-area fill either — the sheet shows through");
             return;
         }
 
         IrStrokePathOp border = borders.ShouldHaveSingleItem($"{Name(chart)}: §4 step 1's border");
-        border.WidthPt.ShouldBe(0.75, $"{Name(chart)}: §4 step 1's 0.75 pt border");
+        border.WidthPt.ShouldBe(LineWidthPt, $"{Name(chart)}: the theme's first line width");
 
         IReadOnlyList<IrOp> ops = Block(run, chart).Ops;
-        List<IrFillRectOp> fills = [.. ops.OfType<IrFillRectOp>().Where(op => Near(op.Rect, chart.Frame))];
+        List<IrFillPathOp> fills = [.. ops.OfType<IrFillPathOp>().Where(op => IsFrame(op.Path, chart.Frame))];
         if (chart.AreaFill is { } fill)
         {
             fills.ShouldHaveSingleItem($"{Name(chart)}: §4 step 1's chart-area fill")
@@ -272,7 +285,7 @@ internal static class ChartFixtureAssertions
         line[0].YBaselinePt.ShouldBeLessThan(chart.Plot.Y, $"{Name(chart)}: the title band is above the plot");
 
         // §4 step 2: "title centred horizontally in the band" — the inner rect is the frame inset by
-        // the same 6 pt on both sides, so its centre is the frame's.
+        // the same 11 pt on both sides, so its centre is the frame's.
         double left = line[0].XPt;
         double right = line[^1].XPt + line[^1].Glyphs.Sum(static glyph => glyph.AdvPt);
         ((left + right) / 2.0).ShouldBe(
@@ -295,12 +308,12 @@ internal static class ChartFixtureAssertions
         bool lineSamples = chart.Legend?.LineSamples ?? false;
         List<LegendSample> samples = chart.Legend is { MarkerSamples: true }
             ? MarkerSamples(block)
-            : Samples(block, lineSamples);
+            : Samples(block, lineSamples, chart.Legend?.SamplePt ?? ChartFixtureExpectations.LegendSamplePt);
 
         if (chart.Legend is not { } legend)
         {
             samples.ShouldBeEmpty($"{Name(chart)}: no legend is stated");
-            Samples(block, !lineSamples).ShouldBeEmpty($"{Name(chart)}: no legend is stated");
+            Samples(block, !lineSamples, ChartFixtureExpectations.LegendSamplePt).ShouldBeEmpty($"{Name(chart)}: no legend is stated");
             return;
         }
 
@@ -435,6 +448,9 @@ internal static class ChartFixtureAssertions
                 .ShouldBe(series.Marks, $"{Name(chart)}: series '{series.Name}' in §7's colour");
         }
 
+        marks.Count(static colour => colour == Rgba.White.Value).ShouldBe(chart.HollowBars, $"{Name(chart)}: hollow negative bars");
+        marks.Count(static colour => colour == Rgba.Black.Value).ShouldBe(chart.HollowBars, $"{Name(chart)}: their edges");
+        marks.RemoveAll(static colour => colour == Rgba.White.Value || colour == Rgba.Black.Value);
         marks.ShouldAllBe(
             colour => chart.Series.Any(series => series.Color.Value == colour),
             $"{Name(chart)}: every mark in the plot is a stated series' colour");
@@ -544,11 +560,11 @@ internal static class ChartFixtureAssertions
     }
 
     /// <summary>
-    /// §9's samples outside the series clip, in paint order: the bar/area/pie family's 4.94 pt
+    /// §9's samples outside the series clip, in paint order: the bar/area/pie family's
     /// squares, or the line/scatter family's 19.20 pt lines — a horizontal two-segment stroke at the
-    /// series' 2.25 pt, whose box is its length along the line's y.
+    /// series' width, whose box is its length along the line's y.
     /// </summary>
-    private static List<LegendSample> Samples(ChartBlock block, bool lineSamples)
+    private static List<LegendSample> Samples(ChartBlock block, bool lineSamples, double samplePt)
     {
         List<LegendSample> samples = [];
         int depth = 0;
@@ -564,8 +580,8 @@ internal static class ChartFixtureAssertions
                     break;
                 case IrFillRectOp fill when depth == 0
                     && !lineSamples
-                    && Math.Abs(fill.Rect.W - ChartFixtureExpectations.LegendSamplePt) < 1e-6
-                    && Math.Abs(fill.Rect.H - ChartFixtureExpectations.LegendSamplePt) < 1e-6:
+                    && Math.Abs(fill.Rect.W - samplePt) < 1e-6
+                    && Math.Abs(fill.Rect.H - samplePt) < 1e-6:
                     samples.Add(new LegendSample(at, fill.Rect, fill.Rgba));
                     break;
                 case IrStrokePathOp stroke when depth == 0
@@ -604,7 +620,13 @@ internal static class ChartFixtureAssertions
             }
 
             List<double[]> ends = [.. marker.Path.Where(static segment => segment.Args.Length > 0).Select(static segment => segment.Args[^2..])];
-            double centreX = (ends.Min(static end => end[0]) + ends.Max(static end => end[0])) / 2.0;
+            double width = ends.Max(static end => end[0]) - ends.Min(static end => end[0]);
+            if (width > ChartFixtureExpectations.LegendLineSamplePt)
+            {
+                continue; // §4 step 1's chart area, a path since its corners are rounded.
+            }
+
+            double centreX = ends.Min(static end => end[0]) + (width / 2.0);
             double centreY = (ends.Min(static end => end[1]) + ends.Max(static end => end[1])) / 2.0;
             samples.Add(new LegendSample(
                 at,
@@ -631,14 +653,14 @@ internal static class ChartFixtureAssertions
             double advance = op.Glyphs.Sum(static glyph => glyph.AdvPt);
             if (!chart.Transposed)
             {
-                if (Math.Abs(op.XPt + advance - (plot.X - LabelBandPt)) <= 0.01)
+                if (Math.Abs(op.XPt + advance - (plot.X - LabelBandPt)) <= Tolerance)
                 {
                     yield return op;
                 }
             }
             else if (op.YBaselinePt > plot.Y + plot.H
                 && chart.ValueAxis is { } axis
-                && axis.Ticks.Any(tick => Math.Abs(op.XPt + (advance / 2.0) - Position(chart, axis, tick)) <= 0.01))
+                && axis.Ticks.Any(tick => Math.Abs(op.XPt + (advance / 2.0) - Position(chart, axis, tick)) <= Tolerance))
             {
                 yield return op;
             }
@@ -648,7 +670,7 @@ internal static class ChartFixtureAssertions
     /// <summary>Whether a line spans the plot the way a value-axis gridline does.</summary>
     private static bool Spans(IrLineOp op, ChartExpectation chart)
     {
-        if (op.Rgba != Furniture || Math.Abs(op.WidthPt - 0.75) > 1e-9)
+        if (op.Rgba != Furniture || Math.Abs(op.WidthPt - LineWidthPt) > 1e-9)
         {
             return false;
         }
@@ -750,21 +772,27 @@ internal static class ChartFixtureAssertions
     };
 
     /// <summary>Whether a stroke is §4 step 1's border on <paramref name="frame"/>.</summary>
-    private static bool IsBorder(IrStrokePathOp op, IrRect frame) =>
-        op.Rgba == Furniture
-        && op.Path.Count == 5
-        && op.Path[0].Cmd == 'M'
-        && Math.Abs(op.Path[0].Args[0] - frame.X) <= Tolerance
-        && Math.Abs(op.Path[0].Args[1] - frame.Y) <= Tolerance
-        && Math.Abs(op.Path[1].Args[0] - (frame.X + frame.W)) <= Tolerance
-        && Math.Abs(op.Path[2].Args[1] - (frame.Y + frame.H)) <= Tolerance;
+    private static bool IsBorder(IrStrokePathOp op, IrRect frame) => op.Rgba == BorderColor && IsFrame(op.Path, frame);
+
+    /// <summary>Whether a path is <paramref name="frame"/> with §4 step 1's four rounded corners.</summary>
+    private static bool IsFrame(IReadOnlyList<IrPathSeg> path, IrRect frame)
+    {
+        if (path.Count != 9 || path.Count(static segment => segment.Cmd == 'C') != 4)
+        {
+            return false;
+        }
+
+        double[] xs = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 0))];
+        double[] ys = [.. path.SelectMany(static segment => segment.Args.Where(static (_, at) => at % 2 == 1))];
+        return Near(new IrRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min()), frame);
+    }
 
     /// <summary>Whether two rectangles agree to §11's tolerance on every edge.</summary>
     private static bool Near(IrRect a, IrRect b) =>
         Math.Abs(a.X - b.X) <= Tolerance
         && Math.Abs(a.Y - b.Y) <= Tolerance
-        && Math.Abs(a.W - b.W) <= Tolerance
-        && Math.Abs(a.H - b.H) <= Tolerance;
+        && Math.Abs(a.X + a.W - b.X - b.W) <= Tolerance
+        && Math.Abs(a.Y + a.H - b.Y - b.H) <= Tolerance;
 
     private static string Name(ChartExpectation chart) => $"{chart.Sheet}!{chart.FrameName}";
 }

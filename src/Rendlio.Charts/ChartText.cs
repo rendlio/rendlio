@@ -53,13 +53,49 @@ internal sealed class ChartText
             ? typeface
             : FontResolver.LastResortFamily;
 
-    /// <summary>One text's font, with <c>c:txPr</c>'s overrides applied over §7's defaults.</summary>
-    /// <param name="props">The <c>c:txPr</c>/run properties the file states, or <see langword="null"/>.</param>
-    /// <returns>The key to shape with.</returns>
-    internal FontKey Key(TextProps? props) => new(
-        props?.Family is { } family && !string.IsNullOrWhiteSpace(family) ? family : Family,
-        props?.Bold ?? false,
+    /// <summary>The colour of every chart text that states none: the theme's dk1, or black (§7).</summary>
+    internal Rgba DefaultColor => _context.Theme?.Color(ThemeColorSlot.Dark1) ?? Rgba.Black;
+
+    /// <summary>The font one <c>c:txPr</c> or run asks for, over §7's default.</summary>
+    /// <param name="props">The properties, or <see langword="null"/> when nothing states any.</param>
+    /// <param name="bold">Whether the text is bold when the properties do not say — a title's default.</param>
+    /// <returns>The key.</returns>
+    internal FontKey Key(TextProps? props, bool bold = false) => new(
+        FamilyOf(props?.Family) ?? Family,
+        props?.Bold ?? bold,
         props?.Italic ?? false);
+
+    /// <summary>
+    /// The family a stated <c>a:latin/@typeface</c> names: the theme's for <c>+mn-lt</c> and
+    /// <c>+mj-lt</c>, the name itself for any other, <see langword="null"/> for none.
+    /// </summary>
+    /// <remarks>
+    /// The two references are ECMA-376's theme fonts (FS-01 §6.4), read as FS-19 §7.3 reads them for a
+    /// shape's text. Excel writes <c>+mn-lt</c> on every text of a styled chart, so without this an
+    /// ordinary chart asked the resolver for a family of that literal name.
+    /// </remarks>
+    internal string? FamilyOf(string? stated) => stated switch
+    {
+        null => null,
+        _ when string.IsNullOrWhiteSpace(stated) => null,
+        "+mj-lt" => _context.Theme?.MajorLatinTypeface is { } major && !string.IsNullOrWhiteSpace(major) ? major : Family,
+        _ when stated.StartsWith("+mn-", StringComparison.Ordinal) || stated.StartsWith("+mj-", StringComparison.Ordinal) => Family,
+        _ => stated,
+    };
+
+    /// <summary>One line's height at one size: the font's ascent, descent and line gap.</summary>
+    internal double LineHeight(FontKey key, double sizePt)
+    {
+        FontMetrics metrics = Metrics(key);
+        return (metrics.Ascent + metrics.Descent + metrics.LineGap) * sizePt;
+    }
+
+    /// <summary>The baseline of a line whose line box starts at <paramref name="topPt"/>.</summary>
+    internal double BaselineFromTop(FontKey key, double sizePt, double topPt)
+    {
+        FontMetrics metrics = Metrics(key);
+        return topPt + ((metrics.Ascent + metrics.LineGap) * sizePt);
+    }
 
     /// <summary>One text's size, with <c>c:txPr</c>'s override applied over §7's default.</summary>
     /// <param name="props">The properties the file states, or <see langword="null"/>.</param>
@@ -71,7 +107,7 @@ internal sealed class ChartText
     /// <summary>One text's colour, with <c>c:txPr</c>'s override applied over §7's default.</summary>
     /// <param name="props">The properties the file states, or <see langword="null"/>.</param>
     /// <returns>The colour.</returns>
-    internal static Rgba Color(TextProps? props) => props?.Color ?? ChartDefaults.Text;
+    internal Rgba Color(TextProps? props) => props?.Color ?? DefaultColor;
 
     /// <summary>FS-06 §5's metrics for one request, read once per key per chart.</summary>
     /// <param name="key">The font request.</param>
@@ -106,7 +142,9 @@ internal sealed class ChartText
     internal double CentredBaseline(FontKey key, double sizePt, double centreYPt)
     {
         FontMetrics metrics = Metrics(key);
-        return centreYPt + ((metrics.Ascent - metrics.Descent) * sizePt / 2.0);
+        return centreYPt
+            + ((metrics.Ascent + metrics.LineGap - metrics.Descent) * sizePt / 2.0)
+            - ChartDefaults.LabelRisePt;
     }
 
     /// <summary>The advance width of one string at one size, in points.</summary>
@@ -124,7 +162,7 @@ internal sealed class ChartText
         text.Length == 0
             ? 0.0
             : _context.Shaper.Measure(
-                [new StyledRun(text, key, sizePt, ChartDefaults.Text.Value)],
+                [new StyledRun(text, key, sizePt, DefaultColor.Value)],
                 _location).AdvancePt;
 
     /// <summary>One string drawn with its first glyph's origin at <paramref name="xPt"/>.</summary>
@@ -225,6 +263,76 @@ internal sealed class ChartText
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// One line of text turned about a point of its own, as filled outlines: the IR has no rotation, and
+    /// this is the route FS-03 §8.6 takes for a turned cell.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="key">The font.</param>
+    /// <param name="sizePt">Its size, in points.</param>
+    /// <param name="color">Its colour.</param>
+    /// <param name="degrees">The turn, clockwise.</param>
+    /// <param name="pivot">The point the line turns about: x along the line from its start, y down from its baseline.</param>
+    /// <param name="anchor">Where that point goes.</param>
+    /// <returns>
+    /// The ops, or <see langword="null"/> when a face the shaper resolved has no outlines to turn.
+    /// </returns>
+    internal IReadOnlyList<IrOp>? DrawTurned(
+        string text,
+        FontKey key,
+        double sizePt,
+        Rgba color,
+        double degrees,
+        (double X, double Y) pivot,
+        (double X, double Y) anchor)
+    {
+        double cos = ChartMath.Cos(degrees);
+        double sin = ChartMath.Sin(degrees);
+        var turned = new List<IrOp>();
+        foreach (IrTextOp op in Draw(text, key, sizePt, color, 0.0, 0.0).OfType<IrTextOp>())
+        {
+            ResolvedFont face = _context.Fonts.GetFace(op.FontId);
+            if (face.FontBytes is not { Length: > 0 } || !GlyphOutlineSource.TryOpen(face, out GlyphOutlineSource? outlines))
+            {
+                return null;
+            }
+
+            var path = new List<IrPathSeg>();
+            GlyphOrigin[] origins = GlyphPlacement.Resolve(op);
+            for (int at = 0; at < origins.Length; at++)
+            {
+                foreach (IrPathSeg segment in outlines.Outline(op.Glyphs[at].Gid, op.SizePt))
+                {
+                    double[] args = new double[segment.Args.Length];
+                    for (int arg = 0; arg + 1 < args.Length; arg += 2)
+                    {
+                        double x = segment.Args[arg] + origins[at].XPt - pivot.X;
+                        double y = segment.Args[arg + 1] + origins[at].YPt - pivot.Y;
+                        args[arg] = anchor.X + (x * cos) - (y * sin);
+                        args[arg + 1] = anchor.Y + (x * sin) + (y * cos);
+                    }
+
+                    path.Add(new IrPathSeg(segment.Cmd, args));
+                }
+            }
+
+            // Nonzero: a font's contours are wound for it.
+            if (path.Count > 0)
+            {
+                turned.Add(new IrFillPathOp(path, op.Rgba, IrFillRule.Nonzero));
+            }
+        }
+
+        return turned;
+    }
+
+    /// <summary>How far a line's top sits above its baseline, in points.</summary>
+    internal double Rise(FontKey key, double sizePt)
+    {
+        FontMetrics metrics = Metrics(key);
+        return (metrics.Ascent + metrics.LineGap) * sizePt;
     }
 
     /// <summary>

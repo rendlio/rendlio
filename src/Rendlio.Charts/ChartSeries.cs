@@ -83,6 +83,12 @@ public sealed record ChartSeries(
     IReadOnlyList<string> Decorations)
 {
     /// <summary>
+    /// <c>c:invertIfNegative/@val</c>, or <see langword="null"/> when a bar series does not say whether
+    /// its negative bars are drawn hollow (FS-05 §3.1).
+    /// </summary>
+    public bool? InvertIfNegative { get; init; }
+
+    /// <summary>
     /// The value <see cref="Idx"/> and <see cref="Order"/> take when the file states none.
     /// </summary>
     /// <remarks>

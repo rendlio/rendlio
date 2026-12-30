@@ -76,26 +76,13 @@ public sealed class ChartConversionInvariantTests
     {
         ChartConversion run = ChartConversionRun.Convert(ChartRenderFixtures.ColumnClusteredBasic);
 
-        List<IrTextOp> chart =
-        [
-            .. run.Ops.OfType<IrTextOp>()
-                .Where(static op => op.Rgba == ChartFixtureExpectations.TextColor.Value),
-        ];
-        List<IrTextOp> cells =
-        [
-            .. run.Ops.OfType<IrTextOp>()
-                .Where(static op => op.Rgba != ChartFixtureExpectations.TextColor.Value),
-        ];
-
-        chart.ShouldNotBeEmpty("§7 colours every chart string sRGB(89,89,89)");
-        cells.ShouldNotBeEmpty("the fixture's sheet carries the data the chart plots");
-
-        IReadOnlyList<int> chartFonts = [.. chart.Select(static op => op.FontId).Distinct().Order()];
-        IReadOnlyList<int> cellFonts = [.. cells.Select(static op => op.FontId).Distinct().Order()];
-
-        chartFonts.ShouldHaveSingleItem();
-        cellFonts.ShouldHaveSingleItem();
-        chartFonts[0].ShouldBe(cellFonts[0]);
+        // Series and category names are drawn twice: in the sheet's header cells and in the chart.
+        foreach (string text in (string[])["2024", "North"])
+        {
+            List<int> fonts = [.. run.Ops.OfType<IrTextOp>().Where(op => op.Unicode == text).Select(static op => op.FontId)];
+            fonts.Count.ShouldBe(2, text);
+            fonts.Distinct().ShouldHaveSingleItem(text);
+        }
 
         // And the table has that one entry and no duplicate of it: a second resolver would have
         // produced the same face from the same bytes under a second id.

@@ -29,8 +29,16 @@ internal sealed partial class ChartPlanBuilder
 {
     /// <summary>The detail §3.3's M1S explosion arm carries.</summary>
     private const string PieExplosionDetail =
-        "c:explosion is not drawn at this milestone (FS-05 §3.3's M1S arm): every slice is drawn "
-        + "unexploded, at the radius the unexploded pie takes.";
+        "A data point's own c:explosion pulls one slice out by an amount FS-05 §3.3 has not measured "
+        + "(Open 21); that slice is drawn where the unexploded pie has it.";
+
+    /// <summary>The 3-D pie's chart-type element, which this plan draws flat.</summary>
+    private const string FlatPieElement = "pie3DChart";
+
+    /// <summary>The detail a 3-D pie carries.</summary>
+    private const string FlatPieDetail =
+        "A 3-D pie is drawn as the flat pie of the same slices, in the same colours and from the same "
+        + "first angle; its tilt, its depth and its side wall are not (FS-05 §3.10).";
 
     /// <summary>The detail a pie with no slice to draw carries — FS-05 OPEN-38(b).</summary>
     private const string PieEmptyDetail =
@@ -79,7 +87,7 @@ internal sealed partial class ChartPlanBuilder
         ChartPlot? chosen = null;
         foreach (ChartPlot plot in _chart.PlotArea.Plots)
         {
-            if (string.Equals(plot.Element, "pieChart", StringComparison.Ordinal))
+            if (plot.Element is "pieChart" or FlatPieElement)
             {
                 chosen = plot;
                 break;
@@ -95,7 +103,13 @@ internal sealed partial class ChartPlanBuilder
         // since §3.3 gives one pie one centre and states nothing for two.
         ReportOtherPlots(chosen);
 
-        Record(ChartConstruct.Pie, FeatureStatus.Rendered);
+        // A 3-D pie is drawn as the flat pie of the same slices, and named: F-CHT-other, the row §12
+        // gives it, at what was drawn.
+        bool flat = string.Equals(chosen.Element, FlatPieElement, StringComparison.Ordinal);
+        Record(
+            flat ? ChartConstruct.Other : ChartConstruct.Pie,
+            flat ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+            flat ? FlatPieDetail : null);
         Record(ChartConstruct.SeriesColors, FeatureStatus.Rendered);
         if (!SeriesPalette.HasAccents(_context.Theme))
         {
@@ -110,8 +124,7 @@ internal sealed partial class ChartPlanBuilder
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
         LegendPlan? legend = PlanLegend(inner, PieLegendItems(pie, inner));
-        IrRect plotRect = legend?.Remaining ?? inner;
-        ReportManualLayout();
+        IrRect plotRect = ManualPlotRect(legend?.Remaining ?? inner, (0.0, 0.0, 0.0, 0.0));
 
         // §4 step 7's paint order with the axis layers taken out: chart fill (already down), plot
         // fill, the slices, the title, the legend.
@@ -178,7 +191,15 @@ internal sealed partial class ChartPlanBuilder
 
         // §3.3's M1S arm, for both of its explosion arms: a slice drawn where an exploded one was
         // asked for is the deviation, whichever element asked.
-        if (Exploded(plot))
+        double explosion = plot.Series.Count > 0 && plot.Series[0].Explosion is > 0 and var stated
+            ? Math.Min(stated, ChartDefaults.MaxExplosion) / 100.0
+            : 0.0;
+        if (explosion > 0.0)
+        {
+            Record(ChartConstruct.PieExplosion, FeatureStatus.Rendered);
+        }
+
+        if (PointExploded(plot))
         {
             Warn(ChartWarnings.PieExplosionIgnored, []);
             Record(ChartConstruct.PieExplosion, FeatureStatus.Approximated, PieExplosionDetail);
@@ -234,7 +255,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        var data = new PieData(series, count, [], start, overrides, vary, seriesColor, _context.Theme);
+        var data = new PieData(series, count, [], start, overrides, vary, seriesColor, _context.Theme) { Explosion = explosion };
 
         var slices = new List<PieSlice>();
         foreach ((int slot, double? value) in StatedValues(series, count))
@@ -265,27 +286,9 @@ internal sealed partial class ChartPlanBuilder
         return data with { Slices = slices };
     }
 
-    /// <summary>Whether any <c>c:explosion</c> in the plot asks for more than nothing.</summary>
-    private static bool Exploded(ChartPlot plot)
-    {
-        foreach (ChartSeries series in plot.Series)
-        {
-            if (series.Explosion is > 0)
-            {
-                return true;
-            }
-
-            foreach (DataPoint point in series.Points)
-            {
-                if (point.Explosion is > 0)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    /// <summary>Whether a <c>c:dPt</c> pulls its own slice out — §3.3's arm whose offset is not measured.</summary>
+    private static bool PointExploded(ChartPlot plot) =>
+        plot.Series.Take(1).Any(static series => series.Points.Any(static point => point.Explosion is > 0));
 
     /// <summary>
     /// The series' <c>c:dPt</c> elements by the point they name, the last one winning a point two
@@ -412,8 +415,9 @@ internal sealed partial class ChartPlanBuilder
     private double LegendCapacity(IrRect inner)
     {
         TextProps? props = _chart.Legend?.TxPr ?? _chart.TxPr;
-        double lineHeight = ChartDefaults.LegendLineHeightFactor * ChartText.Size(props, ChartDefaults.TextSizePt);
-        double sample = ChartDefaults.LegendSampleSizePt + ChartDefaults.LegendSampleGapPt;
+        double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
+        double lineHeight = _text.LineHeight(_text.Key(props), sizePt) + ChartDefaults.LegendEntryGapPt;
+        double sample = SampleLead(line: null, sizePt);
 
         double across = Math.Floor(Math.Max(0.0, inner.W) / sample) + 1.0;
         double down = Math.Floor(Math.Max(0.0, inner.H) / lineHeight) + 1.0;
@@ -432,7 +436,8 @@ internal sealed partial class ChartPlanBuilder
 
         // §3.3: "Centre = plot rect centre; radius r = min(W,H)/2 − 11 pt" — over the plot
         // rectangle, the reading OPEN-38(a) carries. The negated test is what catches a NaN.
-        double radius = (Math.Min(plotRect.W, plotRect.H) / 2.0) - ChartDefaults.PieRadiusInsetPt;
+        // An exploded pie fills the same circle: the radius gives way for the offset (§3.3, measured).
+        double radius = Math.Min(plotRect.W, plotRect.H) / 2.0 / (1.0 + pie.Explosion);
         if (!(radius > 0.0))
         {
             Record(ChartConstruct.Pie, FeatureStatus.Approximated, PieNoRoomDetail);
@@ -473,7 +478,12 @@ internal sealed partial class ChartPlanBuilder
             // running boundary is what the next slice starts from, so two neighbours share an edge
             // to the last bit.
             double next = boundary + (slice.Magnitude / scale / sum * ChartMath.FullTurnDegrees);
-            IReadOnlyList<IrPathSeg> wedge = PieGeometry.Slice(centreX, centreY, radius, boundary, next);
+
+            // §3.3: each slice's apex moves out along its own middle angle.
+            (double apexX, double apexY) = pie.Explosion > 0.0
+                ? PieGeometry.Point(centreX, centreY, pie.Explosion * radius, (boundary + next) / 2.0)
+                : (centreX, centreY);
+            IReadOnlyList<IrPathSeg> wedge = PieGeometry.Slice(apexX, apexY, radius, boundary, next);
 
             if (wedge.Count > 0)
             {
@@ -491,10 +501,10 @@ internal sealed partial class ChartPlanBuilder
                 {
                     body.Add(new IrStrokePathOp(
                         whole
-                            ? PieGeometry.Slice(centreX, centreY, radius, boundary, next, fromCentre: false)
+                            ? PieGeometry.Slice(apexX, apexY, radius, boundary, next, fromCentre: false)
                             : wedge,
                         (outline.Color ?? slice.Fill ?? slice.BaseColor).Value,
-                        outline.WidthPt ?? ChartDefaults.SeriesLineWidthPt,
+                        Width(outline.WidthPt, SeriesLineWidthPt),
                         Join: IrLineJoin.Round));
                 }
             }
@@ -546,6 +556,9 @@ internal sealed record PieData(
     Rgba SeriesColor,
     ResolvedTheme? Theme)
 {
+    /// <summary>The series' <c>c:explosion</c>, as a fraction of the drawn radius.</summary>
+    internal double Explosion { get; init; }
+
     /// <summary>The colour §7 gives a point before any <c>c:dPt</c> of its own.</summary>
     /// <param name="slot">The point's index.</param>
     /// <returns>The per-point cycle's colour, or the series colour when colours do not vary.</returns>

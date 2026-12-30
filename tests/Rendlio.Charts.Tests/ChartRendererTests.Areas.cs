@@ -303,12 +303,12 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == ThemeAccent2.Value)
             .ShouldBe(0, "no legend square in the colour slot the second series holds");
 
-        // Both entries are drawn, one under the other, each text 2.15 pt after a 4.94 pt square's place.
+        // Both entries are drawn, one under the other, each text its gap after a 5.5 pt square's place.
         IrFillRectOp square = ops.OfType<IrFillRectOp>()
-            .Where(static op => op.Rgba == ThemeAccent1.Value && Math.Abs(op.Rect.W - 4.94) < 1e-9)
+            .Where(static op => op.Rgba == ThemeAccent1.Value && Math.Abs(op.Rect.W - 5.5) < 1e-9)
             .ToList()
             .ShouldHaveSingleItem("the first series' square");
-        Text(ops, "first").XPt.ShouldBe(square.Rect.X + 4.94 + 2.15, 1e-9);
+        Text(ops, "first").XPt.ShouldBe(square.Rect.X + 5.5 + 2.5, 1e-9);
         Text(ops, "hollow").XPt.ShouldBe(Text(ops, "first").XPt, 1e-9);
         Text(ops, "hollow").YBaselinePt.ShouldBeGreaterThan(Text(ops, "first").YBaselinePt);
 
@@ -361,7 +361,7 @@ public sealed partial class ChartRendererTests
         [
             .. Paint(Plan(HollowFirst(hollow with { Fill = null })).ShouldNotBeNull())
                 .OfType<IrFillRectOp>()
-                .Where(static op => op.Rgba == ThemeAccent1.Value && op.Rect.W > 5.0)
+                .Where(static op => op.Rgba == ThemeAccent1.Value && op.Rect.W > 6.0)
                 .Select(static op => op.Rect),
         ];
 
@@ -515,9 +515,13 @@ public sealed partial class ChartRendererTests
         IrFillPathOp before = forward.OfType<IrFillPathOp>().Single();
         IrFillPathOp after = mirrored.OfType<IrFillPathOp>().Single();
 
-        // The plot rectangle does not move, so the first point's x and the last point's x swap.
-        after.Path[1].Args[0].ShouldBe(before.Path[3].Args[0], 1e-9);
-        after.Path[3].Args[0].ShouldBe(before.Path[1].Args[0], 1e-9);
+        // The value axis goes to the right with the first category, so the plot moves; the first
+        // point's place from the right edge is what it was from the left.
+        IrRect was = SeriesClip(forward);
+        IrRect now = SeriesClip(mirrored);
+        now.X.ShouldBeLessThan(was.X);
+        (now.X + now.W - after.Path[1].Args[0]).ShouldBe(before.Path[1].Args[0] - was.X, 1e-9);
+        (now.X + now.W - after.Path[3].Args[0]).ShouldBe(before.Path[3].Args[0] - was.X, 1e-9);
         after.Path[1].Args[1].ShouldBe(before.Path[1].Args[1], 1e-9, "the values do not move");
 
         // And the labels go with them: cat0 is now under the right-hand point.
@@ -546,10 +550,10 @@ public sealed partial class ChartRendererTests
         mirrored.Count.ShouldBe(3);
 
         // Painted in point order: the first category's bar is the leftmost forward and the
-        // rightmost reversed, at the mirrored x, and with the same height.
-        double left = forward.Min(static rect => rect.X);
-        double right = forward.Max(static rect => rect.X + rect.W);
-        mirrored[0].X.ShouldBe(left + right - (forward[0].X + forward[0].W), 1e-9);
+        // rightmost reversed, as far from the plot's edge, and with the same height.
+        IrRect was = SeriesClip(Paint(Plan(Chart(plot, Axes())).ShouldNotBeNull()));
+        IrRect now = SeriesClip(Paint(Plan(Chart(plot, reversed)).ShouldNotBeNull()));
+        (now.X + now.W - mirrored[0].X - mirrored[0].W).ShouldBe(forward[0].X - was.X, 1e-9);
         mirrored[0].H.ShouldBe(forward[0].H, 1e-9);
 
         static List<IrRect> Bars(IReadOnlyList<IrOp> ops) =>
@@ -584,7 +588,7 @@ public sealed partial class ChartRendererTests
         IrRect clip = SeriesClip(mirrored);
         double slot = clip.W / 3.0;
         after.Path[0].Args[0].ShouldBe(clip.X + clip.W - (0.5 * slot), 1e-9, "the first category's vertex");
-        after.Path[2].Args[0].ShouldBe(before.Path[0].Args[0], 1e-9, "the last category takes the first's place");
+        (after.Path[2].Args[0] - clip.X).ShouldBe(before.Path[0].Args[0] - SeriesClip(forward).X, 1e-9, "the last category takes the first's place");
         after.Path[0].Args[1].ShouldBe(before.Path[0].Args[1], 1e-9, "the values do not move");
 
         // §8's markers are drawn in slot order, so the first circle is the first category's.
@@ -621,11 +625,10 @@ public sealed partial class ChartRendererTests
         before[0].Y.ShouldBe(before.Max(static rect => rect.Y), "unreversed, the first category is at the bottom");
         after[0].Y.ShouldBe(after.Min(static rect => rect.Y), "reversed, it is at the top");
 
-        // At the mirrored y, about the middle of every bar the plot draws, and the same length.
-        List<IrRect> all = [.. before, .. Bars(forward, ThemeAccent2)];
-        double top = all.Min(static rect => rect.Y);
-        double bottom = all.Max(static rect => rect.Y + rect.H);
-        after[0].Y.ShouldBe(top + bottom - (before[0].Y + before[0].H), 1e-9);
+        // As far from the plot's top as it was from its bottom, and the same length.
+        IrRect was = SeriesClip(forward);
+        IrRect now = SeriesClip(mirrored);
+        (after[0].Y - now.Y).ShouldBe(was.Y + was.H - before[0].Y - before[0].H, 1e-9);
         after[0].W.ShouldBe(before[0].W, 1e-9);
 
         // Inside the slot the series order mirrors with it.

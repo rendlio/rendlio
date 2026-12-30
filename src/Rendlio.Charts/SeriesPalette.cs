@@ -62,7 +62,7 @@ internal static class SeriesPalette
         int accent = index % ChartDefaults.AccentCount;
         int variant = (index / ChartDefaults.AccentCount) % ChartDefaults.VariantCount;
 
-        Rgba baseColor = theme?.Color(Accents[accent]) ?? ChartDefaults.Text;
+        Rgba baseColor = theme?.Color(Accents[accent]) ?? Rgba.FromRgb(89, 89, 89);
 
         return variant switch
         {

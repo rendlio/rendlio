@@ -25,28 +25,10 @@ namespace Rendlio.Charts;
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
-    /// <summary>The detail §3.2's M1S smooth arm carries.</summary>
-    private const string SmoothDetail =
-        "A smoothed line (c:smooth val=\"1\") is drawn through the same points with straight "
-        + "segments at this milestone; FS-05 §3.6's curve is M4 (FS-05 §3.2, W4004).";
-
-    /// <summary>The detail the plot's own <c>c:smooth</c> carries — OPEN-35(g).</summary>
-    private const string PlotSmoothDetail =
-        "The line plot states c:smooth val=\"1\" on the plot itself rather than on a series. Every "
-        + "series is drawn with straight segments at this milestone whichever flag governs it "
-        + "(FS-05 §3.2, W4004); which of the two decides a series' curve once §3.6 draws one is not "
-        + "stated (FS-05 OPEN-35).";
-
     /// <summary>The detail §8's unknown-symbol arm carries.</summary>
     private const string UnknownSymbolDetail =
         "A marker names a symbol outside FS-05 §8's vocabulary, so it is drawn as a circle "
         + "(FS-05 §8, W4014).";
-
-    /// <summary>The detail the show-markers flag's open arm carries — OPEN-35(a).</summary>
-    private const string MarkerFlagDetail =
-        "The line plot's show-markers flag (<c:marker val=\"1\"/> under c:lineChart) is set and a "
-        + "series states no c:marker of its own. FS-05 §3.2 draws no marker unless the series' "
-        + "element is present and states nothing about the flag, so none is drawn (FS-05 OPEN-35).";
 
     /// <summary>The detail a point's own line styling carries — OPEN-35(e).</summary>
     private const string PointLineDetail =
@@ -87,25 +69,28 @@ internal sealed partial class ChartPlanBuilder
     /// outline; FS-05 <c>OPEN-35</c>(d) records that §3.2 does not state it.
     /// </para>
     /// <para>
-    /// <b>A marker draws only where a <c>c:marker</c> is present</b> — on the series, or on the
-    /// <c>c:dPt</c> of the point — which is §3.2's "line-family default: none unless element
-    /// present". A point's own <c>c:marker</c> overrides the series' field by field: a symbol, a size
-    /// or a paint it does not state is the series' (FS-05 <c>OPEN-35</c>(e)).
+    /// <b>A marker draws where a <c>c:marker</c> is present</b> — on the series, or on the
+    /// <c>c:dPt</c> of the point — or where the plot's own show-markers flag is set, which is how Excel
+    /// 2007 and Excel's object model write a line chart with markers (measured, FS-05 §3.2). A point's own
+    /// <c>c:marker</c> overrides the series' field by field: a symbol, a size or a paint it does not state
+    /// is the series' (FS-05 <c>OPEN-35</c>(e)).
     /// </para>
     /// </remarks>
     private PlottedSeries ReadLineSeries(PlannedPlot member, ChartSeries one, int index, int categoryCount)
     {
         bool hasCache = ReadCache(one, index);
-        Rgba color = LineColor(index, one);
+        Rgba color = LineSeriesColor(index, one);
 
         LineStroke? stroke = one.Line is { NoLine: true }
             ? null
-            : new LineStroke(color, Width(one.Line?.WidthPt, ChartDefaults.SeriesLineWidthPt));
+            : new LineStroke(color, Width(one.Line?.WidthPt, SeriesLineWidthPt));
 
         WarnUnknownSymbol(one.Marker?.Symbol);
         WarnNonSolidFill(one.Marker?.Fill);
 
-        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: false);
+        // The plot's show-markers flag draws §8's cycle on every series that states no marker of its own.
+        bool flagged = member.Plot.ShowMarker == true;
+        SeriesMarker? marker = ResolveMarker(one.Marker, own: null, pointFill: null, index, color, absentDraws: flagged);
 
         var points = new Dictionary<int, SeriesMarker?>();
         bool restyled = false;
@@ -125,16 +110,7 @@ internal sealed partial class ChartPlanBuilder
 
             WarnUnknownSymbol(point.Marker?.Symbol);
             WarnNonSolidFill(point.Marker?.Fill ?? point.Fill);
-            points[slot] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color, absentDraws: false);
-        }
-
-        // The flag's open arm. The series states no c:marker anywhere and the plot's flag asks for
-        // markers: §3.2 draws none, and the entry is what says the two readings were possible.
-        if (member.Plot.ShowMarker == true
-            && one.Marker is null
-            && !one.Points.Any(static point => point.Marker is not null))
-        {
-            Record(ChartConstruct.Markers, FeatureStatus.Approximated, MarkerFlagDetail);
+            points[slot] = ResolveMarker(one.Marker, point.Marker, point.Fill, index, color, absentDraws: flagged);
         }
 
         bool anyMarker = marker is not null || points.Values.Any(static point => point is not null);
@@ -159,11 +135,9 @@ internal sealed partial class ChartPlanBuilder
                 Record(ChartConstruct.Markers, FeatureStatus.Rendered);
             }
 
-            // §3.2's M1S arm: straight segments, and W4004 for each series that asked for a curve.
-            if (one.Smooth == true)
+            if (Smoothed(member, one))
             {
-                Warn(ChartWarnings.SmoothRenderedStraight, []);
-                Record(ChartConstruct.Smooth, FeatureStatus.Approximated, SmoothDetail);
+                Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
             }
 
             if (restyled)
@@ -187,41 +161,66 @@ internal sealed partial class ChartPlanBuilder
             Outline: null,
             hasCache)
         {
-            Line = new LineLook(stroke, marker, points),
+            Line = new LineLook(stroke, marker, points) { Smooth = Smoothed(member, one) },
         };
     }
 
     /// <summary>
-    /// §3.2's smooth arm for the plot's own <c>c:smooth</c> — the <c>CT_LineChart</c> child, not a
-    /// series' (FS-05 <c>OPEN-35</c>(g)).
+    /// Whether a line series is drawn as §3.6's curve: its own <c>c:smooth</c>, or the plot's where the
+    /// series states none (FS-05 <c>OPEN-35</c>(g)).
     /// </summary>
-    /// <remarks>
-    /// §3.2 and W4004's row key on <c>c:smooth val=1</c> and name no parent, and at this milestone the
-    /// answer cannot depend on one: the M1S arm draws every series straight whether the plot's flag,
-    /// a series' own, or neither asks for a curve. So the flag earns W4004 and the
-    /// <c>F-CHT-smooth</c> entry exactly as a series' does, once for the plot. What is open is only
-    /// the M4 question — whether a series stating <c>0</c> under a plot stating <c>1</c> is smoothed
-    /// by §3.6 — and the detail says so rather than answering it.
-    /// </remarks>
+    private static bool Smoothed(PlannedPlot member, ChartSeries one) => one.Smooth ?? member.Plot.Smooth == true;
+
+    /// <summary>A stacked line plot's own <c>c:smooth</c>, which is not drawn any more than its series are.</summary>
     private void ReportPlotSmooth(PlannedPlot member)
     {
-        if (member.Plot.Smooth != true)
-        {
-            return;
-        }
-
-        if (member.Stacked)
+        if (member.Plot.Smooth == true && member.Stacked)
         {
             Record(ChartConstruct.Smooth, FeatureStatus.Unsupported, StackedDetail);
-            return;
         }
-
-        Warn(ChartWarnings.SmoothRenderedStraight, []);
-        Record(ChartConstruct.Smooth, FeatureStatus.Approximated, PlotSmoothDetail);
     }
 
+    /// <summary>
+    /// §3.6: a run of straight segments as the uniform Catmull-Rom curve through the same points, one
+    /// cubic Bézier per interval, the ends closed by reflection.
+    /// </summary>
+    /// <param name="run">The run, <c>M</c> then <c>L</c>s.</param>
+    /// <returns>The curve; a run of two points is the straight line it already is.</returns>
+    private static List<IrPathSeg> Curve(List<IrPathSeg> run)
+    {
+        if (run.Count < 3)
+        {
+            return run;
+        }
+
+        var curve = new List<IrPathSeg>(run.Count) { run[0] };
+        for (int at = 0; at + 1 < run.Count; at++)
+        {
+            double[] from = run[at].Args;
+            double[] to = run[at + 1].Args;
+            double[] before = at > 0 ? run[at - 1].Args : [(2.0 * from[0]) - to[0], (2.0 * from[1]) - to[1]];
+            double[] after = at + 2 < run.Count ? run[at + 2].Args : [(2.0 * to[0]) - from[0], (2.0 * to[1]) - from[1]];
+            curve.Add(new IrPathSeg(
+                'C',
+                [
+                    from[0] + ((to[0] - before[0]) / 6.0),
+                    from[1] + ((to[1] - before[1]) / 6.0),
+                    to[0] - ((after[0] - from[0]) / 6.0),
+                    to[1] - ((after[1] - from[1]) / 6.0),
+                    to[0],
+                    to[1],
+                ]));
+        }
+
+        return curve;
+    }
+
+    /// <summary>§8: a marker's side when nothing states one, from the theme's line width.</summary>
+    private double AutomaticMarkerSizePt =>
+        ChartDefaults.MarkerSizeBasePt + (ChartDefaults.MarkerSizePerLineWidth * LineWidthPt);
+
     /// <summary>§7's colour for one line series — see <see cref="ReadLineSeries"/>'s remarks.</summary>
-    private Rgba LineColor(int index, ChartSeries one) =>
+    private Rgba LineSeriesColor(int index, ChartSeries one) =>
         one.Line is { NoLine: false, Color: { } stroke } ? stroke : SeriesColor(index, one.Fill);
 
     /// <summary>
@@ -302,7 +301,7 @@ internal sealed partial class ChartPlanBuilder
     /// where §3.2's line family draws nothing "unless element present".
     /// </param>
     /// <returns>The marker, or <see langword="null"/> when the point draws none.</returns>
-    private static SeriesMarker? ResolveMarker(
+    private SeriesMarker? ResolveMarker(
         Marker? series,
         Marker? own,
         FillStyle? pointFill,
@@ -321,7 +320,7 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        double size = Size(own?.SizePt) ?? Size(series?.SizePt) ?? ChartDefaults.MarkerSizePt;
+        double size = Size(own?.SizePt) ?? Size(series?.SizePt) ?? AutomaticMarkerSizePt;
         FillStyle? fill = own?.Fill ?? pointFill ?? series?.Fill;
         LineStyle? line = own?.Line ?? series?.Line;
 
@@ -334,12 +333,19 @@ internal sealed partial class ChartPlanBuilder
             _ => color,
         };
 
-        Rgba? outline = line is { NoLine: false } stated ? stated.Color ?? fillColor ?? color : null;
+        // Excel edges every marker in its series' colour. A marker that states its own fill or outline is
+        // drawn as stated.
+        Rgba? outline = line switch
+        {
+            null => own?.Fill is null && pointFill is null && series?.Fill is null ? color : null,
+            { NoLine: true } => null,
+            _ => line.Color ?? fillColor ?? color,
+        };
 
         return new SeriesMarker(
             symbol,
             size,
-            new MarkerPaint(fillColor, outline, Width(line?.WidthPt, ChartDefaults.MarkerPenWidthPt)));
+            new MarkerPaint(fillColor, outline, Width(line?.WidthPt, LineWidthPt)));
     }
 
     /// <summary>
@@ -421,7 +427,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 foreach (List<IrPathSeg> run in Runs(one.Values, categoryCount, X, Y))
                 {
-                    body.Add(new IrStrokePathOp(run, stroke.Color.Value, stroke.WidthPt));
+                    body.Add(new IrStrokePathOp(look.Smooth ? Curve(run) : run, stroke.Color.Value, stroke.WidthPt));
                 }
             }
 

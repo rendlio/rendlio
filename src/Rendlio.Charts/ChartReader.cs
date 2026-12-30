@@ -285,7 +285,9 @@ public static class ChartReader
             PlotArea plotArea = new(null, [], [], null, null);
             ChartLegend? legend = null;
             DisplayBlanks? blanks = null;
-            bool rounded = false;
+            bool? rounded = null;
+            bool statesRounded = false;
+            bool statesLanguage = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -309,7 +311,12 @@ public static class ChartReader
                         return true;
 
                     case "roundedCorners":
-                        rounded = ChartXml.Flag(reader) ?? false;
+                        rounded = ChartXml.Flag(reader);
+                        statesRounded = true;
+                        return false;
+
+                    case "lang":
+                        statesLanguage = true;
                         return false;
 
                     default:
@@ -328,7 +335,11 @@ public static class ChartReader
                 legend,
                 blanks,
                 hasStylePart,
-                rounded);
+                rounded ?? false)
+            {
+                StatesRoundedCorners = statesRounded,
+                StatesLanguage = statesLanguage,
+            };
         }
 
         private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks)
@@ -562,6 +573,7 @@ public static class ChartReader
             DataRef? values = null;
             DataRef? xValues = null;
             DataRef? yValues = null;
+            bool? invert = null;
             bool? smooth = null;
             int? explosion = null;
             List<string> decorations = [];
@@ -598,6 +610,10 @@ public static class ChartReader
                     case "spPr":
                         (fill, line) = ChartStyleReader.ReadShapeProperties(reader, theme);
                         return true;
+
+                    case "invertIfNegative":
+                        invert = ChartXml.Flag(reader) ?? true;
+                        return false;
 
                     case "marker":
                         marker ??= ReadMarker(reader);
@@ -655,7 +671,10 @@ public static class ChartReader
                 yValues,
                 smooth,
                 explosion,
-                decorations);
+                decorations)
+            {
+                InvertIfNegative = invert,
+            };
         }
 
         /// <summary>
@@ -1003,6 +1022,9 @@ public static class ChartReader
             AxisPosition? position = null;
             bool deleted = false;
             AxisScaling scaling = new(null, null, null, false);
+            LineStyle? gridlineLine = null;
+            AxisCrossing? crosses = null;
+            double? crossesAt = null;
             bool majorGridlines = false;
             bool minorGridlines = false;
             ChartTitle? title = null;
@@ -1031,6 +1053,20 @@ public static class ChartReader
                         id = ChartXml.Unsigned(reader) ?? id;
                         return false;
 
+                    case "crosses":
+                        crosses = reader.GetAttribute("val") switch
+                        {
+                            "autoZero" => AxisCrossing.AutoZero,
+                            "min" => AxisCrossing.Minimum,
+                            "max" => AxisCrossing.Maximum,
+                            _ => null,
+                        };
+                        return false;
+
+                    case "crossesAt":
+                        crossesAt = ChartXml.Number(reader);
+                        return false;
+
                     case "crossAx":
                         crossAxis = ChartXml.Unsigned(reader) ?? crossAxis;
                         return false;
@@ -1049,7 +1085,18 @@ public static class ChartReader
 
                     case "majorGridlines":
                         majorGridlines = true;
-                        return false;
+                        ChartXml.Children(reader, () =>
+                        {
+                            if (!IsChart(reader) || !string.Equals(reader.LocalName, "spPr", StringComparison.Ordinal))
+                            {
+                                return false;
+                            }
+
+                            (_, gridlineLine) = ChartStyleReader.ReadShapeProperties(reader, theme);
+                            return true;
+                        });
+
+                        return true;
 
                     case "minorGridlines":
                         minorGridlines = true;
@@ -1128,7 +1175,12 @@ public static class ChartReader
                 labelSkip,
                 markSkip,
                 line,
-                txPr);
+                txPr)
+            {
+                MajorGridlineLine = gridlineLine,
+                Crosses = crosses,
+                CrossesAt = crossesAt,
+            };
         }
 
         private static AxisScaling ReadScaling(XmlReader reader)
@@ -1246,7 +1298,7 @@ public static class ChartReader
                         // then reach in full.
                         DataRef cache = ReadReference(reader, numeric: false, multiLevel: false);
                         runs = cache.Points.Count > 0 && cache.Points[0].Text is { } text
-                            ? [new ChartTextRun(text, null)]
+                            ? [new ChartTextRun(text, null) { HasParagraphDefaults = true }]
                             : null;
                         return true;
 

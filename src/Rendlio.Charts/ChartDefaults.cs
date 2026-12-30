@@ -1,4 +1,3 @@
-using Rendlio.Model;
 
 namespace Rendlio.Charts;
 
@@ -47,96 +46,13 @@ internal static class ChartDefaults
 
     // ---------------------------------------------------------------- §3.3 ---
 
-    /// <summary>
-    /// §3.3: how far a pie's auto radius stands inside half the plot's shorter side, in points —
-    /// <c>r = min(W, H)/2 − 11 pt</c>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>An absolute inset, and measured.</b> FS-05 <b>Open 4</b> carried "0.40 × min(W, H)" as an
-    /// assumption and the rig refuted it: over four drawn chart-area frames from 188 to 402 pt — one
-    /// of them taller than it is wide, which is what separates <c>min(W, H)</c> from <c>H</c> — the
-    /// fraction drifts from 0.4416 to 0.4726, while <c>min/2 − 11</c> fits all four to better than
-    /// 0.01 pt (the unpublished oracle-probe record FS-05-open-1-13 §7).
-    /// </para>
-    /// <para>
-    /// <b>Which rectangle W and H are is a reading, and FS-05 <c>OPEN-38</c>(a) carries it.</b> §3's
-    /// preamble defines them as the plot rectangle's, and that is what the renderer takes; the four
-    /// pies the fit was measured on had no title and no legend, and were read against the chart
-    /// area, which §4 step 1's unmeasured 6 pt inset puts 6 pt outside the plot rectangle on every
-    /// side. The two readings therefore differ by that inset in exactly the case the fit was taken
-    /// on.
-    /// </para>
-    /// </remarks>
-    internal const double PieRadiusInsetPt = 11.0;
+    /// <summary>§3.3: the largest <c>c:explosion</c> Excel's own dialog sets, in percent.</summary>
+    internal const int MaxExplosion = 400;
 
     /// <summary>§3.3: the widest arc one cubic Bézier segment may sweep, in degrees.</summary>
     internal const double PieMaxSegmentDegrees = 90.0;
 
     // ------------------------------------------------------------------ §4 ---
-
-    /// <summary>§4 step 1: the chart area's border width, in points.</summary>
-    internal const double FrameBorderWidthPt = 0.75;
-
-    /// <summary>§4 step 1: the chart area's border colour — sRGB(217, 217, 217).</summary>
-    internal static Rgba FrameBorder { get; } = Rgba.FromRgb(217, 217, 217);
-
-    /// <summary>§4 step 1: the inset from the chart area to the inner rect, on all sides, in points.</summary>
-    internal const double InnerInsetPt = 6.0;
-
-    /// <summary>§4 step 2 and §7: the title's font size, in points.</summary>
-    internal const double TitleSizePt = 14.0;
-
-    /// <summary>§4 step 2: what the title band adds to the wrapped text height, in points.</summary>
-    internal const double TitleBandPadPt = 6.0;
-
-    /// <summary>
-    /// §4 step 4: the multiple of the font size FS-05 calls a font line height.
-    /// </summary>
-    /// <remarks>
-    /// Stated parenthetically where §4 step 4 reserves the category band — "font line height = 1.2 ×
-    /// size" — and read here as FS-05's <em>definition</em> of the quantity rather than as a number
-    /// local to that band, because §4 step 2's "wrappedTextHeight" and §4 step 4's axis-title "one
-    /// line height" both need one and the section defines it once. §9's legend is the one place
-    /// FS-05 states a different multiple, and it states it explicitly
-    /// (<see cref="LegendLineHeightFactor"/>).
-    /// </remarks>
-    internal const double LineHeightFactor = 1.2;
-
-    /// <summary>§4 step 3 / step 4: the fraction of the inner rect a legend reserve may not exceed.</summary>
-    internal const double LegendReserveCap = 0.30;
-
-    /// <summary>§4 step 3: what a left/right legend reserve adds to the widest entry, in points.</summary>
-    internal const double LegendWidthPadPt = 8.0;
-
-    /// <summary>§4 step 3: what a top/bottom legend reserve adds to the rows' height, in points.</summary>
-    internal const double LegendHeightPadPt = 4.0;
-
-    /// <summary>§4 step 4 and §5: the gap between an axis label and its tick, in points.</summary>
-    internal const double AxisLabelGapPt = 2.0;
-
-    /// <summary>§5: the length of an outward major tick mark, in points.</summary>
-    /// <remarks>
-    /// The one length in §5's tick sentence that is <b>not</b> measured: the rig read the
-    /// absent-element default, which is <c>cross</c>, and never authored an explicit tick mark to
-    /// draw (record §16 (9)). It is still the section's number and so still the requirement, and
-    /// §4 step 4's two axis bands reserve it whichever token the file states.
-    /// </remarks>
-    internal const double TickLengthPt = 2.25;
-
-    /// <summary>
-    /// §5: the total length of a <c>cross</c> major tick mark, across the axis line, in points.
-    /// </summary>
-    /// <remarks>
-    /// Measured on the rig at build 16.0.20326 by stripping <c>c:majorTickMark</c> and reading back
-    /// <c>xlTickMarkCross</c> (record §12), so this is the length every axis whose file omits the
-    /// element draws — <c>cross</c> is that element's default, not <c>out</c>. §5 states the length
-    /// of the rule and not how it straddles the line; half each side is <c>OPEN-32</c>(d)'s reading.
-    /// </remarks>
-    internal const double CrossTickLengthPt = 5.63;
-
-    /// <summary>§4 step 4: what an axis title adds beside its one line height, in points.</summary>
-    internal const double AxisTitleGapPt = 2.0;
 
     // ------------------------------------------------------------------ §5 ---
 
@@ -200,18 +116,6 @@ internal static class ChartDefaults
     /// </remarks>
     internal const int MaxCategorySlots = 1_048_576;
 
-    /// <summary>§5: a major gridline's width, in points.</summary>
-    internal const double GridlineWidthPt = 0.75;
-
-    /// <summary>§5 / §7: a major gridline's colour — sRGB(217, 217, 217).</summary>
-    internal static Rgba Gridline { get; } = Rgba.FromRgb(217, 217, 217);
-
-    /// <summary>§7: an axis line's width, in points.</summary>
-    internal const double AxisLineWidthPt = 0.75;
-
-    /// <summary>§7: an axis line's colour — sRGB(217, 217, 217).</summary>
-    internal static Rgba AxisLine { get; } = Rgba.FromRgb(217, 217, 217);
-
     /// <summary>
     /// §5's category-label skipping: what <c>maxLabelWidth</c> adds to the widest label, in points.
     /// </summary>
@@ -240,29 +144,6 @@ internal static class ChartDefaults
 
     /// <summary>§7: <c>r = 2</c>'s <c>a:lumOff</c>, in thousandths of a percent — the <c>+ 0.20</c>.</summary>
     internal const int LighterLuminanceOffset = 20_000;
-
-    /// <summary>§7: every chart text that is not the title, in points.</summary>
-    /// <remarks>
-    /// Measured on the rig at build 16.0.20326 on three paths that agree — the drawn spans, Excel's
-    /// own <c>TickLabels.Font.Size</c>/<c>LegendEntry.Font.Size</c>, and the <c>sz="900"</c> its
-    /// writer emits (record §12). The reach of this one number is the whole layout and not just the
-    /// glyphs: §4 step 4 computes both axis bands from it, so every rectangle in every chart moves
-    /// with it. The run was taken with the workbook's Normal font at 11 pt and did not vary it, so
-    /// whether the 9 pt tracks the Normal font is not established (record §16).
-    /// </remarks>
-    internal const double TextSizePt = 9.0;
-
-    /// <summary>§7: every chart text's colour — sRGB(89, 89, 89).</summary>
-    internal static Rgba Text { get; } = Rgba.FromRgb(89, 89, 89);
-
-    /// <summary>§7: a series line's width, in points.</summary>
-    /// <remarks>
-    /// §3.2 states the same number for the line family's polyline ("StrokePath, width 2.25 pt") and
-    /// §9 draws the line sample "at series width". Measured on the rig at build 16.0.20326 as 2.25 pt
-    /// on eighteen polylines (record §12) — and FS-05 <b>Open 28</b> records a second route that drew
-    /// 3.00 pt, which is why the number is still the section's and not re-pinned here.
-    /// </remarks>
-    internal const double SeriesLineWidthPt = 2.25;
 
     // ------------------------------------------------------------------ §3.2 ---
 
@@ -310,14 +191,6 @@ internal static class ChartDefaults
 
     // ------------------------------------------------------------------ §8 ---
 
-    /// <summary>§8: a marker's side/diameter when <c>c:size</c> is absent, in points.</summary>
-    /// <remarks>
-    /// Measured on the rig at build 16.0.20326: <c>&lt;c:size val="5"/&gt;</c>, Excel's own
-    /// <c>MarkerSize</c> of 5, and a drawn extent of 5.04 pt — one 0.12 pt quantum from it
-    /// (the unpublished oracle-probe record FS-05-open-1-13 §5, §12).
-    /// </remarks>
-    internal const double MarkerSizePt = 5.0;
-
     /// <summary>
     /// The smallest <c>c:size</c> <c>ST_MarkerSize</c> admits. A value outside 2–72 is not a marker
     /// size and is read as absent — FS-05 <c>OPEN-35</c>(n).
@@ -326,10 +199,6 @@ internal static class ChartDefaults
 
     /// <summary>The largest <c>c:size</c> <c>ST_MarkerSize</c> admits.</summary>
     internal const int MarkerSizeMax = 72;
-
-    /// <summary>§8: the pen a stroked marker shape is drawn with, in points.</summary>
-    /// <remarks>Measured: every marker figure on the rig's pages carries a 0.75 pt pen (record §12).</remarks>
-    internal const double MarkerPenWidthPt = 0.75;
 
     /// <summary>§8's circle: the Bézier control-point factor <c>k</c>.</summary>
     internal const double MarkerCircleKappa = 0.5523;
@@ -347,16 +216,6 @@ internal static class ChartDefaults
 
     // ------------------------------------------------------------------ §9 ---
 
-    /// <summary>§9: the side of a bar/area/pie legend sample square, in points.</summary>
-    /// <remarks>
-    /// Every §9 metric on this page is measured on the rig at build 16.0.20326 over eight legend
-    /// pages — r, l, t, b, tr, overlay, long names and a line-family page — on two agreeing paths,
-    /// the drawn geometry and Excel's own <c>Legend</c>/<c>LegendEntry</c> rectangles
-    /// (the unpublished oracle-probe record FS-05-open-1-13 §9). FS-05 <b>Open 7</b>, which asked
-    /// for exactly that calibration, is struck by it.
-    /// </remarks>
-    internal const double LegendSampleSizePt = 4.94;
-
     /// <summary>§9: the length of a line/scatter legend sample, in points.</summary>
     /// <remarks>
     /// "Horizontal line 19.20 pt long at series width/colour, with the series marker centred on it" —
@@ -365,44 +224,162 @@ internal static class ChartDefaults
     /// </remarks>
     internal const double LegendLineSampleLengthPt = 19.20;
 
-    /// <summary>§9: the gap between a legend sample and its text, in points.</summary>
-    /// <remarks>2.11–2.18 observed across the five positions; §9 states the 2.15.</remarks>
-    internal const double LegendSampleGapPt = 2.15;
+    // ------------------------------------------------------- §4, §5, §7 and §9 ---
 
-    /// <summary>§9: an entry line's pitch as a multiple of the font size.</summary>
+    // Every number below was read off Excel's own PDF of about a hundred charts at build
+    // 16.0.20625.20254 — thirty workbooks of the public corpus and this tree's CHT fixtures — whose text
+    // runs from 8 to 18 pt in Calibri, Arial and Aptos Narrow. FS-05 §4.9 has the table and says which
+    // charts each row was read from. "Line height" is always the font's own, ascent + descent + line gap.
+
+    /// <summary>§4 step 1: from the chart area's edge to the plot, on a side that holds no text.</summary>
+    internal const double InnerInsetPt = 11.0;
+
+    /// <summary>§4 step 4: from the chart area's edge to an axis's outermost label, in points.</summary>
+    internal const double OuterLabelPadPt = 6.5;
+
+    /// <summary>§4 step 4: the same distance below the labels of a horizontal axis.</summary>
+    internal const double BottomLabelPadPt = 6.7;
+
+    /// <summary>§4 step 2 and §7: the title's font size when nothing states one, in points.</summary>
+    internal const double TitleSizePt = 18.0;
+
+    /// <summary>§4 step 2: what Excel writes for a chart title that states no text and has no one series to take it from.</summary>
+    internal const string UntitledChart = "Chart Title";
+
+    /// <summary>§4 step 4: what Excel writes for an axis title that states no text.</summary>
+    internal const string UntitledAxis = "Axis Title";
+
+    /// <summary>§7: the family of a title run whose paragraph has no <c>a:defRPr</c>.</summary>
+    internal const string UnstyledRunFamily = "Arial";
+
+    /// <summary>§4 step 2: from the chart area's top edge to the title's line box, in points.</summary>
+    internal const double TitleTopPadPt = 7.35;
+
+    /// <summary>§4 step 2: from the chart area's top edge to the plot, beyond the title's line height.</summary>
+    internal const double TitleBandPadPt = 20.1;
+
+    /// <summary>§9: from the chart area's top edge to the band a side legend is centred in, beyond the title's line height.</summary>
+    internal const double TitleToLegendPt = 9.0;
+
+    /// <summary>§4 step 4: what an axis title adds to its band, beyond its line height, in points.</summary>
+    internal const double AxisTitleGapPt = 9.05;
+
+    /// <summary>§4 step 4: the same where the axis draws no labels between its title and the plot.</summary>
+    internal const double BareAxisTitleGapPt = 3.0;
+
+    /// <summary>§4 step 4: from the chart area's edge to an axis title's line box, in points.</summary>
+    internal const double AxisTitleOuterPadPt = 12.6;
+
+    /// <summary>§5: from the chart area's edge to the outermost corner of a turned label, in points.</summary>
+    internal const double TurnedLabelEdgePt = 5.3;
+
+    /// <summary>§5: the room between two labels, in line heights, from which they are slanted rather than set upright.</summary>
+    internal const double SlantedLineFactor = 1.4142135623730951;
+
+    /// <summary>§5: the most lines a category label wraps to before the labels turn instead.</summary>
+    /// <remarks>Two were seen; Excel's own limit was not reached (FS-05 <c>OPEN-40</c>).</remarks>
+    internal const int MaxLabelLines = 4;
+
+    /// <summary>§5: how much nearer a vertical axis's labels sit to the axis than their own font size.</summary>
+    internal const double SideLabelGapTrimPt = 0.7;
+
+    /// <summary>§5: the gap between a horizontal axis and its labels, as a fraction of their font size.</summary>
+    internal const double BelowLabelGapFactor = 0.615;
+
+    /// <summary>§5: how far above the middle of its line box a label's middle sits, in points.</summary>
+    internal const double LabelRisePt = 0.7;
+
+    /// <summary>§5: the length of an <c>out</c> or <c>in</c> major tick mark, in points.</summary>
+    internal const double TickLengthPt = 3.2;
+
+    /// <summary>§5: the length of a <c>cross</c> major tick mark across the axis line, in points.</summary>
     /// <remarks>
-    /// <b>§9 states an absolute and this is a ratio, which is a reading — <c>OPEN-32</c>(r).</b> The
-    /// row pitch was measured as <c>Legend.Height</c> for one row: <b>16.875 pt at 9 pt text</b>, and
-    /// the qualifier is the section's own. 16.875 / 9 is exactly 1.875, so at
-    /// <see cref="TextSizePt"/> — the size every chart this milestone draws uses, and the size the
-    /// rig ran at — the two readings are the same number to the last bit. They differ only for a
-    /// legend whose <c>c:txPr</c> states another size, which §9 says nothing about at all; scaling
-    /// is the arm that keeps a 14 pt legend's lines from overlapping, where the absolute would not.
+    /// <c>cross</c> is what an axis that states no <c>c:majorTickMark</c> draws, not <c>out</c>. Half each
+    /// side is <c>OPEN-32</c>(d)'s reading.
     /// </remarks>
-    internal const double LegendLineHeightFactor = 1.875;
+    internal const double CrossTickLengthPt = 5.4;
 
-    /// <summary>§9: the gap from the legend box to the chart-area edge it sits against, in points.</summary>
+    /// <summary>§7: the font size of every chart text that states none but the title, in points.</summary>
+    internal const double TextSizePt = 10.0;
+
+    /// <summary>§7: the width of a line that states none, when the theme's format scheme states none either.</summary>
+    internal const double ThemelessLineWidthPt = 0.75;
+
+    /// <summary>§7: a series line's default width as a multiple of the theme's first line style.</summary>
     /// <remarks>
-    /// <para>
-    /// The last row of §9's table, and the one number in it that is a <em>placement</em> rather than
-    /// a metric: it says where inside §4 step 3's reserve the box sits, which step 3 does not. With
-    /// step 1's 6 pt inset (<see cref="InnerInsetPt"/>) it puts the box's outer edge <c>10 − 6</c> pt
-    /// inside the inner rect, and what is left of step 3's own pad falls between the plot and the
-    /// legend: half of <see cref="LegendWidthPadPt"/> at <c>r</c>/<c>l</c>, none of
-    /// <see cref="LegendHeightPadPt"/> at <c>t</c>/<c>b</c>. Neither section states that split —
-    /// <c>OPEN-32</c>(r) carries it.
-    /// </para>
-    /// <para>
-    /// Measured on the right-hand pages alone: 10.03 pt at <c>lr</c>, and 10.07 pt at <c>llong</c>
-    /// where the 0.30 cap binds and the distance does not move (record §9). §9 states it with no
-    /// position beside it, so it is applied at every position.
-    /// </para>
+    /// 2.25, 1.5 and 3.0 pt under the 2007, 2013 and 2023 Office themes, whose first line styles are
+    /// 0.75, 0.5 and 1.0 pt — which is what <b>Open 28</b>'s two routes had measured apart.
     /// </remarks>
-    internal const double LegendEdgeGapPt = 10.0;
+    internal const double SeriesLineWidthFactor = 3.0;
 
-    /// <summary>§9: the gap between entries in a top/bottom legend's row, in points.</summary>
-    /// <remarks>A stride of 21.984 pt over an entry of 19.116 pt, which §9 states as 2.87.</remarks>
-    internal const double LegendRowGapPt = 2.87;
+    /// <summary>§7: the <c>a:tint</c> that takes the theme's dk1 to the default line colour, in thousandths of a percent.</summary>
+    internal const int LineTint = 75_000;
+
+    /// <summary>§8: a marker's side when <c>c:size</c> is absent, beyond <see cref="MarkerSizePerLineWidth"/>, in points.</summary>
+    internal const double MarkerSizeBasePt = 1.0;
+
+    /// <summary>§8: how much of the theme's first line width an automatic marker's side takes.</summary>
+    /// <remarks>5, 7 and 9 pt under the 2013, 2007 and 2023 Office themes, whose lines are 0.5, 0.75 and 1 pt.</remarks>
+    internal const double MarkerSizePerLineWidth = 8.0;
+
+    /// <summary>§9: the largest marker a legend's line sample carries, in points.</summary>
+    internal const double LegendMarkerCapPt = 6.0;
+
+    /// <summary>§4 step 1: the radius of a rounded chart area's corners, in points.</summary>
+    internal const double CornerRadiusPt = 10.0;
+
+    /// <summary>§5 step 3: how many times the data's span must fit under its larger end for the axis not to start at zero.</summary>
+    internal const double ClearOfZeroFactor = 6.0;
+
+    /// <summary>§5 step 7: the least distance between two labels of a vertical value axis, as a multiple of their size.</summary>
+    /// <remarks>Excel kept labels 1.52 sizes apart and stepped the unit up rather than set them 1.31 apart.</remarks>
+    internal const double LabelPitchFactor = 1.4;
+
+    /// <summary>§5 step 7: the same for a horizontal value axis, whose labels stand side by side.</summary>
+    /// <remarks>Excel stepped the unit up at 3.62 sizes and kept 3.92; the lower end of that is taken.</remarks>
+    internal const double SideBySideLabelPitchFactor = 3.625;
+
+    /// <summary>§9: a square sample's side as a fraction of the entry's font size.</summary>
+    internal const double LegendSampleFactor = 0.55;
+
+    /// <summary>§9: from a square sample to its text — this fraction of the font size, less a point.</summary>
+    internal const double LegendSampleGapFactor = 0.35;
+
+    /// <summary>§9: from a line sample to its text, in points.</summary>
+    internal const double LegendLineSampleGapPt = 2.1;
+
+    /// <summary>§9: what one entry adds to its text's line height, in points.</summary>
+    internal const double LegendEntryGapPt = 5.87;
+
+    /// <summary>§9: from the chart area's right edge to the entries' widest text, in points.</summary>
+    internal const double LegendTextEdgePt = 10.1;
+
+    /// <summary>§9: what a side legend's reserve adds to its widest entry, in points.</summary>
+    internal const double LegendColumnPadPt = 15.1;
+
+    /// <summary>§9: the widest text a side legend holds before it wraps, as a fraction of the chart area's width.</summary>
+    internal const double LegendTextCap = 0.2935;
+
+    /// <summary>§9: how wide a side legend's text column is once an entry has wrapped, as a fraction of the chart area's width.</summary>
+    internal const double LegendWrappedColumn = 0.2886;
+
+    /// <summary>§9: from the last row of a bottom legend to the chart area's edge, in points.</summary>
+    internal const double LegendRowEdgePt = 6.05;
+
+    /// <summary>§9: how far above the plot's own top a top legend's first row begins, in points.</summary>
+    internal const double LegendRowRisePt = 5.14;
+
+    /// <summary>§9: what a top or bottom legend's reserve adds to its rows, in points.</summary>
+    internal const double LegendRowPadPt = 5.98;
+
+    /// <summary>§9: the gap between entries in a top or bottom legend's row, beyond three quarters of the font size.</summary>
+    internal const double LegendRowGapPt = 0.8;
+
+    /// <summary>§9: how far right of the chart's middle a row's middle sits, in points.</summary>
+    internal const double LegendRowShiftPt = 1.95;
+
+    /// <summary>§9: the fraction of the inner height a top or bottom legend's rows may take.</summary>
+    internal const double LegendReserveCap = 0.30;
 
     // ----------------------------------------------------------------- §10 ---
 

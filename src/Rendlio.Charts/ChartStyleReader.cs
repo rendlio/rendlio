@@ -242,21 +242,72 @@ internal static class ChartStyleReader
                 return false;
             }
 
+            if (runs.Count > 0)
+            {
+                // A paragraph is a line of its own.
+                runs.Add(runs[^1] with { Text = "\n" });
+            }
+
+            TextProps? defaults = null;
+            bool stated = false;
+            int before = runs.Count;
             ChartXml.Children(reader, () =>
             {
+                if (IsDrawingMl(reader) && string.Equals(reader.LocalName, "pPr", StringComparison.Ordinal))
+                {
+                    ChartXml.Children(reader, () =>
+                    {
+                        if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "defRPr", StringComparison.Ordinal))
+                        {
+                            return false;
+                        }
+
+                        defaults = ReadRunProperties(reader, theme);
+                        stated = true;
+                        return true;
+                    });
+
+                    return true;
+                }
+
                 if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "r", StringComparison.Ordinal))
                 {
                     return false;
                 }
 
-                runs.Add(ReadRun(reader, theme));
+                ChartTextRun run = ReadRun(reader, theme);
+                runs.Add(run with { Props = Over(run.Props, defaults), HasParagraphDefaults = stated });
                 return true;
             });
+
+            if (runs.Count == before && before > 0)
+            {
+                runs.RemoveAt(before - 1);
+            }
 
             return true;
         });
 
         return runs;
+    }
+
+    /// <summary>A run's own properties over its paragraph's, attribute by attribute.</summary>
+    private static TextProps? Over(TextProps? own, TextProps? defaults)
+    {
+        if (own is null || defaults is null)
+        {
+            return own ?? defaults;
+        }
+
+        return new TextProps(
+            own.Family ?? defaults.Family,
+            own.SizePt ?? defaults.SizePt,
+            own.Bold ?? defaults.Bold,
+            own.Italic ?? defaults.Italic,
+            own.Color ?? defaults.Color,
+            own.RotationDeg ?? defaults.RotationDeg,
+            own.Color is null ? defaults.UnappliedTransforms : own.UnappliedTransforms,
+            own.Color is null ? defaults.SubstitutedSystemColor : own.SubstitutedSystemColor);
     }
 
     /// <summary>Which fill element a local name is, or <see langword="null"/> when it is not one.</summary>

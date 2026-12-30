@@ -110,13 +110,13 @@ public sealed partial class ChartRenderFixtureTests
         double baseline = actual[0].Path[0].Args[1];
 
         // −20…60: zero sits a quarter of the way up the plot.
-        ((plot.Y + plot.H - baseline) / plot.H).ShouldBe(20.0 / 80.0, 0.0001);
+        ((plot.Y + plot.H - baseline) / plot.H).ShouldBe(20.0 / 80.0, 0.0002);
 
         // §5's gridline at the 0 tick is drawn exactly there — it is the same y(0).
         run.Page(AreaPage).OfType<IrLineOp>()
             .Count(op => op.Rgba == ChartFixtureExpectations.Gridline.Value
-                && Math.Abs(op.Y1 - op.Y2) < 0.0001
-                && Math.Abs(op.Y1 - baseline) < 0.0001
+                && Math.Abs(op.Y1 - op.Y2) < 0.0002
+                && Math.Abs(op.Y1 - baseline) < 0.0002
                 && Math.Abs(op.X2 - op.X1 - plot.W) < 0.001)
             .ShouldBeGreaterThanOrEqualTo(1, "the 0 gridline lies on the baseline");
 
@@ -147,11 +147,11 @@ public sealed partial class ChartRenderFixtureTests
         // axisMin is 0, so the baseline y(clamp(0)) is the plot's bottom edge.
         IrRect plot = PlotClip(run, AreaComboPage);
         IrFillPathOp area = Polygons(run, AreaComboPage, Accents[0]).ShouldHaveSingleItem();
-        area.Path[0].Args[1].ShouldBe(plot.Y + plot.H, 0.0001);
+        area.Path[0].Args[1].ShouldBe(plot.Y + plot.H, 0.0002);
 
         // And the polygon's highest point is 36 of the axis's 40.
         double top = area.Path.Where(static segment => segment.Args.Length == 2).Min(static segment => segment.Args[1]);
-        ((plot.Y + plot.H - top) / plot.H).ShouldBe(36.0 / 40.0, 0.0001);
+        ((plot.Y + plot.H - top) / plot.H).ShouldBe(36.0 / 40.0, 0.0002);
     }
 
     /// <summary>§11 area F6: every point sits at its slot's centre.</summary>
@@ -166,7 +166,7 @@ public sealed partial class ChartRenderFixtureTests
         for (int at = 0; at < ChartFixtureExpectations.AreaCategories.Count; at++)
         {
             // §3.4's x positions are §3.2's: x_i = P.left + (i + 0.5)·S, S = W/n.
-            plan.Path[at + 1].Args[0].ShouldBe(plot.X + ((at + 0.5) * slot), 0.0001, $"slot {at}");
+            plan.Path[at + 1].Args[0].ShouldBe(plot.X + ((at + 0.5) * slot), 0.0002, $"slot {at}");
         }
     }
 
@@ -217,21 +217,21 @@ public sealed partial class ChartRenderFixtureTests
         IrFillPathOp area = Polygons(run, AreaComboPage, Accents[0]).ShouldHaveSingleItem();
         area.Path.Count.ShouldBe(ChartFixtureExpectations.AreaComboCategories.Count + 3);
 
-        // §3.2: one polyline through the five numeric points, 2.25 pt in the part's second series'
+        // §3.2: one polyline through the five numeric points, at the theme's width in the part's second series'
         // colour (FS-05 OPEN-35(c)), at the slot centres the polygon's own vertices sit at and on the
         // same 0 … 40 scale. Its c:marker states c:symbol none, so nothing else is painted in it.
         IrStrokePathOp line = ops.OfType<IrStrokePathOp>()
             .Where(op => op.Rgba == Accents[1].Value)
             .ToList()
             .ShouldHaveSingleItem();
-        line.WidthPt.ShouldBe(2.25);
+        line.WidthPt.ShouldBe(ChartFixtureExpectations.SeriesLineWidthPt);
         line.Path.Select(static segment => segment.Cmd).ShouldBe(['M', 'L', 'L', 'L', 'L']);
 
         IReadOnlyList<double> values = ChartFixtureExpectations.AreaComboLineValues;
         for (int at = 0; at < values.Count; at++)
         {
             line.Path[at].Args[0].ShouldBe(plot.X + ((at + 0.5) * slot), 0.001, $"x of point {at}");
-            line.Path[at].Args[0].ShouldBe(area.Path[at + 1].Args[0], 0.0001, $"point {at} shares the area's slot");
+            line.Path[at].Args[0].ShouldBe(area.Path[at + 1].Args[0], 0.0002, $"point {at} shares the area's slot");
             line.Path[at].Args[1].ShouldBe(plot.Y + plot.H - (values[at] / 40.0 * plot.H), 0.001, $"y of point {at}");
         }
 

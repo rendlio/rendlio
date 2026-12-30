@@ -158,7 +158,7 @@ public sealed class ChartPieFixtureTests
     }
 
     /// <summary>
-    /// §11 pie F7: the centre is the plot rectangle's and the radius is <c>min(W, H)/2 − 11 pt</c>.
+    /// §11 pie F7: the centre is the plot rectangle's and the radius is <c>min(W, H)/2</c>.
     /// </summary>
     [Fact]
     public void F7_the_radius_and_the_centre_are_section_3_3s()
@@ -270,16 +270,16 @@ public sealed class ChartPieFixtureTests
             "nothing is unsupported, and W4006 and W4008 are warn-level — FS-09 §4's `warnings` rung");
     }
 
-    /// <summary>§11 S2 on a pie: the title is drawn at 14 pt, centred over the inner rect.</summary>
+    /// <summary>§11 S2 on a pie: the title is drawn at 18 pt.</summary>
     [Fact]
-    public void S2_the_pie_title_is_drawn_at_fourteen_points()
+    public void S2_the_pie_title_is_drawn_at_section_7s_size()
     {
         IrTextOp title = Run().Page(Angles).OfType<IrTextOp>()
             .Where(static op => string.Equals(op.Unicode, ChartFixtureExpectations.PieAngleTitle, StringComparison.Ordinal))
             .ToList()
             .ShouldHaveSingleItem();
 
-        title.SizePt.ShouldBe(14.0);
+        title.SizePt.ShouldBe(ChartFixtureExpectations.TitleSizePt);
         title.Rgba.ShouldBe(ChartFixtureExpectations.TextColor.Value);
     }
 
@@ -302,7 +302,7 @@ public sealed class ChartPieFixtureTests
     private static IReadOnlyList<Wedge> Wedges(ChartConversion run, int page) =>
         [.. WedgeOps(run, page).Select(Wedge.Of)];
 
-    /// <summary>§9's 4.94 pt legend samples on one page.</summary>
+    /// <summary>§9's legend samples on one page.</summary>
     private static List<IrFillRectOp> Samples(ChartConversion run, int page) =>
     [
         .. run.Page(page).OfType<IrFillRectOp>().Where(static op =>

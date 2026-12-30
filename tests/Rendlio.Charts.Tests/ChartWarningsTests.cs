@@ -46,7 +46,7 @@ public sealed class ChartWarningsTests
         // every assertion below vacuous.
         List<Match> rows = Rows();
 
-        rows.Count.ShouldBe(21);
+        rows.Count.ShouldBe(22);
 
         ChartWarnings.Rows.Select(static row => row.Code)
             .ShouldBe(rows.Select(static row => row.Groups["code"].Value));

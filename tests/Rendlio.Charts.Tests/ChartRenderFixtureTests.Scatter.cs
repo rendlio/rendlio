@@ -13,7 +13,9 @@ public sealed partial class ChartRenderFixtureTests
 {
     private const double Tolerance = 0.001;
 
-    private const double SeriesWidth = 2.25;
+    private const double SeriesWidth = ChartFixtureExpectations.SeriesLineWidthPt;
+
+    private const double Pen = ChartFixtureExpectations.ThemeLineWidthPt;
 
     private static readonly uint AlphaColor = Rgba.FromRgb(0x44, 0x72, 0xC4).Value;
 
@@ -27,10 +29,10 @@ public sealed partial class ChartRenderFixtureTests
     {
         IReadOnlyList<IrOp> page = ScatterPage("Marker");
         (double x, double y, double w, double h) = ChartFixtureExpectations.StylePlot;
-        HasPlotClip(page, ChartFixtureExpectations.StylePlot).ShouldBeTrue("§4 step 5's rect_plot, as the README derives it");
+        HasPlotClip(page, ChartFixtureExpectations.StylePlot).ShouldBeTrue("§4 step 5's rect_plot, to half a point Excel's own");
 
         // The diamonds are alpha's (size 9) and the squares beta's (§8's cycle at index 1): each is
-        // centred on (x(v), y(v)) with x(v) = P.left + v/7·W and y(v) = P.bottom − v/7·H.
+        // centred on (x(v), y(v)) with x(v) = P.left + v/8·W and y(v) = P.bottom − v/7·H.
         List<(double X, double Y)> alpha = [.. MarkerCentres(page, AlphaColor, ChartFixtureExpectations.StylePlot)];
         List<(double X, double Y)> beta = [.. MarkerCentres(page, BetaColor, ChartFixtureExpectations.StylePlot)];
 
@@ -39,10 +41,10 @@ public sealed partial class ChartRenderFixtureTests
 
         for (int at = 0; at < 5; at++)
         {
-            alpha[at].X.ShouldBe(x + (ChartFixtureExpectations.Alpha[at].X / 7.0 * w), Tolerance, $"alpha {at} x");
-            alpha[at].Y.ShouldBe(y + h - (ChartFixtureExpectations.Alpha[at].Y / 7.0 * h), Tolerance, $"alpha {at} y");
-            beta[at].X.ShouldBe(x + (ChartFixtureExpectations.Beta[at].X / 7.0 * w), Tolerance, $"beta {at} x");
-            beta[at].Y.ShouldBe(y + h - (ChartFixtureExpectations.Beta[at].Y / 7.0 * h), Tolerance, $"beta {at} y");
+            alpha[at].X.ShouldBe(x + (ChartFixtureExpectations.Alpha[at].X / ChartFixtureExpectations.StyleTopX * w), Tolerance, $"alpha {at} x");
+            alpha[at].Y.ShouldBe(y + h - (ChartFixtureExpectations.Alpha[at].Y / ChartFixtureExpectations.StyleTopY * h), Tolerance, $"alpha {at} y");
+            beta[at].X.ShouldBe(x + (ChartFixtureExpectations.Beta[at].X / ChartFixtureExpectations.StyleTopX * w), Tolerance, $"beta {at} x");
+            beta[at].Y.ShouldBe(y + h - (ChartFixtureExpectations.Beta[at].Y / ChartFixtureExpectations.StyleTopY * h), Tolerance, $"beta {at} y");
         }
     }
 
@@ -62,7 +64,7 @@ public sealed partial class ChartRenderFixtureTests
         (double x, double y, double w, double h) = ChartFixtureExpectations.StylePlot;
 
         // The horizontal axis's labels sit below the plot, centred on their ticks; the vertical
-        // axis's sit left of it. Each axis carries 0 … 7 at 1.
+        // axis's sit left of it. The horizontal one carries 0 … 8 at 2, the vertical one 0 … 7 at 1.
         List<IrTextOp> labels = [.. page.OfType<IrTextOp>().Where(static op => op.SizePt == ChartFixtureExpectations.TextSizePt)];
 
         List<string> below =
@@ -78,7 +80,7 @@ public sealed partial class ChartRenderFixtureTests
                 .Select(static op => op.Unicode),
         ];
 
-        below.ShouldBe(ChartFixtureExpectations.StyleLabels, $"{sheet}: the horizontal axis, 0 … 7");
+        below.ShouldBe(ChartFixtureExpectations.StyleLabelsAcross, $"{sheet}: the horizontal axis, 0 … 8");
         left.ShouldBe(ChartFixtureExpectations.StyleLabels, $"{sheet}: the vertical axis, 0 … 7");
     }
 
@@ -118,7 +120,7 @@ public sealed partial class ChartRenderFixtureTests
 
         // alpha's circles are filled; beta's plus signs, at c:size 7, are two stroked lines each.
         page.OfType<IrFillPathOp>().Count(op => op.Rgba == AlphaColor && Inside(op.Path, plot)).ShouldBe(5);
-        List<IrStrokePathOp> plus = [.. page.OfType<IrStrokePathOp>().Where(op => op.Rgba == BetaColor && op.WidthPt == 0.75 && Inside(op.Path, plot))];
+        List<IrStrokePathOp> plus = [.. page.OfType<IrStrokePathOp>().Where(op => op.Rgba == BetaColor && op.WidthPt == Pen && Inside(op.Path, plot))];
         plus.Count.ShouldBe(5);
         foreach (IrStrokePathOp mark in plus)
         {
@@ -126,16 +128,17 @@ public sealed partial class ChartRenderFixtureTests
         }
     }
 
-    /// <summary>§11 scatter F4: a smooth style is drawn straight at this milestone, with W4004 per plot.</summary>
+    /// <summary>
+    /// §11 scatter F4: the curve is <c>c:smooth</c>'s and not the style's — these series state 0, so
+    /// both smooth styles draw the <c>Line</c> page's own segments, as desktop Excel does.
+    /// </summary>
     [Fact]
-    public void F4_the_smooth_styles_draw_straight_segments_and_raise_W4004()
+    public void F4_a_smooth_style_over_series_that_state_c_smooth_0_draws_straight_segments()
     {
         ChartConversion run = Scatter();
+        run.All(ChartWarnings.SmoothRenderedStraight).ShouldBeEmpty();
+        run.Reports(Features.F_CHT_Smooth).ShouldBeFalse();
 
-        run.All(ChartWarnings.SmoothRenderedStraight).Count.ShouldBe(2, "one W4004 for each smooth plot");
-        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Approximated);
-
-        // Straight: the Smooth page's polylines are the Line page's, vertex for vertex.
         (double X, double Y, double W, double H) plot = ChartFixtureExpectations.StylePlot;
         List<double[]> line = [.. SeriesStrokes(ScatterPage("Line"), plot).Select(Vertices)];
         List<double[]> smooth = [.. SeriesStrokes(ScatterPage("Smooth"), plot).Select(Vertices)];
@@ -144,7 +147,7 @@ public sealed partial class ChartRenderFixtureTests
         smooth.Count.ShouldBe(line.Count);
         for (int at = 0; at < line.Count; at++)
         {
-            smooth[at].ShouldBe(line[at], "§3.5's M1 arm: the curve of §3.6 is drawn straight");
+            smooth[at].ShouldBe(line[at]);
             smoothMarker[at].ShouldBe(line[at]);
         }
     }
@@ -164,7 +167,7 @@ public sealed partial class ChartRenderFixtureTests
         run.All(ChartWarnings.CategoriesCoercedToOrdinals).Count.ShouldBe(2, "alpha's string cache and beta's missing c:xVal");
         run.Feature(Features.F_CHT_Scatter).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // alpha's string x labels a … e become 1 … 5 on a 0 … 7 axis.
+        // alpha's string x labels a … e become 1 … 5 on a 0 … 8 axis.
         IrStrokePathOp alpha = SeriesStrokes(page, ChartFixtureExpectations.TextXPlot)
             .Where(op => op.Rgba == AlphaColor)
             .ToList()
@@ -173,8 +176,8 @@ public sealed partial class ChartRenderFixtureTests
         double[] vertices = Vertices(alpha);
         for (int at = 0; at < 5; at++)
         {
-            vertices[2 * at].ShouldBe(x + ((at + 1) / 7.0 * w), Tolerance, $"alpha {at}: ordinal {at + 1}");
-            vertices[(2 * at) + 1].ShouldBe(y + h - (ChartFixtureExpectations.Alpha[at].Y / 7.0 * h), Tolerance);
+            vertices[2 * at].ShouldBe(x + ((at + 1) / ChartFixtureExpectations.StyleTopX * w), Tolerance, $"alpha {at}: ordinal {at + 1}");
+            vertices[(2 * at) + 1].ShouldBe(y + h - (ChartFixtureExpectations.Alpha[at].Y / ChartFixtureExpectations.StyleTopY * h), Tolerance);
         }
     }
 
@@ -191,7 +194,7 @@ public sealed partial class ChartRenderFixtureTests
         // x = 1, 3, 2, 5, 4 — doubling back twice. An x-sorted line would read 1, 2, 3, 4, 5.
         List<double> along = [.. Vertices(alpha).Where(static (_, at) => at % 2 == 0)];
         along.ShouldBe(
-            [.. ChartFixtureExpectations.Alpha.Select(point => x + (point.X / 7.0 * w))],
+            [.. ChartFixtureExpectations.Alpha.Select(point => x + (point.X / ChartFixtureExpectations.StyleTopX * w))],
             Tolerance);
     }
 
@@ -218,7 +221,7 @@ public sealed partial class ChartRenderFixtureTests
         run.All(ChartWarnings.UnknownMarkerSymbol).ShouldHaveSingleItem().Message.ShouldContain("'picture'");
         run.Feature(Features.F_CHT_Markers).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // SmoothMarker: x is two crossed lines and star is x plus a vertical — stroked at 0.75 pt.
+        // SmoothMarker: x is two crossed lines and star is x plus a vertical — stroked at the pen's width.
         IReadOnlyList<IrOp> smoothMarker = ScatterPage("SmoothMarker");
         ShapesAre(Strokes(smoothMarker, AlphaColor, plot), 5, 4, 5.0, 5.0, "alpha's x");
         ShapesAre(Strokes(smoothMarker, BetaColor, plot), 5, 6, 5.0, 5.0, "beta's star");
@@ -308,7 +311,7 @@ public sealed partial class ChartRenderFixtureTests
         List<string> below =
         [
             .. page.OfType<IrTextOp>()
-                .Where(op => op.SizePt == ChartFixtureExpectations.TextSizePt && op.YBaselinePt > y + h + 5.0 && op.YBaselinePt < y + h + 15.0
+                .Where(op => op.SizePt == ChartFixtureExpectations.TextSizePt && op.YBaselinePt > y + h + 5.0 && op.YBaselinePt < y + h + 18.0
                     && LabelCentre(op) > x - 0.5 && LabelCentre(op) < x + w + 0.5)
                 .OrderBy(static op => op.XPt)
                 .Select(static op => op.Unicode),
@@ -356,15 +359,14 @@ public sealed partial class ChartRenderFixtureTests
             op.WidthPt == SeriesWidth && (op.Rgba == AlphaColor || op.Rgba == BetaColor) && Inside(op.Path, plot)),
     ];
 
-    /// <summary>The centres of one colour's markers inside the plot — filled shapes and 0.75 pt strokes.</summary>
+    /// <summary>The centres of one colour's markers inside the plot — a filled one has an edge, so each is one stroke at the pen's width.</summary>
     private static IEnumerable<(double X, double Y)> MarkerCentres(
         IReadOnlyList<IrOp> page,
         uint color,
         (double X, double Y, double W, double H) plot) =>
         page.Select(op => op switch
             {
-                IrFillPathOp fill when fill.Rgba == color && Inside(fill.Path, plot) => fill.Path,
-                IrStrokePathOp stroke when stroke.Rgba == color && stroke.WidthPt == 0.75 && Inside(stroke.Path, plot) => stroke.Path,
+                IrStrokePathOp stroke when stroke.Rgba == color && stroke.WidthPt == Pen && Inside(stroke.Path, plot) => stroke.Path,
                 _ => null,
             })
             .Where(static path => path is not null)
@@ -374,7 +376,7 @@ public sealed partial class ChartRenderFixtureTests
         [.. page.OfType<IrFillPathOp>().Where(op => op.Rgba == color && Inside(op.Path, plot)).Select(static op => op.Path)];
 
     private static List<IReadOnlyList<IrPathSeg>> Strokes(IReadOnlyList<IrOp> page, uint color, (double X, double Y, double W, double H) plot) =>
-        [.. page.OfType<IrStrokePathOp>().Where(op => op.Rgba == color && op.WidthPt == 0.75 && Inside(op.Path, plot)).Select(static op => op.Path)];
+        [.. page.OfType<IrStrokePathOp>().Where(op => op.Rgba == color && op.WidthPt == Pen && Inside(op.Path, plot)).Select(static op => op.Path)];
 
     private static bool Inside(IReadOnlyList<IrPathSeg> path, (double X, double Y, double W, double H) plot)
     {
