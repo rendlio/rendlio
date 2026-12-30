@@ -348,7 +348,7 @@ public sealed class ColumnFitToolTests
     /// How long the child gets. It parses one file and runs four comparisons — well under a second
     /// on both platforms this suite runs on — so this is a diagnosis, not a measurement.
     /// </summary>
-    private const int PatienceMilliseconds = 60_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The fixture's clipped cell widths, in the script's own units: every <c>clipRect</c> on the

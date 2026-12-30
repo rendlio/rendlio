@@ -61,7 +61,7 @@ public sealed class PrivateInputsToolTests
     private const string HostileCulture = "cs-CZ";
 
     /// <summary>Hashing four small files is not a measurement; a ceiling reached here is a diagnosis.</summary>
-    private const int PatienceMilliseconds = 120_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The staged set: name to contents. <c>Delta.bin</c> and <c>chi.bin</c> are the two ordering

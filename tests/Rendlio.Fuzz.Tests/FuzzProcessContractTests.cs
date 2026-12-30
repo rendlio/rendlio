@@ -24,7 +24,7 @@ namespace Rendlio.Fuzz.Tests;
 public class FuzzProcessContractTests
 {
     /// <summary>How long a single invocation may take before the harness is considered hung.</summary>
-    private const int PatienceMilliseconds = 120_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The muxer that launched this test host, so the child resolves the same global.json-pinned

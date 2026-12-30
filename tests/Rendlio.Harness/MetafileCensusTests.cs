@@ -569,7 +569,7 @@ public sealed class CensusedProbeTree : IDisposable
     /// and it is bounded at all because a child that never returns takes the TEST HOST with it, and
     /// a stopped host is a whole-solution re-run that carries no verdict.
     /// </summary>
-    private const int PatienceMilliseconds = 120_000;
+    private const int PatienceMilliseconds = 600_000;
 
     private readonly JsonDocument _census;
 

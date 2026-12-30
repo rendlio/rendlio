@@ -112,7 +112,8 @@ internal static class TestWorkbook
 /// <summary>Programs of this repository, started as a user starts them.</summary>
 internal static class Programs
 {
-    private const int PatienceMilliseconds = 300_000;
+    // Until a program hangs. Building a new small program took more than five minutes once, with the computer at work.
+    private const int PatienceMilliseconds = 900_000;
 
     internal static string Root { get; } = FindRoot();
 

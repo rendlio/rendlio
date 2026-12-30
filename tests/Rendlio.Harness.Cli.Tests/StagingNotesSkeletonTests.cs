@@ -49,9 +49,10 @@ public sealed class StagingNotesSkeletonTests
 
     /// <summary>
     /// How long the child gets. It enumerates a handful of files and writes one small document, so
-    /// this is a diagnosis and not a measurement of anything.
+    /// this is a diagnosis and not a measurement of anything. One minute was too short for it once, with
+    /// the computer at work.
     /// </summary>
-    private const int PatienceMilliseconds = 60_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The skeleton the helper writes is one the sweep's reader reads without a finding — and it

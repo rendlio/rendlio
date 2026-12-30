@@ -57,7 +57,7 @@ internal static class CliBinary
     /// same ceiling as <c>PlatformSensitivityGateTests</c> and <c>ReleaseDateStampPlumbingTests</c>,
     /// which spawn children from this same project.
     /// </summary>
-    internal const int PatienceMilliseconds = 120_000;
+    internal const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The environment namespace FS-00 §2 gives the engine, and the whole of what a spawned row

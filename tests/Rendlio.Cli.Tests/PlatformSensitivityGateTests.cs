@@ -45,7 +45,7 @@ public sealed class PlatformSensitivityGateTests
     /// box. Same name and same ceiling as <c>FuzzProcessContractTests</c>, which spawns a child from
     /// this same test tree; the call it bounds costs well under a second on both platforms.
     /// </summary>
-    private const int PatienceMilliseconds = 120_000;
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// The pwsh harness <see cref="Translate"/> writes to a temp file and runs: it locates

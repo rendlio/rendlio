@@ -21,8 +21,11 @@ public sealed class PrivateInputsRecordTests
     /// <summary>The manifest line, which is what a set digest is taken over.</summary>
     private const string ManifestLineShape = "<sha256>  <length>  <name>";
 
-    /// <summary>The self-test is four small files and a few hashes; this is a diagnosis, not a measurement.</summary>
-    private const int PatienceMilliseconds = 120_000;
+    /// <summary>
+    /// The self-test is four small files and a few hashes, so this is a diagnosis and no measurement. Two minutes
+    /// were too few with the computer at work: it takes one or two seconds, and once it took longer than that.
+    /// </summary>
+    private const int PatienceMilliseconds = 600_000;
 
     /// <summary>
     /// How many checks the control ran when this floor was set. A floor in the shape
