@@ -480,12 +480,14 @@ internal sealed partial class ChartPlanBuilder
         Func<double, double> x,
         Func<double, double> y)
     {
-        // One ordinal along the axis, in points: the plot's width over the scale's span.
+        // One ordinal along the axis, in points: the plot's width over the scale's span. On a long enough
+        // axis it takes more ordinals to a point than a long holds, so the step ends at the count: it is
+        // held before the cast, because .NET 8 makes a negative number of one that does not fit.
         double pitch = Math.Abs(plotRect.W / (xScale.Max - xScale.Min));
         long step = double.IsFinite(pitch) && pitch >= 1.0
             ? 1
             : double.IsFinite(pitch) && pitch > 0.0
-                ? (long)Math.Ceiling(1.0 / pitch)
+                ? (long)Math.Min(Math.Ceiling(1.0 / pitch), Math.Max(1L, values.Count))
                 : Math.Max(1L, values.Count);
 
         IReadOnlyList<(int Idx, double X, double Y)> points = values.Points;

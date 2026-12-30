@@ -227,6 +227,35 @@ public sealed partial class ChartRendererTests
         markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
     }
 
+    /// <summary>
+    /// FS-05 OPEN-39(l) on an axis so long that the ordinals of a point's width are more than a whole number
+    /// holds: the chart is drawn, on .NET 8 too, where such a number turns negative when it is cast.
+    /// </summary>
+    /// <param name="statedMax">The end the x axis states, or null where the values set it.</param>
+    /// <param name="farX">An x of the second series, which has x values.</param>
+    [Theory]
+    [InlineData(1e30, 3.0)]
+    [InlineData(null, 1e30)]
+    public async Task Zero_over_an_ordinal_x_is_drawn_on_an_axis_of_any_length(double? statedMax, double farX)
+    {
+        ChartSeries blanks = ScatterSeriesOf(0, null, [1, null, 3, null, 5], Symbol("square"));
+        ChartSeries far = ScatterSeriesOf(1, [1, 2, farX], [1, 2, 3], Symbol("square"));
+        ChartAxis[] axes = [ValueAxisOf(ScatterX, ScatterY, max: statedMax), ValueAxisOf(ScatterY, ScatterX)];
+        ChartSpace chart = ScatterChart([ScatterPlotOf(ScatterStyle.LineMarker, blanks, far)], axes) with { DispBlanksAs = DisplayBlanks.Zero };
+
+        // On a thread of its own and with a limit: a walk that never ends is a failure here, not a hung run.
+        ChartPlan? plan = await Task.Factory
+            .StartNew(() => Plan(chart), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        // The three points of the first series and the three of the second. The two zeros between them are
+        // less than a point from the first marker, so they draw none, and the report says so.
+        MarkerCentres(plan.ShouldNotBeNull()).Count.ShouldBe(6);
+        FeatureEntry markers = Report().Features.Single(static entry => entry.Id == Features.F_CHT_Markers);
+        markers.Status.ShouldBe(FeatureStatus.Approximated);
+        markers.Detail.ShouldNotBeNull().ShouldContain("OPEN-39");
+    }
+
     /// <summary>FS-05 OPEN-39(j): a value far outside an explicit scale is held, and the hold is reported.</summary>
     [Fact]
     public void A_value_far_outside_an_explicit_scale_is_held_and_reported()
