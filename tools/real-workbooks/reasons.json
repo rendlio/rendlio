@@ -56,17 +56,17 @@
     "wordsExtra": 976
   },
   "PUB-0024": {
-    "reason": "The red boxes in the column Pass/Fail are missing",
-    "area": "conditional formatting",
-    "likeness": 18.9,
+    "reason": "The columns are too narrow: a number is printed as #########",
+    "area": "column widths and row heights",
+    "likeness": 22.3,
     "pages": 2,
     "wordsMissing": 1,
     "wordsExtra": 1
   },
   "PUB-0029": {
-    "reason": "The right edge of the frames round merged cells is missing",
-    "area": "cell formats",
-    "likeness": 53.0,
+    "reason": "The columns are too narrow",
+    "area": "column widths and row heights",
+    "likeness": 53.7,
     "pages": 2,
     "wordsMissing": 30,
     "wordsExtra": 0
@@ -170,10 +170,10 @@
   "PUB-0176": {
     "reason": "The blue box with soft edges behind the title is missing",
     "area": "shapes and controls",
-    "likeness": 44.1,
+    "likeness": 44.6,
     "pages": 38,
-    "wordsMissing": 68,
-    "wordsExtra": 170
+    "wordsMissing": 49,
+    "wordsExtra": 42
   },
   "PUB-0181": {
     "reason": "The scatter chart is missing",
@@ -224,9 +224,9 @@
     "wordsExtra": 33
   },
   "PUB-0210": {
-    "reason": "None of the colours, bars and icons is there",
-    "area": "conditional formatting",
-    "likeness": 31.9,
+    "reason": "The columns are too narrow: the icons are on page 1, and Excel prints them on page 2",
+    "area": "column widths and row heights",
+    "likeness": 41.5,
     "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
@@ -252,8 +252,8 @@
     "area": "column widths and row heights",
     "likeness": 33.9,
     "pages": 311,
-    "wordsMissing": 17,
-    "wordsExtra": 132
+    "wordsMissing": 3,
+    "wordsExtra": 118
   },
   "PUB-0226": {
     "reason": "The rows are too high and the columns too narrow, so the centred page begins elsewhere",
@@ -306,7 +306,7 @@
   "PUB-0287": {
     "reason": "The columns are too narrow, and the last sheet has two pages fewer",
     "area": "column widths and row heights",
-    "likeness": 44.8,
+    "likeness": 48.5,
     "pages": 82,
     "wordsMissing": 322,
     "wordsExtra": 33
@@ -320,9 +320,9 @@
     "wordsExtra": 39923
   },
   "PUB-0331": {
-    "reason": "The green and red cells are missing",
-    "area": "conditional formatting",
-    "likeness": 61.1,
+    "reason": "The columns are too narrow and the rows too high",
+    "area": "column widths and row heights",
+    "likeness": 70.1,
     "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
@@ -360,17 +360,17 @@
     "wordsExtra": 24
   },
   "profit-and-loss-de": {
-    "reason": "The lines between the rows are grey dots; Excel prints them solid and black",
-    "area": "cell formats",
-    "likeness": 57.3,
+    "reason": "The columns are too narrow: the last letter of the longest line is cut off",
+    "area": "column widths and row heights",
+    "likeness": 57.8,
     "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
   },
   "project-plan": {
-    "reason": "The bars, the weekends and the red line for the day are missing",
+    "reason": "The bars of the plan, the weekends and the red line for the day are missing",
     "area": "conditional formatting",
-    "likeness": 42.3,
+    "likeness": 46.4,
     "pages": 2,
     "wordsMissing": 0,
     "wordsExtra": 0
@@ -410,7 +410,7 @@
   "survey": {
     "reason": "The chart is empty: stacked bars are not drawn",
     "area": "charts",
-    "likeness": 43.7,
+    "likeness": 48.0,
     "pages": 5,
     "wordsMissing": 64,
     "wordsExtra": 0
@@ -434,7 +434,7 @@
   "wall-plan": {
     "reason": "Weekends, holidays and duties have no colour",
     "area": "conditional formatting",
-    "likeness": 54.3,
+    "likeness": 57.9,
     "pages": 1,
     "wordsMissing": 0,
     "wordsExtra": 0
