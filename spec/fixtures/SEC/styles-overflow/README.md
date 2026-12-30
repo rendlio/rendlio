@@ -5,8 +5,8 @@ file format's own limit on `cellXfs` entries). Threat **T7** (sharedStrings/styl
 
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 
-**Expected outcome:** **W8103**, `result.status = "resource-limit"`, **exit 4**, no output. The
-parse half is asserted; the output-protocol half waits on the pipeline. See *Enforcement* below.
+**Expected outcome:** **W8103**, `result.status = "resource-limit"`, **exit 4**, no output. Both the
+parse and the output protocol are asserted. See *Enforcement* below.
 
 **Generated, not committed.** The input is ~3.5 MiB, so this directory holds `gen.json` (the
 parameters) and no `input.xlsx`, per FS-12 §Fixtures and the generated-fixture kind in
@@ -27,8 +27,8 @@ The part is plausible in every other respect, so the record count is the only th
 - **The font, fill and border each `xf` points at exist.** A `cellXfs` whose `fontId` named
   nothing would be malformed, and a malformed styles part can be refused for *that* instead of for
   its size.
-- **There is no `cellStyleXfs`.** It is optional, and it would put an `xf` element in the part
-  that the cap does not count — which would make the fixture's own self-check ambiguous.
+- **There is no `cellStyleXfs`.** It is optional, and it would put `xf` elements in the part that
+  the cap counts in a table of their own — which would make the fixture's own self-check ambiguous.
 - **The entry is `Stored`, not deflated.** 70,000 identical 53-byte records compress toward
   DEFLATE's 1032:1 ceiling, so a deflated table would risk refusal as a ratio bomb (**W8004**,
   FS-12 §3.1 step 5) before any parser counted an `xf`. `Stored` pins the ratio at exactly 1:1,
@@ -85,13 +85,12 @@ dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 FS-12 owns the *limit* (§5) and the *fixture*; the call site that counts `cellXfs` records and
 throws `ResourceLimitException` belongs to FS-01's `styles.xml` parser — `StyleTableReader`, which
-**now exists**. The cap is counted on `cellXfs` entries alone, which is what this fixture is built
-around and why it deliberately carries no `cellStyleXfs`; the throw happens on the record that
-would pass the cap rather than after the table is read, so a part declaring millions is refused
-without materialising them (W8103's message quotes the limit, not the count).
+**now exists**. The cap is counted in each table of the part by itself (FS-01 §6.1), and this
+fixture fills one of them, `cellXfs`; the throw happens on the record that would pass the cap
+rather than after the table is read, so a part declaring millions is refused without materialising
+them (W8103's message quotes the limit, not the count).
 
-## Expectation once the pipeline lands
-
-Still owed: the FS-12 §10 half — that no output file and no `.rendlio-partial` remains after the
-abort. That is the engine's output protocol rather than the parser's, and it needs a conversion
-pipeline that reaches the styles parse, which does not exist yet.
+The FS-12 §10 half — that no output file and no `.rendlio-partial` remains after the abort — is
+asserted over whole conversions, one table at a time, by
+`tests/Rendlio.Engine.Tests/HostileWorkbookTests.cs`
+(`A_style_table_without_end_ends_at_the_style_cap`).
