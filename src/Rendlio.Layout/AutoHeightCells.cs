@@ -1,5 +1,6 @@
 using Rendlio.Model;
 using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
 
@@ -70,6 +71,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private readonly CellFonts _fonts;
     private readonly CellDisplayFormatter _display;
     private readonly CellContentLayout _cells;
+    private readonly CheckpointCounter? _checkpoints;
     private bool _disposed;
 
     /// <summary>Builds the seam over one conversion's inputs, culture and date system.</summary>
@@ -97,6 +99,9 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _display = new CellDisplayFormatter(inputs.Styles, culture, dateSystem, measured, inputs.Regional);
         _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured);
+        _checkpoints = inputs.Governor is { } governor
+            ? CheckpointCounter.PerRow(governor, PipelineStage.Layout)
+            : null;
     }
 
     /// <inheritdoc/>
@@ -104,6 +109,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     {
         ArgumentNullException.ThrowIfNull(site);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _checkpoints?.Advance();
 
         var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
 

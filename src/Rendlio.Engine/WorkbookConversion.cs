@@ -662,7 +662,13 @@ public static class WorkbookConversion
                     TrackNativeBytes = governor.AddTrackedNativeBytes,
                     MaxImagePixels = governor.Limits.MaxImagePixels,
                 };
-                byte[] pdf = IrPlayback.Play(document, emitter, meta, pdfProfile, payloads);
+                byte[] pdf = IrPlayback.Play(
+                    document,
+                    emitter,
+                    meta,
+                    pdfProfile,
+                    payloads,
+                    () => governor.Checkpoint(PipelineStage.Render));
 
                 // FS-07 §12, on the bytes EndDoc returned and before they are written: the budget is
                 // a report entry and never a refusal, so the same bytes go on to the scope either

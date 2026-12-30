@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -127,6 +128,31 @@ public sealed class RowAutoSeamContractTests
 
         double Height(CellValue value) =>
             cells.Of(turned with { Cell = turned.Cell with { Value = value } }).ShouldNotBeNull().ContentHeightPt;
+    }
+
+    [Fact]
+    public void A_cancelled_run_stops_at_the_thousandth_cell_it_measures_and_before_its_first_page()
+    {
+        // FS-12 §6 items 2 and 4 in the layout stage: a sheet whose rows state no height is measured cell by
+        // cell before there is any page, and a page is where the rest of the stage can stop.
+        LayoutFixtureRunResult parse = Parse();
+        using var text = TextStage.Create();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancelled.Token);
+        LayoutInputs inputs = LayoutEngineRun.Inputs(parse, [], text) with { Governor = governor };
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var cells = new AutoHeightCells(inputs, LayoutEngineRun.Options.Culture, parse.Workbook.DateSystem, report);
+        CellSite site = Site(parse, baseHeightPt: 0.0);
+
+        for (int cell = 1; cell < ResourceGovernor.RowCheckpointInterval; cell++)
+        {
+            cells.Of(site).ShouldNotBeNull();
+        }
+
+        Should.Throw<OperationCanceledException>(() => cells.Of(site));
+        Should.Throw<OperationCanceledException>(
+            () => new LayoutEngine(inputs).Layout(parse.Workbook, LayoutEngineRun.Options, report));
     }
 
     [Fact]

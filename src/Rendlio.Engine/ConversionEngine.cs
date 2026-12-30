@@ -93,6 +93,13 @@ public sealed record ConversionRequest
     public ReportMode Mode { get; init; } = ReportMode.Convert;
 
     /// <summary>
+    /// Whether a run that is stuck past its deadline may end the process (FS-12 §8 item 4). True for a
+    /// command, which owns its process; false for the library (FS-14 §5), which runs inside another
+    /// program.
+    /// </summary>
+    public bool MayEndProcess { get; init; } = true;
+
+    /// <summary>
     /// The host's reading of the wall clock for this run, or <see langword="null"/> when it has not
     /// taken one. FS-07 §8.6's "real UTC timestamps" in a non-deterministic conversion.
     /// </summary>
@@ -240,7 +247,8 @@ public static class ConversionEngine
             envelope,
             outputs => pipeline(context, outputs),
             emitReport,
-            governor);
+            governor,
+            request.MayEndProcess);
     }
 
     /// <summary>

@@ -117,6 +117,8 @@ namespace Rendlio.Layout;
 /// <para>The run's FS-12 governor, or <see langword="null"/> for a host that composed none. FS-01
 /// §2.1.1 reads an SVG picture's part through <c>GuardedXml</c> (FS-12 §4, RENDLIO005), whose depth
 /// and string caps and checkpoints are the governor's (RE-1254).</para>
+/// <para>The stage asks it before every page and at every thousandth cell whose height is measured. It
+/// can end the stage; it never changes what the stage makes (FS-03 §1).</para>
 /// <para>Optional because a host that lays a sheet out over a model with no SVG payload in its media
 /// table — every LAY golden, every run whose media FS-01 §2.1's images module did not fill — needs
 /// none. An SVG payload reaches the media table only through that module, which runs under the
@@ -382,6 +384,8 @@ public sealed class LayoutEngine : ILayoutEngine
             {
                 foreach (PagePlacement placement in area.Pages)
                 {
+                    _inputs.Governor?.Checkpoint(PipelineStage.Layout);
+
                     double titleWidthPt = placement.Slice.TitleCols ? area.Columns.TitleExtent : 0.0;
                     double titleHeightPt = placement.Slice.TitleRows ? area.Rows.TitleExtent : 0.0;
 

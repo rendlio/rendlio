@@ -86,6 +86,10 @@ public static class OutputProtocol
     /// when supplied — the deadline the §8 item 4 watchdog backstop is armed against for the
     /// duration of the body.
     /// </param>
+    /// <param name="mayEndProcess">
+    /// Whether that backstop may end the process. A command owns its process; a caller of the library
+    /// (FS-14 §5) does not, so its run has the deadline and no backstop.
+    /// </param>
     /// <returns>The outcome, carrying the report, the promoted outputs and any failure.</returns>
     /// <exception cref="ArgumentNullException">Any argument other than <paramref name="governor"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -119,8 +123,9 @@ public static class OutputProtocol
         ReportEnvelope envelope,
         Func<PartialOutputScope, ReportEnvelope> convert,
         Action<CompatibilityReport> emitReport,
-        ResourceGovernor? governor = null) =>
-        Run(builder, envelope, convert, emitReport, governor, EndProcess);
+        ResourceGovernor? governor = null,
+        bool mayEndProcess = true) =>
+        Run(builder, envelope, convert, emitReport, governor, mayEndProcess ? EndProcess : null);
 
     // The §8 item 4 backstop ends the process, which no test can let it do for real. The
     // termination is therefore a parameter of exactly one internal overload rather than of the
@@ -132,14 +137,13 @@ public static class OutputProtocol
         Func<PartialOutputScope, ReportEnvelope> convert,
         Action<CompatibilityReport> emitReport,
         ResourceGovernor? governor,
-        Action<int> terminate,
+        Action<int>? terminate,
         Func<PartialOutputScope>? open = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(convert);
         ArgumentNullException.ThrowIfNull(emitReport);
-        ArgumentNullException.ThrowIfNull(terminate);
 
         ReportEnvelope sealedEnvelope = envelope;
         IReadOnlyList<string> outputs = [];
@@ -155,7 +159,7 @@ public static class OutputProtocol
             // Armed inside the scope and disarmed before it, or as soon as the commit is about to
             // rename the first file: from there on, ending the run would lose more than it saves (§8
             // item 5). Nothing is armed without a governor: no governor means no deadline, and a
-            // backstop with nothing to back stops nothing.
+            // backstop with nothing to back stops nothing. Nor for a host that lends its process.
             using ConversionWatchdog? watchdog =
                 ArmBackstop(scope, builder, envelope, emitReport, governor, terminate);
 
@@ -380,9 +384,9 @@ public static class OutputProtocol
         ReportEnvelope envelope,
         Action<CompatibilityReport> emitReport,
         ResourceGovernor? governor,
-        Action<int> terminate)
+        Action<int>? terminate)
     {
-        if (governor is not ResourceGovernor deadline)
+        if (governor is not ResourceGovernor deadline || terminate is null)
         {
             return null;
         }

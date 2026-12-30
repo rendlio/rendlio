@@ -24,7 +24,7 @@ Defines exactly how a resolved workbook model becomes a sequence of fixed-size p
 - **Inputs:** the immutable workbook model (FS-01: styles flattened, colors already sRGB), per-cell display strings + classification (FS-02), CF facets already evaluated to fills/borders/icons/bars (FS-04), text shaping & font metrics services (FS-06 / `Rendlio.Text`), drawing geometry (FS-05, M1S), render options (FS-10).
 - **Output:** `DocumentIr` (FS-08) plus per-sheet page maps for the compat report (FS-09 `pages`, `sheets[]`).
 - **Units:** points (`double`) everywhere; top-left origin, +y down. All MDW/pixel maths is defined at **96 dpi** and converted with `pt = px * 0.75` at the last step (FS-00 §6).
-- **Determinism:** layout is a pure function of (model, options). No clock, no locale, no randomness. All comparisons that could be FP-sensitive use the tolerance `EPS = 0.005 pt` stated where they occur (ENG-33).
+- **Determinism:** layout is a pure function of (model, options). No clock, no locale, no randomness. The run's governor (FS-12 §6) can end the stage and never changes what it makes. All comparisons that could be FP-sensitive use the tolerance `EPS = 0.005 pt` stated where they occur (ENG-33).
 - Every deviation decided in this module (clip, substitution, approximation) is written to the `ReportBuilder` at the moment of decision with a feature id + warning code from the tables at the end.
 
 ## 2. Column width model

@@ -67,6 +67,33 @@ public class IrPlaybackTests
     }
 
     [Fact]
+    public void Play_asks_before_each_page_and_stops_when_the_answer_is_an_exception()
+    {
+        // FS-12 §6 item 4: a long document ends at a page and not at the end of the document.
+        DocumentIr one = SpecFixtures.ZOrderStandard();
+        DocumentIr document = one with { Pages = [one.Pages[0], one.Pages[0], one.Pages[0]] };
+        using RecordingEmitter recorder = new();
+        int asked = 0;
+
+        Assert.Throws<OperationCanceledException>(() => IrPlayback.Play(
+            document,
+            recorder,
+            Meta,
+            PdfProfile.Pdf17,
+            SpecFixtures.PayloadsFor(document),
+            () =>
+            {
+                if (++asked == 3)
+                {
+                    throw new OperationCanceledException();
+                }
+            }));
+
+        Assert.Equal(2, recorder.Calls.Count(static call => call == nameof(IPdfEmitter.EndPage)));
+        Assert.DoesNotContain(nameof(IPdfEmitter.EndDoc), recorder.Calls);
+    }
+
+    [Fact]
     public void Play_replays_every_op_of_the_golden_in_the_order_the_file_carries()
     {
         // The independent half: the expected tokens are scanned out of the committed JSON text, so

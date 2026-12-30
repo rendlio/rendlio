@@ -54,6 +54,10 @@ public static class IrPlayback
     /// rather than read from <c>Rendlio.Text</c>. Images need no equivalent — <c>IrImage</c> already
     /// carries its codec and bytes.
     /// </param>
+    /// <param name="beforePage">
+    /// Called before each page, so that a host can end a long document by throwing (FS-12 §6), or
+    /// <see langword="null"/>.
+    /// </param>
     /// <returns>The bytes <see cref="IPdfEmitter.EndDoc"/> returned.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
@@ -65,7 +69,8 @@ public static class IrPlayback
         IPdfEmitter emitter,
         PdfDocMeta meta,
         PdfProfile profile,
-        IReadOnlyDictionary<int, PdfFontPayload> fonts)
+        IReadOnlyDictionary<int, PdfFontPayload> fonts,
+        Action? beforePage = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(emitter);
@@ -100,6 +105,7 @@ public static class IrPlayback
 
         foreach (IrPage page in document.Pages)
         {
+            beforePage?.Invoke();
             emitter.BeginPage(page.WidthPt, page.HeightPt);
 
             foreach (IrOp op in page.Ops)

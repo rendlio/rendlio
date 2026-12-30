@@ -179,6 +179,34 @@ public sealed class ConversionWatchdogTests
     }
 
     [Fact]
+    public void A_host_that_lends_its_process_has_the_deadline_and_no_backstop()
+    {
+        // The library (FS-14 §5) runs inside another program. The public overload is the one that ends the
+        // process: with the backstop armed, this test would take the whole test run with it.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        List<CompatibilityReport> reports = [];
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                StuckPastTheGracePeriod(time);
+                throw new OperationCanceledException();
+            },
+            reports.Add,
+            governor,
+            mayEndProcess: false);
+
+        outcome.FailureCode.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        reports.ShouldHaveSingleItem().Result.ExitCode.ShouldBe(4);
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_backstop_reports_the_timeout_and_not_the_cancellation_it_arrives_as()
     {
         // FS-12 §8 item 3 cancels the governor's token at the deadline, so the backstop always
