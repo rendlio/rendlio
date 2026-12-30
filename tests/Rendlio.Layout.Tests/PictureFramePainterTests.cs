@@ -553,6 +553,33 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
+    /// A run its host cancelled stops at the picture it is cutting — a PNG written again or a photograph
+    /// that stays one, drawn or only graded — and what the edit had registered is given back.
+    /// </summary>
+    /// <param name="photograph">Whether the picture is a JPEG.</param>
+    /// <param name="writes">Whether its payload is drawn; otherwise the run is a diagnose.</param>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void A_cancelled_run_stops_at_the_picture_it_is_cutting(bool photograph, bool writes)
+    {
+        MediaImage image = photograph
+            ? new MediaImage(JpegPart, "jpeg", Photograph(), 32, 32, HasAlpha: false)
+            : MediaSized(PngPart, 64, 32)[PngPart];
+        var edit = new PictureEdit(new PixelWindow(3, 0, 20, 32), new ImageOrientation(Mirrored: false, 1));
+        using var cancellation = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
+        new PictureEdits(writes).Make(image, edit, governor, out _).ShouldNotBeNull();
+
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(() => new PictureEdits(writes).Make(image, edit, governor, out _));
+        governor.TrackedNativeBytes.ShouldBe(0);
+    }
+
+    /// <summary>
     /// A crop that leaves less than one pixel of the source visible on either axis is not drawn —
     /// Excel paints it on no page — and is <c>skipped</c>, a faithful absence, with no W3023 for the
     /// constructs it also carries: nothing is drawn, so nothing is drawn without them.
