@@ -56,10 +56,12 @@ package malformed for a reason that has nothing to do with T2.
 ## Reachability (FS-12 OPEN-15)
 
 The seventeen bomb parts are declared in `[Content_Types].xml` but no relationship reaches them,
-so under FS-12 §3.1's "on demand" rule the assembled pipeline never inflates them: it converts
-this file as a one-cell workbook at exit 0. Unlike its three sibling bombs — SEC/ratio-bomb,
-SEC/billion-laughs and SEC/entry-bomb, each of which RE-194 fixed by declaring its shared-string
-part — that cannot be fixed by wiring here, and the reason is arithmetic rather than oversight:
+so under FS-12 §3.1's "on demand" rule none of step 5's counters ever runs over them: the assembled
+pipeline converts this file as a one-cell workbook. It ends at exit 1 and not at 0, because step 8
+holds every part against its checksum and the sixteenth and seventeenth state a size they do not
+have (W8015 for each). Unlike its three sibling bombs — SEC/ratio-bomb, SEC/billion-laughs and
+SEC/entry-bomb, each of which RE-194 fixed by declaring its shared-string part — that cannot be
+fixed by wiring here, and the reason is arithmetic rather than oversight:
 
 - The run-wide cap needs **more than 2 GB moved through one run**. At M1 the part graph inflates
   the workbook, its worksheets, the shared strings, the styles, the theme and — since FS-03 §14
@@ -72,9 +74,9 @@ part — that cannot be fixed by wiring here, and the reason is arithmetic rathe
   reason, which is the trap `TotalBombPartName`'s own remark describes.
 
 So this fixture's W8003 is asserted through the read-every-part rig, and
-`The_fixture_is_refused_the_same_way_through_the_part_graph` pins the **exit-0 conversion** the
-pipeline composition actually produces — the divergence is deliberate and checked rather than
-quietly true. The guard itself is not in question: `GuardedPackageTests` covers the same counter
+`The_fixture_is_refused_the_same_way_through_the_part_graph` pins that the part graph refuses
+nothing in it (**exit 0**; that composition stops before step 8) — the divergence is deliberate and
+checked rather than quietly true. The guard itself is not in question: `GuardedPackageTests` covers the same counter
 at a lowered cap. What is missing is a *package-level* fixture the graph can reach, and
 FS-12 OPEN-15 records the two candidates: wait for M1S, when media parts are decoded and this
 fixture becomes reachable unchanged, or build four ~512 MiB parts of valid streamable
@@ -143,6 +145,6 @@ parts are unreachable through the M1 part graph. See "Reachability" above.
 ## Expectation once the pipeline lands
 
 W8003 through a walk that reads every part, as today. Through the assembled pipeline the
-expectation is **exit 0** until OPEN-15 is closed, and that is what the graph-shaped assertion
-pins. Whichever way OPEN-15 goes, the FS-12 §10 assertion applies once the fixture refuses: no
+expectation is **exit 1** with two W8015 until OPEN-15 is closed; the graph-shaped assertion stops
+before step 8 and pins exit 0. Whichever way OPEN-15 goes, the FS-12 §10 assertion applies once the fixture refuses: no
 output file and no `.rendlio-partial` remains.

@@ -49,8 +49,8 @@ What works in 1.0.2:
 - the compatibility report, validated against
   [`schemas/compat-report.v1.schema.json`](schemas/compat-report.v1.schema.json);
 - hostile-file limits (ZIP bombs, oversized parts, timeouts and memory caps) with documented exit codes;
-- damaged files: every part of a workbook is held against its checksum. If one does not match, the pages
-  are still written, the report names the part, and the exit code is 1;
+- damaged files (after 1.0.2): every part of a workbook is held against its checksum. If one does not
+  match, the pages are still written, the report names the part, and the exit code is 1 or higher;
 - deterministic output (`--deterministic`), byte-identical across runs.
 
 What does not work yet, or is not built:
@@ -72,8 +72,8 @@ What does not work yet, or is not built:
   on a second axis and data labels are left out. The report names all of this;
 - text that runs past the last used column is cut off when the workbook sets no print area; the
   report names it;
-- a workbook saved as "Strict Open XML Spreadsheet" is not converted; the message says so and what to
-  save it as;
+- a workbook saved as "Strict Open XML Spreadsheet" is not converted; after 1.0.2 the message says so
+  and what to save it as;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
   its bar yet; of what is drawn, charts and pictures are the weakest;
 - formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),
