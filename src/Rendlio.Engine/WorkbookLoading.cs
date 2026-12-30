@@ -267,8 +267,10 @@ public static class WorkbookLoading
         IReadOnlyDictionary<string, ChartSpace> chartModels =
             ChartReader.Read(package, graph, governor, report, intake.Theme);
 
-        // FS-01 §2.1's images module, over the model's frames: the pass-through media each anchored
-        // picture reaches, onto WorkbookModel.Media, under FS-12 §11.2's pre-decode bounds guard.
+        // FS-01 §2.1's images module, over the model's frames: the media each anchored picture that
+        // prints reaches, onto WorkbookModel.Media — a JPEG or PNG verbatim, a BMP, GIF or TIFF as
+        // the PNG it transcodes to (RE-1253) — under FS-12 §11.2's pre-decode bounds guard and §11
+        // item 3's registration of every decode it makes.
         // The picture's own F-IMG-picture sentence is not written at this stage at all: layer 7's
         // picture arm writes it when it decides (FS-19 §11, RE-1248) — a conversion over the
         // sheets it lays out, a diagnose over every sheet — and it reads this table to decide.

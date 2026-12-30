@@ -19,7 +19,12 @@ public enum MediaFormat
     /// <summary>§2.1's pass-through half: JPEG or PNG, the two payloads FS-08 §3's IR admits.</summary>
     PassThrough,
 
-    /// <summary>A raster §2.1 transcodes to PNG at M1S: BMP, GIF or TIFF.</summary>
+    /// <summary>
+    /// A raster §2.1 transcodes to PNG: BMP, GIF or TIFF. The images module
+    /// (<c>Rendlio.Images.MediaNormalisation</c>) opens, decodes and reports it — or, when only
+    /// pictures inside a group embed it, reports it without opening it (RE-1253);
+    /// <see cref="MediaParts.Report"/> says nothing about it.
+    /// </summary>
     Raster,
 
     /// <summary>An EMF or WMF vector metafile. Unsupported at every milestone — the row is OUT.</summary>
@@ -27,18 +32,25 @@ public enum MediaFormat
 }
 
 /// <summary>
-/// FS-01 §2.1's <c>xl/media/*</c> row: what the report owes a picture whose bytes no stage in this
-/// release draws.
+/// FS-01 §2.1's <c>xl/media/*</c> row for the parts no stage opens: what the report owes a picture
+/// whose declared format nothing in this release decodes.
 /// </summary>
 /// <remarks>
-/// <para><b>Why this exists before the codec does.</b> §2.1's image rule is written for M1S — JPEG
-/// and PNG pass through, BMP/GIF/TIFF transcode (<b>W4101</b>, <c>F-IMG-transcode</c>), EMF/WMF are
-/// refused (<b>W4102</b>, <c>F-IMG-metafile</c>, exit 2) — and none of it runs yet: the media part
-/// reaches the graph as <see cref="PartReadMode.Recorded"/> and nothing reads it. So the picture is
-/// absent from the output and, until this stage, the report said nothing about it, which is the one
-/// thing FS-00 §7 does not allow. <c>docs/RUBRIC.md</c> §8 states the same requirement as a gate:
-/// a tag beyond the release under test must appear in <c>features[]</c> with a status that is not
-/// <c>rendered</c> and a count of at least one.</para>
+/// <para><b>What is left here, and why the raster arm is not.</b> §2.1's image rule has four arms:
+/// JPEG and PNG pass through; BMP, GIF and TIFF are transcoded to PNG (<b>W4101</b>,
+/// <c>F-IMG-transcode</c>); EMF and WMF are refused (<b>W4102</b>, <c>F-IMG-metafile</c>, exit 2);
+/// and a declared format §2.1 names none of is reported (<b>W4103</b>, <c>F-IMG-transcode</c>
+/// <c>unsupported</c>, FS-01 <b>OPEN-38</b>). The first two arms <em>open</em> the part, which is the
+/// images module's (<c>Rendlio.Images.MediaNormalisation</c>) one stage later, over the model — and
+/// since RE-1253 that module transcodes a raster and reports it: W4101 and <c>rendered</c> when it
+/// decodes, W4103 and <c>unsupported</c> naming the refusal when its decoder declines it, and
+/// W4103 and <c>unsupported</c> without opening it when only pictures inside a group embed it. So
+/// this stage says nothing about a raster; it used to report every one as W4103, and a second
+/// sentence about one picture is what §2.1 forbids. The other two arms are opened by nobody, because nothing
+/// in this release decodes them, and they are reported here, from the declaration, before any part
+/// is read: FS-00 §7 allows neither silence, and <c>docs/RUBRIC.md</c> §8 states the same
+/// requirement as a gate — a tag beyond the release under test must appear in <c>features[]</c>
+/// with a status that is not <c>rendered</c> and a count of at least one.</para>
 /// <para><b>Declared format, not sniffed bytes.</b> <c>[Content_Types].xml</c> is where the package
 /// commits to what each part is, and the extension is what a codec sniffer has before it opens a
 /// byte; both are read, in that order. Nothing here decompresses a media part — §1.2 rule 3, and
@@ -81,10 +93,11 @@ public static class MediaParts
         + "(FS-01 §2.1). Vector metafile rendering is out of scope permanently, so this is the "
         + "final reading rather than a milestone gap.";
 
-    private const string RasterDetail =
-        "A non-JPEG/PNG raster is present and not drawn (FS-01 §2.1). Decoding it and re-encoding "
-        + "it as PNG is the images module's, which arrives with the drawings pipeline; until then "
-        + "the area the picture occupies is left as the sheet beneath it renders.";
+    private const string UnrecognisedDetail =
+        "An anchored picture's media part is declared as a format FS-01 §2.1 names neither as a "
+        + "pass-through (JPEG, PNG), a transcode (BMP, GIF, TIFF) nor a metafile, so no stage decodes "
+        + "it (FS-01 OPEN-38). The picture's own F-IMG-picture entry says whether anything is drawn "
+        + "in its anchor rectangle.";
 
     /// <summary>The codec token <b>W4102</b>/<b>W4103</b> name a part by when nothing else is known.</summary>
     internal const string UnknownCodec = "unknown";
@@ -127,7 +140,8 @@ public static class MediaParts
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Reports every anchored picture the graph found.
+    /// Reports every drawing-anchored media part whose declared format no stage opens — a metafile,
+    /// or a format §2.1 does not name. A pass-through or raster part is the images module's.
     /// </summary>
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="report">The run accumulator.</param>
@@ -181,14 +195,29 @@ public static class MediaParts
                     report.Add(Features.F_IMG_Metafile, FeatureStatus.Unsupported, where, MetafileDetail);
                     break;
 
-                case MediaFormat.Raster:
                 case MediaFormat.Unrecognised:
                     report.Warn(
                         ParseWarnings.MediaNotRendered,
                         WarningSeverity.Warn,
                         [name, codec],
                         where);
-                    report.Add(Features.F_IMG_Transcode, FeatureStatus.Unsupported, where, RasterDetail);
+                    report.Add(Features.F_IMG_Transcode, FeatureStatus.Unsupported, where, UnrecognisedDetail);
+                    break;
+
+                case MediaFormat.Raster:
+                    // §2.1's transcode half, and this stage is silent about it for the reason the
+                    // pass-through arm below is: another stage speaks. The images module opens the
+                    // part a stage later and owes it exactly one sentence — W4101 with `rendered` or
+                    // `approximated` when it decodes, W4103 with `unsupported` and the decoder's
+                    // refusal when it does not — and this stage, which reads no byte, cannot say
+                    // which of those is true. It used to say W4103 for every raster, which was the
+                    // honest sentence while nothing decoded one (RE-1253 retired it).
+                    //
+                    // A raster only frames that do not print embed is opened by nobody and earns no
+                    // entry at all, because it affects no output (FS-01 §2.1's hidden-frame rule).
+                    // One only pictures inside a group embed is opened by nobody either, and the
+                    // images module reports it — W4103 and `unsupported` — because nothing in this
+                    // release draws a picture a group holds (FS-01 §2.1's grouped-raster rule).
                     break;
 
                 case MediaFormat.PassThrough:
@@ -206,7 +235,7 @@ public static class MediaParts
                     //
                     // The two codec rows above are a different claim and are unaffected: they are
                     // about what a part's BYTES are, this silence is about whether a picture is
-                    // anchored, and a BMP picture legitimately earns both sentences.
+                    // anchored, and an EMF picture legitimately earns both sentences.
                     break;
             }
         }

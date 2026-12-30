@@ -36,9 +36,10 @@ internal sealed record MediaSpec(
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/IMG/*/input.xlsx</c> — FS-01 §2.1's image codec
-/// normalisation, whose two feature rows (<c>F-IMG-transcode</c>, <c>F-IMG-metafile</c>) are M1S
-/// and OUT and so need a fixture by gate G1 whether or not the codec is written yet
-/// (<c>FEATURE-REGISTRY-TOOLING.md</c> §6.3). Same contract as <see cref="ParseFixtures"/>: the
+/// normalisation, whose two feature rows (<c>F-IMG-transcode</c>, <c>F-IMG-metafile</c>) were M1S
+/// and OUT when these were written and so needed a fixture by gate G1 before any codec existed
+/// (<c>FEATURE-REGISTRY-TOOLING.md</c> §6.3); the transcode row is M1 since RE-1253, and its
+/// fixture is the one the codec is held to. Same contract as <see cref="ParseFixtures"/>: the
 /// committed bytes are what the tests read, and this type exists so they can be rebuilt and
 /// inspected rather than excavated.
 /// </summary>

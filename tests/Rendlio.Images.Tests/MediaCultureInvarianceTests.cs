@@ -73,6 +73,41 @@ public sealed class MediaCultureInvarianceTests
     }
 
     /// <summary>
+    /// The transcode (RE-1253) under the same two cultures: the three PNGs <c>IMG/raster-transcode</c>
+    /// admits are the same bytes, and every sentence about them — W4101's codec tokens, the
+    /// <c>rendered</c> detail, and an <c>approximated</c> one whose count the engine formats — reads
+    /// the same.
+    /// </summary>
+    /// <param name="culture">The hostile culture.</param>
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void The_transcoded_payloads_and_their_sentences_do_not_move_with_the_culture(string culture)
+    {
+        byte[] container = File.ReadAllBytes(RepoPaths.FixtureInput("IMG/raster-transcode"));
+
+        MediaRunResult invariant = Under(CultureInfo.InvariantCulture, () => MediaRun.Of(container));
+        MediaRunResult localised = Under(new CultureInfo(culture), () => MediaRun.Of(container));
+        Under(new CultureInfo(culture), () => Hostile(culture));
+
+        localised.Media.Count.ShouldBe(3);
+        foreach ((string part, MediaImage image) in invariant.Media)
+        {
+            MediaRun.Sha256(localised.Media[part].Bytes).ShouldBe(MediaRun.Sha256(image.Bytes), part);
+        }
+
+        localised.Warnings.Select(static warning => warning.Message)
+            .ShouldBe(invariant.Warnings.Select(static warning => warning.Message));
+        localised.Diagnosis.Features.Select(static entry => (entry.Id, entry.Status, entry.Count, entry.Detail))
+            .ShouldBe(invariant.Diagnosis.Features.Select(static entry => (entry.Id, entry.Status, entry.Count, entry.Detail)));
+
+        // The one detail the transcode formats a number into, spelled by the engine and not by the
+        // host's number formatter.
+        Under(new CultureInfo(culture), () => MediaNormalisation.ApproximatedDetail(1_234, false, 1))
+            .ShouldNotBeNull()
+            .ShouldContain("an animated GIF of 1234 frames — its first frame is drawn and the other 1233 are dropped");
+    }
+
+    /// <summary>
     /// Proves the ambient culture really differs from the invariant one in the way this test needs
     /// it to. <c>de-DE</c> writes a comma decimal separator; <c>tr-TR</c> upper-cases <c>i</c> to a
     /// dotted <c>İ</c>, which is what breaks a culture-sensitive part-name fold.

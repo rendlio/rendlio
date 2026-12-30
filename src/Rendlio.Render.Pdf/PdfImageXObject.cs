@@ -38,7 +38,8 @@ public enum PdfImageFallback
     /// <summary>
     /// <see cref="ImageHeader.TryRead"/> recognised neither a PNG signature nor a JPEG <c>SOI</c>
     /// with a well-formed header behind it — including the empty payload, which carries no header
-    /// at all.
+    /// at all, and a BMP, GIF or TIFF, which that reader recognises for FS-01 §2.1's guard and which
+    /// no row of FS-07 §6's table draws.
     /// </summary>
     UnreadableHeader,
 
@@ -357,8 +358,12 @@ internal sealed class PdfImageXObject
         // Header first, and off the bytes rather than off the token: FS-07 §1's consequence 2 is
         // that "pixel dimensions and the presence of an alpha channel are inside the encoded bytes,
         // and §6 makes reading them the emitter's job". An empty payload fails here, having no
-        // header to read, which is why there is no separate length test.
-        if (!ImageHeader.TryRead(payload.Bytes, out ImageHeader header))
+        // header to read, which is why there is no separate length test. So does a payload whose
+        // bytes are one of the three rasters FS-01 §2.1 transcodes (RE-1253): the reader recognises
+        // a BMP, a GIF and a TIFF for that section's guard, and none of them is a header this
+        // emitter has a row for — the same answer such bytes got before the reader knew them.
+        if (!ImageHeader.TryRead(payload.Bytes, out ImageHeader header)
+            || header.Codec is not (ImageCodec.Png or ImageCodec.Jpeg))
         {
             return NotDrawn(payload.Id, PdfImageFallback.UnreadableHeader);
         }
@@ -573,7 +578,7 @@ internal sealed class PdfImageXObject
         ImageCodec.Jpeg => string.Equals(token, JpegToken, StringComparison.Ordinal),
         ImageCodec.Png => string.Equals(token, PngToken, StringComparison.Ordinal),
 
-        // ImageHeader.TryRead never returns true with Unknown, so this arm is unreachable; it is
+        // For has already answered every codec but these two, so this arm is unreachable; it is
         // written as a disagreement rather than as a throw because the method's whole contract is
         // that content cannot make it fail.
         _ => false,

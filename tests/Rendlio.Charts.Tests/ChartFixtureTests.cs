@@ -373,8 +373,11 @@ public sealed class ChartFixtureTests
         ChartRunResult run = ChartRun.Fixture(Fixture, Main);
 
         // The non-vacuity leg first: the media part really arrives, really came from the chart, and
-        // is declared image/bmp — so a silence below is FS-01 §2.1's filter doing its job and not
-        // the pass-through arm's.
+        // is declared image/bmp. Since RE-1253 that declaration alone keeps the graph stage silent —
+        // a raster is the images module's, which walks drawing frames and never reaches a chart's
+        // fill — so the source filter's own half of this boundary is pinned where a code still
+        // fires from that stage: MediaPartsTests.A_chart_sourced_image_is_left_to_FS_05, in
+        // Rendlio.Ooxml.Tests, drives a metafile. What stays here is the committed package's reading.
         GraphPart image = run.Graph.OfRole(PartRole.Image).ToList().ShouldHaveSingleItem();
         image.Part?.Name.ShouldBe(ChartFill);
         image.Source.ShouldBe(Chart1);

@@ -271,15 +271,18 @@ public sealed partial class ParseWarningsTests
 
         ParseWarnings.AlternateContentSkipped => SkippedAlternateContent(),
 
-        // §2.1's two M1 media arms, one part each: the committed IMG fixtures carry two and three
-        // parts, and `Warning` wants exactly one. Which arm a declared format falls in is
-        // MediaPartsTests' subject; what is under test here is only the severity.
+        // §2.1's two media arms this front still reports, one part each: the committed IMG fixtures
+        // carry two and three parts, and `Warning` wants exactly one. Which arm a declared format
+        // falls in is MediaPartsTests' subject; what is under test here is only the severity. W4103
+        // is driven with a format §2.1 does not name, because a raster is the images module's since
+        // RE-1253 — and its W4101 and W4103 severities are held there, by
+        // Rendlio.Images.Tests.MediaTranscodeTests, the stage that raises them.
         ParseWarnings.MetafileNotRendered =>
             WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.emf", "image/x-emf"))
                 .Warning(code),
 
         ParseWarnings.MediaNotRendered =>
-            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.bmp", "image/bmp"))
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.webp", "image/webp"))
                 .Warning(code),
 
         _ => throw new InvalidOperationException(

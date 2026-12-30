@@ -49,11 +49,37 @@ internal sealed record PictureFrame(string Name, string? EmbedId)
     internal bool Hidden { get; init; }
 
     /// <summary>
+    /// <c>xdr:clientData/@fPrintsWithSheet</c>. <see langword="true"/> — the schema's default — writes
+    /// no attribute; <see langword="false"/> writes <c>fPrintsWithSheet="0"</c>, a picture FS-03
+    /// §14.1 does not paint.
+    /// </summary>
+    internal bool PrintsWithSheet { get; init; } = true;
+
+    /// <summary>
     /// Wraps the picture in an <c>xdr:grpSp</c>, so the anchor's content element is a group and the
     /// picture is one of its members. FS-03 §14 makes that one frame of kind
     /// <c>GroupShape</c> — the boundary FS-19 owns — and no picture at all.
     /// </summary>
+    /// <remarks>
+    /// Every group written states a whole child space — <c>a:off</c>, <c>a:ext</c>, <c>a:chOff</c>
+    /// and <c>a:chExt</c>, all the anchor's own square — so FS-19 §9.1 maps it and layer 7 grades
+    /// the group as drawn rather than as OPEN-37's group with no child space. <see cref="Hidden"/>
+    /// still hides the picture, which is then the member it hides.
+    /// </remarks>
     internal bool InGroup { get; init; }
+
+    /// <summary>
+    /// How many further <c>xdr:grpSp</c> nest inside the frame's group when <see cref="InGroup"/> is
+    /// set, each the one member of the group around it and the innermost holding the picture — FS-19
+    /// §9.1's recursion, a member whose content is another group.
+    /// </summary>
+    internal int NestedGroups { get; init; }
+
+    /// <summary>
+    /// Which group carries <c>xdr:cNvPr/@hidden</c> when <see cref="InGroup"/> is set: 0 the frame's
+    /// own, 1 the first nested one, and so on; <see langword="null"/> for none.
+    /// </summary>
+    internal int? HiddenGroup { get; init; }
 
     /// <summary>
     /// Writes both attributes on one <c>a:blip</c>, which the schema admits and no FS section gives
@@ -233,26 +259,58 @@ internal static class MediaPackages
 
             if (frame.InGroup)
             {
-                // The group's own non-visual properties first, which is what the reader takes as
-                // the frame's name, then the picture as a member. One frame of kind GroupShape.
-                xml.Append("<xdr:grpSp><xdr:nvGrpSpPr>");
-                xml.Append(
-                    CultureInfo.InvariantCulture,
-                    $"""<xdr:cNvPr id="{shapeId}" name="{frame.Name}"/><xdr:cNvGrpSpPr/>""");
-                xml.Append("</xdr:nvGrpSpPr><xdr:grpSpPr/>");
-                Picture(xml, frame, shapeId + 1_000, $"{frame.Name} Member");
-                xml.Append("</xdr:grpSp>");
+                Group(xml, frame, shapeId, level: 0);
             }
             else
             {
                 Picture(xml, frame, shapeId, frame.Name);
             }
 
-            xml.Append("<xdr:clientData/></xdr:oneCellAnchor>");
+            xml.Append(frame.PrintsWithSheet ? "<xdr:clientData/>" : """<xdr:clientData fPrintsWithSheet="0"/>""");
+            xml.Append("</xdr:oneCellAnchor>");
         }
 
         xml.Append("</xdr:wsDr>");
         return xml.ToString();
+    }
+
+    /// <summary>
+    /// One <c>xdr:grpSp</c> of a grouped frame, and inside it either the next nested group or the
+    /// picture: the group's own non-visual properties first, which is what the reader takes as its
+    /// name, then its transform, then its one member.
+    /// </summary>
+    /// <param name="xml">The drawing being written.</param>
+    /// <param name="frame">The frame.</param>
+    /// <param name="shapeId">The frame's own <c>@id</c>, which the members' ids are offset from.</param>
+    /// <param name="level">0 for the frame's own group, then one more for each nested one.</param>
+    private static void Group(StringBuilder xml, PictureFrame frame, int shapeId, int level)
+    {
+        string name = level == 0
+            ? frame.Name
+            : string.Create(CultureInfo.InvariantCulture, $"{frame.Name} Group {level}");
+        int id = level == 0 ? shapeId : shapeId + 2_000 + level;
+        string hidden = frame.HiddenGroup == level ? " hidden=\"1\"" : string.Empty;
+
+        xml.Append("<xdr:grpSp><xdr:nvGrpSpPr>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<xdr:cNvPr id="{id}" name="{name}"{hidden}/><xdr:cNvGrpSpPr/>""");
+        xml.Append("</xdr:nvGrpSpPr><xdr:grpSpPr>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<a:xfrm><a:off x="0" y="0"/><a:ext cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/><a:chOff x="0" y="0"/><a:chExt cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/></a:xfrm>""");
+        xml.Append("</xdr:grpSpPr>");
+
+        if (level < frame.NestedGroups)
+        {
+            Group(xml, frame, shapeId, level + 1);
+        }
+        else
+        {
+            Picture(xml, frame, shapeId + 1_000, $"{frame.Name} Member");
+        }
+
+        xml.Append("</xdr:grpSp>");
     }
 
     private static void Picture(StringBuilder xml, PictureFrame frame, int shapeId, string name)

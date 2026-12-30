@@ -28,8 +28,9 @@
     which. `absence: unreferenced` means no front references the id anywhere in `src/` — nothing
     detects the construct, so no stage of any build would report it, and that is a gap against "no
     silent approximation". `absence: unreported` means a front DOES reference it and `diagnose` did
-    not reach that front — `F-LAY-bw-draft` is the standing example, emitted `approximated` by
-    `Rendlio.Layout`'s `PageSetupResolver`, which is the layout stage `diagnose` does not run. The
+    not reach that front — `F-LAY-halign-justify` is the standing example, emitted `approximated`
+    by `Rendlio.Layout`'s cell-content pass, which is the layout stage `diagnose` does not run (it was
+    `F-LAY-bw-draft` until RE-1458 gave `diagnose` the print-settings classification). The
     first is a statement about the product; the second is a statement about this measurement, and
     reading them as one finding overstates the product's silence. Both still fail §8, which asks for
     the entry to be present and does not care why it is not.

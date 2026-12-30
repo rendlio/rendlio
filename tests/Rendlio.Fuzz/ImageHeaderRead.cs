@@ -23,11 +23,13 @@ namespace Rendlio.Fuzz;
 /// <see cref="IndexOutOfRangeException"/> or an
 /// <see cref="ArgumentOutOfRangeException"/> out of a span slice is precisely the bug the checks
 /// exist to prevent, and both escape to AFL untouched.</para>
-/// <para><strong>Both codecs share one target.</strong> The entry point takes a single span and
-/// decides from the first bytes what it is looking at, so splitting this into a PNG target and a
-/// JPEG one would fuzz the same method twice and halve the budget on each. The mutation AFL cares
-/// about most is the one that flips a seed from one codec's recognition to the other's, and only a
-/// shared corpus can produce it.</para>
+/// <para><strong>Every codec shares one target.</strong> The entry point takes a single span and
+/// decides from the first bytes what it is looking at — a PNG or a JPEG, and since RE-1253 the BMP,
+/// GIF and TIFF that FS-01 §2.1 transcodes — so splitting this into a target per codec would fuzz the
+/// same method five times and divide the budget between them. The mutation AFL cares about most is
+/// the one that flips a seed from one codec's recognition to another's, and only a shared corpus can
+/// produce it; the TIFF branch's IFD walk is the other half worth the seed, being a directory of
+/// offsets a hostile file writes.</para>
 /// </remarks>
 internal static class ImageHeaderRead
 {

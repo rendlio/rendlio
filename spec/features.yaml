@@ -195,7 +195,7 @@ features:
   # no translator written. The fixture lands with the translator. The row exists now because
   # `gen-features validate` REG001/REG007 refuse an id the FS names and the registry does not carry.
   - { id: F-IMG-svg,        area: IMG, title: "SVG pictures translated to IR paths (vector)",                 milestone: M1S, fs: FS-01 }
-  - { id: F-IMG-transcode,  area: IMG, title: "Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported", milestone: M1S, fs: FS-01, fixtures: [IMG/raster-transcode] }
+  - { id: F-IMG-transcode,  area: IMG, title: "Non-pass-through image payloads: bmp/gif/tiff transcoded to PNG, others detected and reported", milestone: M1,  fs: FS-01, fixtures: [IMG/raster-transcode] }
 
   # --- TXT (FS-06) ---
   - { id: F-TXT-bundled,          area: TXT, title: "bundled OFL faces: Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik, Gelasio", milestone: M1, fs: FS-06, fixtures: [TXT/metrics-default-row-height, TXT/default-row-height-excel-sweep] }

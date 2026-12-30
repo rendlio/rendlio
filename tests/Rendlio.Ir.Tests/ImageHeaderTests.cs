@@ -3,9 +3,10 @@ using System.Buffers.Binary;
 namespace Rendlio.Ir.Tests;
 
 /// <summary>
-/// <see cref="ImageHeader.TryRead"/> over both codecs: what a well-formed header reports, what a
-/// malformed one does instead, and the FS-12 §11.2 property the whole type exists for — the
-/// dimensions of an image arrive without decoding it.
+/// <see cref="ImageHeader.TryRead"/> over the two codecs the IR admits: what a well-formed header
+/// reports, what a malformed one does instead, and the FS-12 §11.2 property the whole type exists
+/// for — the dimensions of an image arrive without decoding it. The three rasters FS-01 §2.1
+/// transcodes are <see cref="RasterHeaderTests"/>'.
 /// </summary>
 public class ImageHeaderTests
 {
@@ -483,10 +484,11 @@ public class ImageHeaderTests
     [InlineData(new byte[] { 0x89, 0x50 })]
     [InlineData(new byte[] { 0x42, 0x4D, 0x36, 0x00 })]
     [InlineData(new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 })]
-    public void Bytes_of_neither_codec_are_refused(byte[] bytes)
+    public void Bytes_that_carry_no_header_are_refused(byte[] bytes)
     {
-        // BMP and GIF among them: FS-01's transcode step turns those into PNG upstream
-        // (F-IMG-transcode), so meeting one here is a wiring fault and not a codec to add.
+        // A BMP's and a GIF's opening bytes with nothing behind them among them: since RE-1253 the
+        // reader recognises both, for FS-01 §2.1's transcode (RasterHeaderTests), and a signature
+        // alone is not a header any more than a bare PNG signature is.
         Assert.False(ImageHeader.TryRead(bytes, out ImageHeader header));
 
         Assert.Equal(ImageCodec.Unknown, header.Codec);

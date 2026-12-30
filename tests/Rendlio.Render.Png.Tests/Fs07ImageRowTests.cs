@@ -598,6 +598,37 @@ public sealed class Fs07ImageRowTests
         }
     }
 
+    [Theory]
+    [InlineData("png", ImageCodec.Bmp)]
+    [InlineData("png", ImageCodec.Gif)]
+    [InlineData("png", ImageCodec.Tiff)]
+    [InlineData("jpeg", ImageCodec.Bmp)]
+    [InlineData("jpeg", ImageCodec.Gif)]
+    [InlineData("jpeg", ImageCodec.Tiff)]
+    public void A_raster_FS_01_transcodes_reaches_no_decoder_under_either_token(string token, ImageCodec codec)
+    {
+        // RE-1253 taught ImageHeader.TryRead the BMP, GIF and TIFF headers FS-01 §2.1's guard has
+        // to measure, so the header check no longer fails on these bytes — asserted first, because
+        // it is what lets this row fail. What keeps them from a decoder now is that the codec the
+        // header names is not the one the token does, and the hook is how that is seen: FS-12 §7.4
+        // registers a payload's raster before either decoder runs, so a payload that reached one
+        // would have been registered. The outcome is the one such bytes have always had here.
+        byte[] payload = Raster(codec);
+        Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
+        Assert.Equal(codec, header.Codec);
+
+        var registered = new List<long>();
+        PngImageTable images = Table(new IrImage(0, token, new string('0', 64), payload), registered.Add);
+
+        using RasterisedPage page = Rasterise(images, new IrImageOp(0, new IrRect(12.0, 12.0, 24.0, 24.0)));
+
+        Assert.Equal(
+            new PngImageOutcome(0, PngImageFallback.Undecodable),
+            Assert.Single(images.Outcomes));
+        Assert.Empty(registered);
+        Assert.Equal(PngRasteriser.PageBackground, page.At(32, 32));
+    }
+
     [Fact]
     public void A_resample_above_the_image_pixel_budget_is_not_drawn_and_is_recorded()
     {
@@ -980,6 +1011,40 @@ public sealed class Fs07ImageRowTests
     private static IrImage Jpeg() => SpecFixtures.ImageResampleDocument()
         .Images
         .Single(image => image.Codec == "jpeg");
+
+    /// <summary>
+    /// A 2 × 2 header of one of the three rasters FS-01 §2.1 transcodes, written field by field: a
+    /// BMP's file header and <c>BITMAPINFOHEADER</c> over its 24-bit rows, a GIF89a logical screen
+    /// descriptor with a two-entry global table and the trailer, and a little-endian TIFF whose
+    /// first IFD states <c>ImageWidth</c> and <c>ImageLength</c>.
+    /// </summary>
+    /// <param name="codec"><see cref="ImageCodec.Bmp"/>, <see cref="ImageCodec.Gif"/> or <see cref="ImageCodec.Tiff"/>.</param>
+    /// <returns>The bytes, which carry exactly what <see cref="ImageHeader.TryRead"/> reads for that format.</returns>
+    private static byte[] Raster(ImageCodec codec) => codec switch
+    {
+        ImageCodec.Bmp =>
+        [
+            0x42, 0x4D, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,
+            40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 16, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0xFF, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0xFF, 0, 0,
+        ],
+        ImageCodec.Gif =>
+        [
+            .. "GIF89a"u8, 2, 0, 2, 0, 0x80, 0, 0,
+            0, 0, 0, 0xFF, 0xFF, 0xFF,
+            0x3B,
+        ],
+        ImageCodec.Tiff =>
+        [
+            0x49, 0x49, 42, 0, 8, 0, 0, 0,
+            2, 0,
+            0x00, 0x01, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0,
+            0x01, 0x01, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0,
+            0, 0, 0, 0,
+        ],
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, "Not a transcode format."),
+    };
 
     /// <summary>Seals a builder in diagnose mode, where FS-09 §6 keeps <c>rendered</c> rows.</summary>
     /// <param name="report">The accumulator.</param>

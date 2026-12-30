@@ -237,6 +237,33 @@ public class PdfImageXObjectTests
         Assert.True(PdfImageXObject.For(Image(0, "png", png), PinnedFlate.Instance).Drawn);
     }
 
+    [Theory]
+    [InlineData("png", ImageCodec.Bmp)]
+    [InlineData("png", ImageCodec.Gif)]
+    [InlineData("png", ImageCodec.Tiff)]
+    [InlineData("jpeg", ImageCodec.Bmp)]
+    [InlineData("jpeg", ImageCodec.Gif)]
+    [InlineData("jpeg", ImageCodec.Tiff)]
+    public void A_raster_FS_01_transcodes_is_an_unreadable_header_under_either_token(string token, ImageCodec codec)
+    {
+        // RE-1253 taught ImageHeader.TryRead the BMP, GIF and TIFF headers FS-01 §2.1's guard has
+        // to measure, so for these bytes the read now succeeds — asserted first, because it is what
+        // lets this row fail. None of the three is a header §6's table has a row for, and the answer
+        // they had while the reader refused them is the one they keep: UnreadableHeader, and not
+        // CodecDisagreesWithBytes, whose sentence would claim the bytes were the other of the two
+        // codecs a token can name.
+        byte[] payload = Raster(codec);
+        Assert.True(ImageHeader.TryRead(payload, out ImageHeader header));
+        Assert.Equal(codec, header.Codec);
+
+        var decided = PdfImageXObject.For(Image(0, token, payload), PinnedFlate.Instance);
+
+        Assert.False(decided.Drawn);
+        Assert.Equal(PdfImageFallback.UnreadableHeader, decided.Fallback);
+        Assert.Empty(decided.Data);
+        Assert.Equal(0, decided.WidthPx);
+    }
+
     [Fact]
     public void A_PNG_the_decoder_refuses_takes_the_fallback_rather_than_throwing()
     {
@@ -408,4 +435,43 @@ public class PdfImageXObjectTests
         codec,
         Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant(),
         payload);
+
+    /// <summary>
+    /// A 2 × 2 header of one of the three rasters FS-01 §2.1 transcodes, written field by field: a
+    /// BMP's file header and <c>BITMAPINFOHEADER</c> over its 24-bit rows, a GIF89a logical screen
+    /// descriptor with a two-entry global table and the trailer, and a little-endian TIFF whose
+    /// first IFD states <c>ImageWidth</c> and <c>ImageLength</c>.
+    /// </summary>
+    /// <param name="codec"><see cref="ImageCodec.Bmp"/>, <see cref="ImageCodec.Gif"/> or <see cref="ImageCodec.Tiff"/>.</param>
+    /// <returns>The bytes.</returns>
+    /// <remarks>
+    /// Each carries exactly what <see cref="ImageHeader.TryRead"/> reads for that format — no
+    /// decoder is ever handed one here, because the emitter refuses each before it would choose a
+    /// decoder — and the test asserts the read rather than trusting this comment.
+    /// </remarks>
+    private static byte[] Raster(ImageCodec codec) => codec switch
+    {
+        ImageCodec.Bmp =>
+        [
+            0x42, 0x4D, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,
+            40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 16, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0xFF, 0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0xFF, 0, 0,
+        ],
+        ImageCodec.Gif =>
+        [
+            .. "GIF89a"u8, 2, 0, 2, 0, 0x80, 0, 0,
+            0, 0, 0, 0xFF, 0xFF, 0xFF,
+            0x3B,
+        ],
+        ImageCodec.Tiff =>
+        [
+            0x49, 0x49, 42, 0, 8, 0, 0, 0,
+            2, 0,
+            0x00, 0x01, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0,
+            0x01, 0x01, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0,
+            0, 0, 0, 0,
+        ],
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, "Not a transcode format."),
+    };
 }

@@ -5,9 +5,10 @@
 `Rendlio.Ir`'s first-party decoders and re-encoded as PNG with stored deflate — **W4101** (info),
 feature `F-IMG-transcode`, status `rendered` (lossless re-encode)." That clause read "decoded via
 SkiaSharp" when this fixture was written; §2.1's own paragraph carries why it no longer does, and
-the rule it states did not move.
+the rule it states did not move. RE-1253 wired it: the images module now transcodes all three parts
+of this package, and the fixture carries the golden that proves it.
 
-**Registered under:** `F-IMG-transcode` (FS-01, **M1S**).
+**Registered under:** `F-IMG-transcode` (FS-01, **M1** — M1S until RE-1253).
 
 ## Intent
 
@@ -102,23 +103,25 @@ caught it. `ImageFixtures.FileNameOf` now refuses a media part outside `xl/media
 
 ## Assertions
 
-`tests/Rendlio.Ooxml.Tests/ImageFixtureTests.cs` — the package:
+`tests/Rendlio.Ooxml.Tests/ImageFixtureTests.cs` — the package, and the graph stage's half:
 
 1. The committed bytes still match the generator, invariant and under `de-DE`/`tr-TR`; the file is
    under the 200 KB fixture ceiling.
 2. **The sheet reaches its drawing and the drawing reaches its media.** §2.1 lists both the
    `drawing` and the `image` relationship types, so the walk follows the sheet to
    `xl/drawings/drawing1.xml` and that part to all three media parts. Every one comes back
-   `PartReadMode.Recorded` — bytes exposed by id, decoded by the M1S module — and every one is
-   resolved through the drawing's own `r:embed` ids rather than by name (§2: conventional part
-   names are illustrative).
+   `PartReadMode.Recorded` — bytes exposed by id, opened a stage later by the images module — and
+   every one is resolved through the drawing's own `r:embed` ids rather than by name (§2:
+   conventional part names are illustrative).
 3. Each media part's declared content type is the one its extension promises, read back out of
    `[Content_Types].xml`.
-4. **W4103 (warn) three times and one `F-IMG-transcode` `unsupported` entry of count 3 — exit 2.**
-   Nothing else: every relationship type here is one §2.1 lists, so there is no W1009 the way
-   `PARSE/workbook-sheets` has three, and no §2.2 detect-only part either. Each warning names its
-   own part and the codec `[Content_Types].xml` declared it with (`bmp`, `gif`, `tiff`).
-5. **No W4101.** Its sentence claims a transcode, and no codec has run. See below.
+4. **The graph stage says nothing about the three rasters** — no warning, no `F-IMG-transcode`
+   entry, exit 0 — and each part still classifies as a raster, which is what hands it to the images
+   module. This stage used to report each one as W4103 and `unsupported`; the images module's W4101
+   is now the one sentence each part earns, and a second would be what §2.1 forbids.
+5. **No W4101 from this stage over any IMG fixture.** Its sentence claims a transcode, and this
+   stage opens no media part; the three W4101 are the images module's, asserted where they are
+   raised (below).
 6. Each committed media part still starts with its format's signature (`BM`, `GIF89a`, `II\0*`),
    read out of the ZIP rather than from the generator.
 7. The drawing anchors exactly one picture per media part, with one `r:embed` and one `@name` each.
@@ -134,27 +137,68 @@ image descriptor, sub-block framing and — the one that matters — its **LZW c
 with `CLEAR 1 EOI` as a control run before the fixture is judged; the TIFF's ascending IFD tags and
 its strip landing exactly on the part's end.
 
+`tests/Rendlio.Images.Tests/MediaTranscodeTests.cs` — the transcode, at the stage that performs it:
+each part is one `WorkbookModel.Media` entry with codec `png`, 2 × 2 and opaque, whose bytes are the
+pinned re-encode below and whose pixels, read back through `Rendlio.Ir.PngDecoder`, are the ones
+this README records; **W4101** (info) three times, each naming its part and `bmp`, `gif` or `tiff`;
+`F-IMG-transcode` `rendered` count 3; **no W4103**; exit 0; each decode registered with the governor
+before it runs and released after; and two runs byte-identical. `MediaCultureInvarianceTests` takes
+the same reading under `de-DE` and `tr-TR`.
+
+`tests/Rendlio.Cli.Tests/CliImageFlaggingTests.cs` — the same report through
+`rendlio sheets diagnose --report`. `tests/Rendlio.Engine.Tests/RasterTranscodeConversionTests.cs` —
+the conversion: the PDF holds three image XObjects drawn by three `Do` operators, the 150 dpi PNG page
+shows each pattern at its device rectangle, and both are byte-identical across runs and cultures.
+`tests/Rendlio.Engine.Tests/ImgGoldenTests.cs` holds `expected.ir.json` to a product conversion's
+canonical IR.
+
 ## Expectation at this milestone
 
-**The codec still does not exist; the *detection* now does.** CONTRIBUTING.md's hard rules put fixtures
-before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dates this one: an M1S row needs
-a fixture from gate **G1**, because G1 requires the compat report to flag 100% of
-deliberately-unsupported fixtures and you cannot flag what does not exist. For several milestones
-this package exited 0 and said nothing about its own subject matter, which is the one thing FS-00 §7
-does not allow. §2.1's **M1 media-detection table** closed that: `MediaParts`
-(`src/Rendlio.Ooxml/MediaParts.cs`) reports one **W4103** (warn) and one `F-IMG-transcode`
-`unsupported` occurrence per media part, and FS-01 §7 maps that to `unsupported-content` and
-**exit 2**. It reads the declared content type and the part-name extension only — **no media part is
-opened**, which is why the three hand-written rasters here are still only bytes to it.
+**The codec exists (RE-1253), and this package is its fixture.** CONTRIBUTING.md's hard rules put
+fixtures before implementation, and `docs/FEATURE-REGISTRY-TOOLING.md` §6.3 dated this one from
+gate **G1**: an M1S row needed a fixture before its codec, because G1 requires the compat report to
+flag 100 % of deliberately-unsupported fixtures. For several milestones this package therefore
+exited 0 and said nothing, then — under §2.1's M1 media-detection table — exited 2 with one
+**W4103** and one `F-IMG-transcode` `unsupported` occurrence per part, and its old assertion 5 pinned
+W4101's absence so that landing the codec would red it on purpose. It did. What a conversion now
+says about it:
 
-W4103 and not W4101 because W4101's sentence, `Image '{name}' transcoded ({codec} → png).`, is a
-claim about work that was done. So what §2.1 owes and this package still does **not** get is:
+- **W4101** (info) per transcoded raster — three of them, `Image 'xl/media/image1.bmp' transcoded
+  (bmp → png).` and its two siblings.
+- One `F-IMG-transcode` occurrence per raster, status `rendered` (§2.1 calls the re-encode lossless),
+  count 3. FS-09 §3 keeps `rendered` out of a conversion's report, so a `diagnose` is where it is
+  read; the run is **exit 0** either way, since an `info` warning moves no verdict.
+- **No W4103**: the graph stage retired its raster row, and none of the three decoders refuses
+  these bytes.
+- The three PNG payloads, which FS-08 §3 requires because the IR admits only `jpeg` and `png` —
+  stored deflate, so their SHA-256 are a function of the pixels alone and are the three constants
+  `Rendlio.Ir.Tests.PngEncoderTests.The_fixture_rasters_re_encode_to_the_bytes_this_test_pins`
+  pinned before the stage that emits them existed:
 
-- **W4101** (info) per transcoded raster — three of them.
-- One `F-IMG-transcode` occurrence per raster, status `rendered` (§2.1 calls the re-encode
-  lossless), which takes the run back to exit 0 and retires W4103 for a raster.
-- The PNG payloads themselves, which FS-08 §3 requires because the IR admits only `jpeg` and `png`.
+| part | `images[]` | SHA-256 of the PNG |
+|---|---|---|
+| `xl/media/image1.bmp` | 0 | `f41d16af12631c91bf16091d4ed0ebcd9dab7331836a79e77a7d0eb938618276` |
+| `xl/media/image2.gif` | 1 | `f1da54bb5dade0515f330a0bc1947a6a0e383b90102d540d02dbf89d476cdb52` |
+| `xl/media/image3.tif` | 2 | `92a91d9f0502f1719c68bee048ea231b2ca6f6f5da9df98a7766ee3e8f78ae1e` |
 
-Assertion 5 pins W4101's absence, so landing the codec reds this fixture on purpose rather than
-letting it agree with whatever the codec happens to do. Anchor geometry is FS-03 §14's; add
-`expected.ir.json` when the images module and the IR emitter both exist.
+**The golden, and the grid it is laid out on.** `expected.ir.json` is a deterministic product
+conversion's canonical IR (FS-01's Fixtures preamble, FS-08 §6), written by
+`ImgGoldenTests`' opt-in. The package states no styles part, so the Normal font FS-03 §2.1 measures
+is FS-01 OPEN-32 (e)'s fallback — FS-06 §1 step 6's last-resort family at 11 pt — which §2.1's
+calibration table does not list, so its MDW is shaped: 8 px. §2.3's default column is then
+`8 × 8 + 5 = 69 → 72 px = 54 pt`, and the default row FS-03 §3.2's 15 pt. The three anchors sit at
+columns A, C and E of row 1, each 72 pt square, so on a US Letter page with Normal margins
+(content block at `(50.4, 54)`) the three `image` ops are:
+
+| op | `imageId` | rectangle (pt) |
+|---|---|---|
+| Bitmap | 0 | `(50.4, 54, 72, 72)` |
+| Gif | 1 | `(158.4, 54, 72, 72)` |
+| Tiff | 2 | `(266.4, 54, 72, 72)` |
+
+`images[]` holds the three PNGs in that order — FS-08 §3's first use — and every op sits inside the
+page's own `save`/`clipRect`/`restore`.
+
+**The committed bytes did not move.** Regenerating a part would move this fixture's
+`spec/excel-verdicts.json` row, and nothing in the codec needed it: the TIFF's four missing baseline
+tags are answered above, and the decoders read every part as it was committed.

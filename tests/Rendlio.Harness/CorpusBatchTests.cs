@@ -149,6 +149,16 @@ public sealed class CorpusBatchTests
             + "F-CHT-column-clustered, F-CHT-axis-category and F-CHT-axis-value — this entry's whole "
             + "surface — from M1S to M1. Its workbook is a clustered column chart on bare axes and "
             + "nothing else, so there is no fourth tag left beyond the release.",
+        ["PUB-0353"] =
+            "RE-1253 landed FS-01 §2.1's raster transcode — a BMP, GIF or TIFF decoded by the "
+            + "first-party decoders and re-encoded as PNG — which took F-IMG-transcode, this entry's "
+            + "only tag, from M1S to M1. Its workbook is one BMP picture in a worksheet drawing and "
+            + "nothing else, so there is no second tag left beyond the release.",
+        ["PUB-0358"] =
+            "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, RE-1163 two more, "
+            + "F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers, and RE-1253 the "
+            + "last, F-IMG-transcode — the BMP raster beside the chart — with FS-01 §2.1's raster "
+            + "transcode, so there is no tag left beyond the release.",
     };
 
     /// <summary>
@@ -162,14 +172,10 @@ public sealed class CorpusBatchTests
     /// for. The mixed-file floor moves with a named cause rather than being lowered silently.</para>
     /// <para>Exact in its own direction too: a listed entry must have exactly one beyond-release tag
     /// left, so an entry that has since graduated or was never narrowed fails here by name.</para>
+    /// <para>Empty since RE-1253: <c>PUB-0358</c>, the one entry recorded here, lost its last
+    /// beyond-release tag to that change and is in <see cref="Graduated"/> now.</para>
     /// </remarks>
-    private static readonly Dictionary<string, string> Narrowed = new(StringComparer.Ordinal)
-    {
-        ["PUB-0358"] =
-            "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, and RE-1163 took "
-            + "two more, F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers — so "
-            + "F-IMG-transcode, the BMP raster beside the chart, is the one tag left beyond the release.",
-    };
+    private static readonly Dictionary<string, string> Narrowed = new(StringComparer.Ordinal);
 
     /// <summary>How many flagging entries the batch was authored with more than one tag beyond M1.</summary>
     /// <remarks>

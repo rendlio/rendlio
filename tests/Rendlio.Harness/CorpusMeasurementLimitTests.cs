@@ -74,7 +74,7 @@ public sealed class CorpusMeasurementLimitTests
     /// <summary>
     /// The absent tag every document naming the split uses as its <c>unreported</c> example.
     /// </summary>
-    private const string StandingUnreported = "F-LAY-bw-draft";
+    private const string StandingUnreported = "F-LAY-halign-justify";
 
     /// <summary>
     /// The probe's report declares which half of RUBRIC §8 the numbers in it cover.
@@ -293,9 +293,13 @@ public sealed class CorpusMeasurementLimitTests
     /// which is a statement about the measurement instead.</para>
     /// <para>Three documents — the probe's own header, <c>tools/corpus-mirror/README.md</c> §2 and
     /// <c>gap-batch-2.md</c> §3.1 — name <see cref="StandingUnreported"/> as the example of the
-    /// second, on the strength of <c>Rendlio.Layout</c>'s <c>PageSetupResolver</c> emitting it
-    /// <c>approximated</c>. Remove that reference and all three become wrong while the split still
-    /// looks like it works, because every absence would simply classify the other way.</para>
+    /// second, on the strength of <c>Rendlio.Layout</c>'s cell-content pass emitting it
+    /// <c>approximated</c> at LAYOUT. Remove that reference and all three become wrong while the
+    /// split still looks like it works, because every absence would simply classify the other way.
+    /// The example was <c>F-LAY-bw-draft</c>, on <c>PageSetupResolver</c>'s strength, until RE-1458
+    /// gave <c>diagnose</c> the print-settings classification that reports it; the 2026-10-11
+    /// re-take (RE-1253) found it reported on both its carriers and moved all three documents to
+    /// the one absent row whose class is still the measurement's.</para>
     /// <para><strong>Deliberately not pinned:</strong> which of the other absent tags is
     /// <c>unreferenced</c>. §3.1's table found no <c>F-CHT-*</c> or <c>F-IMG-*</c> id referenced
     /// anywhere, and that was a product gap filed against the owning fronts — when one lands, the

@@ -151,6 +151,49 @@ public sealed class MediaGuardChainTests
     }
 
     /// <summary>
+    /// FS-01 §2.1's rule for a part only frames that do not print embed, over the arms a raster
+    /// does not reach: a frame whose <c>clientData/@fPrintsWithSheet</c> is <c>0</c> is not painted,
+    /// so nothing is said about its bytes — no <b>W4106</b> for a dangling embed, no <b>W4103</b> for
+    /// a header that does not read, and no FS-12 §11.2 skip for an oversized one. The same frame
+    /// printing earns each of the three, so every silence is the flag's doing.
+    /// </summary>
+    /// <remarks>
+    /// Until RE-1253 this module tested <c>@hidden</c> alone and such a frame earned all three. The
+    /// rule is one condition standing above the switch on <c>Source</c>, beside the hidden test
+    /// <see cref="A_hidden_dangling_frame_is_not_reported_at_all"/> guards, and
+    /// <see cref="MediaTranscodeTests"/>' rows drive a raster only — so narrowing the condition to
+    /// the raster arm would leave every one of them green and only these rows red.
+    /// </remarks>
+    /// <param name="arm">What the frame's part would earn if it were opened for a printing frame.</param>
+    [Theory]
+    [InlineData("dangling")]
+    [InlineData("unreadable")]
+    [InlineData("oversized")]
+    public void An_unprinted_frames_part_is_not_reported_in_any_arm(string arm)
+    {
+        (MediaPart part, string code) = arm switch
+        {
+            "dangling" => (Png() with { Committed = false }, ParseWarnings.PictureBytesMissing),
+            "unreadable" => (Png([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]), ParseWarnings.MediaNotRendered),
+            _ => (Png(ImageGuardFixtures.Png(ImageGuardFixtures.BombEdge, ImageGuardFixtures.BombEdge)), SecurityWarnings.ImagePixelsExceeded),
+        };
+
+        MediaRunResult unprinted = MediaRun.Of(MediaPackages.Build(
+            Sheet,
+            [part],
+            [Embedded("Unprinted Logo") with { PrintsWithSheet = false }]));
+
+        unprinted.Warnings.ShouldBeEmpty();
+        unprinted.Report.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_SEC_ImageGuard || entry.Id == Features.F_IMG_Transcode);
+        unprinted.Media.ShouldBeEmpty();
+        unprinted.ExitCode.ShouldBe(0);
+
+        // The control: the same part under a frame that prints earns the code.
+        MediaRun.Of(MediaPackages.Build(Sheet, [part], [Embedded("Printed Logo")])).Count(code).ShouldBe(1);
+    }
+
+    /// <summary>
     /// FS-12 §11.2 is a decision about a part's bytes, so two frames over one oversized payload
     /// share it: one <b>W8106</b> and one <c>F-SEC-image-guard</c> occurrence, against two lost
     /// pictures.

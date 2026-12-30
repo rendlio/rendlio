@@ -1195,9 +1195,10 @@ public sealed class ShapeReaderTests
     /// <remarks>
     /// §11 item 1 tallies anchored pictures, and its own reason for excluding a grouped one — "the
     /// reader does not descend into a group frame" — stopped being true at RE-1162 phase 2. What
-    /// keeps the exclusion correct is that <c>Rendlio.Images.MediaNormalisation</c> walks
-    /// <c>Sheet.Drawings</c> and nothing below it, so a grouped picture is never decoded and a cap
-    /// on decodes has nothing to charge it for. This row pins the half that lives in this assembly:
+    /// keeps the exclusion correct is that <c>Rendlio.Images.MediaNormalisation</c> opens nothing
+    /// below <c>Sheet.Drawings</c> — it reads a group's members only to report a raster no top-level
+    /// frame embeds, unopened (FS-01 §2.1) — so a grouped picture is never decoded and a cap on
+    /// decodes has nothing to charge it for. This row pins the half that lives in this assembly:
     /// a cap of one admits any number of grouped pictures and refuses the second top-level one.
     /// OPEN-18's discovery task (a) is the test that would pair the two populations directly, and
     /// it needs the images front, which this assembly does not reference.

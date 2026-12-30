@@ -508,7 +508,7 @@ public sealed class WorkbookInspectionTests
     [InlineData("IMG/anchored-picture-png-jpeg", 2, 2)]
     [InlineData("IMG/anchored-pictures", 8, 4)]
     [InlineData("IMG/dangling-blip", 2, 1)]
-    [InlineData("IMG/raster-transcode", 3, 0)]
+    [InlineData("IMG/raster-transcode", 3, 3)]
     [InlineData("IMG/vector-metafile", 2, 0)]
     [InlineData("SEC/image-100mp", 1, 0)]
     public void Every_picture_reaches_the_same_report_from_diagnose_and_from_convert(string fixture, int pictures, int drawn)

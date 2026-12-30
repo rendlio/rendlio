@@ -111,10 +111,10 @@ internal static class PictureFramePainter
 
     private const string NotAdmittedDetail =
         "An anchored picture is present and nothing is drawn in its anchor rectangle: its bytes are "
-        + "not a payload layer 7 draws (FS-01 §2.1, FS-03 §14.1) — a raster awaiting transcode, a "
-        + "metafile, an SVG part, or a JPEG or PNG whose header does not read or whose declared "
-        + "bounds FS-12 §11.2's guard refused. FS-01 §2.1's own row on the media part, or the "
-        + "guard's entry, says which.";
+        + "not a payload layer 7 draws (FS-01 §2.1, FS-03 §14.1) — a metafile, an SVG part, a BMP, "
+        + "GIF or TIFF whose decoder refused it, or an image whose header does not read or whose "
+        + "declared bounds FS-12 §11.2's guard refused. FS-01 §2.1's own row on the media part, or "
+        + "the guard's entry, says which.";
 
     private const string DanglingDetail =
         "An anchored picture is present and the package does not hold the bytes it references: "

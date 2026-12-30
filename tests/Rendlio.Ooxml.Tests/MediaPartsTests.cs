@@ -4,8 +4,9 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// FS-01 §2.1's M1 media-detection table: which arm a media part falls in, what that arm reports,
-/// and the two boundaries the stage deliberately does not cross.
+/// FS-01 §2.1's media table at the graph stage: which arm a media part falls in, what the two arms
+/// this stage owns report, the two it leaves to the images module, and the two boundaries it
+/// deliberately does not cross.
 /// </summary>
 /// <remarks>
 /// <para><b>Every media part here is the ASCII string <c>not-an-image</c>.</b> The stage classifies
@@ -18,6 +19,11 @@ namespace Rendlio.Ooxml.Tests;
 /// shapes a hand-authored fixture would have to be invented for: a pass-through payload, a
 /// worksheet-sourced background, one part two drawings embed, a dangling relationship, and a
 /// content type §2.1 does not name.</para>
+/// <para><b>The boundary tests drive a metafile or an unnamed format, never a raster.</b> Since
+/// RE-1253 this stage is silent about a raster whatever its source — the images module transcodes
+/// it and speaks for it — so a silence driven with a BMP would be the raster arm's doing and could
+/// not be the filter's. A metafile still reports from here, so its silence is the one that
+/// measures a boundary.</para>
 /// </remarks>
 public sealed class MediaPartsTests
 {
@@ -73,16 +79,12 @@ public sealed class MediaPartsTests
     public static TheoryData<string, string, string, string> ReportedArms => new()
     {
         {
-            "xl/media/image1.bmp", "image/bmp",
-            ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
-        },
-        {
             "xl/media/image1.emf", "image/x-emf",
             ParseWarnings.MetafileNotRendered, Features.F_IMG_Metafile
         },
         {
-            // OPEN-38's documented fallback: reported under the raster arm rather than left
-            // silent, because §2.1 words that arm as "any other raster format".
+            // OPEN-38's documented fallback: reported under F-IMG-transcode rather than left
+            // silent, because §2.1 words the transcode arm as "any other raster format".
             "xl/media/image1.webp", "image/webp",
             ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode
         },
@@ -161,12 +163,12 @@ public sealed class MediaPartsTests
 
         Should.Throw<ArgumentNullException>(() => MediaParts.Report(null!, report));
         Should.Throw<ArgumentNullException>(() =>
-            MediaParts.Report(Graph(Anchored("xl/media/image1.bmp", "image/bmp")), null!));
+            MediaParts.Report(Graph(Anchored("xl/media/image1.emf", "image/x-emf")), null!));
     }
 
     [Theory]
     [MemberData(nameof(ReportedArms))]
-    public void An_anchored_picture_the_codec_has_not_normalised_is_unsupported(
+    public void An_anchored_picture_no_stage_decodes_is_unsupported(
         string partName,
         string contentType,
         string code,
@@ -210,33 +212,59 @@ public sealed class MediaPartsTests
         result.ExitCode.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData("xl/media/image1.bmp", "image/bmp")]
+    [InlineData("xl/media/image1.gif", "image/gif")]
+    [InlineData("xl/media/image1.tif", "image/tiff")]
+    [InlineData("xl/media/image1.tiff", null)]
+    public void A_raster_is_the_images_modules_to_report_and_not_this_stages(string partName, string? contentType)
+    {
+        // FS-01 §2.1's transcode half (RE-1253). This stage used to report every raster as W4103 and
+        // F-IMG-transcode `unsupported`, which was the honest sentence while no codec existed. The
+        // images module now opens the part a stage later and owes it exactly one sentence of its own
+        // — W4101 when it decodes, W4103 with the refusal when it does not — and this stage, which
+        // reads no byte, cannot know which; a second sentence from here is what §2.1 forbids.
+        // Rendlio.Images.Tests.MediaTranscodeTests is where the module's sentence is asserted.
+        WorksheetRunResult result = Run(Anchored(partName, contentType));
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.ExitCode.ShouldBe(0);
+
+        // The classification under the silence did not move: the part is still a raster, which is
+        // what hands it to the images module rather than to no one.
+        MediaParts.Classify(contentType, partName).Format.ShouldBe(MediaFormat.Raster);
+    }
+
     [Fact]
     public void A_worksheet_sourced_image_is_left_to_FS_03()
     {
         // The sheet background: §3 reads `picture` as a flag and never resolves its `@r:id`, and
         // FS-03 §10 reports it as W3015 + F-LAY-background `skipped` because Excel never prints one
         // at any milestone. A second sentence here would double-report one picture and take a
-        // background-only workbook to exit 2, which §10 explicitly does not want. Driven with a BMP
-        // rather than a PNG, so the silence is the source filter's doing and not the pass-through
-        // arm's.
+        // background-only workbook to exit 2, which §10 explicitly does not want. Driven with a
+        // metafile rather than a PNG or a raster, so the silence is the source filter's doing and
+        // not an arm's: this stage reports a metafile a drawing reaches, and says nothing about a
+        // pass-through payload or a raster whatever reaches it.
         WorksheetRunResult result = Run(TestPackage.WithWorksheetBody(
             """<sheetData/><picture r:id="rIdBg"/>""",
-            [Rel.Office("rIdBg", "image", "../media/background.bmp")],
-            ("xl/media/background.bmp", NotAnImage)));
+            [Rel.Office("rIdBg", "image", "../media/background.emf")],
+            ("xl/media/background.emf", NotAnImage)));
 
         result.Warnings.ShouldBeEmpty();
-        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Metafile);
         result.ExitCode.ShouldBe(0);
 
         // And the part really is in the graph — otherwise this test would pass for the wrong
         // reason, and the source filter would be untested.
         Graph(TestPackage.WithWorksheetBody(
                 """<sheetData/><picture r:id="rIdBg"/>""",
-                [Rel.Office("rIdBg", "image", "../media/background.bmp")],
-                ("xl/media/background.bmp", NotAnImage)))
+                [Rel.Office("rIdBg", "image", "../media/background.emf")],
+                ("xl/media/background.emf", NotAnImage)))
             .OfRole(PartRole.Image)
             .Select(static part => part.Target)
-            .ShouldBe(["xl/media/background.bmp"]);
+            .ShouldBe(["xl/media/background.emf"]);
     }
 
     [Fact]
@@ -262,10 +290,12 @@ public sealed class MediaPartsTests
         // sides over a committed package. What stays here is the FS-01 side: this front says
         // nothing.
         //
-        // Declared image/bmp, so a silence here is the filter's doing and not the pass-through arm's.
+        // Declared image/x-emf, which this stage reports when a drawing reaches it — so a silence
+        // here is the filter's doing and not the pass-through or the raster arm's, both of which are
+        // silent at this stage whatever the source.
         byte[] container = TestPackage.WithAnchoredMedia(
-            "xl/media/chartfill.bmp",
-            "image/bmp",
+            "xl/media/chartfill.emf",
+            "image/x-emf",
             anchor: TestPackage.MediaAnchor.Chart);
 
         WorksheetRunResult result = Run(container);
@@ -281,7 +311,7 @@ public sealed class MediaPartsTests
         // relationship resolved to nothing.
         GraphPart image = Graph(container).OfRole(PartRole.Image).ShouldHaveSingleItem();
 
-        image.Target.ShouldBe("xl/media/chartfill.bmp");
+        image.Target.ShouldBe("xl/media/chartfill.emf");
         image.Source.ShouldBe("xl/charts/chart1.xml");
         image.ReadMode.ShouldBe(PartReadMode.Recorded);
 
@@ -304,7 +334,7 @@ public sealed class MediaPartsTests
                 "[Content_Types].xml",
                 TestPackage.ContentTypes(
                     ("/xl/workbook.xml", TestPackage.WorkbookType),
-                    ("/xl/media/shared.bmp", "image/bmp"))),
+                    ("/xl/media/shared.emf", "image/x-emf"))),
             ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
             ("xl/workbook.xml", TestPackage.Workbook()),
             (
@@ -319,15 +349,15 @@ public sealed class MediaPartsTests
             ("xl/drawings/drawing1.xml", "<wsDr/>"),
             (
                 "xl/drawings/_rels/drawing1.xml.rels",
-                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.bmp"))),
+                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.emf"))),
             ("xl/drawings/drawing2.xml", "<wsDr/>"),
             (
                 "xl/drawings/_rels/drawing2.xml.rels",
-                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.bmp"))),
-            ("xl/media/shared.bmp", NotAnImage)));
+                TestPackage.Rels(Rel.Office("rId1", "image", "../media/shared.emf"))),
+            ("xl/media/shared.emf", NotAnImage)));
 
-        result.Count(ParseWarnings.MediaNotRendered).ShouldBe(1);
-        result.Feature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        result.Count(ParseWarnings.MetafileNotRendered).ShouldBe(1);
+        result.Feature(Features.F_IMG_Metafile, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -337,10 +367,10 @@ public sealed class MediaPartsTests
         // (IMG/raster-transcode's README records the measurement). There are no bytes and no format
         // to name, so this stage says nothing: an unreachable picture is the drawing's story, and
         // §2's walk has already recorded the arrow.
-        WorksheetRunResult result = Run(Anchored("xl/media/image1.bmp", "image/bmp", withMedia: false));
+        WorksheetRunResult result = Run(Anchored("xl/media/image1.emf", "image/x-emf", withMedia: false));
 
         result.Warnings.ShouldBeEmpty();
-        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Metafile);
         result.ExitCode.ShouldBe(0);
     }
 
@@ -351,14 +381,14 @@ public sealed class MediaPartsTests
         // within one call, not per call. Asserted so the pipeline's "called once, immediately after
         // the graph" is a requirement on the caller rather than a hope.
         var builder = new ReportBuilder(GuardedRun.Messages);
-        OpcPartGraph graph = Graph(Anchored("xl/media/image1.bmp", "image/bmp"));
+        OpcPartGraph graph = Graph(Anchored("xl/media/image1.emf", "image/x-emf"));
 
         MediaParts.Report(graph, builder);
         MediaParts.Report(graph, builder);
 
         CompatibilityReport report = GraphRun.Seal(builder);
         report.Warnings.Count(static warning =>
-            string.Equals(warning.Code, ParseWarnings.MediaNotRendered, StringComparison.Ordinal))
+            string.Equals(warning.Code, ParseWarnings.MetafileNotRendered, StringComparison.Ordinal))
             .ShouldBe(2);
     }
 

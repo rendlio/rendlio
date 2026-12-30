@@ -30,6 +30,17 @@
          that harness is a test project of its own: the same pattern as tests/Rendlio.Ooxml.Tests
          and tests/Rendlio.Layout.Tests. -->
     <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+
+    <!-- The three raster writers FS-01 §2.1's decoders were tested against, compiled in by source
+         for the same reason: the transcode's cases — an animated GIF, a frame smaller than its
+         screen, a multi-page TIFF, the refusals — are rasters those writers already produce
+         field by field, and a second set of writers here would be free to drift from the set the
+         decoders are held to. PngWriter comes with them because their own documentation names it
+         (and its stored-deflate helper) as the pattern they follow. -->
+    <Compile Include="..\Rendlio.Ir.Tests\BmpWriter.cs" />
+    <Compile Include="..\Rendlio.Ir.Tests\GifWriter.cs" />
+    <Compile Include="..\Rendlio.Ir.Tests\PngWriter.cs" />
+    <Compile Include="..\Rendlio.Ir.Tests\TiffWriter.cs" />
   </ItemGroup>
 
   <ItemGroup>

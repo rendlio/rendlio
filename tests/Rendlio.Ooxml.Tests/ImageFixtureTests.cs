@@ -13,17 +13,22 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// <para><b>These fixtures were written before their implementation</b>, which CONTRIBUTING.md's hard
-/// rules require and <c>FEATURE-REGISTRY-TOOLING.md</c> §6.3 dates: both feature rows are due a
+/// rules require and <c>FEATURE-REGISTRY-TOOLING.md</c> §6.3 dates: both feature rows were due a
 /// fixture at gate G1 because M1S and OUT content must be flagged honestly from G1. For several
-/// milestones the honest-flagging half was asserted as a *silence* — no W4101/W4102, no
-/// <c>F-IMG-*</c> occurrence — pinned so that closing the gap had to change these tests on purpose.
-/// It has: §2.1's M1 media-detection table now reports every drawing-anchored picture the codec has
-/// not normalised, so both packages carry one warning and one <c>unsupported</c> occurrence per
-/// media part and exit 2. W4101 is still owed and still absent, because its sentence claims a
-/// transcode that has not happened.</para>
-/// <para>Nothing here asserts a pixel. Decoding is the images module's at M1S; what the fixture
-/// owes that module is five parts a decoder can be handed, and the magic-byte assertions below are
-/// how the committed bytes are held to that independently of the generator.</para>
+/// milestones the honest-flagging half was asserted as a *silence*, then as §2.1's M1 detection —
+/// one W4103 and one <c>unsupported</c> occurrence per raster — each pinned so that the next step
+/// had to change these tests on purpose. RE-1253 was that step for the rasters: the images module
+/// transcodes all three, so the raster package's report is W4101 three times and
+/// <c>F-IMG-transcode</c> <c>rendered</c> three times at exit 0, written by a stage this project's
+/// harness does not reach — <c>Rendlio.Images.Tests.MediaTranscodeTests</c>,
+/// <c>Rendlio.Cli.Tests.CliImageFlaggingTests</c> and
+/// <c>Rendlio.Engine.Tests.RasterTranscodeConversionTests</c> read it. What this file holds of the
+/// raster package is the graph stage's half of that division: it says nothing about a raster. The
+/// metafile package is unchanged — W4102 and <c>unsupported</c> per part, exit 2 — because that row
+/// is OUT.</para>
+/// <para>Nothing here asserts a pixel. What the fixtures owe a decoder is five parts it can be
+/// handed, and the magic-byte assertions below are how the committed bytes are held to that
+/// independently of the generator.</para>
 /// </remarks>
 public sealed class ImageFixtureTests
 {
@@ -42,19 +47,21 @@ public sealed class ImageFixtureTests
     }
 
     /// <summary>
-    /// The two fixtures whose media parts fall in a <em>codec</em> arm of §2.1's M1 table — the
-    /// ones <see cref="Arm"/> can answer for.
+    /// The fixtures whose media parts fall in an arm of §2.1's media table that <em>this stage</em>
+    /// reports — the ones <see cref="Arm"/> can answer for. Since RE-1253 that is the metafile
+    /// package alone.
     /// </summary>
     /// <remarks>
-    /// <see cref="ImageFixtures.AnchoredPicture"/> is not here and must not be: its payloads are
-    /// pass-through, so §2.1's table gives them no warning and no codec row at all. What it earns
-    /// instead — <c>F-IMG-picture</c>, one occurrence per anchored frame — is recorded by layer 7's
-    /// picture arm (FS-03 §14.1, RE-1248), which this project's run harness does not reach. That
-    /// boundary is asserted below rather than skipped over, and end to end by
-    /// <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c>.
+    /// <see cref="ImageFixtures.RasterTranscode"/> left this list with RE-1253: its three rasters
+    /// are the images module's to transcode and to report, and the graph stage's silence about them
+    /// is asserted on its own below. <see cref="ImageFixtures.AnchoredPicture"/> was never here and
+    /// must not be: its payloads are pass-through, so §2.1's table gives them no warning and no
+    /// codec row at all. What it earns instead — <c>F-IMG-picture</c>, one occurrence per anchored
+    /// frame — is recorded by layer 7's picture arm (FS-03 §14.1, RE-1248), which this project's
+    /// run harness does not reach. That boundary is asserted below rather than skipped over, and end
+    /// to end by <c>Rendlio.Engine.Tests.DrawingFlaggingFixtureTests</c>.
     /// </remarks>
-    public static TheoryData<string> CodecFixtures =>
-        [ImageFixtures.RasterTranscode, ImageFixtures.VectorMetafile];
+    public static TheoryData<string> CodecFixtures => [ImageFixtures.VectorMetafile];
 
     /// <summary>Fixture, media part, and the bytes that part must start with.</summary>
     public static TheoryData<string, string, byte[]> MediaSignatures => new()
@@ -131,7 +138,8 @@ public sealed class ImageFixtureTests
         // FS-01 §2.1 lists both the `drawing` and the `image` relationship types, so the walk
         // follows the sheet to the drawing and the drawing to the media. The drawing is Streamed —
         // DrawingReader takes FS-03 §14's anchors out of it — and the media are still Recorded:
-        // their bytes are exposed by id and decoded by the M1S codec, not here.
+        // their bytes are exposed by id and opened by the images module a stage later (a raster is
+        // decoded there since RE-1253), not here.
         OpcPartGraph graph = Graph(fixture).Graph.ShouldNotBeNull();
 
         GraphPart drawing = graph.OfRole(PartRole.Drawing).ToList().ShouldHaveSingleItem();
@@ -179,10 +187,10 @@ public sealed class ImageFixtureTests
     [MemberData(nameof(CodecFixtures))]
     public void Every_media_part_is_flagged_and_the_run_exits_two(string fixture)
     {
-        // §2.1's M1 media-detection table: one warning and one `unsupported` occurrence per media
-        // part, which FS-01 §7's ladder resolves to `unsupported-content` and exit 2. The count is
-        // the number of media parts, not one per package — three rasters are three pictures
-        // missing from the output, and a report that said "an image" would understate it.
+        // §2.1's media table: one warning and one `unsupported` occurrence per media part, which
+        // FS-01 §7's ladder resolves to `unsupported-content` and exit 2. The count is the number of
+        // media parts, not one per package — two metafiles are two pictures missing from the output,
+        // and a report that said "an image" would understate it.
         WorksheetRunResult result = Run(fixture);
         int media = ImageFixtures.Media(fixture).Count;
 
@@ -199,9 +207,8 @@ public sealed class ImageFixtureTests
             .ShouldBe(ImageFixtures.Media(fixture).Select(static spec => spec.PartName));
         entry.Detail.ShouldNotBeNullOrWhiteSpace();
 
-        // And no `rendered` claim beside the honest one. §2.1 gives the transcode arm `rendered`
-        // once the codec exists; until it does, a second entry saying so would put both readings
-        // in one report with no way to tell which occurrence each covered.
+        // And no `rendered` claim beside the honest one: a second entry saying so would put both
+        // readings in one report with no way to tell which occurrence each covered.
         result.HasFeature(featureId, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
@@ -235,14 +242,34 @@ public sealed class ImageFixtureTests
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
-    public void W4101_stays_unraised_until_a_transcode_actually_happens(string fixture)
+    public void The_graph_stage_never_raises_W4101(string fixture)
     {
         // W4101's sentence is "Image '{name}' transcoded ({codec} → png)", which is a claim about
-        // work that was done. No codec exists, so nothing may say it — that is why §2.1's M1 table
-        // needed W4103 rather than reusing this code, and why the assertion outlives the gap: when
-        // the codec lands, W4101 arrives here alongside a `rendered` status and this test moves
-        // with it rather than being deleted.
+        // work that was done — and the work is the images module's (RE-1253), a stage after this
+        // one. This stage opens no media part, so it may never say it, over any fixture; the raster
+        // package's three W4101 are asserted where they are raised
+        // (Rendlio.Images.Tests.MediaTranscodeTests).
         Run(fixture).Has(ParseWarnings.ImageTranscoded).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_raster_package_is_left_to_the_images_module_and_this_stage_says_nothing()
+    {
+        // README assertions 4 and 5 from this stage's side. Until RE-1253 the M1 media-detection
+        // table reported each of the three rasters here — W4103 and F-IMG-transcode `unsupported`,
+        // exit 2 — because no codec existed. The images module now transcodes them, and its W4101
+        // is the one sentence each part earns; a W4103 from here as well would be two sentences
+        // about one picture, which FS-01 §2.1 forbids, and a false one.
+        WorksheetRunResult result = Run(ImageFixtures.RasterTranscode);
+
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldNotContain(static entry => entry.Id == Features.F_IMG_Transcode);
+        result.ExitCode.ShouldBe(0);
+
+        // And the three parts really are rasters to this stage — classified, and handed on.
+        ImageFixtures.Media(ImageFixtures.RasterTranscode)
+            .Select(static spec => MediaParts.Classify(spec.ContentType, spec.PartName).Format)
+            .ShouldAllBe(static format => format == MediaFormat.Raster);
     }
 
     [Theory]
@@ -288,11 +315,11 @@ public sealed class ImageFixtureTests
     /// <remarks>
     /// Total over <see cref="CodecFixtures"/> and deliberately not over
     /// <see cref="ImageFixtures.All"/>: <see cref="ImageFixtures.AnchoredPicture"/> falls in no
-    /// codec arm, and a silent default here would have let it answer with some other fixture's.
+    /// codec arm, and <see cref="ImageFixtures.RasterTranscode"/>'s is the images module's since
+    /// RE-1253 — a silent default here would have let either answer with some other fixture's.
     /// </remarks>
     private static (string Code, string FeatureId) Arm(string fixture) => fixture switch
     {
-        ImageFixtures.RasterTranscode => (ParseWarnings.MediaNotRendered, Features.F_IMG_Transcode),
         ImageFixtures.VectorMetafile => (ParseWarnings.MetafileNotRendered, Features.F_IMG_Metafile),
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),

@@ -149,15 +149,22 @@ public static class ParseWarnings
     /// <summary>An enumeration attribute carries a value outside its declared set (§6).</summary>
     public const string UnknownEnumValue = "W2010";
 
-    /// <summary>A raster image was re-encoded as PNG for the IR (§2.1).</summary>
+    /// <summary>
+    /// A BMP, GIF or TIFF image was decoded and re-encoded as PNG for the IR (§2.1). Info: the
+    /// picture is on the page. Raised by the images module (<c>Rendlio.Images.MediaNormalisation</c>)
+    /// once per part it transcodes, since RE-1253.
+    /// </summary>
     public const string ImageTranscoded = "W4101";
 
     /// <summary>An EMF/WMF vector metafile is not rendered (§2.1).</summary>
     public const string MetafileNotRendered = "W4102";
 
     /// <summary>
-    /// An anchored picture whose format the IR does not admit is not rendered (§2.1). W4101's
-    /// sentence claims a transcode, so it cannot stand in for one that has not happened.
+    /// An anchored picture's part was not normalised into a payload the IR admits, so it is not
+    /// rendered (§2.1): a declared format §2.1 names no arm for (raised by
+    /// <see cref="MediaParts.Report"/>), a JPEG, PNG or raster part whose header does not read, or a
+    /// raster its decoder refused (both raised by the images module). W4101's sentence claims a
+    /// transcode, so it cannot stand in for one that did not happen.
     /// </summary>
     public const string MediaNotRendered = "W4103";
 
@@ -175,8 +182,8 @@ public static class ParseWarnings
     /// <c>image/svg+xml</c> arm, so an SVG part is still <see cref="MediaFormat.Unrecognised"/>
     /// and reports <see cref="MediaNotRendered"/>; RE-1254 lands the arm with the reader and the
     /// fixtures. The code lives here from the moment FS-01's warning table names it, which is what
-    /// <see cref="ImageTranscoded"/> — W4101, the M1S codec's — has done since that paragraph was
-    /// written.</para>
+    /// <see cref="ImageTranscoded"/> — W4101, the codec's — did from the day §2.1's codec paragraph
+    /// was written until the codec raised it (RE-1253).</para>
     /// </remarks>
     public const string SvgNotRendered = "W4104";
 

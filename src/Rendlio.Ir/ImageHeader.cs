@@ -18,6 +18,20 @@ public enum ImageCodec
 
     /// <summary>JPEG (ITU-T T.81) in JFIF or Exif framing. <see cref="IrImage.Codec"/> token <c>"jpeg"</c>.</summary>
     Jpeg = 2,
+
+    /// <summary>
+    /// Windows BMP / DIB — the first of the three raster formats FS-01 §2.1 decodes and
+    /// re-encodes as PNG. <b>Never</b> an <see cref="IrImage.Codec"/> token: FS-08 §3 admits
+    /// <c>png</c> and <c>jpeg</c> alone, so a payload whose bytes read as this is one the images
+    /// module was meant to transcode before it reached the IR.
+    /// </summary>
+    Bmp = 3,
+
+    /// <summary>GIF87a or GIF89a — FS-01 §2.1's second transcode. Never an IR token, for the same reason.</summary>
+    Gif = 4,
+
+    /// <summary>Classic TIFF in either byte order — FS-01 §2.1's third transcode. Never an IR token either.</summary>
+    Tiff = 5,
 }
 
 /// <summary>
@@ -68,8 +82,10 @@ public enum JpegProcess
 }
 
 /// <summary>
-/// What a PNG's <c>IHDR</c> or a JPEG's <c>SOFn</c> says about an image, read out of the encoded
-/// bytes without decoding a single pixel.
+/// What a PNG's <c>IHDR</c> or a JPEG's <c>SOFn</c> says about an image — and, for the three
+/// rasters FS-01 §2.1 transcodes, what a BMP's DIB header, a GIF's logical screen descriptor or a
+/// TIFF's first IFD says about its bounds — read out of the encoded bytes without decoding a
+/// single pixel.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -92,6 +108,19 @@ public enum JpegProcess
 /// which is the property the guard is buying.
 /// </para>
 /// <para>
+/// <b>The three transcode formats are read for their bounds and nothing else (RE-1253).</b> FS-01
+/// §2.1 hands a BMP, GIF or TIFF to <see cref="BmpDecoder"/>, <see cref="GifDecoder"/> or
+/// <see cref="TiffDecoder"/>, and FS-12 §11.2 puts this reader in front of each exactly as it is
+/// in front of <see cref="PngDecoder"/>: the guard multiplies the bounds read here and the decoder
+/// is never invoked for an image they put over the cap. So a BMP is read to its DIB header's
+/// <c>biWidth</c>/<c>biHeight</c>, a GIF to its logical screen descriptor — the canvas the decoder
+/// composites its first frame onto, and so the raster it returns — and a TIFF through one bounded
+/// walk of its first IFD to <c>ImageWidth</c> and <c>ImageLength</c>, with no strip read. Every
+/// other member of the record stays at its default for these three: what a pixel holds is the
+/// decoder's to say, and a field read here only to be read again there would be a second reading
+/// free to disagree with the first.
+/// </para>
+/// <para>
 /// <b>It never throws.</b> The input is attacker-controlled by construction — FS-12 §2's threat
 /// model puts image bytes inside the workbook — so every read is bounds-checked against the span
 /// and a malformed header is <see langword="false"/> with <c>header</c> left at
@@ -111,22 +140,28 @@ public enum JpegProcess
 /// </para>
 /// </remarks>
 /// <param name="Codec">Which encoded form the bytes are.</param>
-/// <param name="Width">Pixel width; never zero and never above <see cref="int.MaxValue"/>.</param>
+/// <param name="Width">
+/// Pixel width; never zero and never above <see cref="int.MaxValue"/>. For a GIF, the logical
+/// screen's — the canvas <see cref="GifDecoder"/> returns — and not the first frame's.
+/// </param>
 /// <param name="Height">Pixel height; never zero and never above <see cref="int.MaxValue"/>.</param>
 /// <param name="BitDepth">
 /// Bits per sample: a PNG's <c>IHDR</c> bit depth (1, 2, 4, 8 or 16), or a JPEG's <c>SOFn</c>
 /// sample precision — the same number <see cref="JpegPrecision"/> carries, repeated here so a
-/// caller that does not care which codec it has still has one field to read.
+/// caller that does not care which codec it has still has one field to read. Zero for a BMP, a
+/// GIF or a TIFF, which are read for their bounds alone (see the remarks).
 /// </param>
 /// <param name="Components">
 /// Samples per pixel: 1, 2, 3 or 4 for a PNG, by <see cref="PngColorType"/> (an indexed image has
 /// one, the palette index); a JPEG's <c>SOFn</c> component count <c>Nf</c>, so 3 for YCbCr and 4
-/// for CMYK or YCCK.
+/// for CMYK or YCCK. Zero for a BMP, a GIF or a TIFF.
 /// </param>
 /// <param name="HasAlpha">
 /// Whether the image carries transparency: PNG colour type 4 or 6, or a <c>tRNS</c> chunk before
 /// the first <c>IDAT</c>. Always <see langword="false"/> for a JPEG, which has no alpha channel in
-/// any process ITU-T T.81 defines.
+/// any process ITU-T T.81 defines. <see langword="false"/> for a BMP, a GIF or a TIFF because it is
+/// not read for them: whether one of those carries transparency is the alpha plane its decoder
+/// returns, not a header field.
 /// </param>
 /// <param name="Interlaced">PNG Adam7 interlacing (<c>IHDR</c> interlace method 1).</param>
 /// <param name="PngColorType">
@@ -201,6 +236,27 @@ public readonly record struct ImageHeader(
     /// <summary><c>IHDR</c>'s payload is exactly this long (PNG 1.2 §11.2.2).</summary>
     private const int IhdrLength = 13;
 
+    /// <summary><c>BITMAPFILEHEADER</c> is this long, and the DIB header's size field follows it.</summary>
+    private const int BmpFileHeaderLength = 14;
+
+    /// <summary><c>BITMAPCOREHEADER</c>'s size — the one DIB header whose extents are 16-bit.</summary>
+    private const uint BmpCoreHeader = 12;
+
+    /// <summary>
+    /// A GIF's signature and its logical screen descriptor: <c>GIF87a</c> or <c>GIF89a</c>, then the
+    /// two 16-bit screen extents, the packed field, the background index and the aspect ratio.
+    /// </summary>
+    private const int GifHeaderLength = 13;
+
+    /// <summary>TIFF's own header: the byte order, 42, and the first IFD's offset.</summary>
+    private const int TiffHeaderLength = 8;
+
+    /// <summary>TIFF 6.0's <c>ImageWidth</c> tag.</summary>
+    private const int TiffImageWidth = 256;
+
+    /// <summary>TIFF 6.0's <c>ImageLength</c> tag — the image's height.</summary>
+    private const int TiffImageLength = 257;
+
     /// <summary>
     /// The most IFD entries an Exif <c>APP1</c> walk will look at. An <c>APP1</c> payload is at
     /// most 65 533 bytes and a directory entry is 12, so 5 461 is already more than can be there;
@@ -229,9 +285,11 @@ public readonly record struct ImageHeader(
     /// What the header said, when this returns <see langword="true"/>; <c>default</c> otherwise.
     /// </param>
     /// <returns>
-    /// Whether the bytes opened with a PNG signature or a JPEG <c>SOI</c> <em>and</em> carried a
-    /// well-formed <c>IHDR</c> or <c>SOFn</c> behind it. A recognised codec with a malformed or
-    /// absent header is <see langword="false"/>, as is anything else.
+    /// Whether the bytes opened with a PNG signature, a JPEG <c>SOI</c>, a GIF signature, a BMP's
+    /// <c>BM</c> or a classic TIFF's byte-order mark <em>and</em> carried a well-formed header
+    /// behind it — <c>IHDR</c>, <c>SOFn</c>, a logical screen descriptor, a DIB header, or a first
+    /// IFD stating both extents. A recognised codec with a malformed or absent header is
+    /// <see langword="false"/>, as is anything else, BigTIFF included.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -240,7 +298,16 @@ public readonly record struct ImageHeader(
     /// admits <c>Y = 0</c> only for a frame whose true height arrives later in a <c>DNL</c> marker
     /// — which is past the entropy-coded data this walk does not enter. Either way the number
     /// FS-12 §11.2 multiplies is not there, and a guard that multiplied by zero would pass every
-    /// such file.
+    /// such file. The three transcode formats are held to the same rule, which is also the one
+    /// their decoders refuse a zero extent by.
+    /// </para>
+    /// <para>
+    /// <b>A BMP's DIB header is read at five sizes, one more than <see cref="BmpDecoder"/>
+    /// decodes.</b> OS/2 2.x's 64-byte <c>BITMAPCOREHEADER2</c> keeps its extents where
+    /// <c>BITMAPINFOHEADER</c> does and diverges only after <c>biCompression</c>, so its bounds are
+    /// read here and FS-12 §11.2 can measure it — and the decoder then refuses it by name, which is
+    /// a sentence FS-01 §2.1's report can carry. A header this method could not read would reach
+    /// the report only as one that does not read.
     /// </para>
     /// <para>
     /// <b>A JPEG walk does not stop at the first <c>SOFn</c>; it stops at <c>SOS</c>.</b> The
@@ -267,8 +334,273 @@ public readonly record struct ImageHeader(
             return TryReadJpeg(bytes, out header);
         }
 
+        // The three FS-01 §2.1 transcodes, each recognised by its own signature — none of which any
+        // of the others, or either codec above, can open with.
+        if (bytes.Length >= 6 && (bytes[..6].SequenceEqual("GIF87a"u8) || bytes[..6].SequenceEqual("GIF89a"u8)))
+        {
+            return TryReadGif(bytes, out header);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 'B' && bytes[1] == 'M')
+        {
+            return TryReadBmp(bytes, out header);
+        }
+
+        if (bytes.Length >= 4 && IsTiffSignature(bytes, out bool littleEndian))
+        {
+            return TryReadTiff(bytes, littleEndian, out header);
+        }
+
         return false;
     }
+
+    /// <summary>Reads a BMP's bounds out of its DIB header.</summary>
+    /// <param name="bytes">The encoded image; <c>BM</c> is already matched.</param>
+    /// <param name="header">The bounds, when the DIB header was one this reader takes.</param>
+    /// <returns>Whether a DIB header of a known size stated two positive extents.</returns>
+    private static bool TryReadBmp(ReadOnlySpan<byte> bytes, out ImageHeader header)
+    {
+        header = default;
+
+        if (bytes.Length < BmpFileHeaderLength + 4)
+        {
+            return false;
+        }
+
+        uint size = BinaryPrimitives.ReadUInt32LittleEndian(bytes[BmpFileHeaderLength..]);
+        if (size is not (BmpCoreHeader or 40 or 64 or 108 or 124) || bytes.Length < BmpFileHeaderLength + size)
+        {
+            return false;
+        }
+
+        long width;
+        long height;
+        if (size == BmpCoreHeader)
+        {
+            width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[18..]);
+            height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[20..]);
+        }
+        else
+        {
+            // A negative biHeight is a top-down bitmap of that many rows. Negated in long, because
+            // int.MinValue has no positive counterpart — the order BmpDecoder takes the two steps in.
+            width = BinaryPrimitives.ReadInt32LittleEndian(bytes[18..]);
+            height = Math.Abs((long)BinaryPrimitives.ReadInt32LittleEndian(bytes[22..]));
+        }
+
+        if (width <= 0 || width > int.MaxValue || height <= 0 || height > int.MaxValue)
+        {
+            return false;
+        }
+
+        header = Bounds(ImageCodec.Bmp, (int)width, (int)height);
+        return true;
+    }
+
+    /// <summary>Reads a GIF's logical screen descriptor.</summary>
+    /// <param name="bytes">The encoded image; the signature is already matched.</param>
+    /// <param name="header">The screen's bounds, when it states two non-zero extents.</param>
+    /// <returns>Whether the descriptor was there and stated a screen with pixels in it.</returns>
+    /// <remarks>
+    /// The screen and not the first frame, because the screen is what <see cref="GifDecoder"/>
+    /// returns — GIF89a §18 makes it the picture's extent and §20 places each frame inside it — so
+    /// it is the number of pixels a decode allocates, which is what FS-12 §11.2 is bounding.
+    /// </remarks>
+    private static bool TryReadGif(ReadOnlySpan<byte> bytes, out ImageHeader header)
+    {
+        header = default;
+
+        if (bytes.Length < GifHeaderLength)
+        {
+            return false;
+        }
+
+        int width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]);
+        int height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[8..]);
+        if (width == 0 || height == 0)
+        {
+            return false;
+        }
+
+        header = Bounds(ImageCodec.Gif, width, height);
+        return true;
+    }
+
+    /// <summary>Whether the first four bytes are a classic TIFF header's: <c>II</c> or <c>MM</c>, then 42.</summary>
+    /// <param name="bytes">At least four bytes.</param>
+    /// <param name="littleEndian">Whether the file is <c>II</c>-ordered.</param>
+    /// <returns>Whether they are; BigTIFF's 43 is not.</returns>
+    private static bool IsTiffSignature(ReadOnlySpan<byte> bytes, out bool littleEndian)
+    {
+        littleEndian = bytes[0] == 0x49 && bytes[1] == 0x49;
+        bool bigEndian = bytes[0] == 0x4D && bytes[1] == 0x4D;
+        return (littleEndian || bigEndian) && ReadUInt16(bytes[2..], littleEndian) == 42;
+    }
+
+    /// <summary>
+    /// Walks a TIFF's first IFD — and nothing past it — for <c>ImageWidth</c> and
+    /// <c>ImageLength</c>.
+    /// </summary>
+    /// <param name="bytes">The encoded image; the header's first four bytes are already matched.</param>
+    /// <param name="littleEndian">Whether the file is <c>II</c>-ordered.</param>
+    /// <param name="header">The bounds, when the directory stated both once each.</param>
+    /// <returns>Whether the first IFD lay inside the input and stated two positive extents.</returns>
+    /// <remarks>
+    /// Bounded twice: the entry count is a 16-bit field, and the whole directory has to lie inside
+    /// the input before one entry of it is read — a count running past the end is a directory
+    /// whose bounds may sit in the part the walk cannot see. No strip offset is followed and no
+    /// later IFD is visited; how many pages the chain holds is <see cref="TiffDecoder"/>'s to count.
+    /// </remarks>
+    private static bool TryReadTiff(ReadOnlySpan<byte> bytes, bool littleEndian, out ImageHeader header)
+    {
+        header = default;
+
+        if (bytes.Length < TiffHeaderLength)
+        {
+            return false;
+        }
+
+        // Inside the file and past its own header, as TiffDecoder holds an IFD — and room for the
+        // two-byte entry count with it.
+        uint offset = ReadUInt32(bytes[4..], littleEndian);
+        if (offset < TiffHeaderLength || offset > bytes.Length - 2)
+        {
+            return false;
+        }
+
+        int at = (int)offset;
+        int entries = ReadUInt16(bytes[at..], littleEndian);
+        at += 2;
+
+        if (at + ((long)entries * IfdEntryLength) > bytes.Length)
+        {
+            return false;
+        }
+
+        long width = 0;
+        long height = 0;
+        for (int index = 0; index < entries; index++)
+        {
+            ReadOnlySpan<byte> entry = bytes.Slice(at + (index * IfdEntryLength), IfdEntryLength);
+            int tag = ReadUInt16(entry, littleEndian);
+            if (tag is not (TiffImageWidth or TiffImageLength))
+            {
+                continue;
+            }
+
+            // A directory that names either tag twice states two bounds, and this walk does not
+            // choose between them — TiffDecoder refuses any repeated tag outright. A zero is refused
+            // as it is for every other codec, which is also what makes "already seen" a non-zero test.
+            if ((tag == TiffImageWidth ? width : height) != 0
+                || !TryReadTiffValue(bytes, entry, littleEndian, out long value)
+                || value <= 0
+                || value > int.MaxValue)
+            {
+                return false;
+            }
+
+            if (tag == TiffImageWidth)
+            {
+                width = value;
+            }
+            else
+            {
+                height = value;
+            }
+        }
+
+        if (width == 0 || height == 0)
+        {
+            return false;
+        }
+
+        header = Bounds(ImageCodec.Tiff, (int)width, (int)height);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the first value of one IFD entry the way <see cref="TiffDecoder"/> reads it: a
+    /// <c>BYTE</c>, <c>SHORT</c> or <c>LONG</c>, in the entry's own four-byte value field when the
+    /// values fit there and behind the offset that field holds otherwise (TIFF 6.0 §Section 2).
+    /// </summary>
+    /// <param name="tiff">The encoded image.</param>
+    /// <param name="entry">The twelve-byte entry.</param>
+    /// <param name="littleEndian">Whether the file is <c>II</c>-ordered.</param>
+    /// <param name="value">The first value, when there is one to read.</param>
+    /// <returns>
+    /// Whether the entry's type is one of the three, it holds at least one value, and every value it
+    /// declares lies inside the input — the decoder's own conditions, so a bound read here is one it
+    /// reads too.
+    /// </returns>
+    private static bool TryReadTiffValue(
+        ReadOnlySpan<byte> tiff,
+        ReadOnlySpan<byte> entry,
+        bool littleEndian,
+        out long value)
+    {
+        value = 0;
+
+        int size = ReadUInt16(entry[2..], littleEndian) switch
+        {
+            1 => 1,
+            3 => 2,
+            4 => 4,
+            _ => 0,
+        };
+
+        uint count = ReadUInt32(entry[4..], littleEndian);
+        if (size == 0 || count == 0)
+        {
+            return false;
+        }
+
+        long declared = (long)count * size;
+        ReadOnlySpan<byte> values = entry[8..];
+        if (declared > 4)
+        {
+            uint offset = ReadUInt32(values, littleEndian);
+            if (offset < TiffHeaderLength || offset + declared > tiff.Length)
+            {
+                return false;
+            }
+
+            values = tiff[(int)offset..];
+        }
+
+        value = size switch
+        {
+            1 => values[0],
+            2 => ReadUInt16(values, littleEndian),
+            _ => ReadUInt32(values, littleEndian),
+        };
+
+        return true;
+    }
+
+    /// <summary>
+    /// A header for one of the three transcode formats: the codec and its bounds, and every other
+    /// member at its default (see the type's remarks).
+    /// </summary>
+    /// <param name="codec"><see cref="ImageCodec.Bmp"/>, <see cref="ImageCodec.Gif"/> or <see cref="ImageCodec.Tiff"/>.</param>
+    /// <param name="width">Pixel width, positive.</param>
+    /// <param name="height">Pixel height, positive.</param>
+    /// <returns>The header.</returns>
+    private static ImageHeader Bounds(ImageCodec codec, int width, int height) => new(
+        Codec: codec,
+        Width: width,
+        Height: height,
+        BitDepth: 0,
+        Components: 0,
+        HasAlpha: false,
+        Interlaced: false,
+        PngColorType: 0,
+        JpegProcess: JpegProcess.None,
+        JpegPrecision: 0,
+        JpegAdobeApp14: null,
+        JpegExifOrientation: null,
+        PngGamma: null,
+        PngHasSrgbChunk: false,
+        PngHasIccp: false);
 
     /// <summary>
     /// Walks a PNG's chunks from the signature to the first <c>IDAT</c>.
@@ -717,18 +1049,21 @@ public readonly record struct ImageHeader(
         return null;
     }
 
-    /// <summary>Reads a 16-bit value in the byte order the Exif segment declared.</summary>
+    /// <summary>
+    /// Reads a 16-bit value in the byte order a TIFF structure declared — an Exif segment's, which
+    /// is one, or a TIFF file's own.
+    /// </summary>
     /// <param name="source">At least two bytes.</param>
-    /// <param name="littleEndian">Whether the segment is <c>II</c>-ordered.</param>
+    /// <param name="littleEndian">Whether the structure is <c>II</c>-ordered.</param>
     /// <returns>The value.</returns>
     private static int ReadUInt16(ReadOnlySpan<byte> source, bool littleEndian) =>
         littleEndian
             ? BinaryPrimitives.ReadUInt16LittleEndian(source)
             : BinaryPrimitives.ReadUInt16BigEndian(source);
 
-    /// <summary>Reads a 32-bit value in the byte order the Exif segment declared.</summary>
+    /// <summary>Reads a 32-bit value in the byte order a TIFF structure declared.</summary>
     /// <param name="source">At least four bytes.</param>
-    /// <param name="littleEndian">Whether the segment is <c>II</c>-ordered.</param>
+    /// <param name="littleEndian">Whether the structure is <c>II</c>-ordered.</param>
     /// <returns>The value.</returns>
     private static uint ReadUInt32(ReadOnlySpan<byte> source, bool littleEndian) =>
         littleEndian

@@ -30,6 +30,7 @@ RE-1248 closed the loss itself, and the entry moved with it:
 | what the report said before RE-1157 | `F-IMG-transcode` `unsupported`, W4103, exit 2 | **nothing at all**, exit 0 |
 | from RE-1157 | unchanged | `F-IMG-picture` `unsupported`, no warning, exit 2 |
 | since RE-1248 | the same rows, its per-frame `F-IMG-picture` `unsupported` now written by the picture arm | `F-IMG-picture` `rendered` ×2, no warning; a diagnose exits 0 |
+| since RE-1253 | W4101 ×3 (info), `F-IMG-transcode` and `F-IMG-picture` `rendered` ×3 each — the three rasters transcoded to PNG and drawn; a diagnose exits 0 | unchanged |
 
 ## The package
 

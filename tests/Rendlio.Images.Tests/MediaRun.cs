@@ -7,13 +7,19 @@ using Rendlio.Report;
 namespace Rendlio.Images.Tests;
 
 /// <summary>What one media-normalisation pass produced.</summary>
-/// <param name="Report">The sealed compat report, built the way the engine builds it.</param>
+/// <param name="Report">The sealed compat report, built the way a conversion builds it.</param>
+/// <param name="Diagnosis">
+/// The same accumulator sealed as a <c>diagnose</c> builds it, which keeps the <c>rendered</c>
+/// entries FS-09 §3 drops from a conversion's report — where a transcode that carried its whole
+/// source is visible at all.
+/// </param>
 /// <param name="Workbook">
 /// The model the pass returned, or <see langword="null"/> when a guard stopped the run.
 /// </param>
 /// <param name="Fault">The guard exception, or <see langword="null"/> when the run completed.</param>
 internal sealed record MediaRunResult(
     CompatibilityReport Report,
+    CompatibilityReport Diagnosis,
     WorkbookModel? Workbook,
     ContainerGuardException? Fault)
 {
@@ -52,21 +58,33 @@ internal sealed record MediaRunResult(
     internal bool HasFeature(string id, FeatureStatus status) =>
         Report.Features.Any(entry =>
             string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status);
+
+    /// <summary>
+    /// The single <see cref="Diagnosis"/> entry for an id and status — the form a <c>rendered</c>
+    /// one has to be read in — failing when there is not exactly one.
+    /// </summary>
+    internal FeatureEntry Diagnosed(string id, FeatureStatus status) =>
+        Diagnosis.Features
+            .Where(entry => string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status)
+            .ToList()
+            .ShouldHaveSingleItem();
 }
 
 /// <summary>
 /// Drives FS-01 §2.1's images module over a container exactly as <c>WorkbookLoading.Load</c> does:
 /// the part graph, <c>MediaParts.Report</c>, the §3.1 intake, FS-03 §14's frame pass, then
-/// <see cref="MediaNormalisation.Apply"/>.
+/// <see cref="MediaNormalisation.Apply"/> — or, for a test that has to watch the transcode's calls,
+/// <see cref="MediaNormalisation.ApplyWith"/> over seams it built.
 /// </summary>
 /// <remarks>
 /// <para><b>The whole prefix, not just the call under test.</b> Two of this module's rules are
-/// about what it does <em>not</em> say — a raster part is reported by <c>MediaParts</c> and not
-/// again here, and a picture frame is reported by no stage here at all: since RE-1248 its
-/// <c>F-IMG-picture</c> occurrence is layer 7's picture arm's, which reads the media table this pass
-/// fills — and neither is assertable against a report that only this pass wrote into. So the rig
-/// records what the stages before it record, and the counts these tests read are the counts a
-/// conversion's MODEL stage produces.</para>
+/// about what it does <em>not</em> say — a metafile or an unrecognised part is reported by
+/// <c>MediaParts</c> and not again here, while a raster is reported here and not there; and a
+/// picture frame is reported by no stage here at all: since RE-1248 its <c>F-IMG-picture</c>
+/// occurrence is layer 7's picture arm's, which reads the media table this pass fills — and none of
+/// that is assertable against a report that only this pass wrote into. So the rig records what the
+/// stages before it record, and the counts these tests read are the counts a conversion's MODEL
+/// stage produces.</para>
 /// <para><b>Not through <c>WorkbookLoading</c> itself</b>, which lives in <c>Rendlio.Engine</c> —
 /// one stage further down FS-00 §4's order than this assembly may reference. The two sequences are
 /// held equal by <c>Rendlio.Engine.Tests.WorkbookLoadingTests</c>, which asserts the same media
@@ -87,8 +105,15 @@ internal static class MediaRun
     /// <summary>Runs the pass over container bytes.</summary>
     /// <param name="container">The container bytes.</param>
     /// <param name="limits">Limits for the run; the FS-12 §5 defaults when omitted.</param>
+    /// <param name="seams">
+    /// The transcode's registration and decoders, built over the run's governor — or
+    /// <see langword="null"/> for the conversion's own (<see cref="MediaNormalisation.Apply"/>).
+    /// </param>
     /// <returns>The outcome.</returns>
-    internal static MediaRunResult Of(byte[] container, ResourceLimits? limits = null)
+    internal static MediaRunResult Of(
+        byte[] container,
+        ResourceLimits? limits = null,
+        Func<ResourceGovernor, TranscodeSeams>? seams = null)
     {
         ArgumentNullException.ThrowIfNull(container);
 
@@ -106,7 +131,9 @@ internal static class MediaRun
             MediaParts.Report(graph, builder);
             WorkbookIntake intake = WorkbookIntakeReader.Read(package, graph, governor, builder);
             DrawingFrames.Report(intake.Workbook, builder);
-            workbook = MediaNormalisation.Apply(package, graph, governor, builder, intake.Workbook);
+            workbook = seams is null
+                ? MediaNormalisation.Apply(package, graph, governor, builder, intake.Workbook)
+                : MediaNormalisation.ApplyWith(package, graph, governor, builder, intake.Workbook, seams(governor));
         }
         catch (ContainerGuardException exception)
         {
@@ -114,15 +141,24 @@ internal static class MediaRun
             fault.Fault.Report(builder);
         }
 
-        return new MediaRunResult(builder.Build(Envelope(container, fault)), workbook, fault);
+        ReportEnvelope envelope = Envelope(container, fault);
+        return new MediaRunResult(
+            builder.Build(envelope),
+            builder.Build(envelope with { Mode = ReportMode.Diagnose }),
+            workbook,
+            fault);
     }
 
     /// <summary>Runs the pass over a committed fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">The fixture, named <c>AREA/name</c>.</param>
     /// <param name="limits">Limits for the run; the FS-12 §5 defaults when omitted.</param>
+    /// <param name="seams">The transcode's seams, or <see langword="null"/> for the conversion's own.</param>
     /// <returns>The outcome.</returns>
-    internal static MediaRunResult OfFixture(string fixture, ResourceLimits? limits = null) =>
-        Of(File.ReadAllBytes(RepoPaths.FixtureInput(fixture)), limits);
+    internal static MediaRunResult OfFixture(
+        string fixture,
+        ResourceLimits? limits = null,
+        Func<ResourceGovernor, TranscodeSeams>? seams = null) =>
+        Of(File.ReadAllBytes(RepoPaths.FixtureInput(fixture)), limits, seams);
 
     /// <summary>The SHA-256 of a payload, lower-case hex — the form the report's own hashes take.</summary>
     /// <param name="bytes">The payload.</param>

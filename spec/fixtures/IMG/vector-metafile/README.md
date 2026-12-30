@@ -70,7 +70,8 @@ difference, and pinning it is the images module's business, not this package's.
    and each occurrence's location carries the part name in `objectId`.
 5. **No W4101 — permanently, not pending.** Nothing will ever transcode a metafile: the
    `F-IMG-metafile` row is **OUT**. Read the difference against `IMG/raster-transcode`, whose
-   identically-worded assertion 5 *is* a milestone pin. See below.
+   identically-worded assertion 5 *was* a milestone pin — and was released by the codec (RE-1253).
+   See below.
 6. The committed EMF starts with `EMR_HEADER` (`iType` 1, `nSize` 88) and carries
    `ENHMETA_SIGNATURE` — `" EMF"` — at offset 40; the committed WMF starts with the placeable key.
    A leading record type is not on its own an EMF, which is why the signature is asserted
@@ -112,9 +113,11 @@ milestone's. The `F-IMG-metafile` row is **OUT** — permanently out of scope �
 decode one of these parts, no W4101 will ever name one, and the status will never become `rendered`.
 Assertion 5's "no W4101" is therefore a **permanent property of this package**.
 
-`IMG/raster-transcode` carries the same three words and means the opposite by them: there, W4101 and
-`rendered` are genuinely still owed, its assertion 5 is a **milestone pin**, and landing the M1S
-codec has to red it. The two READMEs are worth reading side by side for exactly that reason — a
+`IMG/raster-transcode` carried the same three words and meant the opposite by them: there, W4101 and
+`rendered` were genuinely owed, its assertion 5 was a **milestone pin**, and landing the codec had to
+red it. RE-1253 landed it and the pin did its job — that package now reports W4101 three times and
+`rendered`, at exit 0, while this one still says W4102 and `unsupported` and always will. The two
+READMEs are worth reading side by side for exactly that reason — a
 later reader has to be able to tell a sanctioned silence from a forgotten one, which is what
 `Fs01HonestFlaggingTests.The_calc_chain_row_and_the_auto_filter_are_the_only_sanctioned_silences`
 does for FS-01's own two.

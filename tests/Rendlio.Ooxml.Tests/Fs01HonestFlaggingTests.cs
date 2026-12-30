@@ -70,7 +70,10 @@ public sealed partial class Fs01HonestFlaggingTests
 
         // ---- §2.1, the media parts nothing draws at this milestone ----
         { "media part (EMF/WMF metafile)", Features.F_IMG_Metafile, FeatureStatus.Unsupported },
-        { "media part (non-pass-through raster)", Features.F_IMG_Transcode, FeatureStatus.Unsupported },
+        // Not a raster any more: since RE-1253 the images module transcodes a BMP, GIF or TIFF and
+        // grades it itself, a stage this run does not reach. What this front still detects and no
+        // stage decodes is a declared format §2.1 names no arm for — OPEN-38's fallback.
+        { "media part (a format §2.1 does not name)", Features.F_IMG_Transcode, FeatureStatus.Unsupported },
 
         // ---- §2.3, the other construct that is present and not rendered ----
         { "strict namespace", Features.F_PARSE_StrictOoxml, FeatureStatus.Unsupported },
@@ -347,8 +350,8 @@ public sealed partial class Fs01HonestFlaggingTests
             WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.emf", "image/x-emf"))
                 .Report.Features,
 
-        "media part (non-pass-through raster)" =>
-            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.bmp", "image/bmp"))
+        "media part (a format §2.1 does not name)" =>
+            WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.webp", "image/webp"))
                 .Report.Features,
 
         "strict namespace" =>

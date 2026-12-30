@@ -1,41 +1,51 @@
 namespace Rendlio.Model;
 
 /// <summary>
-/// One <c>xl/media/*</c> part FS-01 §2.1's images module admitted: a payload FS-08 §3's IR takes
-/// verbatim, with the bounds its own header declares.
+/// One <c>xl/media/*</c> part FS-01 §2.1's images module admitted: a payload FS-08 §3's IR takes —
+/// the part's own JPEG or PNG, or the PNG a BMP, GIF or TIFF was transcoded to — with its bounds.
 /// </summary>
 /// <param name="PartName">
-/// The OPC part name the bytes came from — <c>xl/media/image1.png</c> — which is the key
-/// <see cref="WorkbookModel.Media"/> holds it under and the name a
-/// <see cref="DrawingFrame.ImagePartName"/> resolves to.
+/// The OPC part name the bytes came from — <c>xl/media/image1.png</c>, or <c>xl/media/image1.bmp</c>
+/// for a transcoded raster — which is the key <see cref="WorkbookModel.Media"/> holds it under and
+/// the name a <see cref="DrawingFrame.ImagePartName"/> resolves to.
 /// </param>
 /// <param name="Codec">
 /// <c>"jpeg"</c> or <c>"png"</c>, and never another token: §2.1's pass-through half is exactly the
-/// two payloads the IR admits, and a part outside it is not admitted at all. The same spelling
-/// <c>Rendlio.Ir.IrImage.Codec</c> takes, so a back-end copies it rather than translating it.
+/// two payloads the IR admits, its transcode half produces a PNG, and a part neither half admits is
+/// not admitted at all. The same spelling <c>Rendlio.Ir.IrImage.Codec</c> takes, so a back-end
+/// copies it rather than translating it.
 /// </param>
 /// <param name="Bytes">
-/// The part's bytes, <b>verbatim</b>: nothing is decoded, re-encoded, stripped or re-ordered
-/// between the container and here. That is what "pass-through" means in §2.1 and it is what makes
-/// the payload's SHA-256 a property of the input file rather than of this engine.
+/// For a pass-through part, the part's bytes <b>verbatim</b>: nothing is decoded, re-encoded,
+/// stripped or re-ordered between the container and here. That is what "pass-through" means in §2.1
+/// and it is what makes the payload's SHA-256 a property of the input file rather than of this
+/// engine. For a transcoded raster, the PNG <c>Rendlio.Ir.PngEncoder</c> wrote from the decoded
+/// samples — stored deflate, no ancillary chunk, so its SHA-256 is a function of the input's pixels
+/// alone (FS-00 §3 R4) and the same on every machine.
 /// </param>
-/// <param name="Width">Pixel width, from the PNG <c>IHDR</c> or the JPEG <c>SOFn</c>; never zero.</param>
+/// <param name="Width">
+/// Pixel width, from the PNG <c>IHDR</c> or the JPEG <c>SOFn</c>, or for a transcode the decoded
+/// raster's, which is the header's; never zero.
+/// </param>
 /// <param name="Height">Pixel height, read the same way; never zero.</param>
 /// <param name="HasAlpha">
-/// Whether the payload carries transparency — PNG colour type 4 or 6, or a <c>tRNS</c> chunk.
-/// Always <see langword="false"/> for a JPEG, which has no alpha channel in any process ITU-T T.81
-/// defines.
+/// Whether the payload carries transparency — PNG colour type 4 or 6, or a <c>tRNS</c> chunk; for a
+/// transcode, whether the decoder returned an alpha plane, which it does only when some pixel is not
+/// opaque. Always <see langword="false"/> for a JPEG, which has no alpha channel in any process
+/// ITU-T T.81 defines.
 /// </param>
 /// <remarks>
 /// <para>
-/// <b>Header-derived, never decoded.</b> <paramref name="Width"/>, <paramref name="Height"/> and
-/// <paramref name="HasAlpha"/> come from <c>Rendlio.Ir.ImageHeader.TryRead</c>, which stops at the
-/// first <c>IDAT</c> or at <c>SOS</c>; no pixel of this image has been decompressed by the time one
-/// of these exists. FS-12 §11.2 requires exactly that — the bounds are what the pixel cap is
-/// checked against, so reading them may not cost what the cap is there to bound — and FS-12 §11
-/// item 3 is what happens later: the back-end that decodes these bytes registers
-/// <c>Width × Height × 4</c> with the governor before it allocates. Nothing is registered here,
-/// because nothing is allocated here beyond the encoded part itself.
+/// <b>A pass-through payload is header-derived and never decoded.</b> <paramref name="Width"/>,
+/// <paramref name="Height"/> and <paramref name="HasAlpha"/> come from
+/// <c>Rendlio.Ir.ImageHeader.TryRead</c>, which stops at the first <c>IDAT</c> or at <c>SOS</c>; no
+/// pixel of such an image has been decompressed by the time one of these exists. FS-12 §11.2
+/// requires exactly that — the bounds are what the pixel cap is checked against, so reading them may
+/// not cost what the cap is there to bound — and FS-12 §11 item 3 is what happens later: the
+/// back-end that decodes these bytes registers <c>Width × Height × 4</c> with the governor before it
+/// allocates. A <b>transcoded</b> payload was decoded once already, behind the same guard and under
+/// its own registration, which the images module released once these bytes existed (RE-1253); the
+/// back-end decodes the PNG again and registers for that decode as it does for any other.
 /// </para>
 /// <para>
 /// <b>No anchor, no frame, no sheet.</b> A media part is not a picture: one part can be anchored by

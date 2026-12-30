@@ -54,7 +54,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_EmbeddedObjects, [FeatureStatus.Unsupported], "§7 names embedded objects"),
         (Features.F_PARSE_Tables, [FeatureStatus.Unsupported], "§7 names tables"),
         (Features.F_IMG_Metafile, [FeatureStatus.Unsupported], "§7 names metafiles; §2.1: nothing is drawn in their anchor rectangle, and the registry row is OUT — the final reading rather than a milestone gap"),
-        (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's M1 media table: an anchored picture the codec has not normalised is absent from the printed output, which is §7's second band. The row's `rendered` reading (W4101, a lossless re-encode) arrives with the M1S codec and replaces this one"),
+        (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's media table, the arm this front still records: a declared format §2.1 names no arm for is decoded by no stage and is absent from the printed output, which is §7's second band (OPEN-38). The raster arm's `rendered` and `approximated` readings are the images module's since RE-1253 — it opens the part, so it grades it — and this front's sources record neither"),
         (Features.F_LAY_FormControl, [FeatureStatus.Unsupported], "FS-03 §14: a native form control is not drawn and Excel prints one by default, so the page loses something a reader can see — §7's second band. No `skipped` arm: the control is counted off its `ctrlProp` part (FS-01 §2.4), and §2.4 forbids opening that part, so nothing here can know whether its shape carries @hidden (FS-03 OPEN-53)"),
 
         // ---- §7 band 3: rendered inexactly → approximated ----

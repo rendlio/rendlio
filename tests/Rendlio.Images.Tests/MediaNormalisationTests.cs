@@ -381,14 +381,16 @@ public sealed class MediaNormalisationTests
     }
 
     /// <summary>
-    /// FS-19's boundary, and this module stops at it: a picture inside an <c>xdr:grpSp</c> is a
-    /// member of a <b>group</b> frame, so it admits nothing and is reported as the group it is.
+    /// FS-19's boundary, and this module stops at it: a PNG inside an <c>xdr:grpSp</c> is a member
+    /// of a <b>group</b> frame, so it admits nothing and is reported as the group it is. A raster in
+    /// the same place is reported, unopened — <see cref="MediaTranscodeTests"/>.
     /// </summary>
     /// <remarks>
     /// <para>
     /// The narrowing is <c>DrawingReader</c>'s and this pass inherits it: the content element at
-    /// the anchor's own child depth decides the frame's kind, and a group's subtree is consumed
-    /// whole. RE-1162 owns what a group's members become — and since its phase 4a drew layer 7,
+    /// the anchor's own child depth decides the frame's kind, and a group's members reach the model
+    /// as <c>GroupMember</c>s, whose parts this pass opens none of. RE-1162 owns what a group's
+    /// members become — and since its phase 4a drew layer 7,
     /// <c>F-LAY-group-shape</c> is written by <c>Rendlio.Layout.ShapeFramePainter</c> at the moment
     /// of drawing rather than by the pre-render pass this run reaches (FS-19 §11).
     /// </para>
@@ -421,19 +423,21 @@ public sealed class MediaNormalisationTests
     }
 
     /// <summary>
-    /// FS-01 §2.1 classifies by what the package <em>declares</em>, so a raster part is refused
-    /// without being opened and this module adds nothing to what <c>MediaParts</c> already said.
-    /// The pin <c>IMG/raster-transcode</c>'s README asks for, held from the images side.
+    /// The division of labour from this side, over the fixture whose README pinned the old one: the
+    /// three rasters are this module's now (RE-1253) — admitted, one W4101 each — and the graph
+    /// stage's W4103 about them is gone rather than standing beside the transcode as a second
+    /// sentence. <see cref="MediaTranscodeTests"/> holds what the transcode itself says.
     /// </summary>
     [Fact]
-    public void A_raster_part_is_not_admitted_and_the_report_is_unchanged()
+    public void A_raster_part_is_this_modules_and_the_graph_stage_says_nothing_about_it()
     {
         MediaRunResult run = MediaRun.OfFixture("IMG/raster-transcode");
 
-        run.Media.ShouldBeEmpty();
-        run.Count(ParseWarnings.MediaNotRendered).ShouldBe(3);
+        run.Media.Count.ShouldBe(3);
+        run.Count(ParseWarnings.ImageTranscoded).ShouldBe(3);
+        run.Count(ParseWarnings.MediaNotRendered).ShouldBe(0);
         run.Count(ParseWarnings.PictureBytesMissing).ShouldBe(0);
-        run.Feature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).Count.ShouldBe(3);
+        run.HasFeature(Features.F_IMG_Transcode, FeatureStatus.Unsupported).ShouldBeFalse();
     }
 
     /// <summary>

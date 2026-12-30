@@ -205,14 +205,14 @@ public sealed class AnchoredPicturesConversionTests
         [.. files.Select(static bytes => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant())];
 
     [Theory]
-    [InlineData("IMG/raster-transcode", 3)]
     [InlineData("IMG/vector-metafile", 2)]
     public void A_picture_whose_payload_is_not_drawn_is_still_one_unsupported_occurrence_per_frame(string fixture, int frames)
     {
-        // The two packages whose parts FS-01 §2.1 does not admit: their verdict is the one they had
-        // before layer 7 drew pictures — one `unsupported` per frame, one codec row and one W41xx per
-        // part, exit 2 — now written by the picture arm rather than the pre-render emitter, and with
-        // no `image` op on any page.
+        // The package whose parts FS-01 §2.1 does not admit: its verdict is the one it had before
+        // layer 7 drew pictures — one `unsupported` per frame, one codec row and one W41xx per part,
+        // exit 2 — now written by the picture arm rather than the pre-render emitter, and with no
+        // `image` op on any page. IMG/raster-transcode left this theory with RE-1253: its three
+        // parts are transcoded and drawn, which RasterTranscodeConversionTests reads.
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
         CompatibilityReport report = run.Report;
 

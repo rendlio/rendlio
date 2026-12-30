@@ -5,8 +5,9 @@ using Rendlio.Report;
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
-/// FS-01 §2.1's M1 media-detection table read back out of a report a real run wrote:
-/// <c>sheets diagnose --report</c> over the two committed <c>IMG/</c> fixtures.
+/// FS-01 §2.1's media table read back out of a report a real run wrote: <c>sheets diagnose
+/// --report</c> over the two committed <c>IMG/</c> codec fixtures — the metafile pair this release
+/// never draws, and the three rasters it transcodes since RE-1253.
 /// </summary>
 /// <remarks>
 /// <para><b>Why here rather than beside the stage.</b> <c>MediaPartsTests</c> and
@@ -26,6 +27,11 @@ namespace Rendlio.Cli.Tests;
 /// <c>Rendlio.Ooxml.Tests.ImageFixtures</c> is another assembly — so a fixture that gains or loses a
 /// media part reds this class on purpose, which is the same device the fixtures' own READMEs
 /// describe.</para>
+/// <para><b>The raster fixture moved arms with RE-1253.</b> It was the second row of the theory
+/// below — W4103 and <c>unsupported</c> per part, exit 2 — for as long as no codec existed, and its
+/// rubric row said in as many words that landing one would red it on purpose. It did: the images
+/// module now transcodes all three parts, and what the command reports for them is
+/// <see cref="The_raster_fixture_reports_three_transcodes_through_the_command"/>'s.</para>
 /// </remarks>
 public sealed class CliImageFlaggingTests : IDisposable
 {
@@ -52,15 +58,12 @@ public sealed class CliImageFlaggingTests : IDisposable
         Directory.CreateDirectory(_scratch);
     }
 
-    /// <summary>Fixture, the §2.1 arm its pictures fall in, and the media parts it carries.</summary>
+    /// <summary>
+    /// Fixture, the §2.1 arm its pictures fall in, and the media parts it carries — for the arms
+    /// this release does not draw.
+    /// </summary>
     public static TheoryData<string, string, string, string[]> Fixtures => new()
     {
-        {
-            "IMG/raster-transcode",
-            ParseWarnings.MediaNotRendered,
-            Features.F_IMG_Transcode,
-            ["xl/media/image1.bmp", "xl/media/image2.gif", "xl/media/image3.tif"]
-        },
         {
             "IMG/vector-metafile",
             ParseWarnings.MetafileNotRendered,
@@ -132,8 +135,9 @@ public sealed class CliImageFlaggingTests : IDisposable
         //
         // Deliberately not a restatement of the test above: that one pins the arm this release
         // chose, this one pins the property that must hold whichever arm a later release moves to.
-        // A codec landing flips `unsupported` to `rendered` for F-IMG-transcode and reds this on
-        // purpose — at which point the tag is no longer beyond the release and §8 stops applying.
+        // A codec landing flips `unsupported` to `rendered` and reds this on purpose — at which
+        // point the tag is no longer beyond the release and §8 stops applying. That happened to
+        // F-IMG-transcode with RE-1253, and its fixture left this theory for its own test below.
         JsonElement report = Diagnose(fixture, out _);
         List<JsonElement> entries = FeatureEntries(report, featureId);
 
@@ -142,9 +146,7 @@ public sealed class CliImageFlaggingTests : IDisposable
         entries.Select(static entry => entry.GetProperty("status").GetString())
             .ShouldAllBe(status => BeyondThisRelease.Contains(status));
 
-        // W4101 is the code that would claim the transcode happened. Nothing decodes a media part
-        // in this release, so nothing may say it — the reason §2.1's M1 table needed W4103 instead
-        // of reusing it, asserted here on the shipped path as well as on the stage's own.
+        // W4101 is the code that claims a transcode happened, and nothing transcodes a metafile.
         Warnings(report, ParseWarnings.ImageTranscoded).ShouldBeEmpty(
             "W4101's sentence is a claim about work that was done.");
 
@@ -156,6 +158,43 @@ public sealed class CliImageFlaggingTests : IDisposable
             .Select(static warning => warning.GetProperty("code").GetString())
             .Distinct(StringComparer.Ordinal)
             .ShouldBe([code]);
+    }
+
+    [Fact]
+    public void The_raster_fixture_reports_three_transcodes_through_the_command()
+    {
+        // FS-01 §2.1's raster row since RE-1253, wired end to end: CLI → ConversionEngine →
+        // WorkbookInspection → WorkbookLoading → the images module. W4101 (info) once per part,
+        // each naming its part and the format transcoded; F-IMG-transcode `rendered` once per part,
+        // which a diagnose keeps (FS-09 §3); and no W4103 — the run is exit 0.
+        string[] parts = ["xl/media/image1.bmp", "xl/media/image2.gif", "xl/media/image3.tif"];
+        string[] codecs = ["bmp", "gif", "tiff"];
+
+        JsonElement report = Diagnose("IMG/raster-transcode", out int exitCode);
+
+        exitCode.ShouldBe(ReportStatus.Success.ToExitCode());
+        report.GetProperty("result").GetProperty("status").GetString().ShouldBe(ReportStatus.Success.ToToken());
+
+        IReadOnlyList<JsonElement> warnings = Warnings(report, ParseWarnings.ImageTranscoded);
+        warnings.Select(static warning => warning.GetProperty("location").GetProperty("objectId").GetString())
+            .ShouldBe(parts);
+        warnings.Select(static warning => warning.GetProperty("severity").GetString())
+            .ShouldAllBe(static severity => severity == "info");
+        warnings.Select(static warning => warning.GetProperty("message").GetString())
+            .ShouldBe(parts.Zip(codecs, static (part, codec) => $"Image '{part}' transcoded ({codec} → png)."));
+
+        JsonElement entry = FeatureEntries(report, Features.F_IMG_Transcode).ShouldHaveSingleItem();
+        entry.GetProperty("status").GetString().ShouldBe(FeatureStatus.Rendered.ToToken());
+        entry.GetProperty("count").GetInt32().ShouldBe(3);
+        entry.GetProperty("locations").EnumerateArray()
+            .Select(static location => location.GetProperty("objectId").GetString())
+            .ShouldBe(parts);
+
+        // Nothing else: no W4103 beside the transcode, and no other code at all.
+        report.GetProperty("warnings").EnumerateArray()
+            .Select(static warning => warning.GetProperty("code").GetString())
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe([ParseWarnings.ImageTranscoded]);
     }
 
     private static IReadOnlyList<JsonElement> Warnings(JsonElement report, string code) =>

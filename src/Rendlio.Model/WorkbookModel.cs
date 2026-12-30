@@ -140,15 +140,16 @@ public sealed record WorkbookModel(
     /// <remarks>
     /// <para>
     /// <b>Not every <c>image</c> part in the package, and deliberately fewer.</b> §2.1 admits the
-    /// pass-through pair — JPEG and PNG — and nothing else: a BMP, GIF or TIFF is a transcode this
-    /// milestone does not perform, an EMF or WMF is permanently out, and each is reported where it
-    /// is classified rather than carried here as bytes nothing can use. A part reached from a
-    /// <em>worksheet</em> (the sheet background, FS-03 §10) or from a <em>chart</em> (FS-05) is not
-    /// an anchored picture and is not here either. A part whose header will not read, and one whose
-    /// declared bounds breach FS-12 §5's <c>RENDLIO_MAX_IMAGE_PIXELS</c>, are both reported and both
-    /// absent — so a key's presence is the whole of the statement "these bytes are usable", and a
-    /// consumer that finds no entry for a frame's <see cref="DrawingFrame.ImagePartName"/> needs no
-    /// second question.
+    /// pass-through pair — JPEG and PNG — verbatim, and a BMP, GIF or TIFF as the PNG it is
+    /// transcoded to (RE-1253), keyed by its own part name; an EMF or WMF is permanently out and a
+    /// format §2.1 does not name is not decoded, and each is reported where it is classified rather
+    /// than carried here as bytes nothing can use. A part reached from a <em>worksheet</em> (the
+    /// sheet background, FS-03 §10) or from a <em>chart</em> (FS-05) is not an anchored picture and
+    /// is not here either, and nor is a part only frames that do not print anchor. A part whose header
+    /// will not read, one whose declared bounds breach FS-12 §5's <c>RENDLIO_MAX_IMAGE_PIXELS</c>, and a
+    /// raster its decoder refused are all reported and all absent — so a key's presence is the whole
+    /// of the statement "these bytes are usable", and a consumer that finds no entry for a frame's
+    /// <see cref="DrawingFrame.ImagePartName"/> needs no second question.
     /// </para>
     /// <para>
     /// <b>Keyed case-insensitively, by <see cref="StringComparer.OrdinalIgnoreCase"/>.</b> OPC part

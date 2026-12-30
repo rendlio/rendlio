@@ -196,6 +196,23 @@ public class FuzzSeedProvenanceTests
             "TiffDecode/raster-transcode-image3.tif",
             "spec/fixtures/IMG/raster-transcode/input.xlsx",
             "xl/media/image3.tif"),
+
+        // The same three parts again, for the header reader: since RE-1253 ImageHeader recognises a
+        // BMP, a GIF and a TIFF for FS-12 §11.2's guard in front of FS-01 §2.1's transcode, and a
+        // corpus of PNGs and JPEGs alone would leave AFL to discover three signatures and a TIFF
+        // directory walk from nothing.
+        new(
+            "ImageHeader/raster-transcode-image1.bmp",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image1.bmp"),
+        new(
+            "ImageHeader/raster-transcode-image2.gif",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image2.gif"),
+        new(
+            "ImageHeader/raster-transcode-image3.tif",
+            "spec/fixtures/IMG/raster-transcode/input.xlsx",
+            "xl/media/image3.tif"),
     ];
 
     /// <summary>The part seeds the README declares hand-authored, and therefore un-derivable.</summary>
