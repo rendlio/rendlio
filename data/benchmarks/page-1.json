@@ -8,8 +8,8 @@
     "compared": 336,
     "likeness": 82.2,
     "samePages": 310,
-    "everyWord": 241,
-    "acceptable": 208,
+    "everyWord": 246,
+    "acceptable": 210,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -18,15 +18,15 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 67
+      "files": 63
     },
     {
       "kind": "columns",
-      "files": 28
+      "files": 32
     },
     {
       "kind": "drawing",
-      "files": 28
+      "files": 30
     },
     {
       "kind": "page break",
@@ -35,10 +35,6 @@
     {
       "kind": "pages",
       "files": 7
-    },
-    {
-      "kind": "paper",
-      "files": 5
     },
     {
       "kind": "start",
@@ -54,6 +50,10 @@
     },
     {
       "kind": "extra word",
+      "files": 2
+    },
+    {
+      "kind": "paper",
       "files": 1
     }
   ],
@@ -64,7 +64,7 @@
       "likeness": 87.2,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 66,
+      "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -605,7 +605,7 @@
       "excelPages": 6,
       "pages": 6,
       "wordsMissing": 55,
-      "wordsExtra": 51,
+      "wordsExtra": 53,
       "band": "D",
       "reasonKind": "word",
       "reason": "\u0027\u8C4A\u7530\u0027 reads \u0027\u3001\u3001\u0027"
@@ -868,9 +868,9 @@
       "likeness": 82.8,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 6,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
+      "band": "C",
       "reasonKind": "columns",
       "reason": "from \u0027formulas\u0027 on, words stand 6 pt too far left"
     },
@@ -1456,8 +1456,8 @@
       "likeness": 95.7,
       "excelPages": 27,
       "pages": 27,
-      "wordsMissing": 80,
-      "wordsExtra": 544,
+      "wordsMissing": 1,
+      "wordsExtra": 543,
       "band": "D",
       "reasonKind": "extra word",
       "reason": "C-TEXT-EXTRA: candidate \u0027Adoption;Actor\u0027s\u0027 at (338.34, -2796.916) pt is not in the oracle"
@@ -1708,11 +1708,11 @@
       "likeness": 92.1,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 1,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "C-TEXT-MISSING: oracle \u0027MEDIUM_DASHED\u0027 is not in the candidate, at (0.72, 184.22) pt"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0139",
@@ -2152,8 +2152,8 @@
       "likeness": 95.3,
       "excelPages": 67,
       "pages": 65,
-      "wordsMissing": 175,
-      "wordsExtra": 120,
+      "wordsMissing": 76,
+      "wordsExtra": 124,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u0027Field\u0027 is on page 2, Excel prints it on page 1"
@@ -2356,11 +2356,11 @@
       "likeness": 95.9,
       "excelPages": 12,
       "pages": 12,
-      "wordsMissing": 10,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "C-GARBLED: the candidate page extracts no text at all where the oracle has 10 token(s)"
+      "band": "C",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.90579 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0193",
@@ -2428,8 +2428,8 @@
       "likeness": 96.6,
       "excelPages": 116,
       "pages": 119,
-      "wordsMissing": 15,
-      "wordsExtra": 11,
+      "wordsMissing": 13,
+      "wordsExtra": 13,
       "band": "D",
       "reasonKind": "rows",
       "reason": "from \u0027D\u0027 on, words stand 8 pt too low and 7 pt too far left"
@@ -2536,8 +2536,8 @@
       "likeness": 91.3,
       "excelPages": 4180,
       "pages": 4156,
-      "wordsMissing": 22672,
-      "wordsExtra": 19743,
+      "wordsMissing": 21012,
+      "wordsExtra": 20036,
       "band": "D",
       "reasonKind": "start",
       "reason": "the first word, \u0027IA\u0027, stands 8 pt too low and 18 pt too far left"
@@ -3040,7 +3040,7 @@
       "likeness": 90.6,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 54,
+      "wordsMissing": 42,
       "wordsExtra": 40,
       "band": "D",
       "reasonKind": "word",
@@ -3349,14 +3349,14 @@
     {
       "id": "PUB-0275",
       "outcome": "compared",
-      "likeness": 72.5,
+      "likeness": 72.7,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 1,
-      "wordsExtra": 0,
+      "wordsMissing": 0,
+      "wordsExtra": 8,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "C-GARBLED: the candidate page extracts no text at all where the oracle has 1 token(s)"
+      "reasonKind": "extra word",
+      "reason": "C-TEXT-EXTRA: candidate \u0027conditional\u0027 at (2.46, 65.296) pt is not in the oracle"
     },
     {
       "id": "PUB-0276",
@@ -3685,14 +3685,14 @@
     {
       "id": "PUB-0303",
       "outcome": "compared",
-      "likeness": 73.8,
+      "likeness": 74,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "paper",
-      "reason": "page 1 is 612 x 792 pt, Excel\u0027s is 595 x 842 pt"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u0027cell\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0304",
@@ -3796,11 +3796,11 @@
       "likeness": 93.9,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 21,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "C-GARBLED: the candidate page extracts no text at all where the oracle has 21 token(s)"
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.92654 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0313",
@@ -3901,38 +3901,38 @@
     {
       "id": "PUB-0321",
       "outcome": "compared",
-      "likeness": 73.8,
+      "likeness": 74,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "paper",
-      "reason": "page 1 is 612 x 792 pt, Excel\u0027s is 595 x 842 pt"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u0027cell\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0322",
       "outcome": "compared",
-      "likeness": 73.8,
+      "likeness": 74,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "paper",
-      "reason": "page 1 is 612 x 792 pt, Excel\u0027s is 595 x 842 pt"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u0027cell\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0323",
       "outcome": "compared",
-      "likeness": 73.8,
+      "likeness": 74,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "paper",
-      "reason": "page 1 is 612 x 792 pt, Excel\u0027s is 595 x 842 pt"
+      "band": "A",
+      "reasonKind": "columns",
+      "reason": "from \u0027cell\u0027 on, words stand 8 pt too far left"
     },
     {
       "id": "PUB-0324",
