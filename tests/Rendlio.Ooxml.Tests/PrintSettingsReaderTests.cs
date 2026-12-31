@@ -172,6 +172,17 @@ public sealed class PrintSettingsReaderTests
     }
 
     [Fact]
+    public void A_header_is_as_long_as_the_characters_its_escapes_stand_for()
+    {
+        // 35,000 characters in the file, more than one string may have (FS-12 §4 item 3).
+        string written = string.Concat(Enumerable.Repeat("_x0041_", 5_000));
+
+        Run($"<headerFooter><oddHeader>{written}</oddHeader></headerFooter>")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull()
+            .OddHeader.ShouldBe(new string('A', 5_000));
+    }
+
+    [Fact]
     public void An_element_carrying_nothing_still_makes_the_carrier_exist()
     {
         // §4.10: null means the sheet said nothing about printing. A bare `<printOptions/>` is

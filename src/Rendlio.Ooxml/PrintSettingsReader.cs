@@ -286,22 +286,22 @@ internal sealed class PrintSettingsReader
                 // the tokenizer and §11.2 the field codes, whose expansions depend on the page being
                 // emitted.
                 case "oddHeader":
-                    odd = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    odd = XmlText.ReadDecoded(reader);
                     break;
                 case "oddFooter":
-                    oddFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    oddFooter = XmlText.ReadDecoded(reader);
                     break;
                 case "evenHeader":
-                    even = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    even = XmlText.ReadDecoded(reader);
                     break;
                 case "evenFooter":
-                    evenFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    evenFooter = XmlText.ReadDecoded(reader);
                     break;
                 case "firstHeader":
-                    first = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    first = XmlText.ReadDecoded(reader);
                     break;
                 case "firstFooter":
-                    firstFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+                    firstFooter = XmlText.ReadDecoded(reader);
                     break;
                 default:
                     // `headerFooter` has no other child in the transitional schema; anything here

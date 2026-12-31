@@ -47,6 +47,29 @@ public sealed class HostileWorkbookTests
     }
 
     [Theory]
+    [InlineData("inlineStr", "<is><t>", "</t></is>", "x_x000D_\n")]
+    [InlineData("inlineStr", "<is><t>", "</t></is>", "_x005F_")]
+    [InlineData("str", "<f>B1</f><v>", "</v>", "x_x000D_\n")]
+    public void A_cell_holds_as_many_characters_as_in_Excel_however_the_file_writes_them(
+        string type, string before, string after, string piece)
+    {
+        // Excel writes a Windows line end as _x000D_ and a line feed, seven characters more than it is.
+        int most = ResourceLimits.Defaults.MaxStringLength;
+        int characters = piece == "_x005F_" ? 1 : 3;
+        string text = Repeat(piece, most / characters) + new string('x', most % characters);
+
+        using ConversionRunResult full = Convert(Cell(text));
+        full.Outcome.Failure.ShouldBeNull();
+        full.Pdf.Length.ShouldBeGreaterThan(0);
+
+        using ConversionRunResult over = Convert(Cell(text + "x"));
+        Refused(over, LimitKind.StringLength, SecurityWarnings.StringTooLong);
+
+        string Cell(string content) =>
+            $"""<sheetData><row r="1"><c r="A1" t="{type}">{before}{content}{after}</c></row></sheetData>""";
+    }
+
+    [Theory]
     [InlineData("numFmts", """<numFmt numFmtId="{0}" formatCode="0"/>""")]
     [InlineData("fonts", "<font/>")]
     [InlineData("fills", "<fill/>")]

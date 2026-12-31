@@ -80,7 +80,7 @@ new XmlReaderSettings {
 }
 ```
 
-Additional guards enforced in the read loop (FS-12 §4): `reader.Depth > RENDLIO_MAX_XML_DEPTH` → FS-12 **W8010**, exit 4; text/attribute values longer than `RENDLIO_MAX_STRING_LENGTH` → FS-12 **W8102**, exit 4. Encodings honoured: UTF-8 (with or without BOM) and UTF-16; any other declared encoding → **W1004**, exit 3. An `XmlException` in a **required** part (workbook, any selected worksheet or chartsheet, styles, sharedStrings when referenced) → **W1004**, `invalid-input`, exit 3. In an **optional** part (theme, drawing, comments, table) → **W1005** (warn), the part is skipped, conversion continues.
+Additional guards enforced in the read loop (FS-12 §4): `reader.Depth > RENDLIO_MAX_XML_DEPTH` → FS-12 **W8010**, exit 4; text/attribute values longer than `RENDLIO_MAX_STRING_LENGTH`, a cell's text counted after its escapes are read (§5) → FS-12 **W8102**, exit 4. Encodings honoured: UTF-8 (with or without BOM) and UTF-16; any other declared encoding → **W1004**, exit 3. An `XmlException` in a **required** part (workbook, any selected worksheet or chartsheet, styles, sharedStrings when referenced) → **W1004**, `invalid-input`, exit 3. In an **optional** part (theme, drawing, comments, table) → **W1005** (warn), the part is skipped, conversion continues.
 
 ---
 

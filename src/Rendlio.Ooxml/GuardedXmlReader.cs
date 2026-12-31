@@ -26,7 +26,9 @@ internal sealed class GuardedXmlReader : XmlReader, ITextCapped
     }
 
     /// <inheritdoc/>
-    TextCap ITextCapped.Cap => new(_governor.Limits.MaxStringLength, _partName);
+    TextCap ITextCapped.Cap => Cap;
+
+    private TextCap Cap => new(_governor.Limits.MaxStringLength, _partName);
 
     public override XmlNodeType NodeType => _inner.NodeType;
 
@@ -151,15 +153,16 @@ internal sealed class GuardedXmlReader : XmlReader, ITextCapped
 
     private void CheckStringLengths()
     {
-        int max = _governor.Limits.MaxStringLength;
+        TextCap cap = Cap;
 
         // FS-12 §4.3 bounds "any single cell string, shared-string item, or attribute value".
         // Text, CDATA and whitespace are the node types those arrive as. A string that arrives in
-        // several of them is held to the same cap where it is put together (TextCap).
-        if (_inner.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace
-            && _inner.Value.Length > max)
+        // several of them is held to the same cap where it is put together (TextCap). An escape in a
+        // text counts as the one character it stands for, because no node says whether its escapes
+        // will be read; where they are not, the text is held to the cap as it stands (XmlText.Read).
+        if (_inner.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace)
         {
-            throw new ResourceLimitException(LimitKind.StringLength, max, _partName);
+            cap.CheckDecoded(_inner.Value);
         }
 
         if (_inner.NodeType != XmlNodeType.Element || _inner.AttributeCount == 0)
@@ -169,10 +172,7 @@ internal sealed class GuardedXmlReader : XmlReader, ITextCapped
 
         for (int index = 0; index < _inner.AttributeCount; index++)
         {
-            if (_inner.GetAttribute(index).Length > max)
-            {
-                throw new ResourceLimitException(LimitKind.StringLength, max, _partName);
-            }
+            cap.Check(_inner.GetAttribute(index).Length);
         }
     }
 

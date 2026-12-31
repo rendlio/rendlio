@@ -26,7 +26,7 @@ namespace Rendlio.Ooxml;
 internal static class XStringEscapes
 {
     /// <summary>Characters in one escape: <c>_</c>, <c>x</c>, four hex digits, <c>_</c>.</summary>
-    private const int EscapeLength = 7;
+    internal const int EscapeLength = 7;
 
     /// <summary>Offset of the first hex digit within an escape.</summary>
     private const int FirstDigitOffset = 2;
@@ -71,6 +71,23 @@ internal static class XStringEscapes
         }
 
         return decoded.ToString();
+    }
+
+    /// <summary>How long the result of <see cref="Decode"/> is, without making it.</summary>
+    /// <param name="text">The element's text, exactly as the reader produced it.</param>
+    /// <returns>The length in UTF-16 units.</returns>
+    internal static int DecodedLength(string text)
+    {
+        int length = text.Length;
+        int index = text.IndexOf('_');
+        while (index >= 0)
+        {
+            int taken = TryReadEscape(text, index, out _) ? EscapeLength : 1;
+            length -= taken - 1;
+            index = text.IndexOf('_', index + taken);
+        }
+
+        return length;
     }
 
     /// <summary>

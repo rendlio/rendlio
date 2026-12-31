@@ -16,6 +16,12 @@ internal readonly record struct TextCap(int Max, string PartName)
     internal static TextCap Of(XmlReader reader) =>
         (reader as ITextCapped)?.Cap ?? new(ResourceLimits.Defaults.MaxStringLength, string.Empty);
 
+    /// <summary>
+    /// The most UTF-16 units a string of <see cref="Max"/> characters takes in the file: every one of them
+    /// written as an escape.
+    /// </summary>
+    internal long MaxInFile => (long)Max * XStringEscapes.EscapeLength;
+
     /// <summary>Refuses a string that is longer than the cap.</summary>
     /// <param name="length">The length the string has, or is about to have.</param>
     /// <exception cref="ResourceLimitException">It is over the cap: W8102, exit 4.</exception>
@@ -23,9 +29,27 @@ internal readonly record struct TextCap(int Max, string PartName)
     {
         if (length > Max)
         {
-            throw new ResourceLimitException(LimitKind.StringLength, Max, PartName);
+            throw Refusal();
         }
     }
+
+    /// <summary>
+    /// Refuses a string that is longer than the cap once its <c>_xHHHH_</c> escapes are read. Excel writes a
+    /// carriage return as one, so a cell of 32,000 characters may stand in the file as 34,000.
+    /// </summary>
+    /// <param name="written">The string as it stands in the file.</param>
+    /// <exception cref="ResourceLimitException">It is over the cap: W8102, exit 4.</exception>
+    internal void CheckDecoded(string written)
+    {
+        if (written.Length > Max)
+        {
+            Check(XStringEscapes.DecodedLength(written));
+        }
+    }
+
+    /// <summary>What a string over the cap is refused with.</summary>
+    /// <returns>W8102, exit 4.</returns>
+    internal ResourceLimitException Refusal() => new(LimitKind.StringLength, Max, PartName);
 }
 
 /// <summary>A reader that knows the <see cref="TextCap"/> of the run it belongs to.</summary>

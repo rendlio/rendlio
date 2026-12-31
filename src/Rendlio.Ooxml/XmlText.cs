@@ -25,6 +25,29 @@ internal static class XmlText
     }
 
     /// <summary>
+    /// A text whose <c>_xHHHH_</c> escapes are read (FS-01 §5), leaving the reader where <see cref="Read"/>
+    /// does. An escape counts as the one character it stands for (FS-12 §4 item 3).
+    /// </summary>
+    /// <param name="reader">A reader positioned on an element.</param>
+    /// <param name="keepBlanks">
+    /// Whether the blanks around it stay without an <c>xml:space="preserve"</c> too. A blank that is written
+    /// as an escape stays in any case.
+    /// </param>
+    /// <returns>The text.</returns>
+    /// <exception cref="ResourceLimitException">
+    /// The text is longer than <see cref="ResourceLimits.MaxStringLength"/>, or takes more of the file than a
+    /// text of that length can: W8102.
+    /// </exception>
+    internal static string ReadDecoded(XmlReader reader, bool keepBlanks = false)
+    {
+        bool preserved = keepBlanks || reader.XmlSpace == XmlSpace.Preserve;
+        var cap = TextCap.Of(reader);
+        string written = Gather(reader, cap, cap.MaxInFile, blanksAlone: false);
+        cap.CheckDecoded(written);
+        return XStringEscapes.Decode(preserved ? written : written.Trim(Blanks));
+    }
+
+    /// <summary>
     /// The text of the element the reader is positioned on, leaving the reader on that element's
     /// end tag so the caller's own <see cref="XmlReader.Read"/> continues normally.
     /// </summary>
@@ -47,13 +70,18 @@ internal static class XmlText
     /// </remarks>
     internal static string Read(XmlReader reader, bool blanksAlone = false)
     {
+        var cap = TextCap.Of(reader);
+        return Gather(reader, cap, cap.Max, blanksAlone);
+    }
+
+    private static string Gather(XmlReader reader, TextCap cap, long max, bool blanksAlone)
+    {
         if (reader.IsEmptyElement)
         {
             return string.Empty;
         }
 
         int depth = reader.Depth;
-        var cap = TextCap.Of(reader);
         var text = new StringBuilder();
         while (reader.Read())
         {
@@ -66,7 +94,11 @@ internal static class XmlText
                 || (blanksAlone && reader.NodeType == XmlNodeType.Whitespace))
             {
                 string piece = reader.Value;
-                cap.Check(text.Length + (long)piece.Length);
+                if (text.Length + (long)piece.Length > max)
+                {
+                    throw cap.Refusal();
+                }
+
                 text.Append(piece);
             }
         }

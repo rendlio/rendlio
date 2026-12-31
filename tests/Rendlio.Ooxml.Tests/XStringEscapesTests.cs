@@ -68,8 +68,11 @@ public sealed class XStringEscapesTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void The_grammar_decodes_as_FS_01_5_states(string encoded, string decoded, string pins) =>
+    public void The_grammar_decodes_as_FS_01_5_states(string encoded, string decoded, string pins)
+    {
         XStringEscapes.Decode(encoded).ShouldBe(decoded, pins);
+        XStringEscapes.DecodedLength(encoded).ShouldBe(decoded.Length, pins);
+    }
 
     [Fact]
     public void Text_with_no_underscore_is_returned_unchanged_and_uncopied()

@@ -187,8 +187,8 @@ internal sealed class TypedCellValueReader : ICellValueReader
                     case ValueElement:
                         // §4.3: the text a formula gave keeps the blanks around it, also where the
                         // file does not ask for that. `f` stands before `v`, so it is known by now.
-                        raw = formula is not null && string.Equals(type, "str", StringComparison.Ordinal)
-                            ? XmlText.Read(reader)
+                        raw = string.Equals(type, "str", StringComparison.Ordinal)
+                            ? XmlText.ReadDecoded(reader, keepBlanks: formula is not null)
                             : XmlText.ReadTrimmed(reader);
                         break;
 
@@ -268,7 +268,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         "s" => SharedString(raw, location),
         "str" => raw is null
             ? CellValue.Blank.Instance
-            : new CellValue.Text(RichText.Plain(XStringEscapes.Decode(raw))),
+            : new CellValue.Text(RichText.Plain(raw)),
         "inlineStr" => inline is null ? CellValue.Blank.Instance : new CellValue.Text(inline),
         "b" => Boolean(raw, location),
         "e" => ErrorLiteral(raw, location),

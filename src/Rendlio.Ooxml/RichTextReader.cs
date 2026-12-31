@@ -490,7 +490,7 @@ public sealed class RichTextReader
     /// <remarks>
     /// In this order, so a blank written as <c>_x0020_</c> stays.
     /// </remarks>
-    private static string ReadText(XmlReader reader) => XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
+    private static string ReadText(XmlReader reader) => XmlText.ReadDecoded(reader);
 
     /// <summary>
     /// Reads a <c>CT_BooleanProperty</c> toggle — <c>b</c>, <c>i</c>, <c>strike</c> and the four

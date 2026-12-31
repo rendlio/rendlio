@@ -30,7 +30,10 @@ namespace Rendlio.Ooxml;
 /// </param>
 /// <param name="MaxXmlDepth">XML element depth (W8010).</param>
 /// <param name="MaxSharedStrings">Shared-string entries (W8101).</param>
-/// <param name="MaxStringLength">Single string length in characters (W8102).</param>
+/// <param name="MaxStringLength">
+/// Single string length in characters (W8102). In the text of a cell or a header an escape such as
+/// <c>_x000D_</c> is one character.
+/// </param>
 /// <param name="MaxStyles">Style records, in each table of the style part by itself (W8103).</param>
 /// <param name="MaxMergedRanges">Merged ranges per sheet (W8104).</param>
 /// <param name="MaxImagesPerSheet">Images per sheet (W8105).</param>
