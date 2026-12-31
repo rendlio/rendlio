@@ -118,7 +118,9 @@ public static class ThemeReader
     internal static ResolvedTheme ReadOwn(string xml)
     {
         using XmlReader reader = GuardedXml.CreateOwnReader(xml);
-        return ParseTheme(reader, new ReportBuilder(IntakeMessages.Messages), ThemeElementsElement).Theme;
+        ThemeContent content = ParseTheme(reader, new ReportBuilder(IntakeMessages.Messages), ThemeElementsElement)
+            ?? throw new InvalidOperationException("One of Excel's own themes holds no scheme.");
+        return content.Theme;
     }
 
     /// <summary>
