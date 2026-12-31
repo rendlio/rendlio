@@ -434,7 +434,7 @@ This is the string of a column wide enough for it. **In a narrower one** the sam
 1. Select the text section per §3. No text section → emit the text verbatim, class Text.
 2. In the text section, each `@` emits the cell text (multiple `@` each emit it in full), and so does a `General`; literals/fills/skips emit normally; a text section with neither (e.g. `;;;"hidden"`) shows only its literals — the text value is hidden.
 3. Rich-text strings (FS-01) keep their run formatting; the format engine treats the concatenated text as the `@` substitution and layout re-applies runs — a text section with literals around `@` demotes runs to the cell font (matching Excel).
-4. A number under a code of text sections alone is its General string (§3, §11), class Text (left-aligned). In a column too narrow for it, it is shortened and then hashed like a number under `General` (§17 rule 1, FS-03 §8.1), but for this (measured, RE-1484, 16 values in 16 widths): a negative number that comes to nothing prints `0` and not `-0`, and so does one whose sign takes all the room there is; a column without room for one digit stays empty; and in a cell with an indent the number is not shortened but hashed.
+4. A number under a code of text sections alone is its General string (§3, §11), class Text (left-aligned). In a column too narrow for it, it is shortened and then hashed like a number under `General` (§17 rule 1, FS-03 §8.1), but for this (measured, RE-1484, 16 values in 16 widths): a negative number that comes to nothing prints `0` and not `-0`, and so does one whose sign takes all the room there is; and a column without room for one digit stays empty. An indent counts as it does there.
 
 ## 13. Booleans, errors, blanks
 

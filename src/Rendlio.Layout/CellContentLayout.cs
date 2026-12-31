@@ -870,13 +870,29 @@ internal sealed class CellContentLayout
         bool wraps = WrapApplies(alignment) && !display.NumericHashEligible;
         bool shrinks = ShrinkApplies(alignment);
         double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - iconPt - indentPt;
+        int? acrossTo = null;
+        double? acrossPt = null;
+
+        // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
+        // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
+        // answer with the anchor's own column — the walk stops at the next member — and narrow the
+        // box the section widened.
+        if (horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null)
+        {
+            // Over the whole run, also where the page or the range ends in the middle of it (measured).
+            int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
+            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
+            acrossPt = RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
+            acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
+        }
+
         IReadOnlyList<OutSegment> segments = display.Segments;
         int? angle = AngledRotation(alignment);
         if (display.NumericHashEligible && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
         {
             NumberRoom room = angle is int turned
                 ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
-                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, site.WidthPt - iconPt, site.Scale);
+                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - iconPt, site.Scale);
             double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
@@ -893,18 +909,17 @@ internal sealed class CellContentLayout
                 Func<double, double> width = FixedWidth(segments, cell.Value, display, font, advances, printed);
                 holds = ShrinkFit.AnyFittingSize(font.SizePt, shrinkToPt, width);
             }
-            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number }
-                && (display.ShowsAtLeastOne || indentPt == 0.0))
+            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number })
             {
                 // Excel counts characters here and not widths: a number whose narrow point would let it fit is
                 // shortened all the same.
-                int characters = room.Characters(number < 0, takenPt, Advance);
-                bool roomless = room.Characters(negative: false, takenPt, Advance) == 0;
+                int characters = room.Characters(number < 0, Advance);
+                bool roomless = room.Characters(negative: false, Advance) == 0;
                 string? shown = one ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
 
                 // Under the text format, and for the result of a formula, a column without room for one digit stays empty.
                 // Under the text format a negative number whose sign takes all the room is a 0, and one that is shortened
-                // to nothing has no sign (measured). With an indent it is not shortened at all.
+                // to nothing has no sign (measured).
                 if (!(typed && display.ShowsAtLeastOne) && roomless)
                 {
                     shown = null;
@@ -912,6 +927,13 @@ internal sealed class CellContentLayout
                 else if (!display.ShowsAtLeastOne && ((number < 0 && characters == 0) || shown is "-0"))
                 {
                     shown = "0";
+                }
+
+                // It is shortened as though there were no indent, by counting characters, and then has to fit with it: in a bold
+                // face an E and a plus are wider than a digit (measured).
+                if (shown is not null && !(roomless && takenPt == 0.0) && !room.Holds([new OutText(shown)], takenPt, Advance))
+                {
+                    shown = null;
                 }
 
                 segments = shown is null ? segments : [new OutText(shown)];
@@ -953,7 +975,11 @@ internal sealed class CellContentLayout
                 }
 
                 centerShiftPt = inLines ? 0.0 : room.HashShiftPt;
-                horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+                if (acrossTo is null)
+                {
+                    horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+                }
+
                 indentPt = 0.0;
             }
         }
@@ -1081,21 +1107,9 @@ internal sealed class CellContentLayout
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
         CellReach? reach = null;
-        int? acrossTo = null;
-        double? acrossPt = null;
-
-        // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
-        // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
-        // answer with the anchor's own column — the walk stops at the next member — and narrow the
-        // box the section widened.
-        if (horizontal.Kind == HorizontalKind.CenterContinuous && site.Merge is null)
+        if (acrossPt is double run)
         {
-            // Over the whole run, also where the page or the range ends in the middle of it (measured).
-            int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
-            int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
-            acrossPt = RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
-            allowedWidth = acrossPt.Value - margins.LeftPt - margins.RightPt;
-            acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
+            allowedWidth = run - margins.LeftPt - margins.RightPt;
         }
 
         bool skipSpill = false;

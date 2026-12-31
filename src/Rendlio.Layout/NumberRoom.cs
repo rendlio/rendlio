@@ -112,12 +112,15 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
 
     /// <summary>How many characters of a <c>General</c> number the room holds, each as wide as a digit.</summary>
     /// <param name="negative">Whether a minus stands before them, which is not counted.</param>
-    /// <param name="indentPt">As for <see cref="Holds"/>.</param>
     /// <param name="advancePt">As for <see cref="Holds"/>.</param>
     /// <returns>The count; 0 for a column that holds none.</returns>
-    internal int Characters(bool negative, double indentPt, Func<Rune, double> advancePt)
+    /// <remarks>
+    /// An indent is not taken off: Excel shortens the number as though there were none, and what comes out then has to
+    /// fit with it (measured).
+    /// </remarks>
+    internal int Characters(bool negative, Func<Rune, double> advancePt)
     {
-        int room = WidthPx - Pixels(indentPt * Scale) - (negative ? AdvancePx(new Rune('-'), advancePt) : 0);
+        int room = WidthPx - (negative ? AdvancePx(new Rune('-'), advancePt) : 0);
         return Math.Max(0, room / Math.Max(1, Font.PrintedDigitPx(SizePt)));
     }
 
