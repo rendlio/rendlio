@@ -633,7 +633,8 @@ internal static class PrintRegions
 
     /// <summary>
     /// §4.2(b): "its cell-level <c>@s</c> style resolves to fill patternType ≠ none, or any of its
-    /// four borders ≠ none (font-only or number-format-only styling does not count)".
+    /// four borders ≠ none (font-only or number-format-only styling does not count)"; and, as §4.2 says
+    /// below its list, to <c>centerContinuous</c>: Excel prints every column of a run of such cells (measured).
     /// </summary>
     /// <remarks>
     /// <b>The cell's own <c>@s</c>, and nothing else.</b> Not
@@ -646,7 +647,8 @@ internal static class PrintRegions
     /// </remarks>
     private static bool StatesPaintedStyle(Cell cell, StyleTable styles)
     {
-        return cell.XfIndex is int xf && Paints(xf, styles);
+        return cell.XfIndex is int xf
+            && (Paints(xf, styles) || styles.Resolve(xf).Alignment.Horizontal == HorizontalAlignment.CenterContinuous);
     }
 
     /// <summary>Whether a format has a fill or a border: a diagonal line is one too (measured).</summary>

@@ -40,6 +40,9 @@ public sealed class PrintRegionsTests
     /// <summary>The index whose only non-default property is its number format.</summary>
     private const int NumberFormatOnlyXf = 5;
 
+    /// <summary>The index whose only non-default property is that it is centred across columns.</summary>
+    private const int AcrossXf = 6;
+
     private static readonly Fill Yellow =
         new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0xFF, 0xF2, 0xCC), Rgba.White);
 
@@ -66,10 +69,13 @@ public sealed class PrintRegionsTests
 
     /// <summary>
     /// The table every test here resolves against: <c>xf</c> 0 paints nothing, 1 a fill, 2 one of
-    /// the four edges, 3 a diagonal alone, 4 a font alone, 5 a number format alone.
+    /// the four edges, 3 a diagonal alone, 4 a font alone, 5 a number format alone, 6 centred across columns.
     /// </summary>
     private static StyleTable Table { get; } = Styles(
-        [Xf(), Xf(fillId: 1), Xf(borderId: 1), Xf(borderId: 2), Xf(fontId: 1), Xf(numberFormatId: 4)],
+        [
+            Xf(), Xf(fillId: 1), Xf(borderId: 1), Xf(borderId: 2), Xf(fontId: 1), Xf(numberFormatId: 4),
+            Xf() with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.CenterContinuous } },
+        ],
         [Fill.None, Yellow],
         [BorderRecord.None, BottomEdge, DiagonalOnly],
         [FontRecord.Default, Bold]);
@@ -137,6 +143,19 @@ public sealed class PrintRegionsTests
         // assertions above pass for the wrong reason.
         Table.Resolve(FontOnlyXf).ShouldNotBe(CellFormat.Default with { StyleXfId = 0 });
         Table.Resolve(NumberFormatOnlyXf).ShouldNotBe(CellFormat.Default with { StyleXfId = 0 });
+    }
+
+    [Fact]
+    public void Every_cell_of_a_run_centred_across_columns_is_significant()
+    {
+        // §4.2, measured: without it 1234.567 centred across three narrow columns, alone on its sheet, printed "12".
+        Box(Of([PlainRow(1, Number("A1", 1234.567) with { XfIndex = AcrossXf }, Blank("B1", AcrossXf), Blank("C1", AcrossXf))]))
+            .ShouldBe(Range("A1", "C1"));
+        Box(Of([PlainRow(2, Blank("B2", AcrossXf))])).ShouldBe(Range("A1", "B2"), "with no value in the run");
+
+        // Like a fill it counts only where the cell itself states it, and not in a row that is hidden.
+        Box(Of([PlainRow(1, Number("A1", 1)), StyledRow(2, AcrossXf, Blank("B2", style: null))])).ShouldBe(Range("A1", "A1"));
+        Box(Of([PlainRow(1, Number("A1", 1)), PlainRow(2, Blank("B2", AcrossXf)) with { Hidden = true }])).ShouldBe(Range("A1", "A1"));
     }
 
     [Fact]
