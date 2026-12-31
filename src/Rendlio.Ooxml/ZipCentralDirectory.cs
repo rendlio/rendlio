@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 
 namespace Rendlio.Ooxml;
 
@@ -71,6 +72,12 @@ internal static class ZipCentralDirectory
     private const int MaxDataDescriptorLength = 24;
 
     private const ushort Zip64ExtraFieldId = 0x0001;
+
+    /// <summary>General-purpose bits 1 and 2: how hard a compressed part was packed (APPNOTE 4.4.4).</summary>
+    private const ushort CompressionLevelFlags = 0x0006;
+
+    /// <summary>General-purpose bit 11: the name and the comment are UTF-8 (APPNOTE 4.4.4).</summary>
+    private const ushort Utf8NamesFlag = 0x0800;
 
     /// <summary>The version a header states when it needs ZIP64 (APPNOTE 4.4.3.2).</summary>
     private const ushort Zip64Version = 45;
@@ -168,7 +175,7 @@ internal static class ZipCentralDirectory
 
         byte[] header = ReadExactly(stream, entry.LocalHeaderOffset, LocalFileHeaderLength);
         if (ReadUInt32(header, 0) != LocalFileHeaderSignature
-            || ReadUInt16(header, 6) != entry.GeneralPurposeFlags
+            || !FlagsAgree(ReadUInt16(header, 6), entry)
             || ReadUInt16(header, 8) != entry.CompressionMethod)
         {
             throw Mismatch(name);
@@ -252,6 +259,22 @@ internal static class ZipCentralDirectory
         }
 
         return (dataOffset, recordSound && VersionIsExplained(localVersion, entry, localUsesZip64));
+    }
+
+    /// <summary>
+    /// Whether the two headers' general-purpose bits say the same about how the entry is read. Three
+    /// bits say nothing about that and may differ: 1 and 2 tell how hard the data was packed, and 11
+    /// changes nothing in a name of ASCII characters. Excel opens a workbook whose headers differ so.
+    /// </summary>
+    private static bool FlagsAgree(ushort local, ZipEntryRecord entry)
+    {
+        int silent = CompressionLevelFlags;
+        if (Ascii.IsValid(entry.RawName))
+        {
+            silent |= Utf8NamesFlag;
+        }
+
+        return ((local ^ entry.GeneralPurposeFlags) & ~silent) == 0;
     }
 
     /// <summary>

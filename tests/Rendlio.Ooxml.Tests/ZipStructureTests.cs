@@ -185,6 +185,38 @@ public sealed class ZipStructureTests
             .Fault.Code.ShouldBe(SecurityWarnings.LocalHeaderMismatch);
     }
 
+    [Theory]
+    [InlineData("xl/workbook.xml", new[] { 1, 2, 11 })]
+    [InlineData("xl/märz.xml", new[] { 1, 2 })]
+    public void The_two_headers_may_differ_in_the_bits_that_say_nothing_and_in_no_other(string part, int[] silent)
+    {
+        // In 56957.xlsx of Apache POI's own test files the directory sets bit 11, "the name is
+        // UTF-8", for nine parts whose local headers do not. Excel 16.0.20625 opens it, and a
+        // workbook whose headers differ in bit 11 or in bits 1 and 2, how hard the data was packed,
+        // either way round (measured 2026-12-31). In a name beyond ASCII bit 11 decides which
+        // letters the bytes are.
+        byte[] sound = ZipBuilder.Build(ZipEntrySpec.Text(part, "<w/>"));
+
+        for (int bit = 0; bit < 16; bit++)
+        {
+            byte[] container = [.. sound];
+            container[6 + (bit / 8)] ^= (byte)(1 << (bit % 8));
+
+            using ResourceGovernor governor = GuardedRun.Governor();
+            using GuardedPackage package = Open(container, governor);
+            if (silent.Contains(bit))
+            {
+                using MemoryStream bytes = package.OpenPart(package.Parts[0]);
+                Encoding.UTF8.GetString(bytes.ToArray()).ShouldBe("<w/>", $"bit {bit}");
+            }
+            else
+            {
+                Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]), $"bit {bit}")
+                    .Fault.Code.ShouldBe(SecurityWarnings.LocalHeaderMismatch, $"bit {bit}");
+            }
+        }
+    }
+
     [Fact]
     public void An_entry_whose_data_lives_on_another_disk_is_W8008_and_exit_three()
     {
