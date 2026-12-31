@@ -1,0 +1,23 @@
+{
+  "edge-airport-handbook": "ca887a889b24b120680bded0eec628c4ea318b79df82fff684dc8381e4f64519",
+  "edge-annual-report": "d86656daefff32b112fd2bb69813eb22ce22523563d80d3b5e01bd0ba4a6c6aa",
+  "edge-bank-ledger": "15ee16197aa357e4b823bb20390a6fb78ee6d8a442586d65456a2b024fe81cfe",
+  "edge-bare-weighbridge": "145c704081aa5f59e16cec0e87465a75ce85ee27434081aa0208203c67928da2",
+  "edge-controlling": "d775527d1431225dd5316b76adf4d3eb0c8eab4520733953dd9ee9410a16e2c9",
+  "edge-customs-form": "844d49614629c92d74ad65ab147690d3151e74c749a8d0294c657bc0b31e33b9",
+  "edge-dashboard": "95317b7461055081dea1417f71f0d1527cac5c67ffb8eda030a3c599709a8e0c",
+  "edge-ferry-sales": "46a32aae6575430bb5c73db0c0c7acb6d00f11dbdbddfd959d8b2d232c89790a",
+  "edge-inventory": "074a30522e237118928fd2d9f31998b9e70f2a8ccd639b58a3ebe02ad87eea3b",
+  "edge-lab-protocol-1904": "156c641c9962ed1fe2607c17b4e7464092938017be74abcedbdf160b5ef8522e",
+  "edge-last-cell": "6d8cac49bcdfe1168444e0d6991447feff60a8871701e864b764e0e1395f3167",
+  "edge-loan-and-cover": "d7396fa66ad2c88d45d0d9c99b45420804624fca0fbf92f00ab2db254d522b8e",
+  "edge-machine-manual": "9f0d40a694787a0ba3042295770f6fe756d227604cb9350a04b20e12a23b9669",
+  "edge-meter-round": "e17076ece72f6f8baae1fd11330b8dee3ff5ea937efd5e2a52de1072bd4e0141",
+  "edge-port-week": "1d6f0750f793f6803d6dce980047cf4084027407bdb587dd91941f8e91e4aa42",
+  "edge-program-laboratory": "035c6528bd2c0bb0420c7fb3558641fd724175953cbc89812a375f4f73420a65",
+  "edge-risk-register": "ad45f5bfabc7c516627184d9a4aefce63708458def70dd051b4de51ae9f6cc8d",
+  "edge-site-report": "7833881692cb0b4101304ec65e2695d6019e43bee7b9de9f797b0720b0f0b5e5",
+  "edge-tender": "7ba9f268059eecca119402a242ad417b8b9fc961a2cf1f25d0bc18fdce71db27",
+  "edge-waterworks-year": "7aecabe00879a2f90e31f6d8153ed17a6d18b18be63b4d31910f9c4856df0319",
+  "edge-weather-and-market": "19fb3199e302128804fccfca5c3fb9803dd1d0f6c0764fcf411d7ad0c3443e4d"
+}

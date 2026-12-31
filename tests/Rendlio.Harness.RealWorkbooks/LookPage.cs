@@ -23,8 +23,10 @@ internal static class LookPage
 
         List<WorkbookResult> compared =
         [
+            // The hard ones behind the others: on top they would hide the workbooks that people have.
             .. results.Where(static result => result.Refused is null)
-                .OrderBy(static result => result.Likeness)
+                .OrderBy(static result => result.Group == Group.Hard)
+                .ThenBy(static result => result.Likeness)
                 .ThenBy(static result => result.Id, StringComparer.Ordinal),
         ];
         var html = new StringBuilder();
@@ -37,8 +39,14 @@ internal static class LookPage
             .Append(". <strong>Not for publication:</strong> it shows workbooks that belong to others.</p>\n");
 
         html.Append("<table><thead><tr><th>Workbook<th>Likeness<th>Pages: Excel, ours<th>Words: missing, extra<th>What is different first</thead>\n");
+        WorkbookResult? hard = compared.Find(static result => result.Group == Group.Hard);
         foreach (WorkbookResult result in compared)
         {
+            if (result == hard)
+            {
+                html.Append("<tr><th colspan=\"5\">").Append(Text(Table.Name(Group.Hard))).Append('\n');
+            }
+
             html.Append("<tr><td><a href=\"#").Append(Text(result.Id)).Append("\">").Append(Text(result.Id)).Append("</a> ")
                 .Append(Text(result.Title == result.Id ? string.Empty : result.Title))
                 .Append("<td>").Append(Table.Number(result.Likeness))
@@ -66,7 +74,8 @@ internal static class LookPage
 
     private static string Total(IReadOnlyList<WorkbookResult> results)
     {
-        var all = GroupResult.Of(results.Where(static result => Workbook.IsPublic(result.Group)));
+        var all = GroupResult.Of(results.Where(static result => Workbook.MakesTheNumber(result.Group)));
+        var hard = GroupResult.Of(results.Where(static result => result.Group == Group.Hard));
         List<string> beside =
         [
             .. Enum.GetValues<Group>().Where(static group => !Workbook.IsPublic(group))
@@ -75,7 +84,10 @@ internal static class LookPage
                 .Select(static group => group.Name + ", " + group.Result.Workbooks + " workbooks: <b>" + Table.Number(group.Result.Likeness) + "</b>"),
         ];
         return "<b>" + Table.Number(all.Likeness) + " of 100</b> over the " + all.Workbooks + " workbooks that everybody may have, and their "
-            + all.Pages + " pages. Every page alike: " + all.Alike + ". As many pages as Excel on every sheet: " + all.SamePages
+            + all.Pages + " pages. "
+            + (hard.Workbooks == 0 ? string.Empty : "<b>" + Table.Number(hard.Likeness) + " of 100</b> over the " + hard.Workbooks
+                + " hard ones by themselves, and their " + hard.Pages + " pages. Of the first " + all.Workbooks + ": ")
+            + "Every page alike: " + all.Alike + ". As many pages as Excel on every sheet: " + all.SamePages
             + ". Every number and word there: " + all.AllWords + "."
             + (beside.Count > 0 ? " Beside them, each group by itself: " + string.Join("; ", beside) + "." : string.Empty);
     }

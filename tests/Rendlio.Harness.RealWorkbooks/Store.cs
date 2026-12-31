@@ -14,7 +14,8 @@ namespace Rendlio.Harness.RealWorkbooks;
 /// <param name="Corpus">The public test workbooks: a folder each, with <c>workbook.*</c> and <c>meta.yaml</c>.</param>
 /// <param name="Gallery">Templates saved from Excel's gallery, or null. They become counts and nothing else.</param>
 /// <param name="Private">Somebody's own workbooks, or null. Counts as well.</param>
-internal sealed record GroupFolders(string? Corpus, string? Gallery, string? Private);
+/// <param name="Hard">Our own hard workbooks, or null: a folder each, with Excel's PDF beside the workbook.</param>
+internal sealed record GroupFolders(string? Corpus, string? Gallery, string? Private, string? Hard = null);
 
 /// <summary>The two folders outside the repository that hold what must not go into it.</summary>
 /// <param name="Root">
@@ -48,6 +49,10 @@ internal sealed record Store(string Root, string Output)
     /// <summary>The same for the others.</summary>
     internal string PrivateReasons => Path.Combine(Root, "reasons.json");
 
+    /// <summary>Which hard workbooks there are: the list that is in the repository in their place.</summary>
+    internal static IReadOnlyDictionary<string, string> HardSums =>
+        Read<Dictionary<string, string>>(Path.Combine(HarnessRepoPaths.Root, "tools", "real-workbooks", "hard.json")) ?? [];
+
     internal string Templates => Path.Combine(Root, "templates");
 
     internal string Plan => Path.Combine(Output, "plan.json");
@@ -74,8 +79,8 @@ internal sealed record Store(string Root, string Output)
         string file = Path.Combine(Root, "groups.json");
         GroupFolders folders = Read<GroupFolders>(file)
             ?? throw new StoreException("There is no " + file + ". It says where the workbooks lie; {} in it means: only our own.");
-        folders = new GroupFolders(Whole(folders.Corpus), Whole(folders.Gallery), Whole(folders.Private));
-        foreach (string folder in new[] { folders.Corpus, folders.Gallery, folders.Private }.OfType<string>())
+        folders = new GroupFolders(Whole(folders.Corpus), Whole(folders.Gallery), Whole(folders.Private), Whole(folders.Hard));
+        foreach (string folder in new[] { folders.Corpus, folders.Gallery, folders.Private, folders.Hard }.OfType<string>())
         {
             if (!Directory.Exists(folder))
             {

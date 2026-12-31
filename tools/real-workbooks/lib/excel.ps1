@@ -43,6 +43,32 @@ namespace RealWorkbooks
             0x800401FD, 0x80010006, 0x80010007, 0x80010012, 0x80010108, 0x80080005, 0x800706BA, 0x800706BE, 0x800706BF,
         };
 
+        // Excel turns a call down while it is busy with itself. Whoever has no filter gets RPC_E_CALL_REJECTED for
+        // it; with this one the call is made again a moment later, for a minute at most.
+        [ComImport, Guid("00000016-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMessageFilter
+        {
+            [PreserveSig] int HandleInComingCall(int type, IntPtr task, int ticks, IntPtr info);
+
+            [PreserveSig] int RetryRejectedCall(IntPtr task, int ticks, int type);
+
+            [PreserveSig] int MessagePending(IntPtr task, int ticks, int type);
+        }
+
+        private sealed class Patience : IMessageFilter
+        {
+            public int HandleInComingCall(int type, IntPtr task, int ticks, IntPtr info) => 0;
+
+            public int RetryRejectedCall(IntPtr task, int ticks, int type) => ticks < 60000 ? 150 : -1;
+
+            public int MessagePending(IntPtr task, int ticks, int type) => 2;
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int CoRegisterMessageFilter(IMessageFilter filter, out IMessageFilter before);
+
+        public static void BePatient() => CoRegisterMessageFilter(new Patience(), out _);
+
         public static bool IsGone(Exception exception)
         {
             for (; exception != null; exception = exception.InnerException)
@@ -63,6 +89,7 @@ namespace RealWorkbooks
 # Starts an Excel and a watch over it. The watch ends that one process, by its number, when a single
 # workbook takes longer than it was given: a hanging Excel answers no call, so nobody else could.
 function Start-Excel {
+    [RealWorkbooks.Com]::BePatient()
     $app = New-Object -ComObject Excel.Application
     $app.AutomationSecurity = 3
     $app.DisplayAlerts = $false

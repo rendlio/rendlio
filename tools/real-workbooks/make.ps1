@@ -1,15 +1,21 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Makes the workbooks of spec/fixtures/REAL in Excel, or opens a new workbook from each of Excel's own templates.
+    Makes our own workbooks in Excel, or opens a new workbook from each of Excel's own templates.
 .EXAMPLE
     pwsh tools/real-workbooks/make.ps1 -Only invoice,price-list
+.EXAMPLE
+    pwsh tools/real-workbooks/make.ps1 -Only edge-tender -To <the folder with the hard workbooks>
 .EXAMPLE
     pwsh tools/real-workbooks/make.ps1 -Templates <folder with .xltx> -To <folder outside the repository>
 .DESCRIPTION
     One script under books/ makes one workbook. Excel writes the author's name and the folder it saved to into
     every file, so both are taken out again before a workbook goes into the repository, and the two dates in
     it are fixed. Excel's PDFs are made from the file as it lands there: `excel-pdf.ps1`.
+
+    The workbooks go into spec/fixtures/REAL. The hard ones, whose names begin with edge-, are not in the repository:
+    with -To, and only then, they are what is made, into the folder that `hard` in the store's groups.json names. What
+    is said of each is the line for hard.json.
 #>
 param(
     [string[]] $Only,
@@ -55,11 +61,12 @@ function Remove-Traces([string] $from, [string] $into) {
             $read.CopyTo($bytes)
             $read.Dispose()
             $bytes = $bytes.ToArray()
-            if ($entry.FullName -match '^(xl/workbook|docProps/(core|app)|xl/pivotCache/pivotCacheDefinition\d+)\.xml$') {
+            if ($entry.FullName -match '^(xl/workbook|docProps/(core|app)|xl/pivotCache/pivotCacheDefinition\d+|xl/comments\d+)\.xml$') {
                 $text = [Text.Encoding]::UTF8.GetString($bytes)
                 $text = $text -replace '<mc:AlternateContent[^>]*><mc:Choice Requires="x15"><x15ac:absPath.*?</mc:AlternateContent>', ''
                 $text = $text -replace '(<dc:creator>|<cp:lastModifiedBy>)[^<]*', '$1Rendlio'
                 $text = $text -replace '( refreshedBy=")[^"]*', '$1Rendlio'
+                $text = $text -replace '(<author>)[^<]*', '$1Rendlio'
                 $text = $text -replace '(<dcterms:(?:created|modified)[^>]*>)[^<]*', '${1}2026-12-29T08:00:00Z'
                 $text = $text -replace '<(Company|Manager)>[^<]*</\1>', ''
                 $bytes = [Text.Encoding]::UTF8.GetBytes($text)
@@ -75,17 +82,18 @@ function Remove-Traces([string] $from, [string] $into) {
     [IO.File]::WriteAllBytes($into, $clean.ToArray())
 }
 
-$scripts = Get-ChildItem (Join-Path $PSScriptRoot 'books') -Filter *.ps1 | Sort-Object Name
+$scripts = Get-ChildItem (Join-Path $PSScriptRoot 'books') -Filter *.ps1 | Sort-Object Name |
+    Where-Object { ($_.BaseName -like 'edge-*') -eq [bool] $To }
 if ($Only) {
     # `pwsh make.ps1 -Only a,b` hands the list over as one text.
     $Only = @($Only -split ',' | ForEach-Object Trim)
     $unknown = $Only | Where-Object { $_ -notin $scripts.BaseName }
-    if ($unknown) { throw "No such workbook: $($unknown -join ', ')" }
+    if ($unknown) { throw "No such workbook: $($unknown -join ', '). The hard ones (edge-) are made with -To, and the others without." }
     $scripts = $scripts | Where-Object BaseName -In $Only
 }
 
 $scratch = (New-Item -ItemType Directory -Force (Join-Path ([IO.Path]::GetTempPath()) "real-workbooks-$PID")).FullName
-$fixtures = Join-Path $PSScriptRoot '..' '..' 'spec' 'fixtures' 'REAL'
+$target = $To ? $To : (Join-Path $PSScriptRoot '..' '..' 'spec' 'fixtures' 'REAL')
 New-Pictures $scratch
 $excel = Start-Excel
 try {
@@ -101,9 +109,10 @@ try {
         $file = Join-Path $scratch ($script.BaseName + '.xlsx')
         $book.SaveAs($file, 51)
         $book.Close($false)
-        $folder = (New-Item -ItemType Directory -Force (Join-Path $fixtures $script.BaseName)).FullName
+        $folder = (New-Item -ItemType Directory -Force (Join-Path $target $script.BaseName)).FullName
         Remove-Traces $file (Join-Path $folder 'input.xlsx')
-        '{0,6:0.0} s  {1}' -f $watch.Elapsed.TotalSeconds, $script.BaseName
+        $sum = (Get-FileHash -LiteralPath (Join-Path $folder 'input.xlsx')).Hash.ToLowerInvariant()
+        '{0,6:0.0} s  {1}' -f $watch.Elapsed.TotalSeconds, ($To ? "`"$($script.BaseName)`": `"$sum`"" : $script.BaseName)
     }
 }
 finally {

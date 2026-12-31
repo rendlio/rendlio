@@ -4,7 +4,8 @@
 them (invoices, budgets, reports with charts and pivot tables, a price list of many pages), every page of them
 held beside the page Excel prints: how alike it is, whether there are as many pages, whether every number and
 word is there, and what a person sees first. A change that moves pages names this number before and after
-([how](../../tools/real-workbooks/README.md)).
+([how](../../tools/real-workbooks/README.md)). Beside it stands a second one, over workbooks of ours that were made to
+be hard. It is in no other number, so that the first can be compared with every earlier one.
 
 **Second comes [`page-1.md`](page-1.md):** all 360 public test files, page 1 only. 279 of them have fewer than
 50 filled cells and hold one question each. They are good for finding one fault at a time and do not say
@@ -110,7 +111,7 @@ is given up by name (`HRN024`). The table counts such files as not measured.
 
 ## On every change, and every night
 
-GitHub's own machines hold every change against [`real-files.md`](real-files.md), over our own workbooks
+GitHub's own machines hold every change against [`real-files.md`](real-files.md), over our own workbooks and the hard ones
 (`.github/workflows/build.yml`, the job `likeness`), and every night over all real workbooks and page 1 of the 360
 (`corpus-nightly.yml`). A run is red when a page is worse than the table says, and names it. A change that is meant to
 make a page worse says so, and the tables are written anew right after it.

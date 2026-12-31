@@ -4,7 +4,8 @@
     Real workbooks, every page against Excel's page: everything, with one command.
 .DESCRIPTION
     Builds the program, has Excel print what it has not printed yet, converts every workbook, compares every
-    page, and says the number before and after. README.md beside this file says what it means.
+    page, and says the number before and after, and beside it that of the hard workbooks. README.md beside this file
+    says what they mean.
 
     A change that moves pages names that number in its description and in its commit's message, and every workbook that
     falls. It commits nothing in data/benchmarks: the tables there are written from main, once a day.

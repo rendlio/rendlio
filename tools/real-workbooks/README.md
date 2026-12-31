@@ -1,8 +1,9 @@
 # Real workbooks against Excel
 
-One number: how alike the pages of real, full workbooks are to the pages Excel prints of them. It is
-published in [`data/benchmarks/real-files.md`](../../data/benchmarks/real-files.md), and it is the number a
-change that moves pages names, before and after.
+Two numbers: how alike the pages of real, full workbooks are to the pages Excel prints of them, and the same for
+[the hard ones](#the-hard-workbooks), which were made to be difficult. Both are published in
+[`data/benchmarks/real-files.md`](../../data/benchmarks/real-files.md), and a change that moves pages names both,
+before and after. The first is the one that counts.
 
 ```
 pwsh tools/real-workbooks/run.ps1 -Store <folder outside the repository>
@@ -26,7 +27,7 @@ long workbook does not move the workbook's number. `summary.md` beside `index.ht
 ## A change that moves pages
 
 Measure it, and put the last lines of the run into the change's description and into its commit's message: the average
-before and after, and every workbook that falls. Commit nothing in `data/benchmarks`.
+before and after, that of the hard ones too, and every workbook that falls. Commit nothing in `data/benchmarks`.
 
 "Before" is the published table. When main has moved pages since the table was written, that is not what the change
 started from: it could make a workbook worse and still show a gain. Then measure the start once, before anything is
@@ -52,17 +53,18 @@ pwsh tools/real-workbooks/fetch.ps1 -Store <a new folder outside the repository>
 pwsh tools/real-workbooks/run.ps1 -Store <the same folder>
 ```
 
-`fetch.ps1` takes the public test workbooks and the PDFs Excel printed of them, one file of 139 MB, from the address in
-`stored.json`, and refuses another file than the one named there. That is enough on Windows and on Linux. For our own
-workbooks alone nothing has to be fetched: a folder with a `groups.json` that holds `{}` will do.
+`fetch.ps1` takes the public test workbooks, the hard ones and the PDFs Excel printed of them, one file of 170 MB, from
+the address in `stored.json`, and refuses another file than the one named there. That is enough on Windows and on Linux.
+With `-Hard` it puts only the hard ones into the store. For our own fifteen alone nothing has to be fetched: a folder with
+a `groups.json` that holds `{}` will do.
 
 Fifteen of the 360 are not in that file, because of the rights of others or because they are about private people. Four of
 those are in the table. A run over the file names them as not compared, and gives the number before and after over the
 others; `-Publish` refuses it, because the table keeps every row. They are measured on the project's own computer. A
 workbook that is missing and that the file does not name (`left-out.json`) makes `-NoWorse` red.
 
-GitHub does the second on every change (`.github/workflows/build.yml`, the job `likeness`) and the first every night
-(`corpus-nightly.yml`), both with `-NoWorse`. The page of the run says what is worse, and `index.html` with the pages
+GitHub takes our own and the hard ones on every change (`.github/workflows/build.yml`, the job `likeness`) and all of them
+every night (`corpus-nightly.yml`), both with `-NoWorse`. The page of the run says what is worse, and `index.html` with the pages
 side by side is in its artefact.
 
 ## Which workbooks
@@ -70,19 +72,26 @@ side by side is in its artefact.
 | Group | Where from | In the table |
 |---|---|---|
 | Our own | [`spec/fixtures/REAL`](../../spec/fixtures/REAL/README.md) | by name |
+| The hard ones | made by us, [below](#the-hard-workbooks) | by name, with a number of their own |
 | Public test workbooks | those of the 360 with 1,000 filled cells, or with 50 and a chart, a pivot table, a picture or conditional formatting | by name |
 | Templates that come with Excel | the seven on the computer; a new workbook is opened from each | counts |
 | Templates from Excel's own gallery | a folder where somebody saved them | counts |
 | Private ones | a folder of yours | counts |
 
-The first two make the number, so that anybody can repeat it. The others stand beside it, each group by itself.
+Our own and the public ones make the first number, and the hard ones the second. Anybody can repeat both. The others
+stand beside them, each group by itself.
 
 `groups.json` in the store says where they lie, and has to be there; each folder may be left out, and `{}` means:
 only our own. A folder that is no whole path is one inside the store. A folder it names has to be there too. Otherwise
 the number would be one over fewer workbooks.
 
 ```json
-{ "corpus": "<the folder with PUB-0001, PUB-0002, ...>", "gallery": "<a folder>", "private": "<a folder>" }
+{
+  "corpus": "<the folder with PUB-0001, PUB-0002, ...>",
+  "hard": "<the folder with edge-tender, edge-dashboard, ...>",
+  "gallery": "<a folder>",
+  "private": "<a folder>"
+}
 ```
 
 The workbooks that are only counted have numbers (`T-01`, `G-01`, `P-01`). `numbers.json` in the store keeps
@@ -90,6 +99,19 @@ them, so that a number stays with its workbook when another one comes into the f
 
 Excel's templates belong to Microsoft. Neither they nor private workbooks, nor a PDF, a picture, a name or a
 word of them, leave the store and the page to look at.
+
+## The hard workbooks
+
+Twenty-one more of our own, whose names begin with `edge-`. Each brings many of Excel's rarer sides together in one
+document: seven pivot tables on one list, a chart sheet in a report of twenty sheets, seventeen languages, a sheet
+that a small program wrote. [What each of them is](../../spec/fixtures/REAL/README.md#the-hard-ones) stands with the others.
+
+They are in no other number. One more of them would pull the first number down although no page has changed, and it could
+not be compared with last week's. A page of theirs that gets worse makes `-NoWorse` red like any other.
+
+They take 31 MB with Excel's PDFs, so they are not in the repository. `hard.json` says by name and SHA-256 which ones there
+are, and a store with others is refused. They are in the file that `fetch.ps1` fetches. In a store each has a folder with
+`input.xlsx`, `excel.pdf` and `excel.json`, like those in `spec/fixtures/REAL`.
 
 ## What the numbers mean
 
@@ -148,5 +170,16 @@ pwsh tools/real-workbooks/run.ps1 -Store <folder>
 Add a row to `spec/fixtures/REAL/README.md` and to `spec/excel-verdicts.json`
 (`dotnet run --project tools/fixture-verdicts -- probe --path spec/fixtures/REAL/<its name>/input.xlsx`).
 Making a workbook again changes its bytes, so Excel has to print it again; `run.ps1` notices.
+
+A hard one is called `edge-` and something, and is made into the store:
+
+```
+pwsh tools/real-workbooks/make.ps1 -Only <its name> -To <the folder that hard in groups.json names>
+```
+
+What this says at the end is its line for `hard.json`; without that `run.ps1` refuses the folder. Three are written or
+finished by a program in `raw/`, because Excel would not write them so. Its row goes into the second table of
+`spec/fixtures/REAL/README.md`. Then the file that `stored.json` names has to be packed anew and put where it is fetched
+from, before the change lands: GitHub measures what is in that file.
 
 The comparison itself is `tests/Rendlio.Harness.RealWorkbooks`.

@@ -37,11 +37,11 @@ internal static class Movement
             return [];
         }
 
-        var old = before.Workbooks
+        var old = before.Named
             .Where(static workbook => workbook.Likeness is not null)
             .ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
         List<string> lines = [];
-        foreach (PublishedWorkbook workbook in now.Workbooks.Where(static workbook => workbook.Likeness is not null))
+        foreach (PublishedWorkbook workbook in now.Named.Where(static workbook => workbook.Likeness is not null))
         {
             if (old.TryGetValue(workbook.Id, out PublishedWorkbook? was) && Losses(was, workbook) is { Count: > 0 } losses)
             {
@@ -49,9 +49,9 @@ internal static class Movement
             }
         }
 
-        // Nothing measured is nothing worse, and must not pass for that. A store without the public ones is one
-        // with ours only.
-        lines.AddRange(((Group[])[Group.Ours, Group.Corpus])
+        // Nothing measured is nothing worse, and must not pass for that. A store may be without the public ones and
+        // without the hard ones: then it has none of them.
+        lines.AddRange(((Group[])[Group.Ours, Group.Corpus, Group.Hard])
             .Where(group => everything && Count(now, group) < Count(before, group) && (group == Group.Ours || Count(now, group) > 0))
             .Select(group => Table.Name(group) + ": " + Count(before, group) + " in the table, " + Count(now, group) + " now"));
         return lines;
@@ -111,10 +111,10 @@ internal static class Movement
             return lines;
         }
 
-        var old = before.Workbooks.ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
+        var old = before.Named.ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
         List<(PublishedWorkbook Was, PublishedWorkbook Is)> moved =
         [
-            .. now.Workbooks
+            .. now.Named
                 .Where(workbook => old.TryGetValue(workbook.Id, out PublishedWorkbook? was) && !IsSame(was, workbook))
                 .Select(workbook => (old[workbook.Id], workbook))
                 .OrderBy(static one => one.workbook.Likeness - one.Item1.Likeness)
@@ -129,7 +129,7 @@ internal static class Movement
 
         if (moved.Count == 0)
         {
-            lines.Add(whole && Compared(before).All(Compared(now).Contains)
+            lines.Add(whole && Compared(before.Named).All(Compared(now.Named).Contains)
                 ? "No workbook differs from " + than + "."
                 : "None of those that were measured differs from " + than + ".");
         }
@@ -151,7 +151,7 @@ internal static class Movement
 
         return
         [
-            .. Compared(before).Except(Compared(now), StringComparer.Ordinal),
+            .. Compared(before.Named).Except(Compared(now.Named), StringComparer.Ordinal),
             .. before.Groups
                 .Where(group => !Workbook.IsPublic(group.Key) && group.Value.Workbooks > Count(now, group.Key))
                 .Select(group => Table.Name(group.Key) + ": " + group.Value.Workbooks + " there, " + Count(now, group.Key) + " now"),
@@ -160,9 +160,7 @@ internal static class Movement
 
     private static void Totals(List<string> lines, PublishedTable? before, PublishedTable now, string than)
     {
-        // A mean before and a mean after say something only over the same workbooks.
-        string[] missing = before is null ? [] : [.. Compared(before).Except(Compared(now), StringComparer.Ordinal)];
-        string[] added = before is null ? [] : [.. Compared(now).Except(Compared(before), StringComparer.Ordinal)];
+        (string[] missing, string[] added) = Others(before?.Workbooks, now.Workbooks);
         if (missing.Length > 0)
         {
             // A store without the public ones is one with ours only: 41 names would say less.
@@ -186,7 +184,8 @@ internal static class Movement
                 + ", every number and word there " + Before(then?.AllWords) + now.Together.AllWords);
         }
 
-        foreach ((Group group, GroupResult result) in now.Groups)
+        HardOnes(lines, before, now, than);
+        foreach ((Group group, GroupResult result) in now.Groups.Where(static group => group.Key != Group.Hard))
         {
             GroupResult? then = before?.Groups.GetValueOrDefault(group);
             if (result.Workbooks == 0 && then is null or { Workbooks: 0 })
@@ -200,9 +199,40 @@ internal static class Movement
         }
     }
 
+    // The second number, beside the first and by the same rule: before and after over the same workbooks, or no before.
+    private static void HardOnes(List<string> lines, PublishedTable? before, PublishedTable now, string than)
+    {
+        int then = before is null ? 0 : Count(before, Group.Hard);
+        if (Count(now, Group.Hard) == 0)
+        {
+            if (then > 0)
+            {
+                lines.Add(Table.Name(Group.Hard) + ": not measured now (" + than + " has " + then + ")");
+            }
+
+            return;
+        }
+
+        GroupResult result = now.Groups[Group.Hard];
+        (string[] missing, string[] added) = Others(before?.HardWorkbooks, now.HardWorkbooks);
+        lines.Add(Table.Name(Group.Hard) + ": "
+            + Before(missing.Length + added.Length == 0 ? before?.Groups.GetValueOrDefault(Group.Hard)?.Likeness : null)
+            + Table.Number(result.Likeness) + " over " + result.Workbooks + " workbooks"
+            + (missing.Length > 0 ? "; these are in " + than + " and were not measured now: " + string.Join(", ", missing) : string.Empty)
+            + (added.Length > 0 ? "; new, so that no number from before can be compared with: " + string.Join(", ", added) : string.Empty));
+    }
+
+    // A mean before and a mean after say something only over the same workbooks: which ones are not in both.
+    private static (string[] Missing, string[] Added) Others(IReadOnlyList<PublishedWorkbook>? before, IReadOnlyList<PublishedWorkbook>? now)
+    {
+        string[] then = [.. Compared(before ?? [])];
+        string[] here = [.. Compared(now ?? [])];
+        return before is null ? ([], []) : ([.. then.Except(here, StringComparer.Ordinal)], [.. here.Except(then, StringComparer.Ordinal)]);
+    }
+
     // One that Excel does not print is in the table and in no number.
-    private static IEnumerable<string> Compared(PublishedTable table) =>
-        table.Workbooks.Where(static workbook => workbook.Likeness is not null).Select(static workbook => workbook.Id);
+    private static IEnumerable<string> Compared(IEnumerable<PublishedWorkbook> workbooks) =>
+        workbooks.Where(static workbook => workbook.Likeness is not null).Select(static workbook => workbook.Id);
 
     private static bool IsSame(PublishedWorkbook was, PublishedWorkbook now) =>
         HasSameNumbers(was, now)

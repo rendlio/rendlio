@@ -9,6 +9,12 @@ internal enum Group
     /// <summary>The public test workbooks that have something on them.</summary>
     Corpus,
 
+    /// <summary>
+    /// Our own hard ones: each brings many of Excel's rarer sides together. They have a number of their own, and are in
+    /// the store and not in the repository, because of their size.
+    /// </summary>
+    Hard,
+
     /// <summary>The templates that come with Excel. Microsoft's, so only counted.</summary>
     Templates,
 
@@ -30,9 +36,15 @@ internal sealed record Workbook(string Id, Group Group, string Title, string Pat
 {
     /// <summary>
     /// Whether the workbooks of a group are everybody's: only those are named outside the store, and only
-    /// those make the number, so that anybody can repeat it.
+    /// those make a number that anybody can repeat.
     /// </summary>
-    internal static bool IsPublic(Group group) => group is Group.Ours or Group.Corpus;
+    internal static bool IsPublic(Group group) => MakesTheNumber(group) || group == Group.Hard;
+
+    /// <summary>
+    /// Whether they make the first number, the one for whole workbooks as people have them. The hard ones are
+    /// everybody's too, and stay out of it: it would fall when one of them is added, and no page has changed.
+    /// </summary>
+    internal static bool MakesTheNumber(Group group) => group is Group.Ours or Group.Corpus;
 }
 
 /// <summary>What Excel made of a workbook: the <c>excel.json</c> that <c>excel-pdf.ps1</c> writes.</summary>
@@ -69,7 +81,7 @@ internal sealed record PlannedWorkbook(
 
 internal sealed record ExcelPlan(IReadOnlyList<PlannedWorkbook> Workbooks);
 
-/// <summary>Collects the four groups.</summary>
+/// <summary>Collects the groups.</summary>
 internal static class Workbooks
 {
     internal static IReadOnlyList<Workbook> Collect(Store store)
@@ -81,6 +93,7 @@ internal static class Workbooks
         [
             .. Fixtures(),
             .. Corpus(folders.Corpus),
+            .. Hard(folders.Hard, Store.HardSums),
             .. Counted(store, "T", Group.Templates, store.Templates),
             .. Counted(store, "G", Group.Gallery, folders.Gallery),
             .. Counted(store, "P", Group.Private, folders.Private),
@@ -90,7 +103,7 @@ internal static class Workbooks
     /// <summary>Where Excel's PDF of a workbook lies: beside our own ones, in the store for the rest.</summary>
     internal static (string Pdf, string Record) ExcelFiles(Store store, Workbook workbook)
     {
-        string folder = workbook.Group == Group.Ours
+        string folder = workbook.Group is Group.Ours or Group.Hard
             ? Path.GetDirectoryName(workbook.Path)!
             : store.ExcelFolder(workbook.Id);
         return (Path.Combine(folder, "excel.pdf"), Path.Combine(folder, "excel.json"));
@@ -175,6 +188,37 @@ internal static class Workbooks
                 .Select(static folder => Read(
                     Path.GetFileName(folder), Group.Ours, Path.GetFileName(folder), Path.Combine(folder, "input.xlsx")))
             : [];
+
+    /// <summary>The hard workbooks: a folder each, like our own, and every one the file the repository names.</summary>
+    /// <param name="folder">Where they lie, or null.</param>
+    /// <param name="sums">Which ones there are: their names, each with the SHA-256 of the workbook.</param>
+    /// <returns>All of them, or none where the store has no such folder.</returns>
+    /// <exception cref="StoreException">
+    /// One is missing, is another file, or is not in the list. The number would be one over other workbooks.
+    /// </exception>
+    internal static IReadOnlyList<Workbook> Hard(string? folder, IReadOnlyDictionary<string, string> sums)
+    {
+        ArgumentNullException.ThrowIfNull(sums);
+        if (folder is null)
+        {
+            return [];
+        }
+
+        var there = Directory.EnumerateDirectories(folder)
+            .Select(static entry => Path.Combine(entry, "input.xlsx"))
+            .Where(File.Exists)
+            .ToDictionary(static file => Path.GetFileName(Path.GetDirectoryName(file))!, static file => file, StringComparer.Ordinal);
+        List<Workbook> workbooks = [.. there.OrderBy(static one => one.Key, StringComparer.Ordinal).Select(static one => Read(one.Key, Group.Hard, one.Key, one.Value))];
+        string[] wrong =
+        [
+            .. sums.Keys.Except(there.Keys, StringComparer.Ordinal).Select(static id => id + " is not there"),
+            .. workbooks.Where(workbook => sums.GetValueOrDefault(workbook.Id) != workbook.Sha256)
+                .Select(static workbook => workbook.Id + " has the SHA-256 " + workbook.Sha256),
+        ];
+        return wrong.Length == 0 ? workbooks : throw new StoreException(
+            "The hard workbooks in " + folder + " are not the ones that tools/real-workbooks/hard.json names: " + string.Join("; ", wrong)
+            + ". Whoever made one anew writes its SHA-256 there.");
+    }
 
     private static IEnumerable<string> Files(string? folder) =>
         folder is not null && Directory.Exists(folder)

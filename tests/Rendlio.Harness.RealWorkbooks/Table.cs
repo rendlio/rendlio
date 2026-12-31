@@ -33,9 +33,10 @@ internal sealed record PublishedWorkbook(
 /// <param name="Engine">The version of our program.</param>
 /// <param name="Excel">The version of Excel.</param>
 /// <param name="State">The content of main it was measured on, as <c>MainState</c> numbers it, or null.</param>
-/// <param name="Together">The number: all workbooks that everybody may have.</param>
-/// <param name="Groups">Each group by itself, the ones that are only counted too.</param>
-/// <param name="Workbooks">The workbooks that may be named.</param>
+/// <param name="Together">The first number: the workbooks that everybody may have, without the hard ones.</param>
+/// <param name="Groups">Each group by itself, the ones that are only counted too. The second number is the hard ones'.</param>
+/// <param name="Workbooks">The workbooks the first number is made of, by name.</param>
+/// <param name="HardWorkbooks">The hard ones by name, or null where none was measured.</param>
 internal sealed record PublishedTable(
     string Day,
     string Engine,
@@ -43,7 +44,12 @@ internal sealed record PublishedTable(
     string? State,
     GroupResult Together,
     IReadOnlyDictionary<Group, GroupResult> Groups,
-    IReadOnlyList<PublishedWorkbook> Workbooks);
+    IReadOnlyList<PublishedWorkbook> Workbooks,
+    IReadOnlyList<PublishedWorkbook>? HardWorkbooks = null)
+{
+    /// <summary>Every workbook that may be named, of both numbers. Not a field of the file.</summary>
+    internal IEnumerable<PublishedWorkbook> Named => [.. Workbooks, .. HardWorkbooks ?? []];
+}
 
 /// <summary>
 /// The table everybody may read. What belongs to somebody else is a count in it: no name, no word, no reason.
@@ -61,21 +67,22 @@ internal static class Table
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(seen);
+        PublishedWorkbook[] hard = Rows(static group => group == Group.Hard);
 
         return new PublishedTable(
             day,
             string.Join(", ", results.Select(static result => result.Engine).Where(static engine => engine.Length > 0).Distinct(StringComparer.Ordinal)),
             string.Join(", ", results.Select(static result => result.Excel).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
             state,
-            GroupResult.Of(results.Where(static result => Workbook.IsPublic(result.Group))),
+            GroupResult.Of(results.Where(static result => Workbook.MakesTheNumber(result.Group))),
             Enum.GetValues<Group>().ToDictionary(
                 static group => group,
                 group => GroupResult.Of(results.Where(result => result.Group == group))),
-            [
-                .. results
-                    .Where(static result => Workbook.IsPublic(result.Group))
-                    .Select(result => Publish(result, seen.GetValueOrDefault(result.Id))),
-            ]);
+            Rows(Workbook.MakesTheNumber),
+            hard.Length == 0 ? null : hard);
+
+        PublishedWorkbook[] Rows(Func<Group, bool> isMeant) =>
+            [.. results.Where(result => isMeant(result.Group)).Select(result => Publish(result, seen.GetValueOrDefault(result.Id)))];
     }
 
     /// <summary>The first difference as it is written into a table: a person's word before the program's.</summary>
@@ -120,6 +127,15 @@ internal static class Table
             + " the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page"
             + " that only one side prints is 0.");
         Line(text);
+        GroupResult hard = table.Groups.GetValueOrDefault(Group.Hard) ?? GroupResult.Of([]);
+        if (hard.Workbooks > 0)
+        {
+            Line(text, "**The hard ones: " + Number(hard.Likeness) + " of 100**, over " + hard.Workbooks + " more workbooks of our own, each made to"
+                + " bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are"
+                + " in no other, so that the first one can be compared with every earlier one.");
+            Line(text);
+        }
+
         Line(text, "Measured on " + table.Day + " with Rendlio Sheets " + table.Engine + " and Excel " + table.Excel
             + ", with the fonts the program brings along and without its formula library, so what a rule with a formula paints is"
             + " missing here."
@@ -127,7 +143,7 @@ internal static class Table
             + " How it is measured, and how to repeat it:"
             + " [`tools/real-workbooks`](../../tools/real-workbooks/README.md).");
         Line(text);
-        Totals(text, table, Workbook.IsPublic);
+        Totals(text, table, Workbook.MakesTheNumber);
         Line(text);
         Line(text, "Alike: " + Number(PageResult.AlikeFrom) + " or more and every word and number on the page. Close: "
             + Number(PageResult.CloseFrom) + " or more. Missing: Excel prints the page and we do not. Too many: the other way round."
@@ -147,7 +163,7 @@ internal static class Table
         Line(text);
         Line(text, "## Where the first difference belongs");
         Line(text);
-        Line(text, "What a person names first who looks at both pages, counted over the workbooks that may be named.");
+        Line(text, "What a person names first who looks at both pages, counted over the workbooks of the first number.");
         Line(text);
         Line(text, "| Part | Workbooks |");
         Line(text, "|---|--:|");
@@ -160,12 +176,18 @@ internal static class Table
             Line(text, "| " + area.Key + " | " + area.Count() + " |");
         }
 
-        foreach ((Group group, string heading) in ((Group, string)[])[(Group.Ours, "Our own workbooks"), (Group.Corpus, "The public test workbooks with something on them")])
+        foreach ((Group group, string heading) in ((Group, string)[])
+            [(Group.Ours, "Our own workbooks"), (Group.Corpus, "The public test workbooks with something on them"), (Group.Hard, "The hard workbooks")])
         {
             HashSet<string> ids = [.. results.Where(result => result.Group == group).Select(static result => result.Id)];
+            if (group == Group.Hard && ids.Count == 0)
+            {
+                continue;
+            }
+
             List<PublishedWorkbook> workbooks =
             [
-                .. table.Workbooks.Where(workbook => workbook.Likeness is not null && ids.Contains(workbook.Id))
+                .. table.Named.Where(workbook => workbook.Likeness is not null && ids.Contains(workbook.Id))
                     .OrderBy(static workbook => workbook.Likeness)
                     .ThenBy(static workbook => workbook.Id, StringComparer.Ordinal),
             ];
@@ -184,7 +206,7 @@ internal static class Table
             }
         }
 
-        List<PublishedWorkbook> refused = [.. table.Workbooks.Where(static workbook => workbook.Refused is not null)];
+        List<PublishedWorkbook> refused = [.. table.Named.Where(static workbook => workbook.Refused is not null)];
         if (refused.Count > 0)
         {
             Line(text);
@@ -252,6 +274,7 @@ internal static class Table
     {
         Group.Ours => "Our own, made in Excel",
         Group.Corpus => "Public test workbooks with something on them",
+        Group.Hard => "The hard ones, by themselves",
         Group.Templates => "Templates that come with Excel",
         Group.Gallery => "Templates from Excel's own gallery",
         _ => "Private workbooks",
@@ -270,6 +293,10 @@ internal static class Table
         if (isMeant(Group.Ours))
         {
             rows.Add(("**Together**", table.Together));
+            if (table.Groups.GetValueOrDefault(Group.Hard) is { Workbooks: > 0 } hard)
+            {
+                rows.Add(("**" + Name(Group.Hard) + "**", hard));
+            }
         }
 
         Line(text, "| Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |");

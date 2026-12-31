@@ -1,9 +1,9 @@
 # corpus-nightly.yml — every night, everything that can be held beside Excel's own PDFs
 #
-# build.yml measures our own workbooks on every change (its job `likeness`). This is the rest: the public test
-# workbooks too, page 1 of each and every page of the real ones. No Excel, no secret and no computer of ours is needed.
-# Excel printed the workbooks once; they and its PDFs are one file on GitHub, tools/real-workbooks/stored.json says
-# which, and GitHub's standard machines are free for a public repository.
+# build.yml measures our own workbooks and the hard ones on every change (its job `likeness`). This is the rest: the
+# public test workbooks too, page 1 of each and every page of the real ones. No Excel, no secret and no computer of
+# ours is needed. Excel printed the workbooks once; they and its PDFs are one file on GitHub,
+# tools/real-workbooks/stored.json says which, and GitHub's standard machines are free for a public repository.
 #
 # A FEW ARE NOT IN THAT FILE, because of the rights of others or because they are about private people. It says itself
 # which (left-out.json), and so does the page of the run: they are not compared here but on the project's own computer,
@@ -54,10 +54,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Fetch the public workbooks and Excel's PDFs of them
+      - name: Fetch the public workbooks, the hard ones and Excel's PDFs of them
         run: pwsh tools/real-workbooks/fetch.ps1 -Store "$RENDLIO_HARNESS_DATA"
 
-      - name: Every page of the real workbooks against Excel's
+      - name: Every page of the real workbooks and of the hard ones against Excel's
         run: pwsh tools/real-workbooks/run.ps1 -Store "$RENDLIO_HARNESS_DATA" -Parallel 1 -NoWorse
 
       - name: Say it on the page of this run

@@ -105,6 +105,121 @@ public sealed partial class RealWorkbooksTests
         }
     }
 
+    /// <summary>
+    /// The number for workbooks as people have them is the same with the hard ones and without: only so can it be
+    /// compared with last week's. Theirs stands beside it, in the table, on the page to look at and in what a run says.
+    /// </summary>
+    [Fact]
+    public void The_hard_ones_have_a_number_of_their_own_and_are_in_no_other()
+    {
+        WorkbookResult[] people = [Result("invoice", Group.Ours), Result("PUB-0001", Group.Corpus) with { Pages = [Page(70.0)] }];
+        WorkbookResult[] results = [.. people, Hard("edge-tender", 20.0), Hard("edge-form", 30.0)];
+        PublishedTable without = Published(people);
+
+        PublishedTable table = Published(results);
+
+        table.Together.ShouldBe(without.Together);
+        table.Workbooks.Select(static workbook => workbook.Id).ShouldBe(["invoice", "PUB-0001"]);
+        table.Groups[Group.Hard].ShouldBe(GroupResult.Of(results[2..]));
+        table.HardWorkbooks!.Select(static workbook => workbook.Id).ShouldBe(["edge-tender", "edge-form"]);
+        without.HardWorkbooks.ShouldBeNull("a run without them says nothing of them");
+
+        string page = Table.Markdown(table, results);
+        page.ShouldContain("**60.0 of 100.** That is how alike the pages of 2 real workbooks are");
+        page.ShouldContain("\n**The hard ones: 25.0 of 100**, over 2 more workbooks");
+        page.ShouldContain("| **Together** | 2 | 60.0 | 0 | 2 | 2 |\n| **The hard ones, by themselves** | 2 | 25.0 | 0 | 2 | 2 |\n");
+        page.IndexOf("| `edge-tender` ", StringComparison.Ordinal).ShouldBeGreaterThan(page.IndexOf("## The hard workbooks, worst first", StringComparison.Ordinal));
+        page.ShouldContain("**`edge-form`**");
+        Table.Markdown(without, people).ShouldNotContain("hard");
+        JsonSerializer.Serialize(table, Store.Json).ShouldNotContain("\"named\"");
+
+        string look = LookPage.Html(new Store("/store", "/store/out"), results, new Dictionary<string, Seen>(), "2026-12-31", whole: true);
+        look.ShouldContain("<b>60.0 of 100</b> over the 2 workbooks that everybody may have, and their 2 pages. "
+            + "<b>25.0 of 100</b> over the 2 hard ones by themselves, and their 2 pages. Of the first 2: Every page alike: 0.");
+        string[] order = ["#invoice", "#PUB-0001", "The hard ones, by themselves", "#edge-tender", "#edge-form"];
+        int[] places = [.. order.Select(one => look.IndexOf(one, StringComparison.Ordinal))];
+        places.ShouldBe([.. places.Order()], "the hard ones are the worst and stand behind the others");
+        places[0].ShouldBeGreaterThan(0);
+    }
+
+    /// <summary>Each number is held against its own rows: a page of a hard workbook that is worse is worse.</summary>
+    [Fact]
+    public void The_hard_ones_are_compared_with_their_own_rows()
+    {
+        WorkbookResult invoice = Result("invoice", Group.Ours);
+        PublishedTable before = Published(invoice, Hard("edge-tender", 20.0), Hard("edge-form", 30.0));
+
+        PublishedTable now = Published(invoice, Hard("edge-tender", 26.0), Hard("edge-form", 28.0));
+        Movement.Worse(before, now, everything: true).ShouldBe(["edge-form: page 1 of 'S' 30.0 -> 28.0"]);
+        Movement.Of(before, now, whole: true).ShouldBe(
+        [
+            "Likeness 50.0 -> 50.0 over 1 workbooks",
+            "Every page alike 0 -> 0, as many pages as Excel on every sheet 1 -> 1, every number and word there 1 -> 1",
+            "The hard ones, by themselves: 25.0 -> 27.0 over 2 workbooks",
+            "  Our own, made in Excel: 50.0 -> 50.0 over 1",
+            "  worse   edge-form  30.0 -> 28.0",
+            "  better  edge-tender  20.0 -> 26.0",
+        ]);
+
+        PublishedTable first = Published(invoice);
+        Movement.Of(first, before, whole: true)[2].ShouldBe("The hard ones, by themselves: 25.0 over 2 workbooks", "nobody has published them yet");
+        Movement.Of(first, before, whole: true)[0].ShouldBe("Likeness 50.0 -> 50.0 over 1 workbooks", "the other number is over the same as before");
+        Movement.Worse(before, first, everything: true).ShouldBeEmpty("a store may be without them");
+        Movement.Of(before, first, whole: true)[2].ShouldBe("The hard ones, by themselves: not measured now (the published table has 2)");
+        Movement.Gone(before, first).ShouldBe(["edge-tender", "edge-form"], "and such a run is no table to publish");
+
+        PublishedTable one = Published(invoice, Hard("edge-form", 30.0));
+        Movement.Worse(before, one, everything: true).ShouldBe(["The hard ones, by themselves: 2 in the table, 1 now"]);
+        Movement.Of(before, one, whole: true)[2].ShouldBe(
+            "The hard ones, by themselves: 30.0 over 1 workbooks; these are in the published table and were not measured now: edge-tender");
+        Movement.Of(one, before, whole: true)[2].ShouldBe(
+            "The hard ones, by themselves: 25.0 over 2 workbooks; new, so that no number from before can be compared with: edge-tender");
+    }
+
+    /// <summary>
+    /// They are not in the repository, so the repository says which ones they are. Another file under the same name, one
+    /// too few and one too many would each be a number over other workbooks.
+    /// </summary>
+    [Fact]
+    public void The_hard_workbooks_are_the_ones_the_repository_names()
+    {
+        string folder = Directory.CreateTempSubdirectory("hard-").FullName;
+        try
+        {
+            string tender = Put("edge-tender", "one");
+            string form = Put("edge-form", "two");
+            Dictionary<string, string> sums = new(StringComparer.Ordinal) { ["edge-tender"] = Store.Sha256(tender), ["edge-form"] = Store.Sha256(form) };
+
+            IReadOnlyList<Workbook> found = Workbooks.Hard(folder, sums);
+
+            found.Select(static workbook => (workbook.Id, workbook.Group)).ShouldBe([("edge-form", Group.Hard), ("edge-tender", Group.Hard)]);
+            Workbooks.ExcelFiles(new Store("/store", "/store/out"), found[0]).ShouldBe(
+                (Path.Combine(folder, "edge-form", "excel.pdf"), Path.Combine(folder, "edge-form", "excel.json")), "beside the workbook, as with our own");
+            Workbooks.Hard(null, sums).ShouldBeEmpty("a store without them");
+
+            File.WriteAllText(form, "made anew");
+            Refused().ShouldContain("edge-form has the SHA-256 " + Store.Sha256(form));
+            Directory.Delete(Path.GetDirectoryName(form)!, recursive: true);
+            Refused().ShouldContain("edge-form is not there");
+            sums.Remove("edge-form");
+            sums.Remove("edge-tender");
+            Refused().ShouldContain("edge-tender has the SHA-256");
+
+            string Refused() => Should.Throw<StoreException>(() => Workbooks.Hard(folder, sums)).Message;
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        string Put(string id, string content)
+        {
+            string file = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, id)).FullName, "input.xlsx");
+            File.WriteAllText(file, content);
+            return file;
+        }
+    }
+
     [Fact]
     public void Following_pages_of_one_kind_are_one_entry() =>
         Table.Runs([Page(97.0), Page(31.0) with { Page = 2 }, Page(44.0) with { Page = 3 }, Page(0.0) with { Page = 4, Ours = null }])
@@ -517,6 +632,7 @@ public sealed partial class RealWorkbooksTests
             new("invoice", Group.Ours, "Invoice", "a", "1", Census.Unreadable),
             new("PUB-0011", Group.Corpus, "46535", "b", "2", Census.Unreadable),
             new("P-01", Group.Private, "Somebody's", "c", "3", Census.Unreadable),
+            new("edge-form", Group.Hard, "edge-form", "d", "4", Census.Unreadable),
         ];
 
         Program.HasWhatIsAskedFor(workbooks, null, []).ShouldBeTrue();
@@ -524,6 +640,10 @@ public sealed partial class RealWorkbooksTests
         Program.HasWhatIsAskedFor(workbooks, null, ["PUB-0011"]).ShouldBeFalse();
         Program.HasWhatIsAskedFor(workbooks, ["invoice"], ["PUB-0011"]).ShouldBeTrue("nobody asked for it");
         Program.HasWhatIsAskedFor(workbooks, ["invoice", "P-01"], ["P-01"]).ShouldBeFalse();
+
+        Program.HasWhatIsAskedFor(workbooks, null, ["edge-form"]).ShouldBeFalse("the second number is asked for too");
+        Program.HasTheFirstNumber(workbooks, ["edge-form", "P-01"]).ShouldBeTrue("the first one is not made of it");
+        Program.HasTheFirstNumber(workbooks, ["PUB-0011"]).ShouldBeFalse();
     }
 
     /// <summary>Each of our own workbooks has Excel's PDF of these very bytes and names nobody and no folder.</summary>
@@ -594,6 +714,8 @@ public sealed partial class RealWorkbooksTests
 
     private static WorkbookResult Result(string id, Group group) =>
         new(id, group, "Title of " + id, 10, 0, null, 0, "1.0", "16.0", 0, 0, [Page(50.0) with { Sheet = "Sheet of " + id }], new Difference(FirstDifference.Word, "word of " + id));
+
+    private static WorkbookResult Hard(string id, double likeness) => Result(id, Group.Hard) with { Title = id, Pages = [Page(likeness)] };
 
     private static Difference? Named(PageText excel, PageText ours) =>
         FirstDifference.Of([new PageTexts(Page(50.0), excel, ours)]);

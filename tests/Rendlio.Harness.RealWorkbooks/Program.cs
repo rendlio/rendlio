@@ -161,14 +161,16 @@ internal static class Program
             Console.Error.WriteLine("Not measured: " + string.Join(", ", failed.Order(StringComparer.Ordinal)));
         }
 
-        // One that has no PDF or fails takes the total away if the number is made of it, and nothing else.
+        // One that has no PDF or fails takes the total away if the first number is made of it, and nothing else. A hard
+        // one leaves that number whole; the run is no success all the same, and nothing is published.
         string[] missing = [.. waiting, .. failed];
         bool complete = HasWhatIsAskedFor(workbooks, only, missing);
+        bool whole = only is null && HasTheFirstNumber(workbooks, missing);
         bool said = Report(
             store,
             [.. chosen.Where(workbook => !missing.Contains(workbook.Id, StringComparer.Ordinal))],
             [.. workbooks.Where(workbook => Workbook.IsPublic(workbook.Group) && missing.Contains(workbook.Id, StringComparer.Ordinal))],
-            only is null && complete,
+            whole,
             main.Number,
             before,
             options);
@@ -177,9 +179,9 @@ internal static class Program
 
     /// <summary>Whether every workbook that was asked for is measured.</summary>
     /// <param name="workbooks">All of them.</param>
-    /// <param name="only">The ones that were named, or null for the number: then those everybody may have.</param>
+    /// <param name="only">The ones that were named, or null for the two numbers: then those everybody may have.</param>
     /// <param name="missing">What was not measured.</param>
-    /// <returns>False when one of them is missing. One that is merely counted keeps the number from nobody.</returns>
+    /// <returns>False when one of them is missing. One that is merely counted keeps the numbers from nobody.</returns>
     internal static bool HasWhatIsAskedFor(
         IReadOnlyList<Workbook> workbooks,
         IReadOnlyList<string>? only,
@@ -190,6 +192,17 @@ internal static class Program
         return !workbooks
             .Where(workbook => only is null ? Workbook.IsPublic(workbook.Group) : only.Contains(workbook.Id, StringComparer.Ordinal))
             .Any(workbook => missing.Contains(workbook.Id, StringComparer.Ordinal));
+    }
+
+    /// <summary>Whether every workbook the first number is made of is measured.</summary>
+    /// <param name="workbooks">All of them.</param>
+    /// <param name="missing">What was not measured.</param>
+    /// <returns>False when one of them is missing. A hard one is in the other number.</returns>
+    internal static bool HasTheFirstNumber(IReadOnlyList<Workbook> workbooks, IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(workbooks);
+
+        return !workbooks.Any(workbook => Workbook.MakesTheNumber(workbook.Group) && missing.Contains(workbook.Id, StringComparer.Ordinal));
     }
 
     /// <summary>What is said as "before": an earlier run when one is named, else the published table.</summary>
@@ -304,9 +317,10 @@ internal static class Program
         }
 
         IReadOnlyList<string> gone = Movement.Gone(all, table);
-        if (!whole || (gone.Count > 0 && !options.ContainsKey("--fewer")))
+        bool isAll = whole && missing.Count == 0;
+        if (!isAll || (gone.Count > 0 && !options.ContainsKey("--fewer")))
         {
-            Console.Error.WriteLine("Not published: " + (whole
+            Console.Error.WriteLine("Not published: " + (isAll
                 ? "the table that is there has more than was measured now (" + string.Join(", ", gone) + "). If they are meant to be gone: --fewer."
                 : "not every workbook was measured."));
             return false;

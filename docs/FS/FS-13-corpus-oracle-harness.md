@@ -1253,7 +1253,7 @@ and a likeness of 0.
 ### 4.1 PR-time gate (every merge to main)
 
 1. All golden-IR fixture tests (xUnit, `spec/fixtures/**`) — hard fail on any mismatch.
-2. Every page of our own real workbooks (`spec/fixtures/REAL`) against the PDF Excel printed of it — red when a page is worse than the published table says.
+2. Every page of our own real workbooks (`spec/fixtures/REAL`) and of the hard ones against the PDF Excel printed of it — red when a page is worse than the published table says.
 
 **Amended 2026-12-30 (RE-1910): rule 2 is the job `likeness` of `build.yml`, and nothing has to be there first.**
 Until then rule 2 was the smoke corpus, in a workflow of its own that waited for a runner and a storage account that
@@ -1284,6 +1284,17 @@ were never set up. All it did on a pull request was to say that nothing had been
 - **What a person sees.** The page of the run names what is worse and what is better, with the numbers. The pages of
   both programs, side by side, are its artefact.
 
+**Amended 2026-12-31 (RE-1943): the job measures the hard workbooks as well, and they have a number of their own.**
+Twenty-one workbooks of ours, 359 pages in Excel, were made to bring many of Excel's rarer sides together
+(`tools/real-workbooks/README.md`, "The hard workbooks").
+
+- **Two numbers.** The hard ones are a group of `data/benchmarks/real-files.json` with rows of their own
+  (`hardWorkbooks`) and are not in `together`. In that number they would have moved it on the day they came and on every day
+  one more comes, without a page having changed.
+- **Where they come from.** Not from git, because they are 31 MB: from the file of §1.1, which the job now fetches
+  (`fetch.ps1 -Hard`). `tools/real-workbooks/hard.json` names each with its SHA-256, and a folder with others is refused.
+- **What is red** is the same for both, each against its own rows, and one run over all of them writes both.
+
 `harness run --smoke`, the thirty-one `smoke: true` files under a budget of ten minutes (`HRN018`), stays as a verb. It
 is a read of §4.2's band baseline and writes nothing back; no workflow runs it.
 
@@ -1293,7 +1304,7 @@ is a read of §4.2's band baseline and writes nothing back; no workflow runs it.
 holds the pages against the published tables.** It fetches the public workbooks and Excel's PDFs of them (§1.1; a file
 with another SHA-256 is refused) and takes:
 
-- every page of the real workbooks against `data/benchmarks/real-files.json`, by §4.1 rule 2's measure;
+- every page of the real workbooks and of the hard ones against `data/benchmarks/real-files.json`, by §4.1 rule 2's measure;
 - page 1 of every workbook (§3.2) under `ofl-only` against `data/benchmarks/page-1.json`: `harness score --no-worse`, whose exit
   code is 1 when a file is worse than in that table (less alike by more than 0.5, more pages or words wrong, a worse band,
   not measured any more, or no longer empty where Excel prints nothing) and 0 otherwise. What RUBRIC §8 says of a single file is in the log and is no reason for a 1;
