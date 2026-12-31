@@ -1,6 +1,6 @@
 # Page 1 against Excel's page 1
 
-Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `c85941a0bfe07ee3c1b8eb5f1b10985fc6db35ba` ([what that is](schema.md#the-state)).
+Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `ae2676134d4923764c7d75f5a9ceebde41d11793` ([what that is](schema.md#the-state)).
 
 **Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands somewhere else. White paper does not count.
 
@@ -10,7 +10,7 @@ Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only
 | **Alike, on average** | **86.7** |
 | As many pages as Excel | 315 |
 | Every word and number there, and no other | 259 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 227 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 228 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -212,7 +212,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0172 | 95.0 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.9059 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0173 | 91.6 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0174 | - | - | - | - | - | nothing to print |
-| PUB-0175 | 95.8 | 65 | 67 | 76 / 124 | D | 'Field' is on page 2, Excel prints it on page 1 |
+| PUB-0175 | 95.8 | 64 | 67 | 89 / 67 | D | 'Field' is on page 2, Excel prints it on page 1 |
 | PUB-0176 | 92.7 | 37 | 36 | 28 / 28 | D | prints 37 pages, Excel prints 36 pages |
 | PUB-0177 | 93.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0178 | 31.1 | 4 | 4 | 3 / 3 | D | C-TEXT-MISSING: oracle 'ShowImportExApuotrotFViatlidationAEprpreonrsd' reads 'ShowImportExApuotrotVFaitlidationAErprpoersnd' in the candidate, at (52.8, 108.62) pt |
@@ -326,7 +326,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0286 | 15.8 | 1 | 1 | 1 / 1 | D | '#REF!' reads '30' |
 | PUB-0287 | 100.0 | 84 | 84 | 323 / 29 | D | 'Introduction' is on page 5, Excel prints it on page 1 |
 | PUB-0288 | 91.2 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0289 | 93.5 | 3321 | 3321 | 45548 / 44798 | - | from 'Бизнес-папки.' on, words stand 4 pt too far left |
+| PUB-0289 | 93.5 | 3321 | 3321 | 45539 / 44784 | - | from 'Бизнес-папки.' on, words stand 4 pt too far left |
 | PUB-0290 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |
 | PUB-0291 | 98.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0292 | 97.7 | 3 | 3 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.96695 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
@@ -343,7 +343,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0303 | 74.0 | 1 | 1 | 0 / 0 | A | from 'cell' on, words stand 8 pt too far left |
 | PUB-0304 | 82.0 | 2 | 2 | 2 / 11 | D | from 'MONTHLY' on, words stand 10 pt too far left |
 | PUB-0305 | 38.7 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0306 | 89.7 | 1 | 1 | 0 / 0 | D | the first word, '사이버서당', stands 15 pt too far right |
+| PUB-0306 | 89.9 | 1 | 1 | 0 / 0 | B | the first word, '사이버서당', stands 15 pt too far right |
 | PUB-0307 | 91.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0308 | 61.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0309 | 45.1 | 1 | 1 | 0 / 0 | A | - |

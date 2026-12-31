@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-31T09:15:57Z",
+  "generatedAtUtc": "2026-12-31T10:08:51Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -12,7 +12,7 @@
   "run": {
     "date": "2026-12-31",
     "previous": "2026-12-30",
-    "state": "c85941a0bfe07ee3c1b8eb5f1b10985fc6db35ba"
+    "state": "ae2676134d4923764c7d75f5a9ceebde41d11793"
   },
   "profiles": {
     "ms-fonts": {
@@ -94,15 +94,15 @@
       "files": 335,
       "bands": {
         "A": 210,
-        "B": 17,
+        "B": 18,
         "C": 17,
-        "D": 91
+        "D": 90
       },
-      "acceptablePct": 67.8,
+      "acceptablePct": 68.1,
       "g1": {
         "denominator": 251,
-        "acceptable": 184,
-        "pct": 73.3
+        "acceptable": 185,
+        "pct": 73.7
       },
       "honestFlagging": {
         "files": 84,
@@ -112,19 +112,19 @@
       "perArea": {
         "PARSE": {
           "files": 335,
-          "acceptablePct": 67.8
+          "acceptablePct": 68.1
         },
         "STY": {
           "files": 332,
-          "acceptablePct": 68.1
+          "acceptablePct": 68.4
         },
         "NUM": {
           "files": 335,
-          "acceptablePct": 67.8
+          "acceptablePct": 68.1
         },
         "LAY": {
           "files": 335,
-          "acceptablePct": 67.8
+          "acceptablePct": 68.1
         },
         "CF": {
           "files": 22,
@@ -140,7 +140,7 @@
         },
         "TXT": {
           "files": 335,
-          "acceptablePct": 67.8
+          "acceptablePct": 68.1
         },
         "PDF": {
           "files": 18,
@@ -1778,7 +1778,7 @@
           "id": "PUB-0175",
           "band": "D",
           "acceptable": false,
-          "criticals": 3,
+          "criticals": 2,
           "majors": 0,
           "minors": 0,
           "g1": true,
@@ -2996,11 +2996,11 @@
         },
         {
           "id": "PUB-0306",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 2,
+          "band": "B",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 1,
-          "minors": 8,
+          "minors": 9,
           "g1": true,
           "honestFlagging": null
         },

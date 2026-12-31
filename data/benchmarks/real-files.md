@@ -2,24 +2,24 @@
 
 <!-- Written by tools/real-workbooks/run.ps1 -Publish. Never edited by hand. -->
 
-**85.3 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
+**85.4 of 100.** That is how alike the pages of 56 real workbooks are to the pages Excel prints of them: the mean over the workbooks of the mean over all pages of each. Excel's own page against itself is 100, an empty sheet is 0, and a page that only one side prints is 0.
 
 **The hard ones: 67.0 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
 
-Measured on 2026-12-31 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `c85941a0bfe07ee3c1b8eb5f1b10985fc6db35ba` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2026-12-31 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `ae2676134d4923764c7d75f5a9ceebde41d11793` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 15 | 87.1 | 3 | 15 | 11 |
-| Public test workbooks with something on them | 41 | 84.6 | 12 | 30 | 18 |
-| **Together** | 56 | 85.3 | 15 | 45 | 29 |
+| Public test workbooks with something on them | 41 | 84.8 | 12 | 30 | 18 |
+| **Together** | 56 | 85.4 | 15 | 45 | 29 |
 | **The hard ones, by themselves** | 21 | 67.0 | 0 | 13 | 0 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Our own, made in Excel | 87 | 64 | 17 | 6 | 0 | 0 |
-| Public test workbooks with something on them | 11363 | 9111 | 1788 | 355 | 10 | 99 |
-| **Together** | 11450 | 9175 | 1805 | 361 | 10 | 99 |
+| Public test workbooks with something on them | 11362 | 9119 | 1786 | 349 | 10 | 98 |
+| **Together** | 11449 | 9183 | 1803 | 355 | 10 | 98 |
 | **The hard ones, by themselves** | 370 | 67 | 164 | 123 | 5 | 11 |
 
 Alike: 90.0 or more and every word and number on the page. Close: 70.0 or more. Missing: Excel prints the page and we do not. Too many: the other way round. A word is there when the text of the PDF holds it, also when it is cut off on the page. Text that is turned is in no count of words, on either side. Of both, only the likeness knows.
@@ -89,17 +89,17 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `PUB-0100` 56644 | 78.1 | 5, 6 | 4, 4 | The columns are too narrow, and one more is on page 1 (seen at 40.8, look again) |
 | `PUB-0208` LIBRE_OFFICE-128382-0 | 79.4 | 5, 5 | 55, 36 | The table has no stripes (seen at 37.6, look again) |
 | `PUB-0238` WithChartSheet | 81.0 | 9, 9 | 10, 10 | The pivot tables have no bands and no bold totals (seen at 48.8, look again) |
-| `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 82.1 | 67, 65 | 76, 124 | The columns are too narrow (seen at 44.0, look again) |
 | `PUB-0181` DataTableCities | 83.5 | 4, 4 | 0, 0 | The scatter chart is missing (seen at 43.6, look again) |
 | `PUB-0176` ConditionalFormattingSamples | 84.4 | 36, 37 | 28, 28 | The blue box with soft edges behind the title is missing (seen at 44.6, look again) |
 | `PUB-0261` bug66675 | 87.0 | 40, 40 | 0, 1 | The rows are too high, and the columns too narrow (seen at 58.0, look again) |
 | `PUB-0210` NewStyleConditionalFormattings | 87.8 | 3, 3 | 0, 0 | The columns are too narrow, so one more of them stands on the first page (seen at 41.5, look again) |
 | `PUB-0191` Excel_file_with_trash_item | 88.6 | 30, 30 | 0, 0 | The columns are too narrow (seen at 34.1, look again) |
+| `PUB-0175` CVLKRA-KYC_Download_File_Structure_V3.1 | 88.7 | 67, 64 | 89, 67 | The columns are too narrow (seen at 44.0, look again) |
 | `PUB-0148` 60512 | 90.9 | 4, 4 | 0, 18 | The columns are too narrow, and one more is on page 1 (seen at 42.6, look again) |
 | `PUB-0133` 58896 | 93.0 | 108, 108 | 0, 0 | nothing |
 | `PUB-0059` 53105 | 93.1 | 1821, 1821 | 0, 0 | nothing |
 | `PUB-0331` cf-gap-rules-multisheet | 93.1 | 3, 3 | 0, 0 | nothing |
-| `PUB-0289` no_drawing_patriarch | 93.2 | 3321, 3321 | 45548, 44798 | The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321 (seen at 16.5, look again) |
+| `PUB-0289` no_drawing_patriarch | 93.2 | 3321, 3321 | 45539, 44784 | The columns are too narrow: another column fits on each page, 1,714 pages instead of 3,321 (seen at 16.5, look again) |
 | `PUB-0105` 56702 | 93.3 | 11, 11 | 0, 0 | nothing |
 | `PUB-0198` FormulaEvalTestData_Copy | 94.0 | 116, 119 | 12, 13 | The columns are too narrow, and one more is on page 1 (seen at 42.3, look again) |
 | `PUB-0008` 45540_form_Footer | 94.1 | 2, 2 | 0, 0 | nothing |
@@ -138,7 +138,7 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `edge-lab-protocol-1904` | 75.9 | 3, 3 | 17, 32 | sheet 'Protocol', page 1: from 'protocol' on, words stand 14 pt too far left |
 | `edge-program-laboratory` | 76.6 | 11, 10 | 624, 462 | sheet 'Protocol', page 1: from '1904/77:' on, words stand 4 pt too far left |
 | `edge-risk-register` | 77.2 | 5, 5 | 6, 16 | sheet 'Register', page 1: from '15' on, words stand 4 pt too far left |
-| `edge-airport-handbook` | 79.9 | 10, 10 | 691, 533 | sheet 'Welcome', page 1: from 'Port' on, words stand 5 pt too far right |
+| `edge-airport-handbook` | 80.0 | 10, 10 | 691, 534 | sheet 'Welcome', page 1: from 'Port' on, words stand 5 pt too far right |
 | `edge-customs-form` | 86.7 | 14, 14 | 9, 585 | sheet 'Declaration', page 1: from 'PQ' on, words stand 5 pt too far right |
 | `edge-loan-and-cover` | 88.0 | 15, 15 | 29, 12 | sheet 'Offer', page 1: from 'repaid' on, words stand 4 pt too far left |
 | `edge-bank-ledger` | 92.4 | 8, 8 | 211, 225 | sheet 'Balance', page 1: from 'Bank' on, words stand 5 pt too far left |
@@ -357,7 +357,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 **`PUB-0175`**
 
 - KYC HEADER: page 1 alike (95.8)
-- KYC: pages 1-2 alike (95.4 to 96.1); pages 3-5 close (82.4 to 95.4); pages 6-8 different (57.9 to 69.7); pages 9-13 close (71.3 to 80.8); page 14 different (59.0); pages 15-17 close (71.7 to 75.4); pages 18-19 different (68.1 to 68.5); page 20 too many
+- KYC: pages 1-2 alike (95.5 to 96.2); pages 3-12 close (82.4 to 96.1); pages 13-14 alike (96.3); pages 15-19 close (94.4 to 96.2)
 - ADDL INFO: page 1 different (69.5)
 - KYC TRAILER: page 1 close (97.0)
 - KYC Update Type: page 1 alike (94.6)
@@ -526,7 +526,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`PUB-0289`**
 
-- Лист 1: pages 1-14 alike (93.0 to 96.6); page 15 close (79.9); pages 16-31 alike (93.2 to 96.8); page 32 close (83.4); pages 33-273 alike (91.2 to 97.3); pages 274-276 close (89.7); pages 277-368 alike (90.3 to 97.0); page 369 close (88.7); pages 370-725 alike (90.2 to 97.2); page 726 close (89.8); pages 727-735 alike (92.9 to 96.7); page 736 close (96.0); pages 737-829 alike (92.5 to 97.2); pages 830-832 close (94.6 to 95.8); page 833 alike (96.4); page 834 close (95.7); page 835 alike (96.3); page 836 close (95.7); pages 837-1107 alike (90.3 to 97.2); pages 1108-2214 close (73.4 to 90.6); pages 2215-3321 alike (96.6 to 98.2)
+- Лист 1: pages 1-14 alike (93.0 to 97.0); page 15 close (79.9); pages 16-31 alike (93.2 to 96.8); page 32 close (83.4); pages 33-273 alike (91.2 to 97.3); pages 274-276 close (89.7); pages 277-368 alike (90.3 to 97.0); page 369 close (88.7); pages 370-725 alike (90.2 to 97.2); page 726 close (89.8); pages 727-1107 alike (90.3 to 97.2); pages 1108-2214 close (73.4 to 90.6); pages 2215-3321 alike (96.6 to 98.2)
 
 **`PUB-0331`**
 
@@ -536,10 +536,10 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-airport-handbook`**
 
-- Welcome: page 1 close (74.4)
+- Welcome: page 1 close (74.5)
 - Phrases: pages 1-6 close (80.7 to 94.7)
 - Signs: page 1 close (74.2)
-- العربية: page 1 different (45.4)
+- العربية: page 1 different (45.3)
 - 読み方: page 1 close (82.1)
 
 **`edge-annual-report`**
