@@ -190,6 +190,37 @@ public sealed class LegacyDrawingReaderTests
     public void A_stand_in_is_a_shape_of_its_own_where_nothing_takes_its_place(bool hidden, string standsFor, DrawingFrameKind[] kinds) =>
         Read(Part(Kind + Shape(Boxed)), drawing: StandIn("One", hidden, standsFor)).Select(static frame => frame.Kind).ShouldBe(kinds);
 
+    /// <summary>A group of shapes does not list the stand-in either: its shape lies in a group of the legacy drawing.</summary>
+    [Theory]
+    [InlineData(true, new[] { "Other" })]
+    [InlineData(false, new[] { "One", "Other" })]
+    public void A_hidden_stand_in_is_no_member_of_its_group(bool hidden, string[] members)
+    {
+        string group = "<xdr:twoCellAnchor>" + Corners + "<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"9\" name=\"Group\"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>"
+            + ShapeOf(StandIn("One", hidden)) + ShapeOf(StandIn("Other", hidden: false, "_x0000_s1026")) + "</xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>";
+
+        DrawingFrame frame = Read(Part(Kind), drawing: group).ShouldHaveSingleItem();
+        frame.Content.ShouldBeOfType<GroupContent>().Members.Select(static member => member.Name).ShouldBe(members);
+
+        static string ShapeOf(string anchor)
+        {
+            int start = anchor.IndexOf("<xdr:sp>", StringComparison.Ordinal);
+            return anchor[start..(anchor.IndexOf("</xdr:sp>", StringComparison.Ordinal) + "</xdr:sp>".Length)];
+        }
+    }
+
+    /// <summary>Excel prints nothing of a shape whose type is not in the part, not even its picture.</summary>
+    [Theory]
+    [InlineData("type=\"#_x0000_t75\" ", false)]
+    [InlineData("", true)]
+    [InlineData("type=\"#_x0000_t999\" ", true)]
+    public void A_shape_without_a_type_shows_nothing(string type, bool hidden)
+    {
+        string shape = Shape(Boxed, """<v:imagedata o:relid="rId1"/>""").Replace("type=\"#_x0000_t75\" ", type, StringComparison.Ordinal);
+
+        Only(shape).Hidden.ShouldBe(hidden);
+    }
+
     /// <summary>
     /// Excel writes the lines of a button's text with <c>&lt;br&gt;</c>, which no XML reader takes. The part
     /// is read all the same, and one that is broken otherwise is refused with a warning.

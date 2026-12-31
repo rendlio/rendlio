@@ -170,17 +170,22 @@ internal sealed class EmbeddedObjectPlan(IrRect rect, LegacyBox? box, PictureFra
 
         if (box?.Line is { } line)
         {
-            // Half of the line lies outside the rectangle, as Excel has it.
+            // Excel puts the whole line outside the rectangle, so that it covers nothing of the picture.
+            double width = transform.Scaled(box.LineWidthPt);
+            double left = place.X - (width / 2.0);
+            double top = place.Y - (width / 2.0);
+            double right = place.X + place.W + (width / 2.0);
+            double bottom = place.Y + place.H + (width / 2.0);
             ops.Add(new IrStrokePathOp(
                 [
-                    new('M', [place.X, place.Y]),
-                    new('L', [place.X + place.W, place.Y]),
-                    new('L', [place.X + place.W, place.Y + place.H]),
-                    new('L', [place.X, place.Y + place.H]),
+                    new('M', [left, top]),
+                    new('L', [right, top]),
+                    new('L', [right, bottom]),
+                    new('L', [left, bottom]),
                     new('Z', []),
                 ],
                 line.Value,
-                transform.Scaled(box.LineWidthPt)));
+                width));
         }
 
         return ops;

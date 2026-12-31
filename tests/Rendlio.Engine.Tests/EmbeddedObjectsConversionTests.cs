@@ -107,18 +107,40 @@ public sealed class EmbeddedObjectsConversionTests
             ];
             here.Select(op => Describe(op, _ir!)).ShouldBe(expected, row.Name);
 
-            // Excel's place, to three quarters of a point. The line runs along the edge, half of it outside.
-            foreach (IrRect box in here.Select(static op => Box(op)!.Value))
+            // Excel's place, to three quarters of a point. The line is all outside, whatever its width.
+            foreach (IrOp op in here)
             {
+                IrRect box = Box(op)!.Value;
                 IrRect place = Area(at);
-                double left = row.Narrow ? place.X + ColumnPt : place.X;
-                double top = row.Narrow ? place.Y + RowPt : place.Y;
+                double outside = op is IrStrokePathOp stroke ? stroke.WidthPt / 2.0 : 0.0;
+                double left = (row.Narrow ? place.X + ColumnPt : place.X) - outside;
+                double top = (row.Narrow ? place.Y + RowPt : place.Y) - outside;
                 box.X.ShouldBe(left, 0.75, row.Name);
                 box.Y.ShouldBe(top, 0.75, row.Name);
-                (box.X + box.W).ShouldBe(place.X + place.W, 0.75, row.Name);
-                (box.Y + box.H).ShouldBe(place.Y + place.H, 0.75, row.Name);
+                (box.X + box.W).ShouldBe(place.X + place.W + outside, 0.75, row.Name);
+                (box.Y + box.H).ShouldBe(place.Y + place.H + outside, 0.75, row.Name);
             }
         }
+    }
+
+    /// <summary>On a page at half size the line is half as wide. Where it lies there is out of Excel's PDF.</summary>
+    [Fact]
+    public void A_line_is_as_wide_as_the_scale_of_the_page_makes_it()
+    {
+        using var scratch = new OutputDirectory();
+        string half = Path.Combine(scratch.FullPath, "half.xlsx");
+        File.WriteAllBytes(half, Workbook(""" scale="50" """));
+
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: half);
+        IrStrokePathOp line = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)))
+            .Pages[0].Ops.OfType<IrStrokePathOp>().First();
+
+        line.WidthPt.ShouldBe(1.5);
+        IrRect box = Box(line).ShouldNotBeNull();
+        box.X.ShouldBe(125.5, 0.2);
+        box.Y.ShouldBe(49.9, 0.2);
+        (box.X + box.W).ShouldBe(172.2, 0.2);
+        (box.Y + box.H).ShouldBe(80.7, 0.2);
     }
 
     /// <remarks>Asked of a <c>diagnose</c>, which counts what is drawn as well.</remarks>
@@ -300,7 +322,7 @@ public sealed class EmbeddedObjectsConversionTests
         internal bool Lost { get; init; }
     }
 
-    private static byte[] Workbook()
+    private static byte[] Workbook(string setup = "")
     {
         const string Head = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
         const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -372,10 +394,10 @@ public sealed class EmbeddedObjectsConversionTests
             Invariant($"xl/worksheets/sheet{number}.xml"),
             $"""{Head}<worksheet xmlns="{Main}" xmlns:r="{Office}" xmlns:mc="{Markup}" xmlns:xdr="{Anchors}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="10" width="8" customWidth="1"/></cols>{body}</worksheet>""");
 
-        static string Page(string drawing) =>
-            $"""<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9"/>{drawing}<legacyDrawing r:id="rId3"/>""";
+        string Page(string drawing) =>
+            $"""<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9"{setup}/>{drawing}<legacyDrawing r:id="rId3"/>""";
 
-        static string Objects()
+        string Objects()
         {
             var cells = new StringBuilder();
             var objects = new StringBuilder();
@@ -431,7 +453,7 @@ public sealed class EmbeddedObjectsConversionTests
         static string Legacy(string shapes) =>
             $"""<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f"><v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/><v:f eqn="sum @0 1 0"/><v:f eqn="sum 0 0 @1"/><v:f eqn="prod @2 1 2"/><v:f eqn="prod @3 21600 pixelWidth"/><v:f eqn="prod @3 21600 pixelHeight"/><v:f eqn="sum @0 0 1"/><v:f eqn="prod @6 1 2"/><v:f eqn="prod @7 21600 pixelWidth"/><v:f eqn="sum @8 21600 0"/><v:f eqn="prod @7 21600 pixelHeight"/><v:f eqn="sum @10 21600 0"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path shadowok="f" o:extrusionok="f" strokeok="f" fillok="f" o:connecttype="rect"/><o:lock v:ext="edit" shapetype="t"/></v:shapetype>{shapes}</xml>""";
 
-        static string Order() =>
+        string Order() =>
             $"""<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one over the other</t></is></c></row></sheetData>{Page("""<drawing r:id="rId2"/>""")}<oleObjects>{Object(2049, """ r:id="rId7" """, (2, 2), height: 3)}{Object(2052, null, default)}</oleObjects>""";
 
         // The stand-ins of two objects lie between two shapes. Two more stand for a shape that is not there.

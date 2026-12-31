@@ -981,7 +981,7 @@ An embedded object, an ActiveX control and a picture of the legacy drawing reach
 
 1. the **fill** of the box, over the whole rectangle;
 2. the **picture** that the workbook keeps of the object, over the whole rectangle and cropped, by §14.1's rules;
-3. the **line** of the box, half of it outside the rectangle.
+3. the **line** of the box, all of it outside the rectangle (measured on Excel 16.0.20625, 31 December 2026, at 0.75, 1.5 and 3 pt, and at half the size of the page).
 
 The rectangle is the anchor's, by the rules of a `twoCellAnchor`. The style's `rotation`, `flip` and margins change nothing in Excel's print, and are not read.
 
