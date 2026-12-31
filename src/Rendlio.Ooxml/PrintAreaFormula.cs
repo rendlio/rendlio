@@ -71,7 +71,8 @@ internal sealed class PrintAreaFormula
     /// <param name="text">The text of the name.</param>
     /// <param name="sheet">The sheet it is the print area of.</param>
     /// <returns>The areas in their order, or an empty list when the formula gives none, or none that can be told.</returns>
-    internal IReadOnlyList<NameArea> AreasOf(string text, Sheet sheet) => Evaluate(text, sheet, depth: 0, inName: true).Areas ?? [];
+    internal IReadOnlyList<NameArea> AreasOf(string text, Sheet sheet) =>
+        Evaluate(text, sheet, depth: 0, inName: true) is { IsReference: true, Areas: { } areas } ? areas : [];
 
     private Value Evaluate(string text, Sheet sheet, int depth, bool inName)
     {
@@ -105,7 +106,8 @@ internal sealed class PrintAreaFormula
             Value next = Comparison(at);
             value = (value.Kind, next.Kind) switch
             {
-                (Kind.Areas, Kind.Areas) when value.Areas!.Count + next.Areas!.Count <= MaxAreas
+                (Kind.Areas, Kind.Areas) when value.IsReference && next.IsReference
+                    && value.Areas!.Count + next.Areas!.Count <= MaxAreas
                     && Charge(value.Areas.Count + next.Areas.Count) => Value.Of([.. value.Areas, .. next.Areas]),
                 (Kind.Error, _) or (_, Kind.Error) => Value.Error,
                 _ => default,
@@ -405,14 +407,14 @@ internal sealed class PrintAreaFormula
             false => given.Count == 3 ? given[2] : Value.Of(false),
             null => EitherError(Scalar(given[0]), default),
         },
-        ("IFERROR", 2) => Scalar(given[0]).Kind == Kind.Error ? given[1] : given[0],
+        ("IFERROR", 2) => Copied(Scalar(given[0]).Kind == Kind.Error ? given[1] : given[0]),
         ("CHOOSE", >= 2) => Whole(given[0]) is { } number
             ? number >= 1 && number < given.Count ? given[(int)number] : Value.Error
             : EitherError(Scalar(given[0]), default),
         ("COUNTA" or "COUNT" or "SUM" or "MAX" or "MIN", >= 1) => Total(function, given),
         ("MATCH", 2 or 3) => Match(Scalar(given[0]), given[1], given.Count == 3 ? Whole(given[2]) : 1.0),
-        ("ROWS", 1) => given[0].One is { } rows ? Value.Of(Rows(rows)) : default,
-        ("COLUMNS", 1) => given[0].One is { } columns ? Value.Of(Columns(columns)) : default,
+        ("ROWS", 1) => given[0].Block is { } rows ? Value.Of(Rows(rows)) : default,
+        ("COLUMNS", 1) => given[0].Block is { } columns ? Value.Of(Columns(columns)) : default,
         ("ROW", 1) => given[0].One is { } row ? Value.Of(row.Range.From.Row1) : default,
         ("COLUMN", 1) => given[0].One is { } column ? Value.Of(column.Range.From.Col1) : default,
 
@@ -425,6 +427,36 @@ internal sealed class PrintAreaFormula
         ("INT", 1) => Calculate(given[0], Value.Of(0.0), static (a, _) => Math.Floor(a)),
         _ => default,
     };
+
+    /// <summary>What <c>IFERROR</c> makes of an argument: the values that stand in the cells, and no reference to them.</summary>
+    /// <remarks>
+    /// So it is no print area, neither alone nor through another function (measured), but it can be counted and added.
+    /// In the copy an empty cell is a nought and an error is the other argument, so of an area that holds either
+    /// nothing is told.
+    /// </remarks>
+    private Value Copied(Value value)
+    {
+        if (value.Areas is not { } areas)
+        {
+            return value;
+        }
+
+        if (value.Block is { } one && Rows(one) == 1 && Columns(one) == 1)
+        {
+            return Scalar(value);
+        }
+
+        foreach (NameArea area in areas)
+        {
+            double filled = Cells(area).Count(static cell => cell.Value is not (CellValue.Blank or CellValue.Error));
+            if (filled < Rows(area) * Columns(area))
+            {
+                return default;
+            }
+        }
+
+        return value with { IsReference = false };
+    }
 
     private Value Offset(List<Value> given)
     {
@@ -466,7 +498,7 @@ internal sealed class PrintAreaFormula
             return Value.Error;
         }
 
-        if (given[0].One is not { } from || Whole(given[1]) is not { } row || (given.Count == 3 ? Whole(given[2]) : 0.0) is not { } column)
+        if (given[0].Block is not { } from || Whole(given[1]) is not { } row || (given.Count == 3 ? Whole(given[2]) : 0.0) is not { } column)
         {
             return default;
         }
@@ -484,15 +516,19 @@ internal sealed class PrintAreaFormula
             }
         }
 
-        // Nought is all of them.
-        return row < 0 || row > Rows(from) || column < 0 || column > Columns(from)
-            ? Value.Error
-            : Area(
-                from.Sheet,
-                row == 0 ? from.Range.From.Row1 : from.Range.From.Row1 + row - 1,
-                column == 0 ? from.Range.From.Col1 : from.Range.From.Col1 + column - 1,
-                row == 0 ? from.Range.To.Row1 : from.Range.From.Row1 + row - 1,
-                column == 0 ? from.Range.To.Col1 : from.Range.From.Col1 + column - 1);
+        if (row < 0 || row > Rows(from) || column < 0 || column > Columns(from))
+        {
+            return Value.Error;
+        }
+
+        // Nought is all of them. A part of a copy is a copy.
+        Value part = Area(
+            from.Sheet,
+            row == 0 ? from.Range.From.Row1 : from.Range.From.Row1 + row - 1,
+            column == 0 ? from.Range.From.Col1 : from.Range.From.Col1 + column - 1,
+            row == 0 ? from.Range.To.Row1 : from.Range.From.Row1 + row - 1,
+            column == 0 ? from.Range.To.Col1 : from.Range.From.Col1 + column - 1);
+        return part with { IsReference = given[0].IsReference };
     }
 
     // The text is a reference, or a name for one, and never a formula.
@@ -516,6 +552,11 @@ internal sealed class PrintAreaFormula
         long numbers = 0;
         foreach (Value one in given)
         {
+            if (one.Kind == Kind.Unknown)
+            {
+                return default;
+            }
+
             if (one.Kind != Kind.Areas)
             {
                 filled++;
@@ -594,7 +635,7 @@ internal sealed class PrintAreaFormula
     {
         if (order is not { } way
             || wanted.Kind is not (Kind.Number or Kind.Text)
-            || list.One is not { } line
+            || list.Block is not { } line
             || (Rows(line) > 1 && Columns(line) > 1)
             || (wanted.Kind == Kind.Text && (wanted.Written!.Length == 0 || way < 0 || wanted.Written.AsSpan().ContainsAny('*', '?', '~'))))
         {
@@ -755,7 +796,7 @@ internal sealed class PrintAreaFormula
             return value;
         }
 
-        if (value.One is not { } area || Rows(area) > 1 || Columns(area) > 1)
+        if (value.Block is not { } area || Rows(area) > 1 || Columns(area) > 1)
         {
             return default;
         }
@@ -860,8 +901,14 @@ internal sealed class PrintAreaFormula
 
         internal bool IsMissing => Kind == Kind.Nothing;
 
+        /// <summary>Whether the areas are the cells themselves, and not a copy of what stands in them.</summary>
+        internal bool IsReference { get; init; } = true;
+
         /// <summary>The area of a reference to one area.</summary>
-        internal NameArea? One => Areas is [var one] ? one : null;
+        internal NameArea? One => IsReference ? Block : null;
+
+        /// <summary>One area, whether it is the cells themselves or a copy: what is counted, looked up and added.</summary>
+        internal NameArea? Block => Areas is [var one] ? one : null;
 
         internal static Value Of(double number) => new(Kind.Number, number, null, null);
 

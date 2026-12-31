@@ -30,6 +30,7 @@ public sealed class PrintAreaFormulaTests
         ("Both", null, "4"),
         ("Outer", null, "OFFSET(S!$A$1,0,0,Inner+1,2)"),
         ("Inner", null, "IF(Global_High>1,Global_High,9)"),
+        ("Copied", null, "IFERROR(S!$A$1:$B$5,1)"),
         ("Itself", null, "Itself+1"),
         ("Twice", null, "Twice+Twice"),
     ];
@@ -66,6 +67,16 @@ public sealed class PrintAreaFormulaTests
     [InlineData("S!$H$6+4", 6)]
     [InlineData("IFERROR(1/0,6)", 6)]
     [InlineData("IFERROR(4,6)", 4)]
+    [InlineData("IFERROR(MATCH(\"x\",S!$F:$F,0),5)", 5)]
+    [InlineData("IFERROR(S!$F$4,1)", 7)]
+    [InlineData("IF(IFERROR(S!$K$1,1)=\"\",4,9)", 4)]
+    [InlineData("IF(IFERROR(S!$K$1,1)=0,4,9)", 4)]
+    [InlineData("COUNTA(IFERROR(S!$A$1:$A$6,S!$A$1))", 6)]
+    [InlineData("MAX(IFERROR(S!$F$1:$F$4,1))", 9)]
+    [InlineData("ROWS(IFERROR(S!$A$1:$B$7,1))", 7)]
+    [InlineData("COLUMNS(IFERROR(S!$A$1:$C$7,1))", 3)]
+    [InlineData("MATCH(2,IFERROR(S!$F$1:$F$4,1),0)", 3)]
+    [InlineData("INDEX(IFERROR(S!$F$1:$F$4,1),3)+1", 3)]
     [InlineData("2+3*2", 8)]
     [InlineData("9-2-3", 4)]
     [InlineData("12/2/3", 2)]
@@ -156,15 +167,34 @@ public sealed class PrintAreaFormulaTests
     [InlineData("CHOOSE(3,S!$A$1:$B$5,S!$A$1:$C$9)")]
     [InlineData("S!$A$1:$B$4 S!$C$1:$C$5")]
     [InlineData("'gone'!$A$1:$B$4 'gone'!$A$1")]
+    [InlineData("IFERROR(S!$A$1:$B$5,S!$A$1:$B$6)")]
+    [InlineData("IFERROR(IFERROR(S!$A$1:$B$5,1),2)")]
+    [InlineData("IFERROR(1/0,S!$A$1:$B$5)")]
+    [InlineData("IFERROR(S!$H$4,S!$A$1:$B$5)")]
+    [InlineData("IFERROR(OFFSET(S!$A$1,0,0,5,2),S!$A$1:$B$6)")]
+    [InlineData("IFERROR(S!$B$2,S!$A$1)")]
+    [InlineData("IF(TRUE,IFERROR(S!$A$1:$B$5,1),S!$A$1:$B$7)")]
+    [InlineData("CHOOSE(1,IFERROR(S!$A$1:$B$5,1))")]
+    [InlineData("INDEX(IFERROR(S!$A$1:$B$5,1),0,0)")]
+    [InlineData("INDEX(IFERROR(S!$A$1:$B$5,1),2,1)")]
+    [InlineData("Copied")]
     public void A_formula_that_gives_no_area_leaves_the_name_without_one(string formula) => AreasOf(formula).ShouldBeEmpty();
 
     /// <summary>
-    /// What is not told although Excel finds an answer: it halves a list that is not sorted, and it reads a point in a
-    /// text in the language of the user. And what is no formula at all.
+    /// What is not told although Excel finds an answer: it halves a list that is not sorted, it reads a point in a
+    /// text in the language of the user, and <c>IFERROR</c> makes noughts of empty cells and its second argument of
+    /// errors. And what is no formula at all.
     /// </summary>
     [Theory]
     [InlineData("OFFSET(S!$A$1,0,0,MATCH(6,S!$F$1:$F$6,1),2)")]
     [InlineData("OFFSET(S!$A$1,0,0,\"4.5\"+1,2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,COUNTA(IFERROR(S!$G$1:$G$6,1)),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,COUNT(IFERROR(S!$H$1:$H$6,1)),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,COUNTA(IFERROR(S!$G:$G,1)),2)")]
+    [InlineData("S!$A$1:IFERROR(S!$B$5,1)")]
+    [InlineData("S!$A$1:$B$2,IFERROR(S!$A$1:$B$5,1)")]
+    [InlineData("OFFSET(IFERROR(S!$A$1:$B$2,1),0,0,4,2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,COUNTA(SUBTOTAL(3,S!$A:$A)),2)")]
     [InlineData("OFFSET(S!$A$1,0,0,SUBTOTAL(3,S!$A:$A),2)")]
     [InlineData("OFFSET(S!$A$1,0,0,TODAY()-46000,2)")]
     [InlineData("OFFSET(S!$A$1,0,0,1E+999,2)")]
