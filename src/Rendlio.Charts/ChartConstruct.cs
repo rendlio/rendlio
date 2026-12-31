@@ -37,7 +37,7 @@ public enum ChartConstruct
     /// <summary>§3.5 — <c>c:scatterChart</c>.</summary>
     Scatter,
 
-    /// <summary>W4003's row — a stacked or percentStacked grouping on a bar, line or area plot.</summary>
+    /// <summary>§3.1, §3.2 and §3.4 — a stacked or percentStacked grouping on a bar, line or area plot.</summary>
     Stacked,
 
     /// <summary>
@@ -52,11 +52,11 @@ public enum ChartConstruct
     /// <summary>§5 — <c>c:catAx</c>.</summary>
     AxisCategory,
 
-    /// <summary>§5 and W4017 — <c>c:dateAx</c>.</summary>
+    /// <summary>§5.2 — <c>c:dateAx</c>.</summary>
     DateAxis,
 
     /// <summary>
-    /// §1 and W4019 — more than two axis elements in one <c>c:plotArea</c>. §12 keeps the count:
+    /// §5.1 and W4019 — more than two axis elements in one <c>c:plotArea</c>. §12 keeps the count:
     /// both shapes Excel authors for a secondary axis declare exactly four
     /// (the unpublished oracle-probe record FS-05-open-1-13 §11).
     /// </summary>
@@ -100,6 +100,6 @@ public enum ChartConstruct
     /// <summary>§4.8 and W4013 — a <c>c:dLbls</c> that is not deleted.</summary>
     DataLabels,
 
-    /// <summary>§3.3 and W4007 — <c>c:explosion</c> greater than zero.</summary>
+    /// <summary>§3.3 — <c>c:explosion</c> greater than zero.</summary>
     PieExplosion,
 }

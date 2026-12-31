@@ -69,7 +69,8 @@ public sealed class ChartPieFixtureTests
             wedges[at].To.ShouldBe(ChartFixtureExpectations.PieAngleBoundaries[at + 1], AngleTolerance);
             wedges[at].Segments.ShouldBe(ChartFixtureExpectations.PieAngleSegments[at], $"slice {at}");
 
-            if (at > 0)
+            // The slice that is moved out takes its edges with it.
+            if (at > 0 && at != ChartFixtureExpectations.PieAngleExploded && at - 1 != ChartFixtureExpectations.PieAngleExploded)
             {
                 // The running boundary is shared to the last bit, not merely to a tolerance.
                 wedges[at].Start.ShouldBe(wedges[at - 1].End, $"slice {at} starts where slice {at - 1} ends");
@@ -211,46 +212,43 @@ public sealed class ChartPieFixtureTests
     }
 
     /// <summary>
-    /// §3.3's M1S explosion arm, chart A's per-point <c>c:explosion</c>: drawn unexploded — every
-    /// slice on one centre and one radius — with W4007 and <c>F-CHT-pie-explosion</c> approximated.
+    /// §3.3's explosion, chart A's per-point <c>c:explosion</c>: that slice alone moves out along its middle, a
+    /// quarter of the radius — or as far as the chart's edge lets it — and the others stay round one centre.
     /// </summary>
     [Fact]
-    public void The_exploded_point_is_drawn_unexploded_and_reported()
+    public void The_exploded_point_moves_out_alone()
     {
         ChartConversion run = Run();
 
         IReadOnlyList<Wedge> wedges = Wedges(run, Angles);
-        foreach (Wedge wedge in wedges)
+        int exploded = ChartFixtureExpectations.PieAngleExploded;
+        for (int at = 0; at < wedges.Count; at++)
         {
-            wedge.CentreX.ShouldBe(wedges[0].CentreX, 1e-9);
-            wedge.CentreY.ShouldBe(wedges[0].CentreY, 1e-9);
-            wedge.Radius.ShouldBe(wedges[0].Radius, 1e-3);
+            wedges[at].Radius.ShouldBe(wedges[0].Radius, 1e-3);
+            if (at != exploded && at != 0)
+            {
+                wedges[at].CentreX.ShouldBe(wedges[0].CentreX, 1e-9);
+                wedges[at].CentreY.ShouldBe(wedges[0].CentreY, 1e-9);
+            }
         }
 
-        ReportWarning warning = run.All(ChartWarnings.PieExplosionIgnored).ShouldHaveSingleItem();
-        warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Location?.Sheet.ShouldBe("Angles");
-
-        FeatureEntry explosion = run.Feature(Features.F_CHT_PieExplosion);
-        explosion.Status.ShouldBe(FeatureStatus.Approximated);
-        explosion.Count.ShouldBe(1);
-        explosion.Detail.ShouldNotBeNullOrWhiteSpace();
+        double middle = (ChartFixtureExpectations.PieAngleBoundaries[exploded] + (wedges[exploded].Sweep / 2.0)) * Math.PI / 180.0;
+        double moved = Math.Sqrt(Math.Pow(wedges[exploded].CentreX - wedges[0].CentreX, 2) + Math.Pow(wedges[exploded].CentreY - wedges[0].CentreY, 2));
+        moved.ShouldBe(ChartFixtureExpectations.PieAngleExplosion, PositionTolerance);
+        (wedges[exploded].CentreX - wedges[0].CentreX).ShouldBe(moved * Math.Sin(middle), 0.01);
+        (wedges[exploded].CentreY - wedges[0].CentreY).ShouldBe(-moved * Math.Cos(middle), 0.01);
     }
 
     /// <summary>
     /// The report the README states: the pie and everything it draws is <c>rendered</c>, which a
-    /// convert report leaves out; what is left is the explosion, and the four warnings.
+    /// convert report leaves out; what is left is the three warnings.
     /// </summary>
     [Fact]
-    public void The_convert_report_carries_the_explosion_and_the_four_pie_warnings_and_nothing_else_of_the_charts()
+    public void The_convert_report_carries_the_three_pie_warnings_and_nothing_else_of_the_charts()
     {
         ChartConversion run = Run();
 
-        run.Report.Features
-            .Where(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal))
-            .Select(static entry => $"{entry.Id}|{entry.Status}")
-            .ShouldBe([$"{Features.F_CHT_PieExplosion}|{FeatureStatus.Approximated}"]);
-
+        run.Report.Features.ShouldNotContain(static entry => entry.Id.StartsWith("F-CHT-", StringComparison.Ordinal));
         run.Report.Warnings
             .Where(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal))
             .Select(static warning => warning.Code)
@@ -258,7 +256,6 @@ public sealed class ChartPieFixtureTests
             .ShouldBe(
             [
                 ChartWarnings.PieExtraSeriesSkipped,
-                ChartWarnings.PieExplosionIgnored,
                 ChartWarnings.PieValueSkipped,
                 ChartWarnings.PieValueSkipped,
             ]);

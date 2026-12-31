@@ -1,6 +1,6 @@
 # CHT/date-axis — a date axis is a time scale, not a row of slots
 
-**Exercises:** FS-05 **§5.2**. Registered on `F-CHT-date-axis` (M4).
+**Exercises:** FS-05 **§5.2**. Registered on `F-CHT-date-axis` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
@@ -21,7 +21,7 @@ The dates are written as serials with a `yyyy-mm-dd` cell format, so no locale-d
 parsing sits between the plan and the cell. The month-end serials are deliberately 29, 31, 30, 31 and
 30 days apart — an equal-days scale and an equal-months one place those points differently.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **The scale is positional.** Marker x positions on `gap-days`:
 
@@ -55,11 +55,9 @@ What Excel writes, in full:
 
 No `c:majorUnit` and no `c:majorTimeUnit` — the major step is automatic.
 
-**One limit of this fixture, recorded rather than papered over.** Excel rotates the date labels to
-fit, and its PDF export draws rotated text as **filled glyph outlines** rather than as text runs, so
-the label *boxes* are measurable (which is where the pitch and density above come from) and their
-*strings* and *angle* are not. Together with the month sheet's points being consecutive — so no gap
-is exercised at month granularity — that is FS-05 **Open 20**.
+**One limit of this fixture.** Excel sets the date labels slantwise to make them fit, and its PDF export draws turned text as
+**filled glyph outlines** rather than as text runs, so the label *boxes* are measurable and their *strings* are not. The steps
+between labels, and when they are turned, were measured on other charts (§5.2).
 
 ## Excel verdict: opens
 
@@ -67,13 +65,10 @@ Ordinary date-formatted cells throughout; nothing here is meant to be refused.
 
 ## Expectation at this milestone
 
-**Drawn, with the date axis as a category axis.** All three charts are line charts, which
-`ChartRenderer` draws, so a conversion reports `F-CHT-date-axis` at `approximated` with **W4017**
-(`info`) per chart — the dates evenly spaced rather than placed on a time scale, so `gap-days`'
-seven-day gap is not drawn to scale. Each plot sets the show-markers flag, so each point has a marker
-(§3.2). The dates do not fit level and are drawn turned (**W4022**). No label is owed: every `c:show…` flag here is 0. No golden IR. When §5.2 lands, W4017
-narrows to a `c:dateAx` whose cached categories are not numeric, and the pitch table above is what
-the assertions pin.
+**Drawn to scale.** All three charts are line charts on a time scale (§5.2): twelve slots on the first two, with the seven-day
+gap where it is, and six months on the third. The labels are slanted, which **W4022** (`info`) says of all turned text.
+Nothing about the date axis is reported. Each plot sets the show-markers flag, so each point has a marker (§3.2). No label is
+owed: every `c:show…` flag here is 0. No golden IR; `ChartProbeRenderTests` holds the pitch table above.
 
 ## Both verbs
 
@@ -83,7 +78,7 @@ offers no chart part to a renderer and each of the three keeps FS-05 §12's sent
 every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-numfmt`,
 `F-CHT-axis-value`, `F-CHT-data-labels`, `F-CHT-date-axis`, `F-CHT-gridlines`, `F-CHT-legend`,
 `F-CHT-line`, `F-CHT-series-colors` and `F-CHT-title` — with a detail that names the verb rather
-than implying a render. W4017 is a conversion's alone, raised by the renderer that draws the plot.
+than implying a render.
 That is FS-05 Open 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09
 §4 makes a diagnose's exit 2 a statement about the file and not a forecast of a conversion's exit.
 

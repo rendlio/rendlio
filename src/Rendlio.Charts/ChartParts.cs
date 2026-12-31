@@ -27,7 +27,7 @@ namespace Rendlio.Charts;
 /// <c>a:ln</c> and <c>a:solidFill</c>.</para>
 /// <para><b>One sentence per part.</b> <b>W4021</b> names the part, so two charts are two sentences
 /// and nothing collapses; a part two graphic frames embed is one chart and is reported once. The
-/// family codes FS-05 publishes for the renderer — W4002, W4003, W4007, W4013 — are deliberately
+/// family codes FS-05 publishes for the renderer — W4002, W4013, W4019 — are deliberately
 /// not raised here: each is a claim about a rendering ("plot omitted", "series not rendered") and at
 /// M1 nothing is rendered whatever the grouping is, so W4021 is the whole sentence and the feature
 /// entries carry which constructs were in it.</para>
@@ -710,7 +710,7 @@ public static class ChartParts
         /// </summary>
         /// <remarks>
         /// The grouping is asked first because FS-05's scope table gives stacked and percentStacked
-        /// a row of their own — <c>F-CHT-stacked</c>, M6 — rather than making them a variant of the
+        /// a row of their own — <c>F-CHT-stacked</c> — rather than making them a variant of the
         /// clustered and standard rows that are M1S. A bar chart with no <c>c:grouping</c> is
         /// clustered and a line or area chart with none is standard, which is what the M1S rows are
         /// written for.

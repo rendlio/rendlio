@@ -19,8 +19,20 @@ public sealed partial class ChartRendererTests
     private const double FrameBottom = 260.0;
     private const double Line10 = 12.207;
 
-    /// <summary>What category labels of one line keep free under the plot: 6.7 pt to the edge, their line, and their gap.</summary>
-    private const double UnderBand = 6.7 + Line10 + 6.15;
+    /// <summary>From an axis under the plot to its labels: two thirds of the ascent, which is 9.5215 pt.</summary>
+    private const double UnderGap = 6.3477;
+
+    /// <summary>From an axis beside the plot to its labels: half a line and a third of the ascent.</summary>
+    private const double SideGap = 9.2773;
+
+    /// <summary>What category labels of one line keep free under the plot: 6.5 pt to the edge, their line, and their gap.</summary>
+    private const double UnderBand = 6.5 + Line10 + UnderGap;
+
+    /// <summary>What they keep free over it, where they stand a little further off: 7.4512 pt.</summary>
+    private const double OverGap = 7.4512;
+
+    /// <summary>From the edge of what is left for a plot to its top where a value axis stands beside it: 5 pt and half a line of the top label.</summary>
+    private const double EndLabelInset = 5.0 + (Line10 / 2.0);
 
     private static readonly double[] Mixed = [10.0, -20.0, 30.0];
 
@@ -70,11 +82,11 @@ public sealed partial class ChartRendererTests
 
         IrRect plot = PlotRect(ops);
         plot.Y.ShouldBe(FrameTop + UnderBand, 0.001);
-        (plot.Y + plot.H).ShouldBe(FrameBottom - 11.0, 0.001, "nothing is under the plot");
+        (plot.Y + plot.H).ShouldBe(FrameBottom - EndLabelInset, 0.001, "nothing is under the plot");
 
-        // Over an axis the labels stand a little further off than under one: 0.735 of their size.
+        // Over an axis the labels stand a little further off than under one, and take the same room.
         IrTextOp label = Text(ops, "cat0");
-        (plot.Y - 7.35).ShouldBe(label.YBaselinePt + Descent(label), 0.001);
+        (plot.Y - OverGap).ShouldBe(label.YBaselinePt + Descent(label), 0.001);
         Status(Report(), Features.F_CHT_AxisCategory).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -115,7 +127,7 @@ public sealed partial class ChartRendererTests
         double at = plot.X + (2.0 * plot.W / 3.0);
         ops.OfType<IrLineOp>().Single(static op => op.X1 == op.X2 && op.Y2 - op.Y1 > 100.0).X1.ShouldBe(at, 0.001);
         IrTextOp zero = Text(ops, "0");
-        (zero.XPt + Advance(zero)).ShouldBe(at - 9.3, 0.001);
+        (zero.XPt + Advance(zero)).ShouldBe(at - SideGap, 0.001);
     }
 
     /// <summary>
@@ -146,6 +158,36 @@ public sealed partial class ChartRendererTests
         Bars(min).ShouldAllBe(bar => Math.Abs(bar.Y + bar.H - (plot.Y + plot.H)) < 0.001, "all of them, the negative one too");
     }
 
+    /// <summary>
+    /// §5 step 1: an axis whose series have points and not one number is 0 … 1.2, as if one of them were 1; zeros alone
+    /// are 0 … 1.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "1.2")]
+    [InlineData(0.0, "1")]
+    public void An_axis_of_blank_points_ends_past_one(double? value, string top)
+    {
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(Line(0, "blank", [value, value, value], NoMarker())), Axes()));
+
+        ValueLabelsOf(ops)[^1].ShouldBe(top);
+    }
+
+    /// <summary>§3.1: a negative bar is hollow, or has the colour the file gives negative bars.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_negative_bar_is_hollow_or_has_its_own_colour(bool coloured)
+    {
+        var red = Rgba.FromRgb(200, 0, 0);
+        ChartSeries series = Series(0, "only", [10.0, -20.0]) with { InvertIfNegative = true, InvertFill = coloured ? Solid(red) : null };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, Axes()));
+
+        Rects(ops, Accent1).ShouldHaveSingleItem();
+        Rects(ops, red.Value).Length.ShouldBe(coloured ? 1 : 0);
+        ops.OfType<IrStrokePathOp>().Count(static op => op.Path.Count == 5).ShouldBe(coloured ? 1 : 2, "the edge of the chart, and of the hollow bar");
+    }
+
     /// <summary>§5: a scatter's two axes follow the same rules, each on the other's scale.</summary>
     [Fact]
     public void A_scatters_vertical_axis_takes_its_labels_and_their_room_to_where_it_crosses()
@@ -161,7 +203,7 @@ public sealed partial class ChartRendererTests
         using var other = new ChartRendererTests();
         IReadOnlyList<IrOp> right = other.Paint(Crossing(AxisCrossing.Maximum));
         IrRect rect = PlotRect(right);
-        Text(right, "6").XPt.ShouldBe(rect.X + rect.W + 9.3, 0.001);
+        Text(right, "6").XPt.ShouldBe(rect.X + rect.W + SideGap, 0.001);
         (rect.X + rect.W).ShouldBeLessThan(FrameRight - 11.0 - 5.0);
 
         using var least = new ChartRendererTests();
@@ -169,7 +211,7 @@ public sealed partial class ChartRendererTests
         rect = PlotRect(left);
         rect.X.ShouldBeGreaterThan(FrameLeft + 20.0, "at the low end, and not at zero");
         IrTextOp six = Text(left, "6");
-        (six.XPt + Advance(six)).ShouldBe(rect.X - 9.3, 0.001);
+        (six.XPt + Advance(six)).ShouldBe(rect.X - SideGap, 0.001);
     }
 
     // ------------------------------------------------------------ the title ---
@@ -209,7 +251,7 @@ public sealed partial class ChartRendererTests
 
         IReadOnlyList<IrOp> chart = Paint(Chart(ColumnPlot(), Axes()) with { Title = over });
         Text(chart, "over").ShouldNotBeNull();
-        PlotRect(chart).Y.ShouldBe(FrameTop + 11.0, 0.001);
+        PlotRect(chart).Y.ShouldBe(FrameTop + EndLabelInset, 0.001);
 
         using var axis = new ChartRendererTests();
         IReadOnlyList<IrOp> ops = axis.Paint(Chart(ColumnPlot(), [Axes()[0] with { Title = over }, Axes()[1]]));
@@ -235,7 +277,7 @@ public sealed partial class ChartRendererTests
         IrTextOp text = Text(ops, "moved");
         text.XPt.ShouldBe(FrameLeft + 36.0 + 3.05, 0.001);
         (text.YBaselinePt - Ascent(text)).ShouldBe(FrameTop + 120.0 + 1.5, 0.001);
-        PlotRect(ops).Y.ShouldBe(FrameTop + Line10 + 20.1, 0.001, "the plot keeps the title's room free");
+        PlotRect(ops).Y.ShouldBe(FrameTop + Line10 + 9.0 + EndLabelInset, 0.001, "the plot keeps the title's room free");
 
         double[] box = [.. ops.OfType<IrStrokePathOp>().Single(op => op.Rgba == red.Value).Path[0].Args];
         box.ShouldBe([FrameLeft + 36.0, FrameTop + 120.0], 0.001);
@@ -325,7 +367,7 @@ public sealed partial class ChartRendererTests
         using var level = new ChartRendererTests();
         IrTextOp text = Text(level.Paint(Chart(ColumnPlot(), Axes()) with { Title = Unbold(Label) }), Label);
         double high = (Advance(text) + Line10) * Math.Sqrt(0.5);
-        (plot.Y + plot.H).ShouldBe(FrameBottom - 6.7 - 6.15 - high, 0.01);
+        (plot.Y + plot.H).ShouldBe(FrameBottom - 6.5 - UnderGap - high, 0.01);
     }
 
     /// <summary>
@@ -341,14 +383,14 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [wrapped] }, Axes()));
         ops.OfType<IrTextOp>().Count(static op => !IsNumber(op.Unicode)).ShouldBe(8 * 5, "five lines to a label");
         IrRect plot = PlotRect(ops);
-        (plot.Y + plot.H).ShouldBe(FrameBottom - 6.7 - 6.15 - (5.0 * Line10), 0.001);
+        (plot.Y + plot.H).ShouldBe(FrameBottom - 6.5 - UnderGap - (5.0 * Line10), 0.001);
 
         // 218 pt from the title's room to the edge: 109 for a label at 45°, so 141.9 along its line.
         const string Long = "Payments received from customers in the northern region of the country";
         using var turned = new ChartRendererTests();
         ops = turned.Paint(Chart(ColumnPlot() with { Series = [Named([.. Enumerable.Repeat(Long, 12)], [.. Enumerable.Repeat(10.0, 12)])] }, Axes()));
         plot = PlotRect(ops);
-        double taken = FrameBottom - 6.7 - 6.15 - (plot.Y + plot.H);
+        double taken = FrameBottom - 6.5 - UnderGap - (plot.Y + plot.H);
         taken.ShouldBeLessThan(109.0);
         using var level = new ChartRendererTests();
         IrTextOp kept = Text(level.Paint(Chart(ColumnPlot(), Axes()) with { Title = Unbold("Payments received from") }), "Payments received from");
@@ -417,8 +459,8 @@ public sealed partial class ChartRendererTests
         double cap = (338.0 - (last / 2.0) - 2.0) / 2.0;
         lines.ShouldAllBe(op => Advance(op) <= cap);
         double widest = lines.Max(Advance);
-        plot.X.ShouldBe(FrameLeft + 6.5 + widest + 9.3, 0.001);
-        lines.ShouldAllBe(op => Math.Abs(op.XPt + (Advance(op) / 2.0) - (plot.X - 9.3 - (widest / 2.0))) < 0.001);
+        plot.X.ShouldBe(FrameLeft + 6.5 + widest + SideGap, 0.001);
+        lines.ShouldAllBe(op => Math.Abs(op.XPt + (Advance(op) / 2.0) - (plot.X - SideGap - (widest / 2.0))) < 0.001);
         (lines[1].YBaselinePt - lines[0].YBaselinePt).ShouldBe(Line10, 0.001);
 
         using var many = new ChartRendererTests();
@@ -644,11 +686,11 @@ public sealed partial class ChartRendererTests
         IReadOnlyList<IrOp> ops = Paint(WithPlotLayout(chart, layout));
         IrRect plot = PlotRect(ops);
         IrTextOp top = Text(ops, "3.5");
-        plot.X.ShouldBe(FrameLeft + 36.0 + Advance(top) + 9.3, 0.001);
+        plot.X.ShouldBe(FrameLeft + 36.0 + Advance(top) + SideGap, 0.001);
         plot.Y.ShouldBe(FrameTop + 48.0 + (Line10 / 2.0), 0.001);
         (plot.X + plot.W).ShouldBe(FrameLeft + 36.0 + 144.0, 0.001);
         ops.OfType<IrTextOp>().Count(static op => op.Unicode == "two").ShouldBe(3, "wrapped to the slots of this plot");
-        (plot.Y + plot.H).ShouldBe(FrameTop + 48.0 + 144.0 - (2.0 * Line10) - 6.15, 0.001);
+        (plot.Y + plot.H).ShouldBe(FrameTop + 48.0 + 144.0 - (2.0 * Line10) - UnderGap, 0.001);
 
         // Any mode but `edge` counts from where a plot of that size would stand by itself: in the middle.
         using var moved = new ChartRendererTests();

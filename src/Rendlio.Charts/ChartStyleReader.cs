@@ -304,14 +304,15 @@ internal static class ChartStyleReader
     /// <param name="reader">A reader positioned on the rich-text element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
     /// <param name="turn">Told the turn its <c>a:bodyPr</c> states (<see cref="ChartTitle.TurnDeg"/>).</param>
+    /// <param name="fields">Whether an <c>a:fld</c> is a run too, marked as the field it is — a data label's text.</param>
     /// <returns>The runs; empty when the element carries none.</returns>
     /// <remarks>
-    /// <c>a:r</c> children only. An <c>a:fld</c> carries an <c>a:t</c> too, but it is a field whose
+    /// In a title <c>a:r</c> children only. An <c>a:fld</c> carries an <c>a:t</c> too, but it is a field whose
     /// text a producer cached rather than text the file states, and FS-05 §4.2 says "text from
     /// <c>c:title/c:tx/c:rich</c> runs" — so reading one would put a stale cached value on the
     /// page under a rule that does not name it (FS-05 <b>Open 16</b>).
     /// </remarks>
-    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme, Action<double?>? turn = null)
+    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme, Action<double?>? turn = null, bool fields = false)
     {
         List<ChartTextRun> runs = [];
 
@@ -362,13 +363,14 @@ internal static class ChartStyleReader
                     return false;
                 }
 
-                if (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "r", StringComparison.Ordinal))
+                string? field = fields && IsDrawingMl(reader) && reader.LocalName is "fld" ? reader.GetAttribute("type") ?? string.Empty : null;
+                if (field is null && (!IsDrawingMl(reader) || !string.Equals(reader.LocalName, "r", StringComparison.Ordinal)))
                 {
                     return false;
                 }
 
                 ChartTextRun run = ReadRun(reader, theme);
-                runs.Add(run with { Props = Over(run.Props, defaults), HasParagraphDefaults = stated });
+                runs.Add(run with { Props = Over(run.Props, defaults), HasParagraphDefaults = stated, Field = field });
                 return true;
             });
 
@@ -531,8 +533,9 @@ internal static class ChartStyleReader
 
                 case "t":
                     // Concatenated rather than replaced: a run's text is one string however many
-                    // text nodes an entity reference or a CDATA section splits it into.
-                    GuardedXml.AppendText(reader, text, ChartXml.Text(reader));
+                    // text nodes an entity reference or a CDATA section splits it into. A run of nothing but a
+                    // blank, or of a new line, is what stands between two others.
+                    GuardedXml.AppendText(reader, text, ChartXml.Text(reader, blanks: true));
                     return true;
 
                 default:

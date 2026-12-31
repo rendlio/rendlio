@@ -45,7 +45,7 @@ public sealed class ChartRenderCultureInvarianceTests
             "the group separator of 1,000 — the hostile culture groups with '.'"
         },
         {
-            ChartRenderFixtures.UnsupportedDetect,
+            ChartRenderFixtures.AxisAutoscaleMatrix,
             [.. ChartFixtureExpectations.EmptyChartLabels],
             "the decimal point of 0.1 — the hostile culture's separator is ','"
         },

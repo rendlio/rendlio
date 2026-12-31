@@ -54,7 +54,77 @@ internal static class ChartDefaults
     /// <summary>§3.3: the widest arc one cubic Bézier segment may sweep, in degrees.</summary>
     internal const double PieMaxSegmentDegrees = 90.0;
 
-    // ------------------------------------------------------------------ §4 ---
+    // ---------------------------------------------------------------- §4.8 ---
+
+    /// <summary>§4.8: the widest a label's box is, as a part of the chart's width.</summary>
+    internal const double LabelWidthCap = 0.2;
+
+    /// <summary>§4.8: the size from which a label's pairs of letters are kerned where no <c>@kern</c> says otherwise, in points.</summary>
+    internal const double LabelKerningPt = 12.0;
+
+    /// <summary>§4.8: what a label's box adds to its text at each end of a line, in points; over and under it it is a title's.</summary>
+    internal const double LabelBoxPadPt = 3.0;
+
+    /// <summary>§4.8: from a bar's end or foot, or a marker's edge, to a label's box, in points.</summary>
+    internal const double LabelGapPt = 3.0;
+
+    /// <summary>§4.8: how much higher than its line's own a label's baseline is, as a part of the size.</summary>
+    internal const double LabelRiseFactor = 0.019;
+
+    /// <summary>§4.8: the most characters of a label that are set.</summary>
+    /// <remarks>A label is a fifth of its chart wide at most, and so many characters are more lines than any chart is high.</remarks>
+    internal const int MaxLabelCharacters = 8192;
+
+    /// <summary>§4.8: what a legend's sample beside a label takes besides its own room, in points.</summary>
+    internal const double LabelKeyRoomPt = 6.0;
+
+    /// <summary>§4.8: how much nearer to the box than a legend's to its text such a sample is, in points.</summary>
+    internal const double LabelKeyShiftPt = 0.5;
+
+    /// <summary>§4.8: what a pie gives up of its radius for labels round it, as a part of the chart's shorter side.</summary>
+    internal const double PieLabelRoom = 1.0 / 16.0;
+
+    /// <summary>§4.8: how far out, as a part of the radius, a label inside a slice's end reaches along the slice's middle.</summary>
+    internal const double PieInnerLabelReach = 0.963;
+
+    /// <summary>§4.8: how far inside the circle the farthest corner of a best-fit label stays, in points.</summary>
+    internal const double PieBestFitEdgePt = 4.0;
+
+    /// <summary>§4.8: the circle the near edge of a label beside a pie is on, as a part of the radius.</summary>
+    internal const double PieSideLabelReach = 1.05;
+
+    /// <summary>§4.8: and this much more, in points.</summary>
+    internal const double PieSideLabelPadPt = 0.3;
+
+    /// <summary>§4.8: the same circle for a label over or under the pie.</summary>
+    internal const double PieTopLabelReach = 1.04;
+
+    /// <summary>§4.8: how fast such a label slides off its middle as its slice leaves the top.</summary>
+    internal const double PieTopLabelSlide = 1.52;
+
+    /// <summary>§4.8: the least distance from a slice to its label for a leader line between them, in points.</summary>
+    internal const double LeaderLeastPt = 11.5;
+
+    /// <summary>§4.8: the level end of a leader line, in points.</summary>
+    internal const double LeaderKneePt = 4.5;
+
+    // ---------------------------------------------------------- §3.1, §5.1, §5.2 ---
+
+    /// <summary>§3.1: the number format of an axis of shares, which is not the cells'.</summary>
+    internal const string PercentFormat = "0%";
+
+    /// <summary>§3.2: the most places the lines and the areas of one stack run through, points or not.</summary>
+    /// <remarks>Two hundred and fifty-five series, which is all Excel gives a chart, over some four thousand categories.</remarks>
+    internal const double MaxStackVertices = 1_000_000.0;
+
+    /// <summary>§5.1: from one axis's labels to the line of a second axis on the same side, in points.</summary>
+    internal const double SecondAxisGapPt = 1.5;
+
+    /// <summary>§5.2: the room a date axis gives a label, in label widths or line heights.</summary>
+    internal const double DateLabelRoom = 1.2;
+
+    /// <summary>§5.2: how many halves of its slot a slanted label may use beside the plot.</summary>
+    internal const double SlantedHalfSlot = 1.085;
 
     // ------------------------------------------------------------------ §5 ---
 
@@ -246,7 +316,7 @@ internal static class ChartDefaults
     internal const double OuterLabelPadPt = 6.5;
 
     /// <summary>§4 step 4: the same distance below the labels of a horizontal axis.</summary>
-    internal const double BottomLabelPadPt = 6.7;
+    internal const double BottomLabelPadPt = 6.5;
 
     /// <summary>§4 step 2 and §7: the title's font size when nothing states one, in points.</summary>
     internal const double TitleSizePt = 18.0;
@@ -264,7 +334,7 @@ internal static class ChartDefaults
     internal const double TitleTopPadPt = 7.35;
 
     /// <summary>§4 step 2: from the chart area's top edge to the plot, beyond the title's line height.</summary>
-    internal const double TitleBandPadPt = 20.1;
+    internal const double TitleBandPadPt = 20.0;
 
     /// <summary>§9: from the chart area's top edge to the band a side legend is centred in, beyond the title's line height.</summary>
     internal const double TitleToLegendPt = 9.0;
@@ -277,9 +347,6 @@ internal static class ChartDefaults
 
     /// <summary>§4 step 4: from the chart area's edge to an axis title's line box, in points.</summary>
     internal const double AxisTitleOuterPadPt = 12.6;
-
-    /// <summary>§5: from the chart area's edge to the outermost corner of a turned label, in points.</summary>
-    internal const double TurnedLabelEdgePt = 5.3;
 
     /// <summary>§5: the room between two labels, in line heights, from which they are slanted rather than set upright.</summary>
     internal const double SlantedLineFactor = 1.4142135623730951;
@@ -308,17 +375,14 @@ internal static class ChartDefaults
     /// <summary>§4.5: how many times the chart a layout's fraction may be before it is no layout.</summary>
     internal const double LayoutReach = 100.0;
 
-    /// <summary>§5: how much nearer a vertical axis's labels sit to the axis than their own font size.</summary>
-    internal const double SideLabelGapTrimPt = 0.7;
+    /// <summary>§4 step 4: from the edge of what a plot stands in to the end label of an upright value axis, in points.</summary>
+    internal const double EndLabelPadPt = 5.0;
 
-    /// <summary>§5: the gap between a horizontal axis and its labels, as a fraction of their font size.</summary>
-    internal const double BelowLabelGapFactor = 0.615;
+    /// <summary>§5: how far above the middle of its line box a label beside its tick sits, in parts of what the line is higher than its size.</summary>
+    internal const double LabelRiseShare = 0.23;
 
     /// <summary>§5: how far above the middle of its line box a label's middle sits, in points.</summary>
     internal const double LabelRisePt = 0.7;
-
-    /// <summary>§5: the same over an axis, where the labels stand a little further off.</summary>
-    internal const double AboveLabelGapFactor = 0.735;
 
     /// <summary>§5: how far a major tick mark reaches from the axis line on the side or sides it is on, in points.</summary>
     internal const double TickLengthPt = 3.15;
@@ -431,25 +495,15 @@ internal static class ChartDefaults
     /// <summary>§7: how far from its accent the first and the last group of a chart with no style part may stand.</summary>
     internal const double CycleReach = 0.7;
 
-    /// <summary>§5 step 7: the fewest divisions an axis with zero inside it is cut to: it has a tick there whatever its unit.</summary>
-    internal const int MinDivisionsAcrossZero = 2;
-
     /// <summary>§5 step 3: how many times the data's span must fit under its larger end for the axis not to start at zero.</summary>
     internal const double ClearOfZeroFactor = 6.0;
 
     /// <summary>§5: from where on the General format writes an axis's label with an exponent.</summary>
     internal const double GeneralAxisLimit = 1e9;
 
-    /// <summary>§5 step 7: the least distance between two labels of a vertical value axis, as a multiple of their size.</summary>
-    /// <remarks>
-    /// Of the length <c>DivisionsIn</c> counts, which is a little more than the plot's: Excel kept five divisions
-    /// at 1.496 sizes and stepped the unit up at 1.456.
-    /// </remarks>
-    internal const double LabelPitchFactor = 1.475;
-
-    /// <summary>§5 step 7: the same for a horizontal value axis, whose labels stand side by side.</summary>
-    /// <remarks>Of the length <c>DivisionsIn</c> counts: Excel stepped the unit up at 3.67 sizes and kept 3.87.</remarks>
-    internal const double SideBySideLabelPitchFactor = 3.77;
+    /// <summary>§5 step 7: the room a label of a horizontal value axis needs, in widths of its font's zero.</summary>
+    /// <remarks>Measured at four sizes in Calibri and one in Arial: of ten divisions 37.8 sizes were too few and 38.1 enough.</remarks>
+    internal const double SideBySideLabelZeros = 7.5;
 
     /// <summary>§9: a square sample's side as a fraction of the entry's font size.</summary>
     internal const double LegendSampleFactor = 0.55;

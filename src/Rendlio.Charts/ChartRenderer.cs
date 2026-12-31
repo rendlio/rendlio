@@ -7,8 +7,8 @@ using Rendlio.Text;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// FS-05 §3.1–§10 for one chart frame: the frame-to-plot pipeline, with the two clustered bar
-/// families, the line family, the area family, the pie and the XY scatter as the geometry it draws.
+/// FS-05 §3.1–§10 for one chart frame: the frame-to-plot pipeline, with the bar families, the line family,
+/// the area family, the pie and the XY scatter as the geometry it draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,9 +19,9 @@ namespace Rendlio.Charts;
 /// </para>
 /// <para>
 /// <b>Which charts this renders.</b> A part with at least one <c>c:barChart</c>, <c>c:lineChart</c>
-/// or <c>c:areaChart</c> child — §3.1's, §3.2's and §3.4's families, alone or side by side on one
-/// axis pair — or a <c>c:scatterChart</c> child (§3.5), whichever of the two kinds comes first in the
-/// part; and otherwise a part with at least one <c>c:pieChart</c> child (§3.3). Everything
+/// or <c>c:areaChart</c> child — §3.1's, §3.2's and §3.4's families, alone or side by side on one pair of
+/// axes or two (§5.1) — or a <c>c:scatterChart</c> child (§3.5), alone or beside them; and otherwise a part
+/// with at least one <c>c:pieChart</c> child (§3.3). Everything
 /// else returns <see langword="null"/>, which means "nothing is painted and §12's sentence
 /// stands": its part keeps W4021 and its constructs stay <c>unsupported</c>. A part this renders
 /// gets one occurrence per §12-table id at the status the renderer decided and <b>no W4021</b>.
@@ -83,13 +83,14 @@ public static class ChartRenderer
 
 /// <summary>The §4 pipeline for one chart, and the state it carries between its eight steps.</summary>
 /// <remarks>
-/// Split across eight files: this one is §1's plot selection, §4's frame, title and reporting;
-/// <c>ChartPlanLegend.cs</c> is §9's legend and <c>ChartPlanAxes.cs</c> §5's axes with the bands they take;
+/// Split across ten files: this one is §4's frame, title and reporting; <c>ChartPlanGroups.cs</c> is §1's plot
+/// selection and §5.1's two pairs of axes, with what is painted in which order; <c>ChartPlanLegend.cs</c> is §9's
+/// legend and <c>ChartPlanAxes.cs</c> §5's axes with the bands they take; <c>ChartPlanLabels.cs</c> is §4.8's labels;
 /// <c>ChartPlanGeometry.cs</c> is the plot's own fill and gridlines and §3.1's bars; <c>ChartPlanLines.cs</c>
 /// is §3.2's polylines and §8's markers; <c>ChartPlanAreas.cs</c> is §3.4's area polygons;
 /// <c>ChartPlanPie.cs</c> is §3.3's pie, which takes §4 steps 1–3 and 7–8 and skips the axis steps;
 /// and <c>ChartPlanScatter.cs</c> is §3.5's scatter, on two value axes the others' axis code draws.
-/// One class rather than eight because every step reads the rectangle the step before it left, and a
+/// One class rather than ten because every step reads the rectangle the step before it left, and a
 /// seam between them would be a rectangle handed over rather than a pipeline.
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
@@ -99,46 +100,11 @@ internal sealed partial class ChartPlanBuilder
         "This chart type is not drawn at this milestone; the chart's frame, axes and legend are "
         + "rendered and the plot this construct belongs to is omitted (FS-05 §1, W4002).";
 
-    /// <summary>The detail §3.1's, §3.2's and §3.4's stacked arms carry.</summary>
-    private const string StackedDetail =
-        "A stacked or percent-stacked grouping is not rendered (FS-05 §3.1, §3.2, §3.4); the chart's "
-        + "frame, axes and legend are drawn and the series are omitted.";
-
-    /// <summary>The detail §5.1's M1S arm carries.</summary>
-    private const string SecondaryAxisDetail =
-        "A series bound to a second value axis is not rendered at this milestone (FS-05 §5.1); "
-        + "only the primary axis group is drawn.";
-
-    /// <summary>The detail a drawable plot bound to a second axis pair carries.</summary>
-    private const string SecondaryGroupDetail =
-        "This plot is bound to a second c:axId pair, which makes it a secondary axis group, and "
-        + "that group is not drawn at this milestone (FS-05 §1, §5.1, W4019); the plots on the "
-        + "first pair are.";
-
-    /// <summary>The detail a scatter plot and a category-axis plot on one axis pair carry — OPEN-39(h).</summary>
-    private const string OtherFamilyDetail =
-        "This plot shares its c:axId pair with a plot of the other kind — an XY scatter, whose two axes "
-        + "are both value axes, beside a bar, line or area plot, whose points sit in category slots. "
-        + "FS-05 states no rule for the two on one pair, so the chart draws the kind of its first plot "
-        + "and this one is not drawn (FS-05 OPEN-39).";
-
-    /// <summary>The detail a line plot sharing a horizontal bar plot's axes carries — OPEN-35(m).</summary>
-    private const string LineOnBarAxesDetail =
-        "This line plot shares its axes with a barDir=\"bar\" plot, whose category axis runs up "
-        + "the plot; FS-05 §3.2 places a line's points along a horizontal category axis and states "
-        + "no rule for the pairing, so the line is not drawn (FS-05 OPEN-35).";
-
-    /// <summary>The detail an area plot sharing a horizontal bar plot's axes carries — OPEN-37(g).</summary>
-    private const string AreaOnBarAxesDetail =
-        "This area plot shares its axes with a barDir=\"bar\" plot, whose category axis runs up the "
-        + "plot; FS-05 §3.4 places an area's points along a horizontal category axis and states no "
-        + "rule for the pairing, so the area is not drawn (FS-05 OPEN-37).";
-
-    /// <summary>The detail a plot's drop lines, high-low lines, up/down bars or series lines carry.</summary>
+    /// <summary>The detail a plot's drop lines, high-low lines or up/down bars carry, and series lines between bars that do not stack.</summary>
     private const string PlotDecorationsDetail =
-        "The plot carries drop lines, high-low lines, up/down bars or series lines. FS-05 states "
-        + "their geometry for the stock family alone (§3.9), so on this plot they are not drawn and "
-        + "everything else in it is (FS-05 OPEN-35).";
+        "The plot carries drop lines, high-low lines, up/down bars, or series lines between bars that are not "
+        + "stacked. FS-05 states no geometry for them on this family, so they are not drawn and "
+        + "everything else in the plot is (FS-05 OPEN-35).";
 
     /// <summary>The detail a series' error bars carry — FS-05 OPEN-33.</summary>
     private const string ErrorBarsDetail =
@@ -157,19 +123,10 @@ internal sealed partial class ChartPlanBuilder
         + "or a system colour FS-01 §6.7.2 substitutes; it is drawn in the colour without the "
         + "transform (FS-05 §7).";
 
-    /// <summary>The detail §4 step 8's data-label arm carries.</summary>
-    private const string DataLabelsDetail =
-        "Data labels are not drawn at this milestone (FS-05 §4.8).";
-
     /// <summary>The detail §4.5's manual-layout arm carries.</summary>
     private const string ManualLayoutDetail =
         "The plot area's c:manualLayout states no width or no height, and FS-05 §4.5 gives no rectangle for "
         + "that; the automatic layout is used.";
-
-    /// <summary>The detail §5.2's M1S date-axis arm carries.</summary>
-    private const string DateAxisDetail =
-        "A date axis is drawn as a category axis at this milestone (FS-05 §5.2), so the dates are "
-        + "evenly spaced rather than placed on a time scale.";
 
     /// <summary>The detail §7's gradient/pattern/picture arm carries.</summary>
     private const string SolidFillDetail =
@@ -243,11 +200,10 @@ internal sealed partial class ChartPlanBuilder
         "A logarithmic value axis is not supported (FS-05 §5 step 8); a linear scale over the same "
         + "bounds is used, so every plotted position is wrong.";
 
-    /// <summary>The detail a construct on an axis outside the drawn pair carries.</summary>
+    /// <summary>The detail a construct on an axis outside the drawn pairs carries.</summary>
     private const string UnboundAxisDetail =
-        "This construct belongs to an axis no chart-type element in this plot names in its c:axId "
-        + "pair, so it is part of a second axis group that is not drawn at this milestone (FS-05 "
-        + "§5.1, W4019).";
+        "This construct belongs to an axis no drawn chart-type element names in its c:axId pair, so it is part of a "
+        + "group of axes that is not drawn (FS-05 §5.1, W4019).";
 
     /// <summary>The detail every construct a frame with no room for a plot carries.</summary>
     private const string NoPlotRoomDetail =
@@ -290,9 +246,6 @@ internal sealed partial class ChartPlanBuilder
     private readonly ChartStyleLook _style;
     private readonly Dictionary<ChartConstruct, Occurrence> _occurrences = [];
     private readonly List<IrOp> _ops = [];
-
-    /// <summary>Whether <see cref="SelectPlots"/> left a drawable plot out for naming another axis pair.</summary>
-    private bool _secondaryPlot;
 
     internal ChartPlanBuilder(
         ChartSpace chart,
@@ -369,8 +322,8 @@ internal sealed partial class ChartPlanBuilder
         // §3.1's, §3.2's and §3.4's axis families first, and the pie only for a part that carries none:
         // a pie beside a bar plot is §1's combo, and the axis families keep the axes and the W4002 for
         // every other child that they had before the pie landed (FS-05 OPEN-38(h)).
-        PlotGroup? group = SelectPlots();
-        if (group is null)
+        PlotSelection? selection = SelectPlots();
+        if (selection is null)
         {
             return BuildPie();
         }
@@ -380,110 +333,31 @@ internal sealed partial class ChartPlanBuilder
         // because ReportBuilder.Add aggregates by (id, status) and a construct recorded twice at two
         // statuses would be two entries for one chart.
         ReportLook();
-        if (group.Primary.Family == PlotFamily.Scatter)
+        if (selection.First.Members.All(static member => member.Family == PlotFamily.Scatter))
         {
-            BuildScatter(group);
+            BuildScatter(selection);
             Flush();
             return new ChartPlan(_ops);
         }
 
-        ChartAxes axes = ResolveAxes(group);
-        IReadOnlyList<PlotSeries> plots = ReadSeries(group);
-        CategoryLabels categories = ReadCategories(group, axes.Category);
+        List<AxisGroup> groups = ReadGroups(selection, out CategoryLabels categories, out DateAxis? dates);
 
         // §4 steps 1–3 first: how many labels the value axis has room for depends on what the title and
         // the legend leave.
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
-        LegendPlan? legend = PlanLegend(inner, SeriesItems(group, plots, axes, categories, inner));
-        if (plots.Any(static plot => plot.Series.Count > 0))
+        LegendPlan? legend = PlanLegend(inner, SeriesItems(groups, categories, inner));
+        if (groups.Any(static group => group.All.Any()))
         {
-            PaintPlot(group, axes, plots, categories, legend?.Remaining ?? inner);
+            PaintPlot(groups, categories, dates, legend?.Remaining ?? inner);
         }
 
         // A chart with no series at all has no plot and no axes in Excel either (measured).
         PaintTitle(inner);
         PaintLegend(legend);
-        ReportDataLabels(group.Members.Select(static member => member.Plot));
 
         Flush();
         return new ChartPlan(_ops);
-    }
-
-    /// <summary>§4 steps 4–7 for the families on a category axis: the scale, the plot rectangle and everything in and beside it.</summary>
-    /// <param name="group">The planned plots.</param>
-    /// <param name="axes">Their two axes.</param>
-    /// <param name="plots">Their series.</param>
-    /// <param name="categories">The categories' labels.</param>
-    /// <param name="body">What the title and the legend left.</param>
-    private void PaintPlot(PlotGroup group, ChartAxes axes, IReadOnlyList<PlotSeries> plots, CategoryLabels categories, IrRect body)
-    {
-        // Excel stands an area alone on the axes' own ends when the part does not say where (measured).
-        bool areas = group.Members.All(static member => member.Family == PlotFamily.Area);
-        bool onTicks = axes.Value?.CrossBetween is { } stated
-            ? stated == CrossBetween.MidCat && group.Members.All(static member => member.Family != PlotFamily.Bar)
-            : areas;
-        CategorySlots slots = new(
-            default,
-            group.Transposed,
-            axes.Category?.Scaling.MaxMin == true,
-            categories.Count,
-            onTicks);
-
-        AxisPlan? value = PlanAxis(axes.Value, upright: !group.Transposed);
-        AxisPlan? category = PlanAxis(axes.Category, upright: group.Transposed);
-        ValueScale scale = BuildScale(axes, plots, DivisionsIn(body, value, category, group.Transposed));
-        string? code = AxisFormatCode(axes.Value);
-        string[] labels = ValueLabels(code, scale, axes.Value);
-        labels = group.Transposed ? labels : Shown(labels, code, scale, axes.Value);
-        double baseline = CrossingValue(axes.Category, scale);
-        value = value?.At(CategoryCrossing(axes.Value, axes.Category, slots), slots.Reversed);
-        category = category?.At(scale.Position(baseline), scale.MaxMin);
-        IrRect plotRect = group.Transposed
-            ? LayOutAxes(body, category, value, slots, categories, [], labels)
-            : LayOutAxes(body, value, category, slots, categories, labels, []);
-        if (group.Transposed)
-        {
-            (scale, labels) = Thinned(scale, labels, axes.Value, plotRect.W);
-            labels = Shown(labels, code, scale, axes.Value);
-        }
-
-        // §4 steps 1-4's bands can take the whole inner rect — a small frame with wide value labels,
-        // a title that wraps to several lines, a legend of many rows. Every paint below then
-        // returns early, and the constructs SelectPlots and ResolveAxes recorded `rendered` would
-        // claim geometry no op carries. Recorded here, where the rectangle is known and before
-        // anything reads it, because Record keeps the worse status and this is the worse one.
-        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
-        {
-            foreach (PlannedPlot member in group.Members)
-            {
-                if (!member.Stacked)
-                {
-                    Record(FamilyConstruct(member), FeatureStatus.Approximated, NoPlotRoomDetail);
-                }
-            }
-
-            ReportNoPlotRoom();
-            return;
-        }
-
-        // §4 steps 6–8, in §4 step 7's paint order. The chart fill and border are already down.
-        slots = slots with { Plot = plotRect };
-        PaintPlotFill(plotRect);
-        PaintGridlines(plotRect, slots, axes, scale);
-        PaintPlotBorder(plotRect);
-        PaintSeriesAndAxes(plotRect, slots, plots, scale, baseline, () =>
-        {
-            if (value is not null)
-            {
-                PaintValueAxis(plotRect, slots.Transposed, value, scale, labels);
-            }
-
-            if (category is not null)
-            {
-                PaintCategoryAxis(plotRect, slots, category, categories);
-            }
-        });
     }
 
     /// <summary>
@@ -532,17 +406,21 @@ internal sealed partial class ChartPlanBuilder
     /// those under the plot and nothing for those beside it, and beside long names it draws a value axis with
     /// labels as near as 17 pt (measured, FS-05 §5).
     /// </remarks>
-    private static int DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
+    private int DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
     {
         if (axis is not { Labelled: true })
         {
             return ChartDefaults.MaxDivisions;
         }
 
-        double length = (horizontal ? body.W : body.H - (other is { Labelled: true } ? other.Text.LineHeightPt : 0.0))
+        // Up the plot every label needs a line, and there is one more of them than divisions; along it a division
+        // needs the width of seven and a half zeros (measured on some three hundred charts).
+        double length = (horizontal ? body.W : body.H - (other?.Text ?? axis.Text).LineHeightPt)
             - (other?.TitleLinesPt ?? 0.0);
-        double pitch = axis.Text.SizePt * (horizontal ? ChartDefaults.SideBySideLabelPitchFactor : ChartDefaults.LabelPitchFactor);
-        return (int)Math.Clamp(Math.Floor(length / pitch), 1.0, ChartDefaults.MaxDivisions);
+        double fits = horizontal
+            ? Math.Floor(length / (ChartDefaults.SideBySideLabelZeros * _text.Measure("0", axis.Text.Font, axis.Text.SizePt)))
+            : Math.Floor(length / axis.Text.LineHeightPt) - 1.0;
+        return double.IsFinite(fits) ? (int)Math.Clamp(fits, 1.0, ChartDefaults.MaxDivisions) : ChartDefaults.MaxDivisions;
     }
 
     /// <summary>
@@ -569,156 +447,6 @@ internal sealed partial class ChartPlanBuilder
     }
 
     // ------------------------------------------------------------- selection ---
-
-    /// <summary>
-    /// §1's combo rule over the part's chart-type children: every plot of an axis family this
-    /// milestone draws that is bound to the first such plot's <c>c:axId</c> pair, in document order;
-    /// every other child is reported and omitted. A part with no such plot is
-    /// <see cref="BuildPie"/>'s to answer.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>One axis pair.</b> §1 binds a plot to "that pair's axes" and calls a plot whose children
-    /// resolve to more than one value axis a secondary-axis plot, which §5.1 draws at M4. So the pair
-    /// the first drawable plot names is the one drawn, and a drawable plot on any other pair is
-    /// reported rather than drawn — W4019's arm, which <see cref="ResolveAxes"/> raises.
-    /// </para>
-    /// <para>
-    /// <b>One bar plot, any number of line and area plots.</b> §3.1 gives one bar plot one set of
-    /// slots, and two bar plots on one pair would have to share them, which §3.1 states no rule for —
-    /// so the first is drawn and a second is reported like any other omission rather than merged
-    /// silently. Line and area plots share nothing but the slot centres §3.2 and §3.4 put their points
-    /// at, so each one on the pair is drawn: bars and areas in document order, and every line over them,
-    /// wherever the file writes it (§4 step 7). The combo the corpus census found on real files (a clustered
-    /// column plot and a line plot on one <c>c:catAx</c>/<c>c:valAx</c> pair) is that rule.
-    /// </para>
-    /// <para>
-    /// <b>A scatter plot and a category-axis plot do not share a pair</b> (FS-05 <c>OPEN-39</c>(h)). A
-    /// scatter scales both of its axes as values and the other families slot one of theirs, and FS-05
-    /// states no rule for the two on one pair — so the kind of the first drawable plot is what the
-    /// chart draws, every plot of that kind on its pair with it, and a plot of the other kind is
-    /// reported with the constructs inside it.
-    /// </para>
-    /// <para>
-    /// <b>A line or area plot on a <c>barDir="bar"</c> pair is not drawn.</b> That pair's category axis
-    /// runs up the plot, and §3.2 and §3.4 place their points along a horizontal one; FS-05 states no
-    /// rule for either pairing, so the plot is reported (FS-05 <c>OPEN-35</c>(m), <c>OPEN-37</c>(g)).
-    /// </para>
-    /// </remarks>
-    private PlotGroup? SelectPlots()
-    {
-        // Two passes, and the order is load-bearing: nothing may be reported until it is settled
-        // that this chart renders at all. A part whose only plot is a radar draws nothing, keeps
-        // §12's whole sentence, and must not also collect a W4002 saying its radar was omitted from a
-        // chart that was never drawn.
-        ChartPlot? first = null;
-        foreach (ChartPlot plot in _chart.PlotArea.Plots)
-        {
-            if (FamilyOf(plot) is not null)
-            {
-                first = plot;
-                break;
-            }
-        }
-
-        if (first is null)
-        {
-            return null;
-        }
-
-        var members = new List<PlannedPlot>();
-        PlannedPlot? bars = null;
-
-        foreach (ChartPlot plot in _chart.PlotArea.Plots)
-        {
-            if (FamilyOf(plot) is not { } family)
-            {
-                ReportOmittedPlot(plot);
-                continue;
-            }
-
-            if (!SameAxisPair(plot, first))
-            {
-                _secondaryPlot = true;
-                Record(ConstructOf(plot), FeatureStatus.Unsupported, SecondaryGroupDetail);
-                ReportOmittedConstructs(plot, SecondaryGroupDetail);
-                continue;
-            }
-
-            if ((family == PlotFamily.Scatter) != (FamilyOf(first) == PlotFamily.Scatter))
-            {
-                Record(ConstructOf(plot), FeatureStatus.Unsupported, OtherFamilyDetail);
-                ReportOmittedConstructs(plot, OtherFamilyDetail);
-                continue;
-            }
-
-            var planned = new PlannedPlot(
-                plot,
-                family,
-                plot.Grouping is Grouping.Stacked or Grouping.PercentStacked);
-
-            if (family == PlotFamily.Bar)
-            {
-                if (bars is not null)
-                {
-                    ReportOmittedPlot(plot);
-                    continue;
-                }
-
-                bars = planned;
-            }
-
-            members.Add(planned);
-        }
-
-        bool transposed = bars?.Plot.BarDir == BarDirection.Bar;
-        if (transposed)
-        {
-            foreach (PlannedPlot line in members.Where(static member => member.Family == PlotFamily.Line))
-            {
-                Record(ConstructOf(line.Plot), FeatureStatus.Unsupported, LineOnBarAxesDetail);
-                ReportOmittedConstructs(line.Plot, LineOnBarAxesDetail);
-            }
-
-            foreach (PlannedPlot area in members.Where(static member => member.Family == PlotFamily.Area))
-            {
-                Record(ConstructOf(area.Plot), FeatureStatus.Unsupported, AreaOnBarAxesDetail);
-                ReportOmittedConstructs(area.Plot, AreaOnBarAxesDetail);
-            }
-
-            members.RemoveAll(static member => member.Family is PlotFamily.Line or PlotFamily.Area);
-        }
-
-        foreach (PlannedPlot member in members)
-        {
-            // §3.1's, §3.2's and §3.4's stacked arms. A stacked plot still has a frame, axes and a legend —
-            // what it has not got is series geometry, which is exactly what W4003 says.
-            if (member.Stacked)
-            {
-                Warn(
-                    ChartWarnings.GroupingNotSupported,
-                    [member.Plot.Grouping is Grouping.Stacked ? "stacked" : "percentStacked"]);
-                Record(ChartConstruct.Stacked, FeatureStatus.Unsupported, StackedDetail);
-            }
-            else
-            {
-                Record(FamilyConstruct(member), FeatureStatus.Rendered);
-            }
-
-            ReportDecorations(member);
-        }
-
-        // §2's n over every plot the group draws, because they share one category axis and so one
-        // set of slots.
-        (int categories, bool clamped) = PlottedData.CategoryCount(
-            [.. members.SelectMany(static member => member.Plot.Series)]);
-        if (clamped)
-        {
-            Record(ChartConstruct.AxisCategory, FeatureStatus.Approximated, CategoryCountClampedDetail);
-        }
-
-        return new PlotGroup(members, transposed, categories);
-    }
 
     /// <summary>
     /// §1's "unsupported children → W4002" for every chart-type child but the pie this plan draws.
@@ -761,16 +489,10 @@ internal sealed partial class ChartPlanBuilder
         _ => null,
     };
 
-    /// <summary>
-    /// Whether two plots name the same <c>c:axId</c> pair — the binding §1 makes, in either order.
-    /// </summary>
-    private static bool SameAxisPair(ChartPlot left, ChartPlot right) =>
-        left.AxisIds.Count == right.AxisIds.Count
-        && left.AxisIds.All(id => right.AxisIds.Contains(id));
-
-    /// <summary>The §12 row a drawn, unstacked plot's own occurrence is recorded under.</summary>
+    /// <summary>The §12 row a drawn plot's own occurrence is recorded under: its family's, or the one of all stacked ones.</summary>
     private static ChartConstruct FamilyConstruct(PlannedPlot plot) => plot.Family switch
     {
+        _ when plot.Stacked => ChartConstruct.Stacked,
         PlotFamily.Line => ChartConstruct.Line,
         PlotFamily.Area => ChartConstruct.Area,
         PlotFamily.Scatter => ChartConstruct.Scatter,
@@ -805,13 +527,10 @@ internal sealed partial class ChartPlanBuilder
     /// The plot-level lines and bars a drawn plot carries and nothing here draws — FS-05
     /// <c>OPEN-35</c>(l) — owed an entry on the plot's own family id.
     /// </summary>
-    /// <remarks>
-    /// A stacked plot owes nothing more: its series are not drawn either, and the
-    /// <c>F-CHT-stacked</c> entry W4003 came with already says so for everything that rides on them.
-    /// </remarks>
+    /// <remarks>The series lines of stacked bars are the one of them that is drawn (§3.1).</remarks>
     private void ReportDecorations(PlannedPlot member)
     {
-        if (!member.Stacked && member.Plot.Decorations.Count > 0)
+        if (member.Plot.Decorations.Any(name => !(name is "serLines" && member is { Family: PlotFamily.Bar, Stacked: true })))
         {
             Record(FamilyConstruct(member), FeatureStatus.Approximated, PlotDecorationsDetail);
         }
@@ -831,8 +550,8 @@ internal sealed partial class ChartPlanBuilder
     /// symbol is not <c>none</c> (a symbol-less one included, and one that a line or a scatter does not state at
     /// all, which Excel draws too), a point's <c>c:symbol</c> that is not
     /// <c>none</c>, a <c>c:smooth</c> of 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is
-    /// not deleted, a <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4004, W4013,
-    /// W4007) is raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
+    /// not deleted, a <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4013)
+    /// is raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
     /// </remarks>
     private void ReportOmittedConstructs(ChartPlot plot, string detail)
     {
@@ -892,83 +611,6 @@ internal sealed partial class ChartPlanBuilder
     // ------------------------------------------------------------------ axes ---
 
     /// <summary>
-    /// The axis pair §1 binds the drawn plots to, found through <c>c:axId</c> and never by document
-    /// order.
-    /// </summary>
-    private ChartAxes ResolveAxes(PlotGroup group)
-    {
-        ChartAxis? value = null;
-        ChartAxis? category = null;
-
-        foreach (uint id in group.Primary.Plot.AxisIds)
-        {
-            foreach (ChartAxis axis in _chart.PlotArea.Axes)
-            {
-                if (axis.Id != id)
-                {
-                    continue;
-                }
-
-                if (axis.Kind == AxisKind.Value)
-                {
-                    value ??= axis;
-                }
-                else
-                {
-                    category ??= axis;
-                }
-            }
-        }
-
-        ReportSecondaryGroup();
-        if (value is not null)
-        {
-            RecordValueAxis(value);
-        }
-
-        if (category is not null)
-        {
-            Record(ChartConstruct.AxisCategory, FeatureStatus.Rendered);
-            if (category.NumberFormat is not null)
-            {
-                Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Rendered);
-            }
-
-            // §5.2's M1S arm: a c:dateAx is drawn as a category axis, so the dates are evenly
-            // spaced. The construct is F-CHT-date-axis, which is an M4 id — approximated, not
-            // rendered, because the axis the file asked for is not the axis that was drawn.
-            if (category.Kind == AxisKind.Date)
-            {
-                Warn(ChartWarnings.DateAxisTreatedAsCategory, []);
-                Record(ChartConstruct.DateAxis, FeatureStatus.Approximated, DateAxisDetail);
-            }
-        }
-
-        RecordAxisFurniture(value, category);
-        return new ChartAxes(value, category);
-    }
-
-    /// <summary>
-    /// §12's own proxy for a secondary group, and the plot-side fact that reaches the same sentence:
-    /// W4019 and <c>F-CHT-secondary-axis</c> at <c>unsupported</c>.
-    /// </summary>
-    /// <remarks>
-    /// "More than two axis elements in one <c>c:plotArea</c>", Open 9 — so this renderer and the
-    /// detection pass agree on which charts have one. At M1S §5.1 is not implemented, so the second
-    /// group's series are not drawn and W4019 says so. A drawable plot <see cref="SelectPlots"/>
-    /// found on a second pair is the same fact reached from the plot's side, and it owes the same
-    /// sentence however few axis elements the part declares.
-    /// </remarks>
-    private void ReportSecondaryGroup()
-    {
-        if (_chart.PlotArea.Axes.Count > 2 || _secondaryPlot)
-        {
-            Warn(ChartWarnings.SecondaryAxisSeriesNotRendered, []);
-            Record(ChartConstruct.SecondaryAxis, FeatureStatus.Unsupported, SecondaryAxisDetail);
-        }
-    }
-
-    /// <summary>
     /// One drawn <c>c:valAx</c>'s occurrences: the axis, its number format, and §5 step 8's
     /// logarithmic arm (W4016).
     /// </summary>
@@ -988,21 +630,19 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// The gridlines and titles of every axis in the plot area, split on whether the axis is one of
-    /// the two the drawn plots' pair names.
+    /// The gridlines and titles of every axis in the plot area, split on whether the axis is one the drawn
+    /// plots' pairs name.
     /// </summary>
-    /// <param name="first">One axis of the drawn pair, or <see langword="null"/>.</param>
-    /// <param name="second">The other, or <see langword="null"/>.</param>
-    private void RecordAxisFurniture(ChartAxis? first, ChartAxis? second)
+    /// <param name="drawn">The axes of the drawn pairs.</param>
+    private void RecordAxisFurniture(IReadOnlyList<ChartAxis?> drawn)
     {
-        // The two loops below are split on whether the axis is one this plot's c:axId pair names,
-        // because only that pair is painted. An axis outside it carries its gridlines and its title
-        // into a group §5.1 does not draw at this milestone, and recording those `rendered` would
-        // claim geometry the paint never emits — which, since FS-09 §6 keeps `rendered` out of a
-        // convert report, would be an omission with no entry at all rather than a wrong one.
+        // An axis outside the drawn pairs carries its gridlines and its title into a group that is not drawn,
+        // and recording those `rendered` would claim geometry the paint never emits — which, since FS-09 §6
+        // keeps `rendered` out of a convert report, would be an omission with no entry at all rather than a
+        // wrong one.
         foreach (ChartAxis axis in _chart.PlotArea.Axes)
         {
-            bool bound = ReferenceEquals(axis, first) || ReferenceEquals(axis, second);
+            bool bound = drawn.Any(one => ReferenceEquals(one, axis));
 
             if (!bound)
             {
@@ -1047,38 +687,6 @@ internal sealed partial class ChartPlanBuilder
         _chart.DispBlanksAs is DisplayBlanks.Zero or DisplayBlanks.Span
             ? _chart.DispBlanksAs.Value
             : DisplayBlanks.Gap;
-
-    /// <summary>
-    /// §2's extraction and §7's colours, over every planned plot's series in document order.
-    /// </summary>
-    /// <remarks>
-    /// <b>§7's <c>j</c> is the series' own <c>c:idx</c>.</b> Excel numbers a chart's series once, across
-    /// every chart-type child, and colours and names them by that number whatever order they are written
-    /// in: an area chart whose first <c>c:ser</c> states <c>c:idx val="1"</c> is drawn in the second
-    /// accent (measured, FS-05 §7).
-    /// </remarks>
-    private List<PlotSeries> ReadSeries(PlotGroup group)
-    {
-        var plots = new List<PlotSeries>(group.Members.Count);
-        foreach (PlannedPlot member in group.Members)
-        {
-            var series = new List<PlottedSeries>(member.Plot.Series.Count);
-            foreach (ChartSeries one in member.Plot.Series)
-            {
-                int index = SeriesIndex(one);
-                series.Add(member.Family switch
-                {
-                    PlotFamily.Line => ReadLineSeries(member, one, index, group.CategoryCount),
-                    PlotFamily.Area => ReadAreaSeries(member, one, index, group.CategoryCount),
-                    _ => ReadBarSeries(member, one, index, group.CategoryCount),
-                });
-            }
-
-            plots.Add(new PlotSeries(member, series));
-        }
-
-        return plots;
-    }
 
     /// <summary>How many series the chart has, across every chart-type child — what §7's cycle is spread over.</summary>
     private int SeriesCount => _chart.PlotArea.Plots.Sum(static plot => plot.Series.Count);
@@ -1135,6 +743,8 @@ internal sealed partial class ChartPlanBuilder
         {
             NoFill = one.Fill is { Kind: FillKind.None },
             InvertNegative = one.InvertIfNegative == true,
+            Inverted = one.InvertFill is { Kind: not FillKind.None } inverted ? SeriesColor(index, inverted) : null,
+            InvertedOutline = OutlineOf(one.InvertLine, index),
             PointLooks = points,
 
             // §7: the one series of a chart whose colours vary takes the cycle point by point, and in §9's legend
@@ -1210,16 +820,10 @@ internal sealed partial class ChartPlanBuilder
     /// <remarks>
     /// No warning code: FS-05's table has no row for either, and FS-00 §15 rule 2 bans inventing one
     /// — the occurrence, at <c>approximated</c> with the row named in its detail, is the whole of
-    /// what the deviation owes. A stacked plot owes nothing more: its series are not drawn either,
-    /// and W4003's <c>F-CHT-stacked</c> entry already says so.
+    /// what the deviation owes.
     /// </remarks>
     private void ReportSeriesDecorations(PlannedPlot member, ChartSeries one)
     {
-        if (member.Stacked)
-        {
-            return;
-        }
-
         foreach (string decoration in one.Decorations)
         {
             Record(
@@ -1282,69 +886,28 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>
-    /// §2's category labels, formatted through FS-02 where the cache holds numbers — over every
-    /// planned plot's series, because the plots of a combo share one category axis.
-    /// </summary>
-    private CategoryLabels ReadCategories(PlotGroup group, ChartAxis? axis) =>
-        CategoryLabels.Of(
-            [.. group.Members.SelectMany(static member => member.Plot.Series)],
-            group.CategoryCount,
-            (value, formatCode) =>
-            {
-                // A category's label has no colour of its format in Excel either.
-                string text = FormatText(value, formatCode, out bool dropped, out _);
-                RecordAxisLabel(axis, dropped);
-                return text;
-            });
-
     // ----------------------------------------------------------------- scale ---
-
-    /// <summary>§5 steps 1–8 over the plotted data on this plot's value axis.</summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Over the series that are drawn, and only those.</b> §5 scales "plotted numeric data (union
-    /// over all rendered series on the axis)", and a stacked plot's series are not rendered at this
-    /// milestone — W4003's own sentence is "series not rendered". So a stacked plot contributes
-    /// nothing to the union, and a chart whose only plot is stacked takes step 1's empty scale, the
-    /// one §2 also gives a chart whose series carry no data. Measured before this:
-    /// <c>CHT/unsupported-detect</c>'s stacked bar labelled its axis 0 … 60 from values no op on the
-    /// page draws.
-    /// </para>
-    /// <para>
-    /// A curve counts with everything it passes through, not with its points alone (measured, FS-05 §3.6): one
-    /// that swings below zero between two points takes the axis below zero.
-    /// </para>
-    /// <para>
-    /// The scale steps 1–8 produce is then held to what the frame can draw: see
-    /// <see cref="DrawableTicks"/>, and FS-05 <c>OPEN-32</c>(m) for why §5 needed a bound it does
-    /// not state.
-    /// </para>
-    /// </remarks>
-    private ValueScale BuildScale(ChartAxes axes, IReadOnlyList<PlotSeries> plots, int maxDivisions) => BuildScale(
-        axes.Value,
-        maxDivisions,
-        plots.Where(static plot => !plot.Plot.Stacked)
-            .SelectMany(static plot => plot.Series)
-            .SelectMany(one => one.Line is { Smooth: true, Stroke: not null }
-                ? one.Values.Plotted.Concat(CurveReach(
-                    Runs(one.Values, one.Values.SlotCount, smooth: true, static slot => slot, static value => value),
-                    static vertex => vertex.Y))
-                : one.Values.Plotted));
 
     /// <summary>§5 steps 1–8 over the values plotted on one value axis.</summary>
     /// <param name="axis">The axis, or <see langword="null"/> when the part declares none.</param>
     /// <param name="maxDivisions">How many divisions the axis has room for.</param>
     /// <param name="plotted">Every number the drawn series plot on it.</param>
     /// <param name="scatter">Whether it is one of a scatter's two.</param>
-    private ValueScale BuildScale(ChartAxis? axis, int maxDivisions, IEnumerable<double> plotted, bool scatter = false)
+    /// <param name="shares">Whether what is plotted are shares of a whole, which end at the whole.</param>
+    /// <param name="blank">Whether the series have points, if only blank ones: 0 … 1 then stands in for their numbers (measured, §5 step 1).</param>
+    /// <remarks>
+    /// The scale steps 1–8 produce is held to what the frame can draw: see <see cref="DrawableTicks"/>, and FS-05
+    /// <c>OPEN-32</c>(m) for why §5 needed a bound it does not state.
+    /// </remarks>
+    private ValueScale BuildScale(ChartAxis? axis, int maxDivisions, IEnumerable<double> plotted, bool scatter = false, bool shares = false, bool blank = false)
     {
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
-            ValueRange.Of(plotted),
+            ValueRange.Of(plotted) ?? (blank ? new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax) : null),
             axis?.Scaling,
             axis?.MajorUnit,
             maxDivisions,
-            scatter);
+            scatter,
+            shares);
 
         // Recorded before the coarsening below, because Record keeps the FIRST of two equally bad
         // statuses and this is the stronger claim: the file's bounds were dropped, not stepped.
@@ -1394,8 +957,7 @@ internal sealed partial class ChartPlanBuilder
         string[] labels = new string[scale.TickCount];
         for (int index = 0; index < labels.Length; index++)
         {
-            labels[index] = FormatText(scale.Tick(index) / divisor, code, out bool dropped, out bool coloured);
-            RecordAxisLabel(axis, dropped || coloured);
+            labels[index] = FormatNumber(scale.Tick(index) / divisor, code);
         }
 
         return labels;
@@ -1431,14 +993,10 @@ internal sealed partial class ChartPlanBuilder
         && double.IsFinite(scale.Min / unit) && double.IsFinite(scale.Max / unit) ? unit : 1.0;
 
     /// <summary>
-    /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the first cached point's
-    /// <c>formatCode</c>, else General; an explicit <c>@formatCode</c> is used directly.
+    /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the <c>formatCode</c> of the first cached point
+    /// whose value the axis carries, in document order, else General; an explicit <c>@formatCode</c> is used
+    /// directly.
     /// </summary>
-    private string? AxisFormatCode(ChartAxis? axis) => AxisFormatCode(
-        axis,
-        _chart.PlotArea.Plots.SelectMany(static plot => plot.Series).Select(static series => series.Values));
-
-    /// <summary>§5's rule over the caches whose values the axis carries, in document order.</summary>
     /// <remarks>
     /// "The first cached point that has one": a point's own <c>@formatCode</c> is asked before the
     /// cache's <c>c:formatCode</c>, which is what a point that states none inherits.
@@ -1475,63 +1033,46 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// What an axis label lost of its number format, reported <c>approximated</c> on
-    /// <c>F-CHT-axis-numfmt</c>: the fill and the skip, for which an axis has no cell and no column, and
-    /// the section's colour, which Excel prints on a value axis. An axis without labels lost nothing.
-    /// FS-05 <c>OPEN-32</c> carries the question.
-    /// </summary>
-    private void RecordAxisLabel(ChartAxis? axis, bool lost)
-    {
-        if (lost && LabelsShown(axis))
-        {
-            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisFormatDetail);
-        }
-    }
-
-    /// <summary>
-    /// One number as a chart's label: FS-02's engine, the literal text segments only. What is left out
-    /// is the caller's to report, who knows whose label it is.
+    /// One number as a chart writes it: FS-02's engine, with what a chart makes of a cell's alignment (measured, FS-05
+    /// §5).
     /// </summary>
     /// <param name="value">The number.</param>
     /// <param name="formatCode">The format code, or <see langword="null"/> for General.</param>
-    /// <param name="dropped">Whether the format asked for a <c>*</c> fill or a <c>_</c> skip.</param>
-    /// <param name="coloured">Whether the number's section has a colour (FS-02 §14).</param>
     /// <returns>The label.</returns>
-    private string FormatText(double value, string? formatCode, out bool dropped, out bool coloured)
+    /// <remarks>
+    /// A <c>_</c> that leaves the width of a character free in a cell is a blank, whatever the character; and a
+    /// <c>*</c> that fills a cell fills nothing. The colour a section states is <see cref="FormatColor"/>'s.
+    /// </remarks>
+    private string FormatNumber(double value, string? formatCode)
     {
-        CompiledFormat compiled = _context.NumberFormats.Compile(
+        var text = new System.Text.StringBuilder();
+        foreach (OutSegment segment in Formatted(value, formatCode).Segments)
+        {
+            text.Append(segment switch
+            {
+                OutText literal => literal.Text,
+                OutSkip => " ",
+                _ => string.Empty,
+            });
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>The colour the format's section for that number states, or <see langword="null"/>.</summary>
+    private Rgba? FormatColor(double value, string? formatCode) =>
+        formatCode?.Contains('[', StringComparison.Ordinal) == true && Formatted(value, formatCode).ColorOverride is { } color
+            ? new Rgba(color)
+            : null;
+
+    private FormatResult Formatted(double value, string? formatCode) => _context.NumberFormats.Format(
+        NumberFormats.CellValue.ForNumber(value),
+        _context.NumberFormats.Compile(
             formatCode ?? BuiltInFormatCodes.General,
             _context.Culture,
             _context.Date1904,
             _context.Palette,
-            _context.StrictDates);
-
-        FormatResult result = _context.NumberFormats.Format(NumberFormats.CellValue.ForNumber(value), compiled);
-
-        var text = new System.Text.StringBuilder();
-        dropped = false;
-        foreach (OutSegment segment in result.Segments)
-        {
-            switch (segment)
-            {
-                case OutText literal:
-                    text.Append(literal.Text);
-                    break;
-                default:
-                    dropped = true;
-                    break;
-            }
-        }
-
-        coloured = result.ColorOverride is not null;
-        return text.ToString();
-    }
-
-    /// <summary>The one detail for every axis label: the report keeps one for an id and a status (FS-09 §6).</summary>
-    private const string AxisFormatDetail =
-        "An axis label carries the literal text of its number format and no more (FS-05 §5, OPEN-32): a "
-        + "cell-width fill and an alignment skip are not drawn, and a label that Excel prints in its "
-        + "section's colour, as [Red] gives one on a value axis, has the axis's own text colour.";
+            _context.StrictDates));
 
     // --------------------------------------------------------------- §4 step 1 ---
 
@@ -1833,26 +1374,6 @@ internal sealed partial class ChartPlanBuilder
         }
     }
 
-    /// <summary>§4 step 8's data-label arm: nothing is drawn and the file asked for something.</summary>
-    private void ReportDataLabels(IEnumerable<ChartPlot> plots)
-    {
-        foreach (ChartPlot plot in plots)
-        {
-            if (LabelsRequested(plot.Labels)
-                || plot.Series.Any(static series => LabelsRequested(series.Labels)))
-            {
-                RecordDataLabels();
-                return;
-            }
-        }
-    }
-
-    private void RecordDataLabels()
-    {
-        Warn(ChartWarnings.DataLabelsNotRendered, []);
-        Record(ChartConstruct.DataLabels, FeatureStatus.Approximated, DataLabelsDetail);
-    }
-
     /// <summary>
     /// Records one construct at one status, keeping the <em>worst</em> status decided for it.
     /// </summary>
@@ -1928,25 +1449,9 @@ internal enum PlotFamily
     Scatter,
 }
 
-/// <summary>One chart-type child §1 plans, as its family needs it.</summary>
-/// <param name="Plot">The model element.</param>
-/// <param name="Family">Which §3 family draws it.</param>
-/// <param name="Stacked">§3.1's, §3.2's and §3.4's stacked arm — the frame draws and the series do not (W4003).</param>
-internal sealed record PlannedPlot(ChartPlot Plot, PlotFamily Family, bool Stacked);
-
-/// <summary>The plots §1 draws on one axis pair, and what they share.</summary>
-/// <param name="Members">Every planned plot, in document order.</param>
-/// <param name="Transposed"><c>barDir=bar</c>: §3.1's identical maths on the transposed axes.</param>
-/// <param name="CategoryCount">§2's <c>n</c> over every member's series — the slots they share.</param>
-internal sealed record PlotGroup(IReadOnlyList<PlannedPlot> Members, bool Transposed, int CategoryCount)
-{
-    /// <summary>The first planned plot, whose <c>c:axId</c> pair is the group's (§1).</summary>
-    internal PlannedPlot Primary => Members[0];
-}
-
 /// <summary>One planned plot and the series §2 read out of it, in document order.</summary>
 /// <param name="Plot">The plot.</param>
-/// <param name="Series">Its series.</param>
+/// <param name="Series">Its series, each with its place in the stack when they stand on each other.</param>
 internal sealed record PlotSeries(PlannedPlot Plot, IReadOnlyList<PlottedSeries> Series);
 
 /// <summary>The axis pair §1 binds a plot to.</summary>

@@ -5,8 +5,8 @@ relationship, one forward-only pass over the part's element names… **W4021** (
 `unsupported`") — and FS-05 **§1–§2**: the same eight parts read into the `ChartSpace` model the families
 of §3 render from. One package, two readers, and the second one owes the first nothing.
 
-**Registered under:** all **22** `F-CHT-*` rows (FS-05). Seventeen of them are M1; the other five are M4
-and M6, and for a tag beyond the release under test `docs/RUBRIC.md` §8 asks for an entry in the report,
+**Registered under:** all **22** `F-CHT-*` rows (FS-05). Twenty-one of them are M1; the last, `F-CHT-other`,
+is M6, and for a tag beyond the release under test `docs/RUBRIC.md` §8 asks for an entry in the report,
 which is FS-00 §7's "silence is a defect".
 
 ## Intent
@@ -191,13 +191,13 @@ whole registry at `unsupported`, exit 2. A **conversion** draws the families of 
 
 | part | what `convert` does with it | what its report rows say |
 |---|---|---|
-| `chart1` (pie) | drawn, §3.3 — its slices pulled apart by the series' explosion, its title and its per-category legend | its live `c:dLbls` `approximated` with **W4013**; its picture-filled chart area **W4015** (above) |
+| `chart1` (pie) | drawn, §3.3 — its slices pulled apart by the series' explosion, its title and its per-category legend | its labels, placed by best fit, `approximated` with **W4013**; its picture-filled chart area **W4015** (above) |
 | `chart2` (column) | drawn, §3.1 | nothing of its own: every construct `rendered` |
 | `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
 | `chart4` (line with markers) | drawn, §3.2, §3.6 and §8 — its smoothed curve, its markers, both axes, in the rectangle its manual layout states (§4.5) | nothing of its own; its deleted labels request nothing |
-| `chart5` (percent-stacked line) | its frame, axes and legend drawn, the series not | **W4003** and `F-CHT-stacked` `unsupported` — still M6 |
-| `chart6` (scatter) | drawn, §3.5 — its `smoothMarker` style's curve on two value axes, without markers, because its symbol is `none` | its live `c:dLbls` `approximated` with **W4013** |
-| `chart7` (area + line) | the area half drawn, on the pair its `c:areaChart` names | the line half, on the second pair, left out with `F-CHT-line` and `F-CHT-smooth` `unsupported` — it states no `c:smooth`, and Excel then draws a curve (§3.6); the second axis group **W4019** and `F-CHT-secondary-axis` `unsupported`; its `c:dateAx`, laid out as a category axis, **W4017** and `F-CHT-date-axis` `approximated` |
+| `chart5` (percent-stacked line) | drawn, §3.2 — each value as its share of its category | nothing of its own |
+| `chart6` (scatter) | drawn, §3.5 — its `smoothMarker` style's curve on two value axes, without markers, because its symbol is `none`; its labels but the one a `c:delete` takes off | nothing of its own |
+| `chart7` (area + line) | drawn, §5.1 — the area on the pair its `c:areaChart` names, the line, a curve because it states no `c:smooth` (§3.6), on the second pair beside it | its `c:dateAx` stands over names and is laid out as a category axis: **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 
 The package declares no theme, so every drawn chart is in the colours, the face and the lines of Excel's
@@ -217,6 +217,6 @@ carry no golden. `CHT/chartex` is the other detection fixture.
 
 `CHT/unsupported-detect` is this package's render-time counterpart rather than a second copy of it:
 where every part here is §12's, that one shows what a *conversion* reports for the constructs this
-milestone does not draw — a doughnut beside a drawn column plot (W4002), a stacked bar (W4003), a
-plot area with no drawable plot (§12's W4021, nothing painted), a secondary group (W4019) and a
+milestone does not draw — a doughnut beside a drawn column plot (W4002), a
+plot area with no drawable plot (§12's W4021, nothing painted) and a
 dialect part.

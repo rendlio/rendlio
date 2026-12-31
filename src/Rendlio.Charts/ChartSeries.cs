@@ -12,7 +12,7 @@ namespace Rendlio.Charts;
 /// <param name="Marker">The point's own <c>c:marker</c>, or <see langword="null"/>.</param>
 /// <param name="Explosion">
 /// <c>c:explosion/@val</c> on this point, or <see langword="null"/> when absent — a pie slice may
-/// be exploded per point as well as per series (§3.3, W4007).
+/// be exploded per point as well as per series (§3.3).
 /// </param>
 public sealed record DataPoint(
     int? Idx,
@@ -57,7 +57,7 @@ public sealed record DataPoint(
 /// series that states none, so a file that says <c>0</c> and a file that says nothing must not read alike.
 /// </param>
 /// <param name="Explosion">
-/// <c>c:explosion/@val</c> on the series, or <see langword="null"/> when absent (§3.3, W4007).
+/// <c>c:explosion/@val</c> on the series, or <see langword="null"/> when absent (§3.3).
 /// </param>
 /// <param name="Decorations">
 /// The series-level elements FS-05 states no rendering rule for, by local name in document order —
@@ -87,6 +87,21 @@ public sealed record ChartSeries(
     /// its negative bars are drawn hollow (FS-05 §3.1).
     /// </summary>
     public bool? InvertIfNegative { get; init; }
+
+    /// <summary>
+    /// What an inverted bar is filled with — the <c>c14:invertSolidFillFmt</c> of the series' extension, which Excel
+    /// writes where the user gave negative values a colour — or <see langword="null"/> for the hollow bar of old.
+    /// </summary>
+    public FillStyle? InvertFill { get; init; }
+
+    /// <summary>The outline the same element states for it, or <see langword="null"/>.</summary>
+    public LineStyle? InvertLine { get; init; }
+
+    /// <summary>
+    /// The texts the series' labels take from cells — the cache of its <c>c15:datalabelsRange</c> — or
+    /// <see langword="null"/> when it names none (FS-05 §4.8).
+    /// </summary>
+    public DataRef? LabelRange { get; init; }
 
     /// <summary>
     /// The value <see cref="Idx"/> and <see cref="Order"/> take when the file states none.

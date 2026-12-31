@@ -313,14 +313,10 @@ public sealed partial class CliExitCodeLadderTests
         // has one status for this package. RE-1244 landed FS-05 §3.1's two clustered bar families,
         // so `xl/charts/chart2.xml` and `chart3.xml` are DRAWN: their constructs are `rendered`, and
         // FS-09 §6 keeps `rendered` entries out of a convert report — so the four ids no other chart
-        // in this package carries leave no row at all. RE-1163's line family then drew `chart4` and
-        // planned `chart5`'s stacked frame, and its area family drew `chart7`'s area half, which took
-        // two more: `F-CHT-area` and `F-CHT-axis-category`, whose every carrier is now one of the planned
-        // charts; its pie drew `chart1`, the package's only pie, title and legend; and
-        // manual layouts and a series' own explosion are drawn wherever they stand. `F-CHT-line` and
-        // `F-CHT-smooth` keep their rows: `chart7`'s line half, a curve, sits on the second axis pair, which is
-        // §5.1's, and is reported `unsupported` — and so does `F-CHT-markers`, for that line and `chart5`'s
-        // stacked ones state no marker, and Excel gives every such line its markers. Everything still on §12's sentence keeps its row.
+        // in this package carries leave no row at all. RE-1163's line, area, pie and scatter families and
+        // RE-1272's stacks and second pair of axes drew the rest of it but the doughnut. Two ids keep a row
+        // for what is approximated: `F-CHT-data-labels`, for the pie's best fit, and `F-CHT-date-axis`, for a
+        // c:dateAx over names. Everything still on §12's sentence keeps its row.
         //
         // The row this test is about is unmoved: exit 2 comes from the ids that still carry an
         // `unsupported` entry, and a family landing takes ids OFF that list one at a time without
@@ -333,7 +329,7 @@ public sealed partial class CliExitCodeLadderTests
             "an empty registry slice would satisfy the comparison below without measuring "
             + "anything. CliChartFlaggingTests owns the cardinal.");
 
-        // The thirteen the drawn families carry and nothing undrawn in this package does.
+        // What the drawn families carry and nothing undrawn in this package does.
         IReadOnlyList<string> drawnOnly =
         [
             Features.F_CHT_BarClustered,
@@ -349,6 +345,11 @@ public sealed partial class CliExitCodeLadderTests
             Features.F_CHT_Scatter,
             Features.F_CHT_ManualLayout,
             Features.F_CHT_PieExplosion,
+            Features.F_CHT_Line,
+            Features.F_CHT_Markers,
+            Features.F_CHT_Smooth,
+            Features.F_CHT_Stacked,
+            Features.F_CHT_SecondaryAxis,
         ];
 
         FeatureEntries(report)
@@ -380,8 +381,8 @@ public sealed partial class CliExitCodeLadderTests
                 Case.Sensitive,
                 "the `approximated` entries are the drawn charts' documented deviations: this package "
                 + "declares no theme, so the accent cycle has no base and `F-CHT-series-colors` says so "
-                + "(FS-05 OPEN-32), and the pie's explosion and labels are FS-05 §3.3's and §4.8's M1S "
-                + "arms. Exit 2 is the `unsupported` band's, which is a rung above them.");
+                + "(FS-05 OPEN-32), the pie's labels stand by best fit (§4.8), and a date axis over names is a "
+                + "category axis (§5.2). Exit 2 is the `unsupported` band's, which is a rung above them.");
 
         run.Diagnostics.ShouldContain(
             ChartWarnings.ChartNotRendered,

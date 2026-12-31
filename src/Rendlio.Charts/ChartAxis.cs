@@ -9,7 +9,7 @@ public enum AxisKind
     /// <summary><c>c:valAx</c> — a value axis.</summary>
     Value,
 
-    /// <summary><c>c:dateAx</c> — §5 treats it as a category axis at M1S (W4017).</summary>
+    /// <summary><c>c:dateAx</c> — a time scale (§5.2), and a category axis where its categories are no dates (W4017).</summary>
     Date,
 }
 
@@ -201,6 +201,25 @@ public sealed record ChartAxis(
 
     /// <summary><c>c:dispUnits</c> — the unit the labels are written in — or <see langword="null"/>.</summary>
     public DisplayUnits? DisplayUnits { get; init; }
+
+    /// <summary><c>c:baseTimeUnit/@val</c> of a date axis — what one step along it is — or <see langword="null"/> when absent (FS-05 §5.2).</summary>
+    public TimeUnit? BaseTimeUnit { get; init; }
+
+    /// <summary><c>c:majorTimeUnit/@val</c> — what <see cref="MajorUnit"/> counts on a date axis — or <see langword="null"/> when absent.</summary>
+    public TimeUnit? MajorTimeUnit { get; init; }
+}
+
+/// <summary>What a date axis counts in (FS-05 §5.2), the finest first.</summary>
+public enum TimeUnit
+{
+    /// <summary><c>days</c>.</summary>
+    Days,
+
+    /// <summary><c>months</c>.</summary>
+    Months,
+
+    /// <summary><c>years</c>.</summary>
+    Years,
 }
 
 /// <summary>A value axis's <c>c:dispUnits</c> (FS-05 §5): its labels are the values divided by a unit.</summary>

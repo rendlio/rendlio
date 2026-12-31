@@ -138,20 +138,23 @@ internal static class ValueScaleFactory
     /// </param>
     /// <param name="majorUnit">Step 8's explicit <c>c:majorUnit</c>, or <see langword="null"/>.</param>
     /// <param name="maxDivisions">
-    /// §5 step 7's ceiling: ten, or fewer on an axis too short to keep ten labels apart.
+    /// §5 step 7's ceiling on the parts the padded data are cut into: ten, or fewer on an axis too short to keep
+    /// that many labels apart.
     /// </param>
     /// <param name="scatter">Whether the axis is one of a scatter's two, which step 3 treats apart.</param>
+    /// <param name="shares">Whether the data are shares of a whole: step 4 pads them no further than the whole.</param>
     /// <returns>The scale, and whether a documented fallback was taken to reach it.</returns>
     internal static ScaleDecision Create(
         ValueRange? data,
         AxisScaling? scaling,
         double? majorUnit,
         int maxDivisions = ChartDefaults.MaxDivisions,
-        bool scatter = false)
+        bool scatter = false,
+        bool shares = false)
     {
         bool maxMin = scaling?.MaxMin ?? false;
 
-        ValueScale computed = Computed(data, maxMin, maxDivisions, scatter, out bool spanNotFinite, out ValueRange padded);
+        ValueScale computed = Computed(data, scaling, maxDivisions, scatter, shares, out bool spanNotFinite, out ValueRange padded);
         ValueScale scale = Override(computed, padded, scaling, majorUnit, maxDivisions);
 
         // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
@@ -178,9 +181,10 @@ internal static class ValueScaleFactory
 
     /// <summary>§5 steps 1–7: everything the plotted data decides, before step 8's overrides.</summary>
     /// <param name="data">§5's <c>dMin</c>/<c>dMax</c>, or <see langword="null"/>.</param>
-    /// <param name="maxMin">Step 8's <c>c:orientation</c>, carried through.</param>
+    /// <param name="scaling">Step 8's: a stated end stands in the place of the data's own from step 2 on (measured).</param>
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
     /// <param name="scatter">Whether the axis is one of a scatter's two.</param>
+    /// <param name="shares">Whether the data are shares of a whole.</param>
     /// <param name="spanNotFinite">
     /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
     /// 1's empty scale was used in their place.
@@ -192,12 +196,14 @@ internal static class ValueScaleFactory
     /// <returns>The computed scale.</returns>
     private static ValueScale Computed(
         ValueRange? data,
-        bool maxMin,
+        AxisScaling? scaling,
         int maxDivisions,
         bool scatter,
+        bool shares,
         out bool spanNotFinite,
         out ValueRange padded)
     {
+        bool maxMin = scaling?.MaxMin ?? false;
         spanNotFinite = false;
         padded = new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax);
 
@@ -209,6 +215,10 @@ internal static class ValueScaleFactory
 
         double min = range.Min;
         double max = range.Max;
+        double? statedMin = scaling?.Min is { } low && double.IsFinite(low) && low < max ? low : null;
+        min = statedMin ?? min;
+        double? statedMax = scaling?.Max is { } high && double.IsFinite(high) && high > min ? high : null;
+        max = statedMax ?? max;
 
         // Step 2. A single value, expanded TO ZERO rather than symmetrically about itself:
         // dMin = min(0, v), dMax = max(0, v). Measured on the rig — 7 gives 0 … 8 at unit 1, 1500
@@ -226,8 +236,8 @@ internal static class ValueScaleFactory
                 return Empty(maxMin);
             }
 
-            min = Math.Min(0.0, min);
-            max = Math.Max(0.0, max);
+            min = statedMin ?? Math.Min(0.0, min);
+            max = statedMax ?? Math.Max(0.0, max);
         }
 
         // Step 3. Include zero, on every family — unless the data stands so far from it that a sixth of
@@ -235,23 +245,30 @@ internal static class ValueScaleFactory
         // zero and 834 … 1000 is not, 41 … 50 is and 42 … 50 is not, and 125 … 150, exactly a sixth, is
         // not. There the axis starts half the data's span below the lowest point — a column or a line
         // needs room to stand in — and a scatter's, on both of its axes, only step 4's pad below it.
-        double pad = ChartDefaults.PadFraction * (max - min);
         double far = Math.Max(Math.Abs(min), Math.Abs(max));
-        if ((min > 0.0 || max < 0.0) && (max - min) * ChartDefaults.ClearOfZeroFactor <= far)
+        bool clear = (min > 0.0 || max < 0.0) && (max - min) * ChartDefaults.ClearOfZeroFactor <= far;
+        double room = clear && !scatter ? (max - min) / 2.0 : 0.0;
+        bool above = min > 0.0;
+        if (room > 0.0)
         {
-            double room = scatter ? pad : (max - min) / 2.0;
-            (min, max) = min > 0.0 ? (min - room, max + pad) : (min - pad, max + room);
+            (min, max) = above ? (statedMin ?? (min - room), max) : (min, statedMax ?? (max + room));
         }
-        else
+        else if (!clear)
         {
-            min = Math.Min(0.0, min);
-            max = Math.Max(0.0, max);
+            min = statedMin ?? Math.Min(0.0, min);
+            max = statedMax ?? Math.Max(0.0, max);
+        }
 
-            // Step 4. Pad — and only the end that is not already zero, which is what keeps step 3's
-            // baseline exactly on the zero line.
-            pad = ChartDefaults.PadFraction * (max - min);
-            min -= min != 0.0 ? pad : 0.0;
-            max += max != 0.0 ? pad : 0.0;
+        // Step 4. Pad by the span step 3 leaves — and only an end the file does not state, that is not already zero,
+        // which is what keeps step 3's baseline exactly on the zero line, and that has not got its room there.
+        double pad = ChartDefaults.PadFraction * (max - min);
+        min -= statedMin is null && min != 0.0 && !(room > 0.0 && above) ? pad : 0.0;
+        max += statedMax is null && max != 0.0 && !(room > 0.0 && !above) ? pad : 0.0;
+
+        if (shares)
+        {
+            min = Math.Max(min, -1.0);
+            max = Math.Min(max, 1.0);
         }
 
         // Steps 5–7 divide by the span, walk its decades and take floor(log10()) of a fifth of it;
@@ -282,22 +299,21 @@ internal static class ValueScaleFactory
         double span = max - min;
         double unit = FirstUnit(span);
 
-        // Steps 6 and 7. Snap, then walk the ladder UP until the division count is inside §5's
-        // band. There is no walk down: §5 step 7 says so in as many words, and says why — step 5
-        // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it. The
-        // band's lower end is a consequence of the divisor above and not a clause here, and the
-        // `while d < 5` this loop used to carry fired on none of the rig's fifteen cases.
-        // Across zero an axis has a tick at zero whatever its unit, so no step would bring it to one division.
-        int most = min < 0.0 && max > 0.0 ? Math.Max(maxDivisions, ChartDefaults.MinDivisionsAcrossZero) : maxDivisions;
-        (double snappedMin, double snappedMax, int divisions) = Snap(min, max, unit);
-        while (divisions > most)
+        // Steps 6 and 7. Walk the ladder UP until the span is cut into no more parts than the axis has
+        // room for, then snap. It is the span that is counted and not what snapping makes of it: −3 … 86 is
+        // drawn from −10 to 100 in eleven divisions (measured). There is no walk down: step 5
+        // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it.
+        while (Parts(min, max, unit) > maxDivisions)
         {
             unit = Step(unit, up: true);
-            (snappedMin, snappedMax, divisions) = Snap(min, max, unit);
         }
 
+        (double snappedMin, double snappedMax) = Snap(min, max, unit);
         return new ValueScale(snappedMin, snappedMax, unit, maxMin);
     }
+
+    /// <summary>§5 step 7's count: into how many parts a unit cuts a span, the last of them begun counting whole.</summary>
+    private static double Parts(double low, double high, double unit) => Math.Ceiling(Round((high - low) / unit));
 
     /// <summary>
     /// Whether two bounds name a span the rest of §5 — and §3's <c>y(v)</c> — can divide by.
@@ -339,14 +355,9 @@ internal static class ValueScaleFactory
         return chosen * power;
     }
 
-    /// <summary>§5 step 6: snap the padded bounds outward to whole units, and count the divisions.</summary>
-    private static (double Min, double Max, int Divisions) Snap(double min, double max, double unit)
-    {
-        double snappedMin = Math.Floor(Round(min / unit)) * unit;
-        double snappedMax = Math.Ceiling(Round(max / unit)) * unit;
-        double divisions = Round((snappedMax - snappedMin) / unit);
-        return (snappedMin, snappedMax, (int)Math.Round(divisions, MidpointRounding.AwayFromZero));
-    }
+    /// <summary>§5 step 6: snap the padded bounds outward to whole units.</summary>
+    private static (double Min, double Max) Snap(double min, double max, double unit) =>
+        (Math.Floor(Round(min / unit)) * unit, Math.Ceiling(Round(max / unit)) * unit);
 
     /// <summary>
     /// The neighbouring rung of the <c>{1,2,5} × 10^k</c> sequence §5 step 7 walks.
@@ -529,16 +540,14 @@ internal static class ValueScaleFactory
 
         // Step 7's walk, for a unit the file did not state. A stated one is the file's and is not
         // stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
-        // An end that is stated need be no multiple of the unit, so the count can stop short of two and never come
-        // to one: less than two is as few as there is.
-        if (explicitUnit is null)
+        if (explicitUnit is null && Parts(low, high, recomputed) > maxDivisions)
         {
-            int most = low < 0.0 && high > 0.0 ? Math.Max(maxDivisions, ChartDefaults.MinDivisionsAcrossZero) : maxDivisions;
-            while (Divisions(around) is var divisions && divisions > most && divisions >= 2.0)
+            while (Parts(low, high, recomputed) > maxDivisions)
             {
                 recomputed = Step(recomputed, up: true);
-                around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
             }
+
+            around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
         }
 
         return around;
@@ -546,7 +555,8 @@ internal static class ValueScaleFactory
 
     /// <summary>
     /// Step 6 for step 8: snap each bound the file did not state to <paramref name="unit"/>, and keep
-    /// each one it did.
+    /// each one it did. One stated end is where the units are counted from, so the other is a whole number of
+    /// them away (measured: 20 … 60 on an axis to 70 by 20 is drawn from −10, and one from 5 by 10 ends at 65).
     /// </summary>
     /// <remarks>
     /// A unit small enough that a bound divided by it is not a finite number — a denormal
@@ -561,19 +571,16 @@ internal static class ValueScaleFactory
         double? explicitMax,
         ValueScale scale)
     {
-        double min = explicitMin ?? Snapped(Math.Floor, low, unit, scale.Min);
-        double max = explicitMax ?? Snapped(Math.Ceiling, high, unit, scale.Max);
+        double min = explicitMin ?? Snapped(Math.Floor, low, explicitMax ?? 0.0, scale.Min);
+        double max = explicitMax ?? Snapped(Math.Ceiling, high, explicitMin ?? 0.0, scale.Max);
         return scale with { Min = min, Max = max, Unit = unit };
 
-        static double Snapped(Func<double, double> round, double bound, double unit, double fallback)
+        double Snapped(Func<double, double> round, double bound, double from, double fallback)
         {
-            double snapped = round(Round(bound / unit)) * unit;
+            double snapped = from + (round(Round((bound - from) / unit)) * unit);
             return double.IsFinite(snapped) ? snapped : fallback;
         }
     }
-
-    /// <summary>Step 6's <c>d</c>, the divisions a scale's bounds hold at its unit.</summary>
-    private static double Divisions(ValueScale scale) => Round((scale.Max - scale.Min) / scale.Unit);
 
     /// <summary>
     /// The one rounding this file applies, and only to a quotient that a snap or a rung test is

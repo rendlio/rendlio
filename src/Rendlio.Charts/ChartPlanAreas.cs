@@ -87,7 +87,7 @@ internal sealed partial class ChartPlanBuilder
             Record(ChartConstruct.PieExplosion, FeatureStatus.Unsupported, AreaForeignConstructDetail);
         }
 
-        if (!member.Stacked && one.Points.Any(static point => point.Fill is not null || point.Line is not null))
+        if (one.Points.Any(static point => point.Fill is not null || point.Line is not null))
         {
             Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, AreaPointStyleDetail);
         }
@@ -136,17 +136,13 @@ internal sealed partial class ChartPlanBuilder
     /// occurrence is reported when the hold bites.
     /// </para>
     /// </remarks>
-    private void PaintAreas(
-        IrRect plotRect,
-        CategorySlots slots,
-        PlotSeries plot,
-        ValueScale scale,
-        double crossing,
-        List<IrOp> body)
+    private void PaintAreas(IrRect plotRect, AxisGroup group, PlotSeries plot, List<IrOp> body)
     {
         // SelectPlots never plans an area plot on a barDir=bar pair (OPEN-37(g)), so its value axis
         // is the vertical one and the slots run along x.
-        double baseline = ValuePosition(plotRect, transposed: false, scale, crossing);
+        CategorySlots slots = group.Slots;
+        ValueScale scale = group.Scale;
+        double baseline = ValuePosition(plotRect, transposed: false, scale, group.Baseline);
         bool held = false;
 
         foreach (PlottedSeries one in plot.Series)
@@ -158,9 +154,13 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            foreach (List<(int Slot, double Value)> run in AreaRuns(one.Values))
+            // One of a stack reaches from its own curve back along the one it stands on, in one piece.
+            IEnumerable<List<IrPathSeg>?> paths = one.Stack is { } stack
+                ? [Band(AreaRuns(stack.Tops).First(), AreaRuns(stack.Bottoms).First())]
+                : AreaRuns(one.Values).Select(Polygon);
+            foreach (List<IrPathSeg>? shape in paths)
             {
-                if (Polygon(run) is not { } path)
+                if (shape is not { } path)
                 {
                     continue;
                 }
@@ -180,7 +180,24 @@ internal sealed partial class ChartPlanBuilder
 
         if (held)
         {
-            Record(ChartConstruct.Area, FeatureStatus.Approximated, AreaVertexHeldDetail);
+            Record(FamilyConstruct(plot.Plot), FeatureStatus.Approximated, AreaVertexHeldDetail);
+        }
+
+        List<IrPathSeg>? Band(List<(int Slot, double Value)> top, List<(int Slot, double Value)> bottom)
+        {
+            if (top.Count < 2 || top.SequenceEqual(bottom))
+            {
+                return null;
+            }
+
+            var path = new List<IrPathSeg>(top.Count + bottom.Count + 1);
+            foreach ((int slot, double value) in top.Concat(Enumerable.Reverse(bottom)))
+            {
+                path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [slots.Centre(slot), Y(value)]));
+            }
+
+            path.Add(new IrPathSeg('Z', []));
+            return path;
         }
 
         List<IrPathSeg>? Polygon(List<(int Slot, double Value)> run)

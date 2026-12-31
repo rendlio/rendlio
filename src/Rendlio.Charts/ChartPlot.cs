@@ -27,10 +27,10 @@ public enum Grouping
     /// <summary><c>standard</c> — §3.2's and §3.4's M1S line and area grouping.</summary>
     Standard,
 
-    /// <summary><c>stacked</c> — W4003, F-CHT-stacked, M6.</summary>
+    /// <summary><c>stacked</c> — the series of a category stand on each other (F-CHT-stacked).</summary>
     Stacked,
 
-    /// <summary><c>percentStacked</c> — W4003, F-CHT-stacked, M6.</summary>
+    /// <summary><c>percentStacked</c> — the same as shares of the category's whole.</summary>
     PercentStacked,
 }
 
@@ -118,7 +118,8 @@ public enum ScatterStyle
 /// <param name="Decorations">
 /// The plot-level lines and bars the element carries, by local name in document order —
 /// <c>dropLines</c>, <c>hiLowLines</c>, <c>upDownBars</c>, <c>serLines</c> — and empty when it
-/// carries none. Their content is not read. §3.9 states the geometry of <c>c:hiLowLines</c> and
+/// carries none. Of their content only the line of <c>serLines</c> is read, which a stacked bar plot
+/// draws (§3.1). §3.9 states the geometry of <c>c:hiLowLines</c> and
 /// <c>c:upDownBars</c> for the M6 stock family that draws them; on any other family FS-05 states no
 /// rule for any of the four, which is <c>OPEN-35</c>(l), and the renderer owes each a report entry
 /// rather than a drawing.
@@ -143,4 +144,8 @@ public sealed record ChartPlot(
     IReadOnlyList<ChartSeries> Series,
     IReadOnlyList<uint> AxisIds,
     IReadOnlyList<string> Decorations,
-    bool? Smooth);
+    bool? Smooth)
+{
+    /// <summary>What <c>c:serLines</c> states its lines are drawn with, or <see langword="null"/> when it states nothing.</summary>
+    public LineStyle? SeriesLine { get; init; }
+}

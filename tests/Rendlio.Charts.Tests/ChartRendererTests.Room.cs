@@ -134,12 +134,12 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// §4 step 4: in a low chart the plot keeps half of what is under the title, less 3.52 pt, and its labels
-    /// slide out under it: 7.24 pt of 40, 2.24 of 30, and as much as ever from 47 on.
+    /// slide out under it: 7.24 pt of 40, 2.24 of 30, and what the labels leave from 47 on.
     /// </summary>
     [Theory]
     [InlineData(40.0, 7.24)]
     [InlineData(30.0, 2.24)]
-    [InlineData(60.0, 23.943)]
+    [InlineData(60.0, 23.842)]
     public void A_low_chart_keeps_half_its_height_for_the_plot(double height, double plot)
     {
         PlotOf(PaintIn(360.0, height, Chart(ColumnPlot(), Axes()))).H.ShouldBe(plot, 0.001);

@@ -31,12 +31,12 @@ Top-level shape (all fields required unless marked `?`):
   ],
   "features": [
     {
-      "id": "F-CHT-stacked",
+      "id": "F-CHT-other",
       "status": "unsupported",             // rendered | approximated | unsupported | skipped
       "count": 2,
       "locations": [ { "sheet": "Summary", "objectId": "chart2" } ],   // ≤20, then truncated:true
       "locationsTruncated": false,
-      "detail": "Stacked bar charts are not yet rendered (planned post-GA)."
+      "detail": "This chart type is not drawn at this milestone."
     }
   ],
   "fonts": {

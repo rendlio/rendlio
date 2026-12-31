@@ -56,25 +56,32 @@ internal sealed partial class ChartPlanBuilder
         + "at every n-th ordinal — two markers closer than a point are one. The cached points' own "
         + "markers are all drawn (FS-05 OPEN-39).";
 
-    /// <summary>§4 steps 1–8 for §3.5's scatter plots.</summary>
-    private void BuildScatter(PlotGroup group)
+    /// <summary>§4 steps 1–8 for §3.5's scatter plots, on one pair of value axes or on two.</summary>
+    private void BuildScatter(PlotSelection selection)
     {
-        ScatterAxes axes = ResolveScatterAxes(group);
-        IReadOnlyList<ScatterPlot> plots = ReadScatterSeries(group, axes);
+        List<ScatterGroup> groups = [];
+        foreach (PlotGroup group in selection.Groups)
+        {
+            ScatterAxes axes = ResolveScatterAxes(group);
+            groups.Add(new ScatterGroup(axes, ReadScatterSeries(group, axes)));
+        }
+
+        List<ChartAxis?> drawn = [.. groups.SelectMany(static group => new[] { group.Axes.X, group.Axes.Y })];
+        ReportSecondaryGroup(drawn);
+        RecordAxisFurniture(drawn);
 
         // §4 steps 1–3 first, as for the other families: the room they leave decides how many labels an
         // axis has.
         IrRect inner = PaintFrameAndInner();
         inner = ReserveTitle(inner);
-        LegendPlan? legend = PlanLegend(inner, ScatterItems(plots, inner));
-        if (plots.Any(static plot => plot.Series.Count > 0))
+        LegendPlan? legend = PlanLegend(inner, ScatterItems([.. groups.SelectMany(static group => group.Plots)], inner));
+        if (groups.Any(static group => group.Plots.Any(static plot => plot.Series.Count > 0)))
         {
-            PaintScatterPlot(plots, axes, legend?.Remaining ?? inner);
+            PaintScatterPlot(groups, legend?.Remaining ?? inner);
         }
 
         PaintTitle(inner);
         PaintLegend(legend);
-        ReportDataLabels(group.Members.Select(static member => member.Plot));
     }
 
     /// <summary>§9's entries: one a series, or one a point of the one series whose colours vary.</summary>
@@ -90,7 +97,7 @@ internal sealed partial class ChartPlanBuilder
                 var xs = values.Points.ToDictionary(static point => point.Idx, static point => point.X);
                 items.AddRange(PointItems(
                     count,
-                    slot => FormatPointLabel(xs.TryGetValue(slot, out double x) ? x : slot + 1.0, null),
+                    slot => FormatNumber(xs.TryGetValue(slot, out double x) ? x : slot + 1.0, null),
                     inner,
                     varied));
             }
@@ -103,36 +110,53 @@ internal sealed partial class ChartPlanBuilder
         return items;
     }
 
-    /// <summary>§4 steps 4–7 for §3.5: both scales, the plot rectangle, and everything in and beside it.</summary>
-    private void PaintScatterPlot(IReadOnlyList<ScatterPlot> plots, ScatterAxes axes, IrRect body)
+    /// <summary>§4 steps 4–7 for §3.5: the scales, the plot rectangle, and everything in and beside it.</summary>
+    private void PaintScatterPlot(List<ScatterGroup> groups, IrRect body)
     {
-        List<PlottedSeries> series = [.. plots.SelectMany(static plot => plot.Series)];
-
         // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
-        // same steps 1–8 bars take, once per axis, over that axis's own values.
-        AxisPlan? x = PlanAxis(axes.X, upright: false);
-        AxisPlan? y = PlanAxis(axes.Y, upright: true);
-        ValueScale xScale = BuildScale(
-            axes.X,
-            DivisionsIn(body, x, y, horizontal: true),
-            series.SelectMany(one => one.Scatter!.PlottedX.Concat(Reach(one, static vertex => vertex.X))),
-            scatter: true);
-        ValueScale yScale = BuildScale(
-            axes.Y,
-            DivisionsIn(body, y, x, horizontal: false),
-            series.SelectMany(one => one.Scatter!.PlottedY.Concat(Reach(one, static vertex => vertex.Y))),
-            scatter: true);
-        string? xCode = ScatterFormatCode(axes.X, horizontal: true, plots, axes.OrdinalX);
-        string? yCode = ScatterFormatCode(axes.Y, horizontal: false, plots, axes.OrdinalX);
-        string[] xLabels = ValueLabels(xCode, xScale, axes.X);
-        string[] yLabels = Shown(ValueLabels(yCode, yScale, axes.Y), yCode, yScale, axes.Y);
+        // same steps 1–8 bars take, once per axis, over that axis's own values. An axis of the second pair that is
+        // deleted leaves its values to the first pair's, and the other way about (§5.1).
+        foreach (ScatterGroup group in groups)
+        {
+            group.X = PlanAxis(group.Axes.X, upright: false);
+            group.Y = PlanAxis(group.Axes.Y, upright: true);
+        }
 
-        // §5's crossing, read both ways: each axis stands where the other's scale has the value it crosses at.
-        x = x?.At(yScale.Position(CrossingValue(axes.X, yScale)), yScale.MaxMin);
-        y = y?.At(xScale.Position(CrossingValue(axes.Y, xScale)), xScale.MaxMin);
-        IrRect plotRect = LayOutAxes(body, y, x, default, CategoryLabels.None, yLabels, xLabels);
-        (xScale, xLabels) = Thinned(xScale, xLabels, axes.X, plotRect.W);
-        xLabels = Shown(xLabels, xCode, xScale, axes.X);
+        Scale(static group => group.Axes.X, static group => group.X, static group => group.Y, horizontal: true, static (group, scale) => group.XScale = scale);
+        Scale(static group => group.Axes.Y, static group => group.Y, static group => group.X, horizontal: false, static (group, scale) => group.YScale = scale);
+        foreach (ScatterGroup group in groups)
+        {
+            // §5's crossing, read both ways: each axis stands where the other's scale has the value it crosses at.
+            (ValueScale x, ValueScale y) = (group.XScale, group.YScale);
+            string? xCode = ScatterFormatCode(group.Axes.X, horizontal: true, group.Plots, group.Axes.OrdinalX);
+            string? yCode = ScatterFormatCode(group.Axes.Y, horizontal: false, group.Plots, group.Axes.OrdinalX);
+            group.X = group.X?.At(y.Position(CrossingValue(group.Axes.X, y)), y.MaxMin);
+            group.Y = group.Y?.At(x.Position(CrossingValue(group.Axes.Y, x)), x.MaxMin);
+            if (group.X is { } level)
+            {
+                level.Code = xCode;
+                level.Labels = ValueLabels(xCode, x, group.Axes.X);
+            }
+
+            if (group.Y is { } upright)
+            {
+                upright.Code = yCode;
+                upright.Labels = Shown(ValueLabels(yCode, y, group.Axes.Y), yCode, y, group.Axes.Y);
+            }
+        }
+
+        AxisPlan[] uprights = [.. groups.Select(static group => group.Y).OfType<AxisPlan>()];
+        AxisPlan[] levels = [.. groups.Select(static group => group.X).OfType<AxisPlan>()];
+        IrRect plotRect = LayOutAxes(body, uprights, levels, default, CategoryLabels.None);
+        foreach (ScatterGroup group in groups)
+        {
+            if (group.X is { } level)
+            {
+                (group.XScale, string[] labels) = Thinned(group.XScale, level.Labels, group.Axes.X, plotRect.W);
+                level.Labels = Shown(labels, ScatterFormatCode(group.Axes.X, horizontal: true, group.Plots, group.Axes.OrdinalX), group.XScale, group.Axes.X);
+            }
+        }
+
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             ReportNoPlotRoom();
@@ -141,28 +165,78 @@ internal sealed partial class ChartPlanBuilder
 
         // §4 steps 6–8, in §4 step 7's paint order: the points are over the axes, as a line's are.
         PaintPlotFill(plotRect);
-        if (axes.X is not null)
+        foreach (ScatterGroup group in groups)
         {
-            PaintValueGridlines(plotRect, horizontalAxis: true, axes.X, xScale);
-        }
+            if (group.Axes.X is not null)
+            {
+                PaintValueGridlines(plotRect, horizontalAxis: true, group.Axes.X, group.XScale);
+            }
 
-        if (axes.Y is not null)
-        {
-            PaintValueGridlines(plotRect, horizontalAxis: false, axes.Y, yScale);
+            if (group.Axes.Y is not null)
+            {
+                PaintValueGridlines(plotRect, horizontalAxis: false, group.Axes.Y, group.YScale);
+            }
         }
 
         PaintPlotBorder(plotRect);
-        if (y is not null)
+        foreach (ScatterGroup group in Enumerable.Reverse(groups))
         {
-            PaintValueAxis(plotRect, horizontal: false, y, yScale, yLabels);
+            if (group.Y is { } upright)
+            {
+                PaintValueAxis(plotRect, horizontal: false, upright, group.YScale);
+            }
         }
 
-        if (x is not null)
+        foreach (ScatterGroup group in groups)
         {
-            PaintValueAxis(plotRect, horizontal: true, x, xScale, xLabels);
+            if (group.X is { } level)
+            {
+                PaintValueAxis(plotRect, horizontal: true, level, group.XScale);
+            }
         }
 
-        PaintScatterSeries(plotRect, plots, xScale, yScale);
+        foreach (ScatterGroup group in groups)
+        {
+            double X(double value) => ValuePosition(plotRect, transposed: true, group.XScale, value);
+            PaintScatterSeries(
+                plotRect,
+                [.. group.Plots.SelectMany(static plot => plot.Series)],
+                X,
+                plotRect.W / (group.XScale.Max - group.XScale.Min),
+                value => ValuePosition(plotRect, transposed: false, group.YScale, value));
+        }
+
+        foreach (ScatterGroup group in groups)
+        {
+            PaintScatterLabels(plotRect, group);
+        }
+
+        void Scale(
+            Func<ScatterGroup, ChartAxis?> axis,
+            Func<ScatterGroup, AxisPlan?> plan,
+            Func<ScatterGroup, AxisPlan?> other,
+            bool horizontal,
+            Action<ScatterGroup, ValueScale> set)
+        {
+            ScatterGroup first = groups[0];
+            ScatterGroup last = groups[^1];
+            bool apart = ReferenceEquals(first, last) || (Drawn(first) && Drawn(last));
+            ScatterGroup owner = !Drawn(last) || Drawn(first) ? first : last;
+            foreach (ScatterGroup group in groups)
+            {
+                ScatterGroup of = apart ? group : owner;
+                set(group, BuildScale(
+                    axis(of),
+                    DivisionsIn(body, plan(of), other(of), horizontal),
+                    (apart ? [group] : groups).SelectMany(static one => one.Plots)
+                        .SelectMany(static plot => plot.Series)
+                        .SelectMany(one => (horizontal ? one.Scatter!.PlottedX : one.Scatter!.PlottedY)
+                            .Concat(Reach(one, horizontal ? static vertex => vertex.X : static vertex => vertex.Y))),
+                    scatter: true));
+            }
+
+            bool Drawn(ScatterGroup group) => axis(group) is { Deleted: false };
+        }
 
         // A curve counts with everything it passes through, as a line chart's does.
         IEnumerable<double> Reach(PlottedSeries one, Func<LineVertex, double> of) =>
@@ -196,8 +270,6 @@ internal sealed partial class ChartPlanBuilder
             y = null;
         }
 
-        ReportSecondaryGroup();
-
         bool ordinalX = x is { Kind: not AxisKind.Value };
         if (x is not null)
         {
@@ -209,7 +281,6 @@ internal sealed partial class ChartPlanBuilder
             RecordScatterAxis(y, horizontal: false);
         }
 
-        RecordAxisFurniture(x, y);
         return new ScatterAxes(x, y, ordinalX);
     }
 
@@ -306,7 +377,7 @@ internal sealed partial class ChartPlanBuilder
             var series = new List<PlottedSeries>(plot.Series.Count);
             foreach (ChartSeries one in plot.Series)
             {
-                series.Add(ReadOneScatterSeries(member, one, SeriesIndex(one), axes.OrdinalX));
+                series.Add(ReadOneScatterSeries(member, one, SeriesIndex(one), axes.OrdinalX, onCategories: false) with { Stated = one });
             }
 
             plots.Add(new ScatterPlot(plot, series));
@@ -330,7 +401,8 @@ internal sealed partial class ChartPlanBuilder
         PlannedPlot member,
         ChartSeries one,
         int index,
-        bool ordinalAxis)
+        bool ordinalAxis,
+        bool onCategories)
     {
         string name = one.Name ?? PlottedData.FallbackName(index);
 
@@ -346,8 +418,8 @@ internal sealed partial class ChartPlanBuilder
 
         // §3.5's ordinal fallback, W4009 once per series. A series on a category x axis takes the
         // ordinals whatever its cache holds and the axis's own entry says so; W4009 is for x data
-        // that is not numbers, which is what its template names.
-        if (hasCache && !PlottedData.IsNumericX(one.XValues))
+        // that is not numbers, which is what its template names. Among categories a text's ordinal is its place.
+        if (hasCache && !onCategories && !PlottedData.IsNumericX(one.XValues))
         {
             Warn(ChartWarnings.CategoriesCoercedToOrdinals, []);
             Record(ChartConstruct.Scatter, FeatureStatus.Approximated, OrdinalXDetail);
@@ -393,61 +465,62 @@ internal sealed partial class ChartPlanBuilder
     /// polyline through x values that double back draws: a line that doubles back with them.
     /// </para>
     /// </remarks>
+    /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
+    /// <param name="series">The series, plot by plot.</param>
+    /// <param name="across">Where an x stands: on a value axis's scale, or among categories.</param>
+    /// <param name="unit">How long one step of x is there, in points.</param>
+    /// <param name="up">Where a y stands.</param>
     private void PaintScatterSeries(
         IrRect plotRect,
-        IReadOnlyList<ScatterPlot> plots,
-        ValueScale xScale,
-        ValueScale yScale)
+        IReadOnlyList<PlottedSeries> series,
+        Func<double, double> across,
+        double unit,
+        Func<double, double> up)
     {
         bool clamped = false;
         bool thinned = false;
 
-        double X(double value) => plotRect.X + (Held(xScale.Position(value)) * plotRect.W);
+        double X(double value) => Held(across(value), plotRect.X, plotRect.W);
 
-        double Y(double value) => plotRect.Y + plotRect.H - (Held(yScale.Position(value)) * plotRect.H);
+        double Y(double value) => Held(up(value), plotRect.Y, plotRect.H);
 
-        double Held(double fraction)
+        double Held(double at, double start, double extent)
         {
-            // A NaN fraction is a value the scale cannot place at all; Position() divides by a span
-            // Create() guarantees finite, so this is the comparison that keeps the guard total.
-            double held = double.IsNaN(fraction)
-                ? 0.0
-                : Math.Clamp(fraction, -ChartDefaults.ScatterVertexReach, 1.0 + ChartDefaults.ScatterVertexReach);
-
-            clamped |= !held.Equals(fraction);
+            // A NaN is a value the scale cannot place at all; the span it divides by is finite, so this is
+            // the comparison that keeps the guard total.
+            double reach = ChartDefaults.ScatterVertexReach * extent;
+            double held = double.IsNaN(at) ? start : Math.Clamp(at, start - reach, start + extent + reach);
+            clamped |= !held.Equals(at);
             return held;
         }
 
-        foreach (ScatterPlot plot in plots)
+        foreach (PlottedSeries one in series)
         {
-            foreach (PlottedSeries one in plot.Series)
+            if (!one.HasCache || one.Scatter is not { } values || one.Line is not { } look)
             {
-                if (!one.HasCache || one.Scatter is not { } values || one.Line is not { } look)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                var strokes = new List<IrOp>();
-                foreach (List<LineVertex> run in ScatterRuns(values, look.Smooth, X, Y))
-                {
-                    StrokeRun(run, look, strokes);
-                }
+            var strokes = new List<IrOp>();
+            foreach (List<LineVertex> run in ScatterRuns(values, look.Smooth, X, Y))
+            {
+                StrokeRun(run, look, strokes);
+            }
 
-                Clipped(plotRect, strokes);
-                if (!look.HasMarkers)
-                {
-                    continue;
-                }
+            Clipped(plotRect, strokes);
+            if (!look.HasMarkers)
+            {
+                continue;
+            }
 
-                foreach ((int idx, double x, double y) in values.Points)
-                {
-                    PaintMarker(plotRect, look.At(idx).Marker, X(x), Y(y));
-                }
+            foreach ((int idx, double x, double y) in values.Points)
+            {
+                PaintMarker(plotRect, look.At(idx).Marker, X(x), Y(y));
+            }
 
-                if (values.HasOrdinalZeros)
-                {
-                    thinned |= DrawOrdinalZeroMarkers(plotRect, xScale, values, look, X, Y);
-                }
+            if (values.HasOrdinalZeros)
+            {
+                thinned |= DrawOrdinalZeroMarkers(plotRect, unit, values, look, X, Y);
             }
         }
 
@@ -474,7 +547,7 @@ internal sealed partial class ChartPlanBuilder
     /// </remarks>
     private bool DrawOrdinalZeroMarkers(
         IrRect plotRect,
-        ValueScale xScale,
+        double unit,
         ScatterValues values,
         LineLook look,
         Func<double, double> x,
@@ -483,7 +556,7 @@ internal sealed partial class ChartPlanBuilder
         // One ordinal along the axis, in points: the plot's width over the scale's span. On a long enough
         // axis it takes more ordinals to a point than a long holds, so the step ends at the count: it is
         // held before the cast, because .NET 8 makes a negative number of one that does not fit.
-        double pitch = Math.Abs(plotRect.W / (xScale.Max - xScale.Min));
+        double pitch = Math.Abs(unit);
         long step = double.IsFinite(pitch) && pitch >= 1.0
             ? 1
             : double.IsFinite(pitch) && pitch > 0.0
@@ -583,6 +656,30 @@ internal sealed partial class ChartPlanBuilder
 /// <c>1 … n</c> (FS-05 <c>OPEN-39</c>(g)).
 /// </param>
 internal sealed record ScatterAxes(ChartAxis? X, ChartAxis? Y, bool OrdinalX);
+
+/// <summary>One pair of a scatter chart's axes with what is plotted on it, and what §5 settles about it.</summary>
+/// <param name="axes">The axes.</param>
+/// <param name="plots">The plots.</param>
+internal sealed class ScatterGroup(ScatterAxes axes, IReadOnlyList<ScatterPlot> plots)
+{
+    /// <summary>The axes, as the file states them.</summary>
+    internal ScatterAxes Axes { get; } = axes;
+
+    /// <summary>The plots.</summary>
+    internal IReadOnlyList<ScatterPlot> Plots { get; } = plots;
+
+    /// <summary>The horizontal axis's scale.</summary>
+    internal ValueScale XScale { get; set; } = ValueScaleFactory.Empty(maxMin: false);
+
+    /// <summary>The vertical axis's.</summary>
+    internal ValueScale YScale { get; set; } = ValueScaleFactory.Empty(maxMin: false);
+
+    /// <summary>The horizontal axis as it is laid out, or <see langword="null"/>.</summary>
+    internal AxisPlan? X { get; set; }
+
+    /// <summary>The vertical one, or <see langword="null"/>.</summary>
+    internal AxisPlan? Y { get; set; }
+}
 
 /// <summary>One planned scatter plot and its series, as §3.5 plots them.</summary>
 /// <param name="Plot">The model element.</param>

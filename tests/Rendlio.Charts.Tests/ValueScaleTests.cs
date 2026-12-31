@@ -184,17 +184,17 @@ public sealed class ValueScaleTests
     }
 
     /// <summary>
-    /// Step 7 on an axis with room for one division: it is brought down to one, or to two where zero is inside it —
-    /// it has a tick there whatever its unit, so a larger unit would only make the plot emptier. The same where the
-    /// file states an end.
+    /// Step 7 on an axis with room for one division: the unit grows until one of them holds the padded data. Zero inside
+    /// them is a tick all the same, so −20 … 30 is drawn from −100 to 100 — Excel's own on a chart 70 pt high. Where the
+    /// file states an end, the units are counted from it.
     /// </summary>
     [Theory]
     [InlineData(12.0, 20.0, null, 0.0, 50.0, 50.0)]
     [InlineData(-20.0, -12.0, null, -50.0, 0.0, 50.0)]
-    [InlineData(-20.0, 30.0, null, -50.0, 50.0, 50.0)]
+    [InlineData(-20.0, 30.0, null, -100.0, 100.0, 100.0)]
     [InlineData(-3.0, 900.0, null, -1000.0, 1000.0, 1000.0)]
-    [InlineData(-5.0, 15.0, -20.0, -20.0, 20.0, 20.0)]
-    public void Step_7_stops_at_one_division_and_at_two_across_zero(
+    [InlineData(-5.0, 15.0, -20.0, -20.0, 30.0, 50.0)]
+    public void Step_7_goes_on_until_one_unit_holds_the_data(
         double lowest,
         double highest,
         double? statedMin,
@@ -258,9 +258,9 @@ public sealed class ValueScaleTests
 
     /// <summary>
     /// The clauses of <c>OPEN-36</c>(a)'s reading the rows above cannot tell apart: a stated bound is
-    /// held even where it is no multiple of the unit, a stated unit snaps the bound the file leaves
-    /// out and is never stepped, and a unit the file leaves out is walked up step 7's ladder when
-    /// step 6's snap leaves more than ten divisions.
+    /// held even where it is no multiple of the unit, and the units are counted from it, a stated unit is
+    /// never stepped, and a unit the file leaves out is walked up step 7's ladder when it cuts the span
+    /// into more than ten.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -269,20 +269,20 @@ public sealed class ValueScaleTests
     /// stepping a stated unit and skipping step 7's walk each leave all four of those rows green.
     /// </para>
     /// <para>
-    /// <c>c:min −35</c> over 20 … 80: step 5 over −35 … 84 gives 20, and −35 is held where a snap would
-    /// make it −40; the top is step 6's <c>ceil(84/20) × 20 = 100</c>. <c>c:min −40</c> with
-    /// <c>c:majorUnit 25</c>: the stated unit snaps the top to <c>ceil(84/25) × 25 = 100</c>.
-    /// <c>c:majorUnit 2</c> alone: 0 … 84 at 2 is forty-two divisions, kept, because step 7 walks a
-    /// computed unit and this one is the file's. And over −0.25 … 4.75, whose steps 1–4 leave
-    /// −0.5 … 5, a <c>c:max</c> of 99.5 makes a span of exactly 100: step 5 gives 10, step 6 snaps the
-    /// min to −10 for 10.95 divisions, and step 7 walks to 20, which snaps it to −20 — 5.975.
+    /// <c>c:min −35</c> over 20 … 80: a twentieth of what is between −35 and 80 over it makes 85.75, step 5
+    /// gives 20, and −35 is held where a snap would make it −40; the top is seven units above it, 105.
+    /// <c>c:min −40</c> with <c>c:majorUnit 25</c>: 86, six of them, 110. <c>c:majorUnit 2</c> alone: 0 … 84
+    /// at 2 is forty-two divisions, kept, because step 7 walks a computed unit and this one is the file's. Over
+    /// −0.25 … 4.75 a <c>c:max</c> of 100 puts the low end at −5.2625: eleven parts of 10, so step 7 walks to 20.
+    /// And from −26 to 85.3 is 111.3, twelve parts of 10.
     /// </para>
     /// </remarks>
     [Theory]
-    [InlineData(20.0, 80.0, -35.0, null, null, -35.0, 100.0, 20.0)]
-    [InlineData(20.0, 80.0, -40.0, null, 25.0, -40.0, 100.0, 25.0)]
+    [InlineData(20.0, 80.0, -35.0, null, null, -35.0, 105.0, 20.0)]
+    [InlineData(20.0, 80.0, -40.0, null, 25.0, -40.0, 110.0, 25.0)]
     [InlineData(20.0, 80.0, null, null, 2.0, 0.0, 84.0, 2.0)]
-    [InlineData(-0.25, 4.75, null, 99.5, null, -20.0, 99.5, 20.0)]
+    [InlineData(-0.25, 4.75, null, 100.0, null, -20.0, 100.0, 20.0)]
+    [InlineData(20.0, 80.0, -26.0, null, null, -26.0, 94.0, 20.0)]
     public void Step_8_holds_what_the_file_states_and_walks_only_a_unit_it_does_not(
         double dataMin,
         double dataMax,
@@ -297,6 +297,36 @@ public sealed class ValueScaleTests
             new ValueRange(dataMin, dataMax),
             new AxisScaling(statedMin, statedMax, null, false),
             statedUnit).Scale.ShouldBe(new ValueScale(min, max, unit, false));
+    }
+
+    /// <summary>
+    /// A stated end stands in the place of the data's own from step 3 on: the other is padded by a twentieth of what
+    /// is between them, and data are far from zero, or not, by what the file says of them. Each row is Excel's own axis.
+    /// </summary>
+    [Theory]
+    [InlineData(41.06, 42.75, 34.0, null, 34.0, 44.0, 1.0)]
+    [InlineData(60.0, 97.0, 50.0, null, 50.0, 100.0, 5.0)]
+    [InlineData(60.0, 97.0, null, null, 0.0, 120.0, 20.0)]
+    [InlineData(60.0, 94.0, -100.0, null, -100.0, 150.0, 50.0)]
+    [InlineData(60.0, 94.0, null, null, 0.0, 100.0, 10.0)]
+    [InlineData(-94.0, 10.0, null, 50.0, -110.0, 50.0, 20.0)]
+    [InlineData(90.0, 95.0, null, 120.0, 0.0, 120.0, 20.0)]
+    [InlineData(90.0, 95.0, null, 95.0, 87.0, 95.0, 1.0)]
+    [InlineData(90.0, 95.0, 80.0, null, 80.0, 96.0, 2.0)]
+    [InlineData(350.0, 390.0, 300.0, null, 300.0, 400.0, 10.0)]
+    [InlineData(1200.0, 1950.0, 1000.0, null, 1000.0, 2000.0, 100.0)]
+    public void A_stated_end_stands_in_the_place_of_the_datas_own(
+        double dataMin,
+        double dataMax,
+        double? statedMin,
+        double? statedMax,
+        double min,
+        double max,
+        double unit)
+    {
+        ValueScale scale = ValueScaleFactory.Create(new ValueRange(dataMin, dataMax), new AxisScaling(statedMin, statedMax, null, false), null).Scale;
+
+        (scale.Min, scale.Max, scale.Unit).ShouldBe((min, max, unit));
     }
 
     /// <summary>Step 8's recomputation keeps the <c>c:orientation</c> the file states.</summary>

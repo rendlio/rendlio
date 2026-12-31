@@ -95,10 +95,10 @@ public static class Features
     /// <summary>clustered column charts (FS-05, milestone M1).</summary>
     public const string F_CHT_ColumnClustered = "F-CHT-column-clustered";
 
-    /// <summary>data labels (value) (FS-05, milestone M4).</summary>
+    /// <summary>data labels (FS-05, milestone M1).</summary>
     public const string F_CHT_DataLabels = "F-CHT-data-labels";
 
-    /// <summary>true date axis behaviour (FS-05, milestone M4).</summary>
+    /// <summary>true date axis behaviour (FS-05, milestone M1).</summary>
     public const string F_CHT_DateAxis = "F-CHT-date-axis";
 
     /// <summary>major gridlines (FS-05, milestone M1).</summary>
@@ -128,7 +128,7 @@ public static class Features
     /// <summary>XY scatter charts (FS-05, milestone M1).</summary>
     public const string F_CHT_Scatter = "F-CHT-scatter";
 
-    /// <summary>secondary value axes (FS-05, milestone M4).</summary>
+    /// <summary>secondary value axes (FS-05, milestone M1).</summary>
     public const string F_CHT_SecondaryAxis = "F-CHT-secondary-axis";
 
     /// <summary>how a series is coloured (accent cycle + luminance variants) (FS-05, milestone M1).</summary>
@@ -137,7 +137,7 @@ public static class Features
     /// <summary>smoothed line/scatter curves (FS-05, milestone M1).</summary>
     public const string F_CHT_Smooth = "F-CHT-smooth";
 
-    /// <summary>stacked/percentStacked groupings (FS-05, milestone M6).</summary>
+    /// <summary>stacked/percentStacked groupings (FS-05, milestone M1).</summary>
     public const string F_CHT_Stacked = "F-CHT-stacked";
 
     /// <summary>chart and axis titles (FS-05, milestone M1).</summary>
@@ -954,8 +954,8 @@ public static class Features
         new(F_CHT_AxisValue, "M1"),
         new(F_CHT_BarClustered, "M1"),
         new(F_CHT_ColumnClustered, "M1"),
-        new(F_CHT_DataLabels, "M4"),
-        new(F_CHT_DateAxis, "M4"),
+        new(F_CHT_DataLabels, "M1"),
+        new(F_CHT_DateAxis, "M1"),
         new(F_CHT_Gridlines, "M1"),
         new(F_CHT_Legend, "M1"),
         new(F_CHT_Line, "M1"),
@@ -965,10 +965,10 @@ public static class Features
         new(F_CHT_Pie, "M1"),
         new(F_CHT_PieExplosion, "M1"),
         new(F_CHT_Scatter, "M1"),
-        new(F_CHT_SecondaryAxis, "M4"),
+        new(F_CHT_SecondaryAxis, "M1"),
         new(F_CHT_SeriesColors, "M1"),
         new(F_CHT_Smooth, "M1"),
-        new(F_CHT_Stacked, "M6"),
+        new(F_CHT_Stacked, "M1"),
         new(F_CHT_Title, "M1"),
         new(F_IMG_Metafile, "OUT"),
         new(F_IMG_Picture, "M1"),

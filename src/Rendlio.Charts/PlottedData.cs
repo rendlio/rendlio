@@ -88,15 +88,17 @@ internal sealed class SeriesValues
 internal sealed class CategoryLabels
 {
     private readonly Dictionary<int, string> _stated;
+    private readonly int _named;
 
-    private CategoryLabels(Dictionary<int, string> stated, int count)
+    private CategoryLabels(Dictionary<int, string> stated, int count, int named)
     {
         _stated = stated;
+        _named = named;
         Count = count;
     }
 
     /// <summary>A plot with no categories.</summary>
-    internal static CategoryLabels None { get; } = new([], 0);
+    internal static CategoryLabels None { get; } = new([], 0, 0);
 
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
@@ -105,7 +107,11 @@ internal sealed class CategoryLabels
     /// <param name="slot">The slot, 0-based.</param>
     /// <returns>The label.</returns>
     internal string this[int slot] =>
-        _stated.TryGetValue(slot, out string? stated) ? stated : Ordinal(slot);
+        _stated.TryGetValue(slot, out string? stated) ? stated : slot < _named ? Ordinal(slot) : string.Empty;
+
+    /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
+    /// <param name="count">How many slots the axis has to have.</param>
+    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named);
 
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
@@ -164,7 +170,7 @@ internal sealed class CategoryLabels
             }
         }
 
-        return new CategoryLabels(labels, count);
+        return new CategoryLabels(labels, count, count);
     }
 
     /// <summary>
@@ -197,12 +203,12 @@ internal sealed class CategoryLabels
             widest = Math.Max(widest, measure(label));
         }
 
-        if (_stated.Count >= Count)
+        if (_stated.Count >= _named)
         {
             return widest;
         }
 
-        string longest = Ordinal(Count - 1);
+        string longest = Ordinal(_named - 1);
         widest = Math.Max(widest, measure(longest));
         for (char digit = '0'; digit <= '9'; digit++)
         {
@@ -215,7 +221,7 @@ internal sealed class CategoryLabels
     /// <summary>Whether something holds of every label: of those the file states, and of the longest ordinal in place of the rest.</summary>
     /// <param name="holds">What is asked of a label.</param>
     internal bool All(Func<string, bool> holds) =>
-        _stated.Values.All(holds) && (_stated.Count >= Count || holds(Ordinal(Count - 1)));
+        _stated.Values.All(holds) && (_stated.Count >= _named || holds(Ordinal(_named - 1)));
 
     /// <summary>§2's <c>"1".."n"</c> fallback label for one slot.</summary>
     private static string Ordinal(int slot) =>
@@ -262,8 +268,14 @@ internal sealed record PlottedSeries(
     /// </summary>
     internal bool NoFill { get; init; }
 
-    /// <summary>Whether the series' negative bars are drawn hollow (§3.1).</summary>
+    /// <summary>Whether the series' negative bars are drawn otherwise than the others: hollow, or in <see cref="Inverted"/> (§3.1).</summary>
     internal bool InvertNegative { get; init; }
+
+    /// <summary>The colour the file gives those bars, or <see langword="null"/>.</summary>
+    internal Rgba? Inverted { get; init; }
+
+    /// <summary>The outline it gives them, or <see langword="null"/>.</summary>
+    internal LineStyle? InvertedOutline { get; init; }
 
     /// <summary>
     /// What each point is drawn with where the series' colours vary by point (§7), which is what §9's legend
@@ -273,6 +285,15 @@ internal sealed record PlottedSeries(
 
     /// <summary>What a <c>c:dPt</c> states for its own bar, by point, or <see langword="null"/> for no such point.</summary>
     internal IReadOnlyDictionary<int, PointLook>? PointLooks { get; init; }
+
+    /// <summary>Where the series stands in its plot's stack, or <see langword="null"/> for one that stacks nothing (<see cref="Stacks"/>).</summary>
+    internal SeriesStack? Stack { get; init; }
+
+    /// <summary>What a line runs through: its values, or the tops of its stack.</summary>
+    internal SeriesValues Drawn => Stack?.Tops ?? Values;
+
+    /// <summary>The series as the file states it, which its data labels are read from.</summary>
+    internal ChartSeries? Stated { get; init; }
 
     /// <summary>
     /// A scatter series' (x, y) points, or <see langword="null"/> for a series of a family §3.5 does

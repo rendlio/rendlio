@@ -16,21 +16,28 @@ namespace Rendlio.Charts;
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
-    /// <summary>The entries of the plots on one axis pair, in the order §9 lists them.</summary>
+    /// <summary>The entries of the plots of a chart on categories, in the order §9 lists them.</summary>
     /// <remarks>
     /// Excel runs a legend the way the eye meets the series on the plot (measured, FS-05 §9): a plot of
     /// horizontal bars, whose first series is the lowest of each group, is listed from the last — unless its
     /// categories run backwards, which puts the first on top — and so is a stack that grows upwards, beside a
-    /// legend that is itself a column. Everything else is listed as it is written. A chart of one series
+    /// legend that is itself a column. Everything else is listed as it is written — but a chart with two pairs of
+    /// axes by family, areas, bars, lines and scatters, and within one by pair (measured). A chart of one series
     /// whose points are not all of one look is listed point by point.
     /// </remarks>
-    private List<LegendItem> SeriesItems(PlotGroup group, IReadOnlyList<PlotSeries> plots, ChartAxes axes, CategoryLabels categories, IrRect inner)
+    private List<LegendItem> SeriesItems(List<AxisGroup> groups, CategoryLabels categories, IrRect inner)
     {
         bool row = LegendPositionOf(_chart.Legend) is LegendPosition.Top or LegendPosition.Bottom;
-        bool backwards = axes.Category?.Scaling.MaxMin == true;
-        var items = new List<LegendItem>();
-        foreach (PlotSeries plot in plots)
+        IEnumerable<(AxisGroup Group, PlotSeries Plot)> listed = groups.SelectMany(static group => group.Series.Select(plot => (group, plot)));
+        if (groups.Count > 1)
         {
+            listed = listed.OrderBy(static one => FamilyRank(one.Plot.Plot.Family));
+        }
+
+        var items = new List<LegendItem>();
+        foreach ((AxisGroup group, PlotSeries plot) in listed)
+        {
+            bool backwards = group.Axes.Category?.Scaling.MaxMin == true;
             List<LegendItem> own = [];
             foreach (PlottedSeries one in plot.Series)
             {
@@ -44,7 +51,7 @@ internal sealed partial class ChartPlanBuilder
                 own.Add(new LegendItem(one.Name, one.NoFill ? null : one.Color, one.Line) { Outline = one.Outline });
             }
 
-            if (group.Transposed ? !plot.Plot.Stacked && !backwards : plot.Plot.Stacked && !row)
+            if (group.Plots.Transposed ? !plot.Plot.Stacked && !backwards : plot.Plot.Stacked && !row)
             {
                 own.Reverse();
             }

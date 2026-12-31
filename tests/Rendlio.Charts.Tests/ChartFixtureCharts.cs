@@ -561,7 +561,7 @@ internal static class ChartFixtureCharts
 
     private static IReadOnlyList<ChartExpectation> UnsupportedDetect =>
     [
-        // Ours in all three: Excel also draws the doughnut, the stacks and the second axis, and lays them out.
+        // Ours: Excel also draws the doughnut, and lays the plot out for it.
         new("Combo", "Combo 1", 0, Frame(50.4, 141.12), Inside(Frame(50.4, 141.12), 25.9, 40.8, 59.8, 25.1))
         {
             Title = Plain("column + doughnut"),
@@ -570,27 +570,26 @@ internal static class ChartFixtureCharts
             Gridlines = true,
             Series = [new("Plan", Accent[0], 4), new("Actual", Accent[1], 4)],
         },
-        // §5 scales "the union over all rendered series on the axis", and W4003's series are not
-        // rendered — so a chart whose only plot is stacked takes step 1's empty scale.
-        new("Combo", "Combo 2", 0, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 39.6, 40.8, 62.3, 25.1), Transposed: true)
+        // §5 scales what the stacks reach: 105, 90, 82 and 98. Step 7 has room for the six divisions of 20.
+        new("Combo", "Combo 2", 0, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 39.6, 40.7, 67.3, 25.1), Transposed: true)
         {
             Title = Plain("stacked bar"),
             Legend = new LegendExpectation(LegendSide.Right, [new("Plan", Accent[0]), new("Actual", Accent[1]), new("Share", Accent[2])]),
-            ValueAxis = new ValueAxisExpectation(0.0, 1.0, 0.1, ChartFixtureExpectations.EmptyChartLabels),
+            ValueAxis = new ValueAxisExpectation(0.0, 120.0, 20.0, Labels("0", "20", "40", "60", "80", "100", "120")),
             Gridlines = true,
-            Series = [new("Plan", Accent[0], 0), new("Actual", Accent[1], 0), new("Share", Accent[2], 0)],
+            Series = [new("Plan", Accent[0], 4), new("Actual", Accent[1], 4), new("Share", Accent[2], 4)],
         },
         new("Families", "Families 1", 1, Frame(50.4, 141.12), new IrRect(0.0, 0.0, 0.0, 0.0))
         {
             Painted = false,
         },
-        new("Families", "Families 2", 1, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 25.9, 40.8, 55.3, 25.1))
+        new("Families", "Families 2", 1, Frame(50.4, 387.96), Inside(Frame(50.4, 387.96), 25.9, 40.8, 94.4, 25.1))
         {
             Title = Plain("secondary axis"),
-            Legend = new LegendExpectation(LegendSide.Right, [new("Units", Accent[0])]),
+            Legend = new LegendExpectation(LegendSide.Right, [new("Units", Accent[0]), new("Revenue", Accent[1])]),
             ValueAxis = new ValueAxisExpectation(0.0, 20.0, 2.0, Labels("0", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20")),
             Gridlines = true,
-            Series = [new("Units", Accent[0], 4)],
+            Series = [new("Units", Accent[0], 4), new("Revenue", Accent[1], 4)],
         },
     ];
 }

@@ -134,24 +134,31 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>§5's gridlines: a line across the plot at every mark that asks for one, the minor ones first.</summary>
-    private void PaintGridlines(
-        IrRect plotRect,
-        CategorySlots slots,
-        ChartAxes axes,
-        ValueScale scale)
+    private void PaintGridlines(IrRect plotRect, AxisGroup group)
     {
+        CategorySlots slots = group.Slots;
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             return;
         }
 
-        if (axes.Value is { } value)
+        if (group.Axes.Value is { } value)
         {
-            PaintValueGridlines(plotRect, slots.Transposed, value, scale);
+            PaintValueGridlines(plotRect, slots.Transposed, value, group.Gridlines ?? group.Scale);
         }
 
-        if (axes.Category is not { } category || slots.Count == 0 || !(category.MajorGridlines || category.MinorGridlines))
+        if (group.Axes.Category is not { } category || slots.Count == 0 || !(category.MajorGridlines || category.MinorGridlines))
         {
+            return;
+        }
+
+        if (slots.Dates is not null)
+        {
+            foreach ((int slot, _) in category is { MajorGridlines: true, MajorGridlineLine: not { NoLine: true } } ? group.Category?.Fit.Marks ?? [] : [])
+            {
+                _ops.Add(Across(plotRect, !slots.Transposed, slots.Boundary(slot), category.MajorGridlineLine, LineColor));
+            }
+
             return;
         }
 
@@ -192,7 +199,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>One value axis's gridlines: across the plot at each of its marks.</summary>
     /// <remarks>
     /// Bounded by the scale's own ticks, which is the same count §5's labels and marks run to:
-    /// <see cref="BuildScale(ChartAxis?, int, IEnumerable{double}, bool)"/> returns no scale whose span is not
+    /// <see cref="BuildScale"/> returns no scale whose span is not
     /// finite and none whose ticks the frame cannot draw apart. A second bound here — the frame's
     /// capacity, say — would draw lines at values past axisMax rather than fewer lines.
     /// </remarks>
@@ -228,60 +235,6 @@ internal sealed partial class ChartPlanBuilder
 
     // ------------------------------------------------------------- §4 step 7 ---
 
-    /// <summary>
-    /// §4 step 7 inside the plot: bars and areas, then the axes, then the lines and their markers.
-    /// </summary>
-    /// <param name="plotRect">§4 step 5's <c>rect_plot</c>.</param>
-    /// <param name="slots">The category axis.</param>
-    /// <param name="plots">Every planned plot, in document order.</param>
-    /// <param name="scale">The value axis's scale.</param>
-    /// <param name="baseline">The value the category axis crosses at, which bars and areas stand on.</param>
-    /// <param name="paintAxes">Paints both axes.</param>
-    /// <remarks>
-    /// Measured (FS-05 §4.9): Excel paints an axis over the bars that stand on it and under the lines, and
-    /// a marker over both. Within each of the two groups the plots keep the order §1 renders them in, so a
-    /// later plot paints over an earlier one exactly as a later series of one plot does.
-    /// </remarks>
-    private void PaintSeriesAndAxes(
-        IrRect plotRect,
-        CategorySlots slots,
-        IReadOnlyList<PlotSeries> plots,
-        ValueScale scale,
-        double baseline,
-        Action paintAxes)
-    {
-        if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
-        {
-            return;
-        }
-
-        var body = new List<IrOp>();
-        foreach (PlotSeries plot in Drawn())
-        {
-            if (plot.Plot.Family == PlotFamily.Area)
-            {
-                PaintAreas(plotRect, slots, plot, scale, baseline, body);
-            }
-            else if (plot.Plot.Family == PlotFamily.Bar)
-            {
-                PaintBars(plotRect, slots, plot, scale, baseline, body);
-            }
-        }
-
-        Clipped(plotRect, body);
-        paintAxes();
-        foreach (PlotSeries plot in Drawn().Where(static plot => plot.Plot.Family == PlotFamily.Line))
-        {
-            PaintLines(plotRect, slots, plot, scale);
-        }
-
-        // A stacked plot has its frame, axes and legend and not its series — W4003's sentence,
-        // which SelectPlots has already written.
-        IEnumerable<PlotSeries> Drawn() => slots.Count == 0
-            ? []
-            : plots.Where(static plot => !plot.Plot.Stacked && plot.Series.Count > 0);
-    }
-
     /// <summary>Ops inside §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>, or none for none.</summary>
     private void Clipped(IrRect plotRect, List<IrOp> body)
     {
@@ -296,58 +249,27 @@ internal sealed partial class ChartPlanBuilder
         _ops.Add(new IrRestoreOp());
     }
 
-    /// <summary>§3.1 steps 1–4 for one clustered bar plot.</summary>
-    private void PaintBars(
-        IrRect plotRect,
-        CategorySlots slots,
-        PlotSeries plot,
-        ValueScale scale,
-        double baseline,
-        List<IrOp> body)
+    /// <summary>§3.1 for one bar plot: its bars, and the lines between them where a stacked one has some.</summary>
+    private void PaintBars(IrRect plotRect, AxisGroup group, PlotSeries plot, List<IrOp> body)
     {
-        IReadOnlyList<PlottedSeries> series = plot.Series;
-        int m = series.Count;
-        double g = (plot.Plot.Plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
-        double o = (plot.Plot.Plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
-
-        // §3.1's slot width: W/n along the category axis, which for barDir=bar is H/n.
-        double slot = slots.Width;
-
-        // §3.1 steps 1–2. The denominator cannot be zero for any gapWidth a file states alongside an
-        // overlap in ECMA's [−100, 100]; a file that made it so would put every bar at infinite
-        // width, so the plot is left empty rather than drawn as a NaN rectangle.
-        double denominator = m - ((m - 1) * o) + g;
-        if (!double.IsFinite(denominator) || denominator <= 0.0)
+        CategorySlots slots = group.Slots;
+        if (BarSet.Of(plot, slots) is not { } bars)
         {
             return;
         }
 
-        double barWidth = slot / denominator;
-        double groupWidth = barWidth * (m - ((m - 1) * o));
-
-        // A bar stands on the category axis, wherever that crosses: at zero unless the file says otherwise.
-        double zero = ValuePosition(plotRect, slots.Transposed, scale, baseline);
-
-        for (int j = 0; j < m; j++)
+        for (int j = 0; j < plot.Series.Count; j++)
         {
-            PlottedSeries one = series[j];
+            PlottedSeries one = plot.Series[j];
 
             // Over the points the cache HOLDS, not over the slots it declares. §6's `zero` is the
             // only thing a blank slot could contribute, and a bar of value zero runs from y(clamp(0))
             // to y(clamp(0)) — a rectangle with no extent, which paints nothing. So a blank slot
             // emits nothing under either blank rule and the loop is bounded by the markup.
-            foreach ((int i, double value) in one.Values.Points)
+            foreach ((int i, double from, double to) in BarSpans(one, group.Baseline))
             {
-                // §3.1 steps 2–3, measured along the category axis from the first category's end:
-                // the plot's left edge for a column and its BOTTOM for a bar (§3's preamble: "barDir=bar:
-                // slots bottom→top, i.e. first category at the BOTTOM"), and the opposite edge of
-                // either when the axis's c:orientation is maxMin.
-                double alongLow = (i * slot) + ((slot - groupWidth) / 2.0) + (j * barWidth * (1.0 - o));
-
-                double extent = ValuePosition(plotRect, slots.Transposed, scale, Clamp(value, scale));
-                double low = Math.Min(zero, extent);
-                double high = Math.Max(zero, extent);
-                if (high <= low)
+                IrRect bar = BarAt(plotRect, group, bars, j, i, from, to);
+                if (bar.W <= 0.0 || bar.H <= 0.0)
                 {
                     // §3.1 step 4's FillRect with no extent. Emitting it would put an op on the page
                     // that paints nothing, and a value of zero under §6's `zero` rule would put one
@@ -355,26 +277,25 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
-                // §3's preamble: maxMin "reverses that axis", which mirrors every along-axis
-                // coordinate — the slot order and, inside a slot, the series order with it. The bar
-                // spans [alongLow, alongLow + b] along the axis whichever way the page runs.
-                double start = slots.At(alongLow);
-                double first = slots.Ascending ? start : start - barWidth;
-
-                IrRect bar = slots.Transposed
-                    ? new IrRect(low, first, high - low, barWidth)
-                    : new IrRect(first, low, barWidth, high - low);
-
-                // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
-                // edge (FS-05 OPEN-37(i)).
-                if (one.InvertNegative && value < 0.0)
+                // A bar that hangs from an axis crossing over its value is no negative one.
+                if (one.InvertNegative && (one.Stack is null ? to : to - from) < 0.0)
                 {
-                    // Excel's hollow negative bar: white, edged thinly in black.
-                    body.Add(new IrFillRectOp(bar, Rgba.White.Value));
-                    body.Add(new IrStrokePathOp(Rectangle(bar), Rgba.Black.Value, LineWidthPt));
+                    // Excel's hollow negative bar: white, edged thinly in black — or the colour the file has for it.
+                    body.Add(new IrFillRectOp(bar, (one.Inverted ?? Rgba.White).Value));
+                    if (one.Inverted is null)
+                    {
+                        body.Add(new IrStrokePathOp(Rectangle(bar), Rgba.Black.Value, LineWidthPt));
+                    }
+                    else if (one.InvertedOutline is { NoLine: false } edge)
+                    {
+                        body.Add(Outlined(Rectangle(bar), edge, one.Color));
+                    }
+
                     continue;
                 }
 
+                // A fill of a:noFill paints nothing, and an explicit outline still draws the bar's
+                // edge (FS-05 OPEN-37(i)).
                 PointLook? own = one.PointLooks?.GetValueOrDefault(i);
                 LegendItem? varied = one.Varied?.Invoke(i);
                 Rgba color = own?.Color ?? varied?.Color ?? one.Color;
@@ -392,6 +313,70 @@ internal sealed partial class ChartPlanBuilder
                 }
             }
         }
+
+        if (plot.Plot is { Stacked: true, Plot: { Decorations: var decorations, SeriesLine: not { NoLine: true } and var line } }
+            && decorations.Contains("serLines"))
+        {
+            PaintSeriesLines(plotRect, group, plot, bars, line, body);
+        }
+    }
+
+    /// <summary>
+    /// §3.1's series lines: from where a series ends in one bar to where it ends in the next, side to side
+    /// (measured, negative ends too).
+    /// </summary>
+    private void PaintSeriesLines(IrRect plotRect, AxisGroup group, PlotSeries plot, BarSet bars, LineStyle? line, List<IrOp> body)
+    {
+        uint color = LineColorOf(line, LineColor, ChartConstruct.Stacked).Value;
+        double width = Width(line?.WidthPt, LineWidthPt);
+        double[]? dash = DashOf(line?.Dash, width);
+        for (int j = 0; j < plot.Series.Count; j++)
+        {
+            IReadOnlyList<StackSegment> segments = plot.Series[j].Stack?.Segments ?? [];
+            for (int at = 1; at < segments.Count; at++)
+            {
+                (StackSegment one, StackSegment two) = (segments[at - 1], segments[at]);
+                if (two.Slot != one.Slot + 1)
+                {
+                    continue;
+                }
+
+                double from = group.Slots.At(bars.Low(group.Slots, j, one.Slot) + bars.Width);
+                double to = group.Slots.At(bars.Low(group.Slots, j, two.Slot));
+                double here = ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(one.To, group.Scale));
+                double there = ValuePosition(plotRect, group.Slots.Transposed, group.Scale, Clamp(two.To, group.Scale));
+                body.Add(group.Slots.Transposed
+                    ? new IrLineOp(here, from, there, to, color, width, dash)
+                    : new IrLineOp(from, here, to, there, color, width, dash));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where each bar of a series starts and ends on its axis: from the value the category axis crosses at to its own,
+    /// or — in a stack, which stands on zero wherever that axis is — from the bar before it.
+    /// </summary>
+    private static IEnumerable<(int Slot, double From, double To)> BarSpans(PlottedSeries one, double baseline) => one.Stack is { } stack
+        ? stack.Segments.Select(static segment => (segment.Slot, segment.From, segment.To))
+        : one.Values.Points.Select(point => (point.Slot, baseline, point.Value));
+
+    /// <summary>One bar's rectangle; with no extent for one that has no height, or none on this axis.</summary>
+    private static IrRect BarAt(IrRect plotRect, AxisGroup group, BarSet bars, int j, int slot, double from, double to)
+    {
+        CategorySlots slots = group.Slots;
+        double foot = ValuePosition(plotRect, slots.Transposed, group.Scale, Clamp(from, group.Scale));
+        double end = ValuePosition(plotRect, slots.Transposed, group.Scale, Clamp(to, group.Scale));
+        double low = Math.Min(foot, end);
+        double high = Math.Max(foot, end);
+
+        // §3's preamble: maxMin "reverses that axis", which mirrors every along-axis
+        // coordinate — the slot order and, inside a slot, the series order with it. The bar
+        // spans [alongLow, alongLow + b] along the axis whichever way the page runs.
+        double start = slots.At(bars.Low(slots, j, slot));
+        double first = slots.Ascending ? start : start - bars.Width;
+        return slots.Transposed
+            ? new IrRect(low, first, high - low, bars.Width)
+            : new IrRect(first, low, bars.Width, high - low);
     }
 
     /// <summary>A closed rectangular path — the one shape §3.1 and §4 step 1 both stroke.</summary>
@@ -462,6 +447,45 @@ internal sealed partial class ChartPlanBuilder
     }
 }
 
+/// <summary>§3.1 steps 1–3 for one bar plot: how wide its bars are and where each stands in its slot.</summary>
+/// <param name="Width">§3.1's <c>b</c>.</param>
+/// <param name="Group">§3.1's <c>gw</c>, what all the series' bars of one category take.</param>
+/// <param name="Step">From one series' bar to the next one's: <c>b·(1−o)</c>, nothing for bars that stand on each other.</param>
+internal readonly record struct BarSet(double Width, double Group, double Step)
+{
+    /// <summary>The bars of a plot, or <see langword="null"/> for one whose <c>gapWidth</c> and <c>overlap</c> leave them no width.</summary>
+    /// <param name="plot">The plot.</param>
+    /// <param name="slots">The categories.</param>
+    internal static BarSet? Of(PlotSeries plot, CategorySlots slots)
+    {
+        int m = plot.Series.Count;
+        double g = (plot.Plot.Plot.GapWidth ?? ChartDefaults.GapWidth) / 100.0;
+        double o = (plot.Plot.Plot.Overlap ?? ChartDefaults.Overlap) / 100.0;
+
+        // The denominator cannot be zero for any gapWidth a file states alongside an
+        // overlap in ECMA's [−100, 100]; a file that made it so would put every bar at infinite
+        // width, so the plot is left empty rather than drawn as a NaN rectangle.
+        double denominator = m - ((m - 1) * o) + g;
+        if (!double.IsFinite(denominator) || denominator <= 0.0)
+        {
+            return null;
+        }
+
+        double width = slots.Width / denominator;
+        return new BarSet(width, width * (m - ((m - 1) * o)), width * (1.0 - o));
+    }
+
+    /// <summary>
+    /// Where a bar starts, measured along the category axis from the first category's end: the plot's left edge for a
+    /// column and its BOTTOM for a bar (§3's preamble), and the opposite edge of either when the axis runs backwards.
+    /// </summary>
+    /// <param name="slots">The categories.</param>
+    /// <param name="series">The bar's series in its plot.</param>
+    /// <param name="slot">Its category.</param>
+    internal double Low(CategorySlots slots, int series, int slot) =>
+        slots.Low(slot) + ((slots.Width - Group) / 2.0) + (series * Step);
+}
+
 /// <summary>
 /// §3's category axis as the plot lays it out: <c>n</c> slots of width <c>S</c> along one edge of
 /// <c>rect_plot</c>, in the direction §3's preamble and the axis's <c>c:orientation</c> give them.
@@ -492,17 +516,26 @@ internal sealed partial class ChartPlanBuilder
 /// </param>
 internal readonly record struct CategorySlots(IrRect Plot, bool Transposed, bool Reversed, int Count, bool OnTicks = false)
 {
+    /// <summary>The time scale of a date axis, whose slots are its days, months or years; <see langword="null"/> for one slot a category.</summary>
+    internal DateAxis? Dates { get; init; }
+
     /// <summary>The category axis's length, in points — <c>W</c>, or <c>H</c> on the transposed axes.</summary>
     internal double Length => Transposed ? Plot.H : Plot.W;
 
     /// <summary>§3's slot width <c>S = W/n</c> (<c>H/n</c> transposed); 0 when there are no slots.</summary>
     internal double Width => Steps > 0 ? Length / Steps : 0.0;
 
+    /// <summary>
+    /// What of a slot is left after the last category on the ticks: nothing, or a half where a second pair of axes keeps
+    /// its categories between them — each value axis says it for its own end (measured, §5.1).
+    /// </summary>
+    internal double Tail { get; init; }
+
     /// <summary>How many slot widths make the axis: <c>n</c>, or <c>n − 1</c> with the categories on the ticks.</summary>
-    private int Steps => OnTicks && Count > 1 ? Count - 1 : Count;
+    private double Steps => OnTicks && Count > 1 ? Count - 1 + Tail : Count;
 
     /// <summary>How many slot boundaries — tick marks and gridlines — the axis has.</summary>
-    internal int Boundaries => Count > 0 ? Steps + 1 : 0;
+    internal int Boundaries => Count > 0 ? (int)Steps + 1 : 0;
 
     /// <summary>Whether a page coordinate grows as the distance along the axis does.</summary>
     internal bool Ascending => Transposed == Reversed;
@@ -526,8 +559,27 @@ internal readonly record struct CategorySlots(IrRect Plot, bool Transposed, bool
     /// <returns>The coordinate, in sheet points.</returns>
     internal double Boundary(int index) => At(index * Width);
 
-    /// <summary>The centre of slot <paramref name="index"/> — §3.2's and §3.4's <c>x_i = P.left + (i + 0.5)·S</c>.</summary>
-    /// <param name="index">The slot, 0-based.</param>
+    /// <summary>The slot a category stands in: its own number, or on a date axis its date's.</summary>
+    private int SlotOf(int index) => Dates is null ? index : index < Dates.Units.Count ? Dates.Units[index] : index;
+
+    /// <summary>How far along the axis a category's slot starts; half a slot earlier when the categories stand on the ticks.</summary>
+    /// <param name="index">The category, 0-based.</param>
+    internal double Low(int index) => OnTicks && Count > 1 ? (SlotOf(index) - 0.5) * Width : SlotOf(index) * Width;
+
+    /// <summary>The centre of a category's slot — §3.2's and §3.4's <c>x_i = P.left + (i + 0.5)·S</c>.</summary>
+    /// <param name="index">The category, 0-based.</param>
     /// <returns>The coordinate, in sheet points.</returns>
-    internal double Centre(int index) => At(OnTicks && Count > 1 ? index * Width : (index + 0.5) * Width);
+    internal double Centre(int index) => At(OnTicks && Count > 1 ? SlotOf(index) * Width : (SlotOf(index) + 0.5) * Width);
+
+    /// <summary>
+    /// Where a scatter's x number stands among the categories: 1 in the middle of the first and 1.5 where it ends, or on a
+    /// date axis in the slot of its date (measured, §3.5).
+    /// </summary>
+    /// <param name="x">The number.</param>
+    /// <returns>The coordinate, in sheet points.</returns>
+    internal double PositionOf(double x)
+    {
+        double slot = Dates is null || !DateAxis.IsDate(x) ? x - 1.0 : Dates.SlotOf(x);
+        return At(OnTicks && Count > 1 ? slot * Width : (slot + 0.5) * Width);
+    }
 }

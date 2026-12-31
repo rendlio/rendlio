@@ -3,12 +3,12 @@
 **Exercises:** FS-05 **§3.3** — the pie: first series only, slice sweeps `|v_i|/Σ|v| × 360°`
 clockwise from `c:firstSliceAng`, the plot's centre and the `min(W,H)/2` radius, each arc split
 into segments of at most 90° drawn as cubics with `k = 4/3 × tan(θseg/4)`, and one point's own
-explosion, which is reported and not drawn — over **§4** steps 1–3 and 7 with the axis steps skipped,
+explosion — over **§4** steps 1–3 and 7 with the axis steps skipped,
 **§7**'s per-point colour cycle and its `c:dPt` overrides, and **§9**'s per-category legend at `r` and at
 `b`. Three charts, one per sheet.
 
 **Registered under:** `F-CHT-pie`, `F-CHT-pie-explosion`, `F-CHT-series-colors`, `F-CHT-legend`,
-`F-CHT-title` — the ids this fixture draws or, for the explosion, reports.
+`F-CHT-title` — the ids this fixture draws.
 
 ## Intent
 
@@ -50,7 +50,7 @@ centred in.
 
 | chart | left | top | right | bottom | `rect_plot` | centre | radius |
 |---|---|---|---|---|---|---|---|
-| A | 11.0 | 40.7 | 57.8 | 11.0 | (61.4, 181.9182) 243.5616 × 180.5218 | (183.1808, 272.1791) | 90.2609 |
+| A | 11.0 | 40.7 | 57.8 | 11.0 | (61.4, 181.8182) 243.5616 × 180.6218 | (183.1808, 272.1291) | 90.3109 |
 | B | 11.0 | 11.0 | 11.0 | 35.1 | (61.4, 166.64) 290.48 × 186.263 | (206.64, 259.7715) | 93.1315 |
 | C | 11.0 | 11.0 | 11.0 | 11.0 | (61.4, 108.56) 290.48 × 210.32 | (206.64, 213.72) | 105.16 |
 
@@ -72,9 +72,9 @@ South's 90° is the row worth reading twice: `⌈90/90⌉ = 1`, so it is one qua
 quarter-turn plus an empty remainder. And the last boundary is 450°, which ChartMath reduces to 90°
 exactly — the pie closes on the point it started from.
 
-**A point's own explosion.** Point 2's `c:explosion val="25"` is not drawn: South is a slice of the
-same centre and the same radius as the other three, the occurrence is reported `approximated` on
-`F-CHT-pie-explosion`, and **W4007** says so. What Excel does with one is **Open 21**.
+**A point's own explosion.** Point 2's `c:explosion val="25"` moves South, and South alone, a quarter of the radius out along its
+middle, 351° clockwise from the top: 22.58 pt, to an apex at (179.6489, 249.8294). The other three stay round the centre, and the
+radius is what it would be without it (§3.3).
 
 **§9's legend.** One entry per **category**, in point order, each swatch the point's colour: a column
 of four squares of 5.5 pt, centred between the title and the chart area's bottom edge.
@@ -123,13 +123,11 @@ accent 1, `4472C4`.
 
 ## Expected report
 
-`features[]` carries **one** `F-CHT-*` row: `F-CHT-pie-explosion`, `approximated`, count 1, located on
-chart A's frame. Everything else the three charts carry — `F-CHT-pie`, `F-CHT-series-colors`,
-`F-CHT-legend`, `F-CHT-title` — is `rendered`, and FS-09 §6 keeps `rendered` out of a `convert`
-report.
+`features[]` carries no `F-CHT-*` row: everything the three charts carry — `F-CHT-pie`, `F-CHT-pie-explosion`,
+`F-CHT-series-colors`, `F-CHT-legend`, `F-CHT-title` — is `rendered`, and FS-09 §6 keeps `rendered` out of a `convert` report.
 
-The chart warnings are four: **W4006** (warn) and two **W4008** (warn), on chart B's frame
-(`Signs!A8!Signs 1`), and **W4007** (info) on chart A's (`Angles!A7!Angles 1`). No **W4021**: all
+The chart warnings are three: **W4006** (warn) and two **W4008** (warn), on chart B's frame
+(`Signs!A8!Signs 1`). No **W4021**: all
 three parts are drawn, so §12's sentence is written for none of them. The run also carries the font
 front's W5002. The terminal condition is FS-09 §4's `warnings`, **exit 1**.
 
@@ -141,7 +139,7 @@ LAYOUT, so it offers none of the three chart parts to a renderer and each keeps 
 sentence: **W4021** three times, and every construct §12's table keys on reported `unsupported` —
 `F-CHT-pie` and `F-CHT-series-colors` three times each, `F-CHT-legend` twice, and
 `F-CHT-pie-explosion` and `F-CHT-title` once each — with a detail that names the verb rather than
-implying a render. W4006, W4007 and W4008 are a conversion's alone: they are raised by the renderer
+implying a render. W4006 and W4008 are a conversion's alone: they are raised by the renderer
 that reads the series, which a diagnose never reaches. That is FS-05 Open 32 (l)'s documented
 fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a diagnose's exit 2 a
 statement about the file and not a forecast of a conversion's exit.
@@ -180,8 +178,8 @@ ordinary sheets with three ordinary pie charts.
 - `F6_a_negative_plots_at_its_magnitude_and_a_zero_and_an_error_keep_their_slots`
 - `F7_the_radius_and_the_centre_are_section_3_3s`
 - `A_pie_of_one_value_is_four_quarter_turns_closing_on_its_start`,
-  `The_exploded_point_is_drawn_unexploded_and_reported`,
-  `The_convert_report_carries_the_explosion_and_the_four_pie_warnings_and_nothing_else_of_the_charts`,
+  `The_exploded_point_moves_out_alone`,
+  `The_convert_report_carries_the_three_pie_warnings_and_nothing_else_of_the_charts`,
   `S2_the_pie_title_is_drawn_at_section_7s_size`
 
 `tests/Rendlio.Charts.Tests/ChartRenderFixtureTests.cs` holds the golden byte for byte and §11's S8,

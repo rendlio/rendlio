@@ -5,9 +5,9 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// <c>CHT/unsupported-detect</c> — what a <em>conversion</em> reports for the chart constructs this
 /// milestone does not draw, one part per case: a doughnut in a combo beside a drawn column plot
-/// (W4002), a stacked bar (W4003), a 3-D column with no drawn plot beside it, a series on a second
-/// value-axis pair (W4019), and — in a workbook of its own — a part whose root is a <c>cx:</c>
-/// dialect.
+/// (W4002), a 3-D column with no drawn plot beside it, and — in a workbook of its own — a part whose
+/// root is a <c>cx:</c> dialect. A stacked bar and a series on a second value-axis pair were here for the
+/// same reason, and are drawn now.
 /// </summary>
 /// <remarks>
 /// <para>

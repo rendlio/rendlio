@@ -181,13 +181,12 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// §3.3's explosion, from either element that can ask for it. The series' own moves every slice out
-    /// along its middle and is <c>rendered</c>; a point's own is not measured, so that pie is drawn whole
-    /// with W4007 and <c>F-CHT-pie-explosion</c> <c>approximated</c>.
+    /// along its middle, a point's own that slice alone; both are <c>rendered</c>.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_series_explosion_moves_every_slice_and_a_points_own_is_reported(bool onSeries)
+    public void A_series_explosion_moves_every_slice_and_a_points_own_moves_that_one(bool onSeries)
     {
         ChartSeries series = PieSeries(0, "share", [30.0, 20.0, 50.0]);
         series = onSeries
@@ -196,13 +195,11 @@ public sealed partial class ChartRendererTests
 
         List<IrFillPathOp> wedges = [.. Paint(Chart(PiePlot(series))).OfType<IrFillPathOp>()];
         wedges.Select(static wedge => wedge.Path[0].Args).Distinct(new ArgsComparer()).Count()
-            .ShouldBe(onSeries ? 3 : 1);
+            .ShouldBe(onSeries ? 3 : 2);
 
         CompatibilityReport report = Report();
-        report.Warnings.Count(static warning =>
-            string.Equals(warning.Code, ChartWarnings.PieExplosionIgnored, StringComparison.Ordinal))
-            .ShouldBe(onSeries ? 0 : 1);
-        Status(report, Features.F_CHT_PieExplosion).ShouldBe(onSeries ? FeatureStatus.Rendered : FeatureStatus.Approximated);
+        report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal));
+        Status(report, Features.F_CHT_PieExplosion).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>
@@ -617,16 +614,12 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// A numeric category whose format asks for an alignment skip or a section colour is listed as
-    /// the format's literal text, and <c>F-CHT-legend</c> says so — FS-05 <c>OPEN-38</c>(n); the
-    /// same labels from a format that drops nothing leave the legend <c>rendered</c>.
+    /// A numeric category is listed through its own format, a skip of a character's width and a section's colour too.
     /// </summary>
     [Theory]
-    [InlineData("0.0_);[Red](0.0)", FeatureStatus.Approximated)]
-    [InlineData("0.0;(0.0)", FeatureStatus.Rendered)]
-    public void A_numeric_category_whose_format_drops_a_segment_reports_the_legend(
-        string formatCode,
-        FeatureStatus expected)
+    [InlineData("0.0_);[Red](0.0)")]
+    [InlineData("0.0;(0.0)")]
+    public void A_numeric_category_is_listed_through_its_format(string formatCode)
     {
         ChartSeries series = PieSeries(0, "share", [30.0, 70.0]) with
         {
@@ -645,17 +638,7 @@ public sealed partial class ChartRendererTests
         };
 
         Paint(chart).OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["1.5", "(2.5)"]);
-
-        FeatureEntry legend = Report().Features
-            .Where(static entry => string.Equals(entry.Id, Features.F_CHT_Legend, StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
-        legend.Status.ShouldBe(expected);
-        if (expected == FeatureStatus.Approximated)
-        {
-            legend.Detail.ShouldNotBeNull();
-            legend.Detail.ShouldContain("OPEN-38");
-        }
+        Status(Report(), Features.F_CHT_Legend).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>

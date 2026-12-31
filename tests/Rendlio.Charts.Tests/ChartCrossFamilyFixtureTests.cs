@@ -363,32 +363,26 @@ public sealed class ChartCrossFamilyFixtureTests
         ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrTextOp>().ShouldNotContain(static op => op.Unicode == "Share");
     }
 
-    /// <summary>§3.1's stacked arm at this milestone: the frame, axes and legend, no series, W4003.</summary>
+    /// <summary>§3.1's stacked arm: three series on one bar a category, on an axis of their sums, and nothing to report.</summary>
     [Fact]
-    public void A_stacked_bar_draws_its_frame_axes_and_legend_and_no_series()
+    public void A_stacked_bar_draws_its_three_series_one_after_the_other()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.UnsupportedDetect);
 
-        ReportWarning warning = run.All(ChartWarnings.GroupingNotSupported).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Grouping 'stacked' not supported; series not rendered");
-        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe("Combo 2");
-
-        FeatureEntry stacked = run.Feature(Features.F_CHT_Stacked);
-        stacked.Status.ShouldBe(FeatureStatus.Unsupported);
-        stacked.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Combo 2");
+        run.All(ChartWarnings.GroupingNotSupported).ShouldBeEmpty();
+        run.Reports(Features.F_CHT_Stacked).ShouldBeFalse("FS-09 §6 keeps `rendered` out of a convert report");
 
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.UnsupportedDetect)[1];
-        ChartFixtureAssertions.Block(run, chart).PlotClip.ShouldBeNull("no series geometry, so no series clip");
-
-        // §5 scales the union over the RENDERED series on the axis, and none is: step 1's empty
-        // scale, labelled below the plot as a horizontal value axis is.
-        List<string> labels =
-        [
-            .. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrTextOp>()
-                .Where(op => op.YBaselinePt > chart.Plot.Y + chart.Plot.H)
-                .Select(static op => op.Unicode),
-        ];
-        labels.ShouldBe(ChartFixtureExpectations.EmptyChartLabels);
+        List<IrRect> bars = [.. ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillRectOp>().Select(static op => op.Rect).Where(static rect => rect.H > 6.0 && rect.W < 150.0)];
+        bars.Count.ShouldBe(12);
+        foreach (IGrouping<double, IrRect> category in bars.GroupBy(static bar => Math.Round(bar.Y, 3)))
+        {
+            IrRect[] parts = [.. category.OrderBy(static bar => bar.X)];
+            parts.Length.ShouldBe(3);
+            parts[0].X.ShouldBe(chart.Plot.X, 0.5);
+            parts[1].X.ShouldBe(parts[0].X + parts[0].W, 0.001);
+            parts[2].X.ShouldBe(parts[1].X + parts[1].W, 0.001);
+        }
     }
 
     /// <summary>
@@ -416,35 +410,25 @@ public sealed class ChartCrossFamilyFixtureTests
 
     /// <summary>
     /// §1 and §5.1: a series Excel moved to a second value axis sits in a second <c>c:barChart</c> on
-    /// its own <c>c:axId</c> pair, and is W4019's — not W4002's, whose sentence ("Chart type barChart
-    /// not supported") would be false of a family this milestone draws.
+    /// its own <c>c:axId</c> pair, and is drawn over the first one's bars on a scale of its own.
     /// </summary>
     [Fact]
-    public void A_series_on_a_second_value_axis_pair_is_W4019_and_its_plot_is_reported_left_out()
+    public void A_series_on_a_second_value_axis_pair_is_drawn_on_its_own_scale()
     {
         ChartConversion run = ChartConversionRun.Cached(ChartRenderFixtures.UnsupportedDetect);
 
-        run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldHaveSingleItem()
-            .Location.ShouldNotBeNull().ObjectId.ShouldBe("Families 2");
+        run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBeEmpty();
         run.All(ChartWarnings.ChartTypeNotSupported)
             .ShouldAllBe(static warning => !warning.Message.Contains("barChart", StringComparison.Ordinal));
+        run.Reports(Features.F_CHT_SecondaryAxis).ShouldBeFalse();
+        run.Reports(Features.F_CHT_ColumnClustered).ShouldBeFalse();
 
-        FeatureEntry secondary = run.Feature(Features.F_CHT_SecondaryAxis);
-        secondary.Status.ShouldBe(FeatureStatus.Unsupported);
-        secondary.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Families 2");
-
-        // §1's last clause: "a chart-type element the plan leaves out reports the constructs inside
-        // it as well as its own family" — and the second c:barChart IS a column-clustered element,
-        // so the chart's one column-clustered occurrence is the worse of the two, unsupported.
-        FeatureEntry column = run.Feature(Features.F_CHT_ColumnClustered);
-        column.Status.ShouldBe(FeatureStatus.Unsupported);
-        column.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("Families 2");
-
-        // The moved series — accent2 — draws neither a bar nor a legend sample.
+        // The moved series — accent 2 — has four bars and a legend sample, and an axis right of the plot.
         ChartExpectation chart = ChartFixtureCharts.For(ChartRenderFixtures.UnsupportedDetect)[3];
-        ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillRectOp>()
-            .ShouldNotContain(static op => op.Rgba == Accent2);
-        Bars(run, chart).Count.ShouldBe(4);
+        ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Accent2).ShouldBe(5);
+        ChartFixtureAssertions.Block(run, chart).Ops.OfType<IrTextOp>()
+            .Count(op => op.XPt > chart.Plot.X + chart.Plot.W && op.Unicode is "0" or "1000")
+            .ShouldBeGreaterThan(0);
         run.Report.Result.Status.ShouldBe(ReportStatus.UnsupportedContent);
     }
 

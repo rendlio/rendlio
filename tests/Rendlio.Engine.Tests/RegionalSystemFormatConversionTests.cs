@@ -54,7 +54,15 @@ public sealed class RegionalSystemFormatConversionTests
     public void A_charts_axis_prints_the_long_date_of_the_stated_machine()
     {
         using var scratch = new OutputDirectory();
-        string path = Rewritten(Chart, "xl/charts/chart", AxisCode, "[$-F800]", scratch.PathTo("axis.xlsx"));
+
+        // A label a year, so that one of so many letters fits level: a turned one is outlines, which hold no text.
+        string yearly = Rewritten(
+            Chart,
+            "xl/charts/chart",
+            "<c:baseTimeUnit val=\"days\"/>",
+            "<c:baseTimeUnit val=\"days\"/><c:majorUnit val=\"1\"/><c:majorTimeUnit val=\"years\"/>",
+            scratch.PathTo("yearly.xlsx"));
+        string path = RewrittenFile(yearly, "xl/charts/chart", AxisCode, "[$-F800]", scratch.PathTo("axis.xlsx"));
 
         using ConversionRunResult stated = Convert(path, Romanian, "ro-RO");
         using ConversionRunResult pinned = Convert(path, profile: null, "ro-RO");
@@ -80,9 +88,13 @@ public sealed class RegionalSystemFormatConversionTests
         run.Report.Warnings.Select(static warning => warning.Code);
 
     /// <summary>A fixture's workbook with one text replaced in some of its parts.</summary>
-    private static string Rewritten(string fixture, string parts, string from, string to, string path)
+    private static string Rewritten(string fixture, string parts, string from, string to, string path) =>
+        RewrittenFile(Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"), parts, from, to, path);
+
+    /// <summary>The same for a workbook anywhere.</summary>
+    private static string RewrittenFile(string workbook, string parts, string from, string to, string path)
     {
-        using ZipArchive source = ZipFile.OpenRead(Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
+        using ZipArchive source = ZipFile.OpenRead(workbook);
         using FileStream file = File.Create(path);
         using var target = new ZipArchive(file, ZipArchiveMode.Create);
         int replaced = 0;
@@ -104,7 +116,7 @@ public sealed class RegionalSystemFormatConversionTests
             rewritten.Write(part.Replace(from, to, StringComparison.Ordinal));
         }
 
-        replaced.ShouldBeGreaterThan(0, $"{fixture} no longer states {from}.");
+        replaced.ShouldBeGreaterThan(0, $"{workbook} no longer states {from}.");
         return path;
     }
 }

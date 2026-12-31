@@ -32,7 +32,7 @@ internal static class ScoreVerbCorpus
     /// because the M1S chart ids move into M1 one family at a time: this was <c>F-CHT-area</c> until
     /// RE-1163 drew the area family and the control below fired, exactly as it is there to.
     /// </remarks>
-    internal const string StretchTag = "F-CHT-stacked";
+    internal const string StretchTag = "F-CHT-other";
 
     /// <summary>
     /// A tag no registry entry declares, and so one with no milestone at all — FS-13 §1.3 rule 3's

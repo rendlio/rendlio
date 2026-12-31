@@ -277,7 +277,7 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// The plot's own <c>c:smooth</c> — <c>CT_LineChart</c>'s, not a series' — curves every series that
-    /// states none; on a stacked plot, whose series are not drawn, it is <c>unsupported</c>.
+    /// states none, on a stacked plot too.
     /// </summary>
     [Fact]
     public void A_plot_level_smooth_flag_curves_every_series()
@@ -296,10 +296,9 @@ public sealed partial class ChartRendererTests
         Status(Report(), Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Rendered);
 
         using var stacked = new ChartRendererTests();
-        stacked.Plan(Chart(
-            LinePlot(Line(0, "stacked", [10.0, 20.0]) with { Smooth = null }) with { Smooth = true, Grouping = Grouping.Stacked },
-            Axes())).ShouldNotBeNull();
-        Status(stacked.Report(), Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
+        ops = stacked.Paint(Chart(plot with { Smooth = true, Grouping = Grouping.Stacked }, Axes()));
+        ops.OfType<IrStrokePathOp>().Single(static op => op.Rgba == Accent2).Path.Select(static seg => seg.Cmd).ShouldBe(['M', 'C', 'C']);
+        Status(stacked.Report(), Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>§8: <c>auto</c> and a symbol-less <c>c:marker</c> take the per-series cycle.</summary>
@@ -487,39 +486,6 @@ public sealed partial class ChartRendererTests
             .ShouldBeEmpty("a combo on one pair of axes is drawn whole");
     }
 
-    /// <summary>A line plot on a second axis pair is §5.1's, and §5.1 is M4: W4019, not drawn.</summary>
-    [Fact]
-    public void A_line_plot_on_a_second_axis_pair_is_not_drawn_and_W4019_says_so()
-    {
-        IReadOnlyList<ChartAxis> axes =
-        [
-            .. Axes(),
-            Axes()[0] with { Id = 3, CrossAxisId = 4, Deleted = true },
-            Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
-        ];
-
-        ChartSpace chart = Chart(ColumnPlot(), axes) with
-        {
-            PlotArea = new PlotArea(
-                Layout: null,
-                [ColumnPlot(), LinePlot(Line(2, "secondary", [500.0, 800.0, 650.0])) with { AxisIds = [3, 4] }],
-                axes,
-                Fill: null,
-                Line: null),
-        };
-
-        IReadOnlyList<IrOp> ops = Paint(chart);
-        Polylines(ops, Accent3).ShouldBeEmpty();
-
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SecondaryAxisSeriesNotRendered, StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
-    }
-
     /// <summary>
     /// A line plot sharing a horizontal bar plot's axes is not drawn, and the entry says why.
     /// </summary>
@@ -551,7 +517,8 @@ public sealed partial class ChartRendererTests
     [Fact]
     public void A_plot_left_out_of_the_plan_reports_the_constructs_inside_it_unsupported()
     {
-        // A line plot with markers and a smoothed series, bound to a second axis pair.
+        // A line plot with markers and a smoothed series, on a second pair of axes that runs the other way: its
+        // categories lie along the plot, and those of the bars run up it.
         IReadOnlyList<ChartAxis> axes =
         [
             .. Axes(),
@@ -559,15 +526,15 @@ public sealed partial class ChartRendererTests
             Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
         ];
 
-        ChartSeries smoothed = Line(2, "secondary", [500.0, 800.0, 650.0], Circle()) with { Smooth = true };
+        ChartSeries smoothed = Line(2, "secondary", [500.0, 800.0, 650.0], Circle()) with { Smooth = true, Labels = Values };
         ChartPlot secondary = LinePlot(smoothed) with { AxisIds = [3, 4] };
         Plan(Chart(ColumnPlot(), axes) with
         {
-            PlotArea = new PlotArea(Layout: null, [ColumnPlot(), secondary], axes, Fill: null, Line: null),
+            PlotArea = new PlotArea(Layout: null, [ColumnPlot() with { BarDir = BarDirection.Bar }, secondary], axes, Fill: null, Line: null),
         }).ShouldNotBeNull();
 
         CompatibilityReport report = Report();
-        foreach (string id in new[] { Features.F_CHT_Line, Features.F_CHT_Markers, Features.F_CHT_Smooth })
+        foreach (string id in new[] { Features.F_CHT_Line, Features.F_CHT_Markers, Features.F_CHT_Smooth, Features.F_CHT_DataLabels })
         {
             FeatureEntry entry = report.Features
                 .Where(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal))
@@ -575,7 +542,7 @@ public sealed partial class ChartRendererTests
                 .ShouldHaveSingleItem(id);
             entry.Status.ShouldBe(FeatureStatus.Unsupported, id);
             entry.Detail.ShouldNotBeNull(id);
-            entry.Detail.ShouldContain("second c:axId pair", Case.Sensitive, id);
+            entry.Detail.ShouldContain("a pair of axes of its own that is not drawn", Case.Sensitive, id);
         }
 
         report.Warnings.ShouldNotContain(
@@ -583,7 +550,7 @@ public sealed partial class ChartRendererTests
             "nothing was drawn straight: W4019 is the omitted plot's sentence");
 
         // An unsupported family beside the bars: its explosion and its labels are reported with it,
-        // and neither W4007 nor W4013 is raised — both are sentences about a drawing.
+        // and W4013 is not raised, which is a sentence about a drawing.
         using var pie = new ChartRendererTests();
         ChartPlot exploded = ColumnPlot() with
         {
@@ -615,33 +582,7 @@ public sealed partial class ChartRendererTests
         Status(pieReport, Features.F_CHT_PieExplosion).ShouldBe(FeatureStatus.Unsupported);
         Status(pieReport, Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Unsupported);
         pieReport.Warnings.Select(static warning => warning.Code)
-            .ShouldNotContain(ChartWarnings.PieExplosionIgnored);
-        pieReport.Warnings.Select(static warning => warning.Code)
-            .ShouldNotContain(ChartWarnings.DataLabelsNotRendered);
-    }
-
-    /// <summary>§3.2's stacked arm: the frame draws, the series do not, W4003 says so.</summary>
-    [Fact]
-    public void A_stacked_line_plot_draws_its_frame_and_reports_its_series_unsupported()
-    {
-        IReadOnlyList<IrOp> ops = Paint(Chart(
-            LinePlot(Line(0, "stacked", [10.0, 20.0], Circle())) with { Grouping = Grouping.PercentStacked },
-            Axes()));
-
-        Polylines(ops, Accent1).ShouldBeEmpty();
-        Markers(ops, Accent1).ShouldBeEmpty();
-        ops.OfType<IrTextOp>().ShouldNotBeEmpty("the axes are still labelled");
-
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.GroupingNotSupported, StringComparison.Ordinal))
-            .ShouldHaveSingleItem()
-            .Message.ShouldBe("Grouping 'percentStacked' not supported; series not rendered");
-        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Unsupported);
-        report.Features.Any(static entry =>
-            string.Equals(entry.Id, Features.F_CHT_Line, StringComparison.Ordinal))
-            .ShouldBeFalse("a stacked line plot is §12's stacked row, not its line row");
+            .ShouldNotContain(ChartWarnings.DataLabelsApproximated);
     }
 
     /// <summary>
@@ -1172,11 +1113,11 @@ public sealed partial class ChartRendererTests
     // ------------------------------------------------- selection and order ---
 
     /// <summary>
-    /// A drawable plot naming another <c>c:axId</c> pair is a second axis group however few axis
-    /// elements the part declares: W4019, and the plot is reported rather than drawn.
+    /// A drawable plot naming a second <c>c:axId</c> pair the part declares no axis of stands nowhere:
+    /// W4019, and the plot is reported rather than drawn.
     /// </summary>
     [Fact]
-    public void A_plot_naming_another_pair_raises_W4019_though_the_part_declares_two_axes()
+    public void A_plot_naming_a_pair_the_part_has_no_axes_for_raises_W4019()
     {
         ChartSpace chart = Chart(ColumnPlot(), Axes()) with
         {
@@ -1188,7 +1129,6 @@ public sealed partial class ChartRendererTests
                 Line: null),
         };
 
-        chart.PlotArea.Axes.Count.ShouldBe(2, "the arm under test is not §12's more-than-two-axes proxy");
         Polylines(Paint(chart), Accent3).ShouldBeEmpty();
 
         CompatibilityReport report = Report();
@@ -1202,7 +1142,7 @@ public sealed partial class ChartRendererTests
             .ShouldHaveSingleItem();
         line.Status.ShouldBe(FeatureStatus.Unsupported);
         line.Detail.ShouldNotBeNull();
-        line.Detail.ShouldContain("second c:axId pair");
+        line.Detail.ShouldContain("a pair of axes of its own that is not drawn");
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
     }
 
@@ -1361,33 +1301,11 @@ public sealed partial class ChartRendererTests
     // ------------------------------------------------- stacked and no room ---
 
     /// <summary>
-    /// A series' own <c>c:smooth</c> in a stacked plot rides on a series that is not drawn:
-    /// <c>unsupported</c>, and no W4004, whose sentence is about segments that were drawn.
+    /// A stacked area beside a line on one pair of axes is drawn, and reported on §12's stacked row —
+    /// "<c>c:grouping</c> stacked or percentStacked on a bar, line or area plot" — and not on its family's.
     /// </summary>
     [Fact]
-    public void A_smoothed_series_in_a_stacked_line_plot_is_unsupported_and_raises_no_W4004()
-    {
-        Plan(Chart(
-            LinePlot(Line(0, "stacked", [10.0, 20.0]) with { Smooth = true }) with { Grouping = Grouping.Stacked },
-            Axes())).ShouldNotBeNull();
-
-        CompatibilityReport report = Report();
-        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
-        report.Warnings.ShouldNotContain(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SmoothRenderedStraight, StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// A stacked plot left out beside a drawn line is reported on §12's stacked row — "<c>c:grouping</c>
-    /// stacked or percentStacked on a bar, line or area plot" — and not on its family's.
-    /// </summary>
-    /// <remarks>
-    /// The area family draws, so a stacked area on the line's own pair is planned as §3.4's stacked
-    /// arm plans it — its frame shares the line's axes and W4003 says its series are not drawn —
-    /// rather than omitted with W4002 as a family no plan drew; the row it lands on is the same.
-    /// </remarks>
-    [Fact]
-    public void A_stacked_plot_left_out_beside_a_drawn_line_is_reported_on_the_stacked_row()
+    public void A_stacked_area_beside_a_line_is_drawn_and_reported_on_the_stacked_row()
     {
         ChartPlot area = ColumnPlot() with
         {
@@ -1402,16 +1320,13 @@ public sealed partial class ChartRendererTests
             PlotArea = new PlotArea(Layout: null, [LinePlot(Line(0, "drawn", [10.0, 20.0, 30.0])), area], Axes(), Fill: null, Line: null),
         };
 
-        Polylines(Paint(chart), Accent1).ShouldHaveSingleItem();
+        IReadOnlyList<IrOp> ops = Paint(chart);
+        Polylines(ops, Accent1).ShouldHaveSingleItem();
+        ops.OfType<IrFillPathOp>().Count(static op => op.Rgba == Accent2).ShouldBe(1);
 
         CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.GroupingNotSupported, StringComparison.Ordinal))
-            .ShouldHaveSingleItem()
-            .Message.ShouldBe("Grouping 'stacked' not supported; series not rendered");
-        report.Warnings.ShouldNotContain(static warning =>
-            string.Equals(warning.Code, ChartWarnings.ChartTypeNotSupported, StringComparison.Ordinal));
-        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
+        report.Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal));
+        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Rendered);
         report.Features.ShouldNotContain(
             static entry => string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal),
             "§12 gives a stacked area the stacked row, not the area row");

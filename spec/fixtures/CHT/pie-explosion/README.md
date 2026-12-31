@@ -17,7 +17,7 @@ Five sheets, one pie each (35/25/22/18, `firstSliceAng` 0), in a stated 360 × 2
 | `all-10`, `all-25`, `all-50` | the whole series at three magnitudes, so the offset is read as a **function of N** rather than at one point |
 | `one-25` | one slice only — the arm that separates "the chart's radius shrank" from "this slice moved", which the whole-series sheets cannot |
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 `c:explosion` is written on the **`c:ser`** for a whole-series explosion and inside a **`c:dPt`**
 (beside its `c:idx`) for a single slice, and **the two behave differently**. That is the finding the
@@ -42,15 +42,11 @@ The pie shrinks so the exploded figure occupies the radius the unexploded one wo
 | 25 | (17.65, −8.99) | (**17.65**, **−8.99**) |
 | 50 | (29.42, −14.99) | (**29.41**, **−14.98**) |
 
-**One slice — the law does not hold.** With `c:explosion 25` on a single `c:dPt`, the radius does
-**not** shrink (all four slices stay at 99.03) and the exploded slice moves **10.88 pt**, where
-`(N/100)·r` predicts 24.76.
-
-10.88 pt is within 0.13 pt of the distance from that slice's outermost point to the chart area's
-bottom edge (centre y 232.68 + r 99.03 = 331.71; chart area ends at 342.72; margin **11.01 pt**).
-That is consistent with Excel moving the slice as far as it can without leaving the chart area — and
-it is **one sample against one boundary**, so **Open 21** carries the question. Until it is settled a
-point's own explosion is not drawn, and is reported (§3.3).
+**One slice — the same law, and an end to it.** With `c:explosion 25` on a single `c:dPt`, the radius does **not** shrink (all
+four slices stay at 99.03) and the exploded slice moves **10.88 pt**, where `(N/100)·r` gives 24.76. 10.88 pt is the distance
+from that slice's outermost point to the chart area's bottom edge (centre y 232.68 + r 99.03 = 331.71; the chart area ends at
+342.72): a slice stops there. Thirteen charts of one slice each at 5 to 150 %, at four mid-angles and in two frames, move by the
+law until they reach the edge (30 December 2026, §3.3).
 
 ## Excel verdict: opens
 
@@ -58,19 +54,17 @@ An ordinary workbook; Excel wrote every `c:explosion` itself.
 
 ## Expectation at this milestone
 
-**Drawn, the whole-series explosions included.** A conversion draws all five pies through FS-05 §3.3. On
-`all-10`, `all-25` and `all-50` the radius shrinks and every slice moves out by the two laws above, which
-is `rendered`. On `one-25` the slice stays in place, and `F-CHT-pie-explosion` is `approximated` with
-**W4007** — one occurrence, on that chart. `none` carries **no** `c:explosion` element at all.
+**Drawn, all five.** On `all-10`, `all-25` and `all-50` the radius shrinks and every slice moves out by the two laws above. On
+`one-25` that one slice moves, as far as the chart's edge. `none` carries **no** `c:explosion` element at all. Nothing about
+them is reported.
 
-No label is owed: in the `c:dLbls` Excel wrote here every flag that asks for one is 0, so W4013 is not
-raised. No golden IR.
+No label is owed: in the `c:dLbls` Excel wrote here every flag that asks for one is 0. No golden IR.
 
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion answers **exit 1**,
 and the difference is stated rather than accidental (FS-09 §5). A conversion draws all five charts and
-refuses nothing: it reports `one-25`'s explosion `approximated` with **W4007**. A diagnose runs no
+refuses nothing. A diagnose runs no
 LAYOUT, so it offers no chart part to a renderer and each of the five keeps FS-05
 §12's sentence: **W4021**, and every construct §12's table keys on reported `unsupported` —
 `F-CHT-data-labels`, `F-CHT-legend`, `F-CHT-pie`, `F-CHT-series-colors` and `F-CHT-title` five times

@@ -49,7 +49,7 @@ the eighteen dates is on the page and there is no `#`.
 
 These are `CHT/date-axis`'s bytes, and the two verbs part over them as that fixture's README states:
 `rendlio sheets diagnose` answers **exit 2** where a conversion answers **exit 1** (FS-09 §5). The conversion
-draws the three line charts, with the date axis as a category axis (W4017). A diagnose lays nothing out, so each
+draws the three line charts. A diagnose lays nothing out, so each
 chart keeps **W4021** and FS-05 §12's constructs are reported `unsupported`, three times each.
 
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` holds the difference.

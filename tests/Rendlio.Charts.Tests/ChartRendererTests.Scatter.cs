@@ -340,43 +340,22 @@ public sealed partial class ChartRendererTests
         report.Warnings.Any(static warning => warning.Code == ChartWarnings.ChartTypeNotSupported).ShouldBeFalse();
     }
 
-    /// <summary>The same rule the other way round: a bar chart's scatter plot on the bars' pair is reported.</summary>
+    /// <summary>§3.5: a scatter on the bars' own pair stands among the categories, x = 1 in the middle of the first slot.</summary>
     [Fact]
-    public void A_scatter_plot_on_the_bar_plots_pair_is_reported_and_the_bars_are_drawn()
+    public void A_scatter_plot_on_the_bar_plots_pair_stands_among_the_categories()
     {
-        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], Symbol("circle"))) with { AxisIds = [1, 2] };
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(2, [1, 2.5], [3, 4], Symbol("square"))) with { AxisIds = [1, 2] };
 
-        Plan(Chart(ColumnPlot(), Axes()) with { PlotArea = new PlotArea(null, [ColumnPlot(), scatter], Axes(), null, null) }).ShouldNotBeNull();
+        ChartPlan plan = Plan(Chart(ColumnPlot(), Axes()) with { PlotArea = new PlotArea(null, [ColumnPlot(), scatter], Axes(), null, null) }).ShouldNotBeNull();
+
+        IrRect rect = PlotRect(plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300)));
+        double slot = rect.W / 3.0;
+        MarkerCentres(plan).Select(static centre => centre.X).ShouldBe([rect.X + (0.5 * slot), rect.X + (2.0 * slot)], 0.001);
 
         CompatibilityReport report = Report();
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
-        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
-
-        // The omitted plot's own constructs go with it rather than vanishing (§1's fourth bullet).
-        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Unsupported);
-    }
-
-    /// <summary>§5.1: a scatter plot on a second pair is the secondary group — W4019, and not drawn.</summary>
-    [Fact]
-    public void A_scatter_plot_on_a_second_pair_is_the_secondary_group()
-    {
-        ChartPlot first = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1, 2], [3, 4], null));
-        ChartPlot second = ScatterPlotOf(ScatterStyle.LineMarker, ScatterSeriesOf(1, [1, 2], [300, 400], null) with { Smooth = true }) with { AxisIds = [5, 6] };
-        IReadOnlyList<ChartAxis> axes =
-        [
-            ValueAxisOf(ScatterX, ScatterY),
-            ValueAxisOf(ScatterY, ScatterX),
-            ValueAxisOf(5, 6, deleted: true),
-            ValueAxisOf(6, 5),
-        ];
-
-        Plan(ScatterChart([first, second], axes)).ShouldNotBeNull();
-
-        CompatibilityReport report = Report();
-        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBe(1);
-        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Smooth).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>Two scatter plots on one pair are both drawn, each axis scaled over the two.</summary>

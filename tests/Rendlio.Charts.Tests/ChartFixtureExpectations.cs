@@ -131,8 +131,8 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> BarCategories => ["Q1", "Q2", "Q3", "Q4"];
 
     /// <summary>
-    /// Its value-axis labels: §5 over −400…600 gives −600 … 800 at 200, through General, and the seven divisions
-    /// fit between the frame's edges, less the line of the axis title.
+    /// Its value-axis labels: §5 over −400…600 gives −600 … 800 at 200, and step 7 has room for the six divisions
+    /// its padded data take between the frame's edges, less the line of the axis title. Through General.
     /// </summary>
     internal static IReadOnlyList<string> BarValueLabels => ["-600", "-400", "-200", "0", "200", "400", "600", "800"];
 
@@ -363,14 +363,20 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart A's segment count per slice: <c>⌈θ / 90°⌉</c> — 144° is two, 90° exactly is one.</summary>
     internal static IReadOnlyList<int> PieAngleSegments => [2, 1, 1, 1];
 
-    /// <summary>Chart A's plot top: the frame's 141.12 and the 40.8 pt the title takes.</summary>
-    internal const double PieAnglePlotTop = 181.9182;
+    /// <summary>Chart A's one exploded slice, the third.</summary>
+    internal const int PieAngleExploded = 2;
+
+    /// <summary>How far it moves: a quarter of the radius.</summary>
+    internal const double PieAngleExplosion = 22.58;
+
+    /// <summary>Chart A's plot top: the frame's 141.12 and the 40.7 pt the title takes.</summary>
+    internal const double PieAnglePlotTop = 181.8182;
 
     /// <summary>Chart A's plot height: the frame's bottom edge less §4 step 1's 11 pt, less that top.</summary>
-    internal const double PieAnglePlotHeight = 180.5218;
+    internal const double PieAnglePlotHeight = 180.6218;
 
     /// <summary>Chart A's radius: half the plot's height, its shorter side.</summary>
-    internal const double PieAngleRadius = 90.2609;
+    internal const double PieAngleRadius = 90.3109;
 
     /// <summary>Chart B's categories, in point order.</summary>
     internal static IReadOnlyList<string> PieSignCategories => ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
@@ -423,7 +429,7 @@ internal static class ChartFixtureExpectations
     /// The style sheets' <c>rect_plot</c>: §4 steps 1–5 over a 312.48 × 232.32 pt frame at (50.4, 170.16) — the
     /// four margins desktop Excel itself leaves, to a tenth of a point.
     /// </summary>
-    internal static (double X, double Y, double W, double H) StylePlot => (71.2684, 210.9582, 219.6446, 166.4647);
+    internal static (double X, double Y, double W, double H) StylePlot => (71.2457, 210.9618, 219.6673, 166.4636);
 
     /// <summary>
     /// The top of the style sheets' horizontal scale: §5 over x 1 … 6.5 pads to 6.825, and the room the
@@ -441,10 +447,10 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> StyleLabelsAcross => ["0", "2", "4", "6", "8"];
 
     /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
-    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 210.9582, 211.7638, 166.4647);
+    internal static (double X, double Y, double W, double H) TextXPlot => (71.2457, 210.9618, 211.7864, 166.4636);
 
     /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
-    internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 210.9582, 179.2153, 136.7165);
+    internal static (double X, double Y, double W, double H) DatesPlot => (100.9939, 210.9618, 179.2380, 136.7153);
 
     /// <summary>
     /// The <c>Dates</c> sheet's horizontal labels: §5 over 2 … 22 with room for five divisions gives 0 … 25 at

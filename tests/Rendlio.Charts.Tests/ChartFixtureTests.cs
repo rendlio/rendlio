@@ -151,12 +151,9 @@ public sealed class ChartFixtureTests
     /// landed that "landing the first family therefore has to red this package on purpose". RE-1244
     /// landed FS-05 §3.1's two clustered bar families and took <c>chart2</c> (column) and
     /// <c>chart3</c> (bar) off §12's sentence; RE-1163's line family (§3.2) takes two more:
-    /// <c>chart4</c>, the line with markers, and <c>chart5</c>, whose percent-stacked line plot is
-    /// planned as §3.1's stacked bars are — frame, axes and legend drawn, the series not, and W4003
-    /// saying so; and its area family (§3.4) takes <c>chart7</c>, whose area plot is drawn on the
-    /// date/value pair its <c>c:axId</c>s name — the first drawable plot in the part, so its pair is
-    /// the one drawn — while the line plot beside it, on the second pair, is §5.1's secondary group:
-    /// not drawn, and W4019 saying so. Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
+    /// <c>chart4</c>, the line with markers, and <c>chart5</c>, a percent-stacked line; and its area
+    /// family (§3.4) takes <c>chart7</c>, whose area plot is drawn on the date/value pair its
+    /// <c>c:axId</c>s name, with the line plot beside it on the second pair (§5.1). Its pie (§3.3) takes <c>chart1</c> — exploded, labelled, titled,
     /// with a legend and a picture-filled chart area. And its scatter family (§3.5) takes <c>chart6</c>,
     /// a <c>smoothMarker</c> scatter whose one series states <c>c:symbol val="none"</c>: drawn without
     /// markers. The doughnut alone keeps §12's sentence.
@@ -212,51 +209,31 @@ public sealed class ChartFixtureTests
             Features.F_CHT_Title,
             Features.F_CHT_Legend,
             Features.F_CHT_Scatter,
+            Features.F_CHT_Line,
+            Features.F_CHT_Markers,
+            Features.F_CHT_Smooth,
+            Features.F_CHT_Stacked,
+            Features.F_CHT_SecondaryAxis,
+            Features.F_CHT_PieExplosion,
+            Features.F_CHT_ManualLayout,
         })
         {
             run.Reports(id).ShouldBeFalse(id);
         }
 
-        // chart1's series explosion and chart4's manual layout are drawn, so they are out of a convert
-        // report with the rest. chart4's smooth line is too, but chart7's second line plot is a curve that is
-        // left out: it states no c:smooth, and Excel then draws one (§3.6).
-        run.Reports(Features.F_CHT_PieExplosion).ShouldBeFalse();
-        run.Feature(Features.F_CHT_Smooth).Status.ShouldBe(FeatureStatus.Unsupported);
-        run.Reports(Features.F_CHT_ManualLayout).ShouldBeFalse();
-
-        // The labels are chart1's and chart6's, neither drawn at this milestone (W4013).
+        // chart1's labels are placed by best fit, which has a part no rule was found for (W4013, Open 17).
         run.Feature(Features.F_CHT_DataLabels).Status.ShouldBe(FeatureStatus.Approximated);
-        run.All(ChartWarnings.DataLabelsNotRendered).Select(static warning => warning.Location?.ObjectId)
-            .ShouldBe(["Pie 1", "Scatter 6"], ignoreOrder: true);
+        run.All(ChartWarnings.DataLabelsApproximated).Select(static warning => warning.Location?.ObjectId)
+            .ShouldBe(["Pie 1"]);
 
-        // chart5's stacked line plot: its frame drawn, W4003 for the series it does not draw — and for their
-        // markers, which Excel gives a line that states none.
-        run.All(ChartWarnings.GroupingNotSupported).ShouldHaveSingleItem()
-            .Message.ShouldBe("Grouping 'percentStacked' not supported; series not rendered");
-
-        // chart7: the area plot drawn on its own pair, the line plot on the second pair left out as
-        // §5.1's secondary group — W4019, and no W4002, because the line family is drawn at this
-        // milestone and it is the pair that is not — and the c:dateAx the area is drawn on, laid out
-        // as a category axis (W4017).
+        // chart7: its c:dateAx stands over names, so it is a category axis (W4017).
         run.All(ChartWarnings.ChartTypeNotSupported).ShouldBeEmpty();
-        run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldHaveSingleItem();
+        run.All(ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBeEmpty();
         run.All(ChartWarnings.DateAxisTreatedAsCategory).ShouldHaveSingleItem();
         run.Feature(Features.F_CHT_DateAxis).Status.ShouldBe(FeatureStatus.Approximated);
 
-        // And the ids the undrawn doughnut — and chart7's omitted line half — still carry are
-        // `unsupported`, which is what keeps the run at exit 2: RUBRIC §8 is unmoved for every tag
-        // that is still beyond the release.
-        foreach (string id in new[]
-        {
-            Features.F_CHT_Line,
-            Features.F_CHT_Markers,
-            Features.F_CHT_Other,
-            Features.F_CHT_Stacked,
-            Features.F_CHT_SecondaryAxis,
-        })
-        {
-            run.Feature(id).Status.ShouldBe(FeatureStatus.Unsupported, id);
-        }
+        // And the undrawn doughnut is what keeps the run at exit 2.
+        run.Feature(Features.F_CHT_Other).Status.ShouldBe(FeatureStatus.Unsupported);
 
         run.Report.Result.ExitCode.ShouldBe(2);
     }

@@ -1,6 +1,6 @@
 # CHT/secondary-axis — how Excel binds a series to a second value axis
 
-**Exercises:** FS-05 **§1** and **§5.1**. Registered on `F-CHT-secondary-axis` (M4).
+**Exercises:** FS-05 **§1** and **§5.1**. Registered on `F-CHT-secondary-axis` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m4`,
@@ -21,7 +21,7 @@ The two series are a decade apart on purpose — `Units` 12/19/7/15 against `Rev
 1400/2100/800/1750. If the secondary axis scaled with the primary the two would be indistinguishable;
 the ranges are chosen to make independence visible in the rendered tick labels.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **Excel writes a second chart-type element, not a second series in the first.** `c:plotArea` holds
 two `c:barChart` children (two `c:lineChart` on the line sheet), one per axis group, each with its
@@ -49,24 +49,23 @@ single `c:barChart` and two axes at `axPos=l` with gridlines on, scaled 0–2500
 has no data of its own" is a state Excel's own writer does not produce, and this fixture records the
 collapse rather than a four-axis chart with an empty primary.
 
-One reading here is **not** about secondary axes and is deliberately not acted on: the primary axis
-divides into 10 where FS-05 §5 step 7 caps at 9. That belongs to FS-05 **Open 6** (the auto-scale
-ladder), and one sample is not the fixture matrix Open 6 asks for.
-
 ## Excel verdict: opens
 
 Excel wrote the four-axis shape itself, so the package is by construction one it loads.
 
 ## Expectation at this milestone
 
-**The first axis pair drawn, the second left out.** All three charts are clustered column or line
-charts, which `ChartRenderer` draws, so no part keeps FS-05 §12's W4021. On `two-axes` and
-`two-axes-line` the plot bound to the second `c:axId` pair is a secondary axis group, which a
-conversion does not draw: `F-CHT-secondary-axis` at `unsupported` with **W4019** per chart, and the
-omitted plot's own `F-CHT-column-clustered` or `F-CHT-line` at `unsupported` beside it; the plot on the
-first pair is drawn. `all-secondary` is drawn whole. No chart asks for a data label: every `c:show…` flag
-is 0. This package carries no golden IR. When §5.1 lands, W4019
-is retired and this fixture's axis table is what the assertions pin.
+**Drawn, both pairs.** `two-axes` has its second series' columns over the first one's, on the scale at the right; `two-axes-line`
+the same with two lines; `all-secondary` one pair. Nothing about them is reported. No chart asks for a data label: every
+`c:show…` flag is 0. This package carries no golden IR; `tests/Rendlio.Charts.Tests/ChartProbeRenderTests.cs` holds the axes to
+the numbers Excel printed.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion refuses nothing, and the difference is stated
+rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no chart part to a renderer and each keeps FS-05
+§12's sentence — **W4021**, one per part, and every construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback.
+The row is `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`', and it asserts that the two verbs differ.
 
 ## Do not re-pack this file
 

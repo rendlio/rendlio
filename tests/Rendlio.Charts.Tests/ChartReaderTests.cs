@@ -300,7 +300,7 @@ public sealed class ChartReaderTests
         plot.Element.ShouldBe("doughnutChart");
         plot.FirstSliceAng.ShouldBe(0);
 
-        // c:explosion val="0" is stated and is zero — §3.3's W4007 fires above zero, and telling
+        // c:explosion val="0" is stated and is zero, which moves nothing — and telling
         // the two apart is the renderer's job with the value this carries.
         plot.Series.ShouldHaveSingleItem().Explosion.ShouldBe(0);
     }
@@ -1099,6 +1099,136 @@ public sealed class ChartReaderTests
             """)).ShouldNotBeNull();
         plain.StatesEffects.ShouldBeFalse();
         plain.PlotArea.Line.ShouldNotBeNull().NoLine.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// §4.8: everything a label of one point may state is read — its text with its fields, its place, its look and
+    /// its layout — and the series' own flags beside it; a separator that is nothing but a new line is one.
+    /// </summary>
+    [Fact]
+    public void A_points_own_label_is_read_whole()
+    {
+        const string C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
+        DataLabels labels = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:pieChart><c:ser><c:idx val="0"/><c:dLbls>
+            <c:dLbl><c:idx val="2"/>
+              <c:layout><c:manualLayout><c:x val="-0.05"/><c:y val="0.1"/></c:manualLayout></c:layout>
+              <c:tx><c:rich><a:bodyPr/><a:p>
+                <a:fld id="1" type="CELLRANGE"><a:t>[CELLRANGE]</a:t></a:fld><a:r><a:t>: </a:t></a:r><a:fld id="2" type="VALUE"><a:t>[VALUE]</a:t></a:fld>
+              </a:p></c:rich></c:tx>
+              <c:spPr><a:solidFill><a:srgbClr val="FFFF99"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></c:spPr>
+              <c:dLblPos val="outEnd"/><c:showVal val="1"/>
+              <c:extLst><c:ext uri="x"><c15:showDataLabelsRange xmlns:c15="{C15}" val="1"/></c:ext></c:extLst>
+            </c:dLbl>
+            <c:dLbl><c:idx val="3"/><c:delete val="1"/></c:dLbl>
+            <c:numFmt formatCode="0.0" sourceLinked="0"/>
+            <c:showCatName val="1"/><c:showPercent val="1"/><c:separator>
+            </c:separator><c:showLeaderLines val="1"/>
+            <c:leaderLines><c:spPr><a:ln w="19050"/></c:spPr></c:leaderLines>
+            </c:dLbls></c:ser></c:pieChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0].Labels.ShouldNotBeNull();
+
+        labels.Deleted.ShouldBeFalse();
+        (labels.ShowCategoryName, labels.ShowPercent, labels.ShowValue).ShouldBe((true, true, null));
+        labels.Separator.ShouldNotBeNull().Trim(' ').ShouldBe("\n");
+        labels.ShowLeaderLines.ShouldBe(true);
+        labels.LeaderLine.ShouldNotBeNull().WidthPt.ShouldBe(1.5);
+        labels.NumberFormat.ShouldNotBeNull().FormatCode.ShouldBe("0.0");
+
+        labels.Points.Select(static point => point.Idx).ShouldBe([2, 3]);
+        DataLabels own = labels.Points[0].Labels;
+        own.ShowRange.ShouldBeTrue();
+        own.ShowValue.ShouldBe(true);
+        own.Position.ShouldBe("outEnd");
+        (own.Layout.ShouldNotBeNull().X, own.Layout.Y).ShouldBe((-0.05, 0.1));
+        own.Fill.ShouldNotBeNull().Solid.ShouldBe(Rgba.FromRgb(0xFF, 0xFF, 0x99));
+        own.Line.ShouldNotBeNull().WidthPt.ShouldBe(0.75);
+        own.Runs.ShouldNotBeNull().Select(static run => (run.Field, run.Field is null ? run.Text : string.Empty))
+            .ShouldBe([("CELLRANGE", string.Empty), (null, ": "), ("VALUE", string.Empty)]);
+        labels.Points[1].Labels.Deleted.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// §4.8: beside anything but a pie it is the labels' extension that asks for leader lines, while the element's own
+    /// flag is 0; a run of nothing but a new line between two fields is a line's end.
+    /// </summary>
+    [Fact]
+    public void Leader_lines_of_a_label_extension_and_a_run_of_one_new_line_are_read()
+    {
+        const string C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
+        DataLabels labels = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:barChart><c:ser><c:dLbls>
+            <c:dLbl><c:idx val="0"/><c:tx><c:rich><a:p><a:fld type="CELLRANGE"><a:t>[CELLRANGE]</a:t></a:fld><a:r><a:t>
+            </a:t></a:r><a:fld type="VALUE"><a:t>[VALUE]</a:t></a:fld></a:p></c:rich></c:tx><c:showVal val="1"/></c:dLbl>
+            <c:showVal val="1"/><c:showLeaderLines val="0"/>
+            <c:extLst><c:ext uri="x" xmlns:c15="{C15}"><c15:showLeaderLines val="1"/><c15:leaderLines><c:spPr><a:ln w="9525"/></c:spPr></c15:leaderLines></c:ext></c:extLst>
+            </c:dLbls></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0].Labels.ShouldNotBeNull();
+
+        labels.ShowLeaderLines.ShouldBe(true);
+        labels.LeaderLine.ShouldNotBeNull().WidthPt.ShouldBe(0.75);
+        IReadOnlyList<ChartTextRun> runs = labels.Points.ShouldHaveSingleItem().Labels.Runs.ShouldNotBeNull();
+        runs.Count.ShouldBe(3);
+        runs[1].Text.Trim(' ').ShouldBe("\n");
+    }
+
+    /// <summary>§3.1: the colour of negative bars stands in the series' extension.</summary>
+    [Fact]
+    public void The_colour_of_negative_bars_is_read()
+    {
+        const string C14 = "http://schemas.microsoft.com/office/drawing/2007/8/2/chart";
+        ChartSeries series = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:barChart><c:ser><c:invertIfNegative val="1"/><c:extLst><c:ext uri="x" xmlns:c14="{C14}">
+            <c14:invertSolidFillFmt><c14:spPr><a:solidFill><a:srgbClr val="C04A2C"/></a:solidFill><a:ln><a:noFill/></a:ln></c14:spPr></c14:invertSolidFillFmt>
+            </c:ext></c:extLst></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        series.InvertIfNegative.ShouldBe(true);
+        series.InvertFill.ShouldNotBeNull().Solid.ShouldBe(Rgba.FromRgb(0xC0, 0x4A, 0x2C));
+        series.InvertLine.ShouldNotBeNull().NoLine.ShouldBeTrue();
+    }
+
+    /// <summary>§4.8: the texts "Value From Cells" takes its labels from stand in the series' extension.</summary>
+    [Fact]
+    public void The_cells_a_series_takes_its_labels_from_are_read()
+    {
+        const string C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
+        ChartSeries series = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:barChart><c:ser><c:idx val="0"/><c:extLst><c:ext uri="x"><c15:datalabelsRange xmlns:c15="{C15}">
+            <c15:f>Sheet1!$C$2:$C$4</c15:f><c15:dlblRangeCache><c:ptCount val="3"/><c:pt idx="0"><c:v>low</c:v></c:pt><c:pt idx="2"><c:v>high</c:v></c:pt></c15:dlblRangeCache>
+            </c15:datalabelsRange></c:ext></c:extLst></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0].Series[0];
+
+        series.LabelRange.ShouldNotBeNull().Points.Select(static point => (point.Idx, point.Text)).ShouldBe([(0, "low"), (2, "high")]);
+    }
+
+    /// <summary>§5.2: what a date axis counts in, and what its major unit does; a word that is none of the three is the schema's days.</summary>
+    [Fact]
+    public void The_units_of_a_date_axis_are_read()
+    {
+        IReadOnlyList<ChartAxis> axes = ChartRun.Model(Wrap("""
+            <c:plotArea>
+            <c:dateAx><c:axId val="1"/><c:baseTimeUnit val="days"/><c:majorUnit val="3"/><c:majorTimeUnit val="months"/></c:dateAx>
+            <c:dateAx><c:axId val="2"/><c:baseTimeUnit val="years"/><c:majorTimeUnit val="weeks"/></c:dateAx>
+            <c:dateAx><c:axId val="3"/></c:dateAx>
+            </c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Axes;
+
+        axes.Select(static axis => (axis.BaseTimeUnit, axis.MajorTimeUnit, axis.MajorUnit))
+            .ShouldBe([(TimeUnit.Days, TimeUnit.Months, 3.0), (TimeUnit.Years, TimeUnit.Days, null), (null, null, null)]);
+    }
+
+    /// <summary>§3.1: a plot's <c>c:serLines</c> is kept with the line it states.</summary>
+    [Fact]
+    public void Series_lines_keep_their_own_line()
+    {
+        ChartPlot plot = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:grouping val="stacked"/><c:serLines><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:serLines></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull().PlotArea.Plots[0];
+
+        plot.Decorations.ShouldBe(["serLines"]);
+        LineStyle line = plot.SeriesLine.ShouldNotBeNull();
+        (line.WidthPt, line.Color).ShouldBe((1.0, Rgba.FromRgb(0xFF_0000u)));
     }
 
     /// <summary>One model as a deep, order-sensitive string, for the determinism row.</summary>

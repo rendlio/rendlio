@@ -139,11 +139,11 @@ public sealed class DiagnoseConvertRungTests
             "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
             + "sentence.",
         ["CHT/data-labels-defaults"] =
-            "same, over eighteen charts of the five drawn families, each converted with its labels "
-            + "approximated (W4013) and left by a diagnose at FS-05 §12's sentence.",
+            "same, over eighteen charts of the five drawn families with their data labels, those of the three "
+            + "pies placed by best fit (W4013), and all left by a diagnose at FS-05 §12's sentence.",
         ["CHT/date-axis"] =
-            "same, for a c:lineChart: three line charts on a c:dateAx, which the conversion draws with "
-            + "the date axis as a category axis (W4017) and a diagnose leaves at FS-05 §12's sentence.",
+            "same, for a c:lineChart: three line charts on a c:dateAx, which the conversion draws on a time "
+            + "scale and a diagnose leaves at FS-05 §12's sentence.",
         ["CHT/legend-positions"] =
             "same, over eight clustered column charts whose legends sit at every c:legendPos, overlay "
             + "the plot, wrap and clip (W4012) — all drawn by the conversion, all left at FS-05 §12's "
@@ -164,6 +164,11 @@ public sealed class DiagnoseConvertRungTests
             "the same sentence for FS-05 §3.5's family: seven c:scatterChart parts the conversion draws "
             + "and grades — W4009, W4014, W4001 and W4022 at info and warn, nothing unsupported "
             + "— which a diagnose offers to no renderer and leaves at FS-05 §12's sentence.",
+        ["CHT/secondary-axis"] =
+            "same, over two column charts and a line chart whose series stand on two pairs of axes, all drawn by "
+            + "the conversion since RE-1272.",
+        ["CHT/stacked-groupings"] =
+            "same, over thirteen stacked charts and a clustered one, all drawn by the conversion since RE-1272.",
         ["CHT/series-color-cycle"] =
             "same: an eighteen-series line chart the conversion draws, clipping its legend with W4012, "
             + "and a diagnose leaves at FS-05 §12's sentence.",
@@ -179,11 +184,13 @@ public sealed class DiagnoseConvertRungTests
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
         ["CHT/pie-explosion"] =
-            "same, over five pie charts since RE-1163 drew FS-05 §3.3's pie: the conversion reports "
-            + "one point's own explosion approximated (W4007) and refuses "
-            + "nothing, while a diagnose leaves all five at FS-05 §12's sentence.",
+            "same, over five pie charts since RE-1163 drew FS-05 §3.3's pie: the conversion draws them, "
+            + "exploded slices and all, while a diagnose leaves all five at FS-05 §12's sentence.",
         ["CHT/pie-firstsliceang"] =
             "same, over the three pies of FS-05 §3.3's render fixture.",
+        ["REAL/survey"] =
+            "same: a whole workbook whose answers stand in a chart of stacked bars, and nothing else that either verb "
+            + "refuses.",
         ["REAL/yearly-budget"] =
             "same: a whole workbook whose summary has one clustered column chart, and nothing else that either "
             + "verb refuses.",
@@ -378,22 +385,22 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a THIRTY-SECOND row added to silence a real gap, because
+        // its reason — but it would pass a THIRTY-FIFTH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it. The eleventh
         // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
         // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            31,
-            "thirty-one stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            34,
+            "thirty-four stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks and the FS-02 one of "
             + "other calendars, whose letters no bundled face has, which FS-09 §5 rules outside a "
-            + "diagnose; and twenty-three fixtures whose charts a conversion draws and a diagnose "
+            + "diagnose; and twenty-six fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — twelve of bar charts, two of "
             + "those on a chart sheet, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
             + "beside an area-and-line combo, two of pies, one of scatters, "
-            + "two of several families, and one whole workbook. A thirty-second is an "
+            + "four of several families, and two whole workbooks. A thirty-fifth is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }

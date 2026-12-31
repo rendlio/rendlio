@@ -137,8 +137,9 @@ public sealed partial class ChartRendererTests
         lines[0].ShouldContain(static op => op.SizePt == 20.0);
         lines.Skip(1).SelectMany(static line => line).ShouldAllBe(static op => op.SizePt == 10.0);
 
-        // §4 step 2: the title's lines and 20.1 pt, each line as high as its tallest run's own font makes it.
-        double band = 20.1 + lines.Sum(static line => LineFactor * line.Max(static op => op.SizePt));
+        // §4 step 2: the title's lines and 9 pt, each line as high as its tallest run's own font makes it, and then
+        // what any plot with a value axis beside it keeps.
+        double band = 9.0 + EndLabelInset + lines.Sum(static line => LineFactor * line.Max(static op => op.SizePt));
         (plot.Y - FrameTop).ShouldBe(band, 0.001, "the plot starts where the title band ends");
 
         // §4 step 2: "title centred horizontally in the band", line by line.

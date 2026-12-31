@@ -39,31 +39,6 @@ public sealed partial class ChartRendererTests
             .ShouldBeEmpty();
     }
 
-    /// <summary>§3.4's stacked arm: the frame draws, the series do not, W4003 says so.</summary>
-    [Theory]
-    [InlineData(Grouping.Stacked, "stacked")]
-    [InlineData(Grouping.PercentStacked, "percentStacked")]
-    public void A_stacked_area_plot_draws_its_frame_and_reports_its_series_unsupported(
-        Grouping grouping,
-        string token)
-    {
-        ChartPlan plan = Plan(Chart(
-            AreaPlot(Sparse(0, "first", [10.0, 20.0, 30.0])) with { Grouping = grouping },
-            Axes())).ShouldNotBeNull();
-
-        Polygons(plan).ShouldBeEmpty("a stacked area's series are not drawn at this milestone");
-        Paint(plan).OfType<IrFillRectOp>().ShouldNotBeEmpty("its frame is");
-
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.GroupingNotSupported, StringComparison.Ordinal))
-            .ShouldHaveSingleItem()
-            .Message.ShouldBe($"Grouping '{token}' not supported; series not rendered");
-        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
-        report.Features.Any(static entry => string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal))
-            .ShouldBeFalse("§12 gives a stacked area plot the stacked row and not the area one");
-    }
-
     /// <summary>§7: a gradient fill is drawn as its first stop and reported with W4015.</summary>
     [Fact]
     public void A_gradient_area_fill_is_its_first_stop_and_W4015()
@@ -141,43 +116,11 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// §1: an omitted plot's own constructs are reported with it — a line plot's markers and labels
-    /// on a second axis pair, beside the area this plan draws, do not vanish with the part's §12
-    /// sentence. The line family draws, so it is the pair that leaves this line out: §5.1's
-    /// secondary group.
+    /// §1: a clustered column plot and an area plot on one pair both draw, the area under the columns
+    /// whichever comes first (§4 step 7), and §7's index runs across the two (FS-05 <c>OPEN-35</c>(c)).
     /// </summary>
     [Fact]
-    public void An_omitted_line_plots_markers_and_labels_are_reported_unsupported()
-    {
-        ChartSeries marked = Sparse(1, "demand", [5.0, 6.0, 7.0]) with
-        {
-            Marker = new Marker("circle", null, null, null),
-            Labels = new DataLabels(false, null, true, null, null, null, null, null, null, null, null),
-        };
-
-        IReadOnlyList<ChartAxis> axes =
-        [
-            .. Axes(),
-            Axes()[0] with { Id = 3, CrossAxisId = 4, Deleted = true },
-            Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
-        ];
-
-        ChartPlot line = AreaPlot(marked) with { Element = "lineChart", AxisIds = [3, 4] };
-        Plan(Combo(axes, AreaPlot(Sparse(0, "capacity", [10.0, 20.0, 30.0])), line)).ShouldNotBeNull();
-
-        CompatibilityReport report = Report();
-        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Markers).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Area).ShouldBe(FeatureStatus.Rendered);
-    }
-
-    /// <summary>
-    /// §1: a clustered column plot and an area plot on one pair both draw, in document order, and
-    /// §7's index runs across the two (FS-05 <c>OPEN-35</c>(c)).
-    /// </summary>
-    [Fact]
-    public void A_column_and_an_area_plot_on_one_pair_both_draw_in_document_order()
+    public void A_column_and_an_area_plot_on_one_pair_both_draw_the_area_first()
     {
         ChartPlot columns = ColumnPlot() with { Series = [Series(0, "bars", [10.0, 20.0, 30.0])] };
         ChartPlan plan = Plan(Combo(Axes(), columns, AreaPlot(Sparse(1, "area", [5.0, 25.0, 15.0])))).ShouldNotBeNull();
@@ -193,7 +136,7 @@ public sealed partial class ChartRendererTests
 
         bars.Count.ShouldBe(3);
         ((IrFillPathOp)ops[area]).Rgba.ShouldBe(ThemeAccent2.Value, "the area is the part's second series");
-        bars.ShouldAllBe(at => at < area, "the bar plot comes first in document order and is painted first");
+        bars.ShouldAllBe(at => at > area, "the bar plot comes first in document order and is painted over the area");
 
         CompatibilityReport report = Report();
         Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
@@ -217,31 +160,6 @@ public sealed partial class ChartRendererTests
             string.Equals(entry.Id, Features.F_CHT_Area, StringComparison.Ordinal));
         area.Status.ShouldBe(FeatureStatus.Unsupported);
         area.Detail.ShouldNotBeNull().ShouldContain("OPEN-37");
-    }
-
-    /// <summary>An area plot on a second axis pair is §5.1's secondary group: W4019, not drawn.</summary>
-    [Fact]
-    public void An_area_plot_on_a_second_axis_pair_is_W4019s_and_not_drawn()
-    {
-        IReadOnlyList<ChartAxis> axes =
-        [
-            .. Axes(),
-            Axes()[0] with { Id = 3, CrossAxisId = 4, Deleted = true },
-            Axes()[1] with { Id = 4, CrossAxisId = 3, MajorGridlines = false },
-        ];
-
-        ChartPlot area = AreaPlot(Sparse(2, "area", [5.0, 25.0, 15.0])) with { AxisIds = [3, 4] };
-        ChartPlan plan = Plan(Combo(axes, ColumnPlot(), area)).ShouldNotBeNull();
-
-        Polygons(plan).ShouldBeEmpty();
-
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.SecondaryAxisSeriesNotRendered, StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_Area).ShouldBe(FeatureStatus.Unsupported);
-        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
     }
 
     /// <summary>§3.4: an area series' own outline goes round its whole polygon, down to the axis and along it.</summary>

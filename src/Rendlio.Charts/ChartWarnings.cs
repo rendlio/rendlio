@@ -24,7 +24,7 @@ internal sealed record ChartWarning(string Code, WarningSeverity Severity, strin
 /// FS-01 owns the W41xx sub-range and publishes it in <c>Rendlio.Ooxml.ParseWarnings</c>).
 /// </summary>
 /// <remarks>
-/// <para><b>Registered exactly once, and complete.</b> All twenty-one of FS-05's rows are here, not
+/// <para><b>Registered exactly once, and complete.</b> Every one of FS-05's rows are here, not
 /// only the two <see cref="ChartParts"/> raises, for the reason <c>Rendlio.Layout.LayoutWarnings</c>
 /// and <c>Rendlio.Ooxml.ParseWarnings</c> both state from the same position:
 /// <see cref="WarningMessageTable.Create"/> throws on a duplicate code and
@@ -35,8 +35,8 @@ internal sealed record ChartWarning(string Code, WarningSeverity Severity, strin
 /// first grows in the change that first warns, which is the one ordering that cannot be tested
 /// before it matters — <c>Rendlio.Engine.EngineWarnings</c> makes the same argument for FS-07's three
 /// unraised rows. §12 raised the first two (W4021 and W4020); the clustered bar families and the pie
-/// raise most of the rest, W4009 and W4014 are the line and scatter families', and W4004 is raised by nothing
-/// any more: a smoothed line is drawn as the curve it is.</para>
+/// raise most of the rest, W4009 and W4014 are the line and scatter families', and W4003, W4004 and W4007 are raised
+/// by nothing any more: stacks, curves and an exploded slice are drawn. A code that was ever published keeps its row.</para>
 /// <para><b>Templates are the FS text verbatim.</b> The only mechanical change is the placeholder
 /// spelling: FS-05 writes named holes (<c>{name}</c>, <c>{grouping}</c>) and
 /// <see cref="WarningMessageTable.Format"/> is
@@ -53,10 +53,10 @@ public static class ChartWarnings
     /// <summary>§1: a chart-type child no M1S family covers; its plot is omitted.</summary>
     public const string ChartTypeNotSupported = "W4002";
 
-    /// <summary>§3.1/§3.2/§3.4: a stacked or percentStacked grouping; the series are not rendered.</summary>
+    /// <summary>Not raised any more: a stacked or percentStacked grouping whose series were not rendered (§3.1).</summary>
     public const string GroupingNotSupported = "W4003";
 
-    /// <summary>§3.2/§3.5: a smoothed line rendered as straight segments.</summary>
+    /// <summary>Not raised any more: a smoothed line rendered as straight segments (§3.6).</summary>
     public const string SmoothRenderedStraight = "W4004";
 
     /// <summary>§4.5: a manual plot-area layout ignored in favour of the automatic one.</summary>
@@ -65,7 +65,7 @@ public static class ChartWarnings
     /// <summary>§3.3: a pie chart with more than one series; only the first renders.</summary>
     public const string PieExtraSeriesSkipped = "W4006";
 
-    /// <summary>§3.3: <c>c:explosion</c> ignored; the slice is drawn unexploded.</summary>
+    /// <summary>Not raised any more: a slice whose explosion was ignored (§3.3).</summary>
     public const string PieExplosionIgnored = "W4007";
 
     /// <summary>
@@ -86,8 +86,8 @@ public static class ChartWarnings
     /// <summary>§9: legend entries clipped once the reserve is exhausted.</summary>
     public const string LegendEntriesClipped = "W4012";
 
-    /// <summary>§4.8: data labels are not rendered at this milestone.</summary>
-    public const string DataLabelsNotRendered = "W4013";
+    /// <summary>§4.8: a data label that stands or reads otherwise than in Excel.</summary>
+    public const string DataLabelsApproximated = "W4013";
 
     /// <summary>§8: an unknown marker symbol name; a circle is used.</summary>
     public const string UnknownMarkerSymbol = "W4014";
@@ -98,13 +98,13 @@ public static class ChartWarnings
     /// <summary>§5 step 8: a logarithmic axis; the linear scale is used.</summary>
     public const string LogarithmicAxisUnsupported = "W4016";
 
-    /// <summary>§5: a <c>c:dateAx</c> treated as a category axis.</summary>
+    /// <summary>§5.2: a <c>c:dateAx</c> over categories that are no dates, treated as a category axis.</summary>
     public const string DateAxisTreatedAsCategory = "W4017";
 
     /// <summary>§1/§4.1: a chart style part ignored; the built-in defaults are used.</summary>
     public const string ChartStylePartIgnored = "W4018";
 
-    /// <summary>§1: a series bound to a secondary value axis; not rendered.</summary>
+    /// <summary>§5.1: a series on a pair of axes that is not drawn.</summary>
     public const string SecondaryAxisSeriesNotRendered = "W4019";
 
     /// <summary>
@@ -158,7 +158,7 @@ public static class ChartWarnings
             "Rotated chart text rendered as upright glyph stack / horizontal"),
         new(MinorGridlinesNotRendered, WarningSeverity.Info, "Minor gridlines/ticks not rendered"),
         new(LegendEntriesClipped, WarningSeverity.Info, "Legend entries clipped after {0}"),
-        new(DataLabelsNotRendered, WarningSeverity.Info, "Data labels not rendered at this milestone"),
+        new(DataLabelsApproximated, WarningSeverity.Info, "Data labels approximated"),
         new(UnknownMarkerSymbol, WarningSeverity.Warn, "Unknown marker symbol '{0}'; circle used"),
         new(
             FillApproximatedAsSolid,

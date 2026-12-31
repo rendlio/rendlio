@@ -1,6 +1,6 @@
 # CHT/data-labels-defaults — what Excel writes, and draws, for a data label
 
-**Exercises:** FS-05 **§4.8**. Registered on `F-CHT-data-labels` (M4).
+**Exercises:** FS-05 **§4.8**. Registered on `F-CHT-data-labels` (M1).
 
 **Provenance: authored by desktop Excel**, through its own object model, and saved by Excel —
 `docProps/app.xml` reads `<Application>Microsoft Excel</Application>`. That is the point of the
@@ -25,7 +25,7 @@ points is only a number when the frame it sits in is one.
 | `col-crowded` | twelve near-equal columns, the smallest chart where default labels could collide |
 | `col-numfmt` | a series whose cells carry `$#,##0.00`, so the label's number-format **source** can be read against what the label printed |
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **Excel writes no `c:dLblPos` for any default.** The default position is the element's *absence*;
 the effective position is the per-family default below. This is the fixture's single most important
@@ -57,10 +57,13 @@ on the shape's cross-axis to within 0.01 pt):
 | line, scatter | `r` / `l` / `t` / `b` | left edge +10.6 / right edge −10.6 (both baseline +3.28); centred, baseline −11.83 / +18.38 |
 | area | `ctr` | midpoint of the point's value and the axis baseline, +3.30 |
 
-Two arms came back **negative, deliberately**: `col-crowded` drew all twelve labels with none dropped
-or displaced, but its bars rise monotonically so they never actually collided (FS-05 **Open 18**);
-and `pie-leaders` drew **no leader line**, because every label stayed inside its slice (**Open 19**).
-Pie `bestFit` does not fit a single-radius model and FS-05 states no formula for it (**Open 17**).
+Those offsets are one size of text at one gap. What they come from was measured on 30 December 2026 with labels that state a
+fill and an edge: a box 3 pt wider than its text at each end and 1.5 pt higher over and under it, 3 pt from its bar or its
+marker (§4.8). At 10 pt that gives the table above to a twentieth of a point.
+
+`col-crowded` drew all twelve labels with none dropped or displaced, as Excel leaves every label but a pie's. `pie-leaders`
+drew no leader line, because every label stayed inside its slice. The three pies' labels stand by best fit, which Excel moves
+off the middle of a slice by some points, by no rule found (**Open 17**).
 
 ## Excel verdict: opens
 
@@ -70,11 +73,9 @@ an assumption.
 
 ## Expectation at this milestone
 
-**Drawn without their labels.** All eighteen charts are of families `ChartRenderer` draws — clustered
-column, clustered bar, line, area, pie and XY scatter — so a conversion draws each and reports
-`F-CHT-data-labels` at `approximated` with **W4013** per chart: each series' `c:showVal` is 1, and labels
-are not drawn at this milestone. The package carries no golden IR. The numbers above are what the M4
-data-label assertions will pin.
+**Drawn, labels and all.** `tests/Rendlio.Charts.Tests/ChartProbeRenderTests.cs` holds every chart to the values Excel wrote
+on it. On the three pies `F-CHT-data-labels` is `approximated` with **W4013**, for the best fit; on the other fifteen it is
+`rendered`. The package carries no golden IR.
 
 ## Both verbs
 

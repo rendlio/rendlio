@@ -1,7 +1,7 @@
 # CHT/stacked-groupings — what a stacked chart actually stacks
 
 **Exercises:** FS-05 **§3.1**, **§3.2** and **§3.4**'s stacked/percentStacked rules, and **§9**'s
-legend order. Registered on `F-CHT-stacked` (M6).
+legend order. Registered on `F-CHT-stacked` (M1).
 
 **Provenance: authored by desktop Excel** through its own object model and saved by Excel
 (`docProps/app.xml` names Microsoft Excel). Built by `tools/oracle-probe/fs05-charts.ps1 -Verb m6`,
@@ -27,7 +27,7 @@ values" (0 … 45), and one workbook where those coincide would settle nothing.
 | sheet | what it is for |
 |---|---|
 | `col-stacked`, `col-stacked100` | the base pair — `c:overlap`, `c:gapWidth`, the axis over the totals, and percentStacked's `0%` axis |
-| `bar-stacked`, `bar-stacked100` | the same on a **horizontal** value axis, which is where Open 27's one-rung-coarser unit shows |
+| `bar-stacked`, `bar-stacked100` | the same on a **horizontal** value axis, where there is room for fewer labels (§5 step 7) |
 | `line-stacked`, `line-stacked100` | the line family's stacked vertices |
 | `area-stacked`, `area-stacked100` | the area family's stacked polygons |
 | `col-stacked-neg` | mixed signs, with the negative in a **different series in each category** — Gamma, Alpha, Beta, then two at once |
@@ -46,7 +46,7 @@ would otherwise be an inference:
 - `col-clustered-legend` against `col-stacked-legend`. Without it, the reversed legend would equally
   well be a fact about every vertical legend in §9 — which it is not.
 
-## What was measured, and what phase 2 will pin
+## What was measured
 
 **Markup.** A stacked or percentStacked `c:barChart` carries `c:overlap val="100"` and
 `c:gapWidth val="150"`. `c:lineChart` and `c:areaChart` carry neither, in either grouping. A
@@ -70,7 +70,7 @@ series order, negatives down from zero in series order, and a positive series af
 starting at the previous **positive** cumulative (Q3's Gamma sits on Alpha's top at 188.64, skipping
 Beta's −15).
 
-**Area stacks by a signed running sum.** Every polygon vertex of `area-stacked-neg` lands on
+**Area and line stack by a signed running sum.** Every polygon vertex of `area-stacked-neg` lands on
 `Σ_{k≤j} v_k` to within 0.1 pt — Beta's row is 30, 5, 5, −25 and Gamma's 25, 30, 15, −13.
 
 **A blank contributes zero and the stack closes up.** `col-stacked-gap`'s Gamma bar for Q2 runs
@@ -92,17 +92,18 @@ An ordinary workbook — fourteen charts over three small tables. Probed with
 
 ## Expectation at this milestone
 
-**Not met, and that is the fixture's place in the order.** `F-CHT-stacked` is M6. A conversion plans
-every chart in it — the bar, column, line and area charts alike, `ChartRenderer` drawing their
-frames, axes and legends — and leaves out every stacked or percent-stacked plot's series with
-**W4003**, `F-CHT-stacked` at `unsupported` on each of those thirteen charts; the line ones'
-markers go with their series, `F-CHT-markers` `unsupported`. No part keeps FS-05 §12's W4021: the three area charts kept it until §3.4's family was drawn, and are
-planned like the rest since. What this package is for is the FS text
-§3.1/§3.2/§3.4 now carry — every
-sentence there is backed by a sheet here — and the assertions in
+**Drawn, all fourteen**, and nothing about them is reported. `tests/Rendlio.Charts.Tests/ChartProbeRenderTests.cs` holds each
+value axis to the numbers Excel printed and the two legends to their orders. The package carries no golden IR. The assertions in
 `tests/Rendlio.Charts.Tests/ChartM6FixtureTests.cs` pin the markup those sentences were read from, so
 a rebaseline onto a later Excel that changed `c:overlap` or the percentStacked axis format reddens
 rather than silently invalidating the FS.
+
+## Both verbs
+
+`rendlio sheets diagnose` over these bytes answers **exit 2** where a conversion refuses nothing, and the difference is stated
+rather than accidental (FS-09 §5): a diagnose runs no LAYOUT, so it offers no chart part to a renderer and each keeps FS-05
+§12's sentence — **W4021**, one per part, and every construct `unsupported` — which is FS-05 Open 32 (l)'s documented fallback.
+The row is `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs`', and it asserts that the two verbs differ.
 
 ## Do not re-pack this file
 

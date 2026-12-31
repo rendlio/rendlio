@@ -95,6 +95,12 @@ public sealed record ChartTextRun(string Text, TextProps? Props)
     /// own defaults — Arial, 18 pt, regular (measured, FS-05 §7).
     /// </remarks>
     public bool HasParagraphDefaults { get; init; }
+
+    /// <summary>
+    /// The <c>@type</c> of an <c>a:fld</c> — <c>VALUE</c>, <c>CELLRANGE</c>, … — whose text a data label puts
+    /// together itself, or <see langword="null"/> for an ordinary run.
+    /// </summary>
+    public string? Field { get; init; }
 }
 
 /// <summary>

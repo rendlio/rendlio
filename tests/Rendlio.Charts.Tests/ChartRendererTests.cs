@@ -90,70 +90,6 @@ public sealed partial class ChartRendererTests : IDisposable
             string.Equals(entry.Id, Features.F_CHT_Legend, StringComparison.Ordinal)).ShouldBeFalse();
     }
 
-    /// <summary>§3.1's stacked arm: the frame draws, the series do not, W4003 says so.</summary>
-    [Fact]
-    public void A_stacked_bar_plot_draws_its_frame_and_reports_its_series_unsupported()
-    {
-        ChartPlan plan = Plan(Chart(ColumnPlot() with { Grouping = Grouping.Stacked }, Axes()))
-            .ShouldNotBeNull();
-
-        // The frame, the axes and their labels are still there.
-        plan.Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300))
-            .OfType<IrFillRectOp>()
-            .ShouldNotBeEmpty();
-
-        CompatibilityReport report = Report();
-        report.Warnings.Where(static warning =>
-            string.Equals(warning.Code, ChartWarnings.GroupingNotSupported, StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-        Status(report, Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Unsupported);
-        report.Features.Any(static entry =>
-            string.Equals(entry.Id, Features.F_CHT_ColumnClustered, StringComparison.Ordinal))
-            .ShouldBeFalse("a stacked bar plot is not §12's column-clustered row");
-    }
-
-    /// <summary>
-    /// §5 scales "plotted numeric data (union over all rendered series on the axis)", and a stacked
-    /// plot's series are not rendered at this milestone — W4003 says so — so they scale nothing.
-    /// </summary>
-    /// <remarks>
-    /// Measured before the fix, on <c>CHT/unsupported-detect</c>'s stacked bar: its value axis was
-    /// labelled 0 … 60 from values no op on the page draws. Two arms: a chart whose only plot is
-    /// stacked takes §5 step 1's empty scale, and a stacked plot beside a drawn one leaves the axis to
-    /// the drawn one's data — 10 … 30 → 0 … 35 by 5, where its own 300 would have made it 0 … 350.
-    /// </remarks>
-    [Theory]
-    [InlineData(false, new[] { "0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1" })]
-    [InlineData(true, new[] { "0", "5", "10", "15", "20", "25", "30", "35" })]
-    public void A_stacked_plots_series_are_not_rendered_so_they_do_not_scale_the_value_axis(
-        bool besideADrawnPlot,
-        string[] labels)
-    {
-        ChartPlot stacked = besideADrawnPlot
-            ? LinePlot(Line(2, "stacked", [100.0, 200.0, 300.0])) with { Grouping = Grouping.Stacked }
-            : ColumnPlot() with { Grouping = Grouping.Stacked };
-
-        ChartSpace chart = Chart(stacked, Axes()) with
-        {
-            PlotArea = new PlotArea(
-                Layout: null,
-                besideADrawnPlot ? [ColumnPlot(), stacked] : [stacked],
-                Axes(),
-                Fill: null,
-                Line: null),
-        };
-
-        IReadOnlyList<IrOp> ops = Plan(chart)
-            .ShouldNotBeNull()
-            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
-
-        // The categories are `cat0` … `cat2`, so every text that reads as a number is a value label.
-        ops.OfType<IrTextOp>()
-            .Select(static op => op.Unicode)
-            .Where(static text => double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
-            .ShouldBe(labels);
-    }
-
     /// <summary>§1's combo rule: a child this milestone does not draw is omitted and reported.</summary>
     /// <remarks>
     /// A bubble plot, because §3.10 keeps that family unsupported for a measured reason: a family a
@@ -284,8 +220,7 @@ public sealed partial class ChartRendererTests : IDisposable
     [Fact]
     public void A_construct_on_an_unbound_axis_is_reported_rather_than_claimed_drawn()
     {
-        // A four-axis plot area whose plot names only the first pair: §12's own proxy for a
-        // secondary group, and §5.1 does not draw one at this milestone.
+        // A four-axis plot area whose plot names only the first pair: nothing stands on the second.
         IReadOnlyList<ChartAxis> axes =
         [
             .. Axes(),
@@ -795,29 +730,20 @@ public sealed partial class ChartRendererTests : IDisposable
         Decorations: []);
 
     /// <summary>
-    /// <c>F-CHT-axis-numfmt</c> says what an axis label lost and nothing else (FS-05 §5, <c>OPEN-32</c>):
-    /// a fill or a skip on both axes, and a section's colour where Excel prints one, which is on a value
-    /// axis (measured). The columns go from 5 to 30 or, turned over, from -30 to -5.
+    /// An axis label loses nothing of its number format (FS-05 §5): a skip is a blank, a fill fills nothing in Excel
+    /// either, and a section's colour is drawn on a value axis and nowhere else (measured). The columns go from 5 to 30
+    /// or, turned over, from -30 to -5.
     /// </summary>
     /// <param name="categories">The format of the categories, which are numbers here.</param>
     /// <param name="values">The value axis's own format.</param>
     /// <param name="turned">Whether the columns hang down.</param>
-    /// <param name="labels">Where the value axis has its labels.</param>
-    /// <param name="lost">Whether a label lost something.</param>
     [Theory]
-    [InlineData("0", "0", false, TickLabelPosition.NextTo, false)]
-    [InlineData("[Color10]0", "0", false, TickLabelPosition.NextTo, false)]
-    [InlineData("0_)", "0", false, TickLabelPosition.NextTo, true)]
-    [InlineData("0", "0_)", false, TickLabelPosition.NextTo, true)]
-    [InlineData("0", "0;[Red]-0", true, TickLabelPosition.NextTo, true)]
-    [InlineData("0", "0;[Red]-0", false, TickLabelPosition.NextTo, false)]
-    [InlineData("0", "0_);[Red]-0", true, TickLabelPosition.None, false)]
-    public void An_axis_reports_what_its_labels_lost_of_their_format(
-        string categories,
-        string values,
-        bool turned,
-        TickLabelPosition labels,
-        bool lost)
+    [InlineData("[Color10]0", "0", false)]
+    [InlineData("0_)", "0", false)]
+    [InlineData("0", "0_)", false)]
+    [InlineData("0", "0;[Red]-0", true)]
+    [InlineData("0", "* 0_);[Red]-0", true)]
+    public void An_axis_label_loses_nothing_of_its_format(string categories, string values, bool turned)
     {
         ChartPlot plot = ColumnPlot();
         double sign = turned ? -1.0 : 1.0;
@@ -832,28 +758,10 @@ public sealed partial class ChartRendererTests : IDisposable
 
         Plan(Chart(
             plot with { Series = series },
-            [Axes()[0], Axes()[1] with { NumberFormat = new NumberFormat(values, SourceLinked: false), TickLabelPosition = labels }]))
+            [Axes()[0], Axes()[1] with { NumberFormat = new NumberFormat(values, SourceLinked: false) }]))
             .ShouldNotBeNull();
 
-        Status(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(lost ? FeatureStatus.Approximated : FeatureStatus.Rendered);
-    }
-
-    /// <summary>
-    /// The report keeps one detail for an id and a status (FS-09 §6), so a chart whose axis labels lose a skip and
-    /// one whose labels lose a colour say it in the same words: else a workbook tells only what its first chart lost.
-    /// </summary>
-    [Fact]
-    public void Every_chart_says_what_its_axis_labels_lost_in_the_same_words()
-    {
-        using var other = new ChartRendererTests();
-        Plan(ColumnsWith("0_)")).ShouldNotBeNull();
-        other.Plan(ColumnsWith("[Red]0")).ShouldNotBeNull();
-
-        Detail(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(Detail(other.Report(), Features.F_CHT_AxisNumfmt));
-
-        static ChartSpace ColumnsWith(string format) => Chart(
-            ColumnPlot(),
-            [Axes()[0], Axes()[1] with { NumberFormat = new NumberFormat(format, SourceLinked: false) }]);
+        Status(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(FeatureStatus.Rendered);
     }
 
     private static IReadOnlyList<ChartAxis> Axes() =>

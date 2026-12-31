@@ -58,18 +58,14 @@ internal sealed partial class ChartPlanBuilder
             Smooth = one.Smooth == true,
         };
 
-        // §3.2's stacked arm: the series are not drawn, so neither is anything that rides on them, and the
-        // stacked entry W4003 came with is the sentence.
-        FeatureStatus drawn = member.Stacked ? FeatureStatus.Unsupported : FeatureStatus.Rendered;
-        string? detail = member.Stacked ? StackedDetail : null;
         if (look.HasMarkers)
         {
-            Record(ChartConstruct.Markers, drawn, detail);
+            Record(ChartConstruct.Markers, FeatureStatus.Rendered);
         }
 
         if (look.Smooth)
         {
-            Record(ChartConstruct.Smooth, drawn, detail);
+            Record(ChartConstruct.Smooth, FeatureStatus.Rendered);
         }
 
         ReportSeriesDecorations(member, one);
@@ -127,7 +123,7 @@ internal sealed partial class ChartPlanBuilder
         LineStroke? stroke = StrokeOf(one.Line, color, SeriesLineWidthPt);
 
         // §8: where nothing states a marker at all, its size goes by the line it stands on.
-        double automatic = Math.Floor((2.0 * Width(one.Line?.WidthPt, SeriesLineWidthPt)) + ChartDefaults.MarkerSizeBasePt);
+        double automatic = AutomaticMarkerPt(one.Line);
 
         WarnUnknownSymbol(one.Marker?.Symbol);
         ReportMarkerPaint(one.Marker?.Fill, one.Marker?.Line);
@@ -170,6 +166,10 @@ internal sealed partial class ChartPlanBuilder
 
         return new LineLook(stroke, marker, points) { Varied = varied };
     }
+
+    /// <summary>§8: the size of a marker nothing states, on a line of that width.</summary>
+    private double AutomaticMarkerPt(LineStyle? line) =>
+        Math.Floor((2.0 * Width(line?.WidthPt, SeriesLineWidthPt)) + ChartDefaults.MarkerSizeBasePt);
 
     /// <summary>The stroke an <c>a:ln</c> asks for, over a colour and a width of the series' own; <see langword="null"/> for <c>a:noFill</c>.</summary>
     private static LineStroke? StrokeOf(LineStyle? line, Rgba color, double widthPt) => line is { NoLine: true }
@@ -318,8 +318,7 @@ internal sealed partial class ChartPlanBuilder
         PlotSeries plot,
         ValueScale scale)
     {
-        int categoryCount = slots.Count;
-        int markerStep = BoundarySkip(slots);
+        ChartConstruct family = FamilyConstruct(plot.Plot);
         bool clamped = false;
         bool thinned = false;
 
@@ -349,8 +348,11 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
+            // A stacked line runs through the tops of its stack, and on through a blank (measured).
+            SeriesValues drawn = one.Drawn;
+            int categoryCount = drawn.SlotCount;
             var strokes = new List<IrOp>();
-            foreach (List<LineVertex> run in Runs(one.Values, categoryCount, look.Smooth, slots.Centre, Y))
+            foreach (List<LineVertex> run in Runs(drawn, categoryCount, look.Smooth, slots.Centre, Y))
             {
                 StrokeRun(run, look, strokes);
             }
@@ -362,19 +364,19 @@ internal sealed partial class ChartPlanBuilder
             }
 
             int substituted = 0;
-            foreach ((int index, double value, bool zero) in MarkerPoints(one.Values, categoryCount, markerStep))
+            foreach ((int index, double value, bool zero) in MarkerPoints(drawn, categoryCount, BoundarySkip(slots.Length, categoryCount)))
             {
                 substituted += zero ? 1 : 0;
                 PaintMarker(plotRect, look.At(index).Marker, slots.Centre(index), Y(value));
             }
 
-            thinned |= one.Values.BlanksAreZero
-                && substituted < one.Values.SlotCount - one.Values.Points.Count;
+            thinned |= drawn.BlanksAreZero
+                && substituted < drawn.SlotCount - drawn.Points.Count;
         }
 
         if (clamped)
         {
-            Record(ChartConstruct.Line, FeatureStatus.Approximated, VertexClampedDetail);
+            Record(family, FeatureStatus.Approximated, VertexClampedDetail);
         }
 
         if (thinned)

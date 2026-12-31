@@ -570,6 +570,7 @@ public static class ChartReader
             List<ChartSeries> series = [];
             List<uint> axisIds = [];
             List<string> decorations = [];
+            LineStyle? seriesLine = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -580,10 +581,14 @@ public static class ChartReader
 
                 switch (reader.LocalName)
                 {
+                    case "serLines":
+                        decorations.Add(reader.LocalName);
+                        seriesLine = ReadLine(reader);
+                        return true;
+
                     case "dropLines":
                     case "hiLowLines":
                     case "upDownBars":
-                    case "serLines":
                         // Recorded by name and skipped whole: FS-05 states their geometry only for
                         // the stock family (§3.9), and on every other plot they are drawn by nothing
                         // here — which the renderer owes a report entry, not silence (OPEN-35(l)).
@@ -670,7 +675,10 @@ public static class ChartReader
                 series,
                 axisIds,
                 decorations,
-                smooth);
+                smooth)
+            {
+                SeriesLine = seriesLine,
+            };
         }
 
         private ChartSeries ReadSeries(XmlReader reader)
@@ -691,6 +699,9 @@ public static class ChartReader
             bool? smooth = null;
             int? explosion = null;
             List<string> decorations = [];
+            DataRef? labelRange = null;
+            FillStyle? invertFill = null;
+            LineStyle? invertLine = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -765,6 +776,10 @@ public static class ChartReader
                         explosion = ChartXml.Integer(reader);
                         return false;
 
+                    case "extLst":
+                        (labelRange, invertFill, invertLine) = ReadSeriesExtension(reader);
+                        return true;
+
                     default:
                         return false;
                 }
@@ -788,8 +803,68 @@ public static class ChartReader
                 decorations)
             {
                 InvertIfNegative = invert,
+                LabelRange = labelRange,
+                InvertFill = invertFill,
+                InvertLine = invertLine,
             };
         }
+
+        /// <summary>
+        /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c>,
+        /// whose <c>c15:dlblRangeCache</c> is a string cache like any other — and what its inverted bars are drawn
+        /// with, the <c>c14:invertSolidFillFmt</c>.
+        /// </summary>
+        private (DataRef? LabelRange, FillStyle? InvertFill, LineStyle? InvertLine) ReadSeriesExtension(XmlReader reader)
+        {
+            DataRef? range = null;
+            (FillStyle? Fill, LineStyle? Line) inverted = default;
+            ChartXml.Children(reader, () =>
+            {
+                ChartXml.Children(reader, () =>
+                {
+                    if (reader.NamespaceURI is Chart2010Namespace && Is(reader, "invertSolidFillFmt"))
+                    {
+                        ChartXml.Children(reader, () =>
+                        {
+                            if (!Is(reader, "spPr"))
+                            {
+                                return false;
+                            }
+
+                            inverted = Shape(reader);
+                            return true;
+                        });
+
+                        return true;
+                    }
+
+                    if (!Is2012(reader, "datalabelsRange"))
+                    {
+                        return false;
+                    }
+
+                    ChartXml.Children(reader, () =>
+                    {
+                        if (range is not null || !Is2012(reader, "dlblRangeCache"))
+                        {
+                            return false;
+                        }
+
+                        range = ReadCache(reader, numeric: false, multiLevel: false);
+                        return true;
+                    });
+
+                    return true;
+                });
+
+                return true;
+            });
+
+            return (range, inverted.Fill, inverted.Line);
+        }
+
+        private static bool Is2012(XmlReader reader, string name) =>
+            reader.NamespaceURI is Chart2012Namespace && Is(reader, name);
 
         /// <summary>
         /// §2's series name: <c>c:tx/c:strRef/c:strCache/c:pt[0]</c>, or a literal <c>c:tx/c:v</c>.
@@ -1151,6 +1226,8 @@ public static class ChartReader
             CrossBetween? crossBetween = null;
             double? majorUnit = null;
             double? minorUnit = null;
+            TimeUnit? baseTime = null;
+            TimeUnit? majorTime = null;
             int? labelSkip = null;
             int? markSkip = null;
             LineStyle? line = null;
@@ -1202,12 +1279,12 @@ public static class ChartReader
 
                     case "majorGridlines":
                         majorGridlines = true;
-                        gridlineLine = ReadGridlines(reader);
+                        gridlineLine = ReadLine(reader);
                         return true;
 
                     case "minorGridlines":
                         minorGridlines = true;
-                        minorLine = ReadGridlines(reader);
+                        minorLine = ReadLine(reader);
                         return true;
 
                     case "dispUnits":
@@ -1240,6 +1317,14 @@ public static class ChartReader
 
                     case "majorUnit":
                         majorUnit = ChartXml.Number(reader);
+                        return false;
+
+                    case "baseTimeUnit":
+                        baseTime = Time(reader.GetAttribute("val"));
+                        return false;
+
+                    case "majorTimeUnit":
+                        majorTime = Time(reader.GetAttribute("val"));
                         return false;
 
                     case "minorUnit":
@@ -1295,11 +1380,13 @@ public static class ChartReader
                 MinorGridlineLine = minorLine,
                 DeletedUnstated = deleted is null,
                 DisplayUnits = units,
+                BaseTimeUnit = baseTime,
+                MajorTimeUnit = majorTime,
             };
         }
 
-        /// <summary>The line a <c>c:majorGridlines</c> or a <c>c:minorGridlines</c> states.</summary>
-        private LineStyle? ReadGridlines(XmlReader reader)
+        /// <summary>The line an element that is nothing else states: gridlines, series lines, leader lines.</summary>
+        private LineStyle? ReadLine(XmlReader reader)
         {
             LineStyle? line = null;
             ChartXml.Children(reader, () =>
@@ -1599,7 +1686,14 @@ public static class ChartReader
             NumberFormat? numberFormat = null;
             TextProps? txPr = null;
             bool range = false;
-            bool point = false;
+            List<PointLabel> points = [];
+            int? idx = null;
+            IReadOnlyList<ChartTextRun>? runs = null;
+            ManualLayout? layout = null;
+            FillStyle? fill = null;
+            LineStyle? line = null;
+            bool? leaders = null;
+            LineStyle? leaderLine = null;
 
             ChartXml.Children(reader, () =>
             {
@@ -1618,12 +1712,45 @@ public static class ChartReader
                         return false;
 
                     case "dLbl":
-                        // The same content for one point, read by the same walk.
-                        point |= ReadDataLabels(reader).Requested;
+                        // The same content for one point, read by the same walk; one that names no point is nobody's.
+                        _checkpoints.Advance();
+                        DataLabels own = ReadDataLabels(reader);
+                        if (own.PointIdx is { } at)
+                        {
+                            points.Add(new PointLabel(at, own));
+                        }
+
+                        return true;
+
+                    case "idx":
+                        idx ??= ChartXml.Integer(reader);
+                        return false;
+
+                    case "tx":
+                        runs ??= ReadLabelText(reader);
+                        return true;
+
+                    case "layout":
+                        layout ??= ReadLayout(reader);
+                        return true;
+
+                    case "spPr":
+                        (fill, line) = Shape(reader);
+                        return true;
+
+                    case "showLeaderLines":
+                        leaders = ChartXml.Flag(reader);
+                        return false;
+
+                    case "leaderLines":
+                        leaderLine ??= ReadLine(reader);
                         return true;
 
                     case "extLst":
-                        range |= StatesLabelRange(reader);
+                        // Beside anything but a pie it is the extension that asks for leader lines, and the element's
+                        // own flag says no.
+                        (bool cells, bool? lines, LineStyle? look) = ReadLabelExtension(reader);
+                        (range, leaders, leaderLine) = (range || cells, lines ?? leaders, look ?? leaderLine);
                         return true;
 
                     case "showLegendKey":
@@ -1655,7 +1782,8 @@ public static class ChartReader
                         return false;
 
                     case "separator":
-                        separator ??= ChartXml.Text(reader);
+                        // A new line between the parts of a label is a separator of nothing but white space.
+                        separator ??= ChartXml.Text(reader, blanks: true);
                         return true;
 
                     case "numFmt":
@@ -1685,28 +1813,66 @@ public static class ChartReader
                 txPr)
             {
                 ShowRange = range,
-                RequestedByPoint = point,
+                Points = points,
+                PointIdx = idx,
+                Runs = runs,
+                Layout = layout,
+                Fill = fill,
+                Line = line,
+                ShowLeaderLines = leaders,
+                LeaderLine = leaderLine,
             };
         }
 
-        /// <summary>Whether the extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> says that the labels come from cells.</summary>
-        private static bool StatesLabelRange(XmlReader reader)
+        /// <summary>The <c>c:rich</c> text a single label states in place of its parts, fields and all.</summary>
+        private IReadOnlyList<ChartTextRun>? ReadLabelText(XmlReader reader)
         {
-            bool stated = false;
+            IReadOnlyList<ChartTextRun>? runs = null;
+            ChartXml.Children(reader, () =>
+            {
+                if (runs is not null || !IsChart(reader) || !Is(reader, "rich"))
+                {
+                    return false;
+                }
+
+                runs = ChartStyleReader.ReadRichText(reader, theme, fields: true);
+                return true;
+            });
+
+            return runs;
+        }
+
+        /// <summary>What the extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> states: that the labels come from cells, and leader lines.</summary>
+        private (bool Cells, bool? Leaders, LineStyle? LeaderLine) ReadLabelExtension(XmlReader reader)
+        {
+            bool cells = false;
+            bool? leaders = null;
+            LineStyle? line = null;
             ChartXml.Children(reader, () =>
             {
                 ChartXml.Children(reader, () =>
                 {
-                    stated |= reader.LocalName is "showDataLabelsRange"
-                        && reader.NamespaceURI is Chart2012Namespace
-                        && ChartXml.Flag(reader) == true;
+                    if (Is2012(reader, "showDataLabelsRange"))
+                    {
+                        cells |= ChartXml.Flag(reader) == true;
+                    }
+                    else if (Is2012(reader, "showLeaderLines"))
+                    {
+                        leaders = ChartXml.Flag(reader);
+                    }
+                    else if (Is2012(reader, "leaderLines"))
+                    {
+                        line ??= ReadLine(reader);
+                        return true;
+                    }
+
                     return false;
                 });
 
                 return true;
             });
 
-            return stated;
+            return (cells, leaders, line);
         }
 
         /// <summary>
@@ -1868,6 +2034,14 @@ public static class ChartReader
             "high" => TickLabelPosition.High,
             "nextTo" => TickLabelPosition.NextTo,
             _ => TickLabelPosition.Unknown,
+        };
+
+        // CT_TimeUnit: an element with no @val says days, and so does a token outside the vocabulary.
+        private static TimeUnit Time(string? value) => value switch
+        {
+            "months" => TimeUnit.Months,
+            "years" => TimeUnit.Years,
+            _ => TimeUnit.Days,
         };
 
         private static CrossBetween? Between(string? value) => value switch

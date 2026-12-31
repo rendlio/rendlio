@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
 using Rendlio.Ooxml;
 
@@ -96,8 +97,38 @@ internal static class ChartXml
     /// The text content of the element the reader is on, leaving it on that element's end tag.
     /// </summary>
     /// <param name="reader">A reader positioned on an element.</param>
+    /// <param name="blanks">Whether a text of nothing but white space counts, which markup is otherwise laid out with.</param>
     /// <returns>The concatenated text, CDATA and significant whitespace inside the element.</returns>
-    internal static string Text(XmlReader reader) => GuardedXml.ReadText(reader);
+    internal static string Text(XmlReader reader, bool blanks = false)
+    {
+        if (!blanks)
+        {
+            return GuardedXml.ReadText(reader);
+        }
+
+        if (reader.IsEmptyElement)
+        {
+            return string.Empty;
+        }
+
+        int depth = reader.Depth;
+        var text = new StringBuilder();
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                break;
+            }
+
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace
+                or XmlNodeType.Whitespace)
+            {
+                GuardedXml.AppendText(reader, text, reader.Value);
+            }
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>Reads a <c>@val</c> as an <c>xsd:boolean</c>.</summary>
     /// <param name="reader">A reader positioned on the element.</param>

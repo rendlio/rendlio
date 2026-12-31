@@ -76,23 +76,6 @@ public sealed partial class ChartRendererTests
         Report().Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W41", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// §4.8: the <c>c:dLbls</c> Excel saves with every chart has all its <c>c:show…</c> flags at 0 and asks
-    /// for nothing; one flag at 1 is what W4013 answers.
-    /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Data_labels_are_reported_only_when_a_flag_asks_for_one(bool value)
-    {
-        var labels = new DataLabels(false, false, value, false, false, false, false, null, null, null, null);
-        Plan(Chart(ColumnPlot() with { Labels = labels }, Axes())).ShouldNotBeNull();
-
-        CompatibilityReport report = Report();
-        report.Warnings.Count(static warning => warning.Code == ChartWarnings.DataLabelsNotRendered).ShouldBe(value ? 1 : 0);
-        report.Features.Any(static entry => entry.Id == Features.F_CHT_DataLabels).ShouldBe(value);
-    }
-
     /// <summary>§3.3: a <c>c:pie3DChart</c> is the flat pie of the same slices, and the report says it was drawn so.</summary>
     [Fact]
     public void A_three_dimensional_pie_is_drawn_flat_and_named()

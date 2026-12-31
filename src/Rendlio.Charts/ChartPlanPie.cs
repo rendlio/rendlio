@@ -16,20 +16,15 @@ namespace Rendlio.Charts;
 /// order; the centre is the plot rectangle's and the radius is half its shorter side.
 /// </para>
 /// <para>
-/// <b>What is not drawn, and what says so.</b> A series' own explosion is drawn; a single point's is not —
-/// W4007, <c>F-CHT-pie-explosion</c> <c>approximated</c>. Data labels are §4 step 8's, W4013, exactly as the
-/// bar families report them. Leader lines are OUT. Every reading this
+/// <b>Pulled out.</b> A series' own explosion shrinks the pie to make room for itself, a single slice's does
+/// not: that one stops at the chart's edge. The labels of the slices are
+/// <c>ChartPlanLabels.cs</c>'s. Every reading this
 /// family needed where §3.3 is silent is FS-05 <c>OPEN-38</c>, lettered; the code below names the
 /// letter where it takes one.
 /// </para>
 /// </remarks>
 internal sealed partial class ChartPlanBuilder
 {
-    /// <summary>The detail §3.3's M1S explosion arm carries.</summary>
-    private const string PieExplosionDetail =
-        "A data point's own c:explosion pulls one slice out by an amount FS-05 §3.3 has not measured "
-        + "(Open 21); that slice is drawn where the unexploded pie has it.";
-
     /// <summary>The 3-D pie's chart-type element, which this plan draws flat.</summary>
     private const string FlatPieElement = "pie3DChart";
 
@@ -62,12 +57,6 @@ internal sealed partial class ChartPlanBuilder
         "A pie has no axes — FS-05 §4 skips steps 4 to 6 for it — so this axis the plot area "
         + "declares is not drawn, and neither are its gridlines, its number format or its title "
         + "(OPEN-38).";
-
-    /// <summary>The detail a pie category label's dropped format segments carry — OPEN-38(n).</summary>
-    private const string PieLabelFormatDetail =
-        "A category's number format asks for a cell-width fill, an alignment skip or a section "
-        + "colour, none of which a legend entry has; the entry carries the format's literal text at "
-        + "FS-05 §7's colour, the reading OPEN-32 takes for an axis label (OPEN-38).";
 
     /// <summary>The §12 row the pie's own occurrences go to: its own, or — for a 3-D one — the row of the families drawn as another.</summary>
     private ChartConstruct _pie = ChartConstruct.Pie;
@@ -121,7 +110,8 @@ internal sealed partial class ChartPlanBuilder
 
         // A pie has no labels outside its plot, so both of §4.5's targets are the rectangle itself.
         IrRect body = legend?.Remaining ?? inner;
-        IrRect plotRect = ReadManualPlot(body)?.Rect ?? body;
+        ManualPlot? manual = ReadManualPlot(body);
+        IrRect plotRect = manual?.Rect ?? body;
 
         // §4 step 7's paint order with the axis layers taken out: chart fill (already down), the plot area's
         // fill and border where the file states them, the slices, the title, the legend.
@@ -131,10 +121,9 @@ internal sealed partial class ChartPlanBuilder
         }
 
         PaintPlotBorder(plotRect);
-        PaintPie(plotRect, pie);
+        PaintPie(plotRect, pie, chosen, laidOut: manual is not null);
         PaintTitle(inner);
         PaintLegend(legend);
-        ReportDataLabels([chosen]);
 
         Flush();
         return new ChartPlan(_ops);
@@ -191,18 +180,10 @@ internal sealed partial class ChartPlanBuilder
             Warn(ChartWarnings.PieExtraSeriesSkipped, [plot.Series.Count - 1]);
         }
 
-        double explosion = plot.Series.Count > 0 && plot.Series[0].Explosion is > 0 and var stated
-            ? Math.Min(stated, ChartDefaults.MaxExplosion) / 100.0
-            : 0.0;
-        if (explosion > 0.0)
+        double explosion = plot.Series.Count > 0 ? Pulled(plot.Series[0].Explosion) : 0.0;
+        if (plot.Series.Count > 0 && StatesExplosion(plot.Series[0]))
         {
             Record(ChartConstruct.PieExplosion, FeatureStatus.Rendered);
-        }
-
-        if (PointExploded(plot))
-        {
-            Warn(ChartWarnings.PieExplosionIgnored, []);
-            Record(ChartConstruct.PieExplosion, FeatureStatus.Approximated, PieExplosionDetail);
         }
 
         // §3.3: "A0 = firstSliceAng degrees (default 0)" — which a 3-D pie states as the turn of its view.
@@ -270,7 +251,10 @@ internal sealed partial class ChartPlanBuilder
             }
 
             LegendItem look = Look(slot);
-            slices.Add(new PieSlice(slot, Math.Abs(number), look.Color, Base(slot), look.Outline));
+            slices.Add(new PieSlice(slot, number, look.Color, Base(slot), look.Outline)
+            {
+                OwnExplosion = points.GetValueOrDefault(slot)?.Explosion is { } own ? Pulled(own) : null,
+            });
         }
 
         if (slices.Count == 0)
@@ -281,9 +265,32 @@ internal sealed partial class ChartPlanBuilder
         return new PieData(series, count, slices, start, Look) { Explosion = explosion };
     }
 
-    /// <summary>Whether a <c>c:dPt</c> pulls its own slice out — §3.3's arm whose offset is not measured.</summary>
-    private static bool PointExploded(ChartPlot plot) =>
-        plot.Series.Take(1).Any(static series => series.Points.Any(static point => point.Explosion is > 0));
+    /// <summary>A <c>c:explosion</c> as a fraction of the radius.</summary>
+    private static double Pulled(int? stated) => Math.Clamp(stated ?? 0, 0, ChartDefaults.MaxExplosion) / 100.0;
+
+    /// <summary>
+    /// How far a slice pulled out on its own goes: as far as it says, and no farther than to the chart's edge (measured
+    /// on fourteen pies, §3.3).
+    /// </summary>
+    private double PulledOut(double stated, (double X, double Y) centre, double radius, double from, double to)
+    {
+        double middle = (from + to) / 2.0;
+        (double right, double down) = (ChartMath.Sin(middle), -ChartMath.Cos(middle));
+        var corners = new List<(double X, double Y)> { centre, PieGeometry.Point(centre.X, centre.Y, radius, from), PieGeometry.Point(centre.X, centre.Y, radius, to) };
+        for (double quarter = Math.Ceiling(from / 90.0) * 90.0; quarter < to; quarter += 90.0)
+        {
+            corners.Add(PieGeometry.Point(centre.X, centre.Y, radius, quarter));
+        }
+
+        double most = stated * radius;
+        foreach ((double x, double y) in corners)
+        {
+            most = right == 0.0 ? most : Math.Min(most, ((right > 0.0 ? _frame.X + _frame.W : _frame.X) - x) / right);
+            most = down == 0.0 ? most : Math.Min(most, ((down > 0.0 ? _frame.Y + _frame.H : _frame.Y) - y) / down);
+        }
+
+        return Math.Max(0.0, most);
+    }
 
     /// <summary>
     /// The series' <c>c:dPt</c> elements by the point they name, the last one winning a point two
@@ -368,26 +375,18 @@ internal sealed partial class ChartPlanBuilder
             return [];
         }
 
-        var labels = CategoryLabels.Of([pie.Series], pie.CategoryCount, FormatPointLabel);
+        var labels = CategoryLabels.Of([pie.Series], pie.CategoryCount, FormatNumber);
         return PointItems(labels.Count, slot => labels[slot], inner, pie.Look);
-    }
-
-    /// <summary>A numeric category through FS-02, reported against the legend that shows it.</summary>
-    private string FormatPointLabel(double value, string? formatCode)
-    {
-        string text = FormatText(value, formatCode, out bool dropped, out bool coloured);
-        if (dropped || coloured)
-        {
-            Record(ChartConstruct.Legend, FeatureStatus.Approximated, PieLabelFormatDetail);
-        }
-
-        return text;
     }
 
     /// <summary>
     /// §3.3's geometry, wrapped in §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>.
     /// </summary>
-    private void PaintPie(IrRect plotRect, PieData pie)
+    /// <param name="plotRect">The plot's rectangle.</param>
+    /// <param name="pie">The pie.</param>
+    /// <param name="plot">Its element.</param>
+    /// <param name="laidOut">Whether the file states that rectangle, which the pie then fills whatever stands round it.</param>
+    private void PaintPie(IrRect plotRect, PieData pie, ChartPlot plot, bool laidOut)
     {
         if (pie.Slices.Count == 0)
         {
@@ -396,7 +395,16 @@ internal sealed partial class ChartPlanBuilder
 
         // §3.3: the plot rectangle's own circle. An exploded pie fills the same one: the radius gives way for
         // the offset (measured). The negated test is what catches a NaN.
-        double radius = Math.Min(plotRect.W, plotRect.H) / 2.0 / (1.0 + pie.Explosion);
+        // Labels that may stand round it take a sixteenth of the chart off every side (measured, §4.8).
+        SeriesLabels? labels = pie.Series is { } stated
+            ? LabelsOf(plot, new PlottedSeries(SeriesIndex(stated), stated.Name ?? PlottedData.FallbackName(0), SeriesValues.None, default, Outline: null, HasCache: true)
+            {
+                Stated = stated,
+                Varied = pie.Look,
+            })
+            : null;
+        double room = !laidOut && KeepsLabelRoom(plot, pie.CategoryCount) ? ChartDefaults.PieLabelRoom * Math.Min(_frame.W, _frame.H) : 0.0;
+        double radius = ((Math.Min(plotRect.W, plotRect.H) / 2.0) - room) / (1.0 + pie.Explosion);
         if (!(radius > 0.0))
         {
             Record(_pie, FeatureStatus.Approximated, PieNoRoomDetail);
@@ -430,6 +438,7 @@ internal sealed partial class ChartPlanBuilder
 
         bool whole = pie.Slices.Count == 1;
         var body = new List<IrOp>(pie.Slices.Count * 2);
+        var drawn = new List<DrawnSlice>(pie.Slices.Count);
         double boundary = pie.StartDegrees;
         foreach (PieSlice slice in pie.Slices)
         {
@@ -439,8 +448,11 @@ internal sealed partial class ChartPlanBuilder
             double next = boundary + (slice.Magnitude / scale / sum * ChartMath.FullTurnDegrees);
 
             // §3.3: each slice's apex moves out along its own middle angle.
-            (double apexX, double apexY) = pie.Explosion > 0.0
-                ? PieGeometry.Point(centreX, centreY, pie.Explosion * radius, (boundary + next) / 2.0)
+            double pulled = slice.OwnExplosion is { } own
+                ? PulledOut(own, (centreX, centreY), radius, boundary, next)
+                : pie.Explosion * radius;
+            (double apexX, double apexY) = pulled > 0.0
+                ? PieGeometry.Point(centreX, centreY, pulled, (boundary + next) / 2.0)
                 : (centreX, centreY);
             IReadOnlyList<IrPathSeg> wedge = PieGeometry.Slice(apexX, apexY, radius, boundary, next);
 
@@ -468,25 +480,37 @@ internal sealed partial class ChartPlanBuilder
                 }
             }
 
+            drawn.Add(new DrawnSlice(slice.Slot, slice.Value, slice.Magnitude / scale / sum, boundary, next, apexX, apexY));
             boundary = next;
         }
 
         Clipped(plotRect, body);
+        if (labels is not null)
+        {
+            PaintPieLabels(labels, drawn, radius, CategoryLabels.Of([pie.Series!], pie.CategoryCount, FormatNumber));
+        }
     }
 }
 
 /// <summary>One slice §3.3 draws.</summary>
 /// <param name="Slot">The point's index in the series — §7's <c>j</c> for its colour.</param>
-/// <param name="Magnitude">§3.3's <c>|v|</c>: positive and finite.</param>
+/// <param name="Value">The point's own number, finite and not zero.</param>
 /// <param name="Fill">The slice's fill, or <see langword="null"/> for a point whose <c>c:dPt</c> says <c>a:noFill</c>.</param>
 /// <param name="BaseColor">The colour the point takes from §7 alone — an outline's fallback.</param>
 /// <param name="Outline">The <c>a:ln</c> the point or its series states, or <see langword="null"/>.</param>
 internal readonly record struct PieSlice(
     int Slot,
-    double Magnitude,
+    double Value,
     Rgba? Fill,
     Rgba BaseColor,
-    LineStyle? Outline);
+    LineStyle? Outline)
+{
+    /// <summary>What its own <c>c:explosion</c> says in place of the series', as a fraction of the radius, or <see langword="null"/>.</summary>
+    internal double? OwnExplosion { get; init; }
+
+    /// <summary>§3.3's <c>|v|</c>, by which the slice is as large as it is.</summary>
+    internal double Magnitude => Math.Abs(Value);
+}
 
 /// <summary>§3.3's reading of one pie plot.</summary>
 /// <param name="Series">The first series — the one §3.3 draws — or <see langword="null"/> for a plot with none.</param>

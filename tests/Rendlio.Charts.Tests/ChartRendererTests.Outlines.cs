@@ -215,33 +215,6 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_Title).ShouldBe(named ? FeatureStatus.Approximated : FeatureStatus.Rendered);
     }
 
-    /// <summary>
-    /// §4.8: labels asked for on one point alone, or taken from cells, are as missing as any other: W4013, and
-    /// the entry; flags that are all 0 ask for nothing.
-    /// </summary>
-    [Fact]
-    public void Labels_of_one_point_or_from_cells_are_named()
-    {
-        var off = new DataLabels(false, false, false, false, false, false, false, null, null, null, null);
-        ChartSpace Of(DataLabels labels) => Chart(ColumnPlot() with { Series = [Series(0, "one", [10.0, 20.0]) with { Labels = labels }] }, Axes());
-
-        foreach (DataLabels asked in new[] { off with { RequestedByPoint = true }, off with { ShowRange = true } })
-        {
-            using var one = new ChartRendererTests();
-            one.Paint(Of(asked)).ShouldNotBeEmpty();
-            CompatibilityReport report = one.Report();
-            report.Warnings.ShouldContain(static warning => warning.Code == ChartWarnings.DataLabelsNotRendered);
-            Status(report, Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Approximated);
-        }
-
-        Paint(Of(off)).ShouldNotBeEmpty();
-        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.DataLabelsNotRendered);
-
-        using var deleted = new ChartRendererTests();
-        deleted.Paint(Of(off with { Deleted = true, ShowRange = true })).ShouldNotBeEmpty();
-        deleted.Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.DataLabelsNotRendered);
-    }
-
     private static string Detail(CompatibilityReport report, string id)
     {
         FeatureEntry entry = report.Features.Single(entry => entry.Id == id);
