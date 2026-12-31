@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -367,6 +368,36 @@ public sealed class StrictFormTests
     [InlineData("3000000000", null)]
     public void A_percentage_is_read_in_both_spellings(string? text, int? thousandths) =>
         DrawingMlPercentage.Read(text).ShouldBe(thousandths);
+
+    /// <summary>A percentage and a date of the file are not the computer's: §7.</summary>
+    [Fact]
+    public void Percentages_and_dates_are_read_alike_on_a_computer_of_another_language()
+    {
+        CultureInfo own = CultureInfo.CurrentCulture;
+        var other = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        other.NumberFormat.NumberDecimalSeparator = ",";
+        other.NumberFormat.NumberGroupSeparator = ".";
+        other.NumberFormat.NegativeSign = "!";
+        other.DateTimeFormat.DateSeparator = "/";
+        other.DateTimeFormat.TimeSeparator = ".";
+        try
+        {
+            CultureInfo.CurrentCulture = other;
+            (-0.5).ToString(CultureInfo.CurrentCulture).ShouldBe("!0,5", "the culture is another one");
+
+            DrawingMlPercentage.Read("33.5%").ShouldBe(33_500);
+            DrawingMlPercentage.Read("-25%").ShouldBe(-25_000);
+            DrawingMlPercentage.Read("-25000").ShouldBe(-25_000);
+            DrawingMlPercentage.Read("33,5%").ShouldBeNull();
+            IsoDateText.Serial("2026-12-31T18:00:00.000", DateSystem.Strict1900).ShouldBe(46_387.75);
+            IsoDateText.Serial("PT30H0M0.000S", DateSystem.Strict1900).ShouldBe(1.25);
+            IsoDateText.Serial("12:00:00,5", DateSystem.Strict1900).ShouldBeNull();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = own;
+        }
+    }
 
     private static byte[] Package(string main, string conformance, string properties, string rows) => TestPackage.Of(
         ("[Content_Types].xml", TestPackage.ContentTypes(

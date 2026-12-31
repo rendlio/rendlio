@@ -54,10 +54,12 @@ public sealed class StrictFormConversionTests
     private static readonly Dictionary<string, string[]> Percentages = new(StringComparer.Ordinal)
     {
         ["alpha"] = ["val"],
+        ["alphaMod"] = ["val"],
         ["alphaModFix"] = ["amt"],
         ["fillRect"] = ["l", "t", "r", "b"],
         ["fillToRect"] = ["l", "t", "r", "b"],
         ["gs"] = ["pos"],
+        ["hslClr"] = ["sat", "lum"],
         ["lumMod"] = ["val"],
         ["lumOff"] = ["val"],
         ["miter"] = ["lim"],
@@ -65,6 +67,7 @@ public sealed class StrictFormConversionTests
         ["outerShdw"] = ["sx", "sy"],
         ["rPr"] = ["baseline"],
         ["satMod"] = ["val"],
+        ["scrgbClr"] = ["r", "g", "b"],
         ["shade"] = ["val"],
         ["spcPct"] = ["val"],
         ["srcRect"] = ["l", "t", "r", "b"],
@@ -97,7 +100,7 @@ public sealed class StrictFormConversionTests
 
         // The common sheet's own: Excel wraps its `controls` for programs that know Excel 2010, and there is no
         // mc:Fallback. In the strict sheet they stand bare.
-        features.ShouldBe(commonFeatures.Where(static entry => entry != "F-PARSE-mc-compat Skipped 1"));
+        features.ShouldBe(commonFeatures.Where(static entry => !entry.StartsWith("F-PARSE-mc-compat Skipped 1 ", StringComparison.Ordinal)));
 
         // What the comparison would not see: that both pages lost the same thing.
         IrPage page = strict.Pages.ShouldHaveSingleItem();
@@ -109,16 +112,20 @@ public sealed class StrictFormConversionTests
 
     /// <summary>
     /// The names alone, over workbooks that between them have every part we read: cells and styles, tables,
-    /// conditional formats with their extensions, shapes, groups, pictures, charts.
+    /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
+    /// chart, and a slicer, whose name in the report comes from the branch that is not taken.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     [Theory]
     [InlineData("CF/data-bar-x14")]
+    [InlineData("CHT/chartsheet-chart")]
     [InlineData("CHT/title-legend-text")]
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/svg-icons")]
     [InlineData("LAY/connectors")]
+    [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
+    [InlineData("LAY/slicer-flagged")]
     [InlineData("PARSE/tables")]
     [InlineData("REAL/invoice")]
     [InlineData("REAL/sales-report")]
@@ -127,12 +134,14 @@ public sealed class StrictFormConversionTests
 
     /// <summary>
     /// <c>60%</c> for <c>60000</c>, in the common form, where Excel reads it too. A chart's own numbers stay
-    /// (Excel refuses <c>c:gapWidth val="150%"</c>), the DrawingML inside it does not.
+    /// (Excel refuses <c>c:gapWidth val="150%"</c>), the DrawingML inside it does not. A hue is an angle and
+    /// stays too, beside a saturation and a luminance that do not: so Excel writes <c>LAY/shape-rules</c>.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     [Theory]
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/picture-crop")]
+    [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
     [InlineData("LAY/textbox-rich")]
     [InlineData("REAL/sales-report")]
@@ -320,13 +329,13 @@ public sealed class StrictFormConversionTests
 
     private static string CommonForm => Path.Combine(RepoPaths.Fixture(Form), "common.xlsx");
 
-    /// <summary>The pages of a workbook, the codes of its warnings, and what the report says of it.</summary>
+    /// <summary>The pages of a workbook, the codes of its warnings, and what the report says of it and where.</summary>
     private static (DocumentIr Ir, string[] Codes, string[] Features) Read(string path)
     {
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
         return (
             IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))),
             [.. run.Report.Warnings.Select(static warning => warning.Code)],
-            [.. run.Report.Features.Select(static entry => $"{entry.Id} {entry.Status} {entry.Count}")]);
+            [.. run.Report.Features.Select(static entry => $"{entry.Id} {entry.Status} {entry.Count} {string.Join(' ', entry.Locations)}")]);
     }
 }
