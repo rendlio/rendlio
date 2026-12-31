@@ -487,6 +487,35 @@ public sealed class CellRecordPageWalkTests
     }
 
     [Fact]
+    public void A_letter_from_another_font_is_counted_once_in_a_text_that_is_tried_on_the_next_page()
+    {
+        // Two texts beside the edge of the first page, each with a Hebrew letter that Carlito lacks. The second
+        // page tries both: one ends before the edge and the other runs over it.
+        Sheet sheet = TestSheets.Of(
+            [
+                Row(1, TestSheets.Text("A1", "א ends in column B")),
+                Row(2, TestSheets.Text("A2", "א runs over the edge of the page and on to the next one")),
+                Row(3, TestSheets.Text("A3", "body"), TestSheets.Text("D3", "body")),
+            ],
+            columns: Columns(4)) with
+        {
+            Print = ColumnBreaks(colsAfter: 2),
+        };
+        ReportBuilder fonts = new(LayoutEngineRun.Messages);
+
+        Run run = LayWithFonts([sheet], fonts);
+
+        run.Pages.ShouldBe(2);
+        run.Texts(0).Count(static op => op.Unicode.Contains('א', StringComparison.Ordinal)).ShouldBe(2);
+        run.Texts(1).Count(static op => op.Unicode.Contains('א', StringComparison.Ordinal)).ShouldBe(1);
+
+        FeatureEntry hops = LayoutReport.Seal(fonts)
+            .Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
+        hops.Locations.Select(static location => location.Ref).ShouldBe(["A1", "A2"]);
+        hops.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void The_pass_reaches_the_accumulator_only_for_the_record_whose_cadence_is_not_the_cell()
     {
         // The rows above assert the cadence of the records that exist. This one asserts it of the
