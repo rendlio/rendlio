@@ -145,9 +145,11 @@ internal static class Programs
             RedirectStandardError = true,
         };
 
-        // Not the settings of whoever started the tests, and not those MSBuild leaves for a program it starts itself.
+        // Not the settings of whoever started the tests, and not those MSBuild leaves for a program it starts itself. A package
+        // folder named by NUGET_PACKAGES outranks the one a program's own nuget.config names.
         foreach (string name in start.Environment.Keys.Where(static name =>
             name.StartsWith("RENDLIO_", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("NUGET_", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             start.Environment.Remove(name);

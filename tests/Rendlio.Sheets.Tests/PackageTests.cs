@@ -240,12 +240,15 @@ public sealed class PackedLibrary : IDisposable
             File.WriteAllText(path, "not a library");
         }
 
+        // A version of this run alone: NuGet takes a version that one of its folders already holds from there and does not look at
+        // the package just packed.
         FolderPath = _folder.Inner("packed");
         (int exitCode, string said) = Programs.Dotnet(
             Programs.Root,
             [
                 "pack", "src/Rendlio.Sheets", "--no-build", "-c", Programs.Configuration, "-o", FolderPath, "-nologo",
                 $"-p:RendlioNativeArtifactsRoot={native}{Path.DirectorySeparatorChar}",
+                $"-p:PackageVersion=1.0.0-tests.{Guid.NewGuid():N}",
             ]);
         exitCode.ShouldBe(0, said);
 
