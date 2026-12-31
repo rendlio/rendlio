@@ -170,6 +170,8 @@ public sealed partial class ChartRendererTests
                     .Select(static op => System.Text.Json.JsonSerializer.Serialize(op, op.GetType())));
             }
 
+            // Two faces can have one stand-in, and the page is the same then: the report says which was asked for.
+            ops.AddRange(one.Report().Fonts.Substitutions.Select(static font => font.Requested));
             return ops;
         }
     }
