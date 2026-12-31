@@ -119,7 +119,7 @@ public sealed class StyledTableTests
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
         TableTexts.TryDress(model, styles, out _, out StyleTable? extended).ShouldBe(takes);
-        (extended?.Fonts[^1].Color).ShouldBe(takes ? Red : null);
+        (extended?.AddedFonts[^1].Color).ShouldBe(takes ? Red : null);
 
         static FontRecord Black(FontColorKind kind) => FontRecord.Default with { Color = Rgba.Black, ColorKind = kind };
     }
@@ -132,6 +132,38 @@ public sealed class StyledTableTests
         var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
 
         TableTexts.TryDress(model, Texts(font, font, DxfFont.None with { Color = Rgba.Black }), out _, out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void In_a_workbook_without_a_font_or_a_cell_format_the_heading_does_not_become_the_first_one()
+    {
+        StyleTable plain = StyleTable.Synthetic;
+        var styles = new StyleTable(
+            [],
+            [],
+            [],
+            plain.NumberFormats,
+            [],
+            [],
+            [],
+            [],
+            tableStyleCount: 1,
+            plain.Palette)
+        {
+            TableStyles = plain.TableStyles.Add("S", Style(DxfRecord.None with { Font = DxfFont.None with { Bold = true } })),
+        };
+        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("A2", "Outside"), TestSheets.Text("B2", "Heading"))]);
+        var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+
+        TableTexts.TryDress(model, styles, out WorkbookModel? dressed, out StyleTable? extended).ShouldBeTrue();
+
+        Row row = dressed!.Sheets[0].Rows[0];
+        FontOf(row.Cells[1]).Bold.ShouldBeTrue();
+        FontOf(row.Cells[0]).ShouldBe(FontRecord.Default);
+        extended!.ResolveFont(StyleTable.DefaultFontId).ShouldBe(FontRecord.Default);
+
+        FontRecord FontOf(Cell cell) =>
+            extended!.ResolveFont(extended.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns)).FontId);
     }
 
     /// <summary>The styles of a workbook with two fonts, a cell format for each, and a table style for the texts.</summary>

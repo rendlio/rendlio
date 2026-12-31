@@ -238,6 +238,19 @@ public sealed class StyleTable
     /// </summary>
     public ImmutableDictionary<string, TableStyle> TableStyles { get; init; } = NoTableStyles;
 
+    /// <summary>
+    /// Cell formats made after the file was read, for cells that take a look from elsewhere (§6.9): -1 names the
+    /// first of them, -2 the second.
+    /// </summary>
+    /// <remarks>
+    /// Behind the file's own they would have a number that a file can state: a row or a cell that names a format its
+    /// workbook does not have would take the look of another cell. A number in a file is never negative.
+    /// </remarks>
+    public ImmutableArray<CellFormat> AddedFormats { get; init; } = [];
+
+    /// <summary>Fonts made after the file was read, numbered like <see cref="AddedFormats"/>.</summary>
+    public ImmutableArray<FontRecord> AddedFonts { get; init; } = [];
+
     /// <summary>The legacy indexed palette, including any <c>colors/indexedColors</c> override (§6.7.1).</summary>
     public IndexedPalette Palette { get; }
 
@@ -325,7 +338,7 @@ public sealed class StyleTable
     /// <summary>
     /// The effective format for a style index, and whether the index addressed a record at all.
     /// </summary>
-    /// <param name="index">A <c>cellXfs</c> index.</param>
+    /// <param name="index">A <c>cellXfs</c> index, or the negative number of one of <see cref="AddedFormats"/>.</param>
     /// <param name="format">
     /// The format: the table's own record, or <see cref="CellFormat.Default"/> when
     /// <paramref name="index"/> addresses nothing.
@@ -337,14 +350,18 @@ public sealed class StyleTable
     /// </returns>
     public bool TryResolve(int index, out CellFormat format)
     {
-        if (index >= 0 && index < _cellFormats.Length)
-        {
-            format = _cellFormats[index];
-            return true;
-        }
+        bool found = TryFind(index, _cellFormats, AddedFormats, out CellFormat? record);
+        format = record ?? CellFormat.Default;
+        return found;
+    }
 
-        format = CellFormat.Default;
-        return false;
+    /// <summary>The record a number names: of the file's own, or below zero of the added ones.</summary>
+    private static bool TryFind<T>(int number, ImmutableArray<T> own, ImmutableArray<T> added, out T? record)
+        where T : class
+    {
+        (ImmutableArray<T> records, int at) = number >= 0 ? (own, number) : (added, ~number);
+        record = at < records.Length ? records[at] : null;
+        return record is not null;
     }
 
     /// <summary>
@@ -367,7 +384,9 @@ public sealed class StyleTable
     /// <summary>
     /// The font record a <c>fontId</c> names, and whether the id addressed a record at all.
     /// </summary>
-    /// <param name="fontId">An <c>xf</c>'s <see cref="CellFormat.FontId"/>.</param>
+    /// <param name="fontId">
+    /// An <c>xf</c>'s <see cref="CellFormat.FontId"/>; a negative one names one of <see cref="AddedFonts"/>.
+    /// </param>
     /// <param name="font">
     /// The record, or <see cref="FontRecord.Default"/> when <paramref name="fontId"/> addresses
     /// nothing.
@@ -379,14 +398,9 @@ public sealed class StyleTable
     /// </returns>
     public bool TryResolveFont(int fontId, out FontRecord font)
     {
-        if (fontId >= 0 && fontId < _fonts.Length)
-        {
-            font = _fonts[fontId];
-            return true;
-        }
-
-        font = FontRecord.Default;
-        return false;
+        bool found = TryFind(fontId, _fonts, AddedFonts, out FontRecord? record);
+        font = record ?? FontRecord.Default;
+        return found;
     }
 
     /// <summary>

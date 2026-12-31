@@ -203,6 +203,45 @@ public sealed class StyleRecordTests
     }
 
     [Fact]
+    public void A_record_that_was_added_has_a_number_that_no_file_can_state()
+    {
+        // The first number behind the file's own names nothing with it and without it: a file can state that one (§6.9).
+        FontRecord bold = FontRecord.Default with { Bold = true };
+        FontRecord slanted = FontRecord.Default with { Italic = true };
+        CellFormat heading = CellFormat.Default with { FontId = -2 };
+        StyleTable plain = StyleTable.Synthetic;
+        var table = new StyleTable(
+            plain.CellFormats,
+            [],
+            [],
+            plain.NumberFormats,
+            plain.Fonts,
+            plain.Fills,
+            plain.Borders,
+            differentialFormats: [],
+            tableStyleCount: 0,
+            plain.Palette)
+        {
+            AddedFormats = [heading],
+            AddedFonts = [bold, slanted],
+        };
+
+        table.Resolve(-1).ShouldBeSameAs(heading);
+        table.ResolveFont(-1).ShouldBeSameAs(bold);
+        table.ResolveFont(-2).ShouldBeSameAs(slanted);
+        foreach (int nothing in new[] { 1, 2, int.MaxValue, -3, int.MinValue })
+        {
+            table.TryResolve(nothing, out CellFormat format).ShouldBeFalse();
+            format.ShouldBe(CellFormat.Default);
+            table.TryResolveFont(nothing, out FontRecord font).ShouldBeFalse();
+            font.ShouldBe(FontRecord.Default);
+        }
+
+        table.CellFormats.Count.ShouldBe(1);
+        table.FontCount.ShouldBe(1);
+    }
+
+    [Fact]
     public void The_synthetic_table_carries_one_font_slot_and_one_border_slot()
     {
         // §6.1's synthetic defaults, whose whole point is that xf 0 names font 0 and border 0: a

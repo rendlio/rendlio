@@ -10,8 +10,8 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Done once, before anything is measured.</b> A bold heading is wider and may need a second line, so the style
 /// has to be in the cell before the first row has a height. Each pair of a cell format and what a style says to it
-/// becomes a cell format of its own behind those of the file, and the cell names that one: whoever reads a cell and
-/// its format afterwards has nothing to know of tables.
+/// becomes a cell format of its own beside those of the file (<see cref="StyleTable.AddedFormats"/>), and the cell names
+/// that one: whoever reads a cell and its format afterwards has nothing to know of tables.
 /// </para>
 /// <para>
 /// <b>A property at a time, and only where the cell is still as a new workbook makes it</b> (measured, sheets
@@ -28,8 +28,8 @@ internal sealed class TableTexts
     private readonly CellFormat _normal;
     private readonly FontRecord _normalFont;
     private readonly FontRecord _firstFont;
-    private readonly List<CellFormat> _formats;
-    private readonly List<FontRecord> _fonts;
+    private readonly List<CellFormat> _formats = [];
+    private readonly List<FontRecord> _fonts = [];
     private readonly Dictionary<(int Own, DxfFont Table), int> _dressed = [];
     private readonly Dictionary<FontRecord, int> _newFonts = [];
     private readonly Dictionary<CellFormat, int> _newFormats = [];
@@ -37,8 +37,6 @@ internal sealed class TableTexts
     private TableTexts(StyleTable styles)
     {
         _styles = styles;
-        _formats = [.. styles.CellFormats];
-        _fonts = [.. styles.Fonts];
         _normal = SheetTables.NormalOf(styles);
         _normalFont = styles.ResolveFont(_normal.FontId);
         _firstFont = styles.ResolveFont(StyleTable.DefaultFontId);
@@ -75,11 +73,11 @@ internal sealed class TableTexts
 
         dressed = model with { Sheets = sheets };
         extended = new StyleTable(
-            texts._formats,
+            styles.CellFormats,
             styles.NamedFormats,
             styles.NamedStyles,
             styles.NumberFormats,
-            texts._fonts,
+            styles.Fonts,
             styles.Fills,
             styles.Borders,
             styles.DifferentialFormats,
@@ -87,6 +85,8 @@ internal sealed class TableTexts
             styles.Palette)
         {
             TableStyles = styles.TableStyles,
+            AddedFormats = [.. texts._formats],
+            AddedFonts = [.. texts._fonts],
         };
         return true;
     }
@@ -242,12 +242,13 @@ internal sealed class TableTexts
     private FontRecord ParentFont(CellFormat format) =>
         _styles.ResolveFont(SheetTables.ParentOf(_styles, format).FontId);
 
+    /// <summary>The number of an added record: -1 for the first.</summary>
     private static int Interned<T>(T record, List<T> all, Dictionary<T, int> known)
         where T : notnull
     {
         if (!known.TryGetValue(record, out int index))
         {
-            index = all.Count;
+            index = ~all.Count;
             all.Add(record);
             known.Add(record, index);
         }
