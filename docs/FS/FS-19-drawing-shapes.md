@@ -948,6 +948,20 @@ same shape has refused and W4210 has said so.
 no height there (measured, 2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Clip
 edges"): in a box 5 pt high with the default insets the text begins 2.5 pt down, is centred there, or ends there.
 
+**A text rectangle without a side still prints its text** (measured, 2026-12-30, Excel 16.0 build 20625, the same
+script, sheets "No text width", "Uneven insets" and "Pie"). On the axis where the rectangle has no length its insets
+always cross, so the text begins, is centred or ends in the middle between the two edges they state: at the rectangle
+itself where the two are equal, and 10 pt right of it under a left inset of 20 pt and a right one of nought. A
+rectangle that has no length along the lines divides none; under `vert` that length is its height. One that has
+neither length is not a clip either; one that has the other still is (§7.4). A rectangle whose right side lies left
+of its left one, or whose bottom lies above its top, is one without that side, at the `l` or the `t` it states, and it
+turns with its shape about its own middle. A frame without a width is another matter: it prints no text at all (§10.1).
+
+**`pie` takes its text rectangle as `l="il" t="it" r="ir" b="ib"`.** The standard's file states `t="ir"` and `r="it"`,
+which is a rectangle turned inside out. Excel sets the text of fifteen pies within 0.35 pt of the other reading (the
+same run, sheet "Pie"). It is the one preset of the table whose four sides are stated in another order, and the table
+keeps the standard's words beside this reading of them.
+
 **These four are the standard's own defaults and are not an open row.** A rig CONFIRMATION belongs in
 `LAY/textbox-rich`'s README rather than in this table: the numbers are stated, and what a probe adds
 is corroboration rather than a decision. `LAY/textbox-rich`'s `Custom Insets` frame states all four
@@ -1050,21 +1064,34 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 | `a:spAutoFit` | the **saved geometry is honoured** and the frame is not re-grown — measured | `rendered` |
 | `a:noAutofit`, absent | nothing | `rendered` |
 | `@vertOverflow` absent or `overflow` | no clip | `rendered` |
-| `@vertOverflow="clip"` | the lines that do not fit are left out, and what still reaches above or below the text rectangle is cut there | `rendered`; `approximated` + **W4209** where the rectangle is turned by no quarter |
+| `@vertOverflow="clip"` | the lines that do not fit are left out, and what still reaches above or below the text rectangle is cut there | `rendered`; `approximated` + **W4209** where the rectangle is turned by no quarter, and where lines do not fit in a face that may be higher or wider than the file's |
 | `@vertOverflow="ellipsis"` | as `clip`; Excel puts "…" behind the last line it draws, and here there is none | `approximated` + **W4209** |
 | `@horzOverflow="clip"` | the ends of the lines are cut at the text rectangle | as `@vertOverflow="clip"` |
 
 **What a clip leaves** (measured, 2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheets
-"Clip lines", "Clip edges" and "Clip turns"). Excel writes both attributes as `clip` on every shape and text box it
-makes.
+"Clip lines", "Clip edges", "Clip turns", "Clip spacing" and "Clip ends"). Excel writes both attributes as `clip` on
+every shape and text box it makes.
 
 - **Whole lines, counted from the first.** A line fits if its letters end inside the body rect, 0.01 pt allowed; what
   a wide spacing adds below them needs no room, and `a:spcBef` and `a:spcAft` do. The first line that does not fit is
   left out with everything after it, and `@anchor` places what is left. So four lines in a box for two print the
   first two under `t`, `ctr` and `b` alike.
 - **The first line is always drawn**, and cut.
-- **The height is the drawn face's.** One that stands in for a face of another height, Gelasio's 1.27 em for
-  Georgia's 1.14, can leave out a line more or a line fewer than Excel does; the report names the substitution (FS-06 §3).
+- **What is left stands where its own block puts it.** The block ends behind the band of the last line that stays,
+  and behind the `a:spcAft` of its paragraph, but no lower than the body rect does, and no higher than the letters of
+  the first line. The `a:spcBef` of a paragraph that is left out does not count. So under `b` a line stands 12 pt
+  above the bottom where its paragraph has 12 pt behind it and the box has room for them.
+- **Under `@spcFirstLastPara` a line stays only if its whole band fits, and behind a paragraph its `a:spcAft` too.**
+  The block is all of that, also where nothing is left out and where it is higher than the box.
+- **An `ellipsis`** leaves the same lines as `clip`, and its block is not limited to the body rect. Excel also takes
+  away the `a:spcBef` of the last paragraph it draws; here it stays, so its lines can stand that far off.
+- **A line is left out only where the drawn face says for sure that Excel leaves it out too.** Excel counts in the
+  file's own face. One that stands in for it (FS-06 §3) may be higher: Gelasio is, 1.27 em for Georgia's 1.14, and of
+  the fallback for a face that is in no table nothing is known. Or it may be wider, and divide a paragraph into more
+  lines: over an English text by 4.4 % for Aptos Narrow and by up to 5.9 % for Segoe UI Semibold, the widest of the
+  table. So behind such a face a line that does not fit is drawn, and the clip cuts it. In one that is only wider the
+  line is left out all the same if the text would still have it a tenth narrower. A body with a line that is drawn for
+  this reason is `approximated`, with **W4209**; the report names the substitution as well.
 - **The cut is at the text rectangle, the insets not taken off**: a rectangle's own box, and for a shape whose
   geometry states an `a:rect`, an ellipse among them, that one (§7.1).
 - **Both axes are the lines' own.** Under `vert` the lines stand side by side, so `@vertOverflow` counts them over
@@ -1122,8 +1149,9 @@ of its own outline.
 
 - **The body rect** is §7.1's: the preset's or the `custGeom`'s `a:rect`, evaluated in the shape's own
   box with the adjust values its outline used — or the box, §20.1.9.22's default — inset by the four
-  `a:bodyPr` insets, each taking §21.1.2.1.1's default where the body states none. In a body without a width
-  every break unit takes a line of its own (FS-03 §8.5 step 2's single-unit rule). A group member's box is the one §9.1's mapping
+  `a:bodyPr` insets, each taking §21.1.2.1.1's default where the body states none. Where the insets leave a body no width
+  every break unit takes a line of its own (FS-03 §8.5 step 2's single-unit rule); where the text rectangle has none, no
+  line is divided (§7.1). A group member's box is the one §9.1's mapping
   gives it, and its insets and run sizes are the lengths the markup states — neither scales with the
   group's child space (**OPEN-49**).
 - **Lines** are FS-03 §8.5 steps 1–3 over the body, through `CellLines` — the assembly's one greedy
@@ -1165,7 +1193,8 @@ of its own outline.
   Calibri's own file states two descents and Excel takes the `OS/2` one, so at 24 pt its baseline is 0.4 pt higher
   than FS-06 §5's metrics put it, 0.2 pt at 11. The face that stands for Calibri here states one.
 - **The block ends with the letters of its last line** when `@anchor` places it in the middle or at the
-  bottom: what a wide spacing adds below them is not counted (the same run).
+  bottom: what a wide spacing adds below them is not counted (the same run). A block that has lost lines, and one
+  under `@spcFirstLastPara`, end as §7.4 states.
 - **A line holding no text** takes the size the markup states for text inserted there: its paragraph's
   `a:endParaRPr` for the paragraph's last line, the `a:br` that ends it for any other (**OPEN-50**).
   §21.1.2.1.3 applies `@lnSpcReduction` "by subtracting it from the original line spacing value" and says
@@ -1198,7 +1227,9 @@ of its own outline.
   **W4208** once per sheet carrying the sheet's count — decided from the frames, so a turned body a
   page break cuts is counted once.
 - **Clip.** The lines are counted while they are placed, before `@anchor`; a line that is left out is not shaped, and
-  its bullet neither. §7.4's `clipRect` is the text rectangle as it stands on the page, given at every quarter turn,
+  its bullet neither. In a face that may be wider than the file's, the paragraph is divided a second time at a width a
+  tenth larger, which says how many lines Excel has at least. §7.4's `clipRect` is the text rectangle as it stands on
+  the page, given at every quarter turn,
   and it binds only the axes the body names, the page region's clip keeping the others.
 - **`wordArtVert`** is FS-06 §9's stack, shaped once for the body in the style of its first run that
   carries characters and placed by `@anchor`, the `@algn` of the first paragraph that carries
@@ -1221,7 +1252,8 @@ at the worst grade its bodies earn and with the sentence of the first rule, in a
 any of them fired — §11's convention for the frame's own occurrence. `rendered`
 unless one does; `approximated` for WordArt text effects, a layout OPEN-53 lists, `just`/`dist`, a
 bullet with a font, a colour or a size of its own, an autonumber this module does not write, `ellipsis`, the clip of a
-body turned by no quarter, the three script-specific verticals, a stacked body, an underline or strike style FS-06 §8 has no
+body turned by no quarter, lines that do not fit in a face nobody can count them in, the three script-specific
+verticals, a stacked body, an underline or strike style FS-06 §8 has no
 row for, a run paint or typography OPEN-52 lists, and a run colour carrying a transform FS-01 §6.7.2
 gives no formula for. **W4209** names the shape — the
 member, inside a group — once per shape and rule; the dropped colour transform
@@ -1402,7 +1434,8 @@ tail reaches. Measured on every preset of §2.1's table, without a height and wi
 "No width"): each begins and ends where Excel's does, but for half the width of the line. A freeform that Office drew
 level states guides that divide by the height it does not have, and Excel draws it; so does this module, by §2.3 rule
 7's quotient of nought. **Its text is laid out as in any other frame where it has no height**, in the text rectangle
-that the guides give in the frame itself (sheet "Text"), **and prints nothing where it has no width**. Its fill covers
+that the guides give in the frame itself (sheet "Text"), **and prints nothing where the frame has no width**, whatever
+the text rectangle has (§7.1). Its fill covers
 nothing. A frame that is a point, and one that lies over
 nothing but hidden rows or columns, prints nothing: `skipped` (the same run, sheets "Flat" and "Hidden";
 ~~OPEN-34~~); a member of a group that is a point prints nothing either. A picture or a chart without area is
@@ -1559,7 +1592,9 @@ each of them as that mode's narrowing:
 - **The sheets.** Every sheet, because the command takes no `--sheets` (FS-09 OPEN-6).
 - **A text body's shaping.** §7's grade is read off the body's markup (`ShapeTextRules`) and a diagnose
   gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So **W4208**, whose count
-  is of runs that were emitted, is a conversion's alone, as are FS-06's own rows for the body.
+  is of runs that were emitted, is a conversion's alone, as are FS-06's own rows for the body, and as is the one
+  **W4209** that turns on the drawn face: lines that do not fit and cannot be counted (§7.4), which makes the body
+  `approximated`.
 
 **The pre-render emitter gave up three of its rows in the same change, and the fourth at RE-1162
 phase 5.** `Rendlio.Ooxml.DrawingFrames` no longer reports `xdr:sp`, `xdr:cxnSp` or `xdr:grpSp`, and

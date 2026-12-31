@@ -332,6 +332,72 @@ public sealed class ShapeFrameTextPlanTests
     }
 
     /// <summary>
+    /// §7.1: a pie's text stands in the rectangle of its four guides, which the standard's file states with the top and
+    /// the right exchanged; Excel does not (measured). The table keeps the file's own words.
+    /// </summary>
+    [Fact]
+    public void A_pies_text_stands_in_the_pie()
+    {
+        TextBody body = Body(
+            BodyProperties.Default with { LeftInset = 0, TopInset = 0, RightInset = 0, BottomInset = 0 },
+            Paragraph(null, Run("Slice")));
+
+        IrTextOp text = PaintedText(TextBox(body, new ShapeGeometry.Preset("pie", [])), FrameRect)
+            .OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        double half = Math.Sqrt(0.5);
+        text.XPt.ShouldBe(50.0 - (half * 50.0), 1e-6);
+        text.YBaselinePt.ShouldBe(25.0 - (half * 25.0) + Ascent11, 1e-6);
+
+        PresetGeometryTable.Asset.TryGet("pie", out PresetGeometryDefinition? stated).ShouldBeTrue();
+        stated.TextRect.ShouldBe(new GeometryTextRect("il", "ir", "it", "ib"));
+    }
+
+    /// <summary>
+    /// §7.1 and §10.1: a text rectangle without a width still has a text, and a frame without one has none (measured).
+    /// </summary>
+    [Fact]
+    public void A_text_rectangle_without_a_width_prints_its_text_and_a_frame_without_one_does_not()
+    {
+        var narrow = new ShapeGeometry.Custom([], [], new GeometryRectangle("hc", "t", "hc", "b"), [BoxPath()]);
+        TextBody body = Body(Paragraph(null, Run("Text")));
+
+        PaintedText(TextBox(body, narrow), FrameRect).OfType<IrTextOp>().ShouldHaveSingleItem().XPt.ShouldBe(50.0, 1e-6);
+
+        Plan(TextBox(body, narrow), new IrRect(0.0, 0.0, 0.0, 50.0), new ReportBuilder(LayoutStageMessages.Messages))
+            ?.Paint(new FrameTransform(0.0, 0.0, 1.0), FrameRect).OfType<IrTextOp>().ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// §7.4: a text too high for its box, in a face that stands in for a lower one, is drawn whole, and the report says
+    /// that the clip cuts it where Excel may not. One that has its room is not named.
+    /// </summary>
+    [Fact]
+    public void A_text_that_cannot_be_counted_is_approximated()
+    {
+        CompatibilityReport Reported(int lines)
+        {
+            var report = new ReportBuilder(LayoutStageMessages.Messages);
+            Plan(
+                TextBox(Body(
+                    BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip },
+                    [.. Enumerable.Range(1, lines).Select(_ => Paragraph(null, Run("line", Properties(typeface: "Georgia"))))])),
+                report);
+            return LayoutReport.Seal(report);
+        }
+
+        CompatibilityReport cut = Reported(5);
+        cut.Feature(Features.F_LAY_Textbox, FeatureStatus.Approximated).ShouldNotBeNull()
+            .Detail.ShouldBe(ShapeTextRules.Sentence(ShapeTextRule.Uncounted));
+        cut.Warnings.Where(static warning => warning.Code == ShapeWarnings.TextApproximated).ShouldHaveSingleItem()
+            .Message.ShouldBe($"Text in '{Where.ObjectId}' approximated: {ShapeTextRules.Reading(ShapeTextRule.Uncounted)}");
+
+        CompatibilityReport whole = Reported(2);
+        whole.Feature(Features.F_LAY_Textbox, FeatureStatus.Rendered).ShouldNotBeNull();
+        whole.Warnings.ShouldNotContain(static warning => warning.Code == ShapeWarnings.TextApproximated);
+    }
+
+    /// <summary>
     /// §10.1: the ink says which pages hold a frame, and a clip takes from it what it cuts and no more. A text
     /// that is cut at its sides alone still runs out of the shape below, and one that is cut above and below ends
     /// at the shape, also where a line's room begins above it.

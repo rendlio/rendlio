@@ -128,6 +128,12 @@ internal enum ShapeTextRule
     /// <summary>§7.4: an overflow clip a turned body cannot be given, because <c>clipRect</c> is axis-aligned.</summary>
     TurnedClip,
 
+    /// <summary>
+    /// §7.4: lines that do not fit, in a face that stands in for one that may be lower or narrower, drawn and not left out.
+    /// The one rule a diagnose cannot give: it resolves no face.
+    /// </summary>
+    Uncounted,
+
     /// <summary>§7.5: <c>eaVert</c>, <c>mongolianVert</c> or <c>wordArtVertRtl</c>, drawn as <c>vert</c>.</summary>
     VerticalScript,
 
@@ -823,6 +829,9 @@ internal static class ShapeTextRules
             "§7.4: the body's rectangle is turned by an angle that is no quarter turn and a clipRect is "
             + "axis-aligned, so letters that reach over its edge are not cut there; lines that do not fit "
             + "are left out all the same.",
+        ShapeTextRule.Uncounted =>
+            "§7.4: the face that stands in for the file's may be higher or wider; lines that do not fit into the "
+            + "shape here are drawn, because Excel may have room for them.",
         ShapeTextRule.VerticalScript =>
             "§7.5: @vert is eaVert, mongolianVert or wordArtVertRtl, which is drawn as vert; the "
             + "script-specific arrangement each states is not implemented.",
@@ -879,6 +888,8 @@ internal static class ShapeTextRules
         ShapeTextRule.Ellipsis => "the lines that do not fit under @vertOverflow=\"ellipsis\" left out with no ellipsis behind the last one (FS-19 §7.4)",
         ShapeTextRule.TurnedClip =>
             "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned (FS-19 §7.4)",
+        ShapeTextRule.Uncounted =>
+            "the face that stands in for the file's may be higher or wider; lines that do not fit into the shape here are drawn, because Excel may have room for them (FS-19 §7.4)",
         ShapeTextRule.VerticalScript =>
             "@vert drawn as vert; the script-specific arrangement is not implemented (FS-19 §7.5)",
         ShapeTextRule.Stacked =>

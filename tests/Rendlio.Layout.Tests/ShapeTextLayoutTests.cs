@@ -751,6 +751,221 @@ public sealed class ShapeTextLayoutTests
         text.YBaselinePt.ShouldBe(excel, 0.13);
     }
 
+    /// <summary>
+    /// §7.4: where the lines that stay stand, once some are left out beside a spacing. Four paragraphs of Arial 9; the
+    /// baselines are Excel's own, from the top of a box without insets, and so is the number of lines.
+    /// </summary>
+    [Theory]
+    [InlineData("none", 4.0, TextAnchor.Center, 1, 5.29)]
+    [InlineData("none", 4.0, TextAnchor.Bottom, 1, 2.12)]
+    [InlineData("after", 40.0, TextAnchor.Center, 2, 8.41)]
+    [InlineData("after", 40.0, TextAnchor.Bottom, 2, 8.41)]
+    [InlineData("after", 30.0, TextAnchor.Center, 1, 12.25)]
+    [InlineData("after", 30.0, TextAnchor.Bottom, 1, 16.06)]
+    [InlineData("before", 40.0, TextAnchor.Center, 2, 12.07)]
+    [InlineData("before", 40.0, TextAnchor.Bottom, 2, 15.72)]
+    [InlineData("before", 30.0, TextAnchor.Center, 1, 18.24)]
+    [InlineData("before", 30.0, TextAnchor.Bottom, 1, 28.08)]
+    [InlineData("wide", 40.0, TextAnchor.Center, 2, 16.14)]
+    [InlineData("wide", 40.0, TextAnchor.Bottom, 2, 20.63)]
+    [InlineData("wide", 30.0, TextAnchor.Center, 2, 11.66)]
+    [InlineData("wide", 30.0, TextAnchor.Bottom, 2, 11.66)]
+    [InlineData("wide", 9.0, TextAnchor.Center, 1, 9.40)]
+    [InlineData("wide", 9.0, TextAnchor.Bottom, 1, 7.12)]
+    [InlineData("wide", 4.0, TextAnchor.Bottom, 1, 2.12)]
+    [InlineData("after", 40.0, TextAnchor.Center, 2, 6.10, TextOverflow.Ellipsis)]
+    [InlineData("after", 40.0, TextAnchor.Bottom, 2, 3.78, TextOverflow.Ellipsis)]
+    public void Lines_left_out_beside_a_spacing_leave_the_others_where_excel_has_them(
+        string spacing, double height, TextAnchor anchor, int lines, double excel, TextOverflow overflow = TextOverflow.Clip) =>
+        ShouldStand(Clipped with { Anchor = anchor, VerticalOverflow = overflow }, spacing, 4, height, lines, excel);
+
+    /// <summary>
+    /// §7.4 under <c>@spcFirstLastPara</c>: a line stays only where its whole band and the space after its paragraph fit
+    /// too, and the block is as high as all of that, whatever the box. The numbers are Excel's own.
+    /// </summary>
+    [Theory]
+    [InlineData("after", 4, 40.0, null, 1, 8.41)]
+    [InlineData("after", 4, 40.0, TextAnchor.Center, 1, 17.24)]
+    [InlineData("after", 4, 40.0, TextAnchor.Bottom, 1, 26.07)]
+    [InlineData("after", 4, 45.0, TextAnchor.Bottom, 2, 8.77)]
+    [InlineData("after", 4, 9.0, TextAnchor.Center, 1, 1.74)]
+    [InlineData("after", 4, 9.0, TextAnchor.Bottom, 1, -4.94)]
+    [InlineData("wide", 4, 30.0, TextAnchor.Center, 1, 18.94)]
+    [InlineData("wide", 4, 40.0, TextAnchor.Bottom, 2, 20.65)]
+    [InlineData("wide", 2, 60.0, TextAnchor.Center, 2, 26.22)]
+    [InlineData("wide", 2, 60.0, TextAnchor.Bottom, 2, 40.69)]
+    public void Under_spcFirstLastPara_the_room_behind_a_line_counts(
+        string spacing, int paragraphs, double height, TextAnchor? anchor, int lines, double excel) =>
+        ShouldStand(Clipped with { Anchor = anchor, SpaceFirstLastParagraph = true }, spacing, paragraphs, height, lines, excel);
+
+    private static void ShouldStand(BodyProperties properties, string spacing, int paragraphs, double height, int lines, double excel)
+    {
+        var twelve = new TextSpacing(TextSpacingUnit.Points, 1200);
+        ParagraphProperties spaced = spacing switch
+        {
+            "after" => ParagraphProperties.Inherited with { SpaceAfter = twelve },
+            "before" => ParagraphProperties.Inherited with { SpaceBefore = twelve },
+            "wide" => ParagraphProperties.Inherited with { LineSpacing = new TextSpacing(TextSpacingUnit.Percent, 150_000) },
+            _ => ParagraphProperties.Inherited,
+        };
+
+        TextRun.Text run = Run("line", Properties(size: 900, typeface: "Arial"));
+        IrTextOp[] texts =
+        [
+            .. Lay(
+                Body(properties, [.. Enumerable.Repeat(Paragraph(spaced, run), paragraphs)]),
+                new IrRect(0.0, 0.0, 50.0, height)).Ops.OfType<IrTextOp>(),
+        ];
+
+        // Excel writes its places in steps of 0.12 pt.
+        texts.Length.ShouldBe(lines);
+        texts[0].YBaselinePt.ShouldBe(excel, 0.13);
+    }
+
+    /// <summary>
+    /// §7.4: a line is left out only where the drawn face says for sure that Excel leaves it out too. Of a face that
+    /// may be higher than the file's, every line is drawn, from the top of the box under each anchor, and the result
+    /// says so. A face that may be wider leaves a line out where a text a tenth narrower would still have it.
+    /// </summary>
+    [Theory]
+    [InlineData("Calibri", false, false, true)]
+    [InlineData("Arial", false, true, true)]
+    [InlineData("Segoe UI", false, true, true)]
+    [InlineData("Segoe UI", true, true, true)]
+    [InlineData("Segoe UI", true, false, true)]
+    [InlineData("Aptos Narrow", false, false, true)]
+    [InlineData("Aptos Narrow", false, true, true)]
+    [InlineData("Georgia", false, false, false)]
+    [InlineData("Verdana", false, false, false)]
+    public void A_line_is_left_out_only_in_a_face_that_can_be_counted_in(string face, bool italic, bool divided, bool counted)
+    {
+        TextRunProperties look = Properties(typeface: face) with { Italic = italic };
+        TextParagraph[] paragraphs = divided
+            ? [Paragraph(null, Run("one two three four five six seven eight nine ten eleven twelve", look))]
+            : [.. Enumerable.Range(1, 4).Select(_ => Paragraph(null, Run("line", look)))];
+
+        foreach (TextAnchor anchor in (TextAnchor[])[TextAnchor.Top, TextAnchor.Center, TextAnchor.Bottom])
+        {
+            BodyProperties properties = Clipped with { Anchor = anchor };
+            ShapeTextResult laid = Lay(Body(properties, paragraphs), new IrRect(0.0, 0.0, 60.0, 30.0));
+            IrTextOp[] texts = [.. laid.Ops.OfType<IrTextOp>()];
+
+            laid.Uncounted.ShouldBe(!counted);
+            laid.Clip.ShouldNotBeNull();
+            if (counted)
+            {
+                texts.Length.ShouldBe(2);
+            }
+            else
+            {
+                texts.Length.ShouldBeGreaterThan(3);
+                texts[0].YBaselinePt.ShouldBeInRange(8.0, 12.5);
+            }
+
+            // Whatever the face, a text that has its room is a text like any other.
+            Lay(Body(properties, paragraphs), new IrRect(0.0, 0.0, 60.0, 200.0)).Uncounted.ShouldBeFalse();
+        }
+    }
+
+    /// <summary>
+    /// §7.4: Aptos Narrow's stand-in is wider, so a line can be one that Excel does not need. That one is drawn, and so
+    /// is a line that would fit without it. Where the text is too wide for a tenth to help, the lines are left out.
+    /// Upright letters in place of an italic are as uncertain; Arial's stand-in is as wide as Arial.
+    /// </summary>
+    [Theory]
+    [InlineData("Aptos Narrow", false, 0.95, 1, 15.0, 2, true)]
+    [InlineData("Aptos Narrow", false, 0.85, 1, 15.0, 1, false)]
+    [InlineData("Aptos Narrow", false, 0.95, 2, 30.0, 3, true)]
+    [InlineData("Aptos Narrow", false, 0.85, 2, 30.0, 2, false)]
+    [InlineData("Aptos Narrow", false, 0.95, 2, 15.0, 2, true)]
+    [InlineData("Segoe UI", true, 0.95, 1, 16.0, 2, true)]
+    [InlineData("Segoe UI", false, 0.95, 1, 16.0, 1, false)]
+    [InlineData("Arial", true, 0.95, 1, 15.0, 1, false)]
+    public void A_line_that_a_narrower_face_may_not_need_is_drawn(
+        string face, bool italic, double share, int paragraphs, double height, int lines, bool uncounted)
+    {
+        TextParagraph words = Paragraph(null, Run("one two", Properties(typeface: face) with { Italic = italic }));
+        double needed = Enumerable.Range(1, 400).Select(static quarter => quarter / 4.0).First(width => Laid(1, width, 100.0).Lines == 1);
+
+        Laid(paragraphs, needed * share, height).ShouldBe((lines, uncounted));
+
+        (int Lines, bool Uncounted) Laid(int count, double width, double high)
+        {
+            TextParagraph[] body = [words, .. Enumerable.Repeat(Paragraph(null, Run("one")), count - 1)];
+            ShapeTextResult laid = Lay(Body(Clipped, body), new IrRect(0.0, 0.0, width, high));
+            return (laid.Ops.OfType<IrTextOp>().Count(), laid.Uncounted);
+        }
+    }
+
+    /// <summary>
+    /// §7.1: a text rectangle without a width divides no line, and under equal insets its text begins where it says. One
+    /// that has no height either cuts nothing. A side turned inside out is no side, at the corner stated first (measured).
+    /// </summary>
+    [Theory]
+    [InlineData(50.0, 0.0, 0.0, 50.0, 50.0, 3.6, true)]
+    [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false)]
+    [InlineData(100.0, 50.0, -100.0, -50.0, 100.0, 50.0, false)]
+    [InlineData(100.0, 0.0, -100.0, 50.0, 100.0, 3.6, true)]
+    [InlineData(0.0, 50.0, 100.0, -50.0, 7.2, 50.0, true)]
+    [InlineData(0.0, 25.0, 100.0, 0.0, 7.2, 25.0, true)]
+    public void A_text_rectangle_without_a_side_gives_the_text_its_first_corner(
+        double x, double y, double width, double height, double left, double top, bool clipped)
+    {
+        BodyProperties properties = BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip, HorizontalOverflow = TextOverflow.Clip };
+
+        ShapeTextResult laid = Lay(Body(properties, Paragraph(null, Run("one two three"))), new IrRect(x, y, width, height));
+
+        IrTextOp text = laid.Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        text.XPt.ShouldBe(left, Tolerance);
+        text.YBaselinePt.ShouldBe(top + (Ascent * 11.0), Tolerance);
+        (laid.Clip is not null).ShouldBe(clipped);
+    }
+
+    /// <summary>
+    /// §7.1: insets that cross, in a rectangle without a side as in one that is too small, leave the middle between the
+    /// two edges they state (measured with 20 pt on the left and 12 pt above, and none at the other sides).
+    /// </summary>
+    [Theory]
+    [InlineData(20.0, 0.0, 0.0, 30.0, 30.0, 12.0)]
+    [InlineData(0.0, 15.0, 40.0, 0.0, 20.0, 21.0)]
+    [InlineData(40.0, 30.0, -40.0, -30.0, 50.0, 36.0)]
+    [InlineData(0.0, 0.0, 40.0, 5.0, 20.0, 8.5)]
+    public void Insets_that_cross_leave_the_middle_between_them(double x, double y, double width, double height, double left, double top)
+    {
+        BodyProperties properties = BodyProperties.Default with { LeftInset = 254_000, TopInset = 152_400, RightInset = 0, BottomInset = 0 };
+
+        IrTextOp text = Lay(Body(properties, Paragraph(null, Run("one"))), new IrRect(x, y, width, height))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        text.XPt.ShouldBe(left, Tolerance);
+        text.YBaselinePt.ShouldBe(top + (Ascent * 11.0), Tolerance);
+    }
+
+    /// <summary>
+    /// §7.1: lines that run down the page are divided at the rectangle's height, and a rectangle turned inside out stands
+    /// about its own middle in a shape that lies across (measured).
+    /// </summary>
+    [Fact]
+    public void A_rectangle_without_a_width_still_divides_lines_that_run_down_the_page()
+    {
+        TextBody words = Body(Clipped with { Vertical = TextVertical.Vertical, VerticalOverflow = null }, Paragraph(null, Run("one two three four")));
+
+        Lay(words, new IrRect(50.0, 0.0, 0.0, 50.0)).OutlinedRuns.ShouldBe(2);
+        Lay(words, new IrRect(0.0, 25.0, 100.0, 0.0)).OutlinedRuns.ShouldBe(1);
+
+        const long quarter = 5_400_000;
+        IrTextOp upright = Lay(
+                Body(BodyProperties.Default with { Upright = true }, Paragraph(null, Run("Up"))),
+                new IrRect(100.0, 0.0, -100.0, 50.0),
+                LayoutTransform.Rotate(quarter, TextRect),
+                TextOrientation.Of(flipH: false, flipV: false, quarter))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        // 100 pt is where the rectangle begins, and the 50 pt it is high lie across about it.
+        upright.XPt.ShouldBe(75.0 + LeftInset, Tolerance);
+        upright.YBaselinePt.ShouldBe(25.0 + (Ascent * 11.0), Tolerance);
+    }
+
     /// <summary>A clip on both axes and no insets.</summary>
     private static BodyProperties Clipped { get; } = BodyProperties.Default with
     {

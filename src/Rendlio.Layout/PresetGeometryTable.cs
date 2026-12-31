@@ -31,6 +31,9 @@ internal static class PresetGeometryTable
     /// <summary>The path the asset is committed at, for error messages and for the tests.</summary>
     internal const string SourcePath = "spec/drawing/preset-geometries.json";
 
+    /// <summary>The preset whose text rectangle the standard's file states with two sides exchanged.</summary>
+    private const string Pie = "pie";
+
     /// <summary>FS-19 §2.1's preset table, parsed.</summary>
     internal static PresetGeometryAsset Asset => Bundled.Value;
 
@@ -43,12 +46,28 @@ internal static class PresetGeometryTable
     /// preset, and the frame's text body still draws. The miss is not an error here — the honest
     /// flag is the specified behaviour.
     /// </returns>
+    /// <remarks>
+    /// One entry is not handed out as the standard states it: <c>pie</c>, whose <c>a:rect</c> is
+    /// <c>l="il" t="ir" r="it" b="ib"</c>, the top and the right exchanged. Excel puts the text into the rectangle
+    /// that <c>it</c> and <c>ir</c> give where they belong (FS-19 §7.1, measured). <see cref="Asset"/> keeps the
+    /// standard's own words.
+    /// </remarks>
     internal static bool TryGet(
         string prst,
         [NotNullWhen(true)] out PresetGeometryDefinition? definition)
     {
         ArgumentNullException.ThrowIfNull(prst);
-        return Asset.TryGet(prst, out definition);
+        if (!Asset.TryGet(prst, out definition))
+        {
+            return false;
+        }
+
+        if (prst == Pie && definition.TextRect is { } stated)
+        {
+            definition = definition with { TextRect = stated with { Top = stated.Right, Right = stated.Top } };
+        }
+
+        return true;
     }
 
     /// <summary>Reads the embedded asset's bytes.</summary>

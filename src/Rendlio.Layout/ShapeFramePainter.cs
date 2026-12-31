@@ -645,6 +645,7 @@ internal sealed class ShapeFramePainter
             Text(
                 text!,
                 textRect,
+                box.W,
                 place,
                 outerTurn.Then(TextTurn(xfrm)),
                 fontColour,
@@ -712,6 +713,7 @@ internal sealed class ShapeFramePainter
     /// </summary>
     /// <param name="body">The body, one that draws.</param>
     /// <param name="textRect">§7.1's text rectangle in the shape's own box.</param>
+    /// <param name="frameWidth">The width of that box.</param>
     /// <param name="place">The shape's composed transform.</param>
     /// <param name="turn">What the frame chain, this shape's own flip and rotation included, turns the body by.</param>
     /// <param name="fontColour">The frame's <c>a:fontRef</c> colour.</param>
@@ -719,6 +721,7 @@ internal sealed class ShapeFramePainter
     private void Text(
         TextBody body,
         IrRect textRect,
+        double frameWidth,
         ShapeTransform place,
         TextOrientation turn,
         ShapeColor? fontColour,
@@ -736,14 +739,20 @@ internal sealed class ShapeFramePainter
             return;
         }
 
-        if (textRect.W <= 0.0)
+        if (frameWidth <= 0.0)
         {
-            // Measured: a body in a frame without width prints nothing, wrapped or not (§10.1).
+            // Measured: a body in a frame without width prints nothing, wrapped or not (§10.1). One whose text
+            // rectangle alone has none does print (§7.1).
             return;
         }
 
         ShapeTextResult laid = layout.Lay(new ShapeTextSite(body, textRect, place, turn, fontColour, where));
         _outlinedRuns += laid.OutlinedRuns;
+        if (laid.Uncounted)
+        {
+            NoteText(ShapeTextRule.Uncounted, where);
+        }
+
         if (laid.Ops.Count > 0)
         {
             _ops.Add(new ShapeTextOp(laid.Ops, laid.Clip));

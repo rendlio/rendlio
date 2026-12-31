@@ -975,6 +975,100 @@ def flat_presets():
     return pages, {}
 
 
+def left_out():
+    """Where the lines stand that a clip leaves beside a spacing, and a text whose rectangle has no width or is turned inside out."""
+    zero = 'lIns="0" tIns="0" rIns="0" bIns="0" '
+    grey = '<a:ln w="3175">%s</a:ln>' % rgb("808080")
+    arial = ' sz="900"><a:latin typeface="Arial"/>'
+    clipped = lambda text, vertical="clip": text.replace('vertOverflow="overflow" horzOverflow="overflow"', 'vertOverflow="%s" horzOverflow="clip"' % vertical)
+    points, share = lambda value: '<a:spcPts val="%d"/>' % (value * 100), lambda value: '<a:spcPct val="%d"/>' % (value * 1000)
+    before, after, pitch = (lambda value, tag=tag: "<a:%s>%s</a:%s>" % (tag, value, tag) for tag in ("spcBef", "spcAft", "lnSpc"))
+    of = lambda *spacings: "<a:pPr>%s</a:pPr>" % "".join(spacings)
+    pages = []
+
+    # Four lines in a box for fewer. Every line says which box it is of.
+    page = Page("Clip spacing", ONE)
+    four = lambda n, properties: "".join(para("n%dl%d" % (n, i), arial, properties) for i in range(1, 5))
+    wrapped = lambda n, properties: para("n%dl1 n%dl2 n%dl3" % (n, n, n), arial, properties) + para("n%dl4 n%dl5" % (n, n), arial, properties)
+    ends = 'spcFirstLastPara="1" '
+    cases = [(of(after(points(12))), h, "", four) for h in (40, 30, 24, 9)] + [(of(after(share(100))), 40, "", four)]
+    cases += [(of(before(points(12))), h, "", four) for h in (40, 30, 9)] + [(of(before(share(100))), 40, "", four)]
+    cases += [(of(pitch(share(150))), h, "", four) for h in (40, 30, 14, 9, 4)] + [(of(pitch(share(200))), 45, "", four), (of(pitch(share(80))), 30, "", four), (of(pitch(share(80))), 6, "", four)]
+    cases += [(of(pitch(points(18))), 40, "", four), (of(pitch(points(30))), 45, "", four), (of(pitch(points(8))), 22, "", four)]
+    cases += [(of(pitch(share(150)), after(points(12))), 45, "", four), (of(before(points(6)), after(points(6))), 40, "", four), (of(before(points(6)), after(points(6))), 30, "", four)]
+    cases += [(of(after(points(12))), h, "", wrapped) for h in (25, 45)] + [(of(before(points(12))), 45, "", wrapped)]
+    cases += [(of(before(points(12))), h, ends, four) for h in (45, 9)] + [(of(after(points(12))), h, ends, four) for h in (45, 40)]
+    cases += [("", h, "", four) for h in (4, 7, 9)] + [(of(after(points(12))), 40, 'vert="vert" ', four), (of(pitch(share(150))), 40, 'vert="vert270" ', four)]
+    for at, (properties, height, more, paragraphs) in enumerate(cases):
+        for side, anchor in enumerate(("ctr", "b")):
+            number = 2 * at + side
+            width = 24 if paragraphs is wrapped else 50
+            page.put("%s %d, %s pt" % (anchor, number, height), (10 + 58 * (number % 9), 10 + 62 * (number // 9), *((height, width) if "vert" in more else (width, height))),
+                     fill=NO_FILL, look=style(), line=grey, text=clipped(body(paragraphs(number, properties), zero + more + 'anchor="%s"' % anchor)))
+    page.put("ellipsis", (10 + 58 * 6, 10 + 62 * 7, 50, 40), fill=NO_FILL, look=style(), line=grey, text=clipped(body(four(98, of(after(points(12)))), zero + 'anchor="b"'), "ellipsis"))
+    page.put("insets", (10 + 58 * 7, 10 + 62 * 7, 50, 14), fill=NO_FILL, look=style(), line=grey, text=clipped(body(four(99, ""), 'anchor="b"')))
+    pages.append(page)
+
+    # The two that count otherwise: a body that keeps the spacing at its two ends, and an ellipsis.
+    page = Page("Clip ends", ONE)
+    aft, bef, wide = of(after(points(12))), of(before(points(12))), of(pitch(share(150)))
+    cases = [(ends, aft, h) for h in (40, 34, 32, 22.5, 22, 9)] + [(ends, of(before(points(12)), after(points(12))), h) for h in (60, 58, 34, 20)]
+    cases += [(ends, of(pitch(share(150)), after(points(12))), h) for h in (60, 56, 54, 44)] + [(ends, of(after(share(100))), 41)] + [(ends, wide, h) for h in (40, 30)]
+    cases += [("ellipsis", properties, h) for properties, h in ((aft, 40), (aft, 34), (bef, 40), (bef, 24), (wide, 30), ("", 30), ("", 9), (of(pitch(points(30))), 45))]
+    cases += [("two", properties, 60) for properties in (aft, bef, wide, "")]
+    for at, (which, properties, height) in enumerate(cases):
+        for side, anchor in enumerate(("t", "ctr", "b")):
+            number = 100 + 3 * at + side
+            paragraphs = "</a:p>".join(four(number, properties).split("</a:p>")[:2 if which == "two" else 4]) + "</a:p>"
+            page.put("%s %d, %s pt" % (anchor, number, height), (10 + 58 * ((number - 100) % 9), 10 + 62 * ((number - 100) // 9), 50, height), fill=NO_FILL, look=style(), line=grey,
+                     text=clipped(body(paragraphs, zero + ("" if which == "ellipsis" else ends) + 'anchor="%s"' % anchor), "ellipsis" if which == "ellipsis" else "clip"))
+    pages.append(page)
+
+    # A text rectangle of the file's own: a point, without a width, turned inside out, in width alone, in height alone, without a height.
+    page = Page("No text width", ONE)
+    own = ('<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="%s" t="%s" r="%s" b="%s"/><a:pathLst><a:path w="100" h="100"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>'
+           '<a:lnTo><a:pt x="100" y="0"/></a:lnTo><a:lnTo><a:pt x="100" y="100"/></a:lnTo><a:lnTo><a:pt x="0" y="100"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>')
+    rects = (("0", "0", "0", "0"), ("hc", "t", "hc", "b"), ("r", "b", "l", "t"), ("r", "t", "l", "b"), ("l", "b", "r", "t"), ("l", "vc", "r", "vc"))
+    align = lambda value: '<a:pPr algn="%s"/>' % value
+    asked = [(zero, "", "", ""), (zero, align("ctr"), "", ""), (zero, align("r"), "", "clip"), ("", "", "", ""), (zero + 'anchor="ctr"', "", "", "clip"), (zero + 'anchor="b"', "", "", ""),
+             (zero + 'wrap="none"', align("ctr"), "", "clip"), (zero + 'vert="vert"', "", "", ""), (zero + 'vert="vert270" anchor="b"', "", "", "clip"), ('upright="1"', "", ' rot="5400000"', ""),
+             ("", "", ' rot="5400000"', ""), ('vert="vert" anchor="ctr"', align("r"), "", "")]
+    for i, rect in enumerate(rects):
+        for j, (properties, aligned, xfrm, vertical) in enumerate(asked):
+            name = "%s%s" % (chr(97 + i), chr(97 + j))
+            text = body(para("%s1 %s2" % (name, name), arial, aligned) + para("%s3" % name, arial, aligned), properties)
+            page.put("rectangle %s" % name, (30 + 88 * (j % 6), 20 + 56 * (2 * i + j // 6), 40, 30), geometry=own % rect, xfrm=xfrm, fill=NO_FILL, look=style(), line=grey,
+                     text=clipped(text) if vertical else text)
+    pages.append(page)
+
+    # The one preset whose text rectangle the standard's table states with two sides exchanged, and shapes whose handles leave the text no room.
+    page = Page("Pie", ONE)
+    handles = lambda **values: "".join('<a:gd name="%s" fmla="val %d"/>' % pair for pair in values.items())
+    for i, (properties, aligned) in enumerate((('anchor="ctr"', align("ctr")), (zero, ""), (zero + 'anchor="b"', align("r")))):
+        x = 20
+        for j, (w, h, guides) in enumerate(((72, 72, ""), (110, 60, ""), (50, 72, ""), (160, 40, ""), (72, 72, handles(adj1=5400000, adj2=10800000)))):
+            words = " ".join("p%d%d%s" % (i, j, c) for c in "abcd")
+            page.put("pie %d%d" % (i, j), (x, 20 + 82 * i, w, h), geometry="pie", guides=guides, fill=NO_FILL, look=style(), line=grey, text=clipped(body(para(words, arial, aligned), properties)))
+            x += w + 10
+    ended = (("plus", handles(adj=50000)), ("frame", handles(adj1=50000)), ("rightArrow", handles(adj1=100000, adj2=100000)), ("leftRightArrow", handles(adj1=100000, adj2=50000)),
+             ("star8", handles(adj=0)), ("roundRect", handles(adj=50000)))
+    for i, (properties, aligned) in enumerate((('anchor="ctr"', align("ctr")), ('anchor="t"', ""))):
+        for j, (name, guides) in enumerate(ended):
+            page.put("%s %d" % (name, i), (20 + 74 * j, 290 + 74 * i, 60, 60), geometry=name, guides=guides, fill=NO_FILL, look=style(), line=grey,
+                     text=clipped(body(para("e%d%da e%d%db" % (i, j, i, j), arial, aligned), properties)))
+    pages.append(page)
+
+    # Insets of two lengths, in the rectangles above, in a frame without a height and in frames smaller than their insets.
+    page = Page("Uneven insets", ONE)
+    first, second = 'lIns="254000" tIns="152400" rIns="0" bIns="0" ', 'lIns="0" tIns="0" rIns="254000" bIns="152400" '
+    places = [(own % rect, 40, 30) for rect in rects] + [("rect", 40, 0), ("rect", 40, 5), ("rect", 10, 30)]
+    for i, (geometry, width, height) in enumerate(places):
+        for j, (properties, aligned) in enumerate(((first, ""), (first + 'anchor="ctr"', align("ctr")), (first + 'anchor="b"', align("r")), (second, ""), (second + 'anchor="ctr"', align("ctr")), (second + 'anchor="b"', align("r")))):
+            page.put("uneven %d%d" % (i, j), (30 + 88 * j, 20 + 70 * i, width, height), geometry=geometry, fill=NO_FILL, look=style(), line=grey, text=body(para("u%d%d" % (i, j), arial, aligned), properties))
+    pages.append(page)
+    return pages, {}
+
+
 def more_charts():
     pages, parts = [], []
     for at, turn in enumerate((45, 60, 120, 270), 1):
@@ -1203,7 +1297,7 @@ def spec(directory):
 
 BOOKS = dict(colours=colours, lines=lines, flat=flat, charts=charts, text=text_pages, pictures=pictures, gradients=gradients,
              refused=refused, more=more_pages, moregradients=more_gradients, wrapping=wrapping, kerning=kerning, edges=edges, morecharts=more_charts,
-             overflow=overflow, flatpresets=flat_presets)
+             overflow=overflow, flatpresets=flat_presets, leftout=left_out)
 
 
 def author(directory):
