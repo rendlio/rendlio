@@ -594,6 +594,26 @@ public sealed class ShapeFramePainterTests
     }
 
     /// <summary>
+    /// §9.3: nothing draws a chart of the newer kinds in a group, and FS-05 §12 says so; the group does not say
+    /// again that it holds something else. What no other section names, a diagram, it says itself.
+    /// </summary>
+    [Theory]
+    [InlineData(GraphicFrameContent.NewerChart, false)]
+    [InlineData(GraphicFrameContent.SmartArt, true)]
+    public void A_group_leaves_a_newer_chart_to_the_sentence_that_charts_have(GraphicFrameContent graphic, bool said)
+    {
+        GroupMember member = Member("Inside") with { Kind = DrawingFrameKind.GraphicFrame, Graphic = graphic, Content = null };
+
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        Painted(Plan(GroupFrame(ChildSpace(), member, Member("Beside")), report)).Count.ShouldBe(1);
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Warnings.Any(static warning => warning.Code == ShapeWarnings.FrameSkipped).ShouldBe(said);
+        sealed_.Features.Any(static entry => entry.Status == FeatureStatus.Unsupported).ShouldBe(said);
+        sealed_.Feature(Features.F_LAY_GroupShape, FeatureStatus.Rendered).ShouldNotBeNull();
+    }
+
+    /// <summary>
     /// §10.1: a filled shape without a height has its outline and nothing inside it. A fill of no area would still
     /// be a thin line in the fill's colour in many PDF programs, beside a line of another colour or none.
     /// </summary>

@@ -119,15 +119,14 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
     /// change nothing anyway: Excel wraps each of those frames in an <c>mc:Choice Requires="cx1"</c>
     /// that FS-01 §2.3 rejects, so what the <see cref="Anchor"/> walk is handed is the
     /// <c>mc:Fallback</c>'s <c>xdr:sp</c> and no <c>a:graphicData</c> reaches the comparison. The
-    /// engine agrees on both halves — <c>DrawingReader.Graphic()</c> maps the ChartML and diagram
-    /// URIs only, so a chartEx frame is <c>GraphicFrameContent.Other</c> in its model too (FS-05
-    /// §1).</para>
+    /// engine agrees on both halves — <c>DrawingReader.Graphic()</c> gives a chartEx frame a kind of
+    /// its own, <c>GraphicFrameContent.NewerChart</c>, and nothing draws one (FS-05 §1).</para>
     /// <para><strong>RE-1321 is what changes that, and it owes this constant an edit.</strong> It
-    /// widens <c>OoxmlNamespaces.Understood</c> with <c>cx1</c> <em>and</em>
-    /// <c>DrawingReader.Graphic()</c> with the chartEx URI. The first half arrives here for free —
+    /// widens <c>OoxmlNamespaces.Understood</c> with <c>cx1</c> <em>and</em> draws what
+    /// <c>DrawingReader.Graphic()</c> calls a <c>NewerChart</c>. The first half arrives here for free —
     /// the probe resolves through the engine's own filter, so the <c>xdr:graphicFrame</c> would start
-    /// reaching this walk — but the second does not: the mapping it widens is
-    /// <c>DrawingReader.Graphic()</c>, a <see langword="private"/> method no probe calls, and the
+    /// reaching this walk — but the second does not: <c>DrawingReader.Graphic()</c> is a
+    /// <see langword="private"/> method no probe calls, and the
     /// discriminator is spelled and pinned here instead. Landing RE-1321 without widening this
     /// value leaves the harness reading a frame the engine calls a chart and calling it something
     /// else.</para>

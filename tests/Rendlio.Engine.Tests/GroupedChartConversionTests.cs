@@ -5,7 +5,8 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// <c>LAY/grouped-chart</c> and <c>LAY/slicer-flagged</c> through a conversion: a chart that is a member of a
-/// group (FS-19 §9.3), and a slicer, whose own text box in the file is never drawn (FS-03 §14).
+/// group (FS-19 §9.3), and a slicer, whose own text box in the file is never drawn (FS-03 §14). And
+/// <c>CHT/chartex</c>, whose charts are of the newer kinds and have such a text box too (FS-05 §1).
 /// </summary>
 public sealed class GroupedChartConversionTests
 {
@@ -74,6 +75,25 @@ public sealed class GroupedChartConversionTests
 
         run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape || entry.Id == Features.F_LAY_Textbox);
         run.Outcome.ExitCode.ShouldBe(2);
+    }
+
+    /// <summary>
+    /// A treemap and a sunburst that Excel saved are two charts in the report and nothing else: no frame that
+    /// is no chart, and no shape. The sentence that the file holds in their place is on no page.
+    /// </summary>
+    [Fact]
+    public void A_newer_kind_of_chart_is_reported_once_and_as_a_chart()
+    {
+        using ConversionRunResult run = Convert("CHT/chartex", out DocumentIr ir);
+
+        FeatureEntry chart = run.Report.Features.Single(static entry => entry.Status == FeatureStatus.Unsupported);
+        (chart.Id, chart.Count).ShouldBe((Features.F_CHT_Other, 2));
+        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape || entry.Id == Features.F_LAY_Textbox);
+        run.Outcome.ExitCode.ShouldBe(2);
+
+        string printed = string.Concat(ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>().Select(static op => op.Unicode));
+        printed.ShouldNotBeEmpty();
+        printed.ShouldNotContain("This chart");
     }
 
     private static ConversionRunResult Convert(string fixture, out DocumentIr ir)

@@ -1939,8 +1939,7 @@ public static class DrawingReader
     /// names (FS-03 §14, FS-05 §12). Beside any other graphic the fallback is the content the file gives instead.
     /// </summary>
     private static bool NoticeOnly(string uri) =>
-        Graphic(uri) == GraphicFrameContent.Slicer
-        || string.Equals(uri, "http://schemas.microsoft.com/office/drawing/2014/chartex", StringComparison.Ordinal);
+        Graphic(uri) is GraphicFrameContent.Slicer or GraphicFrameContent.NewerChart;
 
     /// <summary>What a frame holds, by its <c>@uri</c>, which a strict drawing writes by its strict name.</summary>
     private static GraphicFrameContent Graphic(string? uri) => OoxmlNamespaces.Common(uri ?? string.Empty) switch
@@ -1949,6 +1948,7 @@ public static class DrawingReader
         OoxmlNamespaces.DiagramDrawing => GraphicFrameContent.SmartArt,
         "http://schemas.microsoft.com/office/drawing/2010/slicer"
             or "http://schemas.microsoft.com/office/drawing/2012/timeslicer" => GraphicFrameContent.Slicer,
+        "http://schemas.microsoft.com/office/drawing/2014/chartex" => GraphicFrameContent.NewerChart,
         _ => GraphicFrameContent.Other,
     };
 

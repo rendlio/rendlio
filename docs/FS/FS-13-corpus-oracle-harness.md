@@ -957,8 +957,8 @@ naming only the first would leave the wrong remedy looking sufficient.
    `http://schemas.microsoft.com/office/drawing/2014/chartex`, on each frame the drawing carries,
    where this step's discriminator is `…/drawingml/2006/chart`. That is not a gap peculiar to the
    harness: FS-05 §1 states the same one on the engine's side of the wall — `DrawingReader.Graphic()`
-   maps the ChartML and diagram graphic-data URIs and nothing else, so a `chartEx` frame is
-   `GraphicFrameContent.Other` in the engine's own model too.
+   gives a `chartEx` frame a kind of its own, `GraphicFrameContent.NewerChart`, and nothing in the
+   engine draws one.
 2. **The frame sits in a branch FS-01 §2.3 rejects, so this walk never reads it at all.** Excel wraps
    each frame in an `mc:Choice Requires="cx1"` — `cx1` = `…/office/drawing/2015/9/8/chartex`, the
    **2015** namespace, where the frame's own `@uri` is the **2014** one — beside an `mc:Fallback`
@@ -988,13 +988,13 @@ is a LAY region and on the oracle's it is a CHT one; step 4 has no drawing-regio
 is the wrong half of the pair.
 
 **What reopens this, and where the obligation sits.** **RE-1321** is the engine-side change FS-05 §1
-names — `cx1` into `OoxmlNamespaces.Understood` *and* the `chartEx` URI into
-`DrawingReader.Graphic()` — and its landing, not a re-reading of this section, is what would make the
+names — `cx1` into `OoxmlNamespaces.Understood` *and* a drawing for what
+`DrawingReader.Graphic()` calls a `NewerChart` — and its landing, not a re-reading of this section, is what would make the
 rule above wrong. Only its first half reaches here on its own: this probe resolves through
 `Rendlio.Ooxml`'s own filter, so a widened `Understood` set starts handing this walk the
 `xdr:graphicFrame` with nothing in the harness changed, while the discriminator is spelled and
-pinned separately in `tests/Rendlio.Harness.Cli` — the half RE-1321 widens is the `private`
-`DrawingReader.Graphic()`, which no probe calls — and would go on refusing it.
+pinned separately in `tests/Rendlio.Harness.Cli` — `DrawingReader.Graphic()` is `private`, and no
+probe calls it — and would go on refusing it.
 **RE-1321 therefore owes this step an edit in the same change: widen the discriminator to the pair and
 say so here.** Half a widening is the one outcome nothing above argues for, because it leaves the
 harness reading a frame the engine calls a chart and calling it something else. No `OPEN-n` row is

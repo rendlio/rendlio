@@ -43,16 +43,13 @@ namespace Rendlio.Ooxml;
 /// <c>skipped</c> for, and reporting it <c>unsupported</c> would take a workbook whose only drawing
 /// is hidden to exit 2 for a loss it did not suffer.</para>
 /// <para><b>What this pass does not report, and why each silence is a decision.</b> A frame whose
-/// graphic is a <b>chart</b> is FS-05 §12's: that section already emits W4021 and a per-construct
+/// graphic is a <b>chart</b>, of a newer kind too, is FS-05 §12's: that section already emits W4021 and a per-construct
 /// entry for it, and a second entry here would double every construct's count (
 /// <see cref="ReportBuilder.Add"/> aggregates by id and status). The <b>anchor location</b> those
 /// chart entries would gain from this pass is FS-05 <b>OPEN-13</b>: §12 runs before the model
 /// exists, and moving it after would lose the chart rows for a workbook whose sheets fail to parse.
-/// An <c>xdr:graphicFrame</c> whose <c>@uri</c> is neither chart nor diagram, an
-/// <c>xdr:contentPart</c> and a <see cref="DrawingFrameKind.Unknown"/> anchor have no
-/// <c>F-LAY-*</c> row at all — FS-03 §14 says so in as many words and names RE-1228 as the front
-/// that decides them with FS-19 — so this pass leaves them where §14 put them rather than minting a
-/// seventh id by implication. And the frames of a <b>chartsheet</b>'s drawing are not this pass's
+/// A <see cref="DrawingFrameKind.Unknown"/> anchor is no construct (FS-03 §14).
+/// And the frames of a <b>chartsheet</b>'s drawing are not this pass's
 /// either: FS-03 §4.3 decides every one of them at the moment it lays the chartsheet's page out —
 /// the one chart frame it draws, and an <c>F-LAY-chartsheet</c> occurrence for each frame it does
 /// not — so a second sentence here would name one frame twice under two ids.</para>
@@ -259,9 +256,10 @@ public static class DrawingFrames
             case DrawingFrameKind.Unknown:
             default:
                 // Named rather than left to an unwritten default, so the silence is on the record
-                // as FS-03 §14's decision and not as one this switch forgot: a chart frame is
-                // FS-05 §12's and is already reported there, and an anchor with no content child, or
-                // with one the schema does not know, holds nothing that Excel draws.
+                // as FS-03 §14's decision and not as one this switch forgot: a chart frame, of the
+                // newer kinds too, is FS-05 §12's and is already reported there, and an anchor with
+                // no content child, or with one the schema does not know, holds nothing that Excel
+                // draws.
                 break;
         }
     }

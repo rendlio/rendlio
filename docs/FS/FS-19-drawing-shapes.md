@@ -1428,7 +1428,8 @@ mirrored**, by a group or by its own `xdr:xfrm`: Excel keeps the box's width and
 centre with the group. Measured (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, the sheets of `charts` and
 `morecharts`) at 30°, 45°, 60°, 90°, 120°, 180° and 270°, under both mirrors, stretched, shrunk, and in a
 mirrored group inside a group. Its occurrences are its own, under its own `objectId` at the group's cell,
-and FS-05 §12's sentence stands for one nobody drew, as it does for an anchored chart.
+and FS-05 §12's sentence stands for one nobody drew, as it does for an anchored chart. A chart of the
+newer kinds (FS-05 §1) is never drawn, so that sentence is all the report says of it.
 
 **An embedded object standing in a group is that object** (FS-01 §4.13): FS-03 §14.3 draws its fill, its
 picture and its line in the box that §9.1 gives its stand-in, between the members the stand-in was

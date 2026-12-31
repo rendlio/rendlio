@@ -108,6 +108,12 @@ public enum GraphicFrameContent
     /// </summary>
     Slicer,
 
+    /// <summary>
+    /// One of the newer kinds of chart, a treemap or a waterfall for example (FS-05 §1's <c>chartEx</c>). Nothing
+    /// draws it, and FS-05 §12 reports it by its part.
+    /// </summary>
+    NewerChart,
+
     /// <summary>A table, an OLE object, or any other <c>@uri</c> — including an absent one.</summary>
     Other,
 }

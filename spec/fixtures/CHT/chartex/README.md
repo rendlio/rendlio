@@ -112,6 +112,6 @@ none of the three assertions above passes through it: FS-01 §2 builds the OPC p
 of `ChartExFixtureTests` and nothing else.
 
 What the `cx1` gate does govern is linking a **frame** to its part, and that needs a third change
-nobody had recorded: `DrawingReader.Graphic()` maps only the ChartML and diagram graphic-data URIs,
-so a chartEx frame is `GraphicFrameContent.Other` whatever §2.3 understands. Both halves of that are
-**RE-1321**, and neither is owed by this fixture's assertions.
+nobody had recorded: `DrawingReader.Graphic()` calls a chartEx frame
+`GraphicFrameContent.NewerChart` and keeps no part's name with it, whatever §2.3 understands. Both
+halves of that are **RE-1321**, and neither is owed by this fixture's assertions.

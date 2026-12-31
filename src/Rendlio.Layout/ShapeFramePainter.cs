@@ -915,6 +915,12 @@ internal sealed class ShapeFramePainter
             return;
         }
 
+        if (member.Graphic == GraphicFrameContent.NewerChart)
+        {
+            // Nobody draws it, and FS-05 §12 says so, as of an ordinary chart that nobody drew.
+            return;
+        }
+
         if (member.Content is null)
         {
             // A diagram, a slicer or ink: FS-19's scope table gives each to another module, and none of them

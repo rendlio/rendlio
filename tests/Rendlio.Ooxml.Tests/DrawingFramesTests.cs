@@ -66,6 +66,7 @@ public sealed class DrawingFramesTests
         // FS-05 §12's: already W4021 plus a per-construct entry, and a second one here would
         // double every construct's count.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart },
+        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.NewerChart },
 
         // FS-03 §14.3's: layer 7 records an object when it draws it.
         { DrawingFrameKind.EmbeddedObject, GraphicFrameContent.None },
