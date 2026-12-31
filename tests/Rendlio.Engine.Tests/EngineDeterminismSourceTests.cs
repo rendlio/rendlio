@@ -80,9 +80,10 @@ public sealed class EngineDeterminismSourceTests
                 .Select(banned => $"{id}: {banned}"));
         }
 
-        // Compared as a whole: a new reader turns this red, and so does a place that no longer
-        // needs its exception.
-        found.Order(StringComparer.Ordinal).ShouldBe(Allowed.Order(StringComparer.Ordinal));
+        found.Except(Allowed).ShouldBeEmpty(
+            "This would make a page or a report differ between two runs or two computers. "
+            + "Take the value from the caller.");
+        Allowed.Except(found).ShouldBeEmpty("These no longer need their exception.");
     }
 
     [Fact]
