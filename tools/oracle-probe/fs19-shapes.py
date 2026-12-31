@@ -1180,6 +1180,30 @@ def faces():
             page.put("%s, %s lines" % (face, share), (58 * at, 78 * row, 50, share * height * 9 / 2048), fill=NO_FILL, look=style(), line=grey,
                      text=lasting(body(text, zero + ('anchor="b"' if at % 2 else ""))))
     pages.append(page)
+
+    # A line that holds no letter, in a paragraph before one of 12 pt Arial: how high it is, under a level of 24 pt Arial and without one.
+    page = Page("Last lines", ONE)
+    bare = lambda points=0, text="", face="": "<a:r>%s<a:t>%s</a:t></a:r>" % (mark("rPr", points, face), text)
+    field = lambda points, cached="<a:t></a:t>": '<a:fld id="{B5A2C0D4-0000-4000-8000-000000000001}" type="TxLink">%s%s</a:fld>' % (mark("rPr", points), cached)
+    feed = lambda *look: bare(look[0], "&#10;", *look[1:])
+    high = '<a:defRPr sz="2400"><a:latin typeface="Arial"/></a:defRPr>'
+    stop = lambda *look: "<a:br>%s</a:br>" % mark("rPr", *look)
+    cases = ["", bare(), bare(9), field(9), bare(0, "H&#10;"), bare(9, "H&#10;"), bare(9, "H&#10;") + end(24,), bare(9, "H&#10;") + end(24, "Meiryo"), bare(9, "H") + feed(18),
+             bare(9, "H") + stop(9), bare(9, "H") + stop(24) + end(9,), bare(9, "H") + stop(18) + bare(24), bare(9, "H") + stop(18) + end(0,), bare(9, "H&#10;") + bare(24),
+             bare(9, "H&#10;") + stop(24) + bare(9, "H"), bare(9, "H") + feed(18) + feed(24) + bare(9, "H"), bare(9, "H&#10;&#10;") + bare(12, "H"), bare(9, "H") + stop(18) + stop(24) + bare(9, "H")]
+    cases = [("", case) for case in cases] + [("level", case) for case in cases] + [("<a:pPr>%s</a:pPr>" % high, bare())]
+    cases += [("level", case) for case in (field(0), field(9, ""), bare(9, "H") + field(18), field(18) + bare(9, "H"), field(9) + end(18,), field(9) + bare(18), bare(9, "H") + stop(18) + field(9),
+                                           bare(9, "H&#10;") + field(18), bare(9, "H&#10;", "Meiryo"), bare(9, "H&#10;", "Meiryo") + end(24, "Arial"), bare(9, "H&#10;", "Meiryo") + stop(24, "Arial") + bare(9, "H"),
+                                           bare(9, "H") + feed(9, "Meiryo") + bare(9, "H"), bare(9, "H") + bare(18, "&#10;H"), feed(9) + bare(18, "H"), stop(9), stop(9) + stop(18))]
+    for at, (properties, runs) in enumerate(cases):
+        text = body("<a:p>%s%s</a:p><a:p>%s</a:p>" % (properties if "<" in properties else "", runs, small), zero + 'wrap="none"',
+                    "<a:lvl1pPr>%s</a:lvl1pPr>" % high if properties == "level" else "")
+        page.put("last %d" % at, (58 * (at % 9), 10 + 88 * (at // 9), 50, 84), fill=NO_FILL, look=style(), line=grey, text=text)
+    # And ends in the very font of a text whose bold or italic is not as high as its regular style.
+    for at, (face, more) in enumerate((("Ebrima", ' b="1"'), ("Calisto MT", ' i="1"'), ("Goudy Old Style", ' i="1"'))):
+        text = body(para("Hx", run(20, face, more)).replace("</a:p>", "%s</a:p>" % end(20, face, more=more)) * 2, zero + 'wrap="none"')
+        page.put("same %d" % at, (58 * (6 + at), 538, 50, 84), fill=NO_FILL, look=style(), line=grey, text=text)
+    pages.append(page)
     return pages, {}
 
 

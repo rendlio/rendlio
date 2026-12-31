@@ -372,8 +372,8 @@ public abstract record TextRun
 
     /// <summary><c>a:r</c> — a run of characters.</summary>
     /// <param name="Characters">
-    /// <c>a:t</c>'s characters. Empty for a run whose <c>a:t</c> is empty or absent — an
-    /// <c>a:r</c> with no text is still a run, and its properties still state a line height.
+    /// <c>a:t</c>'s characters. Empty for a run whose <c>a:t</c> is empty or absent, which counts for
+    /// nothing in the height of a line, whatever its properties state (FS-19 OPEN-50).
     /// </param>
     /// <param name="Properties">The run's <c>a:rPr</c>, or null.</param>
     public sealed record Text(string Characters, TextRunProperties? Properties) : TextRun;
@@ -396,8 +396,8 @@ public abstract record TextRun
     /// <param name="Properties">
     /// The break's own <c>a:rPr</c>, or null. Carried because it is the formatting of text inserted at
     /// the break (ECMA-376 Part 1 §21.1.2.2.1): its size is that of the line the break ends where that
-    /// line holds no text of its own (FS-19 OPEN-50), and its font counts towards the height of any line it
-    /// ends (FS-19 §7.6).
+    /// line holds no text of its own (FS-19 OPEN-50), and that of an empty last line behind it where the
+    /// paragraph states no end. Its font counts towards the height of any line it ends (FS-19 §7.6).
     /// </param>
     public sealed record Break(TextRunProperties? Properties) : TextRun;
 }
@@ -481,7 +481,8 @@ public sealed record ParagraphProperties(
 /// an <b>empty</b> paragraph states about its own height — a blank line between two paragraphs is
 /// as tall as this record says and as tall as nothing else does — and because it counts towards the
 /// height of the last line of any other (FS-19 §7.6). An element that says nothing is
-/// <see cref="TextRunProperties.Inherited"/> and not null, for that line has it all the same.
+/// <see cref="TextRunProperties.Inherited"/> and not null, for that line has it all the same. Where the
+/// file states no element, a paragraph of nothing but runs without a letter has the look of its level here.
 /// </param>
 public sealed record TextParagraph(
     ParagraphProperties? Properties,

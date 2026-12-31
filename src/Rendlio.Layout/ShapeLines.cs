@@ -30,6 +30,10 @@ internal static class ShapeLines
     [
         (1923, 577, "Aptos, Aptos Display, Aptos Narrow"),
 
+        // As in the files that are bundled here. The cells' table has the numbers of another version of both.
+        (1843, 512, "Caladea"),
+        (1900, 700, "Gelasio"),
+
         // The East Asian ones, three tenths higher than their files say.
         (2067, 595, "MS Gothic, MS PGothic, MS UI Gothic, MS Mincho, MS PMincho, SimHei, SimSun, NSimSun, SimSun-ExtB, KaiTi, FangSong"),
         (2065, 597, "Batang, Dotum, Gulim"),

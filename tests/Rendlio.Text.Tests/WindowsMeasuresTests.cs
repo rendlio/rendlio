@@ -172,7 +172,6 @@ public sealed class WindowsMeasuresTests
         Should.Throw<FormatException>(() => WindowsTextWidths.Read(Own(new byte[8])));
     }
 
-    /// <summary>A character map with the ten digits at glyphs 1 to 10.</summary>
     private static ShapeLineMetrics Shape(Lines lines)
     {
         byte[] os2 = SyntheticSfnt.Os2(
@@ -192,6 +191,7 @@ public sealed class WindowsMeasuresTests
         line.Below.ShouldBe(below, 1e-12);
     }
 
+    /// <summary>A character map with the ten digits at glyphs 1 to 10.</summary>
     private static byte[] Digits() => SyntheticSfnt.Cmap(
         (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding, SyntheticSfnt.CoverageSubtable((0x30, 0x39, 1))));
 

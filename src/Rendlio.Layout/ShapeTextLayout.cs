@@ -469,10 +469,9 @@ internal sealed class ShapeTextLayout
                 insideKorean |= wraps && EndsInsideKorean(divided);
                 for (int line = 0; line < divided.Count; line++)
                 {
-                    bool lastSegment = segment == hard.Count - 1;
                     LineHeight natural = divided[line].Count == 0
-                        ? Undrawn(Empty(paragraph, hard[segment], sources, line, lastSegment, style), location)
-                        : Height(divided[line], line == divided.Count - 1 ? End(paragraph, hard[segment], lastSegment, style) : null, location);
+                        ? Undrawn(Empty(paragraph, hard[segment], style), location)
+                        : Height(divided[line], line == divided.Count - 1 ? End(paragraph, hard[segment], divided[line][^1].SizePt, style) : null, location);
 
                     pending.Add(new PendingLine(
                         divided[line],
@@ -779,14 +778,12 @@ internal sealed class ShapeTextLayout
     }
 
     /// <summary>
-    /// A paragraph's runs divided at its <c>a:br</c>s — FS-19 §7.3's hard break — each piece keeping
-    /// the break that ended it, whose properties state the height of the line it ends.
+    /// A paragraph's runs divided where a line ends however much room is left on it, at an <c>a:br</c> and at a line feed
+    /// inside an <c>a:t</c>, each piece with the look of what ends it.
     /// </summary>
     /// <remarks>
-    /// Divided here rather than handed to <see cref="CellLines"/> as a line feed, because a line feed
-    /// is a character and a break carries an <c>a:rPr</c>: <see cref="CellLines"/> drops the one and
-    /// would lose the other. A literal LF inside an <c>a:t</c> still ends a line — FS-03 §8.5 step 1,
-    /// which §7.2 runs over the body — because the division below is <see cref="CellLines"/>' own.
+    /// Divided here and not by <see cref="CellLines"/>, which drops what divides: the one has an <c>a:rPr</c> of its own and
+    /// the other is a character of its run, and both say how high a line is (FS-19 §7.6).
     /// </remarks>
     private static List<HardSegment> Hard(TextParagraph paragraph, RunStyle style)
     {
@@ -795,19 +792,38 @@ internal sealed class ShapeTextLayout
 
         foreach (TextRun run in paragraph.Runs)
         {
-            if (run is TextRun.Break broken)
+            LineFont look = style.FontOf(run.RunProperties);
+            if (run is TextRun.Break)
             {
-                current.EndsWithBreak = true;
-                current.BreakProperties = broken.Properties;
+                current.Break = look;
                 segments.Add(current);
-                current = new HardSegment();
+                current = new HardSegment { BreakBefore = look };
                 continue;
             }
 
-            if (ShapeTextRules.Characters(run) is { Length: > 0 } text)
+            string text = ShapeTextRules.Characters(run) ?? string.Empty;
+            if (text.Length == 0)
             {
-                current.Runs.Add(style.Run(text, run.RunProperties, shifts: true));
-                current.Decorations.Add(RunStyle.Decoration(run.RunProperties));
+                // A field without a text has a place in the line all the same. A run without one has none.
+                current.Rest = run is TextRun.Field ? look : current.Rest;
+                continue;
+            }
+
+            string[] pieces = text.Split('\n');
+            for (int at = 0; at < pieces.Length; at++)
+            {
+                if (at > 0)
+                {
+                    current.LineFeed = look;
+                    segments.Add(current);
+                    current = new HardSegment { Rest = look };
+                }
+
+                if (pieces[at].Length > 0)
+                {
+                    current.Runs.Add(style.Run(pieces[at], run.RunProperties, shifts: true));
+                    current.Decorations.Add(RunStyle.Decoration(run.RunProperties));
+                }
             }
         }
 
@@ -825,11 +841,10 @@ internal sealed class ShapeTextLayout
     /// </summary>
     /// <param name="runs">The line's runs, blanks among them; at least one.</param>
     /// <param name="end">
-    /// The font of what ends the line, a break or the end of the paragraph. It counts as well, at the size of the run
-    /// before it whatever size it states.
+    /// What ends the line (<see cref="End"/>), which counts as well, or <see langword="null"/>.
     /// </param>
     /// <param name="location">Where the shaping's entries go.</param>
-    private LineHeight Height(List<StyledRun> runs, FontKey? end, ReportLocation location)
+    private LineHeight Height(List<StyledRun> runs, LineFont? end, ReportLocation location)
     {
         var height = new LineHeight(0.0, 0.0, Known: true);
         foreach (StyledRun run in runs)
@@ -843,13 +858,16 @@ internal sealed class ShapeTextLayout
             height = height.With(ofOnePoint.At(run.SizePt));
         }
 
-        return end is null ? height : height.With(Undrawn(new LineFont(end, runs[^1].SizePt), location));
+        return end is null ? height : height.With(Undrawn(end.Value, location));
     }
 
-    /// <summary>The height a font takes that draws nothing. One the tables have is not resolved, so no report names it.</summary>
+    /// <summary>
+    /// The height a font takes that draws nothing: the one of the text that is drawn in it, whose file and the tables may
+    /// differ, and else the tables'. A font they have is not resolved, so no report names it.
+    /// </summary>
     private LineHeight Undrawn(LineFont font, ReportLocation location)
     {
-        if (!_undrawn.TryGetValue(font.Key, out LineHeight ofOnePoint))
+        if (!_drawn.TryGetValue(font.Key, out LineHeight ofOnePoint) && !_undrawn.TryGetValue(font.Key, out ofOnePoint))
         {
             ofOnePoint = ShapeLines.TryGet(font.Key, out ShapeLineMetrics? line)
                 ? OfOnePoint(line!, known: true)
@@ -862,46 +880,29 @@ internal sealed class ShapeTextLayout
 
     private static LineHeight OfOnePoint(ShapeLineMetrics line, bool known) => new(line.Above, line.Below, known);
 
-    /// <summary>The font of what ends the last line of a piece of a paragraph, or <see langword="null"/> where the file states no end.</summary>
-    private static FontKey? End(TextParagraph paragraph, HardSegment segment, bool lastSegment, RunStyle style) =>
-        segment.EndsWithBreak ? style.Key(segment.BreakProperties)
-            : lastSegment && paragraph.EndProperties is { } end ? style.Key(end)
-            : null;
-
     /// <summary>
-    /// The font of a line that holds no text — FS-19 <b>OPEN-50</b>'s reading: the size the markup
-    /// states for text inserted where the line is.
+    /// What ends the last line of a piece of a paragraph, or <see langword="null"/> where the file states no end. A line feed
+    /// is a character of its run and has the run's size. A break and the end of the paragraph have the size of the text
+    /// before them, whatever they state.
     /// </summary>
-    /// <remarks>
-    /// The paragraph's last line takes its <c>a:endParaRPr</c>, "the text run properties that are to be
-    /// used if another run is inserted after the last run" (§21.1.2.2.3) — an empty paragraph's one
-    /// line, and the empty line a trailing <c>a:br</c> opens. Any other line a break ends takes that
-    /// break's <c>a:rPr</c> (§21.1.2.2.1). What is left is a line two adjacent line feeds inside one
-    /// <c>a:t</c> leave empty, which takes the run it was cut from.
-    /// </remarks>
-    private static LineFont Empty(
-        TextParagraph paragraph,
-        HardSegment segment,
-        List<List<int>> sources,
-        int line,
-        bool lastSegment,
-        RunStyle style)
+    private static LineFont? End(TextParagraph paragraph, HardSegment segment, double? before, RunStyle style)
     {
-        bool lastOfSegment = line == sources.Count - 1;
-        if (lastOfSegment && lastSegment)
+        if (segment.LineFeed is not null)
         {
-            return style.FontOf(paragraph.EndProperties);
+            return segment.LineFeed;
         }
 
-        if ((lastOfSegment && segment.EndsWithBreak) || segment.Runs.Count == 0)
-        {
-            return style.FontOf(segment.BreakProperties);
-        }
-
-        // Between two line feeds of one a:t: the run that the line before it ended in.
-        int from = sources.Take(line).LastOrDefault(static runs => runs.Count > 0)?[^1] ?? 0;
-        return new LineFont(segment.Runs[from].Font, segment.Runs[from].SizePt);
+        LineFont? end = segment.Break ?? (paragraph.EndProperties is { } stated ? style.FontOf(stated) : null);
+        return end is { } font && before is { } size ? font with { SizePt = size } : end;
     }
+
+    /// <summary>The font and the size of a line that holds no text (FS-19 <b>OPEN-50</b>).</summary>
+    /// <remarks>
+    /// Those of what ends it. Behind a line feed the line is the rest of a run and as large as that run. Where the file
+    /// states no end, the last line of a paragraph has the look of that rest or of the <c>a:br</c> before it.
+    /// </remarks>
+    private static LineFont Empty(TextParagraph paragraph, HardSegment segment, RunStyle style) =>
+        End(paragraph, segment, segment.Rest?.SizePt, style) ?? segment.Rest ?? segment.BreakBefore ?? style.FontOf(null);
 
     /// <summary>
     /// One line's band (FS-19 §7.6): how far the next line is below it, where its baseline lies in it, and
@@ -1032,16 +1033,27 @@ internal sealed class ShapeTextLayout
     /// <summary>One paragraph's bullet: the run, its pen, and the line whose baseline it shares.</summary>
     private sealed record LaidBullet(StyledRun Run, double XPt, int Line);
 
-    /// <summary>The runs between two <c>a:br</c>s, and the break that ended them.</summary>
+    /// <summary>The runs between two places where a line ends however much room is left on it, and what stands there.</summary>
     private sealed class HardSegment
     {
         internal List<StyledRun> Runs { get; } = [];
 
         internal List<RunDecoration> Decorations { get; } = [];
 
-        internal bool EndsWithBreak { get; set; }
+        /// <summary>The <c>a:br</c> that ends the piece, or <see langword="null"/>.</summary>
+        internal LineFont? Break { get; set; }
 
-        internal TextRunProperties? BreakProperties { get; set; }
+        /// <summary>The run whose line feed ends the piece, or <see langword="null"/>.</summary>
+        internal LineFont? LineFeed { get; set; }
+
+        /// <summary>The <c>a:br</c> before the piece, or <see langword="null"/>.</summary>
+        internal LineFont? BreakBefore { get; init; }
+
+        /// <summary>
+        /// What the piece holds that is no letter: the rest of the run whose line feed stands before it, or a field without a
+        /// text; or <see langword="null"/>.
+        /// </summary>
+        internal LineFont? Rest { get; set; }
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Text;
 using Rendlio.Ir;
 using Rendlio.Ir.Tests;
 using Rendlio.Model;
@@ -293,10 +294,9 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// A paragraph of nothing but an <c>a:br</c> draws nothing and still takes height — FS-19
-    /// OPEN-50's reading of a line that holds no text: the line the break ends is the break's size,
-    /// and the line after it, the paragraph's last, is its <c>a:endParaRPr</c>'s, 11 pt where that
-    /// states none.
+    /// A paragraph of nothing but an <c>a:br</c> draws nothing and still takes height (FS-19 OPEN-50): the
+    /// line the break ends is the break's size, and the line after it, the paragraph's last, is its
+    /// <c>a:endParaRPr</c>'s, 11 pt where that states no size. Where the file states no end, it is the break's.
     /// </summary>
     /// <remarks>
     /// The control is the other half of the same row: a break inside a line that does hold text does
@@ -310,13 +310,16 @@ public sealed class ShapeTextLayoutTests
 
         IrTextOp[] texts = [.. Lay(Body(
             Paragraph(null, Run("one")),
-            Paragraph(null, new TextRun.Break(large)),
+            Paragraph(null, new TextRun.Break(large)) with { EndProperties = TextRunProperties.Inherited },
             Paragraph(null, Run("two")))).Ops.OfType<IrTextOp>()];
 
         texts.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
         texts[1].YBaselinePt.ShouldBe(
             TopInset + LineHeight11 + ((Ascent + Descent) * 24.0) + LineHeight11 + (Ascent * 11.0),
             Tolerance);
+
+        IrTextOp behind = Lay(Body(Paragraph(null, new TextRun.Break(large)), Paragraph(null, Run("two")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        behind.YBaselinePt.ShouldBe(TopInset + (2.0 * (Ascent + Descent) * 24.0) + (Ascent * 11.0), Tolerance);
 
         // The control: a 48 pt break between two runs of 11 pt ends a line of 11 pt.
         IrTextOp[] broken = [.. Lay(Body(
@@ -894,6 +897,111 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.6, OPEN-50: how high the last line of a paragraph is where no letter stands in it. A paragraph in Arial, then a line
+    /// of Arial 12, whose baseline is the last number. All of them are Excel's own.
+    /// </summary>
+    [Fact]
+    public void A_last_line_without_a_letter_takes_what_stands_before_it_or_ends_it()
+    {
+        TextRun nine = Run("H", Arial(9));
+        TextRun nothing = Run(string.Empty, Arial(24));
+
+        // Behind a break: what the end states, and where the file states none, what the break states.
+        Last(null, nine, new TextRun.Break(Arial(9))).ShouldBe([8.46, 31.98], 0.13);
+        Last(Arial(9), nine, new TextRun.Break(Arial(24))).ShouldBe([8.46, 31.98], 0.13);
+        Last(Arial(24), nine, new TextRun.Break(Arial(18))).ShouldBe([8.46, 49.28], 0.13);
+        Last(null, new TextRun.Break(Arial(9))).ShouldBe([31.99], 0.13);
+
+        // Behind a line feed: the size of the run it stands in whatever the end states, in the end's font.
+        Last(null, Run("H\n", Arial(9))).ShouldBe([8.46, 31.98], 0.13);
+        Last(Arial(24), Run("H\n", Arial(9))).ShouldBe([8.46, 31.98], 0.13);
+        Last(null, Run("H\n", Properties(size: 900, typeface: "Meiryo"))).ShouldBe([11.59, 46.39], 0.13);
+        Last(Arial(24), Run("H\n", Properties(size: 900, typeface: "Meiryo"))).ShouldBe([11.59, 39.19], 0.13);
+
+        // A run without a letter counts for nothing, a field without a text for its size.
+        Last(null, nine, new TextRun.Break(Arial(18)), nothing).ShouldBe([8.46, 42.44], 0.15);
+        Last(null, Run("H\n", Arial(9)), nothing).ShouldBe([8.46, 31.98], 0.13);
+        Last(null, new TextRun.Field("TxLink", string.Empty, Arial(9)), nothing).ShouldBe([21.66], 0.13);
+        Last(Arial(18), new TextRun.Field("TxLink", null, Arial(9))).ShouldBe([21.66], 0.13);
+        Last(null, nine, new TextRun.Break(Arial(18)), new TextRun.Field("TxLink", null, Arial(9))).ShouldBe([8.46, 31.98], 0.13);
+        Last(null, Run("H\n", Arial(9)), new TextRun.Field("TxLink", null, Arial(18))).ShouldBe([8.46, 42.42], 0.13);
+
+        static double[] Last(TextRunProperties? end, params TextRun[] runs) => Baselines(Paragraph(null, runs) with { EndProperties = end }, Piece("Arial", 12));
+    }
+
+    /// <summary>
+    /// §7.6: a line feed is a character of its run. The line that it ends is as high as that run too, and an empty line behind
+    /// it is as large as that run although a break of another size ends it. The numbers are Excel's own.
+    /// </summary>
+    [Fact]
+    public void A_line_feed_counts_on_the_line_it_ends()
+    {
+        TextRun nine = Run("H", Arial(9));
+
+        Lines(nine, Run("\n", Arial(18))).ShouldBe([16.94, 52.73], 0.13);
+        Lines(nine, Run("\nH", Arial(18))).ShouldBe([16.99, 37.63, 52.75], 0.13);
+        Lines(nine, Run("\n", Properties(size: 900, typeface: "Meiryo")), nine).ShouldBe([11.59, 26.11, 39.19], 0.13);
+        Lines(nine, Run("\n", Arial(18)), Run("\n", Arial(24)), nine).ShouldBe([16.98, 56.82, 70.02], 0.13);
+
+        Lines(Run("H\n", Arial(9)), new TextRun.Break(Arial(24)), nine).ShouldBe([8.46, 29.22, 42.30], 0.13);
+        Lines(Run("H\n", Properties(size: 900, typeface: "Meiryo")), new TextRun.Break(Arial(24)), nine).ShouldBe([11.59, 36.43, 49.63], 0.13);
+
+        static double[] Lines(params TextRun[] runs) => Baselines(Paragraph(null, runs), Piece("Arial", 12));
+    }
+
+    /// <summary>
+    /// §7.6: an end in the very font of the text makes no line higher, and neither does an empty paragraph in it, before the
+    /// first text or behind it: one height for a font, whether its file or its name says it.
+    /// </summary>
+    [Theory]
+    [InlineData("Gelasio")]
+    [InlineData("Caladea")]
+    [InlineData("Selawik")]
+    [InlineData("Georgia")]
+    public void An_end_in_the_font_of_the_text_adds_nothing(string face)
+    {
+        TextParagraph line = Piece(face, 12);
+        TextParagraph ended = line with { EndProperties = Properties(size: 1200, typeface: face) };
+        TextParagraph empty = ended with { Runs = [] };
+
+        double[] plain = Baselines(line, line, line);
+        plain.Length.ShouldBe(3);
+
+        Baselines(ended, ended, ended).ShouldBe(plain, 1e-9);
+        Baselines(line, empty, line).ShouldBe([plain[0], plain[2]], 0.01);
+        Baselines(empty, line, line).ShouldBe(plain[1..], 0.01);
+    }
+
+    /// <summary>
+    /// The same in a font whose file has other numbers than the tables have by its name: Carlito's file under the name of
+    /// Georgia. A line is 1.2207 em high in it, and 1.1362 em in Georgia.
+    /// </summary>
+    [Fact]
+    public void An_end_in_the_font_of_the_text_has_the_height_of_its_file()
+    {
+        byte[] file = GridFonts.Font("Calibri", "Carlito").FontBytes.ToArray();
+        byte[] name = Encoding.BigEndianUnicode.GetBytes("Carlito");
+        for (int at = file.AsSpan().IndexOf(name); at >= 0; at = file.AsSpan().IndexOf(name))
+        {
+            Encoding.BigEndianUnicode.GetBytes("Georgia").CopyTo(file, at);
+        }
+
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        using var stage = new OneFaceStage(file, report);
+        TextParagraph ended = Piece("Georgia", 12) with { EndProperties = Properties(size: 1200, typeface: "Georgia") };
+        TextBody body = Body(Clipped with { VerticalOverflow = null, HorizontalOverflow = null }, ended, ended, ended with { Runs = [] }, ended);
+
+        ShapeTextResult laid = stage.Layout.Lay(
+            new ShapeTextSite(body, new IrRect(0.0, 0.0, 200.0, 114.0), LayoutTransform.Identity, TextOrientation.Level, FontColour: null, Where));
+        double[] lines = [.. laid.Ops.OfType<IrTextOp>().Select(static text => text.YBaselinePt)];
+
+        const double pitch = 12.0 * 2500.0 / 2048.0;
+        lines.ShouldBe([lines[0], lines[0] + pitch, lines[0] + (3.0 * pitch)], 0.01);
+    }
+
+    private static TextRunProperties Arial(int size) => Properties(size: size * 100, typeface: "Arial");
+
+    /// <summary>
     /// A font that draws nothing is not among the fonts of the report where its height is known: it replaces no letter.
     /// One that nobody knows is, for the line may be higher or lower than in Excel.
     /// </summary>
@@ -1282,7 +1390,7 @@ public sealed class ShapeTextLayoutTests
     public void A_turned_body_in_an_otf_face_is_drawn_turned()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
-        using var shaped = new OttoStage(report);
+        using var shaped = new OneFaceStage(CffFace.Font(), report);
 
         TextBody body = Body(
             BodyProperties.Default with { Vertical = TextVertical.Vertical },
@@ -1510,17 +1618,17 @@ public sealed class ShapeTextLayoutTests
         PrintsWithSheet: true);
 
     /// <summary>
-    /// A text stage whose resolver can also reach an <c>.otf</c> face — the bundled set first, as
+    /// A text stage whose resolver can also reach one face more — the bundled set first, as
     /// always, then the face, through the system font source §1's step 2 reads.
     /// </summary>
-    private sealed class OttoStage : IDisposable
+    private sealed class OneFaceStage : IDisposable
     {
         private readonly TextShaper _shaper;
 
-        internal OttoStage(ReportBuilder report)
+        internal OneFaceStage(byte[] face, ReportBuilder report)
         {
             var fonts = new FontResolver(
-                new FontResolverOptions { UseSystemFonts = true, SystemFonts = new OneFace(CffFace.Font()) },
+                new FontResolverOptions { UseSystemFonts = true, SystemFonts = new OneFace(face) },
                 report);
 
             _shaper = new TextShaper(fonts, report);
@@ -1538,6 +1646,6 @@ public sealed class ShapeTextLayoutTests
     /// <summary>A platform font set of exactly one face, held in memory.</summary>
     private sealed class OneFace(byte[] face) : ISystemFontSource
     {
-        public IReadOnlyList<FontFileHandle> Enumerate() => [new FontFileHandle("otto.otf", () => [.. face])];
+        public IReadOnlyList<FontFileHandle> Enumerate() => [new FontFileHandle("own.otf", () => [.. face])];
     }
 }

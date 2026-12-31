@@ -1344,15 +1344,20 @@ public sealed class ShapeReaderTests
 
     /// <summary>
     /// The end of a paragraph has a font of its own where the file states one, and an element that states nothing has the
-    /// shape's or the level's. Where the file states none, there is none behind a text, whatever the level gives the runs
-    /// (FS-19 §7.6): a line without a text still takes the level's.
+    /// shape's or the level's. Where the file states none, there is none behind a text, a break or a field, whatever the
+    /// level gives the runs (FS-19 §7.6): a paragraph of nothing still takes the level's, and a run without a letter is nothing.
     /// </summary>
     [Theory]
     [InlineData("""<a:r><a:t>x</a:t></a:r><a:endParaRPr lang="en-US"/>""", true)]
     [InlineData("""<a:r><a:t>x</a:t></a:r><a:endParaRPr/>""", true)]
     [InlineData("""<a:r><a:t>x</a:t></a:r>""", false)]
-    [InlineData("""<a:r><a:t>x</a:t></a:r><a:br/>""", true)]
+    [InlineData("""<a:r><a:t>x</a:t></a:r><a:br/>""", false)]
+    [InlineData("""<a:r><a:t>x&#10;</a:t></a:r>""", false)]
+    [InlineData("""<a:r><a:t>x</a:t></a:r><a:r><a:t></a:t></a:r>""", false)]
+    [InlineData("""<a:fld id="{B5A2C0D4-0000-4000-8000-000000000001}" type="TxLink"><a:t></a:t></a:fld>""", false)]
     [InlineData("", true)]
+    [InlineData("""<a:r><a:t></a:t></a:r>""", true)]
+    [InlineData("""<a:r><a:rPr sz="900"/></a:r><a:r><a:rPr sz="1800"/><a:t/></a:r>""", true)]
     public void The_end_of_a_paragraph_is_read_where_the_file_states_it_or_a_line_needs_it(string content, bool ends)
     {
         const string level = """<a:lstStyle><a:lvl1pPr><a:defRPr><a:latin typeface="Georgia"/></a:defRPr></a:lvl1pPr></a:lstStyle>""";
@@ -1360,11 +1365,16 @@ public sealed class ShapeReaderTests
         End(level)?.Typeface.ShouldBe("Georgia");
         (End(level) is not null).ShouldBe(ends);
 
+        // The paragraph's own a:defRPr is before the level's, and no run without a letter gives its size.
+        TextRunProperties? own = End(level, """<a:pPr><a:defRPr sz="2400"/></a:pPr>""");
+        (own is not null).ShouldBe(ends);
+        (own?.SizeHundredths ?? 2400).ShouldBe(2400);
+
         // Without a level, an element that states nothing says that there is an end, and no more.
         End("<a:lstStyle/>").ShouldBe(content.Contains("endParaRPr", StringComparison.Ordinal) ? TextRunProperties.Inherited : null);
 
-        TextRunProperties? End(string levels) =>
-            Content<ShapeContent>(Read(Root(Anchor(Shape("Ended", text: "<a:bodyPr/>" + levels + "<a:p>" + content + "</a:p>")))))
+        TextRunProperties? End(string levels, string properties = "") =>
+            Content<ShapeContent>(Read(Root(Anchor(Shape("Ended", text: "<a:bodyPr/>" + levels + "<a:p>" + properties + content + "</a:p>")))))
                 .Text.ShouldNotBeNull().Paragraphs.ShouldHaveSingleItem().EndProperties;
     }
 

@@ -1,3 +1,4 @@
+using Rendlio.Report;
 using Rendlio.Text;
 
 namespace Rendlio.Layout.Tests;
@@ -39,6 +40,30 @@ public sealed class ShapeLinesTests
         calibri.ShouldBeTrue();
         ShapeLines.TryGet(new FontKey("No Such Family", Bold: false, Italic: false), out ShapeLineMetrics? none).ShouldBeFalse();
         none.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A font that is bundled here is as high by its name alone as by its file: an empty line counts the one, a text the
+    /// other, and they stand in one body.
+    /// </summary>
+    [Fact]
+    public void A_bundled_font_is_as_high_by_its_name_as_by_its_file()
+    {
+        var fonts = new FontResolver(new FontResolverOptions(), new ReportBuilder(LayoutEngineRun.Messages));
+        List<string> compared = [];
+        foreach (FontKey key in BundledFonts.Faces.Select(static face => new FontKey(face.Family, face.Bold, face.Italic)))
+        {
+            if (ShapeLines.TryGet(key, out ShapeLineMetrics? name))
+            {
+                ShapeLineMetrics file = ShapeLines.Of(fonts.Resolve(key, ReportLocation.ForSheet("Sheet1")), out _);
+                name!.Above.ShouldBe(file.Above, 0.0005, key.Family);
+                name.Below.ShouldBe(file.Below, 0.0005, key.Family);
+                compared.Add(key.Family);
+            }
+        }
+
+        compared.ShouldContain("Gelasio");
+        compared.ShouldContain("Caladea");
     }
 
     /// <summary>The bytes are Carlito's. Under a name of its own the file is read, and so it is under a name the tables have.</summary>
