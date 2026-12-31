@@ -317,10 +317,11 @@ public sealed class ChartsheetPageTests
     }
 
     [Fact]
-    public void A_chartsheet_without_a_page_setup_prints_on_the_default_paper_of_the_run_and_landscape()
+    public void A_chartsheet_that_names_no_paper_prints_on_the_default_paper_of_the_run()
     {
-        // §4.3, measured with A4 as the printer's paper: without a pageSetup the page is the printer's
-        // paper, landscape; a pageSetup that leaves @paperSize out means the format's default, Letter.
+        // §5.1: no pageSetup and a pageSetup without @paperSize are one case, as on a worksheet. §5.2,
+        // measured: they are two for the orientation. Without a pageSetup the page is landscape; with one
+        // that states no orientation it is portrait.
         var a4 = new RenderOptions(
             LayoutEngineRun.Options.Deterministic,
             LayoutEngineRun.Options.ReferenceDateTime,
@@ -333,12 +334,18 @@ public sealed class ChartsheetPageTests
         page.WidthPt.ShouldBe(841.89, tolerance: 0.01);
         page.HeightPt.ShouldBe(595.28, tolerance: 0.01);
 
-        Sheet stated = chart with
+        Sheet turned = chart with
         {
             Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Orientation = "landscape" }),
         };
-        IrPage letter = Layout(Model(stated), new FillClipChartPainter(), options: a4).Ir.Pages.ShouldHaveSingleItem();
-        (letter.WidthPt, letter.HeightPt).ShouldBe((792.0, 612.0));
+        page = Layout(Model(turned), new FillClipChartPainter(), options: a4).Ir.Pages.ShouldHaveSingleItem();
+        page.WidthPt.ShouldBe(841.89, tolerance: 0.01);
+        page.HeightPt.ShouldBe(595.28, tolerance: 0.01);
+
+        Sheet upright = chart with { Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup) };
+        page = Layout(Model(upright), new FillClipChartPainter(), options: a4).Ir.Pages.ShouldHaveSingleItem();
+        page.WidthPt.ShouldBe(595.28, tolerance: 0.01);
+        page.HeightPt.ShouldBe(841.89, tolerance: 0.01);
     }
 
     [Fact]

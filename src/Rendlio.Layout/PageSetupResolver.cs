@@ -165,13 +165,8 @@ internal static class PageSetupResolver
 
         // §5.1 then §5.2, in that order: the swap is stated against "the resolved paper size", so it
         // applies to an explicit paperWidth/paperHeight pair exactly as it does to a table row.
-        // A chartsheet's pageSetup without @paperSize means the format's own default, Letter, in Excel;
-        // only one with no pageSetup at all takes the printer's paper, and with it landscape (§4.3).
-        PaperSize paper = ResolvePaper(
-            setup,
-            chartsheet && setup is { PaperSize: null } ? DefaultPaper.Letter : defaultPaper,
-            report,
-            location);
+        // A chartsheet with no pageSetup at all is landscape (§5.2).
+        PaperSize paper = ResolvePaper(setup, defaultPaper, report, location);
         bool landscape = (chartsheet && setup is null)
             || string.Equals(setup?.Orientation, LandscapeOrientation, StringComparison.Ordinal);
         if (landscape)

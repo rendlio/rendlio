@@ -259,7 +259,7 @@ mm → pt conversion constant: `72 / 25.4` exactly; table values are rounded to 
 
 `pageSetup/@orientation ∈ {default, portrait, landscape}`; `default` = portrait. Landscape swaps width and height of the resolved paper size.
 
-**On a chartsheet the missing `pageSetup` and the missing attribute are two cases** (measured, §4.3). Without a `pageSetup` the page is the run's default paper, **landscape**. With one, a missing `@paperSize` is Letter whatever the default paper is, and a missing `@orientation`, or `default`, is portrait.
+**On a chartsheet the missing `pageSetup` and the missing attribute are two cases** (measured, §4.3). Without a `pageSetup` the page is **landscape**. With one, a missing `@orientation`, or `default`, is portrait. The paper is §5.1's either way: a chartsheet that names none prints on the run's default paper.
 
 ### 5.3 Scale and fit-to-page
 
