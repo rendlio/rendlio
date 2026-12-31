@@ -43,6 +43,7 @@ features:
   - { id: F-PARSE-pivot-refresh,        area: PARSE, title: "pivot/connection/customXml refresh",                          milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts, PARSE/plain-excel-exit-0] }
   - { id: F-PARSE-report-emit,          area: PARSE, title: "report emitted for every run",                         milestone: M1,  fs: FS-09, fixtures: [PARSE/report-locations-truncate] }
   - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/rich-text-own-font] }
+  - { id: F-PARSE-rich-values,          area: PARSE, title: "pictures and linked records in cells",                       milestone: M5,  fs: FS-01, fixtures: [PARSE/rich-value-errors] }
   - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "workbooks saved as Strict Open XML Spreadsheet",              milestone: M1,  fs: FS-01, fixtures: [PARSE/strict-form, PARSE/strict-namespace] }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01, fixtures: [PARSE/tables] }
@@ -68,7 +69,7 @@ features:
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02, fixtures: [NUM/bool-error] }
   - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02, fixtures: [NUM/builtins, STY/numfmt-builtin-ids, NUM/regional-profile-de-ch, NUM/regional-profile-en-us-dash] }
-  - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/cjk-era-detect] }
+  - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M1,  fs: FS-02, fixtures: [NUM/calendars, NUM/cjk-era-detect] }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02, fixtures: [NUM/colors, STY/numfmt-colors] }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02, fixtures: [NUM/conditions] }
   - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02, fixtures: [NUM/date-tokens, NUM/ampm-case] }
@@ -88,7 +89,7 @@ features:
   - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02, fixtures: [NUM/sections-basic] }
   - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02, fixtures: [NUM/subseconds, NUM/invalid-formats] }
   - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02, fixtures: [NUM/text-at] }
-  - { id: F-NUM-thai-calendar,  area: NUM, title: "Hijri and Buddhist calendars (B2, b)", milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
+  - { id: F-NUM-thai-calendar,  area: NUM, title: "Hijri and Buddhist calendars (B2, b)", milestone: M1,  fs: FS-02, fixtures: [NUM/calendars, NUM/cjk-era-detect, NUM/invalid-formats] }
 
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03, fixtures: [LAY/background-image] }

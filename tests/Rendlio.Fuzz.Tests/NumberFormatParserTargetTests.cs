@@ -68,11 +68,6 @@ public class NumberFormatParserTargetTests
         // §15's reporting rules, one seed per code.
         new("locale-calendar.fmt", NumberFormatWarnings.BuiltInApproximated),
         new("locale-unknown-id.fmt", NumberFormatWarnings.UnknownLocaleId),
-        new("era-japan-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-japan-ee.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-japan-colour.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("buddhist-year.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("cjk-numerals-chinese.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("colour-without-a-number.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
@@ -86,8 +81,6 @@ public class NumberFormatParserTargetTests
         new("system-long-date-with-pattern.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("system-time.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("text-at-after-digit.fmt", NumberFormatWarnings.InvalidFormatCode),
-        new("thai-calendar-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("thai-calendar-date.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("two-fill-tokens.fmt", NumberFormatWarnings.ExtraFillIgnored),
         new("two-fills-with-skips.fmt", NumberFormatWarnings.ExtraFillIgnored),
         new(
@@ -96,12 +89,10 @@ public class NumberFormatParserTargetTests
             "Its LCID 0x0FFF is unassigned, so FS-02 §15 rule 3 is the only path it has."),
         new("unterminated-quote.fmt", NumberFormatWarnings.InvalidFormatCode),
 
-        // spec/fixtures/NUM/cjk-era-detect's sixteen own codes. All of them arrive at the same
-        // W2102, which is the point: §4's modifier rows are one warning over three feature ids
-        // and eleven spellings, and a corpus reaching that code from one spelling would have AFL
-        // mutating from one starting point for all of them.
+        // spec/fixtures/NUM/cjk-era-detect's two own codes that report: a second unrecognised modifier, and
+        // two numeral modifiers in one section.
         new("bracket-typo-letters.fmt", NumberFormatWarnings.UnsupportedModifier),
-        new("era-and-thai-calendar.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum-repeated-with-thai.fmt", NumberFormatWarnings.InvalidFormatCode),
     ];
 
     /// <summary>The seeds that compile with no diagnostic at all.</summary>
@@ -142,7 +133,6 @@ public class NumberFormatParserTargetTests
         "dbnum2-grouping.fmt",
         "dbnum3-forced-fraction.fmt",
         "dbnum4-date.fmt",
-        "dbnum-repeated-with-thai.fmt",
         "cjk-era.fmt",
         "locale-high-bits.fmt",
         "locale-high-bits-unknown.fmt",
@@ -156,6 +146,41 @@ public class NumberFormatParserTargetTests
         "era-overlong-run.fmt",
         "era-with-colour.fmt",
         "thai-calendar-b1-iso.fmt",
+
+        // FS-02 §10.7 and §4's numerals: the eras in Japan, the calendars and the numbers written out, all of
+        // them printed and none reported.
+        "era-japan-date.fmt",
+        "era-japan-ee.fmt",
+        "era-japan-colour.fmt",
+        "buddhist-year.fmt",
+        "cjk-numerals-chinese.fmt",
+        "thai-calendar-bare.fmt",
+        "thai-calendar-date.fmt",
+        "era-and-thai-calendar.fmt",
+        "era-first-year-sign.fmt",
+        "era-letter.fmt",
+        "era-first-sign.fmt",
+        "calendar-japanese.fmt",
+        "calendar-b2-month-name.fmt",
+        "calendar-muslim.fmt",
+        "calendar-saudi.fmt",
+        "buddhist-year-thai-locale.fmt",
+        "calendar-thai-digits.fmt",
+        "cjk-numerals-date.fmt",
+        "cjk-numerals-general.fmt",
+        "cjk-numerals-contract.fmt",
+        "cjk-numerals-fullwidth.fmt",
+        "cjk-numerals-decimals.fmt",
+        "cjk-numerals-taiwan.fmt",
+        "cjk-numerals-japan.fmt",
+        "cjk-numerals-japan-formal.fmt",
+        "cjk-numerals-time.fmt",
+        "cjk-numerals-korea.fmt",
+        "dbnum4-general-locale.fmt",
+        "numeral-shape-counts.fmt",
+        "locale-first-section.fmt",
+        "locale-later-section.fmt",
+        "locale-later-section-calendar.fmt",
 
         // FS-02 §7's three rendering fixtures, quoted code for code. Every one of them compiles to
         // a single Number section with no diagnostic — measured against the compiler, not assumed
@@ -387,10 +412,12 @@ public class NumberFormatParserTargetTests
     }
 
     /// <summary>
-    /// The compile-time diagnostics no seed reaches — all three because they are not compile-time
-    /// diagnostics at all.
+    /// The diagnostics no seed reaches: three because they are not compile-time diagnostics at all, and one
+    /// because this target compiles for an <c>en-US</c> machine.
     /// </summary>
     /// <remarks>
+    /// <c>CjkEraModifier</c> is reported for a code without a locale under a Japanese, Chinese or Korean
+    /// engine culture alone (FS-02 §4).
     /// FS-02 §5's carrier table puts W2105, W2106 and W2111 on
     /// <see cref="FormatResult.Diagnostics"/>, which no format code can produce on its own. §10's
     /// two have emitters (§10.1 rules 1 and 6) and are still out of this target's reach, because it
@@ -402,6 +429,7 @@ public class NumberFormatParserTargetTests
     /// </remarks>
     private static readonly DiagnosticKind[] NotYetEmittable =
     [
+        DiagnosticKind.CjkEraModifier,              // W2102 — an East Asian engine culture, §4
         DiagnosticKind.NoConditionalSectionMatched, // W2105 — FormatResult carrier, §6 child
         DiagnosticKind.NegativeDateUnder1900,       // W2106 — FormatResult carrier, §10.1 rule 1
         DiagnosticKind.DateSerialOutOfRange,        // W2111 — FormatResult carrier, §10.1 rule 6

@@ -67,6 +67,10 @@ internal static partial class NumFixtures
 
     /// <summary>FS-02 §4's era/calendar rows — the M5 and OUT modifiers, detected and dropped.</summary>
     internal const string CjkEraDetect = "NUM/cjk-era-detect";
+
+    /// <summary>FS-02 §4 and §10.7 — the eras of Japan, two more calendars, and East Asian numerals.</summary>
+    internal const string Calendars = "NUM/calendars";
+
     /// <summary>FS-02 §8 — the engineering snap, the re-round overflow, and the exponent field.</summary>
     internal const string Scientific = "NUM/scientific";
 
@@ -151,6 +155,9 @@ internal static partial class NumFixtures
     /// visible run of fill beside it.
     /// </remarks>
     internal const double FillSkipColumnWidth = 20;
+
+    /// <summary>The <c>col/@width</c> <see cref="Calendars"/> declares: room for a number in words.</summary>
+    internal const double CalendarsColumnWidth = 48;
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -264,6 +271,7 @@ internal static partial class NumFixtures
         SubSeconds,
         Date1904,
         CjkEraDetect,
+        Calendars,
         Scientific,
         Fractions,
         FillSkip,
@@ -297,6 +305,7 @@ internal static partial class NumFixtures
         SubSeconds,
         Date1904,
         CjkEraDetect,
+        Calendars,
         Scientific,
         Fractions,
         FillSkip,
@@ -737,13 +746,58 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[123]0", GrammarProbeValue),
         NumFixtureCell.OfNumber("[Color99]0", GrammarProbeValue),
 
-        // The eras are Japan's: the same tokens in the Japanese locale are dropped and reported, where
-        // the cells above print the year. And the Buddhist year beside B2.
+        // The eras are Japan's: the same tokens in the Japanese locale print them, where the cells above
+        // print the year. And the Buddhist year beside B2.
         NumFixtureCell.OfNumber("[$-411]ggge\"年\"m\"月\"d\"日\"", EraProbeSerial),
         NumFixtureCell.OfNumber("[$-411]gee\"年\"", EraProbeSerial),
         NumFixtureCell.OfNumber("[$-411][Red]gg", EraProbeSerial),
         NumFixtureCell.OfNumber("d/m/bbbb", EraProbeSerial),
         NumFixtureCell.OfNumber("[DBNum1][$-804]0", 1234.5),
+    ];
+
+    /// <summary>
+    /// <see cref="Calendars"/>' cells, one per row from <c>A1</c> down: what a locale's own years, months and
+    /// numerals look like. Excel opens this one, and <c>expected-strings.json</c> holds what it prints.
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> CalendarCells { get; } =
+    [
+        // The eras of Japan: the year each begins with is 1, and an x-gannen tag writes it 元.
+        NumFixtureCell.OfNumber("[$-411]ggge\"年\"m\"月\"d\"日\"", 43585),
+        NumFixtureCell.OfNumber("[$-411]ggge\"年\"m\"月\"d\"日\"", 43586),
+        NumFixtureCell.OfNumber("[$-ja-JP-x-gannen]ggge\"年\"m\"月\"d\"日\"", 43586),
+        NumFixtureCell.OfNumber("[$-411]ge.m.d", 9856),
+        NumFixtureCell.OfNumber("[$-411]gge.mm.dd aaa", 45291),
+        NumFixtureCell.OfNumber("[$-30411]yy/mm/dd", 45291),
+
+        // The Muslim calendar by its rule and as Saudi Arabia keeps it, with its own names.
+        NumFixtureCell.OfNumber("B2d mmmm yyyy", 45061),
+        NumFixtureCell.OfNumber("[$-60409]d mmmm yyyy", 45061),
+        NumFixtureCell.OfNumber("[$-1170401]B2d mmmm yyyy;@", 45291),
+        NumFixtureCell.OfNumber("[$-60409]d mmmm yyyy", 60),
+
+        // The Thai calendar, 543 years ahead.
+        NumFixtureCell.OfNumber("[$-41E]d mmmm bbbb", 45061),
+        NumFixtureCell.OfNumber("[$-D07041E]d mmmm yyyy;@", 45061),
+        NumFixtureCell.OfNumber("d/m/bbbb", 45061),
+
+        // Chinese, Japanese and Korean numerals: digit by digit, or the number written out.
+        NumFixtureCell.OfNumber("[DBNum1][$-804]yyyy\"年\"m\"月\"d\"日\"", 45290),
+        NumFixtureCell.OfNumber("[DBNum1][$-804]General", 100100.5),
+        NumFixtureCell.OfNumber("[DBNum2]\"In words: \"[$-804]General\"元整\"", 1234567),
+        NumFixtureCell.OfNumber("[DBNum3][$-804]General", 1234),
+        NumFixtureCell.OfNumber("[DBNum2][$-804]0.00", 1234.5),
+        NumFixtureCell.OfNumber("[DBNum1][$-404]General", 100001000),
+        NumFixtureCell.OfNumber("[DBNum1][$-411]General", 11110),
+        NumFixtureCell.OfNumber("[DBNum2][$-411]General", 1234),
+        NumFixtureCell.OfNumber("[DBNum1][$-411]h\"時\"mm\"分\"", 0.8506944444444444),
+        NumFixtureCell.OfNumber("[DBNum1][$-412]General", 1234),
+        NumFixtureCell.OfNumber("[DBNum4][$-804]General", 1234),
+        NumFixtureCell.OfNumber("[$-1E000804]General", -15),
+
+        // One locale for a whole code: the first section has it.
+        NumFixtureCell.OfNumber("[>44000][$-407]d mmmm;d mmmm", 43586),
+        NumFixtureCell.OfNumber("[>44000]0;[$-411]ggge", 43586),
+        NumFixtureCell.OfNumber("[>44000][$-7041E]0;[$-409]d mmm yyyy", 43586),
     ];
 
     /// <summary>
@@ -887,7 +941,7 @@ internal static partial class NumFixtures
         NumFixtureCell.OfNumber("[$-F800]dddd, mmmm dd, yyyy", 44927),
 
         // A calendar the engine does not print, and a locale Excel does not know: the two that report.
-        NumFixtureCell.OfNumber("[$-1070000]d/m/yyyy", 44927),
+        NumFixtureCell.OfNumber("[$-1080000]d/m/yyyy", 44927),
         NumFixtureCell.OfNumber("[$-FFFF]#,##0.00", 1234.5),
     ];
 
@@ -1265,6 +1319,7 @@ internal static partial class NumFixtures
         // FS-03/FS-06 tier able to observe anything at all. HashFill's cases vary the value kind, so
         // it takes §12/§13's shared-entry writer; FillSkip's are all numbers and take §7's.
         FillSkip => Package(FillSkipCells, columnWidth: FillSkipColumnWidth),
+        Calendars => Package(CalendarCells, columnWidth: CalendarsColumnWidth),
         HashFill => ValuePackage(HashFillCells, HashFillColumnWidth),
 
         // §16's ids are implicit, so this workbook's cells name them directly and its styles part
@@ -1299,6 +1354,7 @@ internal static partial class NumFixtures
         SubSeconds => SubSecondCells,
         Date1904 => Date1904Cells,
         CjkEraDetect => CjkEraDetectCells,
+        Calendars => CalendarCells,
         Scientific => ScientificCells,
         Fractions => FractionCells,
         FillSkip => FillSkipCells,

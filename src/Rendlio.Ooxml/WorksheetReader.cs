@@ -177,6 +177,7 @@ public static class WorksheetReader
     /// <param name="sharedStrings">The workbook's string table, or <see langword="null"/>; see <see cref="Read"/>.</param>
     /// <param name="strings">The workbook's rich-text reader, or <see langword="null"/>; see <see cref="Read"/>.</param>
     /// <param name="dateSystem">The workbook's date system; see <see cref="Read"/>.</param>
+    /// <param name="richValues">The workbook's rich values (§4.3), or <see langword="null"/> when it has none.</param>
     /// <returns>Everything one pass over the part found.</returns>
     internal static WorksheetContent ReadContent(
         GuardedPackage package,
@@ -191,7 +192,8 @@ public static class WorksheetReader
         IndexedPalette? palette = null,
         IReadOnlyList<RichText>? sharedStrings = null,
         RichTextReader? strings = null,
-        DateSystem dateSystem = DateSystem.Date1900)
+        DateSystem dateSystem = DateSystem.Date1900,
+        RichValues? richValues = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -213,7 +215,8 @@ public static class WorksheetReader
                 report,
                 sharedStrings ?? [],
                 strings ?? new RichTextReader(report, theme, colours),
-                dateSystem),
+                dateSystem,
+                richValues ?? RichValues.None),
             new WorksheetChildren(report, sheet.Name, governor),
             theme,
             colours);

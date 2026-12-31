@@ -7,6 +7,9 @@
     python fs02_number_formats.py store  DIR    the answers, into spec/excel-strings/number-formats.tsv,
                                                 spec/excel-strings/narrow-columns.tsv
                                                 and src/Rendlio.NumberFormats/excel-locale-names.tsv
+                                                and src/Rendlio.NumberFormats/excel-calendar-names.tsv
+
+The group "names" is no list of codes: it is the names of the calendars, for each locale of excel-locale-names.tsv.
 
 fs02-number-formats.ps1 drives Excel between the verbs. Nothing here says what Excel prints. After a sitting
 over some groups, store puts their answers in and leaves the other ones as they are.
@@ -24,6 +27,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 CELLS = os.path.join(ROOT, 'spec', 'excel-strings', 'number-formats.tsv')
 WIDTH_TEXTS = os.path.join(ROOT, 'spec', 'excel-strings', 'narrow-columns.tsv')
 NAMES = os.path.join(ROOT, 'src', 'Rendlio.NumberFormats', 'excel-locale-names.tsv')
+CALENDAR_NAMES = os.path.join(ROOT, 'src', 'Rendlio.NumberFormats', 'excel-calendar-names.tsv')
 NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 CT = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
       'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -375,7 +379,84 @@ def the_list(groups=()):
     add('edge', ['24/7', '1/2', '-1/2', '1 1/2', '1/2"x"', '"x"1/2', '24/7%', '24//7', '1/2/3', '20/7', '10/5', '24/70', '5/', '/5', '/1',
                  '"Q"/1', '1"Q"/1', '1 /2', '1/ 2', '[Red]24/7', '24/7;-24/7', '0;24/7', '[$-409]1/2', '24/7@', '1.5/2'],
         ['5', '-5', '0', '0.5'])
+    # --- the eras of Japan: their first and last days, the first year, and calendar 03 of every locale
+    era_days = ['0', '60', '4594', '4595', '9855', '9856', '32515', '32516', '43585', '43586', '43830', '43831', '45061.75', '2958465', '-5']
+    add('era', ['[$-411]ggge"年"m"月"d"日"', '[$-411]ge.m.d', '[$-411]gge', '[$-ja-JP-x-gannen]ggge"年"m"月"d"日"'], era_days, d=(False, True))
+    add('era', ['[$-411]gggee"年"', '[$-411]eee', '[$-411]gggg', '[$-411]ggggggg', '[$-411]e e', '[$-411]yyyy', '[$-411]yy', '[$-411]bbbb', '[$-411]B2ggge',
+                '[$-ja-JP]ggge', '[$-ja]ggge', '[$-11]ggge', '[$-800411]ggge', '[$-10411]ggge', '[$-30411]ggge', '[$-30411]yyyy', '[$-30411]yy',
+                '[$-30411]yyy', '[$-30411]bbbb', '[$-30409]ggge d mmmm', '[$-30409]yyyy', '[$-30407]ge d mmm dddd', '[$-30804]ggge', '[$-ja-JP-x-gannen]gge"年"',
+                '[$-ja-JP-x-gannen]ge"年"', '[$-ja-JP-x-gannen]e"年"', '[$-ja-JP-x-gannen]gggee"年"', '[$-ja-JP-x-gannen]ggg"x"e',
+                '[$-ja-JP-x-gannen]e ggg', '[$-ja-JP-x-gannen,3]ggge', '[$-ja-JP-x-gannen,1]ggge', '[$-ja-JP-x-gannen,80]ggge', '[$-ja-JP-x-foo]ggge',
+                '[$-411,80]ggge', '[$-411,80]mmmm', '[$-40411]ggge', '[$-411]ggge;@', '[$-411]"x"ggge\\ aaa', '[$-411]ge/m/d h:mm', 'ggge"年"', '[$-409]ggge"年"',
+                '[$-404]ggge"年"', '[$-800409]ggge'],
+        ['4594', '9856', '32515', '43586', '43831', '45061.75'])
+    # --- the Muslim and the Thai calendar, and the Buddhist year of a code that names no locale
+    muslim = ['0', '1', '2', '59', '60', '61', '149', '150', '1234.5', '20000', '40000.75', '43586', '45061.75', '47251', '47252', '50000', '100000', '2958465', '-5']
+    add('calendar', ['[$-60409]d mmmm yyyy', '[$-170409]d mmmm yyyy', 'B2d mmmm yyyy', '[$-1170401]B2d mmmm yyyy;@', '[$-1060401]d mmmm yyyy', '[$-1070409]d mmm yyyy',
+                     'd mmm bbbb'], muslim, d=(False, True))
+    add('calendar', ['B2yyyy-mm-dd', 'B2dddd', 'B2ddd', 'B2mmm', 'B2mmmmm', 'B2bbbb', 'B2bb', 'B2e', 'B2ggge', 'B2yy', 'B2[h]:mm', 'B2h:mm AM/PM', 'B2h:mm A/P', 'B2General',
+                     '[Red]B2yyyy', 'B2[$-409]d mmmm yyyy', 'B2[$-41E]d mmmm yyyy', '[$-409]B2d mmmm yyyy', '[$-0]B2yyyy', '[$€]B2yyyy', '[$-41E]B2yyyy',
+                     '[$-60000]d mmmm yyyy', '[$-60400]d mmmm yyyy', '[$-6ABCD]d mmmm yyyy', '[$-ar-SA,6]d mmmm yyyy', '[$-ar-SA,117]d mmmm yyyy', '[$-409,6]d mmmm yyyy',
+                     '[$-60409]General', '[$-60409]0', '[$-60409]h:mm', '[$-60409][h]:mm', '[$-60409][h]', '[$-60409]yy', '[$-60409]e', '[$-60409]ggge', '[$-60409]bbbb',
+                     '[$-60409]mmmmm', '[$-60411]ggge', '[$-60409]AM/PM h', '[$-60401]AM/PM h', '[$-60419]d mmmm yyyy', '[$-FC19]B2d mmmm yyyy'],
+        ['0', '60', '1234.5', '45061.75'])
+    add('calendar', ['[$-41E]d mmmm bbbb', '[$-41E]d mmmm yyyy', '[$-D07041E]d mmmm yyyy;@', '[$-107041E]d mmm yy;@', '[$-70409]d mmmm bbbb', '[$-70409]dddd', '[$-70409]ddd',
+                     '[$-70409]mmmmm', '[$-70409]yy', '[$-70409]bb', '[$-70409]e', '[$-70409]ggge', '[$-70411]ggge', '[$-th-TH,D07]d mmmm yyyy', '[$-7041E]AM/PM h',
+                     'bb', 'b', 'bbb', 'bbbbb', 'B1bbbb', 'bbbb[$-409]', '[$-409]bbbb', '[$-0]bbbb', '[$€]bbbb', '[$-zzz]bbbb', '[$-x-foo]bbbb', '[$-2000000]bbbb'],
+        ['0', '60', '1234.5', '45061.75'])
+    # the first and the last day of each month of the calendar of Saudi Arabia, as far as it has a table
+    add('calendar', ['[$-170409]yyyy/m/d'], [str(d) for d in months_of_saudi_arabia()])
+    # --- the numerals of Japan, China, Taiwan and Korea
+    counts = ('0 1 5 10 11 12 15 20 21 100 101 110 111 1000 1001 1010 1100 1234 2020 10000 10001 10010 10100 11000 12345 20000 100000 100001 100100 101000 '
+              '110000 1000000 1000001 1234567 10000001 100000000 100010000 100000001 100001000 123456789012 1000000000000 1000010000000 1000100010001 1E15 1E16 1.5E16 12345678901234000 1E22 '
+              '1E300 -15 -1234.5 0.5 0.05 1234.567891234 0.3333333333333333 1E-10 1E-300').split()
+    few = ['0', '5', '12', '-1234.5', '100000', '45061.75', '1E16']
+    for n in '1234':
+        for tag in ('804', '404', '411', '412'):
+            add('cjk', ['[DBNum%s][$-%s]General' % (n, tag)], counts)
+            add('cjk', ['[DBNum%s][$-%s]%s' % (n, tag, c) for c in ('0', '#,##0.00', '0.00E+00', '# ?/?', '0 ?/?', '0%', '0"5"', '@', '"x"General"元"')], few)
+            add('cjk', ['[DBNum%s][$-%s]%s' % (n, tag, c) for c in ('yyyy"年"m"月"d"日"', 'yy-mm-dd', 'bb', 'ggge', 'mmmm', 'dddd', 'h:mm:ss AM/PM', 'hh"時"mm"分"', 'h:mm:ss.00',
+                                                                   '[h]:mm:ss', '[hh]', '[hhh]', '[mm]:ss', '[ss].00')],
+                ['0', '0.05', '1.4583333333333333', '43586', '45061.75', '45290.99'])
+    add('cjk', ['[DBNum1]General', '[DBNum4]General', '[DBNum1][$-409]General', '[DBNum1][$-1000804]General', '[DBNum1][$-2000804]General', '[DBNum1][$-1E000804]General',
+                '[DBNum1][$-1E000804]0', '[DBNum1][$-zh-CN]General', '[DBNum1][$-zh]General', '[DBNum1][$-4]General', '[DBNum1][$-C04]General', '[DBNum1][$-1004]General',
+                '[DBNum1][$-1404]General', '[DBNum1][$-ja-JP]General', '[DBNum1][$-ko-KR]General', '[DBNum1][$-0]General',
+                '[$-804][DBNum1]General', '[Red][DBNum1][$-804]General', '[DBNum1][$€-804]0.00', '[DBNum1][$-804]General;[DBNum2]General', '[DBNum1][$-804]General;;"zero"',
+                '[DBNum1][$-804]General;[DBNum2][$-804]-General', '[DBNum1][DBNum2][$-804]0'],
+        ['0', '12', '1234.567891234', '100000', '123456789012', '-15'])
+    # what a section without a tag takes from the one before it
+    add('inherit', ['[>44000][$-407]d mmmm;d mmmm', '[>44000][$-411]ggge;ggge', '[>44000][$-411]ggge;[DBNum1]yyyy', '[>44000][$-409]bbbb;bbbb', '[>44000][$-0]bbbb;bbbb',
+                    '[>44000][$-409]d;B2d mmmm yyyy', '[>44000][$-60409]d;d mmmm yyyy', '[>44000][$-2000401]0;0', '[>44000][$-2000401]0;[$-407]0', '[>44000][DBNum1][$-804]0;0',
+                    '[>44000][DBNum1][$-804]0;[DBNum2]0', '[>44000][DBNum1]0;[DBNum1][$-804]0', '[>44000][$-804]0;[DBNum1]0', '[>44000][$-804]0;[$-409]0;[DBNum1]0',
+                    '[>44000][$-411]0;[$-409][DBNum1]General', '[>44000]d mmmm;[$-407]d mmmm', '[$-407]0;0;0;@', '[>44000][$-411]h AM/PM;h AM/PM', '[>44000][$-2000401]d;d',
+                    '[>44000][$-F800];d mmmm yyyy', '[>44000][$-411]d;aaa', '[>44000][$-107041E]d;d mmm yyyy', '[>44000][$-107041E]d;[$-409]d mmm yyyy',
+                    '[>44000]0;[$-60409]d mmmm yyyy', '[>44000]0;[$-2000401]0', '[>44000]0;[DBNum1][$-804]General', '[>44000]0;[$-411]ggge', '[>44000]0;[$-411]bbbb',
+                    '[>44000]0;[$-41E]d mmmm bbbb', '[>44000]0;[$-7041E]d mmmm yyyy', '[>44000]0;[$-F800]d', '[>44000]0;[$-F400]d', '[>44000][$-409]0;[$-411]ggge',
+                    '[>44000][$-409]0;[$-7041E]d mmmm yyyy', '[>44000][$€-2]0;[$-407]d mmmm', '[>44000][$€]0;[$-407]d mmmm', '[>44000][$€-407]0;d mmmm',
+                    '[>44000]B2d;d mmmm yyyy', '[>44000]B2d;[$-409]d mmmm yyyy', '[>44000][$-60409]d;[$-407]d mmmm yyyy', '[>44000][$-60409]d;bbbb', '[>44000][$-60409]d;[$-409]bbbb',
+                    '[>44000][$-7041E]d;e yy', '[>44000][$-7041E]d;[$-409]e yy bb', '[>44000][$-30409]d;yyyy', '[>44000][$-30409]d;[$-409]yyyy', '[>44000][$-30409]d;ggge',
+                    '[>44000][$-F800];[$-407]d mmmm', '[>44000][$-407][$-F800];d mmmm', '[>44000][$-407]0;[$-F800]d', '[>44000][$-407]0;[$-F400]d',
+                    '[>44000][$-409]0;[>40000][$-407]d mmmm;[$-411]d mmmm', '[>44000][$-409]0;[$-407]d mmmm;[$-411]d mmmm', '[>44000][$-411]ggge;[$-804]ggge', '[>44000][$-41E]bbbb;[$-41E]bbbb',
+                    '0;[$-407]d mmmm', '0;[$-407]0;d mmmm', '[>44000][$-ja-JP-x-gannen]ggge;ggge', '[>44000][DBNum1][$-411]0;[DBNum1][$-1E000804]General'],
+        ['45061.75', '43700', '40000.75', '1234.5', '-3', '0'])
+    add('tag', ['[$-4]ddd', '[$-zh]ddd', '[$-404]ddd', '[$-804]ddd', '[$-C]ddd', '[$-fr]ddd'], ['45061.75'])
+    add('cjk', ['[DBNum%s][$-ja-JP-x-gannen]ggge"年"' % n for n in '1234'] + ['[$-1B030411]ggge'], ['43586', '45061.75'])
+    for shape in ('1B', '1C', '1D', '1E', '1F', '20', '21', '22', '23', '24', '25', '26', '27', '28'):
+        add('cjk', ['[$-%s000409]%s' % (shape, c) for c in ('General', '0.0')], ['0', '5', '10', '12', '100', '1234.567891234', '-15', '1234567', '12345678901', '123456789012', '1E-7'])
+        add('cjk', ['[$-%s000409]%s' % (shape, c) for c in ('yyyy-m-d', 'yy/mm/dd', '[h]:mm')], ['0', '45061.75', '45290.99'])
     return list(dict.fromkeys(out))
+
+
+def months_of_saudi_arabia():
+    """The first and the last day of each month from 1318 to 1450, by the table of the engine."""
+    source = open(os.path.join(ROOT, 'src', 'Rendlio.NumberFormats', 'MuslimCalendar.cs'), encoding='utf-8').read()
+    serial = int(re.search(r'FirstTableSerial = (\d+);', source)[1])
+    for bits in re.findall(r'0x([0-9A-F]{3})\b', source):
+        for month in range(12):
+            length = 29 + (int(bits, 16) >> month & 1)
+            yield serial
+            yield serial + length - 1
+            serial += length
 
 
 def implicit(code):
@@ -390,6 +471,11 @@ LOCALE_CODE = '[$-%s]mmmm"|"mmm"|"dddd"|"ddd"|"h" "AM/PM'
 LCIDS = ['%04X' % (region * 0x400 + language) for language in range(1, 0x93) for region in range(1, 0x15)]
 LATER = ['%04X' % (region * 0x400 + 0x0A) for region in range(0x15, 0x20)]  # only Spanish has more
 GENITIVE = ['FC%02X' % language for language in range(1, 0x93)]
+# The calendars with names of their own, and twelve days in each that show twelve months and all seven days.
+CALENDAR_CODE = '[$-%s%s]mmmm"|"mmm"|"dddd"|"ddd'
+CALENDAR_DAYS = {'3': (44927, 44959, 44991, 45020, 45052, 45084, 45113, 45145, 45177, 45206, 45238, 45270),
+                 '6': (44773, 44804, 44834, 44865, 44895, 44926, 44956, 44980, 45010, 45041, 45071, 45102)}
+CALENDAR_DAYS['7'], CALENDAR_DAYS['17'] = CALENDAR_DAYS['3'], CALENDAR_DAYS['6']
 WIDTHS = ('1', '2', '3', '4', '5', '6', '7', '8', '8.43', '9.140625', '10', '11', '12', '13', '14', '15', '16', '18', '20', '22', '25', '30', '60', '150')
 WIDTH_VALUES = (
     '0.00001 0.000012345 0.0001 0.00012345 0.001234567 0.1 0.123456789 0.0000001 0.00000123 1.5E-10 1.23456789E-7 '
@@ -429,6 +515,11 @@ def verb_write(top, *groups):
     for i, c in enumerate(codes):
         write(os.path.join(folder, '%04d.xlsx' % i), [(c, 'n', '1')], False)
     json.dump(codes, open(os.path.join(folder, 'codes.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    if not groups or 'names' in groups:
+        ids = ['0000'] + [line.split('\t')[0] for line in open(NAMES, encoding='utf-8') if not line.startswith('#')]
+        for calendar, days in CALENDAR_DAYS.items():
+            for n in range(0, len(ids), 150):
+                put(os.path.join(top, 'read'), 'calendar-%s-%04d' % (calendar, n), [(CALENDAR_CODE % (calendar, i), 'n', str(d)) for i in ids[n:n + 150] for d in days])
     if groups:
         print(len(codes), 'codes')
         return
@@ -461,6 +552,34 @@ def verb_chunks(top):
 TAGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fs02-locale-tags.tsv')
 
 
+def store_calendar_names(read):
+    tag_of = {'0000': '-'}
+    tag_of.update(line.split('\t')[:2] for line in open(NAMES, encoding='utf-8') if not line.startswith('#'))
+    cells = {}
+    for name, (code, _, value), text in answers(read, 'calendar-*'):
+        calendar = name.split('-')[1]
+        locale = re.match(r'\[\$-([0-9A-F]+)\]', code)[1][len(calendar):]
+        cells.setdefault((calendar, tag_of[locale]), []).append((int(value) % 7 - 1, text.split('|')))
+    if not cells:
+        return
+    same = {}
+    for (calendar, tag), twelve in cells.items():
+        days = {d % 7: x for d, x in twelve}
+        names = tuple('|'.join(x) for x in ([x[0] for _, x in twelve], [x[1] for _, x in twelve], [days[d][2] for d in range(7)], [days[d][3] for d in range(7)]))
+        same.setdefault(calendar, {}).setdefault(names, []).append(tag)
+    with open(CALENDAR_NAMES, 'w', encoding='utf-8', newline='') as f:
+        f.write('# The month and day names Excel prints for a calendar in the high half of an LCID (FS-02 section 10.7).\n'
+                '# Written by tools/oracle-probe/fs02_number_formats.py; never edited by hand.\n'
+                '# calendar\ttags (-: no locale Excel knows, *: every other one)\tmonths\tabbreviated months\tdays from Sunday\tabbreviated days\n')
+        for calendar, rows in same.items():
+            most = max(rows, key=lambda names: len(rows[names]))
+            for names, tags in rows.items():
+                if names == most and '-' in tags:
+                    tags = ['-', '*']
+                f.write('\t'.join([calendar.zfill(2), '*' if names == most and '-' not in tags else ' '.join(tags)] + list(names)) + '\n')
+    print(sum(map(len, same.values())), 'rows of calendar names')
+
+
 def verb_store(top):
     read = os.path.join(top, 'read')
     # the cells: one line per code and date system, then value and text by turns
@@ -483,6 +602,7 @@ def verb_store(top):
         for (code, date1904), cells in lines.items():
             f.write(code + '\t' + ('1904' if date1904 else '1900') + '\t' + '\t'.join(a + '\t' + b for a, b in cells.items()) + '\n')
     print(len({code for code, _ in lines}), 'codes,', len(lines), 'lines,', sum(map(len, lines.values())), 'cells')
+    store_calendar_names(read)
     if partial:
         return
 

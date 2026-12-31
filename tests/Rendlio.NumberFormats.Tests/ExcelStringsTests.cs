@@ -34,9 +34,6 @@ public sealed class ExcelStringsTests
         "[>=5]\"A\"0;[>=0]\"B\"0;\"C\"0 on -0.04",
         "[>=5]\"A\"0;[>=0]\"B\"0;\"C\"0 on -0.4",
 
-        // A zero that stands in for a missing fraction keeps its ASCII digit.
-        "[$-2000000]# ?/? on 0",
-
         // Serbian without a script: Excel takes its newer Latin names, `jan` for `jan.`.
         "[$-sr-RS]mmm on 0",
 
@@ -118,13 +115,12 @@ public sealed class ExcelStringsTests
         known.ShouldBeEmpty("these cells read as in Excel now, or are no longer in the file");
         cells.ShouldBeGreaterThan(10_000);
 
-        // Era names, CJK numerals, other calendars, and codes whose Excel rendering makes no sense
-        // (`d [h]`). A rule that started to reject ordinary codes would report them too, and show here.
+        // Calendars without a rule, and codes whose Excel rendering makes no sense (`d [h]`). A rule that started to reject ordinary codes would report them too, and show here.
         reported.Count.ShouldBeLessThanOrEqualTo(MostReportedCodes);
     }
 
     /// <summary>How many codes print something else than Excel and say so.</summary>
-    private const int MostReportedCodes = 135;
+    private const int MostReportedCodes = 96;
 
     /// <summary>A built-in id the workbook names without a code, spelled <c>#14</c> in the file.</summary>
     private static int? Implicit(string code) =>

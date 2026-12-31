@@ -102,7 +102,7 @@ public enum PartRole
     /// §2.4 housekeeping: a part the package keeps for its own bookkeeping, which carries
     /// nothing a page renders from. Recorded in the graph so the walk still accounts for every
     /// relationship, never opened, and never warned about — <c>docProps/app.xml</c>, custom
-    /// properties, <c>printerSettings</c>, the sensitivity label, the thumbnail, sheet metadata,
+    /// properties, <c>printerSettings</c>, the sensitivity label, the thumbnail,
     /// XML maps, query tables, slicer caches, the threaded-comment author list, the Data Model
     /// and add-in task panes all land here. The <see cref="CalcChain"/> row of §2.2 is the
     /// precedent: a part whose absence from the output costs the user nothing owes the report no
@@ -146,6 +146,15 @@ public enum PartRole
     /// part with no cell grid.
     /// </remarks>
     Chartsheet,
+
+    /// <summary>The metadata of the workbook's cells. Read for the way from a cell to its rich value (§4.3).</summary>
+    Metadata,
+
+    /// <summary>The rich values. Read for the kinds of errors that a cell's own value cannot name (§4.3).</summary>
+    RichValues,
+
+    /// <summary>The structures of the rich values: which of their fields is which (§4.3).</summary>
+    RichValueStructures,
 }
 
 /// <summary>

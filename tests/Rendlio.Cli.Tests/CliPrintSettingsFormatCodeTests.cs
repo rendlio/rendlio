@@ -46,8 +46,8 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
 
     private const string OutOfRangeSerial = "7654321.5";
 
-    /// <summary>The CJK era modifier the probe's control code carries, as W2102 quotes it.</summary>
-    private const string EraToken = "[DBNum1]";
+    /// <summary>The unrecognised modifier the probe's control code carries, as W2102 quotes it.</summary>
+    private const string DroppedToken = "[ENG]";
 
     private static readonly int UnsupportedContent = ReportStatus.UnsupportedContent.ToExitCode();
 
@@ -81,11 +81,11 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
         { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1), Row(Features.F_LAY_Headings, 1)] },
         {
             "NUM/cjk-era-detect",
-            [Row(Features.F_NUM_CjkEra, 6), Row(Features.F_NUM_LangModifier, 2), Row(Features.F_NUM_ThaiCalendar, 3)]
+            [Row(Features.F_NUM_LangModifier, 2)]
         },
         {
             "NUM/invalid-formats",
-            [Row(Features.F_NUM_LangModifier, 1), Row(Features.F_NUM_ThaiCalendar, 1)]
+            [Row(Features.F_NUM_LangModifier, 1)]
         },
     };
 
@@ -186,15 +186,15 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
             .ShouldHaveSingleItem("the serial is past the 1900 date system's last renderable day")
             .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(OutOfRangeSerial);
 
-        // The control FS-09 §5 asks of a leak test: a markup token the report still quotes. The era
+        // The control FS-09 §5 asks of a leak test: a markup token the report still quotes. The dropped
         // code's modifier is a producer's characters in styles.xml, compiled by the pass and quoted
         // by the code that exists to say it was not understood — in both surfaces, so a fix that
         // dropped every workbook-derived string could not pass the sweep below as compliance.
-        diagnose.ExitCode.ShouldBe(UnsupportedContent, "the era code is the probe's one refusal.");
+        diagnose.ExitCode.ShouldBe(UnsupportedContent, "the dropped modifier is the probe's one refusal.");
         Warnings(diagnosed, NumberFormatWarnings.UnsupportedModifier)
             .ShouldHaveSingleItem()
-            .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(EraToken);
-        diagnose.Diagnostics.ShouldContain(EraToken, Case.Sensitive);
+            .GetProperty("message").GetString().ShouldNotBeNull().ShouldContain(DroppedToken);
+        diagnose.Diagnostics.ShouldContain(DroppedToken, Case.Sensitive);
 
         // FS-02's occurrence channel does not reach a diagnose at all — not merely its values.
         foreach (string code in (string[])[
@@ -305,7 +305,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     /// <returns>The path of the assembled workbook.</returns>
     /// <remarks>
     /// <para>
-    /// <c>B1</c> carries <c>1</c> under <c>[DBNum1][$-804]0</c> — FS-02's <c>CjkEraModifier</c>, decided at
+    /// <c>B1</c> carries <c>1</c> under <c>[ENG]0</c> — FS-02's <c>UnrecognisedBracketedModifier</c>, decided at
     /// compile, the control. <c>B2</c> carries <see cref="UnmatchedValue"/> under
     /// <c>[&lt;5]"low";[&lt;10]"mid"</c>, which no section of matches it (W2105), and <c>B3</c>
     /// carries <see cref="OutOfRangeSerial"/> under <c>yyyy-mm-dd</c>, past the last day the 1900
@@ -358,7 +358,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
                 content,
                 "<fonts count=\"1\">",
                 "<numFmts count=\"3\">"
-                + "<numFmt numFmtId=\"164\" formatCode=\"[DBNum1][$-804]0\"/>"
+                + "<numFmt numFmtId=\"164\" formatCode=\"[ENG]0\"/>"
                 + "<numFmt numFmtId=\"165\" formatCode=\"[&lt;5]&quot;low&quot;;[&lt;10]&quot;mid&quot;\"/>"
                 + "<numFmt numFmtId=\"166\" formatCode=\"yyyy-mm-dd\"/>"
                 + "</numFmts><fonts count=\"1\">");

@@ -88,6 +88,12 @@ internal sealed record ScanItem
 /// <summary>Everything the tokenizer learned about one section.</summary>
 internal sealed class SectionScan
 {
+    /// <summary>
+    /// The code's first section, or null in that section itself. The locale of its <c>[$…]</c> is the locale of
+    /// every section, and a later <c>[$…]</c> prints its currency and nothing else (§15).
+    /// </summary>
+    internal SectionScan? First { get; init; }
+
     /// <summary>The tokens, in source order.</summary>
     internal List<ScanItem> Items { get; } = [];
 
@@ -106,14 +112,41 @@ internal sealed class SectionScan
     /// <summary>The section's colour modifier resolved to <c>0xRRGGBBAA</c> (§14), or null.</summary>
     internal uint? Color { get; set; }
 
-    /// <summary>The section culture selected by a <c>[$…-LCID]</c> modifier, or null (§15).</summary>
+    /// <summary>The culture selected by the first section's <c>[$…-LCID]</c> modifier, or null (§15).</summary>
     internal CultureSpec? Culture { get; set; }
 
-    /// <summary>The digits a numeral shape prints instead of 0–9 (§15 rule 1), or null.</summary>
-    internal string? Digits { get; set; }
+    /// <summary>The culture the section prints with: that one, with the names of its calendar (§10.7), or null.</summary>
+    internal CultureSpec? Names { get; set; }
 
-    /// <summary>The <c>[DBNumN]</c> modifiers the section writes (§4).</summary>
-    internal List<string> Numerals { get; } = [];
+    /// <summary>Whether a <c>[$…]</c> modifier was read, with a locale in it or without: it settles the calendar (§10.7).</summary>
+    internal bool HasTag { get; set; }
+
+    /// <summary>The numeral shape in an LCID's high byte (§15 rule 1), or 0.</summary>
+    internal int Shape { get; set; }
+
+    /// <summary>The digit of the section's <c>[DBNumN]</c> (§4), or null.</summary>
+    internal int? Modifier { get; set; }
+
+    /// <summary>The calendar in an LCID's third byte (§15 rule 1), or 0.</summary>
+    internal int CalendarId { get; set; }
+
+    /// <summary>Whether <c>B2</c> asks for the Muslim calendar, in this section alone (§10.7).</summary>
+    internal bool Muslim { get; set; }
+
+    /// <summary>Whether the tag says <c>zh</c> and no country.</summary>
+    internal bool Neutral { get; set; }
+
+    /// <summary>Whether the tag asks for 元 in place of an era's first year: <c>x-gannen</c>.</summary>
+    internal bool Gannen { get; set; }
+
+    /// <summary>The numerals the section prints instead of 0–9, or null.</summary>
+    internal NumeralShape? Numerals { get; set; }
+
+    /// <summary>The calendar the section's days are named in (§10.7).</summary>
+    internal DateCalendar Calendar { get; set; }
+
+    /// <summary>Whether <c>General</c> writes each digit of the number (§4).</summary>
+    internal bool FullGeneral { get; set; }
 
     /// <summary>Whether the section writes a quoted literal, an empty one included.</summary>
     internal bool Quoted { get; set; }
@@ -158,8 +191,7 @@ internal static class FormatSectionScanner
     private const string ColorPrefix = "COLOR";
 
     /// <summary>
-    /// §15 rule 1's low 16 bits. An LCID above this carries the calendar/numeral-system variant in
-    /// its high bits; the variant is dropped and the strip reported (W2103).
+    /// §15 rule 1's low 16 bits. An LCID above this carries a numeral shape and a calendar in its high ones.
     /// </summary>
     private const int LocaleIdMask = 0xFFFF;
 
@@ -200,8 +232,17 @@ internal static class FormatSectionScanner
     private const string SystemLongDateName = "x-sysdate";
     private const string SystemTimeName = "x-systime";
     private const string PrivateUse = "x-";
+    private const string FirstYearTag = "-x-gannen";
+    private const int DefaultCalendar = 0x80;
+
+    // The machine's own locale, under three names.
     private const int UserDefaultLocaleId = 0x0400;
     private const int SystemDefaultLocaleId = 0x0800;
+    private const int CustomDefaultLocaleId = 0x0C00;
+
+    // `zh` alone takes its names from Taiwan and its numerals from China.
+    private const string NeutralChinese = "zh";
+    private const int NeutralChineseLocaleId = 0x0004;
 
     /// <summary>Tokenizes a section.</summary>
     /// <param name="section">The section text, escapes and quotes in place.</param>
@@ -211,15 +252,17 @@ internal static class FormatSectionScanner
     /// </param>
     /// <param name="palette">The 56-entry legacy palette, for <c>[ColorN]</c> (§14).</param>
     /// <param name="regional">The machine whose system formats §15 rule 2 prints, or null for the pinned ones.</param>
+    /// <param name="first">The code's first section, or null when this is the one.</param>
     /// <returns>The scan.</returns>
     internal static SectionScan Scan(
         string section,
         CultureSpec engineCulture,
         IReadOnlyList<uint> palette,
-        RegionalComposition? regional = null)
+        RegionalComposition? regional = null,
+        SectionScan? first = null)
     {
-        SectionScan scan = Tokenize(section, engineCulture, palette);
-        ResolveCjk(scan, engineCulture);
+        SectionScan scan = Tokenize(section, engineCulture, palette, first);
+        Resolve(scan, engineCulture);
         if (scan.Items.Count == 0 && !scan.Quoted && (scan.Condition is not null || scan.Color is not null))
         {
             // `[Red]` alone is General in red. `[Red]""` prints nothing, and so does an empty section.
@@ -236,45 +279,107 @@ internal static class FormatSectionScanner
                 : scan;
     }
 
-    /// <summary>
-    /// §4's era tokens. Japanese has eras, which this release drops and reports; everywhere else Excel
-    /// prints the year for <c>e</c> and nothing for <c>g</c>.
-    /// </summary>
-    /// <remarks>
-    /// <c>[DBNumN]</c> is the same: numerals in Chinese, Japanese and Korean, which this release drops
-    /// and reports, and nothing in any other locale.
-    /// </remarks>
-    private static void ResolveCjk(SectionScan scan, CultureSpec engineCulture)
+    /// <summary>What a section can only say once it is read whole: its numerals (§4), its calendar and its years (§10.7).</summary>
+    private static void Resolve(SectionScan scan, CultureSpec engineCulture)
     {
-        string tag = (scan.Culture ?? engineCulture).Bcp47;
-        bool japanese = tag.StartsWith("ja", StringComparison.Ordinal);
-        if (japanese || tag.StartsWith("zh", StringComparison.Ordinal) || tag.StartsWith("ko", StringComparison.Ordinal))
+        if (scan.First is SectionScan first)
         {
-            scan.Diagnostics.AddRange(scan.Numerals.Select(static token => Dropped(DiagnosticKind.CjkEraModifier, token)));
+            // A tag of its own says nothing new, but it brings back what only a tag asks for.
+            scan.Culture = first.Culture;
+            scan.Shape = first.Shape;
+            scan.CalendarId = first.CalendarId;
+            scan.Neutral = first.Neutral;
+            scan.Gannen = first.Gannen && scan.HasTag;
+            scan.System = scan.HasTag ? first.System : null;
         }
 
-        for (int index = scan.Items.Count - 1; index >= 0; index--)
+        // What a machine set to Japanese, Chinese or Korean prints for a code that names no locale is not
+        // measured: there the modifiers print nothing, and that is reported.
+        string machine = scan.Culture is null ? engineCulture.Bcp47.Split('-')[0] : string.Empty;
+        string tag = scan.Culture?.Bcp47 ?? string.Empty;
+        int calendar = scan.Muslim ? CalendarNames.Hijri : scan.CalendarId;
+        scan.Numerals = NumeralShapes.Of(scan.Shape);
+        if (scan.Modifier is int modifier)
+        {
+            // [DBNum4] has ASCII digits, and writes them all only where no locale is named.
+            scan.FullGeneral = modifier < 4 || scan.Culture is null;
+            if (machine is "ja" or "zh" or "ko")
+            {
+                Drop(scan, DiagnosticKind.CjkEraModifier, "[" + DbNumPrefix + modifier.ToString(CultureInfo.InvariantCulture) + "]");
+            }
+            else if (scan.Shape == 0)
+            {
+                scan.Numerals = NumeralShapes.OfModifier(modifier, scan.Neutral ? "zh-CN" : tag);
+            }
+        }
+
+        scan.Calendar = calendar switch
+        {
+            CalendarNames.Hijri => scan.Muslim ? DateCalendar.HijriOfB2 : DateCalendar.Hijri,
+            CalendarNames.UmmAlQura => DateCalendar.UmmAlQura,
+            _ => DateCalendar.Gregorian,
+        };
+        bool eras = calendar == CalendarNames.Japanese
+            || (calendar is 0 or DefaultCalendar && tag.StartsWith("ja", StringComparison.Ordinal));
+        ResolveYears(scan, calendar, eras, unmeasured: machine == "ja");
+        scan.Names = CalendarNames.TryGet(calendar, scan.Culture, engineCulture, out CultureSpec? named) ? named : scan.Culture;
+    }
+
+    /// <summary>
+    /// The years of a section and the names of their eras: <c>g</c> and <c>e</c> are Japan's, and in every other
+    /// calendar <c>g</c> prints nothing and <c>e</c> the year (§4).
+    /// </summary>
+    private static void ResolveYears(SectionScan scan, int calendar, bool eras, bool unmeasured)
+    {
+        // A first year is 元 behind a name, and stays a number behind a letter and in numerals that count.
+        bool first = scan.Gannen && scan.Numerals is not { Counting: { Field: not CountedField.Digits } };
+        bool behindName = false;
+        for (int index = 0; index < scan.Items.Count; index++)
         {
             ScanItem item = scan.Items[index];
-            if (item.Kind is not (ScanKind.EraName or ScanKind.EraYear))
+            switch (item.Kind)
             {
-                continue;
-            }
+                case ScanKind.EraName or ScanKind.EraYear when unmeasured:
+                    Drop(scan, DiagnosticKind.CjkEraModifier, item.Text);
+                    scan.Items[index] = Date(DateField.Year, 0);
+                    break;
 
-            if (japanese)
-            {
-                scan.Diagnostics.Insert(0, Dropped(DiagnosticKind.CjkEraModifier, item.Text));
-            }
+                case ScanKind.EraName:
+                    behindName = item.Length > 1;
+                    scan.Items[index] = eras ? Date(DateField.EraName, item.Length) : Date(DateField.Year, 0);
+                    break;
 
-            // An era is a date field all the same, one that prints nothing: its name everywhere, and in
-            // Japan its year too.
-            scan.Items[index] = Date(DateField.Year, japanese || item.Kind == ScanKind.EraName ? 0 : 4);
+                case ScanKind.EraYear:
+                    scan.Items[index] = eras
+                        ? Date(first && behindName ? DateField.EraYearOrFirst : DateField.EraYear, item.Length)
+                        : Date(DateField.Year, 4);
+                    break;
+
+                case ScanKind.Date when item.Field == DateField.Year && calendar == CalendarNames.Japanese:
+                    scan.Items[index] = Date(DateField.EraYear, 2);
+                    break;
+
+                case ScanKind.Date when item.Field == DateField.Year && calendar == CalendarNames.Thai && scan.HasTag:
+                    scan.Items[index] = Date(DateField.ThaiYear, item.Length);
+                    break;
+
+                case ScanKind.Date when item.Field == DateField.CalendarYear && calendar == CalendarNames.Thai:
+                    scan.Items[index] = Date(DateField.BuddhistYear, item.Length);
+                    break;
+
+                default:
+                    break;
+            }
         }
     }
 
-    private static SectionScan Tokenize(string section, CultureSpec engineCulture, IReadOnlyList<uint> palette)
+    private static SectionScan Tokenize(
+        string section,
+        CultureSpec engineCulture,
+        IReadOnlyList<uint> palette,
+        SectionScan? first = null)
     {
-        var scan = new SectionScan();
+        var scan = new SectionScan { First = first };
         int fills = 0;
         int index = 0;
         while (index < section.Length && scan.Failure is null)
@@ -456,7 +561,13 @@ internal static class FormatSectionScanner
 
         if (IsDbNum(content))
         {
-            scan.Numerals.Add("[" + content + "]");
+            if (scan.Modifier.HasValue)
+            {
+                // Excel refuses to load two of them.
+                scan.Failure = "more than one numeral modifier in a section";
+            }
+
+            scan.Modifier = content[^1] - '0';
             return next;
         }
 
@@ -513,6 +624,7 @@ internal static class FormatSectionScanner
     private static void ScanLocale(string content, SectionScan scan, CultureSpec engineCulture)
     {
         scan.WritesLocaleOrCalendar = true;
+        scan.HasTag = true;
         int separator = content.IndexOf('-', 1);
         string currency = separator < 0 ? content[1..] : content[1..separator];
         if (currency.Length > 0)
@@ -520,10 +632,16 @@ internal static class FormatSectionScanner
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = currency });
         }
 
+        if (scan.First is not null)
+        {
+            return;
+        }
+
         string locale = separator < 0 ? string.Empty : content[(separator + 1)..];
         int comma = locale.IndexOf(',', StringComparison.Ordinal);
         string shape = comma < 0 ? string.Empty : locale[(comma + 1)..].Trim();
         locale = (comma < 0 ? locale : locale[..comma]).Trim();
+        scan.Gannen = locale.EndsWith(FirstYearTag, StringComparison.OrdinalIgnoreCase);
 
         if (locale.Equals(SystemLongDateName, StringComparison.OrdinalIgnoreCase)
             || locale.Equals(SystemTimeName, StringComparison.OrdinalIgnoreCase))
@@ -551,6 +669,7 @@ internal static class FormatSectionScanner
         if ((!number || IsLettersOnly(locale)) && LocaleNames.TryGet(locale, engineCulture, out CultureSpec? named))
         {
             scan.Culture = named;
+            scan.Neutral = locale.Equals(NeutralChinese, StringComparison.OrdinalIgnoreCase);
             return;
         }
 
@@ -570,6 +689,12 @@ internal static class FormatSectionScanner
             return;
         }
 
+        if (comma >= 0)
+        {
+            // `[$-411,80]`: Excel reads no LCID before a comma, only what stands behind it.
+            return;
+        }
+
         uint parsed = uint.Parse(locale, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         int localeId = (int)(parsed & LocaleIdMask);
         if (localeId is SystemLongDateLocaleId or SystemTimeLocaleId)
@@ -580,14 +705,19 @@ internal static class FormatSectionScanner
         }
 
         ScanVariant(parsed >> 16, content, scan);
-        if (LocaleNames.TryGet(localeId, engineCulture, out CultureSpec? culture))
+        if (localeId is UserDefaultLocaleId or SystemDefaultLocaleId or CustomDefaultLocaleId)
+        {
+            scan.Culture = engineCulture;
+        }
+        else if (LocaleNames.TryGet(localeId, engineCulture, out CultureSpec? culture))
         {
             scan.Culture = culture;
+            scan.Neutral = localeId == NeutralChineseLocaleId;
         }
-        else if (localeId is not (0 or UserDefaultLocaleId or SystemDefaultLocaleId or 1 or 2))
+        else if (localeId is not (0 or 1 or 2))
         {
-            // 0, 400 and 800 mean the machine's own locale, and 1 and 2 are what Excel writes in its
-            // two euro formats, `[$€-1]` and `[$€-2]`: the engine culture is the answer to all five.
+            // 0 names no locale, and 1 and 2 are what Excel writes in its two euro formats, `[$€-1]` and
+            // `[$€-2]`: the engine culture is the answer to all three.
             Unknown("0x" + localeId.ToString("X4", CultureInfo.InvariantCulture), scan, engineCulture);
         }
     }
@@ -601,13 +731,17 @@ internal static class FormatSectionScanner
             [locale, engineCulture.Bcp47]));
 
     /// <summary>
-    /// §15 rule 1: the numeral shape and the calendar in the high half of an LCID. The shape is
-    /// printed; a calendar other than the Gregorian ones is not, and that is reported (W2103).
+    /// §15 rule 1: the numeral shape and the calendar in the high half of an LCID. A calendar without a
+    /// rule in §10.7 prints as ours, and that is reported (W2103).
     /// </summary>
     private static void ScanVariant(uint variant, string content, SectionScan scan)
     {
-        scan.Digits = NumeralShapes.Digits((int)(variant >> 8)) ?? scan.Digits;
-        if ((variant & 0xFF) is not (0 or 1 or 2 or 0x0D or 0x80))
+        int shape = (int)(variant >> 8);
+        int calendar = (int)(variant & 0xFF);
+        scan.Shape = shape == 0 ? scan.Shape : shape;
+        scan.CalendarId = calendar == 0 ? scan.CalendarId : calendar;
+        if (calendar is not (0 or 1 or 2 or DefaultCalendar or CalendarNames.Japanese or CalendarNames.Hijri
+            or CalendarNames.Thai or CalendarNames.English or CalendarNames.UmmAlQura))
         {
             scan.Diagnostics.Add(new FormatDiagnostic(
                 DiagnosticKind.LocaleHighBitsStripped,
@@ -636,9 +770,11 @@ internal static class FormatSectionScanner
             ? (regional?.SystemLongDate, SystemLongDatePattern)
             : (regional?.SystemTime, SystemTimePattern);
         SectionScan expansion = Tokenize(machine ?? pinned, engineCulture, palette);
+        expansion.System = system;
         expansion.Condition = section.Condition;
         expansion.Color = section.Color;
-        expansion.Digits = section.Digits;
+        expansion.Shape = section.Shape;
+        Resolve(expansion, engineCulture);
         if (machine is null)
         {
             expansion.Diagnostics.Add(new FormatDiagnostic(
@@ -730,11 +866,11 @@ internal static class FormatSectionScanner
 
         if (current is 'B' or 'b' && index + 1 < section.Length && section[index + 1] is '1' or '2')
         {
-            // B1 is the Gregorian calendar, which is what is printed; B2 the Hijri one.
+            // B1 is our calendar and B2 the Muslim one (§10.7). Neither says anything behind a `[$…]`.
             scan.WritesLocaleOrCalendar = true;
-            if (section[index + 1] == '2')
+            if (section[index + 1] == '2' && !scan.HasTag)
             {
-                Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + 2)]);
+                scan.Muslim = true;
             }
 
             return index + 2;
@@ -774,17 +910,16 @@ internal static class FormatSectionScanner
                 return index + run;
 
             case 'b':
-                // The Buddhist year. Printed as the Gregorian one, and reported.
-                Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + run)]);
-                scan.Items.Add(Date(DateField.Year, run <= 2 ? 2 : 4));
+                // The Buddhist year; behind a `[$…]` the year of the section's calendar (§10.7).
+                scan.Items.Add(Date(scan.HasTag ? DateField.CalendarYear : DateField.BuddhistYear, run <= 2 ? 2 : 4));
                 return index + run;
 
             case 'g':
-                scan.Items.Add(new ScanItem { Kind = ScanKind.EraName, Text = section[index..(index + Math.Min(run, 3))] });
-                return index + Math.Min(run, 3);
+                scan.Items.Add(new ScanItem { Kind = ScanKind.EraName, Text = section[index..(index + run)], Length = Math.Min(run, 3) });
+                return index + run;
 
             case 'e' when current == 'e':
-                scan.Items.Add(new ScanItem { Kind = ScanKind.EraYear, Text = section[index..(index + run)] });
+                scan.Items.Add(new ScanItem { Kind = ScanKind.EraYear, Text = section[index..(index + run)], Length = Math.Min(run, 2) });
                 return index + run;
 
             default:

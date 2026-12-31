@@ -83,6 +83,25 @@ public static class RelationshipRegistry
         Office("table", PartRole.Table, PartReadMode.Streamed, PartRequirement.Optional),
         Office("pivotTable", PartRole.PivotTable, PartReadMode.Streamed, PartRequirement.Optional),
 
+        // §4.3: the way from a cell to the error it really holds. The types beside them say how a field
+        // is shown in Excel's own cards, and no page has those.
+        Office("sheetMetadata", PartRole.Metadata, PartReadMode.Streamed, PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2017/06/relationships/rdRichValue",
+            PartRole.RichValues,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2017/06/relationships/rdRichValueStructure",
+            PartRole.RichValueStructures,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2017/06/relationships/rdRichValueTypes",
+            PartRole.Housekeeping,
+            PartReadMode.Detected,
+            PartRequirement.Optional),
+
         // The one §2.1 row that is a full Microsoft URI rather than an officeDocument/2006
         // suffix, because Excel reaches a chartEx part by a type of its own. Measured on the
         // FS-13 §2 rig at build 16.0.20326 over all six chartEx kinds — treemap, sunburst,
@@ -153,7 +172,6 @@ public static class RelationshipRegistry
         Office("extended-properties", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
         Office("custom-properties", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
         Office("printerSettings", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
-        Office("sheetMetadata", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
         Office("powerPivotData", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
         Office("xmlMaps", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),
         Office("queryTable", PartRole.Housekeeping, PartReadMode.Detected, PartRequirement.Optional),

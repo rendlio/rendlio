@@ -13,9 +13,9 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The <c>[DBNum1]</c> modifier is the vehicle throughout — FS-02's
-/// <c>DiagnosticKind.CjkEraModifier</c>, which <c>CellDisplayFormatter</c> maps to
-/// <c>F-NUM-cjk-era</c> <c>unsupported</c> — because it is decided while the code is
+/// The <c>[ENG]</c> modifier is the vehicle throughout — FS-02's
+/// <c>DiagnosticKind.UnrecognisedBracketedModifier</c>, which <c>CellDisplayFormatter</c> maps to
+/// <c>F-NUM-lang-modifier</c> <c>unsupported</c> — because it is decided while the code is
 /// <em>compiled</em>. That is what makes it reachable from a run that formats no value, and what the
 /// eight fixtures of RE-1458 were losing.
 /// </para>
@@ -33,24 +33,24 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class NumberFormatInspectionTests
 {
-    /// <summary>FS-02 §4's CJK era modifier, whose diagnostic is a property of the code alone.</summary>
-    private const string CjkEraCode = "[DBNum1][$-804]0";
+    /// <summary>FS-02 §4's unrecognised modifier, whose diagnostic is a property of the code alone.</summary>
+    private const string DroppedCode = "[ENG]0";
 
     /// <summary>The first id OOXML leaves to a workbook's own <c>numFmts</c> (FS-01 §6.3).</summary>
     private const int FirstCustomId = 164;
 
     /// <summary>
-    /// <c>cellXfs</c> 0 is the default and 1 names the era code — the style table every row below
+    /// <c>cellXfs</c> 0 is the default and 1 names that code — the style table every row below
     /// classifies against, so a row's outcome is decided by which cells name <c>xf</c> 1.
     /// </summary>
-    private static readonly StyleTable EraStyles = Table(Xf(), Xf(numberFormatId: FirstCustomId));
+    private static readonly StyleTable DroppedStyles = Table(Xf(), Xf(numberFormatId: FirstCustomId));
 
     [Fact]
     public void A_code_a_cell_carrying_a_value_names_is_published_at_that_cell()
     {
-        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(2, Number("B2", 1, style: 1))]));
+        CompatibilityReport built = Classify(DroppedStyles, Of(rows: [PlainRow(2, Number("B2", 1, style: 1))]));
 
-        FeatureEntry entry = built.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
+        FeatureEntry entry = built.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B2")]);
     }
@@ -63,13 +63,13 @@ public sealed class NumberFormatInspectionTests
     [Fact]
     public void The_code_is_the_one_the_cells_format_ladder_resolves_to()
     {
-        CompatibilityReport fromRow = Classify(EraStyles, Of(rows: [StyledRow(1, styleXf: 1, Number("A1", 1))]));
+        CompatibilityReport fromRow = Classify(DroppedStyles, Of(rows: [StyledRow(1, styleXf: 1, Number("A1", 1))]));
         CompatibilityReport fromColumn = Classify(
-            EraStyles,
+            DroppedStyles,
             Of(rows: [PlainRow(1, Number("C1", 1))], columns: [StyledColumns(3, 3, styleXf: 1)]));
 
-        fromRow.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
-        fromColumn.Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
+        fromRow.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
+        fromColumn.Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
     }
 
     /// <summary>
@@ -81,12 +81,12 @@ public sealed class NumberFormatInspectionTests
     {
         ReportBuilder report = Builder();
         using ResourceGovernor governor = Governor();
-        NumberFormatInspection pass = Pass(EraStyles, report, governor);
+        NumberFormatInspection pass = Pass(DroppedStyles, report, governor);
 
         pass.Classify(Of(rows: [PlainRow(4, Number("A4", 1, style: 1), Number("B4", 2, style: 1))], name: "First"));
         pass.Classify(Of(rows: [PlainRow(1, Number("A1", 3, style: 1))], name: "Second", index: 1));
 
-        FeatureEntry entry = LayoutReport.Seal(report).Feature(Features.F_NUM_CjkEra, FeatureStatus.Unsupported).ShouldNotBeNull();
+        FeatureEntry entry = LayoutReport.Seal(report).Feature(Features.F_NUM_LangModifier, FeatureStatus.Unsupported).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([ReportLocation.ForCell("First", "A4")]);
     }
@@ -99,7 +99,7 @@ public sealed class NumberFormatInspectionTests
     [Fact]
     public void A_code_no_cell_names_is_not_compiled()
     {
-        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 0))]));
+        CompatibilityReport built = Classify(DroppedStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 0))]));
 
         built.Features.ShouldBeEmpty();
         built.Warnings.ShouldBeEmpty();
@@ -107,14 +107,14 @@ public sealed class NumberFormatInspectionTests
 
     /// <summary>
     /// The second: <c>CellDisplayFormatter.Display</c> compiles no blank's code, FS-02 §13 rendering
-    /// a blank as nothing whatever its code — so a form whose empty input cells carry an era format
+    /// a blank as nothing whatever its code — so a form whose empty input cells carry such a format
     /// is not a workbook either verb refuses.
     /// </summary>
     [Fact]
     public void A_code_only_a_blank_cell_names_is_not_compiled()
     {
         CompatibilityReport built = Classify(
-            EraStyles,
+            DroppedStyles,
             Of(rows: [PlainRow(1, Number("A1", 1, style: 0), Blank("B1", style: 1))]));
 
         built.Features.ShouldBeEmpty();
@@ -131,7 +131,7 @@ public sealed class NumberFormatInspectionTests
     [InlineData(SheetKind.MacroSheet)]
     public void A_sheet_that_is_not_a_worksheet_is_not_walked(SheetKind kind)
     {
-        CompatibilityReport built = Classify(EraStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 1))], kind: kind));
+        CompatibilityReport built = Classify(DroppedStyles, Of(rows: [PlainRow(1, Number("A1", 1, style: 1))], kind: kind));
 
         built.Features.ShouldBeEmpty();
         built.Warnings.ShouldBeEmpty();
@@ -165,7 +165,7 @@ public sealed class NumberFormatInspectionTests
         cancelled.Cancel();
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancelled.Token);
         var pass = NumberFormatInspection.Create(
-            EraStyles,
+            DroppedStyles,
             CultureSpec.EnUs,
             DateSystem.Date1900,
             Builder(),
@@ -200,12 +200,12 @@ public sealed class NumberFormatInspectionTests
         Should.Throw<ArgumentNullException>(() =>
             NumberFormatInspection.Create(null!, CultureSpec.EnUs, DateSystem.Date1900, report, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Create(EraStyles, null!, DateSystem.Date1900, report, governor));
+            NumberFormatInspection.Create(DroppedStyles, null!, DateSystem.Date1900, report, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Create(EraStyles, CultureSpec.EnUs, DateSystem.Date1900, null!, governor));
+            NumberFormatInspection.Create(DroppedStyles, CultureSpec.EnUs, DateSystem.Date1900, null!, governor));
         Should.Throw<ArgumentNullException>(() =>
-            NumberFormatInspection.Create(EraStyles, CultureSpec.EnUs, DateSystem.Date1900, report, null!));
-        Should.Throw<ArgumentNullException>(() => Pass(EraStyles, report, governor).Classify(null!));
+            NumberFormatInspection.Create(DroppedStyles, CultureSpec.EnUs, DateSystem.Date1900, report, null!));
+        Should.Throw<ArgumentNullException>(() => Pass(DroppedStyles, report, governor).Classify(null!));
     }
 
     private static CompatibilityReport Classify(StyleTable styles, Sheet sheet)
@@ -227,12 +227,12 @@ public sealed class NumberFormatInspectionTests
 
     private static ReportBuilder Builder() => new(NumberFormatMessages.Messages);
 
-    /// <summary>A style table whose <c>cellXfs</c> are <paramref name="formats"/> and whose one custom code is the era code.</summary>
+    /// <summary>A style table whose <c>cellXfs</c> are <paramref name="formats"/> and whose one custom code is that code.</summary>
     private static StyleTable Table(params CellFormat[] formats) => new(
         cellFormats: formats,
         namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats: new Dictionary<int, string> { [FirstCustomId] = CjkEraCode }.ToImmutableDictionary(),
+        numberFormats: new Dictionary<int, string> { [FirstCustomId] = DroppedCode }.ToImmutableDictionary(),
         fonts: [FontRecord.Default],
         fills: [Fill.None],
         borders: [BorderRecord.None],

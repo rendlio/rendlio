@@ -148,8 +148,17 @@ public sealed record FormatSection(
     bool TwelveHour,
     bool Elapsed1904Negatable)
 {
-    /// <summary>The ten digits of the section's numeral shape (§15 rule 1), or null for 0–9.</summary>
-    internal string? Digits { get; init; }
+    /// <summary>The section's numerals (§4, §15 rule 1), or null for ASCII digits.</summary>
+    internal NumeralShape? Numerals { get; init; }
+
+    /// <summary>The calendar the section's years, months and days are counted in (§10.7).</summary>
+    internal DateCalendar Calendar { get; init; }
+
+    /// <summary>
+    /// Whether <c>General</c> writes the number with each of its digits, and not in the eleven characters of §11:
+    /// <c>[DBNum1]</c> to <c>[DBNum3]</c> ask for that (§4).
+    /// </summary>
+    internal bool FullGeneral { get; init; }
 
     /// <summary>
     /// Whether a <c>[$-…]</c> modifier names the section's locale. <c>A/P</c> then prints the locale's

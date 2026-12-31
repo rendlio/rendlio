@@ -14,8 +14,8 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Why a diagnose owes these</b> (RE-1458, FS-09 §5, FS-09 OPEN-6). FS-02's
 /// <c>DiagnosticKind</c> members that carry a status are decided while a code is
-/// <em>compiled</em> — a CJK era modifier, a Thai calendar modifier, a bracketed modifier the
-/// grammar does not recognise — so <c>F-NUM-cjk-era</c>, <c>F-NUM-thai-calendar</c> and
+/// <em>compiled</em> — an era or a numeral modifier without a locale on an East Asian machine, a bracketed
+/// modifier the grammar does not recognise — so <c>F-NUM-cjk-era</c> and
 /// <c>F-NUM-lang-modifier</c> are facts about a code a producer wrote into <c>styles.xml</c> and a
 /// cell that names it, and not about any cell's value. They were nonetheless reachable only from a
 /// conversion, which meant a workbook whose only unsupported construct was a format code exited 2

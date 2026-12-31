@@ -1,0 +1,568 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 43585
+      },
+      "formatCode": "[$-411]ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "平成31年4月30日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 43586
+      },
+      "formatCode": "[$-411]ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "令和1年5月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 43586
+      },
+      "formatCode": "[$-ja-JP-x-gannen]ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "令和元年5月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 9856
+      },
+      "formatCode": "[$-411]ge.m.d",
+      "expect": {
+        "segments": [
+          {
+            "text": "S1.12.25"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 45291
+      },
+      "formatCode": "[$-411]gge.mm.dd aaa",
+      "expect": {
+        "segments": [
+          {
+            "text": "令5.12.31 日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 45291
+      },
+      "formatCode": "[$-30411]yy/mm/dd",
+      "expect": {
+        "segments": [
+          {
+            "text": "05/12/31"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 45061
+      },
+      "formatCode": "B2d mmmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "25 شوال 1444"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 45061
+      },
+      "formatCode": "[$-60409]d mmmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "25 Shawwal 1444"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 45291
+      },
+      "formatCode": "[$-1170401]B2d mmmm yyyy;@",
+      "expect": {
+        "segments": [
+          {
+            "text": "18 جمادى الثانية 1445"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 60
+      },
+      "formatCode": "[$-60409]d mmmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2111"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 45061
+      },
+      "formatCode": "[$-41E]d mmmm bbbb",
+      "expect": {
+        "segments": [
+          {
+            "text": "15 พฤษภาคม 2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 45061
+      },
+      "formatCode": "[$-D07041E]d mmmm yyyy;@",
+      "expect": {
+        "segments": [
+          {
+            "text": "๑๕ พฤษภาคม ๒๕๖๖"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": 45061
+      },
+      "formatCode": "d/m/bbbb",
+      "expect": {
+        "segments": [
+          {
+            "text": "15/5/2566"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A14",
+      "value": {
+        "kind": "number",
+        "number": 45290
+      },
+      "formatCode": "[DBNum1][$-804]yyyy\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "二○二三年十二月三十日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A15",
+      "value": {
+        "kind": "number",
+        "number": 100100.5
+      },
+      "formatCode": "[DBNum1][$-804]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "一十万○一百.五"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A16",
+      "value": {
+        "kind": "number",
+        "number": 1234567
+      },
+      "formatCode": "[DBNum2]\"In words: \"[$-804]General\"元整\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "In words: 壹佰贰拾叁万肆仟伍佰陆拾柒元整"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A17",
+      "value": {
+        "kind": "number",
+        "number": 1234
+      },
+      "formatCode": "[DBNum3][$-804]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "１千２百３十４"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A18",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum2][$-804]0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "壹贰叁肆.伍零"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A19",
+      "value": {
+        "kind": "number",
+        "number": 100001000
+      },
+      "formatCode": "[DBNum1][$-404]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "一億一千"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A20",
+      "value": {
+        "kind": "number",
+        "number": 11110
+      },
+      "formatCode": "[DBNum1][$-411]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "一万千百十"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A21",
+      "value": {
+        "kind": "number",
+        "number": 1234
+      },
+      "formatCode": "[DBNum2][$-411]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "壱阡弐百参拾四"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A22",
+      "value": {
+        "kind": "number",
+        "number": 0.8506944444444444
+      },
+      "formatCode": "[DBNum1][$-411]h\"時\"mm\"分\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "二十時二十五分"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A23",
+      "value": {
+        "kind": "number",
+        "number": 1234
+      },
+      "formatCode": "[DBNum1][$-412]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "一千二百三十四"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A24",
+      "value": {
+        "kind": "number",
+        "number": 1234
+      },
+      "formatCode": "[DBNum4][$-804]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A25",
+      "value": {
+        "kind": "number",
+        "number": -15
+      },
+      "formatCode": "[$-1E000804]General",
+      "expect": {
+        "segments": [
+          {
+            "text": "-一十五"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A26",
+      "value": {
+        "kind": "number",
+        "number": 43586
+      },
+      "formatCode": "[>44000][$-407]d mmmm;d mmmm",
+      "expect": {
+        "segments": [
+          {
+            "text": "1 Mai"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A27",
+      "value": {
+        "kind": "number",
+        "number": 43586
+      },
+      "formatCode": "[>44000]0;[$-411]ggge",
+      "expect": {
+        "segments": [
+          {
+            "text": "2019"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A28",
+      "value": {
+        "kind": "number",
+        "number": 43586
+      },
+      "formatCode": "[>44000][$-7041E]0;[$-409]d mmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "1 พ.ค. 2562"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}

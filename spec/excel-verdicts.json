@@ -1338,6 +1338,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/calendars/input.xlsx",
+      "sha256": "17b31a8f6ca4e1421c9b0cd8ba6cd13e8f3f17dc1df12551086b82b3806f1353",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/calendars/README.md §\"Excel verdict\" — twenty-eight numeric cells over twenty-six format codes with eras, calendars and numerals of other languages, every one a code Excel loads. Observed opening by a tools/fixture-verdicts probe run.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/NUM/cjk-era-detect/input.xlsx",
       "sha256": "42bb2562384015b10a1c70a0bed72a7a46acacfcb14b7d54bb05f1761e386adf",
       "verdict": "refuses-by-design",
@@ -1435,10 +1443,10 @@
     },
     {
       "path": "spec/fixtures/NUM/locale-lcid/input.xlsx",
-      "sha256": "e82dd2e2b81add5ebfc3a6392d16c4f33d11949f787483fafbe3ddc6e9a10813",
+      "sha256": "b013166a42970780ac36982abf125c7f931a3afad097e3a1356e7fe67a23d9e8",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — fifteen numeric cells over fifteen distinct `[$…-LCID]` spellings, every one a code Excel loads: numeral shapes and a calendar in the high bits (`[$-04010409]`, `[$-1070000]`), a locale Excel does not know (`[$-FFFF]`), and the two system formats alone and in the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. Observed opening by a tools/fixture-verdicts probe run.",
+      "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — fifteen numeric cells over fifteen distinct `[$…-LCID]` spellings, every one a code Excel loads: numeral shapes and a calendar in the high bits (`[$-04010409]`, `[$-1080000]`), a locale Excel does not know (`[$-FFFF]`), and the two system formats alone and in the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. Observed opening by a tools/fixture-verdicts probe run.",
       "excelBuild": "16.0.20625"
     },
     {
@@ -1679,6 +1687,22 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/rich-text-own-font/README.md §\"Excel verdict\" — an ordinary readable workbook: twenty inline strings whose runs state some, one or none of the properties CT_RPrElt has, over a styles part with two fonts. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/PARSE/rich-value-errors/input.xlsx",
+      "sha256": "a2c1e1899be7f58ae0f157792e322bfd327b58fd9ef4cdd434bf87ebb1301a1a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/rich-value-errors/README.md §\"Excel verdict\" — a workbook Excel itself saved, its author fields and part dates replaced. Observed opening by a tools/fixture-verdicts probe run.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/PARSE/rich-value-errors/kinds.xlsx",
+      "sha256": "b1f6e454efcb0c65048db7ffa7970ee57ac85635bed01cd3435c6b8ffb76ca43",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/rich-value-errors/README.md §\"Excel verdict\" — an error of each number from 0 to 40 but the three Excel refuses, 7, 17 and 21. Observed opening by a tools/fixture-verdicts probe run.",
       "excelBuild": "16.0.20625"
     },
     {

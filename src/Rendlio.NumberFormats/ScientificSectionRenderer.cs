@@ -44,7 +44,7 @@ internal static class ScientificSectionRenderer
             spec.ExpDigits,
             Math.Abs(exponent).ToString(CultureInfo.InvariantCulture));
 
-        var writer = new OutSegmentWriter(section.Digits);
+        var writer = new OutSegmentWriter(section.Numerals);
         int wholeIndex = 0;
         int fractionIndex = 0;
         int exponentIndex = 0;

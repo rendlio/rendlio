@@ -85,6 +85,10 @@ public sealed class DiagnoseConvertRungTests
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, string> Stated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["NUM/calendars"] =
+            "its only unsupported ids are F-TXT-cjk and F-TXT-rtl, FS-06's two text readings: the numerals of "
+            + "China and Japan and the Muslim months need a face the bundled fonts are not, and FS-09 §5 rules "
+            + "both outside a diagnose (FS-09 OPEN-6).",
         ["PARSE/cli-diagnose"] =
             "no sheet carries printable content, so a conversion is refused by FS-10 §2's pre-flight "
             + "(invalid-input, exit 3) before FS-09 §4's ladder is read at all; the diagnose reads it "
@@ -190,7 +194,7 @@ public sealed class DiagnoseConvertRungTests
     /// <para>
     /// Every probe is <see cref="ProbeBase"/> with one edit — a <c>headerFooter</c> element added to
     /// its worksheet (with the <c>pageSetup</c> that states its first page number, where the probe
-    /// turns on one), or a <c>[DBNum1]</c> format code added to its style table with or without a
+    /// turns on one), or an <c>[ENG]</c> format code added to its style table with or without a
     /// cell that names it — so a probe that moves a rung moves it for the reason its name gives. The
     /// three controls are the shapes both verbs must refuse; without them a probe answering
     /// "not refused" twice could be a build that refuses nothing.
@@ -242,24 +246,24 @@ public sealed class DiagnoseConvertRungTests
             Diagnosed: true,
             Converted: false,
             HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;Z</evenHeader></headerFooter>"),
-        ["control: an era code on a cell carrying a value"] = new(
+        ["control: a code with a dropped modifier on a cell carrying a value"] = new(
             Diagnosed: true,
             Converted: true,
-            EraFormat: true,
+            DroppedFormat: true,
             CellB1: "<c r=\"B1\" s=\"1\"><v>1</v></c>"),
-        ["an era code on an xf no cell names"] = new(
+        ["a code with a dropped modifier on an xf no cell names"] = new(
             Diagnosed: false,
             Converted: false,
-            EraFormat: true),
-        ["an era code on an xf only a blank cell names"] = new(
+            DroppedFormat: true),
+        ["a code with a dropped modifier on an xf only a blank cell names"] = new(
             Diagnosed: false,
             Converted: false,
-            EraFormat: true,
+            DroppedFormat: true,
             CellB1: "<c r=\"B1\" s=\"1\"/>"),
-        ["cell residue: an era code only a hidden row's cell carries"] = new(
+        ["cell residue: a code with a dropped modifier only a hidden row's cell carries"] = new(
             Diagnosed: true,
             Converted: false,
-            EraFormat: true,
+            DroppedFormat: true,
             Row4: "<row r=\"4\" hidden=\"1\"><c r=\"A4\" s=\"1\"><v>1</v></c></row>"),
     };
 
@@ -371,21 +375,22 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a THIRTIETH row added to silence a real gap, because
+        // its reason — but it would pass a THIRTY-FIRST row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it. The eleventh
         // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
         // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            29,
-            "twenty-nine stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
-            + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and twenty-two fixtures whose charts a conversion draws and a diagnose "
+            30,
+            "thirty stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks and the FS-02 one of "
+            + "other calendars, whose letters no bundled face has, which FS-09 §5 rules outside a "
+            + "diagnose; and twenty-two fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eleven of bar charts, two of "
             + "those on a chart sheet, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
             + "beside an area-and-line combo, two of pies, one of scatters, "
-            + "two of several families, and one whole workbook. A thirtieth is an "
+            + "two of several families, and one whole workbook. A thirty-first is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }
@@ -446,9 +451,9 @@ public sealed class DiagnoseConvertRungTests
     /// A <c>headerFooter</c> element appended to the worksheet — after the <c>pageSetup</c> that
     /// states its first page number, where the probe turns on one — or none.
     /// </param>
-    /// <param name="EraFormat">
-    /// Whether the style table gains <c>numFmt</c> 164 = <c>[DBNum1][$-804]0</c> — FS-02's
-    /// <c>CjkEraModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
+    /// <param name="DroppedFormat">
+    /// Whether the style table gains <c>numFmt</c> 164 = <c>[ENG]0</c> — FS-02's
+    /// <c>UnrecognisedBracketedModifier</c>, decided at compile — and a second <c>xf</c>, index 1, naming it.
     /// </param>
     /// <param name="CellB1">A <c>B1</c> cell added to row 1, or none.</param>
     /// <param name="Row4">A fourth row appended to <c>sheetData</c>, or none.</param>
@@ -462,7 +467,7 @@ public sealed class DiagnoseConvertRungTests
         bool Diagnosed,
         bool Converted,
         string? HeaderFooter = null,
-        bool EraFormat = false,
+        bool DroppedFormat = false,
         string? CellB1 = null,
         string? Row4 = null)
     {
@@ -519,7 +524,7 @@ public sealed class DiagnoseConvertRungTests
 
         private string Styles(string content)
         {
-            if (!EraFormat)
+            if (!DroppedFormat)
             {
                 return content;
             }
@@ -527,7 +532,7 @@ public sealed class DiagnoseConvertRungTests
             content = Replace(
                 content,
                 "<fonts count=\"1\">",
-                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[DBNum1][$-804]0\"/></numFmts><fonts count=\"1\">");
+                "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"[ENG]0\"/></numFmts><fonts count=\"1\">");
 
             return Replace(
                 content,

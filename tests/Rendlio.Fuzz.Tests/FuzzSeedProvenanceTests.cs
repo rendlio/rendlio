@@ -104,6 +104,9 @@ public class FuzzSeedProvenanceTests
     /// </summary>
     private const string Date1904Fixture = NumFixtureArea + "/date1904/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §10.7's fixture: other calendars, eras and numerals, all of them printed.</summary>
+    private const string CalendarsFixture = NumFixtureArea + "/calendars/" + ExpectedStringsFile;
+
     /// <summary>
     /// FS-02 §4's era/calendar fixture, whose cases carry twenty codes — sixteen of them new to
     /// this corpus, four already seeded from <see cref="InvalidFixture"/>.
@@ -493,7 +496,7 @@ public class FuzzSeedProvenanceTests
         new("system-time.fmt", LocaleFixture, "[$-F400]"),
         new("system-long-date-high-bits.fmt", LocaleFixture, "[$-1F800]"),
         new("system-long-date-with-pattern.fmt", LocaleFixture, "[$-F800]dddd, mmmm dd, yyyy"),
-        new("locale-calendar.fmt", LocaleFixture, "[$-1070000]d/m/yyyy"),
+        new("locale-calendar.fmt", LocaleFixture, "[$-1080000]d/m/yyyy"),
         new("locale-unknown-id.fmt", LocaleFixture, "[$-FFFF]#,##0.00"),
 
         // FS-02 §10.5's fixture, in its case order. `date-elapsed-fraction.fmt` below has carried
@@ -522,13 +525,9 @@ public class FuzzSeedProvenanceTests
 
         // FS-02 §4's era/calendar fixture, in its case order. Its four §4-boundary codes are
         // already above, quoted from the grammar fixture that carries them too; these sixteen are
-        // the ones only this fixture had at first. What they add is the one W2102 shape the corpus's three
-        // older W2102 seeds cannot reach: a dropped token beside a date field or a grouping comma.
-        // Two of those three are above — `cjk-era.fmt` and `lang-modifier.fmt`, both quoted from
-        // the grammar fixture; the third, `thai-calendar-bare.fmt`, is in the hand-authored block
-        // below. `cjk-era.fmt` and `thai-calendar-bare.fmt` leave a LiteralOnly section behind and
-        // `lang-modifier.fmt` a bare `0`, so until now a byte flip inside a W2102 seed could not
-        // land beside a date field or a grouping comma at all.
+        // the ones only this fixture had at first. What they add is an era, a calendar or a numeral
+        // modifier beside a date field or a grouping comma: `cjk-era.fmt` and `thai-calendar-bare.fmt`
+        // leave a LiteralOnly section behind and `lang-modifier.fmt` a bare `0`.
         new("era-ggg-e-date.fmt", EraFixture, "ggge\"年\"m\"月\"d\"日\""),
         new("era-gg-e-date.fmt", EraFixture, "gge\"年\"m\"月\"d\"日\""),
         new("era-g-e-date.fmt", EraFixture, "ge\"年\"m\"月\"d\"日\""),
@@ -550,6 +549,33 @@ public class FuzzSeedProvenanceTests
         new("era-japan-colour.fmt", EraFixture, "[$-411][Red]gg"),
         new("buddhist-year.fmt", EraFixture, "d/m/bbbb"),
         new("cjk-numerals-chinese.fmt", EraFixture, "[DBNum1][$-804]0"),
+
+        // FS-02 §10.7's fixture, in its case order: the calendars, the eras and the numerals that write a
+        // number out. Two of its codes are above.
+        new("era-first-year-sign.fmt", CalendarsFixture, "[$-ja-JP-x-gannen]ggge\"年\"m\"月\"d\"日\""),
+        new("era-letter.fmt", CalendarsFixture, "[$-411]ge.m.d"),
+        new("era-first-sign.fmt", CalendarsFixture, "[$-411]gge.mm.dd aaa"),
+        new("calendar-japanese.fmt", CalendarsFixture, "[$-30411]yy/mm/dd"),
+        new("calendar-b2-month-name.fmt", CalendarsFixture, "B2d mmmm yyyy"),
+        new("calendar-muslim.fmt", CalendarsFixture, "[$-60409]d mmmm yyyy"),
+        new("calendar-saudi.fmt", CalendarsFixture, "[$-1170401]B2d mmmm yyyy;@"),
+        new("buddhist-year-thai-locale.fmt", CalendarsFixture, "[$-41E]d mmmm bbbb"),
+        new("calendar-thai-digits.fmt", CalendarsFixture, "[$-D07041E]d mmmm yyyy;@"),
+        new("cjk-numerals-date.fmt", CalendarsFixture, "[DBNum1][$-804]yyyy\"年\"m\"月\"d\"日\""),
+        new("cjk-numerals-general.fmt", CalendarsFixture, "[DBNum1][$-804]General"),
+        new("cjk-numerals-contract.fmt", CalendarsFixture, "[DBNum2]\"In words: \"[$-804]General\"元整\""),
+        new("cjk-numerals-fullwidth.fmt", CalendarsFixture, "[DBNum3][$-804]General"),
+        new("cjk-numerals-decimals.fmt", CalendarsFixture, "[DBNum2][$-804]0.00"),
+        new("cjk-numerals-taiwan.fmt", CalendarsFixture, "[DBNum1][$-404]General"),
+        new("cjk-numerals-japan.fmt", CalendarsFixture, "[DBNum1][$-411]General"),
+        new("cjk-numerals-japan-formal.fmt", CalendarsFixture, "[DBNum2][$-411]General"),
+        new("cjk-numerals-time.fmt", CalendarsFixture, "[DBNum1][$-411]h\"時\"mm\"分\""),
+        new("cjk-numerals-korea.fmt", CalendarsFixture, "[DBNum1][$-412]General"),
+        new("dbnum4-general-locale.fmt", CalendarsFixture, "[DBNum4][$-804]General"),
+        new("numeral-shape-counts.fmt", CalendarsFixture, "[$-1E000804]General"),
+        new("locale-first-section.fmt", CalendarsFixture, "[>44000][$-407]d mmmm;d mmmm"),
+        new("locale-later-section.fmt", CalendarsFixture, "[>44000]0;[$-411]ggge"),
+        new("locale-later-section-calendar.fmt", CalendarsFixture, "[>44000][$-7041E]0;[$-409]d mmm yyyy"),
         // FS-02 §8's and §9's fixtures, in each one's own case order. These are the first NUM
         // fixtures to reach §4's exponent marker and fraction slash from a fixture at all: until
         // they landed, `0.00E+00` and `# ?/16` existed here only inside `date-elapsed-fraction.fmt`,
@@ -787,6 +813,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(ElapsedFixture);
         fixtures.ShouldContain(SubSecondFixture);
         fixtures.ShouldContain(EraFixture);
+        fixtures.ShouldContain(CalendarsFixture);
         fixtures.ShouldContain(ScientificFixture);
         fixtures.ShouldContain(FractionsFixture);
         fixtures.ShouldContain(FillSkipFixture);

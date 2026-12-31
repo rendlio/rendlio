@@ -61,7 +61,6 @@ internal static class Fs02ReportAdapter
     internal static string? FeatureId(DiagnosticKind kind) => kind switch
     {
         DiagnosticKind.CjkEraModifier => Features.F_NUM_CjkEra,
-        DiagnosticKind.ThaiCalendarModifier => Features.F_NUM_ThaiCalendar,
         DiagnosticKind.UnrecognisedBracketedModifier => Features.F_NUM_LangModifier,
         DiagnosticKind.LocaleHighBitsStripped or DiagnosticKind.SystemFormatExpanded => Features.F_NUM_Locale,
         DiagnosticKind.InvalidFormatCode

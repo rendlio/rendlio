@@ -135,19 +135,19 @@ internal sealed class CellDisplayFormatter
     internal const string NotAvailableDisplay = "#N/A";
 
     /// <summary>
-    /// The detail every <c>F-NUM-cjk-era</c>, <c>F-NUM-thai-calendar</c> and
-    /// <c>F-NUM-lang-modifier</c> <c>unsupported</c> occurrence carries. One wording for the
+    /// The detail every <c>F-NUM-cjk-era</c> and <c>F-NUM-lang-modifier</c> <c>unsupported</c>
+    /// occurrence carries. One wording for the
     /// conversion, for the reason <c>TextShaper</c>'s details are one: FS-09 §6 keeps the first
     /// non-null detail per aggregate, so a stage varies the location and never the sentence.
     /// </summary>
     private const string UnsupportedModifierDetail =
-        "A bracketed format modifier this release does not render was dropped from the format code "
-        + "and the rest of the code was applied; the W2102 beside this entry names the token (FS-02 §4).";
+        "A part this release does not print was dropped from the format code and the rest of the code was "
+        + "applied; the W2102 beside this entry names it (FS-02 §4).";
 
     /// <summary>The detail every <c>F-NUM-locale</c> <c>approximated</c> occurrence carries.</summary>
     private const string LocaleApproximatedDetail =
-        "A locale modifier was applied in part: a calendar other than the Gregorian one is not printed, and "
-        + "a system date or time is an en-US machine's unless a regional profile brings its own "
+        "A locale modifier was applied in part: where it names a calendar this release does not have, the "
+        + "Gregorian date is printed, and a system date or time is an en-US machine's unless a regional profile brings its own "
         + "(FS-02 §15).";
 
     private readonly INumberFormatEngine _engine;
@@ -411,10 +411,6 @@ internal sealed class CellDisplayFormatter
         {
             case DiagnosticKind.CjkEraModifier:
                 Add(Features.F_NUM_CjkEra);
-                break;
-
-            case DiagnosticKind.ThaiCalendarModifier:
-                Add(Features.F_NUM_ThaiCalendar);
                 break;
 
             case DiagnosticKind.UnrecognisedBracketedModifier:

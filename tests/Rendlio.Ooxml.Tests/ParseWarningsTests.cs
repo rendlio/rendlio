@@ -221,7 +221,7 @@ public sealed partial class ParseWarningsTests
 
         composed.Contains(ParseWarnings.UnknownNumberFormatId).ShouldBeTrue();
         composed.Format(NumberFormatWarnings.BuiltInApproximated, [27, "m/d/yyyy"])
-            .ShouldBe("Built-in numFmtId 27 approximated with 'm/d/yyyy'");
+            .ShouldBe("Number format 27 approximated with 'm/d/yyyy'");
         NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated)
             .ShouldBe(WarningSeverity.Warn);
     }

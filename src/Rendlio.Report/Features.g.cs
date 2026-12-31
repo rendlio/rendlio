@@ -317,7 +317,7 @@ public static class Features
     /// <summary>built-in numFmtId 0–58 table incl. reserved fallback (FS-02, milestone M1).</summary>
     public const string F_NUM_Builtin = "F-NUM-builtin";
 
-    /// <summary>Era tokens g/e, [DBNum1..4] (FS-02, milestone M5).</summary>
+    /// <summary>Era tokens g/e, [DBNum1..4] (FS-02, milestone M1).</summary>
     public const string F_NUM_CjkEra = "F-NUM-cjk-era";
 
     /// <summary>[Red] named + [ColorN] indexed colours (FS-02, milestone M1).</summary>
@@ -377,7 +377,7 @@ public static class Features
     /// <summary>@ text sections, numeric-through-text (FS-02, milestone M1).</summary>
     public const string F_NUM_Text = "F-NUM-text";
 
-    /// <summary>Hijri and Buddhist calendars (B2, b) (FS-02, milestone OUT).</summary>
+    /// <summary>Hijri and Buddhist calendars (B2, b) (FS-02, milestone M1).</summary>
     public const string F_NUM_ThaiCalendar = "F-NUM-thai-calendar";
 
     /// <summary>.NET library: a workbook from a path or a stream (FS-14, milestone M4).</summary>
@@ -448,6 +448,9 @@ public static class Features
 
     /// <summary>rich-run rendering properties on cells (FS-01, milestone M1).</summary>
     public const string F_PARSE_RichText = "F-PARSE-rich-text";
+
+    /// <summary>pictures and linked records in cells (FS-01, milestone M5).</summary>
+    public const string F_PARSE_RichValues = "F-PARSE-rich-values";
 
     /// <summary>shared strings incl. rich runs and _xHHHH_ escapes (FS-01, milestone M1).</summary>
     public const string F_PARSE_SharedStrings = "F-PARSE-shared-strings";
@@ -839,6 +842,7 @@ public static class Features
         F_PARSE_PivotRefresh,
         F_PARSE_ReportEmit,
         F_PARSE_RichText,
+        F_PARSE_RichValues,
         F_PARSE_SharedStrings,
         F_PARSE_StrictOoxml,
         F_PARSE_Tables,
@@ -1024,7 +1028,7 @@ public static class Features
         new(F_LAY_Wrap, "M1"),
         new(F_NUM_BoolError, "M1"),
         new(F_NUM_Builtin, "M1"),
-        new(F_NUM_CjkEra, "M5"),
+        new(F_NUM_CjkEra, "M1"),
         new(F_NUM_Color, "M1"),
         new(F_NUM_Condition, "M1"),
         new(F_NUM_Date, "M1"),
@@ -1044,7 +1048,7 @@ public static class Features
         new(F_NUM_Sections, "M1"),
         new(F_NUM_Subsecond, "M1"),
         new(F_NUM_Text, "M1"),
-        new(F_NUM_ThaiCalendar, "OUT"),
+        new(F_NUM_ThaiCalendar, "M1"),
         new(F_PARSE_ApiLoad, "M4"),
         new(F_PARSE_CellValues, "M1"),
         new(F_PARSE_CliConvert, "M1"),
@@ -1068,6 +1072,7 @@ public static class Features
         new(F_PARSE_PivotRefresh, "OUT"),
         new(F_PARSE_ReportEmit, "M1"),
         new(F_PARSE_RichText, "M1"),
+        new(F_PARSE_RichValues, "M5"),
         new(F_PARSE_SharedStrings, "M1"),
         new(F_PARSE_StrictOoxml, "M1"),
         new(F_PARSE_Tables, "M4"),

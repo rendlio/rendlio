@@ -56,7 +56,7 @@ internal static class NumberFormatCompiler
         var scans = new SectionScan[texts.Count];
         for (int index = 0; index < texts.Count; index++)
         {
-            scans[index] = FormatSectionScanner.Scan(texts[index], culture, palette, regional);
+            scans[index] = FormatSectionScanner.Scan(texts[index], culture, palette, regional, index == 0 ? null : scans[0]);
             if (scans[index].Failure is string failure)
             {
                 return Invalid(formatCode, culture, date1904, failure);
@@ -94,12 +94,14 @@ internal static class NumberFormatCompiler
                 build.Kind,
                 build.Tokens,
                 build.Number,
-                scans[index].Culture ?? culture,
+                scans[index].Names ?? culture,
                 scans[index].Color,
                 build.TwelveHour,
                 build.Kind == SectionKind.Elapsed && date1904)
             {
-                Digits = scans[index].Digits,
+                Numerals = scans[index].Numerals,
+                Calendar = scans[index].Calendar,
+                FullGeneral = scans[index].FullGeneral,
                 NamesLocale = scans[index].Culture is not null,
                 IsPlainGeneral = build.Tokens is [GeneralToken]
                     && !scans[index].Quoted

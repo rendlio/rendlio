@@ -26,6 +26,9 @@ internal static class GeneralString
     /// <summary>The step-1 answer, and the digit a value below 1 leads with (step 4.1).</summary>
     private const string Zero = "0";
 
+    // The most characters Excel gives one text.
+    private const int LongestText = 255;
+
     /// <summary>Renders a value per §11.</summary>
     /// <param name="value">A finite value. Callers reach this through
     /// <see cref="INumberFormatEngine.Format"/>, which rejects a non-finite Number at the boundary.</param>
@@ -58,6 +61,20 @@ internal static class GeneralString
     {
         ArgumentNullException.ThrowIfNull(culture);
         return Signed(value, culture, Math.Clamp(characters, 0, NumberFormatLimits.GeneralCharacterBudget));
+    }
+
+    /// <summary>The number with each of its fifteen digits, as <c>[DBNum1]</c> to <c>[DBNum3]</c> print it (§4).</summary>
+    /// <param name="magnitude">The number, not negative.</param>
+    /// <param name="culture">Supplies the decimal separator.</param>
+    /// <returns>The text; the string of <see cref="Render"/> for a number that needs more characters than a text has.</returns>
+    internal static string Full(double magnitude, CultureSpec culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        var number = Decimal15.FromDouble(magnitude);
+        int decimals = Math.Max(-number.Exponent, 0);
+        return Math.Max(number.MagnitudeExponent, 0) + decimals < LongestText
+            ? Plain(number, decimals, culture)
+            : Render(magnitude, culture);
     }
 
     private static string? Signed(double value, CultureSpec culture, int budget)

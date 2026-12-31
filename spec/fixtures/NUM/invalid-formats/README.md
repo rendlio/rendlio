@@ -20,7 +20,7 @@ Every cell holds 1234.5, noon on 1903-05-18.
 | `A6` | `1234.5` | `s.0000` | `0.000` | W2107 | more than three subsecond digits are cut to three |
 | `A7` | `1234.5` | `*x0*y` | `1235fill(y)` | W2108 | of two fills in a section the last one counts |
 | `A8` | `1234.5` | `ggge"年"` | `1903年` | — | outside Japan `e` is the year and `ggg` prints nothing |
-| `A9` | `1234.5` | `B2mm/dd/yyyy` | `05/18/1903` | W2102 | the `B2` calendar: dropped, and the date is cut to the day, not rounded |
+| `A9` | `1234.5` | `B2mm/dd/yyyy` | `02/21/1321` | — | the Muslim calendar, no fault: the date is cut to the day, not rounded |
 | `A10` | `1234.5` | `[ENG]0` | `1235` | W2102 | an unrecognised modifier of letters: dropped |
 | `A11` | `1234.5` | `[123]0` | `1234.5` | W2101 | not letters: an invalid code |
 | `A12` | `1234.5` | `[Color99]0` | `1234.5` | W2101 | a colour that does not exist: an invalid code |
@@ -28,7 +28,7 @@ Every cell holds 1234.5, noon on 1903-05-18.
 ## Ground truth
 
 FS-02 §4, §5 and the Warning-codes table: most of these codes never reach Excel's own renderer, so there
-is nothing to read. `A7` and `A8` are what Excel 16.0.20625 prints, read on 2026-12-29.
+is nothing to read. `A7` to `A9` are what Excel 16.0.20625 prints, read on 2026-12-29 and 30.
 
 ## Provenance
 
@@ -48,9 +48,8 @@ and `A12`. A version Excel opens would be another fixture.
 
 ## Both verbs
 
-`rendlio sheets diagnose` answers **exit 2** over these bytes, with the FS-02 ids at the counts the
-conversion reports: `F-NUM-lang-modifier` 1, `F-NUM-thai-calendar` 1.
-Each is decided while a code is compiled, so it needs no value formatted and no page.
+`rendlio sheets diagnose` answers **exit 2** over these bytes, with the one FS-02 id at the count the
+conversion reports: `F-NUM-lang-modifier` 1. It is decided while a code is compiled, so it needs no value formatted and no page.
 
 `F-TXT-cjk` is reported by `convert` only (FS-09 §5): whether a face covers the characters is a fact about
 the host's fonts, not about the file.

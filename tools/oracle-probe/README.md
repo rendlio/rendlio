@@ -26,7 +26,8 @@ dispatched for it, so what it waits on is a run rather than a machine —
 states its question and its read-out.
 **FS-02's whole list of number formats** was read on 2026-12-29 in Excel 16.0.20625 with `en-US` settings,
 by `fs02-number-formats.ps1`, and the engine compared with it cell by cell: `spec/excel-strings/` holds the
-answers. That settled OPEN-1, 2, 4, 7, 9 to 11 and 13 to 24. What the next paragraph says of the runs that
+answers. That settled OPEN-1, 2, 4, 7, 9 to 11 and 13 to 24. The eras, calendars and numerals of other languages
+followed on 2026-12-30 and 31, in the same driver. What the next paragraph says of the runs that
 were refused is history for those rows.
 FS-02 **OPEN-1, 2, 3, 5, 6, 7, 8, 9** went the same way: dispatched on 2026-11-06 behind a
 dependency edge whose premise was that a pinned rig existed by then, and refused for the same
@@ -84,6 +85,8 @@ Excel directly: Excel measures the Normal font at the *display's* dpi in whole d
 against Excel on all 126 cells at the rig's dpi and then reads it at 96 — the pattern to borrow when
 an oracle answer turns out to be host-dependent, and §3 of that record is the argument for why it is
 a measurement rather than an inference.
+FS-01 **§4.3** (`#SPILL!`, `#CALC!`, `#FIELD!` and each other number an error in a rich value can have, measured
+2026-12-30 by `fs01-rich-values.ps1`) — answers: `spec/fixtures/PARSE/rich-value-errors`.
 FS-01 **§2.1.1 / OPEN-38 (a)** (what Excel's PDF exporter does with an SVG picture, sixteen
 constructs, measured 2026-11-28 — the SVG half of OPEN-38 struck; `image/webp` and undeclared parts
 were closed later on the corpus-mirror census, RE-1254) — record:
@@ -214,6 +217,7 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | `fs03-borders.py` | FS-03 §8.9 and §9, OPEN-9, 10, 29, 31 and 33 — which side of which cell Excel draws, alone, round merged cells, beside hidden rows and at page breaks, and how wide and with which dashes at nine print scales. One workbook of 28 sheets, written by the script itself, in which nearly every side has a colour of its own; `read` prints the side's name beside each line of the page | `author`, `export`, `read` (needs no Excel) |
 | `fs01-pattern-fills.py` | FS-01 OPEN-2 — the 8 × 8 dots of every dotted and hatched cell fill, their share of colour, their size and where they begin; and beside them the 54 hatches of FS-19 §4.1. One workbook of four pages, written by the script itself | `author`, `export`, `read` (needs no Excel) |
 | `fs01-table-styles.ps1` | FS-01 §4.11 and §6.9 — the look of Excel's 60 table styles and 84 pivot table styles, stored in `spec/table-styles/`; which tables and pivot tables Excel sees in a workbook, with 21 workbooks written by `fs01_table_styles.py` for the odd cases; and the workbook of `PARSE/tables` | `styles`, `read`, `fixture` |
+| `fs01-rich-values.ps1` | not an open decision — FS-01 §4.3: the errors Excel shows for each number in a rich value. `fs01_rich_values.py` writes one of the two workbooks and stores both | (none; `-Dir`) |
 | `fs01-open-4-10.ps1` | FS-01 OPEN-4 — the built-in `numFmtId` space; FS-01 OPEN-10 — negative serials in both date systems | `builtins`, `resave`, `codes`, `regional`, `serials`, `all` |
 | `fs01-svg-pictures.ps1` | FS-01 §2.1.1 and OPEN-38 (a) — what Excel's own PDF exporter draws for sixteen SVG constructs, and what an SVG picture looks like in 35 Microsoft templates | `census`, `author`, `export`, `read`, `all` |
 | `fs03-open-2-3-4-5.ps1` | FS-03 OPEN-2, 3, 4, 5 — the indent unit, auto row height, shrink-to-fit's floor and quantum, the printed gridline's colour and width. `rig` prints the provenance every reading is labelled with and says **HRN003** out loud when the box's Excel has drifted off the pin; `author` writes the wider grids the rows' discovery tasks ask for (the committed fixtures are *also* exported, but a fixture is a regression pin and a grid is the measurement); `export` sends all of them through `ExportAsFixedFormat`; `measure` reads the PDFs; `heights` takes OPEN-3's primary reading out of the saved package rather than off a page, because `row/@ht` is Excel's own answer in points and a page extent is that answer after the print pipeline has quantized it; `read` re-derives the lot with no Excel. **It forces `Application.MapPaperSize` off and restores it** — left on (the default here) Excel silently rescales an A4 sheet onto the printer's Letter, *anisotropically*, and every constant would have been read through a ~4 % scale | `rig`, `author`, `export`, `measure`, `heights`, `read`, `all` |

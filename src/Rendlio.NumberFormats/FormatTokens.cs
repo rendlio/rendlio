@@ -84,6 +84,24 @@ public enum DateField
 
     /// <summary><c>[s]</c>/<c>[ss]</c> — elapsed seconds (§10.5).</summary>
     ElapsedSecond,
+
+    /// <summary><c>g</c>/<c>gg</c>/<c>ggg</c> — the era of Japan, as a letter, a sign or a name (§10.7).</summary>
+    EraName,
+
+    /// <summary><c>e</c>/<c>ee</c> — the year of the era, zero-padded at length 2 (§10.7).</summary>
+    EraYear,
+
+    /// <summary>The same, with 元 in place of a first year: the tag <c>x-gannen</c> asks for it (§10.7).</summary>
+    EraYearOrFirst,
+
+    /// <summary>The year of the Thai calendar, 543 more than <see cref="Year"/>, at the same lengths (§10.7).</summary>
+    ThaiYear,
+
+    /// <summary><c>b</c> runs in a section without a <c>[$…]</c>, and in the Thai calendar: the same year (§10.7).</summary>
+    BuddhistYear,
+
+    /// <summary><c>b</c> runs behind a <c>[$…]</c>: the year of the section's calendar (§10.7).</summary>
+    CalendarYear,
 }
 
 /// <summary>

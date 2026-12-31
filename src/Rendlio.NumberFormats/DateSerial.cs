@@ -55,12 +55,18 @@ internal static class DateSerial
 
     private static readonly long Epoch1904 = DaysFromCivil(1904, 1, 1);
 
+    /// <summary>What serial 0 of the 1904 system is in the 1900 one.</summary>
+    private static readonly long DaysTo1904 = Epoch1904 - Epoch1900Late;
+
     /// <summary>Takes a serial apart.</summary>
     /// <param name="magnitude">The serial without its sign.</param>
     /// <param name="subSecondDigits">How many digits of the second the section shows, 0–3.</param>
     /// <param name="date1904">The workbook's date system.</param>
     /// <param name="strict">Whether the workbook is a strict one, which counts its first days otherwise (§10.1 rule 8).</param>
-    /// <param name="calendar">Whether the section shows more than one elapsed count, and so needs a day the system has.</param>
+    /// <param name="calendar">
+    /// The calendar the day is named in, or null for a section that shows one elapsed count alone: that needs no day
+    /// the system has.
+    /// </param>
     /// <param name="parts">The parts.</param>
     /// <returns>Whether the system has the day.</returns>
     internal static bool TryRead(
@@ -68,12 +74,12 @@ internal static class DateSerial
         int subSecondDigits,
         bool date1904,
         bool strict,
-        bool calendar,
+        DateCalendar? calendar,
         out DateParts parts)
     {
         parts = default;
         long last = date1904 ? MaxSerial1904 : MaxSerial1900;
-        if (!(magnitude < (calendar ? last + 1 : MaxElapsedDays)))
+        if (!(magnitude < (calendar.HasValue ? last + 1 : MaxElapsedDays)))
         {
             return false;
         }
@@ -88,7 +94,7 @@ internal static class DateSerial
             units = 0;
         }
 
-        if (!calendar)
+        if (calendar is not DateCalendar counted)
         {
             parts = new DateParts(serial, 0, 0, 0, 0, (int)(units / unitsPerSecond), (int)(units % unitsPerSecond));
             return true;
@@ -99,13 +105,27 @@ internal static class DateSerial
             return false;
         }
 
-        (int year, int month, int day) = Civil(serial, date1904, strict);
+        long weekday = serial;
+        (int Year, int Month, int Day) date = default;
+        if (counted == DateCalendar.Gregorian)
+        {
+            date = Civil(serial, date1904, strict);
+        }
+        else if (!MuslimCalendar.TryRead(date1904 ? serial + DaysTo1904 : serial, counted, out date))
+        {
+            return false;
+        }
+        else if (counted == DateCalendar.HijriOfB2 && !date1904)
+        {
+            weekday = MuslimCalendar.RealDay(serial);
+        }
+
         parts = new DateParts(
             serial,
-            year,
-            month,
-            day,
-            (date1904 ? Weekday1904 : Weekday1900)[(int)(serial % 7)],
+            date.Year,
+            date.Month,
+            date.Day,
+            (date1904 ? Weekday1904 : Weekday1900)[(int)(weekday % 7)],
             (int)(units / unitsPerSecond),
             (int)(units % unitsPerSecond));
         return true;

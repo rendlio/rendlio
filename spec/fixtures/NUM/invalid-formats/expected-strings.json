@@ -190,22 +190,13 @@
       "expect": {
         "segments": [
           {
-            "text": "05/18/1903"
+            "text": "02/21/1321"
           }
         ],
         "class": "Date",
         "colorOverride": null,
         "numericHashEligible": true,
-        "warnings": [
-          "W2102"
-        ],
-        "features": [
-          {
-            "id": "F-NUM-thai-calendar",
-            "status": "Unsupported",
-            "count": 1
-          }
-        ]
+        "warnings": []
       }
     },
     {

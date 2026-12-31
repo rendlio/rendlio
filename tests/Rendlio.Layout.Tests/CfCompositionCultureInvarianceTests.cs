@@ -127,7 +127,7 @@ public sealed class CfCompositionCultureInvarianceTests
         // that row has the same two holes, so it is held to the same standard here rather than
         // left as the one message in this front nothing checks.
         InCulture(culture, () => Warn(id: 27, NumberFormatWarnings.BuiltInApproximated).Message)
-            .ShouldBe("Built-in numFmtId 27 approximated with 'm/d/yyyy'");
+            .ShouldBe("Number format 27 approximated with 'm/d/yyyy'");
 
         InCulture(culture, () => Warn(id: 27, NumberFormatWarnings.BuiltInMachineComposed).Message)
             .ShouldBe("Built-in numFmtId 27 has no single code; pinned to 'm/d/yyyy'");

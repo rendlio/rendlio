@@ -111,7 +111,7 @@ internal static class FractionSectionRenderer
             }
         }
 
-        var writer = new OutSegmentWriter(section.Digits);
+        var writer = new OutSegmentWriter(section.Numerals);
         int wholeIndex = 0;
         int numeratorIndex = 0;
         int denominatorIndex = 0;
@@ -123,6 +123,13 @@ internal static class FractionSectionRenderer
             string digits;
             switch (token)
             {
+                case DigitToken { Zone: DigitZone.Whole, Placeholder: not '0' } when parts.Whole == Zero && whole[wholeIndex] == Zero:
+                    // The one digit no numeral shape reaches: the 0 a `#` prints for a value of zero.
+                    writer.Append(Zero);
+                    wholeIndex++;
+                    beforeNumerator = true;
+                    continue;
+
                 case DigitToken { Zone: DigitZone.Whole }:
                     writer.AppendValue(whole[wholeIndex]);
                     wholeIndex++;

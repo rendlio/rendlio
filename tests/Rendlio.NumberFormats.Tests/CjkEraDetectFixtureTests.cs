@@ -8,10 +8,10 @@ namespace Rendlio.NumberFormats.Tests;
 /// <summary>
 /// <c>spec/fixtures/NUM/cjk-era-detect</c>'s fixture-wide properties, the ones a per-case golden
 /// cannot state: that the whole fixture is coverage of FS-02 §4's own rows rather than of a list this
-/// file invented, that the report it produces names all three ids and exits 2, that the W2102 wording
-/// is the FS's, that nothing renders a character the code and culture cannot account for, that two
-/// runs over it are identical, and that era tokens mixed with every other token family §4 defines
-/// never crash the compiler.
+/// file invented, that the report it produces names the one id left without a rule and exits 2, that the
+/// W2102 wording is the FS's, that a code without a locale renders no character it and the culture cannot
+/// account for, that two runs over it are identical, and that era tokens mixed with every other token family
+/// §4 defines never crash the compiler.
 /// </summary>
 /// <remarks>
 /// <para>The per-case assertions — segments, class, colour, the W2102 multiset, and the feature
@@ -166,14 +166,13 @@ public sealed class CjkEraDetectFixtureTests
     }
 
     /// <summary>
-    /// All three ids FS-02's Fixtures row names for this fixture reach an <c>unsupported</c>
-    /// occurrence with a count of at least one when the fixture's cells are accumulated the way a
-    /// conversion accumulates them — one <see cref="ReportBuilder"/> for the whole workbook. That is
-    /// the shape a corpus gate scores: per-cell entries aggregate into one
-    /// <c>(id, status, count)</c> row per id.
+    /// The eras, the calendars and the numerals of this fixture are printed, so the report names none of them. The
+    /// unrecognised modifier is the one thing dropped: two cells in one <c>(id, status, count)</c> row, when the
+    /// fixture's cells are accumulated the way a conversion accumulates them — one <see cref="ReportBuilder"/> for
+    /// the whole workbook.
     /// </summary>
     [Fact]
-    public void The_whole_fixture_reports_all_three_modifier_ids_unsupported_and_exits_two()
+    public void The_whole_fixture_reports_the_unrecognised_modifier_alone_and_exits_two()
     {
         var builder = new ReportBuilder(Fs02ReportAdapter.Messages);
         foreach (NumFixtureCell cell in NumFixtures.Cells(NumFixtures.CjkEraDetect))
@@ -189,24 +188,13 @@ public sealed class CjkEraDetectFixtureTests
 
         CompatibilityReport report = builder.Build(Fs02ReportAdapter.Envelope());
 
-        string[] evidenced = [Features.F_NUM_CjkEra, Features.F_NUM_LangModifier, Features.F_NUM_ThaiCalendar];
-        report.Features.Select(static entry => entry.Id).ShouldBe(
-            evidenced,
-            customMessage: "The fixture's three ids, and only those: an occurrence under a fourth "
-                + "would be a NUM feature this workbook was never meant to grade.");
-
-        foreach (string id in evidenced)
-        {
-            FeatureEntry entry = report.Features
-                .Where(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal))
-                .ToList()
-                .ShouldHaveSingleItem(id);
-            entry.Status.ShouldBe(FeatureStatus.Unsupported, id);
-            entry.Count.ShouldBeGreaterThanOrEqualTo(1, id);
-        }
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_NUM_LangModifier);
+        entry.Status.ShouldBe(FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(2);
 
         // FS-09 §4's ladder over the whole workbook, and FS-00 §8's mapping of that verdict. This is
-        // the sentence the fixture exists to make true: content this milestone cannot render is
+        // the sentence the fixture exists to make true: content the engine cannot render is
         // reported, and a run carrying it does not claim success.
         report.Result.Status.ShouldBe(ReportStatus.UnsupportedContent);
         report.Result.ExitCode.ShouldBe(2);
@@ -280,22 +268,22 @@ public sealed class CjkEraDetectFixtureTests
             }
         }
 
-        checkedWarnings.ShouldBeGreaterThan(8);
+        checkedWarnings.ShouldBe(2);
     }
 
     /// <summary>
-    /// No case renders an era name, a shaped numeral or a Buddhist year — asserted without naming
-    /// one, because naming one would be a claim about calendar data this milestone does not ship.
-    /// Every character of every rendered segment either appears in the case's own format code or is
-    /// an ASCII digit or one of the engine culture's numeric separators, so any glyph the engine
-    /// invented from era or numeral data fails here.
+    /// The names of the eras and the East Asian numerals belong to a locale (§4): no case that names none
+    /// renders one. Every character of every rendered segment either appears in the case's own format code or is
+    /// an ASCII digit or one of the engine culture's numeric separators.
     /// </summary>
     [Fact]
-    public void No_case_renders_a_character_the_code_and_the_culture_cannot_account_for()
+    public void No_case_without_a_locale_renders_a_character_the_code_and_the_culture_cannot_account_for()
     {
         CultureSpec culture = CultureSpec.EnUs;
         int examined = 0;
-        foreach (NumFixtureCell cell in NumFixtures.Cells(NumFixtures.CjkEraDetect))
+        NumFixtureCell[] withoutLocale =
+            [.. NumFixtures.Cells(NumFixtures.CjkEraDetect).Where(static cell => !cell.Code.Contains("[$", StringComparison.Ordinal))];
+        foreach (NumFixtureCell cell in withoutLocale)
         {
             var engine = new NumberFormatEngine();
             FormatResult result = engine.Format(
@@ -320,16 +308,14 @@ public sealed class CjkEraDetectFixtureTests
                         customMessage: $"'{cell.Code}' rendered '{text.Text}', which contains "
                             + $"U+{((int)character).ToString("X4", CultureInfo.InvariantCulture)} — "
                             + "a character neither the code nor the culture's separators account "
-                            + "for. FS-02's Scope puts era names and [DBNumN] numeral shaping in M5 "
-                            + "and B1/B2 outside the product, so rendering one is a scope violation "
-                            + "rather than a bonus.");
+                            + "for, and Excel prints none there.");
                 }
             }
         }
 
         // Non-vacuity: a fixture whose cases all rendered nothing — or a rendering path that
         // silently stopped emitting text segments — would satisfy every assertion above.
-        examined.ShouldBeGreaterThan(NumFixtures.Cells(NumFixtures.CjkEraDetect).Count);
+        examined.ShouldBeGreaterThan(withoutLocale.Length);
     }
 
     /// <summary>

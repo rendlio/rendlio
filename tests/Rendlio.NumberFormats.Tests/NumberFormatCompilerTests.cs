@@ -209,17 +209,13 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <summary>
-    /// §4's era, calendar and unrecognised-modifier rows: detected, dropped from the program, and
-    /// reported <c>unsupported</c> under one code. The kind is what tells the caller which feature
-    /// id to report against, which is why the three rows are three kinds.
+    /// §4's unrecognised-modifier row: detected, dropped from the program, and reported
+    /// <c>unsupported</c>. The kind is what tells the caller which feature id to report against.
     /// </summary>
     /// <param name="code">The format code.</param>
     /// <param name="kind">The diagnostic kind the row carries.</param>
     /// <param name="token">The token the message names.</param>
     [Theory]
-    [InlineData("[DBNum1][$-804]0", DiagnosticKind.CjkEraModifier, "[DBNum1]")]
-    [InlineData("[$-412][DBNum4]0", DiagnosticKind.CjkEraModifier, "[DBNum4]")]
-    [InlineData("B20", DiagnosticKind.ThaiCalendarModifier, "B2")]
     [InlineData("[ENG]0", DiagnosticKind.UnrecognisedBracketedModifier, "[ENG]")]
     [InlineData("[eng]0", DiagnosticKind.UnrecognisedBracketedModifier, "[eng]")]
     [InlineData("[JPN]0", DiagnosticKind.UnrecognisedBracketedModifier, "[JPN]")]
@@ -241,20 +237,40 @@ public sealed class NumberFormatCompilerTests
         compiled.Sections[0].Kind.ShouldBe(SectionKind.Number);
     }
 
+    /// <summary>
+    /// A code without a locale, under an engine culture that has eras or numerals of its own: what such a
+    /// machine prints is not measured, so the token is dropped and reported (§4).
+    /// </summary>
+    /// <param name="culture">The engine culture.</param>
+    /// <param name="code">The format code.</param>
+    /// <param name="tokens">The tokens the messages name.</param>
+    /// <param name="expected">What is left of the code.</param>
     [Theory]
-    [InlineData("[$-411]ggge\"年\"m", DiagnosticKind.CjkEraModifier, new[] { "ggg", "e" }, "年1")]
-    [InlineData("[$-ja-JP-x-gannen]ee", DiagnosticKind.CjkEraModifier, new[] { "ee" }, "")]
-    [InlineData("[$-41E]d mmm bbbb", DiagnosticKind.ThaiCalendarModifier, new[] { "bbbb" }, "1 ม.ค. 2023")]
-    [InlineData("B2yyyy", DiagnosticKind.ThaiCalendarModifier, new[] { "B2" }, "2023")]
-    public void A_calendar_the_engine_does_not_print_is_reported(
+    [InlineData("ja-JP", "ggge\"年\"m", new[] { "ggg", "e" }, "年1")]
+    [InlineData("ja-JP", "0;[$-411]ggge", new[] { "ggg", "e" }, "44927")]
+    [InlineData("ja-JP", "[DBNum1]0", new[] { "[DBNum1]" }, "44927")]
+    [InlineData("zh-CN", "[DBNum2]General", new[] { "[DBNum2]" }, "44927")]
+    [InlineData("ko-KR", "[DBNum4]0", new[] { "[DBNum4]" }, "44927")]
+    [InlineData("zh-CN", "ggge", new string[0], "2023")]
+    [InlineData("ja-JP", "[$-411]ggge", new string[0], "令和5")]
+    [InlineData("ja-JP", "[DBNum1][$-804]0", new string[0], "四四九二七")]
+    [InlineData("ja-JP", "[DBNum1][$-409]0", new string[0], "44927")]
+    public void What_an_East_Asian_machine_prints_without_a_locale_is_reported(
+        string culture,
         string code,
-        DiagnosticKind kind,
         string[] tokens,
         string expected)
     {
-        CompiledFormat compiled = Compile(code);
+        CompiledFormat compiled = new NumberFormatEngine().Compile(
+            code,
+            CultureSpec.EnUs with { Bcp47 = culture },
+            date1904: false,
+            IndexedPalette.Default.LegacyValues);
 
-        compiled.Diagnostics.ShouldAllBe(entry => entry.Kind == kind && entry.Status == DiagnosticStatus.Unsupported);
+        compiled.Diagnostics.ShouldAllBe(static entry =>
+            entry.Kind == DiagnosticKind.CjkEraModifier
+            && entry.Code == NumberFormatWarnings.UnsupportedModifier
+            && entry.Status == DiagnosticStatus.Unsupported);
         compiled.Diagnostics.SelectMany(static entry => entry.MessageArgs).ShouldBe(tokens);
         string.Concat(new NumberFormatEngine().Format(CellValue.ForNumber(44_927), compiled).Segments
             .OfType<OutText>().Select(static run => run.Text)).ShouldBe(expected);

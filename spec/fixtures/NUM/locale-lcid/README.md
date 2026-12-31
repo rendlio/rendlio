@@ -24,13 +24,13 @@ The engine culture is `en-US`. A locale changes the names of months and days, an
 | `A11` | `44927.75` | `[$-F400]` | `6:00:00·PM` | W2110 | and its time |
 | `A12` | `44927` | `[$-1F800]` | `Sunday,·January·1,·2023` | W2110 | a shape on top of it |
 | `A13` | `44927` | `[$-F800]dddd, mmmm dd, yyyy` | `Sunday,·January·1,·2023` | W2110 | the spelling Excel itself writes: the date once, not twice |
-| `A14` | `44927` | `[$-1070000]d/m/yyyy` | `1/1/2023` | W2103 | rule 1: a calendar this engine does not print; the Buddhist one, `1/1/2566` in Excel |
+| `A14` | `44927` | `[$-1080000]d/m/yyyy` | `1/1/2023` | W2103 | rule 1: a calendar this engine does not print; the Hebrew one, `8/4/5783` in Excel |
 | `A15` | `1234.5` | `[$-FFFF]#,##0.00` | `1,234.50` | W2104 | rule 3: a locale Excel does not know |
 
 ## Ground truth
 
 Excel 16.0.20625 prints these strings, `A14` excepted, which is reported: every cell was read as `Range.Text`
-in a wide column, with `en-US` settings, on 2026-12-29. `A10` to `A13` are what an `en-US` machine
+in a wide column, with `en-US` settings, on 2026-12-29, `A14` on 2026-12-31. `A10` to `A13` are what an `en-US` machine
 prints; another machine prints its own date and time, and that is why they are reported (W2110).
 
 ## Provenance

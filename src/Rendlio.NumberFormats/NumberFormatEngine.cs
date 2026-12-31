@@ -257,7 +257,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 return DateRenderer.Render(value.Number, selection.Minus, section, format.Date1904, format.StrictDates);
 
             case SectionKind.LiteralOnly or SectionKind.General:
-                segments = Segments(section, GeneralString.Render(magnitude, section.Culture));
+                segments = Segments(section, text: string.Empty, magnitude);
                 break;
 
             case SectionKind.Number:
@@ -364,11 +364,12 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// value at each <c>General</c> or <c>@</c>.
     /// </summary>
     /// <param name="section">The section.</param>
-    /// <param name="value">The value's text: the characters of a text, or a number's General string.</param>
+    /// <param name="text">The characters of a text or a boolean.</param>
+    /// <param name="magnitude">The number without its sign, when the value is one.</param>
     /// <returns>The segments, adjacent text coalesced.</returns>
-    private static List<OutSegment> Segments(FormatSection section, string value)
+    private static List<OutSegment> Segments(FormatSection section, string text, double magnitude = 0)
     {
-        var writer = new OutSegmentWriter(section.Digits);
+        var writer = new OutSegmentWriter(section.Numerals);
         foreach (FormatToken token in section.Tokens)
         {
             switch (token)
@@ -378,11 +379,11 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                     break;
 
                 case GeneralToken when section.Kind != SectionKind.Text:
-                    writer.AppendValue(value);
+                    writer.AppendGeneral(magnitude, section);
                     break;
 
                 case GeneralToken or TextAtToken:
-                    writer.Append(value);
+                    writer.Append(text);
                     break;
 
                 case DecimalPointToken:

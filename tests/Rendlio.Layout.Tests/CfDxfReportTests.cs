@@ -237,7 +237,7 @@ public sealed class CfDxfReportTests
         ReportWarning warning = report.Warnings[0];
         warning.Code.ShouldBe(NumberFormatWarnings.BuiltInApproximated);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe($"Built-in numFmtId {id} approximated with '{substituted}'");
+        warning.Message.ShouldBe($"Number format {id} approximated with '{substituted}'");
 
         report.Warnings.Count.ShouldBe(alsoMachineComposed ? 2 : 1);
         if (alsoMachineComposed)

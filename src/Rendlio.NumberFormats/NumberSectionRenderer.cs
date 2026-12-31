@@ -42,7 +42,7 @@ internal static class NumberSectionRenderer
         string fraction = rounded.FractionDigits(spec.FracPlaceholders);
         int significant = NumericFields.SignificantFractionDigits(rounded);
 
-        var writer = new OutSegmentWriter(section.Digits);
+        var writer = new OutSegmentWriter(section.Numerals);
         int wholeIndex = 0;
         int fractionIndex = 0;
 

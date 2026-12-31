@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- Excel's own month, day and AM/PM names per locale (FS-02 §15), read by LocaleNames. -->
     <EmbeddedResource Include="excel-locale-names.tsv" LogicalName="Rendlio.NumberFormats.excel-locale-names.tsv" />
+    <!-- The same for the calendars that have names of their own (FS-02 §10.7), read by CalendarNames. -->
+    <EmbeddedResource Include="excel-calendar-names.tsv" LogicalName="Rendlio.NumberFormats.excel-calendar-names.tsv" />
   </ItemGroup>
 
   <ItemGroup>

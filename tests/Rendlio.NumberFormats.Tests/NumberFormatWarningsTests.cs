@@ -187,7 +187,7 @@ public sealed class NumberFormatWarningsTests
         var published = NumberFormatWarnings.Rows.Select(static row => row.Code).ToHashSet(StringComparer.Ordinal);
         Dictionary<DiagnosticKind, string> index = KindsToCodes();
 
-        Enum.GetValues<DiagnosticKind>().Length.ShouldBe(13);
+        Enum.GetValues<DiagnosticKind>().Length.ShouldBe(12);
         index.Count.ShouldBe(Enum.GetValues<DiagnosticKind>().Length);
         foreach ((DiagnosticKind kind, string code) in index)
         {
@@ -209,11 +209,11 @@ public sealed class NumberFormatWarningsTests
                         StringComparer.Ordinal)
                     .Order(StringComparer.Ordinal));
 
-        // W2102 is the code three kinds share, because §1 splits a kind per feature id the code
+        // W2102 is the code two kinds share, because §1 splits a kind per feature id the code
         // reports against; every other code belongs to exactly one kind.
         index.Values.Count(static code =>
             string.Equals(code, NumberFormatWarnings.UnsupportedModifier, StringComparison.Ordinal))
-            .ShouldBe(3);
+            .ShouldBe(2);
     }
 
     /// <summary>
@@ -224,7 +224,6 @@ public sealed class NumberFormatWarningsTests
     {
         [DiagnosticKind.InvalidFormatCode] = NumberFormatWarnings.InvalidFormatCode,
         [DiagnosticKind.CjkEraModifier] = NumberFormatWarnings.UnsupportedModifier,
-        [DiagnosticKind.ThaiCalendarModifier] = NumberFormatWarnings.UnsupportedModifier,
         [DiagnosticKind.UnrecognisedBracketedModifier] = NumberFormatWarnings.UnsupportedModifier,
         [DiagnosticKind.LocaleHighBitsStripped] = NumberFormatWarnings.BuiltInApproximated,
         [DiagnosticKind.UnknownLocaleId] = NumberFormatWarnings.UnknownLocaleId,

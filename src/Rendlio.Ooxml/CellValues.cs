@@ -107,6 +107,11 @@ internal sealed class TypedCellValueReader : ICellValueReader
         + "is read. FS-01 §4.3 keeps it as text (W1022), so the cell prints the stored characters "
         + "rather than a formatted date.";
 
+    /// <summary>The wording for a cell whose rich value is no error (§4.3).</summary>
+    internal const string RichValueDetail =
+        "The cell holds more than its value: a picture, or a linked record such as a stock or a place. Excel "
+        + "shows that. The PDF shows the value the file keeps beside it for older programs, often #VALUE!.";
+
     private const string ValueElement = "v";
     private const string FormulaElement = "f";
     private const string InlineStringElement = "is";
@@ -115,6 +120,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
     private readonly IReadOnlyList<RichText> _sharedStrings;
     private readonly RichTextReader _strings;
     private readonly DateSystem _dateSystem;
+    private readonly RichValues _richValues;
 
     /// <summary>Creates the reader for one workbook.</summary>
     /// <param name="report">The run accumulator.</param>
@@ -128,21 +134,25 @@ internal sealed class TypedCellValueReader : ICellValueReader
     /// shared-string pass used, because W2009 is once per workbook (§5).
     /// </param>
     /// <param name="dateSystem">The workbook's date system, for the <c>t="d"</c> inverse (§4.4).</param>
+    /// <param name="richValues">The workbook's rich values, for <c>@vm</c>.</param>
     /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
     internal TypedCellValueReader(
         ReportBuilder report,
         IReadOnlyList<RichText> sharedStrings,
         RichTextReader strings,
-        DateSystem dateSystem)
+        DateSystem dateSystem,
+        RichValues richValues)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(sharedStrings);
         ArgumentNullException.ThrowIfNull(strings);
+        ArgumentNullException.ThrowIfNull(richValues);
 
         _report = report;
         _sharedStrings = sharedStrings;
         _strings = strings;
         _dateSystem = dateSystem;
+        _richValues = richValues;
     }
 
     /// <inheritdoc/>
@@ -156,9 +166,9 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // go with its position.
         string? type = reader.GetAttribute("t");
 
-        // §4.3: "@cm/@vm (rich-value metadata) are ignored; the cached v renders." Not read at
-        // all — resolving @cm through xl/metadata.xml is FS-11 §2.5's dynamic-versus-CSE
-        // classification, which is that module's and needs the metadata part this one never opens.
+        // §4.3: @cm is not read. It says whether an array formula is a dynamic one (FS-11 §2.5), and the
+        // cached value is the same either way.
+        bool rich = _richValues.TryGet(reader.GetAttribute("vm"), out CellValue.Error? error);
         string? raw = null;
         RichText? inline = null;
         FormulaKind? formula = null;
@@ -225,6 +235,18 @@ internal sealed class TypedCellValueReader : ICellValueReader
         if (raw is { Length: 0 } && !string.Equals(type, "str", StringComparison.Ordinal))
         {
             raw = null;
+        }
+
+        if (error is not null)
+        {
+            // §4.3: Excel shows the error of the rich value, whatever the cell itself was saved with.
+            CellFormula? calculated = formula is FormulaKind kind ? new CellFormula(kind, true, null) : null;
+            return new CellContent(error, calculated, linkText, sharedIndex);
+        }
+
+        if (rich)
+        {
+            _report.Add(Features.F_PARSE_RichValues, FeatureStatus.Unsupported, location, RichValueDetail);
         }
 
         return new CellContent(

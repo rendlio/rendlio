@@ -60,11 +60,11 @@ public enum DiagnosticKind
     /// <summary>W2101 | no id | Status = null | §5 step 6 — any grammar violation; General substituted.</summary>
     InvalidFormatCode,
 
-    /// <summary>W2102 | <c>F-NUM-cjk-era</c> | Unsupported | §4 — <c>g/gg/ggg/e/ee</c>, <c>[DBNum1..4]</c>; token dropped.</summary>
+    /// <summary>
+    /// W2102 | <c>F-NUM-cjk-era</c> | Unsupported | §4 — <c>g/gg/ggg/e/ee</c> or <c>[DBNum1..4]</c> in a
+    /// section that names no locale, for a Japanese, Chinese or Korean engine culture; token dropped.
+    /// </summary>
     CjkEraModifier,
-
-    /// <summary>W2102 | <c>F-NUM-thai-calendar</c> | Unsupported | §4 — <c>B1</c>/<c>B2</c>; token dropped.</summary>
-    ThaiCalendarModifier,
 
     /// <summary>
     /// W2102 | <c>F-NUM-lang-modifier</c> | Unsupported | §4 — a letters-only bracketed modifier

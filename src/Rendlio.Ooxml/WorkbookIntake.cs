@@ -135,6 +135,7 @@ public static class WorkbookIntakeReader
         // shared-string pass and the inline-string cells have to share it or it fires twice.
         var strings = new RichTextReader(report, theme, styles.Palette, styles.ResolveFont(0));
         IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);
+        var richValues = RichValues.Read(package, graph, governor, report);
 
         governor.Checkpoint(PipelineStage.Model);
 
@@ -154,7 +155,7 @@ public static class WorkbookIntakeReader
 
             sheets.Add(sheet.Kind switch
             {
-                SheetKind.Worksheet => WorksheetReader.Read(
+                SheetKind.Worksheet => WorksheetReader.ReadContent(
                     package,
                     graph,
                     governor,
@@ -162,11 +163,13 @@ public static class WorkbookIntakeReader
                     budget,
                     sheet,
                     part,
+                    valueReader: null,
                     theme,
                     styles.Palette,
                     shared,
                     strings,
-                    read.Workbook.DateSystem),
+                    read.Workbook.DateSystem,
+                    richValues).Sheet,
                 SheetKind.Chartsheet => ChartsheetReader.Read(package, graph, governor, report, sheet, part, theme),
                 _ => sheet,
             });

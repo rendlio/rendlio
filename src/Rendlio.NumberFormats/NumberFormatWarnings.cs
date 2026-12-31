@@ -66,9 +66,9 @@ public static class NumberFormatWarnings
     public const string UnsupportedModifier = "W2102";
 
     /// <summary>
-    /// A built-in <c>numFmtId</c> approximated with the code of the id it aliases (§16.2). Raised
-    /// by FS-01 §6.3's id → code resolution for the reserved ids, and by §15 rule 1 for an LCID
-    /// whose calendar/numeral high bits were stripped.
+    /// A built-in <c>numFmtId</c> approximated with the code of the id it aliases (§16.2), raised by
+    /// FS-01 §6.3's id → code resolution for the reserved ids; and an LCID whose calendar prints as
+    /// ours (§15 rule 1).
     /// </summary>
     /// <remarks>
     /// Independent of <see cref="BuiltInMachineComposed"/>, and not exclusive with it: a reserved
@@ -147,7 +147,7 @@ public static class NumberFormatWarnings
     [
         new(InvalidFormatCode, DiagnosticSeverity.Warn, "Invalid number format code '{0}': {1}; General used"),
         new(UnsupportedModifier, DiagnosticSeverity.Warn, "Format modifier '{0}' not supported; token ignored"),
-        new(BuiltInApproximated, DiagnosticSeverity.Warn, "Built-in numFmtId {0} approximated with '{1}'"),
+        new(BuiltInApproximated, DiagnosticSeverity.Warn, "Number format {0} approximated with '{1}'"),
         new(UnknownLocaleId, DiagnosticSeverity.Info, "Unknown locale id {0}; engine culture '{1}' used"),
         new(
             NoConditionalSectionMatched,

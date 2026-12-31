@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.NumberFormats;
 
 /// <summary>
@@ -8,6 +6,9 @@ namespace Rendlio.NumberFormats;
 /// </summary>
 internal static class DateRenderer
 {
+    // The years a Buddhist year is ahead of ours (§10.7).
+    private const int BuddhistYears = 543;
+
     /// <summary>Renders a serial through a date or elapsed section.</summary>
     /// <param name="value">The cell's value.</param>
     /// <param name="minus">Whether §6 puts a minus before the section.</param>
@@ -35,12 +36,13 @@ internal static class DateRenderer
             }
         }
 
-        if (!DateSerial.TryRead(Math.Abs(value), subSecondDigits, date1904, strict, calendar: !count, out DateParts parts))
+        DateCalendar? calendar = count ? null : section.Calendar;
+        if (!DateSerial.TryRead(Math.Abs(value), subSecondDigits, date1904, strict, calendar, out DateParts parts))
         {
             return HashFill(value, section, negative: false);
         }
 
-        var writer = new OutSegmentWriter(section.Digits);
+        var writer = new OutSegmentWriter(section.Numerals);
         if (minus)
         {
             writer.Append('-');
@@ -114,11 +116,39 @@ internal static class DateRenderer
                 break;
 
             case DateField.Year:
-                writer.AppendValue(Pad(token.Length == 2 ? parts.Year % 100 : parts.Year, token.Length));
+                AppendYear(writer, parts.Year, token.Length);
+                break;
+
+            case DateField.ThaiYear:
+                AppendYear(writer, parts.Year + BuddhistYears, token.Length);
+                break;
+
+            case DateField.BuddhistYear or DateField.CalendarYear when token.Length == 2:
+                writer.AppendShortBuddhistYear(parts.Year + (token.Field == DateField.BuddhistYear ? BuddhistYears : 0));
+                break;
+
+            case DateField.BuddhistYear:
+                AppendYear(writer, parts.Year + BuddhistYears, token.Length);
+                break;
+
+            case DateField.CalendarYear:
+                AppendYear(writer, parts.Year, token.Length);
+                break;
+
+            case DateField.EraName:
+                writer.Append(JapaneseEra.Of(parts).Written(token.Length));
+                break;
+
+            case DateField.EraYearOrFirst when JapaneseEra.Of(parts).YearOf(parts) == 1:
+                writer.Append(JapaneseEra.FirstYearSign);
+                break;
+
+            case DateField.EraYear or DateField.EraYearOrFirst:
+                writer.AppendField(JapaneseEra.Of(parts).YearOf(parts), token.Length);
                 break;
 
             case DateField.MonthNum:
-                writer.AppendValue(Pad(parts.Month, token.Length));
+                writer.AppendField(parts.Month, token.Length);
                 break;
 
             case DateField.MonthAbbr:
@@ -134,7 +164,7 @@ internal static class DateRenderer
                 break;
 
             case DateField.DayNum:
-                writer.AppendValue(Pad(parts.Day, token.Length));
+                writer.AppendField(parts.Day, token.Length);
                 break;
 
             case DateField.DayAbbr:
@@ -147,21 +177,21 @@ internal static class DateRenderer
 
             case DateField.Hour:
                 // §10.4: with a designator in the section, 1–12.
-                writer.AppendValue(Pad(section.TwelveHour ? ((hour + 11) % 12) + 1 : hour, token.Length));
+                writer.AppendField(section.TwelveHour ? ((hour + 11) % 12) + 1 : hour, token.Length);
                 break;
 
             case DateField.Minute:
-                writer.AppendValue(Pad(parts.SecondOfDay / 60 % 60, token.Length));
+                writer.AppendField(parts.SecondOfDay / 60 % 60, token.Length);
                 break;
 
             case DateField.Second:
-                writer.AppendValue(Pad(parts.SecondOfDay % 60, token.Length));
+                writer.AppendField(parts.SecondOfDay % 60, token.Length);
                 break;
 
             case DateField.SubSecond:
                 // The section is rounded at its finest field, and a shorter one beside it is cut.
                 writer.Append(culture.DecimalSep);
-                writer.AppendValue(Pad(parts.SubSecond, subSecondDigits)[..token.Length]);
+                writer.AppendValue(OutSegmentWriter.Padded(parts.SubSecond, subSecondDigits)[..token.Length]);
                 break;
 
             case DateField.AmPm:
@@ -177,15 +207,15 @@ internal static class DateRenderer
                 break;
 
             case DateField.ElapsedHour:
-                writer.AppendValue(Pad(parts.ElapsedSeconds / 3600, token.Length));
+                writer.AppendElapsed(parts.ElapsedSeconds / 3600, token.Length);
                 break;
 
             case DateField.ElapsedMinute:
-                writer.AppendValue(Pad(parts.ElapsedSeconds / 60, token.Length));
+                writer.AppendElapsed(parts.ElapsedSeconds / 60, token.Length);
                 break;
 
             case DateField.ElapsedSecond:
-                writer.AppendValue(Pad(parts.ElapsedSeconds, token.Length));
+                writer.AppendElapsed(parts.ElapsedSeconds, token.Length);
                 break;
 
             default:
@@ -198,9 +228,20 @@ internal static class DateRenderer
         name.Length == 0 ? string.Empty
         : name[..(name.Length > 1 && char.IsSurrogatePair(name[0], name[1]) ? 2 : 1)];
 
-    /// <summary>A field padded with zeros to its token's length.</summary>
-    private static string Pad(long value, int width) =>
-        value.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+    /// <summary>
+    /// A year. One of four digits is written digit by digit also by numerals that count; one of two is a field.
+    /// </summary>
+    private static void AppendYear(OutSegmentWriter writer, int year, int length)
+    {
+        if (length == 2)
+        {
+            writer.AppendField(year % 100, length);
+        }
+        else
+        {
+            writer.AppendValue(OutSegmentWriter.Padded(year, length));
+        }
+    }
 
     /// <summary>§10.1 rules 1 and 6: a value the date system does not have fills the cell with <c>#</c>.</summary>
     private static FormatResult HashFill(double value, FormatSection section, bool negative) =>

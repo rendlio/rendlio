@@ -84,8 +84,8 @@ namespace Rendlio.Engine;
 /// (<c>pageSetup/@cellComments</c>), <c>F-LAY-headings</c> (<c>printOptions/@headings</c>) and
 /// <c>F-LAY-hf-path</c> / <c>F-LAY-hf-picture</c> (a <c>&amp;Z</c> or <c>&amp;G</c> in a
 /// <c>headerFooter</c> string), and <see cref="NumberFormatInspection.Classify"/> for
-/// <c>F-NUM-cjk-era</c>, <c>F-NUM-thai-calendar</c> and <c>F-NUM-lang-modifier</c> — with
-/// <c>F-NUM-locale</c>, which is not one of the nine, reached by the same compile. Each is an
+/// <c>F-NUM-cjk-era</c> and <c>F-NUM-lang-modifier</c> — with <c>F-NUM-locale</c>, which is not one of
+/// the nine, reached by the same compile; the third id of that list, <c>F-NUM-thai-calendar</c>, is printed today. Each is an
 /// attribute, a character or a format code a producer wrote into a part, so both passes are the
 /// collection's own argument reaching two more fronts unchanged. Each reads exactly as far as the
 /// markup decides and no further: the header/footer strings §11.3's two attributes make selectable,

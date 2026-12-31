@@ -866,7 +866,7 @@ public sealed class DateRenderingTests
         foreach (long serial in SweptSerials(date1904))
         {
             string where = FormattableString.Invariant($"serial {serial} under {system}");
-            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict, calendar: true, out DateParts parts);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict, DateCalendar.Gregorian, out DateParts parts);
 
             // The model's function has no date for a negative serial; a section prints the date of its
             // magnitude in the 1904 system.
@@ -913,7 +913,7 @@ public sealed class DateRenderingTests
         int shifted = 0;
         foreach (long serial in SweptSerials(date1904))
         {
-            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict: false, calendar: true, out DateParts parts);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict: false, DateCalendar.Gregorian, out DateParts parts);
 
             // Serials 0 and 60 under 1900 are the two dates the Gregorian calendar does not have, so
             // there is no real weekday to compare them to; the fixture pins both by name.

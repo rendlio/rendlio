@@ -156,9 +156,9 @@ public sealed class LocaleModifierTests
     }
 
     [Theory]
-    [InlineData("[$-1070000]d/m/yyyy", "[$-1070000]", "1/1/2023")]
-    [InlineData("[$-60409]d/m/yyyy", "[$-60409]", "1/1/2023")]
-    [InlineData("[$-th-TH,107]d/m/yyyy", "[$-th-TH,107]", "1/1/2023")]
+    [InlineData("[$-1080000]d/m/yyyy", "[$-1080000]", "1/1/2023")]
+    [InlineData("[$-40404]d/m/yyyy", "[$-40404]", "1/1/2023")]
+    [InlineData("[$-ko-KR,105]d/m/yyyy", "[$-ko-KR,105]", "1/1/2023")]
     public void Rule_1_reports_a_calendar_it_does_not_print(string code, string modifier, string expected)
     {
         FormatDiagnostic only = Only(Compile(code));
@@ -169,14 +169,34 @@ public sealed class LocaleModifierTests
         Render(code, Serial).Segments.ShouldBe([new OutText(expected)]);
     }
 
-    [Fact]
-    public void Each_section_takes_its_own_locale()
+    /// <summary>
+    /// The first section's <c>[$…]</c> is the locale of the whole code (§15). One in a later section prints its
+    /// currency, and says nothing about names, numerals or a calendar; so nothing of it is reported either.
+    /// </summary>
+    [Theory]
+    [InlineData("[$-407]mmmm;[$-40C]mmmm;mmmm", "März")]
+    [InlineData("mmmm;[$-40C]mmmm;[$-407]mmmm", "March")]
+    [InlineData("[$€]mmmm;[$-40C]mmmm;[$-FFFF]mmmm", "March")]
+    [InlineData("[$-409]mmmm;[$-60401]mmmm;[$-80411]mmmm", "March")]
+    public void Every_section_takes_the_locale_of_the_first_one(string code, string march)
     {
-        CompiledFormat both = Compile("[$-407]mmmm;[$-40C]mmmm;mmmm");
+        CompiledFormat compiled = Compile(code);
 
-        both.Sections.Select(static section => section.Culture.MonthNames[2]).ShouldBe(["März", "mars", "March"]);
-        both.Sections[2].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+        compiled.Sections.Select(static section => section.Culture.MonthNames[2]).ShouldBe([march, march, march]);
+        compiled.Diagnostics.ShouldBeEmpty();
     }
+
+    [Theory]
+    [InlineData("[>50000]0;[$-F800]d", "1")]
+    [InlineData("[>50000][$-F800];[$-407]d mmmm", "Sunday, January 1, 2023")]
+    [InlineData("[>50000][$-F800];d mmmm", "1 January")]
+    [InlineData("[>50000][$-7041E]d;d mmm yyyy", "1 ม.ค. 2023")]
+    [InlineData("[>50000][$-7041E]d;[$-409]d mmm yyyy", "1 ม.ค. 2566")]
+    [InlineData("[>50000]0;[$€-7041E]d mmm yyyy", "€1 Jan 2023")]
+    [InlineData("[>50000]B2d;d mmm yyyy", "1 Jan 2023")]
+    [InlineData("[>50000][$-409]d;B2d mmmm yyyy", "9 Jamada El Thaniah 1444")]
+    public void A_later_section_takes_what_its_own_tag_asks_for_from_the_first_one(string code, string expected) =>
+        Render(code, Serial).Segments.ShouldBe([new OutText(expected)]);
 
     // ---- Rule 2: the two system formats ----
 

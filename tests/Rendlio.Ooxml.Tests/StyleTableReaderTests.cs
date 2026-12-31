@@ -364,8 +364,8 @@ public sealed class StyleTableReaderTests
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
         Approximations(run).ShouldBe([
-            "Built-in numFmtId 23 approximated with 'General'",
-            "Built-in numFmtId 27 approximated with 'm/d/yyyy'",
+            "Number format 23 approximated with 'General'",
+            "Number format 27 approximated with 'm/d/yyyy'",
         ]);
         run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
         run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Count.ShouldBe(1);
@@ -412,7 +412,7 @@ public sealed class StyleTableReaderTests
 
         run.Warning(ParseWarnings.UnknownNumberFormatId).Message
             .ShouldBe("Unknown numFmtId 300; General used.");
-        Approximations(run).ShouldBe(["Built-in numFmtId 27 approximated with 'm/d/yyyy'"]);
+        Approximations(run).ShouldBe(["Number format 27 approximated with 'm/d/yyyy'"]);
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Approximated).Detail
             .ShouldBe(StyleTableReader.UnknownNumberFormatDetail);
 
@@ -495,11 +495,11 @@ public sealed class StyleTableReaderTests
         IReadOnlyList<string> first = Approximations(StyleRun.Build(container));
 
         first.ShouldBe([
-            "Built-in numFmtId 23 approximated with 'General'",
-            "Built-in numFmtId 27 approximated with 'm/d/yyyy'",
-            "Built-in numFmtId 33 approximated with 'h:mm:ss'",
-            "Built-in numFmtId 36 approximated with 'm/d/yyyy'",
-            "Built-in numFmtId 50 approximated with 'm/d/yyyy'",
+            "Number format 23 approximated with 'General'",
+            "Number format 27 approximated with 'm/d/yyyy'",
+            "Number format 33 approximated with 'h:mm:ss'",
+            "Number format 36 approximated with 'm/d/yyyy'",
+            "Number format 50 approximated with 'm/d/yyyy'",
         ]);
         Approximations(StyleRun.Build(container)).ShouldBe(first);
 
@@ -547,7 +547,7 @@ public sealed class StyleTableReaderTests
             StyleRunResult run = StyleRun.Build(container);
 
             Approximations(run).ShouldBe(invariant);
-            Approximations(run).ShouldBe(["Built-in numFmtId 36 approximated with 'm/d/yyyy'"]);
+            Approximations(run).ShouldBe(["Number format 36 approximated with 'm/d/yyyy'"]);
             run.Warning(ParseWarnings.UnknownNumberFormatId).Message
                 .ShouldBe("Unknown numFmtId 1234; General used.");
         }
