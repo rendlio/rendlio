@@ -106,10 +106,8 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// </summary>
     /// <param name="reader">The reader, on the <c>tableParts</c> start tag.</param>
     /// <remarks>
-    /// No warning here. W1026 and the <c>F-PARSE-tables</c> occurrence belong to
-    /// <see cref="DetectOnlyParts"/>, because §2.2 attributes them to the table <em>part</em> and
-    /// one code emitted from two places is a duplicate the report cannot dedupe — a sheet whose
-    /// <c>tableParts</c> lists three tables would otherwise be warned about twice over.
+    /// No warning here. W1026 and the <c>F-PARSE-tables</c> occurrences belong to <see cref="TableReader"/>, which
+    /// opens the parts.
     /// </remarks>
     internal void ReadTableParts(XmlReader reader)
     {

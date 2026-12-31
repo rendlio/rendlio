@@ -69,13 +69,10 @@ formulas are generated rather than typed; the generator writes them from the num
 Without them both formulas would reach a preflight as something else — an unresolvable name, which
 row 8 already states — and the fixture would be asserting one cause twice.
 
-**Both parts are detect-only to FS-01 §2.2, and each is reported**: an external link as W1011 with
-`F-PARSE-external-links-detect` and `F-PARSE-external-links-refresh` `skipped`, a table as W1026 with
-`F-PARSE-tables` **`unsupported`**. Only the second of those is an `unsupported` occurrence, and
-FS-09 §4 reaches exit 2 on one — so the two parts are **per workbook** rather than shared. Keeping
-the table out of `input.xlsx` is what leaves that workbook a single cause for its exit code, and
-`The_refusals_alone_take_the_run_to_exit_2` is the assertion that would otherwise be true whatever
-the CF front did.
+**Each of the two is reported**: an external link as W1011 with `F-PARSE-external-links-detect` and
+`F-PARSE-external-links-refresh` `skipped`, a table with `F-PARSE-tables` `rendered`. Neither is an
+`unsupported` occurrence, and FS-09 §4 reaches exit 2 on one, so the rules alone take the workbooks
+there: `The_refusals_alone_take_the_run_to_exit_2` asserts it.
 
 **Facets.** The twelve causes carry `@dxfId="0"` (`font.bold` + `fill`) and row 13 carries
 `@dxfId="1"` (`fill` + `border.left`) — both would outrank row 14 if they matched. Row 14 carries

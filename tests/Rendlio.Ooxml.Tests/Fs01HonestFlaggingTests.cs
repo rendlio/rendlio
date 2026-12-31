@@ -49,7 +49,7 @@ public sealed partial class Fs01HonestFlaggingTests
         { "comments", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
         { "threadedComment", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
         { "vmlDrawing", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
-        { "table", Features.F_PARSE_Tables, FeatureStatus.Unsupported },
+        { "table that cannot be read", Features.F_PARSE_Tables, FeatureStatus.Unsupported },
         { "oleObject", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
         { "control", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
         { "package", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
@@ -268,7 +268,10 @@ public sealed partial class Fs01HonestFlaggingTests
 
         // The `unsupported` part rows, which the fixture deliberately leaves out: one relationship
         // each, because either would take it off its exit-1 claim.
-        "table" => PartRun("table", "xl/tables/table1.xml"),
+        "table that cannot be read" => WorksheetRun.Build(TestPackage.WithWorksheetBody(
+            """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", "table", "../tables/table1.xml")],
+            ("xl/tables/table1.xml", "<stub/>"))).Report.Features,
         "oleObject" => PartRun("oleObject", "xl/embeddings/oleObject1.bin"),
         "control" => PartRun("control", "xl/activeX/activeX1.xml"),
         "package" => PartRun("package", "xl/embeddings/Microsoft_Word_Document1.docx"),

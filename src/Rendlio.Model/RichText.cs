@@ -41,7 +41,11 @@ public sealed record RunProperties(
     bool? Strike,
     VertAlignKind? VertAlign,
     Rgba? Color,
-    FontScheme? Scheme);
+    FontScheme? Scheme)
+{
+    /// <summary>How <see cref="Color"/> was written.</summary>
+    public FontColorKind ColorKind { get; init; }
+}
 
 /// <summary>One run of a cell's text (FS-01 §5).</summary>
 /// <param name="Text">

@@ -89,7 +89,7 @@ public enum PartRole
     VmlDrawing,
 
     /// <summary>
-    /// A table (listObject) part. Read for its range and its style (§4.11), which no page applies yet: W1026.
+    /// A table (listObject) part, which <see cref="TableReader"/> reads for its range and its style (§4.11, §6.9).
     /// </summary>
     Table,
 

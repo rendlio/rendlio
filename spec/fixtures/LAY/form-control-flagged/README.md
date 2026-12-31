@@ -64,7 +64,7 @@ Excel sets a button not to print.
 - `F-LAY-form-control` `unsupported`, count 1, located `(Controls, —, "xl/ctrlProps/ctrlProp1.xml")`
   — the sheet *and* the part. The `objectId` is the part name because §2.4 forbids opening it, so
   the only name available without reading it is the one the package gives it (the reading FS-01
-  OPEN-26 takes for W1026);
+  OPEN-26 takes for W1021);
 - no `F-LAY-shape`: the control's `xdr:sp` is the control;
 - exit **2**;
 - no W1009 anywhere: the `ctrlProp` relationship type is registered, so the part is recorded

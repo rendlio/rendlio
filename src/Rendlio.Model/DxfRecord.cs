@@ -125,6 +125,15 @@ public sealed record DxfBorder(
     bool? DiagonalUp,
     bool? DiagonalDown)
 {
+    /// <summary>
+    /// <c>vertical</c>: the lines between the columns of what the format covers, or <see langword="null"/>. Only a
+    /// table style draws them (FS-01 §6.9); a rule covers one cell at a time.
+    /// </summary>
+    public BorderEdge? Vertical { get; init; }
+
+    /// <summary><c>horizontal</c>: the lines between its rows, or <see langword="null"/>.</summary>
+    public BorderEdge? Horizontal { get; init; }
+
     /// <summary>The reading of <c>&lt;border/&gt;</c> — an element present and claiming no side.</summary>
     public static DxfBorder None { get; } = new(
         Left: null,

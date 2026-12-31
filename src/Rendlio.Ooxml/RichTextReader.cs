@@ -109,7 +109,10 @@ public sealed class RichTextReader
             first.Strike,
             first.VertAlign,
             first.Color ?? Rgba.Black,
-            first.Scheme);
+            first.Scheme)
+        {
+            ColorKind = first.Color is null ? FontColorKind.Automatic : first.ColorKind,
+        };
     }
 
     /// <summary>
@@ -331,6 +334,7 @@ public sealed class RichTextReader
         bool? strike = null;
         VertAlignKind? vertAlign = null;
         Rgba? color = null;
+        FontColorKind colorKind = FontColorKind.Automatic;
         FontScheme? scheme = null;
         bool stated = false;
         bool legacy = false;
@@ -386,9 +390,11 @@ public sealed class RichTextReader
                 // format, so the resolution and its warnings are ColorReader's and not repeated
                 // here. The location is needed eagerly because a themed or indexed colour is a
                 // feature occurrence even when it resolves faithfully.
-                case ColorElement:
-                    color ??= ColorReader.Read(
-                        ColorReader.Attributes(reader),
+                case ColorElement when color is null:
+                    ColorAttributes written = ColorReader.Attributes(reader);
+                    colorKind = ColorReader.KindOf(written);
+                    color = ColorReader.Read(
+                        written,
                         ColorContext.TextOrBorder,
                         _theme,
                         _palette,
@@ -454,7 +460,10 @@ public sealed class RichTextReader
             strike ?? false,
             vertAlign ?? VertAlignKind.Baseline,
             color ?? Rgba.Black,
-            fontName is null ? scheme ?? _firstFont.Scheme : scheme);
+            fontName is null ? scheme ?? _firstFont.Scheme : scheme)
+        {
+            ColorKind = colorKind,
+        };
 
         return (properties, legacy);
     }

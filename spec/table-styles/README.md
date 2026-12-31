@@ -1,7 +1,8 @@
 # Excel's own table styles
 
 `built-in.json` holds the look of the 60 styles Excel ships for tables and the 84 it ships for pivot tables. A
-workbook only names them, so a renderer has to know them. FS-01 §6.9; nothing in the engine reads the file yet.
+workbook only names them, so a renderer has to know them. FS-01 §6.9; `Rendlio.Ooxml` carries the file and reads it for
+the first workbook that has a table.
 
 Read out of desktop Excel 16.0.20625 on 2026-12-29 by `tools/oracle-probe/fs01-table-styles.ps1`, stored by
 `fs01_table_styles.py`, never edited by hand. Excel was asked twice: each style was duplicated and the workbook

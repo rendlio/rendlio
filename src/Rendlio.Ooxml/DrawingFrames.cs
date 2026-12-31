@@ -199,7 +199,7 @@ public static class DrawingFrames
 
             // The part name rather than the control's own caption: §2.4 forbids opening the part,
             // so the only name available without reading it is the one the package gives it — the
-            // reading FS-01 OPEN-26 takes for W1026 and W1014.
+            // reading FS-01 OPEN-26 takes for W1021 and W1014.
             report.Add(
                 Features.F_LAY_FormControl,
                 FeatureStatus.Unsupported,

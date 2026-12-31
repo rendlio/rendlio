@@ -51,6 +51,10 @@ namespace Rendlio.Layout;
 /// round a cell that holds a data bar. A merged range has the facets of its anchor, for that is the
 /// cell whose fill is asked for.
 /// </para>
+/// <para>
+/// <b>Under the cell's own lies the one of its table's style</b> (FS-01 §6.9): a cell of a table, in the file or not,
+/// that has the Normal style's fill, none as a rule, shows the table's, and one with any other shows its own, white too.
+/// </para>
 /// </remarks>
 internal sealed class SheetFills
 {
@@ -58,6 +62,8 @@ internal sealed class SheetFills
     private readonly StyleTable _styles;
     private readonly ICellFacets _facets;
     private readonly CellStyleLadder _ladder;
+    private readonly SheetTables _tables;
+    private readonly int _normalFill;
 
     /// <summary>Builds the resolver over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -77,6 +83,8 @@ internal sealed class SheetFills
         _styles = styles;
         _facets = facets ?? NoCellFacets.Instance;
         _ladder = new CellStyleLadder(sheet);
+        _tables = SheetTables.Of(sheet, styles);
+        _normalFill = SheetTables.NormalOf(styles).FillId;
     }
 
     /// <summary>Whether one cell's effective format, or a rule over it, states a fill that paints something.</summary>
@@ -126,7 +134,16 @@ internal sealed class SheetFills
         }
 
         int fillId = _styles.Resolve(_ladder.IndexAt(cell)).FillId;
-        Fill own = PrintRegions.StatesAFill(_styles, fillId) ? _styles.Fills[fillId] : Fill.None;
+        Fill own = Stated(fillId);
+
+        // Excel goes by the record and not by what it says: the same fill written a second time is the cell's own.
+        if (_tables.At(cell)?.Fill is Fill table && table != Fill.None && fillId == _normalFill)
+        {
+            own = table;
+        }
+
         return CfComposition.FillOver(own, _facets.For(_sheet, cell)).M1Solid;
     }
+
+    private Fill Stated(int fillId) => PrintRegions.StatesAFill(_styles, fillId) ? _styles.Fills[fillId] : Fill.None;
 }

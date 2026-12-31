@@ -22,7 +22,10 @@ public sealed class RichTextFixtureTests
     /// The workbook has no styles, so no first font to give a typeface and a size either.
     /// </summary>
     private static RunProperties Plain { get; } =
-        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null);
+        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null)
+        {
+            ColorKind = FontColorKind.Automatic,
+        };
 
     public static TheoryData<string> Cases
     {

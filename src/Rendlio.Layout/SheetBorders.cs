@@ -24,7 +24,10 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="DiagonalUp"><c>border/@diagonalUp</c> — bottom-left to top-right.</param>
 /// <param name="DiagonalDown"><c>border/@diagonalDown</c> — top-left to bottom-right.</param>
-/// <param name="Ruled">Which of the four edges a conditional-formatting rule gave the cell.</param>
+/// <param name="Ruled">
+/// Which of the four edges a conditional-formatting rule states, one that it states without a line among them.
+/// </param>
+/// <param name="Tabled">Which of them are the lines of a table's style (FS-01 §6.9).</param>
 internal readonly record struct CellBorders(
     BorderEdge Left,
     BorderEdge Right,
@@ -33,7 +36,8 @@ internal readonly record struct CellBorders(
     BorderEdge Diagonal,
     bool DiagonalUp,
     bool DiagonalDown,
-    CellSides Ruled = CellSides.None)
+    CellSides Ruled = CellSides.None,
+    CellSides Tabled = CellSides.None)
 {
     /// <summary>
     /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid, and
@@ -61,15 +65,20 @@ internal readonly record struct CellBorders(
         _ => throw new ArgumentOutOfRangeException(nameof(side), side, "One edge has to be named."),
     };
 
-    /// <summary>The same cell with one of its edges replaced.</summary>
+    /// <summary>The same cell with one of its edges taken from another cell.</summary>
     /// <param name="side">Which one.</param>
-    /// <param name="edge">What it states there now.</param>
-    /// <param name="ruled">Whether a conditional-formatting rule states it.</param>
+    /// <param name="other">The cell it is taken from.</param>
+    /// <param name="from">The edge of that cell.</param>
     /// <returns>The rewritten value.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> does not name one edge.</exception>
-    internal CellBorders With(CellSides side, BorderEdge edge, bool ruled)
+    internal CellBorders With(CellSides side, CellBorders other, CellSides from)
     {
-        CellBorders cell = this with { Ruled = ruled ? Ruled | side : Ruled & ~side };
+        BorderEdge edge = other.Edge(from);
+        CellBorders cell = this with
+        {
+            Ruled = other.Ruled.HasFlag(from) ? Ruled | side : Ruled & ~side,
+            Tabled = other.Tabled.HasFlag(from) ? Tabled | side : Tabled & ~side,
+        };
         return side switch
         {
             CellSides.Left => cell with { Left = edge },
@@ -137,6 +146,12 @@ internal enum CellSides
 /// <c>border</c> record's own. The composition is <see cref="CfComposition.Compose"/>'s and not a second
 /// spelling of it.
 /// </para>
+/// <para>
+/// <b>A side for which neither the cell nor a rule has a line takes the one of its table's style</b> (FS-01 §6.9), also
+/// where the cell has the line of the Normal style and names no other style,
+/// and is marked, for that line gives way to every other one on the same edge
+/// (<see cref="CellBorders.Tabled"/>). A rule that states a side without a line leaves it without one.
+/// </para>
 /// </remarks>
 internal sealed class SheetBorders
 {
@@ -144,6 +159,8 @@ internal sealed class SheetBorders
     private readonly StyleTable _styles;
     private readonly ICellFacets _facets;
     private readonly CellStyleLadder _ladder;
+    private readonly SheetTables _tables;
+    private readonly int _normalBorder;
 
     /// <summary>Builds the resolver over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -159,7 +176,12 @@ internal sealed class SheetBorders
         _styles = styles;
         _facets = facets;
         _ladder = new CellStyleLadder(sheet);
+        _tables = SheetTables.Of(sheet, styles);
+        _normalBorder = SheetTables.NormalOf(styles).BorderId;
     }
+
+    /// <summary>Whether a table of the sheet has a look, and so may give a cell lines.</summary>
+    internal bool HasTables => !_tables.IsEmpty;
 
     /// <summary>What one cell declares about its borders.</summary>
     /// <param name="cell">The cell; may name a cell the sheet states nothing for, or none at all.</param>
@@ -175,7 +197,8 @@ internal sealed class SheetBorders
         }
 
         int styleIndex = _ladder.IndexAt(cell);
-        BorderRecord border = _styles.ResolveBorder(_styles.Resolve(styleIndex).BorderId);
+        CellFormat format = _styles.Resolve(styleIndex);
+        BorderRecord border = _styles.ResolveBorder(format.BorderId);
         var declared = new CellBorders(
             border.Left,
             border.Right,
@@ -188,7 +211,7 @@ internal sealed class SheetBorders
         CfResolvedFacets resolved = _facets.For(_sheet, cell);
         if (resolved.Claims.Count == 0)
         {
-            return declared;
+            return OverTable(declared, format, cell);
         }
 
         CfCellFormat composed = CfComposition.Compose(
@@ -198,12 +221,53 @@ internal sealed class SheetBorders
 
         CellSides Side(CfFacet facet, CellSides side) => resolved.Claim(facet) is null ? CellSides.None : side;
 
-        return declared.WithEdges(composed.Left, composed.Right, composed.Top, composed.Bottom) with
+        return OverTable(
+            declared.WithEdges(composed.Left, composed.Right, composed.Top, composed.Bottom) with
+            {
+                Ruled = Side(CfFacet.BorderLeft, CellSides.Left)
+                    | Side(CfFacet.BorderRight, CellSides.Right)
+                    | Side(CfFacet.BorderTop, CellSides.Top)
+                    | Side(CfFacet.BorderBottom, CellSides.Bottom),
+            },
+            format,
+            cell);
+    }
+
+    /// <summary>The same sides, with the lines of the table's style where the cell has none.</summary>
+    /// <remarks>
+    /// The lines of a Normal style that has some are no cell's own: where the table's style has a line for the cell,
+    /// none of them is left (measured, sheet <c>Filled</c>). A border counts as Normal's by its record: the same one
+    /// written a second time is the cell's own.
+    /// </remarks>
+    private CellBorders OverTable(CellBorders own, CellFormat format, CellRef cell)
+    {
+        if (_tables.At(cell) is not { } table
+            || !(table.Left.IsDrawn || table.Right.IsDrawn || table.Top.IsDrawn || table.Bottom.IsDrawn))
         {
-            Ruled = Side(CfFacet.BorderLeft, CellSides.Left)
-                | Side(CfFacet.BorderRight, CellSides.Right)
-                | Side(CfFacet.BorderTop, CellSides.Top)
-                | Side(CfFacet.BorderBottom, CellSides.Bottom),
+            return own;
+        }
+
+        bool isNormals = format.BorderId == _normalBorder
+            && SheetTables.ParentOf(_styles, format).BorderId == _normalBorder;
+        CellSides tabled = CellSides.None;
+        return own.WithEdges(
+            Edge(CellSides.Left, table.Left),
+            Edge(CellSides.Right, table.Right),
+            Edge(CellSides.Top, table.Top),
+            Edge(CellSides.Bottom, table.Bottom)) with
+        {
+            Tabled = tabled,
         };
+
+        BorderEdge Edge(CellSides side, BorderEdge line)
+        {
+            if (own.Ruled.HasFlag(side) || (own.Edge(side).IsDrawn && !isNormals))
+            {
+                return own.Edge(side);
+            }
+
+            tabled |= line.IsDrawn ? side : CellSides.None;
+            return line;
+        }
     }
 }

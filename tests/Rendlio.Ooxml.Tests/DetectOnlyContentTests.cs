@@ -161,11 +161,10 @@ public sealed class DetectOnlyContentTests
     }
 
     [Fact]
-    public void Table_parts_set_the_sheet_flag_without_a_second_W1026()
+    public void Table_parts_set_the_sheet_flag_without_a_W1026_of_their_own()
     {
-        // §2.2 attributes W1026 to the table *part*, and this sheet declares tableParts without
-        // the package holding one — so the flag lands and no warning does. A reader that warned
-        // from both places would double every table in an ordinary file.
+        // §4.11 attributes W1026 to the table *part*, and this sheet declares tableParts without
+        // the package holding one — so the flag lands and no warning does.
         WorksheetRunResult run = Read("""<tableParts count="1"><tablePart r:id="rId9"/></tableParts>""");
 
         run.Only.Sheet.Detections.Tables.ShouldBeTrue();

@@ -356,14 +356,11 @@ public sealed class ExpressionRefusedFixtureTests
         // FS-09 §4: an `unsupported` occurrence is what reaches `unsupported-content`, and FS-00 §8
         // maps that to 2. Asserted on `input.xlsx` because that workbook's *only* `unsupported`
         // occurrence is `F-CF-expression`'s — its external-link part is reported `skipped`, which
-        // does not reach exit 2, and the table part that would have is in the other file for
-        // exactly this reason.
+        // does not reach exit 2.
         //
         // Read off the **detect-only** report and not off `Report`, which is the whole point: FS-01
-        // §2.2's stage is the one that would record `F-PARSE-tables` `unsupported`, and a report
-        // taken before it ran could not hold that occurrence whatever the package carried. So this
-        // is a report the assertion can fail in — move the `tables` part into this workbook and the
-        // list below gains a second id.
+        // §2.2's stage is the one that would record an embedded object `unsupported`, and a report
+        // taken before it ran could not hold that occurrence whatever the package carried.
         CompatibilityReport report = Run("input.xlsx").DetectOnly();
 
         report.Features
@@ -381,9 +378,8 @@ public sealed class ExpressionRefusedFixtureTests
         // Two causes are causes only because the package says so: `[1]Sheet1!$A$1` indexes a book
         // the `externalLinks` part declares, and `Table1[@Col]` names a table the `tables` part
         // defines. Without them the preflight would meet an unresolvable name, which row 8 already
-        // states — so both parts are the fixture's, and both are detect-only to FS-01 §2.2. Their
-        // report lines are asserted here rather than left as background, because one of them is an
-        // `unsupported` occurrence and the test above depends on which file it is in.
+        // states — so both parts are the fixture's. Their report lines are asserted here rather than
+        // left as background: the book is skipped, and the table prints with its style.
         //
         // Each half also asserts the part the *other* workbook carries is absent, which is what
         // makes "one part per workbook" a fact rather than a remark in the README.
@@ -392,12 +388,12 @@ public sealed class ExpressionRefusedFixtureTests
         Count(opens, ParseWarnings.ExternalLinksPresent).ShouldBe(1);
         Entry(opens, Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped).Count.ShouldBe(1);
         Entry(opens, Features.F_PARSE_ExternalLinksRefresh, FeatureStatus.Skipped).Count.ShouldBe(1);
-        Has(opens, Features.F_PARSE_Tables, FeatureStatus.Unsupported).ShouldBeFalse();
+        Has(opens, Features.F_PARSE_Tables, FeatureStatus.Rendered).ShouldBeFalse();
 
         CompatibilityReport refused = Run(CfFixtureNames.ExpressionRefusedExcelRefusedFile).DetectOnly();
 
-        Count(refused, ParseWarnings.TableFormattingNotApplied).ShouldBe(1);
-        Entry(refused, Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        Count(refused, ParseWarnings.TableFormattingNotApplied).ShouldBe(0);
+        Entry(refused, Features.F_PARSE_Tables, FeatureStatus.Rendered).Count.ShouldBe(1);
         Has(refused, Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped).ShouldBeFalse();
     }
 

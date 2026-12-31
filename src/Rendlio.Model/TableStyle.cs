@@ -1,6 +1,70 @@
 namespace Rendlio.Model;
 
 /// <summary>
+/// A part of a table that a table style can give a look of its own: the values of
+/// <c>ST_TableStyleType</c> that a table has (FS-01 §6.9).
+/// </summary>
+/// <remarks>
+/// In the order Excel lays them over each other: where two parts cover a cell and both state a property, the
+/// later one of this list has its way (measured, sheet <c>All</c> of <c>tools/oracle-probe/fs01-table-paint.py</c>).
+/// </remarks>
+public enum TableStylePart
+{
+    /// <summary><c>wholeTable</c>: every cell.</summary>
+    WholeTable,
+
+    /// <summary><c>firstColumnStripe</c>: every other band of columns, from the first column on.</summary>
+    FirstColumnStripe,
+
+    /// <summary><c>secondColumnStripe</c>: the bands of columns between those.</summary>
+    SecondColumnStripe,
+
+    /// <summary><c>firstRowStripe</c>: every other band of rows, from the first row under the heading on.</summary>
+    FirstRowStripe,
+
+    /// <summary><c>secondRowStripe</c>: the bands of rows between those.</summary>
+    SecondRowStripe,
+
+    /// <summary><c>lastColumn</c>.</summary>
+    LastColumn,
+
+    /// <summary><c>firstColumn</c>.</summary>
+    FirstColumn,
+
+    /// <summary><c>headerRow</c>.</summary>
+    HeaderRow,
+
+    /// <summary><c>totalRow</c>.</summary>
+    TotalRow,
+
+    /// <summary><c>firstHeaderCell</c>: the heading's cell in a first column that is set apart.</summary>
+    FirstHeaderCell,
+
+    /// <summary><c>lastHeaderCell</c>: the heading's cell in a last column that is set apart.</summary>
+    LastHeaderCell,
+
+    /// <summary><c>firstTotalCell</c>: the total row's cell in a first column that is set apart.</summary>
+    FirstTotalCell,
+
+    /// <summary><c>lastTotalCell</c>: the total row's cell in a last column that is set apart.</summary>
+    LastTotalCell,
+}
+
+/// <summary>What a table style says of one part of a table: one <c>tableStyleElement</c> (FS-01 §6.9).</summary>
+/// <param name="Part"><c>@type</c>.</param>
+/// <param name="Format">The <c>dxf</c> it names. What the record leaves out, the part leaves as it is.</param>
+/// <param name="Size"><c>@size</c>: how many rows or columns one band of a stripe has.</param>
+public sealed record TableStyleElement(TableStylePart Part, DxfRecord Format, int Size = 1);
+
+/// <summary>
+/// The look a table can ask for by name: one <c>tableStyles/tableStyle</c> of the workbook, or one of the 60 that
+/// come with Excel and that a workbook only names (FS-01 §6.9).
+/// </summary>
+/// <param name="Name">Its name, unescaped.</param>
+/// <param name="Elements">The parts it says something of.</param>
+public sealed record TableStyle(string Name, IReadOnlyList<TableStyleElement> Elements);
+
+/// <summary>
 /// The style a table asks for, and the parts of it the table switches on: <c>tableStyleInfo</c>
 /// (FS-01 §4.11).
 /// </summary>
@@ -37,6 +101,12 @@ public sealed record SheetTable(
     /// <see langword="null"/> otherwise (as <see cref="Sheet.Filter"/>).
     /// </summary>
     public CellRange? Filter { get; init; }
+
+    /// <summary>
+    /// <c>@tableBorderDxfId</c>: the format of the table itself, an index of the workbook's <c>dxfs</c> that lies over
+    /// every part of the style (§6.9), or <see langword="null"/>.
+    /// </summary>
+    public int? BorderDxfId { get; init; }
 }
 
 /// <summary>

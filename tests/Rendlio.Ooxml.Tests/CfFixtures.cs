@@ -1198,13 +1198,9 @@ internal static partial class CfFixtures
     /// external reference with no <c>externalLinks</c> part, would each reach a preflight as
     /// something else — an unresolvable name, which row 8 already states — so the workbook holding
     /// row 7 defines <c>Table1</c> over <c>D1:D4</c> and the one holding row 5 carries an
-    /// <c>externalLink</c> part. Both are detect-only parts to FS-01 §2.2 and each is reported: a
-    /// table as W1026 and <c>F-PARSE-tables</c> <b><c>unsupported</c></b>, an external link as
-    /// W1011 and two <c>skipped</c> occurrences. Only the first of those is an <c>unsupported</c>
-    /// occurrence, and keeping it out of <c>input.xlsx</c> is why the two parts are per workbook
-    /// rather than shared: FS-09 §4 reaches exit 2 on one such occurrence, so a table part beside
-    /// the eight ordinary causes would make "the refusals take the run to exit 2" true whatever the
-    /// CF front did with them.</para>
+    /// <c>externalLink</c> part. Each is reported: a table as <c>F-PARSE-tables</c> <c>rendered</c>, an
+    /// external link as W1011 and two <c>skipped</c> occurrences. Neither is an <c>unsupported</c> occurrence, so
+    /// the refusals alone take the run to exit 2 (FS-09 §4).</para>
     /// </remarks>
     /// <param name="causes">The causes this workbook states, in priority order.</param>
     /// <returns>The container bytes.</returns>

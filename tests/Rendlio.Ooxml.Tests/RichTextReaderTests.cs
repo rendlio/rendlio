@@ -28,7 +28,10 @@ public sealed class RichTextReaderTests
     /// cell's font. No typeface and no size, because these workbooks have no first font to give one.
     /// </summary>
     private static RunProperties Plain { get; } =
-        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null);
+        new(null, null, false, false, UnderlineKind.None, false, VertAlignKind.Baseline, Rgba.Black, null)
+        {
+            ColorKind = FontColorKind.Automatic,
+        };
 
     /// <summary>A first font that differs from <see cref="Plain"/> in every member.</summary>
     private static FontRecord FirstFont { get; } = new(
@@ -120,6 +123,9 @@ public sealed class RichTextReaderTests
                 ? VertAlignKind.Superscript
                 : VertAlignKind.Baseline,
             Scheme = properties.StartsWith("<rFont", StringComparison.Ordinal) ? null : FontScheme.Major,
+
+            // The same black, and still not the same: a table's style colours the one and not the other (§6.9).
+            ColorKind = properties.StartsWith("<color", StringComparison.Ordinal) ? FontColorKind.Stated : FontColorKind.Automatic,
         });
     }
 

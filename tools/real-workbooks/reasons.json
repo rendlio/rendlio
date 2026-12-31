@@ -184,9 +184,9 @@
     "wordsExtra": 0
   },
   "PUB-0188": {
-    "reason": "The table has no header band and no stripes",
+    "reason": "The pivot tables have no bands and no bold totals",
     "area": "table and pivot styles",
-    "likeness": 54.5,
+    "likeness": 79.9,
     "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
@@ -216,12 +216,12 @@
     "wordsExtra": 38511
   },
   "PUB-0208": {
-    "reason": "The table has no stripes",
-    "area": "table and pivot styles",
-    "likeness": 37.6,
-    "pages": 4,
-    "wordsMissing": 94,
-    "wordsExtra": 33
+    "reason": "The second chart and the equation are missing, and the text of the turned cell is cut off",
+    "area": "charts",
+    "likeness": 80.0,
+    "pages": 5,
+    "wordsMissing": 55,
+    "wordsExtra": 36
   },
   "PUB-0210": {
     "reason": "The columns are too narrow, so one more of them stands on the first page",
@@ -296,11 +296,11 @@
     "wordsExtra": 0
   },
   "PUB-0279": {
-    "reason": "The table has no header band, no stripes and no borders",
-    "area": "table and pivot styles",
-    "likeness": 79.4,
-    "pages": 281,
-    "wordsMissing": 73,
+    "reason": "The print goes on for 66 empty pages behind the last one that Excel prints",
+    "area": "page breaks and page setup",
+    "likeness": 79.1,
+    "pages": 336,
+    "wordsMissing": 40,
     "wordsExtra": 40
   },
   "PUB-0287": {
@@ -324,14 +324,6 @@
     "area": "column widths and row heights",
     "likeness": 70.0,
     "pages": 3,
-    "wordsMissing": 0,
-    "wordsExtra": 0
-  },
-  "invoice": {
-    "reason": "The table of positions has no header band, no stripes and no borders",
-    "area": "table and pivot styles",
-    "likeness": 42.8,
-    "pages": 1,
     "wordsMissing": 0,
     "wordsExtra": 0
   },
@@ -396,14 +388,6 @@
     "area": "column widths and row heights",
     "likeness": 52.5,
     "pages": 4,
-    "wordsMissing": 0,
-    "wordsExtra": 0
-  },
-  "stock-list": {
-    "reason": "The table has no header band, no stripes and no borders",
-    "area": "table and pivot styles",
-    "likeness": 48.5,
-    "pages": 3,
     "wordsMissing": 0,
     "wordsExtra": 0
   },

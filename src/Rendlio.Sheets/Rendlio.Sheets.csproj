@@ -58,6 +58,7 @@
     <EmbeddedResource Include="../../spec/drawing/preset-geometries.json" LogicalName="Rendlio.Layout.preset-geometries.json" />
     <EmbeddedResource Include="../../spec/icons/cf-icons.json" LogicalName="Rendlio.Layout.cf-icons.json" />
     <EmbeddedResource Include="../../spec/fonts/excel-line-metrics.txt" LogicalName="Rendlio.Layout.excel-line-metrics.txt" />
+    <EmbeddedResource Include="../../spec/table-styles/built-in.json" LogicalName="Rendlio.Ooxml.built-in-table-styles.json" />
     <EmbeddedResource Include="../Rendlio.NumberFormats/excel-locale-names.tsv" LogicalName="Rendlio.NumberFormats.excel-locale-names.tsv" />
     <EmbeddedResource Include="../Rendlio.NumberFormats/excel-calendar-names.tsv" LogicalName="Rendlio.NumberFormats.excel-calendar-names.tsv" />
     <EmbeddedResource Include="../../spec/recalc-profile-v1.yaml" LogicalName="Rendlio.Recalc.recalc-profile-v1.yaml" />

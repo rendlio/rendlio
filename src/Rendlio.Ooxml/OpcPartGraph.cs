@@ -67,7 +67,7 @@ public sealed record GraphPart(
 /// <c>.rels</c> part for them, so "never followed" is a property of the graph rather than a rule
 /// each reader has to observe. A legacy drawing is the exception: its relationships are read, for
 /// the pictures of embedded objects (<see cref="MediaParts"/>) and for those of headers and footers
-/// (<see cref="HeaderPictureReader"/>). The warnings those parts carry (W1010–W1013, W1021, W1026) are
+/// (<see cref="HeaderPictureReader"/>). The warnings those parts carry (W1010–W1013, W1021) are
 /// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
 /// type's own warnings are W1003, W1004, W1005, W1006 and W1009.</para>
 /// </remarks>

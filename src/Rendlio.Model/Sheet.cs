@@ -109,7 +109,7 @@ public sealed record ColumnSpan(
 /// <summary>
 /// What one sheet contains that Rendlio detects but does not render (FS-01 §4.1, §4.9). As with
 /// <see cref="WorkbookDetections"/> these are facts about the input; the warnings they justify
-/// (W1013, W1015, W1026, W1021, W1025, and FS-03 §10's W3015) are raised where they are discovered.
+/// (W1013, W1015, W1021, W1025, and FS-03 §10's W3015) are raised where they are discovered.
 /// </summary>
 /// <param name="Comments">
 /// A comments or threaded-comments part is attached to the sheet (W1013), or a <c>legacyDrawing</c>, the VML
@@ -119,7 +119,7 @@ public sealed record ColumnSpan(
 /// How many <c>dataValidation</c> rules the sheet declares (W1015 quotes the count). Dropdown
 /// arrows and input messages never print, so fidelity is unaffected.
 /// </param>
-/// <param name="Tables">The sheet declares <c>tableParts</c> (W1026, pending FS-01 OPEN-8).</param>
+/// <param name="Tables">The sheet declares <c>tableParts</c>; what they hold is <see cref="Sheet.Tables"/>.</param>
 /// <param name="EmbeddedObjects">The sheet anchors an embedded object, OLE object or ActiveX control (W1021).</param>
 /// <param name="Phonetic">
 /// Phonetic (furigana) markup is present on the sheet (W1025). Whether it is <em>displayed</em>
@@ -130,8 +130,7 @@ public sealed record ColumnSpan(
 /// The sheet declares a background image (§3's <c>picture</c> element, §4.9). A flag and not a
 /// relationship id: the target is never resolved, because FS-03 §10 never prints a sheet
 /// background and no milestone consumes those bytes. FS-03 §10 owns the reporting —
-/// <c>F-LAY-background</c> and <b>W3015</b> (info), once per sheet — the same split
-/// <paramref name="Tables"/> takes with W1026.
+/// <c>F-LAY-background</c> and <b>W3015</b> (info), once per sheet.
 /// </param>
 /// <remarks>
 /// <b>Appended, never inserted.</b> This is a positional record and a consumer compiles against

@@ -82,6 +82,16 @@ public static class ColorReader
             reader.GetAttribute("indexed"));
     }
 
+    /// <summary>How a font's colour is written, for what FS-01 §6.9 compares.</summary>
+    /// <param name="attributes">The <c>color</c> element's attributes.</param>
+    /// <returns>The kind.</returns>
+    internal static FontColorKind KindOf(ColorAttributes attributes) => attributes switch
+    {
+        { Auto: "1" or "true" } or { Rgb: null, Theme: null, Indexed: null or "64" } => FontColorKind.Automatic,
+        { Rgb: null, Theme: "1", Tint: null or "0" } => FontColorKind.ThemeText,
+        _ => FontColorKind.Stated,
+    };
+
     /// <summary>
     /// Resolves a colour element and records every substitution it took (FS-01 §6.7).
     /// </summary>

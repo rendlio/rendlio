@@ -702,8 +702,8 @@ public static class WorksheetReader
                     _detections.ReadHyperlinks(reader, graph, partName);
                     break;
 
-                // §2.2/§4.9 — the sheet declares table formatting. W1026 and the unsupported
-                // occurrence belong to the table *part* (DetectOnlyParts); this is the model flag.
+                // §4.11 — the sheet names its tables. TableReader reads them, and reports the ones
+                // that it cannot read; this is the model flag.
                 case TablePartsElement:
                     _detections.ReadTableParts(reader);
                     break;

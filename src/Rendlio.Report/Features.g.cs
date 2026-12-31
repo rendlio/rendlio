@@ -458,7 +458,7 @@ public static class Features
     /// <summary>workbooks saved as Strict Open XML Spreadsheet (FS-01, milestone M1).</summary>
     public const string F_PARSE_StrictOoxml = "F-PARSE-strict-ooxml";
 
-    /// <summary>table (listObject) style formatting applied (FS-01, milestone M4).</summary>
+    /// <summary>table (listObject) style formatting applied (FS-01, milestone M1).</summary>
     public const string F_PARSE_Tables = "F-PARSE-tables";
 
     /// <summary>workbook.xml: sheet list, date system, calcPr, properties (FS-01, milestone M1).</summary>
@@ -1075,7 +1075,7 @@ public static class Features
         new(F_PARSE_RichValues, "M5"),
         new(F_PARSE_SharedStrings, "M1"),
         new(F_PARSE_StrictOoxml, "M1"),
-        new(F_PARSE_Tables, "M4"),
+        new(F_PARSE_Tables, "M1"),
         new(F_PARSE_Workbook, "M1"),
         new(F_PARSE_Worksheet, "M1"),
         new(F_PARSE_XlsbInputFilter, "OUT"),

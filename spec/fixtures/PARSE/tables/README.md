@@ -3,8 +3,8 @@
 **Exercises:** FS-01 §4.11: where the tables and pivot tables of a sheet stand, their header and total rows, and the
 style each asks for.
 
-**Registered under:** `F-PARSE-tables` (FS-01). Reading a style is not painting it: a conversion of this workbook
-reports **W1026** for each of the five table parts and ends with exit code 2.
+**Registered under:** `F-PARSE-tables` (FS-01). The five tables print with their styles (§6.9) and are one occurrence
+`rendered` with five places. The look of the pivot tables is read and not painted yet.
 
 ## Sheets
 

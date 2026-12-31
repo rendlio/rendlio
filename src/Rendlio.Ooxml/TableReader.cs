@@ -6,12 +6,12 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// Reads the tables of a sheet, <c>xl/tables/tableN.xml</c>, into the model (FS-01 §4.11): where each
-/// stands, whether it has a header row and a total row, and the style it asks for.
+/// stands, whether it has a header row and a total row, and the look it asks for.
 /// </summary>
 /// <remarks>
-/// Reading a table applies nothing of its style. That the page lacks it is said by
-/// <see cref="DetectOnlyParts"/> (W1026 and <c>F-PARSE-tables</c>), once per part and whether or not the
-/// part can be read, so a table that is dropped here has its entry already.
+/// Each table has one entry under <c>F-PARSE-tables</c>: it prints with its style, or it cannot be read and its
+/// cells print without (W1026). A table that names no style, or one that the workbook does not have, is plain in
+/// Excel too.
 /// </remarks>
 internal static class TableReader
 {
@@ -19,11 +19,15 @@ internal static class TableReader
     private const string StyleInfoElement = "tableStyleInfo";
     private const string AutoFilterElement = "autoFilter";
 
+    private const string UnreadableDetail =
+        "A table cannot be read: its part is not in the file, or does not say which cells the table has (FS-01 §4.11). "
+        + "The cells print with their values and their own formats, and without the look of the table's style.";
+
     /// <summary>Reads the tables one worksheet names in its <c>tableParts</c>.</summary>
     /// <param name="package">The container.</param>
     /// <param name="graph">The part graph.</param>
     /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; W1005 and W2010 land here.</param>
+    /// <param name="report">The run accumulator; W1005, W1026 and W2010 land here.</param>
     /// <param name="worksheetPart">The name of the worksheet part.</param>
     /// <param name="relationshipIds">The <c>tablePart/@r:id</c> values, in document order.</param>
     /// <returns>The tables in that order, each part once.</returns>
@@ -41,12 +45,12 @@ internal static class TableReader
         }
 
         // One pass over the graph instead of one per id: a sheet may name as many ids as its bytes hold.
-        var parts = new Dictionary<string, OpcPart>(StringComparer.Ordinal);
+        var parts = new Dictionary<string, GraphPart>(StringComparer.Ordinal);
         foreach (GraphPart one in graph.OfRole(PartRole.Table))
         {
-            if (one.Part is { } part && OpcPartName.Comparer.Equals(one.Source, worksheetPart))
+            if (OpcPartName.Comparer.Equals(one.Source, worksheetPart))
             {
-                _ = parts.TryAdd(one.RelationshipId, part);
+                _ = parts.TryAdd(one.RelationshipId, one);
             }
         }
 
@@ -54,22 +58,41 @@ internal static class TableReader
         var read = new HashSet<string>(OpcPartName.Comparer);
         foreach (string id in relationshipIds)
         {
-            if (parts.TryGetValue(id, out OpcPart? part) && read.Add(part.Name))
+            if (parts.TryGetValue(id, out GraphPart? one) && read.Add(one.Target))
             {
-                _ = PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader =>
+                int before = tables.Count;
+                if (one.Part is { } part)
                 {
-                    if (Parse(reader, report, part.Name) is not { } table)
+                    _ = PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader =>
                     {
-                        return null;
-                    }
+                        if (Parse(reader, report, part.Name) is not { } table)
+                        {
+                            return null;
+                        }
 
-                    tables.Add(table);
-                    return tables;
-                });
+                        tables.Add(table);
+                        return tables;
+                    });
+                }
+
+                Report(report, one.Target, isRead: tables.Count > before);
             }
         }
 
         return tables;
+    }
+
+    private static void Report(ReportBuilder report, string partName, bool isRead)
+    {
+        var where = ReportLocation.ForObject(null, partName);
+        if (isRead)
+        {
+            report.Add(Features.F_PARSE_Tables, FeatureStatus.Rendered, where);
+            return;
+        }
+
+        report.Warn(ParseWarnings.TableFormattingNotApplied, WarningSeverity.Warn, [partName], where);
+        report.Add(Features.F_PARSE_Tables, FeatureStatus.Unsupported, where, UnreadableDetail);
     }
 
     /// <summary>Reads one table part.</summary>
@@ -95,6 +118,8 @@ internal static class TableReader
             reader.GetAttribute("headerRowCount"), "table/@headerRowCount", report, where) ?? 1;
         int total = XmlAttributes.ReadIndex(
             reader.GetAttribute("totalsRowCount"), "table/@totalsRowCount", report, where) ?? 0;
+        int? border = XmlAttributes.ReadIndex(
+            reader.GetAttribute("tableBorderDxfId"), "table/@tableBorderDxfId", report, where);
 
         TableStyleInfo? style = null;
         CellRange? filter = null;
@@ -115,7 +140,7 @@ internal static class TableReader
             }
         });
 
-        return new SheetTable(name, range, header > 0, total > 0, style) { Filter = filter };
+        return new SheetTable(name, range, header > 0, total > 0, style) { Filter = filter, BorderDxfId = border };
 
         bool Flag(string attribute) =>
             XmlAttributes.ReadBoolean(reader.GetAttribute(attribute), "tableStyleInfo/@" + attribute, report, where);

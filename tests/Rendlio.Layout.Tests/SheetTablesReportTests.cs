@@ -1,0 +1,196 @@
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// What the report says of a table whose style asks for something that this release prints otherwise than Excel
+/// (FS-01 §6.9): the place is the table, and a part that the table has switched off says nothing.
+/// </summary>
+public sealed class SheetTablesReportTests
+{
+    private static readonly DxfRecord Red = DxfRecord.None with
+    {
+        Font = DxfFont.None with { Bold = true },
+        Fill = DxfFill.None with { Pattern = PatternType.Solid, Background = Rgba.FromRgb(0xFF, 0, 0) },
+    };
+
+    private static readonly DxfRecord Hatched = Red with { Fill = new DxfFill(PatternType.DarkUp, Rgba.Black, Rgba.White) };
+
+    private static readonly DxfRecord Blended = Red with
+    {
+        Fill = DxfFill.None with
+        {
+            Gradient = new Fill.Gradient(
+                GradientType.Linear,
+                Degree: 0,
+                Left: 0,
+                Right: 0,
+                Top: 0,
+                Bottom: 0,
+                [new GradientStop(0.0, Rgba.Black), new GradientStop(1.0, Rgba.White)]),
+        },
+    };
+
+    private static readonly Cell Heading = TestSheets.Text("B2", "Heading");
+
+    private static readonly DxfRecord Tall = Red with { Font = DxfFont.None with { SizePt = 20 } };
+
+    [Fact]
+    public void A_table_that_prints_as_in_Excel_adds_nothing()
+    {
+        CompatibilityReport report = Report(Red);
+
+        report.Warnings.ShouldBeEmpty();
+        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
+    }
+
+    [Fact]
+    public void A_hatched_part_is_named_with_its_pattern()
+    {
+        CompatibilityReport report = Report(Hatched);
+
+        ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(ParseWarnings.PatternFillApproximated);
+        warning.Message.ShouldContain("darkUp");
+        Approximated(report, Features.F_STY_FillsPattern).Detail.ShouldBe(SheetTables.FillDetail);
+    }
+
+    [Fact]
+    public void A_blended_part_is_named()
+    {
+        CompatibilityReport report = Report(Blended);
+
+        report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.GradientFillApproximated);
+        Approximated(report, Features.F_STY_FillsGradient).Detail.ShouldBe(SheetTables.FillDetail);
+    }
+
+    [Fact]
+    public void A_part_that_states_a_size_a_number_format_or_an_alignment_is_named()
+    {
+        DxfRecord[] parts =
+        [
+            Tall,
+            Red with { NumberFormat = new DxfNumberFormat(170, "0.000") },
+            Red with { Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Center } },
+        ];
+        foreach (DxfRecord part in parts)
+        {
+            CompatibilityReport report = Report(part);
+
+            report.Warnings.ShouldBeEmpty();
+            Approximated(report, Features.F_PARSE_Tables).Detail.ShouldBe(SheetTables.TextDetail);
+        }
+    }
+
+    [Fact]
+    public void A_part_that_the_table_has_switched_off_says_nothing()
+    {
+        CompatibilityReport report = Report(Red, new TableStyleElement(TableStylePart.FirstColumn, Hatched));
+
+        report.Warnings.ShouldBeEmpty();
+        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
+    }
+
+    [Fact]
+    public void The_format_of_the_table_itself_is_asked_too()
+    {
+        Report(Red, own: Hatched).Warnings.ShouldHaveSingleItem().Message.ShouldContain("darkUp");
+    }
+
+    [Fact]
+    public void A_probe_finds_the_row_as_high_as_the_page_has_it()
+    {
+        // The heading's 20 pt text is the style's, and a probe that did not know of it would leave its row at 15 pt.
+        LayoutEngine engine = Engine(Tall, null, null, out WorkbookModel model, out ReportBuilder report, out TextStage text);
+        using (text)
+        {
+            engine.Probe(model, LayoutEngineRun.Options, report).ShouldHaveSingleItem()
+                .Grid.Rows.Single(static row => row.Index == 2).HeightPt.ShouldBeGreaterThan(20.0);
+        }
+    }
+
+    private static FeatureEntry Approximated(CompatibilityReport report, string feature)
+    {
+        FeatureEntry entry = report.Features
+            .Where(one => one.Id == feature && one.Status == FeatureStatus.Approximated)
+            .ToList()
+            .ShouldHaveSingleItem();
+        ReportLocation where = entry.Locations.ShouldHaveSingleItem();
+        (where.Sheet, where.Ref).ShouldBe(("Sheet1", "B2:C4"));
+        return entry;
+    }
+
+    /// <summary>What a layout reports of one table whose whole look is one format.</summary>
+    private static CompatibilityReport Report(DxfRecord whole, TableStyleElement? more = null, DxfRecord? own = null)
+    {
+        LayoutEngine engine = Engine(whole, more, own, out WorkbookModel model, out ReportBuilder report, out TextStage text);
+        using (text)
+        {
+            _ = engine.Layout(model, LayoutEngineRun.Options, report);
+            return CfRun.Seal(report);
+        }
+    }
+
+    private static LayoutEngine Engine(
+        DxfRecord whole,
+        TableStyleElement? more,
+        DxfRecord? own,
+        out WorkbookModel model,
+        out ReportBuilder report,
+        out TextStage text)
+    {
+        StyleTable plain = StyleTable.Synthetic;
+        List<TableStyleElement> elements = [new TableStyleElement(TableStylePart.WholeTable, whole)];
+        if (more is not null)
+        {
+            elements.Add(more);
+        }
+
+        var styles = new StyleTable(
+            plain.CellFormats,
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            fonts: [FontRecord.Default with { Name = "Carlito" }],
+            plain.Fills,
+            plain.Borders,
+            own is null ? [] : [own],
+            tableStyleCount: 1,
+            plain.Palette)
+        {
+            TableStyles = plain.TableStyles.Add("Mine", new TableStyle("Mine", elements)),
+        };
+        Sheet sheet = TestSheets.Of(rows: [TestSheets.PlainRow(2, Heading), TestSheets.PlainRow(3)]) with
+        {
+            Tables =
+            [
+                new SheetTable(
+                    "T",
+                    TestSheets.Range("B2", "C4"),
+                    HeaderRow: true,
+                    TotalRow: false,
+                    new TableStyleInfo("MINE", FirstColumn: false, LastColumn: false, RowStripes: true, ColumnStripes: true))
+                {
+                    BorderDxfId = own is null ? null : 0,
+                },
+            ],
+        };
+
+        report = new ReportBuilder(LayoutEngineRun.Messages);
+        text = TextStage.Create(report);
+        var inputs = new LayoutInputs(
+            styles,
+            LayoutEngineRun.NormalFace,
+            LayoutEngineRun.NormalSizePt,
+            text.Fonts,
+            text.Shaper,
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate,
+            LayoutEngineRun.EngineVersion,
+            new string('0', 64));
+        model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+        return new LayoutEngine(inputs);
+    }
+}

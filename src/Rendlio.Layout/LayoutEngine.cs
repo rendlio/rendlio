@@ -286,6 +286,25 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
+        return Dressed(ref model).LayOut(model, options, report);
+    }
+
+    /// <summary>The engine for a workbook whose tables have given their cells the look of a text (FS-01 §6.9).</summary>
+    /// <param name="model">The workbook; with these cells afterwards.</param>
+    /// <returns>This engine, or one over the styles that the cells name now.</returns>
+    private LayoutEngine Dressed(ref WorkbookModel model)
+    {
+        if (!TableTexts.TryDress(model, _inputs.Styles, out WorkbookModel? dressed, out StyleTable? styles))
+        {
+            return this;
+        }
+
+        model = dressed;
+        return new LayoutEngine(_inputs with { Styles = styles });
+    }
+
+    private LayoutResult LayOut(WorkbookModel model, RenderOptions options, ReportBuilder report)
+    {
         // §3.2's measurement, for both passes: the second asks it where the text of a row stands (§8.3). It holds a
         // shaper of its own (AutoHeightCells says why) and that shaper holds HarfBuzz faces, so it is disposed on the way
         // out however this returns — including on the ResourceLimitException FS-12 §5's two caps throw.
@@ -616,8 +635,9 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
-        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
-        return LayoutProbe.Flatten([.. Paginate(model, options, report, autoHeightCells).Select(static sheet => sheet.Pages)]);
+        LayoutEngine engine = Dressed(ref model);
+        using var autoHeightCells = new AutoHeightCells(engine._inputs, options.Culture, model.DateSystem, report);
+        return LayoutProbe.Flatten([.. engine.Paginate(model, options, report, autoHeightCells).Select(static sheet => sheet.Pages)]);
     }
 
     /// <summary>
@@ -660,6 +680,8 @@ public sealed class LayoutEngine : ILayoutEngine
             {
                 continue;
             }
+
+            SheetTables.Report(sheet, _inputs.Styles, report);
 
             // FS-04 §9.6, before the sheet is cut into pages and whether or not it ever is: the
             // decision to draw a sparkline or refuse it is made from its group and its values

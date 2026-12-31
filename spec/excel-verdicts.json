@@ -2401,6 +2401,62 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/STY/table-style-built-in/input.xlsx",
+      "sha256": "e5816a41ac29b88b74417b4afb69c2ec4fb646722fc4c6f1f971b91ccf4a977e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-built-in/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-filled/input.xlsx",
+      "sha256": "6859d5b9fd1758d6a0374e3a269bd7521f4d26dfbaa1991eac5bd13bf9694b1a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-filled/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-lines/input.xlsx",
+      "sha256": "14ad8477a78aad28dcb60d71b269f2735094d81bfce67cc01b5d1e99d8fe098a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-lines/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-no-theme/input.xlsx",
+      "sha256": "ecab11c22bf5a324412da1209b64ec52d5ba895d0e5582134fcd9bfdfce614b8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-no-theme/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-normal/input.xlsx",
+      "sha256": "07fcf30d0be34036a6662c9e7af1935d2fca86b7c3863437b6994313ba7fd412",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-normal/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-own/input.xlsx",
+      "sha256": "80d050fa310b4ab2bded2e6fc8248cadcc0bd8efd375822e9067512d86aba475",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-own/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/table-style-parts/input.xlsx",
+      "sha256": "fe098bf0dfa932d59d0543abc0b64f3357affef71544f46c2558f7c6f81e2fc7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-parts/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx",
       "sha256": "9796f6bd996736716c493956e837d8baf805003850c959588a36f063143bd952",
       "verdict": "refuses-by-design",

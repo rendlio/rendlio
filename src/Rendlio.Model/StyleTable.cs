@@ -44,6 +44,9 @@ public sealed class StyleTable
     /// </remarks>
     public const int DefaultFontId = 0;
 
+    private static readonly ImmutableDictionary<string, TableStyle> NoTableStyles =
+        ImmutableDictionary.Create<string, TableStyle>(StringComparer.OrdinalIgnoreCase);
+
     private readonly ImmutableArray<CellFormat> _cellFormats;
     private readonly ImmutableArray<CellFormat> _namedFormats;
     private readonly ImmutableArray<NamedCellStyle> _namedStyles;
@@ -226,11 +229,14 @@ public sealed class StyleTable
     /// </summary>
     public int DifferentialFormatCount => _differentialFormats.Length;
 
-    /// <summary>
-    /// How many <c>tableStyles/tableStyle</c> entries the part declares. Recorded only (§6.1);
-    /// table-style banding is <c>F-PARSE-tables</c> and is not applied at M1 (W1026, OPEN-8).
-    /// </summary>
+    /// <summary>How many <c>tableStyles/tableStyle</c> entries the part declares (§6.1).</summary>
     public int TableStyleCount { get; }
+
+    /// <summary>
+    /// The looks a table of this workbook can ask for, by name whatever the case: the workbook's own
+    /// <c>tableStyles</c> and, where a sheet has a table, the ones that come with Excel (§6.9).
+    /// </summary>
+    public ImmutableDictionary<string, TableStyle> TableStyles { get; init; } = NoTableStyles;
 
     /// <summary>The legacy indexed palette, including any <c>colors/indexedColors</c> override (§6.7.1).</summary>
     public IndexedPalette Palette { get; }

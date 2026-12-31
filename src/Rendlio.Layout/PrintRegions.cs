@@ -651,7 +651,8 @@ internal static class PrintRegions
     /// <summary>The blocks that count as a whole while a part of them is shown: §4.2 (c) and (e).</summary>
     /// <remarks>
     /// A merged range counts though nothing stands in it (measured). One whose first row is hidden still shows its
-    /// value in the rows that are left, and Excel prints them.
+    /// value in the rows that are left, and Excel prints them. A table counts to its last row as well, however many
+    /// of them are empty and whatever its style (measured, sheets <c>Empty…</c> of <c>fs01-table-paint.py</c>).
     /// </remarks>
     private static IEnumerable<AnchoredBlock> ShownBlocks(Sheet sheet, int[] shown, IDrawingFacets drawings) =>
         sheet.Merges

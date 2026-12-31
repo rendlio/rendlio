@@ -158,6 +158,7 @@ internal static class LayoutFixtureRun
             // assembly. Every assertion about which rules sit on which sheet goes through CfRun.Of
             // instead, which follows the r:id.
             var budget = UsedRangeBudget.For(ResourceLimits.Defaults);
+            var strings = new RichTextReader(parse, theme, styles.Palette, styles.ResolveFont(0));
             List<OpcPart> parts =
             [
                 .. graph.OfRole(PartRole.Worksheet)
@@ -185,7 +186,7 @@ internal static class LayoutFixtureRun
                 }
 
                 sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
-                    ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++], theme)
+                    ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++], theme, strings: strings)
                     : sheet);
             }
 

@@ -25,6 +25,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- FS-01 §6.9's table styles, read out of Excel by tools/oracle-probe/fs01-table-styles.ps1 and never edited by
+         hand. BuiltInTableStyles reads them. -->
+    <EmbeddedResource Include="..\..\spec\table-styles\built-in.json"
+                      LogicalName="Rendlio.Ooxml.built-in-table-styles.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- FS-12 §3.1 step 5 holds every part against its CRC-32, which is the sum the PNG encoder
          writes. One source file in two assemblies: a reference to Rendlio.Ir would put the
          display list within reach of the parser for the sake of one function. -->

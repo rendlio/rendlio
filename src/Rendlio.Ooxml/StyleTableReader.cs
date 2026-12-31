@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
@@ -62,6 +63,7 @@ public static class StyleTableReader
     private const string DifferentialFormatElement = "dxf";
     private const string TableStylesElement = "tableStyles";
     private const string TableStyleElement = "tableStyle";
+    private const string TableStylePartElement = "tableStyleElement";
     private const string ColorsElement = "colors";
     private const string IndexedColorsElement = "indexedColors";
     private const string RgbColorElement = "rgbColor";
@@ -90,6 +92,8 @@ public static class StyleTableReader
     private const string TopElement = "top";
     private const string BottomElement = "bottom";
     private const string DiagonalElement = "diagonal";
+    private const string VerticalElement = "vertical";
+    private const string HorizontalElement = "horizontal";
     private const string ColorElement = "color";
 
     private const string ValueAttribute = "val";
@@ -173,14 +177,17 @@ public static class StyleTableReader
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
+        bool hasTables = graph.OfRole(PartRole.Table).Any();
         if (FindStyles(graph) is not OpcPart part)
         {
             // §6.1: "Missing styles.xml → synthetic defaults". Nothing is reported — an optional
             // part that is not there is not a finding, and every cell still renders as written.
-            return StyleTable.WithoutStyles(DefaultFont(theme));
+            // Its tables have the styles that come with Excel all the same (§6.9, measured).
+            var plain = StyleTable.WithoutStyles(DefaultFont(theme));
+            return hasTables ? WithTableStyles(plain, theme) : plain;
         }
 
-        var pass = new StylesPass(report, governor, part.Name, theme);
+        var pass = new StylesPass(report, governor, part.Name, theme, hasTables);
         _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, reader =>
             {
                 PartRoot.Require(reader, part.Name, PartRoot.Styles);
@@ -195,6 +202,21 @@ public static class StyleTableReader
         return pass.Complete(regional);
     }
 
+    private static StyleTable WithTableStyles(StyleTable plain, ResolvedTheme? theme) => new(
+        plain.CellFormats,
+        plain.NamedFormats,
+        plain.NamedStyles,
+        plain.NumberFormats,
+        plain.Fonts,
+        plain.Fills,
+        plain.Borders,
+        plain.DifferentialFormats,
+        plain.TableStyleCount,
+        plain.Palette)
+    {
+        TableStyles = BuiltInTableStyles.Beside(plain.TableStyles, theme, plain.Palette),
+    };
+
     /// <summary>
     /// §6.4: the first font of a workbook that states none — the theme's body typeface in 11 pt and in the theme's
     /// first text colour, which is what Excel gives it.
@@ -204,6 +226,7 @@ public static class StyleTableReader
         Name = theme?.MinorLatinTypeface,
         SizePt = DefaultFontSizePt,
         Color = theme?.Color(ThemeColorSlot.Dark1),
+        ColorKind = FontColorKind.ThemeText,
         Scheme = FontScheme.Minor,
     };
 
@@ -232,7 +255,8 @@ public static class StyleTableReader
         ReportBuilder report,
         ResourceGovernor governor,
         string partName,
-        ResolvedTheme? theme)
+        ResolvedTheme? theme,
+        bool hasTables)
     {
         private readonly List<CellFormat> _cellFormats = [];
         private readonly List<CellFormat> _namedFormats = [];
@@ -256,7 +280,7 @@ public static class StyleTableReader
         private readonly ReportLocation _location = ReportLocation.ForObject(null, partName);
 
         private string? _openChild;
-        private int _tableStyleCount;
+        private readonly List<TableStyleDraft> _tableStyles = [];
         private int _alignmentCount;
         private bool _indexedColorsTaken;
 
@@ -418,8 +442,14 @@ public static class StyleTableReader
                 fills,
                 borders,
                 differentialFormats,
-                _tableStyleCount,
-                palette);
+                _tableStyles.Count,
+                palette)
+            {
+                // Excel's own only where a table can ask for one: there are 144 of them to resolve.
+                TableStyles = hasTables
+                    ? BuiltInTableStyles.Beside(ResolveTableStyles(differentialFormats), theme, palette)
+                    : ResolveTableStyles(differentialFormats),
+            };
 
             // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in
             // table, else W2001 + General" — run through the one implementation of that ladder
@@ -633,7 +663,10 @@ public static class StyleTableReader
                     Color(draft.Color, ColorContext.TextOrBorder, FontColorPath(index), palette),
                     draft.Family,
                     draft.Charset,
-                    draft.Scheme));
+                    draft.Scheme)
+                {
+                    ColorKind = draft.Color is { } color ? ColorReader.KindOf(color) : default,
+                });
                 _entries.Advance();
             }
 
@@ -807,12 +840,11 @@ public static class StyleTableReader
                     _differentialFormats.Add(ReadDifferentialFormat(reader));
                     return;
 
-                // §6.1: "tableStyles (recorded only)". Table-style banding is not applied at M1
-                // (W1026, OPEN-8), and the warning belongs to the reader that finds the table part.
+                // §6.9. The dxfs it names are looked up in Complete, once their colours are resolved.
                 case TableStyleElement when Inside(TableStylesElement):
-                    Admit(_tableStyleCount);
-                    _tableStyleCount++;
-                    break;
+                    Admit(_tableStyles.Count);
+                    _tableStyles.Add(ReadTableStyle(reader));
+                    return;
 
                 case FormatElement when Inside(CellStyleFormatsElement):
                     // The `alignment` this record may carry is deliberately not counted as an
@@ -849,6 +881,61 @@ public static class StyleTableReader
 
             _entries.Advance();
             XmlSubtree.Skip(reader);
+        }
+
+        /// <summary>§6.9: one <c>tableStyle</c>, the parts of a table that it says something of.</summary>
+        private TableStyleDraft ReadTableStyle(XmlReader reader)
+        {
+            string name = TableReader.StyleName(reader) ?? string.Empty;
+            Dictionary<TableStylePart, (int Dxf, int Size)> parts = [];
+            foreach (string child in Children(reader))
+            {
+                // Excel refuses a style with two elements for one part, so the first one stands for both here. An
+                // element for a part that only a pivot table has says nothing about a table.
+                if (string.Equals(child, TableStylePartElement, StringComparison.Ordinal)
+                    && TableStyleParts.Named(reader.GetAttribute("type")) is TableStylePart part
+                    && Number("dxfId") is int dxf)
+                {
+                    _ = parts.TryAdd(part, (dxf, Math.Max(Number("size") ?? 1, 1)));
+                }
+            }
+
+            _entries.Advance();
+            return new TableStyleDraft(name, parts);
+
+            int? Number(string attribute) => XmlAttributes.ReadIndex(
+                reader.GetAttribute(attribute), "tableStyleElement/@" + attribute, report, _location);
+        }
+
+        /// <summary>The workbook's table styles by name; of two with one name the first (measured).</summary>
+        private ImmutableDictionary<string, TableStyle> ResolveTableStyles(List<DxfRecord> formats)
+        {
+            var styles = StyleTable.Synthetic.TableStyles.ToBuilder();
+            var missing = new SortedSet<int>();
+            foreach (TableStyleDraft draft in _tableStyles)
+            {
+                List<TableStyleElement> elements = [];
+                foreach ((TableStylePart part, (int dxf, int size)) in draft.Parts.OrderBy(static one => one.Key))
+                {
+                    if (dxf < formats.Count)
+                    {
+                        elements.Add(new TableStyleElement(part, formats[dxf], size));
+                    }
+                    else
+                    {
+                        _ = missing.Add(dxf);
+                    }
+                }
+
+                _ = styles.TryAdd(draft.Name, new TableStyle(draft.Name, elements));
+            }
+
+            foreach (int dxf in missing)
+            {
+                report.Warn(ParseWarnings.DxfIndexOutOfRange, WarningSeverity.Warn, [dxf], _location);
+            }
+
+            return styles.ToImmutable();
         }
 
         /// <summary>
@@ -906,7 +993,7 @@ public static class StyleTableReader
                         break;
 
                     case BorderElement:
-                        border ??= ReadBorder(reader);
+                        border ??= ReadBorder(reader, differential: true);
                         break;
 
                     case AlignmentElement:
@@ -1016,7 +1103,11 @@ public static class StyleTableReader
                 DifferentialEdge(draft.Bottom, border, BottomElement, palette),
                 DifferentialEdge(draft.Diagonal, border, DiagonalElement, palette),
                 draft.DiagonalUp,
-                draft.DiagonalDown);
+                draft.DiagonalDown)
+            {
+                Vertical = DifferentialEdge(draft.Vertical, border, VerticalElement, palette),
+                Horizontal = DifferentialEdge(draft.Horizontal, border, HorizontalElement, palette),
+            };
         }
 
         /// <summary>
@@ -1307,7 +1398,7 @@ public static class StyleTableReader
         /// null here and are collapsed onto their schema defaults by <see cref="ResolveBorders"/>
         /// — again for the reason <see cref="ReadFont"/> gives.
         /// </remarks>
-        private BorderDraft ReadBorder(XmlReader reader)
+        private BorderDraft ReadBorder(XmlReader reader, bool differential = false)
         {
             bool? diagonalUp = Flag(reader, "diagonalUp", "border/@diagonalUp");
             bool? diagonalDown = Flag(reader, "diagonalDown", "border/@diagonalDown");
@@ -1317,6 +1408,8 @@ public static class StyleTableReader
             EdgeDraft? top = null;
             EdgeDraft? bottom = null;
             EdgeDraft? diagonal = null;
+            EdgeDraft? vertical = null;
+            EdgeDraft? horizontal = null;
 
             foreach (string child in Children(reader))
             {
@@ -1342,16 +1435,23 @@ public static class StyleTableReader
                         diagonal ??= ReadEdge(reader, DiagonalElement);
                         break;
 
-                    // CT_Border also declares `vertical` and `horizontal`. §6.6 names five sides and
-                    // Rendlio reads those five; the rest are consumed with every other
-                    // unrecognised child.
+                    // The lines inside what a table style's part covers (§6.9). A cell has no inside, so in a
+                    // `borders/border` the two say nothing, and are consumed like any other child.
+                    case VerticalElement when differential:
+                        vertical ??= ReadEdge(reader, VerticalElement);
+                        break;
+
+                    case HorizontalElement when differential:
+                        horizontal ??= ReadEdge(reader, HorizontalElement);
+                        break;
+
                     default:
                         break;
                 }
             }
 
             _entries.Advance();
-            return new BorderDraft(left, right, top, bottom, diagonal, diagonalUp, diagonalDown);
+            return new BorderDraft(left, right, top, bottom, diagonal, diagonalUp, diagonalDown, vertical, horizontal);
         }
 
         /// <summary>
@@ -1609,7 +1709,12 @@ public static class StyleTableReader
             EdgeDraft? Bottom,
             EdgeDraft? Diagonal,
             bool? DiagonalUp,
-            bool? DiagonalDown);
+            bool? DiagonalDown,
+            EdgeDraft? Vertical,
+            EdgeDraft? Horizontal);
+
+        /// <summary>One <c>tableStyle</c> whose <c>dxf</c>s are not looked up yet.</summary>
+        private sealed record TableStyleDraft(string Name, Dictionary<TableStylePart, (int Dxf, int Size)> Parts);
 
         /// <summary>
         /// One <c>dxfs/dxf</c> as the walk read it — §6.2's five properties plus

@@ -76,13 +76,13 @@ public sealed class TableReaderTests
     }
 
     [Fact]
-    public void A_table_that_is_read_is_still_reported_as_not_applied()
+    public void Each_table_that_is_read_is_reported_as_printed_with_its_style()
     {
         WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput("PARSE/tables"));
 
-        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(5);
-        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(5);
-        run.ExitCode.ShouldBe(2);
+        run.Has(ParseWarnings.TableFormattingNotApplied).ShouldBeFalse();
+        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered).Count.ShouldBe(5);
+        run.HasFeature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).ShouldBeFalse();
     }
 
     [Theory]
@@ -143,12 +143,12 @@ public sealed class TableReaderTests
     [InlineData("A:C")]
     [InlineData("A1:XFE4")]
     [InlineData("A0:B4")]
-    public void A_table_without_a_rectangle_is_dropped_and_its_entry_stays(string reference)
+    public void A_table_without_a_rectangle_is_dropped_and_the_report_says_so(string reference)
     {
         WorksheetRunResult run = Read(Part(string.Empty, Info).Replace("A1:B4", reference, StringComparison.Ordinal));
 
         run.Only.Sheet.Tables.ShouldBeEmpty();
-        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(1);
+        NotRead(run, "xl/tables/table1.xml");
     }
 
     [Fact]
@@ -202,6 +202,29 @@ public sealed class TableReaderTests
         run.Fault.ShouldBeNull();
         run.Only.Sheet.Tables.Select(static table => table.Name).ShouldBe(["Two"]);
         run.Warning(ParseWarnings.MalformedOptionalPart).Message.ShouldContain("xl/tables/table1.xml");
+        NotRead(run, "xl/tables/table1.xml");
+        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered)
+            .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/tables/table2.xml");
+    }
+
+    [Fact]
+    public void A_table_whose_part_is_not_in_the_file_is_reported()
+    {
+        WorksheetRunResult run = Run(
+            """<sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>""",
+            [Rel.Office("rId1", "table", "../tables/table1.xml")]);
+
+        run.Only.Sheet.Tables.ShouldBeEmpty();
+        NotRead(run, "xl/tables/table1.xml");
+        run.HasFeature(Features.F_PARSE_Tables, FeatureStatus.Rendered).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_format_of_a_tables_border_is_read_and_one_that_is_no_index_is_none()
+    {
+        Only(Read(Part("""tableBorderDxfId="3" """, Info))).BorderDxfId.ShouldBe(3);
+        Only(Read(Part(string.Empty, Info))).BorderDxfId.ShouldBeNull();
+        Only(Read(Part("""tableBorderDxfId="-1" """, Info))).BorderDxfId.ShouldBeNull();
     }
 
     [Fact]
@@ -395,6 +418,14 @@ public sealed class TableReaderTests
 
     private static string Part(string attributes, string info, string name = "T") =>
         $"""<table xmlns="{Main}" id="1" name="{name}" displayName="{name}" ref="A1:B4" {attributes}><tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns>{info}</table>""";
+
+    private static void NotRead(WorksheetRunResult run, string part)
+    {
+        run.Warning(ParseWarnings.TableFormattingNotApplied).Message.ShouldContain(part);
+        FeatureEntry entry = run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported);
+        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(part);
+        entry.Detail.ShouldNotBeNullOrEmpty();
+    }
 
     private static SheetTable Only(WorksheetRunResult run) => run.Only.Sheet.Tables.ShouldHaveSingleItem();
 

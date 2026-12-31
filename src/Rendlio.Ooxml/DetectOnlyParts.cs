@@ -5,8 +5,7 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// FS-01 §2.2 — the parts that are <b>detected and reported only</b>: never executed, never
-/// followed. This is the reader the part graph's own doc-comment defers W1010–W1013, W1021 and
-/// W1026 to.
+/// followed. This is the reader the part graph's own doc-comment defers W1010–W1013 and W1021 to.
 /// </summary>
 /// <remarks>
 /// <para>The graph decides what a part <em>is</em> (<see cref="PartRole"/>, from the relationship
@@ -17,9 +16,8 @@ namespace Rendlio.Ooxml;
 /// <para><b>Warning cardinality follows the message template.</b> A code whose FS-01 template
 /// carries no placeholder — W1010, W1011, W1013 — says the same sentence however many parts
 /// provoked it, so it is emitted once and the feature entry's <c>count</c> and <c>locations</c>
-/// carry the multiplicity. A code with a hole — W1012's <c>{kind}</c>, W1021's and W1026's
-/// <c>{name}</c> — is emitted once per distinct value of that hole, because each fires a
-/// different sentence.</para>
+/// carry the multiplicity. A code with a hole — W1012's <c>{kind}</c>, W1021's <c>{name}</c> — is
+/// emitted once per distinct value of that hole, because each fires a different sentence.</para>
 /// <para><b>Locations name the OPC part.</b> FS-09 §2's location model is
 /// <c>(sheet, ref, objectId)</c> and a detect-only part belongs to no cell; the sheet it hangs
 /// off is not knowable here either, because the sheet-to-part binding lives in
@@ -75,11 +73,6 @@ public static class DetectOnlyParts
         "Comment, threaded-comment or legacy VML note parts are present and not printed "
         + "(FS-01 §2.2). Whether comments print at all is FS-03's rule, driven by "
         + "pageSetup/@cellComments; at this milestone nothing is drawn for them.";
-
-    private const string TablesDetail =
-        "A table (listObject) part is present and its style banding is not applied (FS-01 §2.2, "
-        + "OPEN-8). Cell values, and any direct formatting the cells carry, render normally; the "
-        + "banded fills, borders and fonts the table style would add do not.";
 
     private const string EmbeddedObjectsDetail =
         "An embedded package, OLE object or ActiveX control is present and not rendered "
@@ -203,19 +196,8 @@ public static class DetectOnlyParts
                 report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped, where, CommentsDetail);
                 break;
 
-            case PartRole.Table:
-                // {name} is the part, not the table's own displayName: this runs before any sheet is
-                // read, and TableReader opens the part with its sheet (§4.11). FS-01 OPEN-26.
-                report.Warn(
-                    ParseWarnings.TableFormattingNotApplied,
-                    WarningSeverity.Warn,
-                    [part.Target],
-                    where);
-                report.Add(Features.F_PARSE_Tables, FeatureStatus.Unsupported, where, TablesDetail);
-                break;
-
             case PartRole.EmbeddedObject:
-                // Same reading as W1026's {name}, and the same reason (OPEN-26). An OLE object may
+                // {name} is the part: this runs before any sheet is read (OPEN-26). An OLE object may
                 // be linked rather than embedded, in which case the target is the external URI the
                 // relationship names — recorded verbatim and never dereferenced.
                 report.Warn(
@@ -240,6 +222,7 @@ public static class DetectOnlyParts
             case PartRole.DeferredToModule:
             case PartRole.FormControl:
             case PartRole.PivotTable:
+            case PartRole.Table:
                 // §2.4's roles, named here for the same reason calcChain is: their silence is a
                 // decision and not an omission. Housekeeping carries nothing a page renders from,
                 // so there is no deviation to report; a deferred part does change what prints, and

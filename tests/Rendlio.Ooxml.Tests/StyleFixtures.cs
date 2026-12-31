@@ -1235,7 +1235,7 @@ internal static class StyleFixtures
         new(
             "an automatic colour (§6.7 rule 1, text default)",
             """<font><color auto="1"/></font>""",
-            Font(color: Rgba.FromRgb(0x000000u))),
+            Font(color: Rgba.FromRgb(0x000000u)) with { ColorKind = FontColorKind.Automatic }),
         new(
             "family and charset kept verbatim as §6.4's fallback hints",
             """<font><family val="2"/><charset val="204"/></font>""",

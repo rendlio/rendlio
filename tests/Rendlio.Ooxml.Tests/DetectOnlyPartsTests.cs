@@ -7,9 +7,10 @@ namespace Rendlio.Ooxml.Tests;
 /// the compat status it records.
 /// </summary>
 /// <remarks>
-/// Every row of the FS table appears here, including the two the
-/// <c>PARSE/detect-only-parts</c> fixture deliberately leaves out — a table part and an embedded
-/// object both report <c>unsupported</c>, which would take that fixture off its exit-1 claim.
+/// Every row of the FS table appears here, including the one the
+/// <c>PARSE/detect-only-parts</c> fixture deliberately leaves out — an embedded object reports
+/// <c>unsupported</c>, which would take that fixture off its exit-1 claim. A table part has a row
+/// there and none here: <see cref="TableReader"/> reads it and says what became of it.
 /// </remarks>
 public sealed class DetectOnlyPartsTests
 {
@@ -85,14 +86,6 @@ public sealed class DetectOnlyPartsTests
             WarningSeverity.Info,
             Features.F_LAY_CommentsPrint,
             FeatureStatus.Skipped
-        },
-        {
-            Office("table"),
-            "xl/tables/table1.xml",
-            ParseWarnings.TableFormattingNotApplied,
-            WarningSeverity.Warn,
-            Features.F_PARSE_Tables,
-            FeatureStatus.Unsupported
         },
         {
             Office("oleObject"),
@@ -270,28 +263,28 @@ public sealed class DetectOnlyPartsTests
     [Fact]
     public void A_code_with_a_hole_is_emitted_once_per_distinct_value()
     {
-        // The mirror of the case above. W1026 names the part, so two table parts are two
+        // The mirror of the case above. W1021 names the part, so two embedded objects are two
         // different sentences and both have to be said.
         WorksheetRunResult run = Read(
-            (Office("table"), "xl/tables/table1.xml"),
-            (Office("table"), "xl/tables/table2.xml"));
+            (Office("oleObject"), "xl/embeddings/oleObject1.bin"),
+            (Office("oleObject"), "xl/embeddings/oleObject2.bin"));
 
-        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(2);
-        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        run.Count(ParseWarnings.EmbeddedObjectNotRendered).ShouldBe(2);
+        run.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(2);
     }
 
     [Fact]
     public void One_part_reached_twice_is_one_detection()
     {
-        // A table part shared by two sheets, a VML drawing referenced twice: the graph records
+        // An object shared by two sheets, a VML drawing referenced twice: the graph records
         // one node per *relationship*, and reporting per node would warn about the same file
         // twice and inflate the count.
         WorksheetRunResult run = Read(
-            (Office("table"), "xl/tables/table1.xml"),
-            (Office("table"), "xl/tables/table1.xml"));
+            (Office("oleObject"), "xl/embeddings/oleObject1.bin"),
+            (Office("oleObject"), "xl/embeddings/oleObject1.bin"));
 
-        run.Count(ParseWarnings.TableFormattingNotApplied).ShouldBe(1);
-        run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Count(ParseWarnings.EmbeddedObjectNotRendered).ShouldBe(1);
+        run.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -376,8 +369,8 @@ public sealed class DetectOnlyPartsTests
         // DetectOnlyParts a second consumer of an already-reported graph.
         var builder = new ReportBuilder(GuardedRun.Messages);
         byte[] container = Package(
-            [Rel.Office("rIdX", "table", "../tables/table1.xml")],
-            [("xl/tables/table1.xml", Stub("table"))]);
+            [Rel.Office("rIdX", "oleObject", "../embeddings/oleObject1.bin")],
+            [("xl/embeddings/oleObject1.bin", Stub("oleObject"))]);
 
         using var stream = new MemoryStream(container, writable: false);
         using ResourceGovernor governor = GuardedRun.Governor();
@@ -389,7 +382,7 @@ public sealed class DetectOnlyPartsTests
 
         CompatibilityReport report = GraphRun.Seal(builder);
         report.Warnings.Count(static warning =>
-                string.Equals(warning.Code, ParseWarnings.TableFormattingNotApplied, StringComparison.Ordinal))
+                string.Equals(warning.Code, ParseWarnings.EmbeddedObjectNotRendered, StringComparison.Ordinal))
             .ShouldBe(2);
     }
 

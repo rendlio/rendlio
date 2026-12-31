@@ -58,6 +58,7 @@ public sealed class StyleTableReaderTests
             Name = "Aptos Narrow",
             SizePt = 11.0,
             Color = Rgba.Black,
+            ColorKind = FontColorKind.ThemeText,
             Scheme = FontScheme.Minor,
         });
         run.Warnings.ShouldBeEmpty();
@@ -1433,6 +1434,7 @@ public sealed class StyleTableReaderTests
             Name = "Calibri",
             SizePt = 11.0,
             Color = Rgba.FromRgb(0x10_1010u),
+            ColorKind = FontColorKind.ThemeText,
             Scheme = FontScheme.Minor,
         });
         table.Borders.ShouldBeEmpty();

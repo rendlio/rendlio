@@ -70,6 +70,9 @@ public sealed record FontRecord(
     int? Charset,
     FontScheme? Scheme)
 {
+    /// <summary>How <see cref="Color"/> was written; says nothing where there is none.</summary>
+    public FontColorKind ColorKind { get; init; }
+
     /// <summary>
     /// The record a <c>font</c> element stating nothing is, and the font slot of FS-01 §6.1's
     /// synthetic defaults: no typeface, no size, no colour, every toggle off.
