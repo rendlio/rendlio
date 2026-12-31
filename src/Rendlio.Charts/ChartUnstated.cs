@@ -52,7 +52,7 @@ internal static class ChartUnstated
             .. plot.Series.Select(one => one with
             {
                 InvertIfNegative = one.InvertIfNegative ?? !excel2007,
-                Smooth = plot.Element is "lineChart" or "scatterChart" ? one.Smooth ?? plot.Smooth ?? !excel2007 : one.Smooth,
+                Smooth = plot.Element is "lineChart" or "scatterChart" ? IsCurve(one.Smooth, plot.Smooth, excel2007) : one.Smooth,
                 Labels = Complete(one.Labels, excel2007, IsPie(plot)),
             }),
         ],
@@ -60,11 +60,18 @@ internal static class ChartUnstated
 
     private static bool IsPie(ChartPlot plot) => plot.Element is "pieChart" or "pie3DChart";
 
+    /// <summary>§3.6: whether a line or a scatter series is a curve.</summary>
+    /// <param name="series">What the series states, or <see langword="null"/>.</param>
+    /// <param name="plot">What its plot states, or <see langword="null"/>.</param>
+    /// <param name="excel2007">Whether Excel 2007 saved the workbook last.</param>
+    /// <returns><see langword="true"/> for a curve.</returns>
+    internal static bool IsCurve(bool? series, bool? plot, bool excel2007) => series ?? plot ?? !excel2007;
+
     /// <summary>
     /// The labels with every flag stated, those of single points too. A <c>c:dLbl</c> that states neither a flag nor a text
     /// of its own is not there for Excel 2007: its point has the label of the others.
     /// </summary>
-    private static DataLabels? Complete(DataLabels? labels, bool excel2007, bool pie) => labels is null or { Deleted: true } ? labels : labels with
+    internal static DataLabels? Complete(DataLabels? labels, bool excel2007, bool pie) => labels is null or { Deleted: true } ? labels : labels with
     {
         ShowLegendKey = labels.ShowLegendKey ?? !excel2007,
         ShowValue = labels.ShowValue ?? !excel2007,

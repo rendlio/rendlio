@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -166,16 +167,40 @@ public sealed class ChartPartsTests
             Plot("""<c:lineChart><c:ser><c:smooth val="1"/></c:ser></c:lineChart>""")
         },
         {
-            "scatterStyle smooth",
+            "no smooth on a line series",
             ChartConstruct.Smooth,
             Features.F_CHT_Smooth,
-            Plot("""<c:scatterChart><c:scatterStyle val="smooth"/></c:scatterChart>""")
+            Plot("<c:lineChart><c:ser/></c:lineChart>")
         },
         {
-            "scatterStyle smoothMarker",
+            "no smooth on a scatter series beside one that says no",
             ChartConstruct.Smooth,
             Features.F_CHT_Smooth,
-            Plot("""<c:scatterChart><c:scatterStyle val="smoothMarker"/></c:scatterChart>""")
+            Plot("""<c:scatterChart><c:ser><c:smooth val="0"/></c:ser><c:ser><c:idx val="1"/></c:ser></c:scatterChart>""")
+        },
+        {
+            "smooth without a value",
+            ChartConstruct.Smooth,
+            Features.F_CHT_Smooth,
+            Plot("<c:lineChart><c:ser><c:smooth/></c:ser></c:lineChart>")
+        },
+        {
+            "the plot's own smooth without a value",
+            ChartConstruct.Smooth,
+            Features.F_CHT_Smooth,
+            Plot("<c:lineChart><c:ser/><c:smooth/></c:lineChart>")
+        },
+        {
+            "a second plot's series, where the first plot says no",
+            ChartConstruct.Smooth,
+            Features.F_CHT_Smooth,
+            Plot("""<c:lineChart><c:ser/><c:smooth val="0"/></c:lineChart><c:lineChart><c:ser/></c:lineChart>""")
+        },
+        {
+            "no smooth on a line series beside a filtered one that says no",
+            ChartConstruct.Smooth,
+            Features.F_CHT_Smooth,
+            Plot("""<c:lineChart><c:ser/><c:extLst><c:ext uri="x"><c15:filteredLineSeries xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:ser><c:smooth val="0"/></c15:ser></c15:filteredLineSeries></c:ext></c:extLst></c:lineChart>""")
         },
         {
             "manualLayout under plotArea/layout",
@@ -194,6 +219,54 @@ public sealed class ChartPartsTests
             ChartConstruct.DataLabels,
             Features.F_CHT_DataLabels,
             Plot("<c:pieChart><c:dLbls/></c:pieChart>")
+        },
+        {
+            "dLbls whose one point asks",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:pieChart><c:dLbls><c:dLbl><c:idx val="0"/><c:showPercent val="1"/></c:dLbl><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls></c:pieChart>""")
+        },
+        {
+            "dLbls with labels from cells",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:pieChart><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/><c:extLst><c:ext uri="x"><c15:showDataLabelsRange xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart" val="1"/></c:ext></c:extLst></c:dLbls></c:pieChart>""")
+        },
+        {
+            "dLbls with the size of a bubble",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:bubbleChart><c:ser><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="1"/></c:dLbls></c:ser></c:bubbleChart>""")
+        },
+        {
+            "dLbls with the size of one bubble",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:bubbleChart><c:ser><c:dLbls><c:dLbl><c:idx val="0"/><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="1"/></c:dLbl><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls></c:ser></c:bubbleChart>""")
+        },
+        {
+            "a plot's dLbls for the one series that has none",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:barChart><c:ser><c:dLbls><c:delete val="1"/></c:dLbls></c:ser><c:ser/><c:dLbls><c:showVal val="1"/></c:dLbls></c:barChart>""")
+        },
+        {
+            "a second plot's dLbls, where the series of the first have their own",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:barChart><c:ser><c:dLbls/></c:ser></c:barChart><c:lineChart><c:ser/><c:dLbls><c:showVal val="1"/></c:dLbls></c:lineChart>""")
+        },
+        {
+            "a doughnut's dLbls behind a pie whose series have their own",
+            ChartConstruct.DataLabels,
+            Features.F_CHT_DataLabels,
+            Plot("""<c:pieChart><c:ser><c:dLbls/></c:ser></c:pieChart><c:doughnutChart><c:ser/><c:ser><c:dLbls/></c:ser><c:dLbls><c:showVal val="1"/></c:dLbls></c:doughnutChart>""")
+        },
+        {
+            "what stands behind a dLbls",
+            ChartConstruct.PieExplosion,
+            Features.F_CHT_PieExplosion,
+            Plot("""<c:pieChart><c:ser><c:dLbls/><c:explosion val="25"/></c:ser></c:pieChart>""")
         },
         {
             "explosion above zero",
@@ -256,9 +329,54 @@ public sealed class ChartPartsTests
             Plot("""<c:lineChart><c:ser><c:smooth val="0"/></c:ser></c:lineChart>""")
         },
         {
-            "a lineMarker scatterStyle is not a smoothed one",
+            "a smooth scatterStyle decides nothing where the series says no",
             ChartConstruct.Smooth,
-            Plot("""<c:scatterChart><c:scatterStyle val="lineMarker"/></c:scatterChart>""")
+            Plot("""<c:scatterChart><c:scatterStyle val="smoothMarker"/><c:ser><c:smooth val="0"/></c:ser></c:scatterChart>""")
+        },
+        {
+            "a line chart that says no for the series that say nothing",
+            ChartConstruct.Smooth,
+            Plot("""<c:lineChart><c:ser/><c:smooth val="0"/></c:lineChart>""")
+        },
+        {
+            "a column series has no curve to leave out, and a straight line beside it is none",
+            ChartConstruct.Smooth,
+            Plot("""<c:barChart><c:ser/></c:barChart><c:lineChart><c:ser><c:smooth val="0"/></c:ser></c:lineChart>""")
+        },
+        {
+            "the dLbls Excel saves with every chart asks for nothing",
+            ChartConstruct.DataLabels,
+            Plot("""<c:barChart><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls></c:barChart>""")
+        },
+        {
+            "a deleted dLbls asks for nothing, whatever its flags say",
+            ChartConstruct.DataLabels,
+            Plot("""<c:pieChart><c:dLbls><c:delete val="1"/><c:showVal val="1"/></c:dLbls></c:pieChart>""")
+        },
+        {
+            "the size of a bubble is no label beside columns",
+            ChartConstruct.DataLabels,
+            Plot("""<c:barChart><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="1"/></c:dLbls></c:barChart>""")
+        },
+        {
+            "the size of a bubble is no label of a doughnut",
+            ChartConstruct.DataLabels,
+            Plot("""<c:doughnutChart><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="1"/></c:dLbls></c:doughnutChart>""")
+        },
+        {
+            "a plot's dLbls where every series says no",
+            ChartConstruct.DataLabels,
+            Plot("""<c:barChart><c:ser><c:dLbls><c:delete val="1"/></c:dLbls></c:ser><c:ser><c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls></c:ser><c:dLbls><c:showVal val="1"/></c:dLbls></c:barChart>""")
+        },
+        {
+            "the dLbls of a series Excel filters out",
+            ChartConstruct.DataLabels,
+            Plot("""<c:barChart><c:ser/><c:extLst><c:ext uri="x"><c15:filteredBarSeries xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:ser><c:dLbls><c:showVal val="1"/></c:dLbls></c15:ser></c15:filteredBarSeries></c:ext></c:extLst></c:barChart>""")
+        },
+        {
+            "a deleted dLbls of a bubble chart asks for no size either",
+            ChartConstruct.DataLabels,
+            Plot("""<c:bubbleChart><c:dLbls><c:delete val="1"/><c:showBubbleSize val="1"/></c:dLbls></c:bubbleChart>""")
         },
         {
             "an explosion of zero is not an explosion",
@@ -336,6 +454,33 @@ public sealed class ChartPartsTests
         detection.Failure.ShouldBeNull(label);
         detection.Constructs.ShouldNotContain(construct, label);
     }
+
+    /// <summary>
+    /// §4.9: a series that states no <c>c:smooth</c> is straight in a workbook Excel 2007 saved last and a
+    /// curve in any other, a <c>c:dLbls</c> without a flag shows nothing there and everything in any other, and
+    /// the pass names what is drawn.
+    /// </summary>
+    [Theory]
+    [InlineData("""<fileVersion appName="xl" lastEdited="4"/>""", false)]
+    [InlineData("""<fileVersion appName="xl" lastEdited="7"/>""", true)]
+    [InlineData("", true)]
+    public void What_a_series_leaves_unsaid_goes_by_who_saved_the_workbook(string fileVersion, bool said)
+    {
+        CompatibilityReport report = ChartRun.PackageReport(fileVersion, Plot("<c:lineChart><c:ser><c:dLbls/></c:ser></c:lineChart>"));
+
+        report.Features.ShouldContain(static entry => entry.Id == Features.F_CHT_Line);
+        report.Features.Any(static entry => entry.Id == Features.F_CHT_Smooth).ShouldBe(said);
+        report.Features.Any(static entry => entry.Id == Features.F_CHT_DataLabels).ShouldBe(said);
+    }
+
+    /// <summary>Who saved the workbook is asked before the workbook part is read for itself, and that read says what is wrong with it.</summary>
+    [Theory]
+    [InlineData("<fileVersion")]
+    [InlineData(null)]
+    public void A_workbook_part_that_cannot_be_read_costs_no_chart_its_row(string? workbook) =>
+        ChartRun.PackageReport(workbook ?? $"""<fileVersion appName="{new string('x', 40_000)}"/>""", Plot("<c:lineChart><c:ser/></c:lineChart>"))
+            .Warnings.Select(static warning => warning.Code)
+            .ShouldBe([ChartWarnings.ChartNotRendered]);
 
     [Fact]
     public void The_matrix_covers_every_row_of_the_FS_detection_table()
@@ -600,9 +745,6 @@ public sealed class ChartPartsTests
     {
         var builder = new ReportBuilder(ChartRun.Messages);
 
-        Should.Throw<ArgumentNullException>(() => ChartParts.Detect(null!))
-            .ParamName.ShouldBe("reader");
-
         // One arm per parameter, each with the other three real, and the ParamName asserted. Four
         // nulls in one call only ever proves the FIRST guard fires: `package` throws and the other
         // three are never reached, so they could be missing entirely and this test would pass.
@@ -610,6 +752,13 @@ public sealed class ChartPartsTests
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var package = GuardedPackage.Open(RepoPaths.FixtureFile(Fixture, Main), governor);
         var graph = OpcPartGraph.Build(package, governor, builder);
+
+        using var bytes = new MemoryStream("<a/>"u8.ToArray());
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "xl/charts/chart1.xml");
+        Should.Throw<ArgumentNullException>(() => ChartParts.Detect(null!, governor))
+            .ParamName.ShouldBe("reader");
+        Should.Throw<ArgumentNullException>(() => ChartParts.Detect(reader, null!))
+            .ParamName.ShouldBe("governor");
 
         Should.Throw<ArgumentNullException>(() => ChartParts.Report(null!, graph, governor, builder))
             .ParamName.ShouldBe("package");

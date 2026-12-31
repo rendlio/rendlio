@@ -78,7 +78,7 @@ exit 1 for its font: the text is Aptos Narrow, which has no metric-compatible op
 and the difference is stated rather than accidental (FS-09 §5). A diagnose runs no LAYOUT, so it
 offers no chart part to a renderer and each of the three keeps FS-05 §12's sentence: **W4021**, and
 every construct §12's table keys on reported `unsupported`, three times — `F-CHT-axis-category`,
-`F-CHT-axis-numfmt`, `F-CHT-axis-value`, `F-CHT-column-clustered`, `F-CHT-data-labels`,
+`F-CHT-axis-numfmt`, `F-CHT-axis-value`, `F-CHT-column-clustered`,
 `F-CHT-gridlines`, `F-CHT-legend`, `F-CHT-manual-layout`, `F-CHT-series-colors` and
 `F-CHT-title` — with a detail that names the verb rather than implying a render. That is FS-05 Open
 32 (l)'s documented fallback for a verb that runs no LAYOUT, and it is why FS-09 §4 makes a

@@ -152,7 +152,7 @@ public sealed class DiagnoseConvertRungTests
             "same: three line charts with markers, one per c:dispBlanksAs value, which the conversion "
             + "draws and a diagnose leaves at FS-05 §12's sentence.",
         ["CHT/manual-layout"] =
-            "same, over three clustered column charts carrying manual layouts and data labels.",
+            "same, over three clustered column charts carrying manual layouts.",
         ["CHT/no-cache-detect"] =
             "same, over two clustered column charts — one whose series carries no value cache, which "
             + "the conversion draws as no-data with W4001, and one stating no series at all.",

@@ -389,6 +389,47 @@ public sealed partial class ChartRendererTests
         SeriesPolylines(plan).Select(static op => string.Concat(op.Path.Select(static seg => seg.Cmd))).ShouldBe([drawn, "MLL"]);
     }
 
+    /// <summary>§12: a scatter that is left out, here on the axes of horizontal bars, has a curve by its series and not by its style.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(null, true)]
+    public void A_scatter_that_is_left_out_names_a_curve_by_its_series_and_not_by_its_style(bool? smooth, bool named)
+    {
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar };
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.SmoothMarker, ScatterSeriesOf(2, [1, 2], [3, 4], null) with { Smooth = smooth }) with { AxisIds = [1, 2] };
+        Plan(Chart(bars, Axes()) with { PlotArea = new PlotArea(null, [bars, scatter], Axes(), null, null) }).ShouldNotBeNull();
+
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
+        report.Features.Any(static entry => entry.Id == Features.F_CHT_Smooth).ShouldBe(named);
+    }
+
+    /// <summary>§4.8: a series goes by its own <c>c:dLbls</c>, and by its plot's where it has none, in a plot that is left out too.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_scatter_that_is_left_out_names_labels_by_its_series_own_word(bool own, bool named)
+    {
+        var on = new DataLabels(
+            Deleted: false,
+            ShowLegendKey: false,
+            ShowValue: true,
+            ShowCategoryName: false,
+            ShowSeriesName: false,
+            ShowPercent: false,
+            ShowBubbleSize: false,
+            Position: null,
+            Separator: null,
+            NumberFormat: null,
+            TxPr: null);
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar };
+        DataLabels? word = own ? on with { ShowValue = false } : null;
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(2, [1, 2], [3, 4], null) with { Labels = word }) with { AxisIds = [1, 2], Labels = on };
+        Plan(Chart(bars, Axes()) with { PlotArea = new PlotArea(null, [bars, scatter], Axes(), null, null) }).ShouldNotBeNull();
+
+        Report().Features.Any(static entry => entry.Id == Features.F_CHT_DataLabels).ShouldBe(named);
+    }
+
     /// <summary>§3.6: a series' own <c>c:smooth</c> is a curve whatever the style, and is <c>rendered</c>.</summary>
     [Fact]
     public void A_smooth_series_is_a_curve_under_a_straight_style()

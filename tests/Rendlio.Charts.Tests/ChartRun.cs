@@ -212,7 +212,7 @@ internal static class ChartRun
         using var bytes = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
         using XmlReader reader = GuardedXml.CreateReader(bytes, governor, "xl/charts/chart1.xml");
 
-        return ChartParts.Detect(reader);
+        return ChartParts.Detect(reader, governor);
     }
 
     /// <summary>The part name a markup-level model read is given, and the one its model carries.</summary>
@@ -285,7 +285,33 @@ internal static class ChartRun
     /// <returns>The model.</returns>
     internal static ChartSpace PackageModel(string workbook, string chart)
     {
-        byte[] container = Zip(
+        var builder = new ReportBuilder(Messages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var stream = new MemoryStream(OneChart(workbook, chart), writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, builder);
+
+        return ChartReader.Read(package, graph, governor, builder, theme: null).Values.ToList().ShouldHaveSingleItem();
+    }
+
+    /// <summary>What §12's pass reports of the one chart part of such a package.</summary>
+    /// <param name="workbook">What stands first in the workbook part.</param>
+    /// <param name="chart">The chart part.</param>
+    /// <returns>The report.</returns>
+    internal static CompatibilityReport PackageReport(string workbook, string chart)
+    {
+        byte[] container = OneChart(workbook, chart);
+        var builder = new ReportBuilder(Messages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        ChartParts.Report(package, OpcPartGraph.Build(package, governor, builder), governor, builder);
+
+        return builder.Build(Envelope(container));
+    }
+
+    private static byte[] OneChart(string workbook, string chart) =>
+        Zip(
         [
             ("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"""),
             ("_rels/.rels", Rels(("rId1", "officeDocument", "xl/workbook.xml"))),
@@ -297,14 +323,6 @@ internal static class ChartRun
             ("xl/drawings/_rels/drawing1.xml.rels", Rels(("rId1", "chart", "../charts/chart1.xml"))),
             (ModelPart, chart),
         ]);
-        var builder = new ReportBuilder(Messages);
-        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
-        using var stream = new MemoryStream(container, writable: false);
-        using var package = GuardedPackage.Open(stream, governor);
-        var graph = OpcPartGraph.Build(package, governor, builder);
-
-        return ChartReader.Read(package, graph, governor, builder, theme: null).Values.ToList().ShouldHaveSingleItem();
-    }
 
     private static ReportEnvelope Envelope(byte[] container) => new(
         new EngineInfo("0.0.0", "1970-01-01"),

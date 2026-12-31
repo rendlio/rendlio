@@ -46,7 +46,7 @@ internal static class ChartPartParse
         using var stream = new MemoryStream(bytes, writable: false);
         using XmlReader reader = GuardedXml.CreateReader(stream, governor, PartName);
 
-        ChartDetection detection = ChartParts.Detect(reader);
+        ChartDetection detection = ChartParts.Detect(reader, governor);
 
         // Touched so the pass's own output cannot be optimised away, and because the property is
         // where W4021's {types} is composed — a formatting path a hostile part reaches.

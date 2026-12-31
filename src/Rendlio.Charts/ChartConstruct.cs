@@ -91,13 +91,13 @@ public enum ChartConstruct
     /// </summary>
     SeriesColors,
 
-    /// <summary>§3.2, §3.5 and §3.6 — <c>c:smooth</c>, or a smooth <c>c:scatterStyle</c>.</summary>
+    /// <summary>§3.6 — a curve: a <c>c:smooth</c>, or a line or scatter series that has none (§4.9).</summary>
     Smooth,
 
     /// <summary>§4.5 and W4005 — <c>c:manualLayout</c> under <c>c:plotArea/c:layout</c>.</summary>
     ManualLayout,
 
-    /// <summary>§4.8 and W4013 — a <c>c:dLbls</c> that is not deleted.</summary>
+    /// <summary>§4.8 and W4013 — a <c>c:dLbls</c> that asks for a label.</summary>
     DataLabels,
 
     /// <summary>§3.3 — <c>c:explosion</c> greater than zero.</summary>

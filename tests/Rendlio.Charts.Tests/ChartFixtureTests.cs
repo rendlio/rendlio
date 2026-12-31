@@ -314,7 +314,8 @@ public sealed class ChartFixtureTests
 
         // And the ones that recur, so an entry that only ever recorded its first occurrence is
         // visible as a short list rather than as a missing id.
-        Locations(run, Features.F_CHT_Smooth).ShouldBe(["xl/charts/chart4.xml", "xl/charts/chart6.xml"]);
+        Locations(run, Features.F_CHT_Smooth)
+            .ShouldBe(["xl/charts/chart4.xml", "xl/charts/chart6.xml", "xl/charts/chart7.xml"]);
         Locations(run, Features.F_CHT_Line)
             .ShouldBe(["xl/charts/chart4.xml", "xl/charts/chart7.xml"]);
 
@@ -348,7 +349,10 @@ public sealed class ChartFixtureTests
         // direct child — is not. Three would be the delete-guard gone; one would be the per-point
         // c:delete of chart6 wrongly switching off the whole element.
         run.Feature(Features.F_CHT_DataLabels).Count.ShouldBe(2);
-        run.Feature(Features.F_CHT_Smooth).Count.ShouldBe(2);
+
+        // Three: chart4 states its curve, chart6 and chart7's line leave it to Excel, which draws one (§3.6),
+        // and chart5 says no.
+        run.Feature(Features.F_CHT_Smooth).Count.ShouldBe(3);
         run.Feature(Features.F_CHT_Markers).Count.ShouldBe(1);
         run.Feature(Features.F_CHT_ManualLayout).Count.ShouldBe(1);
         run.Feature(Features.F_CHT_PieExplosion).Count.ShouldBe(1);

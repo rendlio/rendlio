@@ -127,8 +127,8 @@ public enum ScatterStyle
 /// <param name="Smooth">
 /// <c>c:smooth/@val</c> on the plot itself, or <see langword="null"/> when absent — the
 /// <c>CT_LineChart</c> child beside the show-markers flag, a different element from the
-/// <c>c:smooth</c> a series carries (<see cref="ChartSeries.Smooth"/>). §12's <c>F-CHT-smooth</c>
-/// row keys on <c>c:smooth</c> whatever its parent, so the renderer owes this one an entry too.
+/// <c>c:smooth</c> a series carries (<see cref="ChartSeries.Smooth"/>). It counts for the series that
+/// state none of their own (§3.6).
 /// </param>
 public sealed record ChartPlot(
     string Element,

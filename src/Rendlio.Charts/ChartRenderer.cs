@@ -552,23 +552,22 @@ internal sealed partial class ChartPlanBuilder
     /// are §12's own rows, read off the model rather than the markup: a series' <c>c:marker</c> whose
     /// symbol is not <c>none</c> (a symbol-less one included, and one that a line or a scatter does not state at
     /// all, which Excel draws too), a point's <c>c:symbol</c> that is not
-    /// <c>none</c>, a <c>c:smooth</c> of 1 or a smooth <c>c:scatterStyle</c>, a <c>c:dLbls</c> that is
-    /// not deleted, a <c>c:explosion</c> above 0. Nothing is drawn, so no rendering code (W4013)
+    /// <c>none</c>, a curve (§3.6), a <c>c:dLbls</c> that asks for a label (§4.8), a <c>c:explosion</c>
+    /// above 0. Nothing is drawn, so no rendering code (W4013)
     /// is raised: the plot's own W4002 or W4019 is the sentence, and these are its rows.
     /// </remarks>
     private void ReportOmittedConstructs(ChartPlot plot, string detail)
     {
         bool markers = false;
-        bool smooth = plot.Smooth == true
-            || plot.ScatterStyle is ScatterStyle.Smooth or ScatterStyle.SmoothMarker;
-        bool labels = LabelsRequested(plot.Labels);
+        bool smooth = false;
+        bool labels = false;
         bool explosion = false;
 
         foreach (ChartSeries one in plot.Series)
         {
             markers |= StatesMarkers(one) || (one.Marker is null && plot.Element is "lineChart" or "scatterChart");
             smooth |= one.Smooth == true;
-            labels |= LabelsRequested(one.Labels);
+            labels |= LabelsRequested(one.Labels ?? plot.Labels);
             explosion |= StatesExplosion(one);
         }
 

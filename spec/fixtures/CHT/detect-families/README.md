@@ -28,8 +28,8 @@ registry fails here rather than going quietly uncovered.
 | `xl/charts/chart3.xml` | clustered bar, **`c:grouping` absent** | `bar-clustered`, `series-colors`, `axis-category`, `axis-value` |
 | `xl/charts/chart4.xml` | line with markers, `c:smooth val="1"`, a plot-area manual layout, labels **deleted** | `line`, `series-colors`, `markers`, `smooth`, `manual-layout`, `axis-category`, `axis-value` |
 | `xl/charts/chart5.xml` | the same `c:lineChart` element under `percentStacked`, `c:smooth val="0"` | `stacked`, `series-colors`, `axis-category`, `axis-value` |
-| `xl/charts/chart6.xml` | scatter, `scatterStyle smoothMarker`, `c:symbol val="none"`, two value axes | `scatter`, `series-colors`, `smooth`, `axis-value`, `data-labels` |
-| `xl/charts/chart7.xml` | a **real combo**: area on a date/value pair, line on a second category/value pair | `area`, `line`, `series-colors`, `date-axis`, `axis-value`, `axis-category`, `secondary-axis` |
+| `xl/charts/chart6.xml` | scatter whose series states no `c:smooth`, `scatterStyle smoothMarker`, `c:symbol val="none"`, two value axes | `scatter`, `series-colors`, `smooth`, `axis-value`, `data-labels` |
+| `xl/charts/chart7.xml` | a **real combo**: area on a date/value pair, line on a second category/value pair, which states no `c:smooth` | `area`, `line`, `smooth`, `series-colors`, `date-axis`, `axis-value`, `axis-category`, `secondary-axis` |
 | `xl/charts/chart8.xml` | doughnut, `c:explosion val="0"` | `other`, `series-colors` |
 
 **The negative arms live in the same workbook as the positive ones**, because a rule with an
@@ -196,7 +196,7 @@ whole registry at `unsupported`, exit 2. A **conversion** draws the families of 
 | `chart3` (bar) | drawn, §3.1's transposed half | nothing of its own |
 | `chart4` (line with markers) | drawn, §3.2, §3.6 and §8 — its smoothed curve, its markers, both axes, in the rectangle its manual layout states (§4.5) | nothing of its own; its deleted labels request nothing |
 | `chart5` (percent-stacked line) | drawn, §3.2 — each value as its share of its category | nothing of its own |
-| `chart6` (scatter) | drawn, §3.5 — its `smoothMarker` style's curve on two value axes, without markers, because its symbol is `none`; its labels but the one a `c:delete` takes off | nothing of its own |
+| `chart6` (scatter) | drawn, §3.5 — the curve of a series that states no `c:smooth` (§3.6), on two value axes, without markers, because its symbol is `none`; its labels but the one a `c:delete` takes off | nothing of its own |
 | `chart7` (area + line) | drawn, §5.1 — the area on the pair its `c:areaChart` names, the line, a curve because it states no `c:smooth` (§3.6), on the second pair beside it | its `c:dateAx` stands over names and is laid out as a category axis: **W4017** and `F-CHT-date-axis` `approximated` |
 | `chart8` (doughnut) | nothing drawn — §12 | W4021 |
 

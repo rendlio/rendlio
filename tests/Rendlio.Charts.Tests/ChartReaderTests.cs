@@ -458,8 +458,8 @@ public sealed class ChartReaderTests
     public void A_line_plots_own_smooth_flag_is_kept_apart_from_its_series_flag()
     {
         // CT_LineChart carries a c:smooth of its own, after the show-markers flag, and a series
-        // carries another. §12's F-CHT-smooth row keys on either, so the model keeps both — and a
-        // plot that states nothing reads as nothing, not as 0.
+        // carries another. The plot's counts for the series that state none (§3.6), so the model keeps
+        // both — and a plot that states nothing reads as nothing, not as 0.
         ChartSpace? model = ChartRun.Model(Wrap("""
             <c:plotArea><c:lineChart><c:grouping val="standard"/>
             <c:ser><c:idx val="0"/><c:order val="0"/><c:smooth val="0"/></c:ser>

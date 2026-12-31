@@ -626,15 +626,16 @@ other (FS-03 §4.3, RE-1941). If the sheet is not in the print selection, its co
 nothing was asked of it. A `diagnose` has no selection and says `unsupported`.
 
 **What is read.** For every part reached by a `chart` relationship, one forward-only pass over the
-part's **element names**, plus the seven attributes named below. Nothing else: no `c:numCache`, no
+part's **element names**, plus the five attributes named below and each `c:dLbls` whole, by the method
+§1–§2's read has for it, so that both verbs give one answer on §4.8. Nothing else: no `c:numCache`, no
 `c:strCache`, no `c:pt`, no `c:f`, no `a:t` text. This pass on its own would read the part
 `streamed`; FS-01 §2.1's table says `fully parsed` because §1–§2's model read opens it a second time
 and consumes all of it — the read mode is the part's, not this pass's, and the two are separate
 stages that happen to walk the same parts (**Open 14**). Only elements in the ChartML namespace
 (`…/drawingml/2006/chart`) are dispatched on, so
 the DrawingML a chart embeds — `a:ln`, `a:solidFill`, a title's `a:p`/`a:r`/`a:t` — decides nothing.
-No other namespace is named: a part whose **root** is outside ChartML is `F-CHT-other` by that fact
-alone. **For every part reached by a `chart` relationship OR by the `chartEx` relationship type §1
+No other namespace is named but the labels' own extension: a part whose **root** is outside ChartML is
+`F-CHT-other` by that fact alone. **For every part reached by a `chart` relationship OR by the `chartEx` relationship type §1
 names**, which is what makes that arm reachable: a chartEx part carries an MS-namespaced type of its
 own, and FS-01 §2.1's row for it is what puts it in front of this pass at all.
 
@@ -663,7 +664,7 @@ column-clustered because its `c:barDir` and `c:grouping` were *absent*, and a tr
 absence. So a chart part cut short mid-plot yields W4021 naming the element (`{types}` is what the
 file said) and no family id for it, with W4020 at severity `error` saying why. The eight rows §12
 decides at an element's end — the seven a chart-type element yields between them, and
-`F-CHT-data-labels` — are the ones this can reach.
+`F-CHT-smooth` — are the ones this can reach, and a `c:dLbls` cut short is not reported either.
 
 | evidence in the chart part | feature id | source of the reading |
 |---|---|---|
@@ -685,9 +686,9 @@ decides at an element's end — the seven a chart-type element yields between th
 | `c:symbol` whose `@val` is not `none`, **or a `c:marker` whose parent is `c:ser` and which has no `c:symbol` child** | `F-CHT-markers` | §8 — the second arm is measured: a chart whose `c:symbol` elements are removed still draws the §8 cycle, so a bare `c:marker` on a series is a marker (the unpublished oracle-probe record FS-05-open-1-13 §5). The parent test is what keeps `<c:marker val="1"/>` out: that is a **different element** — a show-markers flag, a direct child of `c:lineChart`, childless by definition — and keying on it would report a marker for a chart whose every series says `none`. |
 | `c:numFmt` whose parent is `c:valAx`, `c:catAx` or `c:dateAx` | `F-CHT-axis-numfmt` | §5's axis-number-format paragraph |
 | `c:ser` | `F-CHT-series-colors` | §7 — a series has to be given a colour and §7 is the rule that gives it. The narrower reading (only a series with no explicit `c:spPr` solidFill) is **rejected**: Excel writes no explicit colour for series 1–6 of an 18-series chart and does write one for 7–18 (the unpublished oracle-probe record FS-05-open-1-13 §6), so that reading fires on some series of a chart and not others, at a granularity §12 — which reports per part — cannot express. |
-| `c:smooth` `@val` `1`, or `c:scatterStyle` `smooth`/`smoothMarker` | `F-CHT-smooth` | §3.2, §3.5, W4004 |
+| a `c:ser` whose `c:smooth` is `1`, or one of a `c:lineChart` or a `c:scatterChart` that has none, where its plot's own `c:smooth` or §4.9 makes it a curve. `c:scatterStyle` decides nothing | `F-CHT-smooth` | §3.5, §3.6 |
 | `c:manualLayout` whose parent chain is `c:plotArea`/`c:layout` | `F-CHT-manual-layout` | §4.5, W4005 |
-| `c:dLbls` carrying no `c:delete` `@val` `1` | `F-CHT-data-labels` | §4.8's "requests them", W4013 |
+| `c:dLbls` that asks for a label (§4.8, and §4.9 for a flag it leaves out), in a bubble chart for the size too; a plot's own counts only for a `c:ser` that has none. One whose flags are all 0, which Excel saves with every chart, asks for nothing | `F-CHT-data-labels` | §4.8's "requests them", W4013 |
 | `c:explosion` `@val` greater than 0 | `F-CHT-pie-explosion` | §3.3 |
 
 The ten M1S rows this table shares with `tests/Rendlio.Harness/CorpusBatch.cs` carry the evidence

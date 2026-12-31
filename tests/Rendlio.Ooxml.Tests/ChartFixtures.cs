@@ -476,7 +476,7 @@ internal static partial class ChartFixtures
     /// marker, a per-point <c>c:delete</c> inside a <c>c:dLbl</c> leaves the enclosing
     /// <c>c:dLbls</c> a live request, and a scatter's <b>two</b> <c>c:valAx</c> are its primary pair
     /// rather than a secondary one — the case §12's axis-count proxy must not fire on. The smooth
-    /// row is reached here through <c>c:scatterStyle</c> rather than <c>c:smooth</c>.
+    /// row is reached here by a series that states no <c>c:smooth</c>.
     /// </summary>
     private static string Scatter() => ChartSpace(
         title: """<c:autoTitleDeleted val="1"/>""",

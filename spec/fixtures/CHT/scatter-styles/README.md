@@ -249,7 +249,7 @@ being refused.
 draws"). A diagnose runs no LAYOUT, so it offers the seven chart parts to no renderer and each keeps
 FS-05 §12's sentence: **W4021** seven times, and every construct §12's table keys on `unsupported` —
 `F-CHT-scatter`, `F-CHT-axis-value`, `F-CHT-axis-numfmt`, `F-CHT-gridlines`, `F-CHT-legend`,
-`F-CHT-markers`, `F-CHT-series-colors`, `F-CHT-smooth` and `F-CHT-title` — with a detail naming the
+`F-CHT-markers`, `F-CHT-series-colors` and `F-CHT-title` — with a detail naming the
 verb. That is FS-05 Open 32 (l)'s documented fallback.
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
 **asserts that the two verbs differ**, so the day a diagnose grades a chart without a page the row

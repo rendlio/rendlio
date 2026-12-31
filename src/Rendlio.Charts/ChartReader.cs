@@ -28,7 +28,8 @@ namespace Rendlio.Charts;
 /// <see cref="ChartParts.Report"/>, and a second entry from this read would say the same thing
 /// twice.</para>
 /// <para><b>Why the part is read twice, and why that is not a factoring mistake.</b> §12's pass
-/// dispatches on every ChartML element <em>wherever it sits</em> and reads element names only;
+/// dispatches on every ChartML element <em>wherever it sits</em> and reads element names only, but
+/// for a <c>c:dLbls</c>, which <see cref="ReadDataLabels"/> reads for both;
 /// this read consumes the subtrees it does not model and descends into the DrawingML §12 ignores.
 /// Folding them into one traversal would change what §12 reports on markup that nests a ChartML
 /// element inside a DrawingML one, and §12's output is pinned end to end by
@@ -229,7 +230,7 @@ public static class ChartReader
     private const string Chart2012Namespace = "http://schemas.microsoft.com/office/drawing/2012/chart";
 
     /// <summary>Whether the workbook's <c>fileVersion/@lastEdited</c> is Excel 2007's <c>4</c> (FS-05 §4.9).</summary>
-    private static bool LastEditedByExcel2007(
+    internal static bool LastEditedByExcel2007(
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
@@ -243,19 +244,36 @@ public static class ChartReader
         // fileVersion is the workbook's first child: nothing after it is read.
         return PartReader.Read(package, governor, report, workbook, PartRequirement.Optional, static reader =>
         {
-            while (reader.Read())
+            try
             {
-                if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+                while (reader.Read())
                 {
-                    return string.Equals(reader.LocalName, "fileVersion", StringComparison.Ordinal)
-                        ? reader.GetAttribute("lastEdited") ?? string.Empty
-                        : string.Empty;
+                    if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+                    {
+                        return string.Equals(reader.LocalName, "fileVersion", StringComparison.Ordinal)
+                            ? reader.GetAttribute("lastEdited") ?? string.Empty
+                            : string.Empty;
+                    }
                 }
+            }
+            catch (Exception fault) when (fault is XmlException or ContainerGuardException)
+            {
+                // §12's pass asks before the workbook part is read for itself. That read says what is wrong
+                // with it, and the charts keep their rows in the report (Open 14).
             }
 
             return string.Empty;
         }) == "4";
     }
+
+    /// <summary>
+    /// One <c>c:dLbls</c> by itself, for §12's pass, which asks it whether labels are wanted (§4.8).
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element, and left on its end tag.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <returns>What the element states, without a theme to resolve a colour against.</returns>
+    internal static DataLabels ReadDataLabels(XmlReader reader, ResourceGovernor governor) =>
+        new Pass(string.Empty, theme: null, governor, hasStylePart: false).ReadDataLabels(reader);
 
     /// <summary>Whether a chart part states a <c>c14:style</c>, read past FS-01 §2.3's filter.</summary>
     private static bool StatesStyle2010(
@@ -1680,7 +1698,7 @@ public static class ChartReader
             return deleted ? index : null;
         }
 
-        private DataLabels ReadDataLabels(XmlReader reader)
+        internal DataLabels ReadDataLabels(XmlReader reader)
         {
             bool deleted = false;
             bool? legendKey = null;

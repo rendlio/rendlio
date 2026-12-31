@@ -17,11 +17,11 @@ namespace Rendlio.Charts;
 /// <c>F-CHT-axis-category</c> and sixteen more — so one aggregate id would leave every one of those
 /// pairs still failing while adding a registry row for nothing. §12's table is therefore
 /// construct-by-construct, and <see cref="Detect"/> is the pass that reads it.</para>
-/// <para><b>Element names, and seven attributes.</b> The pass reads what an element <em>is</em> and,
+/// <para><b>Element names, and five attributes.</b> The pass reads what an element <em>is</em> and,
 /// where §12's row turns on one, its <c>@val</c>: <c>c:barDir</c>, <c>c:grouping</c>,
-/// <c>c:symbol</c>, <c>c:smooth</c>, <c>c:scatterStyle</c>, <c>c:explosion</c> and the
-/// <c>c:delete</c> that switches a <c>c:dLbls</c> off. No cached series values, no category
-/// strings, no <c>c:f</c>, no title text — the report carries no cell contents (ENG-12, FS-09 §5)
+/// <c>c:symbol</c>, <c>c:smooth</c> and <c>c:explosion</c>. A <c>c:dLbls</c> it hands whole to
+/// <see cref="ChartReader"/>, which says for both verbs whether it asks for a label (§4.8). No
+/// cached series values, no category strings, no <c>c:f</c>, no title text — the report carries no cell contents (ENG-12, FS-09 §5)
 /// and a detection needs none of it. Only the ChartML namespace is dispatched on, so the DrawingML
 /// a chart embeds decides nothing: an <c>a:t</c> inside a title is skipped, and so is every
 /// <c>a:ln</c> and <c>a:solidFill</c>.</para>
@@ -207,6 +207,7 @@ public static class ChartParts
             Sheets = SourcesOf(graph, PartRole.Drawing),
         };
         var seen = new HashSet<string>(OpcPartName.Comparer);
+        bool? excel2007 = null;
 
         foreach (GraphPart part in graph.OfRole(PartRole.Chart))
         {
@@ -218,13 +219,15 @@ public static class ChartParts
                 continue;
             }
 
+            // Who saved the workbook last decides what a series is that states no c:smooth (§4.9).
+            bool saved2007 = excel2007 ??= ChartReader.LastEditedByExcel2007(package, graph, governor, report);
             ChartDetection detection = PartReader.Read(
                 package,
                 governor,
                 report,
                 entry,
                 PartRequirement.Optional,
-                Detect)
+                reader => Detect(reader, governor, saved2007))
                 // PartReader returns null only from its own XmlException arm, which cannot fire
                 // here because Detect catches XmlException and reports the position as W4020's
                 // detail instead. Coalesced rather than asserted: a null would otherwise be a
@@ -250,15 +253,23 @@ public static class ChartParts
     /// A reader positioned before the part's content, already hardened (FS-12 §4) and already
     /// resolving <c>mc:AlternateContent</c> (FS-01 §2.3).
     /// </param>
+    /// <param name="governor">The run's governor, for the checkpoint each single label takes.</param>
+    /// <param name="excel2007">
+    /// Whether Excel 2007 saved the workbook last, where a series that states no <c>c:smooth</c> is
+    /// straight (§4.9).
+    /// </param>
     /// <returns>
     /// What the pass found. <see cref="ChartDetection.Failure"/> is non-null when the part was not
     /// well-formed, and the constructs found before that point are still returned.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
-    public static ChartDetection Detect(XmlReader reader)
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="reader"/> or <paramref name="governor"/> is null.
+    /// </exception>
+    public static ChartDetection Detect(XmlReader reader, ResourceGovernor governor, bool excel2007 = false)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        return new Pass().Run(reader);
+        ArgumentNullException.ThrowIfNull(governor);
+        return new Pass(governor, excel2007).Run(reader);
     }
 
     /// <summary>
@@ -385,10 +396,10 @@ public static class ChartParts
     /// <summary>
     /// The state of one forward pass. A class rather than a pile of <c>ref</c> locals because
     /// eight of §12's rows are decided at an element's <em>end</em> — a chart type by the grouping
-    /// inside it, a <c>c:dLbls</c> by whether it carries a <c>c:delete</c> — and the ancestor chain
+    /// inside it, a curve by what its series and their plot state — and the ancestor chain
     /// has to be carried alongside.
     /// </summary>
-    private sealed class Pass
+    private sealed class Pass(ResourceGovernor governor, bool excel2007)
     {
         private readonly List<ChartConstruct> _constructs = [];
         private readonly List<string> _types = [];
@@ -400,8 +411,19 @@ public static class ChartParts
         private string? _plot;
         private string? _barDirection;
         private string? _grouping;
-        private bool _labelsOpen;
-        private bool _labelsDeleted;
+
+        /// <summary>
+        /// What the <c>c:ser</c> now open, and its plot, state as <c>c:smooth</c>;
+        /// <see langword="null"/> for nothing.
+        /// </summary>
+        private bool? _smooth;
+        private bool? _plotSmooth;
+
+        /// <summary>Whether a <c>c:ser</c> of the plot now open states no <c>c:smooth</c>.</summary>
+        private bool _smoothUnstated;
+
+        /// <summary>The <c>c:ser</c> of the plot now open, and those of them with a <c>c:dLbls</c> of their own.</summary>
+        private (int All, int Labelled) _series;
 
         /// <summary>
         /// Axis elements seen in the <c>c:plotArea</c> currently open — the count §12's
@@ -439,11 +461,6 @@ public static class ChartParts
             "not well-formed XML at line {0}, column {1}",
             exception.LineNumber,
             exception.LinePosition);
-
-        /// <summary>An OOXML boolean attribute: <c>1</c>/<c>true</c> are set, everything else is not.</summary>
-        private static bool IsSet(string? value) =>
-            string.Equals(value, "1", StringComparison.Ordinal)
-            || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsChartMl(XmlReader reader) =>
             string.Equals(reader.NamespaceURI, ChartNamespace, StringComparison.Ordinal);
@@ -493,6 +510,12 @@ public static class ChartParts
                 }
 
                 string name = reader.LocalName;
+                if (string.Equals(name, "dLbls", StringComparison.Ordinal))
+                {
+                    Labels(reader);
+                    continue;
+                }
+
                 bool empty = reader.IsEmptyElement;
 
                 Open(name, reader);
@@ -500,8 +523,7 @@ public static class ChartParts
                 if (empty)
                 {
                     // No EndElement is coming and it was never pushed, so the element's own end is
-                    // here. Eight of §12's rows are decided at an end, and `<c:dLbls/>` — a request
-                    // for the default labels — is one of them.
+                    // here. Eight of §12's rows are decided at an end.
                     Finish(name);
                 }
                 else
@@ -524,6 +546,9 @@ public static class ChartParts
                     _plot = name;
                     _barDirection = null;
                     _grouping = null;
+                    _plotSmooth = null;
+                    _smoothUnstated = false;
+                    _series = default;
                     Name(name);
                     break;
 
@@ -571,6 +596,8 @@ public static class ChartParts
                     break;
 
                 case "ser":
+                    _smooth = null;
+                    _series.All++;
                     Record(ChartConstruct.SeriesColors);
                     break;
 
@@ -599,22 +626,15 @@ public static class ChartParts
                     break;
 
                 case "smooth":
-                    if (IsSet(reader.GetAttribute("val")))
+                    // A series' own word, or its plot's for the series that state none (§3.6). A series Excel
+                    // filters out stands in an extension of the plot, and its word is neither.
+                    if (string.Equals(Parent(), "ser", StringComparison.Ordinal))
                     {
-                        Record(ChartConstruct.Smooth);
+                        _smooth = ChartXml.Flag(reader);
                     }
-
-                    break;
-
-                case "scatterStyle":
-                    switch (reader.GetAttribute("val"))
+                    else if (string.Equals(Parent(), _plot, StringComparison.Ordinal))
                     {
-                        case "smooth":
-                        case "smoothMarker":
-                            Record(ChartConstruct.Smooth);
-                            break;
-                        default:
-                            break;
+                        _plotSmooth = ChartXml.Flag(reader);
                     }
 
                     break;
@@ -628,24 +648,6 @@ public static class ChartParts
                         && string.Equals(Grandparent(), "plotArea", StringComparison.Ordinal))
                     {
                         Record(ChartConstruct.ManualLayout);
-                    }
-
-                    break;
-
-                case "dLbls":
-                    _labelsOpen = true;
-                    _labelsDeleted = false;
-                    break;
-
-                case "delete":
-                    // §4.8's "requests them": Excel writes `<c:dLbls><c:delete val="1"/></c:dLbls>`
-                    // for a chart with labels switched off, and that is not a request. A direct
-                    // child only — a c:delete inside a c:dLbl switches off one point's label while
-                    // the rest still show, and a c:delete inside an axis is a different rule
-                    // entirely (§4.4 keeps a deleted axis's scale).
-                    if (_labelsOpen && string.Equals(Parent(), "dLbls", StringComparison.Ordinal))
-                    {
-                        _labelsDeleted |= IsSet(reader.GetAttribute("val"));
                     }
 
                     break;
@@ -666,6 +668,7 @@ public static class ChartParts
                 default:
                     if (OtherFamilies.Contains(name))
                     {
+                        _series = default;
                         Record(ChartConstruct.Other);
                         Name(name);
                     }
@@ -676,26 +679,30 @@ public static class ChartParts
 
         /// <summary>
         /// The one row §12 decides at an element's end besides the seven a chart-type element
-        /// yields between them — <c>F-CHT-data-labels</c> — plus the plot's own family, which is
+        /// yields between them — <c>F-CHT-smooth</c> — plus the plot's own family, which is
         /// where those seven are settled. Eight rows in all.
         /// </summary>
         private void Finish(string name)
         {
-            if (string.Equals(name, "dLbls", StringComparison.Ordinal))
+            if (string.Equals(name, "ser", StringComparison.Ordinal))
             {
-                if (_labelsOpen && !_labelsDeleted)
+                _smoothUnstated |= _smooth is null;
+                if (_smooth == true)
                 {
-                    Record(ChartConstruct.DataLabels);
+                    Record(ChartConstruct.Smooth);
                 }
 
-                _labelsOpen = false;
-                _labelsDeleted = false;
                 return;
             }
 
             if (!string.Equals(name, _plot, StringComparison.Ordinal))
             {
                 return;
+            }
+
+            if (_smoothUnstated && ChartUnstated.IsCurve(null, _plotSmooth, excel2007) && name is "lineChart" or "scatterChart")
+            {
+                Record(ChartConstruct.Smooth);
             }
 
             Record(Family(name, _barDirection, _grouping));
@@ -736,6 +743,35 @@ public static class ChartParts
         }
 
         private static bool IsStacked(string? grouping) => grouping is "stacked" or "percentStacked";
+
+        /// <summary>
+        /// §4.8: the element read whole, by the method a conversion reads it with, and what it leaves out
+        /// filled in by the same rule (§4.9), so that the two verbs cannot disagree on whether it asks for a label.
+        /// </summary>
+        private void Labels(XmlReader reader)
+        {
+            string parent = Parent() ?? string.Empty;
+            DataLabels labels = ChartUnstated.Complete(ChartReader.ReadDataLabels(reader, governor), excel2007, pie: false)!;
+            if (string.Equals(parent, "ser", StringComparison.Ordinal))
+            {
+                _series.Labelled++;
+            }
+            else if (!ChartTypeElements.Contains(parent) || (_series.All > 0 && _series.Labelled == _series.All))
+            {
+                // A plot's labels are for its series that have none of their own, and a series Excel filters
+                // out stands in an extension of the plot: these are in nobody's picture.
+                return;
+            }
+
+            if (labels.Requested || (_open.Contains("bubbleChart", StringComparer.Ordinal) && ShowsSize(labels)))
+            {
+                Record(ChartConstruct.DataLabels);
+            }
+        }
+
+        /// <summary>What a bubble chart, which nothing draws, can show as well: the size of its bubbles.</summary>
+        private static bool ShowsSize(DataLabels labels) =>
+            !labels.Deleted && (labels.ShowBubbleSize == true || labels.Points.Any(static point => ShowsSize(point.Labels)));
 
         private void Axis(ChartConstruct construct)
         {
