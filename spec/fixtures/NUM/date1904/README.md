@@ -42,9 +42,8 @@ every negative serial. So the only report entry in the seven cases is W2106, on 
 
 **What the pair still pins**, and why `A3` keeps two cases: the same bytes, the same value, the same
 format code, and the two date systems disagree about whether a negative serial renders. Under 1900 it
-is hash fill and W2106 — whose published wording names the 1900 system, so it would be false on the
-other row — and under 1904 it is a signed date and no diagnostic at all. Nothing about W2106 was
-widened to reach either, and no new code was invented for either.
+is hash fill and W2106, and under 1904 it is a signed date and no diagnostic at all. (In a strict
+workbook the 1904 system has no negative date either: FS-02 §10.1 rule 8.)
 
 ## Ground truth
 

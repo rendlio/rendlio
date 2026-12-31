@@ -34,6 +34,10 @@ public interface INumberFormatEngine
     /// <c>indexedColors</c> override), which FS-01 §6.7.1 supplies at hand-off so <c>[ColorN]</c>
     /// resolves (§14) while this module stays model-free.
     /// </param>
+    /// <param name="strictDates">
+    /// Whether the workbook declares <c>conformance="strict"</c> and so has the plainer calendar of §10.1
+    /// rule 8. Part of the memo key as <paramref name="date1904"/> is.
+    /// </param>
     /// <returns>The compiled program. Immutable and safe to share across threads.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="formatCode"/>, <paramref name="culture"/> or <paramref name="palette"/> is
@@ -47,7 +51,8 @@ public interface INumberFormatEngine
         string formatCode,
         CultureSpec culture,
         bool date1904,
-        IReadOnlyList<uint> palette);
+        IReadOnlyList<uint> palette,
+        bool strictDates = false);
 
     /// <summary>Formats one cell value with a compiled program (§6–§13).</summary>
     /// <remarks>

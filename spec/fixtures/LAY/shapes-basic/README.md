@@ -96,8 +96,8 @@ Written twice, in an `mc:Choice Requires="a14"` and an `mc:Fallback`. `a14` — 
 Fallback. **The two branches carry different `cNvPr/@name` values** (`Alternate Rect (a14)` and
 `Alternate Rect`) and the Choice branch carries an `a14:compatExt`, so which branch was taken is
 visible in the answer rather than only in the frame count: a reader that took the Choice gives the
-first name, and one that read past the wrapper gives both frames. This is the shape FS-03 **OPEN-53**
-records Excel writing a form control in, met here in a fixture that is not a form control.
+first name, and one that read past the wrapper gives both frames. This is how Excel writes a
+form control's shape in the common form (FS-03 **OPEN-53**), met here in a fixture that is not a form control.
 
 ### `Cube Tier Two` — the tier-2 occurrence
 

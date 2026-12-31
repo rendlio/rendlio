@@ -785,7 +785,7 @@ public sealed class NativeRecalcEngine : IRecalcEngine
     private static WireWriter WorkbookSnapshot(WorkbookModel model)
     {
         WireWriter writer = new(ShimWire.MagicWorkbook, 64 * 1024);
-        writer.UInt8(model.DateSystem == DateSystem.Date1904
+        writer.UInt8(model.DateSystem.Is1904()
             ? ShimWire.DateSystem1904
             : ShimWire.DateSystem1900);
 

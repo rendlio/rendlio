@@ -5,6 +5,10 @@ namespace Rendlio.Model;
 /// <c>xl/workbook.xml</c> carries <c>workbookPr/@date1904</c>; the two epochs are 1462 days
 /// apart, so reading this wrong shifts every date in the file by just over four years.
 /// </summary>
+/// <remarks>
+/// A workbook that declares <c>conformance="strict"</c> has either epoch and a plainer calendar: no
+/// leap day in 1900, no day zero, and no date below zero in either system.
+/// </remarks>
 public enum DateSystem
 {
     /// <summary>
@@ -15,6 +19,32 @@ public enum DateSystem
 
     /// <summary>The 1904 system: serial 0 is 1904-01-01 and there is no leap-day anomaly.</summary>
     Date1904,
+
+    /// <summary>
+    /// The 1900 system of a strict workbook: serial 0 is 1899-12-30 and the days are counted straight
+    /// through, so that serials from 61 on name the same dates as in <see cref="Date1900"/>.
+    /// </summary>
+    Strict1900,
+
+    /// <summary>
+    /// The 1904 system of a strict workbook: the dates of <see cref="Date1904"/>, and a negative value
+    /// is no date, where <see cref="Date1904"/> prints one with a minus.
+    /// </summary>
+    Strict1904,
+}
+
+/// <summary>What a <see cref="DateSystem"/> says, asked one thing at a time.</summary>
+public static class DateSystems
+{
+    /// <summary>Whether serial 0 is 1904-01-01.</summary>
+    /// <param name="system">The workbook's date system.</param>
+    /// <returns>Whether it is the 1904 system, of a strict workbook or of another.</returns>
+    public static bool Is1904(this DateSystem system) => system is DateSystem.Date1904 or DateSystem.Strict1904;
+
+    /// <summary>Whether the workbook declares <c>conformance="strict"</c> (FS-01 §4.4).</summary>
+    /// <param name="system">The workbook's date system.</param>
+    /// <returns>Whether its calendar is the strict one.</returns>
+    public static bool IsStrict(this DateSystem system) => system is DateSystem.Strict1900 or DateSystem.Strict1904;
 }
 
 /// <summary>
@@ -29,10 +59,8 @@ public enum DateSystem
 /// <param name="PivotCaches">One or more <c>pivotCacheDefinition</c> parts are present (§2.2, W1012).</param>
 /// <param name="CustomXml">One or more <c>customXml</c> parts are present (§2.2, W1012).</param>
 /// <param name="StrictNamespace">
-/// The workbook root is in the strict ECMA-376 namespace (§2.3, W1008). Always
-/// <see langword="false"/> in a model that was built at all: §2.3 ends the run before the
-/// workbook part is read. It is carried because §4.1 names it and because a later milestone
-/// that does parse strict workbooks needs the flag to exist rather than to be added.
+/// The workbook root is in the strict ECMA-376 namespace (§2.3). Changes nothing that prints: the
+/// model holds the same content for either form of the format.
 /// </param>
 /// <param name="ManualCalculation">
 /// <c>calcPr/@calcMode</c> is <c>manual</c> (§4.5 rule 4). Changes nothing at M1 — cached

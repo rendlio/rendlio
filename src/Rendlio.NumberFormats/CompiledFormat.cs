@@ -221,4 +221,10 @@ public sealed record CompiledFormat(
 {
     /// <summary><see cref="TextSectionIndex"/> when the code has no text section.</summary>
     public const int NoTextSection = -1;
+
+    /// <summary>
+    /// Whether the workbook is a strict one, whose calendar is §10.1 rule 8's. Carried for the reason
+    /// <see cref="Date1904"/> is.
+    /// </summary>
+    public bool StrictDates { get; init; }
 }

@@ -37,7 +37,6 @@ public sealed partial class ParseWarningsTests
         ParseWarnings.MalformedRequiredPart,
         ParseWarnings.MalformedOptionalPart,
         ParseWarnings.BinaryWorkbookRefused,
-        ParseWarnings.StrictNamespace,
         ParseWarnings.UnknownPart,
         ParseWarnings.MetafileNotRendered,
         ParseWarnings.MediaNotRendered,
@@ -98,10 +97,10 @@ public sealed partial class ParseWarningsTests
     }
 
     /// <summary>
-    /// The codes FS-01's table marks "no longer emitted" (RE-1148): allocated, still registered
-    /// with their templates, and raised by nothing. Read out of the FS rather than listed here, so
-    /// retiring a fourth code — or reviving one of these — has to move the document and this test
-    /// together.
+    /// The codes FS-01's table marks "no longer emitted" (RE-1148, RE-1954): allocated, still
+    /// registered with their templates, and raised by nothing. Read out of the FS rather than listed
+    /// here, so retiring a fifth code — or reviving one of these — has to move the document and this
+    /// test together.
     /// </summary>
     [Fact]
     public void The_retired_codes_keep_their_templates_and_are_raised_by_nothing()
@@ -115,9 +114,14 @@ public sealed partial class ParseWarningsTests
         ];
 
         retired.ShouldBe(
-            [ParseWarnings.IgnoredPart, ParseWarnings.DataValidationSkipped, ParseWarnings.AlternateContentSkipped],
-            "FS-01's 'no longer emitted' set has moved. The three codes RE-1148 retired are W1012, "
-            + "W1015 and W1029; a fourth needs its emitter removed and its drive taken out of "
+            [
+                ParseWarnings.StrictNamespace,
+                ParseWarnings.IgnoredPart,
+                ParseWarnings.DataValidationSkipped,
+                ParseWarnings.AlternateContentSkipped,
+            ],
+            "FS-01's 'no longer emitted' set has moved. The codes retired so far are W1008, W1012, "
+            + "W1015 and W1029; a fifth needs its emitter removed and its drive taken out of "
             + "EmittedCodes, and a revived one needs the FS row un-marked.");
 
         foreach (string code in retired)
@@ -134,7 +138,7 @@ public sealed partial class ParseWarningsTests
 
         // The behavioural half, and the only one that could not be satisfied by editing this file:
         // the fixture that carries every §2.2 part family and every §4.9 content rule raises none
-        // of the three. A census of a document cannot see an emitter that is still wired up.
+        // of them. A census of a document cannot see an emitter that is still wired up.
         WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));
 
         foreach (string code in retired)
@@ -261,9 +265,6 @@ public sealed partial class ParseWarningsTests
             [Rel.Office("rId1", "worksheet", "sheet.xml")],
             ("xl/sheet.xml", TestPackage.Worksheet()),
             ("xl/_rels/sheet.xml.rels", "<Relationships><Relationship></Relationships>"))).Warning(code),
-
-        ParseWarnings.StrictNamespace =>
-            GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace)).Warning(code),
 
         ParseWarnings.UnknownPart => GraphRun.Build(TestPackage.WithWorkbookRels(
             [new Rel("rId1", "http://example.invalid/relationships/mystery", "mystery.xml")],

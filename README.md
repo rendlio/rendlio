@@ -82,8 +82,7 @@ What does not work yet, or is not built:
   series; series on a second axis and data labels are left out. The report names all of this;
 - text that runs past the last used column is cut off when the workbook sets no print area; the
   report names it;
-- a workbook saved as "Strict Open XML Spreadsheet" is not converted; after 1.0.2 the message says so
-  and what to save it as;
+- 1.0.2 does not convert a workbook saved as "Strict Open XML Spreadsheet"; the current source does;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
   its bar yet; of what is drawn, charts and pictures are the weakest;
 - formulas are not recalculated: the engine renders the values the workbook already holds (FS-11),

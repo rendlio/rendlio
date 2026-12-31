@@ -176,25 +176,6 @@ public sealed class DamagedWorkbookTests
         run.Report.Result.ExitCode.ShouldBe(0);
     }
 
-    [Fact]
-    public void A_workbook_in_the_strict_format_is_refused_for_that_and_not_for_an_empty_print_area()
-    {
-        // The parse reads no sheet of it (W1008, FS-01 §2.3), so every later question about sheets
-        // has a misleading answer: "no sheet has printable content", or "no sheet named Data".
-        foreach (string[]? sheets in new string[]?[] { null, ["Data"] })
-        {
-            using ConversionRunResult run = ConversionRun.Run(
-                ConversionRun.Options(sheets: sheets),
-                path: Path.Combine(RepoPaths.Fixture("PARSE/strict-namespace"), "input.xlsx"));
-
-            StrictWorkbookException refusal = run.Outcome.Failure.ShouldBeOfType<StrictWorkbookException>();
-            refusal.Remedy.ShouldContain(".xlsx");
-            run.Output.FileNames().ShouldBeEmpty();
-            run.Report.Result.ExitCode.ShouldBe(3);
-            run.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.StrictNamespace);
-        }
-    }
-
     /// <summary>The exit code of a whole run over the bytes, up to and including MODEL.</summary>
     /// <remarks>
     /// The diagnose pipeline rather than a conversion: both make the same two stages out of one

@@ -13,14 +13,16 @@ internal static class DateRenderer
     /// <param name="minus">Whether §6 puts a minus before the section.</param>
     /// <param name="section">The section.</param>
     /// <param name="date1904">The workbook's date system.</param>
+    /// <param name="strict">Whether the workbook is a strict one (§10.1 rule 8).</param>
     /// <returns>The display, its class, and any per-occurrence diagnostic.</returns>
-    internal static FormatResult Render(double value, bool minus, FormatSection section, bool date1904)
+    internal static FormatResult Render(double value, bool minus, FormatSection section, bool date1904, bool strict)
     {
         bool count = IsBareCount(section.Tokens);
-        if (value < 0 && !date1904 && !count)
+        if (value < 0 && (!date1904 || strict) && !count)
         {
-            // §10.1 rule 1: the 1900 system has no negative date or time, whichever section the code
-            // gives it. A bare count such as `[h]` is a number and is shown.
+            // §10.1 rules 1 and 8: the 1900 system has no negative date or time, whichever section the
+            // code gives it, and a strict workbook has none in either system. A bare count such as `[h]`
+            // is a number and is shown.
             return HashFill(value, section, negative: true);
         }
 
@@ -33,7 +35,7 @@ internal static class DateRenderer
             }
         }
 
-        if (!DateSerial.TryRead(Math.Abs(value), subSecondDigits, date1904, calendar: !count, out DateParts parts))
+        if (!DateSerial.TryRead(Math.Abs(value), subSecondDigits, date1904, strict, calendar: !count, out DateParts parts))
         {
             return HashFill(value, section, negative: false);
         }

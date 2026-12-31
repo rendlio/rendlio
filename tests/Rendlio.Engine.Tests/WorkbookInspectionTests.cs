@@ -462,7 +462,8 @@ public sealed class WorkbookInspectionTests
     /// Every committed workbook whose drawing part states an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
     /// <c>xdr:grpSp</c> — <c>Rendlio.Layout.Tests.DrawingLayerClassifyTests</c>' list, which says how
     /// it was counted. <c>LAY/smartart-flagged</c> is not one: its frame is a graphic frame, which
-    /// layer 7 does not draw and the pre-render emitter still reports.
+    /// layer 7 does not draw and the pre-render emitter still reports. Nor is
+    /// <c>LAY/form-control-flagged</c>: its shape is a form control's.
     /// </remarks>
     public static TheoryData<string> DrawingFixtures =>
     [
@@ -473,7 +474,6 @@ public sealed class WorkbookInspectionTests
         "LAY/textbox-rich",
         "LAY/drawing-extent",
         "LAY/shapes-flagged",
-        "LAY/form-control-flagged",
         "LAY/shape-rules",
     ];
 

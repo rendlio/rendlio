@@ -642,6 +642,37 @@ public sealed partial class ChartRendererTests : IDisposable
         ((row[0].X + right) / 2.0).ShouldBe(190.0 + 1.95, 0.001);
     }
 
+    /// <summary>
+    /// FS-02 §10.1 rule 8 on an axis: Excel 16.0.20625 writes the first days of the calendar beside a
+    /// chart of a strict workbook as it does in its cells (31 December 2026).
+    /// </summary>
+    [Theory]
+    [InlineData(false, "0 Jan 1900", "20 Jan 1900", "29 Feb 1900")]
+    [InlineData(true, "30 Dec 1899", "19 Jan 1900", "28 Feb 1900")]
+    public void An_axis_of_dates_has_the_calendar_of_its_workbook(bool strict, string nought, string twenty, string sixty)
+    {
+        IReadOnlyList<ChartAxis> axes = Axes();
+        ChartSpace chart = Chart(ColumnPlot(), [axes[0], axes[1] with
+        {
+            Scaling = new AxisScaling(0, 60, null, false),
+            MajorUnit = 20,
+            NumberFormat = new NumberFormat("d mmm yyyy", SourceLinked: false),
+        }]);
+
+        IReadOnlyList<IrOp> ops = ChartRenderer.Plan(
+            chart,
+            new IrRect(10.0, 20.0, 360.0, 240.0),
+            Context() with { StrictDates = strict },
+            ReportLocation.ForObject("Sheet1", "Chart 1"))
+            .ShouldNotBeNull()
+            .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 400, 300));
+
+        foreach (string label in (string[])[nought, twenty, sixty])
+        {
+            Text(ops, label).ShouldNotBeNull();
+        }
+    }
+
     /// <summary>One axis <c>c:title</c> carrying one run.</summary>
     private static ChartTitle AxisTitleOf(string text) =>
         new([new ChartTextRun(text, null)], Overlay: false, Layout: null, TxPr: null);

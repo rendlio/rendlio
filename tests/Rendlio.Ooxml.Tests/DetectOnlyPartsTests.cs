@@ -165,7 +165,7 @@ public sealed class DetectOnlyPartsTests
         entry.Detail.ShouldNotBeNullOrWhiteSpace();
 
         // §2.2's parts belong to no cell, so FS-09 §2's objectId carries the part name — the
-        // reading OPEN-12 records for W1008 and the only field that can hold one.
+        // reading OPEN-12 records and the only field that can hold one.
         entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(target);
 
         // FS-09 §4's ladder, read off this row's own two columns rather than restated. Exit 2

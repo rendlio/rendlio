@@ -3,13 +3,14 @@ using System.Collections.Concurrent;
 namespace Rendlio.NumberFormats;
 
 /// <summary>
-/// FS-02 §5's compile memo key: <c>(formatCode, culture.Bcp47, date1904)</c>. The palette is
+/// FS-02 §5's compile memo key: <c>(formatCode, culture.Bcp47, date1904, strictDates)</c>. The palette is
 /// workbook-constant and the cache lives for one conversion, so it does not enter the key.
 /// </summary>
 /// <param name="FormatCode">The format code, compared ordinally.</param>
 /// <param name="CultureTag">The engine culture's BCP-47 tag.</param>
 /// <param name="Date1904">The workbook's date system.</param>
-internal readonly record struct CompiledFormatKey(string FormatCode, string CultureTag, bool Date1904);
+/// <param name="StrictDates">Whether the workbook is a strict one, whose first days are other dates (§10.1 rule 8).</param>
+internal readonly record struct CompiledFormatKey(string FormatCode, string CultureTag, bool Date1904, bool StrictDates = false);
 
 /// <summary>
 /// FS-02 §5's compiled-format memo: a <see cref="ConcurrentDictionary{TKey, TValue}"/> capped at

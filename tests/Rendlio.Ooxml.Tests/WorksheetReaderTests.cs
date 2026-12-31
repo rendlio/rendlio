@@ -668,11 +668,11 @@ public sealed class WorksheetReaderTests
     [InlineData("""><v>-Infinity</v>""", "-Infinity", ParseWarnings.UnparseableNumericValue)]
     [InlineData("""><v>1e309</v>""", "1e309", ParseWarnings.UnparseableNumericValue)]
 
-    // §4.3's t="d" row: "date before the system epoch or carrying a UTC offset → kept as Text +
-    // W1022". 1899 precedes the 1900 epoch; the Z form carries an offset; the third is not an
-    // ISO 8601 date-time at all (FS-01 OPEN-30 (b)).
+    // §4.3's t="d" row: a text §4.4 has no number for is kept as Text + W1022. 1899 precedes the
+    // 1900 epoch; the second carries a UTC offset; the third is not an ISO 8601 date-time at all
+    // (FS-01 OPEN-30 (b)).
     [InlineData("""t="d"><v>1899-12-31</v>""", "1899-12-31", ParseWarnings.IsoDateOutOfRange)]
-    [InlineData("""t="d"><v>2026-01-01T00:00:00Z</v>""", "2026-01-01T00:00:00Z", ParseWarnings.IsoDateOutOfRange)]
+    [InlineData("""t="d"><v>2026-01-01T00:00:00+02:00</v>""", "2026-01-01T00:00:00+02:00", ParseWarnings.IsoDateOutOfRange)]
     [InlineData("""t="d"><v>01/01/2026</v>""", "01/01/2026", ParseWarnings.IsoDateOutOfRange)]
 
     // A @t outside ST_CellType — W2010 quoting the attribute value rather than the cell's, then

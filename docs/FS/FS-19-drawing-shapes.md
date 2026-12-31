@@ -63,7 +63,7 @@ declares it *informative*.
 | `xdr:grpSp` — a group, nested ones included | M1 | drawn | **this module**, `F-LAY-group-shape` |
 | fills, lines, effects, text bodies of any of the above | — | §4–§7 | **this module** — no row of their own; a deviation is counted against the frame's id |
 | `xdr:pic` — a picture, anchored or standing in a group (§9.3) | M1S | FS-01 §2.1's; the frame's rectangle is FS-03 §14's, a member's box §9.1's | **RE-1161**, `F-IMG-picture` (FS-01) |
-| a form control's shape | M1S | FS-03 §14's `ctrlProp` count, and **FS-03 OPEN-53**'s double reading | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
+| a form control's shape | M1S | FS-03 §14's `ctrlProp` count; the control's `xdr:sp` is no shape of its own (**FS-03 OPEN-53**) | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
 | SmartArt (`xdr:graphicFrame` over diagram `graphicData`) | M1S | FS-03 §14's frame pass | **RE-784**, `F-LAY-smartart` (FS-03) |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1S | FS-03 §14's frame pass; the text box beside it in the file is not drawn | `F-LAY-slicer` (FS-03) |

@@ -104,8 +104,7 @@ what §2.1 owed is what the package now gets:
 
 `MediaParts` (`src/Rendlio.Ooxml/MediaParts.cs`) is the stage, and it reads the declared content
 type and the part-name extension only — **no metafile is opened**, here or anywhere, which is what
-makes an EMF a safe payload to commit. This package is now the exit-2 case for the IMG area, the
-counterpart of `PARSE/strict-namespace` for §2.3.
+makes an EMF a safe payload to commit. This package is now the exit-2 case for the IMG area.
 
 **Nothing further is owed here, and that is the difference from the fixture next door.** This
 package is complete: W4102 and `unsupported` are §2.1's *final* reading for a metafile, not a

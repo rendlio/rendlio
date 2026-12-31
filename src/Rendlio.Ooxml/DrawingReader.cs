@@ -137,6 +137,11 @@ public static class DrawingReader
     /// <c>+mj-lt</c> faces (§7.3). A workbook without one still parses — every reference resolves
     /// to nothing, and nothing throws.
     /// </param>
+    /// <param name="legacyObjects">
+    /// The <c>@shapeId</c> of the controls and embedded objects the sheet lists, or <see langword="null"/>
+    /// for none. A shape of the drawing with such an id is the object's double and is not read as a
+    /// frame (FS-01 §2.3).
+    /// </param>
     /// <returns>
     /// The frames in document order, or an empty list when the sheet anchors no drawing, when the
     /// relationship is dangling or external, or when the part was malformed and skipped (W1005 —
@@ -159,7 +164,8 @@ public static class DrawingReader
         ReportBuilder report,
         string sheetName,
         GraphPart? drawing,
-        ResolvedTheme? theme = null)
+        ResolvedTheme? theme = null,
+        IReadOnlySet<uint>? legacyObjects = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -196,7 +202,8 @@ public static class DrawingReader
                 sheetName,
                 governor,
                 id => graph.Related(source, id)?.Part?.Name,
-                theme))
+                theme,
+                legacyObjects))
             ?? [];
     }
 
@@ -225,8 +232,11 @@ public static class DrawingReader
     /// returning <see langword="null"/> for a dangling or external one.
     /// </param>
     /// <param name="theme">The workbook's theme, or null; see <see cref="Read"/>.</param>
+    /// <param name="legacyObjects">The ids of the sheet's controls and embedded objects, or null; see <see cref="Read"/>.</param>
     /// <returns>The frames, in document order.</returns>
-    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="theme"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// Any argument other than <paramref name="theme"/> and <paramref name="legacyObjects"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="sheetName"/> is empty.</exception>
     /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
     /// <exception cref="ResourceLimitException">
@@ -241,7 +251,8 @@ public static class DrawingReader
         string sheetName,
         ResourceGovernor governor,
         Func<string, string?> resolve,
-        ResolvedTheme? theme = null)
+        ResolvedTheme? theme = null,
+        IReadOnlySet<uint>? legacyObjects = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
@@ -255,7 +266,7 @@ public static class DrawingReader
         // SHAPE counter beside it is FS-19 §12's addition, on the same cadence and for the same
         // reason one level down — a cadence inside an existing budget, not a budget.
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
-        var tally = new Tally(governor, sheetName);
+        var tally = new Tally(governor, sheetName, legacyObjects);
         var drawingMl = new DrawingMlReader(report, where, theme, resolve);
 
         List<DrawingFrame> frames = [];
@@ -320,14 +331,18 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            frames.Add(ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally));
+            if (ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally) is { } read)
+            {
+                frames.Add(read);
+            }
         }
 
         return frames;
     }
 
     /// <summary>
-    /// Reads one anchor element whole, leaving the reader on its end tag.
+    /// Reads one anchor element whole, leaving the reader on its end tag. The anchor of a legacy
+    /// object's double gives <see langword="null"/>.
     /// </summary>
     /// <remarks>
     /// The children are matched at the anchor's own child depth. <c>xdr:from</c>, <c>xdr:to</c>,
@@ -337,7 +352,7 @@ public static class DrawingReader
     /// makes a group one frame rather than several: <c>xdr:grpSp</c> is the content element, and
     /// the first <c>xdr:cNvPr</c> inside it is the group's own.
     /// </remarks>
-    private static DrawingFrame ReadAnchor(
+    private static DrawingFrame? ReadAnchor(
         XmlReader reader,
         DrawingAnchorKind kind,
         ReportBuilder report,
@@ -367,6 +382,7 @@ public static class DrawingReader
         PictureConstructs? constructs = null;
         PictureSource svgSource = PictureSource.None;
         string? svgPart = null;
+        bool legacyDouble = false;
 
         if (!reader.IsEmptyElement)
         {
@@ -462,6 +478,7 @@ public static class DrawingReader
                                 constructs = read.Constructs;
                                 svgSource = read.SvgSource;
                                 svgPart = read.SvgPartName;
+                                legacyDouble = tally.IsDouble(read);
                                 continue;
                             }
 
@@ -474,6 +491,11 @@ public static class DrawingReader
 
                 XmlSubtree.Skip(reader);
             }
+        }
+
+        if (legacyDouble)
+        {
+            return null;
         }
 
         return new DrawingFrame(
@@ -539,7 +561,7 @@ public static class DrawingReader
 
         return frame switch
         {
-            DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme)),
+            DrawingFrameKind.Shape => ReadShape(reader, report, where, drawingMl, theme),
             DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
                 new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally)),
@@ -548,7 +570,7 @@ public static class DrawingReader
     }
 
     /// <summary>Reads one <c>xdr:sp</c> (FS-19 §2–§7), leaving the reader on its end tag.</summary>
-    private static GroupMember ReadShape(
+    private static FrameContent ReadShape(
         XmlReader reader,
         ReportBuilder report,
         ReportLocation where,
@@ -559,6 +581,7 @@ public static class DrawingReader
         bool hidden = false;
         bool linked = false;
         bool textBox = false;
+        uint? id = null;
         ShapeGeometry? geometry = null;
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
@@ -577,7 +600,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualShapePropertiesElement:
-                    (name, hidden, linked, textBox, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, textBox, _, _, id) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case ShapePropertiesElement:
@@ -600,7 +623,7 @@ public static class DrawingReader
 
         (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
 
-        return new GroupMember(
+        var member = new GroupMember(
             textBox ? DrawingFrameKind.TextBox : DrawingFrameKind.Shape,
             GraphicFrameContent.None,
             name,
@@ -612,6 +635,8 @@ public static class DrawingReader
         {
             Linked = linked,
         };
+
+        return new FrameContent(member) { ShapeId = id };
     }
 
     /// <summary>Reads one <c>xdr:cxnSp</c> (FS-19 §8), leaving the reader on its end tag.</summary>
@@ -644,7 +669,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualConnectorPropertiesElement:
-                    (name, hidden, linked, _, start, end) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, start, end, _) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case ShapePropertiesElement:
@@ -711,7 +736,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualGroupPropertiesElement:
-                    (name, hidden, linked, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case GroupShapePropertiesElement:
@@ -724,7 +749,7 @@ public static class DrawingReader
                 case GroupShapeElement:
                 case GraphicFrameElement:
                 case ContentPartElement:
-                    members.Add(ReadFrameContent(
+                    FrameContent read = ReadFrameContent(
                         reader,
                         Content(reader.LocalName),
                         report,
@@ -733,7 +758,12 @@ public static class DrawingReader
                         drawingMl,
                         theme,
                         tally,
-                        anchored: false).Member);
+                        anchored: false);
+                    if (!tally.IsDouble(read))
+                    {
+                        members.Add(read.Member);
+                    }
+
                     return true;
 
                 default:
@@ -772,7 +802,8 @@ public static class DrawingReader
         bool Linked,
         bool TextBox,
         ShapeConnection? Start,
-        ShapeConnection? End)
+        ShapeConnection? End,
+        uint? Id)
         ReadNonVisual(
             XmlReader reader,
             ReportBuilder report,
@@ -783,6 +814,7 @@ public static class DrawingReader
         bool hidden = false;
         bool linked = false;
         bool textBox = false;
+        uint? id = null;
         ShapeConnection? start = null;
         ShapeConnection? end = null;
 
@@ -797,6 +829,7 @@ public static class DrawingReader
             {
                 case NonVisualPropertiesElement:
                     name ??= reader.GetAttribute(NameAttribute);
+                    id ??= ShapeId(reader.GetAttribute("id"));
                     hidden = XmlAttributes.ReadBoolean(
                         reader.GetAttribute(HiddenAttribute),
                         "cNvPr/@hidden",
@@ -826,8 +859,16 @@ public static class DrawingReader
             }
         });
 
-        return (name, hidden, linked, textBox, start, end);
+        return (name, hidden, linked, textBox, start, end, id);
     }
+
+    /// <summary>
+    /// The number a shape goes by, from a drawing's <c>cNvPr/@id</c> or the <c>@shapeId</c> of a sheet's
+    /// control or embedded object; <see langword="null"/> for a text that is none.
+    /// </summary>
+    /// <param name="text">The attribute, or <see langword="null"/> when there is none.</param>
+    internal static uint? ShapeId(string? text) =>
+        uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) ? id : null;
 
     /// <summary>
     /// Whether the element makes its frame a link (FS-03 §15.3): an <c>a:hlinkClick</c> that names a
@@ -1173,7 +1214,11 @@ public static class DrawingReader
         bool Tiled = false,
         PictureConstructs? Constructs = null,
         PictureSource SvgSource = PictureSource.None,
-        string? SvgPartName = null);
+        string? SvgPartName = null)
+    {
+        /// <summary>The id of a shape, by which a sheet's control or embedded object names its double.</summary>
+        public uint? ShapeId { get; init; }
+    }
 
     /// <summary>
     /// FS-01 §2.1.1's file shape, read off one anchored picture's own <c>a:blip</c> as the flat walk
@@ -1297,6 +1342,7 @@ public static class DrawingReader
     /// </summary>
     /// <param name="governor">The run's governor.</param>
     /// <param name="sheetName">The sheet, which W8105 names.</param>
+    /// <param name="legacyObjects">The ids of the sheet's controls and embedded objects, or null.</param>
     /// <remarks>
     /// <para>
     /// <b>Every <c>xdr:pic</c> counts, at whatever depth of whatever group.</b> The cap bounds decodes,
@@ -1309,10 +1355,20 @@ public static class DrawingReader
     /// part declaring a million pictures is refused after a thousand and one.
     /// </para>
     /// </remarks>
-    private sealed class Tally(ResourceGovernor governor, string sheetName)
+    private sealed class Tally(ResourceGovernor governor, string sheetName, IReadOnlySet<uint>? legacyObjects)
     {
         private readonly CheckpointCounter _elements = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
         private int _pictures;
+
+        /// <summary>
+        /// Whether what was read is the double of a control or an embedded object the sheet lists. The
+        /// object itself is found through its own part and named in the report (FS-01 §2.4). A common
+        /// workbook keeps the double in an <c>mc:Choice</c> that is not taken (§2.3), a strict one writes
+        /// it among the other shapes; drawn, it would be a control's label without the control.
+        /// </summary>
+        /// <param name="read">The content.</param>
+        internal bool IsDouble(FrameContent read) =>
+            read.ShapeId is { } id && legacyObjects is not null && legacyObjects.Contains(id);
 
         /// <summary>Counts one content element, before its subtree is read.</summary>
         /// <param name="kind">What it is.</param>
@@ -1890,7 +1946,8 @@ public static class DrawingReader
         Graphic(uri) == GraphicFrameContent.Slicer
         || string.Equals(uri, "http://schemas.microsoft.com/office/drawing/2014/chartex", StringComparison.Ordinal);
 
-    private static GraphicFrameContent Graphic(string? uri) => uri switch
+    /// <summary>What a frame holds, by its <c>@uri</c>, which a strict drawing writes by its strict name.</summary>
+    private static GraphicFrameContent Graphic(string? uri) => OoxmlNamespaces.Common(uri ?? string.Empty) switch
     {
         OoxmlNamespaces.Chart => GraphicFrameContent.Chart,
         OoxmlNamespaces.DiagramDrawing => GraphicFrameContent.SmartArt,

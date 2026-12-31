@@ -58,7 +58,8 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         string formatCode,
         CultureSpec culture,
         bool date1904,
-        IReadOnlyList<uint> palette)
+        IReadOnlyList<uint> palette,
+        bool strictDates = false)
     {
         ArgumentNullException.ThrowIfNull(formatCode);
         ArgumentNullException.ThrowIfNull(culture);
@@ -71,10 +72,12 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 nameof(palette));
         }
 
-        var key = new CompiledFormatKey(formatCode, culture.Bcp47, date1904);
+        var key = new CompiledFormatKey(formatCode, culture.Bcp47, date1904, strictDates);
         return _cache.TryGet(key, out CompiledFormat cached)
             ? cached
-            : _cache.Add(key, NumberFormatCompiler.Compile(formatCode, culture, date1904, palette, _regional));
+            : _cache.Add(
+                key,
+                NumberFormatCompiler.Compile(formatCode, culture, date1904, palette, _regional) with { StrictDates = strictDates });
     }
 
     /// <summary>
@@ -251,7 +254,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         switch (section.Kind)
         {
             case SectionKind.Date or SectionKind.Elapsed:
-                return DateRenderer.Render(value.Number, selection.Minus, section, format.Date1904);
+                return DateRenderer.Render(value.Number, selection.Minus, section, format.Date1904, format.StrictDates);
 
             case SectionKind.LiteralOnly or SectionKind.General:
                 segments = Segments(section, GeneralString.Render(magnitude, section.Culture));

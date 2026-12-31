@@ -287,17 +287,14 @@ public sealed partial class Fs01ExitMappingTests
     [Fact]
     public void An_unsupported_occurrence_takes_the_run_to_exit_two()
     {
-        // §7's own first example: the strict-namespace refusal. It is not a fault — the container
-        // is perfectly well-formed — so the exit comes from the occurrence's status alone, which is
-        // the arm of the ladder this fixture is the front's only end-to-end drive for.
-        GraphRunResult run = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));
+        // A metafile, which §7 names. It is not a fault — the container is perfectly well-formed —
+        // so the exit comes from the occurrence's status alone.
+        WorksheetRunResult run = WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.emf", "image/x-emf"));
 
-        run.Fault.ShouldBeNull();
         run.Features
+            .Where(static entry => entry.Status == FeatureStatus.Unsupported)
             .ShouldHaveSingleItem()
-            .ShouldSatisfyAllConditions(
-                entry => entry.Id.ShouldBe(Features.F_PARSE_StrictOoxml),
-                entry => entry.Status.ShouldBe(FeatureStatus.Unsupported));
+            .Id.ShouldBe(Features.F_IMG_Metafile);
 
         run.Status.ShouldBe(ReportStatus.UnsupportedContent);
         run.ExitCode.ShouldBe(2);

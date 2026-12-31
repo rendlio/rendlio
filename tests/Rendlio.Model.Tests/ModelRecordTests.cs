@@ -140,7 +140,7 @@ public sealed class ModelRecordTests
     }
 
     [Theory]
-    [InlineData("DateSystem", "Date1900,Date1904")]
+    [InlineData("DateSystem", "Date1900,Date1904,Strict1900,Strict1904")]
     [InlineData("SheetKind", "Worksheet,Chartsheet,DialogSheet,MacroSheet")]
     [InlineData("SheetVisibility", "Visible,Hidden,VeryHidden")]
     [InlineData("FormulaKind", "Normal,Shared,Array,DataTable")]

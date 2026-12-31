@@ -18,8 +18,8 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>DocumentIr</c>, this suite should gain the canonical-IR byte diff §7 actually names.</para>
 /// <para><b>Over every workbook the front committed</b>, discovered from the tree rather than
 /// listed (<see cref="FrontFixtureInventory"/>) — including the fixtures whose subject is a fault:
-/// the two compound-file containers and the strict-namespace refusal have to reach the same verdict
-/// twice as much as a clean parse does.</para>
+/// the two compound-file containers have to reach the same verdict twice as much as a clean parse
+/// does.</para>
 /// <para>Two legs per workbook, because no single run reaches the whole front:
 /// <see cref="WorksheetRun"/> is container → graph → detect-only → workbook → theme → shared
 /// strings → worksheets → FS-11's off-mode pass, and <see cref="StyleRun"/> is container → graph →

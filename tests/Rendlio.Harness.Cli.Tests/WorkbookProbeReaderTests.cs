@@ -1191,6 +1191,11 @@ public sealed class WorkbookProbeReaderTests
         // CHT/chartex is a desktop-Excel SAVE. Excel wraps each chartEx graphic frame in an
         // mc:Choice Requires="cx1" (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding
         // a placeholder xdr:sp; measured in the unpublished oracle-probe record FS-05-open-1-13 §13.
+        //
+        // PARSE/strict-form is one more save, in both forms. What Excel wraps there is the check box, in an
+        // mc:Choice Requires="a14" beside an empty mc:Fallback (common.xlsx), and the box of a note, in the
+        // mc:Fallback beside an empty mc:Choice Requires="v" (input.xlsx).
+        //
         // The other saves hold ordinary chart frames and pictures, and Excel left those bare.
         //
         // A substring and not the filter: a wrapper the filter resolves leaves no trace in a drop
@@ -1204,6 +1209,8 @@ public sealed class WorkbookProbeReaderTests
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/PARSE/strict-form/common.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/PARSE/strict-form/input.xlsx :: xl/drawings/drawing1.xml",
             ],
             "The drawing parts that carry an mc:AlternateContent are not the ones this test names. "
                 + "A new one belongs on the list, with its reason. FS-13 OPEN-26 has its "
@@ -1325,6 +1332,8 @@ public sealed class WorkbookProbeReaderTests
     {
         ["spec/fixtures/IMG/grouped-pictures/input.xlsx"] = "30625",
         ["spec/fixtures/IMG/picture-crop/input.xlsx"] = "30430",
+        ["spec/fixtures/PARSE/strict-form/common.xlsx"] = "30625",
+        ["spec/fixtures/PARSE/strict-form/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-date/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-logical/input.xlsx"] = "30625",
@@ -1336,11 +1345,13 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The saves whose wrapper was taken out after Excel wrote them, by name.</summary>
     /// <remarks>
     /// The wrapper holds the folder a workbook was saved in, and
-    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c> takes it out whole. So nothing drops in
-    /// these, and they say nothing about FS-13 <c>OPEN-26</c>.
+    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c> and <c>fs01-strict-form.ps1</c> take it out whole.
+    /// So nothing drops in these, and they say nothing about FS-13 <c>OPEN-26</c>.
     /// </remarks>
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
     {
+        "spec/fixtures/PARSE/strict-form/common.xlsx",
+        "spec/fixtures/PARSE/strict-form/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-logical/input.xlsx",

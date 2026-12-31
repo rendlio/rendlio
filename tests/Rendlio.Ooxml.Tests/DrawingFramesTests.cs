@@ -324,7 +324,7 @@ public sealed class DrawingFramesTests
     [Fact]
     public void Two_controls_on_one_sheet_are_two_occurrences_and_not_one()
     {
-        // One part per control is FS-03 OPEN-53's rule, so Sheet1's second ctrlProp is a second
+        // One part per control is FS-03 §14's rule, so Sheet1's second ctrlProp is a second
         // sentence at a second location. A pass that reported once per sheet-with-controls would
         // still satisfy both assertions above if they had been written over one control.
         Controls().Features

@@ -102,30 +102,14 @@ internal sealed class TypedCellValueReader : ICellValueReader
 
     /// <summary>The wording for a <c>t="d"</c> value the §4.4 inverse refuses.</summary>
     internal const string DateApproximatedDetail =
-        "A t=\"d\" cell carries an ISO 8601 value FS-01 §4.4's inverse does not map to a serial — "
-        + "a date before the workbook's epoch, a value carrying a UTC offset, or one that is not "
-        + "an ISO 8601 date-time at all. FS-01 §4.3 keeps it as text (W1022), so the cell prints "
-        + "the stored characters rather than a formatted date.";
+        "A t=\"d\" cell carries a value FS-01 §4.4's inverse does not map to a serial: a date before "
+        + "the workbook's epoch, one with a UTC offset, or no date, time or duration in a form that "
+        + "is read. FS-01 §4.3 keeps it as text (W1022), so the cell prints the stored characters "
+        + "rather than a formatted date.";
 
     private const string ValueElement = "v";
     private const string FormulaElement = "f";
     private const string InlineStringElement = "is";
-
-    /// <summary>
-    /// <c>xsd:dateTime</c> and <c>xsd:date</c> as <c>t="d"</c> spells them, with no offset — the
-    /// offset forms are deliberately absent, because §4.3 makes a value "carrying a UTC offset"
-    /// its own W1022 branch rather than something to normalise away. Ordered widest-first only
-    /// for readability; <see cref="DateTime.TryParseExact(string, string[], IFormatProvider, DateTimeStyles, out DateTime)"/>
-    /// tries them all. Every separator is quoted so no format character can be re-read from a
-    /// culture, and the culture passed is invariant regardless (FS-01 §7).
-    /// </summary>
-    private static readonly string[] IsoDateTimeFormats =
-    [
-        "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFF",
-        "yyyy'-'MM'-'dd'T'HH':'mm':'ss",
-        "yyyy'-'MM'-'dd'T'HH':'mm",
-        "yyyy'-'MM'-'dd",
-    ];
 
     private readonly ReportBuilder _report;
     private readonly IReadOnlyList<RichText> _sharedStrings;
@@ -417,30 +401,21 @@ internal sealed class TypedCellValueReader : ICellValueReader
             return CellValue.Blank.Instance;
         }
 
-        if (DateTime.TryParseExact(
-                raw,
-                IsoDateTimeFormats,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out DateTime parsed)
-            && DateSerial.SerialFrom(parsed, _dateSystem) is double serial)
+        if (IsoDateText.Serial(raw, _dateSystem) is double serial)
         {
             // §4.3: "converted to a serial per §4.4 inverse mapping". The model holds the serial,
             // not the DateTime: every other numeric cell that displays as a date holds one too, so
             // FS-02 has a single input.
             //
-            // Recorded per *cell* — the unit the location states — because a t="d" cell is rare
-            // and where it is is the actionable half, the same reason F-PARSE-inline-strings is
-            // per-cell. Its neighbours F-PARSE-cell-values and F-PARSE-formula-cached count sheets
+            // Recorded per *cell*, the unit the location states: rare in a common workbook, and every
+            // date of a strict one. Its neighbours F-PARSE-cell-values and F-PARSE-formula-cached count sheets
             // instead; see the note in WorksheetReader.Complete for why the units differ.
             _report.Add(Features.F_PARSE_DateSystems, FeatureStatus.Rendered, location);
             return new CellValue.Number(serial);
         }
 
-        // §4.3's two named branches — "date before the system epoch or carrying a UTC offset" —
-        // plus a third the FS does not name: a `v` that is not an ISO 8601 date-time at all. All
-        // three are the same loss and §4.3 gives the first two the same treatment, so the third
-        // joins them rather than being read as something else (OPEN-30 (b)).
+        // A date before the system epoch, one with a UTC offset, or a `v` in none of the forms §4.4
+        // reads: the same loss and the same treatment (§4.3, OPEN-30 (b)).
         // No argument: `raw` is the cell's own date string, and §4.3 hands it to the model as
         // Text one statement later, which is where it belongs (FS-09 §5, FS-01 §Warning codes).
         Warn(ParseWarnings.IsoDateOutOfRange, [], location);

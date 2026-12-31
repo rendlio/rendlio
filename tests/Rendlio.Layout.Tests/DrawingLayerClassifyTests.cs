@@ -118,14 +118,14 @@ public sealed class DrawingLayerClassifyTests
     /// <remarks>
     /// Every committed workbook whose drawing part states an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
     /// <c>xdr:grpSp</c>, counted over <c>spec/fixtures</c> when this theory was written: the five
-    /// FS-19 names; the flagging pair whose shapes were the pre-render emitter's until RE-1162 phase
+    /// FS-19 names; the flagging workbook whose shapes were the pre-render emitter's until RE-1162 phase
     /// 4a; <c>LAY/shape-rules</c>; and <c>LAY/drawing-extent</c>'s two autoshapes (and its two pictures). Then every committed
     /// workbook anchoring an <c>xdr:pic</c>, which RE-1248 made
     /// a kind layer 7 grades: the IMG fixtures — RE-1298's Excel-authored <c>IMG/picture-crop</c>
     /// among them — and <c>SEC/image-100mp</c>. A frame that is anything else is no row:
     /// <c>LAY/smartart-flagged</c>'s graphic frame, for one, and the two of <c>CHT/chartex</c>, whose
     /// notice for programs that know no such chart is not drawn, are graded by no arm of the
-    /// classification.
+    /// classification. Nor is <c>LAY/form-control-flagged</c>, whose shape is the control's own (FS-01 §2.3).
     /// </remarks>
     public static TheoryData<string> Fixtures =>
     [
@@ -136,7 +136,6 @@ public sealed class DrawingLayerClassifyTests
         ShapeFixtures.TextboxRich,
         LayoutFixtures.DrawingExtent,
         "LAY/shapes-flagged",
-        "LAY/form-control-flagged",
         "LAY/shape-rules",
         "IMG/anchored-picture-png-jpeg",
         "IMG/anchored-pictures",

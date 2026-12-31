@@ -148,13 +148,9 @@ internal static class DrawingFlaggingFixtures
     /// a <c>controls/control</c> in the worksheet, and a <c>ctrlProp</c> part behind that.
     /// </summary>
     /// <remarks>
-    /// <para><b>Both halves are here on purpose, and they are two occurrences rather than one.</b>
-    /// FS-03 §14 gives <c>F-LAY-form-control</c> to "a form control's shape … wherever the producer
-    /// wrote it" and states no rule for telling that shape from an autoshape, so
-    /// <c>DrawingFrames</c> counts the control off its <c>ctrlProp</c> part — the thing the package
-    /// states outright — and the shape is still counted as a shape. This fixture is what makes that
-    /// double reading visible instead of arguable: it reports one <c>F-LAY-shape</c> and one
-    /// <c>F-LAY-form-control</c> for one button. <b>FS-03 OPEN-53</b> is the row that owns it.</para>
+    /// <para><b>Both halves are here on purpose, and they are one occurrence.</b> The control is counted
+    /// off its <c>ctrlProp</c> part, and the shape is left out because its id is the control's
+    /// <c>@shapeId</c> (FS-03 OPEN-53).</para>
     /// <para>The <c>control</c> element is written bare rather than inside the
     /// <c>mc:AlternateContent</c> Excel wraps it in: FS-01 §2.3 resolves that wrapper, so both
     /// spellings reach the same reader, and the bare one is the half a fixture can state without

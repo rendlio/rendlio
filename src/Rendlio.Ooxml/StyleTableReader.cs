@@ -78,9 +78,12 @@ public static class StyleTableReader
     private const string CharsetElement = "charset";
     private const string SchemeElement = "scheme";
 
-    // §6.6's five sides. `color` is shared with §6.4's font records.
+    // §6.6's five sides. `color` is shared with §6.4's font records; `start` and `end` are what a strict
+    // workbook calls left and right (§2.3).
     private const string LeftElement = "left";
     private const string RightElement = "right";
+    private const string StartElement = "start";
+    private const string EndElement = "end";
     private const string TopElement = "top";
     private const string BottomElement = "bottom";
     private const string DiagonalElement = "diagonal";
@@ -1290,11 +1293,11 @@ public static class StyleTableReader
             {
                 switch (child)
                 {
-                    case LeftElement:
+                    case LeftElement or StartElement:
                         left ??= ReadEdge(reader, LeftElement);
                         break;
 
-                    case RightElement:
+                    case RightElement or EndElement:
                         right ??= ReadEdge(reader, RightElement);
                         break;
 
@@ -1310,9 +1313,9 @@ public static class StyleTableReader
                         diagonal ??= ReadEdge(reader, DiagonalElement);
                         break;
 
-                    // CT_Border also declares `vertical`, `horizontal` and `start`/`end`. §6.6
-                    // names five sides and Rendlio reads those five; the rest are consumed with
-                    // every other unrecognised child.
+                    // CT_Border also declares `vertical` and `horizontal`. §6.6 names five sides and
+                    // Rendlio reads those five; the rest are consumed with every other
+                    // unrecognised child.
                     default:
                         break;
                 }

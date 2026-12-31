@@ -452,7 +452,7 @@ public static class Features
     /// <summary>shared strings incl. rich runs and _xHHHH_ escapes (FS-01, milestone M1).</summary>
     public const string F_PARSE_SharedStrings = "F-PARSE-shared-strings";
 
-    /// <summary>strict-namespace workbooks (FS-01, milestone M5).</summary>
+    /// <summary>workbooks saved as Strict Open XML Spreadsheet (FS-01, milestone M1).</summary>
     public const string F_PARSE_StrictOoxml = "F-PARSE-strict-ooxml";
 
     /// <summary>table (listObject) style formatting applied (FS-01, milestone M4).</summary>
@@ -1069,7 +1069,7 @@ public static class Features
         new(F_PARSE_ReportEmit, "M1"),
         new(F_PARSE_RichText, "M1"),
         new(F_PARSE_SharedStrings, "M1"),
-        new(F_PARSE_StrictOoxml, "M5"),
+        new(F_PARSE_StrictOoxml, "M1"),
         new(F_PARSE_Tables, "M4"),
         new(F_PARSE_Workbook, "M1"),
         new(F_PARSE_Worksheet, "M1"),

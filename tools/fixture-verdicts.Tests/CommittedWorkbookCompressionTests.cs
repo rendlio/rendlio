@@ -92,7 +92,11 @@ public sealed class CommittedWorkbookCompressionTests
     /// it. In this file and in <c>picture-crop</c> the driver has emptied the names and the folder
     /// Excel stamps into <c>docProps/</c> and <c>xl/workbook.xml</c>; every other part is as Excel
     /// saved it.</para>
-    /// <para>All forty-two are outside the defect this class exists for: no generator in this
+    /// <para><c>spec/fixtures/PARSE/strict-form</c> is FS-01 §2.3's workbook (2026-12-31, RE-1954), which Excel
+    /// 16.0.20625 saved in both forms of the format: what it writes in the strict one is the evidence.
+    /// <c>tools/oracle-probe/fs01-strict-form.ps1</c> is the driver that wrote both, without the names and the
+    /// folder.</para>
+    /// <para>All forty-four are outside the defect this class exists for: no generator in this
     /// repository re-packs them, so their bytes cannot become a function of a .NET runtime.</para>
     /// </remarks>
     private static readonly string[] ExcelAuthored =
@@ -124,6 +128,8 @@ public sealed class CommittedWorkbookCompressionTests
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12-bold.xlsx",
         "spec/fixtures/LAY/mdw-probes/input-times-new-roman-12.xlsx",
         "spec/fixtures/LAY/mdw-probes/input.xlsx",
+        "spec/fixtures/PARSE/strict-form/common.xlsx",
+        "spec/fixtures/PARSE/strict-form/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-logical/input.xlsx",

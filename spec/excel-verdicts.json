@@ -822,7 +822,7 @@
       "sha256": "98268ebb87739a2608ecc4e2fd648a6c0dd51d4b70edbfa52a75eff5effdffc5",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/LAY/form-control-flagged/README.md — \"Excel verdict\" — one worksheet, Controls, holding no cells and the three halves of a native form control: an xdr:sp named Button 1 with shape id 1025 in the drawing part, a bare controls/control element in the worksheet naming the same shape id, and an xl/ctrlProps/ctrlProp1.xml declaring formControlPr objectType=Button. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: one shape, classified msoFormControl rather than msoAutoShape. That classification is why this row matters — three hand-authored parts either compose into a form control or they do not, and Excel saying they do is what makes F-LAY-form-control an assertion about a real control rather than about a rectangle with a ctrlProp beside it. The control element is written bare rather than inside the mc:AlternateContent Excel itself writes, and Excel accepts that spelling. What Excel does not settle is the attribution FS-03 OPEN-53 holds open — that this engine reaches the control through its ctrlProp part rather than through its shape, and therefore reports the shape as well — which is an implementation reading recorded in that row, not an observation.",
+      "evidence": "spec/fixtures/LAY/form-control-flagged/README.md — \"Excel verdict\" — one worksheet, Controls, holding no cells and the three halves of a native form control: an xdr:sp named Button 1 with shape id 1025 in the drawing part, a bare controls/control element in the worksheet naming the same shape id, and an xl/ctrlProps/ctrlProp1.xml declaring formControlPr objectType=Button. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below, and read back over COM in the same session: one shape, classified msoFormControl rather than msoAutoShape. That classification is why this row matters — three hand-authored parts either compose into a form control or they do not, and Excel saying they do is what makes F-LAY-form-control an assertion about a real control rather than about a rectangle with a ctrlProp beside it. The control element is written bare rather than inside the mc:AlternateContent Excel itself writes, and Excel accepts that spelling.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1706,12 +1706,28 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/strict-form/common.xlsx",
+      "sha256": "54c7576cb95335d6edf2a4cf2c56005f9f2138d6e9bc47b271132ffa36cd7443",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/strict-form/README.md §Excel verdict — Excel saved it, as Excel Workbook.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/PARSE/strict-form/input.xlsx",
+      "sha256": "4c907f7f49e31e6ba37b9ce3861bffb01f0aec4b20942f3dbc7430c58a15706c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/strict-form/README.md §Excel verdict — Excel saved it, as Strict Open XML Spreadsheet, and exported excel.pdf from it.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/PARSE/strict-namespace/input.xlsx",
       "sha256": "e8c3faf155e2c3eb689d593cd8b88d18755bf30b4958fe2cc5ec0eeac4d80dc2",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/strict-namespace/README.md §Provenance — a valid hand-authored package in the Strict namespace; ECMA-376 Strict is a format Excel reads.",
-      "excelBuild": "16.0.20326"
+      "evidence": "spec/fixtures/PARSE/strict-namespace/README.md §Excel verdict — Excel opens and prints it.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/PARSE/tables/input.xlsx",

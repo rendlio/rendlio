@@ -69,7 +69,7 @@ public sealed record GraphPart(
 /// the pictures of embedded objects (<see cref="MediaParts"/>) and for those of headers and footers
 /// (<see cref="HeaderPictureReader"/>). The warnings those parts carry (W1010–W1013, W1021, W1026) are
 /// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
-/// type's own warnings are W1003, W1004, W1005, W1006, W1008 and W1009.</para>
+/// type's own warnings are W1003, W1004, W1005, W1006 and W1009.</para>
 /// </remarks>
 public sealed class OpcPartGraph
 {
@@ -105,10 +105,8 @@ public sealed class OpcPartGraph
     public DocProperties Properties { get; }
 
     /// <summary>
-    /// Whether the workbook root is in the strict ECMA-376 namespace. When true the walk stopped
-    /// at that point: W1008 and an <c>unsupported</c> occurrence of
-    /// <c>F-PARSE-strict-ooxml</c> are already recorded, so the FS-09 §4 ladder resolves the run
-    /// to <c>unsupported-content</c>, exit 2 (§2.3). Strict support is M5.
+    /// Whether the workbook root is in the strict ECMA-376 namespace (§2.3). A fact about the file
+    /// that decides nothing: every reader is given the common names, whichever form a part is in.
     /// </summary>
     public bool StrictNamespace { get; }
 
@@ -188,14 +186,20 @@ public sealed class OpcPartGraph
 
         DocProperties properties = ReadCoreProperties(package, governor, report, parts);
 
-        if (IsStrictNamespace(package, governor, report, workbook.Part))
+        bool strict = IsStrictNamespace(package, governor, report, workbook.Part);
+        if (strict)
         {
-            ReportStrict(report, workbook.Part.Name);
-            return new OpcPartGraph(contentTypes, parts, workbook, properties, strictNamespace: true);
+            // Nothing deviates: the strict form prints as the common one does (§2.3). FS-09 §3 shows
+            // a `rendered` entry in diagnose alone, where a user may ask what form a file is in. The
+            // location is the part, as for every entry about the workbook itself (OPEN-12).
+            report.Add(
+                Features.F_PARSE_StrictOoxml,
+                FeatureStatus.Rendered,
+                ReportLocation.ForObject(null, workbook.Part.Name));
         }
 
         Walk(package, governor, report, parts);
-        return new OpcPartGraph(contentTypes, parts, workbook, properties, strictNamespace: false);
+        return new OpcPartGraph(contentTypes, parts, workbook, properties, strict);
     }
 
     /// <summary>
@@ -414,7 +418,8 @@ public sealed class OpcPartGraph
         // The root element's namespace and nothing else. The sheet list, the date system and
         // the rest of workbook.xml belong to the workbook model (§4), not to the part graph.
         // Markup Compatibility is deliberately not applied: a root element cannot sit inside an
-        // mc:AlternateContent, and a strict root must be seen exactly as written.
+        // mc:AlternateContent, and that filter gives every reader the common name of a namespace,
+        // where the name as it is written is the question here.
         string? rootNamespace = PartReader.Read(
             package,
             governor,
@@ -439,27 +444,6 @@ public sealed class OpcPartGraph
             rootNamespace,
             OoxmlNamespaces.SpreadsheetMlStrict,
             StringComparison.Ordinal);
-    }
-
-    private static void ReportStrict(ReportBuilder report, string partName)
-    {
-        report.Warn(ParseWarnings.StrictNamespace, WarningSeverity.Error, []);
-
-        // The occurrence is what drives the exit code: FS-09 §4's ladder turns any unsupported
-        // occurrence into `unsupported-content`, exit 2 (§2.3), and no terminal condition is
-        // raised because a strict workbook is valid content Rendlio cannot yet render — not an
-        // invalid input.
-        //
-        // Why objectId carries a part name: FS-09's location model is (sheet, ref, objectId) and
-        // requires one of them, but a strict workbook cannot be read far enough to know a sheet
-        // name. objectId is the only field that can hold a non-cell identifier, so it names the
-        // part. See FS-01 OPEN-12.
-        report.Add(
-            Features.F_PARSE_StrictOoxml,
-            FeatureStatus.Unsupported,
-            ReportLocation.ForObject(null, partName),
-            "The workbook is in the strict Open XML format (FS-01 §2.3), which Rendlio Sheets does "
-                + "not read yet; no sheet of it is printed.");
     }
 
     private static DocProperties ReadCoreProperties(

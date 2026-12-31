@@ -507,7 +507,7 @@ public sealed class OpcPartGraphTests
     }
 
     [Fact]
-    public void A_strict_workbook_is_W1008_unsupported_at_exit_2()
+    public void A_strict_workbook_is_walked_like_any_other()
     {
         byte[] container = TestPackage.Of(
             ("[Content_Types].xml", TestPackage.ContentTypes(("/xl/workbook.xml", TestPackage.WorkbookType))),
@@ -519,41 +519,18 @@ public sealed class OpcPartGraphTests
 
         GraphRunResult result = GraphRun.Build(container);
 
-        // Content, not invalid input: no terminal fault, and the exit code comes from the
-        // FS-09 §4 ladder seeing an unsupported occurrence.
         result.Fault.ShouldBeNull();
-        result.ExitCode.ShouldBe(2);
-        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+        result.ExitCode.ShouldBe(0);
+        result.Warnings.ShouldBeEmpty();
+        result.Features.ShouldBeEmpty();
 
-        ReportWarning warning = result.Warning(ParseWarnings.StrictNamespace);
-        warning.Severity.ShouldBe(WarningSeverity.Error);
-        warning.Message.ShouldBe("Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry.");
-
-        FeatureEntry entry = result.Features.ShouldHaveSingleItem();
-        entry.Id.ShouldBe(Features.F_PARSE_StrictOoxml);
-        entry.Status.ShouldBe(FeatureStatus.Unsupported);
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldNotBeNullOrWhiteSpace();
-
-        // The occurrence's location, which FS-01 OPEN-12 is about: FS-09 §2's model is
-        // (sheet, ref, objectId) and requires one of them, but a strict workbook cannot be read
-        // far enough to know a sheet name, so the part name goes in objectId. OPEN-12 says this
-        // spelling "stands and is asserted by" this test until the FS-09 owner settles it —
-        // which is what the next three lines are. If the schema gains a `part` field, or
-        // objectId's documented meaning is widened, this is the assertion that flags it.
-        ReportLocation location = entry.Locations.ShouldHaveSingleItem();
-        location.ObjectId.ShouldBe("xl/workbook.xml");
-        location.Sheet.ShouldBeNull();
-        location.Ref.ShouldBeNull();
-
-        // The walk stopped: nothing downstream can act on a dialect it cannot read.
         OpcPartGraph graph = result.Graph.ShouldNotBeNull();
         graph.StrictNamespace.ShouldBeTrue();
-        graph.OfRole(PartRole.Worksheet).ShouldBeEmpty();
+        graph.OfRole(PartRole.Worksheet).ShouldHaveSingleItem().Target.ShouldBe("xl/worksheets/sheet1.xml");
     }
 
     [Fact]
-    public void A_package_with_the_strict_relationships_Excel_writes_is_W1008_and_nothing_else()
+    public void The_strict_relationships_Excel_writes_are_known()
     {
         // The four package relationships of a workbook with a custom property that Excel 16.0.20625
         // saved as "Strict Open XML Spreadsheet": three of them are strict types and the core
@@ -566,15 +543,17 @@ public sealed class OpcPartGraphTests
                 new Rel("rId3", RelationshipRegistry.StrictOfficeDocumentPrefix + "extendedProperties", "docProps/app.xml"),
                 new Rel("rId2", RelationshipRegistry.PackagePrefix + "metadata/core-properties", "docProps/core.xml"),
                 new Rel("rId1", RelationshipRegistry.StrictOfficeDocumentPrefix + "officeDocument", "xl/workbook.xml"))),
-            ("xl/workbook.xml", TestPackage.Workbook(OoxmlNamespaces.SpreadsheetMlStrict)));
+            ("xl/workbook.xml", TestPackage.Workbook(OoxmlNamespaces.SpreadsheetMlStrict)),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
+                new Rel("rId1", RelationshipRegistry.StrictOfficeDocumentPrefix + "worksheet", "worksheets/sheet1.xml"))),
+            ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()));
 
         GraphRunResult result = GraphRun.Build(container);
 
         result.Fault.ShouldBeNull();
-        result.ExitCode.ShouldBe(2);
-        result.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.StrictNamespace);
-        result.Features.ShouldHaveSingleItem().Id.ShouldBe(Features.F_PARSE_StrictOoxml);
-        result.Graph.ShouldNotBeNull().StrictNamespace.ShouldBeTrue();
+        result.ExitCode.ShouldBe(0);
+        result.Warnings.ShouldBeEmpty();
+        result.Graph.ShouldNotBeNull().OfRole(PartRole.Worksheet).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -583,7 +562,6 @@ public sealed class OpcPartGraphTests
         GraphRunResult result = GraphRun.Build(TestPackage.WithWorkbookRels([]));
 
         result.Graph.ShouldNotBeNull().StrictNamespace.ShouldBeFalse();
-        result.Has(ParseWarnings.StrictNamespace).ShouldBeFalse();
         result.Features.ShouldBeEmpty();
     }
 

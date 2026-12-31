@@ -71,21 +71,21 @@ public sealed class OutcomeTests
     public void AT12_Warning_codes_reach_the_aggregate_split_by_whether_they_ended_the_run()
     {
         using TestDataset dataset = TestDataset.Empty()
-            .WithFixture("PARSE/strict-namespace", "input.xlsx", "strict.xlsx")
+            .WithFixture("PARSE/sheetdata-unordered", "input.xlsx", "unordered.xlsx")
             .WithFixture("PARSE/legacy-xls-cfb", "input.xlsx", "legacy.xlsx");
 
         SweepRun run = dataset.Sweep();
 
-        // W1008 is FS-01 §2.3's strict-namespace refusal: reported, exit 2, but not a terminal
+        // W1030 is FS-01 §3's note about rows out of order: reported, exit 1, but not a terminal
         // guard fault — so it belongs in the non-terminal table and W1002 in the terminal one.
-        run.Field("strict.xlsx", "kind").ShouldBe("ParseOk");
-        run.Field("strict.xlsx", "warnings").ShouldBe("W1008=1");
+        run.Field("unordered.xlsx", "kind").ShouldBe("ParseOk");
+        run.Field("unordered.xlsx", "warnings").ShouldBe("W1030=1");
 
         string terminal = Section(run, "### 4.1", "### 4.2");
         string nonTerminal = Section(run, "### 4.2", "## 5.");
         terminal.ShouldContain("| `W1002` | 1 |");
-        terminal.ShouldNotContain("W1008");
-        nonTerminal.ShouldContain("| `W1008` | 1 |");
+        terminal.ShouldNotContain("W1030");
+        nonTerminal.ShouldContain("| `W1030` | 1 |");
     }
 
     [Fact]

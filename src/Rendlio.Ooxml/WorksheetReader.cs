@@ -55,6 +55,8 @@ public static class WorksheetReader
     private const string DrawingElement = "drawing";
     private const string LegacyDrawingElement = "legacyDrawing";
     private const string HeaderPicturesElement = "legacyDrawingHF";
+    private const string ControlsElement = "controls";
+    private const string EmbeddedObjectsElement = "oleObjects";
     private const string SheetProtectionElement = "sheetProtection";
     private const string AutoFilterElement = "autoFilter";
     private const string DataValidationsElement = "dataValidations";
@@ -235,7 +237,7 @@ public static class WorksheetReader
         // the one stage holding both halves of the location: the graph knows which worksheet PART
         // declared each ctrlProp relationship, and only this method knows which sheet NAME that
         // part is. See DrawingFrames.ReportFormControls for why a control is counted off the part
-        // graph rather than off the frames, and FS-03 OPEN-53 for what that costs.
+        // graph rather than off the frames.
         DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, report);
 
         // §4.9: which of a sheet's VML parts is which is only known now.
@@ -255,7 +257,15 @@ public static class WorksheetReader
         {
             Sheet = content.Sheet with
             {
-                Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, content.Drawing, theme),
+                Drawings = DrawingReader.Read(
+                    package,
+                    graph,
+                    governor,
+                    report,
+                    sheet.Name,
+                    content.Drawing,
+                    theme,
+                    pass.LegacyObjects),
                 Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
                 PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
                 HeaderPictures = HeaderPictureReader.Read(
@@ -302,6 +312,7 @@ public static class WorksheetReader
         // are FS-01's own.
         private readonly DetectOnlyContent _detections = new(report, sheetName);
         private readonly List<LinkFormula> _linkFormulas = [];
+        private readonly HashSet<uint> _legacyObjects = [];
 
         // The HYPERLINK formulas that were filled into other cells, by the @si those cells have (§4.8).
         private readonly Dictionary<string, LinkFormula> _sharedLinkFormulas = new(StringComparer.Ordinal);
@@ -350,6 +361,12 @@ public static class WorksheetReader
         private int _maxRow;
         private int _minColumn;
         private int _maxColumn;
+
+        /// <summary>
+        /// The <c>@shapeId</c> of every control and embedded object the sheet lists: the shapes of its
+        /// drawing that are their doubles (§2.3).
+        /// </summary>
+        internal IReadOnlySet<uint> LegacyObjects => _legacyObjects;
 
         /// <summary>The <c>tablePart/@r:id</c> values of the sheet.</summary>
         internal IReadOnlyList<string> TableRelationshipIds => _detections.TableRelationshipIds;
@@ -692,6 +709,19 @@ public static class WorksheetReader
                 case HeaderPicturesElement:
                     HeaderPicturesRelationshipId = RelationshipId(reader);
                     XmlSubtree.Skip(reader);
+                    break;
+
+                // §2.3 — read for the ids alone. What the objects are, and that they are not drawn, is
+                // said from their own parts (§2.4).
+                case ControlsElement:
+                case EmbeddedObjectsElement:
+                    XmlChildren.Each(reader, _ =>
+                    {
+                        if (DrawingReader.ShapeId(reader.GetAttribute("shapeId")) is { } id)
+                        {
+                            _legacyObjects.Add(id);
+                        }
+                    });
                     break;
 
                 // §3's sheet-background row, "picture (detected)". The @r:id is deliberately NOT

@@ -149,7 +149,7 @@ public sealed class AlternateContentTests
 
         // The location spelling FS-01 OPEN-12 governs: a skipped element has no cell and no
         // sheet to name, so the part goes in objectId. Asserted here for the same reason the
-        // W1008 occurrence asserts it — OPEN-12 is unresolved, and a change to the location
+        // strict workbook's occurrence asserts it — OPEN-12 is unresolved, and a change to the location
         // model has to show up as a failing test rather than as a quietly different report.
         ReportLocation location = entry.Locations.ShouldHaveSingleItem();
         location.ObjectId.ShouldBe("part.xml");

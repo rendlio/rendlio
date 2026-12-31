@@ -45,7 +45,7 @@ namespace Rendlio.Charts;
 /// resolves the <c>r:id</c> of a chart <c>graphicFrame</c> onto the sheet that carries it
 /// (<c>DrawingFrame.ChartPartName</c>), and does so a stage later, after the worksheet the drawing
 /// hangs off has been read. So <c>objectId</c> carries the part name — the
-/// reading FS-01 <b>OPEN-12</b> records for W1008 and the one
+/// reading FS-01 <b>OPEN-12</b> records for a strict workbook and the one
 /// <c>Rendlio.Ooxml.DetectOnlyParts</c> and <c>Rendlio.Ooxml.MediaParts</c> already take.</para>
 /// </remarks>
 public static class ChartParts

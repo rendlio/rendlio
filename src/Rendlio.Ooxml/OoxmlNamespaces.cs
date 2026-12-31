@@ -3,17 +3,21 @@ using System.Collections.Frozen;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// The XML namespaces FS-01 names. Held as constants because two of them are load-bearing
-/// decisions rather than decoration: <see cref="SpreadsheetMlStrict"/> ends the conversion
-/// (§2.3, W1008) and <see cref="Understood"/> decides which <c>mc:AlternateContent</c> branch
-/// is taken.
+/// The XML namespaces FS-01 names. Held as constants because two sets of them are load-bearing
+/// decisions rather than decoration: <see cref="Common"/> says which name of the strict format is
+/// the same name in the common one (§2.3), and <see cref="Understood"/> decides which
+/// <c>mc:AlternateContent</c> branch is taken.
 /// </summary>
 public static class OoxmlNamespaces
 {
-    /// <summary>Transitional SpreadsheetML — the only workbook dialect Rendlio parses at M1–M4.</summary>
+    /// <summary>
+    /// Transitional SpreadsheetML, the form nearly every workbook is saved in and the one every
+    /// reader here is written against. A strict part reaches them under the same names
+    /// (<see cref="Common"/>).
+    /// </summary>
     public const string SpreadsheetMl = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    /// <summary>Strict SpreadsheetML. A workbook root in this namespace is W1008, exit 2 (§2.3).</summary>
+    /// <summary>Strict SpreadsheetML, what Excel writes for "Strict Open XML Spreadsheet" (§2.3).</summary>
     public const string SpreadsheetMlStrict = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
     /// <summary>The relationship namespace used by <c>r:id</c> attributes inside parts.</summary>
@@ -82,6 +86,12 @@ public static class OoxmlNamespaces
     public const string DiagramDrawing = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
     /// <summary>
+    /// VML, the older drawing language that notes, header pictures and form controls are kept in.
+    /// Excel names it in the <c>mc:Choice</c> branches of a strict workbook (§2.3).
+    /// </summary>
+    internal const string Vml = "urn:schemas-microsoft-com:vml";
+
+    /// <summary>
     /// Office 2016's SVG drawing namespace — the <c>asvg:</c> of the <c>asvg:svgBlip</c> an
     /// Office-written SVG picture carries inside its <c>a:blip</c>'s extension list, beside the PNG
     /// fallback the blip itself embeds (FS-01 §2.1.1's file shape).
@@ -116,4 +126,43 @@ public static class OoxmlNamespaces
         SpreadsheetMlAc,
         SpreadsheetMlRevision,
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>What every namespace of the strict format begins with (ISO/IEC 29500-1).</summary>
+    private const string StrictPrefix = "http://purl.oclc.org/ooxml/";
+
+    /// <summary>
+    /// The namespaces that carry another name in the strict format, by that name: the ones a reader
+    /// here asks about.
+    /// </summary>
+    private static readonly FrozenDictionary<string, string> CommonNames = new Dictionary<string, string>
+    {
+        [SpreadsheetMlStrict] = SpreadsheetMl,
+        [StrictPrefix + "officeDocument/relationships"] = OfficeDocumentRelationships,
+        [StrictPrefix + "drawingml/main"] = DrawingMl,
+        [StrictPrefix + "drawingml/spreadsheetDrawing"] = SpreadsheetDrawing,
+        [StrictPrefix + "drawingml/chart"] = Chart,
+        [StrictPrefix + "drawingml/diagram"] = DiagramDrawing,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenDictionary<string, string> StrictNames =
+        CommonNames.ToFrozenDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The name of a namespace in the common form of the format: the strict name's counterpart, and
+    /// every other name as it stands.
+    /// </summary>
+    /// <remarks>
+    /// Excel reads the two forms element by element and not file by file: a common sheet in a
+    /// strict workbook opens as well as the reverse (FS-01 §2.3), so nothing asks which form a
+    /// package is in before it asks for a name.
+    /// </remarks>
+    /// <param name="name">The namespace as the file writes it.</param>
+    /// <returns>The common name.</returns>
+    internal static string Common(string name) =>
+        name.StartsWith(StrictPrefix, StringComparison.Ordinal) ? CommonNames.GetValueOrDefault(name, name) : name;
+
+    /// <summary>The strict name of a common namespace, or <see langword="null"/> when it has only one.</summary>
+    /// <param name="name">The common name.</param>
+    /// <returns>The strict name.</returns>
+    internal static string? Strict(string name) => StrictNames.GetValueOrDefault(name);
 }

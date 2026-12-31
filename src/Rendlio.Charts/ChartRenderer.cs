@@ -1503,7 +1503,8 @@ internal sealed partial class ChartPlanBuilder
             formatCode ?? BuiltInFormatCodes.General,
             _context.Culture,
             _context.Date1904,
-            _context.Palette);
+            _context.Palette,
+            _context.StrictDates);
 
         FormatResult result = _context.NumberFormats.Format(NumberFormats.CellValue.ForNumber(value), compiled);
 

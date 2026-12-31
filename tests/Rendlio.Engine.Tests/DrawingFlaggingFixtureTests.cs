@@ -96,11 +96,9 @@ public sealed class DrawingFlaggingFixtureTests
         { ShapesFlagged, Features.F_LAY_GroupShape, FeatureStatus.Rendered, 1 },
         { ShapesFlagged, Features.F_LAY_Shape, FeatureStatus.Skipped, 1 },
 
-        // One button is two sentences on purpose — FS-03 OPEN-53. The control is counted off its
-        // ctrlProp part, by this pass; the shape is an xdr:sp like any other and is drawn, and the
-        // second row is that shape's own, asserted rather than tolerated.
+        // One button is one sentence. The control is counted off its ctrlProp part, by this pass; the
+        // xdr:sp with the control's id is not a shape of the sheet (FS-03 OPEN-53).
         { FormControlFlagged, Features.F_LAY_FormControl, FeatureStatus.Unsupported, 1 },
-        { FormControlFlagged, Features.F_LAY_Shape, FeatureStatus.Rendered, 1 },
 
         { SmartArtFlagged, Features.F_LAY_Smartart, FeatureStatus.Unsupported, 1 },
     };
@@ -346,9 +344,9 @@ public sealed class DrawingFlaggingFixtureTests
     [Fact]
     public void The_form_controls_occurrence_names_its_ctrlProp_part()
     {
-        // A control has no frame of its own that this engine can identify (FS-03 OPEN-53), so its
-        // objectId is the part FS-01 §2.4 hands to this layer — and the sheet is still named,
-        // which is the half a part-graph stage could not have supplied.
+        // A control's shape is left out of the frames (FS-03 OPEN-53), so its objectId is the part
+        // FS-01 §2.4 hands to this layer — and the sheet is still named, which is the half a
+        // part-graph stage could not have supplied.
         ReportLocation location = Entries(FormControlFlagged)
             .Single(static entry => entry.Id == Features.F_LAY_FormControl)
             .Locations
@@ -356,6 +354,7 @@ public sealed class DrawingFlaggingFixtureTests
 
         location.Sheet.ShouldBe("Controls");
         location.ObjectId.ShouldBe("xl/ctrlProps/ctrlProp1.xml");
+        Entries(FormControlFlagged).ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape);
     }
 
     [Fact]

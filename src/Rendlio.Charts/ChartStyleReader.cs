@@ -185,8 +185,8 @@ internal static class ChartStyleReader
         {
             if (IsDrawingMl(reader) && reader.LocalName is "ds")
             {
-                Add(ChartXml.Integer(reader.GetAttribute("d")));
-                Add(ChartXml.Integer(reader.GetAttribute("sp")));
+                Add(DrawingMlPercentage.Read(reader.GetAttribute("d")));
+                Add(DrawingMlPercentage.Read(reader.GetAttribute("sp")));
             }
 
             return false;
@@ -608,16 +608,24 @@ internal static class ChartStyleReader
     }
 
     /// <summary>What the attributes of a run say about <see cref="TextProps.Decorated"/>.</summary>
-    /// <remarks>Excel writes <c>u="none" strike="noStrike" baseline="0"</c> on every text of a styled chart, which states that there is nothing.</remarks>
+    /// <remarks>
+    /// Excel writes <c>u="none" strike="noStrike" baseline="0"</c> on every text of a styled chart, which
+    /// states that there is nothing; in a strict workbook the last is <c>baseline="0%"</c>.
+    /// </remarks>
     private static bool? Decorated(XmlReader reader)
     {
         bool? decorated = null;
-        foreach ((string attribute, string nothing) in new[] { ("u", "none"), ("strike", "noStrike"), ("cap", "none"), ("baseline", "0"), ("spc", "0") })
+        foreach ((string attribute, string nothing) in new[] { ("u", "none"), ("strike", "noStrike"), ("cap", "none"), ("spc", "0") })
         {
             if (reader.GetAttribute(attribute) is { } value)
             {
                 decorated = decorated == true || !string.Equals(value, nothing, StringComparison.Ordinal);
             }
+        }
+
+        if (reader.GetAttribute("baseline") is { } baseline)
+        {
+            decorated = decorated == true || DrawingMlPercentage.Read(baseline) != 0;
         }
 
         return decorated;

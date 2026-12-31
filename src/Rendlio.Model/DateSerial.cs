@@ -29,7 +29,9 @@ public readonly record struct DateParts(int Year, int Month, int Day, double Day
 /// epoch wrong shifts every date in a workbook by 1 462 days.</para>
 /// <para>The two anomalies are deliberate and normative, not bugs to be tidied away later:
 /// serial 60 in the 1900 system is <b>29 February 1900</b>, a date that never existed, and serial
-/// 0 is <b>day zero</b> of January 1900. Serials ≥ 61 align with the real Gregorian calendar.</para>
+/// 0 is <b>day zero</b> of January 1900. Serials ≥ 61 align with the real Gregorian calendar. A strict
+/// workbook (<see cref="DateSystem.Strict1900"/>) has neither: its serials 0 to 60 are real dates, from
+/// 30 December 1899 on.</para>
 /// <para><b>Frozen contract.</b> FS-02 §10.1 builds directly on these signatures and edge rules;
 /// changing either is an FS-01 §4.4 amendment, not a refactor.</para>
 /// </remarks>
@@ -94,7 +96,7 @@ public static class DateSerial
         double floor = Math.Floor(serial);
         double fraction = serial - floor;
 
-        if (system == DateSystem.Date1904)
+        if (system.Is1904())
         {
             return floor > MaxDays1904 ? null : Gregorian(Epoch1904 + (int)floor, fraction);
         }
@@ -105,6 +107,11 @@ public static class DateSerial
         }
 
         int days = (int)floor;
+        if (system.IsStrict())
+        {
+            return Gregorian(Epoch1900 + days, fraction);
+        }
+
         return days switch
         {
             // §4.4: "day zero", which renders as day 0 of January 1900. No Gregorian date exists
@@ -132,9 +139,9 @@ public static class DateSerial
     /// FS-01 §4.3's "date before the system epoch … kept as <c>Text</c> + W1022".
     /// </returns>
     /// <remarks>
-    /// <b>Serial 60 is never produced.</b> §4.4's inverse splits the 1900 system at 1900-03-01
-    /// precisely so that the fictitious leap day has no pre-image: no real date maps onto it, and
-    /// 1900-02-28 maps to 59 rather than to 60. Round-tripping a serial 60 through
+    /// <b>Serial 60 is never produced</b> outside a strict workbook, where it is 28 February 1900.
+    /// §4.4's inverse splits the 1900 system at 1900-03-01 precisely so that the fictitious leap day has
+    /// no pre-image: no real date maps onto it, and 1900-02-28 maps to 59 rather than to 60. Round-tripping a serial 60 through
     /// <see cref="SerialToDateParts"/> and back is therefore not possible, and that asymmetry is
     /// the specified behaviour.
     /// </remarks>
@@ -147,7 +154,7 @@ public static class DateSerial
         // it would round twice.
         double fraction = dateTime.TimeOfDay.Ticks / (double)TimeSpan.TicksPerDay;
 
-        if (system == DateSystem.Date1904)
+        if (system.Is1904())
         {
             int days1904 = dayNumber - Epoch1904;
             return days1904 < 0 ? null : days1904 + fraction;
@@ -156,6 +163,11 @@ public static class DateSerial
         // 1900-03-01 onwards. Written as a day-number comparison rather than a date comparison so
         // the two branches share one subtraction each.
         int days = dayNumber - Epoch1900;
+        if (system.IsStrict())
+        {
+            return days < 0 ? null : days + fraction;
+        }
+
         if (days > 60)
         {
             return days + fraction;

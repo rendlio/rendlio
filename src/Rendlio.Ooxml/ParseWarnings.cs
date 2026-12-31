@@ -51,7 +51,10 @@ public static class ParseWarnings
     /// </summary>
     public const string BinaryWorkbookRefused = "W1006";
 
-    /// <summary>The workbook is in the strict ECMA-376 format (§2.3).</summary>
+    /// <summary>
+    /// The workbook is in the strict ECMA-376 format. Not raised any more: since RE-1954 such a workbook
+    /// is read like any other (§2.3). The code stays allocated.
+    /// </summary>
     public const string StrictNamespace = "W1008";
 
     /// <summary>A relationship type FS-01 §2 does not recognise; its target is not read (§2.1).</summary>

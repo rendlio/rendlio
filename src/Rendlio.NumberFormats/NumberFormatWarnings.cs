@@ -82,7 +82,10 @@ public static class NumberFormatWarnings
     /// <summary>Every section carries a condition and none matched; the cell is hashed (§6 rule 4).</summary>
     public const string NoConditionalSectionMatched = "W2105";
 
-    /// <summary>A negative date/time value under the 1900 date system; the cell is hashed (§10.1, §10.5).</summary>
+    /// <summary>
+    /// A negative date/time value where the date system has none: the 1900 system, and either system of a
+    /// strict workbook. The cell is hashed (§10.1, §10.5).
+    /// </summary>
     public const string NegativeDateUnder1900 = "W2106";
 
     /// <summary>A subsecond token longer than <c>.000</c>; precision clamped to 3 digits (§4).</summary>
@@ -153,7 +156,7 @@ public static class NumberFormatWarnings
         new(
             NegativeDateUnder1900,
             DiagnosticSeverity.Warn,
-            "Negative date/time value under 1900 date system; cell hashed"),
+            "Negative date/time value, which the workbook's date system does not have; cell hashed"),
         new(SubSecondClamped, DiagnosticSeverity.Info, "Fractional-second precision clamped to 3 digits"),
         new(ExtraFillIgnored, DiagnosticSeverity.Info, "Additional '*' fill tokens ignored (one per section)"),
         new(

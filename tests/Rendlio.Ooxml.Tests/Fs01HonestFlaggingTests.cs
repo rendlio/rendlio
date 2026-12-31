@@ -72,7 +72,6 @@ public sealed partial class Fs01HonestFlaggingTests
         { "media part (a format §2.1 does not name)", Features.F_IMG_Transcode, FeatureStatus.Unsupported },
 
         // ---- §2.3, the other construct that is present and not rendered ----
-        { "strict namespace", Features.F_PARSE_StrictOoxml, FeatureStatus.Unsupported },
         { "AlternateContent with no Choice and no Fallback", Features.F_PARSE_McCompat, FeatureStatus.Skipped },
     };
 
@@ -294,9 +293,6 @@ public sealed partial class Fs01HonestFlaggingTests
         "media part (a format §2.1 does not name)" =>
             WorksheetRun.Build(TestPackage.WithAnchoredMedia("xl/media/image1.webp", "image/webp"))
                 .Report.Features,
-
-        "strict namespace" =>
-            GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace)).Report.Features,
 
         "AlternateContent with no Choice and no Fallback" =>
             WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.McAlternateContent)).Report.Features,

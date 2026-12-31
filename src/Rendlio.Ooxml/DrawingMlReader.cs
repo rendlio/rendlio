@@ -1493,7 +1493,7 @@ internal sealed class DrawingMlReader
             { } value => OutOfSet<TextOverflow?>(value, "bodyPr/@horzOverflow", null),
         };
 
-        int? columns = Percent(reader, "numCol", "bodyPr/@numCol");
+        int? columns = Whole(reader, "numCol", "bodyPr/@numCol");
         bool? compatibleLineSpacing = XmlAttributes.ReadOptionalBoolean(
             reader.GetAttribute("compatLnSpc"),
             "bodyPr/@compatLnSpc",
@@ -1725,7 +1725,7 @@ internal sealed class DrawingMlReader
     /// <summary>An <c>a:pPr</c> or one level of an <c>a:lstStyle</c>: one type, <c>CT_TextParagraphProperties</c>.</summary>
     private ParagraphStyle ReadParagraphStyle(XmlReader reader)
     {
-        int? level = Percent(reader, "lvl", "pPr/@lvl");
+        int? level = Whole(reader, "lvl", "pPr/@lvl");
         if (level is < 0 or >= Levels)
         {
             level = OutOfSet<int?>(reader.GetAttribute("lvl")!, "pPr/@lvl", null);
@@ -1857,7 +1857,7 @@ internal sealed class DrawingMlReader
                     is { } percent
                     ? new TextSpacing(TextSpacingUnit.Percent, percent)
                     : null,
-                SpacingPointsElement => Percent(reader, ValueAttribute, string.Concat(element, "/a:spcPts/@val"))
+                SpacingPointsElement => Whole(reader, ValueAttribute, string.Concat(element, "/a:spcPts/@val"))
                     is { } points
                     ? new TextSpacing(TextSpacingUnit.Points, points)
                     : null,
@@ -1961,7 +1961,7 @@ internal sealed class DrawingMlReader
 
     private TextRunProperties? ReadRunProperties(XmlReader reader)
     {
-        int? size = Percent(reader, "sz", "rPr/@sz");
+        int? size = Whole(reader, "sz", "rPr/@sz");
         bool? bold = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("b"), "rPr/@b", _report, _where);
         bool? italic = XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("i"), "rPr/@i", _report, _where);
         string? underline = reader.GetAttribute("u");
@@ -1971,8 +1971,8 @@ internal sealed class DrawingMlReader
         // FS-19 OPEN-52's facts: what the run states that §7.3 does not name and that changes the
         // ink. Raw tokens and plain numbers, as the model records what the file said.
         string? capitals = reader.GetAttribute("cap");
-        int? spacing = Percent(reader, "spc", "rPr/@spc");
-        int? kerning = Percent(reader, "kern", "rPr/@kern");
+        int? spacing = Whole(reader, "spc", "rPr/@spc");
+        int? kerning = Whole(reader, "kern", "rPr/@kern");
         bool? normalizeHeight = XmlAttributes.ReadOptionalBoolean(
             reader.GetAttribute("normalizeH"),
             "rPr/@normalizeH",
@@ -2283,17 +2283,27 @@ internal sealed class DrawingMlReader
     }
 
     /// <summary>
-    /// A <c>ST_Percentage</c> or <c>ST_Angle</c>-shaped signed integer attribute, or null when
-    /// absent.
+    /// A <c>ST_Percentage</c> attribute in thousandths of a percent, in either of its spellings
+    /// (<see cref="DrawingMlPercentage"/>), or null when it is absent.
     /// </summary>
-    /// <remarks>
-    /// One reader for every attribute whose lexical space is a signed 32-bit integer — thousandths
-    /// of a percent, hundredths of a point, 60000ths of a degree. <b>The percent-literal form
-    /// (<c>"50%"</c>) is not accepted</b>: it belongs to a later edition's union type, FS-19 quotes
-    /// none of its values in that spelling, and reading it would be this reader deciding which
-    /// edition the file is written to. Such a value takes W2010 and the attribute's default.
-    /// </remarks>
     private int? Percent(XmlReader reader, string attribute, string path)
+    {
+        if (reader.GetAttribute(attribute) is not { } value)
+        {
+            return null;
+        }
+
+        return DrawingMlPercentage.Read(value) ?? OutOfSet<int?>(value, path, null);
+    }
+
+    /// <summary>The same for an attribute of an element <see cref="DrawingReader"/> walks itself.</summary>
+    internal int? ReadPercentage(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
+
+    /// <summary>
+    /// A signed whole number that is no percentage: hundredths of a point, 60000ths of a degree, a
+    /// count. Null when it is absent.
+    /// </summary>
+    private int? Whole(XmlReader reader, string attribute, string path)
     {
         if (reader.GetAttribute(attribute) is not { } value)
         {
@@ -2305,8 +2315,5 @@ internal sealed class DrawingMlReader
             : OutOfSet<int?>(value, path, null);
     }
 
-    /// <summary>The same for an attribute of an element <see cref="DrawingReader"/> walks itself.</summary>
-    internal int? ReadPercentage(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
-
-    private int? Angle(XmlReader reader, string attribute, string path) => Percent(reader, attribute, path);
+    private int? Angle(XmlReader reader, string attribute, string path) => Whole(reader, attribute, path);
 }

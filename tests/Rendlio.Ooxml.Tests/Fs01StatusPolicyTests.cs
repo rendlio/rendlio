@@ -50,7 +50,6 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_McCompat, [FeatureStatus.Skipped], "§2.3 + OPEN-15: an AlternateContent with no understood Choice and no Fallback"),
 
         // ---- §7 band 2: would change printed output, not rendered → unsupported ----
-        (Features.F_PARSE_StrictOoxml, [FeatureStatus.Unsupported], "§7 names the strict namespace"),
         (Features.F_PARSE_EmbeddedObjects, [FeatureStatus.Unsupported], "§7 names embedded objects"),
         (Features.F_PARSE_Tables, [FeatureStatus.Unsupported], "§7 names tables"),
         (Features.F_IMG_Metafile, [FeatureStatus.Unsupported], "§7 names metafiles; §2.1: nothing is drawn in their anchor rectangle, and the registry row is OUT — the final reading rather than a milestone gap"),
@@ -96,6 +95,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_STY_NumfmtTable, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§6.3: an unknown id falls back to General"),
 
         // ---- model contracts: parsed as written, so rendered and nothing else (§6.2 note) ----
+        (Features.F_PARSE_StrictOoxml, [FeatureStatus.Rendered], "§2.3: the strict form is read like the common one"),
         (Features.F_STY_XfResolution, [FeatureStatus.Rendered], "§6.2 read as written"),
         (Features.F_STY_Fonts, [FeatureStatus.Rendered], "§6.4 is a model contract"),
         (Features.F_STY_Borders, [FeatureStatus.Rendered], "§6.6 is a model contract"),

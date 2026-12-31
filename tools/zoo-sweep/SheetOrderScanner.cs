@@ -196,9 +196,8 @@ internal static class SheetOrderScanner
     }
 
     /// <summary>
-    /// Matches on local name and on either SpreadsheetML namespace. Transitional and strict are
-    /// both counted: a strict workbook is refused by FS-01 §2.3 before it renders, but its rows
-    /// are still rows a producer wrote, and OPEN-9 is a question about producers.
+    /// Matches on local name and on either SpreadsheetML namespace: Excel reads both forms of the
+    /// format, and so does FS-01 §2.3.
     /// </summary>
     private static bool Is(XmlReader reader, string localName) =>
         string.Equals(reader.LocalName, localName, StringComparison.Ordinal)

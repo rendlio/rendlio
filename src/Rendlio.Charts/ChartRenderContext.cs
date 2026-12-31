@@ -49,4 +49,11 @@ public sealed record ChartRenderContext(
     CultureSpec Culture,
     bool Date1904,
     IReadOnlyList<uint> Palette,
-    ReportBuilder Report);
+    ReportBuilder Report)
+{
+    /// <summary>
+    /// Whether the workbook is a strict one, whose first days are other dates (FS-02 §10.1 rule 8): Excel
+    /// labels a date axis that begins at nought by them.
+    /// </summary>
+    public bool StrictDates { get; init; }
+}

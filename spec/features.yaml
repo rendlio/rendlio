@@ -44,7 +44,7 @@ features:
   - { id: F-PARSE-report-emit,          area: PARSE, title: "report emitted for every run",                         milestone: M1,  fs: FS-09, fixtures: [PARSE/report-locations-truncate] }
   - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/rich-text-own-font] }
   - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes, PARSE/value-blanks] }
-  - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01, fixtures: [PARSE/strict-namespace] }
+  - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "workbooks saved as Strict Open XML Spreadsheet",              milestone: M1,  fs: FS-01, fixtures: [PARSE/strict-form, PARSE/strict-namespace] }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01, fixtures: [PARSE/tables] }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
   - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [LAY/show-zeros, PARSE/cf-blocks-parse, PARSE/print-settings, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
@@ -131,7 +131,7 @@ features:
   - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights, LAY/printed-grid] }
   - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
-  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/form-control-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules] }
+  - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules] }
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry outside the tier-1 table, reported and not drawn", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-basic] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
   - { id: F-LAY-slicer,          area: LAY, title: "slicer or timeline (mc:Choice over slicer graphicData), reported and not drawn", milestone: M1S, fs: FS-03, fixtures: [LAY/slicer-flagged] }

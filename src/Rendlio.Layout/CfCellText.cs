@@ -12,7 +12,7 @@ namespace Rendlio.Layout;
 /// <para><b>The number route is FS-02's engine, through its published interface.</b> §5.2 says a
 /// numeric cell's text is "the cached value formatted with the General format, invariant locale,
 /// via the FS-02 engine" — so this type calls
-/// <see cref="INumberFormatEngine.Compile(string, CultureSpec, bool, IReadOnlyList{uint})"/> once
+/// <see cref="INumberFormatEngine.Compile"/> once
 /// and <see cref="INumberFormatEngine.Format"/> per value, and holds no digit-formatting code of
 /// its own. A second General would be a second answer to "what does this number look like", which
 /// is the defect FS-02 §11 exists to prevent; and reaching FS-02's <c>internal</c>

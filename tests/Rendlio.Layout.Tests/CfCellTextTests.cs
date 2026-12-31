@@ -244,10 +244,11 @@ public sealed class CfCellTextTests
             string formatCode,
             CultureSpec culture,
             bool date1904,
-            IReadOnlyList<uint> palette)
+            IReadOnlyList<uint> palette,
+            bool strictDates = false)
         {
             Compiles.Add((formatCode, culture, date1904, palette.Count));
-            return inner.Compile(formatCode, culture, date1904, palette);
+            return inner.Compile(formatCode, culture, date1904, palette, strictDates);
         }
 
         public FormatResult Format(in EngineValue value, CompiledFormat format)

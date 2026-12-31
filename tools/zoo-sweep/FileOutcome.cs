@@ -55,7 +55,7 @@ internal enum OutcomeKind
 /// </summary>
 /// <param name="Kind">The triage bucket.</param>
 /// <param name="Code">
-/// The FS warning code the outcome carries (<c>W8014</c>, <c>W1008</c>, …), or
+/// The FS warning code the outcome carries (<c>W8014</c>, <c>W1002</c>, …), or
 /// <see langword="null"/> for the kinds that have none.
 /// </param>
 /// <param name="Signature">

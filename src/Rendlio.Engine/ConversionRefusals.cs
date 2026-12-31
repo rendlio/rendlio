@@ -245,27 +245,6 @@ public sealed class NoPrintableContentException : ConversionRefusedException
 }
 
 /// <summary>
-/// The workbook is in the strict Open XML format, which the parse names (W1008, FS-01 §2.3) and does
-/// not read: no sheet of it is known, so there is nothing to lay out.
-/// </summary>
-/// <remarks>
-/// The same exit 3 as <see cref="NoPrintableContentException"/>, whose sentence this run used to end
-/// with: that one sends the user to look for a missing print area in a workbook that has all of its
-/// content.
-/// </remarks>
-public sealed class StrictWorkbookException : ConversionRefusedException
-{
-    /// <summary>Creates the refusal for a workbook in the strict format.</summary>
-    public StrictWorkbookException()
-        : base(
-            "this workbook is saved in the strict format (Strict Open XML Spreadsheet), which Rendlio "
-            + "Sheets does not read yet, so there is no document to write",
-            "Open it in Excel, save it as Excel Workbook (.xlsx) and convert that file.")
-    {
-    }
-}
-
-/// <summary>
 /// The run asked for an output format this pipeline does not carry — FS-10 §2's own wording for a
 /// surface a build does not have.
 /// </summary>

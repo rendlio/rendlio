@@ -298,47 +298,28 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
-    public void The_strict_fixture_is_unsupported_at_exit_2()
+    public void The_strict_fixture_is_read_like_a_common_workbook()
     {
-        GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));
 
-        // Content, not invalid input: a strict workbook is valid and simply not renderable yet,
-        // so no terminal condition is raised and the exit code comes from the FS-09 §4 ladder.
-        result.Fault.ShouldBeNull();
-        result.ExitCode.ShouldBe(2);
-        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
-    }
+        run.Status.ShouldBe(ReportStatus.Success);
+        run.ExitCode.ShouldBe(0);
+        run.Warnings.ShouldBeEmpty();
 
-    [Fact]
-    public void The_strict_fixture_raises_W1008_at_error_severity()
-    {
-        ReportWarning warning = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
-            .Warning(ParseWarnings.StrictNamespace);
-
-        warning.Severity.ShouldBe(WarningSeverity.Error);
-        warning.Message.ShouldBe("Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry.");
-    }
-
-    [Fact]
-    public void The_strict_fixture_records_the_feature_as_unsupported()
-    {
-        FeatureEntry entry = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
-            .Features.ShouldHaveSingleItem();
-
-        entry.Id.ShouldBe(Features.F_PARSE_StrictOoxml);
-        entry.Status.ShouldBe(FeatureStatus.Unsupported);
+        FeatureEntry entry = run.Feature(Features.F_PARSE_StrictOoxml, FeatureStatus.Rendered);
         entry.Count.ShouldBe(1);
-        entry.Detail.ShouldNotBeNullOrWhiteSpace();
-    }
 
-    [Fact]
-    public void The_strict_fixture_stops_before_walking_the_workbook()
-    {
-        OpcPartGraph graph = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
-            .Graph.ShouldNotBeNull();
+        // The occurrence's location, which FS-01 OPEN-12 is about: FS-09 §2's model is
+        // (sheet, ref, objectId) and requires one of them, and the occurrence belongs to no sheet,
+        // so the part name goes in objectId. If the schema gains a `part` field, or objectId's
+        // documented meaning is widened, this is the assertion that flags it.
+        ReportLocation location = entry.Locations.ShouldHaveSingleItem();
+        location.ObjectId.ShouldBe("xl/workbook.xml");
+        location.Sheet.ShouldBeNull();
+        location.Ref.ShouldBeNull();
 
-        graph.StrictNamespace.ShouldBeTrue();
-        graph.OfRole(PartRole.Worksheet).ShouldBeEmpty();
+        // A strict workbook.xml around a common sheet: each is read by its own names.
+        CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()).ShouldBe(["plain"]);
     }
 
     [Fact]

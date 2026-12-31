@@ -48,39 +48,7 @@ if ($Templates) {
 
 . (Join-Path $PSScriptRoot 'lib' 'office.ps1')
 . (Join-Path $PSScriptRoot 'lib' 'pictures.ps1')
-Add-Type -AssemblyName System.IO.Compression
-
-function Remove-Traces([string] $from, [string] $into) {
-    $clean = [IO.MemoryStream]::new()
-    $source = [IO.Compression.ZipFile]::OpenRead($from)
-    $target = [IO.Compression.ZipArchive]::new($clean, 'Create', $true)
-    try {
-        foreach ($entry in $source.Entries) {
-            $bytes = [IO.MemoryStream]::new()
-            $read = $entry.Open()
-            $read.CopyTo($bytes)
-            $read.Dispose()
-            $bytes = $bytes.ToArray()
-            if ($entry.FullName -match '^(xl/workbook|docProps/(core|app)|xl/pivotCache/pivotCacheDefinition\d+|xl/comments\d+)\.xml$') {
-                $text = [Text.Encoding]::UTF8.GetString($bytes)
-                $text = $text -replace '<mc:AlternateContent[^>]*><mc:Choice Requires="x15"><x15ac:absPath.*?</mc:AlternateContent>', ''
-                $text = $text -replace '(<dc:creator>|<cp:lastModifiedBy>)[^<]*', '$1Rendlio'
-                $text = $text -replace '( refreshedBy=")[^"]*', '$1Rendlio'
-                $text = $text -replace '(<author>)[^<]*', '$1Rendlio'
-                $text = $text -replace '(<dcterms:(?:created|modified)[^>]*>)[^<]*', '${1}2026-12-29T08:00:00Z'
-                $text = $text -replace '<(Company|Manager)>[^<]*</\1>', ''
-                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
-            }
-            $new = $target.CreateEntry($entry.FullName, 'Optimal')
-            $new.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-            $write = $new.Open()
-            $write.Write($bytes)
-            $write.Dispose()
-        }
-    }
-    finally { $target.Dispose(); $source.Dispose() }
-    [IO.File]::WriteAllBytes($into, $clean.ToArray())
-}
+. (Join-Path $PSScriptRoot 'lib' 'traces.ps1')
 
 $scripts = Get-ChildItem (Join-Path $PSScriptRoot 'books') -Filter *.ps1 | Sort-Object Name |
     Where-Object { ($_.BaseName -like 'edge-*') -eq [bool] $To }

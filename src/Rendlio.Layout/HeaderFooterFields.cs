@@ -138,7 +138,7 @@ internal sealed class HeaderFooterFields
         _date ??= _engine.Compile(
             BuiltInFormatCodes.Pinned[ShortDateFormatId],
             _options.Culture,
-            _dateSystem == DateSystem.Date1904,
+            _dateSystem.Is1904(),
             _palette);
 
         // The calendar date alone: FS-02 §10.2 rounds to a whole second first, so the last half second
@@ -148,7 +148,7 @@ internal sealed class HeaderFooterFields
 
     private string Time()
     {
-        _time ??= _engine.Compile(TimeFormatCode, _options.Culture, _dateSystem == DateSystem.Date1904, _palette);
+        _time ??= _engine.Compile(TimeFormatCode, _options.Culture, _dateSystem.Is1904(), _palette);
         return Render(_time, Source);
     }
 

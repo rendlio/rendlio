@@ -90,11 +90,11 @@ public sealed class DiagnoseConvertRungTests
             + "(invalid-input, exit 3) before FS-09 §4's ladder is read at all; the diagnose reads it "
             + "and finds the dialog sheet and macro sheet unsupported (W1024), and its chartsheet, "
             + "which holds no chart, too (FS-03 OPEN-64).",
-        ["PARSE/strict-namespace"] =
-            "a conversion refuses a strict workbook by name (FS-10 §2, exit 3) before the ladder is "
-            + "read, and diagnose answers the ladder.",
         ["PARSE/workbook-sheets"] =
             "same pre-flight; this is the workbook PARSE/cli-diagnose is a byte-for-byte copy of.",
+        ["LAY/form-control-flagged"] =
+            "same pre-flight: its one sheet holds a form control and nothing else, a control is not drawn, "
+            + "and the diagnose finds it unsupported.",
         ["TXT/cjk-detect"] =
             "its only unsupported id is F-TXT-cjk, whose refusal is 'no face in this run's resolved "
             + "stack covers these characters' — a fact about the host's fonts and not about the file, "

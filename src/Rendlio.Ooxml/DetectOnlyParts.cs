@@ -24,7 +24,7 @@ namespace Rendlio.Ooxml;
 /// <c>(sheet, ref, objectId)</c> and a detect-only part belongs to no cell; the sheet it hangs
 /// off is not knowable here either, because the sheet-to-part binding lives in
 /// <c>workbook.xml</c> and §4.1's <see cref="Rendlio.Model.Sheet"/> has no member for it. So
-/// <c>objectId</c> carries the part name, the reading FS-01 <b>OPEN-12</b> records for W1008 and
+/// <c>objectId</c> carries the part name, the reading FS-01 <b>OPEN-12</b> records for a strict workbook and
 /// the only field that can hold a non-cell identifier.</para>
 /// <para><b>What is deliberately silent.</b> <c>xl/calcChain.xml</c> — §2.2's own last row gives
 /// it no warning and no status ("ignored silently (no fidelity impact)"). It is one of exactly

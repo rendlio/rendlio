@@ -45,8 +45,7 @@ need or a declaration nobody had measured.
 Why *these* bytes, of the workbooks already in the tree: they are the only committed workbook whose
 parse alone — no LAYOUT, no EMIT — produces both halves the assertions need. `PARSE/detect-only-parts`
 is deliberately free of anything `unsupported` (its own README says so, and its headline assertion is
-exit 1); `PARSE/strict-namespace` reaches exit 2 and then stops before walking the workbook, so it has
-no `rendered` entries to show; every other `PARSE/` fixture is exit 0 or 1.
+exit 1); every other `PARSE/` fixture is exit 0 or 1.
 
 ## What the workbook holds
 

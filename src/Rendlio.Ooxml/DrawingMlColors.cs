@@ -327,14 +327,14 @@ public static class DrawingMlColors
         return reader.LocalName switch
         {
             SrgbColorElement => Rgba.TryParseRgb(value, out Rgba literal) ? literal : null,
-            ScrgbColorElement => Percentage(reader.GetAttribute("r")) is { } red
-                && Percentage(reader.GetAttribute("g")) is { } green
-                && Percentage(reader.GetAttribute("b")) is { } blue
+            ScrgbColorElement => DrawingMlPercentage.Read(reader.GetAttribute("r")) is { } red
+                && DrawingMlPercentage.Read(reader.GetAttribute("g")) is { } green
+                && DrawingMlPercentage.Read(reader.GetAttribute("b")) is { } blue
                     ? DrawingMlColorTransforms.FromLinearLight(red, green, blue)
                     : null,
-            HslColorElement => Percentage(reader.GetAttribute("hue")) is { } hue
-                && Percentage(reader.GetAttribute("sat")) is { } saturation
-                && Percentage(reader.GetAttribute("lum")) is { } luminance
+            HslColorElement => int.TryParse(reader.GetAttribute("hue"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int hue)
+                && DrawingMlPercentage.Read(reader.GetAttribute("sat")) is { } saturation
+                && DrawingMlPercentage.Read(reader.GetAttribute("lum")) is { } luminance
                     ? DrawingMlColorTransforms.FromHsl(hue, saturation, luminance)
                     : null,
             PresetColorElement => Preset(value),
@@ -411,7 +411,7 @@ public static class DrawingMlColors
             }
 
             string name = reader.LocalName;
-            int? percentage = Percentage(reader.GetAttribute(ValueAttribute));
+            int? percentage = DrawingMlPercentage.Read(reader.GetAttribute(ValueAttribute));
 
             switch (name)
             {
@@ -487,20 +487,4 @@ public static class DrawingMlColors
         pending && color is { } value
             ? DrawingMlColorTransforms.LuminanceModulation(value, modulation, offset)
             : color;
-
-    /// <summary>
-    /// A <c>ST_Percentage</c> attribute in thousandths of a percent, or <see langword="null"/>
-    /// when the value is outside the type's lexical space.
-    /// </summary>
-    /// <remarks>
-    /// Integer-only and invariant, the reading <c>XmlAttributes.ReadIndex</c> takes: ECMA-376's
-    /// transitional <c>ST_Percentage</c> is an integer, and reading <c>40%</c> — the strict
-    /// spelling — as a number here would make the same file resolve differently in the two
-    /// dialects FS-01 §2.3 keeps apart.
-    /// </remarks>
-    private static int? Percentage(string? value) =>
-        value is not null
-        && int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int percentage)
-            ? percentage
-            : null;
 }

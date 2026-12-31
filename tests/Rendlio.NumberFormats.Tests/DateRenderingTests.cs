@@ -152,8 +152,7 @@ public sealed class DateRenderingTests
 
     /// <summary>
     /// Rule 1 keeps its own code under 1900 and rule 7 takes the 1904 negative — and rule 7 is not
-    /// a report at all: the cell renders, so there is nothing to say about it. W2106's published
-    /// wording names the 1900 system and would be false on the other row.
+    /// a report at all: the cell renders, so there is nothing to say about it.
     /// </summary>
     [Fact]
     public void A_negative_serial_reports_the_rule_that_words_it()
@@ -164,6 +163,53 @@ public sealed class DateRenderingTests
         FormatResult under1904 = Render("m/d/yyyy", -1, date1904: true);
         under1904.Segments.ShouldBe([new OutText("-1/2/1904")]);
         under1904.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// §10.1 rule 8, as Excel 16.0.20625 prints a workbook with <c>conformance="strict"</c> (31 December
+    /// 2026): the 1900 system counts straight on from 30 December 1899, and neither system has a
+    /// negative date. A null is a row of <c>#</c>.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The number.</param>
+    /// <param name="in1900">What a strict workbook of the 1900 system shows.</param>
+    /// <param name="in1904">What one of the 1904 system shows.</param>
+    [Theory]
+    [InlineData("dddd, d mmm yyyy", 0, "Saturday, 30 Dec 1899", "Friday, 1 Jan 1904")]
+    [InlineData("dddd, d mmm yyyy", 1, "Sunday, 31 Dec 1899", "Saturday, 2 Jan 1904")]
+    [InlineData("d mmm yyyy", 5, "4 Jan 1900", "6 Jan 1904")]
+    [InlineData("d mmm yyyy", 60, "28 Feb 1900", "1 Mar 1904")]
+    [InlineData("d mmm yyyy", 61, "1 Mar 1900", "2 Mar 1904")]
+    [InlineData("d mmm yyyy h:mm", 46_387.75, "31 Dec 2026 18:00", "1 Jan 2031 18:00")]
+    [InlineData("d mmm yyyy", -1.5, null, null)]
+    [InlineData("h:mm", -0.25, null, null)]
+    [InlineData("[h]:mm:ss", -1.5, null, null)]
+    [InlineData("[mm]", -1.5, "-2160", "-2160")]
+    public void A_strict_workbook_has_a_plainer_calendar(string code, double value, string? in1900, string? in1904)
+    {
+        Shows(date1904: false, in1900);
+        Shows(date1904: true, in1904);
+
+        void Shows(bool date1904, string? excel)
+        {
+            var engine = new NumberFormatEngine();
+
+            // The same code and system in a common workbook first: the two must not share one program.
+            engine.Compile(code, CultureSpec.EnUs, date1904, Palette).StrictDates.ShouldBeFalse();
+            FormatResult result = engine.Format(
+                CellValue.ForNumber(value),
+                engine.Compile(code, CultureSpec.EnUs, date1904, Palette, strictDates: true));
+
+            if (excel is null)
+            {
+                result.Segments.ShouldBe([new OutFill('#')]);
+                result.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+                return;
+            }
+
+            result.Segments.ShouldBe([new OutText(excel)]);
+            result.Diagnostics.ShouldBeEmpty();
+        }
     }
 
     /// <summary>
@@ -802,20 +848,25 @@ public sealed class DateRenderingTests
     /// epoch by a day, or either bound by one, leaves both modules' own suites green.
     /// </remarks>
     /// <param name="date1904">The date system.</param>
+    /// <param name="strict">Whether the workbook is a strict one.</param>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_two_modules_that_map_a_serial_to_a_date_are_one_function(bool date1904)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void The_two_modules_that_map_a_serial_to_a_date_are_one_function(bool date1904, bool strict)
     {
         DateSerial.MaxSerial1900.ShouldBe((long)Rendlio.Model.DateSerial.MaxDays1900);
         DateSerial.MaxSerial1904.ShouldBe((long)Rendlio.Model.DateSerial.MaxDays1904);
 
-        DateSystem system = date1904 ? DateSystem.Date1904 : DateSystem.Date1900;
+        DateSystem system = strict
+            ? date1904 ? DateSystem.Strict1904 : DateSystem.Strict1900
+            : date1904 ? DateSystem.Date1904 : DateSystem.Date1900;
         int compared = 0;
         foreach (long serial in SweptSerials(date1904))
         {
             string where = FormattableString.Invariant($"serial {serial} under {system}");
-            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, calendar: true, out DateParts parts);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict, calendar: true, out DateParts parts);
 
             // The model's function has no date for a negative serial; a section prints the date of its
             // magnitude in the 1904 system.
@@ -862,7 +913,7 @@ public sealed class DateRenderingTests
         int shifted = 0;
         foreach (long serial in SweptSerials(date1904))
         {
-            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, calendar: true, out DateParts parts);
+            bool mapped = DateSerial.TryRead(Math.Abs(serial), 0, date1904, strict: false, calendar: true, out DateParts parts);
 
             // Serials 0 and 60 under 1900 are the two dates the Gregorian calendar does not have, so
             // there is no real weekday to compare them to; the fixture pins both by name.
@@ -1013,7 +1064,7 @@ public sealed class DateRenderingTests
 
         // Both wordings reached, and W2111's hole really filled: an argument that never arrived
         // would have thrown above, and one that is ignored would read the same for two values.
-        messages.ShouldContain("Negative date/time value under 1900 date system; cell hashed");
+        messages.ShouldContain("Negative date/time value, which the workbook's date system does not have; cell hashed");
         messages.ShouldContain(static message => message.Contains("2958466", StringComparison.Ordinal));
         messages.ShouldContain(static message => message.Contains("2957004", StringComparison.Ordinal));
     }

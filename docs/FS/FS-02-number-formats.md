@@ -328,6 +328,7 @@ The hash fills are Excel's own, so nothing is reported for them.
 5. Weekday for **all** 1900-system serials: `[Sat,Sun,Mon,Tue,Wed,Thu,Fri][serial mod 7]` (Excel believes 1900-01-01 was a Sunday; this table reproduces that, and coincides with real weekdays from serial 61 on).
 6. `serial > 2 958 465` (1900) or `serial > 2 957 003` (1904), both of which are 9999-12-31 → hash fill, **W2111** (`NumericHashEligible` true).
 7. **1904 only: a negative serial prints the date of `|v|`**, with §6's minus: −1 under `m/d/yyyy` is `-1/2/1904`, and under `m/d/yyyy;m/d/yyyy` it is `1/2/1904`.
+8. **A strict workbook** (`conformance="strict"`, FS-01 §4.4) has a plainer calendar. In its 1900 system rules 2 and 3 do not hold: the date is 1899-12-30 + serial days from serial 0 on, so 0 is Saturday, 30 December 1899, and 60 is 28 February 1900. In its 1904 system rule 1 holds instead of rule 7: a negative date or time is a hash fill, and a bare elapsed count is still shown.
 
 ### 10.2 Rounding and decomposition (numbered)
 
@@ -355,7 +356,7 @@ If the section contains `AM/PM` or `A/P` anywhere, all hour tokens render 12-hou
 1. The elapsed field counts everything since serial 0: `[h]` = `floor(t × 24)`, `[m]` = `floor(t × 1440)`, `[s]` = `floor(t × 86400)`, `t` rounded per §10.2.
 2. Plain `m` and `s` after it are the minute and second of the hour and minute. A year, a month or a day beside it is the date's own (`[h] d` on 1.75 is `42 1`).
 3. The run length is the least number of digits (`[hh]:mm` on 0.25 → `06:00`, `[h]:mm` on 1.5 → `36:00`).
-4. **A bare count** — elapsed fields and literals, no other date field — needs no calendar: it prints for a negative (`[h]` on −0.25 is `-6`, in the 1900 system too) and past the year 9999. The engine counts below 10¹⁴ days, which keeps the seconds inside 64 bits; from there on the cell is a hash fill, W2111. With any other field §10.1 rules 1 and 6 apply.
+4. **A bare count** — elapsed fields and literals, no other date field — needs no calendar: it prints for a negative (`[h]` on −0.25 is `-6`, in the 1900 system too) and past the year 9999. The engine counts below 10¹⁴ days, which keeps the seconds inside 64 bits; from there on the cell is a hash fill, W2111. With any other field §10.1 rules 1, 6 and 8 apply.
 5. An elapsed field after another date field, two of them, and an `h` after `[h]`, `[m]` or `[s]`, an `m` (minutes) after `[m]` or `[s]` or an `s` after `[s]` are invalid (W2101): Excel refuses `[h]:[mm]` and `[h]:mm AM/PM` and prints numbers that are no time for `d [h]`.
 
 ### 10.6 Fractional seconds
@@ -647,12 +648,12 @@ FS-02 owns sub-range **W2100–W2199** of the W2xxx styles/number-format range.
 | W2103 | warn | Built-in numFmtId {id} approximated with '{code}' | Ids 23–36/50–58 (reserved, §16.2) without workbook override; LCID with a calendar the engine does not print (§15 rule 1) |
 | W2104 | info | Unknown locale id {locale}; engine culture '{culture}' used | A locale Excel does not know (§15 rule 3) |
 | W2105 | warn | Value {value} matched no conditional section in '{code}'; cell hashed | §6 rule 4 |
-| W2106 | warn | Negative date/time value under 1900 date system; cell hashed | §10.1/§10.5 |
+| W2106 | warn | Negative date/time value, which the workbook's date system does not have; cell hashed | §10.1 rules 1 and 8, §10.5 |
 | W2107 | info | Fractional-second precision clamped to 3 digits | Subsecond token longer than `.000` |
 | W2108 | info | Additional '*' fill tokens ignored (one per section) | More than one `*` in a section |
 | W2109 | warn | Format code longer than 255 UTF-16 units rejected; General used | Hostile-limit breach (§4; registered FS-12 §5) |
 | W2110 | info | System format [$-{{F800\|F400}}] expanded to fixed pattern | §15 rule 2 |
-| W2111 | warn | Date/time value {value} is outside the renderable serial range for the workbook date system; cell hashed | §10.1 rule 6 — past 9999-12-31 in either system. A negative serial under 1904 is **not** this code's: rule 7 renders it, signed |
+| W2111 | warn | Date/time value {value} is outside the renderable serial range for the workbook date system; cell hashed | §10.1 rule 6 — past 9999-12-31 in either system. A negative serial under 1904 is **not** this code's: rule 7 renders it, signed, and in a strict workbook it is W2106 |
 | W2112 | info | Built-in numFmtId {id} has no single code; pinned to '{code}' | Ids 5–8/14–17/20–22/42/44 (machine-composed, §16.3) and every reserved id aliasing one of them, without workbook override — and, under `--regional-profile`, only the ids §16.4 leaves pinned |
 | W2113 | info | Built-in numFmtId {id} composed from regional profile '{name}' as '{code}' | The ids §16.4 composes from a `--regional-profile` — 5–8, 14, 20–22, 42, 44 and every reserved id aliasing one of them — without workbook override. Exclusive with W2112 per id |
 

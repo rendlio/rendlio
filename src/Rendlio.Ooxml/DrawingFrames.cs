@@ -135,16 +135,11 @@ public static class DrawingFrames
     /// <param name="report">The run accumulator.</param>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
-    /// <para><b>Why a form control is counted off the part graph and not off the frames.</b> A
-    /// control is written into the worksheet's drawing as an ordinary <c>xdr:sp</c>, and FS-03 §14
-    /// gives <c>F-LAY-form-control</c> to "a form control's shape … wherever the producer wrote
-    /// it" — which states no rule for telling that shape from an autoshape. Inferring one from the
-    /// markup Excel happens to emit would be a guess about Excel (CONTRIBUTING.md's first rule), so what
-    /// is counted instead is the thing the package states outright: the <c>ctrlProp</c>
-    /// relationship FS-01 §2.4 hands to this layer by name, one part per control.
-    /// <b>FS-03 OPEN-53</b> records that the per-shape attribution is unstated, and what it costs:
-    /// the control's own <c>xdr:sp</c> is <em>also</em> counted, under <c>F-LAY-shape</c>, so a
-    /// sheet with one button reports one shape and one form control.</para>
+    /// <para><b>Why a form control is counted off the part graph and not off the frames.</b> The
+    /// package states it outright there: the <c>ctrlProp</c> relationship FS-01 §2.4 hands to this
+    /// layer by name, one part per control. The <c>xdr:sp</c> that stands in the drawing for the
+    /// control is none of the sheet's frames (<see cref="DrawingReader"/> leaves it out by the id the
+    /// sheet's <c>controls</c> name, FS-03 OPEN-53).</para>
     /// <para><b>Called from the worksheet reader</b> rather than from <see cref="Report"/>, because
     /// this is the one stage that holds both halves of the location at once: the graph knows which
     /// worksheet <em>part</em> declared the relationship, and only the reader knows which sheet

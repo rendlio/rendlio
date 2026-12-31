@@ -153,7 +153,7 @@ internal sealed class CellDisplayFormatter
     private readonly INumberFormatEngine _engine;
     private readonly StyleTable _styles;
     private readonly CultureSpec _culture;
-    private readonly bool _date1904;
+    private readonly DateSystem _dateSystem;
     private readonly IReadOnlyList<uint> _palette;
     private readonly ReportBuilder _report;
     private readonly RegionalComposition? _regional;
@@ -209,7 +209,7 @@ internal sealed class CellDisplayFormatter
         _engine = engine;
         _styles = styles;
         _culture = culture;
-        _date1904 = dateSystem == DateSystem.Date1904;
+        _dateSystem = dateSystem;
         _palette = styles.Palette.LegacyValues;
         _report = report;
         _regional = regional;
@@ -259,7 +259,7 @@ internal sealed class CellDisplayFormatter
         // per id. Only the code is read here.
         code ??= BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
 
-        CompiledFormat compiled = _engine.Compile(code, _culture, _date1904, _palette);
+        CompiledFormat compiled = _engine.Compile(code, _culture, _dateSystem.Is1904(), _palette, _dateSystem.IsStrict());
         if (_reportedCodes.Add(code))
         {
             // First sight of this cache key in the conversion: FS-02 §5's once-per-key cadence,
@@ -335,7 +335,7 @@ internal sealed class CellDisplayFormatter
         string code = BuiltInFormatCodes.Resolve(_styles.NumberFormats, format.NumberFormatId, _regional).Code;
         if (_reportedCodes.Add(code))
         {
-            Publish(_engine.Compile(code, _culture, _date1904, _palette).Diagnostics, location);
+            Publish(_engine.Compile(code, _culture, _dateSystem.Is1904(), _palette, _dateSystem.IsStrict()).Diagnostics, location);
         }
     }
 

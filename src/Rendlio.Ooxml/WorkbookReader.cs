@@ -43,6 +43,7 @@ public static class WorkbookReader
     private const string WorkbookViewElement = "workbookView";
     private const string SheetElement = "sheet";
     private const string DefinedNameElement = "definedName";
+    private const string WorkbookElement = "workbook";
 
     /// <summary>
     /// Reads the workbook part.
@@ -141,7 +142,13 @@ public static class WorkbookReader
 
         return new WorkbookParts(
             new WorkbookModel(
-                content.Date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
+                (content.Strict, content.Date1904) switch
+                {
+                    (false, false) => DateSystem.Date1900,
+                    (false, true) => DateSystem.Date1904,
+                    (true, false) => DateSystem.Strict1900,
+                    (true, true) => DateSystem.Strict1904,
+                },
                 sheets,
                 names,
                 graph.Properties.IsEmpty ? null : graph.Properties,
@@ -167,6 +174,7 @@ public static class WorkbookReader
     /// </summary>
     private static WorkbookContent ParseWorkbook(XmlReader reader, int maxSheets, ReportBuilder report)
     {
+        bool strict = false;
         bool date1904 = false;
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
@@ -187,6 +195,16 @@ public static class WorkbookReader
 
             switch (reader.LocalName)
             {
+                case WorkbookElement when reader.Depth == 0:
+                    // §4.4: Excel takes the calendar of a strict workbook from this attribute and from
+                    // nothing else, not the namespace the part is in and not
+                    // workbookPr/@dateCompatibility.
+                    strict = string.Equals(
+                        reader.GetAttribute("conformance"),
+                        "strict",
+                        StringComparison.Ordinal);
+                    break;
+
                 case WorkbookPropertiesElement:
                     date1904 = XmlAttributes.ReadBoolean(
                         reader.GetAttribute("date1904"),
@@ -325,6 +343,7 @@ public static class WorkbookReader
         }
 
         return new WorkbookContent(
+            strict,
             date1904,
             manualCalculation,
             fullCalcOnLoad,
@@ -559,6 +578,7 @@ public static class WorkbookReader
 
     /// <summary>What one pass over the part found.</summary>
     private sealed record WorkbookContent(
+        bool Strict,
         bool Date1904,
         bool ManualCalculation,
         bool FullCalcOnLoad,

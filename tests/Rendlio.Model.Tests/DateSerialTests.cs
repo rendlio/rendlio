@@ -149,6 +149,36 @@ public sealed class DateSerialTests
         serials.Skip(59).First().ShouldBe(61);
     }
 
+    /// <summary>
+    /// §4.4's strict 1900 system: 0 is 30 December 1899, there is a day 60, and both directions agree
+    /// with the common system from 61 on.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1899, 12, 30)]
+    [InlineData(1, 1899, 12, 31)]
+    [InlineData(2, 1900, 1, 1)]
+    [InlineData(60, 1900, 2, 28)]
+    [InlineData(61, 1900, 3, 1)]
+    [InlineData(46_387, 2026, 12, 31)]
+    [InlineData(2_958_465, 9999, 12, 31)]
+    public void The_strict_1900_system_counts_straight_on(int serial, int year, int month, int day)
+    {
+        DateSerial.SerialToDateParts(serial, DateSystem.Strict1900).ShouldBe(new DateParts(year, month, day, 0));
+        DateSerial.SerialFrom(new DateTime(year, month, day), DateSystem.Strict1900).ShouldBe(serial);
+    }
+
+    [Fact]
+    public void A_strict_workbook_has_the_ends_of_a_common_one()
+    {
+        DateSerial.SerialToDateParts(0, DateSystem.Strict1904).ShouldBe(new DateParts(1904, 1, 1, 0));
+        foreach (DateSystem system in (DateSystem[])[DateSystem.Strict1900, DateSystem.Strict1904])
+        {
+            DateSerial.SerialToDateParts(-0.5, system).ShouldBeNull();
+            DateSerial.SerialToDateParts(2_958_466, system).ShouldBeNull();
+            DateSerial.SerialFrom(new DateTime(1899, 12, 29), system).ShouldBeNull();
+        }
+    }
+
     [Fact]
     public void A_date_before_the_epoch_has_no_serial()
     {

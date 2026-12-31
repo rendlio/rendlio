@@ -105,7 +105,7 @@ public enum MediaFormat
 /// anchors, and this stage is handed a part graph rather than a model — <see cref="DrawingReader"/>
 /// resolves the same <c>r:embed</c> onto the sheet that carries it, and does so a stage later, after
 /// the worksheet the drawing hangs off has been read. So <c>objectId</c> carries the part name — the
-/// reading FS-01 <b>OPEN-12</b> records for W1008 and the one <see cref="DetectOnlyParts"/> already
+/// reading FS-01 <b>OPEN-12</b> records for a strict workbook and the one <see cref="DetectOnlyParts"/> already
 /// takes.</para>
 /// </remarks>
 public static class MediaParts

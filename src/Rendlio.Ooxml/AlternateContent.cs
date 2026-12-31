@@ -14,6 +14,11 @@ namespace Rendlio.Ooxml;
 /// it would silently drop the content inside it. Wrapped, the chosen branch's children arrive
 /// inline at the depth they would have had if the producer had written them directly, and the
 /// wrapper, the branch element and the branches not taken never reach the consumer at all.
+/// <para>
+/// The strict format's names are told in the same place and for the same reason: a consumer is given
+/// the common name of a namespace whichever of the two the part writes, and asks for an attribute by
+/// the common one (<see cref="OoxmlNamespaces.Common"/>).
+/// </para>
 /// </remarks>
 public static class AlternateContent
 {
@@ -332,6 +337,12 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     private readonly XmlReader _inner;
 
     /// <summary>
+    /// Whether the part's root element is SpreadsheetML, a sheet's for one and not a drawing's:
+    /// what <see cref="RequiresVmlAlone"/> asks. <see langword="null"/> before the root is read.
+    /// </summary>
+    private bool? _spreadsheet;
+
+    /// <summary>
     /// What the filter does about an element it could not resolve. A delegate rather than a
     /// <see cref="ReportBuilder"/> so the read loop is the same code behind all three factories —
     /// a caller with no compat report changes what is recorded, never how the branch is chosen,
@@ -378,7 +389,8 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
     public override string LocalName => _inner.LocalName;
 
-    public override string NamespaceURI => _inner.NamespaceURI;
+    /// <summary>The namespace by its common name, also where the part writes the strict one (§2.3).</summary>
+    public override string NamespaceURI => OoxmlNamespaces.Common(_inner.NamespaceURI);
 
     public override string Prefix => _inner.Prefix;
 
@@ -414,7 +426,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
     public override string? this[string name] => _inner[name];
 
-    public override string? this[string name, string? namespaceURI] => _inner[name, namespaceURI];
+    public override string? this[string name, string? namespaceURI] => GetAttribute(name, namespaceURI);
 
     public override bool Read()
     {
@@ -427,6 +439,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
             if (_inner.NodeType == XmlNodeType.Element)
             {
+                _spreadsheet ??= string.Equals(NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal);
                 CaptureIgnorable();
 
                 if (IsMarkupCompatibility(AlternateContent.AlternateContentElement))
@@ -454,13 +467,16 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     public override string? GetAttribute(string name) => _inner.GetAttribute(name);
 
     public override string? GetAttribute(string name, string? namespaceURI) =>
-        _inner.GetAttribute(name, namespaceURI);
+        _inner.GetAttribute(name, namespaceURI)
+            ?? (StrictName(namespaceURI) is { } strict ? _inner.GetAttribute(name, strict) : null);
 
     public override string GetAttribute(int i) => _inner.GetAttribute(i);
 
     public override bool MoveToAttribute(string name) => _inner.MoveToAttribute(name);
 
-    public override bool MoveToAttribute(string name, string? ns) => _inner.MoveToAttribute(name, ns);
+    public override bool MoveToAttribute(string name, string? ns) =>
+        _inner.MoveToAttribute(name, ns)
+            || (StrictName(ns) is { } strict && _inner.MoveToAttribute(name, strict));
 
     public override bool MoveToFirstAttribute() => _inner.MoveToFirstAttribute();
 
@@ -470,7 +486,8 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
     public override bool ReadAttributeValue() => _inner.ReadAttributeValue();
 
-    public override string? LookupNamespace(string prefix) => _inner.LookupNamespace(prefix);
+    public override string? LookupNamespace(string prefix) =>
+        _inner.LookupNamespace(prefix) is { } name ? OoxmlNamespaces.Common(name) : null;
 
     public override void ResolveEntity() => _inner.ResolveEntity();
 
@@ -548,8 +565,17 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             // end tag.
             if (!_inner.IsEmptyElement)
             {
-                (string Uri, string? Name, bool Hidden)? graphic = Decline(_inner.Depth);
-                declined ??= graphic;
+                if (!RequiresVmlAlone())
+                {
+                    (string Uri, string? Name, bool Hidden)? graphic = Decline(_inner.Depth);
+                    declined ??= graphic;
+                }
+                else if (!DrainTo(_inner.Depth))
+                {
+                    // The empty branch for VML again, written with two tags.
+                    DrainTo(wrapperDepth);
+                    return;
+                }
             }
         }
 
@@ -584,7 +610,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
         foreach (string prefix in AlternateContent.SplitRequires(requires))
         {
-            string? resolved = _inner.LookupNamespace(prefix);
+            string? resolved = LookupNamespace(prefix);
             List<string> target = resolved is null ? unresolved : required;
             string value = resolved ?? prefix;
 
@@ -635,11 +661,43 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             return true;
         }
 
-        return IsMarkupCompatibility(AlternateContent.ChoiceElement)
-            && AlternateContent.RequiresAreUnderstood(
-                _inner.GetAttribute(AlternateContent.RequiresAttribute),
-                _inner.LookupNamespace);
+        if (!IsMarkupCompatibility(AlternateContent.ChoiceElement))
+        {
+            return false;
+        }
+
+        string? requires = _inner.GetAttribute(AlternateContent.RequiresAttribute);
+        return AlternateContent.RequiresAreUnderstood(requires, LookupNamespace)
+            || (RequiresVmlAlone() && (_inner.IsEmptyElement || _spreadsheet == true));
     }
+
+    /// <summary>
+    /// Whether this is an <c>mc:Choice</c> that asks for VML and nothing else. Excel takes such a branch
+    /// when it is empty, and in a SpreadsheetML part whatever it holds (§2.3).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Excel wraps two things of a strict workbook this way. In a sheet the branch holds
+    /// <c>legacyDrawing</c> or <c>legacyDrawingHF</c>, the very elements a common sheet carries
+    /// unwrapped, and mostly without an <c>mc:Fallback</c>: not taking it would lose the notes and the
+    /// header's pictures. In a drawing the branch is <em>empty</em> and the <c>mc:Fallback</c> beside
+    /// it draws the box of a note, for a program that has no VML and would show no note at all; taking
+    /// the Fallback would print a box that Excel does not.
+    /// </para>
+    /// <para>
+    /// A branch of a drawing that does hold something is the exception that was measured: there Excel
+    /// itself takes the Fallback, in both forms of the format.
+    /// </para>
+    /// </remarks>
+    private bool RequiresVmlAlone() =>
+        IsMarkupCompatibility(AlternateContent.ChoiceElement)
+        && _inner.GetAttribute(AlternateContent.RequiresAttribute) is { } requires
+        && !string.IsNullOrWhiteSpace(requires)
+        && AlternateContent.SplitRequires(requires).All(prefix =>
+            string.Equals(_inner.LookupNamespace(prefix), OoxmlNamespaces.Vml, StringComparison.Ordinal));
+
+    /// <summary>The strict name of a namespace a consumer asks for by its common one.</summary>
+    private static string? StrictName(string? name) => name is null ? null : OoxmlNamespaces.Strict(name);
 
     private bool IsMarkupCompatibility(string localName) =>
         string.Equals(_inner.LocalName, localName, StringComparison.Ordinal)
@@ -670,14 +728,14 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                 frame = string.Equals(_inner.LocalName, "graphicFrame", StringComparison.Ordinal);
             }
             else if (string.Equals(_inner.LocalName, "cNvPr", StringComparison.Ordinal)
-                && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.SpreadsheetDrawing, StringComparison.Ordinal))
+                && string.Equals(NamespaceURI, OoxmlNamespaces.SpreadsheetDrawing, StringComparison.Ordinal))
             {
                 name ??= _inner.GetAttribute("name");
                 hidden |= _inner.GetAttribute("hidden") is "1" or "true";
             }
             else if (frame
                 && string.Equals(_inner.LocalName, "graphicData", StringComparison.Ordinal)
-                && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal)
+                && string.Equals(NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal)
                 && _inner.GetAttribute("uri") is { } uri)
             {
                 graphic ??= (uri, name, hidden);
@@ -687,16 +745,24 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
         return graphic;
     }
 
-    /// <summary>Reads forward until the end tag at <paramref name="depth"/> has been consumed.</summary>
-    private void DrainTo(int depth)
+    /// <summary>
+    /// Reads forward until the end tag at <paramref name="depth"/> has been consumed, and says whether
+    /// an element stood before it.
+    /// </summary>
+    private bool DrainTo(int depth)
     {
+        bool held = false;
         while (_inner.Read())
         {
             if (_inner.NodeType == XmlNodeType.EndElement && _inner.Depth == depth)
             {
-                return;
+                break;
             }
+
+            held |= _inner.NodeType == XmlNodeType.Element;
         }
+
+        return held;
     }
 
     private void CaptureIgnorable()
@@ -713,7 +779,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            string? resolved = _inner.LookupNamespace(prefix);
+            string? resolved = LookupNamespace(prefix);
             if (resolved is not null)
             {
                 _ignorable.Add(resolved);

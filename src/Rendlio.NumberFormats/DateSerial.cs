@@ -59,6 +59,7 @@ internal static class DateSerial
     /// <param name="magnitude">The serial without its sign.</param>
     /// <param name="subSecondDigits">How many digits of the second the section shows, 0–3.</param>
     /// <param name="date1904">The workbook's date system.</param>
+    /// <param name="strict">Whether the workbook is a strict one, which counts its first days otherwise (§10.1 rule 8).</param>
     /// <param name="calendar">Whether the section shows more than one elapsed count, and so needs a day the system has.</param>
     /// <param name="parts">The parts.</param>
     /// <returns>Whether the system has the day.</returns>
@@ -66,6 +67,7 @@ internal static class DateSerial
         double magnitude,
         int subSecondDigits,
         bool date1904,
+        bool strict,
         bool calendar,
         out DateParts parts)
     {
@@ -97,7 +99,7 @@ internal static class DateSerial
             return false;
         }
 
-        (int year, int month, int day) = Civil(serial, date1904);
+        (int year, int month, int day) = Civil(serial, date1904, strict);
         parts = new DateParts(
             serial,
             year,
@@ -151,11 +153,16 @@ internal static class DateSerial
     }
 
     /// <summary>§10.1's ladder: the calendar date a non-negative, in-range serial names.</summary>
-    private static (int Year, int Month, int Day) Civil(long serial, bool date1904)
+    private static (int Year, int Month, int Day) Civil(long serial, bool date1904, bool strict)
     {
         if (date1904)
         {
             return CivilFromDays(Epoch1904 + serial);
+        }
+
+        if (strict)
+        {
+            return CivilFromDays(Epoch1900Late + serial);
         }
 
         return serial switch

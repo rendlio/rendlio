@@ -108,9 +108,12 @@ public sealed class FixtureWorksheetOrderTests
         "LAY/hash-hinting-budget/input.xlsx",
     ];
 
-    /// <summary>The namespace a <c>&lt;sheet&gt;</c> spells its <c>r:id</c> in.</summary>
-    private static readonly XNamespace RelationshipNamespace =
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    /// <summary>The namespaces a <c>&lt;sheet&gt;</c> spells its <c>r:id</c> in, the common one and the strict one.</summary>
+    private static readonly XNamespace[] RelationshipNamespaces =
+    [
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships",
+    ];
 
     [Fact]
     public void Only_the_declared_workbooks_state_their_worksheets_out_of_relationship_order()
@@ -219,7 +222,7 @@ public sealed class FixtureWorksheetOrderTests
             .. Load(workbook)
                 .Descendants()
                 .Where(static element => element.Name.LocalName == "sheet")
-                .Select(static element => (string?)element.Attribute(RelationshipNamespace + "id"))
+                .SelectMany(static element => RelationshipNamespaces.Select(name => (string?)element.Attribute(name + "id")))
                 .OfType<string>()
                 .Where(id => relationships.Contains(id, StringComparer.Ordinal)),
         ];
