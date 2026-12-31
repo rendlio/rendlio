@@ -82,9 +82,14 @@ internal static class ExcelPages
     /// <summary>Our pages, by sheet: the workbook over its own grid font, resolved as a conversion resolves it.</summary>
     /// <param name="fixture">The fixture's folder below <c>spec/fixtures</c>.</param>
     /// <returns>The pages.</returns>
-    internal static ILookup<string, Page> Ours(string fixture)
+    internal static ILookup<string, Page> Ours(string fixture) =>
+        Ours(File.ReadAllBytes(RepoPaths.FixtureFile(fixture, "input.xlsx")));
+
+    /// <summary>The same of a workbook that is no fixture.</summary>
+    /// <param name="container">The workbook.</param>
+    /// <returns>The pages.</returns>
+    internal static ILookup<string, Page> Ours(byte[] container)
     {
-        byte[] container = File.ReadAllBytes(RepoPaths.FixtureFile(fixture, "input.xlsx"));
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
