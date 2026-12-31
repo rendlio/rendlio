@@ -176,8 +176,10 @@ public sealed class OtherProgramsConversionTests
     {
         (IrPage page, _) = Convert(Colours);
 
-        // The first one is the paper.
-        page.Ops.OfType<IrFillRectOp>().Skip(1).OrderBy(static op => op.Rect.Y).Select(static op => Hex(op.Rgba))
+        // The first one is the paper. Rows of one colour under each other are one rectangle.
+        IrFillRectOp[] fills = [.. page.Ops.OfType<IrFillRectOp>().Skip(1).OrderBy(static op => op.Rect.Y)];
+        double row = fills.Min(static op => op.Rect.H);
+        fills.SelectMany(op => Enumerable.Repeat(Hex(op.Rgba), (int)Math.Round(op.Rect.H / row)))
             .ShouldBe(Expected("fill", "palette"));
         page.Ops.OfType<IrTextOp>().Where(static op => op.Unicode == "Colour").Select(static op => Hex(op.Rgba))
             .ShouldBe(Expected("font", "part"));

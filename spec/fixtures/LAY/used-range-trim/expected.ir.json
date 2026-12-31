@@ -48,77 +48,7 @@
           "rect": {
             "x": 102.96,
             "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 155.04,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 207.12,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 259.2,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 311.28,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 363.36,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 415.44,
-            "y": 69,
-            "w": 52.2,
-            "h": 14.64
-          },
-          "rgba": "#fff2ccff"
-        },
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 467.52,
-            "y": 69,
-            "w": 52.2,
+            "w": 416.76,
             "h": 14.64
           },
           "rgba": "#fff2ccff"

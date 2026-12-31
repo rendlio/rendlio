@@ -17,13 +17,10 @@ namespace Rendlio.Layout;
 /// which is why neither is named below except to say so.
 /// </para>
 /// <para>
-/// <b>The body region is the page slice, and nothing wider.</b> §7: "on every interior and boundary
-/// cell edge of the page's body region — the page slice of §4.2's used range (auto) or of the
-/// full explicit print area. Never outside that region." §4 decided which of those two rectangles
-/// the area is and §6.3 cut it into slices, so the region is <see cref="PageSlice"/> and the two
-/// edge grids are §9.3 step 1's: <c>(r2−r1+2) × (c2−c1+1)</c> horizontal edges and
-/// <c>(r2−r1+1) × (c2−c1+2)</c> vertical ones. The repeated title band is outside it —
-/// FS-03 <b>OPEN-30</b>, which is §12's gap and not this layer's to close.
+/// <b>Every edge of every cell the page shows</b>, the repeated title rows and columns among them (measured,
+/// <c>tools/oracle-probe/fs03-borders.py</c>, sheets <c>GridColumn</c> and <c>GridRow</c>). Excel draws the repeated
+/// band and the page's own cells each for itself, so on the line where the two meet there are two edges of the sheet,
+/// the one after the last title and the one before the first cell, and the line is there when either of them has one.
 /// </para>
 /// <para>
 /// <b>One op per edge: §7 states no coalescing and its sibling does — FS-03 OPEN-34.</b> §9.3 step 3
@@ -54,12 +51,9 @@ namespace Rendlio.Layout;
 /// §9.1 a second time over the same two cells) is not one.
 /// </para>
 /// <para>
-/// <b>Suppression rule (b) reaches only the cells this page paints.</b> §7's second exception is
-/// "either adjacent cell has an effective fill", with its reason stated beside it: "fills paint over
-/// gridlines anyway — layer order §12 — but suppressing avoids hairline bleed at fill boundaries".
-/// Bleed comes from ink, and §12 scopes layer 3 to "the page slice", so a cell outside the slice
-/// puts no fill on this page and there is nothing for its neighbour edge to bleed at. A merged range is
-/// filled by its first cell (§8.9), so that cell answers for every member (measured, FS-03 <b>OPEN-33</b>).
+/// <b>Suppression rule (b) asks the sheet.</b> §7's second exception is "either adjacent cell has an effective fill".
+/// The neighbour is the one the cell has in the sheet, on this page or not (measured). A merged range is filled by its
+/// first cell (§8.9), so that cell answers for every member (measured, FS-03 <b>OPEN-33</b>).
 /// </para>
 /// <para>
 /// <b>A third suppression, and it is §8.9's rather than §7's.</b> §8.9 says of a merged range that
@@ -80,9 +74,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Colour and width are <see cref="LayoutConstants"/>'s, and measured.</b>
 /// <see cref="LayoutConstants.GridlineRgba"/> and <see cref="LayoutConstants.GridlineWidthPt"/> are
-/// §7's sRGB (0,0,0) at 0.75 pt, solid — one place, named by §7 itself. FS-03 <b>OPEN-5</b>'s
-/// discovery task ran on the rig on 2026-11-28 against fixture <c>LAY/grid-color</c>: the colour
-/// moved to black and the width's one-device-pixel rule was confirmed. Nothing here may tune either.
+/// §7's sRGB (0,0,0) at 0.12 pt, solid — one place, named by §7 itself. Nothing here may tune either.
 /// </para>
 /// <para>
 /// <b>Clipping is the page skeleton's.</b> §12 wraps layers 2–7 in
@@ -93,7 +85,7 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>What bounds the work (G1 criterion 3).</b> Per page: the sheet's gridlines are decided inside
 /// §9.3's own walk, so the traversal is not repeated — what this layer adds is a constant number of
-/// FS-01 §6.2 ladder lookups per edge (each cell of the slice is asked about four times, once from
+/// FS-01 §6.2 ladder lookups per edge (each cell of the page is asked about four times, once from
 /// each of its edges) and one output op per surviving edge. State is <c>O(1)</c> plus the ops
 /// themselves, which exist only for an edge with extent: FS-12 §2 T18's page of 1 048 576 × 16 384
 /// zero-extent entries produces none, and allocates nothing for them.
@@ -148,26 +140,24 @@ internal sealed class GridlineLayer
     }
 
     /// <summary>
-    /// §7 for one page: the collector <see cref="BorderLayer.Page(PagePlacement, PageFrame, IEdgeWinners)"/>
+    /// §7 for one page: the collector <see cref="BorderLayer.Page(PagePlacement, PageFrame, IEdgeWinners, EdgesUnderText?)"/>
     /// reports that page's edges to, and which afterwards holds the layer-2 ops.
     /// </summary>
-    /// <param name="grid">The area's grid, for rule (b)'s zero-extent test on a neighbour.</param>
-    /// <param name="slice">The page's slice — §7's body region.</param>
+    /// <param name="frame">The page's shared sheet-space geometry.</param>
     /// <returns>
     /// The collector. When the sheet does not print gridlines it accepts every edge and collects
     /// nothing, so a caller never branches on the flag.
     /// </returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal GridlinePage Page(SheetGrid grid, PageSlice slice)
+    /// <exception cref="ArgumentNullException"><paramref name="frame"/> is <see langword="null"/>.</exception>
+    internal GridlinePage Page(PageFrame frame)
     {
-        ArgumentNullException.ThrowIfNull(grid);
-        ArgumentNullException.ThrowIfNull(slice);
+        ArgumentNullException.ThrowIfNull(frame);
 
         // Recorded here rather than on the first emitted op: a page whose every edge is suppressed
         // still had §7 applied to it, and the suppression is the section's own rule rather than a
         // gap. See Report.
         _drew |= _print;
-        return new GridlinePage(_print, grid, slice, _fills, _merges);
+        return new GridlinePage(_print, frame, _fills, _merges);
     }
 
     /// <summary>The sheet's <c>F-LAY-gridlines</c> record, written after its last page.</summary>
@@ -221,36 +211,36 @@ internal sealed class GridlineLayer
 /// one order rather than two.
 /// </para>
 /// <para>
-/// <b>Nothing is buffered per edge, and the per-boundary lists are <c>O(columns)</c>.</b> The
-/// decision for an edge is taken when it arrives and the edge is then forgotten: §7 has no rule that
-/// reads two edges together (§9.3 step 3's coalescing is the rule that would, and §7 states none —
-/// <see cref="GridlineLayer"/>'s remarks, FS-03 <b>OPEN-34</b>). What is kept is the output, and the
-/// slots it is kept in are one per boundary, which is what <see cref="BorderLayer"/> already spends
-/// on a page the size FS-12 §2 T18 asks for.
+/// <b>Nothing is buffered per edge.</b> The decision for an edge is taken when it arrives and the edge is then
+/// forgotten: §7 has no rule that reads two edges together (§9.3 step 3's coalescing is the rule that would, and §7
+/// states none, FS-03 <b>OPEN-34</b>). What is kept is the output.
 /// </para>
 /// </remarks>
 internal sealed class GridlinePage : IEdgeWinners
 {
     private readonly bool _print;
-    private readonly SheetGrid _grid;
-    private readonly PageSlice _slice;
+    private readonly PageFrame _frame;
     private readonly SheetFills _fills;
     private readonly MergeIndex _merges;
+    private readonly (int After, int Before)? _rowSeam;
+    private readonly (int After, int Before)? _columnSeam;
     private readonly List<IrOp> _horizontal = [];
-    private readonly List<(int Row, IrOp Stroke)>?[] _vertical;
-    private readonly HashSet<(int Row, int RightColumn)> _runOver = [];
+    private readonly SortedDictionary<int, List<IrOp>> _vertical = [];
+    private readonly HashSet<int> _seamColumns = [];
+    private readonly HashSet<int> _seamRows = [];
+    private readonly List<IrOp> _seam = [];
 
-    internal GridlinePage(bool print, SheetGrid grid, PageSlice slice, SheetFills fills, MergeIndex merges)
+    internal GridlinePage(bool print, PageFrame frame, SheetFills fills, MergeIndex merges)
     {
         _print = print;
-        _grid = grid;
-        _slice = slice;
+        _frame = frame;
         _fills = fills;
         _merges = merges;
-
-        // One slot per vertical boundary of the slice, and none at all for a sheet that prints no
-        // gridline: the array is the only state that scales with the page.
-        _vertical = print ? new List<(int Row, IrOp Stroke)>?[slice.C2 - slice.C1 + 2] : [];
+        if (print)
+        {
+            _rowSeam = Seam(frame.Rows);
+            _columnSeam = Seam(frame.Columns);
+        }
     }
 
     /// <summary>The page's §12 layer-2 ops, in paint order; empty when the sheet prints no gridlines.</summary>
@@ -259,22 +249,13 @@ internal sealed class GridlinePage : IEdgeWinners
     /// third copy of the ops between the two lists and the page would be the page's own memory
     /// twice over.
     /// </remarks>
-    internal IReadOnlyList<IrOp> Ops
-    {
-        get
-        {
-            List<IrOp> ops = new(_horizontal);
-            for (int at = 0; at < _vertical.Length; at++)
-            {
-                int rightColumn = _slice.C1 + at;
-                ops.AddRange((_vertical[at] ?? [])
-                    .Where(line => !_runOver.Contains((line.Row, rightColumn)))
-                    .Select(static line => line.Stroke));
-            }
+    internal IReadOnlyList<IrOp> Ops => [.. _horizontal, .. _vertical.Values.SelectMany(static lines => lines)];
 
-            return ops;
-        }
-    }
+    /// <summary>
+    /// The lines between the repeated titles and the page's own cells. They lie over the fills: a dark heading over a
+    /// plain cell has one at its edge, and only the cell's own fill would cover it (measured).
+    /// </summary>
+    internal IReadOnlyList<IrOp> SeamOps => _seam;
 
     /// <inheritdoc/>
     public void Horizontal(int lowerRow, int column, double x1, double x2, double y, bool painted)
@@ -294,16 +275,20 @@ internal sealed class GridlinePage : IEdgeWinners
             return;
         }
 
-        // The two cells the edge separates. One of them is off the page at the region's top and
-        // bottom edges — the row above the first body row, and the row after the last — and a cell
-        // off the page paints no fill on it (§12 scopes layer 3 to the slice), so PaintsFill answers
-        // false for that one without asking the style table.
         if (PaintsFill(lowerRow - 1, column) || PaintsFill(lowerRow, column))
         {
             return;
         }
 
-        _horizontal.Add(Stroke(x1, y, x2, y));
+        IrLineOp stroke = Stroke(x1, y, x2, y);
+        if (!On(_rowSeam, lowerRow))
+        {
+            _horizontal.Add(stroke);
+        }
+        else if (!PaintsFill(_rowSeam!.Value.Before, column) && _seamColumns.Add(column))
+        {
+            _seam.Add(stroke);
+        }
     }
 
     /// <inheritdoc/>
@@ -324,19 +309,40 @@ internal sealed class GridlinePage : IEdgeWinners
             return;
         }
 
-        (_vertical[rightColumn - _slice.C1] ??= []).Add((row, Stroke(x, y1, x, y2)));
-    }
-
-    /// <summary>Leaves out the line between two cells that a text runs over (measured).</summary>
-    /// <param name="row">The row.</param>
-    /// <param name="rightColumn">The column to the right of the line.</param>
-    internal void RunOver(int row, int rightColumn)
-    {
-        if (_print)
+        IrLineOp stroke = Stroke(x, y1, x, y2);
+        if (!On(_columnSeam, rightColumn))
         {
-            _runOver.Add((row, rightColumn));
+            if (!_vertical.TryGetValue(rightColumn, out List<IrOp>? lines))
+            {
+                _vertical.Add(rightColumn, lines = []);
+            }
+
+            lines.Add(stroke);
+        }
+        else if (!PaintsFill(row, _columnSeam!.Value.Before) && _seamRows.Add(row))
+        {
+            _seam.Add(stroke);
         }
     }
+
+    /// <summary>The last visible entry of the repeated band and the first one of the page's own.</summary>
+    private static (int After, int Before)? Seam(PageAxis axis)
+    {
+        IReadOnlyList<PageEntry> shown = axis.Shown;
+        for (int at = 1; at < shown.Count; at++)
+        {
+            if (shown[at].Band != shown[at - 1].Band)
+            {
+                return (shown[at - 1].Index, shown[at].Index);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether the edge before an entry lies where the two bands meet.</summary>
+    private static bool On((int After, int Before)? seam, int entry) =>
+        seam is { } at && entry > at.After && entry <= at.Before;
 
     /// <summary>
     /// The heavier line Excel draws round the printed block of a sheet that prints its gridlines: four
@@ -384,27 +390,13 @@ internal sealed class GridlinePage : IEdgeWinners
         Dash: null);
 
     /// <summary>
-    /// Whether one cell puts a fill on <em>this page</em> — §7's rule (b) over the ink §12 layer 3
-    /// will actually lay down.
+    /// Whether one cell of the sheet shows a fill, §7's rule (b). A hidden row or column is 0 pt (§2.4, §3.1) and shows
+    /// none (FS-03 <b>OPEN-32</b>).
     /// </summary>
-    /// <remarks>
-    /// Three conjuncts, each from a different sentence. Inside the slice, because layer 3 paints
-    /// "cell fills, row-major over the page slice" (§12) and nothing outside it. Both extents
-    /// non-zero, because a hidden row or column is 0 pt (§2.4, §3.1) and paints nothing (§3.3) —
-    /// FS-03 <b>OPEN-32</b>. And an effective fill, which is FS-01 §6.2's
-    /// (<see cref="SheetFills"/>).
-    /// </remarks>
-    private bool PaintsFill(int row, int column)
-    {
-        if (row < _slice.R1 || row > _slice.R2 || column < _slice.C1 || column > _slice.C2)
-        {
-            return false;
-        }
-
-        return WidthPt(column) > 0.0
-            && HeightPt(row) > 0.0
-            && _fills.At(_merges.Covering(row, column)?.From ?? new CellRef(row, column));
-    }
+    private bool PaintsFill(int row, int column) =>
+        _frame.Columns.ExtentPt(column) > 0.0
+        && _frame.Rows.ExtentPt(row) > 0.0
+        && _fills.At(_merges.Covering(row, column)?.From ?? new CellRef(row, column));
 
     /// <summary>
     /// Whether an edge is interior to a merged range — FS-03 §8.9's "interior edges have no borders
@@ -425,41 +417,9 @@ internal sealed class GridlinePage : IEdgeWinners
     /// §4.7 has already rejected overlaps (W1008), so a cell is in at most one range and the
     /// comparison is between two answers rather than two sets.
     /// </para>
-    /// <para>
-    /// <b>Unscoped by the slice, unlike rule (b).</b> An interior edge is interior on whichever page
-    /// draws it: a range crossing a strip boundary has interior edges on both of them, and the cell
-    /// on the far side of the boundary is off this page's slice but is still a member. Rule (b) is
-    /// scoped to the slice because a fill outside it lays down no ink to bleed.
-    /// </para>
     /// </remarks>
     private bool Interior(int firstRow, int firstColumn, int secondRow, int secondColumn) =>
         _merges.Covering(firstRow, firstColumn) is CellRange first
         && _merges.Covering(secondRow, secondColumn) is CellRange second
         && first == second;
-
-    private double WidthPt(int column)
-    {
-        IReadOnlyList<ColMetric> cols = _grid.Cols;
-        int at = column - cols[0].Index;
-        if (at < 0 || at >= cols.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(column), column, "The area's grid does not cover this page's columns.");
-        }
-
-        return cols[at].WidthPt;
-    }
-
-    private double HeightPt(int row)
-    {
-        IReadOnlyList<RowMetric> rows = _grid.Rows;
-        int at = row - rows[0].Index;
-        if (at < 0 || at >= rows.Count)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(row), row, "The area's grid does not cover this page's rows.");
-        }
-
-        return rows[at].HeightPt;
-    }
 }

@@ -38,9 +38,8 @@ namespace Rendlio.Layout.Tests;
 /// origin would show.
 /// </item>
 /// <item>
-/// <b>The grid's first column need not be the slice's</b>, which is that index arithmetic on its own:
-/// <see cref="GridlinePage"/> reads a metric by the grid's origin and keeps its per-boundary slots by
-/// the slice's, and the two are only ever distinguishable when they differ.
+/// <b>The grid's first column need not be the slice's</b>: a width is read by the grid's origin, and that
+/// shows only when the two differ.
 /// </item>
 /// <item>
 /// <b>The headings flag is a decision <see cref="LayoutEngine"/> takes, not <see cref="PrintHeadings"/>.</b>
@@ -218,12 +217,9 @@ public sealed class GridlineSeamCoverageTests
     /// one or both.
     /// </para>
     /// <para>
-    /// The counts alone cannot see <em>which</em> slice each page was collected against, because a
-    /// slice reaches <see cref="GridlinePage"/> for two things only — its per-boundary slots and rule
-    /// (b)'s scope — and on a one-column sheet with no fill both answer the same for every page. So
-    /// the second arm fills the sheet's <em>last</em> row: the suppression lands on the last page, and
-    /// a page collected against another page's slice puts that row outside its own scope and
-    /// suppresses nothing.
+    /// The counts alone cannot see <em>which</em> rows each page was collected for, because on a one-column
+    /// sheet with no fill they are the same for every page. So the second arm fills the sheet's <em>last</em>
+    /// row: the suppression lands on the last page and on no other.
     /// </para>
     /// </remarks>
     [Fact]
@@ -253,8 +249,7 @@ public sealed class GridlineSeamCoverageTests
             lines.Select(static op => op.X1).Min().ShouldBe(50.4 + OnPaper.InsetPt);
         }
 
-        // Rule (b) is scoped by the page's own slice, so a fill in the sheet's last row suppresses
-        // that cell's four edges — on the last page, and against that page's scope.
+        // A fill in the sheet's last row suppresses that cell's four edges, on the last page.
         Sheet lastFilled = Gridlined(
             Of([.. Enumerable.Range(1, 60).Select(row => PlainRow(row, TestSheets.Text($"A{row}", "x", row == 60 ? 1 : 0)))]) with
             {
@@ -278,8 +273,7 @@ public sealed class GridlineSeamCoverageTests
     }
 
     /// <summary>
-    /// A metric is read by the grid's own first entry and a boundary slot by the slice's — the two
-    /// origins <see cref="GridlinePage"/> keeps apart.
+    /// A width or a height is read by the grid's own first entry, not by the first one the page shows.
     /// </summary>
     /// <remarks>
     /// The grid covers columns 3–6 and the page's slice is 4–6, so the two origins differ by one.
@@ -380,28 +374,23 @@ public sealed class GridlineSeamCoverageTests
             .ShouldAllBe(warning => warning.Severity == WarningSeverity.Warn);
     }
 
-    /// <summary>Repeated title columns move the grid's origin exactly as repeated title rows do.</summary>
-    /// <remarks>
-    /// The x half of FS-03 <b>OPEN-30</b>: §12's body layers are scoped to the page slice and
-    /// <see cref="PageSlice"/> excludes the band a page repeats, so the band's reserved extent is left
-    /// empty on both axes. <c>GridlineLayerTests</c> asserts the y half.
-    /// </remarks>
+    /// <summary>Repeated title columns have their gridlines like the page's own, as repeated rows do.</summary>
     [Fact]
-    public void The_repeated_title_columns_extent_is_left_empty()
+    public void The_repeated_title_columns_have_their_gridlines()
     {
-        Sheet sheet = Of([PlainRow(1, Blank("C1", 0))]);
-        PagePlacement page = Slice(1, 1, 3, 3, titleCols: true);
+        Sheet sheet = Of([PlainRow(1, Blank("D1", 0))]);
+        PagePlacement page = Slice(1, 1, 4, 4, titleCols: true);
 
         List<IrLineOp> ops = Draw(
             sheet,
             Styles([Xf()]),
             page,
             NoCellFacets.Instance,
-            UniformGrid(rows: 1, columns: 3),
+            UniformGrid(rows: 1, columns: 4),
             titleColumns: new PageBand(1, 2));
 
-        ops.ShouldNotBeEmpty();
-        ops.Select(static op => op.X1).Min().ShouldBe(2 * ColumnPt);
+        Vertical(ops).ShouldBe([0.0, ColumnPt, 3 * ColumnPt, 2 * ColumnPt]);
+        ops.Count(static op => op.Y1 == op.Y2).ShouldBe(6);
     }
 
     /// <summary>A fill only a conditional format declares suppresses no edge — §7 gives rule (b) no CF clause.</summary>
@@ -693,12 +682,12 @@ public sealed class GridlineSeamCoverageTests
     {
         SheetGrid metrics = grid ?? UniformGrid(page.Slice.R2, page.Slice.C2);
         var merges = new MergeIndex(sheet.Merges);
-        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, merges).Page(metrics, page.Slice);
+        PageFrame frame = PageFrames.Of(sheet, metrics, page, titleColumns: titleColumns);
+        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, merges).Page(frame);
 
-        new BorderLayer(sheet, styles, merges, facets)
-            .Page(page, PageFrames.Of(sheet, metrics, page, titleColumns: titleColumns), collected);
+        new BorderLayer(sheet, styles, merges, facets).Page(page, frame, collected);
 
-        return [.. collected.Ops.Cast<IrLineOp>()];
+        return [.. collected.Ops.Cast<IrLineOp>(), .. collected.SeamOps.Cast<IrLineOp>()];
     }
 
     /// <summary>A grid of uniform rows and columns, indexed from 1.</summary>

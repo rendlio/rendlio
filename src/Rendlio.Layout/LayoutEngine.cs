@@ -151,10 +151,10 @@ public sealed record LayoutInputs(
 /// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
 /// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
 /// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside, holding layer 2
-/// (<see cref="GridlineLayer"/>, §7), layer 3 (<see cref="CellFillLayer"/>, the effective cell fills
-/// and §8.9's merged unions, row-major over the page slice), layer 5
+/// (<see cref="GridlineLayer"/>, §7), layer 3 (<see cref="CellFillLayer"/>, the effective cell fills,
+/// one colour side by side as one area), layer 5
 /// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
-/// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major over the page slice), then the header
+/// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major), then the header
 /// and footer text runs (layer 8), outside that clip. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
 /// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, every anchored picture
 /// whose bytes the model's media table holds through <see cref="PictureFramePainter"/> (FS-03
@@ -415,17 +415,18 @@ public sealed class LayoutEngine : ILayoutEngine
                     // placements, built here rather than by each of them (PageFrame).
                     var frame = PageFrame.Of(sheet, placement, merges);
 
-                    // §7 reads §9.3's per-edge decision rather than resolving §9.1 a second time, so
-                    // layer 2 is collected by the walk that emits layer 5 — which is also what keeps
-                    // the two layers' strokes on the same lines.
-                    GridlinePage grid = gridlines.Page(area.Grid, placement.Slice);
-                    IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid);
-
                     var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
                     pageInSheet++;
 
-                    // Before the gridlines are read: a text leaves out the ones it runs over.
-                    IReadOnlyList<IrOp> cells = content.Paint(sheet, placement, merges, frame, grid, facets, sheetLinks);
+                    // The texts first: neither layer of lines draws one that a text runs over.
+                    var over = new EdgesUnderText();
+                    IReadOnlyList<IrOp> cells = content.Paint(sheet, placement, merges, frame, over, facets, sheetLinks);
+
+                    // §7 reads §9.3's per-edge decision rather than resolving §9.1 a second time, so
+                    // layer 2 is collected by the walk that emits layer 5 — which is also what keeps
+                    // the two layers' strokes on the same lines.
+                    GridlinePage grid = gridlines.Page(frame);
+                    IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid, over);
 
                     pages.Add(PageAssembly.Page(
                         setup,
@@ -433,7 +434,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         grid.Ops,
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
-                        [.. strokes, .. grid.Outline(placement)],
+                        [.. grid.SeamOps, .. strokes, .. grid.Outline(placement)],
                         cells,
                         drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [],
                         composer.Compose(state, pageInSheet, page)) with
@@ -805,8 +806,8 @@ internal static class PageAssembly
     /// page whose layer 2 has not been implemented.
     /// </param>
     /// <param name="cellFills">
-    /// §12's layer 3 for this page (<see cref="CellFillLayer"/>), row-major over the page slice and
-    /// including §8.9's merged unions; empty for a page no cell of which states an effective fill.
+    /// §12's layer 3 for this page (<see cref="CellFillLayer"/>), by the first cell of each area; empty
+    /// for a page no cell of which states an effective fill.
     /// </param>
     /// <param name="conditionalFormatting">
     /// §12's layer 4 for this page (<see cref="ConditionalFormatLayer"/>): FS-04's data bars and

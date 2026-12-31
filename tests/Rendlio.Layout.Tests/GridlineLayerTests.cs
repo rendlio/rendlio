@@ -68,7 +68,7 @@ public sealed class GridlineLayerTests
         ReportBuilder report = LayoutReport.Builder();
         var layer = new GridlineLayer(sheet, Plain(), print: false, MergeIndex.Empty);
 
-        GridlinePage page = layer.Page(Grid(1, 1), Slice(1, 1, 1, 1).Slice);
+        GridlinePage page = layer.Page(PageFrames.Of(sheet, Grid(1, 1), Slice(1, 1, 1, 1)));
         new BorderLayer(sheet, Plain(), MergeIndex.Empty, NoCellFacets.Instance)
             .Page(Slice(1, 1, 1, 1), PageFrames.Of(sheet, Grid(1, 1), Slice(1, 1, 1, 1)), page);
 
@@ -157,21 +157,15 @@ public sealed class GridlineLayerTests
     }
 
     [Fact]
-    public void A_fill_outside_the_page_slice_suppresses_nothing()
+    public void The_fill_of_the_sheets_own_neighbour_counts_also_where_a_page_ends_between_the_two()
     {
-        // §12 scopes layer 3 to "the page slice", so a fill on the row above this page paints
-        // nothing on it and there is no bleed for rule (b) to avoid — the deliberate difference from
-        // rule (a), where a border declared outside the slice IS drawn on this page (§9.3 step 2).
-        // Asserted both ways over one sheet: the same declaration suppresses when its row is on the
-        // page and does not when it is not.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1)), PlainRow(2, Blank("A2", 0))]);
         StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: Painting);
 
-        // Page 2 alone: row 1 is off it, so its top edge is drawn.
+        // Page 2 alone, and both rows on one page: the fill of A1 takes the edge under it both times.
         List<IrLineOp> below = Draw(sheet, styles, Slice(2, 2, 1, 1), Grid(2, 1));
-        below.Count.ShouldBe(4);
+        below.Where(static op => op.Y1 == op.Y2).Select(static op => op.Y1).ShouldBe([RowPt]);
 
-        // Both rows on one page: the same fill now suppresses the edge between them.
         List<IrLineOp> both = Draw(sheet, styles, Slice(1, 2, 1, 1), Grid(2, 1));
         both.Where(static op => op.Y1 == op.Y2).Select(static op => op.Y1).ShouldBe([2 * RowPt]);
     }
@@ -240,16 +234,61 @@ public sealed class GridlineLayerTests
     }
 
     [Fact]
-    public void The_repeated_title_band_is_not_drawn_over()
+    public void The_repeated_title_rows_have_their_gridlines_like_the_pages_own()
     {
-        // FS-03 OPEN-30: this layer is scoped to the page slice, and PageSlice excludes the titles a
-        // page repeats. The band's extent shifts its origin, and nothing is drawn inside it.
-        Sheet sheet = Of([PlainRow(3, Blank("A3", 0))]);
-        PagePlacement page = Slice(3, 3, 1, 1, titleRows: true);
+        Sheet sheet = Of([PlainRow(4, Blank("A4", 0))]);
+        PagePlacement page = Slice(4, 4, 1, 1, titleRows: true);
 
-        List<IrLineOp> ops = Draw(sheet, Plain(), page, Grid(3, 1), titleRows: new PageBand(1, 2));
+        List<IrLineOp> ops = Draw(sheet, Plain(), page, Grid(4, 1), titleRows: new PageBand(1, 2));
 
-        ops.Select(static op => op.Y1).Min().ShouldBe(2 * RowPt);
+        // Rows 1, 2 and 4: four lines across, the one where the two bands meet once, and two down each row.
+        ops.Where(static op => op.Y1 == op.Y2).Select(static op => op.Y1).ShouldBe([0.0, RowPt, 3 * RowPt, 2 * RowPt]);
+        ops.Count(static op => op.X1 == op.X2).ShouldBe(6);
+    }
+
+    /// <summary>
+    /// Between the repeated titles and the page's own cells lie two edges of the sheet, the one under the last title
+    /// and the one over the first cell, and each asks its own neighbour (measured, sheet <c>GridRow</c>).
+    /// </summary>
+    /// <param name="title">Whether row 2, the last title, is filled.</param>
+    /// <param name="under">Whether row 3 is, the one under it in the sheet.</param>
+    /// <param name="over">Whether row 4 is, the one over the page's first.</param>
+    /// <param name="first">Whether row 5 is, the first of the page.</param>
+    /// <param name="drawn">Whether Excel draws a line there.</param>
+    [Theory]
+    [InlineData(false, false, false, false, true)]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(true, true, false, false, true)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(false, true, true, false, false)]
+    [InlineData(false, false, true, false, true)]
+    [InlineData(false, true, false, false, true)]
+    [InlineData(false, false, false, true, false)]
+    [InlineData(false, false, true, true, false)]
+    public void A_line_between_the_titles_and_the_page_is_there_when_either_side_has_one(
+        bool title,
+        bool under,
+        bool over,
+        bool first,
+        bool drawn)
+    {
+        Sheet sheet = Of(
+        [
+            PlainRow(2, Blank("A2", title ? 1 : 0)),
+            PlainRow(3, Blank("A3", under ? 1 : 0)),
+            PlainRow(4, Blank("A4", over ? 1 : 0)),
+            PlainRow(5, Blank("A5", first ? 1 : 0)),
+        ]);
+        StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: Painting);
+
+        List<IrLineOp> ops = Draw(
+            sheet,
+            styles,
+            Slice(5, 5, 1, 1, titleRows: true),
+            Grid(5, 1),
+            titleRows: new PageBand(1, 2));
+
+        ops.Any(static op => op.Y1 == 2 * RowPt && op.Y2 == 2 * RowPt).ShouldBe(drawn);
     }
 
     /// <summary>The report's own gate: one <c>rendered</c> occurrence per sheet that laid out a page.</summary>
@@ -269,7 +308,7 @@ public sealed class GridlineLayerTests
 
         ReportBuilder report = LayoutReport.Builder();
         var layer = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty);
-        layer.Page(Grid(1, 1), Slice(1, 1, 1, 1).Slice);
+        layer.Page(PageFrames.Of(sheet, Grid(1, 1), Slice(1, 1, 1, 1)));
         layer.Report(report);
 
         FeatureEntry entry = LayoutReport.Seal(report).Features.ShouldHaveSingleItem();
@@ -297,8 +336,7 @@ public sealed class GridlineLayerTests
         Should.Throw<ArgumentNullException>(() => new GridlineLayer(null!, Plain(), print: true, MergeIndex.Empty));
         Should.Throw<ArgumentNullException>(() => new GridlineLayer(sheet, null!, print: true, MergeIndex.Empty));
         Should.Throw<ArgumentNullException>(() => new GridlineLayer(sheet, Plain(), print: true, null!));
-        Should.Throw<ArgumentNullException>(() => layer.Page(null!, Slice(1, 1, 1, 1).Slice));
-        Should.Throw<ArgumentNullException>(() => layer.Page(Grid(1, 1), null!));
+        Should.Throw<ArgumentNullException>(() => layer.Page(null!));
         Should.Throw<ArgumentNullException>(() => layer.Report(null!));
     }
 
@@ -323,12 +361,12 @@ public sealed class GridlineLayerTests
         PageBand? titleRows = null)
     {
         SheetGrid metrics = grid ?? Grid(page.Slice.R2, page.Slice.C2);
-        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(metrics, page.Slice);
+        PageFrame frame = PageFrames.Of(sheet, metrics, page, titleRows);
+        GridlinePage collected = new GridlineLayer(sheet, styles, print: true, MergeIndex.Empty).Page(frame);
 
-        new BorderLayer(sheet, styles, MergeIndex.Empty, NoCellFacets.Instance)
-            .Page(page, PageFrames.Of(sheet, metrics, page, titleRows), collected);
+        new BorderLayer(sheet, styles, MergeIndex.Empty, NoCellFacets.Instance).Page(page, frame, collected);
 
-        return [.. collected.Ops.Cast<IrLineOp>()];
+        return [.. collected.Ops.Cast<IrLineOp>(), .. collected.SeamOps.Cast<IrLineOp>()];
     }
 
     /// <summary>A grid of uniform rows and columns, with the hidden ones at zero extent.</summary>

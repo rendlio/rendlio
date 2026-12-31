@@ -4,62 +4,26 @@ using Rendlio.Model;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// FS-03 §12's <b>layer 3</b> for one sheet: "Cell fills, row-major over the page slice (incl.
-/// merged-union fills)."
+/// FS-03 §12's <b>layer 3</b> for one sheet: the fills of the cells a page shows, the repeated title rows and columns
+/// among them.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One <c>fillRect</c> per painting cell, and the colour is FS-01 §6.2's effective fill.</b> The
-/// style index is the full ladder — the cell's own <c>@s</c>, else a <c>row</c> with
-/// <c>@customFormat</c>, else a covering <c>cols/col/@style</c> — because selecting a whole column
-/// in Excel and giving it a fill writes no <c>c</c> element at all, so a pass that walked only
-/// stated cells would drop every fill a styled column declares. <see cref="SheetFills"/> is that
-/// resolution, and §7's suppression rule (b) asks the same type the same question — so a suppressed
-/// gridline and a painted fill are the same cell by construction rather than by agreement. The
-/// construction is <b>purity, not a shared instance</b>: this layer and <see cref="GridlineLayer"/>
-/// each build their own <see cref="SheetFills"/> over the same (sheet, styles), which is a pure
-/// function of them, so the two cannot diverge while there is one definition of "effective fill" to
-/// diverge from. One resolver handed to both would save a ladder memo per sheet and is worth doing
-/// if that memo ever matters; it would not make the property any more true than it is.
+/// <b>The colour is FS-01 §6.2's effective fill</b>: the full ladder, the cell's own <c>@s</c>, else a <c>row</c> with
+/// <c>@customFormat</c>, else a covering <c>cols/col/@style</c>, because a whole column that is given a fill in Excel
+/// writes no <c>c</c> element at all. <see cref="SheetFills"/> is that resolution, and §7's rule for the gridlines asks
+/// the same type the same question. So every visible cell of the page is asked, not only the stated ones. A member of a
+/// merged range shows the fill of the range's first cell (§8.9), on the page or not.
 /// </para>
 /// <para>
-/// <b>The walk is dense over the slice, and that is the difference from layer 6.</b> §8's cell pass
-/// draws content, which only a stated cell has; a fill has no such requirement, so every column of
-/// every row of the slice is asked. Hidden entries are 0 pt (§2.4, §3.1) and are skipped before the
-/// style table is consulted — a zero-extent rect is ink nowhere and an op FS-08 §7 would carry for
-/// nothing.
+/// <b>One colour side by side is one area.</b> Neighbours of one colour are one rectangle, across the columns and then
+/// down the rows, wherever they are neighbours on the page: over a hidden row, inside a merged range, and where the
+/// repeated band meets the page's own cells. Two rectangles that only touch leave a light line between them on the
+/// screen, and Excel's page has none: it paints the neighbours of a row as one rectangle and lets the rows overlap
+/// (measured, build 16.0.20625).
 /// </para>
 /// <para>
-/// <b>Scoped to the page slice — FS-03 <b>OPEN-30</b>, as the row stands.</b> §12's line 3 says
-/// "over the page slice" and <see cref="PageSlice"/>'s <c>R1..R2</c>/<c>C1..C2</c> exclude §6.1's
-/// repeated title band by construction, so a title cell's fill does not repeat with the band's text
-/// on pages 2+. That row is open on whether the body layers other than 6 should be widened to the
-/// union of the band and the slice, it names this assembly's child as the one that "implements
-/// whichever is ruled and cites this row", and nothing has been ruled — so what ships is §12's line
-/// 3 verbatim. Widening it here would be the inference the project forbids, and would contradict
-/// §9.3 step 1's stated grid dimensions for a layer that has to agree with this one edge for edge.
-/// No report entry: the W3xxx table has no code for it and adding one is an FS change
-/// (<b>OPEN-17</b>'s disposition).
-/// </para>
-/// <para>
-/// <b>§8.9's union, drawn once, from the same rectangle layer 6 uses.</b> "The anchor's effective
-/// fill paints the whole union rect" — so every member of a range, the anchor included, is skipped
-/// by the cell walk and the range is painted once over
-/// <see cref="MergePlacement.UnionRect"/>, the rect <see cref="MergeLayout"/> exposed for this
-/// layer. A range is painted by a page when it intersects that page's slice, which is the same
-/// scope the individual cells take; the clip a range crossing a page boundary owes
-/// (<see cref="MergePlacement.PaintLimit"/>) is applied to the rect directly rather than through a
-/// <c>save</c>/<c>clipRect</c>/<c>restore</c> wrapper, because the intersection of two rectangles is
-/// a rectangle and §8.10's wrapper is text-only ("the wrapper is text-only … it reaches nothing else
-/// in §12's layer 6").
-/// </para>
-/// <para>
-/// <b>Order, stated to the tie.</b> Rows ascend, and within a row columns ascend; a merged range
-/// takes the place of its first drawn member, so the range whose <see cref="MergePlacement.FirstDrawnRow"/>
-/// is this row is emitted where a cell at its <see cref="MergePlacement.FirstDrawnColumn"/> would
-/// have been, and two ranges reaching one row and column are ordered by their own top-left corner
-/// (<see cref="MergeLayout.Page"/>'s total order). Nothing here depends on hash order, dictionary
-/// order or the order the file happened to list <c>mergeCell</c> elements in.
+/// <b>Order:</b> by the first cell of each area, row by row and from left to right.
 /// </para>
 /// <para>
 /// <b>A rule's fill is painted here, in the cell's own place.</b> FS-04 §7 composes a cell's background
@@ -96,7 +60,7 @@ internal sealed class CellFillLayer
     /// <summary>Builds the layer over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's style table (FS-01 §6).</param>
-    /// <param name="merges">The sheet's §8.9 membership index, so a member is not painted twice.</param>
+    /// <param name="merges">The sheet's §8.9 membership index: a member shows its range's fill.</param>
     /// <param name="facets">
     /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
     /// that states none.
@@ -122,174 +86,65 @@ internal sealed class CellFillLayer
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(frame);
 
-        PageSlice slice = page.Slice;
-        List<MergePlacement> merges = InSlice(frame.Merges, slice);
-        List<IrOp> ops = [];
-        int nextMerge = 0;
-
-        for (int row = slice.R1; row <= slice.R2; row++)
+        IReadOnlyList<PageEntry> columns = frame.Columns.Shown;
+        var colors = new Rgba?[columns.Count];
+        List<Area> areas = [];
+        List<Area> above = [];
+        foreach (PageEntry row in frame.Rows.Shown)
         {
-            int column = slice.C1;
-
-            // The merged ranges this row reaches, interleaved into the cell walk at their first
-            // drawn column so that the layer's op order is §12's row-major order over the slice.
-            while (nextMerge < merges.Count && Math.Max(merges[nextMerge].FirstDrawnRow, slice.R1) <= row)
+            for (int at = 0; at < colors.Length; at++)
             {
-                MergePlacement placement = merges[nextMerge++];
-                int at = Math.Clamp(placement.FirstDrawnColumn, slice.C1, slice.C2);
-                Cells(row, column, at - 1, page, frame, ops);
-
-                // The range's own columns are its members' and are skipped by the walk below
-                // (MergeIndex.Covering), so the cursor moves to the range's place and no further.
-                column = Math.Max(column, at);
-                Merge(placement, page, ops);
+                colors[at] = ColorAt(row.Index, columns[at].Index);
             }
 
-            Cells(row, column, slice.C2, page, frame, ops);
+            List<Area> here = [];
+            int next = 0;
+            for (int from = 0, to; from < colors.Length; from = to)
+            {
+                to = from + 1;
+                while (to < colors.Length && colors[to] == colors[from])
+                {
+                    to++;
+                }
+
+                if (colors[from] is not Rgba paint)
+                {
+                    continue;
+                }
+
+                // The areas of the row above begin from left to right, like the ones of this row.
+                while (next < above.Count && above[next].From < from)
+                {
+                    next++;
+                }
+
+                if (next < above.Count && above[next] is var area && area.From == from && area.To == to && area.Color == paint)
+                {
+                    area.EndPt = row.EndPt;
+                    here.Add(area);
+                    continue;
+                }
+
+                here.Add(new Area(from, to, paint, row.OffsetPt) { EndPt = row.EndPt });
+                areas.Add(here[^1]);
+            }
+
+            above = here;
         }
 
-        return ops;
+        return areas.ConvertAll<IrOp>(area => Fill(
+            new IrRect(
+                columns[area.From].OffsetPt,
+                area.StartPt,
+                columns[area.To - 1].EndPt - columns[area.From].OffsetPt,
+                area.EndPt - area.StartPt),
+            area.Color,
+            page));
     }
 
-    /// <summary>
-    /// The ranges this page's <em>slice</em> draws, in the order §12's row-major walk over the slice
-    /// reaches them.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Two things the page's own list cannot state for this layer.</b>
-    /// <see cref="MergeLayout.Page"/> answers with every range the page draws part of, ordered by the
-    /// first row and column of it the <em>page</em> draws — and the page draws §6.1's repeated title
-    /// band, which this layer does not (OPEN-30, above). So a range whose members are all in that
-    /// band is dropped here, and a range that reaches both is ordered by where the <em>slice</em>
-    /// first reaches it rather than by where the band does.
-    /// </para>
-    /// <para>
-    /// The order is total: clamped row, then clamped column, then the range's own top-left corner —
-    /// the same last resort <see cref="MergeLayout.Page"/> carries, and for the same reason. A stable
-    /// sort over a list that already ascends by the unclamped key would leave two ranges clamped onto
-    /// one row in band order rather than in column order, which is a difference a golden sees.
-    /// </para>
-    /// </remarks>
-    private static List<MergePlacement> InSlice(IReadOnlyList<MergePlacement> merges, PageSlice slice)
-    {
-        List<MergePlacement> drawn = [];
-        foreach (MergePlacement placement in merges)
-        {
-            CellRange range = placement.Merge;
-            if (range.From.Row1 <= slice.R2
-                && range.To.Row1 >= slice.R1
-                && range.From.Col1 <= slice.C2
-                && range.To.Col1 >= slice.C1)
-            {
-                drawn.Add(placement);
-            }
-        }
-
-        drawn.Sort((left, right) =>
-        {
-            int order = Math.Max(left.FirstDrawnRow, slice.R1).CompareTo(Math.Max(right.FirstDrawnRow, slice.R1));
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = Math.Clamp(left.FirstDrawnColumn, slice.C1, slice.C2)
-                .CompareTo(Math.Clamp(right.FirstDrawnColumn, slice.C1, slice.C2));
-            if (order != 0)
-            {
-                return order;
-            }
-
-            order = left.Merge.From.Row1.CompareTo(right.Merge.From.Row1);
-            return order != 0 ? order : left.Merge.From.Col1.CompareTo(right.Merge.From.Col1);
-        });
-
-        return drawn;
-    }
-
-    /// <summary>One run of a row's own cells, left to right, merged members skipped.</summary>
-    private void Cells(
-        int row,
-        int first,
-        int last,
-        PagePlacement page,
-        PageFrame frame,
-        List<IrOp> ops)
-    {
-        if (!frame.Rows.TryLocate(row, out double rowY, out double height, out _) || height <= 0.0)
-        {
-            return;
-        }
-
-        for (int column = first; column <= last; column++)
-        {
-            if (!frame.Columns.TryLocate(column, out double columnX, out double width, out _) || width <= 0.0)
-            {
-                continue;
-            }
-
-            // §8.9: every member of a range — the anchor included — is painted once, over the union
-            // rect, by the merge walk. A member reached here would be a second rect at its own cell.
-            if (_merges.Covering(row, column) is not null)
-            {
-                continue;
-            }
-
-            if (_fills.ColorAt(new CellRef(row, column)) is not Rgba color)
-            {
-                continue;
-            }
-
-            ops.Add(Fill(new IrRect(columnX, rowY, width, height), color, page));
-        }
-    }
-
-    /// <summary>§8.9's union rect under the anchor's effective fill, clipped to this page's slice.</summary>
-    /// <remarks>
-    /// The anchor supplies the fill, as it supplies the content: "content, alignment, wrap, rotation
-    /// come from the top-left anchor cell only" and "the anchor's effective fill paints the whole
-    /// union rect". A range whose anchor is off this page still paints — §8.9 lays the range out once
-    /// in sheet space and every page draws its part — so the anchor is asked by reference and not
-    /// through the page's own walk.
-    /// </remarks>
-    private void Merge(MergePlacement placement, PagePlacement page, List<IrOp> ops)
-    {
-        if (_fills.ColorAt(placement.Merge.From) is not Rgba color)
-        {
-            return;
-        }
-
-        IrRect rect = placement.UnionRect;
-        if (placement.PaintLimit is IrRect limit)
-        {
-            // §8.9's "every page draws it clipped to that page's slice". PaintLimit is in coordinates
-            // local to the union's top-left corner, so it is lifted into the block's space before the
-            // two rectangles meet; the meet of two rectangles is a rectangle, which is why this layer
-            // needs none of §8.10's wrapper machinery.
-            rect = Intersect(
-                rect,
-                new IrRect(rect.X + limit.X, rect.Y + limit.Y, limit.W, limit.H));
-        }
-
-        if (rect.W <= 0.0 || rect.H <= 0.0)
-        {
-            return;
-        }
-
-        ops.Add(Fill(rect, color, page));
-    }
-
-    /// <summary>The meet of two rectangles, empty (zero-extent) when they do not overlap.</summary>
-    private static IrRect Intersect(IrRect first, IrRect second)
-    {
-        double x = Math.Max(first.X, second.X);
-        double y = Math.Max(first.Y, second.Y);
-        double right = Math.Min(first.X + first.W, second.X + second.W);
-        double bottom = Math.Min(first.Y + first.H, second.Y + second.H);
-
-        return new IrRect(x, y, Math.Max(0.0, right - x), Math.Max(0.0, bottom - y));
-    }
+    /// <summary>The colour a cell shows: its own, or that of the first cell of the range it is in.</summary>
+    private Rgba? ColorAt(int row, int column) =>
+        _fills.ColorAt(_merges.Covering(row, column)?.From ?? new CellRef(row, column));
 
     /// <summary>
     /// A block-space rect at the page: §6.5's origin plus §5.3's scale, applied once, and
@@ -305,5 +160,16 @@ internal sealed class CellFillLayer
                 (scale * rect.W) + OverlapPt,
                 (scale * rect.H) + OverlapPt),
             color.Value);
+    }
+
+    /// <summary>Neighbouring cells of one colour.</summary>
+    /// <param name="From">The place on the page of its first column.</param>
+    /// <param name="To">The place after its last.</param>
+    /// <param name="Color">The colour.</param>
+    /// <param name="StartPt">Where its first row begins on the page's block.</param>
+    private sealed record Area(int From, int To, Rgba Color, double StartPt)
+    {
+        /// <summary>Where its last row ends.</summary>
+        internal double EndPt { get; set; }
     }
 }

@@ -90,8 +90,8 @@ halves of §7 separable.
 - **No `gray125` cell.** The pattern is in the `fills` table because Excel always writes it, and it
   *paints* under FS-01 §6.5 — a cell using it would suppress a gridline for a reason this fixture is
   not about.
-- **No second page.** Every sheet is one page, so §9.3 step 5's both-pages rule and §6.1's title band
-  (FS-03 OPEN-30) stay out of the golden.
+- **No second page.** Every sheet is one page. The ends of pages and the repeated titles are
+  `LAY/page-windows`' subject.
 
 ## Ground truth
 

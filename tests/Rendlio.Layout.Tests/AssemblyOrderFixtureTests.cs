@@ -156,18 +156,11 @@ public sealed class AssemblyOrderFixtureTests
     }
 
     /// <summary>
-    /// Layer 3's seven rects: the cell that states a fill on its own <c>@s</c>, §8.9's union drawn
-    /// once, and every drawn row of the column that states one on <c>cols/col/@style</c> — including
-    /// the row the sheet does not state at all.
+    /// Layer 3's three areas: the cell that states a fill on its own <c>@s</c>, §8.9's union, and the column that
+    /// states one on <c>cols/col/@style</c>, down every drawn row, the row the sheet does not state at all among them.
     /// </summary>
-    /// <remarks>
-    /// <b>The union is one rect and not two.</b> §8.9's "the anchor's effective fill paints the whole
-    /// union rect" and §12's "incl. merged-union fills" are the same sentence read from two sections,
-    /// and a layer that painted each member's own rect would produce the same ink and a different op
-    /// stream. Its width being the two columns' is what says which of the two happened.
-    /// </remarks>
     [Fact]
-    public void Layer_3_paints_every_effective_fill_once_row_major_over_the_slice()
+    public void Layer_3_paints_every_effective_fill_once_in_the_order_of_its_first_cell()
     {
         IReadOnlyList<IrRect> fills =
         [
@@ -189,19 +182,13 @@ public sealed class AssemblyOrderFixtureTests
 
         Rounded(fills).ShouldBe(Rounded(
         [
-            // Row 1, in column order: B1's own @s, then the styled column.
+            // Row 1, in column order: B1's own @s, then the styled column from row 1 to row 5. Row 4 states no cell of
+            // any kind, and row 5 is the angled row, whose own cell states no fill.
             new IrRect(column(1), row1, wide, tall),
-            new IrRect(styled, row1, wide, tall),
+            new IrRect(styled, row1, wide, row5 + OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt) - row1),
 
-            // Row 2: §8.9's union across A2:B2 — one rect, two columns wide — then the styled column.
+            // Row 2: §8.9's union across A2:B2, two columns wide.
             new IrRect(column(0), row2, 2.0 * wide, tall),
-            new IrRect(styled, row2, wide, tall),
-
-            // Rows 3–5: the styled column alone. Row 4 states no cell of any kind, and row 5 is the
-            // angled row, whose own cell states no fill.
-            new IrRect(styled, row3, wide, tall),
-            new IrRect(styled, row4, wide, OnPaper.LinePt),
-            new IrRect(styled, row5, wide, OnPaper.Row(AssemblyOrderFixtures.AngledRowHeightPt)),
         ]));
     }
 

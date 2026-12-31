@@ -39,8 +39,8 @@ paper's corner. It was read off the PDFs that Excel 16.0.20625 exported from the
 168 dpi, through "Microsoft Print to PDF". `tools/oracle-probe/fs03-printed-grid.py` writes the workbooks
 (`author <dir> fixture`) and the answers (`fixture <dir>`), `fs03-printed-grid.ps1` drives Excel between the two.
 
-A vertical gridline is missing from `excel.json` where text runs over it. This engine draws it (FS-03 §7), so the
-test asks for Excel's lines among ours and for the same first and last one.
+A vertical gridline is missing from `excel.json` where text runs over it in every row of the page, and it is missing
+from this engine's page as well (FS-03 §7).
 
 ## Excel verdict
 

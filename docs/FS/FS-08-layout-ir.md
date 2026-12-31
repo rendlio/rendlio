@@ -109,9 +109,11 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 
 1. page background (white `fillRect` — explicit, never assumed)
 2. printed gridlines (if `printOptions/@gridLines`)
-3. cell fills, the cell's own or the one a conditional-formatting rule gives it (row-major)
+3. cell fills, the cell's own or the one a conditional-formatting rule gives it, neighbours of one colour as one
+   rectangle (in the order of their first cells)
 4. data bars and sparklines
-5. borders (deduplicated shared edges, FS-03)
+5. borders (deduplicated shared edges, FS-03), between the gridline where repeated titles end and the outline of a sheet
+   that prints its gridlines
 6. cell content: CF icons, then text runs
 7. drawings: every frame of a drawing part in document order — pictures, charts, shapes, connectors and
    groups alike, and a group's members in document order inside it — each inside its own

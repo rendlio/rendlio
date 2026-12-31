@@ -27,9 +27,9 @@ namespace Rendlio.Layout;
 /// same line is precisely the defect §7's suppression exists to avoid.
 /// </para>
 /// <para>
-/// <b>Which edges are told.</b> Those of the body slice that have a length. Several edges of the sheet lie
-/// on one line of the page where the rows or columns between them are hidden: each of them is told, with
-/// what is painted on that line.
+/// <b>Which edges are told.</b> Those of the cells the page shows, of the repeated titles too. Several edges of the
+/// sheet lie on one line of the page where the rows or columns between them are hidden, and where the titles meet the
+/// page's own cells: each of them is told, with what is painted on that line. One that a text runs over is not told.
 /// </para>
 /// </remarks>
 internal interface IEdgeWinners

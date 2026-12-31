@@ -19,7 +19,7 @@ public sealed class PatternFillConversionTests
     /// follows it.
     /// </summary>
     private static readonly Regex FilledRectangle = new(
-        @"([\d.]+) ([\d.]+) ([\d.]+) rg\r?\n[-\d.]+ [-\d.]+ [\d.]+ [\d.]+ re f\b",
+        @"([\d.]+) ([\d.]+) ([\d.]+) rg\r?\n[-\d.]+ [-\d.]+ [\d.]+ ([\d.]+) re f\b",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -65,13 +65,19 @@ public sealed class PatternFillConversionTests
         PdfObject page = PdfStreams.PageContents(file).ShouldHaveSingleItem();
         string content = PdfStreams.InflateToText(PdfStreams.StreamBytes(file, page));
 
-        string[] painted = [.. FilledRectangle.Matches(content).Select(static match => Hex(match))];
-
-        // The page itself is the first rectangle, and white.
-        painted[0].ShouldBe("FFFFFF");
-        painted.Skip(1).Zip(Rows, static (colour, row) => (row.Pattern, colour)).ShouldBe(Rows);
-        painted.Length.ShouldBe(Rows.Length + 1);
+        // The page itself is the first rectangle, and white. Rows of one colour under each other are one rectangle.
+        Match[] rectangles = FilledRectangle.Matches(content).ToArray();
+        Hex(rectangles[0]).ShouldBe("FFFFFF");
+        double row = rectangles.Min(Height);
+        string[] painted =
+        [
+            .. rectangles.Skip(1).SelectMany(match => Enumerable.Repeat(Hex(match), (int)Math.Round(Height(match) / row))),
+        ];
+        painted.Zip(Rows, static (colour, row) => (row.Pattern, colour)).ShouldBe(Rows);
+        painted.Length.ShouldBe(Rows.Length);
     }
+
+    private static double Height(Match match) => double.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture);
 
     private static string Hex(Match match) => string.Concat(
         Enumerable.Range(1, 3).Select(channel =>

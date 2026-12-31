@@ -15,11 +15,9 @@ namespace Rendlio.Layout;
 /// each layer rather than recomputed by it.
 /// </para>
 /// <para>
-/// <b>The axes carry §6.1's repeated title band and the layers decide what to do with it.</b>
+/// <b>The axes carry §6.1's repeated title band, and every layer draws it.</b>
 /// <see cref="PageAxis.Of"/> lays the title band out before the body slice, so a body cell's offset
-/// already includes the band's extent — which every layer needs, whether or not it draws the band
-/// itself. FS-03 <b>OPEN-30</b> is the row that says which do: layer 6 walks the band and the
-/// slice-scoped layers walk the slice alone.
+/// already includes the band's extent. Excel repeats the band whole (measured, FS-03 §7, §9.3, §12).
 /// </para>
 /// <para>
 /// Pure over (sheet, page): no clock, no culture, no randomness (FS-00 §3 R3/R4).

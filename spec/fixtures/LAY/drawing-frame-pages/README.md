@@ -190,8 +190,8 @@ the anchor on open.
 bullet, §5.3 and §6.3 state the arithmetic outright, and every number in this file is that arithmetic
 applied to this package's own anchors and this sheet's own stated grid. The one place the FS was
 silent that these rectangles turn on is OPEN-51, and it is resolved in FS-03 rather than asserted as
-Excel behaviour; OPEN-50 and OPEN-30 are recorded rows this fixture leans on rather than rulings it
-takes. What desktop Excel does with the bytes is recorded separately in
+Excel behaviour; OPEN-50 is a recorded row this fixture leans on rather than a ruling it takes. What
+desktop Excel does with the bytes is recorded separately in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json).
 
 ## Excel verdict

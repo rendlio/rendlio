@@ -61,6 +61,25 @@ internal readonly record struct CellBorders(
         _ => throw new ArgumentOutOfRangeException(nameof(side), side, "One edge has to be named."),
     };
 
+    /// <summary>The same cell with one of its edges replaced.</summary>
+    /// <param name="side">Which one.</param>
+    /// <param name="edge">What it states there now.</param>
+    /// <param name="ruled">Whether a conditional-formatting rule states it.</param>
+    /// <returns>The rewritten value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="side"/> does not name one edge.</exception>
+    internal CellBorders With(CellSides side, BorderEdge edge, bool ruled)
+    {
+        CellBorders cell = this with { Ruled = ruled ? Ruled | side : Ruled & ~side };
+        return side switch
+        {
+            CellSides.Left => cell with { Left = edge },
+            CellSides.Right => cell with { Right = edge },
+            CellSides.Top => cell with { Top = edge },
+            CellSides.Bottom => cell with { Bottom = edge },
+            _ => throw new ArgumentOutOfRangeException(nameof(side), side, "One edge has to be named."),
+        };
+    }
+
     /// <summary>The same cell with its four edges replaced and its diagonal left alone.</summary>
     /// <param name="left">The left edge.</param>
     /// <param name="right">The right edge.</param>

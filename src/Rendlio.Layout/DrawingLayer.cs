@@ -36,10 +36,8 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>The page's body slice, and the repeated title band beside it.</b> §6.1's band is a second
-/// copy of rows or columns from elsewhere on the sheet, and FS-03 <b>OPEN-30</b> records that layer
-/// 6 is the one body layer that paints into it while every other is scoped to the slice ("cell
-/// fills, row-major over the page slice", §9.3 step 1's edge grids, §7's gridlines). Layer 7 is
-/// <em>not</em> one of those others, and that is measured rather than assumed: FS-19 §10.1's
+/// copy of rows or columns from elsewhere on the sheet, and every body layer paints into it. That
+/// layer 7 does is measured rather than assumed: FS-19 §10.1's
 /// title-band row (OPEN-17, resolved 2026-12-03) reports a frame spanning rows 1–6 of a sheet with
 /// <c>titlesRows</c> <c>$1:$3</c> printing on all seven pages of the export, full size each time and
 /// clipped to the three title rows on pages 2 through 7. So a page shows up to four regions of the

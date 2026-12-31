@@ -75,9 +75,20 @@ internal static class CfTestRules
         StyleTable styles,
         ResourceLimits? limits = null)
     {
+        (IReadOnlyList<IrPage> pages, CompatibilityReport report, IReadOnlyList<IrFont> fonts) = Pages(sheet, styles, limits);
+        return (pages[0].Ops, report, fonts);
+    }
+
+    /// <summary>Every page of such a workbook, with the names it defines.</summary>
+    internal static (IReadOnlyList<IrPage> Pages, CompatibilityReport Report, IReadOnlyList<IrFont> Fonts) Pages(
+        Sheet sheet,
+        StyleTable styles,
+        ResourceLimits? limits = null,
+        params DefinedName[] names)
+    {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
-        var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+        var model = new WorkbookModel(DateSystem.Date1900, [sheet], names, DocProps: null, WorkbookDetections.None);
         var inputs = new LayoutInputs(
             styles,
             LayoutEngineRun.NormalFace,
@@ -91,6 +102,6 @@ internal static class CfTestRules
 
         LayoutResult result = new LayoutEngine(inputs).Layout(model, LayoutEngineRun.Options, report);
         IrValidator.Validate(result.Ir).Errors.ShouldBeEmpty();
-        return (result.Ir.Pages[0].Ops, LayoutReport.Seal(report), result.Ir.Fonts);
+        return (result.Ir.Pages, LayoutReport.Seal(report), result.Ir.Fonts);
     }
 }

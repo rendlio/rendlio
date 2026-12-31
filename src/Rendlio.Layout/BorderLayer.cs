@@ -10,11 +10,22 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A page draws what its own visible cells state, and nothing else</b> (measured,
-/// <c>tools/oracle-probe/fs03-borders.py</c>, sheets <c>Break</c>, <c>Area</c>, <c>Seams</c> and
-/// <c>Titles</c>). A cell on the next page or outside the print area gives this page no line, not even on
-/// the edge it shares with it. A hidden row or column gives none either: the cells before and after it meet
-/// on one edge. The rows and columns a page repeats are cells of the page like the others.
+/// <b>A page draws what its own visible cells state</b> (measured, <c>tools/oracle-probe/fs03-borders.py</c>, sheets
+/// <c>Break</c>, <c>Area</c>, <c>Seams</c>, <c>Titles</c> and <c>End…</c>). A cell on the next page or outside the print
+/// area gives this page no line, not even on the edge it shares with it. A hidden row or column gives none either: the
+/// cells before and after it meet on one edge. The rows and columns a page repeats are cells of the page like the
+/// others.
+/// </para>
+/// <para>
+/// <b>But a text at a slant opens the edges of the page</b> (sheets <c>Turned…</c> and <c>Slant…</c>): the page draws
+/// there also what the next cell of the sheet states, inside the print area or not. The repeated band and the page's
+/// own cells are each asked for themselves. The lower edge opens over its whole length, the right one from the row of
+/// the text down, the left one in the row after it; and in a part of the page that lies to the left or to the right of
+/// the text, the edge towards it in the row of the text. The upper edge stays, and a text in a merged range opens none.
+/// </para>
+/// <para>
+/// <b>No upright line runs through a text</b> that goes over its neighbours (sheet <c>TextOver</c>):
+/// <see cref="EdgesUnderText"/>.
 /// </para>
 /// <para>
 /// <b>Every cell on the edge of a merged range gives its own side</b> (sheet <c>Merge</c>). The first cell
@@ -37,10 +48,22 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class BorderLayer
 {
+    /// <summary>The detail of <c>F-LAY-borders</c> on a sheet with a border that leans in Excel.</summary>
+    internal const string LeaningDetail =
+        "A cell whose text stands at a slant has a left or a right border. Excel leans these borders with the text, and "
+        + "the cell's fill with them; this release draws them upright (FS-03 §9.3).";
+
     private readonly Sheet _sheet;
     private readonly SheetBorders _borders;
     private readonly MergeIndex _merges;
+    private readonly Dictionary<int, int[]> _slanted;
+    private readonly int[] _slantedRows;
+    private readonly HashSet<int> _hiddenRows;
+    private readonly HashSet<int> _hiddenColumns;
+    private readonly Dictionary<int, int> _rowAfter = [];
+    private readonly Dictionary<(int Column, int Step), int> _columnBeside = [];
     private bool _drew;
+    private bool _leaning;
 
     /// <summary>Builds the layer over one sheet.</summary>
     /// <param name="sheet">The sheet.</param>
@@ -61,6 +84,13 @@ internal sealed class BorderLayer
         _sheet = sheet;
         _borders = new SheetBorders(sheet, styles, facets);
         _merges = merges;
+        bool slants = styles.CellFormats.Any(static format => IsSlanted(format.Alignment));
+        _hiddenColumns = slants ? HiddenColumns(sheet) : [];
+        _slanted = slants ? Slanted(sheet, styles, merges, _hiddenColumns) : [];
+        _slantedRows = [.. _slanted.Keys.Order()];
+        _hiddenRows = _slanted.Count == 0
+            ? []
+            : [.. sheet.Rows.Where(static row => row.Hidden || row.HeightPt is 0.0).Select(static row => row.Index1)];
     }
 
     /// <summary>The layer-5 ops of one page, in §9.3's own order.</summary>
@@ -69,15 +99,20 @@ internal sealed class BorderLayer
     /// <param name="edges">
     /// §7's seam — <see cref="NoEdgeWinners.Instance"/> for a caller that wants the ops alone.
     /// </param>
+    /// <param name="over">The edges a text runs over; <see langword="null"/> for a page without one.</param>
     /// <returns>The ops, in paint order; empty when the page draws no border.</returns>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal IReadOnlyList<IrOp> Page(PagePlacement page, PageFrame frame, IEdgeWinners edges)
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
+    internal IReadOnlyList<IrOp> Page(
+        PagePlacement page,
+        PageFrame frame,
+        IEdgeWinners edges,
+        EdgesUnderText? over = null)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(edges);
 
-        List<IrOp> ops = new PagePass(this, page, frame, edges).Run();
+        List<IrOp> ops = new PagePass(this, page, frame, edges, over ?? new EdgesUnderText()).Run();
         _drew |= ops.Count > 0;
         return ops;
     }
@@ -87,7 +122,8 @@ internal sealed class BorderLayer
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// One <see cref="FeatureStatus.Rendered"/> occurrence per sheet that drew a border. FS-09 §4's ladder does
-    /// not read <c>rendered</c> at all, so a record per cell would be a million entries carrying one bit.
+    /// not read <c>rendered</c> at all, so a record per cell would be a million entries carrying one bit. One
+    /// <see cref="FeatureStatus.Approximated"/> beside it for a sheet that drew a border upright that leans in Excel.
     /// </remarks>
     internal void Report(ReportBuilder report)
     {
@@ -97,7 +133,55 @@ internal sealed class BorderLayer
         {
             report.Add(Features.F_LAY_Borders, FeatureStatus.Rendered, ReportLocation.ForSheet(_sheet.Name));
         }
+
+        if (_leaning)
+        {
+            report.Add(
+                Features.F_LAY_Borders,
+                FeatureStatus.Approximated,
+                ReportLocation.ForSheet(_sheet.Name),
+                LeaningDetail);
+        }
     }
+
+    /// <summary>
+    /// The columns of the texts at a slant, neither level nor upright, by their rows and from left to right; none of a
+    /// merged range and none of a hidden column.
+    /// </summary>
+    private static Dictionary<int, int[]> Slanted(Sheet sheet, StyleTable styles, MergeIndex merges, HashSet<int> hiddenColumns)
+    {
+        var ladder = new CellStyleLadder(sheet);
+        return sheet.Rows
+            .Select(row => (row.Index1, Columns: row.Cells
+                .Where(cell => cell.Value is not CellValue.Blank
+                    && IsSlanted(styles.Resolve(ladder.IndexAt(cell.Ref)).Alignment)
+                    && merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is null
+                    && !hiddenColumns.Contains(cell.Ref.Col1))
+                .Select(static cell => cell.Ref.Col1)
+                .ToArray()))
+            .Where(static row => row.Columns.Length > 0)
+            .ToDictionary(static row => row.Index1, static row => row.Columns);
+    }
+
+    /// <summary>The hidden columns, each once however many spans of a file lie over each other.</summary>
+    private static HashSet<int> HiddenColumns(Sheet sheet)
+    {
+        HashSet<int> hidden = [];
+        int next = 1;
+        foreach (ColumnSpan span in sheet.Columns
+            .Where(static span => span.Hidden || span.WidthChars is 0.0)
+            .OrderBy(static span => span.Min))
+        {
+            for (next = Math.Max(next, span.Min); next <= span.Max; next++)
+            {
+                hidden.Add(next);
+            }
+        }
+
+        return hidden;
+    }
+
+    private static bool IsSlanted(CellAlignment alignment) => alignment.AngleDegrees is not (null or 0 or 90 or -90);
 
     /// <summary>§9.1 for one shared edge.</summary>
     /// <remarks>
@@ -116,6 +200,46 @@ internal sealed class BorderLayer
             : BorderPaint.Of(nearRuled ? near : far);
     }
 
+    /// <summary>The next row of the sheet that is not hidden, in the print area or not.</summary>
+    private int RowAfter(int row)
+    {
+        if (!_rowAfter.TryGetValue(row, out int next))
+        {
+            next = row + 1;
+            while (_hiddenRows.Contains(next))
+            {
+                next++;
+            }
+
+            _rowAfter.Add(row, next);
+        }
+
+        return next;
+    }
+
+    /// <summary>The same for a column, on either side.</summary>
+    private int ColumnBeside(int column, int step)
+    {
+        if (!_columnBeside.TryGetValue((column, step), out int next))
+        {
+            next = column + step;
+            while (_hiddenColumns.Contains(next))
+            {
+                next += step;
+            }
+
+            _columnBeside.Add((column, step), next);
+        }
+
+        return next;
+    }
+
+    /// <summary>A cell whose edge has also what its neighbour in the sheet states there (§9.1).</summary>
+    private static CellBorders With(CellBorders cell, CellSides side, CellBorders next, CellSides opposite) =>
+        Winner(cell, side, next, opposite) == BorderPaint.Of(cell.Edge(side))
+            ? cell
+            : cell.With(side, next.Edge(opposite), next.Ruled.HasFlag(opposite));
+
     /// <summary>The two edges that cross a line where it begins or ends.</summary>
     /// <param name="Before">The one above a horizontal line, or to the left of a vertical one.</param>
     /// <param name="After">The one below it, or to the right.</param>
@@ -127,6 +251,13 @@ internal sealed class BorderLayer
     /// <param name="Begin">What crosses it there.</param>
     private readonly record struct OpenLine(BorderPaint Paint, int From, Crossing Begin);
 
+    /// <summary>What the texts at a slant do to one row of a part of the page.</summary>
+    /// <param name="Here">One of them stands in this row.</param>
+    /// <param name="Any">One stands in this row or above it.</param>
+    /// <param name="Left">The left edge is open.</param>
+    /// <param name="Right">The right edge is.</param>
+    private readonly record struct Slants(bool Here, bool Any, bool Left, bool Right);
+
     /// <summary>§9.3 over one page: the visible rows and columns, and the edges between them.</summary>
     private sealed class PagePass
     {
@@ -134,9 +265,11 @@ internal sealed class BorderLayer
         private readonly PagePlacement _page;
         private readonly PageFrame _frame;
         private readonly IEdgeWinners _winners;
+        private readonly EdgesUnderText _over;
         private readonly Dictionary<BorderStyle, BorderStroke> _strokes = [];
-        private readonly int[] _columns;
-        private readonly int[] _rows;
+        private readonly IReadOnlyList<PageEntry> _columns;
+        private readonly IReadOnlyList<PageEntry> _rows;
+        private readonly Slants[] _slants;
         private readonly double[] _x;
         private readonly double[] _y;
         private readonly List<IrOp> _horizontal = [];
@@ -144,21 +277,30 @@ internal sealed class BorderLayer
         private readonly OpenLine?[] _open;
         private readonly List<IrOp> _diagonals = [];
 
-        internal PagePass(BorderLayer layer, PagePlacement page, PageFrame frame, IEdgeWinners winners)
+        internal PagePass(
+            BorderLayer layer,
+            PagePlacement page,
+            PageFrame frame,
+            IEdgeWinners winners,
+            EdgesUnderText over)
         {
             _layer = layer;
             _page = page;
             _frame = frame;
             _winners = winners;
-            (_columns, _x) = Visible(frame.Columns, page.OriginXPt);
-            (_rows, _y) = Visible(frame.Rows, page.OriginYPt);
+            _over = over;
+            _columns = frame.Columns.Shown;
+            _rows = frame.Rows.Shown;
+            _slants = new Slants[frame.Columns.Bands.Count];
+            _x = Edges(_columns, page.OriginXPt, page.ScaleFactor);
+            _y = Edges(_rows, page.OriginYPt, page.ScaleFactor);
             _vertical = new List<IrOp>?[_x.Length];
             _open = new OpenLine?[_x.Length];
         }
 
         internal List<IrOp> Run()
         {
-            int width = _columns.Length;
+            int width = _columns.Count;
             var above = new CellBorders[width];
             var cells = new CellBorders[width];
             Array.Fill(cells, CellBorders.None);
@@ -169,7 +311,7 @@ internal sealed class BorderLayer
             var besideAbove = new BorderPaint?[width + 1];
 
             // One more turn than there are rows, for the edge below the last one.
-            for (int row = 0; row <= _rows.Length; row++)
+            for (int row = 0; row <= _rows.Count; row++)
             {
                 (above, cells) = (cells, above);
                 (besideAbove, beside) = (beside, besideAbove);
@@ -183,10 +325,12 @@ internal sealed class BorderLayer
 
                 for (int edge = 0; edge <= width; edge++)
                 {
+                    // Where the repeated columns meet the page's own, the line has two edges of the sheet, and a text
+                    // may run over either.
                     beside[edge] = Winner(
-                        edge > 0 ? cells[edge - 1] : CellBorders.None,
+                        edge > 0 && !UnderText(row, _columns[edge - 1].Index + 1) ? cells[edge - 1] : CellBorders.None,
                         CellSides.Right,
-                        edge < width ? cells[edge] : CellBorders.None,
+                        edge < width && !UnderText(row, _columns[edge].Index) ? cells[edge] : CellBorders.None,
                         CellSides.Left);
                     TellVertical(row, edge, beside[edge] is not null);
                 }
@@ -210,27 +354,106 @@ internal sealed class BorderLayer
         /// <summary>What the cells of one row state; nothing below the last row.</summary>
         private void Read(int row, CellBorders[] cells)
         {
-            if (row == _rows.Length)
+            if (row == _rows.Count)
             {
                 Array.Fill(cells, CellBorders.None);
                 return;
             }
 
+            int[] slanted = Slant(row);
+            bool ends = EndsBand(_rows, row);
             for (int column = 0; column < cells.Length; column++)
             {
-                var cell = new CellRef(_rows[row], _columns[column]);
-                CellBorders own = _layer._borders.At(cell);
-                if (_layer._merges.Covering(cell.Row1, cell.Col1) is CellRange merge)
-                {
-                    own = OnTheRim(own, cell, merge);
-                }
-                else
+                var cell = new CellRef(_rows[row].Index, _columns[column].Index);
+                CellBorders own = Sides(cell);
+                if (_layer._merges.Covering(cell.Row1, cell.Col1) is null)
                 {
                     Diagonal(own, _x[column], _y[row], _x[column + 1], _y[row + 1]);
                 }
 
+                Slants slants = _slants[_columns[column].Band];
+                if (slants.Here && (own.Left.IsDrawn || own.Right.IsDrawn) && Array.BinarySearch(slanted, cell.Col1) >= 0)
+                {
+                    _layer._leaning = true;
+                }
+
+                if (slants.Any && ends)
+                {
+                    CellBorders below = Sides(cell with { Row1 = _layer.RowAfter(cell.Row1) });
+                    own = With(own, CellSides.Bottom, below, CellSides.Top);
+                }
+
+                if (slants.Right && EndsBand(_columns, column))
+                {
+                    CellBorders after = Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, 1) });
+                    own = With(own, CellSides.Right, after, CellSides.Left);
+                }
+
+                if (slants.Left && (column == 0 || EndsBand(_columns, column - 1)))
+                {
+                    CellBorders before = Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, -1) });
+                    own = With(own, CellSides.Left, before, CellSides.Right);
+                }
+
                 cells[column] = own;
             }
+        }
+
+        /// <summary>Which edges the texts at a slant open in one row, in each of the bands of columns.</summary>
+        /// <returns>The columns of these texts in the row, from left to right.</returns>
+        private int[] Slant(int row)
+        {
+            int index = _rows[row].Index;
+            bool begins = row == 0 || EndsBand(_rows, row - 1);
+            int from = begins ? _frame.Rows.Bands[_rows[row].Band].First : _rows[row - 1].Index + 1;
+            if (begins)
+            {
+                Array.Clear(_slants);
+            }
+
+            // A text in a hidden row counts as well, one in a hidden column does not (measured, sheets TurnedHidden…).
+            int[] slanted = _layer._slantedRows;
+            int at = Array.BinarySearch(slanted, from);
+            for (at = at < 0 ? ~at : at; at < slanted.Length && slanted[at] < index; at++)
+            {
+                Slant(_layer._slanted[slanted[at]]);
+            }
+
+            int[] columns = _layer._slanted.GetValueOrDefault(index, []);
+            Slant(columns);
+            return columns;
+        }
+
+        /// <summary>The next row of a band, with the columns of its texts at a slant.</summary>
+        private void Slant(int[] columns)
+        {
+            for (int at = 0; at < _slants.Length; at++)
+            {
+                PageBand band = _frame.Columns.Bands[at];
+                Slants above = _slants[at];
+                int first = Array.BinarySearch(columns, band.First);
+                first = first < 0 ? ~first : first;
+                bool here = first < columns.Length && columns[first] <= band.Last;
+                _slants[at] = new Slants(
+                    here,
+                    above.Any || here,
+                    above.Here || (columns.Length > 0 && columns[0] < band.First),
+                    above.Any || here || (columns.Length > 0 && columns[^1] > band.Last));
+            }
+        }
+
+        /// <summary>Whether an entry is the last of the repeated band, or of the page.</summary>
+        private static bool EndsBand(IReadOnlyList<PageEntry> entries, int at) =>
+            at == entries.Count - 1 || entries[at + 1].Band != entries[at].Band;
+
+        private bool UnderText(int row, int rightColumn) =>
+            row < _rows.Count && _over.Contains(_rows[row].Index, rightColumn);
+
+        /// <summary>What a cell states for its sides, in a merged range or not.</summary>
+        private CellBorders Sides(CellRef cell)
+        {
+            CellBorders own = _layer._borders.At(cell);
+            return _layer._merges.Covering(cell.Row1, cell.Col1) is CellRange merge ? OnTheRim(own, cell, merge) : own;
         }
 
         /// <summary>One member of a merged range: its own sides where they are the range's, and no others (§8.9).</summary>
@@ -429,72 +652,55 @@ internal sealed class BorderLayer
             return stroke;
         }
 
-        /// <summary>
-        /// Tells §7 about the edge above one of the page's rows. The sheet's own edges that lie on it, because
-        /// the rows between are hidden, are told each by itself, and those of the repeated titles are not told:
-        /// §7 has no gridline there (FS-03 OPEN-30).
-        /// </summary>
+        /// <summary>Tells §7 about the edge above one of the page's rows.</summary>
         private void TellHorizontal(int row, int column, bool painted)
         {
-            PageSlice slice = _page.Slice;
-            if (_columns[column] < slice.C1)
+            foreach (int lower in EdgesBefore(_frame.Rows, _rows, row))
             {
-                return;
-            }
-
-            (int first, int last) = EdgesBefore(_rows, row, slice.R1, slice.R2);
-            for (int lower = first; lower <= last; lower++)
-            {
-                _winners.Horizontal(lower, _columns[column], _x[column], _x[column + 1], _y[row], painted);
+                _winners.Horizontal(lower, _columns[column].Index, _x[column], _x[column + 1], _y[row], painted);
             }
         }
 
         /// <summary>The same for the edge to the left of one of its columns.</summary>
         private void TellVertical(int row, int edge, bool painted)
         {
-            PageSlice slice = _page.Slice;
-            if (row == _rows.Length || _rows[row] < slice.R1)
+            if (row == _rows.Count)
             {
                 return;
             }
 
-            (int first, int last) = EdgesBefore(_columns, edge, slice.C1, slice.C2);
-            for (int right = first; right <= last; right++)
+            foreach (int right in EdgesBefore(_frame.Columns, _columns, edge).Where(right => !UnderText(row, right)))
             {
-                _winners.Vertical(_rows[row], right, _y[row], _y[row + 1], _x[edge], painted);
+                _winners.Vertical(_rows[row].Index, right, _y[row], _y[row + 1], _x[edge], painted);
             }
         }
-
-        /// <summary>The body's own edges, by the entry after each, that lie before one of the page's entries.</summary>
-        private static (int First, int Last) EdgesBefore(int[] entries, int at, int first, int last) => (
-            at > 0 ? Math.Max(entries[at - 1] + 1, first) : first,
-            at < entries.Length ? entries[at] : last + 1);
 
         /// <summary>
-        /// The columns or rows the page shows, the repeated ones first, and where each begins on it; one place
-        /// more than there are entries, for the end of the last.
+        /// The sheet's own edges, by the entry after each, that lie before one of the page's entries: more than one
+        /// where the entries between are hidden, and those at the end of the repeated band and at the beginning of the
+        /// page's own where the two meet.
         /// </summary>
-        private (int[] Entries, double[] Edges) Visible(PageAxis axis, double origin)
+        private static IEnumerable<int> EdgesBefore(PageAxis axis, IReadOnlyList<PageEntry> entries, int at)
         {
-            List<int> entries = [];
-            List<double> edges = [];
-            double end = 0.0;
-            foreach (PageBand band in axis.Bands)
+            int band = at < entries.Count ? entries[at].Band : axis.Bands.Count - 1;
+            int before = at > 0 ? entries[at - 1].Band : band;
+            int first = at > 0 ? entries[at - 1].Index + 1 : axis.Bands[band].First;
+            int last = at < entries.Count ? entries[at].Index : axis.Bands[band].Last + 1;
+            if (before == band)
             {
-                for (int index = band.First; index <= band.Last; index++)
-                {
-                    axis.TryLocate(index, out double offset, out double extent, out _);
-                    if (extent > 0.0)
-                    {
-                        entries.Add(index);
-                        edges.Add(origin + (offset * _page.ScaleFactor));
-                        end = offset + extent;
-                    }
-                }
+                return Enumerable.Range(first, last - first + 1);
             }
 
-            edges.Add(origin + (end * _page.ScaleFactor));
-            return ([.. entries], [.. edges]);
+            int seam = axis.Bands[before].Last + 1;
+            int own = Math.Max(axis.Bands[band].First, seam + 1);
+            return Enumerable.Range(first, seam - first + 1).Concat(Enumerable.Range(own, Math.Max(0, last - own + 1)));
         }
+
+        /// <summary>Where each of the page's columns or rows begins, and the end of the last.</summary>
+        private static double[] Edges(IReadOnlyList<PageEntry> entries, double origin, double scale) =>
+        [
+            .. entries.Select(entry => origin + (entry.OffsetPt * scale)),
+            origin + ((entries.Count > 0 ? entries[^1].EndPt : 0.0) * scale),
+        ];
     }
 }

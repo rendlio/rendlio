@@ -84,7 +84,11 @@ public sealed class CfPageTests
         };
 
         IReadOnlyList<IrOp> ops = Page(With(Of([PlainRow(2, Number("B2", 5))]), notSeven), Styles(RedFill)).Ops;
-        ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value).ShouldBe(4);
+        IrRect red = ops.OfType<IrFillRectOp>().Where(IsRed).ShouldHaveSingleItem().Rect;
+        IrTextOp number = ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+        red.X.ShouldBeLessThan(number.XPt - 48.0, "column A is red too");
+        red.Y.ShouldBeLessThan(number.YBaselinePt - 20.0, "and row 1");
+        (red.X + red.W).ShouldBeInRange(number.XPt, number.XPt + 20.0, "column C is not");
     }
 
     [Fact]
@@ -400,8 +404,45 @@ public sealed class CfPageTests
             ResourceLimits.Defaults with { MaxCfEvaluations = 16 });
 
         report.Warnings.Select(static warning => warning.Code).ShouldNotContain(CfWarnings.LimitExceeded);
-        ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Rgba.FromRgb(255, 0, 0).Value).ShouldBe(16);
+        ops.OfType<IrFillRectOp>().Count(IsRed).ShouldBe(1, "all sixteen are one area");
     }
+
+    [Fact]
+    public void A_page_that_repeats_a_row_repeats_its_bar_and_the_colour_of_its_rule()
+    {
+        // Sheet BandBar of tools/oracle-probe/fs03-borders.py: Excel draws both again on every page.
+        Sheet sheet = Of([PlainRow(1, Number("A1", 5), Number("B1", 1)), PlainRow(2, Number("A2", 1)), PlainRow(3, Number("A3", 1))]) with
+        {
+            Print = new PrintSettings(
+                FitToPage: null,
+                PageSetupRun.EmptyPageSetup,
+                PrintOptions: null,
+                PageMargins: null,
+                HeaderFooter: null,
+                [new PageBreak(Id: 2, Min: 0, Max: CellRef.MaxColumn - 1, Manual: true)],
+                ColumnBreaks: []),
+        };
+        var titles = new DefinedName(
+            DefinedName.PrintTitles,
+            LocalSheetId: 0,
+            "Sheet1!$1:$1",
+            [new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(1, 1), new CellRef(1, CellRef.MaxColumn)))]);
+
+        IReadOnlyList<IrPage> pages = Pages(
+            With(sheet, Rule(CfRuleType.DataBar, "A1", "A1") with { DataBar = Bar }, Positive("B1", "B1", 0)),
+            Styles(RedFill),
+            limits: null,
+            titles).Pages;
+
+        pages.Count.ShouldBe(2);
+        foreach (IrPage page in pages)
+        {
+            page.Ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == Bar.Fill.Value).ShouldBe(1);
+            page.Ops.OfType<IrFillRectOp>().Count(IsRed).ShouldBe(1);
+        }
+    }
+
+    private static bool IsRed(IrFillRectOp fill) => fill.Rgba == Rgba.FromRgb(255, 0, 0).Value;
 
     /// <summary>A style table with a second cell format, <c>[Red]0.0</c> as number format 170, and differential formats.</summary>
     private static StyleTable Second(CellFormat format, params DxfRecord[] formats)

@@ -32,6 +32,17 @@ internal readonly record struct PageSpan(
         && DrawnEndPt >= OffsetPt + ExtentPt - LayoutConstants.Eps;
 }
 
+/// <summary>One column or row that a page shows.</summary>
+/// <param name="Index">Its number in the sheet.</param>
+/// <param name="OffsetPt">Where it begins, from the edge of the page's block.</param>
+/// <param name="ExtentPt">Its width or height, never zero.</param>
+/// <param name="Band">Which of the axis' bands it is in (<see cref="PageAxis.Bands"/>).</param>
+internal readonly record struct PageEntry(int Index, double OffsetPt, double ExtentPt, int Band)
+{
+    /// <summary>Where it ends.</summary>
+    internal double EndPt => OffsetPt + ExtentPt;
+}
+
 /// <summary>
 /// One axis of a page's content block in sheet space: the repeated title band, when the page
 /// repeats one, followed by the body slice, with each entry's offset from the block's edge and its
@@ -52,6 +63,7 @@ internal sealed class PageAxis
     private readonly double[][] _extents;
     private readonly Func<int, double> _extentOf;
     private readonly PageBand _grid;
+    private List<PageEntry>? _shown;
 
     private PageAxis(PageBand[] bands, double[][] offsets, double[][] extents, Func<int, double> extentOf, PageBand grid)
     {
@@ -64,6 +76,9 @@ internal sealed class PageAxis
 
     /// <summary>The bands of the axis, in draw order: the title band when repeated, then the body.</summary>
     internal IReadOnlyList<PageBand> Bands => _bands;
+
+    /// <summary>The columns or rows the page shows, the repeated ones first and the hidden ones not at all.</summary>
+    internal IReadOnlyList<PageEntry> Shown => _shown ??= Visible();
 
     /// <summary>Builds the axis for one page.</summary>
     /// <param name="titles">§6.1's title band, when the page repeats it; otherwise <see langword="null"/>.</param>
@@ -101,6 +116,28 @@ internal sealed class PageAxis
         }
 
         return new PageAxis(bands, offsets, extents, extentOf, grid);
+    }
+
+    /// <summary>The width or height of a column or row, on the page or not.</summary>
+    /// <param name="index">Its number in the sheet.</param>
+    /// <returns>Zero for a hidden one and for one outside the grid.</returns>
+    internal double ExtentPt(int index) => _grid.Contains(index) ? _extentOf(index) : 0.0;
+
+    private List<PageEntry> Visible()
+    {
+        List<PageEntry> shown = [];
+        for (int band = 0; band < _bands.Length; band++)
+        {
+            for (int at = 0; at < _extents[band].Length; at++)
+            {
+                if (_extents[band][at] > 0.0)
+                {
+                    shown.Add(new PageEntry(_bands[band].First + at, _offsets[band][at], _extents[band][at], band));
+                }
+            }
+        }
+
+        return shown;
     }
 
     /// <summary>Where an entry sits on the page's block, if the page draws it.</summary>
@@ -209,7 +246,7 @@ internal sealed class PageAxis
 }
 
 /// <summary>
-/// FS-03 §12's layer 6 for one page — the cell content, row-major over the page slice — and the
+/// FS-03 §12's layer 6 for one page — the cell content, row-major over the cells the page shows — and the
 /// per-conversion services the cell pass runs on.
 /// </summary>
 /// <remarks>
@@ -318,7 +355,7 @@ internal sealed class PageContent : IDisposable
     /// so that layer 3's fill and this layer's content cannot be placed against two rectangles
     /// (<see cref="PageFrame"/>).
     /// </param>
-    /// <param name="gridlines">§7's lines on this page: the ones a text runs over are left out.</param>
+    /// <param name="over">Told which upright edges of the page a text runs over: nothing is drawn there (§7, §9.3).</param>
     /// <param name="facets">
     /// What the sheet's conditional formatting decided per cell; <see langword="null"/> for a sheet
     /// that states none.
@@ -332,7 +369,7 @@ internal sealed class PageContent : IDisposable
         PagePlacement page,
         MergeLayout merges,
         PageFrame frame,
-        GridlinePage gridlines,
+        EdgesUnderText over,
         ICellFacets? facets = null,
         SheetLinks? links = null)
     {
@@ -340,7 +377,7 @@ internal sealed class PageContent : IDisposable
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(merges);
         ArgumentNullException.ThrowIfNull(frame);
-        ArgumentNullException.ThrowIfNull(gridlines);
+        ArgumentNullException.ThrowIfNull(over);
 
         ResolvedPageSetup setup = sheet.Setup
             ?? throw new InvalidOperationException("A page exists for a sheet §4.3 never laid out.");
@@ -377,7 +414,7 @@ internal sealed class PageContent : IDisposable
                         && nextCell < cells.Count
                         && cells[nextCell].Ref.Col1 < placement.FirstDrawnColumn)
                     {
-                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, links, ops);
+                        PaintCell(sheet.Sheet, before, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, over, facets, links, ops);
                     }
 
                     PaintMerge(sheet.Sheet, placement, grid, merges, setup, page, trimmed, facets, ops);
@@ -385,15 +422,15 @@ internal sealed class PageContent : IDisposable
 
                 while (drawn is Row after && nextCell < cells.Count)
                 {
-                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, gridlines, facets, links, ops);
+                    PaintCell(sheet.Sheet, after, cells[nextCell++], grid, columns, merges, setup, page, rowY, height, trimmed, over, facets, links, ops);
                 }
 
-                if (drawn is Row over)
+                if (drawn is Row whole)
                 {
                     foreach (PageBand window in columns.Bands)
                     {
-                        PaintBeside(sheet.Sheet, over, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, area, gridlines, facets, ops);
-                        PaintBeside(sheet.Sheet, over, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, area, gridlines, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: -1, grid, columns, merges, setup, page, rowY, height, trimmed, area, over, facets, ops);
+                        PaintBeside(sheet.Sheet, whole, window, step: 1, grid, columns, merges, setup, page, rowY, height, trimmed, area, over, facets, ops);
                     }
                 }
             }
@@ -431,7 +468,7 @@ internal sealed class PageContent : IDisposable
         double rowY,
         double height,
         PageBand? trimmed,
-        GridlinePage gridlines,
+        EdgesUnderText over,
         ICellFacets facets,
         SheetLinks? links,
         List<IrOp> ops)
@@ -480,39 +517,51 @@ internal sealed class PageContent : IDisposable
             int first = ops.Count;
             Emit(content, page, columnX, rowY, ops);
             links?.Drew(cell.Ref, ops, first);
-            RunOver(content, row.Index1, columnBand, columns, columnX, gridlines);
+            RunOver(content, cell.Ref, columnBand, columns, columnX, over);
         }
     }
 
-    /// <summary>Tells the gridlines which of them the text of a cell runs over.</summary>
-    private static void RunOver(CellContent content, int row, PageBand band, PageAxis columns, double cellX, GridlinePage gridlines)
+    /// <summary>
+    /// Notes which of the edges in a band of columns the text of a cell runs over, those included where the band ends:
+    /// a text that goes on on the next page takes the line away on both (measured).
+    /// </summary>
+    /// <remarks>
+    /// Of the cells a text is centred across, every edge between two is noted, whatever the length of the text and in
+    /// every band of the page that shows its cell (measured, sheets <c>TextOver</c> and <c>GridColumn</c>).
+    /// </remarks>
+    private static void RunOver(CellContent content, CellRef cell, PageBand band, PageAxis columns, double cellX, EdgesUnderText over)
     {
-        // A wrapped text stays in its cell; only the space a line ends in may hang over the edge.
-        if (content.LineCount != 1)
+        if (content.AcrossTo is int last)
+        {
+            foreach (PageBand shown in columns.Bands)
+            {
+                for (int column = Math.Max(cell.Col1 + 1, shown.First); column <= Math.Min(last, shown.Last + 1); column++)
+                {
+                    over.Add(cell.Row1, column);
+                }
+            }
+        }
+
+        if (content.Reach is not CellReach reach)
         {
             return;
         }
 
-        double from = double.PositiveInfinity;
-        double to = double.NegativeInfinity;
-        foreach (IrTextOp text in content.Ops.OfType<IrTextOp>())
+        double x = 0.0;
+        for (int column = band.First; column <= band.Last + 1; column++)
         {
-            from = Math.Min(from, text.XPt);
-            to = Math.Max(to, text.XPt + text.Glyphs.Sum(static glyph => glyph.AdvPt));
-        }
-
-        if (content.Clip is IrRect clip)
-        {
-            from = Math.Max(from, clip.X);
-            to = Math.Min(to, clip.X + clip.W);
-        }
-
-        for (int column = band.First + 1; column <= band.Last; column++)
-        {
-            columns.TryLocate(column, out double x, out _, out _);
-            if (x - cellX > from + LayoutConstants.Eps && x - cellX < to - LayoutConstants.Eps)
+            if (columns.TryLocate(column, out double offset, out double width, out PageBand found) && found == band)
             {
-                gridlines.RunOver(row, column);
+                x = offset + width;
+            }
+            else
+            {
+                offset = x;
+            }
+
+            if (offset - cellX > reach.FromPt + LayoutConstants.Eps && offset - cellX < reach.ToPt - LayoutConstants.Eps)
+            {
+                over.Add(cell.Row1, column);
             }
         }
     }
@@ -546,7 +595,7 @@ internal sealed class PageContent : IDisposable
         double height,
         PageBand? trimmed,
         CellRange area,
-        GridlinePage gridlines,
+        EdgesUnderText over,
         ICellFacets facets,
         List<IrOp> ops)
     {
@@ -605,7 +654,7 @@ internal sealed class PageContent : IDisposable
             }
 
             Emit(content, page, cellX, rowY, ops);
-            RunOver(content, row.Index1, window, columns, cellX, gridlines);
+            RunOver(content, cell.Ref, window, columns, cellX, over);
         }
     }
 

@@ -9,19 +9,14 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The fixture pins the layer's place in §12's order, its row-major walk and one §8.9 union over a
-/// whole page of an Excel-openable workbook. It is <b>one</b> page of <b>one</b> sheet, so four of
-/// the layer's decisions are invisible to it and to every other committed LAY golden: the slice clip
-/// a merged range crossing a page boundary owes (<c>MergePlacement.PaintLimit</c>, lifted out of the
-/// union's local coordinates before the two rectangles meet), a range whose anchor is on the
-/// <em>previous</em> page supplying the colour anyway, the OPEN-30 scoping that keeps §6.1's
-/// repeated title band out of this layer, and §6.5's scale and origin applied exactly once.
+/// The fixture is <b>one</b> page of <b>one</b> sheet, so it does not show how neighbours of one colour become one
+/// area, the part a page paints of a range that goes on on the next one, a range whose anchor is on the
+/// <em>previous</em> page, the title band that §6.1 repeats, and §6.5's scale and origin applied exactly once.
 /// </para>
 /// <para>
 /// Every rig below is built the way <c>LayoutEngine</c> builds one — a real <see cref="MergeLayout"/>
 /// over the sheet's own <c>mergeCells</c>, projected through the page's two <see cref="PageAxis"/>
-/// instances — so the geometry under test is the geometry that ships, and the coordinate space
-/// <c>PaintLimit</c> is stated in is the producer's rather than this file's reading of it.
+/// instances — so the geometry under test is the geometry that ships.
 /// </para>
 /// </remarks>
 public sealed class CellFillLayerTests
@@ -50,10 +45,9 @@ public sealed class CellFillLayerTests
     private static StyleTable Styled() => Styles([Xf(), Xf(fillId: 1), Xf(fillId: 2)], fills: Painting);
 
     [Fact]
-    public void Every_painting_cell_of_the_slice_is_one_rect_in_row_major_order()
+    public void A_cell_the_sheet_does_not_state_shows_the_fill_of_its_column()
     {
-        // The walk is dense over the slice, which is the difference from layer 6: D1 and D2 are
-        // filled by a `cols/col/@style` and the sheet states no `c` element for either of them and
+        // D1 and D2 are filled by a `cols/col/@style` and the sheet states no `c` element for either of them and
         // no `row` element for row 2 at all. A pass over stated cells would emit B1 alone.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 0), Blank("B1", 1))], columns: [StyledColumns(4, 4, 1)]);
         PagePlacement page = Page(1, 2, 1, 4);
@@ -62,11 +56,36 @@ public sealed class CellFillLayerTests
 
         ops.Select(static op => op.Rect).ShouldBe(
         [
-            Filled(10.0, 0.0, ColumnPt, RowPt),   // B1
-            Filled(30.0, 0.0, ColumnPt, RowPt),   // D1
-            Filled(30.0, 20.0, ColumnPt, RowPt),  // D2, which the sheet never mentions
+            Filled(10.0, 0.0, ColumnPt, RowPt),       // B1
+            Filled(30.0, 0.0, ColumnPt, 2 * RowPt),   // D1:D2, which the sheet never mentions
         ]);
         ops.ShouldAllBe(op => op.Rgba == Green.Value);
+    }
+
+    [Fact]
+    public void Neighbours_of_one_colour_are_one_area_and_other_colours_and_holes_divide_it()
+    {
+        // Two rows of three, then a row that is one shorter, then a red cell beside a green one, then a hole.
+        Sheet sheet = Of(
+        [
+            PlainRow(1, Blank("A1", 1), Blank("B1", 1), Blank("C1", 1)),
+            PlainRow(2, Blank("A2", 1), Blank("B2", 1), Blank("C2", 1)),
+            PlainRow(3, Blank("A3", 1), Blank("B3", 1)),
+            PlainRow(4, Blank("A4", 1), Blank("B4", 2), Blank("C4", 2)),
+            PlainRow(5, Blank("A5", 1), Blank("C5", 2)),
+        ]);
+        PagePlacement page = Page(1, 5, 1, 3);
+
+        List<IrFillRectOp> ops = Draw(sheet, Styled(), page, Frame(sheet, page));
+
+        ops.Select(static op => (op.Rect, op.Rgba)).ShouldBe(
+        [
+            (Filled(0.0, 0.0, 3 * ColumnPt, 2 * RowPt), Green.Value),
+            (Filled(0.0, 2 * RowPt, 2 * ColumnPt, RowPt), Green.Value),
+            (Filled(0.0, 3 * RowPt, ColumnPt, 2 * RowPt), Green.Value),
+            (Filled(ColumnPt, 3 * RowPt, 2 * ColumnPt, RowPt), Red.Value),
+            (Filled(2 * ColumnPt, 4 * RowPt, ColumnPt, RowPt), Red.Value),
+        ]);
     }
 
     [Fact]
@@ -107,38 +126,22 @@ public sealed class CellFillLayerTests
     }
 
     [Fact]
-    public void A_merged_range_takes_the_place_of_its_first_drawn_column_in_the_row()
+    public void A_merged_range_is_part_of_the_area_of_its_colour()
     {
-        // §12's row-major order over the slice, stated to the tie: the range is emitted where a cell
-        // at its first drawn column would have been, not appended after the row's own cells. Both
-        // orders emit three ops of the same three rects, so only the sequence separates them.
         Sheet sheet = Of(
             [PlainRow(1, Blank("A1", 1), Blank("B1", 1), Blank("D1", 1))],
             merges: [Range("B1", "C1")]);
         PagePlacement page = Page(1, 1, 1, 4);
 
-        List<IrFillRectOp> ops = Draw(sheet, Styled(), page, Frame(sheet, page));
-
-        ops.Select(static op => op.Rect).ShouldBe(
-        [
-            Filled(0.0, 0.0, ColumnPt, RowPt),        // A1, the row's own cell
-            Filled(10.0, 0.0, 2 * ColumnPt, RowPt),   // B1:C1, at B1's place
-            Filled(30.0, 0.0, ColumnPt, RowPt),       // D1, after it
-        ]);
+        Draw(sheet, Styled(), page, Frame(sheet, page))
+            .Select(static op => op.Rect)
+            .ShouldBe([Filled(0.0, 0.0, 4 * ColumnPt, RowPt)]);
     }
 
     [Fact]
     public void A_range_crossing_a_page_boundary_is_clipped_to_each_pages_slice()
     {
-        // §8.9's "every page draws it clipped to that page's slice". A1:D1 is 40 pt of union across
-        // two 20 pt pages, and PaintLimit is stated in coordinates LOCAL to the union's top-left —
-        // which on page 2 begins 20 pt before the block's own origin. So the limit is lifted into
-        // block space before the meet is taken, and the two failure modes are both visible here:
-        // ignoring the limit paints 40 pt (page 1) or starts 20 pt outside the body (page 2), and
-        // taking the meet without lifting paints nothing at all on page 2.
-        //
-        // Page 2 also carries the anchor half of the same sentence: A1 is not a cell page 2's walk
-        // ever reaches, and it is still where the colour comes from.
+        // §8.9: every page draws its part of the range. A1 is not on page 2, and it is still where the colour comes from.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1))], merges: [Range("A1", "D1")]);
 
         PagePlacement first = Page(1, 1, 1, 2, originX: 100.0, originY: 200.0);
@@ -153,34 +156,34 @@ public sealed class CellFillLayerTests
     }
 
     [Fact]
-    public void The_layer_is_scoped_to_the_slice_and_does_not_repeat_the_title_band()
+    public void The_repeated_title_rows_and_columns_keep_their_fill_and_join_the_pages_own_cells()
     {
-        // FS-03 OPEN-30, as the row stands: §12's line 3 says "over the page slice", and PageSlice's
-        // R1..R2 exclude §6.1's repeated title band by construction — so a title cell's fill does not
-        // repeat with the band's text on pages 2+, and neither does a merged range that lives only
-        // there. The band is genuinely on this page: the axis lays it out first (A5 sits one row
-        // height in) and MergeLayout hands the layer a placement for A1:B1, which InSlice drops.
+        // Row 1 and column A are repeated, the page itself is C5:D6. A1:B1 is one merged heading, D1 has none.
         Sheet sheet = Of(
-            [PlainRow(1, Blank("A1", 1)), PlainRow(5, Blank("A5", 1))],
+            [
+                PlainRow(1, Blank("A1", 1), Blank("C1", 1)),
+                PlainRow(5, Blank("A5", 2), Blank("C5", 2)),
+                PlainRow(6, Blank("A6", 2)),
+            ],
             merges: [Range("A1", "B1")]);
-        PagePlacement page = Page(5, 5, 1, 2, titleRows: true);
-        PageFrame frame = Frame(sheet, page, titleRows: new PageBand(1, 1));
-
-        frame.Merges.Count.ShouldBe(1, "the page draws the band, so the range reached the layer");
-        frame.Rows.Bands.ShouldBe([new PageBand(1, 1), new PageBand(5, 5)]);
+        PagePlacement page = Page(5, 6, 3, 4, titleRows: true);
+        PageFrame frame = Frame(sheet, page, titleRows: new PageBand(1, 1), titleColumns: new PageBand(1, 1));
 
         Draw(sheet, Styled(), page, frame)
-            .Select(static op => op.Rect)
-            .ShouldBe([Filled(0.0, RowPt, ColumnPt, RowPt)]);
+            .Select(static op => (op.Rect, op.Rgba))
+            .ShouldBe(
+            [
+                (Filled(0.0, 0.0, 2 * ColumnPt, RowPt), Green.Value),   // A1 and C1, side by side on the page
+                (Filled(0.0, RowPt, 2 * ColumnPt, RowPt), Red.Value),   // A5 and C5
+                (Filled(0.0, 2 * RowPt, ColumnPt, RowPt), Red.Value),   // A6
+            ]);
     }
 
     [Fact]
-    public void The_pages_origin_and_its_scale_are_applied_once_on_both_paths()
+    public void The_pages_origin_and_its_scale_are_applied_once()
     {
-        // §6.5's placement and §5.3's s/100, applied once at emission — on the cell path and on the
-        // merged-union path alike, which are two call sites of one helper and would drift apart if
-        // they ever stopped being. A scale of 0.5 with a non-zero origin separates "scaled" from
-        // "translated": doubling either one moves exactly one of the four numbers per rect.
+        // §6.5's placement and §5.3's s/100, applied once at emission. A scale of 0.5 with a non-zero origin
+        // separates "scaled" from "translated": doubling either one moves exactly one of the four numbers per rect.
         Sheet sheet = Of([PlainRow(1, Blank("A1", 1)), PlainRow(2, Blank("B2", 1))], merges: [Range("A1", "B1")]);
         PagePlacement page = Page(1, 2, 1, 2, scale: 0.5, originX: 100.0, originY: 200.0);
 

@@ -3,6 +3,8 @@
     python fs03-borders.py author <dir>    # the workbook, borders.xlsx
     python fs03-borders.py export <dir>    # Excel's own PDF of every workbook there, through a hidden Excel of its own
     python fs03-borders.py read <dir> [sheet ...]    # every line of the pages, in the order they are painted
+    python fs03-borders.py fixture <dir>   # input.xlsx: the sheets of spec/fixtures/LAY/page-windows
+    python fs03-borders.py answers <dir>   # excel.json, from the PDF that `export` made of it
 
 Nearly every line has a colour of its own, so a line on the page names the cell and the side that stated it:
 `read` prints the name beside the numbers. Alternating greys in row 1 and column A show where the cells are.
@@ -11,6 +13,7 @@ Coordinates are points from the top left of the page. Letter paper, all margins 
 Standard library to author, PyMuPDF to read. Dev-time tooling: no gate depends on it.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -65,7 +68,7 @@ class Sheet:
         self.name, self.scale, self.widths, self.heights = name, scale, widths or {}, heights or {}
         self.grid, self.landscape, self.cells, self.merges, self.rules = grid, landscape, {}, [], []
         self.hidden_rows, self.hidden_columns, self.row_breaks, self.column_breaks, self.area = (), (), (), (), None
-        self.row_style, self.column_style, self.values, self.titles = {}, {}, {}, None
+        self.row_style, self.column_style, self.values, self.titles, self.bars = {}, {}, {}, None, None
         sheets.append(self)
 
     def put(self, r, c, record=0, fill=0, across=False, value=None):
@@ -125,6 +128,9 @@ class Sheet:
         for n, (reference, dxf, condition) in enumerate(self.rules):
             x.append('<conditionalFormatting sqref="%s"><cfRule type="cellIs" dxfId="%d" priority="%d" %s</formula></cfRule>'
                      '</conditionalFormatting>' % (reference, dxf, n + 1, condition))
+        if self.bars:
+            x.append('<conditionalFormatting sqref="%s"><cfRule type="dataBar" priority="99"><dataBar><cfvo type="min"/><cfvo '
+                     'type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>' % self.bars)
         if self.grid:
             x.append('<printOptions gridLines="1"/>')
         x.append('<pageMargins left="1" right="1" top="1" bottom="1" header="0.3" footer="0.3"/>'
@@ -145,6 +151,14 @@ def format_of(record, fill, across=False):
     if (record, fill, across) not in formats:
         formats.append((record, fill, across))
     return formats.index((record, fill, across))
+
+
+def alignment(across):
+    if across is True:
+        return 'horizontal="centerContinuous"'
+    if across.startswith("turn"):
+        return 'textRotation="%s"' % across[4:]
+    return 'wrapText="1"' if across == "wrap" else 'horizontal="%s"' % across
 
 
 def four(style):
@@ -245,6 +259,207 @@ def neighbours():
         s.put(3, c, border("RuleTie own", **four("double")))
     s.rule("S3", "thin", "RuleTie left rule")
     s.rule("T3", "hair", "RuleTie right rule")
+
+
+# The two cells at an edge where a page or its repeated titles end: what the one before the edge states, and the one after it.
+# None is a cell that is not in the file, a number one that is there with that fill (0: with no format at all).
+ENDS = [("Missing", None, "thin"), ("Plain", 0, "thin"), ("Filled", 1, "thin"), ("Value", "7", "thin"), ("Other side", "far", "thin"),
+        ("Equal", "thin", "thin"), ("Heavier after", "thin", "medium"), ("Heavier before", "medium", "thin"),
+        ("After missing", "thin", None), ("After plain", "thin", 0), ("After value", "thin", "7")]
+
+
+def ends(s, line, first, upright):
+    """The pairs of ENDS on the edge below row `line`, one in each column from `first` on; transposed when `upright`."""
+    toward, away = ("right", "left") if upright else ("bottom", "top")
+    for k, (name, before, after) in enumerate(ENDS):
+        for stated, at_line, near, far in ((before, line, toward, away), (after, line + 1, away, toward)):
+            if stated is None:
+                continue
+            cell = (first + k, at_line) if upright else (at_line, first + k)
+            if stated == "7" or isinstance(stated, int):
+                s.put(*cell, 0, stated if isinstance(stated, int) else 0, value=7 if stated == "7" else None)
+            else:
+                s.put(*cell, border("%s %d %s %s" % (s.name, line, name, "before" if at_line == line else "after"),
+                                    **{far if stated == "far" else near: "thin" if stated == "far" else stated}))
+
+
+def windows():
+    """Where a page ends, where its repeated titles end, and what a text that runs on does to the borders it crosses."""
+    n = len(ENDS)
+    s = Sheet("EndRow", widths={c: 4 for c in range(1, n + 3)})
+    s.ruler(8, n + 2)
+    s.row_breaks = (4,)
+    ends(s, 4, 2, False)
+    s = Sheet("EndColumn")
+    s.ruler(n + 2, 8)
+    s.column_breaks = (4,)
+    ends(s, 4, 2, True)
+    s = Sheet("EndArea", widths={c: 4 for c in range(1, n + 3)})
+    s.ruler(8, n + 2)
+    s.area = "$A$1:$%s$4" % column(n + 2)
+    ends(s, 4, 2, False)
+    s = Sheet("StartArea", widths={c: 4 for c in range(1, n + 3)})
+    s.ruler(8, n + 2)
+    s.area = "$A$5:$%s$8" % column(n + 2)
+    ends(s, 4, 2, False)
+    s = Sheet("EndTitleRow", widths={c: 1.9 for c in range(1, 3 * n + 3)})
+    s.ruler(16, 3 * n + 2)
+    s.titles, s.row_breaks = "EndTitleRow!$3:$4", (8, 12)
+    for k, line in enumerate((2, 4, 8)):
+        ends(s, line, 2 + k * n, False)
+    s = Sheet("EndTitleColumn", heights={r: 12 for r in range(1, 3 * n + 3)})
+    s.ruler(3 * n + 2, 16)
+    s.titles, s.column_breaks = "EndTitleColumn!$C:$D", (8, 12)
+    for k, line in enumerate((2, 4, 8)):
+        ends(s, line, 2 + k * n, True)
+
+    s = Sheet("EndMerge", widths={c: 4 for c in range(1, 20)})
+    s.ruler(9, 19)
+    s.row_breaks = (4,)
+    thin = four("thin")
+    s.merged("EndMerge before", 3, 2, lambda i, j: {}, 2, 2)
+    s.merged("EndMerge before alone", 3, 5, lambda i, j: {} if i + j == 0 else None, 2, 2)
+    for c in (2, 3, 5, 6):
+        s.put(5, c, border("EndMerge after %d" % c, top="thin"))
+    s.merged("EndMerge below", 5, 8, lambda i, j: thin, 2, 2)
+    s.put(4, 8), s.put(4, 9)
+    s.merged("EndMerge below bare", 5, 11, lambda i, j: thin, 2, 2)
+    s.merged("EndMerge across", 4, 14, lambda i, j: thin, 2, 2)
+    s.put(4, 17), s.put(4, 18, border("EndMerge own", bottom="thin"))
+    s.rule("Q5:R5", "thin", "EndMerge rule")
+
+    # Printed gridlines beside repeated titles: B, C, F and G filled or not, in every combination; then texts that run on.
+    s = Sheet("GridColumn", grid=True)
+    s.titles, s.column_breaks = "GridColumn!$A:$B", (6,)
+    for k in range(16):
+        for bit, c in enumerate((2, 3, 6, 7)):
+            if k >> bit & 1:
+                s.put(2 + k, c, 0, 1 + bit % 3)
+        s.put(2 + k, 9, value=k)
+    words = "A text that runs on over three cells beside it"
+    for r, c in ((20, 1), (22, 2), (24, 5), (26, 6), (28, 7)):
+        s.put(r, c, value=words)
+    for c in range(1, 10):
+        s.put(30, c, 0, 0, True, "Short" if c == 1 else None)
+    s = Sheet("GridRow", grid=True, widths={c: 5 for c in range(1, 20)})
+    s.titles, s.row_breaks = "GridRow!$1:$2", (6,)
+    for k in range(16):
+        for bit, r in enumerate((2, 3, 6, 7)):
+            if k >> bit & 1:
+                s.put(r, 2 + k, 0, 1 + bit % 3)
+        s.put(9, 2 + k, value=k)
+
+    # Fills of one colour: a step, a hole, a merged range among them, and a band that is repeated and cut by the page.
+    s = Sheet("Areas")
+    s.ruler(1, 8)
+    for r, last in ((3, 5), (4, 5), (5, 3), (6, 3), (7, 5), (8, 5)):
+        for c in range(2, last + 1):
+            s.put(r, c, 0, 1)
+    for r in range(10, 15):
+        for c in range(2, 7):
+            if (r, c) != (12, 4):
+                s.put(r, c, 0, 1)
+    s.merges.append("C17:D18")
+    for r in range(16, 20):
+        for c in range(2, 6):
+            s.put(r, c, 0, 1)
+    s = Sheet("Band")
+    s.titles, s.row_breaks, s.column_breaks = "Band!$A:$B,Band!$1:$3", (10,), (8,)
+    for c in range(1, 15):
+        s.put(1, c, 0, 1)
+        s.put(2, c, border("Band row", top="thin", bottom="thin", left="thin", right="thin"), 2)
+    for r in range(4, 17):
+        s.put(r, 2, 0, 3)
+    s.merges += ["D1:L1", "A3:A13", "B3:B4", "D3:D5"]
+    s.values[1, 4] = "The middle of a heading over two pages"
+    s.put(3, 1, border("Band long", **four("thin")), 1, value="long")
+    s.put(3, 2, border("Band short", **four("thin")), 2, value="short")
+    s.put(3, 4, border("Band down", **four("thin")), 2, value="down")
+    s.put(12, 3, value=1), s.put(16, 14, value=1)
+
+    s = Sheet("BandBar")
+    s.titles, s.row_breaks, s.bars = "BandBar!$1:$2", (6,), "B2:H2"
+    for c in range(2, 9):
+        s.put(2, c, value=c)
+    s.put(9, 2, value=1)
+
+    # Texts over cells that state a left and a right border each: how far each text reaches decides.
+    s = Sheet("TextOver", landscape=False, widths=dict([(1, 3)] + [(c, 6) for c in range(2, 17)]))
+    s.ruler(1, 10)
+    s.column_breaks, s.hidden_columns = (10,), (6,)
+    upright = dict(left="thin", right="thin")
+    long = "A text that runs on over many cells beside it"
+    rows = [("Part", 3, "Two cells", None, {}), ("Whole", 3, long, None, {}), ("Right", 9, "Two cells", "right", {}),
+            ("Centre", 7, "This is three wide", "center", {}), ("Stopped", 3, long, None, {8: 1}), ("Last", 9, long, None, {}),
+            ("Wrapped", 3, long, "wrap", {}), ("Repeated", 3, long, "fill", {}), ("Number", 3, 123456789012, None, {}),
+            ("Heavy", 3, long, None, {}), ("Rule", 3, long, None, {}), ("Same", 3, long, "centerContinuous", {}),
+            ("Short", 3, "Short", None, {}), ("Same short", 3, "Short", "centerContinuous", {}),
+            ("Same number", 3, 12, "centerContinuous", {}), ("Same stopped", 3, "Short", "centerContinuous", {8: "x"})]
+    for k, (name, first, text, how, others) in enumerate(rows):
+        r = 3 + 2 * k
+        for c in range(3, 14):
+            stated = {} if name == "Rule" else {tag: "double" for tag in upright} if name == "Heavy" else upright
+            s.put(r, c, border("TextOver %s %d" % (name, c), **stated), 0,
+                  (how or False) if c == first or how == "centerContinuous" else False)
+        s.values[r, first] = text
+        s.values.update({(r, c): v for c, v in others.items()})
+    s.rule("C23:M23", "thin", "TextOver rule")
+
+
+def turned():
+    """A page that shows a turned cell: what the cells beyond its edges state is drawn on it too, or not."""
+    thin = four("thin")
+    for name, at_row, angle, stated, fill, value, titles in (
+            ("Turned", 3, 45, thin, 0, "turned", None), ("TurnedNoText", 3, 45, thin, 0, None, None),
+            ("TurnedNoBorder", 3, 45, None, 0, "turned", None), ("TurnedFill", 3, 45, None, 1, "turned", None),
+            ("Turned90", 3, 90, thin, 0, "turned", None), ("Turned135", 3, 135, thin, 0, "turned", None),
+            ("Turned1", 3, 1, thin, 0, "turned", None), ("Turned0", 3, 0, thin, 0, "turned", None),
+            ("TurnedBelow", 8, 45, thin, 0, "turned", None),
+            ("TurnedLeft", 3, 45, dict(left="thin"), 0, "turned", None), ("TurnedStacked", 3, 255, thin, 0, "turned", None),
+            ("TurnedTitle", 1, 45, thin, 0, "turned", "$1:$1"), ("TurnedNumber", 3, 45, thin, 0, 7, None),
+            ("TurnedTitleBare", 1, 45, None, 0, "turned", "$1:$1"), ("TurnedTitles", 3, 45, None, 0, "turned", "$A:$A"),
+            ("TurnedArea", 3, 45, None, 0, "turned", None), ("TurnedSeam", 3, 45, None, 0, "turned", None),
+            ("TurnedRight", 3, 45, None, 0, "turned", None), ("TurnedEmpty", 3, 45, None, 0, "", None),
+            ("TurnedHiddenColumn", 3, 45, None, 0, "turned", None), ("TurnedHiddenRow", 3, 45, None, 0, "turned", None)):
+        s = Sheet(name)
+        s.row_breaks, s.column_breaks, s.titles = (5,), (5,), titles and "%s!%s" % (name, titles)
+        s.put(at_row, 7 if name == "TurnedRight" else 1, border(name + " cell", **stated) if stated else 0, fill,
+              "turn%d" % angle, value)
+        if name == "TurnedArea":
+            s.row_breaks, s.column_breaks, s.area = (), (), "$A$1:$E$5"
+        if name == "TurnedHiddenColumn":
+            s.hidden_columns = (1,)
+        if name == "TurnedHiddenRow":
+            s.hidden_rows = (3,)
+        if name == "TurnedSeam":
+            s.row_breaks, s.column_breaks, s.hidden_rows, s.hidden_columns = (4,), (4,), (5,), (5,)
+        for c, before, after in ((2, None, "thin"), (3, "thin", "medium"), (4, "thin", None), (7, 0, "thin"), (8, "thin", None)):
+            for line, stated_by in ((5, before), (6, after)):
+                if stated_by is not None:
+                    side_down, side_across = ("bottom", "right") if line == 5 else ("top", "left")
+                    below = "%s %s of column %d" % (name, "above" if line == 5 else "below", c)
+                    beside = "%s %s of row %d" % (name, "before" if line == 5 else "after", c)
+                    s.put(line, c, border(below, **{side_down: stated_by}) if stated_by else 0)
+                    s.put(c, line, border(beside, **{side_across: stated_by}) if stated_by else 0)
+        s.put(2, 3, border(name + " row under the first", top="thin"))
+        s.put(9, 9, value=1)
+
+
+def slants():
+    """Three windows by three round a text at a slant, with everything stated beyond their edges, or everything before them."""
+    for name, down, across, near in (("SlantBefore", "bottom", "right", 0), ("SlantAfter", "top", "left", 1)):
+        for tall in (False, True):
+            s = Sheet(name + ("Tall" if tall else ""), widths={c: 5 for c in range(1, 16)})
+            s.row_breaks, s.column_breaks = (5, 10), (5, 10)
+            for line in (5 + near, 10 + near):
+                for k in range(1, 16):
+                    if k != line:
+                        s.put(line, k, border("%s %s of row %d in column %d" % (s.name, down, line, k), **{down: "thin"}))
+                        s.put(k, line, border("%s %s of column %d in row %d" % (s.name, across, line, k), **{across: "thin"}))
+            s.put(8, 8, 0, 0, "turn45", "turned")
+            s.put(15, 15, value=1)
+            if tall:
+                s.merges.append("H8:H9")
 
 
 def styles(name, scale):
@@ -404,10 +619,54 @@ def author(directory):
     merges()
     ties()
     neighbours()
+    windows()
+    turned()
+    slants()
     package(directory)
 
 
-def package(directory):
+# What spec/fixtures/LAY/page-windows holds: every rule of a page's edges and of its repeated titles, and nothing that
+# this engine is known to draw otherwise (the leaning borders of a turned cell).
+FIXTURE = ("EndRow", "EndColumn", "EndArea", "StartArea", "EndTitleRow", "EndTitleColumn", "GridColumn", "GridRow", "Areas",
+           "Band", "TextOver", "TurnedNoBorder", "TurnedTitleBare", "TurnedTitles", "TurnedArea", "TurnedSeam",
+           "TurnedHiddenColumn", "TurnedHiddenRow",
+           "SlantBefore", "SlantAfter", "SlantAfterTall")
+
+
+def fixture(directory):
+    windows()
+    turned()
+    slants()
+    sheets[:] = [s for s in sheets if s.name in FIXTURE]
+    package(directory, "input.xlsx")
+
+
+def answers(directory):
+    """Per page the rectangles in the order Excel paints them, [x, y, width, height, colour], in pixels of 0.12 pt."""
+    import pymupdf
+    pages = []
+    for page in pymupdf.open(os.path.join(directory, "input.pdf")):
+        painted, strokes = [], []
+        for d in page.get_drawings():
+            colour = "%02X%02X%02X" % tuple(round(v * 255) for v in d["fill"] or d["color"])
+            for item in d["items"]:
+                if d["type"] == "f" and item[0] == "re":
+                    r = item[1]
+                    painted.append([round(v / 0.12) for v in (r.x0, r.y0, r.width, r.height)] + [colour])
+                else:
+                    assert d["type"] == "s" and item[0] == "l", (page.number, item)
+                    strokes.append((item[1].x / 0.12, item[1].y / 0.12, item[2].x / 0.12, item[2].y / 0.12, colour))
+        # The export strokes every rectangle of a line once more along its middle, one pixel wide.
+        for x1, y1, x2, y2, colour in strokes:
+            assert any(c == colour and x - 1 <= x1 <= x2 <= x + w + 1 and y - 1 <= y1 <= y2 <= y + h + 1
+                       for x, y, w, h, c in painted), (page.number, x1, y1, x2, y2, colour)
+        pages.append({"sheet": page.get_text("words")[0][4], "painted": painted})
+    with open(os.path.join(directory, "excel.json"), "w", encoding="utf-8", newline="\n") as target:
+        target.write('{"build":"16.0.20625","unitPt":0.12,"pages":[\n%s\n]}\n' % ",\n".join(
+            json.dumps(page, separators=(",", ":")) for page in pages))
+
+
+def package(directory, workbook="borders.xlsx"):
     os.makedirs(directory, exist_ok=True)
     office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     opc = "http://schemas.openxmlformats.org/package/2006/"
@@ -423,7 +682,7 @@ def package(directory):
         '<dxfs count="%d">%s</dxfs></styleSheet>') % (
         HEAD, NS, "".join(grey % g for g in ("D9D9D9", "BFBFBF", "EEEEEE")), len(borders), "".join(borders[1:]),
         len(formats), "".join('<xf numFmtId="0" fontId="0" fillId="%d" borderId="%d" xfId="0" applyFill="1" applyBorder="1"%s' % (
-            fill + 1 if fill else 0, record, ' applyAlignment="1"><alignment horizontal="centerContinuous"/></xf>'
+            fill + 1 if fill else 0, record, ' applyAlignment="1"><alignment %s/></xf>' % alignment(across)
             if across else "/>") for record, fill, across in formats), len(dxfs), "".join(dxfs))
     parts["[Content_Types].xml"] = (
         '%s<Types xmlns="%scontent-types"><Default Extension="rels" ContentType='
@@ -446,9 +705,12 @@ def package(directory):
         '</Relationships>') % (HEAD, opc, "".join(
             '<Relationship Id="rId%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>' % (n + 1, office, n + 1)
             for n in range(len(sheets))), len(sheets) + 1, office)
-    with zipfile.ZipFile(os.path.join(directory, "borders.xlsx"), "w", zipfile.ZIP_DEFLATED) as target:
+    # Stored: what a zip library packs smaller today it packs otherwise tomorrow, and a fixture's bytes have to stay.
+    with zipfile.ZipFile(os.path.join(directory, workbook), "w", zipfile.ZIP_STORED) as target:
         for name, text in parts.items():
-            target.writestr(name, text)
+            target.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), text)
+    if workbook == "input.xlsx":
+        return
     with open(os.path.join(directory, "borders.colours.txt"), "w", encoding="utf-8") as target:
         target.writelines("%02X%02X%02X\t%s\n" % (rgb + (name,)) for name, rgb in names.items())
 
@@ -541,8 +803,9 @@ def read(directory, wanted):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("author", "export", "read"):
+    commands = {"author": author, "export": export, "fixture": fixture, "answers": answers}
+    if len(sys.argv) < 3 or sys.argv[1] not in (*commands, "read"):
         sys.exit(__doc__)
     if sys.argv[1] == "read":
         sys.exit(read(sys.argv[2], sys.argv[3:]))
-    sys.exit({"author": author, "export": export}[sys.argv[1]](sys.argv[2]))
+    sys.exit(commands[sys.argv[1]](sys.argv[2]))

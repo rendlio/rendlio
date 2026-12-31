@@ -173,12 +173,24 @@ internal sealed record CfTextLook(
 /// content height for a stacked cell, published on the same terms as
 /// <see cref="RotatedHeightPt"/> and never both with it (255 is not an angle).
 /// </param>
+/// <param name="Reach">
+/// What a text covers of its row that runs over the cells beside it; <see langword="null"/> for one that does not. The
+/// page has not cut it.
+/// </param>
+/// <param name="AcrossTo">The last column of the cells a text is centred across, when they are more than its own.</param>
 internal sealed record CellContent(
     IReadOnlyList<IrOp> Ops,
     IrRect? Clip,
     int LineCount,
     double? RotatedHeightPt,
-    double? StackedHeightPt);
+    double? StackedHeightPt,
+    CellReach? Reach = null,
+    int? AcrossTo = null);
+
+/// <summary>From where to where a text covers its row, in the coordinates of its cell.</summary>
+/// <param name="FromPt">Where it begins; below zero for a text that runs to the left.</param>
+/// <param name="ToPt">Where it ends.</param>
+internal readonly record struct CellReach(double FromPt, double ToPt);
 
 /// <summary>
 /// FS-03 §8.1–§8.7 and §8.10 for one cell: classify the display, measure the inner box, divide it
@@ -932,6 +944,8 @@ internal sealed class CellContentLayout
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
+        CellReach? reach = null;
+        int? acrossTo = null;
 
         // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
         // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
@@ -943,6 +957,7 @@ internal sealed class CellContentLayout
             int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
             int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
             allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
+            acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
         }
 
         bool skipSpill = false;
@@ -1082,6 +1097,9 @@ internal sealed class CellContentLayout
             // runs over, and the first of them may be one that shows no more than its end (§8.8).
             if (spill.Any)
             {
+                reach = new CellReach(
+                    Math.Max(contentLeft - inner.LeftPt, -spill.LeftPt),
+                    Math.Min(contentRight + inner.LeftPt, site.WidthPt + spill.RightPt));
                 record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
         }
@@ -1178,7 +1196,7 @@ internal sealed class CellContentLayout
                 SpillApproximatedDetail);
         }
 
-        return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null);
+        return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null, reach, acrossTo);
     }
 
     /// <summary>

@@ -38,11 +38,9 @@ public sealed class PrintedGridFixtureTests
             Edges(thin.Where(static line => line.Y1 == line.Y2).Select(static line => line.Y1))
                 .ShouldBe(Pixels(expected, "rows"), where);
 
-            // Where text runs over a vertical line Excel leaves it out and this engine does not.
-            int[] columns = Edges(thin.Where(static line => line.X1 == line.X2).Select(static line => line.X1));
-            int[] drawn = Pixels(expected, "columns");
-            drawn.Except(columns).ShouldBeEmpty(where);
-            (columns[0], columns[^1]).ShouldBe((drawn[0], drawn[^1]), where);
+            // Without the ones that a text runs over in every row of the page: Excel leaves them out.
+            Edges(thin.Where(static line => line.X1 == line.X2).Select(static line => line.X1))
+                .ShouldBe(Pixels(expected, "columns"), where);
 
             // The heavier outline: four strokes on the outermost edges, closed at the corners.
             IrLineOp[] outline = [.. lines.Where(static line => line.WidthPt == LayoutConstants.BlockOutlineWidthPt)];

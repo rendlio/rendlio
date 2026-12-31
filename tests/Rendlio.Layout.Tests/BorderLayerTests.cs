@@ -580,6 +580,44 @@ public sealed class BorderLayerTests
         Report(Of([Cells(1, 0)]), styles, Grid(1, 1), Slice(1, 1, 1, 1)).Features.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(45, "left", true)]
+    [InlineData(135, "right", true)]
+    [InlineData(1, "left", true)]
+    [InlineData(45, "top", false)]
+    [InlineData(0, "left", false)]
+    [InlineData(90, "left", false)]
+    [InlineData(180, "left", false)]
+    [InlineData(CellAlignment.StackedRotation, "left", false)]
+    public void An_upright_border_of_a_text_at_a_slant_is_reported_because_Excel_leans_it(int rotation, string side, bool leans)
+    {
+        // Sheets Turned and Turned...: what leans are the left and the right border of a cell that shows a text.
+        BorderEdge edge = Edge(BorderStyle.Thin, Red);
+        StyleTable styles = Styles(
+            [Xf(), Xf(borderId: 1) with { Alignment = CellAlignment.Default with { TextRotation = rotation } }],
+            borders:
+            [
+                BorderRecord.None,
+                side switch
+                {
+                    "left" => BorderRecord.None with { Left = edge },
+                    "right" => BorderRecord.None with { Right = edge },
+                    _ => BorderRecord.None with { Top = edge },
+                },
+            ]);
+
+        Details(Of([PlainRow(1, TestSheets.Text("A1", "x", 1))])).ShouldBe(leans ? [BorderLayer.LeaningDetail] : []);
+        Details(Of([PlainRow(1, Blank("A1", 1))])).ShouldBeEmpty("a cell without a text");
+        Details(Of([PlainRow(1, TestSheets.Text("A1", "x", 1))], [Range("A1", "A2")])).ShouldBeEmpty("a merged range");
+
+        string?[] Details(Sheet sheet) =>
+        [
+            .. Report(sheet, styles, Grid(2, 1), Slice(1, 2, 1, 1), Slice(1, 2, 1, 1)).Features
+                .Where(static entry => entry.Status == FeatureStatus.Approximated)
+                .Select(static entry => entry.Detail),
+        ];
+    }
+
     [Fact]
     public void A_border_on_the_first_page_alone_is_recorded_after_the_last_one()
     {

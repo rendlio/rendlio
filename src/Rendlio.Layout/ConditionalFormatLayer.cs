@@ -12,8 +12,8 @@ namespace Rendlio.Layout;
 /// layer 3 draws them in its place, so that a cell is painted once (<see cref="SheetFills"/>). A rule's
 /// border is layer 5's (<see cref="SheetBorders"/>), its icon, font and number format are layer 6's
 /// (<see cref="PageContent"/>).</para>
-/// <para><b>The walk is layer 3's</b>: dense and row-major over the page slice, a merged range drawn
-/// once, from its anchor, over the union of its cells. FS-04 §3 evaluates a merged range at its anchor,
+/// <para><b>The walk</b> is row-major over the cells of the page, the repeated title rows and columns first; a merged
+/// range is drawn once, from its anchor, over the union of its cells. FS-04 §3 evaluates a merged range at its anchor,
 /// and Excel draws neither the bar nor the fill of a rule that covers another member alone.</para>
 /// <para>Pure over (sheet, facets, page): no clock, no culture, no randomness (FS-00 §3 R3/R4).</para>
 /// </remarks>
@@ -68,28 +68,16 @@ internal sealed class ConditionalFormatLayer
             return [];
         }
 
-        PageSlice slice = page.Slice;
         List<IrOp> ops = [];
 
-        // Every range the slice shows part of, at the first of its cells the slice shows.
-        var ranges = new Dictionary<CellRef, MergePlacement>();
-        foreach (MergePlacement placement in frame.Merges)
-        {
-            CellRange merge = placement.Merge;
-            if (merge.From.Row1 <= slice.R2 && merge.To.Row1 >= slice.R1
-                && merge.From.Col1 <= slice.C2 && merge.To.Col1 >= slice.C1)
-            {
-                ranges.Add(
-                    new CellRef(Math.Max(merge.From.Row1, slice.R1), Math.Max(merge.From.Col1, slice.C1)),
-                    placement);
-            }
-        }
-
-        for (int row = slice.R1; row <= slice.R2; row++)
+        // Every range the page shows part of, at the first of its cells the page has.
+        var ranges = frame.Merges.ToDictionary(
+            static placement => new CellRef(placement.FirstDrawnRow, placement.FirstDrawnColumn));
+        foreach (int row in Entries(frame.Rows))
         {
             bool shown = frame.Rows.TryLocate(row, out double y, out double height, out _) && height > 0.0;
 
-            for (int column = slice.C1; column <= slice.C2; column++)
+            foreach (int column in Entries(frame.Columns))
             {
                 var cell = new CellRef(row, column);
                 if (_merges.Covering(row, column) is not null)
@@ -113,6 +101,10 @@ internal sealed class ConditionalFormatLayer
 
         return ops;
     }
+
+    /// <summary>The columns or rows of the page, the hidden ones among them: a merged range may begin with one.</summary>
+    private static IEnumerable<int> Entries(PageAxis axis) =>
+        axis.Bands.SelectMany(static band => Enumerable.Range(band.First, band.Count));
 
     /// <summary>What a merged range shows, cut to the part of it that is on the page.</summary>
     private void Draw(MergePlacement range, PagePlacement page, List<IrOp> ops)
