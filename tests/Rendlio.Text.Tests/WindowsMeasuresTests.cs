@@ -6,7 +6,8 @@ namespace Rendlio.Text.Tests;
 /// <summary>
 /// What GDI answers for a font file, read from its own tables: <see cref="FontMeasurement.ReadWindowsMetrics"/> for the
 /// lines and the widest digit, <see cref="WindowsTextWidths"/> for a text a character at a time. A font of the user's own
-/// gets its rows and columns from here (FS-03 §2.1 and §3.2).
+/// gets its rows and columns from here (FS-03 §2.1 and §3.2), and the lines of a shape's text from
+/// <see cref="FontMeasurement.ReadShapeLineMetrics"/> (FS-19 §7.6).
 /// </summary>
 public sealed class WindowsMeasuresTests
 {
@@ -48,6 +49,60 @@ public sealed class WindowsMeasuresTests
 
         measured.ExternalLeading.ShouldBe(leading, 1e-12);
         measured.MaxDigitAdvance.ShouldBe(0.64, "the widest of the ten, which is not the 0");
+    }
+
+    [Fact]
+    public void A_line_of_a_shape_is_the_Windows_pair_with_the_leading_above()
+    {
+        ShouldBe(FontMeasurement.ReadShapeLineMetrics(Bundled("Carlito-Regular.ttf")), 1950 / 2048.0, 550 / 2048.0);
+
+        // Caladea asks for its typographic pair, 900 and 250, where a cell takes 1050 and 250.
+        ShouldBe(FontMeasurement.ReadShapeLineMetrics(Bundled("Caladea-Regular.ttf")), 0.9, 0.25);
+
+        // Of a line gap of 200 the Windows pair leaves 50.
+        ShouldBe(Shape(new Lines { Hhea = (800, -200, 200) }), 0.95, 0.25);
+        ShouldBe(Shape(new Lines { Hhea = (800, -200, 100) }), 0.9, 0.25);
+    }
+
+    /// <summary>The numbers a font asks for by bit 7 of its <c>fsSelection</c>, as Aptos and Cambria Math do, and no others.</summary>
+    [Theory]
+    [InlineData(0x00C0, 850, -210, 40, 0.89, 0.21)]
+    [InlineData(0x0040, 850, -210, 40, 0.95, 0.25)]
+    [InlineData(0x0080, 850, -210, -40, 0.85, 0.21)]
+    [InlineData(0x0080, 850, 0, 0, 0.85, 0.0)]
+    [InlineData(0x0080, 850, short.MinValue, 40, 0.89, 32.768)]
+
+    // Where no line can be made of them, the Windows pair stands.
+    [InlineData(0x0080, 0, -210, 40, 0.95, 0.25)]
+    [InlineData(0x0080, -850, -210, 40, 0.95, 0.25)]
+    [InlineData(0x0080, 850, 210, 40, 0.95, 0.25)]
+    public void A_line_of_a_shape_is_the_typographic_one_where_the_font_asks_for_it(
+        int selection, int ascender, int descender, int lineGap, double above, double below) =>
+        ShouldBe(Shape(new Lines { Selection = selection, Typographic = (ascender, descender, lineGap) }), above, below);
+
+    /// <summary>Japanese, simplified Chinese, Korean and traditional Chinese: bits 17 to 20. Beside them Thai and Johab.</summary>
+    [Theory]
+    [InlineData(16, false)]
+    [InlineData(17, true)]
+    [InlineData(18, true)]
+    [InlineData(19, true)]
+    [InlineData(20, true)]
+    [InlineData(21, false)]
+    public void An_East_Asian_font_has_three_tenths_more_and_no_leading(int bit, bool asian)
+    {
+        // 0.15 of 900 and 250 on either side, and 0.15 of 850 and 210.
+        ShouldBe(Shape(new Lines { CodePages = 1u << bit }), asian ? 1.0725 : 0.95, asian ? 0.4225 : 0.25);
+        ShouldBe(
+            Shape(new Lines { CodePages = 1u << bit, Selection = 0x0080, Typographic = (850, -210, 40) }),
+            asian ? 1.009 : 0.89,
+            asian ? 0.369 : 0.21);
+    }
+
+    [Fact]
+    public void A_table_without_room_for_the_code_pages_names_none()
+    {
+        ShouldBe(Shape(new Lines { Version = 0, CodePages = 1u << 17 }), 0.95, 0.25);
+        ShouldBe(Shape(new Lines { CodePages = 1u << 17, Length = 80 }), 0.95, 0.25);
     }
 
     [Fact]
@@ -102,19 +157,41 @@ public sealed class WindowsMeasuresTests
     public void A_font_that_cannot_be_read_is_refused_by_both_on_the_same_terms()
     {
         Should.Throw<ArgumentNullException>(() => FontMeasurement.ReadWindowsMetrics(null!)).ParamName.ShouldBe("font");
+        Should.Throw<ArgumentNullException>(() => FontMeasurement.ReadShapeLineMetrics(null!)).ParamName.ShouldBe("font");
         Should.Throw<ArgumentNullException>(() => WindowsTextWidths.Read(null!)).ParamName.ShouldBe("font");
 
         foreach (byte[]? none in (byte[]?[])[null, []])
         {
             Should.Throw<ArgumentException>(() => FontMeasurement.ReadWindowsMetrics(Own(none!))).ParamName.ShouldBe("font");
+            Should.Throw<ArgumentException>(() => FontMeasurement.ReadShapeLineMetrics(Own(none!))).ParamName.ShouldBe("font");
             Should.Throw<ArgumentException>(() => WindowsTextWidths.Read(Own(none!))).ParamName.ShouldBe("font");
         }
 
         Should.Throw<FormatException>(() => FontMeasurement.ReadWindowsMetrics(Own(new byte[8])));
+        Should.Throw<FormatException>(() => FontMeasurement.ReadShapeLineMetrics(Own(new byte[8])));
         Should.Throw<FormatException>(() => WindowsTextWidths.Read(Own(new byte[8])));
     }
 
     /// <summary>A character map with the ten digits at glyphs 1 to 10.</summary>
+    private static ShapeLineMetrics Shape(Lines lines)
+    {
+        byte[] os2 = SyntheticSfnt.Os2(
+            version: 1, 900, 250, 50, 300, selection: lines.Selection, typographic: lines.Typographic, codePages: lines.CodePages);
+        os2[1] = (byte)lines.Version;
+
+        return FontMeasurement.ReadShapeLineMetrics(Own(SyntheticSfnt.MetricsFont(
+            UnitsPerEm,
+            SyntheticSfnt.Hhea(1, lines.Hhea.Ascender, lines.Hhea.Descender, lines.Hhea.LineGap),
+            [.. os2.Take(lines.Length)],
+            SyntheticSfnt.Post(-100, 50))));
+    }
+
+    private static void ShouldBe(ShapeLineMetrics line, double above, double below)
+    {
+        line.Above.ShouldBe(above, 1e-12);
+        line.Below.ShouldBe(below, 1e-12);
+    }
+
     private static byte[] Digits() => SyntheticSfnt.Cmap(
         (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding, SyntheticSfnt.CoverageSubtable((0x30, 0x39, 1))));
 
@@ -136,4 +213,22 @@ public sealed class WindowsMeasuresTests
         FontBytes: bytes,
         SourceSha256: new string('0', 64),
         Synthetic: SyntheticStyle.None);
+
+    /// <summary>What a test states of a font's lines: 1000 units to the em, and a Windows pair of 900 and 250.</summary>
+    private sealed record Lines
+    {
+        /// <summary>What the <c>OS/2</c> table says it is. It has the fields of version 1 whatever that is.</summary>
+        internal int Version { get; init; } = 1;
+
+        internal (int Ascender, int Descender, int LineGap) Hhea { get; init; } = (800, -200, 200);
+
+        internal int Selection { get; init; } = 0x0040;
+
+        internal (int Ascender, int Descender, int LineGap)? Typographic { get; init; }
+
+        internal uint CodePages { get; init; }
+
+        /// <summary>How much of the <c>OS/2</c> table the file has.</summary>
+        internal int Length { get; init; } = int.MaxValue;
+    }
 }

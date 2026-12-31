@@ -390,7 +390,7 @@ public sealed class ShapeFrameTextPlanTests
     }
 
     /// <summary>
-    /// §7.4: a text too high for its box, in a face that stands in for a lower one, is drawn whole, and the report says
+    /// §7.4: a text too high for its box, in a font whose height nobody here knows, is drawn whole, and the report says
     /// that the clip cuts it where Excel may not. One that has its room is not named.
     /// </summary>
     [Fact]
@@ -402,7 +402,7 @@ public sealed class ShapeFrameTextPlanTests
             Plan(
                 TextBox(Body(
                     BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip },
-                    [.. Enumerable.Range(1, lines).Select(_ => Paragraph(null, Run("line", Properties(typeface: "Georgia"))))])),
+                    [.. Enumerable.Range(1, lines).Select(_ => Paragraph(null, Run("line", Properties(typeface: "No Such Family"))))])),
                 report);
             return LayoutReport.Seal(report);
         }

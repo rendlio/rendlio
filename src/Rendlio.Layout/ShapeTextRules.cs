@@ -129,7 +129,7 @@ internal enum ShapeTextRule
     TurnedClip,
 
     /// <summary>
-    /// §7.4: lines that do not fit, in a face that stands in for one that may be lower or narrower, drawn and not left out.
+    /// §7.4: lines that do not fit, in place of a font that may be lower or narrower than they are, drawn and not left out.
     /// A diagnose cannot give it: it resolves no face.
     /// </summary>
     Uncounted,
@@ -837,7 +837,7 @@ internal static class ShapeTextRules
             + "axis-aligned, so letters that reach over its edge are not cut there; lines that do not fit "
             + "are left out all the same.",
         ShapeTextRule.Uncounted =>
-            "§7.4: the face that stands in for the file's may be higher or wider; lines that do not fit into the "
+            "§7.4: in the font that the file names, the text may be lower or narrower; lines that do not fit into the "
             + "shape here are drawn, because Excel may have room for them.",
         ShapeTextRule.Korean =>
             "§7.2: a line ends between two syllables of Korean; where the text states Korean as its language, Excel "
@@ -899,7 +899,7 @@ internal static class ShapeTextRules
         ShapeTextRule.TurnedClip =>
             "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned (FS-19 §7.4)",
         ShapeTextRule.Uncounted =>
-            "the face that stands in for the file's may be higher or wider; lines that do not fit into the shape here are drawn, because Excel may have room for them (FS-19 §7.4)",
+            "in the font that the file names, the text may be lower or narrower; lines that do not fit into the shape here are drawn, because Excel may have room for them (FS-19 §7.4)",
         ShapeTextRule.Korean =>
             "a line ends between two syllables of Korean, where Excel ends it at a blank if the text states Korean as its language (FS-19 OPEN-53)",
         ShapeTextRule.VerticalScript =>

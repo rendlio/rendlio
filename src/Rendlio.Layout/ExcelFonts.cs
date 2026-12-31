@@ -267,6 +267,15 @@ internal static class ExcelFonts
         return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, []);
     }
 
+    /// <summary>The name the table has a family under: an East Asian Windows gives some of them another one.</summary>
+    /// <param name="family">The family as a file states it.</param>
+    /// <returns>The table's name for it, or the name itself.</returns>
+    internal static string NameOf(string family)
+    {
+        string name = family.Trim();
+        return Table.Value.Aliases.TryGetValue(name, out string? named) ? named : name;
+    }
+
     /// <summary>Looks one font up under its own name or the name an East Asian Windows gives it.</summary>
     /// <param name="key">The family and the two toggles.</param>
     /// <param name="font">The font, when the table has it.</param>
@@ -275,14 +284,7 @@ internal static class ExcelFonts
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        Data table = Table.Value;
-        string family = key.Family.Trim();
-        if (table.Aliases.TryGetValue(family, out string? named))
-        {
-            family = named;
-        }
-
-        return table.Fonts.TryGetValue(new Style(family.ToUpperInvariant(), key.Bold, key.Italic), out font);
+        return Table.Value.Fonts.TryGetValue(new Style(NameOf(key.Family).ToUpperInvariant(), key.Bold, key.Italic), out font);
     }
 
     private static ExcelFont Fallback(FontKey key) =>

@@ -1615,7 +1615,9 @@ internal sealed class DrawingMlReader
         return new TextParagraph(
             paragraph == ParagraphProperties.Inherited ? null : paragraph,
             run is null ? runs : [.. runs.Select(each => WithProperties(each, Inherit(each.RunProperties, run)))],
-            Inherit(end, run));
+            // An end that the file does not state is no other font than the text's, and makes no line higher (FS-19 §7.6):
+            // the level's properties are for a last line without a text.
+            end is not null || runs.Count == 0 || runs[^1] is TextRun.Break ? Inherit(end, run) : null);
     }
 
     private static TextRun WithProperties(TextRun run, TextRunProperties? properties) => run switch
@@ -1711,7 +1713,8 @@ internal sealed class DrawingMlReader
                     return true;
 
                 case EndParagraphPropertiesElement when endProperties is null:
-                    endProperties = ReadRunProperties(reader);
+                    // Kept where it says nothing as well: it stands at the end of the line in the font of the shape (FS-19 §7.6).
+                    endProperties = ReadRunProperties(reader) ?? TextRunProperties.Inherited;
                     return true;
 
                 default:

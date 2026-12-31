@@ -793,6 +793,134 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.6: a line is as high as Excel makes it in the font the file names, also where another one stands in for it:
+    /// the first two baselines at 24 pt, Excel's own, from the top of a body without insets.
+    /// </summary>
+    [Theory]
+    [InlineData("Arial", 22.56, 50.18)]
+    [InlineData("Calibri", 22.82, 52.22)]
+    [InlineData("Georgia", 21.98, 49.37)]
+    [InlineData("Segoe UI", 25.96, 57.89)]
+    [InlineData("Verdana", 24.16, 53.36)]
+    [InlineData("Aptos Narrow", 22.56, 51.86)]
+    [InlineData("MS PGothic", 24.29, 55.51)]
+    [InlineData("Malgun Gothic", 31.01, 72.43)]
+    [InlineData("Helvetica", 22.56, 50.18)]
+    [InlineData("Nosuch", 22.80, 52.22)]
+    public void A_line_is_as_high_as_in_the_font_the_file_names(string face, double first, double second) =>
+        Baselines(Piece(face, 24), Piece(face, 24)).ShouldBe([first, second], 0.13);
+
+    /// <summary>
+    /// §7.6: of several fonts in a line each counts, above the baseline and below it, at its own size: the one that is
+    /// furthest above need not be the one that is furthest below, nor the largest. The numbers are Excel's own.
+    /// </summary>
+    [Theory]
+    [InlineData("Arial", 24, "Segoe UI", 23, 24.86, 55.46)]
+    [InlineData("Segoe UI", 23, "Arial", 24, 24.86, 55.46)]
+    [InlineData("Arial", 24, "Courier New", 24, 22.56, 52.22)]
+    [InlineData("Arial", 24, "Courier New", 23, 22.58, 51.98)]
+    [InlineData("Calibri", 23, "Georgia", 24, 21.98, 50.21)]
+    public void Every_font_of_a_line_counts(string one, int size, string other, int otherSize, double first, double second)
+    {
+        TextParagraph line = Paragraph(null, Run("H", Properties(size: size * 100, typeface: one)), Run("x", Properties(size: otherSize * 100, typeface: other)));
+
+        Baselines(line, line).ShouldBe([first, second], 0.13);
+
+        // A blank is a text like any other, and one that is raised counts as if it were not.
+        double[] Beside(int? raise) => Baselines([.. Enumerable.Repeat(
+            Paragraph(null, Run("H", Properties(size: size * 100, typeface: one)), Run(" ", Properties(size: otherSize * 100, typeface: other, baseline: raise))),
+            2)]);
+        Beside(null).ShouldBe([first, second], 0.13);
+        double[] raised = Beside(30_000);
+        raised.Length.ShouldBe(4);
+        new[] { raised[0], raised[2] }.ShouldBe([first, second], 0.13);
+    }
+
+    /// <summary>§7.6: a spacing is taken of the height of the whole line, and so is a space before a paragraph. The numbers are Excel's own.</summary>
+    [Theory]
+    [InlineData(80_000, false, 17.88, 41.64)]
+    [InlineData(150_000, false, 33.48, 78.02)]
+    [InlineData(100_000, true, 22.58, 82.00)]
+    public void A_spacing_is_of_the_height_of_all_the_fonts_of_a_line(int percent, bool before, double first, double second)
+    {
+        var share = new TextSpacing(TextSpacingUnit.Percent, percent);
+        TextParagraph line = Paragraph(
+            before ? ParagraphProperties.Inherited with { SpaceBefore = share } : ParagraphProperties.Inherited with { LineSpacing = share },
+            Run("H", Properties(size: 2400, typeface: "Arial")),
+            Run("x", Properties(size: 2400, typeface: "Courier New")));
+
+        Baselines(line, line).ShouldBe([first, second], 0.13);
+    }
+
+    /// <summary>
+    /// §7.6: what ends a line, the end of a paragraph or a break, counts in its own font at the size of the text before
+    /// it, whatever size it states. Three lines of Arial 12, the first of them ended so; the numbers are Excel's own.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0, 11.29, 25.09)]
+    [InlineData("Arial", 24, 11.29, 25.09)]
+    [InlineData("Segoe UI", 24, 12.97, 27.25)]
+    [InlineData("Segoe UI", 12, 12.97, 27.25)]
+    [InlineData("Segoe UI", 6, 12.97, 27.25)]
+    [InlineData("Segoe UI", 0, 12.97, 27.25)]
+    [InlineData("Courier New", 24, 11.30, 26.20)]
+    [InlineData("Meiryo", 12, 15.50, 34.72)]
+    public void What_ends_a_line_counts_at_the_size_of_its_text(string? face, int size, double first, double second)
+    {
+        TextRunProperties? look = face is null ? null : Properties(size: size == 0 ? null : size * 100, typeface: face);
+        TextParagraph ended = Piece("Arial", 12) with { EndProperties = look };
+        Baselines(ended, Piece("Arial", 12), Piece("Arial", 12)).ShouldBe([first, second, second + 13.8], 0.13);
+
+        // A break that states no font has the font of the shape, and here that is Calibri, no higher than Arial.
+        if (face is not null)
+        {
+            TextRun[] halves = [Run("Hx", Properties(size: 1200, typeface: "Arial")), new TextRun.Break(look), Run("Hx", Properties(size: 1200, typeface: "Arial"))];
+            Baselines(Paragraph(null, halves)).ShouldBe([first, second], 0.13);
+        }
+    }
+
+    /// <summary>§7.6: only the line that ends there is higher, and by the last of its runs. The numbers are Excel's own.</summary>
+    [Fact]
+    public void The_end_of_a_paragraph_counts_on_its_last_line_alone()
+    {
+        TextRunProperties end = Properties(size: 2400, typeface: "Segoe UI");
+        TextParagraph wrapped = Paragraph(null, Run("HH HH HH", Properties(size: 1200, typeface: "Arial"))) with { EndProperties = end };
+        Baselines(new IrRect(0.0, 0.0, 30.0, 114.0), wrapped, Piece("Arial", 12)).ShouldBe([11.33, 25.13, 40.61, 54.89], 0.13);
+
+        TextRun.Text twelve = Run("H", Properties(size: 1200, typeface: "Arial"));
+        TextRun.Text nine = Run("x", Properties(size: 900, typeface: "Arial"));
+        Baselines(Paragraph(null, twelve, nine) with { EndProperties = end }, Piece("Arial", 12)).ShouldBe([11.33, 25.13], 0.13);
+        Baselines(Paragraph(null, nine, twelve) with { EndProperties = end }, Piece("Arial", 12)).ShouldBe([13.01, 27.29], 0.13);
+    }
+
+    /// <summary>
+    /// A font that draws nothing is not among the fonts of the report where its height is known: it replaces no letter.
+    /// One that nobody knows is, for the line may be higher or lower than in Excel.
+    /// </summary>
+    [Theory]
+    [InlineData("Georgia", false)]
+    [InlineData("No Such Family", true)]
+    public void A_font_that_only_ends_a_line_is_reported_where_its_height_is_not_known(string face, bool reported)
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+
+        Lay(Body(Piece("Arial", 12) with { EndProperties = Properties(typeface: face) }), report: report);
+
+        LayoutReport.Seal(report).Fonts.Substitutions.Any(font => font.Requested == face).ShouldBe(reported);
+    }
+
+    private static TextParagraph Piece(string face, int size) => Paragraph(null, Run("Hx", Properties(size: size * 100, typeface: face)));
+
+    /// <summary>Where the lines of a body without insets stand, from its top.</summary>
+    private static double[] Baselines(params TextParagraph[] paragraphs) => Baselines(new IrRect(0.0, 0.0, 200.0, 114.0), paragraphs);
+
+    private static double[] Baselines(IrRect box, params TextParagraph[] paragraphs) =>
+    [
+        .. Lay(Body(Clipped with { VerticalOverflow = null, HorizontalOverflow = null }, paragraphs), box)
+            .Ops.OfType<IrTextOp>().Select(static text => text.YBaselinePt).Distinct(),
+    ];
+
+    /// <summary>
     /// §7.4: where the lines that stay stand, once some are left out beside a spacing. Four paragraphs of Arial 9; the
     /// baselines are Excel's own, from the top of a box without insets, and so is the number of lines.
     /// </summary>
@@ -864,9 +992,10 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// §7.4: a line is left out only where the drawn face says for sure that Excel leaves it out too. Of a face that
-    /// may be higher than the file's, every line is drawn, from the top of the box under each anchor, and the result
-    /// says so. A face that may be wider leaves a line out where a text a tenth narrower would still have it.
+    /// §7.4: a line is left out only where it is sure that Excel leaves it out too. Of a font whose height nobody here
+    /// knows, every line is drawn, from the top of the box under each anchor, and the result says so. A face that may be
+    /// wider leaves a line out where a text a tenth narrower would still have it, and a fallback where one a fifth
+    /// narrower would.
     /// </summary>
     [Theory]
     [InlineData("Calibri", false, false, true)]
@@ -876,8 +1005,11 @@ public sealed class ShapeTextLayoutTests
     [InlineData("Segoe UI", true, false, true)]
     [InlineData("Aptos Narrow", false, false, true)]
     [InlineData("Aptos Narrow", false, true, true)]
-    [InlineData("Georgia", false, false, false)]
-    [InlineData("Verdana", false, false, false)]
+    [InlineData("Georgia", false, false, true)]
+    [InlineData("Verdana", false, false, true)]
+    [InlineData("Verdana", false, true, true)]
+    [InlineData("No Such Family", false, false, false)]
+    [InlineData("No Such Family", false, true, false)]
     public void A_line_is_left_out_only_in_a_face_that_can_be_counted_in(string face, bool italic, bool divided, bool counted)
     {
         TextRunProperties look = Properties(typeface: face) with { Italic = italic };
@@ -911,7 +1043,8 @@ public sealed class ShapeTextLayoutTests
     /// <summary>
     /// §7.4: Aptos Narrow's stand-in is wider, so a line can be one that Excel does not need. That one is drawn, and so
     /// is a line that would fit without it. Where the text is too wide for a tenth to help, the lines are left out.
-    /// Upright letters in place of an italic are as uncertain; Arial's stand-in is as wide as Arial.
+    /// Upright letters in place of an italic are as uncertain; Arial's stand-in is as wide as Arial. Verdana has none of
+    /// its own, and a fallback may be a quarter wider than the font it stands for.
     /// </summary>
     [Theory]
     [InlineData("Aptos Narrow", false, 0.95, 1, 15.0, 2, true)]
@@ -922,6 +1055,8 @@ public sealed class ShapeTextLayoutTests
     [InlineData("Segoe UI", true, 0.95, 1, 16.0, 2, true)]
     [InlineData("Segoe UI", false, 0.95, 1, 16.0, 1, false)]
     [InlineData("Arial", true, 0.95, 1, 15.0, 1, false)]
+    [InlineData("Verdana", false, 0.85, 1, 16.0, 2, true)]
+    [InlineData("Verdana", false, 0.75, 1, 16.0, 1, false)]
     public void A_line_that_a_narrower_face_may_not_need_is_drawn(
         string face, bool italic, double share, int paragraphs, double height, int lines, bool uncounted)
     {

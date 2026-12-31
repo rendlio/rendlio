@@ -1187,7 +1187,7 @@
     },
     {
       "path": "spec/fixtures/LAY/shape-rules/input.xlsx",
-      "sha256": "afb3afffbefc59e8ad173fa06b910348f6e11d87f98ec509fa0df14f11e4f19f",
+      "sha256": "a50e0bb3a234669eb3dc0e7ae9902a47d11affc605507538b9a01806e3ea6969",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shape-rules/README.md §Excel verdict — written by tools/oracle-probe/fs19-shapes.py spec: four sheets, one shape for each rule of FS-19 that was read out of Excel. Probed with the probe verb and Excel opened it; its own PDF export of these bytes is what the README compares with ours.",

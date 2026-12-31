@@ -50,7 +50,7 @@ internal readonly record struct ShapeTextClip(IrRect Rect, bool Horizontal, bool
 /// <param name="OutlinedRuns">How many text runs became a <c>fillPath</c> — W4208's <c>{count}</c>.</param>
 /// <param name="Uncounted">
 /// Lines that do not fit are drawn and cut, where Excel may have room for them or leave them out: the face they are
-/// counted in stands in for one that may be lower or narrower (§7.4).
+/// counted in stands in for one that may be narrower, or whose height nobody knows (§7.4).
 /// </param>
 /// <param name="InsideKorean">
 /// A line ends between two syllables of Korean, where Excel may end it at a blank: it goes by the language the text
@@ -113,13 +113,13 @@ internal sealed class ShapeTextLayout
     private const double FitTolerancePt = 0.01;
 
     /// <summary>
-    /// How much narrower than its stand-in a face is taken to be at most. The widest measured is Segoe UI Semibold's
-    /// italic, 5.9 % over English text (§7.4).
+    /// How much wider than the file's face one of FS-06 §3's table is taken to be at most. The widest measured is Segoe
+    /// UI Semibold's italic, 5.9 % over English text (§7.4).
     /// </summary>
     private const double WidestStandIn = 1.1;
 
-    /// <summary>The one face of FS-06 §3's table that is higher than the face it stands in for: Georgia's.</summary>
-    private const string HigherSubstitute = "Gelasio";
+    /// <summary>The same for a face that FS-06 §1 falls back to. The widest measured stands for Perpetua's italic, 24 %.</summary>
+    private const double WidestFallback = 1.25;
 
     private static readonly string Fallback = FontSubstitutionReason.Fallback.ToToken();
 
@@ -134,6 +134,10 @@ internal sealed class ShapeTextLayout
     private readonly TextShaper _shaper;
     private readonly CellFonts _fonts;
     private readonly TextDecorator _decorator;
+
+    // How high a line of one point is in the fonts met so far.
+    private readonly Dictionary<FontKey, LineHeight> _drawn = [];
+    private readonly Dictionary<FontKey, LineHeight> _undrawn = [];
 
     /// <summary>Binds the layout to one conversion's text services.</summary>
     /// <param name="shaper">FS-06 §6's shaper — the conversion's own, so the body's glyphs reach §11.1's union.</param>
@@ -465,14 +469,15 @@ internal sealed class ShapeTextLayout
                 insideKorean |= wraps && EndsInsideKorean(divided);
                 for (int line = 0; line < divided.Count; line++)
                 {
-                    LineFont font = Font(
-                        divided[line],
-                        Empty(paragraph, hard[segment], sources, line, segment == hard.Count - 1, style));
+                    bool lastSegment = segment == hard.Count - 1;
+                    LineHeight natural = divided[line].Count == 0
+                        ? Undrawn(Empty(paragraph, hard[segment], sources, line, lastSegment, style), location)
+                        : Height(divided[line], line == divided.Count - 1 ? End(paragraph, hard[segment], lastSegment, style) : null, location);
 
                     pending.Add(new PendingLine(
                         divided[line],
                         [.. sources[line].Select(source => hard[segment].Decorations[source])],
-                        font,
+                        natural,
                         segment == 0 && line == 0));
                 }
             }
@@ -482,25 +487,25 @@ internal sealed class ShapeTextLayout
             // except at the body's edges, which @spcFirstLastPara governs.
             if (at > 0 || spacesEdges)
             {
-                y += Spacing(paragraphProperties?.SpaceBefore, LineHeight(pending[0].Font, location));
+                y += Spacing(paragraphProperties?.SpaceBefore, pending[0].Height.NaturalPt);
             }
 
-            double spaceAfter = Spacing(paragraphProperties?.SpaceAfter, LineHeight(pending[^1].Font, location));
-            int least = leavesOut && divides && hard.Any(part => part.Runs.Any(run => MayBeWider(_fonts.Resolve(run.Font, location))))
-                ? LeastLines(hard, fill!.Value, share)
-                : pending.Count;
+            double spaceAfter = Spacing(paragraphProperties?.SpaceAfter, pending[^1].Height.NaturalPt);
+            double wider = leavesOut && divides
+                ? hard.SelectMany(static part => part.Runs).Max(run => MayBeWider(_fonts.Resolve(run.Font, location)))
+                : 1.0;
+            int least = wider > 1.0 ? LeastLines(hard, fill!.Value, share, wider) : pending.Count;
             double highest = 0.0;
             for (int number = 0; number < pending.Count; number++)
             {
                 PendingLine line = pending[number];
-                (double pitch, double ascent, double descent) = Band(line.Font, paragraphProperties?.LineSpacing, reduction, location);
+                (double pitch, double ascent, double descent) = Band(line.Height, paragraphProperties?.LineSpacing, reduction);
                 double below = Math.Max(0.0, pitch - ascent - descent);
 
                 // §7.4: a line that does not fit whole into the body rect is left out, and every one after it. The
-                // first one stays whatever the height, and the clip cuts it. In a face that may be higher than the
-                // file's, or where Excel may have fewer lines, nobody knows which line that is: they are drawn, and
-                // the clip cuts.
-                countable = countable && !MayBeHigher(_fonts.Resolve(line.Font.Key, location));
+                // first one stays whatever the height, and the clip cuts it. In a face whose height nobody knows, or
+                // where Excel may have fewer lines, nobody knows which line that is: they are drawn, and the clip cuts.
+                countable = countable && line.Height.Known;
 
                 // Under @spcFirstLastPara the whole band has to fit, and behind a paragraph its space after.
                 double needed = !spacesEdges ? pitch - below : number == pending.Count - 1 ? pitch + spaceAfter : pitch;
@@ -815,29 +820,53 @@ internal sealed class ShapeTextLayout
         paragraph.Runs.FirstOrDefault(ShapeTextRules.HasCharacters)?.RunProperties;
 
     /// <summary>
-    /// The font a line's pitch is read from: its largest run — ECMA-376 §21.1.2.2.5's "the point size
-    /// of the largest piece of text within a line" — or, for a line that holds no text,
-    /// <paramref name="emptyFont"/>.
+    /// How high a line of text is at 100 % (§7.6, measured): what its runs reach furthest above the baseline, each in its
+    /// own font and at its own size, and what they reach furthest below it, which may be another run's.
     /// </summary>
-    /// <remarks>
-    /// An <c>a:br</c> is not a piece of text, so the break that ends a line does not raise it: its
-    /// <c>a:rPr</c> is "the formatting of text for the line break so that if text is later inserted
-    /// there" (§21.1.2.2.1), which is a size only a line with nothing else on it has to borrow
-    /// (FS-19 OPEN-50).
-    /// </remarks>
-    private static LineFont Font(List<StyledRun> runs, LineFont emptyFont)
+    /// <param name="runs">The line's runs, blanks among them; at least one.</param>
+    /// <param name="end">
+    /// The font of what ends the line, a break or the end of the paragraph. It counts as well, at the size of the run
+    /// before it whatever size it states.
+    /// </param>
+    /// <param name="location">Where the shaping's entries go.</param>
+    private LineHeight Height(List<StyledRun> runs, FontKey? end, ReportLocation location)
     {
-        LineFont? largest = null;
+        var height = new LineHeight(0.0, 0.0, Known: true);
         foreach (StyledRun run in runs)
         {
-            if (largest is null || run.SizePt > largest.Value.SizePt)
+            if (!_drawn.TryGetValue(run.Font, out LineHeight ofOnePoint))
             {
-                largest = new LineFont(run.Font, run.SizePt);
+                ofOnePoint = OfOnePoint(ShapeLines.Of(_fonts.Resolve(run.Font, location), out bool known), known);
+                _drawn.Add(run.Font, ofOnePoint);
             }
+
+            height = height.With(ofOnePoint.At(run.SizePt));
         }
 
-        return largest ?? emptyFont;
+        return end is null ? height : height.With(Undrawn(new LineFont(end, runs[^1].SizePt), location));
     }
+
+    /// <summary>The height a font takes that draws nothing. One the tables have is not resolved, so no report names it.</summary>
+    private LineHeight Undrawn(LineFont font, ReportLocation location)
+    {
+        if (!_undrawn.TryGetValue(font.Key, out LineHeight ofOnePoint))
+        {
+            ofOnePoint = ShapeLines.TryGet(font.Key, out ShapeLineMetrics? line)
+                ? OfOnePoint(line!, known: true)
+                : OfOnePoint(ShapeLines.Of(_fonts.Resolve(font.Key, location), out bool known), known);
+            _undrawn.Add(font.Key, ofOnePoint);
+        }
+
+        return ofOnePoint.At(font.SizePt);
+    }
+
+    private static LineHeight OfOnePoint(ShapeLineMetrics line, bool known) => new(line.Above, line.Below, known);
+
+    /// <summary>The font of what ends the last line of a piece of a paragraph, or <see langword="null"/> where the file states no end.</summary>
+    private static FontKey? End(TextParagraph paragraph, HardSegment segment, bool lastSegment, RunStyle style) =>
+        segment.EndsWithBreak ? style.Key(segment.BreakProperties)
+            : lastSegment && paragraph.EndProperties is { } end ? style.Key(end)
+            : null;
 
     /// <summary>
     /// The font of a line that holds no text — FS-19 <b>OPEN-50</b>'s reading: the size the markup
@@ -874,10 +903,6 @@ internal sealed class ShapeTextLayout
         return new LineFont(segment.Runs[from].Font, segment.Runs[from].SizePt);
     }
 
-    /// <summary>FS-06 §5's <c>lineHeightPt</c> of one line's font.</summary>
-    private double LineHeight(LineFont font, ReportLocation location) =>
-        Metrics(font, location).LineHeightPt(font.SizePt);
-
     /// <summary>
     /// One line's band (FS-19 §7.6): how far the next line is below it, where its baseline lies in it, and
     /// how far its letters reach below the baseline.
@@ -895,11 +920,10 @@ internal sealed class ShapeTextLayout
     /// a little above such a face's own height widens the band above the baseline, until that is three quarters down.
     /// </para>
     /// </remarks>
-    private (double Pitch, double Ascent, double Descent) Band(LineFont font, TextSpacing? spacing, double reduction, ReportLocation location)
+    private static (double Pitch, double Ascent, double Descent) Band(LineHeight height, TextSpacing? spacing, double reduction)
     {
-        FontMetrics metrics = Metrics(font, location);
-        double natural = metrics.LineHeightPt(font.SizePt);
-        double descent = metrics.Descent * font.SizePt;
+        double natural = height.NaturalPt;
+        double descent = height.BelowPt;
 
         double pitch = spacing is { Unit: TextSpacingUnit.Points } points
             ? Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
@@ -943,30 +967,24 @@ internal sealed class ShapeTextLayout
     }
 
     /// <summary>In how many lines at least Excel divides a paragraph whose face may be narrower than the one drawn here (§7.4).</summary>
-    private static int LeastLines(List<HardSegment> hard, LineFill fill, LineShare share)
+    private static int LeastLines(List<HardSegment> hard, LineFill fill, LineShare share, double wider)
     {
-        LineFill wide = fill with { AvailablePt = fill.AvailablePt * WidestStandIn };
+        LineFill wide = fill with { AvailablePt = fill.AvailablePt * wider };
         return hard.Select((segment, at) => CellLines.Lines(segment.Runs, wide, at == 0 ? share : LineShare.None).Count).Sum();
     }
 
     /// <summary>
-    /// Whether a line may be higher here than in Excel. The file's own faces are not, and of FS-06 §3's table only
-    /// Georgia's is (1.27 em for 1.14). Of a face outside that table nothing is known.
+    /// How many times as wide as in Excel a text may be here at most, and so divided into more lines: 1 in the file's own
+    /// face and in one of the same widths, more in a stand-in of other widths, Aptos Narrow's and Segoe UI Semibold's
+    /// among them, in one of another weight or slope than asked for, and most in a fallback.
     /// </summary>
-    private static bool MayBeHigher(ResolvedFont face) =>
-        face.SubstitutionReason is { } reason && (reason == Fallback || face.UsedFamily == HigherSubstitute);
-
-    /// <summary>
-    /// Whether a text may be wider here than in Excel, and so divided into more lines: in a stand-in of other widths,
-    /// Aptos Narrow's and Segoe UI Semibold's among them, and in one of another weight or slope than asked for.
-    /// </summary>
-    private static bool MayBeWider(ResolvedFont face) =>
-        face.SubstitutionReason is { } reason
-        && (reason != MetricCompatible || face.UsedBold != face.Requested.Bold || face.UsedItalic != face.Requested.Italic);
-
-    /// <summary>FS-06 §5's metrics of a line's face, read once per <c>IrFontId</c>.</summary>
-    private FontMetrics Metrics(LineFont font, ReportLocation location) =>
-        _fonts.MetricsOf(_fonts.Resolve(font.Key, location));
+    private static double MayBeWider(ResolvedFont face) => face.SubstitutionReason switch
+    {
+        null => 1.0,
+        { } reason when reason == Fallback => WidestFallback,
+        { } reason when reason != MetricCompatible || face.UsedBold != face.Requested.Bold || face.UsedItalic != face.Requested.Italic => WidestStandIn,
+        _ => 1.0,
+    };
 
     /// <summary>§7.2's <c>@anchor</c> on FS-03 §8.3's three placements, <c>t</c> where absent.</summary>
     private static VerticalAlignment Vertical(TextAnchor? anchor) => anchor switch
@@ -987,14 +1005,25 @@ internal sealed class ShapeTextLayout
         _ => ContentEdge.Left,
     };
 
-    /// <summary>A line's font: the request and the size its pitch is read at.</summary>
+    /// <summary>A font that draws nothing, and the size its height is taken at.</summary>
     private readonly record struct LineFont(FontKey Key, double SizePt);
 
-    /// <summary>One line before the block is placed: its runs, their rules, its font, and whether it opens its paragraph.</summary>
+    /// <summary>How high a line is at 100 %: above its baseline and below it, and whether every font on it is one whose height is known.</summary>
+    private readonly record struct LineHeight(double AbovePt, double BelowPt, bool Known)
+    {
+        internal double NaturalPt => AbovePt + BelowPt;
+
+        internal LineHeight At(double sizePt) => this with { AbovePt = AbovePt * sizePt, BelowPt = BelowPt * sizePt };
+
+        internal LineHeight With(LineHeight other) =>
+            new(Math.Max(AbovePt, other.AbovePt), Math.Max(BelowPt, other.BelowPt), Known && other.Known);
+    }
+
+    /// <summary>One line before the block is placed: its runs, their rules, its height, and whether it opens its paragraph.</summary>
     private sealed record PendingLine(
         List<StyledRun> Runs,
         IReadOnlyList<RunDecoration> Decorations,
-        LineFont Font,
+        LineHeight Height,
         bool First);
 
     /// <summary>One line placed in the block: its own left and right edges, its baseline below the block top, its alignment.</summary>
@@ -1075,7 +1104,7 @@ internal sealed class ShapeTextLayout
             Kerned = ShapeTextRules.Kerned(properties, SizePt(properties)),
         };
 
-        /// <summary>The font a line's pitch reads from a run property element that draws nothing.</summary>
+        /// <summary>The font of a line that holds no text, from the run property element that ends it.</summary>
         internal LineFont FontOf(TextRunProperties? properties) => new(Key(properties), SizePt(properties));
 
         /// <summary>

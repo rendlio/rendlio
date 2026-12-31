@@ -1343,6 +1343,32 @@ public sealed class ShapeReaderTests
     }
 
     /// <summary>
+    /// The end of a paragraph has a font of its own where the file states one, and an element that states nothing has the
+    /// shape's or the level's. Where the file states none, there is none behind a text, whatever the level gives the runs
+    /// (FS-19 §7.6): a line without a text still takes the level's.
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:r><a:t>x</a:t></a:r><a:endParaRPr lang="en-US"/>""", true)]
+    [InlineData("""<a:r><a:t>x</a:t></a:r><a:endParaRPr/>""", true)]
+    [InlineData("""<a:r><a:t>x</a:t></a:r>""", false)]
+    [InlineData("""<a:r><a:t>x</a:t></a:r><a:br/>""", true)]
+    [InlineData("", true)]
+    public void The_end_of_a_paragraph_is_read_where_the_file_states_it_or_a_line_needs_it(string content, bool ends)
+    {
+        const string level = """<a:lstStyle><a:lvl1pPr><a:defRPr><a:latin typeface="Georgia"/></a:defRPr></a:lvl1pPr></a:lstStyle>""";
+
+        End(level)?.Typeface.ShouldBe("Georgia");
+        (End(level) is not null).ShouldBe(ends);
+
+        // Without a level, an element that states nothing says that there is an end, and no more.
+        End("<a:lstStyle/>").ShouldBe(content.Contains("endParaRPr", StringComparison.Ordinal) ? TextRunProperties.Inherited : null);
+
+        TextRunProperties? End(string levels) =>
+            Content<ShapeContent>(Read(Root(Anchor(Shape("Ended", text: "<a:bodyPr/>" + levels + "<a:p>" + content + "</a:p>")))))
+                .Text.ShouldNotBeNull().Paragraphs.ShouldHaveSingleItem().EndProperties;
+    }
+
+    /// <summary>
     /// A paragraph whose only content is an <c>a:br</c>, and one whose only content is an
     /// <c>a:endParaRPr</c>, are each read (FS-19 §7.3).
     /// </summary>

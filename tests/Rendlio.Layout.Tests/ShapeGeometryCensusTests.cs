@@ -153,13 +153,14 @@ public sealed class ShapeGeometryCensusTests
         //   AnchorGeometry     — FS-03 §14's anchor → rectangle maths, which this front is stated
         //                        on top of (FS-19 §3) and does not touch.
         //   ContentGeometry    — FS-03 §8's cell-content boxes. "Geometry" in the FS-03 sense.
+        //   ShapeLines         — how high a line of text is in each font (FS-19 §7.6): a table, no outline.
         //   SvgWalkerGeometry  — FS-01 §2.1.1's SVG basic shapes (RE-1238). It builds paths, but
         //                        from an `svg` element's own attributes, not from a preset
         //                        definition and not through a guide: no §2.3 formula reaches it and
         //                        no angle of its own is computed, so rule 8 has nothing to say
         //                        about it. FS-01 owns whether it needs a determinism claim.
         //
-        // The three foreign files are outside rule 8's scope on purpose: the rule is about a
+        // These files are outside rule 8's scope on purpose: the rule is about a
         // preset's outline, and none of them computes one. Whether the two FS-03 ones should route
         // through DegreeTrig is FS-03's question and FS-03 §8.6 already answers it for the one that
         // needs an angle.
@@ -167,6 +168,7 @@ public sealed class ShapeGeometryCensusTests
         [
             "src/Rendlio.Layout/AnchorGeometry.cs",
             "src/Rendlio.Layout/ContentGeometry.cs",
+            "src/Rendlio.Layout/ShapeLines.cs",
             "src/Rendlio.Layout/ShapeWarnings.cs",
             "src/Rendlio.Layout/SvgWalkerGeometry.cs",
         ];

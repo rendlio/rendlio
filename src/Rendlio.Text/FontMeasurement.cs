@@ -35,6 +35,9 @@ public static class FontMeasurement
     /// <summary>FS-06 §5's x-height fallback, in ems, when <c>OS/2.sxHeight</c> is zero.</summary>
     private const double FallbackXHeightEm = 0.5;
 
+    /// <summary>What a shape's line gains above and below in an East Asian font, of the font's own height (FS-19 §7.6).</summary>
+    private const double EastAsianLineShare = 0.15;
+
     /// <summary>
     /// FS-06 §5's <c>ROW_PADDING_PX</c>: the pixels of padding added to a line height to reach the
     /// default row height when <c>sheetFormatPr/@defaultRowHeight</c> is absent.
@@ -277,14 +280,46 @@ public static class FontMeasurement
             widest = Math.Max(widest, widths.AdvanceWidth(characterMap.GlyphId(digit)));
         }
 
-        int hhea = design.HheaAscender - design.HheaDescender;
-        int leading = Math.Max(0, design.HheaLineGap - (design.WindowsAscent + design.WindowsDescent - hhea));
         return new WindowsFontMetrics(
             widest / unitsPerEm,
             design.WindowsAscent / unitsPerEm,
             design.WindowsDescent / unitsPerEm,
-            leading / unitsPerEm);
+            ExternalLeading(design) / unitsPerEm);
     }
+
+    /// <summary>How high Excel makes a line of a shape's text in one resolved font, read from its own tables (FS-19 §7.6).</summary>
+    /// <param name="font">The resolved font to measure, as FS-06 §1 produced it.</param>
+    /// <returns>The two parts of the line, as ratios of the em.</returns>
+    /// <remarks>
+    /// Measured: the Windows pair with the leading that GDI derives, or the typographic three where the font asks for
+    /// them, as Aptos and Cambria Math do. An East Asian font's line has no leading and is three tenths higher, half of
+    /// that above and half below.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="font"/> carries no font bytes.</exception>
+    /// <exception cref="FormatException">The font bytes cannot be read as an sfnt.</exception>
+    public static ShapeLineMetrics ReadShapeLineMetrics(ResolvedFont font)
+    {
+        var design = SfntDesignMetrics.Read(ReadFace(font));
+
+        // The typographic numbers are signed. Where no line can be made of them, the unsigned pair is taken.
+        (int ascent, int descent, int leading) =
+            design is { UsesTypographic: true, TypographicAscender: > 0, TypographicDescender: <= 0 }
+                ? ((int)design.TypographicAscender, -design.TypographicDescender, Math.Max(0, (int)design.TypographicLineGap))
+                : ((int)design.WindowsAscent, (int)design.WindowsDescent, ExternalLeading(design));
+        double unitsPerEm = design.UnitsPerEm;
+        if (design.IsEastAsian)
+        {
+            double more = EastAsianLineShare * (ascent + descent);
+            return new ShapeLineMetrics((ascent + more) / unitsPerEm, (descent + more) / unitsPerEm);
+        }
+
+        return new ShapeLineMetrics((ascent + leading) / unitsPerEm, descent / unitsPerEm);
+    }
+
+    /// <summary>The external leading GDI derives, in design units.</summary>
+    private static int ExternalLeading(SfntDesignMetrics design) =>
+        Math.Max(0, design.HheaLineGap - (design.WindowsAscent + design.WindowsDescent - (design.HheaAscender - design.HheaDescender)));
 
     /// <summary>
     /// The first line of FS-06 §5's default-row-height derivation:

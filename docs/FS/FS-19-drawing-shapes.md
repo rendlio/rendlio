@@ -994,7 +994,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 - **Paragraph `a:pPr/@algn`** `l` / `ctr` / `r` are honoured. **`just` and `dist` are drawn left**,
   `approximated`, **W4209** — the same disposition FS-03 §8.2 gives them at M1, reached here for the
   same reason. Excel stretches the spaces of every line of a `just` paragraph but its last (the same run).
-- **Line pitch** is FS-06 §5's `lineHeightPt(sizePt)` multiplied by `a:lnSpc`: `a:spcPct/@val` in
+- **Line pitch** is the height that §7.6 gives the line, multiplied by `a:lnSpc`: `a:spcPct/@val` in
   thousandths of a percent (default 100 %), or `a:spcPts/@val` as an absolute in hundredths of a
   point. `a:spcBef` and `a:spcAft` add before and after the paragraph. **The percentage multiplies a
   per-line metric and not a paragraph-wide one** — measured, observed on Excel 16.0.20326.20144,
@@ -1067,7 +1067,7 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 | `a:spAutoFit` | the **saved geometry is honoured** and the frame is not re-grown — measured | `rendered` |
 | `a:noAutofit`, absent | nothing | `rendered` |
 | `@vertOverflow` absent or `overflow` | no clip | `rendered` |
-| `@vertOverflow="clip"` | the lines that do not fit are left out, and what still reaches above or below the text rectangle is cut there | `rendered`; `approximated` + **W4209** where the rectangle is turned by no quarter, and where lines do not fit in a face that may be higher or wider than the file's |
+| `@vertOverflow="clip"` | the lines that do not fit are left out, and what still reaches above or below the text rectangle is cut there | `rendered`; `approximated` + **W4209** where the rectangle is turned by no quarter, and where lines do not fit that may be lower or narrower in the file's own font |
 | `@vertOverflow="ellipsis"` | as `clip`; Excel puts "…" behind the last line it draws, and here there is none | `approximated` + **W4209** |
 | `@horzOverflow="clip"` | the ends of the lines are cut at the text rectangle | as `@vertOverflow="clip"` |
 
@@ -1088,13 +1088,15 @@ every shape and text box it makes.
   The block is all of that, also where nothing is left out and where it is higher than the box.
 - **An `ellipsis`** leaves the same lines as `clip`, and its block is not limited to the body rect. Excel also takes
   away the `a:spcBef` of the last paragraph it draws; here it stays, so its lines can stand that far off.
-- **A line is left out only where the drawn face says for sure that Excel leaves it out too.** Excel counts in the
-  file's own face. One that stands in for it (FS-06 §3) may be higher: Gelasio is, 1.27 em for Georgia's 1.14, and of
-  the fallback for a face that is in no table nothing is known. Or it may be wider, and divide a paragraph into more
-  lines: over an English text by 4.4 % for Aptos Narrow and by up to 5.9 % for Segoe UI Semibold, the widest of the
-  table. So behind such a face a line that does not fit is drawn, and the clip cuts it. In one that is only wider the
-  line is left out all the same if the text would still have it a tenth narrower. A body with a line that is drawn for
-  this reason is `approximated`, with **W4209**; the report names the substitution as well.
+- **A line is left out only where it is sure that Excel leaves it out too.** Excel counts in the file's own font, and
+  the lines here are as high as in that font whatever face is drawn (§7.6). It is not sure in two cases. A font that is
+  neither there nor in a table is taken to be as high as Calibri, as in an Excel that does not have it, and an Excel
+  that has it counts otherwise. And the face that is drawn may be wider and divide a paragraph into more lines: over an
+  English text by 4.4 % for Aptos Narrow and by up to 5.9 % for Segoe UI Semibold, the widest of FS-06 §3's table, and
+  by up to 24 % where FS-06 §1 falls back, for the italic of Perpetua. In a font of the first kind a line that does not
+  fit is drawn, and the clip cuts it. In a wider face it is left out if the text would still have it a tenth narrower,
+  or a fifth where a fallback is drawn, and else it is drawn as well. A body with a line that is drawn for this reason is
+  `approximated`, with **W4209**; the report names the substitution as well.
 - **The cut is at the text rectangle, the insets not taken off**: a rectangle's own box, and for a shape whose
   geometry states an `a:rect`, an ellipse among them, that one (§7.1).
 - **Both axes are the lines' own.** Under `vert` the lines stand side by side, so `@vertOverflow` counts them over
@@ -1175,9 +1177,31 @@ of its own outline.
   selects FS-06 §7's superscript or subscript. `@u` and `@strike` go to FS-06 §8's `TextDecorator`,
   once per body, with DrawingML's vocabulary mapped onto §8's table by **OPEN-45**. `a:fld` draws its
   cached text.
-- **Each line has a band of its own**, from its largest run — ECMA-376 §21.1.2.2.5's "the point size of the
-  largest piece of text within a line", so the `a:br` that ends a line does not raise it. With `h` the
-  font's line height, `d` its descent and `H` the band's height — `h` times `a:spcPct` less
+- **A line is as high as the fonts that the file names on it**, whatever faces are drawn for them. It reaches as far
+  above its baseline as the run that reaches furthest above, and as far below as the one that reaches furthest below, and
+  that may be another run: each counts in its own font and at its own size, a run of blanks too, and a raised one as if it
+  were not raised. What ends the line counts as well, the `a:br` or, on a paragraph's last line, the `a:endParaRPr` that the
+  file states: in its own font, and at the size of the line's last run whatever size it states. A paragraph without an
+  `a:endParaRPr` adds nothing, and a bullet does not count. A font reaches, in parts of its size:
+
+  | font | above the baseline | below it |
+  |---|---|---|
+  | most fonts, and as in a cell (FS-03 §2.1) | `usWinAscent` and the external leading GDI derives | `usWinDescent` |
+  | one that sets bit 7 of `OS/2.fsSelection`, Aptos and Cambria Math among them | `sTypoAscender` and `sTypoLineGap` | `sTypoDescender` |
+  | an East Asian one, bits 17 to 20 of `ulCodePageRange1` | its ascent, and 0.15 times ascent and descent together | its descent, and as much |
+  | a name that Windows does not know | as Calibri, 0.952 | as Calibri, 0.269 |
+
+  The numbers come from the font's own file where that is drawn, and else by its name from the table of FS-03 §2.1 or
+  `ShapeLines`' own. Office has a font of its choice for a few names of other systems, Arial for Helvetica and Geneva.
+  Measured (2026-12-31, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, book "faces") on 133 names of fonts at
+  24 pt, the fonts of FS-03 §2.1's table in every style at 11 pt as well, and on 98 bodies with other fonts in a line or at
+  its end, under spacings too: every baseline within 0.2 pt, with the faces that are bundled here and with the system's.
+  Three things are known to differ. `ShapeLines` has the numbers of the regular style, and the bold and the italic of
+  Ebrima, Goudy Old Style, Calisto MT and Bell MT have others, by up to 0.07 em. A run of East Asian letters is as high as
+  its `a:ea` font in Excel, and as its `a:latin` font here. And a run that states a `@baseline` of 30 % stands 30 % of its
+  size higher in Excel, and 33 % here (FS-06 §7).
+- **Each line has a band of its own.** With `h` the
+  line's height, `d` what it reaches below its baseline and `H` the band's height — `h` times `a:spcPct` less
   `@lnSpcReduction`, or `a:spcPts` as stated — and `c = max(0, d − ¼ h)`, **the baseline lies below the band's top by**
 
   | | |
@@ -1192,9 +1216,8 @@ of its own outline.
   Segoe Print and Segoe Script reach further down than a quarter of the line, and stand higher by the rest.
   Measured (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheets "Spacing", "Fixed
   spacing" and "Deep faces") on 68 bodies in Arial, Calibri and Segoe UI, with lines of mixed sizes among them, and
-  on seven faces at thirty spacings, 60 % to 200 % and 8 to 60 pt: every baseline within 0.2 pt but one face's.
-  Calibri's own file states two descents and Excel takes the `OS/2` one, so at 24 pt its baseline is 0.4 pt higher
-  than FS-06 §5's metrics put it, 0.2 pt at 11. The face that stands for Calibri here states one.
+  on seven faces at thirty spacings, 60 % to 200 % and 8 to 60 pt: every baseline within 0.2 pt, with the faces that are
+  bundled here and with the system's.
 - **The block ends with the letters of its last line** when `@anchor` places it in the middle or at the
   bottom: what a wide spacing adds below them is not counted (the same run). A block that has lost lines, and one
   under `@spcFirstLastPara`, end as §7.4 states.
@@ -1231,8 +1254,8 @@ of its own outline.
   page break cuts is counted once.
 - **Clip.** The lines are counted while they are placed, before `@anchor`; a line that is left out is not shaped, and
   its bullet neither. In a face that may be wider than the file's, the paragraph is divided a second time at a width a
-  tenth larger, which says how many lines Excel has at least. §7.4's `clipRect` is the text rectangle as it stands on
-  the page, given at every quarter turn,
+  tenth larger, a quarter larger for a fallback, which says how many lines Excel has at least. §7.4's `clipRect` is the
+  text rectangle as it stands on the page, given at every quarter turn,
   and it binds only the axes the body names, the page region's clip keeping the others.
 - **`wordArtVert`** is FS-06 §9's stack, shaped once for the body in the style of its first run that
   carries characters and placed by `@anchor`, the `@algn` of the first paragraph that carries
@@ -1255,7 +1278,7 @@ at the worst grade its bodies earn and with the sentence of the first rule, in a
 any of them fired — §11's convention for the frame's own occurrence. `rendered`
 unless one does; `approximated` for WordArt text effects, a layout OPEN-53 lists, `just`/`dist`, a
 bullet with a font, a colour or a size of its own, an autonumber this module does not write, `ellipsis`, the clip of a
-body turned by no quarter, lines that do not fit in a face nobody can count them in, a line that ends between two
+body turned by no quarter, lines that do not fit where nobody can count them, a line that ends between two
 syllables of Korean (OPEN-53), the three script-specific
 verticals, a stacked body, an underline or strike style FS-06 §8 has no
 row for, a run paint or typography OPEN-52 lists, and a run colour carrying a transform FS-01 §6.7.2
@@ -1597,7 +1620,7 @@ each of them as that mode's narrowing:
 - **A text body's shaping.** §7's grade is read off the body's markup (`ShapeTextRules`) and a diagnose
   gives it — the `F-LAY-textbox` and its W4209 rows — but lays nothing out. So **W4208**, whose count
   is of runs that were emitted, is a conversion's alone, as are FS-06's own rows for the body, and as is the one
-  **W4209** that turns on the drawn face: lines that do not fit and cannot be counted (§7.4), which makes the body
+  **W4209** that turns on the fonts: lines that do not fit and cannot be counted (§7.4), which makes the body
   `approximated`.
 
 **The pre-render emitter gave up three of its rows in the same change, and the fourth at RE-1162
@@ -1914,7 +1937,7 @@ build.
 | OPEN-47 | §7.5: **a `wordArtVert` body higher than its box, or of more than one run or paragraph.** §7.5 sends the body to FS-06 §9's upright stack, which is stated over text at one size in one font, and §9 states nothing for a run boundary or a paragraph boundary inside a stack. | **One stack per body, in its first run's face, size, colour, shift and decoration**, the first run being the first that carries characters: every run's and field's characters concatenated, a paragraph boundary and an `a:br` adding no cluster — FS-06 §6.1's dropped line feed in a stacked cell — and the stack placed by `@anchor`, the `@algn` of the first paragraph that carries characters, and `@anchorCtr`. Every such body is `approximated` + W4209. Implemented in `ShapeTextLayout` and `ShapeTextRules`. No committed body states `wordArtVert`, and none of 344 real workbooks does | **Read in part** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Clip turns"): Excel fills a stack down to the box's end and begins the next one to its right, whatever `@vertOverflow` says, and a paragraph begins one too. In Arial at 9 pt the characters stand 11.76 pt below one another and the stacks 11.7 pt apart. Left to read: the same at other sizes and in other faces, and two runs at different sizes and colours. |
 | ~~OPEN-48~~ | §7.5: **the box a turned body is laid out in.** | **CLOSED 2026-12-30 (Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Turns").** A `@vert` that turns the lines by a quarter lays them out along the rect's height. A body turned by its own `@rot` keeps its box and takes it along: at 90° its lines are as long as the box is wide and run out of a flat shape, which is what this row's first reading got wrong. An upright body takes the box as it stands on the page. `LAY/shape-rules`, `LAY/textbox-rich`'s `Vertical 270`, `LAY/shape-rotation`'s `Body Rot90` and `Upright Rotated` | Done. |
 | OPEN-49 | §7.1, §9.1: **a text body inside a group whose child space scales its members.** §9.1 maps a member's `a:off`/`a:ext` onto the group box, and record §3.12 measured that the mapping scales a member's geometry and not its `a:ln/@w` (OPEN-4). Neither says what it does to the member's text — its runs' `@sz` and its body's four insets. | **Neither is scaled**: the body is laid out in the box the mapping gives the member, at the sizes its runs state and with the insets its `a:bodyPr` states — the answer OPEN-4 measured for a line width, the other absolute length a member's markup carries. A scaled group therefore re-wraps its members' text in the larger or smaller box rather than enlarging or shrinking it. Implemented in `ShapeFramePainter`, which hands the layout the member's mapped box, and in `ShapeTextLayout`, which reads the sizes and the insets as stated. `LAY/group-shapes`' `Scaled Text`, at a scale of exactly 2 | Probe: record §3.12's `group-2x` and `group-2x-1y` arrangements with a one-line body at 11 pt in the member, beside the same body ungrouped; read the printed size, the first glyph's x and the baseline against the member's box. |
-| OPEN-50 | §7.2: **the height of a line that holds no text.** ECMA-376 §21.1.2.2.5 sizes a line by "the point size of the largest piece of text within a line", which a line with none does not have: the line an empty paragraph is, the empty line a trailing `a:br` opens, and the line between two adjacent `a:br`s. What the markup carries there is a size for text inserted at that point — a break's `a:rPr` "sets the formatting of text for the line break so that if text is later inserted there" (§21.1.2.2.1), and `a:endParaRPr` holds "the text run properties that are to be used if another run is inserted after the last run" (§21.1.2.2.3). | **That size**: a paragraph's last line takes its `a:endParaRPr`, any other line a break ends takes that break's `a:rPr`, and 11 pt (§7.3) where the element states no `@sz`; a line two line feeds inside one `a:t` leave empty takes the run that the line before it ended in. A line that holds text is sized by its text alone, so a break's size never raises it — a break is not a piece of text. **Measured** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Spacing") for the break, the two breaks and the empty paragraph; the two line feeds are a reading. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Wrap None` ends a line with an `a:br` whose `a:rPr` states no size, so no committed body separates the readings | Probe: a line of 11 pt runs ended by an `a:br` whose `a:rPr` states `sz="2400"`; a paragraph holding only such a break; and an empty paragraph whose `a:endParaRPr` states `sz="2400"` between two of 11 pt. Read every baseline. |
+| OPEN-50 | §7.2: **the height of a line that holds no text.** ECMA-376 §21.1.2.2.5 sizes a line by "the point size of the largest piece of text within a line", which a line with none does not have: the line an empty paragraph is, the empty line a trailing `a:br` opens, and the line between two adjacent `a:br`s. What the markup carries there is a size for text inserted at that point — a break's `a:rPr` "sets the formatting of text for the line break so that if text is later inserted there" (§21.1.2.2.1), and `a:endParaRPr` holds "the text run properties that are to be used if another run is inserted after the last run" (§21.1.2.2.3). | **That size**: a paragraph's last line takes its `a:endParaRPr`, any other line a break ends takes that break's `a:rPr`, and 11 pt (§7.3) where the element states no `@sz`; a line two line feeds inside one `a:t` leave empty takes the run that the line before it ended in. The size of a break never raises a line that holds text; its font does, at the size of the text before it (§7.6). **Measured** (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Spacing") for the break, the two breaks and the empty paragraph; the two line feeds are a reading. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Wrap None` ends a line with an `a:br` whose `a:rPr` states no size, so no committed body separates the readings | Probe: a line of 11 pt runs ended by an `a:br` whose `a:rPr` states `sz="2400"`; a paragraph holding only such a break; and an empty paragraph whose `a:endParaRPr` states `sz="2400"` between two of 11 pt. Read every baseline. |
 | OPEN-51 | §7.2, §7.3: **a paragraph that states no `@marL` or `@indent`.** ECMA-376 §21.1.2.2.7 states both defaults — "If this attribute is omitted, then a value of 347663 is implied" for `@marL`, and −342900 for `@indent` — which would put a paragraph's first line 4763 EMU (0.375 pt) inside the body rect and every later line 27.37 pt inside it. Record §3.7 measured a paragraph stating neither (`<a:pPr algn="l"/>`, row 10, all four insets zero) printing its first line at 79.22 pt against a frame edge of 79.2 — at the edge, not 0.375 pt in. | **Both zero**: every line of a paragraph that states neither starts at the body rect's left edge — the measured first line, and the same edge for every line a wrap adds, which §3.7's single-line bodies under `wrap="none"` could not show. Implemented in `ShapeTextLayout`; driven by `ShapeTextLayoutTests`. `LAY/textbox-rich`'s `Wrap Square` and `Norm Autofit` wrap with no `a:pPr` at all | Probe: one paragraph long enough to take three lines under `wrap="square"`, stating no `a:pPr` attribute, beside the same paragraph with `marL="0" indent="0"` as the control; read each line's x. |
 | OPEN-52 | §7.3: **a run's properties §7.3 does not name.** §7.3 states a run's face, size, colour ladder, `@u`/`@strike`, `@baseline`, `a:fld`, `a:br`, `a:tab` and bullets. `CT_TextCharacterProperties` (ECMA-376 Part 1 §21.1.2.3.9) holds more that changes the ink — a fill other than `a:solidFill` (`a:noFill`, `a:gradFill`, `a:blipFill`, `a:pattFill`, `a:grpFill`), a text outline `a:ln`, `a:highlight` (§21.1.2.3.4), an underline's own `a:uLn` or `a:uFill` (§21.1.2.3.14, §21.1.2.3.12), `a:hlinkClick` (§21.1.2.3.5), `a:rtl` (§21.1.2.2.8), `@cap`, `@spc`, `@kern` and `@normalizeH` — and neither document says how any of it is drawn. | **`a:noFill` draws no ink**: it "specifies that no fill is applied to the parent element" (§20.1.8.44), so the run's text and its rules put nothing on the page, and the run keeps its advance in the line as a run of spaces keeps its; `rendered`. **The rest are drawn as if absent and reported**, `approximated` + W4209, in two classes. *Paint*: a gradient, picture, pattern or group fill takes §7.3's ladder; an `a:ln` stating a paint is not stroked, while one stating none, or `a:noFill`, paints nothing — §5's measured reading of an outline (OPEN-12), taken here for a text outline — and is not reported; a highlight is not painted; an underline's own line or fill, on a run that draws an underline, is drawn as FS-06 §8's rule in the run's colour; and a hyperlink, whose colour §21.1.2.3.5 leaves to "the generating application", is drawn in the ladder's. *Typography*: `@cap` `small` or `all` leaves the characters as stored; an `@spc` other than 0 adds no spacing; `@normalizeH` equalises nothing; and an `a:rtl` whose `@val` is true neither takes the `a:cs` face nor turns its neutral characters, `@val` being false where omitted. **Read for nothing**: `a:ea`, `a:cs` and `a:sym`, because §7.3's face is `a:latin` and FS-06 §6.4's chain chooses the face for a character it lacks; `a:hlinkMouseOver`, a pointer's hover, which prints nothing; `a:uLnTx` and `a:uFillTx`, which say the underline follows the text, as it is drawn; `@lang` and `@altLang`, because FS-06 §6 takes the language from its own itemization; `@kumimoji`, numbers in east-asian vertical text, which §7.5 draws as `vert` and reports; and `@noProof`, `@dirty`, `@err`, `@smtClean`, `@smtId` and `@bmk`, which are editing state. Implemented in `DrawingMlReader`, `ShapeTextRules` and `ShapeTextLayout`; driven by `ShapeReaderTests`, `ShapeTextRulesTests` and `ShapeTextLayoutTests`. No committed body states any of them | Probe: one text box per property, each run beside a plain control — the four fills other than solid and `a:noFill`, an `a:ln` with a solid fill at 1 pt, a yellow `a:highlight`, `u="sng"` under a red `a:uLn w="38100"`, an `a:hlinkClick`, `a:rtl val="1"` over Latin text and over Arabic, `cap="small"`, `cap="all"`, `spc="500"` and `normalizeH="1"`; read each glyph's position and colour and every other path in the export. |
 | OPEN-53 | §7.2: **body and paragraph attributes §7.2 does not name.** `a:bodyPr` (ECMA-376 Part 1 §21.1.2.1.1) holds `@numCol`, `@spcCol`, `@rtlCol`, `@compatLnSpc`, `@spcFirstLastPara`, `@forceAA`, `@fromWordArt` and an `a:flatTx` child; `a:pPr` (§21.1.2.2.7) holds `@marR`, `@fontAlgn`, `@rtl`, `@latinLnBrk`, `@eaLnBrk`, `@hangingPunct`, `@defTabSz` and an `a:tabLst` child. §7.2 names none of them. | **Two the standard states in full are laid out as stated**, `rendered`: `@marR` — "the text body inset and the marR attributes are additive", 0 where omitted — ends every line of its paragraph that far inside the body rect's right edge, and `@spcFirstLastPara`, false where omitted, lets the body's first `a:spcBef` and last `a:spcAft` count only where it is true. **Six are laid out as if absent and reported**, `approximated` + W4209: `@numCol` above 1 (one column is drawn); `@compatLnSpc="1"`, a spacing "decided in a simplistic manner" with no arithmetic stated (§7.2's pitch is drawn); a `@fontAlgn` of `t`, `ctr` or `b` (every run of a line sits on one baseline, which is `base`, what an absent `@fontAlgn` states — `auto` is drawn as `base` and not reported); `@rtl="1"` (the paragraph is laid out left to right); and `@eaLnBrk="0"` and `@hangingPunct="1"`, because FS-03 §8.5's breaker — UAX #14, by FS-06 §12 — reads neither: it breaks between ideographs and, by its LB13, never before a closing mark or a full stop, which are the two attributes' defaults and are not reported. **Read for nothing**: `@spcCol` and `@rtlCol`, which space and order columns that are not drawn; `@forceAA`, an anti-aliasing hint; `@fromWordArt`, a record of where the text came from; `a:flatTx`, which keeps the text out of a 3-D scene that is not drawn; `@defTabSz` and `a:tabLst`, because a tab is drawn as U+0020 (FS-06 OPEN-6), where Excel goes to a stop; and `@latinLnBrk`, because Excel divides a word wider than the box whether it is 1 or 0 (§7.2). It has a part in **Korean** (Excel 16.0.20625, 31 December 2026; one paragraph in seven widths): with `@lang` `ko-KR` a line ends at the spaces only, whatever `@eaLnBrk` says, and with `@latinLnBrk` 1, with `@lang` `en-US` or without one between any two syllables. Here it always may end between two syllables, because `@lang` is not read; a body with such a line is `approximated` + W4209. Implemented in `DrawingMlReader`, `ShapeTextRules` and `ShapeTextLayout`; driven by `ShapeReaderTests`, `ShapeTextRulesTests` and `ShapeTextLayoutTests`. No committed body states any of them | Probe: two paragraphs each with 12 pt `a:spcBef` and `a:spcAft`, under `spcFirstLastPara` 0 and 1 and under `@anchor` `t` and `b`; a right-aligned paragraph at `marR="254000"`; a body at `numCol="2"`; one at `compatLnSpc="1"` beside the same at 0; a line of 9 pt and 24 pt runs under each `@fontAlgn`; an `rtl="1"` paragraph of Latin text; a line of ideographs and one ending in a full stop that does not fit, under `eaLnBrk="0"` and `hangingPunct="1"`. Read every baseline and glyph x. |

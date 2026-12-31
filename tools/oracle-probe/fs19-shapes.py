@@ -1069,6 +1069,120 @@ def left_out():
     return pages, {}
 
 
+def faces():
+    """How high a line is in every face of spec/fonts/excel-line-metrics.txt, and in one that Windows does not know."""
+    zero = 'lIns="0" tIns="0" rIns="0" bIns="0" '
+    grey = '<a:ln w="3175">%s</a:ln>' % rgb("808080")
+    table = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt")
+    with open(table, encoding="utf-8") as rows:
+        fields = [row.split(";") for row in rows if row.count(";") > 7 and not row.startswith(("#", "text", "advances"))]
+    families = list(dict.fromkeys(f[0] for f in fields))
+    run = lambda points, face, more="", attributes="": ' sz="%d"%s><a:latin typeface="%s"%s/>' % (points * 100, more, face, attributes)
+    pages = []
+
+    def two_lines(page, at, face, points, more="", attributes="", across=9, wide=60, high=84):
+        text = body(para("Hxg", run(points, face, more, attributes)) * 2, zero + 'wrap="none"')
+        page.put(("%s;%s;%s;%s" % (face, more, attributes, points)).replace('"', "'"), (wide * (at % across), high * (at // across), wide - 4, high - 4), fill=NO_FILL, look=style(), text=text)
+
+    for part in range(0, len(families), 72):
+        page = Page("Every face %d" % (1 + part // 72), ONE)
+        for at, face in enumerate(families[part:part + 72]):
+            two_lines(page, at, face, 24)
+        pages.append(page)
+
+    # Every row of the table once more, in its own weight and slope and at a size that is no whole number of pixels.
+    slopes = {"r": "", "b": ' b="1"', "i": ' i="1"', "bi": ' b="1" i="1"'}
+    page = Page("Every style", ONE)
+    for at, (face, first) in enumerate((f[0], f[1].split()[0]) for f in fields):
+        two_lines(page, at, face, 11, slopes[first], across=12, wide=45, high=38)
+    pages.append(page)
+
+    page = Page("Unknown", ONE)
+    names = ("Helvetica", "Times", "Courier", "Geneva", "Frutiger 45 Light", "Nosuch", "Nosuch Sans", "Nosuch Serif", "Nosuch Mono", "Lato", "Roboto", "Century Schoolbook", "Cambria Math", "Tw Cen MT")
+    hints = ("", ' pitchFamily="34" charset="0"', ' pitchFamily="18" charset="0"', ' pitchFamily="49" charset="0"', ' panose="020B0604020202020204" pitchFamily="34" charset="0"',
+             ' panose="02020603050405020304" pitchFamily="18" charset="0"', ' panose="02070309020205020404" pitchFamily="49" charset="0"', ' pitchFamily="66" charset="0"', ' pitchFamily="2" charset="2"')
+    for at, (face, attributes) in enumerate([(n, "") for n in names] + [("Nosuch", h) for h in hints[1:]] + [("Geneva", h) for h in hints[1:4]]):
+        two_lines(page, at, face, 24, attributes=attributes)
+    pages.append(page)
+
+    # Faces that the table does not have: Office's and Windows' own, East Asian ones among them, and names of other systems.
+    page = Page("Other faces", ONE)
+    others = ("Century Schoolbook", "Cambria Math", "Tw Cen MT", "Franklin Gothic Book", "Segoe UI Semilight", "Segoe UI Black", "Segoe UI Symbol", "Segoe UI Emoji", "Segoe UI Variable",
+              "Segoe Print", "Bahnschrift", "Cascadia Code", "Cascadia Mono", "Sitka Text", "Ebrima", "Nirmala UI", "Leelawadee UI", "Sylfaen", "Perpetua", "Bell MT",
+              "Bodoni MT", "Goudy Old Style", "Lucida Bright", "Arial Rounded MT Bold", "Candara Light", "Corbel Light", "Monotype Corsiva", "Papyrus", "MS Reference Sans Serif", "Lato", "Roboto",
+              "Open Sans", "Avenir Next LT Pro", "Univers", "Segoe Pro Semibold", "Yu Gothic UI", "Yu Gothic Light", "Yu Mincho", "MS Mincho", "MS PMincho", "MingLiU", "NSimSun", "SimSun-ExtB", "KaiTi", "FangSong",
+              "DengXian", "Microsoft JhengHei", "Microsoft YaHei UI", "Malgun Gothic Semilight", "Arial Unicode MS", "BIZ UDGothic", "Helv", "Tms Rmn", "Monaco", "Palatino", "New York",
+              "Swiss 721", "MS Sans Serif", "MS Serif", "System", "Noto Sans", "Helvetica Neue", "Menlo", "Calisto MT", "&#65325;&#65331; &#65328;&#12468;&#12471;&#12483;&#12463;", "&#23435;&#20307;")
+    for at, face in enumerate(others):
+        two_lines(page, at, face, 24)
+    pages.append(page)
+
+    # Two faces in one line, the space around paragraphs in per cent, and an empty line.
+    page = Page("Mixed", ONE)
+    piece = lambda points, face, text: '<a:r><a:rPr lang="en-US"%s</a:rPr><a:t>%s</a:t></a:r>' % (run(points, face), text)
+    pairs = (("Arial", "Segoe UI"), ("Segoe UI", "Arial"), ("Georgia", "Segoe UI"), ("Arial", "Courier New"), ("Courier New", "Arial"), ("Calibri", "Georgia"))
+    for at, (one, other) in enumerate(pairs):
+        for row, (a, b) in enumerate(((24, 24), (24, 23), (23, 24))):
+            text = body(("<a:p>%s%s</a:p>" % (piece(a, one, "H"), piece(b, other, "x"))) * 2, zero + 'wrap="none"')
+            page.put("%s %d and %s %d" % (one, a, other, b), (60 * at, 84 * row, 56, 80), fill=NO_FILL, look=style(), text=text)
+    spaced = lambda value: "<a:pPr><a:lnSpc>%s</a:lnSpc></a:pPr>" % ('<a:spcPct val="%d"/>' % (value * 1000) if value > 0 else '<a:spcPts val="%d"/>' % (-value * 100))
+    percent = lambda side, value: '<a:pPr><a:%s><a:spcPct val="%d"/></a:%s></a:pPr>' % (side, value * 1000, side)
+    for at, face in enumerate(("Segoe UI", "Georgia", "Calibri", "Arial", "Aptos Narrow", "Verdana")):
+        for row, properties in enumerate((percent("spcBef", 100), percent("spcAft", 50), "", None)):
+            text = para("Hx", run(24, face), properties) * 2 if properties is not None else (
+                para("Hx", run(24, face)) + '<a:p><a:endParaRPr lang="en-US"%s</a:endParaRPr></a:p>' % run(24, face) + para("Hx", run(24, face)))
+            page.put("%s %d" % (face, row), (60 * at, 260 + 100 * row, 56, 96), fill=NO_FILL, look=style(), text=body(text, zero + 'wrap="none"'))
+    # Two faces in one line under a spacing, and what stands in a line without being its text: blanks, the paragraph's end, a break, a bullet.
+    cases = [(first + second, properties) for first, second in ((piece(24, "Arial", "H"), piece(24, "Courier New", "x")), (piece(24, "Arial", "H"), piece(23, "Segoe UI", "x")))
+             for properties in (spaced(80), spaced(150), spaced(200), spaced(-30), percent("spcBef", 100))]
+    asian = lambda text: '<a:r><a:rPr lang="ja-JP" sz="2400"><a:latin typeface="Calibri"/><a:ea typeface="MS PGothic"/></a:rPr><a:t>%s</a:t></a:r>' % text
+    raised = lambda face: '<a:r><a:rPr lang="en-US"%s</a:rPr><a:t>x</a:t></a:r>' % run(24, face, ' baseline="30000"')
+    listed = lambda face, sign: '<a:pPr marL="254000" indent="-254000"><a:buFont typeface="%s"/><a:buChar char="%s"/></a:pPr>' % (face, sign)
+    plain = piece(24, "Arial", "H")
+    cases += [(plain + piece(24, "Segoe UI", "   "), ""), (plain + '<a:endParaRPr lang="en-US"%s</a:endParaRPr>' % run(24, "Segoe UI"), ""), (plain + '<a:br><a:rPr lang="en-US"%s</a:rPr></a:br>' % run(24, "Segoe UI") + plain, ""),
+              (plain, listed("Segoe UI Symbol", "&#8226;")), (plain, listed("Wingdings", "&#167;")), (asian("&#26085;&#26412;"), ""), (asian("H&#26412;"), ""), (asian("Hx"), ""), (plain + raised("Segoe UI"), ""), (plain + raised("Arial"), "")]
+    for at, (runs, properties) in enumerate(cases):
+        page.put("case %d" % at, (365 + 60 * (at % 3), 98 * (at // 3), 56, 94), fill=NO_FILL, look=style(), text=body(("<a:p>%s%s</a:p>" % (properties, runs)) * 2, zero + 'wrap="none"'))
+    pages.append(page)
+
+    # What ends a line of 12 pt Arial, a paragraph's end or a break, in another face and at another size. The two lines below are plain.
+    page = Page("Ends", ONE)
+    mark = lambda kind, points, face="", more="": '<a:%s lang="en-US"%s%s</a:%s>' % (
+        kind, ' sz="%d"' % (points * 100) if points else "", more + ('><a:latin typeface="%s"/>' % face if face else ">"), kind)
+    end = lambda *look, **more: mark("endParaRPr", *look, **more)
+    broken = lambda *look: "<a:br>%s</a:br>" % mark("rPr", *look) + small
+    small, tiny = piece(12, "Arial", "H"), piece(9, "Arial", "x")
+    cases = [("", small + end(*look)) for look in ((24, "Arial"), (24, "Segoe UI"), (12, "Segoe UI"), (6, "Segoe UI"), (0, "Segoe UI"), (0,), (12,), (6,), (24,), (12, "Courier New"), (24, "Courier New"), (12, "Meiryo"))]
+    cases += [("", small + broken(*look)) for look in ((24, "Arial"), (24, "Segoe UI"), (12, "Segoe UI"), (6, "Segoe UI"), (0,), (12,))] + [("", small + "<a:br/>" + small)]
+    cases += [("", tiny + small + end(24, "Segoe UI")), ("", small + tiny + end(24, "Segoe UI")), ("", tiny + end(12, "Segoe UI")), ("", tiny + end(0,)),
+              (spaced(150), small + end(24, "Segoe UI")), (spaced(80), small + end(12, "Segoe UI")), ("", small + end(12, "Segoe UI", more=' b="1"')),
+              ("", piece(12, "Arial", "HH HH HH") + end(12, "Segoe UI")), ("", piece(12, "Arial", "HH HH HH") + end(24, "Segoe UI")), ("", piece(12, "Segoe UI", "H") + end(12, "Arial")), ("", small + tiny + end(9, "Segoe UI"))]
+    # And what else may say which font that is, or how large: the level's font, the paragraph's, a scale of the text, a raised run, a field.
+    given = '<a:defRPr><a:latin typeface="Segoe UI"/></a:defRPr>'
+    cases += [("level", small + end(12,)), ("level", small), ("<a:pPr>%s</a:pPr>" % given, small + end(12,)), ("scale", small + end(24, "Segoe UI")),
+              ("", '<a:r><a:rPr lang="en-US"%s</a:rPr><a:t>H</a:t></a:r>' % run(12, "Arial", ' baseline="30000"') + end(12, "Segoe UI")),
+              ("", '<a:fld id="{B5A2C0D4-0000-4000-8000-000000000001}" type="TxLink"><a:rPr lang="en-US"%s</a:rPr><a:t>H</a:t></a:fld>' % run(12, "Arial") + end(12, "Segoe UI"))]
+    for at, (properties, runs) in enumerate(cases):
+        text = body("<a:p>%s%s</a:p><a:p>%s</a:p><a:p>%s</a:p>" % (properties if "<" in properties else "", runs, small, small),
+                    zero + ("" if "HH HH" in runs else 'wrap="none"'), "<a:lvl1pPr>%s</a:lvl1pPr>" % given if properties == "level" else "")
+        if properties == "scale":
+            text = text.replace("/><a:lstStyle>", '><a:normAutofit fontScale="50000"/></a:bodyPr><a:lstStyle>', 1)
+        page.put("end %d" % at, (58 * (at % 9), 10 + 118 * (at // 9), 30 if "HH HH" in runs else 50, 114), fill=NO_FILL, look=style(), line=grey, text=text)
+    pages.append(page)
+
+    # Four lines in a box for fewer, in faces another one stands in for. Every line says which box it is of.
+    page = Page("Clip faces", ONE)
+    lasting = lambda text: text.replace('vertOverflow="overflow" horzOverflow="overflow"', 'vertOverflow="clip" horzOverflow="clip"')
+    shares = (1.02, 1.98, 2.02, 2.1, 2.98, 3.02, 3.2, 3.98, 4.02)
+    for row, (face, height) in enumerate((("Georgia", 2327), ("Segoe UI", 2724), ("Aptos Narrow", 2631), ("Verdana", 2489), ("Garamond", 2304), ("Tahoma", 2472), ("Trebuchet MS", 2378), ("Century Gothic", 2511), ("Nosuch", 2355))):
+        for at, share in enumerate(shares):
+            text = "".join(para("n%d%dl%d" % (row, at, i), run(9, face)) for i in range(1, 5))
+            page.put("%s, %s lines" % (face, share), (58 * at, 78 * row, 50, share * height * 9 / 2048), fill=NO_FILL, look=style(), line=grey,
+                     text=lasting(body(text, zero + ('anchor="b"' if at % 2 else ""))))
+    pages.append(page)
+    return pages, {}
+
+
 def more_charts():
     pages, parts = [], []
     for at, turn in enumerate((45, 60, 120, 270), 1):
@@ -1199,6 +1313,7 @@ def rules():
     clip = lambda text: text.replace('vertOverflow="overflow" horzOverflow="overflow"', 'vertOverflow="clip" horzOverflow="clip"')
     spaced = lambda value: '<a:pPr><a:lnSpc><a:spcPct val="%d"/></a:lnSpc></a:pPr>' % (value * 1000)
     words = '<a:pPr algn="%s"/>'
+    inside = lambda face, text: '<a:r><a:rPr sz="1200"><a:latin typeface="%s"/></a:rPr><a:t>%s</a:t></a:r>' % (face, text)
     more = [("two of four lines", 30, clip(body(four, plain))), ("two of four, in the middle", 30, clip(body(four, plain + 'anchor="ctr"'))),
             ("two of four, at the bottom", 30, clip(body(four, plain + 'anchor="b"'))), ("cut across", 30, clip(body(para("too long for its box", ' sz="1200">'), 'lIns="127000" tIns="0" wrap="none"'))),
             ("upright, lower than its insets", 5, clip(body(para("low", ' sz="1000">'), 'tIns="50800" bIns="50800" upright="1"'))),
@@ -1211,7 +1326,13 @@ def rules():
             ("a bullet in its level's font", 30, body(para("item", properties='<a:pPr><a:buChar char="-"/></a:pPr>'), plain,
                                                       level(1, ' marL="228600" indent="-228600"', more='<a:buFont typeface="Wingdings"/>'))),
             ("a run of one space", 30, body("<a:p><a:r><a:rPr sz=\"1000\" b=\"1\"/><a:t>two</a:t></a:r><a:r><a:rPr sz=\"1000\"/><a:t> </a:t></a:r><a:r><a:rPr sz=\"1000\"/>"
-                                            "<a:t>words</a:t></a:r></a:p>", plain))]
+                                            "<a:t>words</a:t></a:r></a:p>", plain)),
+            ("three of four, as high as the file's font", 35, clip(body("".join(para("line %d" % n, ' sz="1000"><a:latin typeface="Georgia"/>') for n in (1, 2, 3, 4)), plain))),
+            ("other fonts in a line and at its end", 72, body(
+                "<a:p>%s%s</a:p><a:p>%s%s</a:p>%s" % (inside("Arial", "One"), inside("Segoe UI", " and two"), inside("Arial", "An end"),
+                                                      '<a:endParaRPr sz="1800"><a:latin typeface="Segoe UI"/></a:endParaRPr>', para("Plain", ' sz="1200"><a:latin typeface="Arial"/>') * 2), plain)),
+            ("fonts of other rules", 72, body("".join(para(text, ' sz="1200"><a:latin typeface="%s"/>' % face) for face, text in (
+                ("Aptos Narrow", "Aptos"), ("MS PGothic", "Gothic"), ("No such font", "Nobody's"), ("Arial", "Plain"))), plain))]
     for at, (name, height, text) in enumerate(more):
         page.put(name, (10 + 98 * (at % 5), 380 + 80 * (at // 5), 88, height), fill=NO_FILL, line='<a:ln w="3175">%s</a:ln>' % rgb("808080"), look=style(), text=text)
     pages.append(page)
@@ -1297,7 +1418,7 @@ def spec(directory):
 
 BOOKS = dict(colours=colours, lines=lines, flat=flat, charts=charts, text=text_pages, pictures=pictures, gradients=gradients,
              refused=refused, more=more_pages, moregradients=more_gradients, wrapping=wrapping, kerning=kerning, edges=edges, morecharts=more_charts,
-             overflow=overflow, flatpresets=flat_presets, leftout=left_out)
+             overflow=overflow, flatpresets=flat_presets, leftout=left_out, faces=faces)
 
 
 def author(directory):

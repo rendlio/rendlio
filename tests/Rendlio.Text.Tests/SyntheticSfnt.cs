@@ -328,6 +328,9 @@ internal static class SyntheticSfnt
     /// <param name="strikeoutPosition"><c>yStrikeoutPosition</c>, at offset 28.</param>
     /// <param name="xHeight"><c>sxHeight</c>, at offset 86. Version 2 or above only.</param>
     /// <param name="capHeight"><c>sCapHeight</c>, at offset 88. Version 2 or above only.</param>
+    /// <param name="selection"><c>fsSelection</c>, at offset 62: REGULAR where not given.</param>
+    /// <param name="typographic">The three typographic numbers, at offsets 68, 70 and 72.</param>
+    /// <param name="codePages"><c>ulCodePageRange1</c>, at offset 78. Version 1 or above only.</param>
     /// <returns>The table bytes.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A non-zero height was asked for at a version whose table has no field to put it in.
@@ -339,7 +342,10 @@ internal static class SyntheticSfnt
         int strikeoutSize,
         int strikeoutPosition,
         int xHeight = 0,
-        int capHeight = 0)
+        int capHeight = 0,
+        int selection = 0x0040,
+        (int Ascender, int Descender, int LineGap)? typographic = null,
+        uint codePages = 0)
     {
         bool hasHeights = version >= 2;
         if (!hasHeights && (xHeight != 0 || capHeight != 0))
@@ -363,21 +369,23 @@ internal static class SyntheticSfnt
         os2.Pad(10);                    // panose
         os2.Pad(16);                    // ulUnicodeRange1..4
         os2.Tag("REND");                // achVendID
-        os2.UInt16(0x0040);             // fsSelection — REGULAR
+        os2.UInt16(selection);          // fsSelection
         os2.UInt16(0x0020);             // usFirstCharIndex
         os2.UInt16(0xFFFF);             // usLastCharIndex
 
-        // Deliberately unlike either pair FS-06 §5 does name — see the remarks.
-        os2.Int16(1);                   // sTypoAscender
-        os2.Int16(-1);                  // sTypoDescender
-        os2.Int16(1);                   // sTypoLineGap
+        // Unless a test asks: deliberately unlike either pair FS-06 §5 does name — see the remarks.
+        (int ascender, int descender, int lineGap) = typographic ?? (1, -1, 1);
+        os2.Int16(ascender);            // sTypoAscender
+        os2.Int16(descender);           // sTypoDescender
+        os2.Int16(lineGap);             // sTypoLineGap
 
         os2.UInt16(windowsAscent);
         os2.UInt16(windowsDescent);
 
         if (version >= 1)
         {
-            os2.Pad(8);                 // ulCodePageRange1..2
+            os2.UInt32(codePages);      // ulCodePageRange1
+            os2.Pad(4);                 // ulCodePageRange2
         }
 
         if (hasHeights)
@@ -415,7 +423,7 @@ internal static class SyntheticSfnt
     /// </summary>
     /// <param name="unitsPerEm">The em square, the denominator of every §5 ratio.</param>
     /// <param name="hhea">The <c>hhea</c> table, from <see cref="Hhea(ushort, int, int, int)"/>.</param>
-    /// <param name="os2">The <c>OS/2</c> table, from <see cref="Os2(int, int, int, int, int, int, int)"/>.</param>
+    /// <param name="os2">The <c>OS/2</c> table, from the <c>Os2</c> above that takes a version.</param>
     /// <param name="post">The <c>post</c> table, from <see cref="Post(int, int)"/>.</param>
     /// <returns>The font file.</returns>
     internal static byte[] MetricsFont(ushort unitsPerEm, byte[] hhea, byte[] os2, byte[] post) =>

@@ -6,7 +6,7 @@ namespace Rendlio.Text;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This half does no arithmetic and applies none of §5's precedence: it reads twelve numbers and
+/// This half does no arithmetic and applies none of §5's precedence: it reads the numbers and
 /// says which of them the font actually declared. The precedence — "hhea wins", the
 /// <c>usWinAscent</c>/<c>usWinDescent</c> fallback, the 0.7/0.5 em cap- and x-height defaults — is
 /// FS-06 §5's rule and lives in <see cref="FontMeasurement.ReadMetrics"/>, where it can be read
@@ -50,11 +50,32 @@ internal readonly struct SfntDesignMetrics
     /// <summary>Offset of <c>yStrikeoutPosition</c> within <c>OS/2</c>.</summary>
     private const int Os2StrikeoutPositionOffset = 28;
 
+    /// <summary>Offset of <c>fsSelection</c> within <c>OS/2</c>.</summary>
+    private const int Os2SelectionOffset = 62;
+
+    /// <summary><c>fsSelection</c> bit 7, <c>USE_TYPO_METRICS</c>.</summary>
+    private const int SelectionUsesTypographic = 0x0080;
+
+    /// <summary>Offset of <c>sTypoAscender</c> within <c>OS/2</c>.</summary>
+    private const int Os2TypographicAscenderOffset = 68;
+
+    /// <summary>Offset of <c>sTypoDescender</c> within <c>OS/2</c>.</summary>
+    private const int Os2TypographicDescenderOffset = 70;
+
+    /// <summary>Offset of <c>sTypoLineGap</c> within <c>OS/2</c>.</summary>
+    private const int Os2TypographicLineGapOffset = 72;
+
     /// <summary>Offset of <c>usWinAscent</c> within <c>OS/2</c>.</summary>
     private const int Os2WindowsAscentOffset = 74;
 
     /// <summary>Offset of <c>usWinDescent</c> within <c>OS/2</c>.</summary>
     private const int Os2WindowsDescentOffset = 76;
+
+    /// <summary>Offset of <c>ulCodePageRange1</c> within <c>OS/2</c>. Present from version 1.</summary>
+    private const int Os2CodePagesOffset = 78;
+
+    /// <summary>Bits 17 to 20 of <c>ulCodePageRange1</c>: Japanese, simplified Chinese, Korean and traditional Chinese.</summary>
+    private const uint EastAsianCodePages = 0x001E0000;
 
     /// <summary>Offset of <c>sxHeight</c> within <c>OS/2</c>. Present from version 2.</summary>
     private const int Os2XHeightOffset = 86;
@@ -78,6 +99,11 @@ internal readonly struct SfntDesignMetrics
         short hheaLineGap,
         ushort windowsAscent,
         ushort windowsDescent,
+        bool usesTypographic,
+        short typographicAscender,
+        short typographicDescender,
+        short typographicLineGap,
+        bool isEastAsian,
         short capHeight,
         short xHeight,
         short underlinePosition,
@@ -91,6 +117,11 @@ internal readonly struct SfntDesignMetrics
         HheaLineGap = hheaLineGap;
         WindowsAscent = windowsAscent;
         WindowsDescent = windowsDescent;
+        UsesTypographic = usesTypographic;
+        TypographicAscender = typographicAscender;
+        TypographicDescender = typographicDescender;
+        TypographicLineGap = typographicLineGap;
+        IsEastAsian = isEastAsian;
         CapHeight = capHeight;
         XHeight = xHeight;
         UnderlinePosition = underlinePosition;
@@ -119,6 +150,24 @@ internal readonly struct SfntDesignMetrics
     /// is already the sign convention <see cref="FontMetrics.Descent"/> wants.
     /// </summary>
     internal ushort WindowsDescent { get; }
+
+    /// <summary>Whether <c>OS/2.fsSelection</c> asks for the typographic three below in place of the Windows pair.</summary>
+    internal bool UsesTypographic { get; }
+
+    /// <summary><c>OS/2.sTypoAscender</c>.</summary>
+    internal short TypographicAscender { get; }
+
+    /// <summary><c>OS/2.sTypoDescender</c> — negative in a sane font.</summary>
+    internal short TypographicDescender { get; }
+
+    /// <summary><c>OS/2.sTypoLineGap</c>.</summary>
+    internal short TypographicLineGap { get; }
+
+    /// <summary>
+    /// Whether <c>OS/2.ulCodePageRange1</c> names Japanese, Chinese or Korean. False for a table that is too old, or too
+    /// short, to have the field.
+    /// </summary>
+    internal bool IsEastAsian { get; }
 
     /// <summary><c>OS/2.sCapHeight</c>, or zero when the table's version predates the field.</summary>
     internal short CapHeight { get; }
@@ -164,6 +213,7 @@ internal readonly struct SfntDesignMetrics
         // arrive here as a negative number that compares below the threshold.
         ushort os2Version = os2.ReadUInt16(Os2VersionOffset);
         bool hasHeights = os2Version >= Os2FirstVersionWithHeights;
+        bool hasCodePages = os2Version >= 1 && os2.Length >= Os2CodePagesOffset + sizeof(uint);
 
         return new SfntDesignMetrics(
             unitsPerEm,
@@ -172,6 +222,11 @@ internal readonly struct SfntDesignMetrics
             hhea.ReadInt16(HheaLineGapOffset),
             os2.ReadUInt16(Os2WindowsAscentOffset),
             os2.ReadUInt16(Os2WindowsDescentOffset),
+            (os2.ReadUInt16(Os2SelectionOffset) & SelectionUsesTypographic) != 0,
+            os2.ReadInt16(Os2TypographicAscenderOffset),
+            os2.ReadInt16(Os2TypographicDescenderOffset),
+            os2.ReadInt16(Os2TypographicLineGapOffset),
+            hasCodePages && (os2.ReadUInt32(Os2CodePagesOffset) & EastAsianCodePages) != 0,
             hasHeights ? os2.ReadInt16(Os2CapHeightOffset) : (short)0,
             hasHeights ? os2.ReadInt16(Os2XHeightOffset) : (short)0,
             post.ReadInt16(PostUnderlinePositionOffset),

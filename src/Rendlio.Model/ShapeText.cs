@@ -395,9 +395,9 @@ public abstract record TextRun
     /// <summary><c>a:br</c> — a hard break (FS-19 §7.3).</summary>
     /// <param name="Properties">
     /// The break's own <c>a:rPr</c>, or null. Carried because it is the formatting of text inserted at
-    /// the break (ECMA-376 Part 1 §21.1.2.2.1), which is the size of the line the break ends where that
-    /// line holds no text of its own (FS-19 OPEN-50) — the one thing a break contributes to a laid-out
-    /// body besides the break itself.
+    /// the break (ECMA-376 Part 1 §21.1.2.2.1): its size is that of the line the break ends where that
+    /// line holds no text of its own (FS-19 OPEN-50), and its font counts towards the height of any line it
+    /// ends (FS-19 §7.6).
     /// </param>
     public sealed record Break(TextRunProperties? Properties) : TextRun;
 }
@@ -479,7 +479,9 @@ public sealed record ParagraphProperties(
 /// <param name="EndProperties">
 /// <c>a:endParaRPr</c>, or null when the paragraph states none. Kept because it is the only thing
 /// an <b>empty</b> paragraph states about its own height — a blank line between two paragraphs is
-/// as tall as this record says and as tall as nothing else does.
+/// as tall as this record says and as tall as nothing else does — and because it counts towards the
+/// height of the last line of any other (FS-19 §7.6). An element that says nothing is
+/// <see cref="TextRunProperties.Inherited"/> and not null, for that line has it all the same.
 /// </param>
 public sealed record TextParagraph(
     ParagraphProperties? Properties,
