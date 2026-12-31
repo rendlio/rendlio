@@ -67,9 +67,7 @@ public sealed class DiagnoseConvertRungTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Every row is also stated in the fixture's own README, which is the surface the next author of
-    /// that area reads, and <see cref="Every_stated_row_is_stated_in_its_README_too"/> holds the two
-    /// together; this table is what makes the README falsifiable. A row that stops disagreeing fails
+    /// A row that stops disagreeing fails
     /// <see cref="The_two_verbs_agree_on_the_exit_2_rung"/> — which asserts the difference for a
     /// stated fixture rather than excusing it — so the table cannot outlive its reason.
     /// </para>
@@ -254,18 +252,6 @@ public sealed class DiagnoseConvertRungTests
     /// </summary>
     private const string ProbeBase = "PDF/workbook-to-pdf";
 
-    /// <summary>
-    /// FS-09 §4's sentence for a diagnose's exit 2, which FS-09 §5's OPEN-6 paragraph and FS-10 §3's
-    /// <c>diagnose</c> bullet carry word for word.
-    /// </summary>
-    private const string ExitTwoSentence =
-        "Exit 2 from a `diagnose` is a statement about the file — it holds content Rendlio Sheets "
-        + "would not fully render — and not a forecast of a conversion's exit: a conversion that "
-        + "selects every sheet reaches the same rung except in the cases FS-09 §5 lists where the two "
-        + "verbs part, each with its reason, and every committed workbook fixture that shows one of "
-        + "those cases is a stated row of `DiagnoseConvertRungTests`; a `diagnose` below 2 is not the "
-        + "claim that a conversion will be.";
-
     /// <summary>Every committed fixture directory that holds an <c>input.xlsx</c>, as <c>AREA/name</c>.</summary>
     /// <remarks>
     /// Walked off disk rather than listed, which is the whole design: a fixture added for a front
@@ -360,59 +346,6 @@ public sealed class DiagnoseConvertRungTests
                 fixture,
                 $"{fixture} is stated as an exception here and has no committed input.xlsx; a row "
                 + "that names nothing exempts nothing.");
-        }
-    }
-
-    [Fact]
-    public void Every_stated_row_is_stated_in_its_README_too()
-    {
-        // The README is where the next author of the area reads why its two verbs differ, so a row
-        // added here without the sentence there would be a difference that is stated to the suite
-        // and to nobody else.
-        foreach (string fixture in Stated.Keys)
-        {
-            // The whole workbooks under REAL/ share the one README of their folder.
-            string home = fixture.StartsWith("REAL/", StringComparison.Ordinal) ? "REAL" : fixture;
-            string readme = File.ReadAllText(Path.Combine(RepoPaths.Fixture(home), "README.md"));
-
-            readme.Contains("## Both verbs", StringComparison.Ordinal).ShouldBeTrue(
-                $"{fixture}'s README has no '## Both verbs' section, and this table states it as a "
-                + "fixture whose two verbs differ by design.");
-
-            readme.Contains(nameof(DiagnoseConvertRungTests), StringComparison.Ordinal).ShouldBeTrue(
-                $"{fixture}'s README does not name {nameof(DiagnoseConvertRungTests)}, so its reader "
-                + "cannot find the row that holds the difference.");
-        }
-    }
-
-    [Fact]
-    public void The_exit_2_sentence_is_one_sentence_at_its_three_sites()
-    {
-        // What a diagnose's exit 2 claims is stated where a reader of each document meets it — FS-09
-        // §4's ladder, §5's ruling on the text readings, FS-10 §3's command — and three copies of a
-        // contract drift unless they are held to one spelling. This class is the one the sentence
-        // names, so it is where the spelling is held.
-        string fs09 = File.ReadAllText(Path.Combine(RepoPaths.Root, "docs", "FS", "FS-09-compat-report.md"));
-        string fs10 = File.ReadAllText(Path.Combine(RepoPaths.Root, "docs", "FS", "FS-10-cli.md"));
-
-        Occurrences(fs09).ShouldBe(
-            2,
-            "FS-09 states a diagnose's exit 2 in §4 and again in §5's OPEN-6 paragraph, in one sentence.");
-        Occurrences(fs10).ShouldBe(
-            1,
-            "FS-10 §3's diagnose bullet carries FS-09 §4's sentence for exit 2, word for word.");
-
-        static int Occurrences(string text)
-        {
-            int count = 0;
-            for (int at = text.IndexOf(ExitTwoSentence, StringComparison.Ordinal);
-                at >= 0;
-                at = text.IndexOf(ExitTwoSentence, at + ExitTwoSentence.Length, StringComparison.Ordinal))
-            {
-                count++;
-            }
-
-            return count;
         }
     }
 

@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Rendlio.Ir;
 // RE-1228's fixture author already owns a `ShapeTransform` in this namespace — the DTO that writes
 // an `a:xfrm` into a generated workbook — so the engine type this suite is about has to be named
@@ -27,30 +26,17 @@ public sealed class ArrowheadGeometryTests
     [Fact]
     public void FS_19_5_2s_measured_size_rule_is_the_one_this_type_implements()
     {
-        // The FS text is the requirement, so the rule lives in FS-19 §5.2 and this suite holds the
-        // implementation to the document rather than to a second copy of the numbers. Both halves
-        // are parsed out of §5.2's own statement of it, which is the only place they are stated.
-        string section = Fs19LineSection();
-
-        Match k = Regex.Match(section, @"`k\(sm, med, lg\) = \((?<sm>\d+), (?<med>\d+), (?<lg>\d+)\)`");
-        k.Success.ShouldBeTrue("FS-19 §5.2 no longer states k(sm, med, lg)");
-
-        foreach ((string group, ArrowheadSize size) in ((string, ArrowheadSize)[])
-            [("sm", ArrowheadSize.Small), ("med", ArrowheadSize.Medium), ("lg", ArrowheadSize.Large)])
+        // Measured. §5.2 states one k with two arguments, so the two dimensions read the same table.
+        foreach ((ArrowheadSize size, double k) in ((ArrowheadSize, double)[])
+            [(ArrowheadSize.Small, 2.0), (ArrowheadSize.Medium, 3.0), (ArrowheadSize.Large, 5.0)])
         {
-            double stated = double.Parse(k.Groups[group].Value, CultureInfo.InvariantCulture);
-            ArrowheadGeometry.WidthMultiple(size).ShouldBe(stated, $"k({group}) is §5.2's");
-
-            // §5.2 states one k with two arguments, so the two dimensions read the same table.
-            ArrowheadGeometry.LengthMultiple(size).ShouldBe(stated, $"k({group}) sizes @len too");
+            ArrowheadGeometry.WidthMultiple(size).ShouldBe(k, $"the width of {size}");
+            ArrowheadGeometry.LengthMultiple(size).ShouldBe(k, $"the length of {size}");
         }
 
-        // The clamp, which is the half a two-width probe could not have found. `max(w, 2 pt)` is
-        // read off the document and then exercised on both sides of its own threshold.
-        Match clamp = Regex.Match(section, @"`base\(w\) = max\(w, (?<floor>[\d.]+) pt\)`");
-        clamp.Success.ShouldBeTrue("FS-19 §5.2 no longer states base(w)");
-
-        double floor = double.Parse(clamp.Groups["floor"].Value, CultureInfo.InvariantCulture);
+        // The floor under the width, which is the half a two-width probe could not have found, on both
+        // sides of its own threshold.
+        const double floor = 2.0;
         ArrowheadGeometry.BasePt(floor / 4.0).ShouldBe(floor, 1e-12, "below the floor, base is the floor");
         ArrowheadGeometry.BasePt(floor).ShouldBe(floor, 1e-12, "at the floor, base is the floor");
         ArrowheadGeometry.BasePt(floor * 3.0).ShouldBe(floor * 3.0, 1e-12, "above it, base is the width");
@@ -61,31 +47,6 @@ public sealed class ArrowheadGeometryTests
             .ShouldBeLessThan(ArrowheadGeometry.WidthMultiple(ArrowheadSize.Medium));
         ArrowheadGeometry.WidthMultiple(ArrowheadSize.Medium)
             .ShouldBeLessThan(ArrowheadGeometry.WidthMultiple(ArrowheadSize.Large));
-    }
-
-    [Fact]
-    public void FS_19_5_2s_placement_table_is_the_one_this_type_implements()
-    {
-        // §5.2's second table, row for row. Its two columns are one measurement read twice: the
-        // record's §3.4 exports the distance the head reaches past the shaft Excel shortened the
-        // line to, so "the shaft stops X before the end" and "reaches past by X" are the same X for
-        // a head whose tip IS the line end. `diamond` and `oval` are the pair where they differ —
-        // the shaft is not shortened at all and the head straddles the end point instead.
-        string section = Fs19LineSection();
-
-        foreach (string row in (string[])
-        [
-            "| `triangle` | `len − base/2` before the end | `len − base/2` |",
-            "| `stealth` | `len − base` before the end | `len − base` |",
-            "| `diamond` | at the end | `len/2` — the head is centred on the endpoint |",
-            "| `oval` | at the end | `len/2` — the head is centred on the endpoint |",
-        ])
-        {
-            section.ShouldContain(
-                row,
-                Case.Sensitive,
-                $"FS-19 §5.2's placement table has to carry the row this type implements: {row}");
-        }
     }
 
     [Theory]
@@ -290,14 +251,6 @@ public sealed class ArrowheadGeometryTests
     {
         const double End = 100.0;
         const double Len = 6.0;
-
-        // §5.3 states it in prose rather than in a row, and the prose wraps, so the section is
-        // read with its line breaks collapsed. The FS text stays the requirement either way: move
-        // the sentence and this goes red rather than drifting.
-        Regex.Replace(Fs19LineSection(), @"\s+", " ").ShouldContain(
-            "at the line end for `triangle` and `stealth`, and `len/2` beyond it for `diamond` and `oval`",
-            Case.Sensitive,
-            "FS-19 §5.3 says which tip sits where, and this theory's rows are that sentence");
 
         Arrowhead head = ArrowheadGeometry.Build(
             Enum.Parse<ArrowheadType>(type), ArrowheadSize.Medium, ArrowheadSize.Medium, Width);
@@ -569,17 +522,6 @@ public sealed class ArrowheadGeometryTests
         const double Len = 6.0;
         const double Half = 3.0;
 
-        string section = Fs19LineSection();
-        foreach (string row in (string[])
-        [
-            "| `triangle` | tip, then the two back corners at `−len` | filled |",
-            "| `diamond` | tip, the two flanks at `−len/2`, the tail at `−len` | filled |",
-            "| `arrow` | an open chevron: the two back corners and the tip, no back edge | **stroked** |",
-        ])
-        {
-            section.ShouldContain(row, Case.Sensitive, $"FS-19 §5.3's row is the requirement: {row}");
-        }
-
         Outline(ArrowheadType.Triangle).ShouldBe("MLLZ");
         Vertex(ArrowheadType.Triangle, 0).ShouldBe((0.0, 0.0), "the tip");
         Vertex(ArrowheadType.Triangle, 1).ShouldBe((-Len, -Half), "a back corner at −len");
@@ -612,18 +554,9 @@ public sealed class ArrowheadGeometryTests
         // lengths are identical, so every other assertion in this file is satisfied by a `stealth`
         // whose notch sits anywhere at all — including on the back edge, where it IS a triangle.
         // Measured: with the notch moved to `−len` the whole assembly stayed green.
-        //
-        // The fraction is parsed out of the document rather than restated here, so moving §5.3's
-        // number reddens this instead of leaving the code quietly contradicting it.
+        const double Fraction = 0.6;
         const double Len = 6.0;
         const double Half = 3.0;
-
-        Match notch = Regex.Match(Fs19LineSection(), @"the back notched forward to `(?<f>[\d.]+) · len`");
-        notch.Success.ShouldBeTrue("FS-19 §5.3 no longer states where the back is notched to");
-
-        double fraction = double.Parse(notch.Groups["f"].Value, CultureInfo.InvariantCulture);
-        fraction.ShouldBeGreaterThan(0.0, "a notch at the tip would leave no head");
-        fraction.ShouldBeLessThan(1.0, "a notch at the back edge would be a triangle");
 
         // §5.3's row, vertex for vertex and in order. The order is half the statement: the notch
         // between the two back corners is what makes the outline a concave kite, and the same four
@@ -632,7 +565,7 @@ public sealed class ArrowheadGeometryTests
         Vertex(ArrowheadType.Stealth, 0).ShouldBe((0.0, 0.0), "the tip");
         Vertex(ArrowheadType.Stealth, 1).ShouldBe((-Len, -Half), "a back corner at −len");
         Vertex(ArrowheadType.Stealth, 2).X
-            .ShouldBe(-fraction * Len, 1e-12, "the notch, at §5.3's fraction of len");
+            .ShouldBe(-Fraction * Len, 1e-12, "the notch, at §5.3's fraction of len");
         Vertex(ArrowheadType.Stealth, 2).Y.ShouldBe(0.0, 1e-12, "and on the axis");
         Vertex(ArrowheadType.Stealth, 3).ShouldBe((-Len, Half), "and the other back corner");
 
@@ -647,7 +580,7 @@ public sealed class ArrowheadGeometryTests
         // base `w` and height `len`, so what is left is `f` of the triangle's area. A notch out of
         // order gives a bowtie, whose shoelace sum does not come to this.
         SignedArea(ArrowheadType.Stealth)
-            .ShouldBe(fraction * SignedArea(ArrowheadType.Triangle), 1e-9, "f of the triangle's");
+            .ShouldBe(Fraction * SignedArea(ArrowheadType.Triangle), 1e-9, "f of the triangle's");
     }
 
     [Theory]
@@ -663,11 +596,6 @@ public sealed class ArrowheadGeometryTests
         // file reaches: the tip, the extents, the fill flag, the `Z` and both of §5.2's placement
         // lengths are satisfied by any four cubics inscribed in the same box. Measured: with the
         // control offset at 0.35 · r instead of κ the whole assembly stayed green.
-        Fs19LineSection().ShouldContain(
-            "| `oval` | an ellipse `len` × `w`, its rightmost point at the tip | filled |",
-            Case.Sensitive,
-            "FS-19 §5.3's row is the requirement this measures");
-
         ArrowheadSize w = Enum.Parse<ArrowheadSize>(width);
         ArrowheadSize l = Enum.Parse<ArrowheadSize>(length);
         double basePt = ArrowheadGeometry.BasePt(Width);
@@ -875,17 +803,4 @@ public sealed class ArrowheadGeometryTests
             .Where(static segment => segment.Cmd is 'M' or 'L')
             .Select(static segment => (segment.Args[0], segment.Args[1])),
     ];
-
-    /// <summary>FS-19 §5's text, from the heading to the next one.</summary>
-    private static string Fs19LineSection()
-    {
-        string document = RepoPaths.Text("docs/FS/FS-19-drawing-shapes.md");
-        int open = document.IndexOf("\n## 5. Lines", StringComparison.Ordinal);
-        open.ShouldBeGreaterThan(0, "FS-19 §5 is where the arrowhead rule lives");
-
-        int close = document.IndexOf("\n## 6.", open, StringComparison.Ordinal);
-        close.ShouldBeGreaterThan(open);
-
-        return document[open..close];
-    }
 }

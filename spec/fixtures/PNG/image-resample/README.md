@@ -278,9 +278,6 @@ pages that carry ops), plus this fixture's own:
   as pixels, and that nothing an image does to an opaque page leaves a hole.
 - `The_pages_rasterise_to_the_same_pixels_twice` — byte-stability within one process (FS-00 §3 R4),
   the half of the pins' claim that catches a cache outliving its page.
-- `The_fixtures_readme_quotes_the_same_pins_this_suite_asserts` and
-  `The_readme_lists_the_grey_levels_this_suite_transcribed` — the two prose copies held against the
-  constants, row by row. Edit either and both red.
 
 ### The row's own rules
 

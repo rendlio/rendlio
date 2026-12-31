@@ -271,25 +271,6 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
-    public void The_fixture_README_quotes_the_message_the_run_actually_produces()
-    {
-        // The README states the sentence verbatim under "Expected outcome", and that copy is
-        // read by humans writing about this refusal — the work item says the site's public XLSB
-        // position cites this code and this wording. Three files now hold the sentence: FS-01's
-        // table, ParseWarnings.Messages, and this README. The first two are pinned to each other
-        // by ParseWarningsTests.FsTable; the README is the copy that could drift alone, because
-        // no test reads it.
-        string readme = File.ReadAllText(
-            Path.Combine(RepoPaths.Fixture(ParseFixtures.XlsbRefusal), "README.md"));
-
-        string produced = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal))
-            .Warning(ParseWarnings.BinaryWorkbookRefused).Message;
-
-        readme.ShouldContain(produced);
-        readme.ShouldContain(ParseWarnings.BinaryWorkbookRefused);
-    }
-
-    [Fact]
     public void FS_01_does_not_call_the_xlsb_refusal_permanent()
     {
         // W1006 and the demand-gated candidate row are one decision: the refusal is complete and

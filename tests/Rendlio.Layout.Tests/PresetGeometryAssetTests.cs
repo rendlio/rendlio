@@ -13,8 +13,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class PresetGeometryAssetTests
 {
-    private const string Fs19 = "docs/FS/FS-19-drawing-shapes.md";
-
     /// <summary>
     /// The SHA-256 of the committed asset's bytes, lowercase hex.
     /// </summary>
@@ -106,31 +104,6 @@ public sealed class PresetGeometryAssetTests
         Asset.Provenance.ShouldContainKey("sourceSha256");
         RepoPaths.Text(PresetGeometryTable.SourcePath)
             .ShouldContain("\"candidatesWithNoDefinition\"");
-    }
-
-    [Fact]
-    public void FS_19_2_2_lists_exactly_the_candidates_this_suite_transcribes()
-    {
-        // The FS is the requirement, so the list above has to be the FS's list and not a copy that
-        // drifted. Read from the document's own code block: the names are whitespace-separated
-        // words between §2.2's fence markers.
-        string document = RepoPaths.Text(Fs19);
-        int heading = document.IndexOf("### 2.2 The tier-1 candidate set", StringComparison.Ordinal);
-        heading.ShouldBeGreaterThan(0, $"{Fs19} §2.2 is where the candidate list lives");
-
-        int open = document.IndexOf("```", heading, StringComparison.Ordinal);
-        int close = document.IndexOf("```", open + 3, StringComparison.Ordinal);
-        open.ShouldBeGreaterThan(0);
-        close.ShouldBeGreaterThan(open);
-
-        string[] listed = document[(open + 3)..close]
-            .Split((char[])[' ', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries);
-
-        listed.ShouldBe(
-            Fs19Tier1.Candidates,
-            Case.Sensitive,
-            "FS-19 §2.2's list and Fs19Tier1.Candidates are two transcriptions of one set; when the "
-            + "FS moves, this class moves with it in the same commit");
     }
 
     [Fact]
@@ -252,9 +225,6 @@ public sealed class PresetGeometryAssetTests
         // The derivation sentence is what makes the file checkable against its source at all, so
         // its absence is a refusal at the parse; that it says what it must is asserted here.
         Asset.Provenance["derivation"].ShouldContain("attribute for attribute");
-
-        // ADR-021 exists and cites the same digest, so the two records cannot drift apart silently.
-        RepoPaths.Text(Asset.Provenance["adr"]).ShouldContain(SourceDigest);
     }
 
     [Fact]

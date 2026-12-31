@@ -539,11 +539,7 @@ public sealed class CorpusBatchTests
     /// <para>Nothing else in this assembly catches a dropped prefix. The <c>F-REC-*</c> markers name
     /// <c>xl/metadata.xml</c>, <c>cm="1"</c> and <c>t="array"</c> and never name the function; the
     /// function reaches the record only through the entry's prose notes, where it is written bare on
-    /// purpose. What does red is the SHA-256 pin in
-    /// <c>CorpusBatchRegeneration.The_committed_record_is_what_the_generator_writes</c> — as a hash
-    /// mismatch, whose documented remedy is to regenerate the record, and a regenerated record is
-    /// green again with three corpus files Excel can no longer export an oracle for. A hash is the
-    /// wrong messenger for this; a named assertion is the right one.</para>
+    /// purpose.</para>
     /// <para>The scan reads whole dotted tokens, so <c>_xlfn._xlws.SORT</c> is compared as one name
     /// and a legacy function whose name merely ends in one of these (or a plain <c>SEARCH</c>,
     /// <c>LEN</c>, <c>TRIM</c> in the CF plans) is not matched at all.</para>

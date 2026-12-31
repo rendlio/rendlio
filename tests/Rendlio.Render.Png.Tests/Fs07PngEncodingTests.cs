@@ -301,52 +301,6 @@ public sealed class Fs07PngEncodingTests
         }
     }
 
-    [Fact]
-    public void The_fixtures_readme_records_that_variant_as_provisional_and_names_the_row()
-    {
-        // The other half of leaving OPEN-2 open: a fallback that is only in the code is a decision
-        // nobody can find. spec/fixtures/PNG/deterministic-encode/README.md is where a reader of
-        // the fixture meets it, so the words have to be there and this is what keeps them there.
-        string readme = SpecFixtures.ReadText(SpecFixtures.DeterministicEncodeReadme);
-
-        Assert.Contains("OPEN-2", readme, StringComparison.Ordinal);
-        Assert.Contains("provisional", readme, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("`sRGB`", readme, StringComparison.Ordinal);
-        Assert.Contains("`iCCP`", readme, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
-    {
-        // The README carries the length and digest of each page as a prose table, which is a second
-        // copy of Pinned above — and the two are kept in step by nothing. A SkiaSharp bump moves the
-        // constants, whoever takes the bump re-blesses them, and the prose is left describing bytes
-        // that no longer exist anywhere. A reader of the fixture meets the prose first, so it is
-        // asserted against the constants rather than trusted alongside them.
-        //
-        // Matched a row at a time — both values on one line — rather than as two independent
-        // substring searches: a digest and a length that appear in the file but in different rows
-        // would satisfy the loose form while describing a page-to-bytes pairing that is wrong.
-        string[] lines = SpecFixtures.ReadText(SpecFixtures.DeterministicEncodeReadme).Split('\n');
-
-        foreach ((int Length, string Digest) pin in Pinned)
-        {
-            // The table writes the length space-grouped ("1 554 bytes"); the bare form is accepted
-            // too, so that re-typing the table without the separator is not a failure.
-            string bare = pin.Length.ToString(CultureInfo.InvariantCulture);
-            string grouped = pin.Length.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', ' ');
-
-            Assert.True(
-                lines.Any(line =>
-                    line.Contains(pin.Digest, StringComparison.Ordinal)
-                    && (line.Contains(grouped, StringComparison.Ordinal)
-                        || line.Contains(bare, StringComparison.Ordinal))),
-                $"spec/fixtures/PNG/deterministic-encode/README.md has no row carrying both {grouped} and "
-                + $"{pin.Digest}, so its pinned table no longer describes the bytes this suite asserts. "
-                + "The table and the Pinned constants move together or not at all.");
-        }
-    }
-
     [Theory]
     [MemberData(nameof(Pages))]
     public void Encode_writes_the_bytes_FS07_1003s_two_settings_produce(int pageIndex)

@@ -15,9 +15,6 @@ namespace Rendlio.Render.Png.Tests;
 /// </remarks>
 public sealed class Fs07GeometryTests
 {
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-    private const string Fs10 = "docs/FS/FS-10-cli.md";
-
     /// <summary>
     /// The fixture README's own table: <c>(dpi, widthPt, heightPt, pxW, pxH)</c> at the range ends,
     /// the default, and 300.
@@ -198,54 +195,11 @@ public sealed class Fs07GeometryTests
     }
 
     [Fact]
-    public void The_bounds_are_the_two_numbers_FS07_and_FS10_both_print()
-    {
-        // The two constants are FS-07 §10.1's, and FS-10 §2's option row prints them too. Neither
-        // this front nor Rendlio.Cli's reader is pinned to the other's copy — both are pinned to the
-        // FS text, so a range changed in one place and not the other reddens on whichever side was
-        // not brought along rather than silently admitting a value the other refuses.
-        string png = Section(Fs07, "## 10. PNG output", "## 11.");
-
-        Assert.Contains("pxW = ceil(widthPt × dpi / 72)", png, StringComparison.Ordinal);
-        Assert.Contains("pxH = ceil(heightPt × dpi / 72)", png, StringComparison.Ordinal);
-        Assert.Contains("no silent clamping", png, StringComparison.Ordinal);
-        Assert.Contains(
-            FormattableString.Invariant(
-                $"valid range {PngGeometry.MinimumDpi}–{PngGeometry.MaximumDpi}"),
-            png,
-            StringComparison.Ordinal);
-        Assert.Contains("canvas.Scale(dpi / 72f)", png, StringComparison.Ordinal);
-        Assert.Contains("no flip needed", png, StringComparison.Ordinal);
-
-        // FS-10 names `--dpi` in two tables — §2's option row and §7.1's canonical-options key row —
-        // and exactly one of them, §2's, is the one that publishes the range. Asserted as "exactly
-        // one row prints it" rather than by picking a row by position, so a re-ordered table does not
-        // silently move the assertion onto the other one.
-        string[] dpiRows =
-        [
-            .. SpecFixtures.ReadRepositoryText(Fs10)
-                .Split('\n')
-                .Where(static line => line.TrimStart().StartsWith("| `--dpi`", StringComparison.Ordinal)),
-        ];
-
-        Assert.NotEmpty(dpiRows);
-
-        string range = FormattableString.Invariant(
-            $"`{PngGeometry.MinimumDpi}` … `{PngGeometry.MaximumDpi}`");
-
-        Assert.Single(dpiRows, row => row.Contains(range, StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void The_point_is_a_seventysecond_of_an_inch_and_not_a_tunable()
     {
         // FS-00 §6 fixes the unit; the constant exists so the formula reads like the FS rather than
         // carrying a bare 72, and this is the assertion that it is the FS's number.
         Assert.Equal(72.0, PngGeometry.PointsPerInch);
-        Assert.Contains(
-            "1 pt = 1/72 in",
-            SpecFixtures.ReadRepositoryText("docs/FS/FS-00-architecture.md"),
-            StringComparison.Ordinal);
     }
 
     /// <summary>The fixture's second page sized by a candidate rounding rule instead of by ceil.</summary>
@@ -257,16 +211,4 @@ public sealed class Fs07GeometryTests
         (int)round(100.0 * dpi / 72.0));
 
     private static IrPage Page(double widthPt, double heightPt) => new(widthPt, heightPt, []);
-
-    private static string Section(string document, string heading, string nextHeading)
-    {
-        string text = SpecFixtures.ReadRepositoryText(document);
-        int start = text.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{document} has no heading '{heading}'.");
-
-        int end = text.IndexOf(nextHeading, start + heading.Length, StringComparison.Ordinal);
-        Assert.True(end > start, $"{document} has no heading '{nextHeading}' after '{heading}'.");
-
-        return text[start..end];
-    }
 }

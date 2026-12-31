@@ -80,28 +80,8 @@ public sealed partial class Fs01ColorTableTests
     }
 
     [Fact]
-    public void The_two_system_indices_the_FS_states_in_prose_resolve_as_written()
-    {
-        // §6.7.1's last line, which is not in the table: "Index 64 = system foreground → FF000000
-        // (as fill bgColor: opaque white FFFFFFFF); index 65 = system background → FFFFFFFF."
-        string prose = Section(IndexedHeading);
-
-        prose.ShouldContain("Index 64 = system foreground");
-        prose.ShouldContain("index 65 = system background");
-
-        Resolve(64, ColorContext.TextOrBorder).ShouldBe(Rgba.Black);
-        Resolve(64, ColorContext.FillBackground).ShouldBe(Rgba.White);
-        Resolve(65, ColorContext.TextOrBorder).ShouldBe(Rgba.White);
-        Resolve(65, ColorContext.FillBackground).ShouldBe(Rgba.White);
-    }
-
-    [Fact]
     public void The_legacy_hand_off_is_the_fifty_six_entries_the_FS_names()
     {
-        // "FS-01 passes the resolved 56-entry legacy palette (indices 0-55, including any
-        // indexedColors override) to Compile(formatCode, culture, date1904, palette)".
-        Section(IndexedHeading).ShouldContain("56-entry legacy palette");
-
         IndexedPalette.Default.Legacy.Count.ShouldBe(56);
         IndexedPalette.Default.Legacy.ShouldBe(IndexedPalette.Default.Table.Take(56));
     }

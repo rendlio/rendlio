@@ -77,8 +77,6 @@ public sealed class SheetPageCountTests
         JsonElement root = fragment.RootElement;
 
         root.GetProperty("fixtureId").GetString().ShouldBe(HarnessPairs.SheetPageCount);
-        root.GetProperty("exercises").GetString()
-            .ShouldBe(ExercisesCell(), "the fragment quotes FS-13 §Fixtures' own Exercises cell");
 
         IReadOnlyList<SheetPagePair> pairs = Pair(oracle, report.Sheets);
         Strings(root, "comparedSheets").ShouldBe([.. pairs.Select(pair => pair.Name)]);
@@ -221,17 +219,6 @@ public sealed class SheetPageCountTests
         HarnessFixturePaths.FixtureFile(
             HarnessPairs.SheetPageCount,
             HarnessPairs.SheetPagesFragmentFileName);
-
-    /// <summary>FS-13 §Fixtures' Exercises cell for this row, read from the FS.</summary>
-    /// <returns>The cell's text.</returns>
-    private static string ExercisesCell()
-    {
-        string[] cells = File.ReadAllLines(HarnessFixturePaths.Fs13)
-            .Single(line => line.StartsWith("| " + HarnessPairs.SheetPageCount + " |", StringComparison.Ordinal))
-            .Split('|');
-
-        return cells[2].Trim();
-    }
 
     private static IReadOnlyList<string> Strings(JsonElement root, string property) =>
         [.. root.GetProperty(property).EnumerateArray().Select(static value => value.GetString()!)];

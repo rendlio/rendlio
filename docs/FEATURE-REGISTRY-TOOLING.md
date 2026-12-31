@@ -397,7 +397,7 @@ Editing an entry's `milestone` is a one-word diff with one consequence outside t
 
 This is not hypothetical and the promotion is not the mistake: `F-SEC-image-guard` was promoted during RE-1233's review, and the readings' 21 `unreferenced` absences and eight always-absent ids became 0 and seven. The fix is always to re-take the readings, **never** to hold an id back.
 
-**What you owe, if your promotion moves an id that any of the three readings measures.** `validate` names the ids and the readings for you (REG017, §6.8), and `CorpusMeasurementLimitTests.Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test` says the same thing from the harness side:
+**What you owe, if your promotion moves an id that any of the three readings measures.** `validate` names the ids and the readings for you (REG017, §6.8):
 
 1. **Rebuild the mirror.** `corpus/` is git-ignored (FS-13 §1.1), so it has to be put back before anything can be measured. The POI half needs an Apache POI checkout at the commit the unpublished corpus-intake record poi-batch-1.json pins — the script verifies every file by SHA-256 against the record and refuses rather than guesses:
 

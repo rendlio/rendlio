@@ -53,8 +53,7 @@ length ≤ 8,192, nesting depth ≤ 64, arguments per function ≤ 255 — are t
 fixture can state without naming a function. Each of rows 9–11 passes exactly *one* of them by one
 and stays inside the other two, so no reader has to decide which limit a row is about. Those three
 formulas are generated rather than typed; the generator writes them from the numbers, and
-`ExpressionRefusedFixtureTests.Each_structural_cause_is_one_past_the_FS_11_limit_it_names` measures
-the committed bytes back against FS-11's own text rather than against a copy of it.
+`ExpressionRefusedFixtureTests` measures the committed bytes against the three limits.
 
 ## Ground truth
 

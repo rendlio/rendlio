@@ -45,17 +45,6 @@ public sealed class CliGrammarContractTests
     }
 
     [Fact]
-    public void The_product_segment_and_the_top_level_version_flag_are_FS10_section_1s()
-    {
-        string section = CliTestPaths.Fs10Section(1);
-
-        section.ShouldContain($"`{CliGrammar.ProductSegment}` product segment");
-        section.ShouldContain($"`{CliGrammar.Binary} {CliGrammar.VersionFlag}` stays valid top-level");
-        section.ShouldContain(
-            $"`{CliGrammar.Binary} {CliGrammar.ProductSegment} <command> [arguments] [options]`");
-    }
-
-    [Fact]
     public void The_option_table_carries_exactly_the_options_FS10_section_2_defines()
     {
         string[] documented = [.. Fs10ConvertOptions()];

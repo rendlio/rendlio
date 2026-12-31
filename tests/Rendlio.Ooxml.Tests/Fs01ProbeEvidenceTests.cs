@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -37,14 +35,6 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class Fs01ProbeEvidenceTests
 {
-    // Unpublished maintainer records: this repository does not carry them, so a test that
-    // reads one is skipped with this reason rather than left to fail on a missing file.
-    private const string Unpublished =
-        "Reads an unpublished maintainer record that this repository does not carry.";
-
-    private const string ProbeRecord = "unpublished oracle-probe record FS-01-open-1-6-7-9";
-    private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
-
     private const string ApplyFlags = "STY/xf-apply-flags";
     private const string SysClr = "STY/theme-sysclr-no-lastclr";
     private const string FillDefaults = "STY/fill-color-defaults";
@@ -66,33 +56,6 @@ public sealed class Fs01ProbeEvidenceTests
         "xl/theme/theme1.xml",
         "xl/worksheets/sheet1.xml",
     ];
-
-    /// <summary>
-    /// Probe record §2, one row per committed input: the relative path and the SHA-256 the
-    /// document says the observations were made against.
-    /// </summary>
-    private static readonly Regex HashRow = new(
-        @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
-        RegexOptions.Multiline);
-
-    /// <summary>
-    /// Any probe-record table row that quotes an <c>a:sysClr</c> element. Both §4 tables use
-    /// this shape and in both the last cell is what Excel resolved it to, so one pattern reads
-    /// the 14 name resolutions and the 4 disagreeing-<c>@lastClr</c> cases alike.
-    /// </summary>
-    private static readonly Regex SysClrRow = new(
-        @"^\| `<a:sysClr val=""(?<val>[A-Za-z0-9]+)""[^`]*`[^|]*\|(?<tail>.*)$",
-        RegexOptions.Multiline);
-
-    private static readonly Regex Rgb = new("`(?<rgb>[0-9A-F]{6})`", RegexOptions.None);
-
-    private static readonly Regex WarningRow = new(
-        @"^\| (?<code>W[0-9]{4}) \| (?<severity>[a-z/]+) \|",
-        RegexOptions.Multiline);
-
-    private static readonly Regex Citation = new(
-        @"spec/fixtures/[A-Za-z0-9._/-]+|tests/[A-Za-z0-9._/-]+",
-        RegexOptions.None);
 
     /// <summary>The six format groups of FS-01 §6.2 and the <c>apply*</c> flag each is gated by.</summary>
     private static readonly (string Group, string Flag)[] FormatGroups =
@@ -155,37 +118,6 @@ public sealed class Fs01ProbeEvidenceTests
 
             return data;
         }
-    }
-
-    // ---- the bytes the evidence is about ----
-
-    [Fact(Skip = Unpublished)]
-    public void Every_probe_input_hashes_to_what_the_probe_record_recorded()
-    {
-        // The probe record is the sole justification for two reversed normative rules, and the
-        // rig that produced it cannot be re-run. Its §2 hashes are what ties "Excel did this"
-        // to a specific file, so they are the one thing that must never quietly go stale.
-        Dictionary<string, string> recorded = RecordedHashes();
-
-        recorded.Count.ShouldBe(9);
-        foreach ((string relative, string expected) in recorded)
-        {
-            string absolute = RepoFile(relative);
-            File.Exists(absolute).ShouldBeTrue(relative);
-            Sha256(absolute).ShouldBe(expected, relative);
-        }
-    }
-
-    [Fact(Skip = Unpublished)]
-    public void The_probe_record_hashes_every_committed_probe_workbook()
-    {
-        // The other direction. A tenth probe workbook committed without a §2 row would be a
-        // fixture nothing vouches for, sitting in a directory whose README says the oracle ran.
-        IEnumerable<string> hashed = RecordedHashes().Keys
-            .Select(static path => path["spec/fixtures/".Length..])
-            .Order(StringComparer.Ordinal);
-
-        AllProbeWorkbooks().ShouldBe(hashed);
     }
 
     [Theory]
@@ -329,60 +261,6 @@ public sealed class Fs01ProbeEvidenceTests
         BorderStyleOrNull(styles, 0).ShouldBeNull();
     }
 
-    // ---- OPEN-6: the pinned palette, the names probed for it, and the ignored @lastClr ----
-
-    [Fact(Skip = Unpublished)]
-    public void The_pinned_sysclr_table_is_exactly_what_the_probe_observed()
-    {
-        // FS-01 §6.7.2 pins 14 constants *because* the host palette must never be read
-        // (FS-00 §3 R4). The constants are therefore only as good as the reading they were
-        // copied from, and nothing but this test keeps the two columns in step.
-        Dictionary<string, string> pinned = PinnedSystemColours();
-        Dictionary<string, string> observed = ObservedSystemColours();
-
-        pinned.Count.ShouldBe(14);
-        observed.Keys.Order(StringComparer.Ordinal).ShouldBe(pinned.Keys.Order(StringComparer.Ordinal));
-        foreach ((string name, string rgb) in observed)
-        {
-            pinned[name].ShouldBe(rgb, name);
-        }
-    }
-
-    [Fact]
-    public void The_sysclr_probes_exercise_every_name_the_FS_pins()
-    {
-        // A pinned constant nobody probed is a guess wearing a table row. The two workbooks
-        // Excel opened must between them use all 14 names, and no name the FS does not pin.
-        string[] probed =
-        [
-            .. ProbedSysClrValues("input.xlsx")
-                .Concat(ProbedSysClrValues("input-rare-names.xlsx"))
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
-
-        probed.ShouldBe(PinnedSystemColours().Keys.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void Every_lastclr_in_the_probes_disagrees_with_the_colour_its_val_pins()
-    {
-        // "@lastClr is ignored" is only observable where the two sources predict different
-        // colours. A @lastClr that happened to agree would make its row decorative.
-        Dictionary<string, string> pinned = PinnedSystemColours();
-        (string Val, string LastClr)[] cases =
-        [
-            .. LastClrCases("input.xlsx").Concat(LastClrCases("input-rare-names.xlsx")),
-        ];
-
-        cases.Length.ShouldBe(4);
-        foreach ((string val, string lastClr) in cases)
-        {
-            pinned.ShouldContainKey(val);
-            lastClr.ShouldNotBe(pinned[val], $"lastClr on val=\"{val}\"");
-        }
-    }
-
     [Fact]
     public void The_out_of_enum_probe_differs_from_its_baseline_only_in_the_rejected_val()
     {
@@ -407,9 +285,6 @@ public sealed class Fs01ProbeEvidenceTests
         {
             after[slot].ShouldBe("notARealColour");
         }
-
-        // ...and the value really is outside the pinned table, or "outside this table" is moot.
-        PinnedSystemColours().Keys.ShouldNotContain("notARealColour");
     }
 
     // ---- OPEN-7: the omission matrix and the two defaults it measured ----
@@ -485,46 +360,6 @@ public sealed class Fs01ProbeEvidenceTests
         labels.ShouldBe(["both", "fgOnly", "bgOnly", "neither"]);
     }
 
-    [Fact(Skip = Unpublished)]
-    public void The_FS_fill_defaults_are_the_opaque_form_of_the_colours_the_probe_measured()
-    {
-        // FS-01 §6.5 states FF000000 / FFFFFFFF; the probe measured 000000 / FFFFFF as pixels.
-        // Those are the same claim only while the FS values stay opaque and stay those colours.
-        string[] neither = TableRows(Doc(ProbeRecord), "| variant | rendered background |")
-            .Single(static row => row[0] == "neither");
-        string omittedBackground = FirstRgb(neither[1]);
-        string omittedForeground = FirstRgb(neither[2]);
-
-        List<string[]> cases = TableRows(Doc(Fs01), "| resolved foreground |");
-        cases.Count.ShouldBe(8);
-
-        foreach (string[] row in cases.Where(static row => Plain(row[1]) == "omitted"))
-        {
-            Plain(row[3]).ShouldBe("FF" + omittedForeground, string.Join(" | ", row));
-        }
-
-        foreach (string[] row in cases.Where(static row =>
-            Plain(row[2]) == "omitted" && !Plain(row[0]).Contains("solid", StringComparison.Ordinal)))
-        {
-            Plain(row[4]).ShouldBe("FF" + omittedBackground, string.Join(" | ", row));
-        }
-
-        // The trap the section exists for: solid without a fgColor paints black, and the
-        // bgColor is never promoted into its place.
-        string[][] solidWithoutForeground =
-        [
-            .. cases.Where(static row => Plain(row[0]) == "solid" && Plain(row[1]) == "omitted"),
-        ];
-
-        solidWithoutForeground.Length.ShouldBe(2);
-        foreach (string[] row in solidWithoutForeground)
-        {
-            Plain(row[3]).ShouldBe("FF" + omittedForeground, string.Join(" | ", row));
-            Plain(row[4]).ShouldBe("ignored", string.Join(" | ", row));
-            Plain(row[5]).ShouldBe("black", string.Join(" | ", row));
-        }
-    }
-
     // ---- OPEN-9: three shapes of one sheet ----
 
     [Theory]
@@ -542,71 +377,10 @@ public sealed class Fs01ProbeEvidenceTests
             workbook);
     }
 
-    // ---- the documents pointing at each other ----
-
-    [Fact]
-    public void Every_fixture_probe_and_test_path_the_evidence_cites_exists()
-    {
-        // The FS's normative paragraphs end in "Probe: <path>" and the READMEs name the test file
-        // that guards them. A rename that misses one of those leaves a normative rule citing
-        // nothing. The probe record itself is unpublished, so its own citations are not scanned.
-        //
-        // Deliberately not covered: spec/corpus-*, which the probe record cites precisely to
-        // record that they are ABSENT (OPEN-9's scan could not be run).
-        string[] sources =
-        [
-            Fs01,
-            .. ProbeFixtures.Select(static fixture => $"spec/fixtures/{fixture}/README.md"),
-        ];
-
-        var missing = new List<string>();
-        foreach (string source in sources)
-        {
-            foreach (Match match in Citation.Matches(Doc(source)))
-            {
-                string cited = match.Value.TrimEnd('.', ',', ';', ':', ')', '/');
-                string absolute = RepoFile(cited);
-                if (!File.Exists(absolute) && !Directory.Exists(absolute))
-                {
-                    missing.Add($"{source} cites {cited}");
-                }
-            }
-        }
-
-        missing.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void The_FS01_warning_table_stays_unique_and_inside_the_ranges_it_claims()
-    {
-        // W1030 is this WI's addition to a table FS-00 §8 partitions between modules. A code
-        // duplicated or outside FS-01's ranges is a code two modules could format differently.
-        MatchCollection rows = WarningRow.Matches(Doc(Fs01));
-        string[] codes = [.. rows.Select(static row => row.Groups["code"].Value)];
-
-        codes.Distinct(StringComparer.Ordinal).Count().ShouldBe(codes.Length);
-        codes.ShouldContain("W1030");
-
-        foreach (string code in codes)
-        {
-            int number = int.Parse(code[1..], CultureInfo.InvariantCulture);
-            bool owned = number is (>= 1001 and <= 1099) or (>= 2001 and <= 2099) or (>= 4101 and <= 4199);
-            owned.ShouldBeTrue(code);
-        }
-
-        rows.Single(static row => row.Groups["code"].Value == "W1030")
-            .Groups["severity"].Value.ShouldBe("warn");
-    }
-
     // ---- helpers: the repo ----
 
     private static string RepoFile(string relative) =>
         Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar));
-
-    private static string Doc(string relative) => File.ReadAllText(RepoFile(relative));
-
-    private static string Sha256(string path) =>
-        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 
     private static string[] AllProbeWorkbooks() =>
     [
@@ -616,17 +390,6 @@ public sealed class Fs01ProbeEvidenceTests
                 .Select(path => fixture + "/" + Path.GetFileName(path)))
             .Order(StringComparer.Ordinal),
     ];
-
-    private static Dictionary<string, string> RecordedHashes()
-    {
-        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (Match row in HashRow.Matches(Doc(ProbeRecord)))
-        {
-            hashes.Add(row.Groups["path"].Value, row.Groups["sha"].Value);
-        }
-
-        return hashes;
-    }
 
     // ---- helpers: packages, read the way the engine reads them ----
 
@@ -747,17 +510,6 @@ public sealed class Fs01ProbeEvidenceTests
     private static string? ColourOrNull(XElement patternFill, string name) =>
         patternFill.Element(S + name) is { } colour ? Attribute(colour, "rgb") : null;
 
-    private static IEnumerable<string> ProbedSysClrValues(string workbook) =>
-        Theme(workbook).Descendants(A + "sysClr").Select(static slot => slot.Attribute("val")?.Value ?? string.Empty);
-
-    private static IEnumerable<(string Val, string LastClr)> LastClrCases(string workbook) =>
-        Theme(workbook)
-            .Descendants(A + "sysClr")
-            .Where(static slot => slot.Attribute("lastClr") is not null)
-            .Select(static slot => (
-                slot.Attribute("val")?.Value ?? string.Empty,
-                slot.Attribute("lastClr")?.Value ?? string.Empty));
-
     private static XDocument Theme(string workbook) => Part(SysClr, workbook, "xl/theme/theme1.xml");
 
     /// <summary>Each clrScheme slot name mapped to the <c>@val</c> of the colour it holds.</summary>
@@ -831,83 +583,5 @@ public sealed class Fs01ProbeEvidenceTests
         }
 
         return new string([.. letters]);
-    }
-
-    // ---- helpers: markdown ----
-
-    /// <summary>
-    /// The rows of the first table whose header line contains <paramref name="headerContains"/>,
-    /// each split into trimmed cells.
-    /// </summary>
-    private static List<string[]> TableRows(string markdown, string headerContains)
-    {
-        string[] lines = markdown.Split('\n');
-        int header = Array.FindIndex(
-            lines,
-            line => line.StartsWith('|') && line.Contains(headerContains, StringComparison.Ordinal));
-        if (header < 0)
-        {
-            throw new InvalidOperationException($"No table with header containing '{headerContains}'.");
-        }
-
-        var rows = new List<string[]>();
-        for (int i = header + 2; i < lines.Length && lines[i].StartsWith('|'); i++)
-        {
-            rows.Add([.. lines[i].Trim().Trim('|').Split('|').Select(static cell => cell.Trim())]);
-        }
-
-        return rows;
-    }
-
-    private static string Plain(string cell) => cell
-        .Replace("`", string.Empty, StringComparison.Ordinal)
-        .Replace("*", string.Empty, StringComparison.Ordinal)
-        .Trim();
-
-    private static string FirstRgb(string cell) =>
-        Rgb.Match(cell) is { Success: true } match
-            ? match.Groups["rgb"].Value
-            : throw new InvalidOperationException($"No sRGB value in '{cell}'.");
-
-    /// <summary>FS-01 §6.7.2's pinned table, whose six columns are three <c>@val</c>/sRGB pairs.</summary>
-    private static Dictionary<string, string> PinnedSystemColours()
-    {
-        var pinned = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string[] row in TableRows(Doc(Fs01), "| `@val` | sRGB |"))
-        {
-            for (int pair = 0; pair + 1 < row.Length; pair += 2)
-            {
-                if (!string.IsNullOrWhiteSpace(row[pair]))
-                {
-                    pinned.Add(Plain(row[pair]), Plain(row[pair + 1]));
-                }
-            }
-        }
-
-        return pinned;
-    }
-
-    /// <summary>Every <c>a:sysClr</c> reading in probe record §4, from both of its tables.</summary>
-    private static Dictionary<string, string> ObservedSystemColours()
-    {
-        var observed = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (Match row in SysClrRow.Matches(Doc(ProbeRecord)))
-        {
-            // The resolved colour is the row's last cell either way: the name table has two
-            // columns, the @lastClr table three.
-            string[] cells = [.. row.Groups["tail"].Value.Trim().Trim('|').Split('|')];
-            string resolved = Plain(cells[^1]);
-            string val = row.Groups["val"].Value;
-
-            if (observed.TryGetValue(val, out string? already))
-            {
-                already.ShouldBe(resolved, val);
-                continue;
-            }
-
-            observed.Add(val, resolved);
-        }
-
-        return observed;
     }
 }

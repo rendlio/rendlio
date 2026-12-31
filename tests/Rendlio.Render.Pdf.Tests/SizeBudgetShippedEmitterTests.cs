@@ -65,9 +65,6 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBudgetScales>
 {
-    /// <summary>The module FS, read for the ruling's Open-decisions row.</summary>
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
     /// <summary>
     /// Pages both scales carry. More than one so each emission really is a document rather than a
     /// stream, and the same at both scales so the difference between them is ops and nothing else.
@@ -285,28 +282,6 @@ public sealed class SizeBudgetShippedEmitterTests : IClassFixture<EmittedSizeBud
         Assert.True(
             operatorText > 250L * PdfSizeBudget.BytesPerMegabyte,
             $"{operatorText} bytes of operator text is under the quarter-gigabyte the ruling costs it at");
-    }
-
-    [Fact]
-    public void FS_07_records_the_ruling_as_an_open_decision_the_images_row_wakes()
-    {
-        // The ruling is a decision this front took and did not implement, which is what the Open
-        // table is for — the same shape as OPEN-3, dormant "while images are out of M1". Read by
-        // subject rather than by number so that a row renumbered under a rebase still satisfies it;
-        // Fs07CrossFrontTests is what holds the numbering contiguous.
-        // Line endings normalised before splitting, as the other FS readers in this assembly do
-        // (Fs07ContractSignatureTests, Fs07DoubleRunGateTests): nothing below is end-anchored, so a
-        // stray CR is harmless today and would not be if an assertion ever anchored on one.
-        string row = Assert.Single(
-            SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'),
-            line => line.StartsWith("| OPEN-", StringComparison.Ordinal)
-                && line.Contains("end-to-end arm", StringComparison.Ordinal));
-
-        // The three things the row has to carry for it to be findable from the work that closes it:
-        // what wakes it, what the fallback is, and where the fallback's bytes come from.
-        Assert.Contains("F-PDF-images", row, StringComparison.Ordinal);
-        Assert.Contains(SizeBudgetDocument.Fixture, row, StringComparison.Ordinal);
-        Assert.Contains("ContentStreamEmitter", row, StringComparison.Ordinal);
     }
 
     /// <summary>

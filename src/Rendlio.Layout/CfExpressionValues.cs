@@ -285,7 +285,7 @@ internal sealed class CfExpressionValues
     /// <para><b>What it posts is written next to the preflight's refusals and not here</b>, in
     /// <see cref="CfRuleCollection"/>: that file and <c>CfTwinMerge</c> are the whole of this front's
     /// <c>unsupported</c> sites, which is a claim `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` §2.6
-    /// rests an argument on and `Rfc0003PointerTests` counts off the tree. A refusal posted from
+    /// rests an argument on. A refusal posted from
     /// this file would be the third file and would falsify it. The seam is the right size anyway —
     /// what this member knows and the collector does not is the fault and the construct, and it
     /// hands over exactly those two.</para>

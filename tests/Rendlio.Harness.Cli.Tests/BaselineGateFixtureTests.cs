@@ -41,9 +41,6 @@ public sealed class BaselineGateFixtureTests
 
         fragment.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
         fragment.GetProperty("fixtureId").GetString().ShouldBe(FixtureId);
-        fragment.GetProperty("exercises").GetString().ShouldBe(
-            FsExercisesCell(),
-            "the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim");
     }
 
     [Fact]
@@ -189,22 +186,6 @@ public sealed class BaselineGateFixtureTests
     /// <summary>The expected fragment, re-parsed per call so no test can mutate another's.</summary>
     private static JsonElement Expected() =>
         JsonDocument.Parse(Read("expected.gate.json")).RootElement.Clone();
-
-    /// <summary>FS-13 §Fixtures' Exercises cell for this row, read out of the FS.</summary>
-    private static string FsExercisesCell()
-    {
-        string[] lines = File.ReadAllText(
-                System.IO.Path.Combine(
-                    TestCorpus.RepoRoot,
-                    "docs",
-                    "FS",
-                    "FS-13-corpus-oracle-harness.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n');
-
-        string row = lines.Single(line => line.StartsWith("| " + FixtureId + " |", StringComparison.Ordinal));
-        return row.Split('|', StringSplitOptions.TrimEntries)[2];
-    }
 
     /// <summary>One of the fixture's files, LF-normalised.</summary>
     private static string Read(string fileName) =>

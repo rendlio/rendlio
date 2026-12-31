@@ -121,7 +121,7 @@
          parse to turn those bytes into a WorkbookModel. Rendlio.Ooxml is stage 1 and Rendlio.Layout
          is stage 5 (FS-00 §4), so this reference runs DOWNWARD in pipeline order exactly as the
          library's own do — the direction FS-00 §4 constrains. The library itself references
-         nothing of the sort and Fs03SeamContractTests keeps it that way; this edge exists only so
+         nothing of the sort; this edge exists only so
          the fixture's input can be read the way the engine will read it, rather than re-implemented
          here from the XML. -->
 

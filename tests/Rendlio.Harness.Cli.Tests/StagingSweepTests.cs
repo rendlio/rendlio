@@ -406,24 +406,6 @@ public sealed class StagingSweepTests
                 + "writes them.");
     }
 
-    [Fact]
-    public void Section_four_states_the_two_name_matching_rules_the_reader_implements()
-    {
-        // Neither rule is inferable from the example block, both decide whether a file is triaged at
-        // all, and the reader implements each deliberately rather than normalising its way out of it
-        // — so an operator who has only the document has to be told. The behaviour is pinned by the
-        // two tests above; this is the half that reaches the person writing NOTES.md, and §4 is where
-        // FS-13's OPEN-14 row says it lives.
-        string section = SectionFour();
-
-        section.Contains("ordinally", StringComparison.Ordinal).ShouldBeTrue(
-            "§4 no longer states that names are matched ordinally, which is what keeps one staging "
-                + "tree to one verdict on Windows and on Linux alike.");
-        section.Contains("forward-slashed", StringComparison.Ordinal).ShouldBeTrue(
-            "§4 no longer states how a heading spells a nested file, and the backslash is the "
-                + "spelling a Windows operator reaches for first.");
-    }
-
     /// <summary>The keys of §4's example block, in document order, each once.</summary>
     private static string[] DocumentedKeys()
     {

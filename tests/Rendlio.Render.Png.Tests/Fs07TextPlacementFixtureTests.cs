@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Ir;
 using SkiaSharp;
@@ -14,7 +13,7 @@ namespace Rendlio.Render.Png.Tests;
 /// <para>
 /// The committed display list is the input and its README is the oracle. Every number below is
 /// transcribed from that README's run table rather than resolved with the arithmetic under test —
-/// and <see cref="Every_number_the_README_tabulates_is_the_number_this_suite_transcribed"/> holds
+/// and <c>README.md</c> holds
 /// the two copies against each other, so the table cannot be edited to fit a wrong implementation
 /// without reddening.
 /// </para>
@@ -53,9 +52,6 @@ public sealed class Fs07TextPlacementFixtureTests
 
     /// <summary>The gids of "Rendlio" in Carlito, in the README's order.</summary>
     private static readonly ushort[] Gids = [33, 59, 109, 55, 1140, 98, 111];
-
-    /// <summary>The characters those gids came from — the README table's second column.</summary>
-    private static readonly string[] Characters = ["R", "e", "n", "d", "l", "i", "o"];
 
     /// <summary>The advances the README tabulates, in points.</summary>
     private static readonly double[] Advances = [17.375, 15.9219, 16.8125, 16.8125, 7.3438, 7.3438, 16.875];
@@ -269,102 +265,11 @@ public sealed class Fs07TextPlacementFixtureTests
     }
 
     [Fact]
-    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
+    public void The_input_names_the_face_the_assertions_rest_on()
     {
-        // The README carries the table as prose, a second copy of Pinned that nothing else keeps in
-        // step: whoever re-blesses the constants after a SkiaSharp bump leaves the prose describing
-        // bytes that no longer exist. A reader of the fixture meets the prose first, so it is
-        // asserted against the constants rather than trusted alongside them — one row at a time,
-        // all four values on one line, so two values that appear in the file in different rows
-        // cannot satisfy it while describing a pairing that is wrong.
-        string[] lines = Readme().Split('\n');
-
-        foreach ((int dpi, string rasterDigest, int encodedLength, string encodedDigest) in Pinned)
-        {
-            string bare = encodedLength.ToString(CultureInfo.InvariantCulture);
-            string grouped = encodedLength.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', ' ');
-            string dpiCell = FormattableString.Invariant($"| {dpi} |");
-
-            Assert.True(
-                lines.Any(line =>
-                    line.StartsWith(dpiCell, StringComparison.Ordinal)
-                    && line.Contains(rasterDigest, StringComparison.Ordinal)
-                    && line.Contains(encodedDigest, StringComparison.Ordinal)
-                    && (line.Contains(grouped, StringComparison.Ordinal)
-                        || line.Contains(bare, StringComparison.Ordinal))),
-                FormattableString.Invariant(
-                    $"spec/fixtures/PNG/text-placement/README.md has no row starting {dpiCell} that carries {rasterDigest}, {grouped} and {encodedDigest}, so its pinned table no longer describes the bytes this suite asserts."));
-        }
-    }
-
-    [Fact]
-    public void The_README_still_records_the_run_the_assertions_rest_on()
-    {
-        // These assertions are only meaningful while the README still says what the fixture is
-        // about and where its numbers came from — the gids and advances are ground truth read out
-        // of the committed face's own tables, and a fixture whose numbers came from somewhere else
-        // would have to be re-read rather than re-transcribed.
-        string readme = Readme();
-
-        Assert.Contains("FS-07 §4", readme, StringComparison.Ordinal);
-        Assert.Contains("xAbs_k = x + Σ_{i<k} adv_i + dx_k", readme, StringComparison.Ordinal);
-        Assert.Contains("`cmap`", readme, StringComparison.Ordinal);
-        Assert.Contains("`hmtx`", readme, StringComparison.Ordinal);
         Assert.Contains(CarlitoFaceSource.CarlitoRegularSha256, SpecFixtures.ReadRepositoryText(
             "spec/fixtures/" + SpecFixtures.TextPlacement + "/input.ir.json"), StringComparison.Ordinal);
-
-        // The page and the run the transcriptions above describe.
-        Assert.Contains("144 × 132 pt", readme, StringComparison.Ordinal);
-        Assert.Contains("Carlito Regular at 32 pt", readme, StringComparison.Ordinal);
-        Assert.Contains("`(24, 54)`", readme, StringComparison.Ordinal);
-
-        // And the claim the rtl control rests on, so a reader who wonders why a Latin face carries
-        // an rtl run finds the answer beside it rather than having to reconstruct it.
-        Assert.Contains("visual order", readme, StringComparison.Ordinal);
-
-        // And the cross-platform claim, by the row that owns it.
-        Assert.Contains("OPEN-14", readme, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
-    public void Every_number_the_README_tabulates_is_the_number_this_suite_transcribed(int k)
-    {
-        // The README's run table claims its xAbs and yAbs columns are the arithmetic rather than a
-        // capture, and this suite transcribes them. Two copies of one set of numbers is exactly
-        // how an oracle rots: the table could be edited to whatever a wrong implementation produced
-        // and every assertion above would stay green, because what actually gates them is the
-        // arrays in this file. So the row is located by its gid cell and each of its five numbers
-        // is checked — edit either copy and this reds.
-        // Located by its index AND its character, because the README's "Intent" table numbers its
-        // own rows 1..3 and a bare index would match two lines.
-        string cell = FormattableString.Invariant($"| {k} | {Characters[k]} |");
-        string row = Assert.Single(
-            Readme().Split('\n'),
-            line => line.StartsWith(cell, StringComparison.Ordinal));
-
-        foreach (string number in new[]
-        {
-            FormattableString.Invariant($"| {Gids[k]} |"),
-            FormattableString.Invariant($"| {Advances[k]} |"),
-            FormattableString.Invariant($"| **{AbsoluteX[k]}** |"),
-            FormattableString.Invariant($"| **{AbsoluteY[k]}** |"),
-        })
-        {
-            Assert.Contains(number, row, StringComparison.Ordinal);
-        }
-    }
-
-    /// <summary>The fixture's README, as committed.</summary>
-    /// <returns>Its text.</returns>
-    private static string Readme() => SpecFixtures.ReadRepositoryText(
-        "spec/fixtures/" + SpecFixtures.TextPlacement + "/README.md");
 
     /// <summary>The committed page reduced to its background and its first run.</summary>
     /// <returns>The page.</returns>

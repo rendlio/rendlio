@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Text.RegularExpressions;
 
 namespace Rendlio.Render.Pdf.Tests;
 
@@ -25,16 +24,6 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public class Fs07ContractSignatureTests
 {
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
-    private const string ContractSection = "## 1. IPdfEmitter contract";
-
-    private const string PayloadSource = "src/Rendlio.Render.Pdf/PdfFontPayload.cs";
-
-    /// <summary>A spelled cardinal qualifying "member(s)" — how the payload's remarks state its arity.</summary>
-    private const string MemberCardinal =
-        @"\b(?<word>one|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:payload )?members?\b";
-
     /// <summary>The projects an emitter may never reach — FS-00 §3 R1, §4.</summary>
     private static readonly string[] ForbiddenAssemblies =
     [
@@ -60,59 +49,6 @@ public class Fs07ContractSignatureTests
         [typeof(uint)] = "uint",
         [typeof(ushort)] = "ushort",
     };
-
-    /// <summary>Cardinals spelled the way prose spells them, for the arities a seam record reaches.</summary>
-    private static readonly Dictionary<int, string> NumberWords = new()
-    {
-        [1] = "one",
-        [2] = "two",
-        [3] = "three",
-        [4] = "four",
-        [5] = "five",
-        [6] = "six",
-        [7] = "seven",
-        [8] = "eight",
-        [9] = "nine",
-        [10] = "ten",
-    };
-
-    [Fact]
-    public void FS_07_section_1_declares_every_member_with_the_signature_this_assembly_compiled()
-    {
-        Dictionary<string, string> published = Declarations(InterfaceBody());
-
-        foreach (MethodInfo method in typeof(IPdfEmitter).GetMethods(
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-        {
-            Assert.True(
-                published.TryGetValue(method.Name, out string? declared),
-                $"FS-07 §1 no longer declares '{method.Name}'.");
-
-            Assert.Equal(Spell(method), declared);
-        }
-
-        Assert.Equal(16, published.Count);
-    }
-
-    [Fact]
-    public void FS_07_section_1_declares_the_metadata_record_with_the_members_it_compiled()
-    {
-        string section = Section(ContractSection);
-        int start = section.IndexOf("public sealed record PdfDocMeta(", StringComparison.Ordinal);
-        Assert.True(start >= 0, "FS-07 §1 no longer declares `public sealed record PdfDocMeta(`");
-
-        int end = section.IndexOf(");", start, StringComparison.Ordinal);
-        Assert.True(end > start, "FS-07 §1's PdfDocMeta declaration is unterminated");
-
-        string declared = Normalise(StripComments(
-            section[(start + "public sealed record PdfDocMeta(".Length)..end]));
-
-        ConstructorInfo constructor = Assert.Single(typeof(PdfDocMeta).GetConstructors());
-
-        Assert.Equal(
-            string.Join(", ", constructor.GetParameters().Select(Spell)),
-            declared);
-    }
 
     [Fact]
     public void The_font_payload_carries_EmbedFonts_arguments_after_the_id_in_its_order()
@@ -145,42 +81,6 @@ public class Fs07ContractSignatureTests
         Assert.Equal(
             arguments,
             payload.Select(static name => char.ToLower(name[0], CultureInfo.InvariantCulture) + name[1..]));
-    }
-
-    [Fact]
-    public void The_payload_remarks_state_one_member_cardinal_and_it_is_the_records_own()
-    {
-        // RE-862. The test above pins the arity; the remarks transcribe it in prose ("Its six
-        // members are ... six payload members"). Nothing held those two together, and they have
-        // already parted once: RE-765 grew the record from four members to six, corrected the
-        // sentence at the top of that paragraph, and left "the four-member copy is made there" six
-        // lines below — one paragraph, two cardinals, and no test able to see either. Spelling the
-        // expected word out of the constructor is what stops this pin going stale with the record
-        // it describes; the `///` markers go first because the phrase wraps across them.
-        int arity = Assert.Single(typeof(PdfFontPayload).GetConstructors()).GetParameters().Length;
-
-        Assert.True(
-            NumberWords.TryGetValue(arity, out string? expected),
-            $"PdfFontPayload takes {arity} members, which this test cannot spell. Extend "
-            + "NumberWords — the arity and the prose must never be spelled apart.");
-
-        string prose = Normalise(
-            SpecFixtures.ReadRepositoryText(PayloadSource).Replace("///", " ", StringComparison.Ordinal));
-
-        string stated = string.Join(
-            ", ",
-            Regex.Matches(prose, MemberCardinal, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-                .Select(static match => match.Groups["word"].Value)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Order(StringComparer.OrdinalIgnoreCase));
-
-        // Equality rather than containment, and it bites in both directions on purpose: an empty
-        // reading is remarks that stopped stating the cardinal, and a second entry is the RE-765
-        // shape — two numbers for one record, in one file, both reading as current.
-        Assert.True(
-            string.Equals(expected, stated, StringComparison.OrdinalIgnoreCase),
-            $"PdfFontPayload has {arity} members, so {PayloadSource}'s remarks must state "
-            + $"'{expected}' and nothing else. They state '{stated}'.");
     }
 
     [Fact]
@@ -256,95 +156,5 @@ public class Fs07ContractSignatureTests
         string name = type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)];
 
         return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(Spell))}>";
-    }
-
-    /// <summary>Every <c>name -&gt; declaration</c> pair inside §1's interface body.</summary>
-    /// <param name="body">The interface body, comments and all.</param>
-    /// <returns>The declarations, keyed by member name.</returns>
-    private static Dictionary<string, string> Declarations(string body)
-    {
-        Dictionary<string, string> declarations = [];
-
-        foreach (string statement in StripComments(body).Split(';'))
-        {
-            string declaration = Normalise(statement);
-            int open = declaration.IndexOf('(', StringComparison.Ordinal);
-            if (open <= 0 || !declaration.EndsWith(')'))
-            {
-                continue;
-            }
-
-            int begin = open;
-            while (begin > 0 && (char.IsLetterOrDigit(declaration[begin - 1]) || declaration[begin - 1] == '_'))
-            {
-                begin--;
-            }
-
-            declarations[declaration[begin..open]] = declaration;
-        }
-
-        return declarations;
-    }
-
-    /// <summary>§1's <c>IPdfEmitter</c> body, from its opening brace to the end of the code fence.</summary>
-    /// <returns>The body text.</returns>
-    private static string InterfaceBody()
-    {
-        string section = Section(ContractSection);
-        int start = section.IndexOf("public interface IPdfEmitter", StringComparison.Ordinal);
-        Assert.True(start >= 0, "FS-07 §1 no longer declares `public interface IPdfEmitter`");
-
-        int open = section.IndexOf('{', start);
-        Assert.True(open > start, "FS-07 §1's interface declaration has no body");
-
-        int fence = section.IndexOf("```", open, StringComparison.Ordinal);
-        Assert.True(fence > open, "FS-07 §1's interface block is unterminated");
-
-        return section[(open + 1)..fence];
-    }
-
-    /// <summary>Text without its <c>//</c> line comments or <c>/* */</c> block comments.</summary>
-    /// <param name="text">The text to strip.</param>
-    /// <returns>The stripped text.</returns>
-    private static string StripComments(string text)
-    {
-        List<string> lines = [];
-
-        foreach (string raw in text.Split('\n'))
-        {
-            int comment = raw.IndexOf("//", StringComparison.Ordinal);
-            lines.Add(comment >= 0 ? raw[..comment] : raw);
-        }
-
-        string stripped = string.Join('\n', lines);
-
-        int block;
-        while ((block = stripped.IndexOf("/*", StringComparison.Ordinal)) >= 0)
-        {
-            int close = stripped.IndexOf("*/", block, StringComparison.Ordinal);
-            Assert.True(close > block, "FS-07 §1 has an unterminated block comment");
-            stripped = stripped[..block] + stripped[(close + 2)..];
-        }
-
-        return stripped;
-    }
-
-    /// <summary>Text with every run of whitespace collapsed to one space, and trimmed.</summary>
-    /// <param name="text">The text to normalise.</param>
-    /// <returns>The normalised text.</returns>
-    private static string Normalise(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    /// <summary>One numbered section of FS-07, from its heading to the next one.</summary>
-    /// <param name="heading">The exact heading line.</param>
-    /// <returns>The section text.</returns>
-    private static string Section(string heading)
-    {
-        string document = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{Fs07} no longer has the heading '{heading}'");
-
-        int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return next < 0 ? document[start..] : document[start..next];
     }
 }

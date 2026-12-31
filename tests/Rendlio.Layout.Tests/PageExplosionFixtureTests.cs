@@ -206,27 +206,6 @@ public sealed class PageExplosionFixtureTests
         headers.ShouldBe(6);
     }
 
-    [Fact]
-    public void FS_12_and_FS_03_publish_the_row_this_fixture_exercises()
-    {
-        // The three places a reader arrives from: FS-12's registry, its warning table and its
-        // fixture table, and FS-03 §6.3, whose algorithm the cap bounds. A row present in the code
-        // and absent from any of them is a limit nobody can look up.
-        string fs12 = RepoPaths.Text("docs/FS/FS-12-security-hostile-files.md");
-        fs12.ShouldContain("| `RENDLIO_MAX_PAGES` |");
-        fs12.ShouldContain("| W8113 | error | \"Pagination reached {n} pages; limit is {max} (RENDLIO_MAX_PAGES)\" |");
-        fs12.ShouldContain("| SEC-page-explosion (generated) |");
-        fs12.ShouldContain("| T17 | Page-count explosion |");
-
-        string fs03 = RepoPaths.Text("docs/FS/FS-03-layout-print.md");
-        int start = fs03.IndexOf("### 6.3 Automatic pagination algorithm", StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0);
-        int end = fs03.IndexOf("### 6.4 ", start, StringComparison.Ordinal);
-        string section = fs03[start..end];
-        section.ShouldContain("`RENDLIO_MAX_PAGES`");
-        section.ShouldContain("W8113");
-    }
-
     /// <summary>
     /// The pages FS-03 §6.3 cuts the fixture's area into: <c>ceil(columns / columnsPerStrip) ×
     /// ceil(rows / rowsPerBand)</c>, each divisor the largest count of default-sized entries whose

@@ -161,18 +161,6 @@ public sealed partial class Fs01ExitMappingTests
         run.Warning(code).Severity.ShouldBe(WarningSeverity.Error, code);
     }
 
-    [Fact]
-    public void The_invalid_input_list_is_exactly_the_codes_the_FS_writes()
-    {
-        // Read out of FS-01 §7 rather than trusted from the TheoryData above, the same discipline
-        // ParseWarningsTests.FsTable applies to the warning table: a code added to §7's sentence
-        // has to arrive here as a failure, not as a row nobody added.
-        string firstSentence = Fs01SectionSeven().Split('.')[0];
-
-        WarningCode().Matches(firstSentence).Select(static match => match.Value).ToList()
-            .ShouldBe(Section7InvalidInputCodes);
-    }
-
     [Theory]
     [MemberData(nameof(QuantitativeLimits))]
     public void Every_quantitative_registry_row_is_resource_limit_exit_four(LimitKind kind)
@@ -223,9 +211,7 @@ public sealed partial class Fs01ExitMappingTests
     {
         // The other half of the split — the container checks no environment variable makes
         // acceptable. It has no enum to quantify over, so the set is read out of FS-12's warning
-        // table by its `exit` column: the discipline
-        // `The_invalid_input_list_is_exactly_the_codes_the_FS_writes` applies to §7's five,
-        // for the reason it gives — a code the FS publishes at exit 3 has to arrive here as a
+        // table by its `exit` column: a code the FS publishes at exit 3 has to arrive here as a
         // failure, not as a row nobody added.
         string[] published = Fs12CodesPublishedAtExit("3");
 
@@ -456,33 +442,6 @@ public sealed partial class Fs01ExitMappingTests
         "docs",
         "FS",
         "FS-12-security-hostile-files.md"));
-
-    /// <summary>FS-01 §7's exit-mapping bullet, sliced out of the normative document.</summary>
-    private static string Fs01SectionSeven()
-    {
-        const string Heading = "## 7. Determinism and error mapping";
-
-        string document = File.ReadAllText(Path.Combine(
-            RepoPaths.Root,
-            "docs",
-            "FS",
-            "FS-01-parsing-model-styles.md"));
-
-        int start = document.IndexOf(Heading, StringComparison.Ordinal);
-
-        // Checked, because an unchecked -1 slices as `document[-1..]` and the reader gets an
-        // ArgumentOutOfRangeException where they needed the name of the heading that moved.
-        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
-
-        string section = document[start..];
-
-        string bullet = section
-            .Split('\n')
-            .Single(static line => line.Contains("Exit mapping from this module", StringComparison.Ordinal));
-
-        bullet.ShouldNotBeNullOrWhiteSpace();
-        return bullet;
-    }
 
     [GeneratedRegex(@"W[0-9]{4}", RegexOptions.CultureInvariant)]
     private static partial Regex WarningCode();

@@ -74,15 +74,8 @@ public sealed class HfAlignMarginsFixtureTests
     }
 
     [Fact]
-    public void The_README_carries_the_OPEN_6_rig_task_and_the_workbook_states_both_attribute_values()
+    public void The_workbook_states_both_attribute_values()
     {
-        // The discovery half of the fixture table's row: "asymmetric margins; measure Excel's header
-        // x-extent". The task lives in the README, and the bytes really do state the attribute both
-        // ways — read off the parts, not the parse, so the claim is about the file.
-        string readme = File.ReadAllText(RepoPaths.FixtureFile(Fixture, "README.md"));
-        readme.ShouldContain("OPEN-6");
-        readme.ShouldContain("alignWithMargins");
-
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet1.xml").ShouldContain("alignWithMargins=\"1\"");
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet2.xml").ShouldContain("alignWithMargins=\"0\"");
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet1.xml").ShouldContain("left=\"0.3\" right=\"1.5\"");

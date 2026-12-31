@@ -88,6 +88,4 @@ pwsh -File tools/oracle-probe/fs06-open-2.ps1 -Verb read     # needs only these 
 
 `author` writes to `oracle-output/`, which `.gitignore` keeps out of the tree; promoting its output
 here is a deliberate copy. Re-authoring on a box with a different display DPI will produce
-**different** bytes and different readings — which is the finding, not a flake — so the SHA-256 of
-each file is pinned in the record and asserted by
-`Fs06Open2ProbeEvidenceTests.The_probe_records_hashes_are_the_committed_fixtures_hashes`.
+**different** bytes and different readings — which is the finding, not a flake.

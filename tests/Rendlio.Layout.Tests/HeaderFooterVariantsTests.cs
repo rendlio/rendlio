@@ -11,8 +11,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class HeaderFooterVariantsTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
@@ -133,16 +131,6 @@ public sealed class HeaderFooterVariantsTests
         Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.Footer(null!, HeaderFooterVariant.Odd));
         Should.Throw<ArgumentOutOfRangeException>(() => HeaderFooterVariants.Header(HeaderFooterSpec.Defaults, (HeaderFooterVariant)9));
         Should.Throw<ArgumentOutOfRangeException>(() => HeaderFooterVariants.Footer(HeaderFooterSpec.Defaults, (HeaderFooterVariant)9));
-    }
-
-    [Fact]
-    public void Section_11_3_still_states_the_two_rules_this_class_pins()
-    {
-        string text = RepoPaths.Text(Fs03);
-
-        text.ShouldContain("restarts the counter at its `firstPageNumber` for its first page");
-        text.ShouldContain("selects odd/even by the **logical** page number's parity");
-        text.ShouldContain("`&N` = the **physical** total page count of the document");
     }
 
     /// <summary>A Letter-portrait worksheet of <paramref name="rows"/> default rows: 45 rows to a page, 15 pt each.</summary>

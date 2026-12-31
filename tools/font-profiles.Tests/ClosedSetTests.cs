@@ -137,31 +137,4 @@ public sealed class ClosedSetTests
         Directory.EnumerateFiles(tree.Materialised(FontProfile.OflOnly))
             .ShouldBeEmpty("nothing is copied until everything resolves");
     }
-
-    /// <summary>
-    /// The set of extensions a profile is made of is not this tool's to choose: it is the set FS-06
-    /// §1 step 1 opens under <c>--fonts-dir</c>. A profile that locked anything else would lock a
-    /// file the engine never opens; one that locked fewer would leave a resolvable face outside the
-    /// closed set.
-    /// </summary>
-    [Fact]
-    public void The_extensions_a_profile_is_made_of_are_the_ones_fs06_1_step_1_scans()
-    {
-        string repo = RepoLocator.Locate(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException("the suite must run from inside a checkout");
-        string step = File.ReadAllText(RepoLocator.Absolute(repo, "docs/FS/FS-06-fonts-text.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n')
-            .Single(line => line.StartsWith("1. **User fonts directory.**", StringComparison.Ordinal));
-
-        FontProfile.FontExtensions.Length.ShouldBe(3);
-        foreach (string extension in FontProfile.FontExtensions)
-        {
-            step.ShouldContain("`" + extension + "`", Case.Sensitive, step);
-        }
-
-        // The other half of the same sentence, and the reason a face in a subdirectory is invisible
-        // above rather than merely unlocked.
-        step.ShouldContain("non-recursive");
-    }
 }

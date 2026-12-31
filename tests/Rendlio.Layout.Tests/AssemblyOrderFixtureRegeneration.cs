@@ -166,8 +166,7 @@ public sealed class AssemblyOrderFixtureRegeneration
     /// <para>
     /// Both sides are read out of the tree: the count off the committed part, the cardinal out of
     /// the row. A fixture that legitimately gains a cell therefore passes as soon as the prose
-    /// follows the bytes, and only a half-finished edit reddens — the same shape, and the same
-    /// reason, as <c>Fs04FixtureWiringTests</c>'s citation pins. The count is taken off the
+    /// follows the bytes, and only a half-finished edit reddens. The count is taken off the
     /// package rather than off <see cref="AssemblyOrderFixtures"/>'s own <c>Text</c> calls because
     /// it is the committed bytes the row hash-pins and a reader opens; counting the generator's
     /// calls would let the two drift together and still agree.

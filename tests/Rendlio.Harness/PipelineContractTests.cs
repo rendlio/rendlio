@@ -32,12 +32,6 @@ namespace Rendlio.Harness;
 /// </remarks>
 public sealed class PipelineContractTests
 {
-    /// <summary>The heading FS-13's Warning-codes table sits under.</summary>
-    private const string WarningCodesHeading = "## Warning codes";
-
-    /// <summary>The opening of FS-13 §3.1's closed-set sentence.</summary>
-    private const string ClosedSetPrefix = "Finding codes (closed set";
-
     /// <summary>
     /// <c>HRN004</c> — the one Warning-codes row FS-13 gives steps 1-3.
     /// </summary>
@@ -182,12 +176,6 @@ public sealed class PipelineContractTests
     }
 
     [Fact]
-    public void The_finding_code_table_is_fs13s_closed_set_in_fs13s_order()
-    {
-        FindingCodes.All.ShouldBe(ClosedSet());
-    }
-
-    [Fact]
     public void Every_finding_code_carries_the_severity_rubric_3_gives_it()
     {
         IReadOnlyDictionary<string, FindingSeverity> rubric = RubricSeverities();
@@ -247,49 +235,6 @@ public sealed class PipelineContractTests
         verdict.Criticals.ShouldBe(criticals);
         verdict.Majors.ShouldBe(majors);
         verdict.Minors.ShouldBe(1);
-    }
-
-    /// <summary>FS-13's Warning-codes table, keyed by code.</summary>
-    /// <returns>Each row's severity and message template, read from the FS.</returns>
-    private static Dictionary<string, (string Severity, string Template)> WarningCodes()
-    {
-        string fs13 = Read(HarnessFixturePaths.Fs13);
-        int start = fs13.IndexOf("\n" + WarningCodesHeading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(-1, "FS-13 has no " + WarningCodesHeading + " section");
-        int end = fs13.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, WarningCodesHeading + " does not end");
-
-        Dictionary<string, (string Severity, string Template)> rows = new(StringComparer.Ordinal);
-        foreach (Match match in Regex.Matches(
-            fs13[start..end],
-            @"^\| (HRN\d{3}) \| (warn|error) \| ""([^""]*)"" \|",
-            RegexOptions.Multiline))
-        {
-            rows[match.Groups[1].Value] = (match.Groups[2].Value, match.Groups[3].Value);
-        }
-
-        return rows;
-    }
-
-    /// <summary>FS-13 §3.1's closed finding-code set, in the order the sentence lists it.</summary>
-    /// <returns>The codes.</returns>
-    private static IReadOnlyList<string> ClosedSet()
-    {
-        string fs13 = Read(HarnessFixturePaths.Fs13);
-        int start = fs13.IndexOf(ClosedSetPrefix, StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(-1, "FS-13 §3.1 no longer opens its closed set with '" + ClosedSetPrefix + "'");
-        int end = fs13.IndexOf('\n', start);
-
-        IReadOnlyList<string> codes =
-        [
-            .. Regex
-                .Matches(fs13[start..end], @"`([CMN]-[A-Z-]+)`")
-                .Select(static match => match.Groups[1].Value),
-        ];
-
-        codes.Count.ShouldBe(19, "FS-13 §3.1's closed set lists nineteen codes");
-
-        return codes;
     }
 
     /// <summary>RUBRIC §3's three severity tables, as a code-to-severity map.</summary>

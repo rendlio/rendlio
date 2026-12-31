@@ -148,10 +148,6 @@ scope off the artefact rather than off the directory's name.
 
 **What is still owed is FS-07 §8's half, not §7's.** §8 wants the sample emitted on linux-x64 and
 win-x64 and the bytes cross-compared; nothing does that, and `RE-906` is that work.
-`Fs07DoubleRunGateTests.The_corpus_sample_half_of_the_row_is_not_claimed` is the guard, keyed on the
-absence of a committed digest for the sample — and deliberately **not** on a workflow mentioning the
-declaration, because that key stayed green across the very change that wired §7's half: the consumer
-is the verb, not the YAML.
 
 ## What this gate does not cover
 

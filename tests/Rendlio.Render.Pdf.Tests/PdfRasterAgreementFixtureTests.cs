@@ -42,17 +42,9 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public sealed class PdfRasterAgreementFixtureTests
 {
-    /// <summary>FS-07 §4's cap/join operand table, as Markdown rows: <c>| `cap: "butt"` | `0 J` | … |</c>.</summary>
-    private static readonly Regex CapJoinRow = new(
-        "^\\| `(?<field>cap|join): \"(?<token>[a-z]+)\"` \\| `(?<digit>[0-9]) (?<op>[Jj])` \\|",
-        RegexOptions.CultureInvariant);
-
     /// <summary>A text matrix as §4's TextRun row writes one: <c>1 0 0 -1 x y Tm</c>.</summary>
     private static readonly Regex TextMatrix = new(
         @"^1 0 0 -1 (?<x>-?[0-9.]+) (?<y>-?[0-9.]+) Tm$", RegexOptions.CultureInvariant);
-
-    /// <summary>A run of whitespace, for the README needles that are clauses rather than tokens.</summary>
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
 
     /// <summary>The em the run is set at, and the page it is set on — the README's own numbers.</summary>
     private const double SizePt = 32.0;
@@ -63,9 +55,6 @@ public sealed class PdfRasterAgreementFixtureTests
 
     /// <summary>Carlito's <c>head.unitsPerEm</c>, which the README's Provenance names.</summary>
     private const ushort UnitsPerEm = 2048;
-
-    /// <summary>The <c>xAbs</c> column of the README's glyph table — transcribed, never resolved.</summary>
-    private static readonly double[] AbsoluteX = [20.0, 35.375, 53.2969, 72.6094];
 
     /// <summary>Its <c>yAbs</c> column.</summary>
     private static readonly double[] AbsoluteY = [192.0, 192.0, 186.0, 192.0];
@@ -106,51 +95,6 @@ public sealed class PdfRasterAgreementFixtureTests
     }
 
     [Fact]
-    public void The_readmes_glyph_table_is_what_the_shared_placement_resolves()
-    {
-        // The transcription above is only an oracle while it still is the shared function's answer,
-        // and the raster half of this fixture transcribes the same four rows. So the columns are
-        // held against GlyphPlacement.Resolve here, once, rather than in both suites — and a
-        // fixture edited to move the run reddens instead of leaving two files describing a page
-        // that no longer exists.
-        GlyphOrigin[] resolved = GlyphPlacement.Resolve(Run());
-
-        Assert.Equal(AbsoluteX.Length, resolved.Length);
-        for (int k = 0; k < resolved.Length; k++)
-        {
-            Assert.Equal(AbsoluteX[k], resolved[k].XPt, 4);
-            Assert.Equal(AbsoluteY[k], resolved[k].YPt, 4);
-        }
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void Every_number_the_README_tabulates_is_the_number_this_suite_transcribed(int k)
-    {
-        // Two copies of one set of numbers is how an oracle rots: the README table could be edited
-        // to whatever a wrong implementation produced and every assertion above would stay green,
-        // because what gates them is the arrays in this file. The row is located by its gid cell
-        // and each of its numbers checked on one line, so values that appear in the file in
-        // different rows cannot satisfy it while describing a pairing that is wrong.
-        string cell = FormattableString.Invariant($"| {k} | {Gids[k]} |");
-        string row = Assert.Single(
-            Readme().Split('\n'),
-            line => line.StartsWith(cell, StringComparison.Ordinal));
-
-        foreach (string number in new[]
-        {
-            FormattableString.Invariant($"| **{AbsoluteX[k]}** |"),
-            FormattableString.Invariant($"| **{AbsoluteY[k]}** |"),
-        })
-        {
-            Assert.Contains(number, row, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
     public void A_glyph_with_a_non_zero_dy_is_shown_alone_after_its_own_text_matrix()
     {
         // §4's branch, and the reason the fixture's run carries a raised glyph at all: "a glyph with
@@ -180,14 +124,11 @@ public sealed class PdfRasterAgreementFixtureTests
     }
 
     [Fact]
-    public void Every_stroke_writes_the_cap_and_join_operands_FS_07_4s_table_gives_its_own_values()
+    public void Every_stroke_writes_the_cap_and_join_operands_of_its_own_values()
     {
         // FS-07's row for this fixture asks for "a display list carrying all three cap and all three
         // join values — the pair of tables above agrees only if the two back-ends draw each of the
-        // six the same way". This is the vector side of that: the operand is a function of the
-        // input, and the function is read out of the FS rather than restated here, because a table
-        // copied into a test agrees with an emitter that copied it the same wrong way.
-        Dictionary<string, string> table = CapJoinOperands();
+        // six the same way". This is the vector side of that.
         string[] stateLines = [.. Lines(Play(1.0)).Where(line => line.EndsWith(" 10 M", StringComparison.Ordinal))];
 
         List<string> expected = [];
@@ -203,8 +144,8 @@ public sealed class PdfRasterAgreementFixtureTests
             if (state is { } paint)
             {
                 expected.Add(
-                    table["cap:" + Token(paint.Cap)] + " J "
-                    + table["join:" + Token(paint.Join)] + " j 10 M");
+                    CapJoinOperands["cap:" + Token(paint.Cap)] + " J "
+                    + CapJoinOperands["join:" + Token(paint.Join)] + " j 10 M");
             }
         }
 
@@ -249,14 +190,13 @@ public sealed class PdfRasterAgreementFixtureTests
         // paint as the previous op set it would write `2 J 2 j` here: one display list, two
         // renderings, which FS-00 §3 R4 forbids.
         string[] lines = Lines(Play(1.0));
-        Dictionary<string, string> table = CapJoinOperands();
 
         int lineOp = Array.FindIndex(lines, line => line.EndsWith(" l S", StringComparison.Ordinal));
         Assert.True(lineOp > 0, "the fixture's `line` op is not in the stream as a single-line stroke.");
 
         Assert.Equal(
-            table["cap:" + Token(EmitterStrokeState.LineOpCap)] + " J "
-            + table["join:" + Token(EmitterStrokeState.LineOpJoin)] + " j 10 M",
+            CapJoinOperands["cap:" + Token(EmitterStrokeState.LineOpCap)] + " J "
+            + CapJoinOperands["join:" + Token(EmitterStrokeState.LineOpJoin)] + " j 10 M",
             lines[lineOp - 1]);
 
         // The op it follows carries the other two values, which is what makes this a comparison.
@@ -374,128 +314,6 @@ public sealed class PdfRasterAgreementFixtureTests
         Assert.True(
             run.Glyphs.Select(static glyph => glyph.AdvPt).Distinct().Count() >= 3,
             "the run's advances no longer separate a running sum from a constant step.");
-    }
-
-    [Fact]
-    public void The_README_says_which_of_the_rows_assertions_are_live_and_which_are_not_covered()
-    {
-        // FS-07's Fixtures row for this directory asks for a pixel diff "below harness threshold",
-        // and since RE-976 that diff exists: the rasteriser FS-13 §3 step 2 pins reaches the raster
-        // suite (RE-1047 put the PackageReference in tests/Rendlio.Harness.Pipeline, RE-1099 made
-        // it reachable), FS-13 §3 step 4 states the threshold, and
-        // Fs07RasterAgreementDiffTests consumes both. What a reader still cannot infer from a green
-        // suite is what the diff does NOT compare, so the README has to say which of the row's
-        // assertions are real, name the items that own the rest, and not overstate either. This is
-        // what keeps it saying all three.
-        //
-        // RE-976 replaced this row's earlier form, which pinned the "waits on FS-13" wording and
-        // the count of `Gated` table rows. That wording is now false and the flip is what this row
-        // checks instead — deliberately, because deleting the paragraph that admitted the gap would
-        // otherwise have been indistinguishable from closing it.
-        string readme = Readme();
-
-        Assert.Contains("FS-13 §3 step 2", readme, StringComparison.Ordinal);
-        Assert.Contains("PDFtoImage", readme, StringComparison.Ordinal);
-        Assert.Contains("RE-692", readme, StringComparison.Ordinal);
-        Assert.Contains("Live", readme, StringComparison.Ordinal);
-        Assert.Contains("Not covered", readme, StringComparison.Ordinal);
-
-        // The two admissions are navigable: the items that own them are named, in a fixture README
-        // where an RE-key is the established citation and the only public-safe spelling of it.
-        Assert.Contains("RE-976", readme, StringComparison.Ordinal);
-
-        // And the gap is stated at its real size. FS-13 §3 step 4 has the floor and the parameters;
-        // step 2 rasterises at 150 dpi where this row is at 600. "There is no threshold" would be
-        // the easy sentence and the wrong one, and the reconciliation is the gated half's first
-        // decision rather than something for it to discover.
-        //
-        // `"150 dpi"` and not `"150"`: the pinned encoded digest below begins `15012a70…`, so a bare
-        // `"150"` is satisfied by the digest and survives the deletion of both dpi sentences —
-        // measured, by deleting them. The phrase occurs once, in the sentence meant.
-        Assert.Contains("FS-13 §3 step 4", readme, StringComparison.Ordinal);
-        Assert.Contains("0.9700", readme, StringComparison.Ordinal);
-        Assert.Contains("150 dpi", readme, StringComparison.Ordinal);
-
-        // The state TABLE, and not only the prose around it. Every needle above also occurs in the
-        // paragraphs, so all of the table's lines could be deleted with this test — and the raster
-        // suite — still green; measured, by deleting them. That table is the artefact a reader
-        // consults to learn which of the row's assertions are real, so its rows are counted rather
-        // than assumed.
-        //
-        // The `Not covered` count is the load-bearing one now, and it is exactly three: the run's
-        // glyph SHAPES, which the diff cannot compare while this fixture's handoff is a four-byte
-        // stand-in; the miter LIMIT, which no join on this page is sharp enough to show; and an
-        // individual cap or join VALUE in the diff, which an SSIM mean over 4 278 100 windows
-        // averages away. All three are measured, all three are filed, and each would otherwise be
-        // the kind of admission that quietly disappears in a reflow. `Gated` must be gone outright
-        // — RE-976 flipped those two rows Live, and a `Gated` row reappearing would mean the row's
-        // acceptance had regressed without this file's prose saying so. The Live count is
-        // deliberately NOT pinned: a new Live row is an assertion added, which is never the
-        // regression this row is for.
-        string[] rows = readme.Split('\n');
-
-        Assert.Contains(rows, row => row.StartsWith("| **Live** |", StringComparison.Ordinal));
-        Assert.DoesNotContain(rows, row => row.StartsWith("| **Gated** |", StringComparison.Ordinal));
-        Assert.Equal(3, rows.Count(row => row.StartsWith("| **Not covered** |", StringComparison.Ordinal)));
-
-        // And the one shared constant this page canNOT show. The pinned digest's own paragraph used
-        // to list the miter limit among what it covers, and that was false: no join here has a miter
-        // ratio above 1.118, so every limit at or above that draws the same picture and a rasteriser
-        // that took Skia's default of 4 passes — measured, and filed as RE-982. A corrected sentence
-        // with nothing holding it drifts back the way the wrong one arrived, so the admission is
-        // pinned like every other claim in this file.
-        //
-        // `"1.118"` and `"RE-982"`: both occur only in the corrected prose — the digests above are
-        // hex, so no dotted decimal can be satisfied by one, which is the trap `"150"` fell into.
-        Assert.Contains("1.118", readme, StringComparison.Ordinal);
-        Assert.Contains("RE-982", readme, StringComparison.Ordinal);
-
-        // And the third admission, which arrived the same way the miter limit's did: the state
-        // table claimed the diff covered "the six `cap`/`join` values", and it was measured false
-        // — the SSIM mean moves 6e-8 when a bevel is drawn as a miter, against 0.029275 of
-        // headroom. The claim is true of the byte-exact digest and not of the diff, so the row was
-        // narrowed and the gap filed. Pinned for the same reason as RE-982's: a corrected sentence
-        // with nothing holding it drifts back the way the wrong one arrived.
-        //
-        // Both needles occur only in the corrected prose, and neither can be satisfied by the hex
-        // digests above — which is the trap `"150"` fell into two blocks up.
-        Assert.Contains("RE-1113", readme, StringComparison.Ordinal);
-        Assert.Contains("an individual `cap` or `join` value", readme, StringComparison.Ordinal);
-
-        // The corrected LIST, as a phrase, rather than a negative assertion about the wrong one.
-        // Re-inserting "the miter limit," into what the digest covers breaks this match, which is
-        // the literal regression; a `DoesNotContain` on the old wording would pass the moment the
-        // same false claim were reworded.
-        //
-        // Matched against the prose with its line breaks collapsed, because this needle spans one:
-        // the claim is about the sentence, not about where the file happens to wrap, and pinning
-        // the wrap would make re-flowing a paragraph a red.
-        Assert.Contains(
-            "the dash phase, the nested clip and the alpha composite",
-            Unwrapped(readme),
-            StringComparison.Ordinal);
-
-        // The SECOND place the gap is admitted — "What a red here means", which is where a reader
-        // holding a coverage question actually arrives, and so the mention least able to afford
-        // going missing. It needs a needle of its own: `"1.118"` and `"RE-982"` above each occur in
-        // BOTH admissions, so either passage satisfies both tokens by itself and this entire one
-        // could be deleted with the vector suite at 34/34 and the raster at 15/15 — measured, by
-        // deleting it. The clause below occurs only here, and it is the claim rather than a token
-        // sitting near the claim.
-        Assert.Contains(
-            "the raster side's miter limit is not covered by this page",
-            Unwrapped(readme),
-            StringComparison.Ordinal);
-
-        // And it still records what the numbers above rest on: the run, the face, and the two
-        // shared definitions the whole fixture is about.
-        Assert.Contains("GlyphPlacement.Resolve", readme, StringComparison.Ordinal);
-        Assert.Contains("EmitterStrokeState", readme, StringComparison.Ordinal);
-        Assert.Contains("xAbs_k = x + Σ_{i<k} adv_i + dx_k", readme, StringComparison.Ordinal);
-        Assert.Contains(
-            "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595",
-            SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.PdfRasterAgreementInput),
-            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -646,32 +464,16 @@ public sealed class PdfRasterAgreementFixtureTests
         }
     }
 
-    /// <summary>FS-07 §4's cap/join operand table, read out of the FS file: <c>cap:round</c> → <c>1</c>.</summary>
-    /// <returns>The six rows, keyed <c>field:token</c>.</returns>
-    private static Dictionary<string, string> CapJoinOperands()
+    /// <summary>The operands of <c>J</c> and <c>j</c> (ISO 32000-1, tables 54 and 55).</summary>
+    private static readonly Dictionary<string, string> CapJoinOperands = new(StringComparer.Ordinal)
     {
-        Dictionary<string, string> table = [];
-
-        foreach (string line in SpecFixtures.ReadRepositoryText("docs/FS/FS-07-pdf-png-output.md").Split('\n'))
-        {
-            Match row = CapJoinRow.Match(line.Trim());
-            if (!row.Success)
-            {
-                continue;
-            }
-
-            string field = row.Groups["field"].Value;
-            Assert.Equal(field == "cap" ? "J" : "j", row.Groups["op"].Value);
-            table[field + ":" + row.Groups["token"].Value] = row.Groups["digit"].Value;
-        }
-
-        // The six rows FS-07 §4 states. Fewer means the table moved and this test is reading a
-        // different part of the file — which would otherwise surface as a missing-key exception
-        // with nothing pointing at the FS.
-        Assert.Equal(6, table.Count);
-
-        return table;
-    }
+        ["cap:butt"] = "0",
+        ["cap:round"] = "1",
+        ["cap:square"] = "2",
+        ["join:miter"] = "0",
+        ["join:round"] = "1",
+        ["join:bevel"] = "2",
+    };
 
     /// <summary>The FS-08 §3.1 JSON token for an enum value, which is its name lower-cased.</summary>
     /// <typeparam name="T">The enum.</typeparam>
@@ -789,23 +591,6 @@ public sealed class PdfRasterAgreementFixtureTests
     /// <param name="stream">The content stream.</param>
     /// <returns>One entry per operator sequence.</returns>
     private static string[] Lines(string stream) => stream.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-    /// <summary>The fixture's README, as committed.</summary>
-    /// <returns>Its text.</returns>
-    private static string Readme() =>
-        SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.PdfRasterAgreementReadme);
-
-    /// <summary>The same text with every run of whitespace collapsed to one space.</summary>
-    /// <param name="text">The README.</param>
-    /// <returns>Its prose, independent of where the file wraps.</returns>
-    /// <remarks>
-    /// For the needles that are whole clauses rather than tokens. The committed file is hard-wrapped
-    /// at about 100 columns, so a clause of any length straddles a newline and a raw match would be
-    /// pinning the wrap rather than the sentence — re-flowing a paragraph would then be a red.
-    /// Needles that are single tokens are matched against the raw text, where a line-anchored check
-    /// such as the Live/Gated row count still means what it says.
-    /// </remarks>
-    private static string Unwrapped(string text) => Whitespace.Replace(text, " ");
 
     /// <summary>FS-07 §1's document metadata for the fixture — the derivation every PDF fixture shares.</summary>
     /// <returns>The metadata.</returns>

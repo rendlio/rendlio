@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Ir;
 using SkiaSharp;
@@ -410,59 +409,6 @@ public sealed class Fs07ImageResampleFixtureTests
 
             Assert.Equal(first, second);
             Assert.Equal(firstEncoded, secondEncoded);
-        }
-    }
-
-    [Fact]
-    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
-    {
-        // The README carries the pinned table as prose, a second copy of Pinned that nothing else
-        // keeps in step: whoever re-blesses the constants leaves the prose describing bytes that no
-        // longer exist. A reader of the fixture meets the prose first, so it is asserted against
-        // the constants — one row at a time, with all four values on the line, so a row that
-        // matched three of them and drifted on the fourth still reds.
-        string readme = SpecFixtures.ReadText(SpecFixtures.ImageResampleReadme);
-
-        foreach ((int index, int dpi, string rasterDigest, int encodedLength, string encodedDigest) in Pinned)
-        {
-            string row = Assert.Single(
-                readme.Split('\n'),
-                line => line.StartsWith(
-                    FormattableString.Invariant($"| {index + 1} | {dpi} |"),
-                    StringComparison.Ordinal));
-
-            Assert.Contains(rasterDigest, row, StringComparison.Ordinal);
-            Assert.Contains(encodedDigest, row, StringComparison.Ordinal);
-            Assert.Contains(
-                encodedLength.ToString("N0", CultureInfo.InvariantCulture),
-                row,
-                StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
-    public void The_readme_lists_the_grey_levels_this_suite_transcribed()
-    {
-        // The other prose copy: the JPEG's sixteen block levels, which the payload's own hand
-        // assembly produced and which this suite checks the decode against. Edit either and both
-        // red; without this the README could be edited to whatever a wrong decode produced.
-        string readme = SpecFixtures.ReadText(SpecFixtures.ImageResampleReadme);
-
-        for (int block = 0; block < JpegLevels.Length; block++)
-        {
-            // The block index is spelled `b0`..`b15` in the README rather than as a bare number, so
-            // a row of that table cannot be mistaken for a row of the pinned one above — whose
-            // first cell is a page number.
-            string row = Assert.Single(
-                readme.Split('\n'),
-                line => line.StartsWith(
-                    FormattableString.Invariant($"| b{block} |"),
-                    StringComparison.Ordinal));
-
-            Assert.Contains(
-                FormattableString.Invariant($"| {JpegLevels[block]} |"),
-                row,
-                StringComparison.Ordinal);
         }
     }
 

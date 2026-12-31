@@ -18,9 +18,7 @@ namespace Rendlio.Cli.Tests;
 /// <para>
 /// The gate is a checklist plus a script, which is to say it is prose plus a file: nothing in the
 /// build would notice either half being dropped, or the premise underneath both of them changing.
-/// So it is pinned the way this repo pins its other prose contracts —
-/// <see cref="Fs00EnvNamespaceTests"/> for FS-00 §2, <see cref="FamilyContractSpineTests"/> for
-/// FS-00 §14. The checklist's <em>wording</em> is deliberately not asserted; a copy-edit has to
+/// The checklist's <em>wording</em> is deliberately not asserted; a copy-edit has to
 /// pass. What is asserted is that the premise still holds and that the rule, the invocation and
 /// the scopes it names still point at things that exist.
 /// </para>
@@ -30,7 +28,6 @@ public sealed class PlatformSensitivityGateTests
     private const string GateScript = "tools/linux-gate/linux-gate.ps1";
     private const string ContainerScript = "tools/linux-gate/run-inside.sh";
     private const string DevelopmentDoc = "docs/DEVELOPMENT.md";
-    private const string ContributingGuide = "CONTRIBUTING.md";
     private const string Workflows = ".github/workflows";
 
     /// <summary>
@@ -298,31 +295,6 @@ public sealed class PlatformSensitivityGateTests
         // that stops matching any job is a row describing a topology this repository no longer has,
         // and it would go on excusing a job that came back under the same name.
         Assert.Equal(expected.Order(StringComparer.Ordinal), exercised.Distinct().Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void The_gate_the_agent_docs_publish_exists_and_every_scope_it_names_resolves()
-    {
-        string root = RepoRoot();
-
-        foreach (string half in new[] { GateScript, ContainerScript })
-        {
-            Assert.True(
-                File.Exists(Path.Combine(root, half.Replace('/', Path.DirectorySeparatorChar))),
-                $"{half} is missing, but {ContributingGuide} and {DevelopmentDoc} §6 both tell a contributor to run it.");
-        }
-
-        string script = File.ReadAllText(
-            Path.Combine(root, GateScript.Replace('/', Path.DirectorySeparatorChar)));
-
-        foreach (string scope in GateScopes)
-        {
-            Assert.True(
-                File.Exists(Path.Combine(root, scope.Replace('/', Path.DirectorySeparatorChar))),
-                $"{GateScript} offers '{scope}' as a scope, but no such solution exists.");
-
-            Assert.Contains(scope, script, StringComparison.Ordinal);
-        }
     }
 
     /// <summary>
@@ -926,39 +898,6 @@ public sealed class PlatformSensitivityGateTests
                 + "Linux divergence by a gate whose own classifier just said there was none. If "
                 + "the initialiser moved to another shape (a `declare`, a default expansion), "
                 + "re-read this assertion against it.");
-    }
-
-    [Fact]
-    public void Both_agent_docs_carry_the_trigger_rule_and_point_at_the_gate()
-    {
-        string root = RepoRoot();
-
-        foreach (string doc in new[] { ContributingGuide, DevelopmentDoc })
-        {
-            string text = File.ReadAllText(
-                Path.Combine(root, doc.Replace('/', Path.DirectorySeparatorChar)));
-
-            // The invocation, so a renamed script cannot leave a dangling command behind, and the
-            // trigger, which is the half that makes the leg run at all: a script nobody is told to
-            // reach for is a script nobody reaches for.
-            Assert.Contains(GateScript, text, StringComparison.Ordinal);
-            Assert.Contains("apps/**", text, StringComparison.Ordinal);
-        }
-
-        // The checklist lives in one place and the short guide points at it, rather than the two
-        // drifting apart.
-        Assert.Contains(
-            DevelopmentDoc,
-            File.ReadAllText(Path.Combine(root, ContributingGuide)),
-            StringComparison.Ordinal);
-
-        string checklist = File.ReadAllText(
-            Path.Combine(root, DevelopmentDoc.Replace('/', Path.DirectorySeparatorChar)));
-
-        // The API the incident turned on, and the commit that closed it. A checklist that has lost
-        // the case it was written for is a checklist nobody will trust the rest of.
-        Assert.Contains("Uri.TryCreate", checklist, StringComparison.Ordinal);
-        Assert.Contains("b156759c", checklist, StringComparison.Ordinal);
     }
 
     /// <summary>

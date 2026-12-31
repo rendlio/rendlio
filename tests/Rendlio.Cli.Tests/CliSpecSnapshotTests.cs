@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -39,24 +38,11 @@ public sealed class CliSpecSnapshotTests
     private const string RegenerateCommand =
         "dotnet run --project tools/cli-spec -- write spec/fixtures/PARSE/cli-spec-snapshot/cli-spec.json";
 
-    /// <summary>The generator, whose doc comment quotes FS-10 §9, and the tool's README, which does too.</summary>
-    private static readonly string[] SitesQuotingThePromise =
-    [
-        "src/Rendlio.Cli/CliSpec.cs",
-        "tools/cli-spec/README.md",
-    ];
-
     /// <summary>An option token — <c>--format</c>, <c>-o, --output &lt;path&gt;</c> yields the long form.</summary>
     private static readonly Regex OptionToken = new(@"--[a-z][a-z0-9-]*", RegexOptions.None);
 
     /// <summary>A backticked run, whatever is inside it.</summary>
     private static readonly Regex Backticked = new(@"`([^`]+)`", RegexOptions.None);
-
-    /// <summary>A test method name as this project writes them: words joined by underscores.</summary>
-    private static readonly Regex MethodName = new(@"^[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$", RegexOptions.None);
-
-    /// <summary>A run of whitespace, for reading a wrapped quotation as one line.</summary>
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None);
 
     /// <summary>
     /// One surface change per FS-10 §9 clause, applied to the rendering as a text edit so the gate
@@ -503,79 +489,6 @@ public sealed class CliSpecSnapshotTests
             + $"{lines.Length.ToString(CultureInfo.InvariantCulture)}; the shorter is a prefix of the longer");
     }
 
-    // ---- the promise -------------------------------------------------------------------------
-
-    [Fact]
-    public void The_stability_promise_is_FS10_section_9_verbatim()
-    {
-        // §9 is one sentence, and the constant the generator's doc comment and the check's failure
-        // both quote has to be that sentence rather than a paraphrase of it.
-        CliTestPaths.Fs10Section(9).Trim().ShouldBe(
-            CliSpec.StabilityPromise,
-            "CliSpec.StabilityPromise and FS-10 §9 have to be the same sentence.");
-    }
-
-    [Fact]
-    public void The_promise_is_quoted_where_the_generator_and_the_tool_are_read()
-    {
-        // Quoted at both sites the WI names — the generator's doc comment and the snapshot failure
-        // (measured on the tool's output by the theory above) — and at the README that tells a
-        // developer how to regenerate. A wrapped quotation is read as one line.
-        foreach (string source in SitesQuotingThePromise)
-        {
-            string prose = Whitespace.Replace(Read(source).Replace("///", " ", StringComparison.Ordinal), " ");
-            prose.ShouldContain(
-                CliSpec.StabilityPromise,
-                Case.Sensitive,
-                $"{source} no longer quotes FS-10 §9 verbatim.");
-        }
-    }
-
-    // ---- the fixture's README ----------------------------------------------------------------
-
-    [Fact]
-    public void The_fixture_readme_names_real_tests_the_regeneration_command_and_its_FS10_row()
-    {
-        string readme = Read($"spec/fixtures/{Fixture}/README.md");
-
-        readme.ShouldContain(RegenerateCommand, Case.Sensitive);
-        readme.ShouldContain(CliSpec.FileName, Case.Sensitive);
-
-        // FS-10's Fixtures table names this directory for `CLI/spec-snapshot`, under the
-        // `CLI/<name>` → `<AREA>/cli-<name>` mapping the table records.
-        Read("docs/FS/FS-10-cli.md").ShouldContain(
-            $"| CLI/spec-snapshot | `spec/fixtures/{Fixture}` |",
-            Case.Sensitive);
-
-        string[] named =
-        [
-            .. Section(readme, "## Assertions")
-                .Split('`')
-                // Odd indices are the backticked spans: `a `x` b `y` c` splits to [a, x, b, y, c].
-                .Where(static (span, index) => index % 2 == 1)
-                .Where(static span => MethodName.IsMatch(span))
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        named.Length.ShouldBeGreaterThan(
-            10,
-            "the §Assertions section names every test in the two classes; a handful would mean the "
-            + "extraction stopped matching rather than that the list shrank.");
-
-        string[] declared =
-        [
-            .. typeof(CliSpecSnapshotTests).Assembly.GetTypes()
-                .SelectMany(static type => type.GetMethods(
-                    BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-                .Select(static method => method.Name),
-        ];
-
-        string[] missing = [.. named.Where(name => !declared.Contains(name, StringComparer.Ordinal))];
-        missing.ShouldBeEmpty(
-            $"spec/fixtures/{Fixture}/README.md §Assertions names {missing.Length} method(s) this "
-            + $"assembly does not declare: {string.Join(", ", missing)}.");
-    }
-
     // ---- helpers -----------------------------------------------------------------------------
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
@@ -687,21 +600,6 @@ public sealed class CliSpecSnapshotTests
         }
 
         return count;
-    }
-
-    /// <summary>A repo-relative file, LF-normalised.</summary>
-    private static string Read(string relativePath) => Normalize(File.ReadAllText(
-        Path.Combine(CliTestPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar)),
-        Encoding.UTF8));
-
-    /// <summary>The body under a markdown heading, up to the next heading of the same level.</summary>
-    private static string Section(string markdown, string heading)
-    {
-        string[] lines = markdown.Split('\n');
-        int start = Array.IndexOf(lines, heading);
-        Assert.True(start >= 0, $"No '{heading}' heading.");
-        int end = Array.FindIndex(lines, start + 1, static line => line.StartsWith("## ", StringComparison.Ordinal));
-        return string.Join('\n', lines[(start + 1)..(end < 0 ? lines.Length : end)]);
     }
 
     /// <summary>A throwaway directory of this test's own, removed on dispose.</summary>

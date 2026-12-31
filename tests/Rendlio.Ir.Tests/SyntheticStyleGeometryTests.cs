@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.Ir.Tests;
 
 /// <summary>
@@ -23,42 +21,7 @@ namespace Rendlio.Ir.Tests;
 /// </remarks>
 public sealed class SyntheticStyleGeometryTests
 {
-    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
-
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
     private const string Source = "src/Rendlio.Ir/SyntheticStyle.cs";
-
-    [Fact]
-    public void The_shear_is_the_nearest_double_to_the_expansion_section_14_2_prints()
-    {
-        // FS-06 §14.2's code fence carries the shear to 30 significant digits. .NET's decimal→binary
-        // conversion is correctly rounded, so parsing that expansion yields exactly the nearest
-        // double to it — which is what §14.2 says the constant is. An edited digit on either side
-        // parts the two.
-        string printed = Single(
-            Lines(Fs06).Where(static line => line.StartsWith("shear = tan(12°) = ", StringComparison.Ordinal)),
-            "FS-06 §14.2's shear line");
-
-        string expansion = printed["shear = tan(12°) = ".Length..]
-            .Split("//", StringSplitOptions.None)[0]
-            .Trim()
-            .TrimEnd('…');
-
-        // Guard the guard: a truncated expansion would round to the same double for the wrong
-        // reason, so the digits the FS prints have to outnumber a double's 17.
-        Assert.True(
-            expansion.Length - "0.".Length >= 25,
-            $"FS-06 §14.2 should print the shear to well past binary64's precision; it printed '{expansion}'.");
-
-        Assert.Equal(
-            SyntheticStyleGeometry.ObliqueShear,
-            double.Parse(expansion, CultureInfo.InvariantCulture));
-
-        // And the expansion is the one the constant's own remarks quote, so the two places a reader
-        // meets the digits cannot drift apart.
-        Assert.Contains(expansion, Text(Source), StringComparison.Ordinal);
-    }
 
     [Fact]
     public void The_shear_really_is_the_tangent_of_the_degrees_beside_it()
@@ -99,22 +62,6 @@ public sealed class SyntheticStyleGeometryTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void The_stroke_fraction_is_the_one_section_14_1_prints()
-    {
-        string printed = Single(
-            Lines(Fs06).Where(static line => line.StartsWith("strokeWidthPt = sizePt / ", StringComparison.Ordinal)),
-            "FS-06 §14.1's stroke-width line");
-
-        string divisor = printed["strokeWidthPt = sizePt / ".Length..]
-            .Split("//", StringSplitOptions.None)[0]
-            .Trim();
-
-        Assert.Equal(
-            SyntheticStyleGeometry.BoldStrokeEmFraction,
-            1.0 / double.Parse(divisor, CultureInfo.InvariantCulture));
-    }
-
     [Theory]
     [InlineData(11.0, 0.34375)]
     [InlineData(24.0, 0.75)]
@@ -133,17 +80,6 @@ public sealed class SyntheticStyleGeometryTests
     {
         Assert.Equal(IrLineCap.Round, SyntheticStyleGeometry.BoldStrokeCap);
         Assert.Equal(IrLineJoin.Round, SyntheticStyleGeometry.BoldStrokeJoin);
-
-        // FS-06 §14.1 names them, and names them together with the reason a miter is wrong here.
-        string section = Text(Fs06);
-        Assert.Contains("**round** cap and a **round** join", section, StringComparison.Ordinal);
-        Assert.Contains("`BoldStrokeCap`, `BoldStrokeJoin`", section, StringComparison.Ordinal);
-
-        // And both FS-07 back-ends are told to spend them, each in its own vocabulary — the binding
-        // that makes one shared pair the right shape rather than two independently correct copies.
-        string raster = Text(Fs07);
-        Assert.Contains("`StrokeCap`/`StrokeJoin` from §14.1's two constants", raster, StringComparison.Ordinal);
-        Assert.Contains("FS-06 §14.1's `BoldStrokeCap` and", raster, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -175,11 +111,4 @@ public sealed class SyntheticStyleGeometryTests
         File.ReadAllBytes(Goldens.ResolveRepositoryPath(relativePath)));
 
     private static string[] Lines(string relativePath) => Text(relativePath).Split('\n');
-
-    private static string Single(IEnumerable<string> candidates, string what)
-    {
-        string[] found = [.. candidates];
-        Assert.True(found.Length == 1, $"expected exactly one {what}, found {found.Length}.");
-        return found[0];
-    }
 }

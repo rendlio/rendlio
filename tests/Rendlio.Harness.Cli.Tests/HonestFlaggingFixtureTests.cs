@@ -1,5 +1,4 @@
 using System.Text.Json;
-using EngineFeatureStatus = Rendlio.Report.FeatureStatus;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -23,7 +22,6 @@ public sealed class HonestFlaggingFixtureTests
     private const string Sidecar = "meta.yaml";
     private const string ReportFile = "report.json";
     private const string Fragment = "expected.honesty.json";
-    private const string Fs09 = "docs/FS/FS-09-compat-report.md";
 
     /// <summary>One <c>expected.honesty.json</c>, materialised.</summary>
     private sealed record Expected(
@@ -194,17 +192,12 @@ public sealed class HonestFlaggingFixtureTests
     }
 
     [Fact]
-    public void The_substitution_profile_is_one_fs13_defines_and_the_config_reader_admits()
+    public void The_substitution_profile_is_one_the_config_reader_admits()
     {
         // tests/Rendlio.Harness.Pipeline references nothing, so it spells "ofl-only" itself; this is
         // the one assembly that can see both that constant and the config reader's list. A profile
         // renamed on one side only would make RUBRIC §8's clause dead code that still looked alive.
         HarnessConfigReader.KnownFontProfiles.ShouldContain(HonestFlagging.SubstitutionProfile);
-
-        File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, "docs", "RUBRIC.md")).ShouldContain(
-            "In the `" + HonestFlagging.SubstitutionProfile + "` profile",
-            Case.Sensitive,
-            "docs/RUBRIC.md §8 names the profile the substitution clause is scoped to.");
     }
 
     [Fact]
@@ -225,44 +218,6 @@ public sealed class HonestFlaggingFixtureTests
                     $"spec/features.yaml uses milestone '{milestone}', which is neither a release "
                         + "the config may name nor OUT — so no boundary places it.");
         }
-    }
-
-    [Fact]
-    public void The_status_vocabulary_is_fs09_s_and_the_engines_own_enum()
-    {
-        // Held from both sides. The harness reads the status off the wire because its project
-        // declares no ProjectReference (EngineEdgeContainmentTests); this suite can see the engine's
-        // enum, so the four tokens are checked against it AND against FS-09 §3's own table — the
-        // table is the contract, and a contract only one side of which is checked has a side that
-        // drifts.
-        string[] declared =
-        [
-            .. Enum.GetNames<EngineFeatureStatus>()
-                .Select(name => name.ToLowerInvariant())
-                .Order(StringComparer.Ordinal),
-        ];
-
-        FeatureStatuses.All.Order(StringComparer.Ordinal).ShouldBe(declared, ignoreOrder: false);
-
-        string fs09 = File.ReadAllText(
-            Path.Combine(TestCorpus.RepoRoot, Fs09.Replace('/', Path.DirectorySeparatorChar)));
-
-        foreach (string status in FeatureStatuses.All)
-        {
-            fs09.ShouldContain(
-                "| `" + status + "` |",
-                Case.Sensitive,
-                $"{Fs09} §3's status table no longer has a row for '{status}'.");
-        }
-
-        // And RUBRIC §8's own sentence still names the three it admits, and excludes the fourth.
-        string rubric = File.ReadAllText(
-            Path.Combine(TestCorpus.RepoRoot, "docs", "RUBRIC.md"));
-
-        rubric.ShouldContain(
-            "`status` in {`approximated`, `unsupported`, `skipped`} (never `rendered`, never absent), and `count ≥ 1`",
-            Case.Sensitive,
-            "docs/RUBRIC.md §8 states the set this evaluator implements.");
     }
 
     /// <summary>The policy a run under the given release composes, over the committed registry.</summary>

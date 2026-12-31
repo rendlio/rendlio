@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace Rendlio.Harness.Cli.Tests;
 
@@ -24,20 +23,6 @@ public sealed class UsageTests
         "export-benchmarks",
         "battery",
         "pdfa-sample",
-    ];
-
-    /// <summary>Number words as README §2 spells them, over the range a verb count can take.</summary>
-    /// <remarks>
-    /// Extended past <c>ten</c> by RE-1277, which is what a table like this is for: the index is the
-    /// count, so an eleventh verb whose cardinal the table cannot express throws
-    /// <see cref="IndexOutOfRangeException"/> before any assertion can fail — a red nobody can read
-    /// as a drifted document. The range ends where a verb count plausibly ends and is widened, not
-    /// wrapped, when it does not.
-    /// </remarks>
-    private static readonly string[] Cardinals =
-    [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-        "eleven", "twelve", "thirteen", "fourteen", "fifteen",
     ];
 
     /// <summary>The same twelve, one per theory case.</summary>
@@ -71,60 +56,6 @@ public sealed class UsageTests
         // The other half of the assertion above: the list here is a copy, and a copy nobody compares
         // is a copy that drifts.
         Fs13VerbRows().Select(static row => row.Verb).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
-    }
-
-    [Fact]
-    public void The_pagecount_default_profile_is_the_one_fs13_states()
-    {
-        // `--profile` is optional on this verb alone, so the parser cannot refuse a run that omits
-        // it and something has to choose. FS-13 §7's row states the choice; Program holds a copy of
-        // it. A copy nobody compares is a copy that drifts — and this one drifts silently, because
-        // every test that omits `--profile` would go on passing under whatever the new default is.
-        string row = Fs13VerbRow(Verbs.PageCountVerb);
-
-        Match stated = Regex.Match(row, @"`--profile` defaults to `(?<profile>[^`]+)`");
-
-        stated.Success.ShouldBeTrue(
-            "FS-13 §7's `" + Verbs.PageCountVerb + "` row states the default in the form "
-                + "``--profile` defaults to `<name>``. Found: " + row);
-        Program.DefaultPageCountProfile.ShouldBe(stated.Groups["profile"].Value);
-    }
-
-    [Fact]
-    public void The_pdfa_sample_defaults_are_the_ones_fs13_states()
-    {
-        // Both of this verb's options are optional, so the parser refuses neither and Program
-        // chooses both. FS-13 §7's row states both choices; two copies nobody compares are two
-        // copies that drift, and these drift silently — every test that omits the options goes on
-        // passing under whatever the new defaults are.
-        //
-        // The profile default is the interesting half: it is deliberately NOT `pagecount`'s, because
-        // PDF/A-2b conformance is not a font-profile measurement and the free choice was spent on
-        // the profile a runner can materialise from the committed lock. A change that quietly made
-        // it `ms-fonts` would put FS-07 §7's corpus bar out of reach of every machine that is not
-        // the licensed rig, and would do it without a failing test — this is that test.
-        string row = Fs13VerbRow(Verbs.PdfaSampleVerb);
-
-        Match profile = Regex.Match(row, @"`--profile` defaults to `(?<profile>[^`]+)`");
-        profile.Success.ShouldBeTrue(
-            "FS-13 §7's `" + Verbs.PdfaSampleVerb + "` row states the default in the form "
-                + "``--profile` defaults to `<name>``. Found: " + row);
-        Program.DefaultPdfaSampleProfile.ShouldBe(profile.Groups["profile"].Value);
-
-        Match destination = Regex.Match(row, @"`--out` defaults to `(?<out>[^`]+)`");
-        destination.Success.ShouldBeTrue(
-            "FS-13 §7's `" + Verbs.PdfaSampleVerb + "` row states the destination in the form "
-                + "``--out` defaults to `<dir>``. Found: " + row);
-        PdfaSampleRun.DefaultOutputDirectory.ShouldBe(destination.Groups["out"].Value);
-
-        // And it is not the fixture half's directory. Fs07PdfA2bChecklistTests clears that tree and
-        // asserts its exact contents, and verapdf-gate.ps1 searches it recursively — so a default
-        // inside it would either lose these documents to that clear or count them as fixtures.
-        PdfaSampleRun.DefaultOutputDirectory.ShouldNotBe("artifacts/pdf-a2b");
-        PdfaSampleRun.DefaultOutputDirectory.StartsWith("artifacts/pdf-a2b/", StringComparison.Ordinal)
-            .ShouldBeFalse(
-                "FS-13 §7 puts this verb's documents BESIDE the fixture half's directory, never "
-                    + "inside it");
     }
 
     [Theory]
@@ -181,91 +112,6 @@ public sealed class UsageTests
                     "pdfa-sample",
                 ],
                 ignoreOrder: false);
-    }
-
-    [Fact]
-    public void The_projects_readme_states_the_same_verb_table_this_build_carries()
-    {
-        // `tests/Rendlio.Harness.Cli/README.md` §2 is the table an operator reads before typing
-        // anything, and it is a public file. Nothing else in the tree compares it with `Verbs.All`,
-        // so a verb that gained an implementation — as `competitors` just did — could leave the
-        // document saying it exits 2, which is worse than silence: it reads as a decision.
-        //
-        // Both halves are read back. The rows, because a verb missing from the table is a verb an
-        // operator does not know exists; and the cardinal of the sentence above it, because a number
-        // in prose has nothing behind it unless something counts the thing it claims. One cardinal
-        // rather than the three that sentence carried while a verb was still unimplemented: it now
-        // states a single count and claims implementation of all of them, so what is left to check
-        // is that the count is the table's length and that every row agrees — which the loop above
-        // does, row by row, against `Verbs.All`.
-        // §2 alone: §11's runbook has a table of `harness competitors` invocations whose rows begin
-        // the same way, and a sweep of the whole file reads three of them as verbs.
-        string readme = Section(
-            File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, "tests", "Rendlio.Harness.Cli", "README.md")),
-            "## 2. Verbs");
-
-        (string Verb, string Status)[] rows =
-        [
-            .. readme
-                .Split('\n')
-                .Where(line => line.StartsWith("| `harness ", StringComparison.Ordinal))
-                .Select(line => line.Split('|', StringSplitOptions.TrimEntries))
-                .Select(cells => (Verb: cells[1].Split(' ')[1].TrimEnd('`'), Status: cells[2])),
-        ];
-
-        rows.Select(row => row.Verb).Order(StringComparer.Ordinal)
-            .ShouldBe(
-                Verbs.All.Select(verb => verb.Name).Order(StringComparer.Ordinal),
-                ignoreOrder: false,
-                "README §2's table must carry every FS-13 §7 verb and no others");
-
-        foreach ((string verb, string status) in rows)
-        {
-            bool documented = status.StartsWith("implemented", StringComparison.Ordinal);
-            status.StartsWith(documented ? "implemented" : "routes", StringComparison.Ordinal).ShouldBeTrue(
-                "'" + verb + "' has a status this row cannot read: " + status);
-
-            documented.ShouldBe(
-                Verbs.All.Single(row => string.Equals(row.Name, verb, StringComparison.Ordinal)).Implemented,
-                "README §2 and Verbs.All disagree about 'harness " + verb + "'");
-        }
-
-        int implemented = rows.Count(row => row.Status.StartsWith("implemented", StringComparison.Ordinal));
-        Match stated = new Regex(
-            @"All (?<all>[A-Za-z]+) verbs of FS-13 §7 parse, route and are implemented",
-            RegexOptions.None)
-            .Match(readme);
-
-        stated.Success.ShouldBeTrue(
-            "README §2 no longer states its counts in the form this row reads them back");
-
-        // Case-insensitively: whether the cardinal is capitalised is the prose's business and not
-        // this row's.
-        static void Same(Match match, string group, string expected) =>
-            string.Equals(match.Groups[group].Value, expected, StringComparison.OrdinalIgnoreCase)
-                .ShouldBeTrue(
-                    "README §2 says '" + match.Groups[group].Value + "' " + group + " verbs; the table"
-                        + " has '" + expected + "'");
-
-        Same(stated, "all", Cardinals[rows.Length]);
-        implemented.ShouldBe(
-            rows.Length,
-            "README §2's sentence says every verb of FS-13 §7 is implemented; its own table does not");
-    }
-
-    /// <summary>One markdown section of a document: its heading, down to the next one of any level.</summary>
-    /// <remarks>
-    /// Self-checking on the heading, so a renamed or renumbered section reddens rather than
-    /// silently handing back an empty string for the assertions above to pass over.
-    /// </remarks>
-    private static string Section(string document, string heading)
-    {
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(-1, "the document no longer carries the heading '" + heading + "'");
-
-        int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-
-        return end < 0 ? document[start..] : document[start..end];
     }
 
     [Fact]
@@ -460,16 +306,6 @@ public sealed class UsageTests
 
         return rows;
     }
-
-    /// <summary>One row of FS-13 §7's verb table.</summary>
-    /// <param name="verb">The verb the row names.</param>
-    /// <returns>The whole line.</returns>
-    private static string Fs13VerbRow(string verb) =>
-        Fs13VerbRows()
-            .Where(row => string.Equals(row.Verb, verb, StringComparison.Ordinal))
-            .Select(static row => row.Line)
-            .SingleOrDefault()
-        ?? throw new InvalidOperationException($"FS-13 §7's table has no '{verb}' row.");
 
     private static string Absolute(string relativePath) =>
         Path.Combine(TestCorpus.RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));

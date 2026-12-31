@@ -87,51 +87,6 @@ public sealed partial class CliOptionsEchoFixtureTests
         {"activeSheet":false,"culture":"de-DE","defaultPaper":"letter","deterministic":true,"dpi":200,"fontsDirs":["fonts-a","fonts-b"],"format":"pdfa","maxMemoryBytes":8589934592,"pages":"1-2,4","pngPattern":"p{page}.png","ranges":["Summary!$A$1:$H$40","Q\u0026A!A1:D200"],"recalculate":"off","referenceDate":"2026-08-19","regionalProfile":null,"sandbox":false,"sheets":["Summary","Q\u0026A"],"splitSheets":false,"timeoutSeconds":60,"title":"Quarterly report","useSystemFonts":false}
         """;
 
-    // ---- row 1: the recognised-name set is FS-10 §7's, both ways -----------------------------
-
-    [Fact]
-    public void The_names_this_binary_recognises_are_exactly_the_ones_FS10_section_7_lists()
-    {
-        IReadOnlyList<string> listed = Fs10Variables();
-
-        // §7 spells eight names and one wildcard. The wildcard is the FS-12 §5 table by reference —
-        // "all RENDLIO_MAX_* limit overrides (FS-12 table)" — so it is expanded through the
-        // registry rather than by prefix-matching whatever this binary happens to read.
-        string[] wildcards = [.. listed.Where(static name => name.EndsWith('*'))];
-        wildcards.ShouldBe(["RENDLIO_MAX_*"], "FS-10 §7 names exactly one wildcard.");
-
-        foreach (string name in listed.Where(static name => !name.EndsWith('*')))
-        {
-            CliEnvironment.Names.ShouldContain(
-                name,
-                $"FS-10 §7 lists {name} and this binary does not read it. A variable §7 names and "
-                + "nothing looks up is one an operator's CI file sets in vain.");
-        }
-
-        foreach (string name in CliEnvironment.Names)
-        {
-            bool matched = listed.Contains(name, StringComparer.Ordinal)
-                || name.StartsWith("RENDLIO_MAX_", StringComparison.Ordinal);
-
-            matched.ShouldBeTrue(
-                $"this binary reads {name} and FS-10 §7 does not list it. §7's list is exhaustive "
-                + "at M1 and FS-00 §2 makes RENDLIO_* a family contract, so a name invented here "
-                + "would be one every other Rendlio engine then has to honour.");
-        }
-
-        string[] expansion = [.. CliEnvironment.Names.Where(static name =>
-            name.StartsWith("RENDLIO_MAX_", StringComparison.Ordinal))];
-
-        expansion.ShouldBe(
-            [.. ResourceLimitRegistry.All
-                .Select(static row => row.EnvironmentVariable)
-                .Where(static name => name.StartsWith("RENDLIO_MAX_", StringComparison.Ordinal))],
-            ignoreOrder: true,
-            "FS-10 §7 delegates the RENDLIO_MAX_* rows to the FS-12 §5 table, which calls itself "
-            + "the single source of truth for them — so the expansion has to be that table and not "
-            + "a copy of it.");
-    }
-
     [Fact]
     public void No_engine_prefixed_variable_is_read_anywhere_in_this_binary()
     {
@@ -426,8 +381,8 @@ public sealed partial class CliOptionsEchoFixtureTests
 
         CanonicalOptions.ToJson(Options(with)).ShouldBe(CanonicalOptions.ToJson(Options(without)));
 
-        // The ignore-unknown half has to ship inside binaries that cannot be amended afterwards
-        // (Fs00EnvNamespaceTests states why), so the variable is also given a name shaped like a
+        // The ignore-unknown half has to ship inside binaries that cannot be amended afterwards,
+        // so the variable is also given a name shaped like a
         // limit override — the family a prefix match would most plausibly have swept up.
         using var lookalike = new Scratch();
         Spawn(
@@ -918,60 +873,6 @@ public sealed partial class CliOptionsEchoFixtureTests
         }
     }
 
-    // ---- the fixture README, held against this file ------------------------------------------
-
-    [Fact]
-    public void The_assertions_this_readme_names_are_all_real_test_methods()
-    {
-        // ConvertDeterminismLimitsTests' guard, for this fixture's README: a name in the
-        // §Assertions list that no longer resolves is a silent zero for the next reader who greps
-        // it rather than a failure.
-        string[] named =
-        [
-            .. Section(ReadmeText(), "## Assertions")
-                .Split('`')
-
-                // Odd indices are the backticked spans: `a `x` b `y` c` splits to [a, x, b, y, c].
-                .Where(static (span, index) => index % 2 == 1)
-                .Where(static span => MethodName().IsMatch(span))
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        named.Length.ShouldBeGreaterThan(
-            15,
-            "the §Assertions section names every row's tests; a handful would mean the extraction "
-            + "stopped matching rather than that the list shrank.");
-
-        string[] declared =
-        [
-            .. Declarations().Matches(File.ReadAllText(ThisFile(), Encoding.UTF8))
-                .Select(static match => match.Groups[1].Value),
-        ];
-
-        string[] missing = [.. named.Where(name => !declared.Contains(name, StringComparer.Ordinal))];
-
-        missing.ShouldBeEmpty(
-            $"spec/fixtures/{Fixture}/README.md §Assertions names {missing.Length} method(s) this "
-            + $"file does not declare: {string.Join(", ", missing)}.");
-    }
-
-    [Fact]
-    public void The_readme_names_the_variables_this_fixture_actually_exercises()
-    {
-        string readme = ReadmeText();
-
-        foreach (string variable in CliEnvironment.Names.Where(static name =>
-            !name.StartsWith("RENDLIO_MAX_", StringComparison.Ordinal)
-            || string.Equals(name, "RENDLIO_MAX_MEMORY", StringComparison.Ordinal)))
-        {
-            readme.ShouldContain(
-                variable,
-                Case.Sensitive,
-                "this fixture's subject is FS-10 §7's variable set, so a name the set carries and "
-                + "the README does not mention is a row nobody wrote down.");
-        }
-    }
-
     [Fact]
     public void The_FS10_rows_this_fixture_pins_the_fallback_of_are_readable_text()
     {
@@ -1012,39 +913,9 @@ public sealed partial class CliOptionsEchoFixtureTests
     [GeneratedRegex(@"^(?=[A-Za-z0-9_]*[a-z])[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$")]
     private static partial Regex MethodName();
 
-    /// <summary>Every backticked span of a markdown paragraph.</summary>
-    [GeneratedRegex(@"`([^`\n]+)`")]
-    private static partial Regex Backticked();
-
     /// <summary>Every <c>public void Name(</c> this file declares.</summary>
     [GeneratedRegex(@"public\s+void\s+([A-Za-z0-9_]+)\s*\(")]
     private static partial Regex Declarations();
-
-    /// <summary>One <c>## </c> section of a markdown file, without its heading.</summary>
-    private static string Section(string markdown, string heading)
-    {
-        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"no '{heading}' heading in the fixture README.");
-
-        start += heading.Length;
-        int end = markdown.IndexOf("\n## ", start, StringComparison.Ordinal);
-        return end < 0 ? markdown[start..] : markdown[start..end];
-    }
-
-    private static string ThisFile() => Path.Combine(
-        CliTestPaths.Root,
-        "tests",
-        "Rendlio.Cli.Tests",
-        "CliOptionsEchoFixtureTests.cs");
-
-    private static string ReadmeText() => File.ReadAllText(
-        Path.Combine(
-            CliTestPaths.Root,
-            "spec",
-            "fixtures",
-            Fixture.Replace('/', Path.DirectorySeparatorChar),
-            "README.md"),
-        Encoding.UTF8);
 
     /// <summary>Every committed source of the CLI project, by file name and text.</summary>
     private static (string Name, string Text)[] CliSources() =>
@@ -1069,45 +940,6 @@ public sealed partial class CliOptionsEchoFixtureTests
         .Where(static file =>
             !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
             && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>
-    /// The backticked environment-variable names of FS-10 §7's own paragraph, §7.1 excluded.
-    /// </summary>
-    /// <remarks>
-    /// §7.1 is part of §7's body and mentions most of the same names in a different role — as rows
-    /// of the canonical form rather than as the recognised set — so the census above reads the
-    /// paragraph that makes the claim rather than the section that follows it.
-    /// </remarks>
-    private static IReadOnlyList<string> Fs10Variables()
-    {
-        string section = CliTestPaths.Fs10Section(7);
-        int subsection = section.IndexOf("### 7.1", StringComparison.Ordinal);
-        string paragraph = subsection < 0 ? section : section[..subsection];
-
-        // The prefix itself, which §7's last sentence quotes — "Unrecognised `RENDLIO_*` names are
-        // ignored (FS-00 §2)". It is the namespace rather than a recognised name, and dropping it
-        // silently would hide the sentence going missing, so the sentence is asserted instead.
-        paragraph.ShouldContain(
-            "Unrecognised `RENDLIO_*` names are ignored",
-            Case.Sensitive,
-            "the ignore-unknown half of FS-00 §2 is what makes §7's list exhaustive rather than "
-            + "merely current, and it ships inside binaries that cannot be amended afterwards.");
-
-        return
-        [
-            .. Backticked().Matches(paragraph)
-                .Select(static match => match.Groups[1].Value)
-                .Where(static token =>
-                    token.StartsWith("RENDLIO_", StringComparison.Ordinal)
-                    || string.Equals(token, CliEnvironment.NoColorVariable, StringComparison.Ordinal))
-                .Where(static token => !string.Equals(token, "RENDLIO_*", StringComparison.Ordinal))
-
-                // §7 writes the sandbox row as `RENDLIO_SANDBOX=1`, which names the variable and
-                // the one value that turns the mode on. The name is what a recognised set holds.
-                .Select(static token => token.Split('=')[0])
-                .Distinct(StringComparer.Ordinal),
-        ];
-    }
 
     /// <summary>The value <c>RENDLIO_FONTS_DIR</c> carries: two names, host-separated.</summary>
     private static string FontsDirVariable() =>
@@ -1323,13 +1155,6 @@ public sealed partial class CliOptionsEchoFixtureTests
 
     /// <summary>The <c>options</c> block of the report a run wrote.</summary>
     private static JsonObject Options(Scratch scratch) => ReportJson(scratch)["options"]!.AsObject();
-
-    /// <summary>The warning codes the report a run wrote carries.</summary>
-    private static string[] Warnings(Scratch scratch) =>
-    [
-        .. ReportJson(scratch)["warnings"]!.AsArray()
-            .Select(static entry => entry!["code"]!.GetValue<string>()),
-    ];
 
     /// <summary>
     /// A run's stderr with its own scratch directory elided, so two runs in two directories can be

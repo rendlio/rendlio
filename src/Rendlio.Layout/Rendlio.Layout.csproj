@@ -80,7 +80,7 @@
          code from outside Rendlio.Ooxml on the same footing.
 
          FS-00 §4 puts OOXML at stage 1 and LAYOUT at stage 5, so the edge points downward like
-         every other one here, and Fs03SeamContractTests pins that it is not one of the stage-7
+         every other one here, and it is not one of the stage-7
          projects "layout knows nothing about". Nothing in this project opens a package or reads a
          part: the two types used are static warning tables. -->
     <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />

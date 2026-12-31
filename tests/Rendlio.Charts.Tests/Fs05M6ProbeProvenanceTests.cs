@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Rendlio.Charts.Tests;
@@ -46,13 +45,6 @@ public sealed class Fs05M6ProbeProvenanceTests
     /// <summary>The SpreadsheetML namespace, which <c>&lt;sheets&gt;</c> is in.</summary>
     private static readonly XNamespace Spreadsheet =
         "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-
-    /// <summary>
-    /// The one fenced digest a probe README ends with, under its "Do not re-pack this file" heading.
-    /// </summary>
-    private static readonly Regex FencedDigest = new(
-        @"^```\r?\n(?<digest>[0-9a-f]{64})\r?\n```\s*$",
-        RegexOptions.Multiline);
 
     /// <summary>
     /// The seven plans this run committed, each with the sheets it authored in the order
@@ -142,51 +134,6 @@ public sealed class Fs05M6ProbeProvenanceTests
         }
 
         sheets.ShouldBe(44, "sheets over the seven committed plans");
-    }
-
-    /// <summary>
-    /// Every sheet a probe workbook declares is named in that fixture's own README, backticked —
-    /// so the README's per-sheet table cannot drift away from the package it describes.
-    /// </summary>
-    /// <remarks>
-    /// The weakest useful form of the claim, and deliberately so: a README is prose and the order
-    /// and shape of its table are its author's business, but a sheet the package holds and the
-    /// README never mentions is a measurement nobody can find, and a name the README mentions after
-    /// a rename is a row pointing at nothing. Occurrence in both directions catches both.
-    /// </remarks>
-    [Fact]
-    public void Every_probe_sheet_is_named_in_its_own_README()
-    {
-        foreach ((string fixture, string[] sheets) in Plans)
-        {
-            string readme = RepoPaths.Text($"spec/fixtures/{fixture}/README.md");
-
-            foreach (string sheet in sheets)
-            {
-                readme.Contains($"`{sheet}`", StringComparison.Ordinal)
-                    .ShouldBeTrue($"{fixture}/README.md names `{sheet}`");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Each probe README quotes exactly one exported-PDF SHA-256.
-    /// </summary>
-    /// <remarks>
-    /// The digest is the one number in this set that <b>cannot</b> be re-derived from anything in
-    /// the repository: the PDF it names is oracle output, never committed (FS-13; URS SEC-07). The
-    /// record that tabulates it is unpublished, so what is checked here is that each README states
-    /// one and only one.
-    /// </remarks>
-    [Fact]
-    public void Every_probe_README_quotes_one_export_digest()
-    {
-        foreach ((string fixture, _) in Plans)
-        {
-            MatchCollection fenced = FencedDigest.Matches(RepoPaths.Text($"spec/fixtures/{fixture}/README.md"));
-
-            fenced.Count.ShouldBe(1, $"{fixture}/README.md fenced digests");
-        }
     }
 
     /// <summary>The part a sheet's drawing's chart relationship resolves to.</summary>

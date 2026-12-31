@@ -16,10 +16,7 @@ namespace Rendlio.NumberFormats.Tests;
 /// <para><b>Nothing here is derived.</b> §1 consequence 1 rules that the adapter <em>looks up</em>
 /// which <c>Features.*</c> id and which status each <see cref="DiagnosticKind"/> member carries, and
 /// pins that lookup exhaustively in §1's own <c>DiagnosticKind</c> comments.
-/// <see cref="FeatureId"/> is that table in C#, and
-/// <c>Fs02SeamContractTests.The_report_adapters_lookup_is_FS02s_own_DiagnosticKind_index</c>
-/// cross-checks every member of it against the FS text — so the document stays the oracle and this
-/// file stays its transcription.</para>
+/// <see cref="FeatureId"/> is that table in C#.</para>
 /// <para><b>The location spelling is the FS's too</b>, not this file's choice: a compile-time
 /// diagnostic belongs to a format code rather than to a cell, so
 /// <see cref="FormatDiagnostic"/>'s own remarks pin it to

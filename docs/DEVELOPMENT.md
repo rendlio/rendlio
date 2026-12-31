@@ -151,9 +151,9 @@ Windows gates cannot: this scope builds and its tests pass on Linux.
 The failure this exists to prevent, named plainly: **a branch that is green on every gate, replayed
 onto a `main` that is green on every gate, producing a `main` that is red.** It has happened.
 RE-674's final round ran the whole solution on base `3499fa64f` (2026-11-06, 12:19) and came back
-clean. During that round, RE-802 landed `tests/Rendlio.Ooxml.Tests/Rfc0004M1CoverageRuleTests.cs`
+clean. During that round, RE-802 landed a test
 (`5963c43b7`; its ten commits reached `main` in one fast-forward after 13:40, while the round's
-gates were running): a test that opens `spec/features.yaml` and holds RFC-0004's Appendix A to the
+gates were running) that opens `spec/features.yaml` and holds RFC-0004's Appendix A to the
 set of M1 ids the registry gives no fixture. RE-674's one registry edit —
 `fixtures: [PNG/pattern-naming]` on `F-PNG-naming` — took an id out of that set without clearing
 the RFC's marker, which is exactly the disagreement the new test was written to catch. The branch
@@ -221,7 +221,7 @@ On a conflict `merge-tree --write-tree` exits non-zero and prints the conflicted
 tree id — `--no-messages` drops only the informational block, so nothing in its output says
 "conflict" — which is why the guard above says it and stops the chain: the replay is not mechanical
 and the answer is a rebase, not a scratch tree. Run on RE-674's own round the recipe writes the tree
-the round recorded (`528ed80c5`), and in that tree `Rfc0004M1CoverageRuleTests` fails, 1 of 8 in
+the round recorded (`528ed80c5`), and in that tree the new test fails in
 each TFM — the verdict `main` carried for the next fifteen and a half hours, available inside the
 round for the cost of one project build. As with the platform gate above, CI runs the suite on every
 push to `main` — after the push. It is the after-the-fact instrument, not the gate.

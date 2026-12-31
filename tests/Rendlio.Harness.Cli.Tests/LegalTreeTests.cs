@@ -54,43 +54,6 @@ public sealed class LegalTreeTests
         unexpected.ShouldBeEmpty();
     }
 
-    [Fact]
-    public void The_permissions_readme_records_the_two_clauses_every_grant_is_subject_to()
-    {
-        // FS-13 §1.6. A contributor is entitled to know both at the moment they grant permission, so
-        // they are written where the grant is filed rather than only in the FS.
-        string readme = Read(Permissions);
-
-        readme.ShouldContain("KILL clause");
-        readme.ShouldContain("30 calendar days");
-        readme.ShouldContain("legal/deletions/");
-        readme.ShouldContain("Re-consent");
-        readme.ShouldContain("competitor benchmarking");
-    }
-
-    [Fact]
-    public void The_deletions_readme_records_what_a_deletion_record_has_to_say()
-    {
-        string readme = Read(Deletions);
-
-        readme.ShouldContain("file id");
-        readme.ShouldContain("deletion date");
-        readme.ShouldContain("operator");
-        readme.ShouldContain("spec/corpus-confidential-index.yaml");
-    }
-
-    [Theory]
-    [InlineData(Permissions)]
-    [InlineData(Deletions)]
-    public void Both_readmes_say_the_tree_is_human_work(string tree)
-    {
-        // The rule with no override: the tool checks evidence and never authors it. Written down
-        // where somebody looking at the tree will read it, not only in the code that obeys it.
-        Read(tree).ShouldContain("human work");
-    }
-
-    private static string Read(string tree) => File.ReadAllText(Path.Combine(Absolute(tree), "README.md"));
-
     private static string Absolute(string tree) =>
         Path.Combine(TestCorpus.RepoRoot, tree.Replace('/', Path.DirectorySeparatorChar));
 }

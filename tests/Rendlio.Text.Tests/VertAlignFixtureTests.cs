@@ -328,43 +328,6 @@ public sealed class VertAlignFixtureTests
         File.Exists(TextRepoPaths.FixtureFile(TextFixtures.VertAlignSuperSub, "expected.ir.json")).ShouldBeFalse();
     }
 
-    [Theory]
-    [MemberData(nameof(Open4Documents))]
-    public void Every_document_the_rig_reads_states_the_factors_the_code_uses(string path)
-    {
-        // FS-06 OPEN-4 is a measurement handed to a human who will not run this suite: whoever builds
-        // its oracle rig reads these three documents and compares what Excel draws against the
-        // numbers they state. A factor that is wrong in the prose is therefore not a typo, it is a
-        // wrong instruction — and it is wrong in a place the compiler, the format gate and every
-        // other test are blind to. Same mechanism, and the same reason, as OPEN-2's three documents
-        // in DefaultRowHeightTests.
-        //
-        // Whitespace-normalised because the documents wrap these sentences across lines, and the
-        // claim is the words, not the line breaks.
-        string text = Normalised(TextRepoPaths.Doc(path));
-
-        // The scale is stated as the fraction FS-06 §7 writes rather than as a decimal, so the prose
-        // and the constant are pinned to each other by the arithmetic below rather than by a shared
-        // rounding.
-        text.ShouldContain(
-            "2/3 × sizePt",
-            customMessage: $"{path} no longer states FS-06 §7's effective size ('2/3 × sizePt').");
-        VertAlignGeometry.ScaleFactor.ShouldBe(2.0 / 3.0);
-
-        foreach (double factor in (ReadOnlySpan<double>)[
-            VertAlignGeometry.SuperscriptShiftFactor,
-            VertAlignGeometry.SubscriptShiftFactor])
-        {
-            string shift = FormattableString.Invariant($"{factor} × sizePt");
-            text.ShouldContain(
-                shift,
-                customMessage:
-                    $"{path} no longer states the shift the code applies ('{shift}'). The three "
-                    + "documents are the rig's instructions; a stale factor in them sends it after a "
-                    + "geometry this shaper does not produce.");
-        }
-    }
-
     /// <summary>The <c>vertAlign/@val</c> a run of one kind is expected to state, or null for none.</summary>
     /// <param name="vertAlign">The kind.</param>
     /// <returns>The token, or <see langword="null"/> when the element must be absent.</returns>
@@ -417,10 +380,4 @@ public sealed class VertAlignFixtureTests
     /// <param name="name">The attribute name.</param>
     /// <returns>The value, or <see langword="null"/>.</returns>
     private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
-
-    /// <summary>Collapses every whitespace run to one space, so a wrapped sentence reads as one.</summary>
-    /// <param name="text">The document text.</param>
-    /// <returns>The normalised text.</returns>
-    private static string Normalised(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

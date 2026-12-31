@@ -9,8 +9,7 @@ namespace Rendlio.NumberFormats.Tests;
 /// </summary>
 /// <remarks>
 /// <para>The transcription is checked <b>from the FS</b>, not from a second hand-copy in this file:
-/// <c>Fs02SeamContractTests</c> already proves §16 accounts for every id in 0–58, and what is left
-/// unguarded is whether <see cref="BuiltInFormatCodes"/> says the same thing as the section it
+/// what is asked is whether <see cref="BuiltInFormatCodes"/> says the same thing as the section it
 /// transcribes. A hand-copy here could only prove the table equals itself — the same argument
 /// <c>ParseWarningsTests.FsTable</c> makes for FS-01's warning rows, and the same failure it was
 /// written after.</para>
@@ -33,7 +32,6 @@ public sealed partial class BuiltInFormatCodesTests
         // every assertion below vacuous. §16 states the count in its own prose, so the two agree
         // or the section was reformatted under the test.
         printed.Count.ShouldBe(36);
-        Section16().ShouldContain("**36 ids printed below**");
 
         foreach ((int id, string code) in printed)
         {

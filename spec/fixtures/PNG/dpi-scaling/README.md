@@ -121,9 +121,6 @@ Fixtures row for this directory, now that there is a rasteriser to measure:
   half-inch margin is background, the `#4472c4` rectangle occupies (36, 36)–(180, 108) pt, and the
   1 pt rule is four pixels tall at 288 dpi and runs the full width. This is what the interior
   geometry was put there for.
-- `The_README_still_records_the_intent_and_the_provenance_the_assertions_rest_on` — the two tables
-  above and the Provenance section, so a fixture edited to a different pair of pages cannot leave the
-  transcribed numbers asserting the old one.
 - `Page_2s_interior_geometry_scales_with_the_canvas_and_is_not_snapped` — the other half of "Inside
   the page", on the page that has fractional edges. At 96 dpi page 2's rectangle has two edges on
   whole pixels and two two-thirds of the way into one, so the crisp pair must be crisp and the

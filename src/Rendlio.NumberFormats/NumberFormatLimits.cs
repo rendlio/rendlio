@@ -10,7 +10,7 @@ namespace Rendlio.NumberFormats;
 /// omission.</b> Raising the 255-unit cap on one machine would make the same workbook render
 /// differently there than elsewhere (FS-00 §3 R4), and the cache capacity is output-neutral, so an
 /// override would change nothing observable. FS-12 §5 carries the full reasoning. Consequently
-/// nothing in this module reads the environment; <c>Fs02SeamContractTests</c> pins that.</para>
+/// nothing in this module reads the environment.</para>
 /// <para>These are <see langword="const"/> rather than fields of an options record on purpose:
 /// FS-12 §5 states the two FS-02 limits are not <c>ResourceLimits</c> fields, so wiring one is an
 /// FS-12 edit and a Feature work item, never a silent addition.</para>

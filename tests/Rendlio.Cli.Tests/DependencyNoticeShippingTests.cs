@@ -155,9 +155,8 @@ public sealed class DependencyNoticeShippingTests
         //
         // Pinned here because release.yml runs on a `v*` tag and on nothing else: between one
         // release and the next, this row is the only thing in the tree that notices either step
-        // being dropped. It reads the workflow as text for the same reason
-        // Fs00PackagingIdentityTests does — the assertion is about what the file instructs, and
-        // there is no other machine-readable form of it.
+        // being dropped. It reads the workflow as text: the assertion is about what the file
+        // instructs, and there is no other machine-readable form of it.
         string workflow = ReadRepositoryText(ReleaseWorkflow);
 
         Assert.Contains("cp LICENSE.txt NOTICE \"artifacts/cli/$rid/\"", workflow, StringComparison.Ordinal);

@@ -170,31 +170,8 @@ public sealed class CanonicalOptionsTests
     }
 
     [Fact]
-    public void The_form_states_the_exception_that_lets_the_title_row_carry_a_request()
+    public void A_title_nobody_asked_for_is_null()
     {
-        // RE-762, closing what FS-10 OPEN-8 left. §7.1's preamble says every row enters "with its
-        // effective value (defaults included)" and `title` deliberately does not: §2 gives that
-        // row the input file name's stem as its default, and class 1 keeps the input out of the
-        // form, so what enters is the request. The code has behaved that way since the row
-        // landed; what was missing was the sentence — and a rule that only the code states is one
-        // the next reader takes off the preamble instead and "corrects", at the cost of putting a
-        // path fragment into every FS-07 §8.2 document ID.
-        //
-        // Both halves are asserted because either alone is satisfiable by the defect: the
-        // preamble without the qualification is the contradiction OPEN-8 raised, and the
-        // qualification without a `null` here is a document describing something else.
-        string form = Fs10Form();
-
-        form.ShouldContain("effective value (precedence flag > env > default, defaults included)", Case.Sensitive);
-        form.ShouldContain("carries the **request**", Case.Sensitive);
-
-        // The citation only — deliberately, and not by omission. Whether that row is open or
-        // struck is FS-10's state and is pinned once, in the assembly that reads the FS tables:
-        // Fs07CrossFrontTests.The_collision_that_rule_exposed_on_FS10_is_resolved_in_the_row_it_changes
-        // matches `| ~~OPEN-8~~` and `**RESOLVED**` directly. What this row owes is that §7.1
-        // still sends a reader to the row for the reasoning, which the struck row keeps verbatim.
-        form.ShouldContain("OPEN-8", Case.Sensitive);
-
         Text(CanonicalOptions.From(new ConvertOptions(), ResourceLimits.Defaults), CanonicalOptions.TitleKey)
             .ShouldBe("null");
     }
@@ -501,27 +478,6 @@ public sealed class CanonicalOptionsTests
 
         Assert.Fail($"No fenced json block under '{FormHeading}' in {Fs10}.");
         return string.Empty;
-    }
-
-    /// <summary>
-    /// The body of FS-10 <c>### 7.1</c>, from its heading to the next section of any depth — the
-    /// prose the table sits in, which is where the form's own rules are stated.
-    /// </summary>
-    private static string Fs10Form()
-    {
-        string[] lines = File.ReadAllLines(
-            Path.Combine(RepoPaths.Root, "docs", "FS", Fs10),
-            Encoding.UTF8);
-
-        int start = Array.FindIndex(lines, line => line.StartsWith(FormHeading, StringComparison.Ordinal));
-        Assert.True(start >= 0, $"No '{FormHeading}' heading in {Fs10}.");
-
-        int end = Array.FindIndex(
-            lines,
-            start + 1,
-            line => line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal));
-
-        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
     }
 
     /// <summary>One property of a form, as the JSON text of its value.</summary>

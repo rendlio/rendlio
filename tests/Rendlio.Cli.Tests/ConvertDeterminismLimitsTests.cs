@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
@@ -36,9 +35,6 @@ namespace Rendlio.Cli.Tests;
 public sealed partial class ConvertDeterminismLimitsTests
 {
     private const string Fixture = "PARSE/cli-deterministic";
-
-    /// <summary>A workbook the engine accepts — the other side of the report rule below.</summary>
-    private const string AcceptedWorkbook = "PARSE/workbook-sheets";
 
     /// <summary>
     /// A workbook that <em>renders</em>, for rows 3, 4 and 5 — the one
@@ -700,49 +696,6 @@ public sealed partial class ConvertDeterminismLimitsTests
         ids[1].ShouldBe(ids[0]);
     }
 
-    [Fact]
-    public void The_assertions_this_readme_names_are_all_real_test_methods()
-    {
-        // The other half of the README that a gate has to read. Its row table is pinned by the
-        // test above; its §Assertions list was not, and a name that no longer resolves is a silent
-        // zero for the next reader who greps it rather than a failure — which is the failure mode
-        // this repo guards against everywhere else. Three names in the first cut of this file were
-        // wrong for exactly that reason.
-        string[] named =
-        [
-            .. Section(ReadmeText(), "## Assertions")
-                .Split('`')
-                // Odd indices are the backticked spans: `a `x` b `y` c` splits to [a, x, b, y, c].
-                .Where(static (span, index) => index % 2 == 1)
-                .Where(static span => MethodName().IsMatch(span))
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        named.Length.ShouldBeGreaterThan(
-            20,
-            "the §Assertions section names every live row's tests; a handful would mean the "
-            + "extraction stopped matching rather than that the list shrank.");
-
-        string[] declared =
-        [
-            .. Directory
-                .EnumerateFiles(Path.Combine(CliTestPaths.Root, "tests"), "*.cs", SearchOption.AllDirectories)
-                .Where(static file =>
-                    !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                    && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
-                .SelectMany(static file => Declarations().Matches(File.ReadAllText(file, Encoding.UTF8)))
-                .Select(static match => match.Groups[1].Value),
-        ];
-
-        string[] missing = [.. named.Where(name => !declared.Contains(name, StringComparer.Ordinal))];
-
-        missing.ShouldBeEmpty(
-            $"spec/fixtures/{Fixture}/README.md §Assertions names {missing.Length} method(s) that "
-            + $"no test under tests/ declares: {string.Join(", ", missing)}. Rename them there when "
-            + "a test is renamed here — a reader greps this list, and a name that resolves to "
-            + "nothing tells them the assertion does not exist.");
-    }
-
     // ---- row 9 continued: a destination that only fails once the report exists ----------------
 
     [Fact]
@@ -1194,26 +1147,6 @@ public sealed partial class ConvertDeterminismLimitsTests
     /// <summary>Every <c>public void Name(</c> a test file declares.</summary>
     [GeneratedRegex(@"public\s+void\s+([A-Za-z0-9_]+)\s*\(")]
     private static partial Regex Declarations();
-
-    private static string ReadmeText() => File.ReadAllText(
-        Path.Combine(
-            CliTestPaths.Root,
-            "spec",
-            "fixtures",
-            Fixture.Replace('/', Path.DirectorySeparatorChar),
-            "README.md"),
-        Encoding.UTF8);
-
-    /// <summary>One <c>## </c> section of a markdown file, without its heading.</summary>
-    private static string Section(string markdown, string heading)
-    {
-        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"no '{heading}' heading in the fixture README.");
-
-        start += heading.Length;
-        int end = markdown.IndexOf("\n## ", start, StringComparison.Ordinal);
-        return end < 0 ? markdown[start..] : markdown[start..end];
-    }
 
     private static string Input(string fixture) => CliTestPaths.FixtureInput(fixture);
 

@@ -86,8 +86,7 @@ public sealed class CjkEraDetectFixtureTests
 
     /// <summary>
     /// A row of FS-02's Warning-codes table: <c>| code | severity | template | when |</c>. FS-02
-    /// prints the template unquoted, so the cell boundaries are all there is — the same reading
-    /// <c>Fs02SeamContractTests</c> takes of the same table.
+    /// prints the template unquoted, so the cell boundaries are all there is.
     /// </summary>
     /// <remarks>
     /// The template cell is read up to the first <c>|</c>, which is the whole of it for every row

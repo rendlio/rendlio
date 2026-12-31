@@ -131,8 +131,7 @@ answer to the open decision. See `spec/excel-verdicts.json`.
 
 These are the bytes the rig must run (SHA-256
 `97355362ce92a0f5558db7df53a7dc423ab1e075391e8301411e14cee5e98f4b`). Regenerate them and every
-document that quotes that hash is vouching for a file that no longer exists, which is what
-`Fs04ProbeEvidenceTests` fails the build over.
+document that quotes that hash is vouching for a file that no longer exists.
 
 ## Expectation at this milestone
 

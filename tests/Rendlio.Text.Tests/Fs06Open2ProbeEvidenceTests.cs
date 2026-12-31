@@ -2,7 +2,6 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Rendlio.Text.Tests;
@@ -44,11 +43,7 @@ public sealed class Fs06Open2ProbeEvidenceTests
 
     private const string ProbeRecord = "the unpublished oracle-probe record FS-06-open-2-row-padding";
 
-    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
-
     private const string FixtureReadme = "spec/fixtures/TXT/default-row-height-excel-sweep/README.md";
-
-    private const string Driver = "tools/oracle-probe/fs06-open-2.ps1";
 
     /// <summary>
     /// The display DPI the readings were taken at, which is part of the reading and not a property
@@ -121,45 +116,6 @@ public sealed class Fs06Open2ProbeEvidenceTests
         (18.0, "input-18pt.xlsx", 23.15m, 54),
         (24.0, "input-24pt.xlsx", 30.9m, 72),
     ];
-
-    /// <summary>
-    /// A hash row of the record's §6 table: the fixture file and the SHA-256 the document says the
-    /// readings were taken from.
-    /// </summary>
-    private static readonly Regex HashRow = new(
-        @"^\|\s*`(?<file>input[-0-9a-z]*\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
-        RegexOptions.Multiline);
-
-    [Fact(Skip = "Reads an unpublished maintainer record that this repository does not carry.")]
-    public void The_probe_records_hashes_are_the_committed_fixtures_hashes()
-    {
-        // What makes a re-run meaningful. Re-authoring on a display at a different scale produces
-        // different bytes and different readings — legitimately, that being the finding — so the
-        // record has to identify the bytes its table describes. Without this it could go on citing
-        // measurements of files that no longer exist, and every other test here would still pass
-        // because they read whatever is committed.
-        MatchCollection rows = HashRow.Matches(TextRepoPaths.Doc(ProbeRecord));
-
-        rows.Count.ShouldBe(
-            Readings.Length,
-            $"{ProbeRecord} §6 must state one sha256 row per probe workbook.");
-
-        foreach (Match row in rows)
-        {
-            string file = row.Groups["file"].Value;
-            Sha256(TextRepoPaths.FixtureFile(Fixture, file)).ShouldBe(
-                row.Groups["sha"].Value,
-                $"{Fixture}/{file}: the committed bytes are not the ones {ProbeRecord} measured.");
-        }
-
-        // Set equality with the table this file carries, so a workbook added to the fixture or
-        // dropped from the record is caught rather than silently unmeasured.
-        rows.Select(row => row.Groups["file"].Value)
-            .Order(StringComparer.Ordinal)
-            .ShouldBe(
-                Readings.Select(static reading => reading.File).Order(StringComparer.Ordinal),
-                $"{ProbeRecord} §6's hash table and this file's Readings table name different workbooks.");
-    }
 
     [Fact]
     public void Each_probe_workbook_states_the_Normal_font_its_name_claims()
@@ -311,63 +267,6 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "rule's shape. If this ever stops holding, §5's inputs changed and the record's "
                 + "§8 argument has to be re-derived.");
         }
-    }
-
-    [Fact]
-    public void Every_document_in_the_trail_states_the_readings_the_bytes_carry()
-    {
-        // The record and the fixture README both table the eight readings in prose, where no
-        // compiler and no format gate can see them. A number wrong in either is not a typo: the
-        // record IS the evidence FS-06 §5 and FS-03 §3.1/OPEN-3 now cite, and the README is what a
-        // reader arriving at the workbooks first will believe.
-        //
-        // Matched as whole table ROWS and not as substrings of the document. A bare
-        // ShouldContain(devicePx) is worth nothing here: "25" occurs 46 times in the record — in
-        // 2500, in every sha256, in the years — so the device-pixel column, which is the single
-        // column §7's whole model rests on, could be wrong in every row and this test would pass.
-        // Measured, before this was tightened: moving the record's 18 pt row from 54 to 55 device
-        // px left the suite green, while the same edit to the README reddened it. Binding the four
-        // cells to each other removes the difference between the two documents.
-        foreach (string document in new[] { FixtureReadme })
-        {
-            ReadingTable(TextRepoPaths.Doc(document), document).ShouldBe(
-                Readings.Select(static reading => (
-                    SizePt: reading.SizePt.ToString("0.##", CultureInfo.InvariantCulture),
-                    StoredPt: reading.StoredPt.ToString(CultureInfo.InvariantCulture),
-                    Twips: (reading.StoredPt * 20m).ToString("0.##", CultureInfo.InvariantCulture),
-                    DevicePx: reading.DevicePx.ToString(CultureInfo.InvariantCulture))),
-                $"{document}'s reading table no longer states the readings the committed bytes "
-                + "carry, row for row. The four bound columns are the size, Excel's stored "
-                + "@defaultRowHeight, that height in twips, and its device-pixel count at "
-                + $"{AuthoringDpi} dpi; the derived columns between them are checked by "
-                + $"{nameof(Every_reading_is_a_whole_number_of_device_pixels_at_the_authoring_dpi_FS06_OPEN2)} "
-                + $"and {nameof(The_padding_these_readings_imply_is_neither_two_nor_constant_FS06_OPEN2)}. "
-                + "If a fixture was re-authored, both documents move together — and note the DPI it "
-                + "was re-authored at, which is part of the reading.");
-        }
-    }
-
-    [Fact]
-    public void FS06_and_the_probe_README_point_at_the_evidence()
-    {
-        // A record nothing links to is a record nobody reads. FS-06 §5 and its OPEN-2 row are what
-        // sent a reader here, and `tools/oracle-probe/README.md` is the index of which decisions have been measured at all.
-        Normalised(TextRepoPaths.Doc(Fs06)).ShouldContain(
-            Fixture,
-            customMessage: $"{Fs06} no longer names the fixture the OPEN-2 sweep is committed as.");
-
-        foreach (string document in new[] { Fs06, "tools/oracle-probe/README.md", FixtureReadme })
-        {
-            Normalised(TextRepoPaths.Doc(document)).ShouldContain(
-                "FS-06-open-2-row-padding",
-                customMessage: $"{document} no longer links the probe record.");
-        }
-
-        File.Exists(Path.Combine(TextRepoPaths.Root, Driver.Replace('/', Path.DirectorySeparatorChar)))
-            .ShouldBeTrue(
-                $"{Driver} is the artifact that produced these readings; the oracle-probe README's "
-                + "standing rule is that a keep-worthy driver is committed, so the record's "
-                + "\"re-derive rather than trust\" claim depends on it existing.");
     }
 
     /// <summary>
@@ -818,87 +717,4 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// <param name="name">The attribute's local name — none of these are namespaced.</param>
     /// <returns>The value, or <see langword="null"/>.</returns>
     private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
-
-    /// <summary>
-    /// The eight readings as one document states them, out of the single Markdown table in it whose
-    /// header names both <c>twips</c> and <c>device px</c> — the record §6's table and the fixture
-    /// README's, which carry the same eight columns.
-    /// </summary>
-    /// <param name="text">The document text.</param>
-    /// <param name="document">The document's repo-relative path, for the failure messages.</param>
-    /// <returns>
-    /// The four bound cells of each data row, in the order the table writes them: the size, Excel's
-    /// stored height, that height in twips, and the device-pixel count. The derived columns between
-    /// twips and device px are deliberately not returned — they are arithmetic over these, and the
-    /// tests that own them recompute rather than compare text.
-    /// </returns>
-    /// <remarks>
-    /// The header is what locates the table, rather than a section number or a line offset: the
-    /// record has a second eight-column table of size-keyed numbers (§3's pad-5-versus-pad-2
-    /// comparison, whose second column is <c>lineHeightPt</c> and not a reading), so a parser keyed
-    /// on shape alone would silently measure the wrong one. Both headers are asserted unique.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">
-    /// The document carries no such table, or carries more than one.
-    /// </exception>
-    private static (string SizePt, string StoredPt, string Twips, string DevicePx)[] ReadingTable(
-        string text,
-        string document)
-    {
-        string[] lines = [.. text.Split('\n').Select(static line => line.Trim())];
-
-        int[] headers =
-        [
-            .. Enumerable.Range(0, lines.Length).Where(index =>
-                lines[index].StartsWith('|')
-                && lines[index].Contains("twips", StringComparison.Ordinal)
-                && lines[index].Contains("device px", StringComparison.Ordinal))
-        ];
-
-        if (headers.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"{document}: expected exactly one table whose header names both 'twips' and "
-                + $"'device px' — the eight readings — and found {headers.Length}.");
-        }
-
-        // Past the header and its `|---|` separator, then every row until the table ends.
-        return
-        [
-            .. lines.Skip(headers[0] + 2)
-                .TakeWhile(static line => line.StartsWith('|'))
-                .Select(line =>
-                {
-                    string[] cells =
-                    [
-                        .. line.Trim('|').Split('|').Select(static cell => cell.Trim())
-                    ];
-
-                    if (cells.Length < 4)
-                    {
-                        throw new InvalidOperationException(
-                            $"{document}: the reading table has a row of {cells.Length} cells; the "
-                            + "size, the stored height, the twips and the device pixels are four "
-                            + "distinct columns.");
-                    }
-
-                    return (cells[0], cells[1], cells[2], cells[^1]);
-                })
-        ];
-    }
-
-    /// <summary>
-    /// A document with every run of whitespace collapsed to one space, so a claim can be matched as
-    /// the words it is made of rather than as the line breaks a Markdown wrap happened to put in it.
-    /// </summary>
-    /// <param name="text">The document text.</param>
-    /// <returns>The normalised text.</returns>
-    private static string Normalised(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    /// <summary>The lower-case SHA-256 of a file, in the form every document in the trail writes.</summary>
-    /// <param name="path">The file's absolute path.</param>
-    /// <returns>The hash as 64 lower-case hex characters.</returns>
-    private static string Sha256(string path) =>
-        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 }

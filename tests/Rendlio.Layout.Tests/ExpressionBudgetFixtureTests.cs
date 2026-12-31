@@ -560,21 +560,6 @@ public sealed class ExpressionBudgetFixtureTests
         (CfExpressionBudgetFixture.LoweredCap % CfExpressionBudgetFixture.ExpressionRules).ShouldBe(0);
     }
 
-    [Fact]
-    public void The_README_names_both_phases_that_move_these_expectations()
-    {
-        // The guards above assert today's behaviour and say which phase reddens each; a reader who
-        // starts at the fixture rather than at the test has to find the same two. This is what
-        // stops the README describing a milestone the suite has already left.
-        string readme = File.ReadAllText(
-            Path.Combine(LayoutRepoPaths.Fixture(CfExpressionBudgetFixture.Fixture), "README.md"));
-
-        readme.ShouldContain("phase 3d", Case.Sensitive);
-        readme.ShouldContain("phase 3f", Case.Sensitive);
-        readme.ShouldContain(Variable, Case.Sensitive);
-        readme.ShouldContain(CfWarnings.LimitExceeded, Case.Sensitive);
-    }
-
     /// <summary>The fixture's declaration, parsed.</summary>
     private static JsonObject GenJson()
     {

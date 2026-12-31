@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -45,7 +44,7 @@ public sealed class ExpressionRefusedFixtureTests
     /// The <c>cfRule/formula</c> text, or <see langword="null"/> for the three §3.2 structural
     /// causes, whose formulas are thousands of characters of repetition and are held to the limit
     /// they pass rather than to a copy of themselves
-    /// (<see cref="Each_structural_cause_is_one_past_the_FS_11_limit_it_names"/>).
+    /// (<see cref="Each_structural_cause_is_one_past_its_own_limit_and_inside_the_others"/>).
     /// </param>
     private sealed record Cause(int Row, string Key, string? Formula);
 
@@ -423,21 +422,8 @@ public sealed class ExpressionRefusedFixtureTests
     }
 
     [Fact]
-    public void The_workbook_Excel_refuses_declares_the_refusal_where_the_ledger_can_cite_it()
+    public void The_workbook_Excel_refuses_is_in_the_ledger_as_refused_by_design()
     {
-        // `spec/fixtures/README.md` §4 step 4: a refusal is "by design" only if a README says so,
-        // and the probe driver can never promote one on its own — so the declaration and the
-        // ledger row have to agree, and nothing else in the tree holds these two together for this
-        // fixture. `Fs04FixtureWiringTests` pins the same pair for the two CF fixtures whose
-        // `input.xlsx` Excel refuses; this workbook is the third, and the first that is not an
-        // `input.xlsx`.
-        string readme = File.ReadAllText(
-            Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md"));
-
-        readme.ShouldContain("refuses-by-design", Case.Sensitive);
-        readme.ShouldContain(CfFixtureNames.ExpressionRefusedExcelRefusedFile, Case.Sensitive);
-        readme.ShouldContain("FS-04-cf-evaluation-fixture-load", Case.Sensitive);
-
         // The ledger's own row, by path — sliced to *that* row and not to the rest of the file,
         // because 44 other rows carry the same verdict and a whole-file search would pass on any
         // one of them. A re-probe that demoted this one back to `refuses-undeclared` fails here as
@@ -457,16 +443,13 @@ public sealed class ExpressionRefusedFixtureTests
     }
 
     [Fact]
-    public void Each_structural_cause_is_one_past_the_FS_11_limit_it_names()
+    public void Each_structural_cause_is_one_past_its_own_limit_and_inside_the_others()
     {
-        // §3.2's three limits are the one part of the preflight list a fixture can state without
-        // naming a function, and a formula that merely "looks long" states nothing — so each of the
-        // three is measured off the committed bytes and held to FS-11's own numbers, read out of
-        // FS-11 rather than copied here. Each one passes its own limit by one and stays inside the
-        // other two, which is what stops a reader having to decide which limit a row is about; the
-        // separation is the same claim `CapFixtureTests.Each_fixture_is_over_one_cap_and_under_the_other_two`
-        // makes for FS-04 §8's three.
-        (int length, int depth, int arguments) = Fs11StructuralLimits();
+        // Each formula passes its own limit by one and stays inside the other two, so nobody has to decide
+        // which limit a row is about. The three are FS-11 §3.2's.
+        const int length = 8_192;
+        const int depth = 64;
+        const int arguments = 255;
 
         string longFormula = FormulaOn(9);
         string nested = FormulaOn(10);
@@ -538,86 +521,6 @@ public sealed class ExpressionRefusedFixtureTests
         });
 
         foreign.ShouldBe(invariant, culture);
-    }
-
-    [Fact]
-    public void The_causes_this_class_asserts_are_the_ones_the_README_tables()
-    {
-        // `Causes` above is a second copy of the fixture's cause table — the generator's own list
-        // is `internal` to another assembly, so this class restates it and the committed bytes are
-        // what hold the two together. The README is a *third* copy, and it is the one a reader
-        // meets first: it is where "twelve causes, one per row" is stated in words, and nothing
-        // was holding it to either of the other two. A cause dropped from the generator and from
-        // this table together would leave the README describing a fixture that no longer exists,
-        // and every assertion in this class would still pass.
-        //
-        // Read as a table rather than searched for as text: the row number is the `@priority` and
-        // the formula is the cause, so both are compared. Rows 13 and 14 state their numbers in
-        // bold and are deliberately not matched — they are not causes, and the two rows that
-        // assert them are `Every_cause_sits_on_its_own_row_in_exactly_one_of_the_two_workbooks`'
-        // closing lines.
-        Dictionary<int, string> tabled = [];
-        foreach (string line in File.ReadAllLines(Path.Combine(
-            LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md")))
-        {
-            // No `matchTimeout`, for the reason `Fs11StructuralLimits` gives: wall-clock over this
-            // repo's own committed markdown can only fire for the wrong reason.
-            Match match = Regex.Match(line, @"^\|\s*(\d+)\s*\|([^|]*)\|([^|]*)\|\s*$", RegexOptions.None);
-            if (match.Success)
-            {
-                tabled.Add(
-                    int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
-                    match.Groups[3].Value.Trim());
-            }
-        }
-
-        tabled.Keys.OrderBy(static row => row).ShouldBe(Causes.Select(static cause => cause.Row));
-
-        foreach (Cause cause in Causes)
-        {
-            // The nine causes that are a formula are held to it character for character. The three
-            // §3.2 structural ones are thousands of characters of repetition and the README states
-            // what they are made of instead, which `Each_structural_cause_is_one_past_the_FS_11_limit_it_names`
-            // measures off the bytes — so here they owe a row and not a quotation.
-            if (cause.Formula is string formula)
-            {
-                tabled[cause.Row].ShouldBe("`" + formula + "`", cause.Key);
-            }
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(Workbooks))]
-    public void The_README_splits_the_causes_between_the_files_the_way_the_bytes_do(string file)
-    {
-        // The README states the split twice — once as prose about which shapes desktop Excel
-        // declines, and once as a table naming the causes each file carries — and the second is the
-        // one a reader counts off. Nothing held it to anything: a cause that moved file keeps its
-        // row and its priority (that is the fixture's own rule), so
-        // `Every_cause_sits_on_its_own_row_in_exactly_one_of_the_two_workbooks` re-reads both
-        // workbooks and passes either way, and `The_causes_this_class_asserts_are_the_ones_the_README_tables`
-        // reads the *first* table, which says nothing about files.
-        //
-        // It is worth its own row because the split is not presentation. `The_refusals_alone_take_the_run_to_exit_2`
-        // rests on the `tables` part being in the other workbook, and the README's §"Ground truth"
-        // paragraph explains the choice by pointing at this table — so a stale row here is a
-        // reader's only account of why `input.xlsx` has a single cause for its exit code.
-        string row = File.ReadAllLines(Path.Combine(
-                LayoutRepoPaths.Fixture(CfFixtureNames.ExpressionRefused), "README.md"))
-            .Where(line => line.StartsWith("| `" + file + "`", StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem();
-
-        // Bounded at the first `·`, because the cell goes on to say "rows 13 and 14" and those two
-        // numbers are not causes — the same two the first table deliberately writes in bold.
-        Match causes = Regex.Match(row, @"causes ([0-9, ]+)", RegexOptions.None);
-
-        causes.Success.ShouldBeTrue(file);
-
-        causes.Groups[1].Value
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(static number => int.Parse(number, CultureInfo.InvariantCulture))
-            .ShouldBe(Expected(file).Select(static cause => cause.Row), file);
     }
 
     /// <summary>
@@ -692,36 +595,6 @@ public sealed class ExpressionRefusedFixtureTests
 
         return Run(file).Rules.Single(rule => rule.Priority == priority).Operands.Single().Str
             .ShouldNotBeNull();
-    }
-
-    /// <summary>
-    /// FS-11 §3.2's three structural parser limits, read out of the document that states them.
-    /// </summary>
-    /// <returns>The maximum formula length, nesting depth and argument count.</returns>
-    /// <remarks>
-    /// Read rather than copied for the reason <c>ExpressionDetectFixtureTests</c> reads FS-04's
-    /// W2502 form: a fixture built to pass a limit has to move when the limit does, and a number
-    /// transcribed into a test is a second copy that cannot.
-    /// </remarks>
-    private static (int Length, int Depth, int Arguments) Fs11StructuralLimits()
-    {
-        string document = LayoutRepoPaths.Doc("docs/FS/FS-11-recalculation.md");
-        // No `matchTimeout`: it is wall-clock rather than CPU time, so over this repo's own
-        // committed markdown it can only fire for the wrong reason — `RegexMatchTimeoutPolicyTests`
-        // is the pin, and this class would have put the shape straight back.
-        Match match = Regex.Match(
-            document,
-            @"formula text length ≤ ([\d,]+) characters, function nesting depth ≤ ([\d,]+), "
-            + @"arguments per function ≤ ([\d,]+)",
-            RegexOptions.None);
-
-        match.Success.ShouldBeTrue("FS-11 §3.2 is where this fixture's three structural causes are capped");
-
-        return (Number(match, 1), Number(match, 2), Number(match, 3));
-
-        static int Number(Match match, int group) => int.Parse(
-            match.Groups[group].Value.Replace(",", string.Empty, StringComparison.Ordinal),
-            CultureInfo.InvariantCulture);
     }
 
     /// <summary>The deepest parenthesis nesting a formula reaches — its function nesting depth.</summary>

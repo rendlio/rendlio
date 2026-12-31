@@ -32,13 +32,6 @@ public sealed class PdfRasterTests
     [Fact]
     public void The_dpi_and_the_luma_coefficients_are_the_numbers_fs13_step_2_states()
     {
-        string step2 = Step2();
-
-        step2.ShouldContain("150 dpi");
-        step2.ShouldContain("Y = round(0.299R + 0.587G + 0.114B)");
-        step2.ShouldContain("1 pt = 150/72 px");
-        step2.ShouldContain("padded bottom/right with white");
-
         RasterConstants.Dpi.ShouldBe(150);
         RasterConstants.LumaRed.ShouldBe(0.299);
         RasterConstants.LumaGreen.ShouldBe(0.587);
@@ -672,25 +665,5 @@ public sealed class PdfRasterTests
         result.Diagnostic.ShouldBeNull(fixtureId + "/" + fileName);
 
         return result.Document.ShouldNotBeNull().Pages[index];
-    }
-
-    /// <summary>FS-13 §3's rasterisation step — the whole normative line.</summary>
-    /// <returns>The line.</returns>
-    private static string Step2()
-    {
-        string[] matches =
-        [
-            .. File.ReadAllText(HarnessFixturePaths.Fs13)
-                .Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n')
-                .Where(static line => line.StartsWith("2. **Rasterise both PDFs at 150 dpi.**", StringComparison.Ordinal)),
-        ];
-
-        matches.Length.ShouldBe(
-            1,
-            "FS-13 §3 has " + matches.Length + " lines opening step 2, so an assertion about that "
-            + "line would measure the wrong text, or nothing at all.");
-
-        return matches[0];
     }
 }

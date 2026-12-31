@@ -862,9 +862,7 @@ internal static class ScoreRun
         {
             // §1.2's run shape, under whichever root this entry's tier writes into: `paths.runs` for the
             // public tier, and `<store>/runs/` for an entry the registered store holds. The shape itself
-            // is the same one under both — `Fs13RunLayoutContractTests` holds the artefact names to
-            // §1.2's line, and a second shape for the store would put that line's contract in two
-            // places.
+            // is the same one under both.
             string runDirectory = Path.Combine(runsRoot, adapter.Version, profile.Name, id);
 
             // What an earlier run left here is not this run's. A render that dies would otherwise be judged

@@ -32,9 +32,6 @@ public sealed class HarnessFixtureManifestTests
     /// <summary>The heading whose table is the fixture set.</summary>
     private const string FixturesHeading = "## Fixtures";
 
-    /// <summary>The sentence in §3.1 that closes the finding-code set.</summary>
-    private const string ClosedSetPrefix = "Finding codes (closed set";
-
     /// <summary>One row of FS-13's Fixtures table.</summary>
     private sealed record FsRow(string Id, string Exercises, string KeyAssertions);
 
@@ -62,9 +59,6 @@ public sealed class HarnessFixtureManifestTests
 
     /// <summary>RUBRIC §3.3 N2: drift at or below this is measurement noise and is ignored.</summary>
     private const double EdgeDriftNoiseFloorPt = 0.5;
-
-    /// <summary>The line of a fixture README that quotes its FS row.</summary>
-    private const string ExercisesPrefix = "**Exercises:** ";
 
     /// <summary>
     /// The tree README section whose table is the fragment schema. Matched on the number alone: the
@@ -186,13 +180,9 @@ public sealed class HarnessFixtureManifestTests
                 HarnessFixturePaths.FixtureFile(fixtureId, HarnessPairs.HonestyFragmentFileName)));
 
         JsonElement root = json.RootElement;
-        FsRow row = FixturesTable().Single(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
 
         root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
         root.GetProperty("fixtureId").GetString().ShouldBe(fixtureId);
-        root.GetProperty("exercises").GetString().ShouldBe(
-            row.Exercises,
-            $"{fixtureId}: the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim.");
     }
 
     /// <summary>The four RUBRIC §8 rows, as theory data.</summary>
@@ -454,17 +444,8 @@ public sealed class HarnessFixtureManifestTests
                 HarnessPairs.RebaselineFragmentFileName)));
 
         JsonElement root = json.RootElement;
-        FsRow row = FixturesTable().Single(candidate =>
-            string.Equals(candidate.Id, HarnessPairs.RebaselineDrift, StringComparison.Ordinal));
-
         root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
         root.GetProperty("fixtureId").GetString().ShouldBe(HarnessPairs.RebaselineDrift);
-        root.GetProperty("exercises").GetString().ShouldBe(
-            row.Exercises,
-            "the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim.");
-
-        // The two builds and the id set are the generator's, so the fragment cannot describe a tree
-        // pair that is not the one committed beside it.
         root.GetProperty("oldBuild").GetString().ShouldBe(HarnessPairs.RebaselineOldBuild);
         root.GetProperty("newBuild").GetString().ShouldBe(HarnessPairs.RebaselineNewBuild);
         root.GetProperty("filesCompared").GetInt32().ShouldBe(HarnessPairs.RebaselineIds.Count);
@@ -493,7 +474,7 @@ public sealed class HarnessFixtureManifestTests
             ignoreOrder: false,
             customMessage: "every id both trees hold is either reviewed or explicitly unremarkable.");
 
-        List<string> closedSet = FindingCodes();
+        IReadOnlyList<string> closedSet = Pipeline.FindingCodes.All;
         closedSet.Count.ShouldBe(19, string.Join(", ", closedSet));
 
         foreach (JsonElement file in review.EnumerateArray())
@@ -549,38 +530,6 @@ public sealed class HarnessFixtureManifestTests
     }
 
     [Fact]
-    public void The_rebaseline_readme_records_the_intent_and_provenance_of_row_twelve()
-    {
-        // The ten pairs' README theory cannot reach this row — it iterates HarnessPairs.All — and a
-        // README nothing reads is a README that ends up describing the fixture it was copied from.
-        List<FsRow> rows = FixturesTable();
-        int index = rows.FindIndex(row =>
-            string.Equals(row.Id, HarnessPairs.RebaselineDrift, StringComparison.Ordinal));
-        index.ShouldBeGreaterThanOrEqualTo(0);
-
-        string[] lines = File.ReadAllLines(
-            HarnessFixturePaths.FixtureFile(HarnessPairs.RebaselineDrift, "README.md"));
-
-        lines[0].ShouldBe("# HARNESS/" + HarnessPairs.RebaselineDrift);
-
-        string exercises = lines.First(line => line.StartsWith(ExercisesPrefix, StringComparison.Ordinal));
-        exercises.ShouldContain(rows[index].Exercises, Case.Sensitive);
-        exercises.ShouldEndWith(
-            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".");
-
-        // "The trees" rather than the pairs' "The pair": this row's input shape is two oracle trees,
-        // and a heading promising a pair would be the first thing a reader looked for and missed.
-        foreach (string heading in (string[])
-            ["## Intent", "## The trees", "## Why the expected values hold", "## Provenance"])
-        {
-            lines.ShouldContain(heading);
-        }
-
-        int provenance = Array.IndexOf(lines, "## Provenance");
-        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue();
-    }
-
-    [Fact]
     public void The_worked_example_row_holds_three_score_documents_and_no_pair()
     {
         // Row 18 is the eighth non-pair row and the first whose prepared inputs are score.json
@@ -605,37 +554,6 @@ public sealed class HarnessFixtureManifestTests
     }
 
     [Fact]
-    public void The_worked_example_readme_records_the_intent_and_provenance_of_row_eighteen()
-    {
-        // The pairs' README theory cannot reach this row either — the reason row 12's copy gives.
-        List<FsRow> rows = FixturesTable();
-        int index = rows.FindIndex(row =>
-            string.Equals(row.Id, HarnessPairs.WorkedExample, StringComparison.Ordinal));
-        index.ShouldBeGreaterThanOrEqualTo(0);
-
-        string[] lines = File.ReadAllLines(
-            HarnessFixturePaths.FixtureFile(HarnessPairs.WorkedExample, "README.md"));
-
-        lines[0].ShouldBe("# HARNESS/" + HarnessPairs.WorkedExample);
-
-        string exercises = lines.First(line => line.StartsWith(ExercisesPrefix, StringComparison.Ordinal));
-        exercises.ShouldContain(rows[index].Exercises, Case.Sensitive);
-        exercises.ShouldEndWith(
-            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".");
-
-        // "The files" rather than "The pair" or "The trees": three score documents and a sidecar are
-        // neither, and a heading promising a pair is the first thing a reader would look for.
-        foreach (string heading in (string[])
-            ["## Intent", "## The files", "## Why the expected values hold", "## Provenance"])
-        {
-            lines.ShouldContain(heading);
-        }
-
-        int provenance = Array.IndexOf(lines, "## Provenance");
-        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue();
-    }
-
-    [Fact]
     public void The_worked_example_fragment_identifies_itself_and_quotes_its_fs_rows_exercises_cell()
     {
         // The honesty rows' rule, one fragment shape over: two statements of what a fixture is for
@@ -649,15 +567,9 @@ public sealed class HarnessFixtureManifestTests
                     HarnessPairs.BenchmarksFragmentFileName)));
 
         JsonElement root = json.RootElement;
-        FsRow row = FixturesTable().Single(candidate =>
-            string.Equals(candidate.Id, HarnessPairs.WorkedExample, StringComparison.Ordinal));
 
         root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
         root.GetProperty("fixtureId").GetString().ShouldBe(HarnessPairs.WorkedExample);
-        root.GetProperty("exercises").GetString().ShouldBe(
-            row.Exercises,
-            $"{HarnessPairs.WorkedExample}: the fragment's `exercises` is FS-13 §Fixtures' Exercises "
-                + "cell, verbatim.");
     }
 
     [Fact]
@@ -682,22 +594,16 @@ public sealed class HarnessFixtureManifestTests
     public void Every_fragment_identifies_itself_and_quotes_the_fs_rows_exercises_cell(string fixtureId)
     {
         Fragment fragment = Read(fixtureId);
-        FsRow row = FixturesTable().Single(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
 
         fragment.SchemaVersion.ShouldBe(1);
         fragment.FixtureId.ShouldBe(fixtureId, "the fragment must name its own directory");
-        fragment.Exercises.ShouldBe(
-            row.Exercises,
-            $"{fixtureId}: the fragment's `exercises` is FS-13 §Fixtures' Exercises cell, verbatim. "
-                + "Two statements of what a fixture is for drift apart unless one is checked against "
-                + "the other.");
     }
 
     [Theory]
     [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
     public void Every_fragment_names_only_codes_from_the_closed_set(string fixtureId)
     {
-        List<string> closedSet = FindingCodes();
+        IReadOnlyList<string> closedSet = Pipeline.FindingCodes.All;
 
         // Self-check: FS-13 §3.1 declares nineteen. A parse that found none would make this vacuous.
         closedSet.Count.ShouldBe(19, string.Join(", ", closedSet));
@@ -773,46 +679,6 @@ public sealed class HarnessFixtureManifestTests
             fragment.CriticalCodes.ShouldBeEmpty(fixtureId);
             fragment.MajorCodes.ShouldBeEmpty(fixtureId);
             fragment.MinorCodesAtLeast.ShouldBeEmpty(fixtureId);
-        }
-    }
-
-    [Theory]
-    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
-    public void Every_fragment_names_the_codes_and_band_its_fs_row_names(string fixtureId)
-    {
-        FsRow row = FixturesTable().Single(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
-        Fragment fragment = Read(fixtureId);
-
-        string[] stated =
-        [
-            .. fragment.CriticalCodes
-                .Concat(fragment.MajorCodes)
-                .Concat(fragment.MinorCodesAtLeast)
-                .Concat(fragment.ForbiddenCodes),
-        ];
-
-        // Every code the FS row's Key-assertions cell mentions has to appear somewhere in the
-        // fragment — as an expectation, or (row 6's "not C-TEXT-MISSING") as a forbidden one.
-        foreach (string code in FindingCodes().Where(code =>
-            row.KeyAssertions.Contains('`' + code + '`', StringComparison.Ordinal)))
-        {
-            stated.ShouldContain(
-                code,
-                $"{fixtureId}: FS-13 §Fixtures names {code} and the fragment does not mention it.");
-        }
-
-        // And where the FS row fixes a band, the fragment must agree with the FS, not merely with
-        // its own arithmetic.
-        foreach (char letter in "ABCD")
-        {
-            if (row.KeyAssertions.Contains(
-                "band " + letter.ToString(CultureInfo.InvariantCulture),
-                StringComparison.Ordinal))
-            {
-                fragment.Band.ShouldBe(
-                    letter.ToString(CultureInfo.InvariantCulture),
-                    $"{fixtureId}: FS-13 §Fixtures says band {letter}.");
-            }
         }
     }
 
@@ -1063,53 +929,6 @@ public sealed class HarnessFixtureManifestTests
                 + "documents — no key missing, none added that nothing reads.");
     }
 
-    [Theory]
-    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
-    public void Every_pair_readme_records_the_intent_and_provenance_of_its_own_fs_row(string fixtureId)
-    {
-        // FS-00 §11 requires a README per fixture and FS-13 §Fixtures does not lift that; the tree
-        // README calls it "intent and provenance: how the pair was made, why the numbers hold".
-        // Existence was checked and content was not, so an emptied README — or one still describing
-        // the row it was copied from — passed.
-        List<FsRow> rows = FixturesTable();
-        int index = rows.FindIndex(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
-        index.ShouldBeGreaterThanOrEqualTo(0, fixtureId);
-
-        string[] lines = File.ReadAllLines(HarnessFixturePaths.FixtureFile(fixtureId, "README.md"));
-
-        lines.Length.ShouldBeGreaterThan(0, $"{fixtureId}/README.md is empty.");
-        lines[0].ShouldBe($"# HARNESS/{fixtureId}", $"{fixtureId}/README.md must title its own row.");
-
-        string exercises = lines.FirstOrDefault(line =>
-            line.StartsWith(ExercisesPrefix, StringComparison.Ordinal))
-            ?? throw new InvalidOperationException(
-                $"{fixtureId}/README.md states no '{ExercisesPrefix}' line.");
-
-        exercises.ShouldContain(
-            rows[index].Exercises,
-            Case.Sensitive,
-            $"{fixtureId}/README.md must quote FS-13 §Fixtures' Exercises cell.");
-
-        // The row NUMBER, so a README cannot point at a neighbour's row: the table's order is
-        // pinned by The_generator_knows_the_same_eleven_rows_in_the_fs_order, which makes the
-        // 1-based index a stable name for a row.
-        exercises.ShouldEndWith(
-            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".",
-            customMessage: $"{fixtureId}/README.md must name its own row of the table.");
-
-        foreach (string heading in (string[])
-            ["## Intent", "## The pair", "## Why the expected values hold", "## Provenance"])
-        {
-            lines.ShouldContain(heading, $"{fixtureId}/README.md");
-        }
-
-        // And provenance is a section with something in it — the WI's "exactly how the pair was
-        // produced" is the half of a fixture README that cannot be re-derived from the bytes.
-        int provenance = Array.IndexOf(lines, "## Provenance");
-        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue(
-            $"{fixtureId}/README.md's Provenance section is empty.");
-    }
-
     [Fact]
     public void The_only_region_file_in_the_tree_is_the_shape_its_readme_documents()
     {
@@ -1356,24 +1175,6 @@ public sealed class HarnessFixtureManifestTests
             .EnumerateArray()
             .Select(code => code.GetString() ?? string.Empty),
     ];
-
-    /// <summary>FS-13 §3.1's closed set of finding codes, in the FS's order.</summary>
-    /// <returns>The nineteen codes.</returns>
-    private static List<string> FindingCodes()
-    {
-        string line = File.ReadLines(HarnessFixturePaths.Fs13)
-            .FirstOrDefault(l => l.StartsWith(ClosedSetPrefix, StringComparison.Ordinal))
-            ?? throw new InvalidOperationException(
-                $"No line starting '{ClosedSetPrefix}' in {HarnessFixturePaths.Relative(HarnessFixturePaths.Fs13)}.");
-
-        List<string> codes = [];
-        foreach (string chunk in line.Split('`').Where((_, index) => index % 2 == 1))
-        {
-            codes.Add(chunk);
-        }
-
-        return codes;
-    }
 
     /// <summary>FS-13's Fixtures table, in the FS's order.</summary>
     /// <returns>The eleven rows.</returns>

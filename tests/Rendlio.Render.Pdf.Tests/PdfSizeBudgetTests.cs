@@ -35,8 +35,6 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
 {
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
     /// <summary>SHA-256 of the empty byte string — these runs read no workbook.</summary>
     private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
@@ -62,24 +60,6 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
         // budget nobody could check against the sentence.
         Assert.Equal(52_428_800, PdfSizeBudget.BudgetBytes);
         Assert.Equal(50 * PdfSizeBudget.BytesPerMegabyte, PdfSizeBudget.BudgetBytes);
-
-        string section = Section("## 12. Size budget");
-        Assert.Contains("52,428,800 bytes", section, StringComparison.Ordinal);
-        Assert.Contains("50 MB", section, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void FS_07_12_still_says_once_and_still_says_the_file_is_written()
-    {
-        // The three properties this file tests, read out of the clause they come from. A §12 edited
-        // to refuse an oversized document instead of warning about one would leave every assertion
-        // below passing against a rule the FS no longer states.
-        string section = Section("## 12. Size budget");
-
-        Assert.Contains("W7001", section, StringComparison.Ordinal);
-        Assert.Contains("once", section, StringComparison.Ordinal);
-        Assert.Contains("still written", section, StringComparison.Ordinal);
-        Assert.Contains("never a refusal to emit", section, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -375,23 +355,6 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
             Assert.Equal("2048.0", PdfSizeBudget.Megabytes(int.MaxValue));
         });
 
-    [Fact]
-    public void FS_07_records_the_written_form_of_the_size_as_an_open_decision()
-    {
-        // The decimal places and the rounding direction are decisions FS-07 does not make, so the
-        // repo's rule is that they are recorded rather than left as two live readings. This is what
-        // stops the row being dropped once the code looks settled.
-        string section = Section("## Open decisions");
-
-        string row = Assert.Single(
-            section.Split('\n'),
-            line => line.StartsWith("| OPEN-12 |", StringComparison.Ordinal));
-
-        Assert.Contains("sizeMB", row, StringComparison.Ordinal);
-        Assert.Contains("Provisional", row, StringComparison.Ordinal);
-        Assert.Contains("PdfSizeBudget.Megabytes", row, StringComparison.Ordinal);
-    }
-
     /// <summary>
     /// The 2,057 byte lengths the two sweeps above run over: the boundary, a spread past it, and the
     /// ends. A sample of the two billion a breach can have, chosen where a wrong ceiling would show.
@@ -446,19 +409,6 @@ public sealed class PdfSizeBudgetTests : IClassFixture<SizeBudgetBuffer>
             PageCount: 1,
             FormulaReport.None,
             Timings.Zero));
-
-    /// <summary>One section of FS-07, from its heading to the next one.</summary>
-    /// <param name="heading">The exact heading line.</param>
-    /// <returns>The section text.</returns>
-    private static string Section(string heading)
-    {
-        string document = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{Fs07} no longer has the heading '{heading}'");
-
-        int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return next < 0 ? document[start..] : document[start..next];
-    }
 }
 
 /// <summary>

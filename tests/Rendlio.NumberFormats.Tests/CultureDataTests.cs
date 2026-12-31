@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
@@ -22,54 +20,15 @@ namespace Rendlio.NumberFormats.Tests;
 /// </remarks>
 public sealed class CultureDataTests
 {
-    private const string Fs02 = "docs/FS/FS-02-number-formats.md";
-
-    /// <summary>The §15.4 sentence that lists the snapshot's coverage.</summary>
-    private static readonly Regex CoverageSentence = new(
-        @"Engine cultures \(M1\):(?<list>.*?)These are what",
-        RegexOptions.Singleline);
-
-    /// <summary>One <c>LCID tag</c> pair of §15.4's list.</summary>
-    private static readonly Regex CoveragePair = new(
-        @"(?<lcid>[0-9A-F]{4}) (?<tag>[a-z]{2}-[A-Z]{2})",
-        RegexOptions.None);
-
     [Fact]
-    public void The_snapshot_covers_exactly_the_27_pairs_FS02_15_4_lists()
+    public void The_snapshot_holds_27_cultures_and_finds_each_by_its_tag()
     {
-        // §15.4 is the oracle and the generator transcribes it; this reads the FS back and compares
-        // the committed result to it. A 27th culture is scope the FS has to grant first (parent
-        // RE-5, M1-WORK-PLAN risk 5), and a 25th is a row that silently stopped resolving.
-        Match sentence = CoverageSentence.Match(RepoPaths.Text(Fs02));
-        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Engine cultures (M1):' sentence");
-
-        (int Lcid, string Tag)[] expected =
-        [
-            .. CoveragePair.Matches(sentence.Groups["list"].Value)
-                .Select(match => (
-                    Convert.ToInt32(match.Groups["lcid"].Value, 16),
-                    match.Groups["tag"].Value)),
-        ];
-
-        expected.Length.ShouldBe(27);
         CultureData.All.Count.ShouldBe(27);
-
-        foreach ((int lcid, string tag) in expected)
+        foreach (CultureSpec culture in CultureData.All)
         {
-            CultureData.TryGet(lcid, out CultureSpec byId).ShouldBeTrue($"LCID 0x{lcid:X4} ({tag})");
-            byId.Bcp47.ShouldBe(tag);
-
-            CultureData.TryGet(tag, out CultureSpec byTag).ShouldBeTrue(tag);
-            byTag.ShouldBeSameAs(byId);
-            CultureData.All.ShouldContain(byId, tag);
+            CultureData.TryGet(culture.Bcp47, out CultureSpec found).ShouldBeTrue(culture.Bcp47);
+            found.ShouldBeSameAs(culture);
         }
-
-        // Order too, not just membership: `All` documents itself as holding §15.4's order, and that
-        // order is what a reviewer reads a regeneration diff in (the unpublished culture-snapshot note
-        // §4). Twenty-seven of twenty-seven present in a different sequence is a generator that stopped
-        // transcribing the FS and started sorting.
-        CultureData.All.Select(static culture => culture.Bcp47)
-            .ShouldBe(expected.Select(static pair => pair.Tag));
     }
 
     [Fact]

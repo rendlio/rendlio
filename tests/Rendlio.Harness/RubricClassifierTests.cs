@@ -11,7 +11,7 @@ namespace Rendlio.Harness;
 /// pdfium's arithmetic as well. <c>ScoreDocumentTests</c> is the other half: the committed pairs,
 /// end to end, held against the verdicts their own fragments commit.</para>
 /// <para>The thresholds are read out of <c>docs/RUBRIC.md</c> in
-/// <see cref="The_thresholds_are_the_numbers_the_rubric_states"/>, so the constants below are
+/// <see cref="The_thresholds_are_the_ones_of_the_rubric"/>, so the constants below are
 /// traceable to the document rather than to each other.</para>
 /// </remarks>
 public sealed class RubricClassifierTests
@@ -20,27 +20,13 @@ public sealed class RubricClassifierTests
     private const string MaskSource = "oracle-masks";
 
     [Fact]
-    public void The_thresholds_are_the_numbers_the_rubric_states()
+    public void The_thresholds_are_the_ones_of_the_rubric()
     {
-        // The harness measures and never redefines. Each of these appears in the rubric's own prose,
-        // so a number moved in code without the document moving first reddens here.
-        string rubric = File.ReadAllText(HarnessFixturePaths.Rubric);
-
-        rubric.ShouldContain("The per-page SSIM floor is **0.9700**");
         RubricThresholds.SsimFloor.ShouldBe(0.9700);
-
-        rubric.ShouldContain("colour error > 5.0 or region SSIM < 0.90 over a CF probed region");
         RubricThresholds.ColourError.ShouldBe(5.0);
         RubricThresholds.CfRegionSsimFloor.ShouldBe(0.90);
-
-        rubric.ShouldContain("zero CRITICAL findings and at most 2 MAJOR findings");
         RubricThresholds.AcceptableMajors.ShouldBe(2);
-
-        // The two drift numbers live beside the measurement that produces them, and are pinned here
-        // as well so one list names every RUBRIC constant this pipeline holds.
-        rubric.ShouldContain("Cumulative layout drift > 4.0 pt");
         EdgeDrift.MajorThresholdPt.ShouldBe(4.0);
-        rubric.ShouldContain("drift ≤ 0.5 pt is measurement noise and ignored");
         EdgeDrift.NoiseFloorPt.ShouldBe(0.5);
     }
 

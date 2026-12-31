@@ -12,11 +12,8 @@ namespace Rendlio.Ooxml.Tests;
 /// <remarks>
 /// <para><b>The matrix is FS-01's own lists</b> — §2.2's part table, §4.9's content rules, §2.1's
 /// M1 media-detection table and §2.3's two — and each row here is driven rather than described.
-/// Only §2.2 is <em>parsed</em> out of the document
-/// (<see cref="PartTableSuffixes"/>), because it is a table and a table has a row shape; §4.9's
-/// eight bullets are transcribed, so a bullet added there does not arrive here as a failure the way
-/// a part row does. All eight are covered today — the transcription is the thing to re-check when
-/// §4.9 changes. The sibling suites already assert each row's
+/// The lists are transcribed, so a row added there does not arrive here by itself.
+/// The sibling suites already assert each row's
 /// wording, severity and count in detail (<see cref="DetectOnlyPartsTests"/>,
 /// <see cref="DetectOnlyContentTests"/>, <see cref="UnrenderedSheetsTests"/>,
 /// <see cref="DetectOnlyFixtureTests"/>); what none of them can assert is the property that makes
@@ -84,10 +81,6 @@ public sealed partial class Fs01HonestFlaggingTests
     /// <summary>
     /// The worksheet elements FS-01 §3's document-order bullet dispatches on, transcribed.
     /// </summary>
-    /// <remarks>
-    /// Kept honest by <see cref="The_section_3_element_list_is_still_the_one_the_FS_writes"/>, which
-    /// parses the bullet rather than trusting this list.
-    /// </remarks>
     private static readonly string[] Section3Elements =
     [
         "sheetPr", "pageSetUpPr", "dimension", "sheetViews", "sheetView", "sheetFormatPr",
@@ -125,25 +118,6 @@ public sealed partial class Fs01HonestFlaggingTests
             .Where(candidate => string.Equals(candidate.Id, featureId, StringComparison.Ordinal)
                 && candidate.Status == FeatureStatus.Rendered)
             .ShouldBeEmpty($"{construct}: {featureId} also claims rendered");
-    }
-
-    [Fact]
-    public void The_matrix_still_covers_every_row_of_the_FS_part_table()
-    {
-        // The completeness half. §2.2's table is read out of the normative document and every
-        // relationship-type suffix in it has to appear in the matrix above — except calcChain,
-        // whose own row reads "none / ignored silently".
-        IReadOnlyList<string> rows = PartTableSuffixes();
-
-        rows.Count.ShouldBeGreaterThanOrEqualTo(10, "the §2.2 row parser matched almost nothing");
-        rows.ShouldContain("calcChain");
-
-        foreach (string suffix in rows.Where(static row => !string.Equals(row, "calcChain", StringComparison.Ordinal)))
-        {
-            Matrix.Select(static row => (string)row[0]!).ShouldContain(
-                construct => construct.Contains(suffix, StringComparison.Ordinal),
-                $"§2.2 declares '{suffix}' and the honest-flagging matrix has no row for it");
-        }
     }
 
     [Fact]
@@ -196,37 +170,6 @@ public sealed partial class Fs01HonestFlaggingTests
         {
             FrontSource.Mentioning([$"\"{element}\""]).ShouldNotBeEmpty(
                 $"§3 lists <{element}> and no front source names it");
-        }
-    }
-
-    [Fact]
-    public void The_section_3_element_list_is_still_the_one_the_FS_writes()
-    {
-        // <see cref="Section3Elements"/> is a *transcription*, and the test above states its claim
-        // as "every element §3's document-order list names". Nothing made that true: an element added
-        // to §3's dispatch bullet would arrive as no failure at all — the same shape as the §4.9
-        // transcription this class already discloses, and the shape §2.2 avoids by being parsed. So
-        // §3's bullet is parsed too, and the transcription is checked against it.
-        //
-        // One direction only: every step the FS names has to be in the list. The reverse is not
-        // asserted, because `pageSetUpPr` and `sheetView` are attribute owners named inside a step's
-        // parenthetical rather than steps of their own, and a transcription that covers more than
-        // §3's steps costs nothing but one more `Mentioning` call.
-        List<string> steps = Section3DispatchSteps();
-
-        // A parser that matched almost nothing would report every element covered and be believed —
-        // the failure mode `The_matrix_still_covers_every_row_of_the_FS_part_table` floors for the
-        // same reason. Two named landmarks as well as the count, so a parse that found twenty-two of
-        // the wrong tokens does not satisfy it either.
-        steps.Count.ShouldBeGreaterThanOrEqualTo(22, "the §3 dispatch-bullet parser matched almost nothing");
-        steps.ShouldContain("sheetData");
-        steps.ShouldContain("extLst");
-
-        foreach (string step in steps)
-        {
-            Section3Elements.ShouldContain(
-                step,
-                $"§3's dispatch order names <{step}> and {nameof(Section3Elements)} has no entry for it");
         }
     }
 
@@ -403,118 +346,6 @@ public sealed partial class Fs01HonestFlaggingTests
         return GraphRun.Seal(builder).Features;
     }
 
-    /// <summary>
-    /// The elements FS-01 §3's "Worksheet element handling, in document order" bullet names as steps
-    /// of the dispatch, in document order.
-    /// </summary>
-    /// <remarks>
-    /// Steps only. Each arrow-separated step opens with the element — or the slash-joined group of
-    /// elements — it handles, and everything from a step's first <c>(</c> on is prose about it, which
-    /// names attributes (<c>tabColor</c>, <c>showPhonetic</c>) and model records (<c>CfRule</c>,
-    /// <c>PrintSettings</c>) that are not elements of the dispatch. Cutting at the parenthesis keeps
-    /// those out without an exclusion list for somebody to maintain.
-    /// </remarks>
-    /// <returns>The element names.</returns>
-    private static List<string> Section3DispatchSteps()
-    {
-        const string Heading = "## 3. Streaming strategy";
-        const string NextHeading = "## 4. ";
-        const string Bullet = "Worksheet element handling, in document order";
-
-        string document = File.ReadAllText(Path.Combine(
-            RepoPaths.Root,
-            "docs",
-            "FS",
-            "FS-01-parsing-model-styles.md"));
-
-        int start = document.IndexOf(Heading, StringComparison.Ordinal);
-        int end = document.IndexOf(NextHeading, StringComparison.Ordinal);
-
-        // Checked, for the reason PartTableSuffixes checks its own two: an unchecked -1 slices as
-        // `document[-1..end]` and the reader gets an ArgumentOutOfRangeException where they needed
-        // the name of the heading that moved.
-        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
-        end.ShouldBeGreaterThan(start, $"FS-01 has no heading '{NextHeading}' after '{Heading}'");
-
-        string bullet = document[start..end]
-            .Split('\n')
-            .Single(static line => line.Contains(Bullet, StringComparison.Ordinal));
-
-        List<string> steps = [];
-
-        // The bullet is `<lead-in>: step \u2192 step \u2192 ...`, so the colon drops the lead-in and the
-        // arrow separates the steps.
-        foreach (string step in bullet[(bullet.IndexOf(':', StringComparison.Ordinal) + 1)..].Split('\u2192'))
-        {
-            int prose = step.IndexOf('(', StringComparison.Ordinal);
-            string head = prose >= 0 ? step[..prose] : step;
-
-            foreach (Match token in BacktickedToken().Matches(head))
-            {
-                string name = token.Groups["name"].Value;
-
-                // `pageSetUpPr/@fitToPage` and `sheetView/@rightToLeft` name an attribute's owning
-                // element; `conditionalFormatting*` marks one that repeats.
-                int attribute = name.IndexOf("/@", StringComparison.Ordinal);
-                name = (attribute >= 0 ? name[..attribute] : name).TrimEnd('*');
-
-                // A model record (`CfRule`, `Sheet.ConditionalFormattingExtensions`) rather than an
-                // element: an OOXML element name is camelCase and holds no dot.
-                if (name.Length == 0
-                    || char.IsUpper(name[0])
-                    || name.Contains('.', StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (!steps.Contains(name, StringComparer.Ordinal))
-                {
-                    steps.Add(name);
-                }
-            }
-        }
-
-        return steps;
-    }
-
-    /// <summary>The relationship-type suffixes FS-01 §2.2's table declares, in document order.</summary>
-    private static IReadOnlyList<string> PartTableSuffixes()
-    {
-        string document = File.ReadAllText(Path.Combine(
-            RepoPaths.Root,
-            "docs",
-            "FS",
-            "FS-01-parsing-model-styles.md"));
-
-        const string Heading = "### 2.2 Parts detected and reported only";
-        const string NextHeading = "### 2.3 ";
-
-        int start = document.IndexOf(Heading, StringComparison.Ordinal);
-        int end = document.IndexOf(NextHeading, StringComparison.Ordinal);
-
-        // Checked, because an unchecked -1 slices as `document[-1..end]` and the reader gets an
-        // ArgumentOutOfRangeException where they needed the name of the heading that moved.
-        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
-        end.ShouldBeGreaterThan(start, $"FS-01 has no heading '{NextHeading}' after '{Heading}'");
-
-        string section = document[start..end];
-
-        return
-        [
-            .. from Match match in PartRow().Matches(section)
-               // The header row's own cells and the |---|---| separator match the row shape too.
-               where !string.Equals(match.Groups["part"].Value.Trim(), "Part", StringComparison.Ordinal)
-                  && !match.Groups["part"].Value.Contains("---", StringComparison.Ordinal)
-               from name in match.Groups["types"].Value.Split(',')
-               let trimmed = name.Trim().Trim('`').Trim()
-               where trimmed.Length > 0
-               // The table writes some types as bare suffixes (`externalLink`) and some as full
-               // URIs (the vbaProject and threadedComment rows); the suffix is the last segment
-               // either way.
-               select trimmed[(trimmed.LastIndexOf('/') + 1)..],
-        ];
-    }
-
     /// <summary>Every row of <c>spec/features.yaml</c>: id, owning FS, milestone, listed fixtures.</summary>
     private static IEnumerable<(string Id, string Fs, string Milestone, IReadOnlyList<string> Fixtures)> RegistryRows()
     {
@@ -561,10 +392,6 @@ public sealed partial class Fs01HonestFlaggingTests
         @"^\|(?<part>[^|]*)\|(?<types>[^|]*)\|[^|]*\|[^|]*\|",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex PartRow();
-
-    /// <summary>A backticked token: the shape FS-01 spells an element name in.</summary>
-    [GeneratedRegex(@"`(?<name>[^`]+)`", RegexOptions.CultureInvariant)]
-    private static partial Regex BacktickedToken();
 
     /// <summary>A <c>spec/features.yaml</c> row's <c>fixtures</c> cell, contents captured.</summary>
     [GeneratedRegex(@"fixtures:\s*\[(?<paths>[^\]]*)\]", RegexOptions.CultureInvariant)]

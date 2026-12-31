@@ -162,15 +162,10 @@ FS-12 §16 reads `RENDLIO_SANDBOX` once at process start and there is no other w
 
 ## Assertions
 
-In `tests/Rendlio.Cli.Tests/CliOptionsEchoFixtureTests.cs`. **Every method name below is checked to
-exist** by `The_assertions_this_readme_names_are_all_real_test_methods` — a list of names is only
-useful if a reader grepping one finds it, and a wrong name here is a silent zero rather than a
-failure.
+In `tests/Rendlio.Cli.Tests/CliOptionsEchoFixtureTests.cs`.
 
 Row 1 — the recognised set:
 
-- `The_names_this_binary_recognises_are_exactly_the_ones_FS10_section_7_lists` — both directions,
-  with `RENDLIO_MAX_*` expanded through the FS-12 §5 registry rather than by prefix match.
 - `No_engine_prefixed_variable_is_read_anywhere_in_this_binary` — FS-00 §2 sanctions
   `RENDLIO_<ENGINE>_*` and §7's list carries no such row, so none is read.
 - `A_name_outside_the_recognised_set_is_never_looked_up` — the ignore-unknown disposition from the
@@ -255,8 +250,6 @@ Row 12 — the layer reaches every command that reads any of it:
 
 Holding this file against the tree:
 
-- `The_assertions_this_readme_names_are_all_real_test_methods`
-- `The_readme_names_the_variables_this_fixture_actually_exercises`
 - `The_FS10_rows_this_fixture_pins_the_fallback_of_are_readable_text` — no raw control character in
   `docs/FS/FS-10-cli.md`. OPEN-15 argues from a Windows path written inline, and a backslash escape
   expanded on the way in leaves the row arguing from a path that is not one. The format gate reads

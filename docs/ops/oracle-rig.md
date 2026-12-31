@@ -600,9 +600,8 @@ The soak in §4 tolerates a stand-in driver because it measures the session; thi
 because what it certifies is that the pinned rig reproduces the recorded tables through the runner
 that will produce every future baseline.
 
-The nine committed probe inputs. This table is a **copy** — the source is the probe record FS-01
-§6.7.2 cites, and `Fs13OracleRigContractTests` holds the two in agreement so the copy cannot drift
-into a different set of inputs or a different set of verdicts:
+The nine committed probe inputs. This table is a **copy**; the source is the probe record FS-01
+§6.7.2 cites:
 
 | # | Input | Recorded outcome |
 |---|---|---|

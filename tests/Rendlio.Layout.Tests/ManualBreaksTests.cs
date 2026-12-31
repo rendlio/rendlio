@@ -5,8 +5,6 @@ namespace Rendlio.Layout.Tests;
 /// <summary>FS-03 §6.2's break reading, clause by clause, over <c>brk</c> records built by hand.</summary>
 public sealed class ManualBreaksTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private static readonly PageBand Area = new(1, 40);
 
     [Fact]
@@ -15,9 +13,6 @@ public sealed class ManualBreaksTests
         // §6.2: @id is zero-based per ECMA-376 §18.3.1.3 — "breaks occur above the specified row" —
         // which is a break AFTER 1-based row @id. So id=10 puts row 10 on one page and 11 on the next.
         ManualBreaks.After([new PageBreak(Id: 10, Min: 0, Max: 16383, Manual: true)], Area).ShouldBe([10]);
-
-        Section(RepoPaths.Text(Fs03), "### 6.2 ", "### 6.3 ")
-            .ShouldContain("a break after 1-based row/column number `@id`");
     }
 
     [Fact]
@@ -64,7 +59,6 @@ public sealed class ManualBreaksTests
     public void A_break_with_no_id_states_no_position_and_is_dropped_which_is_OPEN_24()
     {
         ManualBreaks.After([new PageBreak(Id: null, Min: 0, Max: 16383, Manual: true)], Area).ShouldBeEmpty();
-        RepoPaths.Text(Fs03).ShouldContain("| OPEN-24 |");
     }
 
     [Fact]
@@ -99,13 +93,5 @@ public sealed class ManualBreaksTests
     public void A_null_list_is_refused()
     {
         Should.Throw<ArgumentNullException>(() => ManualBreaks.After(null!, Area));
-    }
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
     }
 }

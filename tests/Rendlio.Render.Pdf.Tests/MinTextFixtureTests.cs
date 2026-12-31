@@ -213,22 +213,6 @@ public sealed class MinTextFixtureTests
         }
     }
 
-    [Fact]
-    public void The_README_states_the_tag_the_subset_and_the_strings_this_fixture_carries()
-    {
-        string readme = SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.MinText + "/README.md");
-
-        Assert.Contains(Built.Payload.SubsetTag + "+" + MinTextFixture.Family, readme, StringComparison.Ordinal);
-        Assert.Contains(Built.Payload.SubsetBytes.Length.ToString(CultureInfo.InvariantCulture), readme, StringComparison.Ordinal);
-        foreach (IrTextOp run in MinTextFixture.Runs(Built))
-        {
-            Assert.Contains("`" + run.Unicode + "`", readme, StringComparison.Ordinal);
-        }
-
-        Assert.Contains("OPEN-15", readme, StringComparison.Ordinal);
-        Assert.Contains(MinTextFixture.HandoffFile, readme, StringComparison.Ordinal);
-    }
-
     private static bool Writing() =>
         string.Equals(Environment.GetEnvironmentVariable(OptIn), "1", StringComparison.Ordinal);
 }

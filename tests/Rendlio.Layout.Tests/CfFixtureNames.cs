@@ -234,8 +234,7 @@ internal static class CfFixtureNames
     /// </summary>
     /// <remarks>
     /// Deliberately <b>not</b> in <see cref="All"/>: it is a probe input, so this module asserts
-    /// nothing about what Rendlio draws for it, and the only claim it owes here is the registry
-    /// pairing <c>Fs04FixtureWiringTests</c> checks. Its markup is pinned in
+    /// nothing about what Rendlio draws for it. Its markup is pinned in
     /// <c>CfProbeFixtureTests</c>, where its generator lives.
     /// </remarks>
     internal const string X14CfvoTwin = "CF/open-13-x14-cfvo-twin";

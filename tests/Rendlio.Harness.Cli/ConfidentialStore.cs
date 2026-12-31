@@ -30,7 +30,7 @@ internal enum IsolationMode
 /// deviation from the ruling this implements, recorded here as well as in the FS. The ruling
 /// (RE-1156, item 2) writes the confidential run artefacts as <c>runs/confidential/</c>; what is
 /// built is <c>&lt;store&gt;/runs/&lt;engineVersion&gt;/&lt;profile&gt;/CNF-nnnn/</c>. Two things
-/// follow from mirroring instead: <c>Fs13RunLayoutContractTests</c> stays green, because there is
+/// follow from mirroring instead: there is
 /// still exactly one run-directory shape in the tree rather than two; and <c>export-benchmarks</c>
 /// walks both trees with one reader rather than growing a second traversal for the store. An
 /// operator who prefers the ruling's spelling overturns this by moving the pin and FS-13

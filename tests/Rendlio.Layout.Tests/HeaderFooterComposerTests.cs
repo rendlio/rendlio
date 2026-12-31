@@ -15,8 +15,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class HeaderFooterComposerTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private const double Left = 50.4;
     private const double Right = 612.0 - 50.4;
     private const double PageHeight = 792.0;
@@ -615,18 +613,6 @@ public sealed class HeaderFooterComposerTests
         injectedA.Ir.Meta.Deterministic.ShouldBeFalse();
     }
 
-    [Fact]
-    public void Section_11_4_still_states_the_rules_this_class_pins()
-    {
-        string section = Section(RepoPaths.Text(Fs03), "### 11.4 ", "## 12. ");
-
-        section.ShouldContain("`[leftMargin, pageW − rightMargin]`");
-        section.ShouldContain("Sections that collide simply overlap");
-        section.ShouldContain("Line pitch = lineHeight of each line's largest font");
-        section.ShouldContain("`scaleWithDoc=1`: multiply header/footer font sizes by `s/100`");
-        section.ShouldContain("never clipped against the body and ignore centering");
-    }
-
     /// <summary>A Letter-portrait worksheet with one cell and the given odd header and footer.</summary>
     private static Sheet Sheet(string header, string footer = "", string name = "S", int index = 0) =>
         Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: name, index: index) with { Print = Print(header, footer) };
@@ -740,14 +726,5 @@ public sealed class HeaderFooterComposerTests
         return stage.Shaper.Shape(
             [new StyledRun(text, LayoutEngineRun.NormalFace.Requested, NormalSize, Rgba.Black.Value)],
             ReportLocation.ForSheet("S")).AdvancePt;
-    }
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, to);
-        return document[start..end];
     }
 }

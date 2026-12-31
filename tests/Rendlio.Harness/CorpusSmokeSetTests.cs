@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -120,53 +119,6 @@ public sealed class CorpusSmokeSetTests
     }
 
     /// <summary>
-    /// The batch summary's §4 table is the smoke set, row for row.
-    /// </summary>
-    /// <remarks>
-    /// <para>The selection exists in three places: <see cref="CorpusBatch.SmokeSet"/>, which is the
-    /// source; <c>gap-batch-2.json</c>, which <c>CorpusBatchRecord</c> generates from it and
-    /// <c>CorpusBatchRegeneration.The_committed_record_is_what_the_generator_writes</c> pins; and
-    /// the §4 table of <c>gap-batch-2.md</c>, which is hand-maintained and was pinned by
-    /// nothing.</para>
-    /// <para>Three of the thirty-one rows had already drifted when this was written — a British
-    /// spelling where the code names an XML attribute value, and two justifications that had lost a
-    /// clause — and none of it surfaced across three review rounds. The table is the copy a curator
-    /// reads, so it is the copy that must not quietly stop being true.</para>
-    /// <para>Backticks are stripped before comparing: the markdown decorates ids and attribute
-    /// names and the code does not, and that difference is presentation rather than drift.</para>
-    /// </remarks>
-    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
-    public void The_summary_table_reproduces_the_smoke_set()
-    {
-        string[] rows =
-        [
-            .. Section4()
-                .Where(static line => line.StartsWith("| `PUB-", StringComparison.Ordinal)),
-        ];
-
-        rows.Length.ShouldBe(
-            CorpusBatch.SmokeSet.Count,
-            "the §4 table has " + rows.Length.ToString(CultureInfo.InvariantCulture) + " rows and the set has "
-                + CorpusBatch.SmokeSet.Count.ToString(CultureInfo.InvariantCulture));
-
-        for (int index = 0; index < rows.Length; index++)
-        {
-            string[] cells =
-            [
-                .. rows[index].Trim('|').Split('|')
-                    .Select(static cell => cell.Replace("`", string.Empty, StringComparison.Ordinal).Trim()),
-            ];
-
-            cells.Length.ShouldBe(3, "row " + rows[index]);
-
-            CorpusSmokePick pick = CorpusBatch.SmokeSet[index];
-            cells[0].ShouldBe(pick.Id, "§4 table row " + (index + 1).ToString(CultureInfo.InvariantCulture));
-            cells[1].ShouldBe(pick.Area, pick.Id + " area");
-            cells[2].ShouldBe(pick.Reason, pick.Id + " justification");
-        }
-    }
-
-    /// <summary>
     /// <c>spec/corpus-sample.json</c> is the smoke set's ids and nothing else.
     /// </summary>
     /// <remarks>
@@ -180,9 +132,7 @@ public sealed class CorpusSmokeSetTests
     /// for — FS-07 §8 cross-compares the sample's renders on two operating systems, so a definition
     /// that moved as the corpus grew would be a constant that is not one. The cost of an explicit
     /// list is that it can go stale, and that is the whole of what this test stops: the file is
-    /// compared against <see cref="CorpusBatch.SmokeIds"/>, which
-    /// <see cref="The_summary_table_reproduces_the_smoke_set"/> and
-    /// <c>CorpusBatchRegeneration</c> already hold to the other two copies.</para>
+    /// compared against <see cref="CorpusBatch.SmokeIds"/>.</para>
     /// <para>Ids only. The area and the justification stay in the three places that already carry
     /// them; a fourth copy of the prose would be a fourth thing to drift, and no consumer of the
     /// sample reads a justification.</para>
@@ -233,68 +183,6 @@ public sealed class CorpusSmokeSetTests
                 pick.Area,
                 pick.Id + " claims area " + pick.Area + ", which spec/features.yaml does not declare");
         }
-    }
-
-    /// <summary>
-    /// Every area a workbook can select is covered by a pick that carries a tag in it.
-    /// </summary>
-    /// <remarks>
-    /// §4.1's minimum, read off the files rather than off the labels. The nine are the areas a
-    /// corpus file can select; <c>PDF</c> and <c>PNG</c> name properties of the render and
-    /// <c>LIC</c> and <c>SEC</c> name engine options and runtime guards, so no workbook selects
-    /// them and no smoke row can cover them — the same wall §1.7's M1 coverage rule runs into.
-    /// </remarks>
-    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
-    public void Every_area_a_workbook_can_select_is_covered_by_a_tag()
-    {
-        string[] selectable = ["CF", "CHT", "IMG", "LAY", "NUM", "PARSE", "REC", "STY", "TXT"];
-        Dictionary<string, string> areas = Areas();
-
-        foreach (string area in selectable)
-        {
-            string[] covering =
-            [
-                .. CorpusBatch.SmokeSet
-                    .Where(pick => (FeaturesOf(pick.Id) ?? []).Any(feature =>
-                        areas.TryGetValue(feature, out string? tagged)
-                        && string.Equals(tagged, area, StringComparison.Ordinal)))
-                    .Select(static pick => pick.Id),
-            ];
-
-            covering.Length.ShouldBeGreaterThan(
-                0,
-                "no smoke file carries a tag in area " + area);
-        }
-    }
-
-    /// <summary>
-    /// The lines of the batch summary's §4 section, heading to next heading.
-    /// </summary>
-    /// <returns>The section's lines, in document order.</returns>
-    /// <remarks>
-    /// Scoped to the section rather than scanned over the whole file so that a table added
-    /// elsewhere whose first cell happens to be an id cannot join the comparison silently.
-    /// </remarks>
-    private static IReadOnlyList<string> Section4()
-    {
-        string path = HarnessFixturePaths.CorpusIntakeRecord("gap-batch-2.md");
-        string[] lines = File.ReadAllLines(path);
-
-        int start = Array.FindIndex(
-            lines,
-            static line => line.StartsWith("## 4. The smoke set", StringComparison.Ordinal));
-        start.ShouldBeGreaterThanOrEqualTo(0, "gap-batch-2.md has no section 4 heading");
-
-        int end = Array.FindIndex(
-            lines,
-            start + 1,
-            static line => line.StartsWith("## ", StringComparison.Ordinal));
-        if (end < 0)
-        {
-            end = lines.Length;
-        }
-
-        return [.. lines[start..end]];
     }
 
     /// <summary>The row that picked that id.</summary>

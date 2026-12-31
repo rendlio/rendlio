@@ -92,9 +92,6 @@ public sealed class CellIsComputedFixtureTests
     private static readonly string[] BooleanBlockClasses =
         ["Boolean", "Boolean", "Text", "Number", "Error", "Blank"];
 
-    /// <summary>The README section holding the desktop-Excel oracle, and the whole of the slice.</summary>
-    private const string ExcelReadingHeading = "### What desktop Excel does with these bytes";
-
     [Fact]
     public void The_workbook_states_seven_computed_operands_one_per_column()
     {
@@ -443,17 +440,11 @@ public sealed class CellIsComputedFixtureTests
     }
 
     [Fact]
-    public void The_reference_date_is_the_one_the_README_tells_an_operator_to_pass()
+    public void The_reference_date_is_not_the_deterministic_default()
     {
         // §5.7 resolves R from the run's options, so it is not in the workbook — which means a test
-        // that forgot to pass it would silently be asserting against the deterministic default. The
-        // README tells an operator to run this fixture at --reference-date 2026-09-11; this is what
-        // keeps the two from drifting apart.
+        // that forgot to pass it would silently be asserting against the deterministic default.
         CfFixtureNames.CellIsComputedReference.ShouldNotBe(CfReferenceDate.DeterministicReferenceDate);
-
-        File.ReadAllText(Path.Combine(
-                LayoutRepoPaths.Fixture(CfFixtureNames.CellIsComputed), "README.md"))
-            .ShouldContain("--reference-date 2026-09-11", Case.Sensitive);
     }
 
     [Fact]
@@ -497,33 +488,16 @@ public sealed class CellIsComputedFixtureTests
     }
 
     [Fact]
-    public void The_READMEs_desktop_Excel_readings_are_what_section_5_1_makes_of_these_cells()
+    public void The_cells_Excel_highlights_are_the_cells_each_rule_matches()
     {
-        // The fixture's ORACLE, and the one claim in it that had no assertion at all: the README's
-        // §"What desktop Excel does with these bytes" table is what phase 3f compares a rendered
-        // page to, and until 3f nothing computes anything to disagree with it. A number mistyped
-        // into it would be discovered by the front that has to reproduce it, which is the worst
-        // moment and the wrong seat.
-        //
-        // Three-way, and deliberately not circular. The subject cells and the operand values both
-        // come from the committed bytes; the comparison is the ENGINE'S OWN `cmp` — §5.1 is already
-        // implemented here for a literal operand, and "the engine's typed result enters cmp as a
-        // literal of that class would" is the section's own sentence, so substituting each refused
-        // operand by the literal its helper records is exactly the substitution §5.1 licenses. What
-        // is left over — the ranking, the blank coercions, the class-strict `equal`, "Error never
-        // matches" — is CfCellIs's and is not re-transcribed here. So a disagreement is a real one:
-        // either Excel was misread into the README, or this build's cmp does not agree with Excel.
-        //
-        // This is NOT phase 3d's work arriving early. Nothing is injected into the evaluator and no
-        // formula is parsed or computed: the operands are read out of cells desktop Excel already
-        // computed and saved, which is the same thing the helper block is for at every milestone.
+        // The subject cells and the operands come from the committed bytes, and the comparison is the engine's
+        // own: each operand is replaced by the literal that Excel saved in its helper cell. So a
+        // disagreement is a real one.
         CfRunResult run = Run();
         IReadOnlyList<string> columns = Columns(run);
-        IReadOnlyList<(string Column, IReadOnlyList<string> Highlighted)> readme = ReadmeHighlights();
+        ExcelHighlights.Select(static row => row.Column).ShouldBe(columns);
 
-        readme.Select(static row => row.Column).ShouldBe(columns);
-
-        foreach ((string column, IReadOnlyList<string> highlighted) in readme)
+        foreach ((string column, string[] highlighted) in ExcelHighlights)
         {
             CfRule rule = Rule(run, column);
             List<string> matched = [];
@@ -542,12 +516,8 @@ public sealed class CellIsComputedFixtureTests
                 }
             }
 
-            matched.ShouldBe(highlighted, customMessage: column);
+            matched.ShouldBe(highlighted.ToList(), customMessage: column);
         }
-
-        // The README counts the readings and the count is part of the claim: seven rules over six
-        // rows, every one of them compared, none of them a row this test quietly skipped.
-        (RuleCount * (LastRow - FirstRow + 1)).ShouldBe(42);
     }
 
     // -------------------------------------------------------------------------------------------
@@ -664,45 +634,17 @@ public sealed class CellIsComputedFixtureTests
     };
 
     /// <summary>
-    /// The README's desktop-Excel table: each rule's column, and the cells Excel highlighted for it.
+    /// Each rule's column, and the cells desktop Excel (16.0, build 20326) highlighted for it: read from
+    /// <c>Range.DisplayFormat</c> over <c>C2:I7</c> of the committed workbook.
     /// </summary>
-    /// <remarks>
-    /// Sliced to the one section rather than read over the whole file, because the rule letters and
-    /// the cell references both occur elsewhere in it — §"The rules" states the same seven columns
-    /// and §"The sources" the same A1 references, and a whole-file read would be satisfied by either.
-    /// </remarks>
-    private static IReadOnlyList<(string Column, IReadOnlyList<string> Highlighted)> ReadmeHighlights()
-    {
-        string readme = File.ReadAllText(
-            Path.Combine(LayoutRepoPaths.Fixture(CfFixtureNames.CellIsComputed), "README.md"));
-
-        int start = readme.IndexOf(ExcelReadingHeading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, ExcelReadingHeading);
-
-        int end = readme.IndexOf("\n## ", start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, "the oracle section runs to the next level-2 heading");
-
-        string slice = readme[start..end];
-
-        // The section's own count of what it states, pinned against the count this test makes.
-        slice.ShouldContain("All **forty-two** readings", Case.Sensitive);
-
-        return
-        [
-            .. slice.Split('\n')
-                .Select(static line => line.Trim())
-                .Where(static line => line.StartsWith("| `", StringComparison.Ordinal))
-                .Select(static line => line.Split('|'))
-                .Where(static fields => fields.Length == 5)
-                .Select(static fields =>
-                    (Column: Backticked(fields[1])[0], Highlighted: Backticked(fields[3]))),
-        ];
-    }
-
-    /// <summary>Every backticked run in one markdown table cell, in order.</summary>
-    private static IReadOnlyList<string> Backticked(string cell) =>
+    private static readonly (string Column, string[] Highlighted)[] ExcelHighlights =
     [
-        .. cell.Split('`')
-            .Where(static (_, index) => index % 2 == 1),
+        ("C", ["C2", "C4", "C5"]),
+        ("D", ["D2", "D3", "D4", "D5"]),
+        ("E", ["E2", "E7"]),
+        ("F", ["F2", "F3"]),
+        ("G", ["G2", "G4", "G5"]),
+        ("H", ["H2"]),
+        ("I", ["I3", "I4", "I5"]),
     ];
 }

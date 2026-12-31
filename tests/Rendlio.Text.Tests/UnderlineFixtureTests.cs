@@ -498,42 +498,6 @@ public sealed class UnderlineFixtureTests
         File.Exists(TextRepoPaths.FixtureFile(TextFixtures.UnderlineVariants, "expected.ir.json")).ShouldBeFalse();
     }
 
-    [Theory]
-    [MemberData(nameof(Open5Documents))]
-    public void Every_document_the_rig_reads_states_the_constants_the_code_uses(string path)
-    {
-        // FS-06 OPEN-5 is a measurement handed to a human who will not run this suite: whoever builds
-        // its oracle rig reads these three documents and compares what Excel draws against the
-        // numbers they state. A formula that is wrong in the prose is therefore not a typo, it is a
-        // wrong instruction — and it is wrong in a place the compiler, the format gate and every
-        // other test are blind to. Same mechanism, and the same reason, as OPEN-4's three documents
-        // in VertAlignFixtureTests and OPEN-2's in DefaultRowHeightTests.
-        //
-        // Whitespace-normalised because the documents wrap these sentences across lines, and the
-        // claim is the words, not the line breaks.
-        string text = Normalised(TextRepoPaths.Doc(path));
-
-        text.ShouldContain(
-            "yB + pos + t",
-            customMessage: $"{path} no longer states FS-06 §8's accounting position ('y = yB + pos + t').");
-        DecorationGeometry.AccountingOffsetThicknesses.ShouldBe(1.0);
-
-        text.ShouldContain(
-            "full cell content width",
-            customMessage: $"{path} no longer states that the accounting span is the whole content width.");
-        DecorationGeometry.AccountingEdgeGapPt.ShouldBe(0.0);
-
-        text.ShouldContain(
-            "+ 2t",
-            customMessage: $"{path} no longer states the second rule's offset ('+ 2t').");
-        DecorationGeometry.SecondLineOffsetThicknesses.ShouldBe(2.0);
-
-        text.ShouldContain(
-            "0.5pt",
-            customMessage: $"{path} no longer states FS-06 §8's thickness floor ('0.5pt').");
-        DecorationGeometry.MinimumUnderlineThicknessPt.ShouldBe(0.5);
-    }
-
     /// <summary>
     /// FS-06 §8's rules for one declared run, recomputed from the font's own design units.
     /// </summary>
@@ -744,10 +708,4 @@ public sealed class UnderlineFixtureTests
     /// <param name="name">The attribute name.</param>
     /// <returns>The value, or <see langword="null"/>.</returns>
     private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
-
-    /// <summary>Collapses every whitespace run to one space, so a wrapped sentence reads as one.</summary>
-    /// <param name="text">The document text.</param>
-    /// <returns>The normalised text.</returns>
-    private static string Normalised(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

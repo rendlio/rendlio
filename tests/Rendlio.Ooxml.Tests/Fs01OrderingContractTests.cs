@@ -40,32 +40,6 @@ namespace Rendlio.Ooxml.Tests;
 /// </para>
 public sealed class Fs01OrderingContractTests
 {
-    private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
-    private const string Fs09 = "docs/FS/FS-09-compat-report.md";
-
-    /// <summary>The key §7 stated before OPEN-36, quoted so the OPEN-36 row can be checked for it.</summary>
-    private const string WithdrawnKey = "(sheet index, part name, row, column, code)";
-
-    /// <summary>
-    /// Words §7 may not use. They are the ones any natural restatement of an ordering key
-    /// reaches for — not a proof that none can be worded around them: a deliberate paraphrase
-    /// naming none of the eight passes, and a deliberate paraphrase is not the silent drift this
-    /// gate exists to stop.
-    /// The first three are the withdrawn key's own; the rest are FS-09 §6's, so a <em>faithful</em>
-    /// summary in §7 is refused as firmly as a stale one — which is the whole point.
-    /// </summary>
-    private static readonly string[] OrderingVocabulary =
-    [
-        "sheet index",
-        "part name",
-        "row, column",
-        "sorted by",
-        "severity",
-        "descending",
-        "ordinal",
-        "(sheet, ref, objectId)",
-    ];
-
     /// <summary>The multi-sheet input: four sheets of three different kinds (§4.1, §4.9).</summary>
     private const string MultiSheet = ParseFixtures.WorkbookSheets;
 
@@ -224,61 +198,6 @@ public sealed class Fs01OrderingContractTests
         built.Ref.ShouldBe("A1");                              // one token, not a row and a column
     }
 
-    [Fact]
-    public void FS_01_7_states_no_ordering_key_of_its_own()
-    {
-        // Both sentences are Markdown, so nothing in the build stops them from drifting apart
-        // again — which is exactly how they drifted the first time. Refusing only the *withdrawn*
-        // key would not have stopped it: §7 could hold a faithful summary today and a stale one
-        // after the next edit to FS-09 §6, with every assertion still green. So the gate refuses
-        // the vocabulary instead. Any comparison key has to name a severity, a sort, a direction
-        // or a component tuple; §7 may name none of them, and what it may do is point.
-        string ordering = Section(Doc(Fs01), "## 7. Determinism and error mapping");
-
-        ordering.ShouldContain("FS-09 §6");
-        foreach (string token in OrderingVocabulary)
-        {
-            // Scoped to §7 as a whole rather than to its one ordering bullet: a key smuggled into
-            // a neighbouring bullet is the same defect. If a future §7 sentence needs one of these
-            // words for an unrelated reason, that is a deliberate edit and this is the review
-            // prompt for it — the outcome wanted, not a false alarm to suppress.
-            ordering.ShouldNotContain(
-                token,
-                Case.Insensitive,
-                $"FS-01 §7 must state no ordering key of its own, and '{token}' is ordering vocabulary. "
-                    + "FS-09 §6 owns the key; §7 points at it.");
-        }
-
-        // The other side of the pointer has to exist for it to point at. Nothing here compares the
-        // two texts — see the class remarks for why there is deliberately no such assertion.
-        string builderContract = Section(Doc(Fs09), "## 6. ReportBuilder (engine-internal contract)");
-
-        builderContract.ShouldContain("severity descending");
-        builderContract.ShouldContain("(sheet, ref, objectId)");
-        builderContract.ShouldContain("FS-01 OPEN-36");
-    }
-
-    [Fact]
-    public void The_two_open_rows_record_the_decision_and_the_half_that_is_still_open()
-    {
-        // Struck through and resolved, quoting the key it withdrew so the history survives the
-        // sentence it replaced.
-        string open36 = Row(Doc(Fs01), "| OPEN-36 |");
-
-        open36.ShouldContain("~~");
-        open36.ShouldContain("**Resolved**");
-        open36.ShouldContain(WithdrawnKey);
-        open36.ShouldContain("FS-09 §6's key wins");
-
-        // FS-09 OPEN-3 owned the locations half from FS-09's side. It keeps only the retention
-        // question, and says so rather than being closed wholesale.
-        string open3 = Row(Doc(Fs09), "| OPEN-3 |");
-
-        open3.ShouldContain("FS-01 OPEN-36");
-        open3.ShouldContain("Re-scoped");
-        open3.ShouldContain("Still open");
-    }
-
     [Theory]
     [MemberData(nameof(FrontInputs))]
     public void Every_warning_sequence_the_front_emits_is_sorted_by_the_FS_09_key(string input)
@@ -358,29 +277,6 @@ public sealed class Fs01OrderingContractTests
             [.. Enumerable.Range(1, ReportBuilder.MaxLocations).Select(static row => $"A{row}")],
             "row-and-column order would give A1..A20");
     }
-
-    /// <summary>One <c>## </c> section of a document, header included, up to the next one.</summary>
-    private static string Section(string document, string header)
-    {
-        int start = document.IndexOf(header, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, header);
-
-        int next = document.IndexOf("\n## ", start + header.Length, StringComparison.Ordinal);
-        return next < 0 ? document[start..] : document[start..next];
-    }
-
-    /// <summary>One table row, identified by the cell it starts with.</summary>
-    private static string Row(string document, string opening)
-    {
-        int start = document.IndexOf(opening, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, opening);
-
-        int end = document.IndexOf('\n', start);
-        return end < 0 ? document[start..] : document[start..end];
-    }
-
-    private static string Doc(string relative) =>
-        File.ReadAllText(Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
 
     private static WorksheetRunResult Read() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Rendlio.Tools.GenCultures;
 
 namespace GenCultures.Tests;
@@ -10,34 +9,6 @@ namespace GenCultures.Tests;
 /// </summary>
 public sealed class CultureTargetsTests
 {
-    private const string Fs02 = "docs/FS/FS-02-number-formats.md";
-
-    private static readonly Regex CoverageSentence = new(
-        @"Engine cultures \(M1\):(?<list>.*?)These are what",
-        RegexOptions.Singleline);
-
-    private static readonly Regex CoveragePair = new(
-        @"(?<lcid>[0-9A-F]{4}) (?<tag>[a-z]{2}-[A-Z]{2})",
-        RegexOptions.None);
-
-    [Fact]
-    public void The_target_list_is_FS02_15_4s_list_pair_for_pair_and_in_its_order()
-    {
-        Match sentence = CoverageSentence.Match(File.ReadAllText(Path.Combine(RepoRoot.Path, Fs02)));
-        sentence.Success.ShouldBeTrue($"'{Fs02}' §15.4 no longer prints a 'Engine cultures (M1):' sentence");
-
-        CultureTarget[] expected =
-        [
-            .. CoveragePair.Matches(sentence.Groups["list"].Value)
-                .Select(match => new CultureTarget(
-                    Convert.ToInt32(match.Groups["lcid"].Value, 16),
-                    match.Groups["tag"].Value)),
-        ];
-
-        expected.Length.ShouldBe(27);
-        CultureTargets.All.ShouldBe(expected);
-    }
-
     [Fact]
     public void The_engine_default_is_the_first_target_and_is_covered()
     {

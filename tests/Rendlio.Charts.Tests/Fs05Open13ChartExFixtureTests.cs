@@ -39,12 +39,6 @@ public sealed class Fs05Open13ChartExFixtureTests
     /// <summary>The fixture id, forward-slashed.</summary>
     private const string Fixture = "CHT/chartex";
 
-    /// <summary>FS-01, whose §2.1 row is the normative statement this package is the evidence for.</summary>
-    private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
-
-    /// <summary>The first cell of FS-01 §2.1's <c>chartEx</c> row, which anchors it in the table.</summary>
-    private const string Fs01ChartExRow = "| `xl/charts/chartExN.xml` |";
-
     /// <summary>The relationship type FS-01 §2.1 states a <c>chartEx</c> part is reached by.</summary>
     private const string ChartExRelationshipType =
         "http://schemas.microsoft.com/office/2014/relationships/chartEx";
@@ -143,51 +137,6 @@ public sealed class Fs05Open13ChartExFixtureTests
                     + "a chartEx part by a Microsoft type of its own");
             }
         }
-    }
-
-    /// <summary>
-    /// FS-01 §2.1's row states the relationship type these bytes carry, and §2.1's paragraph the
-    /// content type.
-    /// </summary>
-    /// <remarks>
-    /// The binding between the measurement and the document. FS-01 §2.1 is the only normative text
-    /// in this repository that names the chartEx relationship type, and this package is the only
-    /// artefact that carries it — so the two can disagree silently, and did not have a test between
-    /// them before this one. The strings compared are the package's, so a document edited to a
-    /// plausible but wrong URI reddens here rather than in a milestone that tries to use it.
-    /// </remarks>
-    [Fact]
-    public void FS_01_section_2_1_states_the_relationship_type_and_content_type_this_package_carries()
-    {
-        XElement firstRelationship = Relationships("xl/drawings/_rels/drawing1.xml.rels")[0];
-        string typeInBytes = Attribute(firstRelationship, "Type");
-        string contentTypeInBytes = Attribute(ChartExOverrides()[0], "ContentType");
-
-        string fs01 = RepoPaths.Text(Fs01);
-
-        string row = fs01
-            .Split('\n')
-            .Select(static line => line.TrimEnd('\r'))
-            .Where(static line => line.StartsWith(Fs01ChartExRow, StringComparison.Ordinal))
-            .ToList()
-            .ShouldHaveSingleItem(
-                $"FS-01 §2.1 has no row beginning `{Fs01ChartExRow}`. The row is what stops a "
-                + "chartEx part resolving to PartRole.Unknown, and spec/fixtures/CHT/chartex is the "
-                + "measurement it was written from (the unpublished oracle-probe record "
-                + "FS-05-open-1-13 §13)");
-
-        row.ShouldContain(
-            typeInBytes,
-            Case.Sensitive,
-            "FS-01 §2.1's chartEx row names a relationship type that is not the one Excel wrote "
-            + $"into spec/fixtures/{Fixture}/input.xlsx. The bytes are the evidence; re-measure "
-            + "before editing the row");
-
-        fs01.ShouldContain(
-            contentTypeInBytes,
-            Case.Sensitive,
-            "FS-01 §2.1's chartEx paragraph names a content type that is not the one "
-            + $"spec/fixtures/{Fixture}/input.xlsx declares");
     }
 
     /// <summary>

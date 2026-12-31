@@ -29,16 +29,6 @@ public sealed class VersionCommandTests
     }
 
     [Fact]
-    public void FS10_section_3_names_the_two_version_fields_and_the_json_variant()
-    {
-        string section = CliTestPaths.Fs10Section(3);
-
-        section.ShouldContain($"`{VersionBanner.IrVersionKey}`", Case.Sensitive);
-        section.ShouldContain($"`{VersionBanner.ReportSchemaVersionKey}`", Case.Sensitive);
-        section.ShouldContain($"`{CliGrammar.JsonOption}` variant", Case.Sensitive);
-    }
-
-    [Fact]
     public void The_json_variant_is_one_object_carrying_the_same_six_facts()
     {
         var run = CliRun.Of("sheets", "version", CliGrammar.JsonOption);

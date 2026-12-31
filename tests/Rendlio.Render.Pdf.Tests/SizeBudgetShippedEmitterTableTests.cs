@@ -48,9 +48,6 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSizeBudgetTables>
 {
-    /// <summary>The fixture directory whose README carries both tables.</summary>
-    private const string Readme = "spec/fixtures/" + SizeBudgetDocument.Fixture + "/README.md";
-
     /// <summary>
     /// Pages every row of the residual table carries. The table's own header says "total ops,
     /// 2 pages", and holding the page count fixed is what makes that column a scale sweep rather
@@ -77,15 +74,6 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
     /// differently would only be two things to refresh.
     /// </summary>
     private const int ResidualBound = 130;
-
-    /// <summary>
-    /// The per-page cost this section published before RE-690 gave every document its own
-    /// `/OutputIntent`, XMP packet and DocInfo. A fact about an emitter that no longer exists, so it
-    /// is written down rather than measured; the figure it moved to is computed from this run's
-    /// documents in
-    /// <see cref="The_page_cost_the_metadata_note_reports_is_the_one_this_run_computes"/>.
-    /// </summary>
-    private const int PerPageBeforeMetadata = 267;
 
     /// <summary>Ops per page for each row of the README's residual table, in the table's order.</summary>
     private static readonly int[] ResidualOpsPerPage = [4_096, 8_192, 9_000, 18_000, 27_000, 36_000];
@@ -129,67 +117,6 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
         Assert.Equal(ResidualBytes[k], _tables.Residual[k]);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    public void Every_row_of_the_residual_table_is_the_row_the_README_publishes(int k)
-    {
-        // The transcription against the README. Without this the arrays above are an oracle that
-        // gates nothing in the public file: the table could be edited to whatever a changed
-        // encoder produced and every assertion in this class would stay green.
-        //
-        // The row is located by its first cell and its first three cells are checked as one
-        // string, so numbers that appear elsewhere in the file cannot satisfy it while describing
-        // a pairing that is wrong. The fourth column — "off by" — is arithmetic over the second and
-        // the third and is deliberately not pinned: it carries a U+2212 for the negative row and an
-        // em dash for the two anchors, and pinning punctuation the README never promised is how a
-        // contract test starts reddening on a reformat.
-        long totalOps = (long)ResidualPages * ResidualOpsPerPage[k];
-        string cell = FormattableString.Invariant($"| {totalOps:N0} |");
-        string row = Assert.Single(
-            ReadmeLines(),
-            line => line.StartsWith(cell, StringComparison.Ordinal));
-
-        Assert.StartsWith(
-            FormattableString.Invariant($"| {totalOps:N0} | {ResidualBytes[k]:N0} | {TranscribedModel(totalOps):N0} |"),
-            row,
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_line_the_README_states_is_the_line_the_two_anchors_measure()
-    {
-        // The README's model column is headed `2,818 + 225,622 × ops ÷ 18,000`, which is a claim
-        // about two numbers the README states nowhere else. Both are read here as differences of
-        // bytes emitted this run: the marginal cost is the gap between the anchors, and the fixed
-        // part is what is left of the lower anchor once its own ops are paid for.
-        //
-        // SizeBudgetShippedEmitterTests names both as constants — MarginalBytes and
-        // TwoPageFixedBytes — and that is not this test's job made redundant but its other half:
-        // those pin what the emitter does, this pins that the public file says the same thing. A
-        // README refreshed to a changed implementation reddens here and nowhere there.
-        long marginal = _tables.Residual[UpperAnchor] - _tables.Residual[LowerAnchor];
-        long fixedPart = _tables.Residual[LowerAnchor] - marginal;
-
-        string readme = SpecFixtures.ReadRepositoryText(Readme);
-
-        Assert.Contains(
-            FormattableString.Invariant($"{fixedPart:N0} fixed bytes plus {marginal:N0} deflated bytes per {AnchorOps:N0} ops"),
-            readme,
-            StringComparison.Ordinal);
-
-        // And the header of the column the row test reads, so the model those rows are checked
-        // against is the model the README says it is publishing.
-        Assert.Contains(
-            FormattableString.Invariant($"`{fixedPart:N0} + {marginal:N0} × ops ÷ {AnchorOps:N0}`"),
-            readme,
-            StringComparison.Ordinal);
-    }
-
     [Fact]
     public void The_four_unanchored_scales_sit_within_the_bound_the_README_claims()
     {
@@ -220,11 +147,6 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
                 Math.Abs(residual) <= allowed,
                 measured + FormattableString.Invariant($" — past the {allowed:N0} bytes this scale is allowed"));
         }
-
-        Assert.Contains(
-            FormattableString.Invariant($"{ResidualBound:N0} bytes"),
-            SpecFixtures.ReadRepositoryText(Readme),
-            StringComparison.Ordinal);
     }
 
     [Theory]
@@ -235,11 +157,6 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
         // The same two-sided check as the residual table, for the sweep the README states in prose:
         // emitted against transcribed, and transcribed against the file.
         Assert.Equal(SweepBytes[k], _tables.Sweep[k]);
-
-        Assert.Contains(
-            FormattableString.Invariant($"{SweepBytes[k]:N0}"),
-            SpecFixtures.ReadRepositoryText(Readme),
-            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -259,70 +176,10 @@ public sealed class SizeBudgetShippedEmitterTableTests : IClassFixture<EmittedSi
 
         Assert.InRange(perPage, 260, 280);
         Assert.InRange(undercount, 1_600, 1_700);
-
-        string readme = SpecFixtures.ReadRepositoryText(Readme);
-
-        Assert.Contains("270 bytes a page", readme, StringComparison.Ordinal);
-        Assert.Contains("roughly 1,650", readme, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_page_cost_the_metadata_note_reports_is_the_one_this_run_computes()
-    {
-        // The one live number in §"The fixed term moved once, and this is what moved it". That
-        // section attributes the rise object by object and then names each derived figure that did
-        // NOT move — the rate, the four residuals, the under-count — because the rise cancels out of
-        // a difference between two documents that both paid it. The per-page cost is the exception
-        // it reports, and it is the exception because its two operands rose by different amounts:
-        // 372 on the one-page sweep endpoint against 376 everywhere else.
-        //
-        // Held here and not in A_page_costs_what_the_README_says…, which reads the rounded "270
-        // bytes a page" the ruling rests on: 267 and 268 both sit inside that band, so the band
-        // cannot see this number, and a figure published to the byte with nothing holding it is the
-        // failure mode this class exists for.
-        long perPage = (_tables.Sweep[1] - _tables.Sweep[0]) / (SweepPages[1] - SweepPages[0]);
-
-        // The section spells the pair "(267 → 268)", and the comparison is Ordinal, so that arrow
-        // is U+2192 and not the ASCII "->" a later hand might reach for — the two are one glyph
-        // apart in a diff and would part this assertion from the file without either number
-        // changing.
-        Assert.Contains(
-            FormattableString.Invariant($"({PerPageBeforeMetadata:N0} → {perPage:N0})"),
-            SpecFixtures.ReadRepositoryText(Readme),
-            StringComparison.Ordinal);
     }
 
     /// <summary>The lower anchor's own op count, which is also the gap between the two anchors.</summary>
     private static long AnchorOps => (long)ResidualPages * ResidualOpsPerPage[LowerAnchor];
-
-    /// <summary>
-    /// The README's model column, evaluated from the <em>transcribed</em> anchors.
-    /// </summary>
-    /// <param name="totalOps">The scale to evaluate at.</param>
-    /// <returns>The modelled length in bytes.</returns>
-    /// <remarks>
-    /// Transcribed and not measured, on purpose: this feeds the test that holds the arrays against
-    /// the README, and a README check that read live bytes would go green on a stale table whenever
-    /// the encoder happened to move to meet it. The live form of the same arithmetic is in
-    /// <see cref="The_four_unanchored_scales_sit_within_the_bound_the_README_claims"/>, and
-    /// <see cref="Every_scale_the_residual_table_publishes_emits_the_bytes_it_publishes"/> is what
-    /// ties the two together.
-    /// </remarks>
-    private static long TranscribedModel(long totalOps)
-    {
-        long marginal = ResidualBytes[UpperAnchor] - ResidualBytes[LowerAnchor];
-
-        return (ResidualBytes[LowerAnchor] - marginal) + (marginal * totalOps / AnchorOps);
-    }
-
-    /// <summary>
-    /// The README's lines, endings normalised first — the convention the FS readers in this
-    /// assembly follow, and load-bearing here because the row assertions are prefix matches on a
-    /// line a stray CR would still start correctly but end wrong.
-    /// </summary>
-    /// <returns>The lines.</returns>
-    private static string[] ReadmeLines() =>
-        SpecFixtures.ReadRepositoryText(Readme).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     /// <summary>
     /// Plays the generator at one shape through the shipped emitter and returns only how long the

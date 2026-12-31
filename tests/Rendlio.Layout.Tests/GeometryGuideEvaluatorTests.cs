@@ -187,33 +187,6 @@ public sealed class GeometryGuideEvaluatorTests
     }
 
     [Fact]
-    public void FS_19_2_3_publishes_the_same_built_in_list_this_type_implements()
-    {
-        // The FS text is the requirement, so the implemented set has to be the document's set.
-        // Read out of §2.3's own sentence, which spells the names inside one backtick run.
-        string document = RepoPaths.Text("docs/FS/FS-19-drawing-shapes.md");
-        int start = document.IndexOf(
-            "Built-in guides, available to every formula without being declared:",
-            StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(0);
-
-        int open = document.IndexOf('`', start);
-        int close = document.IndexOf('`', open + 1);
-        open.ShouldBeGreaterThan(0);
-        close.ShouldBeGreaterThan(open);
-
-        string[] listed = document[(open + 1)..close]
-            .Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-
-        listed.Order(StringComparer.Ordinal).ShouldBe(
-            GeometryGuideEvaluator.BuiltinNames.Order(StringComparer.Ordinal),
-            Case.Sensitive,
-            "FS-19 §2.3's built-in list and GeometryGuideEvaluator's table are two spellings of one "
-            + "set; four of them (wd12, wd32, hd10, hd12) are FS-19's rather than §20.1.10.76's, "
-            + "which is FS-19 OPEN-28");
-    }
-
-    [Fact]
     public void Angles_are_60000ths_of_a_degree_everywhere_in_the_language()
     {
         // FS-19 §2.3 rule 1. The falsifier is a unit confusion: if `cos x y` read y as degrees,

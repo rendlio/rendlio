@@ -157,8 +157,6 @@ dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~GridExplosion
   reads the record the engine was built over.
 - `The_generator_is_deterministic_small_and_packs_stored` — the same bytes twice, under 64 kilobytes,
   every entry stored.
-- `FS_12_and_FS_03_publish_the_row_this_fixture_exercises` — the T18 row, the registry row, the W8114
-  row, this fixture's row, and the pointers in FS-03 §4.1 and §6.3.
 
 `tests/Rendlio.Layout.Tests/GridCapTests.cs` drives the same cap over hand-built models — the one-page,
 million-record premise; the union refused before any grid; the charge being the sheet's whole sum, so a

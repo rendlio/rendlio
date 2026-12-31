@@ -40,10 +40,7 @@ namespace Rendlio.Layout;
 /// dotless i, <c>ß</c> against <c>ss</c>, and Σ/σ/ς all agree with simple folding here.</para>
 /// <para><b>No culture is ever read.</b> Ordinal comparisons do not consult the ambient culture —
 /// the static "current" property of <see cref="System.Globalization.CultureInfo"/> — which is what
-/// makes <c>tr-TR</c>'s dotted/dotless i a fact about the input rather than about the host. That
-/// property is described here rather than spelled: <c>Fs03SeamContractTests</c>' ambient-read census
-/// matches its nine literals against whole source files, comments included, so a doc comment that
-/// spells one reads to a text scan exactly like the call site it is promising not to be.</para>
+/// makes <c>tr-TR</c>'s dotted/dotless i a fact about the input rather than about the host.</para>
 /// </remarks>
 public static class CfTextFold
 {

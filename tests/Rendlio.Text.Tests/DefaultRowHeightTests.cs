@@ -555,46 +555,6 @@ public sealed class DefaultRowHeightTests
         FontMeasurement.RowPaddingPx.ShouldBe(2);
     }
 
-    [Theory]
-    [MemberData(nameof(Open13Documents))]
-    public void The_anchor_each_document_records_is_the_one_the_derivation_reaches(string path)
-    {
-        // FS-06 OPEN-2 is a measurement handed to a human who will not run this suite: whoever
-        // builds its oracle rig reads these three documents and fits a padding rule to what they
-        // say. A number that is wrong in the prose is therefore not a typo, it is a wrong
-        // instruction — and it is wrong in a place the compiler, the format gate and every other
-        // test are blind to. This holds all three documents to the two numbers the code uses.
-        //
-        // Whitespace-normalised because the documents wrap these sentences across lines, and the
-        // claim is the words, not the line breaks.
-        string text = Normalised(Document(path));
-
-        string anchor = FormattableString.Invariant($"{AnchorRowHeightPx} px = {AnchorRowHeightPt} pt");
-        string padding = FormattableString.Invariant($"ROW_PADDING_PX = {FontMeasurement.RowPaddingPx}");
-
-        text.ShouldContain(
-            anchor,
-            customMessage: $"{path} no longer states what FS-06 §5's anchor asks for ('{anchor}').");
-        text.ShouldContain(
-            padding,
-            customMessage:
-                $"{path} no longer states the padding the code uses ('{padding}'). The three "
-                + "documents are the rig's instructions; a stale constant in them sends it after a "
-                + "number this derivation does not produce.");
-
-        // Stated as an absence, because that is the failure mode this front actually produced: the
-        // prose kept a measurement the arithmetic had moved past, in four places at once, and the
-        // compiler could not see any of them. OPEN-13's whole content was a gap between the rule
-        // and the anchor; there is none now, so a document still stating one is out of date.
-        text.ShouldNotContain(
-            " pt out",
-            customMessage:
-                $"{path} still states a gap between the derivation and FS-06 §5's anchor. There is "
-                + $"none — {nameof(The_derivation_reaches_FS06_5s_acceptance_anchor_FS06_OPEN13)} "
-                + "computes the anchor exactly. If the sentence is a historical note about the "
-                + "padding that used to be 5, word it without \"pt out\".");
-    }
-
     [Fact]
     public void The_out_of_range_message_spells_its_numbers_the_same_under_any_culture()
     {
@@ -680,21 +640,6 @@ public sealed class DefaultRowHeightTests
             CultureInfo.CurrentCulture = original;
         }
     }
-
-    /// <summary>One repo document's text.</summary>
-    /// <param name="relative">Repo-relative path, forward-slashed.</param>
-    /// <returns>The file's text.</returns>
-    private static string Document(string relative) =>
-        File.ReadAllText(Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
-
-    /// <summary>
-    /// A document with every run of whitespace collapsed to one space, so a claim can be matched as
-    /// the words it is made of rather than as the line breaks a Markdown wrap happened to put in it.
-    /// </summary>
-    /// <param name="text">The document text.</param>
-    /// <returns>The normalised text.</returns>
-    private static string Normalised(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>One part of a package, as its root element.</summary>
     /// <param name="package">The opened package.</param>

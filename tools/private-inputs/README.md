@@ -110,8 +110,6 @@ bytes, and checks: the recorded digest is reproduced; the manifest counts and to
 untouched set verifies clean; a file edited to the same length is reported as `changed` and moves the
 digest; a removed file is `missing`; an added one is `extra`; the set verifies clean again once each
 mutation is undone; and a subdirectory in the set is refused rather than skipped.
-`tests/Rendlio.Harness.Cli.Tests/PrivateInputsRecordTests.cs` runs it, so that control runs on every
-build rather than when somebody remembers.
 
 The control exercises the two functions that read a directory; it never reaches the mode dispatch, so
 on its own it says nothing about §2's exit codes.

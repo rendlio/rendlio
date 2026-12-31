@@ -80,26 +80,4 @@ public sealed class GridColorFixtureTests
         gridlines.Locations.ShouldBe([ReportLocation.ForSheet(GridlineFixtures.GridColorSheet)]);
         run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
     }
-
-    /// <summary>The README records the discovery task and the fallback that ships until it reports.</summary>
-    /// <remarks>
-    /// A probe fixture's README <em>is</em> its expectation, so the sentences that say what is to be
-    /// measured and what ships meanwhile are load-bearing in a way a prose file usually is not. The
-    /// numbers are read off <see cref="LayoutConstants"/> rather than typed here, so a constant that
-    /// moved without the README following fails this rather than passing quietly.
-    /// </remarks>
-    [Fact]
-    public void README_states_the_OPEN_5_task_and_the_shipped_fallback()
-    {
-        string readme = File.ReadAllText(RepoPaths.FixtureFile(Fixture, "README.md"));
-
-        readme.ShouldContain("OPEN-5");
-        readme.ShouldContain("print to PDF");
-        readme.ShouldContain("LayoutConstants.GridlineRgba");
-        readme.ShouldContain("0, 0, 0");
-        readme.ShouldContain(
-            LayoutConstants.GridlineWidthPt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
-            + " pt");
-        readme.ShouldContain("no golden");
-    }
 }

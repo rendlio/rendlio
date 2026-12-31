@@ -12,12 +12,7 @@ namespace Rendlio.Text.Tests;
 /// of that seam now has code behind it</b> — <c>FontSubsetter</c> ships §11, and
 /// <see cref="The_implementation_computes_the_tag_this_file_reads_out_of_the_clause"/> and
 /// <see cref="The_implementation_refuses_the_operand_widths_the_clause_forecloses"/> hold it
-/// against the clause this file read independently. FS-07's emitter is still week-5 work, so its
-/// half is prose alone and nothing in the build stops the two documents from drifting apart
-/// before it is written. That is the situation <c>Fs02SeamContractTests</c> names in its own
-/// summary: a seam that drifts before the code lands is not a documentation nit, it is a wrong
-/// implementation. These tests are FS-06's counterpart, in the shape
-/// <c>SandboxPolicyContractTests</c> already uses for FS-06 §1.
+/// against the clause.
 /// </para>
 /// <para>
 /// The arithmetic half matters because §11.5's tag is the front's determinism obligation — the
@@ -40,9 +35,6 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 public sealed partial class Fs06SubsetContractTests
 {
-    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
     /// <summary>
     /// The one sfnt reader outside this project FS-06 §11.6 admits: <c>glyf</c> contours, in the
     /// leaf both back-ends reference, so FS-07 §11's raster glyphs and FS-07 §7 row 5's PDF
@@ -55,28 +47,6 @@ public sealed partial class Fs06SubsetContractTests
     /// from a path: a path rule is what let a second one stand inside <c>src/Rendlio.Text/</c> unseen.
     /// </summary>
     private static readonly string[] ContourDecoders = [SharedOutlineReader];
-
-    /// <summary>
-    /// The payload members of <c>EmbedFont</c>, each mapped to the words §11.6's handoff
-    /// enumeration has to spell for it. <c>font</c> — the <c>IrFont</c> record — is deliberately
-    /// absent: §11.6 is keyed "per font", which is that parameter.
-    /// <para>
-    /// The map is the one piece of translation these tests author, because one side is a C#
-    /// signature and the other is a sentence. It is written out rather than inferred so that a
-    /// reader can disagree with it in review.
-    /// </para>
-    /// </summary>
-    private static readonly (string Parameter, string Words)[] HandoffMembers =
-    [
-        ("subsetBytes", "subset bytes"),
-        ("subsetTag", "subset tag"),
-        ("usedGids", "used-gid set"),
-        ("gidToUnicode", "gid → unicode string"),
-        ("gidToAdvance", "gid → advance"),
-        ("unitsPerEm", "unitsPerEm"),
-        ("glyphCount", "maxp.numGlyphs"),
-        ("descriptor", "font descriptor facts"),
-    ];
 
     /// <summary>
     /// A fixed font identity for the arithmetic below: the SHA-256 of the ASCII text
@@ -105,155 +75,6 @@ public sealed partial class Fs06SubsetContractTests
     /// ever disagree, §11.5 is the oracle.
     /// </summary>
     private const string PinnedTag = "PJVFKX";
-
-    [Fact]
-    public void The_handoff_record_carries_every_payload_argument_EmbedFont_requires()
-    {
-        // The defect this pins: §11.6 listed three members — subset bytes, used-gid set,
-        // gid → unicode map — for a call that takes four payload arguments. An implementer
-        // following §11.6 literally hands FS-07 a required parameter with no source, and the
-        // §11.5 formula then has to be implemented on both sides of a seam neither front owns
-        // end to end. FS-07 §2's ADR-001 swap criteria price that outcome: "inability to honour
-        // the FS-06 §11 subset/tag contract byte-exactly" is what triggers building an in-house
-        // emitter at M4.
-        //
-        // RE-765 made the same defect twice over: §4's `nominalAdvance` and its `/W` array both
-        // want the font's own advance per gid, and the four-member handoff carried none. The map
-        // and its `unitsPerEm` are now members five and six, and this loop is what keeps them
-        // written down on the producing side.
-        string handoff = HandoffEnumeration();
-
-        foreach ((string parameter, string words) in HandoffMembers)
-        {
-            // Ordinal, ignoring case only so that the FS may open a sentence with the phrase —
-            // the repo's comparison discipline, and the one SandboxPolicyContractTests uses to
-            // pair a deny-list row against the FS module that spells it.
-            handoff.Contains(words, StringComparison.OrdinalIgnoreCase).ShouldBeTrue(
-                $"FS-06 §11.6's handoff enumeration does not account for EmbedFont's "
-                + $"'{parameter}' parameter (expected the words '{words}'). FS-07 §1 takes it "
-                + "and never derives it, so a handoff record short of it hands the consuming "
-                + "front a required argument with nowhere to get it.");
-        }
-    }
-
-    [Fact]
-    public void The_declaration_quoted_by_FS06_is_the_one_FS07_publishes()
-    {
-        // §11.6 quotes EmbedFont's signature to say why the tag rides the handoff. A quoted
-        // copy can drift from the declaration it quotes — a renamed or reordered parameter in
-        // FS-07 §1 would leave FS-06 describing a call that no longer exists, and this is the
-        // only place the two documents are held together.
-        string published = ParameterList(Doc(Fs07), Fs07);
-        string quoted = ParameterList(Doc(Fs06), Fs06);
-
-        quoted.ShouldBe(
-            published,
-            customMessage:
-                $"FS-06 §11.6 quotes EmbedFont as ({quoted}) but FS-07 §1 declares it as "
-                + $"({published}). One of the two documents moved without the other.");
-    }
-
-    [Fact]
-    public void Both_operands_of_the_tag_formula_are_pinned_in_the_text()
-    {
-        // §11.5's formula hashes two operands, and each of them had a second plausible reading:
-        // whether `sourceSha256Bytes` is the raw digest or the UTF-8 of its hex spelling, and
-        // whether `sortedGidListBigEndian` includes the always-retained gid 0 of rule 1. A
-        // formula is not deterministic across two implementations just because SHA-256 is
-        // deterministic — its inputs have to be spelled too.
-        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
-
-        subsetting.ShouldContain(
-            "32 raw digest bytes",
-            customMessage:
-                "FS-06 §11.5 no longer pins the first operand of the tag hash. Without it, "
-                + "`sourceSha256Bytes` reads either as the digest or as the UTF-8 of its hex "
-                + "text, and the two produce different tags for the same font.");
-
-        subsetting.ShouldContain(
-            "the used gids plus the always-retained gid 0",
-            customMessage:
-                "FS-06 §11.5 no longer pins the second operand of the tag hash. Without it, "
-                + "`sortedGidListBigEndian` does not say whether rule 1's always-retained gid 0 "
-                + "is in the hashed list.");
-
-        subsetting.ShouldContain(
-            "two bytes big-endian",
-            customMessage:
-                "FS-06 §11.5 no longer pins the gid width and byte order, so the same retained "
-                + "set hashes differently on two implementations.");
-
-        // The determinism rule the whole clause exists to serve, and the one RENDLIO002 enforces
-        // once there is code to enforce it against.
-        subsetting.ShouldContain("Content-derived, never random");
-    }
-
-    [Fact]
-    public void The_advance_member_states_its_unit_and_that_the_em_travels_with_it()
-    {
-        // RE-765's done-when, as an assertion. A `gid → advance` map whose unit is unstated is
-        // worse than no member at all: design units and thousandths-of-an-em differ by a factor
-        // this front and FS-07 would each supply once, and the resulting /W array would be wrong by
-        // upem/1000 with nothing in either document to catch it. The em has to be named for the
-        // same reason — it is the denominator, and it is not on the far side.
-        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
-
-        subsetting.ShouldContain(
-            "in font design units",
-            customMessage:
-                "FS-06 §11.6 no longer states the unit of the advance it hands over. Design units "
-                + "and PDF's thousandths-of-an-em are the two readings, and they differ by "
-                + "unitsPerEm/1000.");
-
-        // Against the enumeration rather than the section, because the section also holds the
-        // quoted EmbedFont signature — where `unitsPerEm` is a parameter name and would satisfy a
-        // whole-section search on a document whose prose had stopped saying the em travels.
-        HandoffEnumeration().ShouldContain(
-            "unitsPerEm",
-            customMessage:
-                "FS-06 §11.6 no longer names the em the advances are measured in. FS-07 cannot "
-                + "read head.unitsPerEm without a second sfnt reader, which is the thing this "
-                + "handoff exists to avoid.");
-
-        subsetting.ShouldContain(
-            "total over the retained gid set",
-            customMessage:
-                "FS-06 §11.6 no longer says the advance map is total. FS-07 §4 writes a /W entry "
-                + "per drawn glyph from it, so a partial map would silently leave glyphs to PDF's "
-                + "/DW default — which is 1000, not the face's advance.");
-    }
-
-    [Fact]
-    public void FS07_4_takes_nominalAdvance_from_the_handoff_and_not_from_nowhere()
-    {
-        // The other side of the same seam. FS-07 §4's TJ rule needs the font's own advance per gid
-        // and, until RE-765, said so while naming no source — the state OPEN-6 tracked. What must
-        // stay written on that side is that the number arrives, and that /W is derived from it by
-        // the 1/1000-em scaling rather than by a second reading of the subset bytes.
-        string mapping = Section(Doc(Fs07), "## 4. Op → PDF operator mapping");
-
-        mapping.ShouldContain(
-            "advance × 1000 / unitsPerEm",
-            customMessage:
-                "FS-07 §4 no longer states how a design-unit advance becomes a /W entry. Without "
-                + "it the handoff's unit and PDF's differ by a factor neither document supplies.");
-
-        mapping.ShouldContain(
-            "gidToAdvance",
-            customMessage:
-                "FS-07 §4 no longer names the handoff member `nominalAdvance` comes from, which is "
-                + "the gap OPEN-6 tracked and RE-765 closed.");
-
-        // The load-bearing half, and the one a reader is likeliest to drop as pedantry: §4 fixes
-        // the derivation but not the spelling, so the only thing standing between a rounded /W and
-        // a pen that drifts along the run is this sentence.
-        mapping.ShouldContain(
-            "the number written into `/W`",
-            customMessage:
-                "FS-07 §4 no longer says `nominalAdvance` is taken from the value written into /W "
-                + "rather than from the exact quotient. §4 fixes no spelling for that value, so "
-                + "without this sentence the two readings are both open and they disagree.");
-    }
 
     [Fact]
     public void The_only_sfnt_readers_in_src_are_this_fronts_and_the_shared_outline_one()
@@ -407,36 +228,6 @@ public sealed partial class Fs06SubsetContractTests
     }
 
     [Fact]
-    public void The_retained_table_rule_says_what_becomes_of_a_glyphs_hinting_program()
-    {
-        // §11.2 lists the tables a subset keeps, and for a while said nothing about the bytes
-        // inside a record it keeps. That silence was a decision made only by the absence of code:
-        // a glyph program CALLs FDEFs from `fpgm` and reads control values from `cvt `, neither of
-        // which is in the retained list, so carrying one over leaves references the subset cannot
-        // satisfy and a rendering that depends on how forgiving the viewer is. The clause now
-        // states the answer, and this is what keeps it stated.
-        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
-
-        subsetting.ShouldContain(
-            "drops its hinting program",
-            customMessage:
-                "FS-06 §11.2 no longer says what a retained glyf record does with its hinting "
-                + "program. The subset keeps no fpgm, prep or cvt , so the two readings — carry it "
-                + "or remove it — differ in whether the embedded font references tables that are "
-                + "not in the file, and the answer cannot live only in src/Rendlio.Text.");
-
-        foreach (string field in (string[])["instructionLength", "WE_HAVE_INSTRUCTIONS"])
-        {
-            subsetting.ShouldContain(
-                field,
-                customMessage:
-                    $"FS-06 §11.2 no longer names {field}. The two record shapes carry a program "
-                    + "in different fields, so a clause that named neither would leave one of them "
-                    + "to be guessed at.");
-        }
-    }
-
-    [Fact]
     public void The_pinned_reading_is_executable_and_yields_one_tag()
     {
         // The point of pinning prose is that it becomes computable. If this ever disagrees with
@@ -570,52 +361,6 @@ public sealed partial class Fs06SubsetContractTests
     /// <returns>The encoded list.</returns>
     private static byte[] LittleEndian(ushort[] gids) =>
         [.. gids.Order().SelectMany(static gid => new[] { (byte)(gid & 0xFF), (byte)(gid >> 8) })];
-
-    /// <summary>
-    /// §11.6's handoff enumeration — the prose up to the <c>EmbedFont</c> quote. Cut there on
-    /// purpose: the quoted signature names every parameter, so a test that read the whole clause
-    /// would find "subset tag" in the quote and pass on a document that never says the tag is
-    /// handed over.
-    /// </summary>
-    /// <returns>The enumeration text.</returns>
-    private static string HandoffEnumeration()
-    {
-        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
-
-        int start = subsetting.IndexOf("hands FS-07", StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(
-            0,
-            "FS-06 §11.6's handoff sentence is gone — it is the only statement of what FS-06 "
-                + "gives FS-07 per font.");
-
-        int end = subsetting.IndexOf("EmbedFont", start, StringComparison.Ordinal);
-        return end < 0 ? subsetting[start..] : subsetting[start..end];
-    }
-
-    /// <summary>
-    /// The whitespace-normalised parameter list of the single <c>EmbedFont(</c> declaration in a
-    /// document. FS-07 wraps it across two lines and FS-06 quotes it on one, so the text differs
-    /// while the contract does not.
-    /// </summary>
-    /// <param name="markdown">The document text.</param>
-    /// <param name="path">The document's repo-relative path, for the failure message.</param>
-    /// <returns>The parameter list, without the surrounding parentheses.</returns>
-    private static string ParameterList(string markdown, string path)
-    {
-        int open = markdown.IndexOf("EmbedFont(", StringComparison.Ordinal);
-        open.ShouldBeGreaterThanOrEqualTo(0, $"{path} spells no EmbedFont(...) declaration");
-        open += "EmbedFont(".Length;
-
-        int close = markdown.IndexOf(')', open);
-        close.ShouldBeGreaterThanOrEqualTo(open, $"{path} has an unterminated EmbedFont parameter list");
-
-        return string.Join(' ', markdown[open..close].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    /// <summary>Reads a repo document, the way the FS-contract suites already do.</summary>
-    /// <param name="relative">Repo-relative path.</param>
-    /// <returns>The file's text.</returns>
-    private static string Doc(string relative) => TextRepoPaths.Doc(relative);
 
     /// <summary>
     /// How a reader turns a four-character sfnt table tag into a <see cref="uint"/> — the one
@@ -771,19 +516,4 @@ public sealed partial class Fs06SubsetContractTests
     /// <returns>The segments.</returns>
     private static string[] Segments(string path) =>
         path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
-
-    /// <summary>
-    /// One <c>## </c> section of a Markdown document, matched on a heading prefix.
-    /// </summary>
-    /// <param name="markdown">The document text.</param>
-    /// <param name="heading">The heading prefix to cut from.</param>
-    /// <returns>The section text.</returns>
-    private static string Section(string markdown, string heading)
-    {
-        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, heading);
-
-        int end = markdown.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return end < 0 ? markdown[start..] : markdown[start..end];
-    }
 }

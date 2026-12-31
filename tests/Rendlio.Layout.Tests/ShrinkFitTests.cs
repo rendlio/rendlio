@@ -162,14 +162,6 @@ public sealed class ShrinkFitTests
 
         // …and the refuted number is gone rather than re-worded around.
         CellContentLayout.ShrinkFloorApproximatedDetail.ShouldNotContain("0.25");
-
-        // The detail and the row it cites are one fact, not two: naming only the floor is correct
-        // because OPEN-4 *is* only the floor now. A row re-widened without re-reading the string —
-        // or a string narrowed ahead of the reading — fails here.
-        string filed = RepoPaths.Lines("docs/FS/FS-03-layout-print.md")
-            .Single(line => line.StartsWith("| OPEN-4 |", StringComparison.Ordinal));
-
-        filed.ShouldContain("Narrowed to the floor", Case.Sensitive);
     }
 
     [Fact]

@@ -654,7 +654,7 @@ FS-02 owns sub-range **W2100–W2199** of the W2xxx styles/number-format range.
 
 ## Fixtures
 
-All under `spec/fixtures/NUM/<id>/`, in one of two shapes. The usual one is a **workbook** fixture: `input.xlsx` + `expected.ir.json` and/or expected-strings assertions + `README.md`, and rows 1–50 of §18 are distributed across these and asserted verbatim. The second is a **codes-and-values** fixture: `expected.json` + `README.md` and no workbook, for a claim whose subject is a format code and the value it prints rather than a file — §16.4's two regional-profile rows are the whole of that shape today, and each README states why it has no workbook (a committed `input.xlsx` needs an `spec/excel-verdicts.json` verdict, and a verdict needs the FS-13 §2 rig, which is not commissioned). A codes-and-values fixture claims no §18 row; `Fs02BatteryAuditTests` checks the shape it is in rather than assuming the first.
+All under `spec/fixtures/NUM/<id>/`, in one of two shapes. The usual one is a **workbook** fixture: `input.xlsx` + `expected.ir.json` and/or expected-strings assertions + `README.md`, and rows 1–50 of §18 are distributed across these and asserted verbatim. The second is a **codes-and-values** fixture: `expected.json` + `README.md` and no workbook, for a claim whose subject is a format code and the value it prints rather than a file — §16.4's two regional-profile rows are the whole of that shape today, and each README states why it has no workbook (a committed `input.xlsx` needs an `spec/excel-verdicts.json` verdict, and a verdict needs the FS-13 §2 rig, which is not commissioned). A codes-and-values fixture claims no §18 row.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|

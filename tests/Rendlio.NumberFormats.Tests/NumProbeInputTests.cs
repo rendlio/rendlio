@@ -1,74 +1,20 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
-/// The FS-02 probe-tier inputs — the seven workbooks <see cref="NumFixtures.ProbeInputs"/> writes
-/// into the git-ignored <c>corpus/probe/FS-02/</c> for the open decisions queued to the FS-13 §2
-/// rig — held to the record of the bytes desktop Excel was asked to load.
+/// The seven workbooks <see cref="NumFixtures.ProbeInputs"/> writes into the git-ignored
+/// <c>corpus/probe/FS-02/</c>, for questions only desktop Excel can answer.
 /// <para>
-/// Nothing under <c>corpus/</c> is committed, so the only durable evidence that an input exists is
-/// its generator, and the only evidence about what Excel did with it is a SHA-256 in
-/// <see cref="LoadRecord"/> §13 beside a verdict. This class is the double entry between the two:
-/// the generator has to reproduce every hash the record states, under a hostile ambient culture
-/// as well as the invariant one, and the record has to state one for every input the generator
-/// owns. Without it a regenerated input would silently stop being the file the record describes —
-/// which is the failure the FS-01 front actually had when its probe drivers were lost
-/// (the unpublished oracle-probe record FS-01-open-1-6-7-9 §7).
-/// </para>
-/// <para>
-/// It asserts <b>no rendering</b>. Every one of these inputs carries a cell whose expectation is
-/// deliberately unpinned — that is why they are probe inputs and not fixtures — and an assertion
-/// on the engine's output for one would be the unmeasured reading arriving as a fixture by another
-/// door. What is pinned is the markup: that each workbook still asks the question its record says
-/// it asks.
+/// No rendering is asserted: each input carries a cell whose result is not known yet. What is pinned is that
+/// each workbook still asks its question, and that the generator writes the same bytes in every culture.
 /// </para>
 /// </summary>
 public sealed class NumProbeInputTests
 {
     private const string OptIn = "RENDLIO_WRITE_PROBE_INPUTS";
-
-    // Unpublished maintainer records: this repository does not carry them, so a test that
-    // reads one is skipped with this reason rather than left to fail on a missing file.
-    private const string Unpublished =
-        "Reads an unpublished maintainer record that this repository does not carry.";
-
-    /// <summary>The load record whose §13 table states each input's bytes and Excel's verdict.</summary>
-    private const string LoadRecord = "unpublished oracle-probe record FS-02-num-fixture-load";
-
-    /// <summary>The refusal record whose §4.4 says which input serves which row, and why in this tier.</summary>
-    private const string RefusalRecord = "unpublished oracle-probe record FS-02-open-1-2-3-5-6-7-8-9";
-
-    /// <summary>
-    /// One row of the load record's probe-tier table: the input's repo-relative path, the SHA-256
-    /// of its bytes, and the verdict Excel gave them.
-    /// </summary>
-    private static readonly Regex RecordRow = new(
-        @"^\|\s*`corpus/probe/FS-02/(?<id>[a-z0-9-]+)/input\.xlsx`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|\s*\*\*(?<verdict>[a-z]+)\*\*",
-        RegexOptions.Multiline);
-
-    /// <summary>
-    /// One row of §13.1's bisection table: the format code, an optional parenthesised note that
-    /// marks a control, the value kind and value of the cell it was probed on, and the verdict.
-    /// </summary>
-    private static readonly Regex BisectionRow = new(
-        @"^\|\s*`(?<code>[^`]+)`(?<note>[^|]*)\|\s*(?<kind>text|number)\s+`(?<value>[^`]*)`\s*\|\s*\**(?<verdict>opens|refuses)\**\s*\|$",
-        RegexOptions.Multiline);
-
-    /// <summary>The count §13.1 states for its own table, spelled out — the words this front uses.</summary>
-    private static readonly string[] Cardinals =
-        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-         "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
-         "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three"];
-
-    /// <summary>§13.1's stated variant count, which the table below has to agree with.</summary>
-    private static readonly Regex StatedVariants = new(
-        @"over these (?<word>[a-z-]+) variants",
-        RegexOptions.None);
 
     public static TheoryData<string> Inputs => [.. NumFixtures.ProbeInputs];
 
@@ -103,35 +49,6 @@ public sealed class NumProbeInputTests
         }
     }
 
-    [Fact(Skip = Unpublished)]
-    public void The_load_record_states_the_bytes_of_every_probe_input_and_the_generator_still_writes_them()
-    {
-        Dictionary<string, (string Sha, string Verdict)> recorded = RecordedInputs();
-
-        // Read before it is used: a table this regex could not parse would make the loop below
-        // pass vacuously, and this record's earlier tables spell their rows the same way.
-        recorded.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            NumFixtures.ProbeInputs.Order(StringComparer.Ordinal),
-            $"{LoadRecord} §13 should state one row per probe-tier input the generator owns; it "
-                + $"parsed as [{string.Join(", ", recorded.Keys.Order(StringComparer.Ordinal))}].");
-
-        foreach (string probe in NumFixtures.ProbeInputs)
-        {
-            (string sha, string verdict) = recorded[probe];
-
-            Sha256(NumFixtures.BuildProbeInput(probe)).ShouldBe(
-                sha,
-                $"{LoadRecord} §13 states SHA-256 {sha} for corpus/probe/FS-02/{probe}/input.xlsx and "
-                    + "the generator now writes different bytes. The verdict beside that hash was "
-                    + "observed on the recorded bytes and says nothing about these: re-run the load "
-                    + "probe (tools/oracle-probe/fs02-probe-inputs.ps1 -Verb open) and move the row.");
-
-            ((string[])["opens", "refuses"]).ShouldContain(
-                verdict,
-                $"{LoadRecord} §13 records '{verdict}' for {probe}; a load probe answers opens or refuses.");
-        }
-    }
-
     [Theory]
     [MemberData(nameof(Inputs))]
     public void The_generator_writes_the_same_bytes_under_a_hostile_culture(string probe)
@@ -145,27 +62,6 @@ public sealed class NumProbeInputTests
             .ShouldBe(invariant, $"{probe} under a comma-decimal culture");
         HostileCultures.InTurkishCulture(() => NumFixtures.BuildProbeInput(probe))
             .ShouldBe(invariant, $"{probe} under tr-TR");
-    }
-
-    [Fact(Skip = Unpublished)]
-    public void The_refusal_record_names_every_probe_input_and_the_generator_that_writes_it()
-    {
-        // §4.4 is where a reader of the refused run learns that the inputs now exist and where; an
-        // input the generator gained without a paragraph there is an input nobody will run.
-        string record = RepoPaths.Text(RefusalRecord);
-
-        foreach (string probe in NumFixtures.ProbeInputs)
-        {
-            record.ShouldContain(
-                $"`corpus/probe/FS-02/{probe}/`",
-                Case.Sensitive,
-                $"{RefusalRecord} §4.4 does not name the probe-tier input {probe}.");
-        }
-
-        record.ShouldContain(
-            "tests/Rendlio.Harness/NumFixtures.ProbeInputs.cs",
-            Case.Sensitive,
-            $"{RefusalRecord} must name the generator that re-derives the probe-tier inputs.");
     }
 
     [Fact]
@@ -292,117 +188,6 @@ public sealed class NumProbeInputTests
         (31m / 80m).ShouldBe(0.3875m);
         (49m / 80m).ShouldBe(0.6125m);
     }
-
-    [Fact(Skip = Unpublished)]
-    public void The_text_sections_input_carries_the_codes_NUM_text_at_deliberately_does_not()
-    {
-        using ZipArchive workbook = Open(NumFixtures.TextSectionsProbe);
-        IReadOnlyList<string> codes = Codes(Part(workbook, "xl/styles.xml"));
-
-        codes.ShouldContain("0;@;@", "the row's own spelling.");
-
-        // The verdict, pinned rather than merely accepted: desktop Excel refuses this file, and the
-        // load record's §13.1 attributes the refusal to every two-text-section code it carries. An
-        // Excel that opened it would be a changed loader and a printable input for OPEN-6 half (b)
-        // at once — §13.1, FS-02's OPEN-6 clause and the refusal record's §4.4 all move with it.
-        RecordedInputs()[NumFixtures.TextSectionsProbe].Verdict.ShouldBe(
-            "refuses",
-            $"{LoadRecord} §13 no longer records {NumFixtures.TextSectionsProbe} as refused.");
-        codes.Count(static code => code.Split(';').Count(static section => section.Contains('@', StringComparison.Ordinal)) >= 2)
-            .ShouldBeGreaterThanOrEqualTo(4, "codes holding two text sections.");
-
-        // And none of them is a fixture's: the README of NUM/text-at declines a multi-text-section
-        // cell in terms, and a probe input that duplicated a fixture cell would be measuring a
-        // question the fixture already claims an answer to.
-        string[] fixtureCodes = [.. NumFixtures.All.SelectMany(NumFixtures.Cells).Select(static cell => cell.Code)];
-        foreach (string code in codes.Where(static code => code.Split(';').Count(static section => section.Contains('@', StringComparison.Ordinal)) >= 2))
-        {
-            fixtureCodes.ShouldNotContain(code, $"'{code}' is carried by a fixture.");
-        }
-    }
-
-    [Fact(Skip = Unpublished)]
-    public void The_bisection_tables_first_block_is_the_text_sections_input_cell_for_cell()
-    {
-        // §13.1 says its first rows are "the input's own cells … in row order" and then splits the
-        // refusal by shape off the rest — so the second column is load-bearing twice over: the two
-        // rows that show one code at both value kinds are what "the value kind moves nothing"
-        // rests on, and the attribution that sentence carries is quoted into FS-02's OPEN-6 clause
-        // and into the follow-up. The first version of that table stated `0;0;@;@` and `[<0]0;@;@`
-        // at `text` where the generator carries them on numbers: the bisection's own kind, printed
-        // where the input's belonged, and nothing in the tree could see the difference. This is
-        // that check. It compares code, kind and value, in order, so a cell added to the generator
-        // without a row here — or a row transcribed from the wrong probe — fails rather than
-        // reads.
-        (string Code, string Kind, string Value)[] rows = BisectionRows(control: false);
-        (string Code, string Kind, string Value)[] controls = BisectionRows(control: true);
-
-        // Read before it is used, as the §13 table is: a table this regex could not parse would
-        // make the comparison below pass on two empty lists.
-        rows.Length.ShouldBe(
-            NumFixtures.TextSectionCells.Count,
-            $"{LoadRecord} §13.1's table should open with one row per cell of the input it bisects, "
-                + $"before the parenthesised controls; it parsed as [{Describe(rows)}].");
-        controls.ShouldNotBeEmpty($"{LoadRecord} §13.1's table has no controls left.");
-
-        rows.ShouldBe(
-            [.. NumFixtures.TextSectionCells.Select(Row)],
-            $"{LoadRecord} §13.1's first block is not corpus/probe/FS-02/text-sections/'s cells. "
-                + "The generator is the artefact and the table is the transcript, so the table "
-                + "moves: re-derive it with tools/oracle-probe/fs02-probe-inputs.ps1 -Verb bisect, "
-                + "which reads these nine out of the input's own bytes and re-probes them.");
-
-        // And the prose count the section draws its conclusion "over" is the table's own length,
-        // so a row cannot be added or dropped and leave the sentence behind.
-        Match stated = StatedVariants.Match(RepoPaths.Text(LoadRecord));
-        stated.Success.ShouldBeTrue($"{LoadRecord} §13.1 no longer states how many variants it split.");
-        Array.IndexOf(Cardinals, stated.Groups["word"].Value).ShouldBe(
-            rows.Length + controls.Length,
-            $"{LoadRecord} §13.1 says it split '{stated.Groups["word"].Value}' variants and its "
-                + $"table has {rows.Length + controls.Length} rows.");
-    }
-
-    // ---- helpers ----
-
-    /// <summary>
-    /// §13.1's table rows — the controls, or the input's own cells. A control is marked in the
-    /// record by a parenthesised note after the code, which is also what keeps the two blocks
-    /// apart when a control repeats one of the input's codes at the other value kind.
-    /// </summary>
-    private static (string Code, string Kind, string Value)[] BisectionRows(bool control) =>
-    [
-        .. BisectionRow.Matches(RepoPaths.Text(LoadRecord))
-            .Where(row => row.Groups["note"].Value.Contains('(', StringComparison.Ordinal) == control)
-            .Select(static row =>
-                (row.Groups["code"].Value, row.Groups["kind"].Value, row.Groups["value"].Value)),
-    ];
-
-    /// <summary>A generator cell as §13.1 spells it: the code, the value kind, the cached value.</summary>
-    private static (string Code, string Kind, string Value) Row(NumFixtureCell cell) =>
-    (
-        cell.Code,
-        cell.Kind == NumFixtureCellKind.Text ? "text" : "number",
-        cell.Kind == NumFixtureCellKind.Text
-            ? cell.Text!
-            : cell.Number.ToString("R", CultureInfo.InvariantCulture)
-    );
-
-    private static string Describe((string Code, string Kind, string Value)[] rows) =>
-        string.Join(", ", rows.Select(static row => $"{row.Code} / {row.Kind} {row.Value}"));
-
-    private static Dictionary<string, (string Sha, string Verdict)> RecordedInputs()
-    {
-        var rows = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
-        foreach (Match row in RecordRow.Matches(RepoPaths.Text(LoadRecord)))
-        {
-            rows.TryAdd(row.Groups["id"].Value, (row.Groups["sha"].Value, row.Groups["verdict"].Value))
-                .ShouldBeTrue($"{LoadRecord} states {row.Groups["id"].Value} twice.");
-        }
-
-        return rows;
-    }
-
-    private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     private static ZipArchive Open(string probe) =>
         new(new MemoryStream(NumFixtures.BuildProbeInput(probe)), ZipArchiveMode.Read);

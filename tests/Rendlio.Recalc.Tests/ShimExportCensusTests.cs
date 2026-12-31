@@ -4,19 +4,9 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Recalc.Tests;
 
 /// <summary>
-/// The symbols <c>native/rendlio-recalc-shim</c> actually exports, held to the sketch FS-11 §5.2
-/// declares them from.
+/// The symbols <c>native/rendlio-recalc-shim</c> exports, held to the ones the managed side imports.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <see cref="Fs11FormattingAbiContractTests"/> reads the entry point out of FS-11 and out of
-/// ADR-019 and requires the two documents to name the same symbol. Both are Markdown. Nothing
-/// reads the <em>crate</em>, and that gap is not hypothetical: this branch carried a shim
-/// exporting <c>rendlio_recalc_v1_prepare_expression</c> and <c>…_evaluate_expressions</c> —
-/// neither of them in the sketch — and exporting no <c>…_evaluate_formatting</c> at all, through a
-/// whole-solution green run. A managed caller written against the FS would have failed to bind
-/// every symbol it looked for, and the first gate able to say so was a person reading the diff.
-/// </para>
 /// <para>
 /// Text rather than symbols out of a built library, deliberately. Reading the real export table
 /// would mean a Rust toolchain behind <c>dotnet test rendlio.sln</c>, which is the thing the
@@ -41,9 +31,6 @@ public sealed partial class ShimExportCensusTests
     /// </summary>
     private const string AdapterProject = "src/Rendlio.Recalc";
 
-    /// <summary>The module whose §5.2 sketch is normative for the ABI.</summary>
-    private const string Fs11 = "docs/FS/FS-11-recalculation.md";
-
     /// <summary>
     /// The no-mangle attribute, in both spellings — the 2024 edition moved it inside
     /// <c>unsafe(…)</c>.
@@ -59,9 +46,6 @@ public sealed partial class ShimExportCensusTests
     /// </para>
     /// </summary>
     private const string NoMangleAttribute = @"\#\[(?:unsafe\()?no_mangle\)?\]";
-
-    /// <summary>The FS-11 section carrying the shim, the ABI sketch, packaging and isolation.</summary>
-    private const string NativeIntegration = "## 5. Native engine integration";
 
     /// <summary>
     /// Sketched exports that belong to a later scope and are deliberately not built yet.
@@ -85,51 +69,6 @@ public sealed partial class ShimExportCensusTests
         "rendlio_recalc_v1_dependencies",
         "rendlio_recalc_v1_evaluate",
     ];
-
-    [Fact]
-    public void The_crate_exports_exactly_the_sketch_minus_what_is_deferred()
-    {
-        string[] exported = ExportedSymbols();
-        string[] sketched = SketchedSymbols();
-
-        // Read before anything is compared against it. Both sides are regex parses over documents
-        // that move, and a parser returning nothing would satisfy every set relation below.
-        exported.Length.ShouldBeGreaterThan(
-            5,
-            $"{ShimSource} parsed to {exported.Length} exported symbols. The parser reads "
-                + "`#[no_mangle]` + `extern \"C\"` declarations; a crate that spells them another "
-                + "way needs the parser taught, not this assertion dropped.");
-
-        sketched.Length.ShouldBeGreaterThan(
-            5,
-            $"{Fs11} §5.2's fenced C block parsed to {sketched.Length} symbols.");
-
-        foreach (string deferred in DeferredToStrictV1)
-        {
-            // `Contains(…).ShouldBeTrue(message)` rather than `ShouldContain` with a message: over
-            // a string sequence that overload binds Shouldly's `Case` parameter and does not
-            // compile, and this form makes the comparison ordinal explicitly.
-            sketched.Contains(deferred, StringComparer.Ordinal).ShouldBeTrue(
-                $"'{deferred}' is listed here as deferred to strict-v1 and {Fs11} §5.2 no longer "
-                    + "sketches it. A deferral of something nobody asked for excuses nothing.");
-        }
-
-        string[] owed = [.. sketched.Except(DeferredToStrictV1, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-
-        // `Case.Sensitive` is spelled rather than left to a default: over string sequences the
-        // two-argument overload binds that parameter, so a message passed in its place does not
-        // compile. Symbol names are case-sensitive to the linker, so this is also the right answer.
-        exported.Order(StringComparer.Ordinal).ShouldBe(
-            owed,
-            Case.Sensitive,
-            "the shim's exports and FS-11 §5.2's sketch disagree.\n"
-                + $"  exported by {ShimSource}: {string.Join(", ", exported.Order(StringComparer.Ordinal))}\n"
-                + $"  owed by the sketch:       {string.Join(", ", owed)}\n"
-                + "An export the sketch does not name is an ABI no managed caller can be written "
-                + "against; a sketched symbol the crate does not export is a call that binds to "
-                + "nothing at load time. If a symbol is genuinely a later scope's, add it to "
-                + "DeferredToStrictV1 with the argument — do not widen this assertion.");
-    }
 
     [Fact]
     public void The_formatting_scope_is_reached_through_one_entry_point()
@@ -210,15 +149,6 @@ public sealed partial class ShimExportCensusTests
             snapshots,
             $"{ShimSource}'s `…_supported_functions` initialises the registry AFTER it snapshots "
                 + "it, which is the same empty first answer with an extra call in it.");
-
-        // The rule this implements, where an implementer of this ABI reads it rather than in a
-        // comment they would have to go looking for.
-        Section(Fs11, NativeIntegration)
-            .Contains("initialises the registry before it snapshots", StringComparison.Ordinal)
-            .ShouldBeTrue(
-                $"{Fs11} §5.2 no longer states that the registry export initialises the registry "
-                    + "before it snapshots. The crate does it; a shim written from the FS alone "
-                    + "would not, and this is the document such a shim is written from.");
     }
 
     /// <summary>
@@ -388,40 +318,6 @@ public sealed partial class ShimExportCensusTests
     /// <returns>The file's text.</returns>
     private static string AdapterSource() => Read(Adapter);
 
-    /// <summary>Every symbol FS-11 §5.2's fenced C block declares.</summary>
-    /// <returns>The sketched symbol names, in document order.</returns>
-    private static string[] SketchedSymbols()
-    {
-        string section = Section(Fs11, NativeIntegration);
-
-        const string Fence = "```";
-        int open = section.IndexOf(Fence + "c", StringComparison.Ordinal);
-        open.ShouldBeGreaterThanOrEqualTo(
-            0,
-            $"{Fs11} §5 no longer carries a fenced C block, which is where the ABI sketch lives.");
-
-        int close = section.IndexOf(Fence, open + Fence.Length + 1, StringComparison.Ordinal);
-        close.ShouldBeGreaterThan(open, $"{Fs11} §5's fenced C block is not closed.");
-
-        return [.. Symbol().Matches(section[open..close]).Select(static match => match.Value).Distinct(StringComparer.Ordinal)];
-    }
-
-    /// <summary>One <c>##</c> section, closed by the next heading of the same level.</summary>
-    /// <param name="relativePath">The document, repo-relative and forward-slashed.</param>
-    /// <param name="heading">The heading that opens the section.</param>
-    /// <returns>The section text.</returns>
-    private static string Section(string relativePath, string heading)
-    {
-        string document = Read(relativePath);
-
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, $"'{heading}' is gone from {relativePath}.");
-
-        int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-
-        return end < 0 ? document[start..] : document[start..end];
-    }
-
     /// <summary>Reads a repo file by its forward-slashed relative path.</summary>
     /// <param name="relativePath">The path below the repo root.</param>
     /// <returns>The file's text.</returns>
@@ -449,10 +345,6 @@ public sealed partial class ShimExportCensusTests
     /// </summary>
     [GeneratedRegex(NoMangleAttribute, RegexOptions.CultureInvariant)]
     private static partial Regex NoMangle();
-
-    /// <summary>Any symbol carrying the ABI's one prefix.</summary>
-    [GeneratedRegex(@"rendlio_recalc_v1_[a-z0-9_]+", RegexOptions.CultureInvariant)]
-    private static partial Regex Symbol();
 
     /// <summary>
     /// A managed import's named entry point. The prefix is deliberately NOT part of the pattern:

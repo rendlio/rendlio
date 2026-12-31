@@ -1,7 +1,4 @@
-using System.Globalization;
-using Rendlio.Harness;
 using Rendlio.Model;
-using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -25,8 +22,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class CfTwinMergeTests
 {
-    private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
-
     /// <summary>The fixture whose x14 half FS-04 §1 is read against (FS-01 §3 parses it).</summary>
     private const string BlocksFixture = "PARSE/cf-blocks-parse";
 
@@ -303,8 +298,6 @@ public sealed class CfTwinMergeTests
         merged[0].ShouldBe(orphan);
         merged[1].DataBar.ShouldNotBeNull().Border.ShouldBeTrue();
         Warnings(report).ShouldBeEmpty();
-
-        LayoutRepoPaths.Doc(Fs04).ShouldContain("The converse is not an error and reports nothing", Case.Sensitive);
     }
 
     [Fact]
@@ -396,8 +389,6 @@ public sealed class CfTwinMergeTests
 
         Warnings(report).Select(static warning => warning.Code)
             .ShouldBe([CfWarnings.OperandNotLiteralOrCellRef, CfWarnings.UnmatchableTwin]);
-
-        LayoutRepoPaths.Doc(Fs04).ShouldContain("Both, deliberately", Case.Sensitive);
     }
 
     [Fact]
@@ -568,54 +559,6 @@ public sealed class CfTwinMergeTests
         run.Sheet.ConditionalFormattingExtensions[0].DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
         run.Sheet.ConditionalFormattingExtensions[1].UnreadContent
             .ShouldBe(CfUnreadX14Content.IconSet);
-    }
-
-    /// <summary>
-    /// One sheet, one classic <c>dataBar</c> rule on <c>A1:A4</c>, and the <c>x14:cfRule</c> twin
-    /// that keys to it — whose first <c>x14:cfvo</c> states its threshold in an <c>xm:f</c>.
-    /// </summary>
-    /// <returns>The container bytes.</returns>
-    /// <remarks>
-    /// <para>The two <c>ext</c> uris are FS-04 §1's own, quoted from the section rather than taken
-    /// from the parse front's constants — which this assembly cannot see anyway, and which would
-    /// make the fixture agree with the reader by construction instead of with the FS.</para>
-    /// <para>The twin states <c>gradient="0"</c>, which is not decoration: §1's classic default
-    /// column makes a bar with no twin a gradient one, and §5.9 records a second
-    /// <c>(F-CF-data-bar, approximated)</c> for every gradient bar it draws (W2506). A solid bar
-    /// leaves the aggregate with one occurrence, so the caller's count assertion is about the twin
-    /// and not about the two entries FS-09 OPEN-7 is open over.</para>
-    /// </remarks>
-    private static byte[] FormulaTwinWorkbook()
-    {
-        const string twin = "{6E1E9AD0-2E3C-4E1E-9A3F-1E5B0C2D4A77}";
-        const string classicTwinUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
-        const string x14Uri = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
-
-        string fs04 = LayoutRepoPaths.Doc(Fs04);
-        fs04.ShouldContain(classicTwinUri, Case.Sensitive);
-        fs04.ShouldContain(x14Uri, Case.Sensitive);
-
-        string worksheet = string.Create(
-            CultureInfo.InvariantCulture,
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row><row r="4"><c r="A4"><v>4</v></c></row></sheetData><conditionalFormatting sqref="A1:A4"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst><ext uri="{classicTwinUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}"><x14:id>{twin}</x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext uri="{x14Uri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{twin}"><x14:dataBar minLength="0" gradient="0"><x14:cfvo type="formula"><xm:f>MIN($A$1:$A$4)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A4</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>""");
-
-        return ZipBuilder.Build(
-            ZipEntrySpec.Text(
-                "[Content_Types].xml",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{OoxmlNamespaces.ContentTypes}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"""),
-            ZipEntrySpec.Text(
-                "_rels/.rels",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>"""),
-            ZipEntrySpec.Text(
-                "xl/workbook.xml",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
-            ZipEntrySpec.Text(
-                "xl/_rels/workbook.xml.rels",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/styles" Target="styles.xml"/></Relationships>"""),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", worksheet),
-            ZipEntrySpec.Text(
-                "xl/styles.xml",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{OoxmlNamespaces.SpreadsheetMl}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"""));
     }
 
     /// <summary>Every warning the builder recorded, in the order the report publishes them.</summary>

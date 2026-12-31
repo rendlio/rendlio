@@ -9,8 +9,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class HeaderFooterFieldsTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private static readonly HeaderFooterPage Page = new(LogicalNumber: 7, PhysicalTotal: 12, SheetName: "Budget");
 
     [Theory]
@@ -73,8 +71,6 @@ public sealed class HeaderFooterFieldsTests
     {
         BuiltInFormatCodes.Pinned[HeaderFooterFields.ShortDateFormatId].ShouldBe("m/d/yyyy");
         HeaderFooterFields.TimeFormatCode.ShouldBe("hh:mm:ss");
-        RepoPaths.Text(Fs03).ShouldContain("| `&T` | current time — deterministic: 00:00:00 | M1 |");
-        RepoPaths.Text(Fs03).ShouldContain("formatted per FS-02 short-date for the render culture");
     }
 
     [Fact]

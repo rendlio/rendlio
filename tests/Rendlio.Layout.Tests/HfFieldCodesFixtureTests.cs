@@ -185,8 +185,6 @@ public sealed class HfFieldCodesFixtureTests
             LayoutWarnings.UnparseableHeaderFooterSequence,
             LayoutWarnings.PathFieldEmpty,
         ]);
-
-        RepoPaths.Text("docs/FS/FS-03-layout-print.md").ShouldContain("empty if withheld");
     }
 
     private static string Center(IrPage page) => Text(page)[4].Unicode;

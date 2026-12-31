@@ -236,9 +236,7 @@ public sealed class CompressionRatioFloorTests
         // The other half of "no silent truncation", and the half nothing covered: the test above
         // can only account for containers the walk actually loaded, and LoadFixtures globs
         // `input.xlsx` alone. A macro-enabled fixture would therefore never reach the guard, never
-        // appear in the ledger, and never be missed by anything — while
-        // Fs12RatioContractTests.The_discovery_record_names_only_fixtures_that_still_exist says in
-        // its own remarks that this rig "covers whatever the tree holds". `.xlsm` is not a
+        // appear in the ledger, and never be missed by anything. `.xlsm` is not a
         // hypothetical: CorpusMeasurements already accepts it, and `vbaProject.bin` is coverage
         // gap 2 of the discovery record, so the fixture written to close that gap is exactly the
         // one that would land invisible. There is none today, which is why this asserts the two

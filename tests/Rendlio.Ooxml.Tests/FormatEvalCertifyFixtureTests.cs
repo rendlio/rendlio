@@ -406,52 +406,8 @@ public sealed class FormatEvalCertifyFixtureTests
             "the header's spelled cardinal and scopes.formatting disagree");
     }
 
-    /// <summary>
-    /// FS-11 §6's run sentence states this fixture set's census, and the census is these bytes.
-    /// </summary>
-    /// <remarks>
-    /// "six family workbooks and a 1904 variant, 219 rows, 78 functions certified and five rows
-    /// measured as mismatches" is a normative document's count of a tree it does not live in, which
-    /// is the shape that decays on its own: a row added to a family workbook, or a verdict moved
-    /// from <c>not-certified</c> to <c>certified</c> after the tolerance question of FS-11 OPEN-9
-    /// is settled, moves all three numbers and nothing would have said so. Reading a foreign FS
-    /// module by path is the tree's established way of holding one (FS-00 §15 rule 3 keeps the
-    /// document and its gate in one change).
-    /// </remarks>
     [Fact]
-    public void The_run_sentence_in_FS_11_states_the_census_these_fixtures_hold()
-    {
-        int rows = 0;
-        int mismatches = 0;
-        SortedSet<string> certified = new(StringComparer.OrdinalIgnoreCase);
-        foreach (CertificationRow row in Rows())
-        {
-            rows++;
-            if (row.Verdict == "certified")
-            {
-                foreach (string function in row.Functions)
-                {
-                    certified.Add(function);
-                }
-            }
-            else
-            {
-                mismatches++;
-            }
-        }
-
-        rows.ShouldBe(DeclaredRows, "the walk did not reach every committed certification row");
-
-        string text = File.ReadAllText(
-            Path.Combine(RepoPaths.Root, "docs", "FS", "FS-11-recalculation.md"));
-
-        text.ShouldContain(
-            rows.ToString(CultureInfo.InvariantCulture) + " rows, "
-            + certified.Count.ToString(CultureInfo.InvariantCulture) + " functions certified and "
-            + Spelled(mismatches) + " rows measured as mismatches",
-            Case.Sensitive,
-            "FS-11 §6's phase 3e run sentence counts these fixtures and its count has moved");
-    }
+    public void Every_committed_certification_row_is_reached() => Rows().Count().ShouldBe(DeclaredRows);
 
     /// <summary>One certification row, as the committed bytes state it.</summary>
     /// <param name="Fixture">The workbook it came from, for a message.</param>

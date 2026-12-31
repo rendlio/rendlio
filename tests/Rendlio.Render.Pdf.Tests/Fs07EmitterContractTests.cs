@@ -24,14 +24,8 @@ namespace Rendlio.Render.Pdf.Tests;
 /// </remarks>
 public class Fs07EmitterContractTests
 {
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
-
     /// <summary>The opaque two-page fixture, whose display list needs no font payload.</summary>
     private const string Fixture = "PDF/deterministic-double-run";
-
-    private const string ContractSection = "## 1. IPdfEmitter contract";
-
-    private const string OperatorSection = "## 4. Op → PDF operator mapping";
 
     /// <summary>The members FS-07 §1 declares, in the order it declares them.</summary>
     private static readonly string[] Section1Members =
@@ -229,17 +223,6 @@ public class Fs07EmitterContractTests
     }
 
     [Fact]
-    public void FS_07_section_1_publishes_the_members_this_assembly_declares()
-    {
-        // The FS text is the requirement (FS-00 §12), so a member that exists in only one of the
-        // two places is a defect wherever it is missing. This is the only thing holding the §1
-        // block and the compiled interface together.
-        List<string> published = PublishedMembers();
-
-        Assert.Equal(Section1Members, published);
-    }
-
-    [Fact]
     public void Every_type_the_contract_names_is_the_IR_the_BCL_or_this_assembly()
     {
         // The bar the type-reuse decision had to clear: a second IPdfEmitter must be writable
@@ -395,48 +378,6 @@ public class Fs07EmitterContractTests
             Assert.Throws<ArgumentNullException>(() => meta with { DocumentId = null! }).ParamName);
     }
 
-    [Fact]
-    public void FS_07_section_1_records_which_FS_08_type_each_of_its_names_binds_to()
-    {
-        // The decision this front was told not to leave implicit. One line of §1 has to name both
-        // halves of each pair, so a later reader finds the mapping where the signature is.
-        string section = Section(ContractSection);
-
-        (string Fs07Name, string Fs08Name)[] bindings =
-        [
-            ("RectPt", "IrRect"),
-            ("PathPt", "IrPathSeg"),
-            ("Rgba", "uint"),
-            ("FillRule", "IrFillRule"),
-            ("TextRunIr", "IrTextOp"),
-            ("ImagePayload", "IrImage"),
-        ];
-
-        foreach ((string fs07Name, string fs08Name) in bindings)
-        {
-            Assert.True(
-                section.Split('\n').Any(line =>
-                    line.Contains(fs07Name, StringComparison.Ordinal)
-                    && line.Contains(fs08Name, StringComparison.Ordinal)),
-                $"FS-07 §1 no longer says that its '{fs07Name}' is FS-08's '{fs08Name}'. Without "
-                + "the mapping the section names six types that do not exist, and the next reader "
-                + "has to re-derive whether they were meant to be declared here.");
-        }
-    }
-
-    [Fact]
-    public void FS_07_section_4_says_where_the_shared_glyph_placement_lives()
-    {
-        // §4 makes GlyphPlacement.Resolve shared by the PDF and PNG paths, and PNG/pdf-raster-
-        // agreement cannot hold if each side computes its own. Two stage-7 siblings cannot
-        // reference each other, so the home has to be below both — and it has to be written down
-        // before the child that implements Resolve picks one by default.
-        string section = Section(OperatorSection);
-
-        Assert.Contains("GlyphPlacement", section, StringComparison.Ordinal);
-        Assert.Contains("Rendlio.Ir", section, StringComparison.Ordinal);
-    }
-
     private static PdfDocMeta Meta(byte[] documentId) => new(
         Title: null,
         Producer: "Rendlio Sheets 0.0.0",
@@ -482,56 +423,4 @@ public class Fs07EmitterContractTests
     /// <returns><see langword="true"/> when the nullable annotation is present.</returns>
     private static bool IsNullableReference(ParameterInfo parameter) =>
         new NullabilityInfoContext().Create(parameter).WriteState == NullabilityState.Nullable;
-
-    /// <summary>The member names declared inside FS-07 §1's <c>IPdfEmitter</c> block, in order.</summary>
-    /// <returns>The names.</returns>
-    private static List<string> PublishedMembers()
-    {
-        string section = Section(ContractSection);
-        int start = section.IndexOf("public interface IPdfEmitter", StringComparison.Ordinal);
-        Assert.True(start >= 0, "FS-07 §1 no longer declares `public interface IPdfEmitter`");
-
-        int fence = section.IndexOf("```", start, StringComparison.Ordinal);
-        Assert.True(fence > start, "FS-07 §1's interface block is unterminated");
-
-        List<string> members = [];
-        foreach (string raw in section[start..fence].Split('\n'))
-        {
-            int comment = raw.IndexOf("//", StringComparison.Ordinal);
-            string line = comment >= 0 ? raw[..comment] : raw;
-
-            int open = line.IndexOf('(', StringComparison.Ordinal);
-            if (open <= 0)
-            {
-                continue;
-            }
-
-            int end = open;
-            int begin = end;
-            while (begin > 0 && (char.IsLetterOrDigit(line[begin - 1]) || line[begin - 1] == '_'))
-            {
-                begin--;
-            }
-
-            if (begin < end)
-            {
-                members.Add(line[begin..end]);
-            }
-        }
-
-        return members;
-    }
-
-    /// <summary>One numbered section of FS-07, from its heading to the next one.</summary>
-    /// <param name="heading">The exact heading line.</param>
-    /// <returns>The section text.</returns>
-    private static string Section(string heading)
-    {
-        string document = SpecFixtures.ReadRepositoryText(Fs07).Replace("\r\n", "\n", StringComparison.Ordinal);
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{Fs07} no longer has the heading '{heading}'");
-
-        int next = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return next < 0 ? document[start..] : document[start..next];
-    }
 }

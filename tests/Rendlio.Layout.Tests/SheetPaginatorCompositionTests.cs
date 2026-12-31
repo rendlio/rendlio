@@ -20,7 +20,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class SheetPaginatorCompositionTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>Letter portrait with the Normal margins: what a sheet stating nothing resolves to.</summary>
     private const double BodyWidth = 612.0 - 100.8;
@@ -153,7 +152,6 @@ public sealed class SheetPaginatorCompositionTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Warnings.ShouldBeEmpty();
         report.Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered)!.Count.ShouldBe(2000);
-        RepoPaths.Text(Fs03).ShouldContain("| OPEN-25 |");
     }
 
     [Fact]

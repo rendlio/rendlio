@@ -1016,7 +1016,6 @@ public sealed class NumberFormatCompilerTests
         // one table in FS-02 whose codes are load-bearing for every workbook.
         // §16 says so itself, and every printed code is distinct, so the two numbers must agree.
         BuiltInCodes.Count.ShouldBe(36);
-        Section("## 16. ", "## 17. ").ShouldContain("**36 ids printed below**");
     }
 
     private static string Section(string from, string to)

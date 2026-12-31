@@ -183,10 +183,7 @@ them was true on the day they were taken. The reading of today's engine is `harn
 `convert` and prints the line `honest flagging`: 93 of 95 files on that day, after 80 of 119 before it.
 
 The dates in the table are the dates the *readings* were
-taken; the artifacts on disk are reproducible from this tree today,
-and a reading that stops being reproducible is now caught without a mirror by
-`CorpusMeasurementLimitTests.Every_id_the_current_readings_measure_is_still_beyond_the_release_under_test`,
-which holds all three to the probe's own population rule over `spec/features.yaml`.
+taken; the artifacts on disk are reproducible from this tree today.
 
 The missing render is also why an **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects

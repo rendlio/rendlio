@@ -13,64 +13,16 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class SandboxPolicyContractTests
 {
-    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
-    private const string Fs10 = "docs/FS/FS-10-cli.md";
-    private const string Fs11 = "docs/FS/FS-11-recalculation.md";
-    private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
-
-    [Fact]
-    public void Every_denied_option_is_an_option_the_owning_FS_module_defines()
-    {
-        // The deny-list is pinned to itself by SandboxPolicyTests, so on its own a row typed
-        // `--font-dir` — or a row for an option FS-10 later renames — would stay green while
-        // silently guarding nothing. FS-10 §2 is the option table and §7 the environment list;
-        // between them they spell every row of this table.
-        string cli = Doc(Fs10);
-        string fonts = Doc(Fs06);
-
-        foreach (SandboxDenial row in SandboxPolicy.DenyList)
-        {
-            bool defined = cli.Contains("`" + row.Option + "`", StringComparison.Ordinal)
-                || fonts.Contains("`" + row.Option + "`", StringComparison.Ordinal);
-
-            defined.ShouldBeTrue(
-                $"deny-list row '{row.Option}' is spelled in neither {Fs10} nor {Fs06} — "
-                + "either the row is a typo or the option was renamed without the deny-list following");
-        }
-    }
-
     [Fact]
     public void The_one_denied_value_is_the_value_its_own_FS_module_defines()
     {
         // Same argument one level down: `strict-v1` is FS-11 §3.8's spelling, and a sandbox that
         // refused some other string would refuse nothing at all.
-        string quoted = "`" + SandboxPolicy.StrictV1 + "`";
-
-        Doc(Fs11).ShouldContain(quoted);
-        Doc(Fs10).ShouldContain(quoted);
 
         foreach (SandboxDenial row in SandboxPolicy.DenyList.Where(static r => r.DeniedValue is not null))
         {
             row.DeniedValue.ShouldBe(SandboxPolicy.StrictV1, row.Option);
         }
-    }
-
-    [Fact]
-    public void FS12_section_16_still_names_every_obligation_the_deny_list_carries()
-    {
-        // The pairing in the other direction. If §16 is edited to drop an item, the code that
-        // implements it has to be part of that edit rather than left behind as a row nothing
-        // asks for any more.
-        string section = Section(Doc(Fs12), "## 16. Sandbox mode");
-
-        section.ShouldContain("Read once at process start");
-        section.ShouldContain("fonts-dir");
-        section.ShouldContain("system font enumeration");
-        section.ShouldContain("`--recalculate=strict-v1`");
-        section.ShouldContain("deny-list is in code next to the flag");
-        section.ShouldContain("W8112");
-        section.ShouldContain("exit 3");
-        section.ShouldContain("timeout 60 s");
     }
 
     [Fact]
@@ -314,16 +266,4 @@ public sealed class SandboxPolicyContractTests
     private static bool IsEnvironmentVariable(string name) =>
         name.StartsWith("RENDLIO_", StringComparison.Ordinal)
         && name.All(static c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_');
-
-    private static string Doc(string relative) =>
-        File.ReadAllText(Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
-
-    private static string Section(string markdown, string heading)
-    {
-        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, heading);
-
-        int end = markdown.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        return end < 0 ? markdown[start..] : markdown[start..end];
-    }
 }

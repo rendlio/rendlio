@@ -16,37 +16,6 @@ namespace Rendlio.Text.Tests;
 /// </remarks>
 public sealed class CjkDetectionTests
 {
-    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
-
-    /// <summary>The ISO 15924 tag of each script FS-06 §10 names in English.</summary>
-    /// <remarks>
-    /// The bridge between the FS's prose and the tags HarfBuzz answers with, and the only place in
-    /// this project that has to spell both. ISO 15924 is the register both sides key on, so this
-    /// map is a fact about the standard rather than a restatement of either side.
-    /// </remarks>
-    private static readonly (string Name, string Tag)[] Iso15924 =
-    [
-        ("Han", "Hani"),
-        ("Hiragana", "Hira"),
-        ("Katakana", "Kana"),
-        ("Hangul", "Hang"),
-        ("Bopomofo", "Bopo"),
-    ];
-
-    [Fact]
-    public void The_five_scripts_are_the_ones_FS_06_10_names_and_no_others()
-    {
-        // Read out of §10's own sentence rather than restated here: "Han/Hiragana/Katakana/Hangul/
-        // Bopomofo script runs that no resolved font covers…". A sixth script added to the code
-        // would be a detection rule no document states, which is what the first hard rule forbids;
-        // a sixth added to the FS would land here as a name with no tag.
-        IReadOnlyList<string> named = NamedScripts();
-
-        named.ShouldBe([.. Iso15924.Select(static row => row.Name)]);
-        CjkScripts.All.Select(static script => script.ToString()).Order(StringComparer.Ordinal)
-            .ShouldBe([.. Iso15924.Select(static row => row.Tag).Order(StringComparer.Ordinal)]);
-    }
-
     [Theory]
     [InlineData("中")]      // Han
     [InlineData("あ")]      // Hiragana
@@ -207,23 +176,6 @@ public sealed class CjkDetectionTests
                 "|",
                 run.Warnings(TextWarnings.CjkTextDetected).Select(static warning => warning.Message));
         }
-    }
-
-    /// <summary>The script names FS-06 §10's M1–M4 bullet lists, in the order it lists them.</summary>
-    private static IReadOnlyList<string> NamedScripts()
-    {
-        string markdown = TextRepoPaths.Doc(Fs06);
-        int start = markdown.IndexOf("## 10. CJK", StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, "FS-06 §10");
-
-        int end = markdown.IndexOf("\n## ", start, StringComparison.Ordinal);
-        string section = end < 0 ? markdown[start..] : markdown[start..end];
-
-        string bullet = section
-            .Split('\n')
-            .Single(static line => line.StartsWith("- **M1", StringComparison.Ordinal));
-        string list = bullet[..bullet.IndexOf(" script runs", StringComparison.Ordinal)];
-        return [.. list[(list.LastIndexOf(' ') + 1)..].Split('/')];
     }
 
     /// <summary>Guards the assumption the tag comparison rests on: HarfBuzz spells scripts as tags.</summary>

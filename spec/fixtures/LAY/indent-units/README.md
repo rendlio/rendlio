@@ -66,7 +66,7 @@ times that workbook's own advance every time.
 
 `LayoutConstants.IndentSpaceAdvances` is **3.0** and `CellContentLayout` measures the advance on
 `CellFonts.Normal`. Neither may be moved for any reason other than a further reading
-(`LayoutConstants`'s own remarks say so, and `LayoutConstantsTests` enforces the marker).
+(`LayoutConstants`'s own remarks say so).
 
 ## Provenance
 

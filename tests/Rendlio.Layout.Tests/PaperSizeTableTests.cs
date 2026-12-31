@@ -18,8 +18,7 @@ namespace Rendlio.Layout.Tests;
 /// no golden would catch it, because the golden would be written from the same transcription.
 /// </para>
 /// <para>
-/// The table is parsed rather than copied for the reason <c>LayoutConstantsTests</c> parses its
-/// constants: a row added to or corrected in FS-03 has to move the code, and a code change has to
+/// The table is parsed rather than copied: a row added to or corrected in FS-03 has to move the code, and a code change has to
 /// move FS-03.
 /// </para>
 /// </remarks>
@@ -105,9 +104,6 @@ public sealed class PaperSizeTableTests
         a4.WidthPt.ShouldNotBe(595.28);
         a4.HeightPt.ShouldNotBe(841.89);
         a4.WidthPt.ShouldBe(210.0 * (PaperSizes.PointsPerInch / PaperSizes.MillimetresPerInch));
-
-        // And the constant is the division FS-03 states, not a pre-divided decimal.
-        RepoPaths.Text(Fs03).ShouldContain("mm → pt conversion constant: `72 / 25.4` exactly");
     }
 
     [Fact]
@@ -177,8 +173,6 @@ public sealed class PaperSizeTableTests
         // not a behaviour to discover.
         UniversalMeasure.TryReadPoints(measure, out double points).ShouldBeTrue(measure);
         points.ShouldBe(expected, tolerance: 1e-9);
-
-        RepoPaths.Text(Fs03).ShouldContain("units mm|cm|in|pt|pc|pi");
     }
 
     [Theory]

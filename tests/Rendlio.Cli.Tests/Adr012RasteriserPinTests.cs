@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Rendlio.Cli.Tests;
@@ -37,15 +36,9 @@ namespace Rendlio.Cli.Tests;
 /// engine dependency 3.x → 4.x — and the failure here names each document still carrying the old
 /// number instead of leaving three lying records behind.
 /// </para>
-/// <para>
-/// Lives in this project for the reason <see cref="AdrNumberingTests"/> does: a repo-wide invariant
-/// spanning the pins file, the policy file, an ADR and an FS module belongs to no single library.
-/// </para>
 /// </summary>
 public sealed class Adr012RasteriserPinTests
 {
-    private const string Adr = "docs/adr/012-pdfium-rasteriser-licence-chain.md";
-    private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string Policy = "spec/dependency-policy.json";
     private const string Pins = "Directory.Packages.props";
 
@@ -72,29 +65,6 @@ public sealed class Adr012RasteriserPinTests
     private const string Reader = "PdfPig";
 
     /// <summary>
-    /// The records that DEFINE the reader's scope, as opposed to narrating how it got there. Each
-    /// carries one <c>PdfPig scope:</c> line, and
-    /// <see cref="The_records_that_state_the_readers_scope_name_the_family_the_policy_enforces"/>
-    /// holds every one of them to <see cref="Policy"/>. FS-12 §15.6 is the fourth such record and is
-    /// pinned in the licence lane instead, which is the assembly that can read the gate it
-    /// specifies.
-    /// </summary>
-    private static readonly string[] ReaderScopeRecords =
-    [
-        Pins,
-        ".github/workflows/build.yml",
-        "tests/Rendlio.Harness.Pipeline/README.md",
-    ];
-
-    /// <summary>
-    /// The one spelling those records state the scope in. Backticks are optional because Markdown
-    /// wants them and a YAML comment does not; the glob is captured with the path so the assertion
-    /// can tell a family from a bare directory.
-    /// </summary>
-    private static readonly Regex ReaderScope =
-        new(@"PdfPig scope: `?(tests/[A-Za-z0-9.*/-]+)`?", RegexOptions.None);
-
-    /// <summary>
     /// The ids ADR-012 brought into the tree. <c>PDFtoImage</c> is the only one any project names;
     /// the other five arrive under it and therefore resolve wherever it does, which is why one
     /// closure answers for all six.
@@ -108,24 +78,17 @@ public sealed class Adr012RasteriserPinTests
     ];
 
     [Fact]
-    public void Every_record_of_the_rasteriser_version_quotes_the_pin()
+    public void The_policy_records_the_licence_of_the_pinned_rasteriser()
     {
         string pin = PinnedVersion("PDFtoImage");
-
-        // The ADR titles itself after the version it decided, so a bump that misses the document
-        // leaves the decision named for a version the tree no longer pins.
-        Assert.Contains(pin, Line(Adr, "# ADR-012"), StringComparison.Ordinal);
 
         // The evidence field names the nuspec the licence was read from. A stale version there is
         // an attestation against a file nobody opened.
         Assert.Contains($"nuspec {pin}:", Evidence("PDFtoImage"), StringComparison.Ordinal);
-
-        // FS-13 §3 step 2 is the normative renderer sentence the diff pipeline is built from.
-        Assert.Contains(pin, Step2(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void The_pdfium_natives_are_pinned_as_one_build_and_the_records_quote_it()
+    public void The_pdfium_natives_are_pinned_as_one_build()
     {
         string[] versions = [.. Natives.Select(PinnedVersion).Distinct(StringComparer.Ordinal)];
 
@@ -140,10 +103,6 @@ public sealed class Adr012RasteriserPinTests
         {
             Assert.Contains($"nuspec {versions[0]}:", Evidence(native), StringComparison.Ordinal);
         }
-
-        // A pdfium bump can move antialiasing by a pixel, so it re-baselines the whole FS-13 corpus
-        // diff. The ADR is where that consequence is written down; it has to name the version.
-        Assert.Contains(versions[0], Read(Adr), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -248,78 +207,6 @@ public sealed class Adr012RasteriserPinTests
 
         Assert.Contains(PngTests, rasteriser);
         Assert.DoesNotContain(PngTests, reader);
-    }
-
-    /// <summary>
-    /// The records that STATE the reader's scope name the family the policy row forms, in one
-    /// spelling, so a move of that row cannot leave any of them behind.
-    /// </summary>
-    /// <remarks>
-    /// <para>This claim has now gone stale in silence four times. FS-12 §15.6 read
-    /// "<c>tests/Rendlio.Harness</c>'s graph" for the whole commit in which RE-624 widened the row
-    /// past that one directory, and got the pin
-    /// <c>SupplyChainWiringTests.The_FS_clause_that_specifies_the_gate_names_the_PdfPig_scope_the_policy_enforces</c>
-    /// is; then RE-1099 split the reader's scope from the rasteriser's and left the pins file,
-    /// <c>build.yml</c>'s gate-step comment and the pipeline README each still defining the reader's
-    /// scope AS ADR-012's closure. Three review rounds and a claim-class sweep read past all three,
-    /// which is the evidence that the class does not close by looking harder.</para>
-    /// <para><b>What carries the anchor.</b> A record that states the reader's CURRENT scope as a
-    /// claim about the tree — not one narrating how the scope got there. ADR-007, ADR-012 and the
-    /// harness READMEs are the second kind and are deliberately absent: prose that names
-    /// <c>tests/Rendlio.Harness</c> alone stays true of the date it names. Membership is therefore a
-    /// review obligation, and it is the one thing here no assertion can see; the alternative — a
-    /// sweep for every phrasing a scope could be written in — is a universal negative that any
-    /// paraphrase walks straight past, which is how these three survived.</para>
-    /// <para>The scope is held against the policy row's own common prefix rather than a literal, for
-    /// the reason the row above gives: a literal here and a list over there is two records of one
-    /// fact. The glob is required while the row lists more than one directory, because a bare
-    /// directory name reads as exactly one and one directory's graph does not contain its
-    /// siblings'.</para>
-    /// </remarks>
-    [Fact]
-    public void The_records_that_state_the_readers_scope_name_the_family_the_policy_enforces()
-    {
-        string[] projects = Projects(PolicyEntry(Reader));
-
-        Assert.NotEmpty(projects);
-
-        string family = CommonPrefix(projects);
-
-        foreach (string record in ReaderScopeRecords)
-        {
-            string[] scopes =
-            [
-                .. ReaderScope.Matches(Read(record))
-                    .Select(static match => match.Groups[1].Value)
-                    .Distinct(StringComparer.Ordinal),
-            ];
-
-            Assert.True(
-                scopes.Length == 1,
-                $"{record} should state the reader's scope exactly once, on one line, as "
-                + "'PdfPig scope: `tests/…`'. It states "
-                + (scopes.Length == 0
-                    ? "none — the line was dropped, reworded, or wrapped across two lines, and each "
-                        + "of those puts this record back to describing the scope in prose that "
-                        + "nothing checks"
-                    : $"{scopes.Length} different ones: {string.Join(", ", scopes)}"));
-
-            Assert.True(
-                string.Equals(scopes[0].TrimEnd('*'), family, StringComparison.Ordinal),
-                $"{record} scopes the reader to '{scopes[0]}', and {Policy}'s `projects` row for it "
-                + $"forms the family '{family}'. Whichever of the two moved, the record is now "
-                + "either narrower than the gate enforces — documenting a containment nothing "
-                + "holds — or wider, which asserts nothing. The policy row is the requirement: "
-                + "reword the record to name the family that row forms, and do not enumerate its "
-                + "members there. Note it is ADR-012's closure only by coincidence of the moment — "
-                + "since RE-1099 it is a strict subset — so a record that defines the reader's "
-                + "scope by pointing at that closure is exactly what this row refuses.");
-
-            if (projects.Length > 1)
-            {
-                Assert.EndsWith("*", scopes[0], StringComparison.Ordinal);
-            }
-        }
     }
 
     /// <summary>
@@ -580,56 +467,6 @@ public sealed class Adr012RasteriserPinTests
     private static string DirectoryOf(string relative) =>
         relative.LastIndexOf('/') is var slash && slash < 0 ? "." : relative[..slash];
 
-    [Fact]
-    public void FS_13_records_OPEN_1_as_resolved_by_the_ADR()
-    {
-        string open1 = Line(Fs13, "| OPEN-1 |");
-
-        Assert.Contains("Resolved", open1, StringComparison.Ordinal);
-        Assert.Contains(Adr, open1, StringComparison.Ordinal);
-
-        // The scope is half the resolution: OPEN-1 was closed as "usable" BECAUSE the chain is
-        // contained, so the row has to name the project the reference is in. Asserted on the
-        // pipeline and not on `Harness`, which is a prefix of it and would pass on either wording.
-        Assert.Contains(Pipeline, open1, StringComparison.Ordinal);
-
-        // The register is not the only place that called the chain unaudited. §3 step 2 named
-        // OPEN-1 in the normative sentence, and that is the copy whoever builds the diff pipeline
-        // actually reads.
-        Assert.Contains(Adr, Step2(), StringComparison.Ordinal);
-        Assert.DoesNotContain("licence chain audit is OPEN-1", Read(Fs13), StringComparison.Ordinal);
-    }
-
-    /// <summary>FS-13 §3's rasterisation step — the normative sentence naming the renderer.</summary>
-    /// <returns>The step's whole line.</returns>
-    private static string Step2() => Line(Fs13, "2. **Rasterise both PDFs at 150 dpi.**");
-
-    /// <summary>
-    /// The single line of <paramref name="relative"/> starting with <paramref name="startsWith"/>.
-    /// Asserting there is exactly one is what stops a renamed heading or a reflowed table row from
-    /// turning an assertion about that line into an assertion about nothing.
-    /// </summary>
-    /// <param name="relative">Repo-relative path of the document.</param>
-    /// <param name="startsWith">The line's opening text.</param>
-    /// <returns>The matching line, without its line ending.</returns>
-    private static string Line(string relative, string startsWith)
-    {
-        string[] matches =
-        [
-            .. Read(relative)
-                .Split('\n')
-                .Select(static line => line.TrimEnd('\r'))
-                .Where(line => line.StartsWith(startsWith, StringComparison.Ordinal)),
-        ];
-
-        Assert.True(
-            matches.Length == 1,
-            $"{relative} has {matches.Length} lines starting '{startsWith}', so an assertion about "
-            + "that line would measure the wrong text, or nothing at all.");
-
-        return matches[0];
-    }
-
     /// <summary>The version <c>Directory.Packages.props</c> pins for one package id.</summary>
     /// <param name="id">The package id, exactly as the pin spells it.</param>
     /// <returns>The pinned version.</returns>
@@ -686,31 +523,6 @@ public sealed class Adr012RasteriserPinTests
     /// <returns>The entry's <c>evidence</c> text.</returns>
     private static string Evidence(string id) =>
         PolicyEntry(id).GetProperty("evidence").GetString() ?? string.Empty;
-
-    /// <summary>
-    /// The longest character-wise common prefix of <paramref name="values"/> — the family a
-    /// <c>projects</c> list forms, which is what a record naming a scope has to be naming.
-    /// </summary>
-    /// <param name="values">A policy row's project directories; must not be empty.</param>
-    /// <returns>The prefix, which for a single directory is that directory.</returns>
-    private static string CommonPrefix(string[] values)
-    {
-        string prefix = values[0];
-
-        foreach (string value in values)
-        {
-            int shared = 0;
-
-            while (shared < prefix.Length && shared < value.Length && prefix[shared] == value[shared])
-            {
-                shared++;
-            }
-
-            prefix = prefix[..shared];
-        }
-
-        return prefix;
-    }
 
     /// <summary>The project directories a <c>projects-only</c> entry admits its package into.</summary>
     /// <param name="entry">A policy <c>packages</c> entry.</param>

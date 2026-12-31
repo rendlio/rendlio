@@ -115,9 +115,7 @@ now drives.
 ## Assertions
 
 In `tests/Rendlio.Cli.Tests/ConvertDeterminismLimitsTests.cs`, except where the engine suite is
-named. **Every method name below is checked to exist** by
-`The_assertions_this_readme_names_are_all_real_test_methods` — a list of names is only useful if a
-reader grepping one finds it, and a wrong name here is a silent zero rather than a failure.
+named.
 
 Row 1 — `--deterministic` reaches the run's own options:
 
@@ -223,8 +221,6 @@ Row 11 — the presentation flags:
 Holding this file against the tree:
 
 - `Every_option_this_front_names_is_a_row_of_the_FS10_section_2_table`
-- `The_assertions_this_readme_names_are_all_real_test_methods` — this section, held against the
-  tree.
 
 ## Excel verdict
 

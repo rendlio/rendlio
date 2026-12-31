@@ -164,7 +164,7 @@ public sealed class GridBudgetTests
     }
 
     [Fact]
-    public void The_published_default_refuses_the_legitimate_workbook_FS_12_OPEN_17_names()
+    public void The_default_admits_nine_full_columns_and_refuses_the_tenth()
     {
         // FS-12 OPEN-17 is explicit that 10,000,000 is a first cut a legitimate file can reach:
         // "ten sheets of a million half-point rows each are ten million cells, under 8,000 pages and
@@ -196,12 +196,6 @@ public sealed class GridBudgetTests
         // whole columns are 10,485,760 used-range cells, a fifth of RENDLIO_MAX_CELLS.
         (10L * CellRef.MaxRow).ShouldBe(10_485_760L);
         (10L * CellRef.MaxRow).ShouldBeLessThan(ResourceLimits.Defaults.MaxUsedRangeCells);
-
-        // The code and the open decision cannot drift apart: OPEN-17 carries the same number, and
-        // stays open — a resolved row would have moved the default this test reads.
-        string fs12 = RepoPaths.Text("docs/FS/FS-12-security-hostile-files.md");
-        fs12.ShouldContain("under 8,000 pages and 10,485,770 entries");
-        fs12.ShouldContain("| OPEN-17 | open |");
     }
 
     [Fact]

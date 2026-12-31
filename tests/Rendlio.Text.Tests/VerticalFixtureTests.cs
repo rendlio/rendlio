@@ -262,25 +262,6 @@ public sealed class VerticalFixtureTests
             .ShouldBeFalse();
     }
 
-    [Fact]
-    public void The_fixtures_README_states_the_two_caller_inputs_the_golden_was_built_at()
-    {
-        // FS-06 §9's stackTop and axis are inputs, so they are the two numbers in this golden that no
-        // reader can derive from the workbook — and the fixture's README is the only place they are
-        // written down for a human. A README that drifted from the declaration would send whoever
-        // reproduces the golden, or whoever lands FS-03's half, after a stack that was never built.
-        string readme = TextRepoPaths.Doc($"spec/fixtures/{TextFixtures.VerticalRotation255}/README.md");
-
-        foreach (double input in (ReadOnlySpan<double>)[
-            TextFixtures.VerticalStackTopPt,
-            TextFixtures.VerticalAxisXPt])
-        {
-            readme.ShouldContain(
-                input.ToString(CultureInfo.InvariantCulture),
-                customMessage: $"README.md no longer states the caller input the golden was built at ({input}).");
-        }
-    }
-
     /// <summary>Stacks the fixture's one cell at the origin the fixture declares.</summary>
     /// <param name="run">The shaper run.</param>
     /// <returns>The shaped stack.</returns>

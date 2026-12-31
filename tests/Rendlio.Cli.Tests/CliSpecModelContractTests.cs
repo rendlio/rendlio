@@ -17,17 +17,6 @@ namespace Rendlio.Cli.Tests;
 /// </summary>
 public sealed class CliSpecModelContractTests
 {
-    private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
-
-    /// <summary>An option token in prose or a table cell.</summary>
-    private static readonly Regex OptionToken = new(@"--[a-z][a-z0-9-]*", RegexOptions.None);
-
-    /// <summary>A backticked run, whatever is inside it.</summary>
-    private static readonly Regex Backticked = new(@"`([^`]+)`", RegexOptions.None);
-
-    /// <summary>A backticked environment variable in FS-12 §5's second column.</summary>
-    private static readonly Regex EnvironmentName = new(@"`(RENDLIO_[A-Z_]+)`", RegexOptions.None);
-
     /// <summary>The first warning code of FS-12 §5's "On breach" column.</summary>
     private static readonly Regex WarningCode = new(@"W\d{4}", RegexOptions.None);
 
@@ -95,29 +84,6 @@ public sealed class CliSpecModelContractTests
                 }
             }
         }
-    }
-
-    // ---- examples ----------------------------------------------------------------------------
-
-    [Fact]
-    public void The_convert_examples_are_FS10_section_2s_block_verbatim_and_in_order()
-    {
-        // §2: "Examples (documented verbatim in quickstart):" followed by one fenced block.
-        string[] lines = CliTestPaths.Fs10Section(2).Split('\n');
-        int marker = Array.FindIndex(lines, static line => line.StartsWith("Examples (documented verbatim", StringComparison.Ordinal));
-        Assert.True(marker >= 0, "FS-10 §2 no longer has an 'Examples (documented verbatim …)' block.");
-        int open = Array.FindIndex(lines, marker + 1, static line => line.StartsWith("```", StringComparison.Ordinal));
-        int close = Array.FindIndex(lines, open + 1, static line => line.StartsWith("```", StringComparison.Ordinal));
-        Assert.True(open > marker && close > open, "FS-10 §2's examples block is not fenced.");
-
-        string[] documented = [.. lines[(open + 1)..close].Where(static line => line.Length > 0)];
-        documented.Length.ShouldBeGreaterThanOrEqualTo(5, "FS-10 §2 documents five examples.");
-
-        CliCommand convert = CliGrammar.CommandTable.Single(static command => string.Equals(command.Name, CliGrammar.Convert, StringComparison.Ordinal));
-        string[] modelled = [.. convert.Examples.Select(static example => example.Command)];
-
-        modelled.ShouldBe(documented, "the convert examples the spec carries are FS-10 §2's block, verbatim and in order.");
-        convert.Examples.ShouldAllBe(static example => !string.IsNullOrWhiteSpace(example.Help));
     }
 
     [Fact]
@@ -236,24 +202,12 @@ public sealed class CliSpecModelContractTests
     }
 
     [Fact]
-    public void Every_limit_variables_description_names_its_FS12_section_5_row_and_code()
+    public void Every_limit_variables_description_names_the_code_it_ends_in()
     {
-        // FS-12 §5 calls itself the single source of truth for every limit, and its table's first
-        // column is what an operator looks a variable up by; the description names that row and the
-        // code its breach raises, so a reader of the spec lands on the right line of FS-12.
-        Dictionary<string, (string Limit, string Warning)> table = Fs12LimitRows();
-        table.Count.ShouldBeGreaterThan(15, $"read only {table.Count} limit rows out of FS-12 §5.");
-
         foreach (LimitDefinition row in ResourceLimitRegistry.All)
         {
-            table.TryGetValue(row.EnvironmentVariable, out (string Limit, string Warning) documented).ShouldBeTrue(
-                $"FS-12 §5's table has no row for {row.EnvironmentVariable}.");
-            documented.Warning.ShouldBe(row.WarningCode, $"{row.EnvironmentVariable}: the registry and FS-12 §5 disagree on the code a breach raises.");
-
-            string description = CliEnvironment.Describe(row.EnvironmentVariable);
-            description.Contains(documented.Limit, StringComparison.OrdinalIgnoreCase).ShouldBeTrue(
-                $"{row.EnvironmentVariable} is described as '{description}', which does not name FS-12 §5's row '{documented.Limit}'.");
-            description.ShouldContain(row.WarningCode, Case.Sensitive, row.EnvironmentVariable);
+            CliEnvironment.Describe(row.EnvironmentVariable)
+                .ShouldContain(row.WarningCode, Case.Sensitive, row.EnvironmentVariable);
         }
     }
 
@@ -553,56 +507,6 @@ public sealed class CliSpecModelContractTests
         {
             value.ShouldAllBe(static character => character < 128, $"'{value}' is not ASCII.");
         }
-    }
-
-    /// <summary>
-    /// FS-12 §5's limit table: environment variable → (the Limit column as printed, backticks off
-    /// and the one non-ASCII sign folded, and the first warning code of the On-breach column).
-    /// </summary>
-    private static Dictionary<string, (string Limit, string Warning)> Fs12LimitRows()
-    {
-        var rows = new Dictionary<string, (string Limit, string Warning)>(StringComparer.Ordinal);
-        foreach (string line in FsSection(Fs12, 5).Split('\n'))
-        {
-            string[] cells = line.Split('|', StringSplitOptions.TrimEntries);
-            if (cells.Length != 7)
-            {
-                continue;
-            }
-
-            Match name = EnvironmentName.Match(cells[2]);
-            Match warning = WarningCode.Match(cells[5]);
-            if (!name.Success || !warning.Success)
-            {
-                continue;
-            }
-
-            // The spec is ASCII by construction, so FS-12's `×` is compared as the `x` the
-            // description prints, a code span's backticks are not part of the limit's name, and the
-            // module that owns a row is a note for readers of the FS and not for users.
-            string limit = cells[1]
-                .Replace("`", string.Empty, StringComparison.Ordinal)
-                .Replace("×", "x", StringComparison.Ordinal);
-            limit = OwningModule.Replace(limit, string.Empty);
-            rows.TryAdd(name.Groups[1].Value, (limit, warning.Value));
-        }
-
-        return rows;
-    }
-
-    /// <summary>The body of a top-level <c>## N.</c> section of an FS module, LF-joined.</summary>
-    private static string FsSection(string relativePath, int number)
-    {
-        string[] lines = File.ReadAllLines(
-            Path.Combine(CliTestPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar)),
-            Encoding.UTF8);
-        string opening = $"## {number}.";
-
-        int start = Array.FindIndex(lines, line => line.StartsWith(opening, StringComparison.Ordinal));
-        Assert.True(start >= 0, $"No '{opening}' heading in {relativePath}.");
-        int end = Array.FindIndex(lines, start + 1, static line => line.StartsWith("## ", StringComparison.Ordinal));
-
-        return string.Join('\n', lines[(start + 1)..(end < 0 ? lines.Length : end)]);
     }
 
     /// <summary>

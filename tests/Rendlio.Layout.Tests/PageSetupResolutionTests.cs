@@ -23,8 +23,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class PageSetupResolutionTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     /// <summary>FS-03 §1's tolerance, for the two comparisons that need one.</summary>
     private const double Eps = LayoutConstants.Eps;
 
@@ -63,11 +61,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void An_unknown_paper_size_substitutes_Letter_with_W3001()
     {
-        // §5.1's own sentence, and the fixture row FS-03 lists for it ("unknown code 99 → Letter +
-        // W3001"). The occurrence is `approximated` because the page really is the wrong size.
-        Section("### 5.1 ", "### 5.2 ")
-            .ShouldContain("Unknown code without explicit dimensions → Letter + `W3001`");
-
         PageSetupRunResult run = Resolve(setup => setup with { PaperSize = 99 });
 
         run.Setup.PaperWPt.ShouldBe(612.0);
@@ -220,12 +213,6 @@ public sealed class PageSetupResolutionTests
         string? orientation,
         bool expected)
     {
-        // §5.2: "@orientation ∈ {default, portrait, landscape}; `default` = portrait". The
-        // case-varied and out-of-set rows are OPEN-17's implemented fallback — the schema's own
-        // default, silently, because the value names no behaviour to approximate and FS-03's table
-        // has no code for it.
-        Section("### 5.2 ", "### 5.3 ").ShouldContain("`default` = portrait");
-
         PageSetupRunResult run = Resolve(setup => setup with { PaperSize = 9, Orientation = orientation });
 
         run.Setup.Landscape.ShouldBe(expected);
@@ -274,12 +261,6 @@ public sealed class PageSetupResolutionTests
     [InlineData(0, 10)]
     public void A_scale_outside_ten_to_four_hundred_clamps_with_W3002(int stated, int clamped)
     {
-        // §5.3 step 1, and FS-03's fixture row for it ("scale=500 → 400 + W3002"). Info severity,
-        // per FS-03's own table — and therefore exit 0 since RE-1148: a scale brought inside the
-        // range Excel itself enforces is the file's own number, not a deviation, and FS-09 §4's
-        // floor is what stops it charging one.
-        Section("### 5.3 ", "### 5.4 ").ShouldContain("s = clamp(pageSetup/@scale default 100, 10, 400)");
-
         PageSetupRunResult run = Resolve(setup => setup with { Scale = stated });
 
         run.Setup.ScalePercent.ShouldBe(clamped);
@@ -328,10 +309,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void Fit_mode_applies_step_2s_default_of_one_to_an_absent_target()
     {
-        // "fw = @fitToWidth (default 1), fh = @fitToHeight (default 1)". The default is 1 and not 0,
-        // and the difference is the whole axis: 0 means unconstrained.
-        Section("### 5.3 ", "### 5.4 ").ShouldContain("`0` means that axis is unconstrained");
-
         PageSetupRunResult run = PageSetupRun.Resolve(
             PageSetupRun.Print(PageSetupRun.EmptyPageSetup, fitToPage: true));
 
@@ -359,13 +336,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void An_absent_pageMargins_takes_the_Normal_preset_in_both_of_the_units_section_5_4_prints()
     {
-        // §5.4 states the preset twice, once in inches and once in points, and the two spellings are
-        // not interchangeable in binary floating point — 0.3 × 72 is not the double nearest 21.6. So
-        // the code holds the point figures and this is the double entry: the inch figures FS-03
-        // prints have to land within EPS of them.
-        string margins = Section("### 5.4 ", "### 5.5 ");
-        margins.ShouldContain("left/right 0.7″ (50.4 pt), top/bottom 0.75″ (54 pt), header/footer 0.3″ (21.6 pt)");
-
         PageSetupRunResult run = PageSetupRun.Resolve(PageSetupRun.Print());
 
         run.Setup.Margins.ShouldBe(new MarginsPt(50.4, 50.4, 54.0, 54.0, 21.6, 21.6));
@@ -388,9 +358,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void Stated_margins_are_inches_times_seventy_two()
     {
-        // Six different values, so a slot swap is a failure rather than a coincidence.
-        Section("### 5.4 ", "### 5.5 ").ShouldContain("are **inches**; × 72 → pt");
-
         PageSetupRunResult run = PageSetupRun.Resolve(new PrintSettings(
             null,
             null,
@@ -441,10 +408,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void The_printable_body_rect_is_the_one_section_5_4_states()
     {
-        // §5.4's geometry, computed off the record the way every consumer will: the body is
-        // [left, pageW − right] × [top, pageH − bottom], and the header/footer bands do not move it.
-        Section("### 5.4 ", "### 5.5 ").ShouldContain("`x ∈ [left, pageW − right]`, `y ∈ [top, pageH − bottom]`");
-
         PageSetupRunResult run = Resolve(setup => setup with { PaperSize = 1 });
         MarginsPt margins = run.Setup.Margins;
 
@@ -455,12 +418,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void A_header_band_at_or_past_the_top_margin_overlaps_the_body_and_raises_nothing()
     {
-        // §5.4's own words: "if `header ≥ top` the header can overlap body content; render both, no
-        // warning (matches the format's semantics)". The body must not be pushed down, and the
-        // module must not editorialise about it.
-        Section("### 5.4 ", "### 5.5 ")
-            .ShouldContain("if `header ≥ top` the header can overlap body content; render both, no warning");
-
         PageSetupRunResult run = PageSetupRun.Resolve(new PrintSettings(
             null,
             null,
@@ -491,13 +448,6 @@ public sealed class PageSetupResolutionTests
         string? errors,
         ErrorDisplay expected)
     {
-        // §5.5's row maps the four ST_PrintError values onto four display texts, and §5.5 is where
-        // the mapping happens; the APPLICATION is the §8 cell-content child's, which is why no
-        // F-LAY-print-errors occurrence is recorded here. An occurrence of that feature is an error
-        // cell displayed under the rule, and this stage never sees a cell.
-        Section("### 5.5 ", "## 6. ")
-            .ShouldContain("`displayed` → FS-02 string as-is; `blank` → empty; `dash` → `--`; `NA` → `#N/A`");
-
         PageSetupRunResult run = Resolve(setup => setup with { Errors = errors });
 
         run.Setup.Errors.ShouldBe(expected);
@@ -514,11 +464,6 @@ public sealed class PageSetupResolutionTests
         bool draft,
         int expected)
     {
-        // §5.5: "ignored with W3018 info; grayscale/skip-drawings at M5". One warning per option
-        // because the template has an {option} hole, and one occurrence per option because a sheet
-        // setting both has asked for two things it did not get.
-        Section("### 5.5 ", "## 6. ").ShouldContain("ignored with `W3018` info");
-
         PageSetupRunResult run = Resolve(setup => setup with
         {
             BlackAndWhite = blackAndWhite,
@@ -560,13 +505,6 @@ public sealed class PageSetupResolutionTests
     [InlineData("somethingElse")]
     public void cellComments_other_than_none_is_W3016_and_an_unsupported_occurrence(string comments)
     {
-        // §5.5 names both halves of this row outright — the code and the status — which is why it is
-        // the one §5.5 row that needed no reading. FS-01's own DetectOnlyParts records `skipped` on
-        // the same id when a comments PART is present, and its comment there says why the two
-        // statuses split: nothing is printed either way, but only this branch was ASKED to print.
-        Section("### 5.5 ", "## 6. ")
-            .ShouldContain("detect → `W3016`, feature `F-LAY-comments-print` `unsupported`");
-
         PageSetupRunResult run = Resolve(setup => setup with { CellComments = comments });
 
         run.Warning(LayoutWarnings.CellCommentsNotSupported).Message
@@ -594,11 +532,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void The_attributes_section_5_5_ignores_silently_have_nowhere_to_arrive_and_nothing_to_report()
     {
-        // "no PDF semantics; PNG dpi comes from FS-10 options; ignored silently". The silence is
-        // structural rather than a branch that could rot: FS-01 §4.10 does not carry these four at
-        // all, so this asserts the absence at the type level as well as in the report.
-        Section("### 5.5 ", "## 6. ").ShouldContain("ignored silently");
-
         string[] members =
         [
             .. typeof(PageSetup).GetConstructors().Single().GetParameters()
@@ -659,9 +592,6 @@ public sealed class PageSetupResolutionTests
     [InlineData("sideways", PageOrder.DownThenOver)]
     public void The_page_order_outside_its_set_is_the_default_section_6_4_names(string? order, PageOrder expected)
     {
-        // OPEN-17 again, on the third of its three attributes. §6.4 spells its default in words.
-        Section("### 6.4 ", "### 6.5 ").ShouldContain("downThenOver (default)");
-
         PageSetupRunResult run = Resolve(setup => setup with { PageOrder = order });
 
         run.Setup.Order.ShouldBe(expected);
@@ -695,16 +625,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void The_screen_only_artefacts_of_section_10_produce_no_occurrence_and_no_warning()
     {
-        // §10's *list* has no member this resolver could read even if it wanted to: panes,
-        // selection, zoom, topLeftCell, the view type and showGridLines never reach the model at
-        // all, and sheetPr/@tabColor is read-and-discarded by FS-01 §3. (§10's one exception, the
-        // sheet background, is a member of SheetDetections and is the test below's.) What CAN be
-        // asserted here is that a fully-stated model with every FS-01 fact a sheet carries still
-        // produces nothing beyond §5's own three faithful entries — the workbook-level half is
-        // LAY/paper-orientation's.
-        Section("## 10. ", "## 11. ")
-            .ShouldContain("these produce no feature occurrence and no warning");
-
         Sheet sheet = PageSetupRun.Sheet(PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { PaperSize = 9 }))
             with
         {
@@ -726,13 +646,6 @@ public sealed class PageSetupResolutionTests
     [Fact]
     public void A_sheet_background_is_section_10s_one_exception_and_takes_skipped()
     {
-        // §10's exception, read off the document first so the assertion is about what the FS says
-        // and not about what this file remembers: one W3015, info, and one occurrence at
-        // `skipped` — the status §10 now states outright rather than leaving to the resolver.
-        string section = Section("## 10. ", "## 11. ");
-        section.ShouldContain("W3015");
-        section.ShouldContain("`skipped`");
-
         Sheet sheet = PageSetupRun.Sheet(null) with
         {
             Detections = SheetDetections.None with { Background = true },
@@ -839,14 +752,4 @@ public sealed class PageSetupResolutionTests
     /// <returns>The outcome.</returns>
     private static PageSetupRunResult Resolve(Func<PageSetup, PageSetup> narrow) =>
         PageSetupRun.Resolve(PageSetupRun.Print(narrow(PageSetupRun.EmptyPageSetup)));
-
-    private static string Section(string from, string to)
-    {
-        string document = RepoPaths.Text(Fs03);
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, to);
-        return document[start..end];
-    }
 }

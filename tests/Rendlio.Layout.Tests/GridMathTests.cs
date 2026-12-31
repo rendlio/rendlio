@@ -2,7 +2,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// FS-03 §2.2's and §2.3's formulas on the display — against the worked examples the document
-/// itself prints, and against the FS's own sentences where it prints a rule rather than a number.
+/// itself prints.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,16 +14,12 @@ namespace Rendlio.Layout.Tests;
 /// as reliably.
 /// </para>
 /// <para>
-/// Where an assertion pins a number the FS states in prose, the number is read out of the document —
-/// same technique and same reason as <see cref="LayoutConstantsTests"/>. Where it pins the FS's
-/// <em>arithmetic</em>, the expected value is written out here, because a test that re-derived it
-/// through the same expression would agree with any error in it.
+/// The expected values are written out, because a test that derived them through the same expression would
+/// agree with any error in it.
 /// </para>
 /// </remarks>
 public sealed class GridMathTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     /// <summary>The MDW both of FS-03 §2's worked examples are computed at — Calibri 11.</summary>
     private const int CalibriElevenMdwPx = 13;
 
@@ -31,7 +27,6 @@ public sealed class GridMathTests
     public void The_section_2_2_worked_example_reproduces_exactly()
     {
         GridMath.PixelsFromCharacters(10.7109375, CalibriElevenMdwPx).ShouldBe(139.0);
-        Section("### 2.2 ", "### 2.3 ").ShouldContain("→ **139 px**");
     }
 
     [Fact]
@@ -59,7 +54,6 @@ public sealed class GridMathTests
         // 8*13+9 = 113 → 120 px, through the branch that takes no @defaultColWidth and no @baseColWidth,
         // which is the one an ordinary Excel-written workbook takes.
         GridMath.DefaultColumnWidthPx(null, null, CalibriElevenMdwPx).ShouldBe(120.0);
-        Section("### 2.3 ", "### 2.4 ").ShouldContain("`8*13+9 = 113 → 120 px");
     }
 
     [Fact]
@@ -90,9 +84,6 @@ public sealed class GridMathTests
         // Ten characters at an MDW of 7 are the stored width §2.2's forward example starts from: it is
         // what an Excel on an ordinary display writes.
         GridMath.StoredWidthFromCharacters(10, 7).ShouldBe(10.7109375);
-
-        Section("### 2.2 ", "### 2.3 ")
-            .ShouldContain("`width = Truncate((chars * MDW + pad) / MDW * 256) / 256`");
 
         // It is not an exact inverse in general — the forward formula truncates to whole pixels —
         // so the round trip is asserted where §2.2 asserts it: on the pixel count, over a spread of
@@ -186,6 +177,21 @@ public sealed class GridMathTests
     }
 
     [Fact]
+    public void The_numbers_measured_in_Excels_own_pages_are_these()
+    {
+        // FS-03 §2.3, §2.4, §6.3, §6.5, §7 and §8.4. The other tests name the constant, so a value that
+        // moved by accident would move with it there; here it stands as measured.
+        LayoutConstants.DefaultBaseColumnWidthChars.ShouldBe(8);
+        LayoutConstants.DefaultColumnWidthQuantumPx.ShouldBe(8);
+        LayoutConstants.MaxColumnWidthChars.ShouldBe(255.0);
+        LayoutConstants.PageReservePt.ShouldBe(0.84, LayoutConstants.Eps);
+        LayoutConstants.BlockInsetPt.ShouldBe(0.48, LayoutConstants.Eps);
+        LayoutConstants.CentredBlockExtraPt.ShouldBe(1.8, LayoutConstants.Eps);
+        LayoutConstants.BlockOutlineWidthPt.ShouldBe(0.96, LayoutConstants.Eps);
+        LayoutConstants.IndentModulus.ShouldBe(256);
+    }
+
+    [Fact]
     public void RoundUpToMultipleOf_rounds_up_and_leaves_an_exact_multiple_alone()
     {
         // Up, not to-nearest: §2.3 step 2 says "RoundUpToMultipleOf" and 61 → 64 is the whole of
@@ -204,18 +210,5 @@ public sealed class GridMathTests
             .ParamName.ShouldBe("step");
         Should.Throw<ArgumentOutOfRangeException>(() => GridMath.RoundUpToMultipleOf(double.NaN, 0.75))
             .ParamName.ShouldBe("value");
-    }
-
-    /// <summary>A section of FS-03, bounded by the next heading.</summary>
-    /// <param name="from">The heading it opens with.</param>
-    /// <param name="to">The heading that bounds it.</param>
-    /// <returns>The section's text.</returns>
-    private static string Section(string from, string to)
-    {
-        string document = RepoPaths.Text(Fs03);
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
     }
 }

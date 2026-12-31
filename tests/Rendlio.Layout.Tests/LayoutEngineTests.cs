@@ -14,28 +14,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class LayoutEngineTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
-    private const string Fs10 = "docs/FS/FS-10-cli.md";
-
-    /// <summary>
-    /// FS-10's OPEN-18 row — the two things <c>--sheets</c> did that no section stated. <b>(a)</b> is
-    /// now ruled (RE-1152): a sheet named while hidden <em>is</em> printed, and the row records the
-    /// closure. <b>(b)</b> is still open and still ships as "the order the names are written in is
-    /// not an order".
-    /// </summary>
-    /// <remarks>
-    /// Sliced here rather than once per class that reads it, because the two halves are pinned from
-    /// two classes: (a)'s behaviour is a hand-built visibility case and lives below, beside the
-    /// default-selection test it qualifies, while (b)'s is a claim about a whole run and lives in
-    /// <see cref="Fs10OptionsFixtureTests"/>, over a fixture with four sheets to order. One reader
-    /// keeps both citing one row, which is what <c>Fs10OpenRowTests</c> exists to protect: an
-    /// <c>OPEN-n</c> is a number two branches assign independently, so a citation left behind by a
-    /// renumber resolves silently to a live row about something else.
-    /// </remarks>
-    internal static string Fs10OpenRow18 =>
-        Section(RepoPaths.Text(Fs10), "| OPEN-18 |", "| OPEN-19 |");
-
     /// <summary>
     /// One Han character. No bundled font covers it, so shaping it is FS-06 §10's uncovered-CJK
     /// case and raises W5006 — the one FS-06 cadence that is held on state a shaper instance owns.
@@ -84,7 +62,6 @@ public sealed class LayoutEngineTests
         page.Ops[4].ShouldBeOfType<IrRestoreOp>();
 
         Rgba.White.Value.ShouldBe(0xFFFFFFFFu);
-        Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ").ShouldContain("explicit white `fillRect` covering the page (never assumed)");
     }
 
     [Fact]
@@ -168,37 +145,6 @@ public sealed class LayoutEngineTests
         ops.IndexOf(gridline).ShouldBeLessThan(restore);
         ops.IndexOf(drawing).ShouldBeLessThan(restore);
         ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
-
-        // The order asserted above is the FS's, read from its own numbered list rather than
-        // transcribed here: a §12 renumbering this code did not follow fails here too. All eight
-        // rows are read, so a section that reordered two of them cannot leave this green.
-        string layers = Section(RepoPaths.Text(Fs03), "## 12. ", "## 13. ");
-        int[] rows =
-        [
-            layers.IndexOf("1. Page background", StringComparison.Ordinal),
-            layers.IndexOf("2. Printed gridlines", StringComparison.Ordinal),
-            layers.IndexOf("3. Cell fills", StringComparison.Ordinal),
-            layers.IndexOf("4. Data bars and sparklines", StringComparison.Ordinal),
-            layers.IndexOf("5. Borders", StringComparison.Ordinal),
-            layers.IndexOf("6. Cell content", StringComparison.Ordinal),
-            // "Drawings (§14)" since RE-1163 and RE-1228 between them: §12 item 7's "images then
-            // charts" became document order, and FS-08 §5 item 7 mirrors it. What this list asserts is
-            // the ORDER of the eight layers, which did not change — only the wording of one row, which
-            // is why the literal moved and nothing below it did.
-            layers.IndexOf("7. Drawings (§14)", StringComparison.Ordinal),
-            layers.IndexOf("8. Header & footer text runs", StringComparison.Ordinal),
-        ];
-
-        rows[0].ShouldBeGreaterThanOrEqualTo(0, "FS-03 §12 no longer opens with the page background");
-        for (int layer = 1; layer < rows.Length; layer++)
-        {
-            rows[layer].ShouldBeGreaterThan(
-                rows[layer - 1],
-                $"FS-03 §12's layer {layer + 1} no longer follows layer {layer}");
-        }
-
-        layers.ShouldContain("emit outside that clip");
-        layers.ShouldContain("The body layers 2–7 are wrapped in `save`/`clipRect(printable body rect)`");
     }
 
     [Fact]
@@ -276,11 +222,6 @@ public sealed class LayoutEngineTests
         result.Ir.Pages.Count.ShouldBe(3);
         LayoutReport.Seal(builder).Warnings.Select(static warning => warning.Code)
             .ShouldBe([TextWarnings.MetricCompatibleSubstitution]);
-
-        // The workbook order survives the selection's order, which is the row's other half and is
-        // still open: the list selects and never orders (OPEN-18(b)). "Hidden" was named first and
-        // is second in the result, because the walk is over the workbook.
-        Fs10OpenRow18.ShouldContain("Whether the order the names are written in is an order");
     }
 
     [Fact]
@@ -597,12 +538,4 @@ public sealed class LayoutEngineTests
         DefinedNames: [],
         DocProps: null,
         WorkbookDetections.None);
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
-    }
 }

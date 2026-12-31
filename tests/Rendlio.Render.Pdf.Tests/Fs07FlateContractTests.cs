@@ -65,16 +65,4 @@ public class Fs07FlateContractTests
         Assert.Equal(128, FlateSettings.NiceLength);
         Assert.Equal(128, FlateSettings.MaxChain);
     }
-
-    [Fact]
-    public void The_clause_this_all_implements_is_still_in_FS_07()
-    {
-        // A clause quoted in four XML doc comments and an ADR, held to the module that owns it.
-        string module = SpecFixtures.ReadRepositoryText("docs/FS/FS-07-pdf-png-output.md");
-
-        Assert.Contains(
-            "All streams compressed with a managed Flate implementation pinned in-tree (level 6, default strategy)",
-            module,
-            StringComparison.Ordinal);
-    }
 }

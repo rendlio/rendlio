@@ -90,9 +90,7 @@ row that puts an LF-writing emitter through it.
 ## Assertions
 
 In `tests/Rendlio.Cli.Tests/CliSpecSnapshotTests.cs` and in
-`tests/Rendlio.Cli.Tests/CliSpecModelContractTests.cs`. **Every method name below
-is checked to exist** by `The_fixture_readme_names_real_tests_the_regeneration_command_and_its_FS10_row`,
-which also holds this file to naming the regeneration command above and FS-10's Fixtures row.
+`tests/Rendlio.Cli.Tests/CliSpecModelContractTests.cs`.
 
 The snapshot:
 
@@ -134,22 +132,16 @@ The tool:
 
 The promise:
 
-- `The_stability_promise_is_FS10_section_9_verbatim` — the constant the generator and the failure
-  message quote is §9's sentence, not a paraphrase.
-- `The_promise_is_quoted_where_the_generator_and_the_tool_are_read` — in the generator's doc comment
-  and in the tool's README.
 
 The model the file is rendered from, held against FS-10, FS-12 and the parser rather than against
 the file:
 
 - `The_argument_rows_are_the_ones_FS10_sections_2_and_3_write`
 - `Every_positional_argument_row_is_written_in_its_commands_usage_line`
-- `The_convert_examples_are_FS10_section_2s_block_verbatim_and_in_order`
 - `Every_other_example_is_an_invocation_FS10_section_3_spells`
 - `The_required_row_is_the_output_option_and_the_parser_refuses_convert_without_it`
 - `Every_environment_pairing_is_one_FS10_section_7_names_and_every_flagged_variable_is_paired_once`
 - `Every_recognised_variable_is_described_in_one_ascii_line_and_nothing_else_is`
-- `Every_limit_variables_description_names_its_FS12_section_5_row_and_code`
 - `The_exit_code_meanings_are_the_Meaning_column_of_FS10_section_4`
 - `Every_row_is_M1_and_the_registry_entry_that_owns_the_surface_agrees`
 - `The_value_hint_is_the_usage_lines_placeholder`
@@ -161,6 +153,3 @@ the file:
   and compared with the grammar row it came from, in the grammar's order; the snapshot pins the
   bytes, this pins the mapping.
 
-The document's own side — that FS-10 §8's fenced block keeps saying what this file is measured
-against — is `The_cli_spec_family_block_carries_the_product_segment_without_moving_the_binary` in
-`tests/Rendlio.Cli.Tests/FamilyContractSpineTests.cs`.

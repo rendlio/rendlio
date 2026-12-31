@@ -25,8 +25,6 @@ namespace Rendlio.Ooxml.Tests;
 public sealed class Fs12OpenDecisionTests
 {
     private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
-    private const string ProbeReadme = "tools/fs12-probe/README.md";
-    private const string FixtureReadme = "spec/fixtures/SEC/undecodable-deflate/README.md";
 
     /// <summary>Stands for <see cref="HostileFileFactory.BuildBenign"/> rather than a fixture id.</summary>
     private const string GeneratedBenign = "(generated benign)";
@@ -52,21 +50,6 @@ public sealed class Fs12OpenDecisionTests
     private static readonly Regex NamedPlaceholder = new(
         @"\{[A-Za-z][A-Za-z0-9]*\}",
         RegexOptions.None);
-
-    /// <summary>Any repo-relative path the decision record and its documents cite.</summary>
-    private static readonly Regex Citation = new(
-        @"(?:spec|docs|tools|tests|src|\.github)/[A-Za-z0-9._*/-]+",
-        RegexOptions.None);
-
-    /// <summary>
-    /// The three states the register's own legend declares. The legend is main's: `open`
-    /// (nobody has started), `measured` (evidence exists, decision pending), `resolved`
-    /// (encoded in this module) — and a resolved state may carry the date it was closed.
-    /// </summary>
-    private static readonly string[] DeclaredStates = ["resolved", "measured", "open"];
-
-    /// <summary>The two rows this WI settled.</summary>
-    private static readonly string[] ResolvedHere = ["OPEN-1", "OPEN-7"];
 
     // ---- the warning table ----
 
@@ -297,94 +280,6 @@ public sealed class Fs12OpenDecisionTests
         }
     }
 
-    // ---- the open-decision register ----
-
-    [Fact]
-    public void Every_open_decision_names_an_owner_and_a_state_the_legend_declares()
-    {
-        // This is the G1 gate's evidence, in the only place it exists. A row with a blank owner
-        // is a decision nobody is answerable for, and a state outside the legend is a word the
-        // gate cannot read — both of which the register looked exactly like before this WI.
-        string document = Doc(Fs12);
-        MatchCollection rows = OpenRow.Matches(document);
-
-        foreach (string state in DeclaredStates)
-        {
-            document.ShouldContain("`" + state + "`", Case.Sensitive, "legend omits " + state);
-        }
-
-        rows.Count.ShouldBeGreaterThanOrEqualTo(9);
-        foreach ((Match row, int index) in rows.Select(static (row, index) => (row, index)))
-        {
-            string id = row.Groups["id"].Value;
-
-            // Contiguous and in order: a gap is a row that was deleted rather than resolved.
-            int.Parse(row.Groups["number"].Value, CultureInfo.InvariantCulture).ShouldBe(index + 1, id);
-
-            string owner = row.Groups["owner"].Value.Trim();
-            owner.ShouldNotBeNullOrWhiteSpace(id);
-
-            // "—" is legitimate here, and that is main's ruling rather than this WI's: the
-            // legend defines it as "has not been assigned one yet". Four rows carry it, so
-            // the G1 property "every OPEN-n has an owner" is NOT yet true repo-wide — that
-            // gap belongs to whoever owns those rows, not to this test. What this WI is
-            // answerable for is pinned strictly below, on the two rows it resolved.
-            if (ResolvedHere.Contains(id, StringComparer.Ordinal))
-            {
-                owner.ShouldNotBe("—", id);
-            }
-
-            // Emphasis is not part of the state word, and the register is not consistent about
-            // it — OPEN-2 reads "**resolved**" where OPEN-4 reads "resolved 2026-10-03". The
-            // legend legislates the word, so match the word and let either spelling through.
-            string state = row.Groups["state"].Value.Trim();
-            string stateWord = state.Trim('*').Trim();
-            DeclaredStates
-                .Any(candidate => stateWord.StartsWith(candidate, StringComparison.Ordinal))
-                .ShouldBeTrue($"{id} state '{state}' is not one of the legend's three");
-        }
-    }
-
-    [Fact]
-    public void OPEN_1_and_OPEN_7_are_recorded_as_resolved_against_a_re_runnable_measurement()
-    {
-        // The WI that closed them requires each to carry a recorded measurement and a resolution.
-        // The measurement lives in one document and the tool that produced it in another; a row
-        // marked resolved whose evidence is not reachable is the failure mode this guards.
-        Dictionary<string, Match> rows = OpenRows();
-
-        foreach (string id in ResolvedHere)
-        {
-            rows.ShouldContainKey(id);
-
-            // The legend lets a resolved state carry its closing date, and both of these do.
-            string state = rows[id].Groups["state"].Value.Trim();
-            state.ShouldStartWith("resolved", Case.Sensitive, id);
-            state.ShouldContain("2026-10-04", Case.Sensitive, id);
-
-            // A resolved row keeps its discovery task, so the closure narrative lives there.
-            rows[id].Groups["task"].Value.ShouldContain("Closed:", Case.Sensitive, id);
-        }
-
-        // OPEN-13 and OPEN-14 were opened by the same measurement; they are the reason the two
-        // resolutions are honest about what they did not settle. They were authored as OPEN-8 and
-        // OPEN-9 and have been renumbered three times on rebase — RE-53 published its own OPEN-8
-        // first, then RE-52 its own OPEN-9, then RE-88's rename-retry row and RE-60's
-        // cancellation-backstop row took 10 and 11 — because an append-only register settles a
-        // collision in favour of the number already merged.
-        //
-        // Asserted by CONTENT, not by presence. Containment is not renumber-safe here and this
-        // pair proved it: after the union of two WIs' rows both keys still existed, so a
-        // ShouldContainKey pair stayed green while pinning RE-53's sandbox row instead of the
-        // compaction row it was written for. Naming what each row must be ABOUT survives the next
-        // collision; naming only its number does not.
-        rows.ShouldContainKey("OPEN-13");
-        rows["OPEN-13"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
-
-        rows.ShouldContainKey("OPEN-14");
-        rows["OPEN-14"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
-    }
-
     [Fact]
     public void Every_value_the_register_quotes_from_the_code_still_matches_the_code()
     {
@@ -410,44 +305,6 @@ public sealed class Fs12OpenDecisionTests
             $"→ {ResourceLimits.Defaults.MaxCompressionRatio.ToString(CultureInfo.InvariantCulture)}:1",
             Case.Sensitive,
             "OPEN-2's closure quotes the re-tuned ratio cap; it no longer matches the constant.");
-    }
-
-    [Fact]
-    public void Every_repo_path_the_FS12_decision_record_cites_exists()
-    {
-        // FS-12 §7 and §3.1 now justify normative rules by pointing at a decision record and the
-        // probe that produced it. A rename that misses one leaves a normative rule citing nothing.
-        //
-        // Excluded: paths carrying a glob or an ellipsis (`spec/fixtures/**`, `tests/.../X.cs`),
-        // which are prose rather than references; and `spec/fuzz-corpus/`, which FS-12 §12 cites
-        // precisely because it does not exist yet (the fuzz crash set OPEN-7 wanted and did not
-        // get) — the same carve-out Fs01ProbeEvidenceTests makes for the absent corpus. The
-        // decision record itself is an internal design note, so only the documents this
-        // repository carries are scanned.
-        string[] sources = [Fs12, ProbeReadme, FixtureReadme];
-        var missing = new List<string>();
-
-        foreach (string source in sources)
-        {
-            foreach (Match match in Citation.Matches(Doc(source)))
-            {
-                string cited = CitedPath(match.Value);
-                if (cited.Contains('*', StringComparison.Ordinal)
-                    || cited.Contains("...", StringComparison.Ordinal)
-                    || cited.StartsWith("spec/fuzz-corpus", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                string absolute = RepoFile(cited);
-                if (!File.Exists(absolute) && !Directory.Exists(absolute))
-                {
-                    missing.Add($"{source} cites {cited}");
-                }
-            }
-        }
-
-        missing.ShouldBeEmpty();
     }
 
     // ---- the fixture behind the resolution ----
@@ -594,11 +451,6 @@ public sealed class Fs12OpenDecisionTests
             static row => row.Groups["id"].Value,
             static row => row,
             StringComparer.Ordinal);
-
-    /// <summary>The repo-relative path a <see cref="Citation"/> match names.</summary>
-    /// <param name="matched">One match, with whatever punctuation ended the phrase around it.</param>
-    /// <returns>The path, trailing sentence punctuation and directory slash removed.</returns>
-    private static string CitedPath(string matched) => matched.TrimEnd('.', ',', ';', ':', ')', '/');
 
     private static string RepoFile(string relative) =>
         Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar));

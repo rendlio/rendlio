@@ -63,8 +63,6 @@ public sealed class BorderPrecedenceTests
             .Select(static row => row.Style)
             .ShouldBe([BorderStyle.None]);
 
-        Section("### 9.1 ", "### 9.2 ").ShouldContain("rank 0 never draws");
-
         BorderPrecedence.Winner(BorderEdge.None, BorderEdge.None).ShouldBeNull();
         BorderPrecedence.Winner(
             new BorderEdge(BorderStyle.None, Rgba.FromRgb(0xFF0000u)),

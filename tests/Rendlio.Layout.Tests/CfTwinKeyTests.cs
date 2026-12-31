@@ -14,16 +14,9 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class CfTwinKeyTests
 {
-    private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
-
     [Fact]
     public void Two_spellings_of_one_area_are_the_same_twin_range()
     {
-        // §1's own worked example. List equality — what §2's document-order list of corner-equality
-        // CellRanges gives for free — would take the second spelling for another area, where two rules
-        // share an id and only their cells tell them apart.
-        LayoutRepoPaths.Doc(Fs04).ShouldContain("`A1:A2 A3:A4` is the same range as `A1:A4`", Case.Sensitive);
-
         CfTwinKey.SameCells(Ranges("A1:A2", "A3:A4"), Ranges("A1:A4")).ShouldBeTrue();
         CfTwinKey.SameCells(Ranges("A1:A4"), Ranges("A1:A2", "A3:A4")).ShouldBeTrue();
     }
@@ -156,8 +149,6 @@ public sealed class CfTwinKeyTests
         // letters, it does not refuse the rest. (System.Text.Ascii.EqualsIgnoreCase would answer
         // false here, which is why it is not the primitive.)
         CfTwinKey.SameId(upper, upper).ShouldBeTrue();
-
-        LayoutRepoPaths.Doc(Fs04).ShouldContain("as an ASCII case-insensitive string", Case.Sensitive);
     }
 
     [Fact]

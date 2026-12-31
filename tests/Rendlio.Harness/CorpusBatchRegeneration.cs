@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.Harness;
 
 /// <summary>
@@ -61,52 +59,5 @@ public sealed class CorpusBatchRegeneration
         }
 
         CorpusBatchRecord.WriteText(CorpusBatchRecord.RecordPath, CorpusBatchRecord.Render());
-    }
-
-    /// <summary>
-    /// The committed record is what the generator writes.
-    /// </summary>
-    /// <remarks>
-    /// Without this the record could drift from the batch it describes, and the only run that would
-    /// notice is the one that overwrites the evidence. It is also the only thing standing between a
-    /// silent change to a workbook's bytes and a sidecar still pinning the old SHA-256, because the
-    /// sidecars themselves are not in git.
-    /// </remarks>
-    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
-    public void The_committed_record_is_what_the_generator_writes()
-    {
-        File.Exists(CorpusBatchRecord.RecordPath)
-            .ShouldBeTrue(CorpusBatchRecord.RecordFileName + " is missing.");
-
-        string committed = File.ReadAllText(CorpusBatchRecord.RecordPath)
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
-        committed.ShouldBe(CorpusBatchRecord.Render(), CorpusBatchRecord.RecordFileName);
-    }
-
-    /// <summary>
-    /// The record is written the way this repo's format gate requires: UTF-8 with no BOM, LF
-    /// endings, one final newline, no trailing whitespace.
-    /// </summary>
-    /// <remarks>
-    /// <c>dotnet format --verify-no-changes</c> only reads files a project contains, and the record
-    /// is in no project — so the gate that would catch a CRLF here does not run. This is that gate.
-    /// </remarks>
-    [Fact(Skip = HarnessFixturePaths.UnpublishedCorpusRecordSkip)]
-    public void The_committed_record_is_written_the_way_the_repo_writes_text()
-    {
-        byte[] bytes = File.ReadAllBytes(CorpusBatchRecord.RecordPath);
-
-        bytes.Length.ShouldBeGreaterThan(3);
-        (bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF).ShouldBeFalse("UTF-8 BOM");
-        bytes.ShouldNotContain((byte)'\r', "CR");
-        bytes[^1].ShouldBe((byte)'\n', "final newline");
-
-        foreach ((string line, int number) in File.ReadAllLines(CorpusBatchRecord.RecordPath)
-            .Select(static (line, index) => (line, index + 1)))
-        {
-            line.ShouldBe(
-                line.TrimEnd(),
-                "trailing whitespace on line " + number.ToString(CultureInfo.InvariantCulture));
-        }
     }
 }

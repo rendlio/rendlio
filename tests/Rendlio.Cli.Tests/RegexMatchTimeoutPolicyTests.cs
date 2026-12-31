@@ -12,7 +12,7 @@ namespace Rendlio.Cli.Tests;
 /// reports — at sizes measured in tens of kilobytes, with no adversary anywhere near the input. So
 /// the budget guards nothing it could not also guard by simply finishing, and it can only fire for
 /// the wrong reason. It has:
-/// <c>Fs12OpenDecisionTests.Every_repo_path_the_FS12_decision_record_cites_exists</c> failed a
+/// a test over four markdown files failed a
 /// full-suite run with a <see cref="RegexMatchTimeoutException"/> under parallel load — a
 /// class that finishes in 162 ms, starved out of a 5 s budget it had a ~30x margin against, on
 /// four markdown files it scans linearly.

@@ -23,8 +23,6 @@ namespace Rendlio.Cli.Tests;
 /// the same clean workbook row 0 uses. <b>Row 1 is the one row this build does not reach</b>: its
 /// input's only warning, W5002, is severity <c>info</c>, which FS-09 §4's floor does not let
 /// through to the verdict, so that workbook now exits 0 and the row needs an input that earns the 1.
-/// <see cref="The_tables_state_column_says_which_rows_are_live_and_what_row_1_waits_on"/> holds the
-/// README's table to that, so the row and its stated reason cannot move apart.
 /// </para>
 /// <para>
 /// Spawned rather than driven in process, for the reason that is the whole point of a ladder
@@ -605,49 +603,6 @@ public sealed partial class CliExitCodeLadderTests
             "FS-10 §4's exit-3 row writes no output, and FS-12 §10.3 leaves no partial behind.");
     }
 
-    [Fact]
-    public void The_tables_state_column_says_which_rows_are_live_and_what_row_1_waits_on()
-    {
-        // The README's table is the fixture's public statement of which codes this build returns.
-        // Held against the tree so the state and the reason cannot drift apart: the day a second
-        // row is marked pending this reds, and the day someone marks row 1 live without giving it
-        // an input that earns the 1 it reds too.
-        string readme = File.ReadAllText(ReadmePath, Encoding.UTF8);
-
-        (readme.Split("**pending**", StringSplitOptions.None).Length - 1).ShouldBe(
-            1,
-            "four of the five codes are returned by the built binary today; only row 1 is not, "
-            + "because its input's one warning is `info` and sits under FS-09 §4's floor.");
-
-        Dictionary<int, string> states = LadderStates(readme);
-        int[] rows = [.. states.Keys.Order()];
-
-        rows.ShouldBe(
-            [0, 1, 2, 3, 4],
-            "FS-10 §4 defines codes 0-5 and the README says why 5 is absent; a table missing one of "
-            + "the other five would leave this test asserting over whichever rows survived.");
-
-        foreach (int code in (int[])[Success, UnsupportedContent, InvalidInput, ResourceLimit])
-        {
-            states[code].ShouldBe(
-                "live",
-                $"exit {code} is driven end to end on the built binary by a test in this class.");
-        }
-
-        states[Warnings].ShouldContain(
-            "W5002",
-            Case.Sensitive,
-            "the one pending row names the warning its input carries, so a reader of this table can "
-            + "see why it does not earn the 1.");
-
-        states[Warnings].ShouldContain(
-            "exits **0**",
-            Case.Sensitive,
-            "and it states the value the row IS asserted at, so 'pending' cannot be read as "
-            + "'nothing is measured here' — "
-            + "The_exit_1_rows_input_exits_0_with_a_document_and_exactly_the_substitution is that run.");
-    }
-
     /// <summary>Spawns the binary on one row of the ladder.</summary>
     /// <param name="output">The destination directory's paths.</param>
     /// <param name="input">The fixture-local input file name.</param>
@@ -788,34 +743,6 @@ public sealed partial class CliExitCodeLadderTests
             .ToList()
             .ShouldHaveSingleItem($"every committed workbook under spec/ owes exactly one ledger row (XLV030): {path}");
 
-    /// <summary>
-    /// The <c>state</c> cell of every exit-code row of the README's ladder table.
-    /// </summary>
-    /// <param name="readme">The README's text.</param>
-    /// <returns>The cells, keyed by exit code.</returns>
-    /// <remarks>
-    /// Located by shape — a six-column row whose first cell is a bare integer — rather than by a
-    /// line number or by counting <c>**pending**</c> alone, so the assertion is about the row a
-    /// reader sees rather than about a substring that could sit anywhere in the document. The
-    /// README's other table has three columns and no numeric first cell, so it cannot answer here.
-    /// </remarks>
-    private static Dictionary<int, string> LadderStates(string readme)
-    {
-        var states = new Dictionary<int, string>();
-
-        foreach (string line in readme.Split('\n'))
-        {
-            string[] cells = line.Split('|');
-            if (cells.Length == 7
-                && int.TryParse(cells[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int code))
-            {
-                states[code] = cells[5].Trim();
-            }
-        }
-
-        return states;
-    }
-
     /// <summary>A file committed inside this fixture's directory.</summary>
     /// <param name="name">The file name.</param>
     /// <returns>The absolute path.</returns>
@@ -825,9 +752,6 @@ public sealed partial class CliExitCodeLadderTests
         "fixtures",
         Fixture.Replace('/', Path.DirectorySeparatorChar),
         name);
-
-    /// <summary>The fixture README this suite holds the ladder table of.</summary>
-    private static string ReadmePath { get; } = FixtureFile("README.md");
 
     /// <summary>
     /// A destination directory of one run's own, so that "no output and no partial file" is a

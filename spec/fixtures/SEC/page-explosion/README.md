@@ -101,8 +101,6 @@ dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~PageExplosion
   reads the record the engine was built over.
 - `The_generator_is_deterministic_small_and_packs_stored` — the same bytes twice, under eight kilobytes,
   every entry stored.
-- `FS_12_and_FS_03_publish_the_row_this_fixture_exercises` — the registry row, the W8113 row, this
-  fixture's row and FS-03 §6.3's sentence.
 
 `tests/Rendlio.Layout.Tests/PageCapTests.cs` drives the same cap over hand-built models — a workbook
 total across sheets, exactly-at-the-cap accepted, the budget one per `Layout` call, hidden sheets and

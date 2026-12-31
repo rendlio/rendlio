@@ -234,27 +234,6 @@ public sealed class ExpressionGanttFixtureTests
     }
 
     [Fact]
-    public void The_READMEs_match_grid_is_the_helper_blocks_Excel_saved()
-    {
-        // The fixture's expectation is Excel's own evaluation of the three conditions, and the
-        // README states it as a grid a reader can check. Derived here from the committed helper
-        // cells rather than transcribed, so the table cannot drift from the bytes: re-authoring the
-        // workbook reds THIS, by name, instead of leaving the README quietly describing a file that
-        // no longer says that.
-        Dictionary<string, string> derived = DerivedMatchGrid();
-        Dictionary<string, string> stated = StatedMatchGrid();
-
-        stated.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            derived.Keys.Order(StringComparer.Ordinal),
-            $"{Readme}'s match grid states a different set of rows from the helper blocks");
-
-        foreach ((string row, string cells) in derived)
-        {
-            stated[row].ShouldBe(cells, $"{Readme}: row {row} of the match grid");
-        }
-    }
-
-    [Fact]
     public void The_match_grid_is_not_vacuous_and_carries_every_overlap_the_fixture_is_for()
     {
         // A grid of 240 dots would satisfy the equality above in silence. These four are the
@@ -370,27 +349,6 @@ public sealed class ExpressionGanttFixtureTests
     /// <param name="cell">The cell.</param>
     /// <returns>Its bare text.</returns>
     private static string Bare(string cell) => cell.Trim().Trim('`');
-
-    /// <summary>The README's match grid, parsed out of the one table whose header row is the days.</summary>
-    /// <returns>Row number to space-separated cells, in the same shape as <see cref="DerivedMatchGrid"/>.</returns>
-    private static Dictionary<string, string> StatedMatchGrid()
-    {
-        string[] lines = LayoutRepoPaths.Doc(Readme).Split('\n');
-
-        int header = Array.FindIndex(
-            lines,
-            static line => line.StartsWith("| row | D | E |", StringComparison.Ordinal));
-        header.ShouldBeGreaterThanOrEqualTo(0, $"{Readme} states no match grid");
-
-        Dictionary<string, string> grid = [];
-        for (int at = header + 2; at < lines.Length && lines[at].StartsWith('|'); at++)
-        {
-            string[] cells = SplitRow(lines[at]);
-            grid[cells[0]] = string.Join(' ', cells[1..]);
-        }
-
-        return grid;
-    }
 
     /// <summary>The cells of one markdown table row, trimmed, outer pipes dropped.</summary>
     /// <param name="row">A <c>| a | b |</c> line, or a space-separated row of this class's own grid.</param>

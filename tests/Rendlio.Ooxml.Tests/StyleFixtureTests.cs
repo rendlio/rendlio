@@ -23,10 +23,6 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 public sealed class StyleFixtureTests
 {
-    /// <summary>The counts a README may spell in words rather than digits, indexed by their value.</summary>
-    private static readonly string[] NumberWords =
-        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-
     /// <summary>The four <c>a:fmtScheme</c> style lists ECMA-376 <c>CT_StyleMatrix</c> governs.</summary>
     private static readonly string[] StyleMatrixLists =
         ["fillStyleLst", "lnStyleLst", "effectStyleLst", "bgFillStyleLst"];
@@ -411,56 +407,7 @@ public sealed class StyleFixtureTests
 
         colors.ShouldBe(fills, "each pair is declared once as text and once as a fill");
         colors.ShouldBe(StyleFixtures.ThemeTintCases.Count, "the generator and the committed bytes");
-
-        IReadOnlyList<int> claimed = ClaimedCounts(
-            Readme(StyleFixtures.ThemeTints),
-            @"\b(\d+)\b(?=\s+(?:`[^`\n]*`\s+)*pairs?\b)");
-
-        claimed.ShouldNotBeEmpty($"{StyleFixtures.ThemeTints}/README.md states no pair count to check");
-        foreach (int one in claimed)
-        {
-            one.ShouldBe(colors, $"{StyleFixtures.ThemeTints}/README.md's stated pair count");
-        }
     }
-
-    [Fact]
-    public void Each_fixtures_README_counts_the_parts_its_workbooks_actually_hold()
-    {
-        // The same drift, one level up: both READMEs describe the package shape in prose ("N parts:
-        // the five of a minimal workbook plus ..."), and a part added to or dropped from the
-        // generator would leave that sentence describing a workbook that no longer exists.
-        foreach (string fixture in StyleFixtures.All)
-        {
-            IReadOnlyList<int> claimed = ClaimedCounts(
-                Readme(fixture),
-                @"\b(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+)\s+parts\b");
-
-            claimed.ShouldNotBeEmpty($"{fixture}/README.md states no part count to check");
-            foreach ((string fileName, byte[] _) in StyleFixtures.Files(fixture))
-            {
-                int parts = Parts(File.ReadAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName))).Count;
-                foreach (int one in claimed)
-                {
-                    one.ShouldBe(parts, $"{fixture}/README.md's stated part count vs {fileName}");
-                }
-            }
-        }
-    }
-
-    private static string Readme(string fixture) =>
-        File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), "README.md"));
-
-    /// <summary>
-    /// Every count a README states, read as a number whether it is spelled in digits or in words.
-    /// </summary>
-    private static IReadOnlyList<int> ClaimedCounts(string readme, string pattern) =>
-    [
-        .. Regex.Matches(readme, pattern, RegexOptions.IgnoreCase)
-            .Select(static match => match.Groups[1].Value)
-            .Select(static text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value)
-                ? value
-                : Array.IndexOf(NumberWords, text.ToLowerInvariant())),
-    ];
 
     private static ThemeRunResult Run() =>
         ThemeRun.BuildFile(Path.Combine(

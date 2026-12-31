@@ -260,13 +260,6 @@ own case there.
 - `The_pinned_raster_is_not_the_retired_rows_on_either_platform` — the four RE-679 digests, as values
   the raster must never come back with; a rasteriser that reached the platform's scaler again fails
   here with the cause named rather than as an unexplained moved constant.
-- `The_fixtures_readme_quotes_the_same_pins_this_suite_asserts` — the pinned table above held against
-  the constants, one row at a time with all four values on the line, so a re-bless that forgot the
-  prose reds.
-- `The_README_still_records_the_run_the_assertions_rest_on` and
-  `Every_number_the_README_tabulates_is_the_number_this_suite_transcribed` — the two copies of the
-  run table held against each other, row by row. Edit either and both reds; without them the table
-  could be edited to whatever a wrong implementation produced.
 
 The row's outline draw itself — that the rasteriser's page equals the same gids' outlines as the
 platform's scaler reports them, drawn directly at hand-worked positions (an independent reading of

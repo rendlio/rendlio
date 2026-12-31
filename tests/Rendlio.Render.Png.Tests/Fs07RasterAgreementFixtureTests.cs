@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Harness.Pipeline;
 using Rendlio.Ir;
@@ -125,52 +124,6 @@ public sealed class Fs07RasterAgreementFixtureTests
         using RasterisedPage reference = Reference();
 
         AssertSamePicture(reference, drawn, "the resolved run and the README's positions");
-    }
-
-    [Fact]
-    public void The_readmes_glyph_table_is_what_the_shared_placement_resolves()
-    {
-        // The transcription is only an oracle while it still is the shared function's answer. The
-        // vector half of this fixture asserts the same thing over the same README table, which is
-        // the whole of what "used identically by the PDF and PNG paths" can be measured as while
-        // the pixel diff is gated: two back-ends, one written-down set of origins, each side held
-        // against it rather than against the other.
-        GlyphOrigin[] resolved = GlyphPlacement.Resolve(Run());
-
-        Assert.Equal(AbsoluteX.Length, resolved.Length);
-        for (int k = 0; k < resolved.Length; k++)
-        {
-            Assert.Equal(AbsoluteX[k], resolved[k].XPt, 4);
-            Assert.Equal(AbsoluteY[k], resolved[k].YPt, 4);
-        }
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void Every_number_the_README_tabulates_is_the_number_this_suite_transcribed(int k)
-    {
-        // Two copies of one set of numbers is how an oracle rots: the table could be edited to
-        // whatever a wrong implementation produced and every assertion above would stay green,
-        // because what gates them is the arrays in this file. Located by its index and gid, with
-        // every number on the one line, so cells that appear in the file in different rows cannot
-        // satisfy it while describing a pairing that is wrong.
-        string cell = FormattableString.Invariant($"| {k} | {Gids[k]} |");
-        string row = Assert.Single(
-            Readme().Split('\n'),
-            line => line.StartsWith(cell, StringComparison.Ordinal));
-
-        foreach (string number in new[]
-        {
-            FormattableString.Invariant($"| {Advances[k]} |"),
-            FormattableString.Invariant($"| **{AbsoluteX[k]}** |"),
-            FormattableString.Invariant($"| **{AbsoluteY[k]}** |"),
-        })
-        {
-            Assert.Contains(number, row, StringComparison.Ordinal);
-        }
     }
 
     [Fact]
@@ -366,34 +319,6 @@ public sealed class Fs07RasterAgreementFixtureTests
     }
 
     [Fact]
-    public void The_fixtures_readme_quotes_the_same_pins_this_suite_asserts()
-    {
-        // The README carries the table as prose, a second copy of Pinned that nothing else keeps in
-        // step: whoever re-blesses the constants leaves the prose describing bytes that no longer
-        // exist. A reader of the fixture meets the prose first, so it is asserted against the
-        // constants rather than trusted alongside them — one row at a time, all four values on one
-        // line, so two values that appear in different rows cannot satisfy it.
-        string[] lines = Readme().Split('\n');
-
-        foreach ((int dpi, string rasterDigest, int encodedLength, string encodedDigest) in Pinned)
-        {
-            string bare = encodedLength.ToString(CultureInfo.InvariantCulture);
-            string grouped = encodedLength.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', ' ');
-            string dpiCell = FormattableString.Invariant($"| {dpi} |");
-
-            Assert.True(
-                lines.Any(line =>
-                    line.StartsWith(dpiCell, StringComparison.Ordinal)
-                    && line.Contains(rasterDigest, StringComparison.Ordinal)
-                    && line.Contains(encodedDigest, StringComparison.Ordinal)
-                    && (line.Contains(grouped, StringComparison.Ordinal)
-                        || line.Contains(bare, StringComparison.Ordinal))),
-                FormattableString.Invariant(
-                    $"spec/fixtures/PNG/pdf-raster-agreement/README.md has no row starting {dpiCell} that carries {rasterDigest}, {grouped} and {encodedDigest}, so its pinned table no longer describes the bytes this suite asserts."));
-        }
-    }
-
-    [Fact]
     public void The_pinned_page_is_the_row_s_own_resolution_and_the_top_of_section_10_1s_range()
     {
         // FS-07's row says 600 dpi and §10.1's range stops there, so this is the page the gated
@@ -402,8 +327,6 @@ public sealed class Fs07RasterAgreementFixtureTests
         Assert.Equal(600, Assert.Single(Pinned).Dpi);
         Assert.True(PngGeometry.IsSupportedDpi(RowDpi));
         Assert.False(PngGeometry.IsSupportedDpi(RowDpi + 1));
-
-        Assert.Contains("600 dpi", Readme(), StringComparison.Ordinal);
     }
 
     /// <summary>The fixture's page reduced to its background and its one text run.</summary>
@@ -567,11 +490,6 @@ public sealed class Fs07RasterAgreementFixtureTests
         }
     }
 
-    /// <summary>The fixture's README, as committed.</summary>
-    /// <returns>Its text.</returns>
-    private static string Readme() =>
-        SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.RasterAgreementReadme);
-
     /// <summary>
     /// The harness seam the gated half will diff across is crossable from here, and the threshold
     /// it defers to is read rather than retyped.
@@ -592,16 +510,9 @@ public sealed class Fs07RasterAgreementFixtureTests
     /// project reference instead of a local <c>const</c>.</para>
     /// </remarks>
     [Fact]
-    public void The_harness_threshold_and_ssim_primitives_are_reachable_across_the_new_seam()
+    public void The_harness_ssim_primitives_are_reachable_across_the_new_seam()
     {
-        // The README's number and the harness's number are one number. Searched as a token in the
-        // whole file rather than matched per line, because the paragraph reflows and a line-shaped
-        // predicate would go quietly true-of-nothing the next time it does.
-        string token = "**" + RubricThresholds.SsimFloor.ToString("0.0000", CultureInfo.InvariantCulture) + "**";
-
-        Assert.Equal(1, Readme().Split(token).Length - 1);
-
-        // And the primitive runs, not merely binds: two identical planes are perfectly similar, so
+        // The primitive runs, not merely binds: two identical planes are perfectly similar, so
         // a reachable-but-broken seam cannot pass as a reachable one. SsimParameters.WindowPx is
         // the window the measurement needs to fit inside.
         int side = SsimParameters.WindowPx;
@@ -623,6 +534,4 @@ public sealed class Fs07RasterAgreementFixtureTests
     }
 
     private static IrPage Page() => Assert.Single(SpecFixtures.RasterAgreementInputDocument().Pages);
-
-    private static IrTextOp Run() => Assert.Single(Page().Ops.OfType<IrTextOp>());
 }

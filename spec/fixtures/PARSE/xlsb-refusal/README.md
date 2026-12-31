@@ -91,9 +91,6 @@ fixture is for.
   `[Content_Types].xml` names the type `MainPartContentTypes.BinaryWorkbook` holds, which is what
   keeps the generator's own copy of the string honest.
 - `The_committed_fixture_still_matches_its_generator`.
-- `The_fixture_README_quotes_the_message_the_run_actually_produces` — drives this input and
-  asserts that *this file* contains the sentence the run produced, and the code that carried it.
-  The "Expected outcome" line above is quoted copy, so it is checked rather than trusted.
 
 `tests/Rendlio.Ooxml.Tests/OpcPartGraphTests.cs` and
 `tests/Rendlio.Ooxml.Tests/OpcPartGraphWalkTests.cs` cover the rule itself at unit level,

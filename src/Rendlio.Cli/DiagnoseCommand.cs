@@ -26,12 +26,6 @@ public static class DiagnoseCommand
     /// <summary>The refusal FS-10 §3 implies for an output flag, in the stub CLI's own words.</summary>
     /// <remarks>
     /// <para>
-    /// The same string <c>apps/stub-cli</c> refuses with, character for character, and
-    /// <c>DiagnoseCommandTests.The_output_refusal_is_the_string_the_stub_CLI_refuses_with</c> pins
-    /// the two together: the CLI-conformance suite runs one contract against both binaries, and
-    /// swap day should not turn on a message somebody reworded.
-    /// </para>
-    /// <para>
     /// <b>The printed bytes still differ, deliberately.</b> This binary folds <c>§</c> to
     /// <c>section </c> on the way out (<see cref="AsciiWriter"/>) and the stub does not, so stderr
     /// reads <c>(FS-10 section 3)</c> here and <c>(FS-10 §3)</c> there. No conformance row turns on

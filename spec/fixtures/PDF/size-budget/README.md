@@ -169,9 +169,6 @@ on but do not state, at a legible scale because none of it changes with the op c
   transcribed. Everything else in this directory *quotes* that row; nothing else reads it, so a row
   retyped to a different size — or dropped by an edit to the section above it — would leave the FS
   and the fixture disagreeing with every assertion green.
-- `FS_07_names_this_row_as_the_one_fixture_of_its_own_that_is_generated` — the Fixtures note that
-  excepts this row from `input.ir.json` and names `gen.json` instead, which is what decides whether
-  committing a 51 MB input here would be a defect or a fix.
 - `The_emitter_still_refuses_an_unbalanced_page_when_it_is_not_keeping_the_text` — both modes, since
   `ToStreamText` is the only thing in the harness that refuses an unmatched `q` (FS-08 §7) and this
   fixture is the sole caller of the dropping one. A size assertion reads a length and nothing else,
@@ -190,8 +187,6 @@ and the ruling it settles:
   returned, plus the control: FS-07 §12 applied to bytes `PdfSharpEmitter` produced says nothing.
 - `Crossing_the_budget_this_way_would_take_about_five_times_the_fixtures_ops` — the costing behind
   the ruling, kept where it can fail rather than in prose.
-- `FS_07_records_the_ruling_as_an_open_decision_the_images_row_wakes` — OPEN-18 itself, read by
-  subject rather than by number so a rebase that renumbers it still satisfies this.
 
 There is deliberately **no** end-to-end culture arm here. `{sizeMB}` reaches the template as a
 string `Megabytes` has already formatted, so `string.Format`'s culture cannot change the sentence:

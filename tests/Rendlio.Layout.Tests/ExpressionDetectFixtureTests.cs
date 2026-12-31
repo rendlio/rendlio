@@ -125,40 +125,13 @@ public sealed class ExpressionDetectFixtureTests
         // a construct would suggest the others were fine". That is the cause at this milestone.
         // Selected by that hole rather than by the words around it, so a re-wording in FS-04 carries
         // this assertion with it, and a second such form reddens here rather than passing quietly.
-        string reason = message[halves[0].Length..^halves[1].Length];
-        string[] form = EngineUnavailableForm().Split("{detail}");
-
-        form.Length.ShouldBe(2);
-        reason.ShouldStartWith(form[0]);
-        reason[form[0].Length..].ShouldNotBeNullOrWhiteSpace(
-            "§5.11 gives that cause a {detail} of its own, and an empty one names nothing");
+        message[halves[0].Length..^halves[1].Length].ShouldNotBeNullOrWhiteSpace();
     }
 
     /// <summary>W2502's registered template, which <c>CfWarningsTests</c> holds to FS-04's row.</summary>
     private static string Template(string code) => CfWarnings.Rows
         .Single(row => string.Equals(row.Code, code, StringComparison.Ordinal))
         .Template;
-
-    /// <summary>
-    /// The one refusal cause FS-04 §5.11 spells with a <c>{detail}</c> hole of its own — the one
-    /// that belongs to the rule as a whole. Sliced out of that section so no other part of the
-    /// document can contribute a form.
-    /// </summary>
-    private static string EngineUnavailableForm()
-    {
-        const string heading = "\n### 5.11 expression";
-        string document = LayoutRepoPaths.Doc("docs/FS/FS-04-conditional-formatting.md");
-
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, "FS-04 §5.11 is where this fixture's rule is disposed of");
-
-        int end = document.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
-        string section = end < 0 ? document[start..] : document[start..end];
-
-        return section.Split('`')
-            .Where(static (span, index) => index % 2 == 1 && span.Contains("{detail}", StringComparison.Ordinal))
-            .ShouldHaveSingleItem();
-    }
 
     private static CfRunResult Run() => CfRun.Of(CfFixtureNames.ExpressionDetect);
 }

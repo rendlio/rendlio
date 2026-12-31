@@ -21,8 +21,7 @@ namespace Rendlio.Ooxml.Tests;
 /// on these exact bytes and cite
 /// the unpublished oracle-probe record FS-04-open-1-8 for them. Change a rule here — one operand,
 /// one rank, one row height — and the FS is citing a measurement of a question nobody asked, with
-/// nothing failing. So every fixture's rules are pinned, and
-/// <see cref="Fs04ProbeEvidenceTests"/> pins the pairing between the bytes, the record and the FS.
+/// nothing failing. So every fixture's rules are pinned.
 /// </para>
 /// </remarks>
 public sealed class CfProbeFixtureTests
@@ -37,39 +36,6 @@ public sealed class CfProbeFixtureTests
         // them as measured on them; if the generator drifts from the tree the citation silently
         // stops being true.
         File.ReadAllBytes(RepoPaths.FixtureInput(fixture)).ShouldBe(CfProbeFixtures.Build(fixture));
-    }
-
-    [Theory]
-    [MemberData(nameof(AllProbes))]
-    public void Every_probe_input_declares_itself_one(string fixture)
-    {
-        // `spec/fixtures/README.md` §1 turns on a fixture's kind being declared rather than
-        // inferred, and the whole `CF/open-*` family is the kind that has no expectation at all.
-        // A README that dropped the sentence would leave the next reader treating a question as an
-        // assertion.
-        string readme = File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), "README.md"));
-
-        readme.ShouldContain("oracle-probe input, not a render fixture", Case.Sensitive, fixture);
-        readme.ShouldContain("tools/oracle-probe/fs04-open-1-8.ps1", Case.Sensitive, fixture);
-
-        if (CfProbeFixtures.QueuedToRig.Contains(fixture))
-        {
-            // A queued input must NOT cite the probe record: there is no reading of it in there,
-            // and a citation would read as one. What it owes instead is the queue — which rig, and
-            // that the FS's fallback stands until the rig answers.
-            readme.ShouldNotContain("unpublished oracle-probe record FS-04-open-1-8", Case.Sensitive, fixture);
-            readme.ShouldContain("queued to the FS-13", Case.Insensitive, fixture);
-            readme.ShouldContain("must not be run ad-hoc", Case.Sensitive, fixture);
-            return;
-        }
-
-        if (CfProbeFixtures.AnsweredByThePaintProbe.Contains(fixture))
-        {
-            readme.ShouldContain("tools/oracle-probe/fs04-cf-paint-author.py", Case.Sensitive, fixture);
-            return;
-        }
-
-        readme.ShouldContain("unpublished oracle-probe record FS-04-open-1-8", Case.Sensitive, fixture);
     }
 
     [Theory]

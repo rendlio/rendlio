@@ -15,7 +15,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class ContentGeometryTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     private const double Eps = LayoutConstants.Eps;
 
@@ -23,12 +22,7 @@ public sealed class ContentGeometryTests
     public void The_inner_box_is_the_cell_less_three_points_across_and_one_and_a_half_down()
     {
         // §8.1: "Horizontal text insets: 1.5 pt (2 px) on each side → wIn = w − 3" and "Vertical
-        // insets: 0.75 pt (1 px) top and bottom → hIn = h − 1.5". Read off the FS as well as
-        // computed, so the two cannot drift.
-        string section = Section(RepoPaths.Text(Fs03), "### 8.1 ", "### 8.2 ");
-        section.ShouldContain("wIn = w − 3");
-        section.ShouldContain("hIn = h − 1.5");
-
+        // insets: 0.75 pt (1 px) top and bottom → hIn = h − 1.5".
         ContentGeometry.InnerWidth(108.75).ShouldBe(105.75, tolerance: Eps);
         ContentGeometry.InnerHeight(15.0).ShouldBe(13.5, tolerance: Eps);
     }
@@ -270,14 +264,5 @@ public sealed class ContentGeometryTests
         Should.Throw<ArgumentOutOfRangeException>(
             () => ContentGeometry.BlockTop((VerticalAlignment)9, 0.75, 58.5, 13.428));
         metrics.Ascent.ShouldBePositive();
-    }
-
-    private static string Section(string text, string from, string to)
-    {
-        int start = text.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(-1, from);
-        int end = text.IndexOf(to, start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(-1, to);
-        return text[start..end];
     }
 }

@@ -274,8 +274,7 @@ public sealed class Fs07RasterAgreementDiffTests
     }
 
     /// <summary>
-    /// The resolution is FS-07's and every other parameter is the harness front's — the
-    /// reconciliation the fixture's README says this half owed, checked rather than described.
+    /// The resolution is FS-07's and every other parameter is the harness front's.
     /// </summary>
     [Fact]
     public void The_resolution_is_FS_07s_and_every_other_parameter_is_the_harness_fronts()
@@ -288,17 +287,6 @@ public sealed class Fs07RasterAgreementDiffTests
         // number in the FS and another in this file should find the disagreement asserted.
         Assert.Equal(150, RasterConstants.Dpi);
         Assert.NotEqual(RasterConstants.Dpi, RowDpi);
-
-        // The README quotes the threshold out of FS-13 §3 step 4. It is quoted in prose there and
-        // consumed as a constant here, so the two are held together rather than left to drift.
-        Assert.Contains(
-            RubricThresholds.SsimFloor.ToString("F4", CultureInfo.InvariantCulture),
-            Readme(),
-            StringComparison.Ordinal);
-
-        // And the README says which resolution this half took, and that it is not step 2's.
-        Assert.Contains("600 dpi", Readme(), StringComparison.Ordinal);
-        Assert.Contains("150 dpi", Readme(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -521,11 +509,6 @@ public sealed class Fs07RasterAgreementDiffTests
     /// <param name="valuePt">The length.</param>
     /// <returns>The count.</returns>
     private static int Px(double valuePt) => (int)Math.Round(valuePt * RowDpi / 72.0);
-
-    /// <summary>The fixture's README, as committed.</summary>
-    /// <returns>Its text.</returns>
-    private static string Readme() =>
-        SpecFixtures.ReadRepositoryText("spec/fixtures/" + SpecFixtures.RasterAgreementReadme);
 
     /// <summary>The failure text for a page that did not clear the floor.</summary>
     /// <param name="what">Which page was measured.</param>

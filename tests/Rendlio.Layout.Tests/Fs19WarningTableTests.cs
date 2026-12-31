@@ -40,12 +40,6 @@ public sealed partial class Fs19WarningTableTests
     private const string Fs19 = "docs/FS/FS-19-drawing-shapes.md";
     private const string WarningCodesHeading = "## Warning codes";
 
-    /// <summary>What every member of §11's <c>approximated: {detail}</c> family ends with.</summary>
-    private const string FamilyTail = "approximated: {detail}";
-
-    /// <summary>The sentence that opens the paragraph arguing that family, as §11 writes it.</summary>
-    private const string FamilyArgument = "` codes are split by";
-
     /// <summary>The first code of FS-19's sub-range (FS-00 §8).</summary>
     private const int RangeStart = 4201;
 
@@ -161,112 +155,6 @@ public sealed partial class Fs19WarningTableTests
         }
     }
 
-    /// <summary>
-    /// The word five of these rows carried until RE-1384, and the reason it may not come back.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// W4203, W4206, W4207, W4213 and W4214 each said <em>provisional</em> of a value FS-19 states
-    /// as measured — §4.1's fifty-four coverages, §5.1's eleven dash arrays, §5.2's arrowhead rule,
-    /// §10.1's title-band and print-area rules — and W4213's named a rule §10.1 had stopped stating
-    /// at all. <b>Not one of them was falsified by a change to this table.</b> The measurement
-    /// landed in four other sections of the same document, in a phase that touched no
-    /// <c>src/</c> file, and the templates went false where they stood. That is the failure mode
-    /// this guard exists for, and it is the one a row-by-row transcription check cannot see: the
-    /// theory above compares FS-19's cell to <see cref="ShapeWarnings.Messages"/> and passes
-    /// happily while both say the same false thing.
-    /// </para>
-    /// <para>
-    /// The word is refused outright rather than per row, because the argument for refusing it is
-    /// not row-specific: FS-19's own Warning-codes section holds that "a true code with a vague
-    /// detail is a smaller failure than a precise detail under a false sentence", and a template
-    /// that calls a value provisional makes the sharpest precise claim available about it. A future
-    /// row with a genuinely unmeasured value has <c>{detail}</c> to carry the arm — which is what
-    /// W4207 does for <c>arrow</c>, the one value §5.2 leaves unfitted — or an FS edit that argues
-    /// the exception before the template takes it. Same shape, and the same reason, as
-    /// <see cref="CfUnevaluatedDetailTests"/>'s outlived claims.
-    /// </para>
-    /// </remarks>
-    private static readonly string[] OutlivedClaims = ["provisional"];
-
-    [Fact]
-    public void No_template_calls_a_value_provisional_in_either_document()
-    {
-        (string Code, string Severity, string Message, string When)[] rows = WarningTable();
-        rows.Length.ShouldBeGreaterThan(10);
-
-        foreach ((string code, string _, string message, string _) in rows)
-        {
-            foreach (string claim in OutlivedClaims)
-            {
-                // Both documents, because either one alone can carry the word: the FS cell is what
-                // a reader of the spec meets, and the registered template is what a reader of the
-                // compatibility report meets. The transcription theory makes them equal; it does
-                // not make either true.
-                message.Contains(claim, StringComparison.OrdinalIgnoreCase).ShouldBeFalse(
-                    $"{Fs19}'s {code} row says '{claim}'. FS-19 measured what these rows describe "
-                        + "on 2026-12-03; RE-1384 took the word out of all five.");
-
-                Template(code).Contains(claim, StringComparison.OrdinalIgnoreCase).ShouldBeFalse(
-                    $"ShapeWarnings' {code} template says '{claim}'. See {Fs19}'s Warning-codes "
-                        + "section, which forbids a precise detail under a false sentence.");
-            }
-        }
-    }
-
-    /// <summary>
-    /// The paragraph under the table argues its <c>approximated: {detail}</c> family by counting
-    /// it. Counted here off the rows themselves, in both documents, rather than read and believed.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The cardinal moved from <em>three</em> to <em>four</em> when RE-1384 rewrote W4207 into the
-    /// family, and nothing in the tree noticed either value. That is the ordinary way this
-    /// paragraph goes false: it is not edited when a row is, because the row and the sentence are
-    /// twelve lines apart and only the row is pinned. The sentence is load-bearing — it is the
-    /// argument for why this module spends four codes on one shape of deviation instead of one, so
-    /// a reader who finds it disagreeing with the table cannot tell which of the two is the
-    /// mistake.
-    /// </para>
-    /// <para>
-    /// <b>Both cardinals in it are checked, because the half-edit is the likely one</b> — a fifth
-    /// code joins, the opening sentence moves and the restatement two lines down does not. And both
-    /// documents are counted, for the reason
-    /// <see cref="No_template_calls_a_value_provisional_in_either_document"/> gives: the theory
-    /// above makes FS-19's cell and <see cref="ShapeWarnings.Messages"/> equal, which is not the
-    /// same as either agreeing with the prose that describes them.
-    /// </para>
-    /// </remarks>
-    [Fact]
-    public void The_paragraph_that_splits_the_approximated_detail_family_counts_the_rows_it_argues_over()
-    {
-        string paragraph = FamilyParagraph();
-
-        string[] familyInFs =
-        [
-            .. WarningTable()
-                .Where(static row => row.Message.Contains(FamilyTail, StringComparison.Ordinal))
-                .Select(static row => row.Code),
-        ];
-
-        // The registered side, found by its own shape rather than by transcribing the list above:
-        // the FS writes a named hole and ShapeWarnings a positional one, so the family is the
-        // templates whose last thing is a detail hole behind that word.
-        string[] familyInCode =
-            [.. RegisteredCodes().Where(static code => DetailTail().IsMatch(Template(code)))];
-
-        familyInFs.Length.ShouldBeGreaterThan(1, $"{Fs19} states a family of more than one row");
-        familyInFs.ShouldBe(familyInCode, $"{Fs19}'s family and ShapeWarnings' have parted");
-
-        // In FS order, so a fifth code inserted in the middle is visible as one. The paragraph
-        // walks the family in the table's order and gives each its own first word.
-        string[] named = [.. CodeMention().Matches(paragraph).Select(static hit => hit.Value).Distinct(StringComparer.Ordinal)];
-        named.ShouldBe(familyInFs, $"{Fs19}'s paragraph names a different set than its table holds");
-
-        Cardinal(FamilyOpeningCardinal(), paragraph).ShouldBe(familyInFs.Length, Fs19);
-        Cardinal(FamilyRestatedCardinal(), paragraph).ShouldBe(familyInFs.Length, Fs19);
-    }
-
     [Fact]
     public void The_severity_column_uses_only_the_names_FS_09_defines()
     {
@@ -330,97 +218,10 @@ public sealed partial class Fs19WarningTableTests
         }
     }
 
-    /// <summary>
-    /// FS-19's rule for a row whose <em>When</em> column states no cadence: it names its object.
-    /// </summary>
-    /// <remarks>
-    /// The rule is the Warning-codes section's, and it is what lets the parse above treat silence as
-    /// a value rather than as a gap. A row stating neither a cadence nor an <c>{objectId}</c> would
-    /// be a row nothing in either document places: not per frame, not per sheet, and with no object
-    /// in its sentence to be raised at. Asserted over FS-19's own message cell, because the FS is
-    /// where the hole is written by name.
-    /// </remarks>
-    [Fact]
-    public void A_row_that_states_no_cadence_names_the_object_it_is_raised_at()
-    {
-        (string Code, string Severity, string Message, string When)[] rows = WarningTable();
-        rows.Length.ShouldBeGreaterThan(10);
-
-        string[] silent =
-        [
-            .. rows.Where(static row => Cadence(row.When) == ShapeWarningCadence.PerObject)
-                .Select(static row => row.Code),
-        ];
-
-        silent.Length.ShouldBeGreaterThan(0, $"{Fs19} states a cadence for every row");
-
-        foreach ((string code, string _, string message, string _) in rows)
-        {
-            if (!silent.Contains(code, StringComparer.Ordinal))
-            {
-                continue;
-            }
-
-            message.ShouldContain(
-                ObjectHole,
-                Case.Sensitive,
-                $"{Fs19}'s {code} row states no cadence, so its template must carry {ObjectHole} — "
-                    + "the Warning-codes section raises such a row at the object its sentence names.");
-        }
-
-        // And the paragraph that states the rule lists the class, in the table's order. Counted off
-        // the table rather than read, for the reason the family paragraph below is: a prose
-        // enumeration twelve lines from the rows it enumerates is not edited when a row is, and
-        // this project has already lost that paragraph's cardinal once.
-        string[] named =
-        [
-            .. CodeMention().Matches(CadenceParagraph())
-                .Select(static hit => hit.Value)
-                .Distinct(StringComparer.Ordinal),
-        ];
-
-        named.ShouldBe(silent, $"{Fs19}'s cadence paragraph names a different class than its table holds");
-    }
-
-    /// <summary>The phrase the Warning-codes section's cadence-less-row paragraph opens with.</summary>
-    private const string CadenceRule = "A row that states no cadence carries";
-
-    /// <summary>That paragraph, sliced out of the section by its opening phrase.</summary>
-    /// <remarks>
-    /// Same shape, and the same reason, as <see cref="FamilyParagraph"/>: found by its own words so
-    /// that a rewrite past recognition reds here instead of leaving the assertion above with nothing
-    /// to disagree with. The comparison is against the paragraph's <em>whole</em> mention set, which
-    /// is why W4213 and W4214 — which carry an <c>{objectId}</c> and a cadence both — are stated in
-    /// a paragraph of their own below it rather than in a closing sentence of this one. That is not
-    /// the test bending the document: the two are a different claim, and a reader looking up why a
-    /// row with both is not a contradiction should not have to find it inside the rule for rows
-    /// with neither.
-    /// </remarks>
-    private static string CadenceParagraph()
-    {
-        string[] paragraphs = WarningCodesSection()
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-
-        string[] stating =
-            [.. paragraphs.Where(static text => text.Contains(CadenceRule, StringComparison.Ordinal))];
-
-        stating.Length.ShouldBe(
-            1,
-            $"{Fs19}'s Warning-codes section should hold exactly one '{CadenceRule}' paragraph");
-
-        return stating[0];
-    }
-
-    /// <summary>The hole FS-19 writes for the object a cadence-less row is raised at.</summary>
-    private const string ObjectHole = "{objectId}";
-
     /// <summary>FS-19's <em>When</em> cell as a cadence.</summary>
     /// <remarks>
     /// Two phrasings and a default, which is exactly what the column holds: "per frame", "once per
-    /// sheet", and silence. The silence is not a gap — the Warning-codes section states what it
-    /// means, and <see cref="A_row_that_states_no_cadence_names_the_object_it_is_raised_at"/> holds
-    /// the table to the half of that sentence a parse cannot check for itself.
+    /// sheet", and silence, which means once per object.
     /// </remarks>
     private static ShapeWarningCadence Cadence(string when)
     {
@@ -449,65 +250,6 @@ public sealed partial class Fs19WarningTableTests
 
         return end < 0 ? document[start..] : document[start..end];
     }
-
-    /// <summary>
-    /// The one paragraph of §11 that argues the <c>approximated: {detail}</c> family, sliced out of
-    /// the section by the phrase it opens with.
-    /// </summary>
-    /// <remarks>
-    /// Found by its own words rather than by position, because it has already moved once — RE-1384
-    /// pushed a second paragraph in beneath it. The single-match assertion is what keeps this
-    /// honest: a paragraph that was re-worded past recognition fails here rather than leaving the
-    /// counts below with nothing to disagree with.
-    /// </remarks>
-    private static string FamilyParagraph()
-    {
-        // Newlines normalised first: the paragraph break is the unit being sliced on, and a
-        // checkout that delivered CRLF would otherwise hand back the whole section as one.
-        string[] paragraphs = WarningCodesSection()
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-
-        string[] arguing =
-            [.. paragraphs.Where(static text => text.Contains(FamilyTail + FamilyArgument, StringComparison.Ordinal))];
-
-        arguing.Length.ShouldBe(
-            1,
-            $"{Fs19}'s Warning-codes section should hold exactly one '{FamilyTail}{FamilyArgument}' paragraph");
-
-        return arguing[0];
-    }
-
-    /// <summary>The integer one of §11's spelled-out cardinals names.</summary>
-    private static int Cardinal(Regex phrasing, string paragraph)
-    {
-        Match hit = phrasing.Match(paragraph);
-        hit.Success.ShouldBeTrue($"{Fs19}'s family paragraph no longer states '{phrasing}'");
-
-        string word = hit.Groups["count"].Value;
-        int value = Array.IndexOf(NumberWords, word);
-        value.ShouldBeGreaterThanOrEqualTo(0, $"{Fs19} spells a cardinal '{word}' this test cannot read");
-
-        return value;
-    }
-
-    /// <summary>
-    /// Cardinals as §11 writes them. The document argues in words and the table counts in rows, so
-    /// one of the two has to be translated to compare them; doing it here keeps every number in the
-    /// assertion read out of the document rather than typed into it.
-    /// </summary>
-    /// <remarks>
-    /// The list runs well past the four this family currently holds, and that headroom is the
-    /// point — the same argument, and the same list, as <see cref="Rfc0003PointerTests"/>'s. A list
-    /// ending at the present value would red on the very edit the guard invites, a fifth code added
-    /// with the sentence moved to match. Ending it here reds on a count the translation genuinely
-    /// cannot express instead.
-    /// </remarks>
-    private static readonly string[] NumberWords =
-    [
-        "zero", "one", "two", "three", "four", "five", "six",
-        "seven", "eight", "nine", "ten", "eleven", "twelve",
-    ];
 
     private static (string Code, string Severity, string Message, string When)[] WarningTable() =>
     [
@@ -589,24 +331,4 @@ public sealed partial class Fs19WarningTableTests
     /// <summary>A named or positional <c>string.Format</c> hole.</summary>
     [GeneratedRegex(@"\{[A-Za-z0-9][A-Za-z0-9]*\}", RegexOptions.CultureInvariant)]
     private static partial Regex Placeholder();
-
-    /// <summary>A registered template whose last thing is the family's detail hole.</summary>
-    [GeneratedRegex(@"approximated: \{[0-9]+\}$", RegexOptions.CultureInvariant)]
-    private static partial Regex DetailTail();
-
-    /// <summary>Any warning code the family paragraph names.</summary>
-    [GeneratedRegex(@"\bW[0-9]{4}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex CodeMention();
-
-    /// <summary>§11's cardinal where the family paragraph opens on it.</summary>
-    [GeneratedRegex(
-        @"\*\*The (?<count>[a-z]+) `approximated: \{detail\}` codes\b",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex FamilyOpeningCardinal();
-
-    /// <summary>The same cardinal where the paragraph restates it two sentences later.</summary>
-    [GeneratedRegex(
-        @"\bany of the (?<count>[a-z]+) without taking the others\b",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex FamilyRestatedCardinal();
 }

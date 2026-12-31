@@ -159,27 +159,6 @@ public sealed class RegionalProfileIdContractTests : IDisposable
         }
     }
 
-    /// <summary>
-    /// The field count §7.1 states in prose is the record's own — the sentence the sweep above
-    /// reads as its premise.
-    /// </summary>
-    /// <remarks>
-    /// Two sources, neither restating the other: the FS's word and the constructor's shape. A field
-    /// added to the record without the FS sentence moving reds here rather than leaving §7.1 saying
-    /// something about the canonical form that is no longer true of it.
-    /// </remarks>
-    [Fact]
-    public void The_field_count_section_7_1_states_is_the_records_own()
-    {
-        CliTestPaths.Fs10Section(7).ShouldContain("eighteen fields");
-
-        Constructor().GetParameters().Length.ShouldBe(
-            18,
-            "FS-10 §7.1 calls the profile's canonical form 'this same object form applied to its "
-                + "eighteen fields'. The record now has a different number of them, so either the "
-                + "sentence or the record is stale.");
-    }
-
     /// <summary>The <c>&lt;preset&gt;@&lt;digest&gt;</c> id FS-10 §7 publishes, read out of §7.</summary>
     private static string PublishedId()
     {

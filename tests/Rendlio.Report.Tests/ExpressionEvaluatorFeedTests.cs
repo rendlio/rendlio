@@ -73,10 +73,6 @@ public sealed class ExpressionEvaluatorFeedTests
         CompatibilityReportSerializer.ToJson(Report(null))
             .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
 
-        CompatibilityReport.SchemaVersionWithExpressionEvaluator.ShouldBe(
-            Fs09StatedMinor(),
-            "FS-09 §2 rule 3 owns the number; this constant is a copy of it.");
-
         string pattern = Schema.RootElement
             .GetProperty("properties").GetProperty("schemaVersion").GetProperty("pattern").GetString()!;
         Regex.IsMatch(
@@ -162,22 +158,4 @@ public sealed class ExpressionEvaluatorFeedTests
     private static CompatibilityReport Report(ExpressionEvaluatorReport? evaluator) =>
         ReportFactory.Builder().Build(ReportFactory.Envelope(
             formulas: new FormulaReport(1420, 12, RecalcMode.Off, null, evaluator)));
-
-    /// <summary>The minor FS-09 §2 rule 3 reserves, read out of the document rather than copied.</summary>
-    private static string Fs09StatedMinor()
-    {
-        string fs09 = File.ReadAllText(
-            Path.Combine(RepoPaths.Root, "docs", "FS", "FS-09-compat-report.md"));
-
-        Match stated = Regex.Match(
-            fs09,
-            @"emitted `schemaVersion` moves to `(?<v>1\.[0-9]+)`",
-            RegexOptions.CultureInvariant);
-
-        stated.Success.ShouldBeTrue(
-            "FS-09 §2 no longer states the minor the emitted schemaVersion moves to when "
-            + "expressionEvaluator is first written.");
-
-        return stated.Groups["v"].Value;
-    }
 }

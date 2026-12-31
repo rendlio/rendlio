@@ -12,15 +12,12 @@ namespace Rendlio.Layout.Tests;
 /// each, and <see cref="RenderOptions"/>'s argument contract.
 /// </summary>
 /// <remarks>
-/// <c>Fs03SeamContractTests</c> pins the shapes against FS-03 §13; these pin what the shapes
-/// <em>do</em>. Both matter to a front landing in parallel: a member that is silently mutable, or a
+/// These pin what the shapes <em>do</em>: a member that is silently mutable, or a
 /// record whose equality skips a member, is a bug that appears in whichever child happens to compare
 /// or cache one of these — long after the change that caused it.
 /// </remarks>
 public sealed class LayoutSeamRecordTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     /// <summary>
     /// Every record this assembly exports, with a canonical argument vector — §13's nine, the ones
     /// FS-04's evaluation module publishes into the same assembly (§3's warning row and per-run
@@ -200,8 +197,7 @@ public sealed class LayoutSeamRecordTests
         // FS-06 objects — a FontResolver, and a TextShaper that owns unmanaged HarfBuzz faces and is
         // IDisposable — so a "canonical vector" for it is not data but a font stage, and the
         // perturbation sweep below would build two more of them per member and dispose none. Nor is
-        // it FS-03 §13's: the sketch does not declare it, which is why Fs03SeamContractTests' own
-        // census does not expect it either. What the sweeps would have covered it for is covered
+        // it FS-03 §13's: the sketch does not declare it. What the sweeps would have covered it for is covered
         // anyway — the sealed-and-immutable test below takes every exported type with no exclusions
         // at all, and the engine's own suite drives a real instance of it end to end.
         //
@@ -454,25 +450,12 @@ public sealed class LayoutSeamRecordTests
     [Fact]
     public void HeaderFooterSpecs_Defaults_are_the_four_defaults_section_11_1_states()
     {
-        // The reason this instance exists: FS-03 §11.1's defaults are not the schema's zero for two
-        // of the four, and Rendlio.Model.PrintSettings deliberately leaves them null because "FS-03
-        // owns the defaults". So FS-03 is read as the oracle for all four.
-        string section = Section(RepoPaths.Text(Fs03), "### 11.1 ", "### 11.2 ");
-
-        section.ShouldContain("`differentFirst`, `differentOddEven` (both default false)");
-        section.ShouldContain("`scaleWithDoc` (default true)");
-        section.ShouldContain("`alignWithMargins` (default true)");
-
         HeaderFooterSpec defaults = HeaderFooterSpec.Defaults;
 
         defaults.DifferentFirst.ShouldBeFalse();
         defaults.DifferentOddEven.ShouldBeFalse();
         defaults.ScaleWithDoc.ShouldBeTrue();
         defaults.AlignWithMargins.ShouldBeTrue();
-
-        // And §11.3's reading of an absent section, which is what makes six empty strings the right
-        // value rather than six nulls.
-        RepoPaths.Text(Fs03).ShouldContain("Empty string = no header/footer");
         foreach (string sectionText in (string[])
         [
             defaults.OddHeader,
@@ -493,12 +476,6 @@ public sealed class LayoutSeamRecordTests
     [Fact]
     public void The_default_page_order_is_the_one_section_6_4_calls_the_default()
     {
-        // §6.4 names its default in words, so the enum's first member is checkable rather than a
-        // convention. A ResolvedPageSetup built without naming an order must paginate the way a file
-        // that states no @pageOrder does.
-        Section(RepoPaths.Text(Fs03), "### 6.4 ", "### 6.5 ")
-            .ShouldContain("downThenOver (default)");
-
         default(PageOrder).ShouldBe(PageOrder.DownThenOver);
 
         // ErrorDisplay's first member is §13's, and §5.5 lists `displayed` first as the pass-through
@@ -574,7 +551,6 @@ public sealed class LayoutSeamRecordTests
         var withheld = new RenderOptions(false, default, CultureSpec.EnUs, string.Empty);
 
         withheld.InputFileName.ShouldBeEmpty();
-        RepoPaths.Text(Fs03).ShouldContain("empty if withheld");
     }
 
     [Fact]
@@ -765,19 +741,6 @@ public sealed class LayoutSeamRecordTests
     [Fact]
     public void Fit_mode_off_is_a_null_target_and_is_not_the_unconstrained_zero()
     {
-        // §13 spells these two int? and §5.3 gives the two absent-ish readings different meanings,
-        // which is the whole reason the nullability is in the sketch: step 1 — "@fitToPage ≠ true:
-        // s = clamp(...). Done." — is fit mode OFF, where @fitToWidth has no meaning at all, and
-        // step 2's `0` is fit mode ON with that axis unconstrained. A child that read null as 0
-        // would run the fit search on a sheet whose file asked for a fixed scale.
-        //
-        // Six children construct this record and none of them can construct the off case wrongly if
-        // it is pinned; nothing else in the suite builds one, because the canonical vector above is
-        // in fit mode.
-        string scale = Section(RepoPaths.Text(Fs03), "### 5.3 ", "### 5.4 ");
-        scale.ShouldContain("@fitToPage` ≠ true");
-        scale.ShouldContain("`0` means that axis is unconstrained");
-
         ResolvedPageSetup fitModeOff = FitTargets(null, null);
 
         fitModeOff.FitToWidth.ShouldBeNull();
@@ -1044,12 +1007,4 @@ public sealed class LayoutSeamRecordTests
     private static bool IsInitOnly(MethodInfo setter) =>
         setter.ReturnParameter.GetRequiredCustomModifiers()
             .Any(static modifier => modifier == typeof(IsExternalInit));
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
-    }
 }

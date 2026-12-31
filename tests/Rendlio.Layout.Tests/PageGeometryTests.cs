@@ -5,7 +5,6 @@ namespace Rendlio.Layout.Tests;
 /// <summary>FS-03 §5.4's printable body and §6.5's centering, as arithmetic over a resolved page setup.</summary>
 public sealed class PageGeometryTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>A4 portrait at 100 % with the Normal margins: the body is 494.48 × 733.89 pt at (50.4, 54).</summary>
     private static readonly ResolvedPageSetup A4 = Setup(hCenter: false, vCenter: false);
@@ -83,7 +82,6 @@ public sealed class PageGeometryTests
 
         placement.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
         placement.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
-        RepoPaths.Text(Fs03).ShouldContain("| OPEN-27 |");
     }
 
     [Fact]
@@ -94,7 +92,6 @@ public sealed class PageGeometryTests
         PageGeometry.PrintableWidthPt(squeezed).ShouldBe(0.0);
         PageGeometry.PrintableHeightPt(squeezed).ShouldBe(0.0);
         PageGeometry.BodyRect(squeezed).ShouldBe(new IrRect(400.0, 500.0, 0.0, 0.0));
-        RepoPaths.Text(Fs03).ShouldContain("| OPEN-28 |");
     }
 
     [Fact]

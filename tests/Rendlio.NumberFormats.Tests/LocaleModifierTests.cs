@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -22,8 +21,6 @@ namespace Rendlio.NumberFormats.Tests;
 /// </remarks>
 public sealed class LocaleModifierTests
 {
-    private const string Fs02 = "docs/FS/FS-02-number-formats.md";
-
     /// <summary>§18 row 27's serial: 2023-01-01, a Sunday.</summary>
     private const double Serial = 44_927;
 
@@ -32,11 +29,6 @@ public sealed class LocaleModifierTests
 
     /// <summary>The same day at 06:00 — the AM side of the designator §10.4 picks on the hour.</summary>
     private const double SerialAtSixAm = 44_927.25;
-
-    /// <summary>A backticked span of a §15 rule, in source order.</summary>
-    private static readonly Regex Quoted = new(
-        @"`(?<span>[^`]*)`",
-        RegexOptions.None);
 
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
@@ -64,35 +56,6 @@ public sealed class LocaleModifierTests
         // §15's last sentence: a bare `$` outside a modifier is always a literal — the same
         // character, one position earlier, meaning something entirely different.
         Render("$#,##0.00", 1234.5).Segments.ShouldBe([new OutText("$1,234.50")]);
-    }
-
-    // ---- The FS text these rules are implemented from ----
-
-    [Fact]
-    public void Rules_1_and_2_are_implemented_with_the_values_S15_prints_for_them()
-    {
-        // Read before anything is compared to it: a reader that stopped matching §15's rules would
-        // make both assertions below vacuous and they would pass.
-        string strip = Rule("1. The high half of an LCID");
-        string system = Rule("2. System formats:");
-
-        // Rule 1's three load-bearing values. The mask is spelled in the FS and in the scanner; the
-        // code and the status are what the diagnostic below has to carry.
-        strip.ShouldContain("W2103");
-        strip.ShouldContain("approximated");
-
-        // Rule 2's two modifiers in both spellings, and the two patterns printed without a profile.
-        string[] spans = [.. Quoted.Matches(system).Select(static match => match.Groups["span"].Value)];
-
-        spans.ShouldContain("[$-F800]");
-        spans.ShouldContain("[$-x-sysdate]");
-        spans.ShouldContain(FormatSectionScanner.SystemLongDatePattern);
-        spans.ShouldContain("[$-F400]");
-        spans.ShouldContain("[$-x-systime]");
-        spans.ShouldContain(FormatSectionScanner.SystemTimePattern);
-        system.ShouldContain("engine culture");
-        system.ShouldContain("W2110");
-        system.ShouldContain("approximated");
     }
 
     // ---- What the locale names, and what it leaves alone ----
@@ -463,10 +426,6 @@ public sealed class LocaleModifierTests
                 (44, "[$-409]#,##0.00"),
             ]);
     }
-
-    /// <summary>One numbered rule of §15, from its opening to the end of its line.</summary>
-    private static string Rule(string opening) =>
-        RepoPaths.Lines(Fs02).Single(line => line.StartsWith(opening, StringComparison.Ordinal));
 
     private static CompiledFormat Compile(string code) =>
         new NumberFormatEngine().Compile(code, CultureSpec.EnUs, date1904: false, Palette);

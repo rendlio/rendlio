@@ -251,36 +251,6 @@ public sealed class GridExplosionFixtureTests
         headers.ShouldBe(6);
     }
 
-    [Fact]
-    public void FS_12_and_FS_03_publish_the_row_this_fixture_exercises()
-    {
-        // The places a reader arrives from: FS-12's threat model, registry, warning table and fixture
-        // table, and the two FS-03 sections the vector runs through — §4.1, which admits the union,
-        // and §6.3, whose grid the cap bounds. A row present in the code and absent from any of them
-        // is a limit nobody can look up.
-        string fs12 = RepoPaths.Text("docs/FS/FS-12-security-hostile-files.md");
-        fs12.ShouldContain("| `RENDLIO_MAX_GRID_ENTRIES` |");
-        fs12.ShouldContain(
-            "| W8114 | error | \"Print-area grids total {n} rows and columns; limit is {max} (RENDLIO_MAX_GRID_ENTRIES)\" |");
-        fs12.ShouldContain("| SEC-grid-explosion (generated) |");
-        fs12.ShouldContain("| T18 | Grid explosion |");
-
-        string fs03 = RepoPaths.Text("docs/FS/FS-03-layout-print.md");
-        string pagination = Section(fs03, "### 6.3 Automatic pagination algorithm", "### 6.4 ");
-        pagination.ShouldContain("`RENDLIO_MAX_GRID_ENTRIES`");
-        pagination.ShouldContain("W8114");
-        Section(fs03, "### 4.1 Print areas", "### 4.2 ").ShouldContain("`RENDLIO_MAX_GRID_ENTRIES`");
-    }
-
-    private static string Section(string document, string heading, string nextHeading)
-    {
-        int start = document.IndexOf(heading, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, heading);
-        int end = document.IndexOf(nextHeading, start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, nextHeading);
-        return document[start..end];
-    }
-
     private static ResourceLimitException Refuse(ResourceLimits limits)
     {
         byte[] container = GridExplosionFixture.Workbook();

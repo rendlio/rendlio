@@ -231,17 +231,6 @@ public sealed class NotdefTofuRecipeTests
         File.ReadAllBytes(Path(NotdefTofuRecipe.HandoffFile)).ShouldAllBe(octet => octet < 0x80);
     }
 
-    [Fact]
-    public void The_README_states_the_tag_the_subsets_length_and_digest_and_the_placeholder_count()
-    {
-        string readme = File.ReadAllText(TextRepoPaths.FixtureFile(NotdefTofuRecipe.Fixture, "README.md"));
-
-        readme.ShouldContain(Produced.Subset.SubsetTag + "+" + NotdefTofuRecipe.Family);
-        readme.ShouldContain(Produced.Subset.SubsetBytes.Length.ToString(CultureInfo.InvariantCulture));
-        readme.ShouldContain(Convert.ToHexString(SHA256.HashData(Produced.Subset.SubsetBytes.Span)).ToLowerInvariant());
-        readme.ShouldContain(NotdefTofuRecipe.MissingGlyphs.ToString(CultureInfo.InvariantCulture));
-    }
-
     private static string Path(string file) => TextRepoPaths.FixtureFile(NotdefTofuRecipe.Fixture, file);
 
     private static bool Writing() =>

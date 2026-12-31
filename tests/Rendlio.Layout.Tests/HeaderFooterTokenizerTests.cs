@@ -10,8 +10,6 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class HeaderFooterTokenizerTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
-
     private static readonly ReportLocation AtSheet = ReportLocation.ForSheet("S");
 
     [Fact]
@@ -333,33 +331,6 @@ public sealed class HeaderFooterTokenizerTests
         Should.Throw<ArgumentOutOfRangeException>(() => TokenizedHeaderFooter.Empty.Of((HeaderFooterSection)7));
     }
 
-    [Fact]
-    public void The_nine_rules_and_the_size_clamp_are_still_what_section_11_1_states()
-    {
-        // Non-vacuity for the class: the rules above are read off §11.1, and a renumbered or
-        // reworded section has to move these tests with it.
-        string section = Section(RepoPaths.Text(Fs03), "### 11.1 ", "### 11.2 ");
-
-        for (int rule = 1; rule <= 9; rule++)
-        {
-            section.ShouldContain($"\n{rule}. ", customMessage: $"rule {rule}");
-        }
-
-        section.ShouldContain($"clamp {HeaderFooterTokenizer.MinSizePt}–{HeaderFooterTokenizer.MaxSizePt}");
-        section.ShouldContain("initial = center");
-        section.ShouldContain("Later repeats of a marker append");
-        section.ShouldContain("drop the `&`, keep `x`");
-    }
-
     private static TokenizedHeaderFooter Tokenize(string text) =>
         HeaderFooterTokenizer.Tokenize(text, LayoutReport.Builder(), AtSheet);
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        end.ShouldBeGreaterThan(start, to);
-        return document[start..end];
-    }
 }

@@ -17,8 +17,7 @@ namespace Rendlio.Engine;
 /// project reference from <c>Rendlio.Render.Png</c> would put stages 1 and 2 into an emitter's
 /// reference closure and break FS-00 §3 R1. The lookup therefore arrives as a seam the raster front
 /// declares, and this project — which already references both sides — is the one that can satisfy
-/// it. <c>Fs07CrossFrontTests</c> holds the emitter projects to the absent reference; nothing holds
-/// this one, because this one is where the edge is supposed to be.
+/// it.
 /// </para>
 /// <para>
 /// <b>The whole face, and never a subset.</b> <see cref="ResolvedFont.FontBytes"/> is the font file

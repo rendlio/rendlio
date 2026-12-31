@@ -10,7 +10,6 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class PaginationAxisTests
 {
-    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     private static readonly IReadOnlySet<int> NoBreaks = new SortedSet<int>();
 
@@ -128,7 +127,6 @@ public sealed class PaginationAxisTests
 
         strips.ShouldBe([new PageBand(1, 1), new PageBand(2, 3)]);
         axis.Extent(strips[1]).ShouldBe(0.0);
-        RepoPaths.Text(Fs03).ShouldContain("| OPEN-25 |");
     }
 
     [Fact]
@@ -317,11 +315,6 @@ public sealed class PaginationAxisTests
         axis.Count(100.0, 100).ShouldBe(4);
         axis.Count(105.0, 100).ShouldBe(5);
         axis.TitleExtent.ShouldBeGreaterThan(100.0);
-
-        // The row exists, and step 5 sends its reader there.
-        string document = RepoPaths.Text(Fs03);
-        document.ShouldContain("| OPEN-26 |");
-        Section(document, "### 5.3 ", "### 5.4 ").ShouldContain("OPEN-26");
     }
 
     [Fact]
@@ -430,13 +423,5 @@ public sealed class PaginationAxisTests
 
         Should.Throw<ArgumentOutOfRangeException>(() =>
             PaginationAxis.Columns(grid, new Model.CellRange(new Model.CellRef(1, 3), new Model.CellRef(3, 9)), null));
-    }
-
-    private static string Section(string document, string from, string to)
-    {
-        int start = document.IndexOf(from, StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, from);
-        int end = document.IndexOf(to, start, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
     }
 }

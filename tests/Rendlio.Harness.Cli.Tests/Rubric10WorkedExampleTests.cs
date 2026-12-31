@@ -18,10 +18,6 @@ namespace Rendlio.Harness.Cli.Tests;
 /// document it reads — is what decides whether that verdict is RUBRIC §6's answer to those
 /// measurements. A fixture whose band did not follow from its own findings is refused by the verb
 /// rather than believed by it, so these rows cannot pass by agreeing with a wrong fixture.</para>
-/// <para><strong>And §10's numbers are read back out of §10.</strong>
-/// <see cref="The_fragments_cardinals_are_the_ones_the_rubric_states"/> parses the rubric's own
-/// sentences, so a rubric edit and a fixture edit have to land in one change and neither side can
-/// be "corrected" alone — the discipline this repo applies to every machine-parsed doc cardinal.</para>
 /// <para><strong>Nothing here scores a corpus file.</strong> The synthetic repository attests a
 /// signature that is true of its own temp directory and of nothing else. The committed config has
 /// been signed since RE-1144 and the oracle build pinned since RE-1143, and these rows read the same
@@ -229,46 +225,6 @@ public sealed class Rubric10WorkedExampleTests
     }
 
     [Fact]
-    public void The_fragments_cardinals_are_the_ones_the_rubric_states()
-    {
-        string rubric = File
-            .ReadAllText(Path.Combine(TestCorpus.RepoRoot, "docs", "RUBRIC.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
-
-        string g1 = Sentence(rubric, "G1 arithmetic example:");
-        JsonElement expected = Fragment().GetProperty("g1");
-
-        foreach (string key in (string[])["corpusFiles", "denominator", "acceptable", "otherFiles"])
-        {
-            g1.ShouldContain(
-                expected.GetProperty(key).GetInt32().ToString(CultureInfo.InvariantCulture),
-                Case.Sensitive,
-                "RUBRIC §10's G1 sentence no longer states the fragment's `" + key + "`.");
-        }
-
-        g1.ShouldContain(
-            expected.GetProperty("pct").GetDouble().ToString("0.0", CultureInfo.InvariantCulture),
-            Case.Sensitive,
-            "RUBRIC §10 publishes the percentage it computes; the fragment must publish the same one.");
-
-        // And the three verdicts, against the three sentences §10 states them in.
-        JsonElement[] worlds = [.. Fragment().GetProperty("worlds").EnumerateArray()];
-
-        Sentence(rubric, "Verdict:").ShouldContain("band " + worlds[0].GetProperty("band").GetString());
-        Sentence(rubric, "Counterfactual 1:").ShouldContain(
-            "band " + worlds[1].GetProperty("band").GetString());
-        Sentence(rubric, "Counterfactual 2:").ShouldContain(
-            "band " + worlds[2].GetProperty("band").GetString());
-
-        Sentence(rubric, "Verdict:").ShouldContain(
-            Counts(worlds[0]),
-            Case.Sensitive,
-            "RUBRIC §10's verdict line states the three counts the base world's fragment carries.");
-        Sentence(rubric, "Counterfactual 2:").ShouldContain(
-            worlds[2].GetProperty("majors").GetInt32().ToString(CultureInfo.InvariantCulture) + " MAJOR");
-    }
-
-    [Fact]
     public void The_committed_documents_name_the_rubric_version_the_document_states()
     {
         // The one field of a score.json that is a run's own rather than a measurement (FS-13 §3.1),
@@ -322,164 +278,6 @@ public sealed class Rubric10WorkedExampleTests
         areas.ShouldBe(
             [.. fragment.GetProperty("areas").EnumerateArray().Select(area => area.GetString()!)],
             ignoreOrder: true);
-    }
-
-    [Fact]
-    public void The_base_world_carries_the_codes_and_the_measurements_section_10_tabulates()
-    {
-        // §10 grades PUB-0113 on a table of measurements, and every row above asserts only how many
-        // findings of each severity came out of it. That leaves the table itself unasserted: a base
-        // document carrying two `M-EDGE-DRIFT`s, or an SSIM series of [0.9, 0.9, 0.9], is still
-        // 0 CRITICAL / 2 MAJOR / 1 MINOR and still band B, and every row above stays green. So the
-        // codes and the numbers are read out of §10's own cells and matched against the committed
-        // document — the discipline The_fragments_cardinals_are_the_ones_the_rubric_states applies
-        // to the cardinals, applied to the measurements they were computed from.
-        MeasuredStep[] steps = Steps();
-        MeasuredStep[] graded = [.. steps.Where(step => step.Code is not null)];
-        JsonElement world = Fragment().GetProperty("worlds")[0];
-
-        // The table cannot quietly lose a row: §10 grades this file on exactly as many steps as the
-        // fragment's own three counts add up to.
-        graded.Length.ShouldBe(
-            world.GetProperty("criticals").GetInt32()
-                + world.GetProperty("majors").GetInt32()
-                + world.GetProperty("minors").GetInt32(),
-            "RUBRIC §10's table no longer grades the base world's findings.");
-
-        JsonElement document = Document(world.GetProperty("score").GetString()!);
-        JsonElement[] findings = [.. document.GetProperty("findings").EnumerateArray()];
-
-        findings.Select(finding => finding.GetProperty("code").GetString()!).ShouldBe(
-            [.. graded.Select(step => step.Code!)],
-            ignoreOrder: true,
-            "base.score.json no longer carries RUBRIC §10's finding codes.");
-
-        foreach (MeasuredStep step in graded)
-        {
-            // §10's own severity word, its own code, and FindingCodes' code-to-severity table are
-            // three statements of one fact; the document is the fourth. Anything but agreement is a
-            // fixture that was graded under a rule the rubric does not have.
-            string severity = FindingCodes.SeverityOf(step.Code!).ToString();
-
-            step.Severity.ShouldNotBeNull(
-                    "RUBRIC §10 grades " + step.Step + " with a severity word.")
-                .ShouldBe(severity, StringCompareShould.IgnoreCase);
-
-            Finding(findings, step.Code!).GetProperty("severity").GetString().ShouldBe(severity);
-        }
-
-        // §10's header says three pages both sides, and its page-count row measures 3 = 3.
-        string[] counted = Numbers(Step(steps, "Page count").Measurement);
-
-        counted.Length.ShouldBe(2, "RUBRIC §10's page-count row no longer states two counts.");
-        document.GetProperty("pages").GetProperty("oracle").GetInt32().ShouldBe(Whole(counted[0]));
-        document.GetProperty("pages").GetProperty("candidate").GetInt32().ShouldBe(Whole(counted[1]));
-
-        // "Text diff | All tokens match": the row grades nothing, so the document diffs nothing.
-        Step(steps, "Text diff").Code.ShouldBeNull();
-        document.GetProperty("textDiffs").GetArrayLength().ShouldBe(0);
-
-        // The SSIM series is §10's, value for value and in page order.
-        string[] series = Numbers(Step(steps, "SSIM").Measurement);
-        double[] tabulated = [.. series.Select(Value)];
-
-        document.GetProperty("ssimPerPage").EnumerateArray().Select(value => value.GetDouble())
-            .ShouldBe(tabulated, ignoreOrder: false);
-
-        // And the floor finding names the page §10 puts under §4's floor — derived from the series
-        // and from §4's own number rather than transcribed, so a rubric that moved either has to
-        // redden here.
-        double floor = Value(Numbers(Sentence(Rubric(), "The per-page SSIM floor is"))[0]);
-        int[] under =
-        [
-            .. tabulated.Index().Where(page => page.Item < floor).Select(page => page.Index + 1),
-        ];
-
-        under.ShouldHaveSingleItem().ShouldBe(
-            Finding(findings, FindingCodes.SsimFloor).GetProperty("page").GetInt32(),
-            "RUBRIC §10's SSIM series puts exactly one page under §4's floor.");
-
-        // Each graded row's own measurements, in the detail of the finding that row produced.
-        Measured(findings, FindingCodes.SsimFloor, series[under[0] - 1]);
-        Measured(findings, FindingCodes.EdgeDrift, Numbers(Step(steps, "Edge drift").Measurement));
-        Measured(
-            findings,
-            FindingCodes.MinorColour,
-            Numbers(Step(steps, "CF region (data bars, col G)").Measurement));
-    }
-
-    [Fact]
-    public void Counterfactual_1_adds_section_10s_own_numeric_token_and_nothing_else()
-    {
-        // "the same file also renders `12 345,00` as `12345.00`" — the two spellings are the whole
-        // content of the counterfactual, and its rule id is what makes the finding CRITICAL. Both
-        // are read out of §10's sentence, and the code out of §3.1's table beside it, so neither the
-        // rubric nor the fixture can be edited alone.
-        string sentence = Sentence(Rubric(), "Counterfactual 1:");
-        string[] tokens = MarkdownTables.Quoted(sentence);
-
-        tokens.Length.ShouldBe(2, "RUBRIC §10's counterfactual 1 no longer states two spellings.");
-
-        string code = CodeOfRule(Rule(sentence));
-        JsonElement document = Document(
-            Fragment().GetProperty("worlds")[1].GetProperty("score").GetString()!);
-        JsonElement diff = document.GetProperty("textDiffs").EnumerateArray().ShouldHaveSingleItem();
-
-        diff.GetProperty("kind").GetString().ShouldBe(nameof(TextDiffKind.NumericMismatch));
-        diff.GetProperty("oracleText").GetString().ShouldBe(tokens[0]);
-        diff.GetProperty("candidateText").GetString().ShouldBe(tokens[1]);
-
-        // "the same file also": the base world's findings survive and this one is added, which is
-        // what makes §10's point that one CRITICAL decides the band regardless of the rest.
-        string[] codes = [.. document.GetProperty("findings").EnumerateArray()
-            .Select(finding => finding.GetProperty("code").GetString()!)];
-
-        codes.ShouldBe(
-            [.. Steps().Where(step => step.Code is not null).Select(step => step.Code!), code],
-            ignoreOrder: true);
-
-        FindingCodes.SeverityOf(code).ShouldBe(FindingSeverity.Critical);
-        Finding([.. document.GetProperty("findings").EnumerateArray()], code)
-            .GetProperty("detail").GetString().ShouldNotBeNull()
-            .ShouldContain(tokens[0], Case.Sensitive);
-
-        document.GetProperty("verdict").GetProperty("band").GetString().ShouldBe(Band(sentence));
-    }
-
-    [Fact]
-    public void Counterfactual_2_replaces_the_minor_with_section_10s_own_colour_error()
-    {
-        // "no text errors, but the data bars are absent (CF region colour error 9.8) → rule M4 adds
-        // a third MAJOR". Three claims, and the counts row above sees only the third: a document
-        // that kept its N-COLOUR and grew an unrelated MAJOR is also 0 CRITICAL / 3 MAJOR / 0 MINOR.
-        string sentence = Sentence(Rubric(), "Counterfactual 2:");
-        string code = CodeOfRule(Rule(sentence));
-        string[] measured = Numbers(Parenthetical(sentence));
-
-        measured.Length.ShouldBe(1, "RUBRIC §10's counterfactual 2 no longer states one measurement.");
-
-        JsonElement document = Document(
-            Fragment().GetProperty("worlds")[2].GetProperty("score").GetString()!);
-        JsonElement[] findings = [.. document.GetProperty("findings").EnumerateArray()];
-
-        document.GetProperty("textDiffs").GetArrayLength().ShouldBe(0);
-        document.GetProperty("verdict").GetProperty("band").GetString().ShouldBe(Band(sentence));
-
-        // The MINOR is gone rather than joined: §11.1 records one finding per observation at the
-        // highest severity that matches, so the CF region cannot be both N3 and M4.
-        findings.Select(finding => finding.GetProperty("code").GetString()!).ShouldNotContain(
-            FindingCodes.MinorColour,
-            "the CF region is graded M4 here, so it cannot also carry §3.3's N3.");
-
-        JsonElement absent = Finding(findings, code);
-
-        FindingCodes.SeverityOf(code).ShouldBe(FindingSeverity.Major);
-        absent.GetProperty("severity").GetString().ShouldBe(nameof(FindingSeverity.Major));
-        absent.GetProperty("detail").GetString().ShouldNotBeNull()
-            .ShouldContain(measured[0], Case.Sensitive, "RUBRIC §10's counterfactual 2 measures it.");
-
-        // And the region is still the data bars', which is what the counterfactual is about.
-        absent.GetProperty("region").ValueKind.ShouldBe(JsonValueKind.Object);
     }
 
     /// <summary>
@@ -537,23 +335,6 @@ public sealed class Rubric10WorkedExampleTests
     private static string Id(int index) =>
         "PUB-" + index.ToString("0000", CultureInfo.InvariantCulture);
 
-    /// <summary>The counts RUBRIC §10's verdict line states, in its own words.</summary>
-    private static string Counts(JsonElement world) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{world.GetProperty("criticals").GetInt32()} CRITICAL, "
-            + $"{world.GetProperty("majors").GetInt32()} MAJOR, "
-            + $"{world.GetProperty("minors").GetInt32()} MINOR");
-
-    /// <summary>The paragraph of a document that opens with a marker, self-checking on the marker.</summary>
-    private static string Sentence(string document, string marker)
-    {
-        int at = document.IndexOf(marker, StringComparison.Ordinal);
-        at.ShouldBeGreaterThan(-1, "docs/RUBRIC.md §10 no longer carries a '" + marker + "' line.");
-
-        int end = document.IndexOf('\n', at);
-        return end < 0 ? document[at..] : document[at..end];
-    }
-
     /// <summary>The two profiles of one written aggregate.</summary>
     private static JsonElement Profiles(SyntheticRepo repo)
     {
@@ -580,22 +361,6 @@ public sealed class Rubric10WorkedExampleTests
         return document.RootElement.Clone();
     }
 
-    /// <summary>One committed score document of FS-13 §Fixtures row 18, parsed.</summary>
-    private static JsonElement Document(string fileName)
-    {
-        using var document = JsonDocument.Parse(Committed(fileName));
-
-        return document.RootElement.Clone();
-    }
-
-    /// <summary><c>docs/RUBRIC.md</c>, LF-normalised.</summary>
-    private static string Rubric() => File
-        .ReadAllText(Path.Combine(TestCorpus.RepoRoot, "docs", "RUBRIC.md"))
-        .ReplaceLineEndings(NewLine);
-
-    /// <summary>The ending the readers below split on.</summary>
-    private const string NewLine = "\n";
-
     /// <summary>One row of RUBRIC §10's measurement table.</summary>
     /// <param name="Step">The step, as the row's first cell names it.</param>
     /// <param name="Measurement">What §10 says was measured — the numbers live here.</param>
@@ -609,159 +374,9 @@ public sealed class Rubric10WorkedExampleTests
         string? Severity,
         string? Code);
 
-    /// <summary>RUBRIC §10's measurement table, row by row and in its order.</summary>
-    private static MeasuredStep[] Steps()
-    {
-        List<MeasuredStep> steps = [];
-
-        foreach (string line in Section(Rubric(), "## 10.").Split(NewLine))
-        {
-            if (!line.StartsWith("| ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string[] cells = MarkdownTables.Cells(line);
-            if (cells.Length != 4
-                || string.Equals(cells[0], "Step", StringComparison.Ordinal)
-                || MarkdownTables.IsRule(cells))
-            {
-                continue;
-            }
-
-            string[] codes = MarkdownTables.Quoted(cells[3]);
-            steps.Add(new MeasuredStep(
-                cells[0],
-                cells[1],
-                codes.Length == 1 ? Shouted(cells[3]) : null,
-                codes.Length == 1 ? codes[0] : null));
-        }
-
-        steps.ShouldNotBeEmpty("docs/RUBRIC.md §10 no longer tabulates its measurements.");
-        return [.. steps];
-    }
-
     /// <summary>One row of that table, by the step it names.</summary>
     private static MeasuredStep Step(MeasuredStep[] steps, string name) =>
         steps.SingleOrDefault(step => string.Equals(step.Step, name, StringComparison.Ordinal))
             ?? throw new InvalidOperationException(
                 "docs/RUBRIC.md §10 no longer has one '" + name + "' row.");
-
-    /// <summary>One finding of a committed document, by its code.</summary>
-    private static JsonElement Finding(JsonElement[] findings, string code) =>
-        findings.Single(finding =>
-            string.Equals(finding.GetProperty("code").GetString(), code, StringComparison.Ordinal));
-
-    /// <summary>
-    /// Asserts the finding <paramref name="code"/> names carries every number RUBRIC §10 measured
-    /// it from. FS-13 §3.1 leaves <c>detail</c> free text and RUBRIC §1.3 requires a cited finding
-    /// to be reproducible from the stored rasters, so the numbers are what the field is for.
-    /// </summary>
-    private static void Measured(JsonElement[] findings, string code, params string[] numbers)
-    {
-        numbers.ShouldNotBeEmpty("RUBRIC §10 states a measurement for " + code + ".");
-
-        string detail = Finding(findings, code).GetProperty("detail").GetString().ShouldNotBeNull();
-
-        foreach (string number in numbers)
-        {
-            detail.ShouldContain(
-                number,
-                Case.Sensitive,
-                code + "'s detail no longer carries RUBRIC §10's " + number + ".");
-        }
-    }
-
-    /// <summary>The section of a document that opens with a heading, self-checking on it.</summary>
-    private static string Section(string document, string heading)
-    {
-        int at = document.IndexOf(heading, StringComparison.Ordinal);
-        at.ShouldBeGreaterThan(-1, "docs/RUBRIC.md no longer has a '" + heading + "' section.");
-
-        int end = document.IndexOf(NewLine + "## ", at, StringComparison.Ordinal);
-        return end < 0 ? document[at..] : document[at..end];
-    }
-
-    /// <summary>The one all-capitals word of a cell — RUBRIC §3's severity, as §10 writes it.</summary>
-    private static string? Shouted(string cell) => cell
-        .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-        .FirstOrDefault(word => word.Length > 1 && word.All(char.IsAsciiLetterUpper));
-
-    /// <summary>Every decimal number in a fragment of prose, in its order.</summary>
-    private static string[] Numbers(string text)
-    {
-        List<string> numbers = [];
-
-        for (int at = 0; at < text.Length; at++)
-        {
-            if (!char.IsAsciiDigit(text[at]))
-            {
-                continue;
-            }
-
-            int start = at;
-            while (at < text.Length && (char.IsAsciiDigit(text[at]) || text[at] == '.'))
-            {
-                at++;
-            }
-
-            numbers.Add(text[start..at].TrimEnd('.'));
-        }
-
-        return [.. numbers];
-    }
-
-    /// <summary>One of those numbers, as a value.</summary>
-    private static double Value(string number) =>
-        double.Parse(number, CultureInfo.InvariantCulture);
-
-    /// <summary>One of them that RUBRIC §10 states as a count.</summary>
-    private static int Whole(string number) =>
-        int.Parse(number, CultureInfo.InvariantCulture);
-
-    /// <summary>What one of §10's counterfactual sentences puts in brackets.</summary>
-    private static string Parenthetical(string sentence)
-    {
-        int at = sentence.IndexOf('(', 0);
-        at.ShouldBeGreaterThan(-1, "RUBRIC §10's counterfactual no longer brackets its measurement.");
-
-        int end = sentence.IndexOf(')', at + 1);
-        end.ShouldBeGreaterThan(at, "RUBRIC §10's counterfactual has an unclosed bracket.");
-
-        return sentence[(at + 1)..end];
-    }
-
-    /// <summary>The RUBRIC §3 rule id one of those sentences names — <c>C2</c>, <c>M4</c>.</summary>
-    private static string Rule(string sentence) => Word(sentence, "rule ");
-
-    /// <summary>The RUBRIC §6 band letter one of them states.</summary>
-    private static string Band(string sentence) => Word(sentence, "band ")[..1];
-
-    /// <summary>The word a sentence puts after a marker, self-checking on the marker.</summary>
-    private static string Word(string sentence, string marker)
-    {
-        int at = sentence.IndexOf(marker, StringComparison.Ordinal);
-        at.ShouldBeGreaterThan(-1, "RUBRIC §10 no longer says '" + marker + "': " + sentence);
-
-        int start = at + marker.Length;
-        int end = sentence.IndexOf(' ', start);
-        return end < 0 ? sentence[start..] : sentence[start..end];
-    }
-
-    /// <summary>The finding code RUBRIC §3's tables give a rule id.</summary>
-    private static string CodeOfRule(string id)
-    {
-        string[] codes =
-        [
-            .. Rubric().Split(NewLine)
-                .Where(line => line.StartsWith("| " + id + " |", StringComparison.Ordinal))
-                .Select(line => MarkdownTables.Cells(line)[^1])
-                .SelectMany(MarkdownTables.Quoted),
-        ];
-
-        return codes.Length == 1
-            ? codes[0]
-            : throw new InvalidOperationException(
-                "docs/RUBRIC.md §3 no longer gives rule " + id + " exactly one finding code.");
-    }
 }

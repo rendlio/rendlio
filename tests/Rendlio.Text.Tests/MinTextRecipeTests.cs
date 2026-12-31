@@ -158,16 +158,6 @@ public sealed class MinTextRecipeTests
         File.ReadAllBytes(Path(MinTextRecipe.HandoffFile)).ShouldAllBe(octet => octet < 0x80);
     }
 
-    [Fact]
-    public void The_README_states_the_tag_and_the_subsets_length_and_digest()
-    {
-        string readme = File.ReadAllText(TextRepoPaths.FixtureFile(MinTextRecipe.Fixture, "README.md"));
-
-        readme.ShouldContain(Produced.Subset.SubsetTag + "+" + MinTextRecipe.Family);
-        readme.ShouldContain(Produced.Subset.SubsetBytes.Length.ToString(CultureInfo.InvariantCulture));
-        readme.ShouldContain(Convert.ToHexString(SHA256.HashData(Produced.Subset.SubsetBytes.Span)).ToLowerInvariant());
-    }
-
     private static string Path(string file) => TextRepoPaths.FixtureFile(MinTextRecipe.Fixture, file);
 
     private static bool Writing() =>

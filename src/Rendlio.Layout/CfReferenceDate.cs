@@ -42,8 +42,7 @@ public sealed record CfEvaluationContext(DateOnly ReferenceDate, DateSystem Date
     /// Formatted here rather than at the two call sites, because the ambient culture decides both
     /// the calendar and the digit shapes: under <c>ar-SA</c> a date formatted through the host's own
     /// culture comes out on the Hijri calendar, which would put a different string in the report for
-    /// the same input bytes (FS-00 §3 R4). <c>Fs03SeamContractTests</c> is what keeps that culture
-    /// out of this assembly at all, so <see cref="CultureInfo.InvariantCulture"/> is the only
+    /// the same input bytes (FS-00 §3 R4). So <see cref="CultureInfo.InvariantCulture"/> is the only
     /// provider these files may name.
     /// </remarks>
     public string ReferenceDateText =>

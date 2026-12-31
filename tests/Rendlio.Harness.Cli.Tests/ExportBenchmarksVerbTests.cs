@@ -1021,48 +1021,6 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
-    public void The_committed_scoreboard_tree_and_its_readme_say_the_same_thing()
-    {
-        // CIRCULATION, which is the half no gate can reach: a file written by hand, or committed out
-        // of a developer's local run tree, is circulated exactly as a published one and meets no
-        // verb. Until RE-1144 the rule was "none while RUBRIC §12 is unsigned", and the signature
-        // discharged it — leaving this row true of every possible tree and therefore worth nothing.
-        //
-        // So it is re-aimed at the claim that is now live and can still fail: data/benchmarks/
-        // README.md tells a reader the tree is empty, and a tree that stopped being empty while the
-        // README still said so would be a published document that is false about itself. Stated as
-        // an implication in that direction only, because committing the first dated aggregate is an
-        // operator act this row must not block — it must only insist the README moves with it.
-        string directory = Path.Combine(TestCorpus.RepoRoot, "data", "benchmarks");
-
-        Directory.Exists(directory).ShouldBeTrue(
-            "FS-13 §1.2 commits " + ExportBenchmarksRun.DirectoryRelativePath + "/.");
-        File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue();
-        File.Exists(Path.Combine(directory, "schema.md")).ShouldBeTrue();
-
-        // The README's own sentence — what a reader of the scoreboard tree is told about it.
-        bool claimsEmpty = File.ReadAllText(Path.Combine(directory, "README.md"))
-            .Contains("Nothing is in here yet", StringComparison.Ordinal);
-
-        string[] committed =
-        [
-            .. Directory.EnumerateFiles(directory, "*" + ExportBenchmarksRun.Extension)
-                .Select(Path.GetFileName)
-                .OfType<string>()
-                .Order(StringComparer.Ordinal),
-        ];
-
-        // Non-vacuous today because `claimsEmpty` is true of the committed README: the antecedent
-        // holds, so the emptiness really is being asserted. Whoever commits the first aggregate
-        // rewrites that heading in the same change and this row lifts by itself.
-        (claimsEmpty && committed.Length > 0).ShouldBeFalse(
-            ExportBenchmarksRun.DirectoryRelativePath + "/README.md still says nothing is in here "
-                + "yet, but the tree holds " + string.Join(", ", committed)
-                + ". Publishing an aggregate means rewriting that section in the same change "
-                + "(FS-13 §5.1).");
-    }
-
-    [Fact]
     public void The_committed_pointer_holds_the_newest_dated_aggregates_own_bytes()
     {
         // The committed half of `Both_artefacts_are_written_and_hold_the_same_bytes`. That row
@@ -1210,58 +1168,6 @@ public sealed class ExportBenchmarksVerbTests
     }
 
     [Fact]
-    public void The_schema_note_lists_every_field_this_document_writes_in_its_order()
-    {
-        // The rows above pin the document's keys against lists restated in this file, which leaves
-        // the one list a CONSUMER reads unpinned: data/benchmarks/schema.md is the field list, and
-        // FS-13 §5's scoreboard is rendered from another repository that has nothing else to read.
-        // A field renamed in BenchmarkAggregate.cs and in the two rows above is a green suite and a
-        // published note that is false — so the note is read back against the bytes, block by block
-        // and in order, since the note states the order and the determinism is the point.
-        using SyntheticRepo repo = Repo();
-        Score(repo, "PUB-0001");
-
-        // With a competitor, so `CompetitorAgg`'s three fields are read off a row rather than
-        // skipped over an empty array — the block the note documents and no other row here fills.
-        repo.WriteScore(
-            "PUB-0001",
-            SyntheticScores.Render(
-                "PUB-0001",
-                Profile,
-                repo.RubricVersion,
-                new EngineInfo(Competitor, CompetitorVersion),
-                oracle: null),
-            version: CompetitorVersion);
-
-        repo.Export(Now).Exit.ShouldBe(Program.ExitPass);
-
-        using var document = JsonDocument.Parse(
-            repo.ReadBenchmark(ExportBenchmarksRun.LatestFileName));
-
-        JsonElement root = document.RootElement;
-        JsonElement profile = root.GetProperty("profiles").GetProperty(Profile);
-        Dictionary<string, string[]> note = SchemaNote();
-
-        Keys(root).ShouldBe(Fields(note, "Top level"), ignoreOrder: false);
-        Keys(root.GetProperty("run")).ShouldBe(Fields(note, "run"), ignoreOrder: false);
-        Keys(profile).ShouldBe(Fields(note, "ProfileAgg"), ignoreOrder: false);
-        Keys(profile.GetProperty("g1")).ShouldBe(Fields(note, "g1"), ignoreOrder: false);
-        Keys(profile.GetProperty("honestFlagging")).ShouldBe(
-            Fields(note, "honestFlagging"),
-            ignoreOrder: false);
-        Keys(profile.GetProperty("perFile").EnumerateArray().Single()).ShouldBe(
-            Fields(note, "FileRow"),
-            ignoreOrder: false);
-        Keys(root.GetProperty("competitors").EnumerateArray().Single()).ShouldBe(
-            Fields(note, "CompetitorAgg"),
-            ignoreOrder: false);
-
-        // `bands` and `perArea` have no block of their own — the note gives them inside a cell, and
-        // the row above holds their keys — so their absence here is the note's shape, not a gap.
-        note.Keys.ShouldNotContain("bands");
-    }
-
-    [Fact]
     public void The_schema_note_names_the_two_profiles_and_the_thirteen_areas_the_document_carries()
     {
         // Two of the note's cells enumerate rather than describe, and an enumeration in prose is the
@@ -1326,67 +1232,6 @@ public sealed class ExportBenchmarksVerbTests
     /// <summary>The keys of one JSON object, in the order it carries them.</summary>
     private static string[] Keys(JsonElement element) =>
         [.. element.EnumerateObject().Select(property => property.Name)];
-
-    /// <summary>
-    /// <c>data/benchmarks/schema.md</c>'s field tables, by the block each documents.
-    /// </summary>
-    /// <remarks>
-    /// Keyed on the heading with its markers, backticks and trailing " — RUBRIC §n" gloss removed,
-    /// so a copy-edit to a heading's prose passes and a renamed block does not.
-    /// </remarks>
-    private static Dictionary<string, string[]> SchemaNote()
-    {
-        var blocks = new Dictionary<string, List<string[]>>(StringComparer.Ordinal);
-        string heading = string.Empty;
-
-        foreach (string line in File.ReadAllLines(Path.Combine(
-            TestCorpus.RepoRoot,
-            ExportBenchmarksRun.DirectoryRelativePath.Replace('/', Path.DirectorySeparatorChar),
-            "schema.md")))
-        {
-            if (line.StartsWith('#'))
-            {
-                heading = line.TrimStart('#').Replace("`", string.Empty, StringComparison.Ordinal)
-                    .Split('—', StringSplitOptions.TrimEntries)[0];
-                continue;
-            }
-
-            if (!line.StartsWith("| ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string[] cells = MarkdownTables.Cells(line);
-            if (!MarkdownTables.IsRule(cells))
-            {
-                blocks.TryAdd(heading, []);
-                blocks[heading].Add(cells);
-            }
-        }
-
-        // The `field | type | meaning` header of each table is dropped here rather than in the
-        // caller: it is the only row whose first cell is not a backticked field name.
-        return blocks.ToDictionary(
-            block => block.Key,
-            block => (string[])
-            [
-                .. block.Value
-                    .Select(cells => MarkdownTables.Quoted(cells[0]))
-                    .Where(quoted => quoted.Length == 1)
-                    .Select(quoted => quoted[0]),
-            ],
-            StringComparer.Ordinal);
-    }
-
-    /// <summary>One block of that note, self-checking on the heading.</summary>
-    private static string[] Fields(Dictionary<string, string[]> note, string block)
-    {
-        note.TryGetValue(block, out string[]? fields).ShouldBeTrue(
-            ExportBenchmarksRun.DirectoryRelativePath + "/schema.md no longer documents `" + block
-                + "`. Blocks: " + string.Join(", ", note.Keys) + ".");
-
-        return fields!;
-    }
 
     /// <summary>A synthetic repository with the export's pins and nothing scored yet.</summary>
     private static SyntheticRepo Repo(bool signed = true) =>

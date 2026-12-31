@@ -817,7 +817,7 @@ internal static class CfRuleCollection
     /// <para><b>Here and not at the fault site, which is <see cref="CfExpressionValues.At"/>.</b>
     /// This file and <c>CfTwinMerge</c> are the whole of this front's <c>unsupported</c> sites —
     /// `docs/rfc/0003-cf-cap-status-fs04-vs-fs09.md` §2.6 rests its second ground on that being true
-    /// and `Rfc0003PointerTests` counts it off the tree — so a refusal posted from a third file
+    /// — so a refusal posted from a third file
     /// would falsify a filed ruling's argument without touching it. Keeping the two entries beside
     /// the preflight's is also what makes the pair legible: §5.11's two moments differ in when they
     /// fire and in nothing else they report.</para>

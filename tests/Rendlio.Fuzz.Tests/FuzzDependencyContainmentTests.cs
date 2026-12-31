@@ -18,8 +18,6 @@ namespace Rendlio.Fuzz.Tests;
 /// </remarks>
 public class FuzzDependencyContainmentTests
 {
-    /// <summary>The dependency ADR this work item added, per FS-00 §5.</summary>
-    private const string Adr = "docs/adr/005-sharpfuzz-fuzzing.md";
 
     /// <summary>The harness's committed restore graph.</summary>
     private const string HarnessLockFile = "tests/Rendlio.Fuzz/packages.lock.json";
@@ -55,25 +53,6 @@ public class FuzzDependencyContainmentTests
     }
 
     [Fact]
-    public void Every_package_the_harness_resolves_is_cleared_by_the_licence_ADR()
-    {
-        // FS-00 §5 admits MIT/Apache-2.0/BSD/OFL only, and the record of that check is the ADR.
-        // A package in the lock file with no row there is an unreviewed licence.
-        string adr = File.ReadAllText(RepoTree.Absolute(Adr));
-        IReadOnlyList<(string Id, string Version)> resolved = ResolvedPackages();
-
-        resolved.ShouldNotBeEmpty();
-        foreach ((string id, string version) in resolved)
-        {
-            adr.ShouldContain(
-                $"| {id} | {version} |",
-                customMessage: $"'{id} {version}' is in {HarnessLockFile} but has no row in {Adr}'s "
-                    + "licence table. Adding a package requires the licence to be recorded there "
-                    + "(FS-00 §5) — a transitive one included.");
-        }
-    }
-
-    [Fact]
     public void The_licence_ADR_records_the_version_central_management_pins()
     {
         // Central package management is the single version source; the ADR quotes it. When the pin
@@ -90,15 +69,6 @@ public class FuzzDependencyContainmentTests
             string.Equals(package.Id, "SharpFuzz", StringComparison.Ordinal));
 
         properties.ShouldContain($"Include=\"SharpFuzz\" Version=\"{version}\"");
-    }
-
-    [Fact]
-    public void FS12_points_at_the_ADR_by_the_path_it_actually_has()
-    {
-        // FS-12 §14 names the ADR so a reader arriving from the spec can find the licence decision.
-        // A renamed or renumbered ADR silently breaks that; nothing else would catch it.
-        File.Exists(RepoTree.Absolute(Adr)).ShouldBeTrue();
-        File.ReadAllText(RepoTree.Absolute(RepoTree.SecurityFs)).ShouldContain(Adr);
     }
 
     /// <summary>

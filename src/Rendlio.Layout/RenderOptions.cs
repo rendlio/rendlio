@@ -47,8 +47,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// <para>
 /// <b>Nothing here is read from an ambient source.</b> RENDLIO002 bans the ambient clock read
-/// anywhere under <c>src/Rendlio.*</c> — spelled out in the analyzer and deliberately not spelled
-/// here, because <c>Fs03SeamContractTests</c> sweeps these files for the API as plain text — and
+/// anywhere under <c>src/Rendlio.*</c>, and
 /// FS-00 §3 R4 makes the IR a pure function of (model, options), so
 /// <see cref="ReferenceDateTime"/> is <em>always</em> injected — by the CLI from
 /// <c>--reference-date</c>, or by the caller — and never sampled by this module. The same argument

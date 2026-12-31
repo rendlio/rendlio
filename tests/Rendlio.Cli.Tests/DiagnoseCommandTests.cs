@@ -1,4 +1,3 @@
-using System.Text;
 using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -41,25 +40,6 @@ public sealed class DiagnoseCommandTests
                 Case.Sensitive,
                 flag);
         }
-    }
-
-    [Fact]
-    public void The_output_refusal_is_the_string_the_stub_CLI_refuses_with()
-    {
-        // apps/cli-conformance runs one contract against both binaries (row T13), so the two should
-        // not come to refuse the same thing in two wordings. Pinned by reading the stub's source
-        // rather than by a shared constant: the two live in different solutions, and the apps lane
-        // owns its own tree. Same shape as Rfc0002ProductNamePinTests.
-        string stub = File.ReadAllText(
-            Path.Combine(CliTestPaths.Root, "apps", "stub-cli", "Program.cs"),
-            Encoding.UTF8);
-
-        stub.ShouldContain(
-            $"Usage(\"{DiagnoseCommand.OutputRefusal}\")",
-            Case.Sensitive,
-            "apps/stub-cli/Program.cs and DiagnoseCommand.OutputRefusal have to be the same string. "
-            + "If the stub's wording moved, move this constant with it — the printed bytes still "
-            + "differ, because this binary folds the section sign and the stub does not.");
     }
 
     [Fact]

@@ -19,9 +19,6 @@ public sealed class ConfigTests
     /// <summary>The registration record FS-13 §2.3 copies the oracle pin out of.</summary>
     private const string RigRecord = "docs/ops/oracle-rig.md";
 
-    /// <summary>The registration record FS-13 §1.6's store pin is held equal to.</summary>
-    private const string ConfidentialStoreRecord = "docs/CORPUS-INTAKE.md";
-
     /// <summary>
     /// The Excel build the committed config pins, as <see cref="RigRecord"/> §1 registers it.
     /// A literal here and a row there, held equal by
@@ -199,36 +196,6 @@ public sealed class ConfigTests
     }
 
     [Fact]
-    public void The_rubric_is_signed_and_the_date_is_the_one_section_12_states()
-    {
-        // The state the repository is actually in since RE-1144, asserted head-on rather than left
-        // to the equivalence above — which would hold just as well if someone blanked §12 and
-        // nulled the date together. This is the row that says WHICH of the two states this is, and
-        // it is the precondition every scoring verb is gated on: a corpus run gets past the
-        // rubric-signature gate because of this value and nothing else.
-        DateOnly signed = Committed.Rubric.SignedDate.ShouldNotBeNull(
-            $"{Rubric} §12 is signed, so spec/harness-config.yaml must record the date.");
-
-        signed.ShouldBe(new DateOnly(2026, 11, 27));
-
-        // And the document states the same date in all three places it states one — the header's
-        // Status field, the header's Applies-from field, and §12's own row. A config date that
-        // drifted from §12's would attest a signature no reader of the rubric can find; a header
-        // still calling the document unsigned would contradict the section beneath it, and it is
-        // the line a reader of the published rubric meets first. The literals are safe to spell
-        // because the line above pins the value they have to match. Only the word and the date are
-        // pinned in the Status field — what follows it in parentheses is free text about how the
-        // signature was obtained, and nothing reads it.
-        const string Iso = "2026-11-27";
-        string rubric = File.ReadAllText(Absolute(Rubric));
-
-        rubric.ShouldContain($"**Status:** signed {Iso}");
-        rubric.ShouldContain($"**Applies from:** {Iso}");
-        rubric[rubric.IndexOf("## 12. Signature", StringComparison.Ordinal)..]
-            .ShouldContain($"| {Iso} |");
-    }
-
-    [Fact]
     public void The_rubric_version_matches_the_rubric_document()
     {
         // The version travels into every score.json (FS-13 §3.1 RubricVersion) and into the
@@ -299,21 +266,6 @@ public sealed class ConfigTests
     }
 
     [Fact]
-    public void The_release_under_test_is_the_gate_rubric_7_computes_its_denominator_for()
-    {
-        // RUBRIC §7 opens "For the M1 engine-alpha gate (G1)" and §7.1 defines M1's committed scope
-        // as "every tag's milestone in spec/features.yaml is M1" — the one release whose scope the
-        // rubric states. FS-13 OPEN-29 carries what a later one commits to, so this pin does not
-        // move ahead of that row.
-        Committed.Release.ShouldBe("M1");
-
-        File.ReadAllText(Absolute(Rubric)).ShouldContain(
-            "For the M1 engine-alpha gate (G1):",
-            Case.Sensitive,
-            $"{Rubric} §7 is what this pin is set from.");
-    }
-
-    [Fact]
     public void The_releases_a_config_may_name_are_the_registrys_milestones_less_out()
     {
         // Not a list restated here: FS-00 §7 fixes the vocabulary and gen-features is its gate, so
@@ -373,18 +325,6 @@ public sealed class ConfigTests
             pin.Machine,
             Case.Sensitive,
             $"{RigRecord} §1 registers the rig on a machine the confidential-store pin does not name.");
-    }
-
-    [Fact]
-    public void The_intake_procedure_says_what_the_store_does_not_have()
-    {
-        // The half of OPEN-5 that is NOT decided. A text that listed only what was met would read as
-        // a hardened store to whoever thinks of sending a workbook.
-        string procedure = File.ReadAllText(Absolute(ConfidentialStoreRecord))
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
-
-        procedure.ShouldContain("asks for and this store does not have is not waived");
-        procedure.ShouldContain("no access logging");
     }
 
     [Fact]

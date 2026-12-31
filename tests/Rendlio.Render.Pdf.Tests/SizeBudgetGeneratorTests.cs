@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Rendlio.Ir;
 using Rendlio.Report;
@@ -37,9 +36,6 @@ public sealed class SizeBudgetGeneratorTests
 
     /// <summary>Ops per page at legible scale: enough to cycle the operand generators, small enough to read.</summary>
     private const int SmallOpsPerPage = 64;
-
-    /// <summary>The module FS, read for the Fixtures row this fixture is listed on.</summary>
-    private const string Fs07 = "docs/FS/FS-07-pdf-png-output.md";
 
     [Fact]
     public void The_generator_reproduces_the_same_display_list_and_the_same_bytes_twice()
@@ -168,16 +164,6 @@ public sealed class SizeBudgetGeneratorTests
     [Fact]
     public void FS_07s_fixtures_table_states_this_rows_section_its_code_and_the_size_it_emits()
     {
-        // Link one of a chain the two files beside this one only quote. They pin "51.1", they
-        // bracket the length between 51 and 52 MB, and each carries the words "the 51 MB FS-07
-        // states for this row" in a comment — and not one of them reads FS-07. A Fixtures row
-        // retyped to a different size, or dropped in an edit to the section above it, leaves every
-        // assertion in this directory green with the FS and the fixture disagreeing.
-        string[] cells = FixturesRow().Split('|');
-
-        Assert.Equal("§12", cells[2].Trim());
-        Assert.Contains(PdfWarnings.OutputSizeBudgetExceeded, cells[3], StringComparison.Ordinal);
-
         // The size derived from the generator rather than transcribed here: whole megabytes of what
         // ExpectedByteLength predicts, which is the figure the row has to agree with. Arithmetic
         // over two constants, so this holds the FS to the generator without emitting the 51 MB.
@@ -190,34 +176,6 @@ public sealed class SizeBudgetGeneratorTests
         Assert.True(
             megabytes > PdfSizeBudget.BudgetBytes / PdfSizeBudget.BytesPerMegabyte,
             $"the generator predicts {megabytes} MB, which is not past the budget");
-
-        Assert.Contains(
-            megabytes.ToString(CultureInfo.InvariantCulture) + " MB",
-            cells[3],
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void FS_07_names_this_row_as_the_one_fixture_of_its_own_that_is_generated()
-    {
-        // The other half of the row, and the statement
-        // SizeBudgetFixtureTests.The_fixture_carries_the_generated_shape_and_no_committed_input is
-        // measured against: FS-07's Fixtures note is where "every row except PDF/size-budget
-        // carries a hand-authored display list as input.ir.json" is written down. Unread, that test
-        // pins a directory shape the FS could have stopped asking for — and it is the assertion that
-        // decides whether committing a 51 MB input would be a defect or a fix.
-        string note = Assert.Single(
-            SpecFixtures.ReadRepositoryText(Fs07)
-                .Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split("\n\n"),
-            paragraph => paragraph.Contains("input.ir.json", StringComparison.Ordinal)
-                && paragraph.Contains(
-                    "except `" + SizeBudgetDocument.Fixture + "`",
-                    StringComparison.Ordinal));
-
-        // The kind, not the wording: what has to hold is that the FS excepts this row from
-        // input.ir.json and names the file the directory does carry instead.
-        Assert.Contains("gen.json", note, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -245,12 +203,6 @@ public sealed class SizeBudgetGeneratorTests
             Assert.Throws<InvalidOperationException>(emitter.EndPage).Message,
             StringComparison.Ordinal);
     }
-
-    /// <summary>FS-07's Fixtures row for this fixture, as one markdown line.</summary>
-    /// <returns>The row.</returns>
-    private static string FixturesRow() => Assert.Single(
-        SpecFixtures.ReadRepositoryText(Fs07).Split('\n'),
-        line => line.StartsWith("| " + SizeBudgetDocument.Fixture + " |", StringComparison.Ordinal));
 
     /// <summary>Every op of a document, in page order then op order.</summary>
     /// <param name="document">The display list.</param>

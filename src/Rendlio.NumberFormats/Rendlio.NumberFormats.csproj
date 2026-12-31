@@ -6,8 +6,7 @@
     Rendlio.Ir or Rendlio.Model owns, and diagnostics travel out in the return value rather
     than through a ReportBuilder this module holds. So this project deliberately references no
     other one — not even Rendlio.Report, which is itself reference-free and would not have
-    cycled. Fs02SeamContractTests pins the absence, by reading this file for the element that
-    would declare one; keep that element's name out of the prose here or the guard goes off.
+    cycled.
   -->
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>

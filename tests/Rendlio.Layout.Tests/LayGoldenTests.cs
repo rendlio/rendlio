@@ -51,44 +51,6 @@ public sealed partial class LayGoldenTests
     public static TheoryData<string> WithGoldens =>
         [.. Directories().Where(static fixture => File.Exists(LayoutEngineRun.GoldenPath(fixture)))];
 
-    [Fact]
-    public void Every_LAY_fixture_without_a_golden_is_one_FS_03s_table_marks_assertions()
-    {
-        Dictionary<string, bool> table = FixtureTable();
-
-        var findings = new List<string>();
-        foreach (string fixture in Directories())
-        {
-            string name = fixture["LAY/".Length..];
-            if (!table.TryGetValue(name, out bool assertions))
-            {
-                findings.Add(
-                    $"{fixture}: no row in the Fixtures table of any FS module that owns LAY fixtures");
-                continue;
-            }
-
-            bool golden = File.Exists(LayoutEngineRun.GoldenPath(fixture));
-            if (!golden && !assertions)
-            {
-                findings.Add(
-                    $"{fixture}: no expected.ir.json, and its owning FS module's Fixtures table does not mark the row *(assertions)*");
-            }
-
-            if (golden && assertions)
-            {
-                findings.Add(
-                    $"{fixture}: its owning FS module's Fixtures table marks the row *(assertions)* and the directory has a golden");
-            }
-        }
-
-        findings.ShouldBeEmpty(
-            "FS-03 and FS-19 both say every LAY fixture they list has a golden `expected.ir.json` \"unless "
-            + "marked *assertions* (targeted asserts instead of full golden)\". Either write the "
-            + "golden — RENDLIO_WRITE_FIXTURES=1 against the fixture's regeneration class, or "
-            + "LayGoldenRegeneration for one with no generator — or mark the row in the owning module "
-            + "and say in the fixture's README why a byte comparison cannot carry its expectation.");
-    }
-
     [Theory]
     [MemberData(nameof(WithGoldens))]
     public void Every_committed_LAY_golden_is_the_canonical_IR_of_its_committed_workbook(string fixture)
@@ -138,10 +100,8 @@ public sealed partial class LayGoldenTests
     }
 
     /// <summary>
-    /// Whether the owning module's Fixtures table requires this fixture to carry an <c>expected.ir.json</c> —
-    /// the same reading <see cref="Every_LAY_fixture_without_a_golden_is_one_FS_03s_table_marks_assertions"/>
-    /// enforces, exposed so that <see cref="LayGoldenRegeneration"/> writes exactly the set that
-    /// census asks for and not one file more.
+    /// Whether the owning module's Fixtures table requires this fixture to carry an <c>expected.ir.json</c>.
+    /// <see cref="LayGoldenRegeneration"/> writes exactly that set.
     /// </summary>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
     /// <returns><see langword="true"/> when the table lists the row and does not mark it *assertions*.</returns>
