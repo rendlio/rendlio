@@ -131,6 +131,7 @@ internal sealed class SlicerReader
         string? pivotCache = null;
         List<(int Item, bool Selected, bool NoData)>? items = null;
         SlicerNoData noData = SlicerNoData.Last;
+        bool missing = true;
         bool hides = false;
 
         XmlSubtree.Children(reader, () =>
@@ -162,6 +163,7 @@ internal sealed class SlicerReader
 
                         pivotCache = reader.GetAttribute("pivotCacheId");
                         noData = NoData(reader);
+                        missing = Flag(reader, "tabular", "showMissing", where, fallback: true);
                         items = Items(reader, where);
                         return true;
                     });
@@ -197,7 +199,8 @@ internal sealed class SlicerReader
             pivotTable,
             pivotCache ?? string.Empty,
             items,
-            hides ? SlicerNoData.Hidden : noData);
+            hides ? SlicerNoData.Hidden : noData,
+            missing);
     }
 
     private TableSlicerSource? Table(XmlReader reader, ReportLocation where) =>
@@ -245,7 +248,7 @@ internal sealed class SlicerReader
 
     /// <summary>
     /// The items of one pivot table's slicer with their values, or <see langword="null"/> when the pivot cache does
-    /// not hold every one of them.
+    /// not hold every one of them, or holds one that is no value.
     /// </summary>
     private static PivotSlicerSource? Pivot(
         SlicerCache cache,
@@ -254,18 +257,26 @@ internal sealed class SlicerReader
     {
         if (cache.Items is not { } listed
             || !fields.TryGetValue(FieldKey(cache.PivotCache, cache.Field), out PivotField? field)
-            || listed.Any(one => one.Item < 0 || one.Item >= field.Values.Count))
+            || listed.Any(one => one.Item < 0 || one.Item >= field.Values.Count || field.Values[one.Item].Value is null))
         {
             return null;
         }
 
+        // Measured: where the deleted items are left out, as many are missing at the end as the list has of them. Excel's
+        // own files list them behind the others. A slicer without the items that have no data does not ask for them.
+        int shown = cache.Missing || cache.NoData == SlicerNoData.Hidden
+            ? listed.Count
+            : listed.Count(one => !field.Values[one.Item].Deleted);
         string table = cache.PivotTable is { } pivot ? Key(pivot) : string.Empty;
         return new PivotSlicerSource(
-            [.. listed.Select(one => new PivotSlicerItem(
-                field.Values[one.Item],
+            [.. listed.Take(shown).Select(one => new PivotSlicerItem(
+                field.Values[one.Item].Value!,
                 captions.GetValueOrDefault((table, field.Index, one.Item)),
                 one.Selected,
-                !one.NoData))],
+                !one.NoData)
+            {
+                IsDate = field.Values[one.Item].IsDate,
+            })],
             field.NumberFormatId,
             cache.NoData);
     }
@@ -341,8 +352,8 @@ internal sealed class SlicerReader
     private PivotField Field(XmlReader reader, int index, ReportLocation where)
     {
         int format = Index(reader, "cacheField", "numFmtId", where) ?? 0;
-        List<CellValue> values = [];
-        List<CellValue>? groups = null;
+        List<PivotValue> values = [];
+        List<PivotValue>? groups = null;
         XmlSubtree.Children(reader, () =>
         {
             switch (reader.LocalName)
@@ -373,27 +384,35 @@ internal sealed class SlicerReader
     }
 
     /// <summary>The children of a <c>sharedItems</c> or a <c>groupItems</c>, one value each.</summary>
-    private List<CellValue> Values(XmlReader reader)
+    private List<PivotValue> Values(XmlReader reader)
     {
-        List<CellValue> values = [];
+        List<PivotValue> values = [];
         XmlSubtree.Children(reader, () =>
         {
-            string value = Text(reader, "v") ?? string.Empty;
-            values.Add(reader.LocalName switch
-            {
-                "n" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                    && double.IsFinite(number) => new CellValue.Number(number),
-                "d" when IsoDateText.Serial(value, _workbook.DateSystem) is double day => new CellValue.Number(day),
-                "b" => new CellValue.Boolean(value is "1" or "true"),
-                "e" when Errors.Of(value) is CellError error => new CellValue.Error(error),
-                "m" => CellValue.Blank.Instance,
-                _ => new CellValue.Text(RichText.Plain(value)),
-            });
+            values.Add(new PivotValue(
+                Value(reader.LocalName, Text(reader, "v")),
+                string.Equals(reader.LocalName, "d", StringComparison.Ordinal),
+                reader.GetAttribute("u") is "1" or "true"));
             _entries.Advance();
             return false;
         });
 
         return values;
+
+        CellValue? Value(string kind, string? text) => kind switch
+        {
+            "n" => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                && double.IsFinite(number)
+                    ? new CellValue.Number(number)
+                    : null,
+            "d" => text is not null && IsoDateText.PivotSerial(text, _workbook.DateSystem) is double day
+                ? new CellValue.Number(day)
+                : null,
+            "b" => new CellValue.Boolean(text is "1" or "true"),
+            "e" when Errors.Of(text ?? string.Empty) is CellError error => new CellValue.Error(error),
+            "m" => CellValue.Blank.Instance,
+            _ => new CellValue.Text(RichText.Plain(text ?? string.Empty)),
+        };
     }
 
     /// <summary>
@@ -646,6 +665,7 @@ internal sealed class SlicerReader
     /// <param name="PivotCache"><c>tabular/@pivotCacheId</c>.</param>
     /// <param name="Items"><c>tabular/items</c>, or <see langword="null"/> when it lists none.</param>
     /// <param name="NoData">What it does with an item that has no data.</param>
+    /// <param name="Missing">Whether it shows an item that is deleted from the source: <c>tabular/@showMissing</c>.</param>
     private sealed record SlicerCache(
         string Name,
         string Field,
@@ -653,11 +673,18 @@ internal sealed class SlicerReader
         (int Sheet, string Name)? PivotTable,
         string PivotCache,
         List<(int Item, bool Selected, bool NoData)>? Items,
-        SlicerNoData NoData);
+        SlicerNoData NoData,
+        bool Missing);
 
     /// <summary>One field of a pivot cache.</summary>
     /// <param name="Index">Its place among the fields, which is also its place in the pivot table.</param>
     /// <param name="NumberFormatId"><c>@numFmtId</c>.</param>
     /// <param name="Values">The values of its items.</param>
-    private sealed record PivotField(int Index, int NumberFormatId, IReadOnlyList<CellValue> Values);
+    private sealed record PivotField(int Index, int NumberFormatId, IReadOnlyList<PivotValue> Values);
+
+    /// <summary>One value of a field.</summary>
+    /// <param name="Value">The value, or <see langword="null"/> when what the file states is none.</param>
+    /// <param name="IsDate">Whether it is written as a date.</param>
+    /// <param name="Deleted">Whether the source no longer has it: <c>@u</c>.</param>
+    private readonly record struct PivotValue(CellValue? Value, bool IsDate, bool Deleted);
 }

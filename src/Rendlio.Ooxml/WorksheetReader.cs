@@ -682,7 +682,7 @@ public static class WorksheetReader
                 // §4.9 — the buttons are for the screen. The rows of a filter that is on have their
                 // printed numbers in blue (FS-03 §7).
                 case AutoFilterElement:
-                    CellRange? filter = AutoFilterReader.Read(reader);
+                    CellRange? filter = AutoFilterReader.Read(reader, report, ReportLocation.ForSheet(sheetName), out _);
                     _filter ??= filter;
                     break;
 

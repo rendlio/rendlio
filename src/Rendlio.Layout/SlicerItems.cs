@@ -65,6 +65,10 @@ internal sealed class SlicerItems
     /// <summary>What Excel calls the item of the empty cells.</summary>
     private const string Blank = "(blank)";
 
+    private const int DayFormat = 14;
+    private const int TimeFormat = 19;
+    private const int DayAndTimeFormat = 22;
+
     private static readonly string[][] Lists =
     [
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
@@ -243,15 +247,27 @@ internal sealed class SlicerItems
         return one is not null;
     }
 
+    /// <summary>The number format of a date in a field without one (measured): a time, a day, or both.</summary>
+    private static int DateFormat(double serial) =>
+        serial < 1.0 ? TimeFormat : serial % 1.0 == 0.0 ? DayFormat : DayAndTimeFormat;
+
     private SlicerButtons Listed(PivotSlicerSource source)
     {
-        CellFormat format = CellFormat.Default with { NumberFormatId = source.NumberFormatId };
+        bool general = string.Equals(
+            BuiltInFormatCodes.Resolve(_styles.NumberFormats, source.NumberFormatId).Code,
+            BuiltInFormatCodes.General,
+            StringComparison.OrdinalIgnoreCase);
         List<SlicerButton> buttons = new(source.Items.Count);
         foreach (PivotSlicerItem item in source.Items)
         {
             _rows?.Advance();
-            string text = item.Caption ?? Shown(item.Value, item.Value is ModelValue.Number ? format : CellFormat.Default);
-            buttons.Add(new SlicerButton(text.Length == 0 ? Blank : text, item.Selected, item.HasData));
+            double? number = (item.Value as ModelValue.Number)?.Value;
+            string text = item.Caption ?? Shown(item.Value, number is not { } serial
+                ? CellFormat.Default
+                : CellFormat.Default with { NumberFormatId = general && item.IsDate ? DateFormat(serial) : source.NumberFormatId });
+
+            // A number that shows nothing, a negative one in a format for dates, has a button without a text.
+            buttons.Add(new SlicerButton(text.Length == 0 && number is null ? Blank : text, item.Selected, item.HasData));
         }
 
         // Measured: they stand as the file lists them, whatever it says of the ones without data. Where these have no

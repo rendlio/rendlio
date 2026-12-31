@@ -77,16 +77,37 @@ internal sealed class ExcelTextWidths(CellFonts fonts)
     internal int PrintedPx(StyledRun run, ReportLocation location) =>
         Width(run, location, PrintedGrid.PrinterDpi, static (font, character, size) => font.PrintedAdvancePx(character, size));
 
-    private int Width(StyledRun run, ReportLocation location, int dpi, Func<ExcelFont, int, double, int?> advance)
+    /// <summary>The width of a text in ems, by the font's own advances: rounded on no device.</summary>
+    /// <param name="text">The text, of printable ASCII.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="location">The place, for the font resolution.</param>
+    /// <returns>The width.</returns>
+    internal double Ems(string text, FontKey font, ReportLocation location)
     {
-        ResolvedFont face = fonts.Resolve(run.Font, location);
+        ResolvedFont face = fonts.Resolve(font, location);
         ExcelFont named = ExcelFonts.Of(face);
+        WindowsTextWidths drawn = Drawn(face).Text;
+        return text.Sum(character => named.Advances.IsEmpty
+            ? drawn.AdvancePx(character, DesignEm)
+            : named.DesignAdvance(character)) / (double)DesignEm;
+    }
+
+    private (WindowsTextWidths Text, double Digit) Drawn(ResolvedFont face)
+    {
         if (!_drawn.TryGetValue(face.IrFontId, out (WindowsTextWidths Text, double Digit) drawn))
         {
             drawn = (WindowsTextWidths.Read(face), FontMeasurement.ReadWindowsMetrics(face).MaxDigitAdvance);
             _drawn.Add(face.IrFontId, drawn);
         }
 
+        return drawn;
+    }
+
+    private int Width(StyledRun run, ReportLocation location, int dpi, Func<ExcelFont, int, double, int?> advance)
+    {
+        ResolvedFont face = fonts.Resolve(run.Font, location);
+        ExcelFont named = ExcelFonts.Of(face);
+        (WindowsTextWidths Text, double Digit) drawn = Drawn(face);
         double sizePt = RunPlacement.Of(run.VertAlign, run.SizePt).EffectiveSizePt;
         double em = ExcelFont.EmPx(sizePt, dpi);
         double scaled = drawn.Digit > 0.0 ? em * named.Digit / drawn.Digit : em;

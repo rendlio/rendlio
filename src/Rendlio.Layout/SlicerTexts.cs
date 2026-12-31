@@ -46,6 +46,16 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
         return (named.Ascent * font.SizePt, named.Descent * font.SizePt);
     }
 
+    /// <summary>How high a line of a font is, in points, as the font states it.</summary>
+    /// <param name="font">The font.</param>
+    /// <param name="where">The frame, for the font resolution.</param>
+    /// <returns>The ascent, the descent and the leading.</returns>
+    internal double LinePt(CellFont font, ReportLocation where)
+    {
+        ExcelFont named = fonts.ExcelOf(fonts.Resolve(font.Key, where));
+        return (named.Ascent + named.Descent + named.Leading) * font.SizePt;
+    }
+
     /// <summary>The baseline of a text that stands in the middle of a band.</summary>
     /// <param name="font">The font.</param>
     /// <param name="middle">The middle of the band.</param>
@@ -150,6 +160,14 @@ internal sealed class SlicerTexts(TextShaper shaper, CellFonts fonts, TextDecora
     /// <returns>The width in points.</returns>
     internal double WidthPt(string text, CellFont font, ReportLocation where) =>
         _widths.PrintedPx(CellFonts.Run(text, font, colorOverride: null, props: null), where) * BorderStroke.PrinterPixelPt;
+
+    /// <summary>How wide a text is by the font's own advances, rounded on no device.</summary>
+    /// <param name="text">The text, of printable ASCII.</param>
+    /// <param name="font">Its font.</param>
+    /// <param name="where">The frame, for the font resolution.</param>
+    /// <returns>The width in points.</returns>
+    internal double DesignWidthPt(string text, CellFont font, ReportLocation where) =>
+        _widths.Ems(text, font.Key, where) * font.SizePt;
 
     /// <summary>Shapes the texts of one frame, all of them together: what is said of its glyphs is said once.</summary>
     /// <param name="texts">The texts.</param>

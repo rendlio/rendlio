@@ -775,7 +775,7 @@ Merged-range **count** is checked against `ResourceLimits.MaxMergedRanges` as th
 - **Embedded objects / ActiveX**: drawn by the picture the workbook keeps of them, and reported by FS-03 §14.3 (§4.13).
 - **Workbook/sheet protection**: **W1027** (info), no rendering effect.
 - **Sheet background image** (`picture`): recorded on `SheetDetections.Background`. **Reporting is owned by FS-03 §10** — feature `F-LAY-background`, warning **W3015** (info), status `skipped`, once per sheet — the same split `tableParts` takes with W1026: the flag is this module's, the entry is the module that owns the print question. The element's `@r:id` is **not resolved**: it names an §2.1 `image` part the graph already records, and nothing consumes it, so carrying a target here would put a fact in the model with no reader (**OPEN-22**'s shape). Presence is therefore the whole fact, and an `@r:id` naming no relationship — or none at all — changes nothing about what is reported.
-- **AutoFilter**: nothing is reported — filter buttons are screen-only. `Sheet.Filter` and `SheetTable.Filter` keep `@ref` while a `filterColumn` holds a criterion (any child element), for the printed numbers of its rows are blue (FS-03 §7). Of two in one part the first counts, and a `@ref` that names no rectangle is no filter.
+- **AutoFilter**: nothing is reported — filter buttons are screen-only. `Sheet.Filter` and `SheetTable.Filter` keep `@ref` while a `filterColumn` filters something (§4.11 says which do), for the printed numbers of its rows are blue (FS-03 §7). Of two in one part the first counts, and a `@ref` that names no rectangle is no filter.
 
 **Constructs RE-663's first corpus intake found with no `F-*` id, and why each stays unnamed.** That batch measured every construct the readers of this module meet in 328 admitted real-world workbooks and matched it against the registry. The drawing family became ids — §2.1's `F-IMG-picture` and FS-03 §14's six `F-LAY-*` rows, all RE-784's — and the rows below are the ones deliberately **not** given one, for the reason FS-03 §10 states for a screen-only artefact: FS-00 §7 makes the report a list of deviations, and a construct that changes no mark on the page is not one. Two distinctions the table keeps, because they are what a reader would otherwise have to guess: "no id of its own" is not "no report entry" — three of these rows are reported as themselves (under a wider id, or for protection under **W1027** alone) and two more name the id a *neighbouring* construct is reported under instead, each said per row — and "not read" is not "read and discarded", which is what §3's list means by *ignored*. Counts are of that batch and are frozen with it.
 
@@ -893,7 +893,11 @@ child counts:
 |---|---|
 | `filters` | the texts of `filter/@val`, as the cells show them; the years, months, days or times of `dateGroupItem`, down to its `@dateTimeGrouping`; and the empty cells with `@blank` |
 | `customFilters` with one `customFilter` that is `notEqual` to a blank | every cell that is not empty |
-| anything else, and dates of a calendar that is not the Gregorian one | not worked out |
+| `filters` with no text, no date and no `@blank`; `colorFilter` without `@dxfId`; `extLst` | no filter, as without a child: the rows stay, and every button of a slicer is selected. EPPlus writes the empty list for each column with a slicer |
+| anything else, `x14:iconFilter` and `x14:customFilters` among it, and dates of a calendar that is not the Gregorian one | not worked out |
+
+Excel 16.0.20625 answered the same for the filter of a table and for the one of a sheet (2026-12-31). A filter by one of
+its newer icons, or by a long text, it writes as `mc:AlternateContent` in the `filterColumn`.
 
 **A pivot table** (`xl/pivotTables/pivotTableN.xml`) is on the sheet that has the relationship; no element of the
 worksheet names it. Taken: `@name`; `location/@ref`, which leaves out the page fields that stand above it, with
@@ -1003,9 +1007,20 @@ What it filters stands in `xl/slicerCaches/slicerCacheN.xml`, and is one of two 
   in the pivot cache whose definition has `tabular/@pivotCacheId` in its `extLst`. A name that the pivot table gives an
   item (`pivotField/items/item/@n`) replaces the value; of several pivot tables the first one counts.
 
+  A date in the pivot cache, `d/@v`, is not read as the one in a cell (§4.4). It counts from 30 December 1899 as 0, so
+  that 1 January 1900 is 2 and 28 February 60; the 29th of that February is the 1st of March. A time alone is one of the
+  1st of January 1900. With `@date1904` 1 January 1904 is 0, and a time alone is one of that day. What stands below a
+  second is left out, and an empty `@v` is 0. Excel does not open a file whose `d` states no day, or one before the 0. A
+  slicer with such an item is not drawn, nor is one with an `n` that is no number.
+
+  With `tabular/@showMissing="0"` the slicer leaves out what is deleted from the source, `@u="1"` on the value: as many
+  items as the list has of them, taken from its end, where Excel's own files have them. Beside
+  `x15:slicerCacheHideItemsWithNoData` this has no effect.
+
 For a table `@crossFilter` is `none` (an item without data looks like any other), `showItemsWithNoData` (it stands in
 its place) or anything else (it stands behind the others). With `x15:slicerCacheHideItemsWithNoData` in the `extLst` it
 has no button. Of a pivot table's slicer only the last of these changes a page (FS-03 §14.2).
+
 The slicer of a data model has `data/olap` in place of `tabular`; its items are names in a cube, and are not read.
 
 **A timeline** is one `timeline` of `xl/timelines/timelineN.xml`: `@caption`, `@level` and `@selectionLevel` (0 years,

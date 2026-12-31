@@ -4,9 +4,9 @@ using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
 
-/// <summary>Reads what the columns of a table are filtered by, its <c>autoFilter</c> (FS-01 §4.11).</summary>
+/// <summary>Reads what the columns of a table or of a sheet are filtered by, its <c>autoFilter</c> (FS-01 §4.11).</summary>
 /// <remarks>
-/// A slicer of the table shows it (§4.14), and the printed row numbers show that there is a filter at all. Which rows are
+/// A slicer of a table shows it (§4.14), and the printed row numbers show that there is a filter at all. Which rows are
 /// hidden stands in the rows themselves.
 /// </remarks>
 internal static class TableFilterReader
@@ -17,7 +17,10 @@ internal static class TableFilterReader
     /// <param name="reader">A reader on the element.</param>
     /// <param name="report">The run accumulator; W2010 lands here.</param>
     /// <param name="where">The part, for the report's locations.</param>
-    /// <returns>The filters, in document order. A <c>filterColumn</c> that only hides its button filters nothing.</returns>
+    /// <returns>
+    /// The filters, in document order. A <c>filterColumn</c> that only hides its button filters nothing, nor does one
+    /// whose list is empty: EPPlus writes such a list for every column with a slicer.
+    /// </returns>
     internal static IReadOnlyList<TableColumnFilter> Read(XmlReader reader, ReportBuilder report, ReportLocation where)
     {
         List<TableColumnFilter> filters = [];
@@ -36,17 +39,36 @@ internal static class TableFilterReader
         TableColumnFilter? Column(int column)
         {
             TableColumnFilter? found = null;
-            XmlChildren.Each(reader, child => found ??= child switch
+            XmlSubtree.Children(reader, () =>
             {
-                "filters" => Listed(column),
-                "customFilters" when NotBlank() => new TableColumnFilter(column, TableFilterKind.NotBlank, [], [], Blanks: false),
-                _ => new TableColumnFilter(column, TableFilterKind.Other, [], [], Blanks: false),
+                found ??= reader.NamespaceURI switch
+                {
+                    OoxmlNamespaces.SpreadsheetMl => Criterion(column),
+
+                    // A filter by one of the newer icons, stars and boxes, or by a long text. Excel writes it as
+                    // alternate content, whose other branch lets everything through.
+                    OoxmlNamespaces.SpreadsheetMlX14 => Other(column),
+                    _ => null,
+                };
+                return reader.NodeType == XmlNodeType.EndElement;
             });
 
             return found;
         }
 
-        TableColumnFilter Listed(int column)
+        // Measured: Excel takes neither a colour that names no format nor an extension for a filter.
+        TableColumnFilter? Criterion(int column) => reader.LocalName switch
+        {
+            "filters" => Listed(column),
+            "customFilters" when NotBlank() => new TableColumnFilter(column, TableFilterKind.NotBlank, [], [], Blanks: false),
+            "colorFilter" when reader.GetAttribute("dxfId") is null => null,
+            "extLst" => null,
+            _ => Other(column),
+        };
+
+        static TableColumnFilter Other(int column) => new(column, TableFilterKind.Other, [], [], Blanks: false);
+
+        TableColumnFilter? Listed(int column)
         {
             bool blanks = XmlAttributes.ReadBoolean(reader.GetAttribute("blank"), "filters/@blank", report, where);
 
@@ -74,8 +96,13 @@ internal static class TableFilterReader
                 }
             });
 
+            if (values.Count == 0 && dates.Count == 0 && !blanks)
+            {
+                return null;
+            }
+
             return dates.Count > 0 && !gregorian
-                ? new TableColumnFilter(column, TableFilterKind.Other, [], [], Blanks: false)
+                ? Other(column)
                 : new TableColumnFilter(column, TableFilterKind.Listed, values, dates, blanks);
         }
 

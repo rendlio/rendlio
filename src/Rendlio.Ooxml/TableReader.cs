@@ -131,11 +131,7 @@ internal static class TableReader
             switch (child)
             {
                 case AutoFilterElement when filters is null:
-                    string? reference = reader.GetAttribute("ref");
-                    filters = TableFilterReader.Read(reader, report, where);
-                    filter = filters.Count > 0 && reference is not null && A1Reference.TryParseRectangle(reference, out CellRange filtered)
-                        ? filtered
-                        : null;
+                    filter = AutoFilterReader.Read(reader, report, where, out filters);
                     return;
 
                 case "tableColumns":

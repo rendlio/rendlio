@@ -167,7 +167,8 @@ internal sealed class SlicerFrames
                 return null;
             }
 
-            double blocks = TimelineDrawing.Blocks(timeline.Timeline, rect);
+            double perDay = TimelineDrawing.PerDay(timeline.Timeline.Level, timeline.Looks.SecondLabel.Font, _texts, where);
+            double blocks = TimelineDrawing.Blocks(timeline.Timeline, perDay, rect);
             double price = (blocks * (1 + Bands(timeline.Looks.SelectedBlock) + Bands(timeline.Looks.UnselectedBlock)))
                 + Characters(timeline.Timeline.Caption);
             if (blocks > MaxBlocks || price > _left)
@@ -178,7 +179,7 @@ internal sealed class SlicerFrames
 
             _left -= (int)price;
             Record(report, where, TimelineNotes(timeline.Timeline, timeline.Looks));
-            return new TimelineFramePlan(TimelineDrawing.Of(timeline.Timeline, timeline.Looks, rect, _texts, where));
+            return new TimelineFramePlan(TimelineDrawing.Of(timeline.Timeline, timeline.Looks, perDay, rect, _texts, where));
         }
 
         if (Slicer(frame, where, report) is not { } found)
@@ -301,8 +302,8 @@ internal sealed class SlicerFrames
 
         if (!looks.IsMeasured)
         {
-            notes.Add("The heights of its rows were measured in Excel for the texts and the lines of Excel's own styles and "
-                + "are worked out for the ones of this style.");
+            notes.Add("The heights of its rows were measured in Excel for the texts of Excel's own styles and are worked out "
+                + "for the ones of this style.");
         }
 
         AddFills(notes, looks.Whole, looks.Header, looks.SelectedBlock, looks.UnselectedBlock, looks.SelectedGap);

@@ -78,7 +78,10 @@ public sealed record TableSlicerSource(
     : SlicerSource(NoData);
 
 /// <summary>The slicer of a pivot table, whose items the file lists in the order they are shown in.</summary>
-/// <param name="Items">The items: <c>tabular/items/i</c>, each with its value out of the pivot cache.</param>
+/// <param name="Items">
+/// The items that it shows: <c>tabular/items/i</c>, each with its value out of the pivot cache. Where the slicer leaves
+/// out what is deleted from the source, there are as many less as are deleted, taken from the end as Excel does.
+/// </param>
 /// <param name="NumberFormatId">
 /// The number format of the field, <c>cacheField/@numFmtId</c>: a number or a date shows in it.
 /// </param>
@@ -96,7 +99,14 @@ public sealed record PivotSlicerSource(
 /// <param name="Caption">The name that the pivot table gives it, or <see langword="null"/> when it has none.</param>
 /// <param name="Selected">Whether the filter lets it through: <c>i/@s</c>.</param>
 /// <param name="HasData">Whether another filter leaves something of it: the opposite of <c>i/@nd</c>.</param>
-public sealed record PivotSlicerItem(CellValue Value, string? Caption, bool Selected, bool HasData);
+public sealed record PivotSlicerItem(CellValue Value, string? Caption, bool Selected, bool HasData)
+{
+    /// <summary>
+    /// Whether the pivot cache holds the value as a date, <c>&lt;d&gt;</c>. <see cref="Value"/> is its serial; it shows as
+    /// a date also where the field has no number format.
+    /// </summary>
+    public bool IsDate { get; init; }
+}
 
 /// <summary>The steps a timeline counts in: <c>timeline/@level</c>.</summary>
 public enum TimelineLevel

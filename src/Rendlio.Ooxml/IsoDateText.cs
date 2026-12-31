@@ -25,6 +25,11 @@ internal static class IsoDateText
     /// <summary>The day a time alone stands on in a strict workbook, whichever its date system.</summary>
     private static readonly DateOnly DayZero = new(1899, 12, 30);
 
+    /// <summary>The day that 1900 did not have. A pivot cache may hold it, and it counts as the day after it.</summary>
+    private const string LeapDayText = "1900-02-29";
+
+    private const int LeapDay = 61;
+
     /// <summary>The serial a <c>t="d"</c> value names.</summary>
     /// <param name="text">The value, without the blanks around it.</param>
     /// <param name="system">The workbook's date system.</param>
@@ -66,15 +71,64 @@ internal static class IsoDateText
             return null;
         }
 
-        (decimal Share, bool Fine)? clock = text[10..] switch
-        {
-            [] => (0m, false),
-            ['T', .. ReadOnlySpan<char> hours] => Clock(hours, alone: false),
-            _ => null,
-        };
-
-        return clock is { } share ? Serial(date, share, system) : null;
+        return ClockAfter(text[10..]) is { } clock ? Serial(date, clock, system) : null;
     }
+
+    /// <summary>The serial that a date in a pivot cache names: the <c>@v</c> of a <c>d</c> (FS-01 §4.14).</summary>
+    /// <param name="text">The value.</param>
+    /// <param name="system">The workbook's date system.</param>
+    /// <returns>The serial, or <see langword="null"/> when the text names none: Excel does not open such a file.</returns>
+    /// <remarks>
+    /// Other than in a cell. The days are counted from 30 December 1899, so that those of January and February 1900 have
+    /// the serial of the day after them, and the 29th of that February is read. A time alone stands on the 1st of January
+    /// 1900 or 1904. An empty text is 0.
+    /// </remarks>
+    internal static double? PivotSerial(ReadOnlySpan<char> text, DateSystem system)
+    {
+        if (text.IsEmpty)
+        {
+            return 0.0;
+        }
+
+        if (text is [.. ReadOnlySpan<char> local, 'Z'])
+        {
+            text = local;
+        }
+
+        if (text.Length < 10 || text[4] != '-')
+        {
+            return Clock(text, alone: true) is { } time ? At(system.Is1904() ? 0 : 1, time.Share) : null;
+        }
+
+        int day;
+        if (text[..10] is LeapDayText)
+        {
+            day = LeapDay;
+        }
+        else if (DateOnly.TryParseExact(text[..10], "yyyy'-'MM'-'dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            day = date.DayNumber - DayZero.DayNumber;
+        }
+        else
+        {
+            return null;
+        }
+
+        day -= system.Is1904() ? DateSerial.EpochOffsetDays : 0;
+        return day >= 0 && ClockAfter(text[10..]) is { } clock ? At(day, clock.Share) : null;
+
+        // What a time has below a second is left out: 23:59:59.9 does not become the next day.
+        static double At(int day, decimal share) =>
+            (double)(((day * SecondsPerDay) + Math.Floor(Math.Round(share * SecondsPerDay, 9))) / SecondsPerDay);
+    }
+
+    /// <summary>What stands behind a date: nothing, or a time.</summary>
+    private static (decimal Share, bool Fine)? ClockAfter(ReadOnlySpan<char> text) => text switch
+    {
+        [] => (0m, false),
+        ['T', .. ReadOnlySpan<char> hours] => Clock(hours, alone: false),
+        _ => null,
+    };
 
     private static double? Serial(DateOnly date, (decimal Share, bool Fine) time, DateSystem system)
     {

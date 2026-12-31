@@ -45,7 +45,7 @@ internal sealed record SlicerLook(CellFont Font, DxfFill? Fill = null, SlicerLin
         DxfBorder lines = part.Border ?? DxfBorder.None;
         return new SlicerLook(
             font,
-            part.Fill ?? Fill,
+            SlicerInk.IsSeen(part.Fill) ? part.Fill : Fill,
             new SlicerLines(
                 lines.Left ?? Lines.Left,
                 lines.Top ?? Lines.Top,
@@ -158,15 +158,17 @@ internal sealed record TimelineLooks(
     /// <summary>The size of the other texts when the style states none.</summary>
     internal const double LabelPt = 9.0;
 
-    /// <summary>Whether its texts and lines are such as were read off Excel's pages.</summary>
+    /// <summary>Whether its texts are such as were read off Excel's pages.</summary>
     internal bool IsMeasured =>
         TimelineRows.IsMeasured(Header.Font)
-        && SelectionLabel.Font.SizePt == SelectionPt
-        && Level.Font.SizePt == LabelPt
-        && FirstLabel.Font.SizePt == LabelPt
-        && SecondLabel.Font.SizePt == LabelPt
-        && IsThin(Whole.Lines.Left) && IsThin(Whole.Lines.Top) && IsThin(Whole.Lines.Right) && IsThin(Whole.Lines.Bottom)
-        && IsThin(Header.Lines.Bottom);
+        && IsOwn(SelectionLabel, SelectionPt)
+        && IsOwn(Level, LabelPt)
+        && IsOwn(FirstLabel, LabelPt)
+        && IsOwn(SecondLabel, LabelPt);
+
+    /// <summary>Whether a label stands as high as in Excel's own styles; a bold or a slanted one does.</summary>
+    private static bool IsOwn(SlicerLook label, double sizePt) =>
+        label.Font.SizePt == sizePt && string.Equals(label.Font.Key.Family, Family, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The looks of a timeline.</summary>
     /// <param name="styles">The styles of the workbook, with Excel's own among them.</param>
@@ -180,33 +182,46 @@ internal sealed record TimelineLooks(
         style ??= styles.Timelines.GetValueOrDefault(SlicerStyles.FirstTimelineStyle);
         style ??= new TimelineStyle(null, null, null, null, null, null, null, null, null);
 
-        // The parts have no font from each other. Only the caption of a style without a header part has the whole one's.
-        SlicerLook whole = Plain(CaptionPt).Under(style.Whole);
-        SlicerLook header = style.Header is null
-            ? whole
-            : Plain(CaptionPt).Under(style.Header) with { Lines = whole.Under(style.Header).Lines };
         return new TimelineLooks(
-            whole,
-            header,
-            Plain(SelectionPt).Under(style.SelectionLabel),
-            Plain(LabelPt).Under(style.Level),
-            Plain(LabelPt).Under(style.FirstLabel),
-            Plain(LabelPt).Under(style.SecondLabel),
-            Plain(LabelPt).Under(style.SelectedBlock),
-            Plain(LabelPt).Under(style.UnselectedBlock),
-            Plain(LabelPt).Under(style.SelectedGap),
+            Part(style.Whole, CaptionPt),
+            Part(style.Header, CaptionPt),
+            Part(style.SelectionLabel, SelectionPt),
+            Part(style.Level, LabelPt),
+            Part(style.FirstLabel, LabelPt),
+            Part(style.SecondLabel, LabelPt),
+            Part(style.SelectedBlock, LabelPt),
+            Part(style.UnselectedBlock, LabelPt),
+            Part(style.SelectedGap, LabelPt),
             known);
 
-        static SlicerLook Plain(double sizePt) => new(new CellFont(
-            new FontKey(Family, Bold: false, Italic: false),
-            sizePt,
-            Color: null,
-            VertAlignKind.Baseline,
-            UnderlineKind.None,
-            Strike: false));
+        // Measured: a part that states anything of a font has nothing of the whole one's, and one that states nothing has
+        // all of it. No text of a timeline is underlined, struck through or raised, whatever the style says.
+        SlicerLook Part(DxfRecord? part, double sizePt)
+        {
+            DxfFont stated = States(part?.Font) ? part!.Font! : style.Whole?.Font ?? DxfFont.None;
+            return new SlicerLook(
+                new CellFont(
+                    new FontKey(CellFonts.NonBlank(stated.Name) ?? Family, stated.Bold ?? false, stated.Italic ?? false),
+                    CellFonts.Size(stated.SizePt) ?? sizePt,
+                    stated.Color,
+                    VertAlignKind.Baseline,
+                    UnderlineKind.None,
+                    Strike: false),
+                part?.Fill,
+                Frame(part?.Border));
+        }
+
+        static bool States(DxfFont? font) => font is not null && font with { Family = null, Charset = null } != DxfFont.None;
     }
 
-    private static bool IsThin(BorderEdge? edge) => !SlicerInk.IsDrawn(edge) || edge!.Style == BorderStyle.Thin;
+    /// <summary>
+    /// The line around a part of a timeline. Measured: there is one where all four sides are the same thin line, and none
+    /// where one of them differs in its colour or its kind, or is thicker or dashed.
+    /// </summary>
+    private static SlicerLines Frame(DxfBorder? border) =>
+        border is { Left: { Style: BorderStyle.Thin } side } && side == border.Top && side == border.Right && side == border.Bottom
+            ? new SlicerLines(side, side, side, side)
+            : default;
 }
 
 /// <summary>Draws the fills and the lines of slicers and timelines, in points of the page (FS-03 §14.2).</summary>
@@ -233,13 +248,25 @@ internal static class SlicerInk
     internal static bool HasBands(DxfFill fill) =>
         fill.Gradient is { } gradient && gradient.Stops.Any(stop => stop.Color != gradient.Stops[0].Color);
 
+    /// <summary>
+    /// Whether a fill shows on a button. Measured: one of the kind <c>none</c> and one that states its first colour alone
+    /// do not, and the slicer behind the button is seen.
+    /// </summary>
+    /// <param name="fill">The fill, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> for a colour, a pattern or a gradient.</returns>
+    internal static bool IsSeen(DxfFill? fill) =>
+        fill is { Gradient.Stops.Count: > 0 } or { Pattern: null or PatternType.Solid, Background: not null } || HasPattern(fill);
+
     /// <summary>Whether a fill is a pattern of two colours.</summary>
     /// <param name="fill">The fill, or <see langword="null"/> for none.</param>
     /// <returns><see langword="false"/> for one that is one colour, a gradient or nothing.</returns>
     internal static bool HasPattern(DxfFill? fill) =>
         fill is { Gradient: null, Pattern: not (null or PatternType.None or PatternType.Solid) };
 
-    /// <summary>Fills a rectangle. What has no fill is white, a pattern the mixture of its two colours.</summary>
+    /// <summary>
+    /// Fills a rectangle. What has no colour is white, also one that states its first colour alone; a pattern is the
+    /// mixture of its two colours.
+    /// </summary>
     /// <param name="into">The ops, in paint order.</param>
     /// <param name="box">The rectangle.</param>
     /// <param name="fill">The fill.</param>
@@ -262,7 +289,7 @@ internal static class SlicerInk
                 break;
 
             case { Pattern: null or PatternType.Solid }:
-                into.Add(new IrFillRectOp(box, (fill.Background ?? fill.Foreground ?? Rgba.White).Value));
+                into.Add(new IrFillRectOp(box, (fill.Background ?? Rgba.White).Value));
                 break;
 
             case { Pattern: PatternType pattern }

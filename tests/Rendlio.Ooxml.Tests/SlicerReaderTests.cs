@@ -151,6 +151,86 @@ public sealed class SlicerReaderTests
             new CellValue.Number(2.5),
             new CellValue.Error(CellError.NA),
         ]);
+        source.Items.Select(static item => item.IsDate).ShouldBe([false, true, false, false]);
+    }
+
+    /// <summary>
+    /// The day a <c>d</c> of the pivot cache names, each one asked of Excel: the days are counted from 30 December 1899,
+    /// also in January and February 1900, where a cell counts one less, and a time alone is one of the first of January.
+    /// </summary>
+    [Theory]
+    [InlineData("1899-12-30T00:00:00", 0.0)]
+    [InlineData("1899-12-30T06:00:00", 0.25)]
+    [InlineData("1900-01-01T00:00:00", 2.0)]
+    [InlineData("1900-02-28T00:00:00", 60.0)]
+    [InlineData("1900-02-29T00:00:00", 61.0)]
+    [InlineData("1900-03-01T00:00:00", 61.0)]
+    [InlineData("2025-01-05", 45_662.0)]
+    [InlineData("2025-01-05T06:00", 45_662.25)]
+    [InlineData("2025-01-05T06:00:00Z", 45_662.25)]
+    [InlineData("2025-01-05T24:00:00", 45_663.0)]
+    [InlineData("06:00:00", 1.25)]
+    [InlineData("00:00:00", 1.0)]
+    [InlineData("", 0.0)]
+    [InlineData("1904-01-01T06:00:00", 0.25, true)]
+    [InlineData("2025-01-05T00:00:00", 44_200.0, true)]
+    [InlineData("06:00:00", 0.25, true)]
+    public void A_date_of_a_pivot_cache_counts_from_the_epoch(string date, double serial, bool date1904 = false)
+    {
+        PivotSlicerItem item = Pivot($"<d v=\"{date}\"/>", date1904).ShouldNotBeNull().Items[2];
+
+        item.Value.ShouldBe(new CellValue.Number(serial));
+        item.IsDate.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("2025-01-05T23:59:59.9", 45_662.999988426)]
+    [InlineData("2025-01-05T00:00:01", 45_662.000011574)]
+    public void A_time_of_a_pivot_cache_loses_what_it_has_below_a_second(string date, double serial) =>
+        Pivot($"<d v=\"{date}\"/>").ShouldNotBeNull().Items[2].Value
+            .ShouldBeOfType<CellValue.Number>().Value.ShouldBe(serial, 1e-9);
+
+    /// <summary>Excel opens none of the files with such a date. What the file states instead is on no button.</summary>
+    [Theory]
+    [InlineData("<d v=\"abc\"/>")]
+    [InlineData("<d/>")]
+    [InlineData("<d v=\"2025-02-30T00:00:00\"/>")]
+    [InlineData("<d v=\"2025-01-05 06:00:00\"/>")]
+    [InlineData("<d v=\"2025-01-05T06:00:00+02:00\"/>")]
+    [InlineData("<d v=\"T06:00:00\"/>")]
+    [InlineData("<d v=\"1899-12-29T00:00:00\"/>")]
+    [InlineData("<d v=\"1903-12-31T00:00:00\"/>", true)]
+    [InlineData("<n v=\"abc\"/>")]
+    [InlineData("<n v=\"1E999\"/>")]
+    public void A_slicer_with_an_item_that_is_no_value_has_no_source(string item, bool date1904 = false) =>
+        Pivot(item, date1904).ShouldBeNull();
+
+    /// <summary>
+    /// Items that are deleted from the source, <c>@u</c>. Excel was asked with ones at the top and at the end of the list,
+    /// with data and without: a slicer that leaves them out has as many less, from the end.
+    /// </summary>
+    [Theory]
+    [InlineData("", "", "East|South|North|")]
+    [InlineData(" showMissing=\"1\"", "", "East|South|North|")]
+    [InlineData(" showMissing=\"0\"", "", "East|South")]
+    [InlineData(" showMissing=\"0\" crossFilter=\"none\"", "", "East|South")]
+    [InlineData(" showMissing=\"0\"", Hides, "East|South|North|")]
+    public void Items_that_the_source_lost_are_left_out_from_the_end(string attribute, string extension, string expected)
+    {
+        PivotSlicerSource source = Read(
+                OfPivot,
+                (PivotCache, static text => text
+                    .Replace("<s v=\"East\"/>", "<s v=\"East\" u=\"1\"/>", StringComparison.Ordinal)
+                    .Replace("<m/>", "<m u=\"1\"/>", StringComparison.Ordinal)),
+                (PivotSlicerCache, text => text
+                    .Replace("pivotCacheId=\"7\"", "pivotCacheId=\"7\"" + attribute + " ", StringComparison.Ordinal)
+                    .Replace(
+                        "</slicerCacheDefinition>",
+                        (extension.Length == 0 ? "" : "<extLst>" + extension + "</extLst>") + "</slicerCacheDefinition>",
+                        StringComparison.Ordinal)))
+            .Read.Workbook.Slicers["Region"].Source.ShouldBeOfType<PivotSlicerSource>();
+
+        string.Join('|', source.Items.Select(static item => Text(item.Value))).ShouldBe(expected);
     }
 
     /// <summary>A date by its months: the items are the names of the groups and not the days.</summary>
@@ -338,7 +418,11 @@ public sealed class SlicerReaderTests
         false)]
     [InlineData("""<top10 val="10"/>""", TableFilterKind.Other, "", false)]
     [InlineData("""<colorFilter dxfId="0"/>""", TableFilterKind.Other, "", false)]
-    [InlineData("""<extLst><ext uri="u"/></extLst>""", TableFilterKind.Other, "", false)]
+    [InlineData(
+        """<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><mc:Choice Requires="x14"><x14:iconFilter iconSet="3Stars" iconId="0"/></mc:Choice><mc:Fallback><customFilters><customFilter val=""/><customFilter operator="notEqual" val=" "/></customFilters></mc:Fallback></mc:AlternateContent>""",
+        TableFilterKind.Other,
+        "",
+        false)]
     public void The_filter_of_a_column_is_a_list_or_one_that_is_not_worked_out(
         string content, TableFilterKind kind, string values, bool blanks)
     {
@@ -347,8 +431,14 @@ public sealed class SlicerReaderTests
         (filter.Column, filter.Kind, string.Join('|', filter.Values), filter.Blanks).ShouldBe((0, kind, values, blanks));
     }
 
-    [Fact]
-    public void A_column_whose_filter_button_is_hidden_filters_nothing() => Filters(string.Empty).ShouldBeEmpty();
+    /// <summary>Excel selects every button of such a column. EPPlus writes the empty list for each column with a slicer.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("<filters/>")]
+    [InlineData("""<filters blank="0" calendarType="gregorian"/>""")]
+    [InlineData("<colorFilter/>")]
+    [InlineData("""<extLst><ext uri="u"/></extLst>""")]
+    public void A_column_without_a_criterion_filters_nothing(string content) => Filters(content).ShouldBeEmpty();
 
     [Fact]
     public void A_list_of_dates_names_a_date_as_far_as_it_was_opened()
@@ -368,6 +458,16 @@ public sealed class SlicerReaderTests
         """<x:ext uri="{470722E0-AACD-4C17-9CDC-17EF765DBC7E}" xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><x15:slicerCacheHideItemsWithNoData/></x:ext>""";
 
     private static string? Text(CellValue value) => value is CellValue.Text text ? string.Concat(text.Value.Runs.Select(static run => run.Text)) : null;
+
+    /// <summary>The slicer of the pivot table with another first value in the cache: its third item.</summary>
+    private static PivotSlicerSource? Pivot(string item, bool date1904 = false)
+    {
+        (string, Func<string, string>) cache =
+            (PivotCache, text => text.Replace("<s v=\"North\"/>", item, StringComparison.Ordinal));
+        (string, Func<string, string>) epoch =
+            ("xl/workbook.xml", static text => text.Replace("<bookViews>", "<workbookPr date1904=\"1\"/><bookViews>", StringComparison.Ordinal));
+        return Read(OfPivot, date1904 ? [cache, epoch] : [cache]).Read.Workbook.Slicers["Region"].Source as PivotSlicerSource;
+    }
 
     private static IReadOnlyList<TableColumnFilter> Filters(string content)
     {

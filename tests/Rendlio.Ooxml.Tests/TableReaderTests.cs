@@ -106,6 +106,7 @@ public sealed class TableReaderTests
     [Theory]
     [InlineData("""<autoFilter ref="A1:B4"/>""", false)]
     [InlineData("""<autoFilter ref="A1:B4"><filterColumn colId="0"><filters><filter val="4"/></filters></filterColumn></autoFilter>""", true)]
+    [InlineData("""<autoFilter ref="A1:B4"><filterColumn colId="0"><filters/></filterColumn></autoFilter>""", false)]
     public void A_table_has_the_range_of_its_filter_while_that_is_on(string filter, bool on)
     {
         SheetTable table = Only(Read(Part(string.Empty, filter + Info)));

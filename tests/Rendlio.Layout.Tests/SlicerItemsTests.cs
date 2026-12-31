@@ -175,6 +175,31 @@ public sealed class SlicerItemsTests
             .ShouldBe(["Called otherwise without data", "50% selected", "(blank) selected"]);
     }
 
+    /// <summary>
+    /// A date of a pivot cache is a date in a field without a number format too, where a number is a number. In any other
+    /// format it is the number that it is.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0, "12:00:00 AM")]
+    [InlineData(0.25, 0, "6:00:00 AM")]
+    [InlineData(1.0, 0, "1/1/1900")]
+    [InlineData(1.25, 0, "1/1/1900 6:00")]
+    [InlineData(45_662.0, 0, "1/5/2025")]
+    [InlineData(45_662.4309, 0, "1/5/2025 10:20")]
+    [InlineData(45_662.0, 172, "1/5/2025")]
+    [InlineData(45_662.0, 2, "45662.00")]
+    [InlineData(45_662.0, 0, "45662", false)]
+    public void A_date_shows_as_a_date_where_the_field_has_no_format(double serial, int format, string expected, bool date = true) =>
+        Items([]).Of(new PivotSlicerSource(
+                [new PivotSlicerItem(Number(serial), null, Selected: true, HasData: true) { IsDate = date }], format, SlicerNoData.Last))
+            .Buttons.ShouldHaveSingleItem().Text.ShouldBe(expected);
+
+    [Fact]
+    public void A_number_that_its_format_shows_nothing_of_has_a_button_without_a_text() =>
+        Items([]).Of(new PivotSlicerSource(
+                [new PivotSlicerItem(Number(-1.0), null, Selected: true, HasData: true)], NumberFormatId: 14, SlicerNoData.Last))
+            .Buttons.ShouldHaveSingleItem().Text.ShouldBeEmpty();
+
     /// <summary>A small file can name its longest table in a great many slicers, each with a filter for every column.</summary>
     [Fact]
     public void The_slicers_of_a_workbook_look_at_so_many_rows_and_have_so_many_items_and_no_more()
@@ -240,7 +265,7 @@ public sealed class SlicerItemsTests
             [CellFormat.Default, CellFormat.Default with { NumberFormatId = format }],
             namedFormats: [CellFormat.Default],
             namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-            numberFormats: new Dictionary<int, string>(),
+            numberFormats: new Dictionary<int, string> { [172] = "General" },
             [FontRecord.Default],
             [Fill.None],
             [BorderRecord.None],

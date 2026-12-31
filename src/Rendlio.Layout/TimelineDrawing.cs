@@ -7,7 +7,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// How far down the rows of a timeline stand, in points from the top of its frame (FS-03 §14.2). Each was read off
-/// Excel's pages for captions from 8 to 28 points and labels from 6 to 20.
+/// Excel's pages for captions from 8 to 28 points and labels from 6 to 20, and in six fonts.
 /// </summary>
 internal sealed record TimelineRows
 {
@@ -54,33 +54,43 @@ internal sealed record TimelineRows
     /// <summary>The rows of a timeline.</summary>
     /// <param name="timeline">The timeline.</param>
     /// <param name="looks">The looks of its parts.</param>
+    /// <param name="writer">What knows how high a font is.</param>
+    /// <param name="where">The frame, for the font resolution.</param>
     /// <returns>The rows.</returns>
-    internal static TimelineRows Of(Timeline timeline, TimelineLooks looks)
+    internal static TimelineRows Of(Timeline timeline, TimelineLooks looks, SlicerTexts writer, ReportLocation where)
     {
         // Without a caption the room of the lowest one stays.
         double line = timeline.ShowHeader && timeline.Caption.Length > 0 ? LineOf(looks.Header.Font.SizePt) : Lines[0].Line;
-        double label = Math.Max(
-            timeline.ShowSelectionLabel ? looks.SelectionLabel.Font.SizePt : 0.0,
-            timeline.ShowTimeLevel ? looks.Level.Font.SizePt : 0.0);
-        double labels = line + (label > 0.0 ? 7.43 + (1.285 * label) : 0.0);
-        double first = looks.FirstLabel.Font.SizePt;
-        double second = looks.SecondLabel.Font.SizePt;
-        double between = labels + Row(first);
-        double blocks = between + Row(second);
+        List<CellFont> shown = [];
+        if (timeline.ShowSelectionLabel)
+        {
+            shown.Add(looks.SelectionLabel.Font);
+        }
+
+        if (timeline.ShowTimeLevel)
+        {
+            shown.Add(looks.Level.Font);
+        }
+
+        double labels = line + (shown.Count > 0 ? 7.433 : 0.0) + Most(font => writer.LinePt(font, where));
+        double between = labels + Row(looks.FirstLabel.Font);
+        double blocks = between + Row(looks.SecondLabel.Font);
         return new TimelineRows
         {
             HeaderLine = line,
             CaptionMiddle = (line / 2.0) - 0.7,
-            Selection = line + 3.41 + (0.995 * label),
-            Triangle = line + 4.26 + (0.63 * label),
-            FirstLabels = between - Under(first),
-            SecondLabels = blocks - Under(second),
+            Selection = line + 3.262 + Most(font => writer.Reach(font, where).Ascent),
+            Triangle = line + 4.26 + (0.63 * Most(static font => font.SizePt)),
+            FirstLabels = between - Under(looks.FirstLabel.Font),
+            SecondLabels = blocks - Under(looks.SecondLabel.Font),
             Blocks = blocks,
         };
 
-        static double Row(double sizePt) => 4.185 + (1.285 * sizePt);
+        double Most(Func<CellFont, double> height) => shown.Count > 0 ? shown.Max(height) : 0.0;
 
-        static double Under(double sizePt) => 2.51 + (0.31 * sizePt);
+        double Row(CellFont font) => 4.188 + writer.LinePt(font, where);
+
+        double Under(CellFont font) => 2.826 + writer.Reach(font, where).Descent;
     }
 
     private static double LineOf(double sizePt)
@@ -110,6 +120,12 @@ internal sealed class TimelineDrawing
     /// <summary>What the view lacks of its own width when Excel counts the days in it.</summary>
     private const double ViewLess = 0.3;
 
+    /// <summary>The pixel that Excel sets the periods in, 96 to the inch.</summary>
+    private const double PixelPt = 0.75;
+
+    /// <summary>How much wider than its pixels a day is on the page, on the average of the fonts that were read.</summary>
+    private const double DayMore = 0.04;
+
     /// <summary>How far before the end of the blocks a label over them is cut.</summary>
     private const double LabelEnd = 1.4;
 
@@ -132,17 +148,19 @@ internal sealed class TimelineDrawing
     private readonly Timeline _timeline;
     private readonly TimelineLooks _looks;
     private readonly TimelineRows _rows;
+    private readonly double _perDay;
     private readonly IrRect _rect;
     private readonly DateOnly _start;
     private readonly List<IrOp> _ops = [];
     private readonly List<SlicerText> _texts = [];
 
-    private TimelineDrawing(Timeline timeline, TimelineLooks looks, IrRect rect)
+    private TimelineDrawing(Timeline timeline, TimelineLooks looks, double perDay, TimelineRows rows, IrRect rect)
     {
         _timeline = timeline;
         _looks = looks;
+        _perDay = perDay;
         _rect = rect;
-        _rows = TimelineRows.Of(timeline, looks);
+        _rows = rows;
         _start = Start();
     }
 
@@ -150,13 +168,28 @@ internal sealed class TimelineDrawing
 
     private double Right => _rect.X + _rect.W - (_timeline.ShowScrollBar ? Edge : 21.0);
 
-    private double PerDay => _timeline.Level switch
+    /// <summary>
+    /// How wide a day is, in points. A period is twice as wide as one label of its kind and four pixels more, where the
+    /// label counts in whole pixels, 96 to the inch. Read off Excel's pages for six fonts from 6 to 18 points, at the four
+    /// levels.
+    /// </summary>
+    /// <param name="level">What a period is.</param>
+    /// <param name="font">The font of the labels over the periods.</param>
+    /// <param name="writer">What measures them.</param>
+    /// <param name="where">The frame, for the font resolution.</param>
+    /// <returns>The width.</returns>
+    internal static double PerDay(TimelineLevel level, CellFont font, SlicerTexts writer, ReportLocation where)
     {
-        TimelineLevel.Years => 0.111,
-        TimelineLevel.Quarters => 0.28333,
-        TimelineLevel.Months => 1.1,
-        _ => 22.54,
-    };
+        (string label, double days) = level switch
+        {
+            TimelineLevel.Years => ("2026", 365.0),
+            TimelineLevel.Quarters => ("Q4", 90.0),
+            TimelineLevel.Months => ("May", 30.0),
+            _ => ("30", 1.0),
+        };
+        double period = ((2.0 * Math.Ceiling(writer.DesignWidthPt(label, font, where) / PixelPt)) + 4.0) * PixelPt;
+        return (period / days) + (level == TimelineLevel.Days ? DayMore : 0.0);
+    }
 
     /// <summary>
     /// The first day in view. Measured: the day the file states, as long as its view shows a part of the selection or
@@ -167,7 +200,7 @@ internal sealed class TimelineDrawing
     {
         int first = _timeline.First.DayNumber;
         int end = _timeline.End.DayNumber;
-        double view = Math.Max(0.0, Right - Left - ViewLess) / PerDay;
+        double view = Math.Max(0.0, Right - Left - ViewLess) / _perDay;
         double latest = Math.Max(first, Whole(end - view));
         int? stated = _timeline.ScrollPosition?.DayNumber;
         double start;
@@ -195,12 +228,12 @@ internal sealed class TimelineDrawing
 
     /// <summary>How many blocks a timeline shows at most.</summary>
     /// <param name="timeline">The timeline.</param>
+    /// <param name="perDay"><see cref="PerDay"/>.</param>
     /// <param name="rect">Its rectangle.</param>
-    /// <returns>The number, one or two too high.</returns>
-    internal static double Blocks(Timeline timeline, IrRect rect)
+    /// <returns>The number, a few too high.</returns>
+    internal static double Blocks(Timeline timeline, double perDay, IrRect rect)
     {
-        var drawing = new TimelineDrawing(timeline, TimelineLooks.Of(SlicerStyles.None, null), rect);
-        double days = Math.Min(timeline.End.DayNumber - timeline.First.DayNumber, Math.Max(0.0, drawing.Right - drawing.Left) / drawing.PerDay);
+        double days = Math.Min(timeline.End.DayNumber - timeline.First.DayNumber, Math.Max(0.0, rect.W) / perDay);
         return 2.0 + (days / timeline.Level switch
         {
             TimelineLevel.Years => 365.0,
@@ -213,6 +246,7 @@ internal sealed class TimelineDrawing
     /// <summary>Draws a timeline.</summary>
     /// <param name="timeline">The timeline.</param>
     /// <param name="looks">The looks of its parts.</param>
+    /// <param name="perDay"><see cref="PerDay"/>.</param>
     /// <param name="rect">Its rectangle.</param>
     /// <param name="writer">What shapes its texts.</param>
     /// <param name="where">Where it is.</param>
@@ -220,11 +254,12 @@ internal sealed class TimelineDrawing
     internal static IReadOnlyList<IrOp> Of(
         Timeline timeline,
         TimelineLooks looks,
+        double perDay,
         IrRect rect,
         SlicerTexts writer,
         ReportLocation where)
     {
-        var drawing = new TimelineDrawing(timeline, looks, rect);
+        var drawing = new TimelineDrawing(timeline, looks, perDay, TimelineRows.Of(timeline, looks, writer, where), rect);
         drawing.Frame();
         drawing.Header(writer, where);
         drawing.Labels(writer, where);
@@ -267,15 +302,12 @@ internal sealed class TimelineDrawing
         }
 
         double line = _rect.Y + _rows.HeaderLine;
-        if (_looks.Header.Fill is not null)
-        {
-            SlicerInk.Fill(
-                _ops,
-                new IrRect(_rect.X + LabelInset, _rect.Y + LabelInset, _rect.W - (2.0 * LabelInset), _rows.HeaderLine),
-                _looks.Header.Fill);
-        }
+        Paint(
+            new IrRect(_rect.X + LabelInset, _rect.Y + LabelInset, _rect.W - (2.0 * LabelInset), _rows.HeaderLine),
+            _looks.Header);
 
-        Line(_rect.X + Edge, line, _rect.X + _rect.W - Edge, line, _looks.Header.Lines.Bottom);
+        // The line under the header is the one around the timeline, whatever the header states for its own box.
+        Line(_rect.X + Edge, line, _rect.X + _rect.W - Edge, line, _looks.Whole.Lines.Bottom);
 
         // Measured: a caption of two lines is its first one, with the dots behind it.
         string caption = _timeline.Caption;
@@ -322,10 +354,10 @@ internal sealed class TimelineDrawing
         double from = _rect.X + 18.0;
         double length = right - 16.6 - from;
         double days = _timeline.End.DayNumber - _timeline.First.DayNumber;
-        double view = Math.Max(0.0, Right - Left) / PerDay;
+        double view = Math.Max(0.0, Right - Left) / _perDay;
         if (_timeline.ShowScrollBar && length > 0.0)
         {
-            Rgba bar = Light(ColourOf(_looks.SelectedGap.Fill) ?? Rgba.White);
+            Rgba bar = Light(ColourOf(_looks.SelectedBlock.Fill) ?? Rgba.White);
             double first = Along(_timeline.Selection?.First ?? _timeline.First);
             double last = Along(_timeline.Selection is { } days1 ? Next(days1.Last) : _timeline.End);
             _ops.Add(new IrFillRectOp(new IrRect(from + first, top + 2.94, last - first, 5.28), bar.Value));
@@ -407,10 +439,9 @@ internal sealed class TimelineDrawing
         {
             var selected = new IrRect(from, top, to - from, TimelineRows.BlockHeight);
             _ops.Add(new IrClipRectOp(selected));
-            if (_looks.SelectedGap.Fill is not null && blocks.Count > 0)
+            if (blocks.Count > 0)
             {
-                double end = Math.Min(to, blocks[^1].To);
-                SlicerInk.Fill(_ops, selected with { W = Math.Max(0.0, end - from) }, _looks.SelectedGap.Fill);
+                Paint(selected with { W = Math.Max(0.0, Math.Min(to, blocks[^1].To) - from) }, _looks.SelectedGap);
             }
 
             foreach ((double left, double right, _, _) in blocks)
@@ -437,23 +468,25 @@ internal sealed class TimelineDrawing
                 text, font, x + LabelInset, _rect.Y + baseline, cut ? view with { W = Math.Max(0.0, labelEnd - view.X) } : null));
         }
 
-        void Block(double left, double right, SlicerLook look)
-        {
-            var box = new IrRect(left, top, right - left, TimelineRows.BlockHeight);
-            if (look.Fill is not null)
-            {
-                SlicerInk.Fill(_ops, box, look.Fill);
-            }
+        void Block(double left, double right, SlicerLook look) =>
+            Paint(new IrRect(left, top, right - left, TimelineRows.BlockHeight), look);
+    }
 
-            const double half = LinePt / 2.0;
-            Line(left + half, top, left + half, top + box.H, look.Lines.Left);
-            Line(right - half, top, right - half, top + box.H, look.Lines.Right);
-            Line(left, top + half, right, top + half, look.Lines.Top);
-            Line(left, top + box.H - half, right, top + box.H - half, look.Lines.Bottom);
+    /// <summary>The fill of a part and the line around it, where the style has them.</summary>
+    private void Paint(IrRect box, SlicerLook look)
+    {
+        if (look.Fill is not null)
+        {
+            SlicerInk.Fill(_ops, box, look.Fill);
+        }
+
+        if (look.Lines.Left is { } line)
+        {
+            Outline(box, (line.Color ?? Rgba.Black).Value);
         }
     }
 
-    private double At(DateOnly day) => Left + ((day.DayNumber - _start.DayNumber) * PerDay);
+    private double At(DateOnly day) => Left + ((day.DayNumber - _start.DayNumber) * _perDay);
 
     private void Line(double x1, double y1, double x2, double y2, BorderEdge? edge)
     {
@@ -467,6 +500,11 @@ internal sealed class TimelineDrawing
     private void Box(IrRect box)
     {
         _ops.Add(new IrFillRectOp(box, White));
+        Outline(box, ArrowBox);
+    }
+
+    private void Outline(IrRect box, uint colour)
+    {
         IrPathSeg[] path =
         [
             new('M', [box.X, box.Y]),
@@ -475,7 +513,7 @@ internal sealed class TimelineDrawing
             new('L', [box.X, box.Y + box.H]),
             new('Z', []),
         ];
-        _ops.Add(new IrStrokePathOp(path, ArrowBox, LinePt, null));
+        _ops.Add(new IrStrokePathOp(path, colour, LinePt, null));
     }
 
     private void Fill((double X, double Y)[] corners, uint colour) => _ops.Add(new IrFillPathOp(
@@ -561,11 +599,15 @@ internal sealed class TimelineDrawing
         static string Text(DateOnly day, string format) => day.ToString(format, English);
     }
 
+    /// <summary>
+    /// The colour whose light shade the selection on the scroll bar has: the one of the selected periods, the last one of
+    /// a gradient. A pattern has none.
+    /// </summary>
     private static Rgba? ColourOf(DxfFill? fill) => fill switch
     {
-        null => null,
-        { Gradient: { Stops.Count: > 0 } gradient } => gradient.Stops[0].Color,
-        _ => fill.Background ?? fill.Foreground,
+        { Gradient: { Stops.Count: > 0 } gradient } => gradient.Stops[^1].Color,
+        { Pattern: null or PatternType.Solid } => fill.Background,
+        _ => null,
     };
 
     /// <summary>A colour as light as Excel makes the selection on the scroll bar: the same hue, nine tenths light.</summary>

@@ -1073,9 +1073,13 @@ upper left corner of the frame, and *W* and *H* are its width and height.
 #### The items of a slicer
 
 A pivot table's slicer lists them in the file, and Excel prints them in that order and as they are there: no
-`@crossFilter`, `@sortOrder` or `@showMissing` moves one, and one listed twice is printed twice. Where the items without
-data have no button, it prints as many from the top as have data. A table's slicer lists none, and they follow from the
-cells of its column, between the header row and the total row:
+`@crossFilter` or `@sortOrder` moves one, and one listed twice is printed twice. Where the items without data have no
+button, it prints as many from the top as have data; where those that are deleted from the source have none, as many as
+are not deleted (FS-01 §4.14). A number shows in the format of its field. A date does too, but where that is `General`
+it shows as a time (`6:00:00 AM`) on the day 0, as a day (`1/5/2025`), or as both (`1/5/2025 10:20`): the formats 19, 14
+and 22. A number of which its format shows nothing, a negative one as a date, has a button without a text.
+
+A table's slicer lists none, and they follow from the cells of its column, between the header row and the total row:
 
 - **One button for each text** a cell shows, without the blanks around it and without regard to upper and lower case;
   the first spelling counts. Empty cells are one button, `(blank)`, the last one in both directions. An empty item of a
@@ -1093,7 +1097,8 @@ cells of its column, between the header row and the total row:
 #### The box of a slicer
 
 - **White**, over it the fill of the whole, then its lines, then the header with its fill and lines, then the buttons.
-  A part of a style takes what it does not state from the whole, and the whole from the font of the Normal style.
+  A part of a style takes what it does not state from the whole, and the whole from the font of the Normal style. A fill
+  that states its first colour alone, or is of the kind `none`, does not show on a button.
 - **The header** is as high as its font asks: `SlicerGrid` holds the readings of 23 fonts at up to 13 sizes, 17.28 at
   least, 18.48 for Arial 10 and 19.8 for Aptos Narrow 10, both bold. The caption begins at 6.72, ends at *W* − 46.5 and
   stands in the middle of the height. The line under the header runs from 7.2 to *W* − 7.2 when the header states
@@ -1104,8 +1109,9 @@ cells of its column, between the header row and the total row:
   front when it opens the file, and nothing in the file tells which one comes: of one workbook it printed them at 20.07
   at once and at 20.88 after four seconds, and 3 to 5 % higher at three other heights; of two others always as stated.
 - **When they do not all fit** there is a scroll bar: the buttons end 16.5 further left, and Excel prints the track of
-  the bar, 13.5 wide in `F0F0F0`, without a thumb and without arrows. The first row in view is the one of `@startItem`,
-  but never so late that a full row less than fits is seen.
+  the bar, 13.5 wide in `F0F0F0`, without arrows. In some files it has a thumb 2 wide, which is not drawn here
+  (**OPEN-68**). The first row in view is the one of `@startItem`, but never so late that a full row less than fits is
+  seen.
 - **The text of a button** begins 6.75 inside it, in one line, and stands in the middle of its height. One that is too
   long is cut at a letter and has `...` behind it.
 - **The lines** are as wide on a page at 50 % as on one at 100 %, where everything else shrinks: 0.96 thin, 1.92 medium,
@@ -1115,13 +1121,23 @@ cells of its column, between the header row and the total row:
 #### A timeline
 
 - **Its font** is Aptos Narrow, whatever the workbook's is, 11 for the caption, 10 for the selection and 9 for the other
-  texts, where the style states none. A `@style` that names no timeline style gets the workbook's default.
+  texts, where the style states none. A part that states no font, or nothing in it but its family and its character
+  set, has the one of the whole; a part that states anything else of it has nothing from the whole. No text is
+  underlined, struck through, raised or lowered. A `@style` that names no timeline style gets the workbook's default.
+- **Its lines:** the whole, the header, the blocks and the room behind the selected ones each have a line around them
+  where the four sides of their border are the same thin one. With sides that are not alike, or a line of another kind,
+  there is none. The line under the header is the one of the whole.
+- **Its fills:** a part that states one is painted, in white where that has no second colour.
 - **From the top:** the caption and the line under it, at 18.06 for 11 pt; the selection in words at the left, the name
   of the level with a small triangle at the right; the upper row of labels (the years, or the months over days); the
   lower one; the blocks, 12.12 high; and 18.06 under their upper edge the scroll bar. The row of the selection and of
-  the level goes when both are off. Without a caption the room of one of 10 pt stays.
-- **A block** is as wide as its days: 0.111 a day in years, 0.28333 in quarters, 1.1 in months and 22.54 in days, with
-  1.98 between two of them.
+  the level goes when both are off. Without a caption the room of one of 10 pt stays. A row of labels is as high as a
+  line of its font and 4.19 more.
+- **A block** is as wide as the font of the lower labels asks for. Twice the width of `2026`, `Q4`, `May` or `30`, each
+  in whole pixels of 0.75, and four pixels more are a year of 365 days, a quarter of 90, a month of 30 or a day; every
+  day of the axis has its share of that, and in days 0.04 more. In Aptos Narrow 9 it is 40.5, 25.5, 33 and 22.54, and of
+  each block 1.98 at its end stay free. This holds for the 92 timelines that were asked, in six fonts from 6 to 18
+  points.
 - **The first day in view** is `@scrollPosition` as long as a part of the selection is seen from it or stands right
   beside the view. Else the selection stands in the middle. An axis that fits as a whole and has a selection begins at
   its first day; without a selection and without a day of its own a timeline shows the end of its axis.
@@ -1130,7 +1146,8 @@ cells of its column, between the header row and the total row:
   cut behind a word and has `…` behind it, or behind a letter where there is no room for a word. A label of the lower
   row is cut by the edge of the view.
 - **The scroll bar** has its two arrows, a thumb as long as the part of the axis in view, 12 at least, and behind it the
-  selection in a light shade of the style's colour. Without a scroll bar the arrows stand beside the blocks.
+  selection in a light shade of the colour of the selected blocks, the last one of a gradient, and in `E6E6E6` where
+  these have a pattern or no colour. Without a scroll bar the arrows stand beside the blocks.
 - Everything shrinks with the page, the lines too.
 
 These words are the ones of an English Excel, and so is `(blank)`.
@@ -1464,4 +1481,4 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | OPEN-65 | **How far Excel shrinks a sheet whose titles fill the page, when it is to fit two pages or more** (§5.3). It is another law from the page's own width on: on Letter, 3,893 printer pixels wide, a repeated column of 82.7 characters is still at the scale of §5.3, one of 83 characters is not, and fitted to two pages with eight default columns Excel prints it at 31 %, where §5.3 gives 51 %. Of 23 such sheets, measured 2026-12-31 with Excel 16.0.20625, one is at the scale of §5.3 and 22 are printed smaller. Fitted to one page they follow §5.3 (12 of 12). No law was found that gives all 23. **Implemented:** the scale of §5.3, and `F-LAY-fit` `approximated`. | The groups `fit-titles` and `fit-titles-near` of `tools/oracle-probe/fs03-pages.py` with titles of more sizes. Each answer so far is one guess away from 100 %, so what is wanted is what Excel takes for the free room of a page that its titles fill. |
 | OPEN-66 | **The hyphen without room, after a text that needs shaping.** Excel lets it stand over the edge (§8.5 step 2) until it lays out a cell with Arabic, Hebrew, Thai, Devanagari or old Hangul, with a character outside the basic plane (an emoji, a rare Han character), a combining mark, a joiner or a direction mark. From the next cell on the hyphen goes to the next line with its word, in the other workbooks that are opened too, until that Excel is closed. Measured 2026-12-31 (Excel 16.0 build 20625): four texts with hyphens in 28 widths, behind each of 30 other texts, each workbook printed by an Excel just started. All 16 hyphens without room stand over the edge, or none does. Arrows, ticks, a line feed in a cell that does not wrap, a soft hyphen, Vietnamese, Georgian and Armenian letters change nothing, nor does such a text in a page header or in a hidden row. A row without a stored height is measured when the file is opened, so there such a text counts wherever it stands. **Implemented:** the hyphen always stands over the edge, as in an Excel just started and a workbook without such a text. | Follow it inside one workbook, when a real one shows it: 4 of 359 public workbooks hold such a character, and none of these has a hyphen and a cell that wraps |
 | OPEN-67 | **How far a text reaches on a sheet that is fitted to pages (§4.2 f).** Excel takes the scale from the columns counted at 100 % and then counts them once more at that scale: of 15 sheets fitted to one page across, 11 print the columns of that second count, and the four whose text runs up to the paper's edge are one to four columns beside it. **Implemented:** counted once, at 100 %; the 15 are 11 to 39 columns off. | The second count needs the scale before the print range is final, and the scale comes from the range. Measured 2026-12-31, build `16.0.20625`: texts of 385 to 415 letters in columns two characters wide. Ask it for ordinary columns, where a text ends a column or two after the last value, before the order of the steps is changed. |
-| OPEN-68 | **What §14.2 did not ask of Excel, or asked and found no rule for.** (a) The order of items that are names out of more than one of the lists of days and months: no rule was found that gives Excel's order; here they stand list by list. (b) The order of letters outside the Latin, Greek and Cyrillic ones; only the place of kana, Hebrew, Arabic, Hangul and Chinese characters among each other is known, and within one of them the number of the character decides. (c) The height of a slicer's header in a font that `SlicerGrid` has no reading for: it is worked out from the font's height and depth. (d) The rows of a timeline whose style states another font, a size above 28 or lines that are not thin. Each is `approximated`, and the entry says which. | Print slicers over such columns and in such fonts, one question to a slicer. |
+| OPEN-68 | **What §14.2 did not ask of Excel, or asked and found no rule for.** (a) The order of items that are names out of more than one of the lists of days and months: no rule was found that gives Excel's order; here they stand list by list. (b) The order of letters outside the Latin, Greek and Cyrillic ones; only the place of kana, Hebrew, Arabic, Hangul and Chinese characters among each other is known, and within one of them the number of the character decides. (c) The height of a slicer's header in a font that `SlicerGrid` has no reading for: it is worked out from the font's height and depth. (d) How high the rows of a timeline are where its style states another font or another size for a label, or a caption above 28: they are worked out from the lines of the font, and the blocks stood up to 2.6 from Excel's in the fonts that were asked. These are `approximated`, and the entry says which. In no entry are: (e) a part of a timeline style whose font states nothing but an outline, a shadow, `condense` or `extend`, which has nothing from the whole in Excel and all of it here; (f) the thumb in a slicer's scroll bar, of which it is not known which files have it. | Print slicers over such columns and in such fonts, one question to a slicer. |

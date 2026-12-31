@@ -146,6 +146,28 @@ public sealed class SlicerFramesTests
         button.Fill.ShouldBeNull();
     }
 
+    /// <summary>
+    /// What a fill of a style paints on a button in Excel: its second colour, stated with a kind or without. The first
+    /// colour alone is none, and so is a fill of the kind that has none.
+    /// </summary>
+    [Fact]
+    public void A_fill_without_a_second_colour_does_not_show_on_a_button()
+    {
+        DxfFill second = Fill(3u);
+        Button(second).ShouldBe(second);
+        Button(second with { Pattern = null }).ShouldBe(second with { Pattern = null });
+        Button(second with { Foreground = Rgba.Black }).ShouldNotBeNull();
+        Button(new DxfFill(PatternType.Solid, Rgba.Black, null)).ShouldBeNull();
+        Button(new DxfFill(null, Rgba.Black, null)).ShouldBeNull();
+        Button(new DxfFill(null, null, null)).ShouldBeNull();
+        Button(second with { Pattern = PatternType.None }).ShouldBeNull();
+        Button(new DxfFill(PatternType.DarkGrid, null, null)).ShouldNotBeNull();
+        Button(Shade(7u, 200u)).ShouldNotBeNull();
+
+        static DxfFill? Button(DxfFill fill) =>
+            SlicerLooks.Of(Styles(("S", Plain with { Selected = Look(fill) })), "S", Normal).Selected.Fill;
+    }
+
     [Fact]
     public void Each_state_of_a_button_has_a_part_of_its_own()
     {
