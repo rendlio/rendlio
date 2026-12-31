@@ -55,7 +55,7 @@ single test project is a scope too. The other parameters are `-Configuration` (`
 `-Probe`:
 
 ```bash
-pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
+pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~DeterminismTests'
 pwsh -File tools/linux-gate/linux-gate.ps1 -Probe 'echo Console.WriteLine\(Uri.TryCreate\(\"/a/t.png\",UriKind.Absolute,out _\)\)\; > /tmp/u.cs && dotnet run /tmp/u.cs'
 ```
 

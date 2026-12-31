@@ -127,7 +127,7 @@ pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — the CL
 pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, and tools/test-gate over the run
 pwsh -File tools/linux-gate/linux-gate.ps1 native     # native/native.sln — needs build.ps1 -Rid linux-x64 first
 pwsh -File tools/linux-gate/linux-gate.ps1 apps/cli-conformance/Rendlio.CliConformance.Tests
-pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
+pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~DeterminismTests'
 ```
 
 When a divergence is *suspected* rather than observed, measure it rather than reasoning about it —
