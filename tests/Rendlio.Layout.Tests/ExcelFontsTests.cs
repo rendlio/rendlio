@@ -153,6 +153,11 @@ public sealed class ExcelFontsTests
     [InlineData("Arial", "", 4.5, 21)]
     [InlineData("Microsoft Sans Serif", "b", 7.9, 38)]
     [InlineData("Microsoft Sans Serif", "b", 2.5, 13)]
+
+    // Three bolds that Windows makes, as the columns of a workbook with that first font have them.
+    [InlineData("Dotum", "b", 10.0, 49)]
+    [InlineData("Gulim", "b", 9.0, 44)]
+    [InlineData("Batang", "b", 12.0, 60)]
     public void A_digit_is_as_wide_on_the_printer_as_Excel_prints_it(string family, string style, double sizePt, int excelPx) =>
         ExcelFonts.Of(new FontKey(family, Bold: style == "b", Italic: false)).PrintedDigitPx(sizePt).ShouldBe(excelPx);
 

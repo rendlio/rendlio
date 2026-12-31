@@ -81,6 +81,10 @@ public sealed class HeaderFooterLinesTests
         IReadOnlyList<HeaderFooterLine> three = Divide(line, 100.0 + gaps);
         three.Select(Text).ShouldBe(["go ", string.Empty, "on"]);
         three[1].Pieces.ShouldHaveSingleItem().Picture.ShouldBe(picture);
+
+        // Printed at half its size the picture takes half the room; the letters are already as wide as on the paper.
+        HeaderFooterLines.Divide(line, 110.0 + (gaps / 2), 0.5, Width, static () => { }).ShouldHaveSingleItem();
+        HeaderFooterLines.Divide(line, 109.0 + (gaps / 2), 0.5, Width, static () => { }).Count.ShouldBe(2);
     }
 
     [Fact]
@@ -94,7 +98,7 @@ public sealed class HeaderFooterLinesTests
     {
         int looks = 0;
 
-        HeaderFooterLines.Divide(Line((new string('x', 5_000), Plain)), 100.0, Width, () => looks++).Count.ShouldBe(500);
+        HeaderFooterLines.Divide(Line((new string('x', 5_000), Plain)), 100.0, 1.0, Width, () => looks++).Count.ShouldBe(500);
         looks.ShouldBe(5);
     }
 
@@ -112,7 +116,7 @@ public sealed class HeaderFooterLinesTests
     private static string[] Divided(HeaderFooterLine line, double room) => [.. Divide(line, room).Select(Text)];
 
     private static IReadOnlyList<HeaderFooterLine> Divide(HeaderFooterLine line, double room) =>
-        HeaderFooterLines.Divide(line, room, Width, static () => { });
+        HeaderFooterLines.Divide(line, room, 1.0, Width, static () => { });
 
     private static int Width(string text, HeaderFooterRunStyle style) =>
         new System.Globalization.StringInfo(text).LengthInTextElements * (style.Key.Bold ? 20 : 10);

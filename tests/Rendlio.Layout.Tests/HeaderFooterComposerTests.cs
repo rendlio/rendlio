@@ -230,10 +230,8 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
-    public void A_line_divides_at_the_same_word_at_every_scale_of_the_same_room()
+    public void A_header_at_half_the_size_has_room_for_twice_the_words_and_lines_half_as_high()
     {
-        // §11.4: everything is laid out at 100 % and scaled after, so a header of half the size in the
-        // same span has room for twice the words and divides once.
         string text = string.Concat(Enumerable.Repeat("wood ", 50)).TrimEnd();
         Sheet half = Sheet("&L" + text) with
         {
@@ -246,6 +244,31 @@ public sealed class HeaderFooterComposerTests
         ops[0].SizePt.ShouldBe(NormalSize / 2.0);
         (Advance(ops[0].Unicode.TrimEnd()) / 2.0).ShouldBeLessThanOrEqualTo(Right - Left);
         ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (Line / 2.0), tolerance: 1e-9);
+    }
+
+    [Theory]
+
+    // The room is what lies between the margins, in pixels on the paper, a few beside the one where Excel (16.0.20625)
+    // takes the eighth word into the first line. Counted at 100 % each of these headers divides at another word.
+    [InlineData("Times New Roman", 8, 60, 1922, 7)]
+    [InlineData("Times New Roman", 8, 60, 1928, 8)]
+    [InlineData("Times New Roman", 8, 75, 2405, 8)]
+    [InlineData("Calibri", 11, 45, 2041, 8)]
+    [InlineData("Arial", 9, 60, 2407, 7)]
+    [InlineData("Arial", 9, 60, 2411, 8)]
+    public void A_header_divides_by_the_widths_of_the_size_it_is_printed_at(string family, int size, int scale, int roomPx, int words)
+    {
+        string text = $"&L&\"{family},Regular\"&{size}{string.Join(' ', Enumerable.Repeat("Advertisement", 8))}";
+        Sheet sheet = Sheet(text) with
+        {
+            Print = Print(text, string.Empty) with
+            {
+                PageSetup = PageSetupRun.EmptyPageSetup with { Scale = scale },
+                PageMargins = PageSetupRun.EmptyPageMargins with { Left = 0.5, Right = 8.0 - (roomPx / 600.0) },
+            },
+        };
+
+        Text(Layout(sheet))[0].Unicode.Trim().Split(' ').Length.ShouldBe(words);
     }
 
     [Fact]

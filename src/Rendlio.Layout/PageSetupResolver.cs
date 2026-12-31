@@ -278,7 +278,7 @@ internal static class PageSetupResolver
         }
 
         int stated = setup?.Scale ?? DefaultScalePercent;
-        int clamped = Math.Clamp(stated, MinScalePercent, MaxScalePercent);
+        int clamped = StatedScalePercent(print);
         if (clamped == stated)
         {
             report.Add(Features.F_LAY_Scale, FeatureStatus.Rendered, location);
@@ -291,6 +291,13 @@ internal static class PageSetupResolver
 
         return (clamped, null, null);
     }
+
+    /// <summary>§5.3 step 1's fixed scale, as far as it is known before the sheet is paginated.</summary>
+    /// <param name="print">The sheet's print carrier, or null.</param>
+    /// <returns>The percent, within its bounds; 100 for a sheet in fit mode, whose scale is searched for.</returns>
+    internal static int StatedScalePercent(PrintSettings? print) => print?.FitToPage == true
+        ? DefaultScalePercent
+        : Math.Clamp(print?.PageSetup?.Scale ?? DefaultScalePercent, MinScalePercent, MaxScalePercent);
 
     /// <summary>§5.4's margins and header/footer offsets, in points.</summary>
     /// <param name="margins">The <c>pageMargins</c> carrier, or null.</param>

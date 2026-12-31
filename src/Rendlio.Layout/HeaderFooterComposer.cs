@@ -77,8 +77,9 @@ internal sealed class HeaderFooterSheetState
 /// <para>
 /// <b>Heights.</b> A line is as high as Excel makes it on the printer: the largest ascent on it, and below the
 /// baseline the largest of what its fonts take there, eight pixels included, which is the height of a row of
-/// that font (<see cref="ExcelFont.PrintedLinePx"/>). Everything is laid out at 100 % in printer pixels and
-/// scaled after, as Excel does, so a line divides at the same word at every scale of the same room.
+/// that font (<see cref="ExcelFont.PrintedLinePx"/>). The heights are those of 100 % and scaled after. The widths
+/// are those of the printed size, each letter a whole number of pixels on the paper, as Excel has them, so a line can
+/// divide at another word at another scale.
 /// </para>
 /// <para>
 /// <b>Fonts.</b> The default font, where a string sets none, is the Normal style's family at its size
@@ -247,8 +248,9 @@ internal sealed class HeaderFooterComposer
             [
                 .. Lines(stream, page, out HeaderFooterRunStyle end).SelectMany(line => HeaderFooterLines.Divide(
                     line,
-                    (spanEnd - spanStart) / pixelPt,
-                    (text, style) => _widths.PrintedPx(new StyledRun(text, style.Key, Drawn(style), style.Rgba), sheet.Location),
+                    (spanEnd - spanStart) / PrintedGrid.PrinterPixelPt,
+                    factor,
+                    (text, style) => _widths.PrintedPx(new StyledRun(text, style.Key, Drawn(style) * factor, style.Rgba), sheet.Location),
                     _checkpoint)),
             ];
             List<(double Above, double Below)> heights = [.. lines.Select(line => Height(line, sheet.Location))];

@@ -87,13 +87,15 @@ internal static class HeaderFooterLines
 
     /// <summary>Divides one line.</summary>
     /// <param name="line">The line, as the string ends it.</param>
-    /// <param name="availablePx">Its room, in printer pixels at 100 %.</param>
-    /// <param name="widthPx">The width of a text in a style, in the same pixels.</param>
+    /// <param name="availablePx">Its room on the paper, in printer pixels.</param>
+    /// <param name="scale">What the header is printed at, 1 for 100 %.</param>
+    /// <param name="widthPx">The width of a text in a style on the paper, in printer pixels.</param>
     /// <param name="checkpoint">Called now and then in a long text.</param>
     /// <returns>The lines it is printed in; the line itself when it fits, or when there is no room at all.</returns>
     internal static IReadOnlyList<HeaderFooterLine> Divide(
         HeaderFooterLine line,
         double availablePx,
+        double scale,
         Func<string, HeaderFooterRunStyle, int> widthPx,
         Action checkpoint)
     {
@@ -175,7 +177,7 @@ internal static class HeaderFooterLines
 
         double Width(int index, string text) => line.Pieces[index] switch
         {
-            { Picture: { } picture } => picture.WidthPx + line.GapsPx(index),
+            { Picture: { } picture } => (picture.WidthPx + line.GapsPx(index)) * scale,
             var piece => widthPx(text, piece.Style),
         };
     }

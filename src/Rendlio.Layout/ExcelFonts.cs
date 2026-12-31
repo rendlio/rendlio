@@ -73,7 +73,9 @@ internal sealed record ExcelFont(
     /// <returns>The width; at least 1.</returns>
     internal int PrintedDigitPx(double sizePt)
     {
-        if (Printer is null)
+        // First what the table states for the size: the line of a bold that Windows thickens holds the pixel that
+        // adds, and not the digits that are a pixel beside their design as well.
+        if (Printer is null || (!PrintedDigits.IsEmpty && IndexOf(ExcelFonts.LineSizes, sizePt) >= 0))
         {
             return DigitPx(sizePt, PrintedGrid.PrinterDpi, PrintedDigits);
         }

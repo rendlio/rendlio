@@ -1,6 +1,7 @@
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
+using Rendlio.Text;
 using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout;
@@ -44,7 +45,8 @@ internal sealed class NoTextReach : ITextReach
 /// Excel prints every column such a text touches, though nothing stands in it. It counts on the printer: the
 /// advance of each character there in whole pixels, against the printed columns, with a quarter of a digit before a
 /// left-aligned text. The text runs over the columns §8.8 lets it run over: past one without width, and up to a
-/// merged range. A turned one ends where its row ends. All of it measured (FS-03 §4.2).
+/// merged range. A turned one ends where its row ends. On a sheet that states a scale all of it is counted at the
+/// printed size, but for an indent, which keeps its width at 100 %. All of it measured (FS-03 §4.2).
 /// </para>
 /// <para>
 /// Nothing is recorded here. The cell is laid out on its page, and what its format or its font has to report is
@@ -63,6 +65,7 @@ internal sealed class TextReach : ITextReach
     private MergeIndex _merges = MergeIndex.Empty;
     private SheetColumnWidths? _columns;
     private ShownColumns? _shown;
+    private int _scalePercent = PageSetupResolver.DefaultScalePercent;
     private bool _listedRowsKeepTheDefault;
     private double _widestColumnPt = double.PositiveInfinity;
 
@@ -131,12 +134,12 @@ internal sealed class TextReach : ITextReach
         }
 
         int text = TextPx(stored, display, font, location);
-        int pad = (_fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedDigitPx(font.SizePt) + 3) / 4;
+        int pad = (_fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedDigitPx(PrintedPt(font.SizePt)) + 3) / 4;
         if (angle != 0)
         {
             double radians = Math.Abs(angle) * Math.PI / 180.0;
             text = (int)(Math.Min(text * Math.Cos(radians), RowPx(sheet, row) / Math.Tan(radians))
-                + (ExcelFont.EmPx(font.SizePt, PrintedGrid.PrinterDpi) * Math.Sin(radians)));
+                + (ExcelFont.EmPx(PrintedPt(font.SizePt), PrintedGrid.PrinterDpi) * Math.Sin(radians)));
         }
 
         int width = WidthPx(own);
@@ -145,6 +148,8 @@ internal sealed class TextReach : ITextReach
             // Text turned downwards ends at its cell and runs to the left.
             HorizontalAlignment.General when angle < 0 => width,
             HorizontalAlignment.General => pad + text,
+
+            // The indent counts as wide as at 100 %, however small the page is printed (measured).
             HorizontalAlignment.Left =>
                 pad + ContentGeometry.Indent(alignment.Indent, _spacePx) + text,
             HorizontalAlignment.Center => (width + text + pad - 1) / 2.0,
@@ -194,9 +199,18 @@ internal sealed class TextReach : ITextReach
     {
         string shown = string.Concat(display.Segments.OfType<OutText>().Select(static segment => segment.Text));
         return string.Equals(shown, CfCellText.Flatten(stored), StringComparison.Ordinal)
-            ? stored.Runs.Sum(run => _widths.PrintedPx(CellFonts.Run(run.Text, font, null, run.Props), location))
-            : _widths.PrintedPx(CellFonts.Run(shown, font, null, null), location);
+            ? stored.Runs.Sum(run => Px(CellFonts.Run(run.Text, font, null, run.Props)))
+            : Px(CellFonts.Run(shown, font, null, null));
+
+        int Px(StyledRun run) => _widths.PrintedPx(run with { SizePt = PrintedPt(run.SizePt) }, location);
     }
+
+    /// <summary>A size as it stands on the paper.</summary>
+    private double PrintedPt(double sizePt) => sizePt * _scalePercent / 100.0;
+
+    /// <summary>A column's width or a row's height on the paper, in printer pixels.</summary>
+    private double PaperPx(double lengthPt) =>
+        PrintedPt(PrintedGrid.AtScale(lengthPt, _scalePercent)) / PrintedGrid.PrinterPixelPt;
 
     /// <summary>The height of a row in printer pixels; of one that Excel fits to its content, the most it can become.</summary>
     /// <remarks>A fitted row holds its turned texts whole up to that height, so there it is the only bound.</remarks>
@@ -209,11 +223,11 @@ internal sealed class TextReach : ITextReach
             { HeightPt: null } when _listedRowsKeepTheDefault => SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed),
             _ => printed.FittedRowHeightPt(RowAutoHeight.MaxRowPx),
         };
-        return heightPt / PrintedGrid.PrinterPixelPt;
+        return PaperPx(heightPt);
     }
 
     private int WidthPx(int column) =>
-        (int)Math.Floor((Math.Min(_columns!.At(column).WidthPt, _widestColumnPt) / PrintedGrid.PrinterPixelPt) + 0.5);
+        (int)Math.Floor(PaperPx(Math.Min(_columns!.At(column).WidthPt, _widestColumnPt)) + 0.5);
 
     private void Bind(Sheet sheet, double widestColumnPt)
     {
@@ -221,6 +235,7 @@ internal sealed class TextReach : ITextReach
         if (!ReferenceEquals(_sheet, sheet))
         {
             _sheet = sheet;
+            _scalePercent = PageSetupResolver.StatedScalePercent(sheet.Print);
             _merges = new MergeIndex(sheet.Merges);
             _columns = new SheetColumnWidths(sheet, _printed);
             _listedRowsKeepTheDefault = RowAutoHeight.ListedRowsKeepTheDefault(sheet);

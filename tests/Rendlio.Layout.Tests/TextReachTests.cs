@@ -109,6 +109,46 @@ public sealed class TextReachTests
     public void The_edge_is_counted_in_printer_pixels(string text, HorizontalAlignment horizontal, int indent, int column) =>
         LastColumn(Of([PlainRow(1, TestSheets.Text("A1", text))]), CellAlignment.Default with { Horizontal = horizontal, Indent = indent }).ShouldBe(column);
 
+    [Theory]
+
+    // Arial 10 in columns two characters wide, as Excel (16.0.20625) prints them at the scale the sheet states: the
+    // letters, the columns and the quarter of a digit are whole pixels of the smaller size.
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 0, 0, 100, 26)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 0, 0, 60, 24)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 0, 0, 45, 27)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 0, 0, 25, 23)]
+    [InlineData("A1", 'y', 50, HorizontalAlignment.Left, 0, 0, 100, 21)]
+    [InlineData("A1", 'y', 50, HorizontalAlignment.Left, 0, 0, 25, 24)]
+    [InlineData("AD1", 'm', 60, HorizontalAlignment.Center, 0, 0, 60, 51)]
+    [InlineData("AD1", 'm', 60, HorizontalAlignment.Center, 0, 0, 45, 54)]
+    [InlineData("AD1", 'm', 60, HorizontalAlignment.Center, 0, 0, 25, 50)]
+    [InlineData("A1", 'y', 90, HorizontalAlignment.General, 0, 30, 60, 36)]
+    [InlineData("A1", 'm', 60, HorizontalAlignment.General, 0, 30, 25, 36)]
+    [InlineData("A1", 'm', 60, HorizontalAlignment.General, 0, 60, 60, 22)]
+
+    // An indent stays as wide as at 100 %.
+    [InlineData("A1", 'y', 50, HorizontalAlignment.Left, 3, 0, 100, 23)]
+    [InlineData("A1", 'y', 50, HorizontalAlignment.Left, 3, 0, 25, 31)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 12, 0, 45, 45)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 12, 0, 25, 54)]
+    [InlineData("A1", 'm', 33, HorizontalAlignment.Left, 5, 0, 200, 27)]
+    [InlineData("A1", 'y', 60, HorizontalAlignment.Left, 12, 30, 45, 43)]
+    public void On_a_scaled_page_the_edge_is_counted_at_the_printed_size(
+        string cell, char letter, int count, HorizontalAlignment horizontal, int indent, int rotation, int scale, int column) =>
+        LastColumn(
+            Narrow(RowOfHeight(1, 409.0, TestSheets.Text(cell, new string(letter, count))), PageSetupRun.EmptyPageSetup with { Scale = scale }),
+            CellAlignment.Default with { Horizontal = horizontal, Indent = indent, TextRotation = rotation },
+            Arial).ShouldBe(column);
+
+    [Fact]
+    public void On_a_sheet_fitted_to_pages_the_edge_is_counted_at_full_size()
+    {
+        // OPEN-67: the scale is searched for after the columns are counted, and what the file states beside it is not read.
+        Sheet sheet = Narrow(PlainRow(1, TestSheets.Text("A1", new string('m', 33))), PageSetupRun.EmptyPageSetup with { Scale = 25 });
+
+        LastColumn(sheet with { Print = sheet.Print! with { FitToPage = true } }, CellAlignment.Default, Arial).ShouldBe(26);
+    }
+
     [Fact]
     public void A_wrapped_a_shrunk_and_a_merged_text_and_a_number_stay_in_their_cell()
     {
@@ -166,13 +206,24 @@ public sealed class TextReachTests
         (over - beside - (beside - before)).ShouldBeLessThan(20_000_000L);
     }
 
-    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null, int texts = 1)
+    private static FontRecord Arial => FontRecord.Default with { Name = "Arial", SizePt = 10.0 };
+
+    private static Sheet Narrow(Row row, PageSetup setup) =>
+        Of([row], columns: [new ColumnSpan(1, 120, 2.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0)]) with
+        {
+            Print = PageSetupRun.Print(setup),
+        };
+
+    private static int LastColumn(Sheet sheet, CellAlignment alignment, FontRecord font) => LastColumn(sheet, alignment, null, 1, font);
+
+    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null, int texts = 1, FontRecord? font = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = TextStage.Create(report);
         var inputs = new LayoutInputs(
             Styles(
                 [Xf() with { Alignment = alignment, NumberFormatId = code is null ? 0 : 200 }],
+                fonts: [font ?? FontRecord.Default],
                 numberFormats: code is null ? null : new Dictionary<int, string> { [200] = code }),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
