@@ -638,6 +638,8 @@ public sealed class ShapeReaderTests
         ShapeLine none = DrawingMlReader.InheritLine(Content<ShapeContent>(read, 1).Line, styled).ShouldNotBeNull();
         none.ShouldBe(styled with { Width = 0, Tail = new LineEnd(LineEndType.None, null, null), Fill = ShapeFill.Nothing });
 
+        ShapeLine headed = styled with { Head = new LineEnd(LineEndType.Arrow, LineEndSize.Small, LineEndSize.Large) };
+        DrawingMlReader.InheritLine(ShapeLine.Empty, headed).ShouldBe(headed);
         DrawingMlReader.InheritLine(null, styled).ShouldBe(styled);
         DrawingMlReader.InheritLine(ShapeLine.Empty, null).ShouldBe(ShapeLine.Empty);
     }
@@ -1012,6 +1014,44 @@ public sealed class ShapeReaderTests
         paragraphs[3].Properties.ShouldNotBeNull().MarginLeft.ShouldBe(914_400);
         paragraphs[3].Properties.ShouldNotBeNull().Indent.ShouldBe(-9);
         read.Warnings.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// What a level states is as good as what the paragraph states itself: the same properties in the one place and
+    /// in the other give the same paragraph, each attribute and each element of them.
+    /// </summary>
+    [Fact]
+    public void A_level_gives_a_paragraph_all_that_it_could_state_itself()
+    {
+        const string attributes =
+            """marL="12700" marR="25400" indent="-6350" algn="r" fontAlgn="ctr" rtl="1" eaLnBrk="0" hangingPunct="1" """;
+        const string elements =
+            """<a:lnSpc><a:spcPct val="150000"/></a:lnSpc><a:spcBef><a:spcPts val="600"/></a:spcBef><a:spcAft><a:spcPct val="50000"/></a:spcAft>"""
+            + """<a:buClr><a:srgbClr val="C00000"/></a:buClr><a:buChar char="*"/>"""
+            + """<a:defRPr sz="1400" b="1" i="1" u="dbl" strike="sngStrike" baseline="30000" cap="all" spc="100" kern="1200" normalizeH="1">"""
+            + """<a:ln/><a:solidFill><a:srgbClr val="00B050"/></a:solidFill><a:effectLst/><a:highlight><a:srgbClr val="FFFF00"/></a:highlight>"""
+            + """<a:latin typeface="Georgia"/><a:hlinkClick r:id="rId1"/><a:rtl/></a:defRPr>""";
+        const string run = "<a:r><a:t>x</a:t></a:r><a:br/><a:endParaRPr/></a:p>";
+
+        ReadResult read = Read(Root(
+            Anchor(Shape("Own", text: $"<a:bodyPr/><a:p><a:pPr {attributes}>{elements}</a:pPr>{run}")) +
+            Anchor(Shape("Level", text: $"<a:bodyPr/><a:lstStyle><a:lvl1pPr {attributes}>{elements}</a:lvl1pPr></a:lstStyle><a:p>{run}"))));
+
+        TextParagraph own = Content<ShapeContent>(read, 0).Text.ShouldNotBeNull().Paragraphs.ShouldHaveSingleItem();
+        TextParagraph level = Content<ShapeContent>(read, 1).Text.ShouldNotBeNull().Paragraphs.ShouldHaveSingleItem();
+
+        level.Properties.ShouldBe(own.Properties);
+        level.EndProperties.ShouldBe(own.EndProperties);
+        level.Runs.ShouldBe(own.Runs);
+
+        // Neither side is empty: the numbers furthest from any default are there.
+        ParagraphProperties stated = level.Properties.ShouldNotBeNull();
+        stated.SpaceBefore.ShouldBe(new TextSpacing(TextSpacingUnit.Points, 600));
+        stated.SpaceAfter.ShouldBe(new TextSpacing(TextSpacingUnit.Percent, 50_000));
+        stated.MarginRight.ShouldBe(25_400);
+        stated.BulletHasOwnLook.ShouldBeTrue();
+        level.Runs[0].RunProperties.ShouldNotBeNull().KerningThreshold.ShouldBe(1200);
+        level.Runs[0].RunProperties.ShouldNotBeNull().CharacterSpacing.ShouldBe(100);
     }
 
     /// <summary>A level outside 0 to 8 is no level, and is reported (FS-01 OPEN-19's reading).</summary>

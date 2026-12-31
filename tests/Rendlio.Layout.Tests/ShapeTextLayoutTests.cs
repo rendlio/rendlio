@@ -713,9 +713,14 @@ public sealed class ShapeTextLayoutTests
         TextRunProperties ruled = Properties(underline: "sng", strike: "sngStrike");
         double word = Advance(Lay(Body(Paragraph(null, Run("end")))).Ops.OfType<IrTextOp>().Single());
 
-        Lengths(TextWrap.Square, Run("end     ", ruled)).ShouldAllBe(length => Math.Abs(length - word) < Tolerance);
+        // Two rules each time, the underline and the strike.
+        double[] hanging = Lengths(TextWrap.Square, Run("end     ", ruled));
+        hanging.Length.ShouldBe(2);
+        hanging.ShouldAllBe(length => Math.Abs(length - word) < Tolerance);
         Lengths(TextWrap.Square, Run("end"), Run("     ", ruled)).ShouldBeEmpty();
-        Lengths(TextWrap.None, Run("end     ", ruled)).ShouldAllBe(length => length > word + 5.0);
+        double[] counted = Lengths(TextWrap.None, Run("end     ", ruled));
+        counted.Length.ShouldBe(2);
+        counted.ShouldAllBe(length => length > word + 5.0);
 
         string.Concat(Lay(Body(Paragraph(null, Run("end     ", ruled)))).Ops.OfType<IrTextOp>().Select(static text => text.Unicode))
             .ShouldBe("end     ");
@@ -724,6 +729,28 @@ public sealed class ShapeTextLayoutTests
         [
             .. Lay(Body(BodyProperties.Default with { Wrap = wrap }, Paragraph(null, runs))).Ops.OfType<IrFillRectOp>().Select(static rule => rule.Rect.W),
         ];
+    }
+
+    /// <summary>
+    /// §7.3: the letters of a shape stand each at its own width, and closer only where the run's <c>@kern</c> asks
+    /// for it at its size, as it is drawn: a text that Excel shrinks to fit falls below the threshold.
+    /// </summary>
+    [Fact]
+    public void Pairs_of_letters_are_kerned_only_where_the_run_asks_for_it_at_its_size()
+    {
+        double plain = Width(threshold: null);
+        double kerned = Width(threshold: 1200);
+        kerned.ShouldBeLessThan(plain - 1.0);
+
+        Width(threshold: 0).ShouldBe(plain, Tolerance);
+        Width(threshold: 1201).ShouldBe(plain, Tolerance);
+        Width(threshold: 1200, scale: 50_000).ShouldBe(plain / 2.0, Tolerance);
+        Width(threshold: 600, scale: 50_000).ShouldBe(kerned / 2.0, Tolerance);
+
+        static double Width(int? threshold, int? scale = null) => Advance(Lay(Body(
+                BodyProperties.Default with { Autofit = scale is null ? null : new TextAutofit(TextAutofitKind.Normal, scale, null) },
+                Paragraph(null, Run("AVATAR To", Properties(size: 1200) with { KerningThreshold = threshold }))))
+            .Ops.OfType<IrTextOp>().Single());
     }
 
     /// <summary>

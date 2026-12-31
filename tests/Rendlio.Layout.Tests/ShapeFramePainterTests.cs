@@ -593,6 +593,59 @@ public sealed class ShapeFramePainterTests
         sealed_.Feature(Features.F_LAY_GroupShape, FeatureStatus.Rendered).ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// §10.1: a filled shape without a height has its outline and nothing inside it. A fill of no area would still
+    /// be a thin line in the fill's colour in many PDF programs, beside a line of another colour or none.
+    /// </summary>
+    [Fact]
+    public void A_filled_shape_without_a_height_has_an_outline_and_no_inside()
+    {
+        List<IrOp> Drawn(ModelShapeLine? line)
+        {
+            DrawingFrame level = ShapeFrame(Solid);
+            level = level with { Content = ((ShapeContent)level.Content!) with { Line = line } };
+
+            var report = new ReportBuilder(LayoutStageMessages.Messages);
+            using var text = ShapeTextStage.Create(report);
+            ShapeFramePlan? plan = ShapeFramePainter.Plan(
+                level, new IrRect(0.0, 30.0, 100.0, 0.0), Where, report, text.Layout, TestPictures.None);
+            return [.. Painted(plan).Where(static op => op is IrFillPathOp or IrStrokePathOp)];
+        }
+
+        Drawn(line: null).ShouldBeEmpty();
+        Drawn(Line(12700, dash: null)).ShouldHaveSingleItem().ShouldBeOfType<IrStrokePathOp>();
+    }
+
+    /// <summary>
+    /// §10.1: the ink says which pages hold a frame, so it reaches as far as every head that a line can end in, of
+    /// a level line above all, which has nothing but its width without them.
+    /// </summary>
+    [Fact]
+    public void The_ink_of_a_line_holds_the_heads_it_ends_in()
+    {
+        foreach (LineEndType type in Enum.GetValues<LineEndType>())
+        {
+            foreach (LineEndSize size in Enum.GetValues<LineEndSize>())
+            {
+                DrawingFrame level = LineFrame(Line(38100, dash: null) with { Head = new LineEnd(type, size, size), Tail = new LineEnd(type, size, size) });
+                level = level with { Content = ((ShapeContent)level.Content!) with { Geometry = new ShapeGeometry.Preset("line", []) } };
+
+                var report = new ReportBuilder(LayoutStageMessages.Messages);
+                using var text = ShapeTextStage.Create(report);
+                ShapeFramePlan plan = ShapeFramePainter
+                    .Plan(level, new IrRect(0.0, 30.0, 100.0, 0.0), Where, report, text.Layout, TestPictures.None)
+                    .ShouldNotBeNull();
+
+                IrRect ink = plan.Ink.ShouldNotBeNull();
+                ink.H.ShouldBeGreaterThanOrEqualTo(3.0, $"{type} {size}");
+                foreach ((double x1, double y1, double x2, double y2) in Heads(Painted(plan)))
+                {
+                    (ink.X <= x1 && ink.Y <= y1 && ink.X + ink.W >= x2 && ink.Y + ink.H >= y2).ShouldBeTrue($"{type} {size}");
+                }
+            }
+        }
+    }
+
     /// <summary>The frame's <c>xdr:cNvPr/@name</c>, which is §11's <c>objectId</c>.</summary>
     private const string FrameName = "Frame";
 
