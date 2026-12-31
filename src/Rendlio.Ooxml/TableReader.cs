@@ -122,9 +122,31 @@ internal static class TableReader
             reader.GetAttribute("tableBorderDxfId"), "table/@tableBorderDxfId", report, where);
 
         TableStyleInfo? style = null;
+        IReadOnlyList<TableColumnFilter>? filters = null;
+        List<int> columns = [];
+        int? id = XmlAttributes.ReadIndex(reader.GetAttribute("id"), "table/@id", report, where);
         CellRange? filter = null;
         XmlChildren.Each(reader, child =>
         {
+            switch (child)
+            {
+                case AutoFilterElement when filters is null:
+                    string? reference = reader.GetAttribute("ref");
+                    filters = TableFilterReader.Read(reader, report, where);
+                    filter = filters.Count > 0 && reference is not null && A1Reference.TryParseRectangle(reference, out CellRange filtered)
+                        ? filtered
+                        : null;
+                    return;
+
+                case "tableColumns":
+                    XmlChildren.Each(reader, _ => columns.Add(XmlAttributes.ReadIndex(
+                        reader.GetAttribute("id"), "tableColumn/@id", report, where) ?? 0));
+                    return;
+
+                default:
+                    break;
+            }
+
             if (style is null && string.Equals(child, StyleInfoElement, StringComparison.Ordinal))
             {
                 style = new TableStyleInfo(
@@ -134,13 +156,16 @@ internal static class TableReader
                     Flag("showRowStripes"),
                     Flag("showColumnStripes"));
             }
-            else if (filter is null && string.Equals(child, AutoFilterElement, StringComparison.Ordinal))
-            {
-                filter = AutoFilterReader.Read(reader);
-            }
         });
 
-        return new SheetTable(name, range, header > 0, total > 0, style) { Filter = filter, BorderDxfId = border };
+        return new SheetTable(name, range, header > 0, total > 0, style)
+        {
+            Filter = filter,
+            BorderDxfId = border,
+            Id = id,
+            ColumnIds = columns,
+            Filters = filters ?? [],
+        };
 
         bool Flag(string attribute) =>
             XmlAttributes.ReadBoolean(reader.GetAttribute(attribute), "tableStyleInfo/@" + attribute, report, where);

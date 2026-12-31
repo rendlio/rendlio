@@ -180,7 +180,13 @@ public static class WorkbookIntakeReader
             .ToDictionary(static sheet => sheet.Index, sheet => read.SheetParts[sheet.Index].Name);
 
         return new WorkbookIntake(
-            WorkbookReader.WithPrintAreas(read.Workbook with { Sheets = sheets }, report),
+            SlicerReader.Read(
+                package,
+                graph,
+                governor,
+                report,
+                WorkbookReader.WithPrintAreas(read.Workbook with { Sheets = sheets }, report),
+                read.SheetParts),
             styles,
             theme,
             workbookPart,

@@ -429,6 +429,9 @@ public static class WorkbookInspection
                 report,
                 governor);
 
+            // And for the slicers: a table that several of them filter is read once.
+            var slicers = SlicerInspection.Create(workbook, loaded.Styles, culture, report, governor);
+
             // One object across the sheets for the same reason: a broken picture is reported once per part.
             var pictures = PictureInspection.Create(workbook.Media, loaded.Theme, governor);
 
@@ -505,6 +508,9 @@ public static class WorkbookInspection
                 // theme an SVG's MsftOfcThm_* hooks resolve against, and the governor its part is
                 // read under (RE-1254).
                 DrawingLayer.Classify(sheet, pictures, report);
+
+                // FS-03 §14.2's slicers and timelines, which the same layer draws from parts beside the drawing.
+                slicers.Classify(sheet);
 
                 // FS-03 §15's links, which layout reports as well: which address may be written and which
                 // place a jump names are facts about the file.

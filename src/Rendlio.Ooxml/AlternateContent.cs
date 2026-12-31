@@ -370,7 +370,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// <c>mc:Fallback</c> the graphic it stands for. A branch may itself contain an
     /// <c>mc:AlternateContent</c>, so this is a stack and not a flag.
     /// </summary>
-    private readonly Stack<(int Depth, (string Uri, string? Name, bool Hidden)? StandsFor)> _branches = new();
+    private readonly Stack<(int Depth, DeclinedGraphic? StandsFor)> _branches = new();
 
     private readonly HashSet<string> _ignorable = new(StringComparer.Ordinal);
     private readonly XmlReader _inner;
@@ -424,12 +424,13 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// <summary>
     /// On an element that is itself the content of an <c>mc:Fallback</c>: the <c>a:graphicData/@uri</c> of the
     /// graphic frame that the declined <c>mc:Choice</c> holds in its place, that frame's own name and whether it
-    /// is hidden; otherwise <see langword="null"/>, and so for every element deeper in the fallback and behind it.
+    /// is hidden, and which slicer it shows; otherwise <see langword="null"/>, and so for every element deeper
+    /// in the fallback and behind it.
     /// Excel's fallback for a slicer is a text box that says what a slicer is, so whoever reads the fallback has to
     /// know what it stands for (FS-03 §14).
     /// </summary>
-    internal (string Uri, string? Name, bool Hidden)? DeclinedGraphic =>
-        _branches.TryPeek(out (int Depth, (string Uri, string? Name, bool Hidden)? StandsFor) branch) && _inner.Depth == branch.Depth + 1
+    internal DeclinedGraphic? Declined =>
+        _branches.TryPeek(out (int Depth, DeclinedGraphic? StandsFor) branch) && _inner.Depth == branch.Depth + 1
             ? branch.StandsFor
             : null;
 
@@ -570,7 +571,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
         List<string> required = [];
         List<string> unresolved = [];
         bool fullyStated = true;
-        (string Uri, string? Name, bool Hidden)? declined = null;
+        DeclinedGraphic? declined = null;
 
         if (_inner.IsEmptyElement)
         {
@@ -633,7 +634,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             {
                 if (!RequiresVmlAlone())
                 {
-                    (string Uri, string? Name, bool Hidden)? graphic = Decline(_inner.Depth);
+                    DeclinedGraphic? graphic = Decline(_inner.Depth);
                     declined ??= graphic;
                 }
                 else if (!DrainTo(_inner.Depth))
@@ -776,9 +777,9 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// Consumes a branch that is not taken, and keeps the one thing that a later branch does not say:
     /// which graphic it would have put in its place, where its content is a graphic frame.
     /// </summary>
-    private (string Uri, string? Name, bool Hidden)? Decline(int depth)
+    private DeclinedGraphic? Decline(int depth)
     {
-        (string Uri, string? Name, bool Hidden)? graphic = null;
+        DeclinedGraphic? graphic = null;
         string? name = null;
         bool hidden = false;
         bool frame = false;
@@ -804,7 +805,11 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                 && string.Equals(NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal)
                 && _inner.GetAttribute("uri") is { } uri)
             {
-                graphic ??= (uri, name, hidden);
+                graphic ??= new DeclinedGraphic(uri, name, hidden);
+            }
+            else if (graphic is { Shows: null } known && DeclinedGraphic.NameOfSlicer(_inner) is { } shows)
+            {
+                graphic = known with { Shows = shows };
             }
         }
 

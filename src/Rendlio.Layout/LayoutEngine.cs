@@ -338,6 +338,16 @@ public sealed class LayoutEngine : ILayoutEngine
         var fonts = new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt);
         var shapeText = new ShapeTextLayout(_inputs.Shaper, fonts, new TextDecorator(report));
 
+        // §14.2's slicers and timelines, once for the workbook: two sheets can show one column.
+        var slicers = new SlicerFrames(
+            model,
+            _inputs.Styles,
+            new SlicerItems(model, _inputs.Styles, options.Culture, _inputs.Regional, _inputs.Governor),
+            new SlicerTexts(
+                _inputs.Shaper,
+                new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt),
+                new TextDecorator(report)));
+
         // §15's links. After pass 1, because a jump leads to a page and all of them are known now.
         LinkLayer? links = options.Links ? new LinkLayer(model, paginated, report) : null;
 
@@ -382,7 +392,8 @@ public sealed class LayoutEngine : ILayoutEngine
                 shapeText,
                 _inputs.Theme,
                 _inputs.Governor,
-                report);
+                report,
+                slicers);
 
             // Before the guard for the same reason: what is said about a link does not turn on whether a
             // page happens to hold its cell.

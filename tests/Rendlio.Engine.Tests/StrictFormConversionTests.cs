@@ -114,7 +114,7 @@ public sealed class StrictFormConversionTests
     /// <summary>
     /// The names alone, over workbooks that between them have every part we read: cells and styles, tables,
     /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
-    /// chart, a slicer, whose name in the report comes from the branch that is not taken, embedded objects and
+    /// chart, slicers and timelines, whose names come from the branch that is not taken, embedded objects and
     /// controls, whose shapes stand in a legacy drawing, and formulas in a text box.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
@@ -131,6 +131,8 @@ public sealed class StrictFormConversionTests
     [InlineData("LAY/shape-rules")]
     [InlineData("LAY/shapes-basic")]
     [InlineData("LAY/slicer-flagged")]
+    [InlineData("LAY/slicers")]
+    [InlineData("LAY/timelines")]
     [InlineData("PARSE/tables")]
     [InlineData("REAL/invoice")]
     [InlineData("REAL/sales-report")]

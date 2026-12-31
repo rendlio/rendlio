@@ -204,6 +204,18 @@ public sealed record WorkbookModel(
     public IReadOnlyDictionary<string, MediaImage> Media { get; init; } = NoMedia;
 
     /// <summary>
+    /// The slicers by name, without regard to case (FS-01 §4.14). Empty when no sheet has one.
+    /// </summary>
+    public IReadOnlyDictionary<string, Slicer> Slicers { get; init; } =
+        new Dictionary<string, Slicer>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The timelines by name, without regard to case (FS-01 §4.14). Empty when no sheet has one.
+    /// </summary>
+    public IReadOnlyDictionary<string, Timeline> Timelines { get; init; } =
+        new Dictionary<string, Timeline>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The value <see cref="Media"/> defaults to: empty, and carrying the comparer a populated one
     /// would, so that a consumer cannot observe a different lookup rule from a workbook that
     /// happens to anchor no picture.

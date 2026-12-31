@@ -157,7 +157,7 @@ public sealed class OpcPartGraphTests
     [Theory]
     [InlineData("http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg")]
     [InlineData("http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels", "docMetadata/LabelInfo.xml")]
-    [InlineData("http://schemas.microsoft.com/office/2007/relationships/slicerCache", "xl/slicerCaches/slicerCache1.xml")]
+    [InlineData("http://schemas.microsoft.com/office/2017/10/relationships/person", "xl/persons/person.xml")]
     [InlineData("http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueTypes", "xl/richData/rdRichValueTypes.xml")]
     public void A_non_office_prefixed_housekeeping_relationship_is_recorded_and_never_warned_about(
         string type,

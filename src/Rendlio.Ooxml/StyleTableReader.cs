@@ -41,7 +41,7 @@ namespace Rendlio.Ooxml;
 /// something different inside <c>cellXfs</c> than inside <c>cellStyleXfs</c>. Matching a local name
 /// at any depth would read all of them as the same thing.</para>
 /// </remarks>
-public static class StyleTableReader
+public static partial class StyleTableReader
 {
     /// <summary>§6.4: the size of a workbook's first font that states none, in points.</summary>
     private const double DefaultFontSizePt = 11.0;
@@ -178,16 +178,19 @@ public static class StyleTableReader
         ArgumentNullException.ThrowIfNull(report);
 
         bool hasTables = graph.OfRole(PartRole.Table).Any();
+        bool slicers = HasSlicers(graph);
         if (FindStyles(graph) is not OpcPart part)
         {
             // §6.1: "Missing styles.xml → synthetic defaults". Nothing is reported — an optional
             // part that is not there is not a finding, and every cell still renders as written.
-            // Its tables have the styles that come with Excel all the same (§6.9, measured).
+            // Its tables and its slicers have the styles that come with Excel all the same (§6.9, §6.10, measured).
             var plain = StyleTable.WithoutStyles(DefaultFont(theme));
-            return hasTables ? WithTableStyles(plain, theme) : plain;
+            return hasTables || slicers
+                ? WithExcelsStyles(plain, theme, hasTables, slicers ? BuiltInSlicerStyles(governor, theme) : SlicerStyles.None)
+                : plain;
         }
 
-        var pass = new StylesPass(report, governor, part.Name, theme, hasTables);
+        var pass = new StylesPass(report, governor, part.Name, theme, hasTables, slicers);
         _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, reader =>
             {
                 PartRoot.Require(reader, part.Name, PartRoot.Styles);
@@ -199,10 +202,10 @@ public static class StyleTableReader
             // ends the run before this.
             ?? throw new InvalidOperationException("The style part yielded no content.");
 
-        return pass.Complete(regional);
+        return pass.Complete(regional, slicers ? BuiltInSlicerStyles(governor, theme) : null);
     }
 
-    private static StyleTable WithTableStyles(StyleTable plain, ResolvedTheme? theme) => new(
+    private static StyleTable WithExcelsStyles(StyleTable plain, ResolvedTheme? theme, bool tables, SlicerStyles slicers) => new(
         plain.CellFormats,
         plain.NamedFormats,
         plain.NamedStyles,
@@ -214,7 +217,8 @@ public static class StyleTableReader
         plain.TableStyleCount,
         plain.Palette)
     {
-        TableStyles = BuiltInTableStyles.Beside(plain.TableStyles, theme, plain.Palette),
+        TableStyles = tables ? BuiltInTableStyles.Beside(plain.TableStyles, theme, plain.Palette) : plain.TableStyles,
+        SlicerStyles = slicers,
     };
 
     /// <summary>
@@ -251,12 +255,13 @@ public static class StyleTableReader
     /// dozen accumulators and the FS-12 checkpoint counter, and <see cref="PartReader"/> wants a
     /// single <c>Func&lt;XmlReader, T&gt;</c>.
     /// </summary>
-    private sealed class StylesPass(
+    private sealed partial class StylesPass(
         ReportBuilder report,
         ResourceGovernor governor,
         string partName,
         ResolvedTheme? theme,
-        bool hasTables)
+        bool hasTables,
+        bool slicers)
     {
         private readonly List<CellFormat> _cellFormats = [];
         private readonly List<CellFormat> _namedFormats = [];
@@ -345,7 +350,10 @@ public static class StyleTableReader
         /// effective-id resolution below is asked of it, so the codes this part reports are the
         /// codes the render will use.
         /// </param>
-        internal StyleTable Complete(RegionalComposition? regional)
+        /// <param name="excel">
+        /// The slicer styles that come with Excel (§6.10), or <see langword="null"/> for a workbook without a slicer.
+        /// </param>
+        internal StyleTable Complete(RegionalComposition? regional, SlicerStyles? excel = null)
         {
             CollectOutOfRangeStyleXfIds();
 
@@ -431,7 +439,9 @@ public static class StyleTableReader
             // Last of the four, which is where CT_Stylesheet's sequence puts `dxfs`: the records
             // resolve colours and so can report, and the order three stages write to the report is
             // a determinism claim (FS-00 §3 R4) rather than an accident of evaluation order.
-            List<DxfRecord> differentialFormats = ResolveDifferentialFormats(palette);
+            List<DxfRecord> differentialFormats =
+                ResolveDifferentialFormats(palette, _differentialFormats, DifferentialFormatsElement);
+            SlicerStyles slicerStyles = slicers ? ResolveSlicerStyles(palette, differentialFormats) : SlicerStyles.None;
 
             var table = new StyleTable(
                 cellFormats,
@@ -449,6 +459,7 @@ public static class StyleTableReader
                 TableStyles = hasTables
                     ? BuiltInTableStyles.Beside(ResolveTableStyles(differentialFormats), theme, palette)
                     : ResolveTableStyles(differentialFormats),
+                SlicerStyles = excel is null ? slicerStyles : Beside(slicerStyles, excel),
             };
 
             // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in
@@ -752,8 +763,8 @@ public static class StyleTableReader
         /// tables use: the two are different places in the file, and FS-09 §5 asks the message to
         /// name the place. <see cref="FontColorPath"/>'s remark is the whole argument.
         /// </remarks>
-        private static string DifferentialFormatPath(int index) =>
-            FormattableString.Invariant($"dxfs/dxf[{index + 1}]");
+        private static string DifferentialFormatPath(string table, int index) =>
+            FormattableString.Invariant($"{table}/dxf[{index + 1}]");
 
         /// <summary>
         /// §6.7's ladder over one buffered <c>color</c> element, or <see langword="null"/> when the
@@ -778,7 +789,7 @@ public static class StyleTableReader
         /// includes <c>extLst</c> and any producer element, and it is what keeps the depth-2
         /// dispatch below exact.
         /// </remarks>
-        private static void DispatchTable(XmlReader reader)
+        private void DispatchTable(XmlReader reader)
         {
             switch (reader.LocalName)
             {
@@ -794,6 +805,11 @@ public static class StyleTableReader
                 case ColorsElement:
                     // Walked into for the records below. An empty element has no children, so the
                     // depth-2 arm simply never fires for it.
+                    break;
+
+                // §6.10's styles. No page of a workbook without a slicer can ask for one.
+                case ExtensionListElement when slicers:
+                    ReadExtensions(reader);
                     break;
 
                 default:
@@ -843,7 +859,13 @@ public static class StyleTableReader
                 // §6.9. The dxfs it names are looked up in Complete, once their colours are resolved.
                 case TableStyleElement when Inside(TableStylesElement):
                     Admit(_tableStyles.Count);
-                    _tableStyles.Add(ReadTableStyle(reader));
+                    TableStyleDraft style = ReadTableStyle(reader);
+                    _tableStyles.Add(style);
+                    if (slicers)
+                    {
+                        AddSlicerFrame(style);
+                    }
+
                     return;
 
                 case FormatElement when Inside(CellStyleFormatsElement):
@@ -1053,13 +1075,13 @@ public static class StyleTableReader
         /// <b>OPEN-33</b>). The colours still resolve, and their own W2002/W2010 still fire, for the
         /// reason <see cref="FillDraft.Resolve"/> gives about an unselectable slot.</para>
         /// </remarks>
-        private List<DxfRecord> ResolveDifferentialFormats(IndexedPalette palette)
+        private List<DxfRecord> ResolveDifferentialFormats(IndexedPalette palette, List<DxfDraft> drafts, string table)
         {
-            var records = new List<DxfRecord>(_differentialFormats.Count);
-            for (int index = 0; index < _differentialFormats.Count; index++)
+            var records = new List<DxfRecord>(drafts.Count);
+            for (int index = 0; index < drafts.Count; index++)
             {
-                DxfDraft draft = _differentialFormats[index];
-                string record = DifferentialFormatPath(index);
+                DxfDraft draft = drafts[index];
+                string record = DifferentialFormatPath(table, index);
 
                 records.Add(new DxfRecord(
                     draft.Font is FontDraft font ? DifferentialFont(font, record, palette) : null,

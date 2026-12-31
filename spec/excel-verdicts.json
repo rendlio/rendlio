@@ -1322,6 +1322,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/LAY/slicers/input.xlsx",
+      "sha256": "f055d6357825ad62d98a5523ed0d7b8f23afe0b7f8b8b897ec6d3eab35b1f390",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/slicers/README.md §Excel verdict — written by tools/oracle-probe/fs03-slicers.py: a filtered table and five slicers of it, the slicer parts in the form Excel gives them. Probed with the probe verb and Excel opened it, and its PDF export of these bytes has all five.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/smartart-flagged/input.xlsx",
       "sha256": "41d61210e049de78e42d83c8fc7a5543364e91a38124006d0b9026c3b91cbbf5",
       "verdict": "opens",
@@ -1368,6 +1376,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/textbox-rich/README.md §Excel verdict — eighteen hand-authored xdr:txBody elements in one drawing part, a:bodyPr attributes and a:pPr children in CT_TextBodyProperties' and CT_TextParagraphProperties' own sequences, plus STY/theme-sysclr-no-lastclr's complete theme (spec/fixtures/README.md §3). Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20326 and the package loaded with no repair prompt.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/timelines/input.xlsx",
+      "sha256": "a969f6c31698a6ca316031256ff71f51be223f8aaeca4b666317271aa84fee9e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/timelines/README.md §Excel verdict — written by tools/oracle-probe/fs03-slicers.py: a pivot table with a slicer and three timelines, their parts in the form Excel gives them. Probed with the probe verb and Excel opened it, and its PDF export of these bytes has all four.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/titles-repeat/input.xlsx",

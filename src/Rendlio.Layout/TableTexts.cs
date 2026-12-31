@@ -85,6 +85,7 @@ internal sealed class TableTexts
             styles.Palette)
         {
             TableStyles = styles.TableStyles,
+            SlicerStyles = styles.SlicerStyles,
             AddedFormats = [.. texts._formats],
             AddedFonts = [.. texts._fonts],
         };

@@ -100,7 +100,7 @@ public sealed class TableReaderTests
     {
         SheetTable table = Only(Read(Part(attributes, info)));
 
-        table.ShouldBe(new SheetTable("T", new CellRange(new CellRef(1, 1), new CellRef(4, 2)), header, total, Medium9));
+        Frame(table).ShouldBe(new SheetTable("T", new CellRange(new CellRef(1, 1), new CellRef(4, 2)), header, total, Medium9));
     }
 
     [Theory]
@@ -157,7 +157,7 @@ public sealed class TableReaderTests
         WorksheetRunResult run = Read(
             Part("""headerRowCount="yes" totalsRowCount="-1" """, """<tableStyleInfo name="S" showRowStripes="True"/>"""));
 
-        Only(run).ShouldBe(new SheetTable(
+        Frame(Only(run)).ShouldBe(new SheetTable(
             "T",
             new CellRange(new CellRef(1, 1), new CellRef(4, 2)),
             HeaderRow: true,
@@ -392,7 +392,7 @@ public sealed class TableReaderTests
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo(culture);
-            Only(Read(part)).ShouldBe(table);
+            Frame(Only(Read(part))).ShouldBe(Frame(table));
             Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem().ShouldBe(pivot);
         }
         finally
@@ -431,6 +431,9 @@ public sealed class TableReaderTests
     }
 
     private static SheetTable Only(WorksheetRunResult run) => run.Only.Sheet.Tables.ShouldHaveSingleItem();
+
+    /// <summary>The table without its columns, which only a slicer asks for (<see cref="SlicerReaderTests"/>).</summary>
+    private static SheetTable Frame(SheetTable table) => table with { Id = null, ColumnIds = [], Filters = [] };
 
     private static CellRange RowOf(CellRange range, int row) =>
         new(new CellRef(row, range.From.Col1), new CellRef(row, range.To.Col1));

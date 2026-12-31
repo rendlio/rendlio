@@ -1,16 +1,15 @@
 # LAY/slicer-flagged
 
-**Exercises:** FS-03 §14's `F-LAY-slicer` — an `mc:AlternateContent` whose `mc:Choice` holds a slicer and
-whose `mc:Fallback` holds the text box Excel writes for programs that know none.
+**Exercises:** FS-03 §14's reading of an `mc:AlternateContent` whose `mc:Choice` holds a slicer and whose
+`mc:Fallback` holds the text box Excel writes for programs that know none; and §14.2, which draws the slicer.
 
-**Registered under:** `F-LAY-slicer` (FS-03 §14).
+**Registered under:** `F-LAY-slicer` (FS-03 §14.2).
 
 ## Intent
 
 Excel draws the slicer and never the text box. A reader that does not know the choice takes the fallback, as
 FS-01 §2.3 says, and would print "This shape represents a slicer …" across the page, a sentence that is on no
-page of Excel's. So the choice's `a:graphicData/@uri` decides here: nothing is drawn in the slicer's place,
-and the report names it.
+page of Excel's. So the choice's `a:graphicData/@uri` decides here: the slicer is drawn, and the text box is not.
 
 ## Provenance
 
@@ -26,8 +25,9 @@ column, anchored at `E2`, with the slicer, the slicer cache and the table parts 
 
 ## What is drawn
 
-The cells. The report has `F-LAY-slicer`, `unsupported`, at `Sales!E2`, object `Region`, and no
-`F-LAY-shape` or `F-LAY-textbox`. The fallback's text is on no page.
+The cells and the slicer: its heading and four buttons. The report has no entry for it, and no `F-LAY-shape` or
+`F-LAY-textbox`. The fallback's text is on no page. The tests also hide the slicer, set it not to print and break its
+parts, and then the report names it.
 
 ## Excel verdict
 

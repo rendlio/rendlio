@@ -97,6 +97,18 @@ public sealed record SheetTable(
     TableStyleInfo? Style)
 {
     /// <summary>
+    /// <c>@id</c>, by which a slicer names the table (<see cref="TableSlicerSource.TableId"/>), or
+    /// <see langword="null"/> when the part states none that can be read.
+    /// </summary>
+    public int? Id { get; init; }
+
+    /// <summary><c>tableColumn/@id</c> of each column, from the first one on.</summary>
+    public IReadOnlyList<int> ColumnIds { get; init; } = [];
+
+    /// <summary>What the table's columns are filtered by; empty for a table without a filter.</summary>
+    public IReadOnlyList<TableColumnFilter> Filters { get; init; } = [];
+
+    /// <summary>
     /// The range of the table's filter, its header row included, while a column of it has a criterion;
     /// <see langword="null"/> otherwise (as <see cref="Sheet.Filter"/>).
     /// </summary>

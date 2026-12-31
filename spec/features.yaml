@@ -135,7 +135,7 @@ features:
   - { id: F-LAY-shape,           area: LAY, title: "DrawingML autoshape (xdr:sp) drawn in its anchor rectangle", milestone: M1,  fs: FS-19, fixtures: [LAY/drawing-extent, LAY/shapes-flagged, LAY/shapes-basic, LAY/connectors, LAY/shape-rotation, LAY/shape-rules] }
   - { id: F-LAY-shape-geometry-other, area: LAY, title: "DrawingML preset geometry outside the tier-1 table, reported and not drawn", milestone: M1S, fs: FS-19, fixtures: [LAY/shapes-basic] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03, fixtures: [LAY/shrink-to-fit] }
-  - { id: F-LAY-slicer,          area: LAY, title: "slicer or timeline (mc:Choice over slicer graphicData), reported and not drawn", milestone: M1S, fs: FS-03, fixtures: [LAY/slicer-flagged] }
+  - { id: F-LAY-slicer,          area: LAY, title: "Slicers and timelines, drawn as Excel prints them",  milestone: M1,  fs: FS-03, fixtures: [LAY/slicer-flagged, LAY/slicers, LAY/timelines] }
   - { id: F-LAY-smartart,        area: LAY, title: "SmartArt diagram frame (xdr:graphicFrame over diagram graphicData)", milestone: M1S, fs: FS-03, fixtures: [LAY/smartart-flagged] }
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03, fixtures: [LAY/spill] }
   - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03, fixtures: [LAY/rotation-stacked] }

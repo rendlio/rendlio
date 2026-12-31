@@ -402,6 +402,7 @@ public static class DrawingReader
         PictureConstructs? constructs = null;
         PictureSource svgSource = PictureSource.None;
         string? svgPart = null;
+        string? slicerName = null;
 
         if (!reader.IsEmptyElement)
         {
@@ -498,6 +499,7 @@ public static class DrawingReader
                                 constructs = read.Constructs;
                                 svgSource = read.SvgSource;
                                 svgPart = read.SvgPartName;
+                                slicerName = read.SlicerName;
                                 continue;
                             }
 
@@ -531,6 +533,7 @@ public static class DrawingReader
             svgPart)
         {
             Linked = linked,
+            SlicerName = slicerName,
         };
     }
 
@@ -564,14 +567,16 @@ public static class DrawingReader
         tally.Element(frame);
 
         if (frame == DrawingFrameKind.Shape
-            && reader is AlternateContentReader { DeclinedGraphic: { } graphic }
+            && reader is AlternateContentReader { Declined: { } graphic }
             && NoticeOnly(graphic.Uri))
         {
-            // Excel prints the graphic and never the notice, so the frame is the graphic's: nothing is
-            // drawn for it, and the report names it (FS-03 §14).
+            // Excel prints the graphic and never the notice, so the frame is the graphic's (FS-03 §14).
             XmlSubtree.Skip(reader);
             return new FrameContent(new GroupMember(
-                DrawingFrameKind.GraphicFrame, Graphic(graphic.Uri), graphic.Name, graphic.Hidden, null, null, null, PictureSource.None));
+                DrawingFrameKind.GraphicFrame, Graphic(graphic.Uri), graphic.Name, graphic.Hidden, null, null, null, PictureSource.None))
+            {
+                SlicerName = graphic.Shows,
+            };
         }
 
         return frame switch
@@ -1064,6 +1069,7 @@ public static class DrawingReader
         bool linked = false;
         int? properties = null;
         ShapeTransform? box = null;
+        string? slicer = null;
 
         PictureFacts? facts = frame == DrawingFrameKind.Picture
             ? new PictureFacts(reader.Depth, drawingMl, places: !anchored)
@@ -1124,6 +1130,9 @@ public static class DrawingReader
 
             if (!IsDrawingMl(reader))
             {
+                slicer ??= graphic is GraphicFrameContent.Slicer or GraphicFrameContent.Timeline
+                    ? DeclinedGraphic.NameOfSlicer(reader)
+                    : null;
                 continue;
             }
 
@@ -1199,7 +1208,10 @@ public static class DrawingReader
                 facts?.Tiled ?? false,
                 facts?.Constructs,
                 svg?.Source ?? PictureSource.None,
-                svg?.PartName);
+                svg?.PartName)
+            {
+                SlicerName = slicer,
+            };
         }
     }
 
@@ -1225,7 +1237,11 @@ public static class DrawingReader
         bool Tiled = false,
         PictureConstructs? Constructs = null,
         PictureSource SvgSource = PictureSource.None,
-        string? SvgPartName = null);
+        string? SvgPartName = null)
+    {
+        /// <summary><see cref="DrawingFrame.SlicerName"/>.</summary>
+        public string? SlicerName { get; init; }
+    }
 
     /// <summary>
     /// FS-01 §2.1.1's file shape, read off one anchored picture's own <c>a:blip</c> as the flat walk
@@ -1939,15 +1955,15 @@ public static class DrawingReader
     /// names (FS-03 §14, FS-05 §12). Beside any other graphic the fallback is the content the file gives instead.
     /// </summary>
     private static bool NoticeOnly(string uri) =>
-        Graphic(uri) is GraphicFrameContent.Slicer or GraphicFrameContent.NewerChart;
+        Graphic(uri) is GraphicFrameContent.Slicer or GraphicFrameContent.Timeline or GraphicFrameContent.NewerChart;
 
     /// <summary>What a frame holds, by its <c>@uri</c>, which a strict drawing writes by its strict name.</summary>
     private static GraphicFrameContent Graphic(string? uri) => OoxmlNamespaces.Common(uri ?? string.Empty) switch
     {
         OoxmlNamespaces.Chart => GraphicFrameContent.Chart,
         OoxmlNamespaces.DiagramDrawing => GraphicFrameContent.SmartArt,
-        "http://schemas.microsoft.com/office/drawing/2010/slicer"
-            or "http://schemas.microsoft.com/office/drawing/2012/timeslicer" => GraphicFrameContent.Slicer,
+        DeclinedGraphic.SlicerUri => GraphicFrameContent.Slicer,
+        DeclinedGraphic.TimelineUri => GraphicFrameContent.Timeline,
         "http://schemas.microsoft.com/office/drawing/2014/chartex" => GraphicFrameContent.NewerChart,
         _ => GraphicFrameContent.Other,
     };

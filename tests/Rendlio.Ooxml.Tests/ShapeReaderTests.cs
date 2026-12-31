@@ -1118,7 +1118,7 @@ public sealed class ShapeReaderTests
     [InlineData("a14", "http://schemas.microsoft.com/office/drawing/2010/main", "http://schemas.microsoft.com/office/drawing/2010/slicer", GraphicFrameContent.Slicer, false)]
     [InlineData("a14", "http://schemas.microsoft.com/office/drawing/2010/main", "http://schemas.microsoft.com/office/drawing/2010/slicer", GraphicFrameContent.Slicer, true)]
     [InlineData("sle15", "http://schemas.microsoft.com/office/drawing/2012/slicer", "http://schemas.microsoft.com/office/drawing/2010/slicer", GraphicFrameContent.Slicer, false)]
-    [InlineData("tsle", "http://schemas.microsoft.com/office/drawing/2012/timeslicer", "http://schemas.microsoft.com/office/drawing/2012/timeslicer", GraphicFrameContent.Slicer, false)]
+    [InlineData("tsle", "http://schemas.microsoft.com/office/drawing/2012/timeslicer", "http://schemas.microsoft.com/office/drawing/2012/timeslicer", GraphicFrameContent.Timeline, false)]
     [InlineData("cx1", "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex", "http://schemas.microsoft.com/office/drawing/2014/chartex", GraphicFrameContent.NewerChart, false)]
     public void A_notice_for_older_programs_is_read_as_the_graphic_it_stands_for(
         string prefix, string required, string uri, GraphicFrameContent expected, bool hidden)

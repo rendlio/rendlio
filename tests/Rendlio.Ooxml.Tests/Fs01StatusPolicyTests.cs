@@ -82,10 +82,10 @@ public sealed partial class Fs01StatusPolicyTests
         // `rendered` or `approximated` as its own rules decide. Their bands are FS-19's to state and
         // this policy has nothing to say about them.
         // **F-IMG-picture left it with RE-1248** on exactly that rule: layer 7's picture arm
-        // records every picture, at the band FS-03 §14.1 gives it.
+        // records every picture, at the band FS-03 §14.1 gives it. F-LAY-slicer has left it the same
+        // way: its arm is FS-03 §14.2's.
         (Features.F_LAY_Shape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a frame that is neither picture, shape, chart nor diagram is not drawn; a hidden one would not have printed"),
         (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
-        (Features.F_LAY_Slicer, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a slicer or a timeline is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),
         (Features.F_PARSE_DefinedNames, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.6: a name that is not a literal reference union is unsupported when it is a print name (it would change printed output) and skipped otherwise"),
         (Features.F_PARSE_MergedCells, [FeatureStatus.Rendered, FeatureStatus.Approximated, FeatureStatus.Skipped], "§4.7: a dropped overlap still renders its cells (approximated); a @ref naming no rectangle contributes nothing"),

@@ -122,6 +122,8 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 | `xl/media/*` | `image` | bytes exposed by id, admitted to `WorkbookModel.Media` by the images module (`Rendlio.Images`) — the JPEG/PNG pass-through half verbatim and the BMP/GIF/TIFF half transcoded to PNG (RE-1253), both under FS-12 §11.2's pre-decode bounds guard; §2.1.1's SVG part verbatim under the codec `svg`, for layer 7's translator (RE-1254) |
 | `xl/tables/tableN.xml` | `table` | streamed: range, header row, total row, name of the style (§4.11). No style is applied, so §2.2 reports the part |
 | `xl/pivotTables/pivotTableN.xml` | `pivotTable` | streamed: range and name of the style, which is not painted yet (§4.11) |
+| `xl/slicers/slicerN.xml`, `xl/slicerCaches/slicerCacheN.xml` | `…microsoft.com/office/2007/relationships/slicer`, `…/slicerCache` | streamed (§4.14) |
+| `xl/timelines/timelineN.xml`, `xl/timelineCaches/timelineCacheN.xml` | `…microsoft.com/office/2011/relationships/timeline`, `…/timelineCache` | streamed (§4.14) |
 | `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |
 
 **The `chartEx` row is a full URI, and it has to be.** Every other row in the table names a suffix
@@ -355,7 +357,7 @@ Three shapes a real part reaches, which this decides rather than leaving to a tr
 | `xl/vbaProject.bin` | `http://schemas.microsoft.com/office/2006/relationships/vbaProject` | W1010 | skipped |
 | `xl/externalLinks/*` | `externalLink` | W1011 | skipped (cached cell values still render) |
 | `xl/connections.xml` | `connections` | none | skipped |
-| `xl/pivotCache/*` | `pivotCacheDefinition` | none | skipped (pivot **cells** render from cached values) |
+| `xl/pivotCache/*` | `pivotCacheDefinition` | none | skipped (pivot **cells** render from cached values; a slicer takes its items from the definition, §4.14) |
 | `customXml/*` | `customXml` | none | skipped |
 | `xl/comments*.xml`, `xl/threadedComments/*` | `comments`, `…/2017/10/relationships/threadedComment` | W1013 | skipped (printing is FS-03's `F-LAY-comments-print`, M6) |
 | `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 on a sheet that has a part with notes, else none | skipped (the shapes of notes). The part also holds the shapes of embedded objects and of form controls, which §4.13 reads, or, where a sheet's `legacyDrawingHF` names it, the pictures of headers and footers: §4.12 |
@@ -424,7 +426,6 @@ costs the reader nothing and the report owes it no sentence:
 | `xl/richData/rdRichValueTypes.xml` | `…microsoft.com/office/2017/06/relationships/rdRichValueTypes` | `xl/workbook.xml` |
 | `xl/model/*` (Data Model) | `powerPivotData` | `xl/workbook.xml` |
 | `xl/xmlMaps.xml` | `xmlMaps` | `xl/workbook.xml` |
-| `xl/slicerCaches/*` | `…microsoft.com/office/2007/relationships/slicerCache` | `xl/workbook.xml` |
 | `xl/persons/person.xml` | `…microsoft.com/office/2017/10/relationships/person` | `xl/workbook.xml` |
 | `xl/queryTables/*` | `queryTable` | worksheet, table |
 | `xl/tables/tableSingleCellsN.xml` | `tableSingleCells` | worksheet |
@@ -436,7 +437,6 @@ ignored" says FS-01 has never seen this construct, about constructs FS-01 has a 
 | part (conventional name) | relationship type | declared by | owning front |
 |---|---|---|---|
 | `xl/ctrlProps/*` | `ctrlProp` | worksheet | drawing layer (form controls) |
-| `xl/slicers/*` | `…microsoft.com/office/2007/relationships/slicer` | worksheet | drawing layer |
 | `xl/diagrams/data*.xml` | `diagramData` | drawing | drawing layer (SmartArt) |
 | `xl/diagrams/layout*.xml` | `diagramLayout` | drawing | drawing layer |
 | `xl/diagrams/colors*.xml` | `diagramColors` | drawing | drawing layer |
@@ -884,6 +884,16 @@ only the relationship is no table for Excel either. Taken from it:
 
 `@totalsRowShown` and `@insertRow` change none of these.
 
+**What its columns are filtered by** is read for the slicers of the table (§4.14); a page takes nothing else from
+it, because the rows themselves state which of them are hidden. `table/@id` and each `tableColumn/@id` are the numbers
+a slicer names them by. Of each `autoFilter/filterColumn` the first child counts:
+
+| child | what stays |
+|---|---|
+| `filters` | the texts of `filter/@val`, as the cells show them; the years, months, days or times of `dateGroupItem`, down to its `@dateTimeGrouping`; and the empty cells with `@blank` |
+| `customFilters` with one `customFilter` that is `notEqual` to a blank | every cell that is not empty |
+| anything else, and dates of a calendar that is not the Gregorian one | not worked out |
+
 **A pivot table** (`xl/pivotTables/pivotTableN.xml`) is on the sheet that has the relationship; no element of the
 worksheet names it. Taken: `@name`; `location/@ref`, which leaves out the page fields that stand above it, with
 `@firstHeaderRow`, `@firstDataRow` and `@firstDataCol`; and `pivotTableStyleInfo`'s `@name` and five flags, each
@@ -962,6 +972,53 @@ Rules: the blanks around a `t` are kept only where `xml:space="preserve"` holds,
 `si` and `is` are the same content model (`CT_Rst`) and are read by **one** reader, scoped to the workbook because "once per workbook" is a property of the run rather than of a string. Its walk is depth-relative: a `si` may carry `rPh` phonetic runs, each holding a `t` of its own, and matching `t` by name at any depth would splice furigana into the middle of the cell's text. The `rPr` children are §6.4's font children with one spelling difference the schema fixes rather than this section: a run's font-name element is **`rFont`** (ECMA-376 Part 1 §18.4.7, `CT_RPrElt`), not the font record's `name`. `family` and `charset` have no member in the record above and are not read for a run — they are fallback hints the *font* record carries and physical font resolution is `Rendlio.Text`'s. The shared-string entry count is capped by FS-12 §5's `RENDLIO_MAX_SHARED_STRINGS` (**W8101**, exit 4), checked before an entry past the cap is materialised, and the pass keeps FS-12 §6 item 3's checkpoint cadence.
 
 The readings this section does *not* state — a malformed `sz`, a `vertAlign`/`scheme` with no `@val` or an unknown one, and a legacy property switched off — are **OPEN-24**, which records the reading implemented for each and the code it reports under.
+
+### 4.14 Slicers and timelines
+
+A slicer is a box of buttons that filters a table or a pivot table, a timeline a strip of dates that filters a pivot
+table. In the drawing part stands only its name: `sle:slicer/@name` or `tsle:timeslicer/@name`, in the branch of the
+`mc:AlternateContent` that is not taken (FS-03 §14). It becomes `DrawingFrame.SlicerName`, and under it
+`WorkbookModel.Slicers` and `Timelines` hold the rest; upper and lower case do not count. FS-03 §14.2 draws them. A
+workbook without one opens none of these parts.
+
+**A slicer** is one `slicer` of `xl/slicers/slicerN.xml`:
+
+| markup | model |
+|---|---|
+| `@caption`; `@showCaption`, on when absent | the text of the header, and whether there is one. Without `@caption` the header has its room and nothing in it |
+| `@columnCount`, 1 when absent | how many buttons stand side by side |
+| `@rowHeight`, 241 300 when absent | the height of a button in EMU |
+| `@style` | its style (§6.10), or the workbook's default |
+| `@startItem`, 0 when absent | the first item in view |
+| `@cache` | the slicer cache it belongs to |
+
+What it filters stands in `xl/slicerCaches/slicerCacheN.xml`, and is one of two things:
+
+- **A column of a table**: `extLst/ext/x15:tableSlicerCache` with `@tableId`, `@column` (an id, §4.11), `@sortOrder`,
+  `@customListSort` and `@crossFilter`. The file lists no items; FS-03 §14.2 says how they follow from the cells.
+- **A field of a pivot table**: `data/tabular/items/i`, in the order of the buttons, `@s` for a selected item and `@nd`
+  for one without data. `@x` is the number of a value in the field's `sharedItems`, or in its `fieldGroup/groupItems`
+  where the field is grouped. The field is the `cacheField` named by `slicerCacheDefinition/@sourceName`, in any case,
+  in the pivot cache whose definition has `tabular/@pivotCacheId` in its `extLst`. A name that the pivot table gives an
+  item (`pivotField/items/item/@n`) replaces the value; of several pivot tables the first one counts.
+
+For a table `@crossFilter` is `none` (an item without data looks like any other), `showItemsWithNoData` (it stands in
+its place) or anything else (it stands behind the others). With `x15:slicerCacheHideItemsWithNoData` in the `extLst` it
+has no button. Of a pivot table's slicer only the last of these changes a page (FS-03 §14.2).
+The slicer of a data model has `data/olap` in place of `tabular`; its items are names in a cube, and are not read.
+
+**A timeline** is one `timeline` of `xl/timelines/timelineN.xml`: `@caption`, `@level` and `@selectionLevel` (0 years,
+1 quarters, 2 months, 3 days), `@scrollPosition`, `@style`, and four flags, on when absent: `@showHeader`,
+`@showSelectionLabel`, `@showTimeLevel` and `@showHorizontalScrollbar`. Its `@cache` names a part
+`xl/timelineCaches/timelineCacheN.xml`, whose `state` has the days of the axis (`bounds`, the last one not included) and
+the selected ones (`selection`, the last one included). With `@filterType="unknown"` nothing is selected.
+
+What is missing here is a frame that FS-03 §14.2 reports and does not draw: a name that no part describes, a cache that
+is not there, an item that its pivot cache does not hold, an axis without days. A part that is not well-formed is
+**W1005**, a number or a flag outside its lexical space **W2010** and the default.
+
+Of the 360 public test workbooks none has a slicer or a timeline. The forms above are the ones that Excel 16.0.20625
+wrote on 2026-12-31. The fixtures are `LAY/slicers`, `LAY/timelines` and `LAY/slicer-flagged`.
 
 ---
 
@@ -1328,6 +1385,27 @@ and not painted.
 Measured on 2026-12-31 in Excel 16.0.20625 with `tools/oracle-probe/fs01-table-paint.py`, which names the sheets. The
 fixtures `STY/table-style-…` hold its workbooks with Excel's own pages, and `StyledTable`, `SheetTables` and `TableTexts`
 in `Rendlio.Layout` are this section.
+
+### 6.10 Slicer styles and timeline styles
+
+They are read only for a workbook that has a slicer or a timeline, and stand in `StyleTable.SlicerStyles`. A style is in
+two places of `xl/styles.xml` under one name:
+
+| part | where |
+|---|---|
+| the whole and the header | `tableStyles/tableStyle` of that name: its elements `wholeTable` and `headerRow`, with formats out of `dxfs` |
+| the buttons of a slicer | `extLst/ext/x14:slicerStyles/slicerStyle`, with formats out of the `x14:dxfs` beside it: selected or not, with data or without |
+| the texts and blocks of a timeline | `extLst/ext/x15:timelineStyles/timelineStyle`, with formats out of the `x15:dxfs` beside it |
+
+`x14:slicerStyles/@defaultSlicerStyle` and `x15:timelineStyles/@defaultTimelineStyle` name the style of one that names
+none; without them it is `SlicerStyleLight1` and `TimeSlicerStyleLight1`. A `dxfId` without a format is **W2006**. The
+parts for a button under the pointer (`hoveredSelectedItemWithData` and the like) are not read.
+
+**Excel's own styles** are named in a workbook and not described, like its table styles (§6.9).
+`spec/slicer-styles/built-in.xml` holds the 14 for slicers and the 12 for timelines as a style part, in the words in
+which Excel writes them down when they are copied, and the same reader reads it. Most colours are slots of the
+workbook's theme; the greys are not. A workbook's own style with the name of one of these needs no rule: Excel does
+not open such a workbook.
 
 ---
 

@@ -255,6 +255,12 @@ public sealed class StyleTable
     public IndexedPalette Palette { get; }
 
     /// <summary>
+    /// The styles its slicers and timelines can name (FS-01 §6.10), those of Excel among them;
+    /// <see cref="SlicerStyles.None"/> for a workbook that has neither.
+    /// </summary>
+    public SlicerStyles SlicerStyles { get; init; } = SlicerStyles.None;
+
+    /// <summary>
     /// The <em>Normal</em> named style — the <c>cellStyles/cellStyle</c> with
     /// <c>@builtinId="0"</c> — or <see langword="null"/> when the workbook declares none.
     /// </summary>

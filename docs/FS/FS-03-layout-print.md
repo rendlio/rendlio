@@ -1040,11 +1040,11 @@ The two rows that could have gone the other way are `F-LAY-smartart` and `F-LAY-
 
 **What the six do not cover, stated so the next row is not minted by surprise.** Between them — the two this section keeps and the four FS-19 now owns — they name three of `DrawingFrameKind`'s content kinds: `Shape` (as two ids), `Connector`, `GroupShape`; and one arm of a fourth, `GraphicFrame` where `GraphicFrameContent` is `SmartArt`. `Chart` is FS-05's, and so is `NewerChart`, a ChartEx chart; a slicer has a row of its own, `F-LAY-slicer`, below. The remainder has none: an `xdr:graphicFrame` over any other `@uri`, and `xdr:contentPart`, a drawing by hand. Nothing is drawn here for either, so each is reported under `F-LAY-shape`, `unsupported`, since RE-1913. `Unknown`, an anchor with a content child the schema does not know or with none, occupies a rectangle and is not a construct. RE-663's intake met none of the three — **RE-1228 decided all three in FS-19's scope table, and decided them out**: neither is drawn. The census RE-1228 took (the unpublished corpus-intake record shape-census §3) found **no `xdr:contentPart` at all** in 176 drawing parts across 363 workbooks, so the ink decision now rests on a measurement rather than on RE-663's silence.
 
-**What these report, and where (RE-1157).** This pass records **three** — `F-LAY-smartart`, `F-LAY-form-control` and `F-LAY-slicer`, the kinds nothing draws, and beside them the remainder that the paragraph above names — because an undrawn frame owes the report a sentence and a drawn one is reported by the front that draws it (FS-19 §11). RE-1162 phase 4a took `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` out of it in the change that made them draw, and RE-1162 phase 5 took `F-LAY-textbox` out in the change that drew the body; the two paragraphs below describe what remains. **FS-19 §11 replaced it for all four of FS-19's kinds**, and one difference between the two was deliberate and is what a reader comparing an old report of the same frame will see: FS-19 §11 records a shape **and** its text body as two occurrences where this pass recorded one, because `DrawingFrameKind` is one kind per frame. An absolute anchor has no `ref` in either.
+**What these report, and where (RE-1157).** This pass records **two** — `F-LAY-smartart` and `F-LAY-form-control`, the kinds nothing draws, and beside them the remainder that the paragraph above names — because an undrawn frame owes the report a sentence and a drawn one is reported by the front that draws it (FS-19 §11). RE-1162 phase 4a took `F-LAY-shape`, `F-LAY-connector` and `F-LAY-group-shape` out of it in the change that made them draw, and RE-1162 phase 5 took `F-LAY-textbox` out in the change that drew the body; the two paragraphs below describe what remains. **FS-19 §11 replaced it for all four of FS-19's kinds**, and one difference between the two was deliberate and is what a reader comparing an old report of the same frame will see: FS-19 §11 records a shape **and** its text body as two occurrences where this pass recorded one, because `DrawingFrameKind` is one kind per frame. An absolute anchor has no `ref` in either.
 
-**A slicer or a timeline is `F-LAY-slicer`** (RE-1899). Excel writes one as an `mc:AlternateContent`: the choice holds an `xdr:graphicFrame` over slicer `graphicData`, the fallback a text box that says "This shape represents a slicer …" to a program that knows none. Excel prints the slicer's buttons and never that sentence, so a reader that took the fallback as FS-01 §2.3 has it would print a text that is on no page of Excel's. `AlternateContent` therefore asks a choice it declines what its graphic is: a slicer or a timeline is read as the frame it is, with the anchor and the name of the choice, and nothing is drawn in its place. The same goes for a ChartEx chart, whose fallback says that the chart is not available: it is the chart FS-05 §12 reports. These are the kinds whose fallback is a notice, and it is theirs alone: the fallback of a graphic of any other `@uri` is read as FS-01 §2.3 has it, and so is one that holds more than the notice, such as a group; and a wrapper without a fallback, or with an empty one, says nothing about the shapes behind it.
+**A slicer or a timeline is `F-LAY-slicer`** (RE-1899). Excel writes one as an `mc:AlternateContent`: the choice holds an `xdr:graphicFrame` over slicer `graphicData`, the fallback a text box that says "This shape represents a slicer …" to a program that knows none. Excel prints the slicer's buttons and never that sentence, so a reader that took the fallback as FS-01 §2.3 has it would print a text that is on no page of Excel's. `AlternateContent` therefore asks a choice it declines what its graphic is: a slicer or a timeline is read as the frame it is, with the anchor and the name of the choice, and §14.2 draws it and reports it. The same goes for a ChartEx chart, whose fallback says that the chart is not available: it is the chart FS-05 §12 reports. These are the kinds whose fallback is a notice, and it is theirs alone: the fallback of a graphic of any other `@uri` is read as FS-01 §2.3 has it, and so is one that holds more than the notice, such as a group; and a wrapper without a fallback, or with an empty one, says nothing about the shapes behind it.
 
-**What this pass does today.** Layer 7 is wired (the fourth bullet above) and draws FS-19's four kinds (the autoshape, the text box with its body, the connector and the group), the anchored picture (§14.1, RE-1248), and a chart through the painter the conversion composes onto §12's seam (FS-05, RE-1244); for the kinds below no op the engine emits names a frame — which is exactly why each of them is a loss the report owes a sentence (FS-00 §7, `docs/RUBRIC.md` §8). The occurrences below are owed for as long as that holds, and each row is retired by the front that makes its kind draw rather than by the seam that would let it. This section records **one occurrence per anchored frame of a kind still on this list**, after MODEL, over `Sheet.Drawings` — a worksheet's: a chartsheet's frames are §4.3's to report:
+**What this pass does today.** Layer 7 is wired (the fourth bullet above) and draws FS-19's four kinds (the autoshape, the text box with its body, the connector and the group), the anchored picture (§14.1, RE-1248), a slicer and a timeline (§14.2), and a chart through the painter the conversion composes onto §12's seam (FS-05, RE-1244); for the kinds below no op the engine emits names a frame — which is exactly why each of them is a loss the report owes a sentence (FS-00 §7, `docs/RUBRIC.md` §8). The occurrences below are owed for as long as that holds, and each row is retired by the front that makes its kind draw rather than by the seam that would let it. This section records **one occurrence per anchored frame of a kind still on this list**, after MODEL, over `Sheet.Drawings` — a worksheet's: a chartsheet's frames are §4.3's to report:
 
 | | |
 |---|---|
@@ -1058,9 +1058,99 @@ The two rows that could have gone the other way are `F-LAY-smartart` and `F-LAY-
 
 **Three silences this pass keeps, each of them a decision.** A frame whose graphic is a **chart** records nothing here: FS-05 §12 already emits W4021 and a per-construct entry for it, and a second entry at the anchor would double every construct's count, since `ReportBuilder.Add` aggregates by id and status. What such a frame *could* contribute — the sheet a chart sits on, which §12's part-name locations do not carry — is **FS-05's open decision 14**, because §12 runs before the model exists and moving it after would lose the chart rows for a workbook whose sheets fail to parse. An embedded object records nothing here either, because §14.3 records it where it is drawn. And an anchor whose content child this reader does not recognise is not a construct Excel draws.
 
-**Fixtures.** The three rows this section keeps list `LAY/form-control-flagged`, `LAY/smartart-flagged` and `LAY/slicer-flagged`; FS-01's `F-IMG-picture` lists `IMG/anchored-picture-png-jpeg`, `IMG/anchored-pictures` — §14.1's picture arm, every anchor kind and every disposition, with a golden — and `IMG/dangling-blip`; and the four FS-19 owns list `LAY/shapes-flagged` — which asserted *this* pass until each of the four left it, and asserts FS-19 §11's rows for the same frames now — beside the five rendering fixtures RE-1228 authored (`LAY/shapes-basic`, `LAY/textbox-rich`, `LAY/connectors`, `LAY/group-shapes`, `LAY/shape-rotation`). `F-LAY-shape` additionally keeps `LAY/drawing-extent`, whose committed `drawing1.xml` carries two `xdr:sp` beside its two `xdr:pic`. All of them are out of `gen-features validate --gate G1`'s REG002 backlog. **Four of FS-19's five rows are `M1` since RE-1933**, because what they name is drawn, and since RE-1899 each is compared with Excel's own page; `F-LAY-shape-geometry-other` stays `M1S`, because its specified behaviour *is* the honest flag, and FS-19's own registry table carries that per row. What does **not** move with any of them is the flagging: a construct that stops being reported here has started being drawn.
+**Fixtures.** The two rows this section keeps list `LAY/form-control-flagged` and `LAY/smartart-flagged`, and §14.2's lists `LAY/slicers`, `LAY/timelines` and `LAY/slicer-flagged`; FS-01's `F-IMG-picture` lists `IMG/anchored-picture-png-jpeg`, `IMG/anchored-pictures` — §14.1's picture arm, every anchor kind and every disposition, with a golden — and `IMG/dangling-blip`; and the four FS-19 owns list `LAY/shapes-flagged` — which asserted *this* pass until each of the four left it, and asserts FS-19 §11's rows for the same frames now — beside the five rendering fixtures RE-1228 authored (`LAY/shapes-basic`, `LAY/textbox-rich`, `LAY/connectors`, `LAY/group-shapes`, `LAY/shape-rotation`). `F-LAY-shape` additionally keeps `LAY/drawing-extent`, whose committed `drawing1.xml` carries two `xdr:sp` beside its two `xdr:pic`. All of them are out of `gen-features validate --gate G1`'s REG002 backlog. **Four of FS-19's five rows are `M1` since RE-1933**, because what they name is drawn, and since RE-1899 each is compared with Excel's own page; `F-LAY-shape-geometry-other` stays `M1S`, because its specified behaviour *is* the honest flag, and FS-19's own registry table carries that per row. What does **not** move with any of them is the flagging: a construct that stops being reported here has started being drawn.
 
 **An anchor that does not state the elements its own kind is defined by yields no rectangle** — a `oneCellAnchor` with no `xdr:ext`, a `twoCellAnchor` missing a corner, an `absoluteAnchor` without both. This section states the maths over elements that are present and defines nothing for one that is not; substituting a zero would place the frame at the sheet origin, which is a position the file never gave it.
+
+### 14.2 Slicers and timelines
+
+A slicer is a box with a header and a button for each item, a timeline a box with a strip of dates; Excel prints both.
+What they hold is FS-01 §4.14, how they look FS-01 §6.10. Every number here was read off PDFs that Excel 16.0.20625
+wrote on 2026-12-31 (`tools/oracle-probe/fs03-slicers.py` writes the two workbooks of the fixtures; some two hundred
+more slicers and timelines, one question to each, were printed once). Points are those of the sheet at 100 %, from the
+upper left corner of the frame, and *W* and *H* are its width and height.
+
+#### The items of a slicer
+
+A pivot table's slicer lists them in the file, and Excel prints them in that order and as they are there: no
+`@crossFilter`, `@sortOrder` or `@showMissing` moves one, and one listed twice is printed twice. Where the items without
+data have no button, it prints as many from the top as have data. A table's slicer lists none, and they follow from the
+cells of its column, between the header row and the total row:
+
+- **One button for each text** a cell shows, without the blanks around it and without regard to upper and lower case;
+  the first spelling counts. Empty cells are one button, `(blank)`, the last one in both directions. An empty item of a
+  pivot table has this text too.
+- **The order:** numbers by their value; texts; FALSE, TRUE; errors. Texts go by Windows' order of words: signs, then
+  digits, then letters; a hyphen and an apostrophe count only where nothing else tells two texts apart, an accent only
+  after the letters. The names of the days and of the months, long or short, stand in front of the other texts in their
+  own order, unless `@customListSort` is off. `descending` is the mirror image.
+- **Selected** is what the column's own filter lets through: everything without one, and nothing with a filter that is
+  no list and not "not empty" (FS-01 §4.11). For a pivot table the file says it.
+- **With data** is an item of which a row is visible. Where the slicer's own column hides the row, it is one that the
+  filters of the other columns let through.
+- An item of a table without data stands behind the others, but for the three cases of FS-01 §4.14.
+
+#### The box of a slicer
+
+- **White**, over it the fill of the whole, then its lines, then the header with its fill and lines, then the buttons.
+  A part of a style takes what it does not state from the whole, and the whole from the font of the Normal style.
+- **The header** is as high as its font asks: `SlicerGrid` holds the readings of 23 fonts at up to 13 sizes, 17.28 at
+  least, 18.48 for Arial 10 and 19.8 for Aptos Narrow 10, both bold. The caption begins at 6.72, ends at *W* − 46.5 and
+  stands in the middle of the height. The line under the header runs from 7.2 to *W* − 7.2 when the header states
+  neither a fill nor a left, right or upper line, and from edge to edge when it does.
+- **The buttons** begin at 6.75 and end at *W* − 6.75, 3.72 under the header, or at 6.72 without one, with 2.25 between
+  two of them in both directions. What reaches below *H* − 6.75 is cut.
+- **They are as high as `@rowHeight` says**, and so they are here. Excel has a second answer for the sheet that is in
+  front when it opens the file, and nothing in the file tells which one comes: of one workbook it printed them at 20.07
+  at once and at 20.88 after four seconds, and 3 to 5 % higher at three other heights; of two others always as stated.
+- **When they do not all fit** there is a scroll bar: the buttons end 16.5 further left, and Excel prints the track of
+  the bar, 13.5 wide in `F0F0F0`, without a thumb and without arrows. The first row in view is the one of `@startItem`,
+  but never so late that a full row less than fits is seen.
+- **The text of a button** begins 6.75 inside it, in one line, and stands in the middle of its height. One that is too
+  long is cut at a letter and has `...` behind it.
+- **The lines** are as wide on a page at 50 % as on one at 100 %, where everything else shrinks: 0.96 thin, 1.92 medium,
+  2.88 thick. They lie inside the box.
+- A `@style` that names no slicer style gets the frame of `SlicerStyleLight1` and plain buttons.
+
+#### A timeline
+
+- **Its font** is Aptos Narrow, whatever the workbook's is, 11 for the caption, 10 for the selection and 9 for the other
+  texts, where the style states none. A `@style` that names no timeline style gets the workbook's default.
+- **From the top:** the caption and the line under it, at 18.06 for 11 pt; the selection in words at the left, the name
+  of the level with a small triangle at the right; the upper row of labels (the years, or the months over days); the
+  lower one; the blocks, 12.12 high; and 18.06 under their upper edge the scroll bar. The row of the selection and of
+  the level goes when both are off. Without a caption the room of one of 10 pt stays.
+- **A block** is as wide as its days: 0.111 a day in years, 0.28333 in quarters, 1.1 in months and 22.54 in days, with
+  1.98 between two of them.
+- **The first day in view** is `@scrollPosition` as long as a part of the selection is seen from it or stands right
+  beside the view. Else the selection stands in the middle. An axis that fits as a whole and has a selection begins at
+  its first day; without a selection and without a day of its own a timeline shows the end of its axis.
+- **The selection in words** goes by `@selectionLevel`: `2025 - 2026`, `Q1 2026`, `Q1 - Q2 2026`, `Nov 2025 - Feb 2026`,
+  `Jan 5, 2026`, `Jan 5 - 9 2026`, `Jan 28 - Feb 3, 2026`; without one it is `All Periods`. A text that is too long is
+  cut behind a word and has `…` behind it, or behind a letter where there is no room for a word. A label of the lower
+  row is cut by the edge of the view.
+- **The scroll bar** has its two arrows, a thumb as long as the part of the axis in view, 12 at least, and behind it the
+  selection in a light shade of the style's colour. Without a scroll bar the arrows stand beside the blocks.
+- Everything shrinks with the page, the lines too.
+
+These words are the ones of an English Excel, and so is `(blank)`.
+
+#### What the report says
+
+One `F-LAY-slicer` for each frame, at its cell and under its name:
+
+| status | when |
+|---|---|
+| `rendered` | as above |
+| `approximated` | an order or a height that was not measured (**OPEN-68**); a filter of another column that is not worked out, so that a button may have data; a style that the workbook does not have; a gradient behind the slicer or the timeline, drawn in bands; a pattern, drawn as the mixture of its two colours; slicers on sheets that print at different scales, where Excel gives the text of all of them the size that suits the first |
+| `unsupported`, not drawn | the file does not describe it (FS-01 §4.14), or it is one of a data model; its anchor states no rectangle; or a limit |
+| `skipped` | a hidden one, one set not to print, and one over hidden rows or columns alone: Excel prints none of them |
+
+**The limits** are the workbook's and not one slicer's: 20 columns of a full sheet of rows to look through, 2 097 152
+items, 100 000 buttons and periods on its pages, a text counting as one more for every 32 characters and a gradient as
+16 more, and 10 000 periods for one timeline. The one that passes them is `unsupported`; what came before it is drawn.
+
+A slicer in a group is FS-19 §9's, which reports it, and one on a chartsheet is §4.3's.
 
 ### 14.3 Embedded objects
 
@@ -1173,7 +1263,7 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | F-LAY-textbox | DrawingML text box (`xdr:sp` with `txBox`) and its text body (consumed; owned by FS-19) | M1 |
 | F-LAY-connector | DrawingML connector (`xdr:cxnSp`) drawn in its anchor rectangle (consumed; owned by FS-19) | M1 |
 | F-LAY-group-shape | DrawingML group shape (`xdr:grpSp`) and its child transform (consumed; owned by FS-19) | M1 |
-| F-LAY-slicer | slicer or timeline (`mc:Choice` over slicer `graphicData`), reported and not drawn | M1S |
+| F-LAY-slicer | Slicers and timelines, drawn as Excel prints them | M1 |
 | F-LAY-smartart | SmartArt diagram frame (`xdr:graphicFrame` over diagram `graphicData`) | M1S |
 | F-LAY-form-control | Form-control shapes in a worksheet drawing (button, checkbox, list box) | M1S |
 
@@ -1235,7 +1325,9 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | used-range-cf | §4.2 | a cell a conditional-formatting rule fills does not extend the block |
 | drawing-extent | §4.2(e), §14, OPEN-50, OPEN-51 | the printed rectangle is `A1:D5` with §4.2(e)'s seam at its fixed point and `A1:N17` with §14 wired, and its two far edges are two different frames'; the three anchor kinds resolve to `K8:N12`, `J2:L5` and `A15:B17` on a grid the file states (60.36 pt columns, 19.92 pt rows); a `twoCellAnchor` whose `xdr:to` states `colOff="0"` counts for that column too; a frame with `cNvPr/@hidden` is read, is the fourth of four, and extends nothing |
 | drawing-frame-pages | §14's fourth bullet, §12 layer 7, §5.3, ~~OPEN-30~~, OPEN-50, ~~OPEN-51~~ | two sheets and five chart frames. `Straddle` prints two pages (§4.2(e) puts its rectangle at `A1:E38`, 756.96 pt of rows against the 683.16 pt a page holds): a `twoCellAnchor` frame `C30`→`E38` is painted on **both**, clipped to `(171.12, 631.68, 120.72, 99.6)` on page 1 and to `(171.12, 54, 120.72, 59.76)` on page 2 — 99.6 + 59.76 being its whole 159.36 pt height, so the halves partition it rather than repeating the overlap; an `absoluteAnchor` frame is `(50.4, 94, 56.25, 40)` on page 1 and absent from page 2; a frame with `cNvPr/@hidden` is neither planned nor painted (OPEN-50), on a kind the painter *does* claim. `Scaled` states an 18-column print area, so §5.3's fit search lands on `s = 47` and its `oneCellAnchor` frame paints at `(78.72, 63.36, 79.3125, 37.6)`, everything at that scale; its second frame is anchored outside the area, is planned once and painted never. A **product** conversion composes FS-05's painter (`WorkbookConversion`, RE-1244), which plans four of these five frames — the hidden one is never offered to it — and puts ink on a page for the three that reach one. The golden is the run `LayoutEngineRun` writes, which composes **no chart painter** (its `Inputs` defaults `chartPainter` to null, and this assembly does not reference `Rendlio.Charts`), and is what pins that layer 7 emits nothing at all for a frame whose painter declines — not an empty `save`/`restore` — until one is |
-| slicer-flagged *(assertions)* | §14's report pass, `F-LAY-slicer` | a table's slicer, in an `mc:AlternateContent` whose fallback holds Excel's sentence for programs that know none: one `F-LAY-slicer`, `unsupported`, at the choice's anchor and under its name; no shape, no text box, and the sentence on no page |
+| slicers *(assertions)* | §14.2 | five slicers of one filtered table on one page: selected or not, with data or without, both directions, one to three columns, a scroll bar, no header, a style of the workbook's own. Every text stands where Excel's PDF of the same bytes has it, and the report has nothing to say |
+| timelines *(assertions)* | §14.2 | a slicer of a pivot table, whose field has its name in other letters there, and three timelines of its days, in months, days and years, with and without header and scroll bar. The same |
+| slicer-flagged *(assertions)* | §14, §14.2, `F-LAY-slicer` | a table's slicer, in an `mc:AlternateContent` whose fallback holds Excel's sentence for programs that know none: the slicer is drawn at the choice's anchor, no shape, no text box, and the sentence on no page. Hidden, set not to print and without its parts it is reported and not drawn |
 | shapes-flagged *(assertions)* | §14's report pass, OPEN-50 | six anchored frames in one drawing part and the occurrence each earns: two `xdr:sp` as `F-LAY-shape`, one carrying `cNvSpPr/@txBox` as `F-LAY-textbox`, an `xdr:cxnSp`, a two-member `xdr:grpSp` as one occurrence, and a sixth frame with `cNvPr/@hidden` as the package's only `skipped` entry. Exit 2 while any of the five drawable frames was undrawn; exit 0 on a diagnose since RE-1162 phase 5 drew the last of them, the text box's body |
 | form-control-flagged *(assertions)* | §14's report pass, OPEN-53 | one native form control — drawing `xdr:sp` + worksheet `controls/control` + `ctrlProp` part, which desktop Excel classifies `msoFormControl` — reported once, as `F-LAY-form-control` off the part; its shape is not read as one. A diagnose gives exit 2, a conversion refuses the workbook because nothing else stands on its sheet (exit 3) |
 | smartart-flagged *(assertions)* | §14's report pass | one `xdr:graphicFrame` whose `a:graphicData/@uri` is the diagram namespace, over four `diagram*` parts nothing opens, reported `F-LAY-smartart`; exit 2 |
@@ -1372,3 +1464,4 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | OPEN-65 | **How far Excel shrinks a sheet whose titles fill the page, when it is to fit two pages or more** (§5.3). It is another law from the page's own width on: on Letter, 3,893 printer pixels wide, a repeated column of 82.7 characters is still at the scale of §5.3, one of 83 characters is not, and fitted to two pages with eight default columns Excel prints it at 31 %, where §5.3 gives 51 %. Of 23 such sheets, measured 2026-12-31 with Excel 16.0.20625, one is at the scale of §5.3 and 22 are printed smaller. Fitted to one page they follow §5.3 (12 of 12). No law was found that gives all 23. **Implemented:** the scale of §5.3, and `F-LAY-fit` `approximated`. | The groups `fit-titles` and `fit-titles-near` of `tools/oracle-probe/fs03-pages.py` with titles of more sizes. Each answer so far is one guess away from 100 %, so what is wanted is what Excel takes for the free room of a page that its titles fill. |
 | OPEN-66 | **The hyphen without room, after a text that needs shaping.** Excel lets it stand over the edge (§8.5 step 2) until it lays out a cell with Arabic, Hebrew, Thai, Devanagari or old Hangul, with a character outside the basic plane (an emoji, a rare Han character), a combining mark, a joiner or a direction mark. From the next cell on the hyphen goes to the next line with its word, in the other workbooks that are opened too, until that Excel is closed. Measured 2026-12-31 (Excel 16.0 build 20625): four texts with hyphens in 28 widths, behind each of 30 other texts, each workbook printed by an Excel just started. All 16 hyphens without room stand over the edge, or none does. Arrows, ticks, a line feed in a cell that does not wrap, a soft hyphen, Vietnamese, Georgian and Armenian letters change nothing, nor does such a text in a page header or in a hidden row. A row without a stored height is measured when the file is opened, so there such a text counts wherever it stands. **Implemented:** the hyphen always stands over the edge, as in an Excel just started and a workbook without such a text. | Follow it inside one workbook, when a real one shows it: 4 of 359 public workbooks hold such a character, and none of these has a hyphen and a cell that wraps |
 | OPEN-67 | **How far a text reaches on a sheet that is fitted to pages (§4.2 f).** Excel takes the scale from the columns counted at 100 % and then counts them once more at that scale: of 15 sheets fitted to one page across, 11 print the columns of that second count, and the four whose text runs up to the paper's edge are one to four columns beside it. **Implemented:** counted once, at 100 %; the 15 are 11 to 39 columns off. | The second count needs the scale before the print range is final, and the scale comes from the range. Measured 2026-12-31, build `16.0.20625`: texts of 385 to 415 letters in columns two characters wide. Ask it for ordinary columns, where a text ends a column or two after the last value, before the order of the steps is changed. |
+| OPEN-68 | **What §14.2 did not ask of Excel, or asked and found no rule for.** (a) The order of items that are names out of more than one of the lists of days and months: no rule was found that gives Excel's order; here they stand list by list. (b) The order of letters outside the Latin, Greek and Cyrillic ones; only the place of kana, Hebrew, Arabic, Hangul and Chinese characters among each other is known, and within one of them the number of the character decides. (c) The height of a slicer's header in a font that `SlicerGrid` has no reading for: it is worked out from the font's height and depth. (d) The rows of a timeline whose style states another font, a size above 28 or lines that are not thin. Each is `approximated`, and the entry says which. | Print slicers over such columns and in such fonts, one question to a slicer. |

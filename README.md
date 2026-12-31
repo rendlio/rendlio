@@ -63,7 +63,8 @@ What does not work yet, or is not built:
 - **1.0.2 prints the cells of a table without the table's style.** The current source prints them with it, Excel's
   own styles and those of the workbook: the heading, the stripes, the total row, the lines and the bold. The style
   of a pivot table is still left out, and the report names each;
-- slicers and timelines are not drawn, and the report of the current source names each;
+- **1.0.2 does not draw slicers and timelines.** The current source draws them. Still left out are the
+  slicers of a data model and those inside a group, and the report names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. Embedded
   objects and ActiveX controls nearly always show themselves by such a picture: the current source
   prints the box around it and the ones with another kind of picture, 1.0.2 none of them. Check boxes

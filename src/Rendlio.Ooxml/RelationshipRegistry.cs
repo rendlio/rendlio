@@ -83,6 +83,28 @@ public static class RelationshipRegistry
         Office("table", PartRole.Table, PartReadMode.Streamed, PartRequirement.Optional),
         Office("pivotTable", PartRole.PivotTable, PartReadMode.Streamed, PartRequirement.Optional),
 
+        // §4.14: the box of buttons that filters a table or a pivot table, and what it filters by.
+        new(
+            MicrosoftOfficePrefix + "2007/relationships/slicer",
+            PartRole.Slicer,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2007/relationships/slicerCache",
+            PartRole.SlicerCache,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2011/relationships/timeline",
+            PartRole.Timeline,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+        new(
+            MicrosoftOfficePrefix + "2011/relationships/timelineCache",
+            PartRole.TimelineCache,
+            PartReadMode.Streamed,
+            PartRequirement.Optional),
+
         // §4.3: the way from a cell to the error it really holds. The types beside them say how a field
         // is shown in Excel's own cards, and no page has those.
         Office("sheetMetadata", PartRole.Metadata, PartReadMode.Streamed, PartRequirement.Optional),
@@ -187,11 +209,6 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
         new(
-            MicrosoftOfficePrefix + "2007/relationships/slicerCache",
-            PartRole.Housekeeping,
-            PartReadMode.Detected,
-            PartRequirement.Optional),
-        new(
             MicrosoftOfficePrefix + "2017/10/relationships/person",
             PartRole.Housekeeping,
             PartReadMode.Detected,
@@ -225,11 +242,6 @@ public static class RelationshipRegistry
             PartRequirement.Optional),
         new(
             MicrosoftOfficePrefix + "2007/relationships/diagramDrawing",
-            PartRole.DeferredToModule,
-            PartReadMode.Detected,
-            PartRequirement.Optional),
-        new(
-            MicrosoftOfficePrefix + "2007/relationships/slicer",
             PartRole.DeferredToModule,
             PartReadMode.Detected,
             PartRequirement.Optional),

@@ -1187,8 +1187,9 @@ public sealed class WorkbookProbeReaderTests
         // IMG/embedded-objects, which a test writes: stand-ins of embedded objects and formulas, whose
         // Choice asks for a14 too, with an mc:Fallback beside each.
         //
-        // LAY/slicer-flagged was written by a generator too, in the form Excel gives a slicer: the
-        // slicer in the mc:Choice, and in the mc:Fallback a text box for programs that know none.
+        // LAY/slicer-flagged, LAY/slicers and LAY/timelines were written by generators too, in the form
+        // Excel gives a slicer: the slicer in the mc:Choice, and in the mc:Fallback a text box for
+        // programs that know none.
         //
         // CHT/chartex is a desktop-Excel SAVE. Excel wraps each chartEx graphic frame in an
         // mc:Choice Requires="cx1" (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding
@@ -1213,6 +1214,8 @@ public sealed class WorkbookProbeReaderTests
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing2.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/LAY/slicers/input.xlsx :: xl/drawings/drawing2.xml",
+                "spec/fixtures/LAY/timelines/input.xlsx :: xl/drawings/drawing3.xml",
                 "spec/fixtures/PARSE/strict-form/common.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/PARSE/strict-form/input.xlsx :: xl/drawings/drawing1.xml",
             ],

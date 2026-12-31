@@ -284,7 +284,7 @@ public static class Features
     /// <summary>shrink-to-fit (FS-03, milestone M1).</summary>
     public const string F_LAY_Shrink = "F-LAY-shrink";
 
-    /// <summary>slicer or timeline (mc:Choice over slicer graphicData), reported and not drawn (FS-03, milestone M1S).</summary>
+    /// <summary>Slicers and timelines, drawn as Excel prints them (FS-03, milestone M1).</summary>
     public const string F_LAY_Slicer = "F-LAY-slicer";
 
     /// <summary>SmartArt diagram frame (xdr:graphicFrame over diagram graphicData) (FS-03, milestone M1S).</summary>
@@ -1017,7 +1017,7 @@ public static class Features
         new(F_LAY_Shape, "M1"),
         new(F_LAY_ShapeGeometryOther, "M1S"),
         new(F_LAY_Shrink, "M1"),
-        new(F_LAY_Slicer, "M1S"),
+        new(F_LAY_Slicer, "M1"),
         new(F_LAY_Smartart, "M1S"),
         new(F_LAY_Spill, "M1"),
         new(F_LAY_Stacked, "M1"),

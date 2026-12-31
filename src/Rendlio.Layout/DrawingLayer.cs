@@ -134,6 +134,10 @@ public sealed class DrawingLayer
     /// that composed none: an SVG picture's part is read through <c>GuardedXml</c> under it (FS-12 §4).
     /// </param>
     /// <param name="report">The run accumulator: FS-19 §11's occurrences and §10.1's codes.</param>
+    /// <param name="slicers">
+    /// The workbook's slicers and timelines (§14.2), or <see langword="null"/> for a caller without a workbook, which
+    /// draws none.
+    /// </param>
     /// <returns>
     /// The layer, or <see langword="null"/> when the sheet paints no frame at all — no drawing, or
     /// no painter for any kind it carries. A null layer is a sheet whose pages carry no layer 7 and
@@ -173,7 +177,8 @@ public sealed class DrawingLayer
         ShapeTextLayout text,
         ResolvedTheme? theme,
         ResourceGovernor? governor,
-        ReportBuilder report)
+        ReportBuilder report,
+        SlicerFrames? slicers = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
@@ -200,7 +205,7 @@ public sealed class DrawingLayer
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
-            if (!Drawn(frame, chartPainter))
+            if (!Drawn(frame, chartPainter, slicers))
             {
                 continue;
             }
@@ -216,7 +221,7 @@ public sealed class DrawingLayer
 
             // Every other kind's painter looks at this itself and records it. A chart's does not: what no
             // painter took is recorded when the pages are laid out (ChartDetectionLedger.Report).
-            if (frame is { Kind: DrawingFrameKind.GraphicFrame, PrintsWithSheet: false })
+            if (frame is { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart, PrintsWithSheet: false })
             {
                 continue;
             }
@@ -274,6 +279,10 @@ public sealed class DrawingLayer
                 // §14.3: an embedded object, a control or a picture of the legacy drawing.
                 { Kind: DrawingFrameKind.EmbeddedObject } =>
                     EmbeddedObjectPainter.Plan(frame, stated, where, pictures, report),
+
+                // §14.2: a slicer or a timeline, from the parts beside the drawing that its frame names.
+                { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Slicer or GraphicFrameContent.Timeline } =>
+                    slicers?.Plan(frame, stated, Scale(sheet), where, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -390,6 +399,7 @@ public sealed class DrawingLayer
     /// loop for a kind another painter draws — or the kind falls silent in every diagnose from that
     /// change on (FS-19 §11). The picture arm is the first of the second kind: RE-1248 took
     /// <c>xdr:pic</c> out of the emitter and <see cref="PictureFramePainter.Grade"/> is its arm here.
+    /// A slicer needs more than its sheet, so <see cref="SlicerInspection"/> says what a diagnose has to say of it.
     /// </para>
     /// <para>
     /// Called per sheet, for every sheet: the diagnose takes no <c>--sheets</c>, which is the
@@ -411,7 +421,7 @@ public sealed class DrawingLayer
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
-            if (!Drawn(frame, chartPainter: null))
+            if (!Drawn(frame, chartPainter: null, slicers: null))
             {
                 continue;
             }
@@ -473,12 +483,13 @@ public sealed class DrawingLayer
     /// <summary>Whether any painter this run composed draws frames of this frame's kind.</summary>
     /// <remarks>
     /// The guard is per <em>kind</em> and not per frame, so it can be asked before the sheet's
-    /// metrics are built. A chart frame needs a composed painter; the four FS-19 kinds and the
-    /// picture do not, because both of those painters are this module's own and always there.
+    /// metrics are built. A chart frame needs a composed painter, a slicer the workbook's; the four FS-19
+    /// kinds and the picture do not, because both of those painters are this module's own and always there.
     /// </remarks>
-    private static bool Drawn(DrawingFrame frame, IChartFramePainter? chartPainter) => frame switch
+    private static bool Drawn(DrawingFrame frame, IChartFramePainter? chartPainter, SlicerFrames? slicers) => frame switch
     {
         { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => chartPainter is not null,
+        _ when SlicerFrames.Draws(frame) => slicers is not null,
         _ => ShapeFramePainter.Draws(frame.Kind)
             || PictureFramePainter.Draws(frame.Kind)
             || EmbeddedObjectPainter.Draws(frame.Kind),
@@ -502,7 +513,15 @@ public sealed class DrawingLayer
         {
             EmbeddedObjectPainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
         }
+        else if (SlicerFrames.Draws(frame))
+        {
+            SlicerFrames.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
+        }
     }
+
+    /// <summary>The scale a sheet prints at, by its first page; 1 for a sheet without one.</summary>
+    private static double Scale(SheetPages sheet) =>
+        sheet.Areas.SelectMany(static area => area.Pages).FirstOrDefault()?.ScaleFactor ?? 1.0;
 
     /// <summary>
     /// FS-19 §10.1's two per-frame codes, and whether this frame is one a page break cuts.

@@ -66,7 +66,7 @@ declares it *informative*.
 | a form control's shape | M1S | FS-03 §14's `ctrlProp` count; the control's `xdr:sp` is no shape of its own (**FS-03 OPEN-53**) | **RE-1157/RE-784**, `F-LAY-form-control` (FS-03) |
 | SmartArt (`xdr:graphicFrame` over diagram `graphicData`) | M1S | FS-03 §14's frame pass | **RE-784**, `F-LAY-smartart` (FS-03) |
 | a chart (`xdr:graphicFrame` over ChartML), anchored or standing in a group (§9.3) | M1S | FS-05's; a member's box is §9.1's | FS-05 |
-| a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1S | FS-03 §14's frame pass; the text box beside it in the file is not drawn | `F-LAY-slicer` (FS-03) |
+| a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1 | FS-03 §14.2 draws it; the text box beside it in the file is not drawn. In a group it is not drawn (§9.3) | `F-LAY-slicer` (FS-03) |
 | WordArt text effects (`a:prstTxWarp` other than `textNoShape`, a run's `a:effectLst` or `a:effectDag`, a text body's own `a:scene3d` or `a:sp3d`) | OUT of this module | §7's `approximated` covers the frame (§7.6); no warp, effect or 3-D is applied | not registered here |
 | 3-D (`a:scene3d`, `a:sp3d`) and `a:effectLst` | OUT of this module | §6: not drawn, `approximated` | not registered here |
 | `xdr:contentPart` — an ISF/ink part | OUT of this module | not drawn; FS-03 §14 reports it | `F-LAY-shape`, `unsupported` |

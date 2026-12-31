@@ -103,8 +103,8 @@ public enum GraphicFrameContent
     SmartArt,
 
     /// <summary>
-    /// A slicer or a timeline: the buttons that filter a table or a pivot table. The file holds it in an
-    /// <c>mc:Choice</c> beside a text box for programs that know neither.
+    /// A slicer: the buttons that filter a table or a pivot table. The file holds it in an
+    /// <c>mc:Choice</c> beside a text box for programs that do not know it.
     /// </summary>
     Slicer,
 
@@ -116,6 +116,9 @@ public enum GraphicFrameContent
 
     /// <summary>A table, an OLE object, or any other <c>@uri</c> — including an absent one.</summary>
     Other,
+
+    /// <summary>A timeline: the strip of dates that filters a pivot table. The file holds it as it holds a slicer.</summary>
+    Timeline,
 }
 
 /// <summary>
@@ -524,4 +527,10 @@ public sealed record DrawingFrame(
     /// <see langword="null"/> when it has neither. A frame of any other kind has none.
     /// </summary>
     public LegacyBox? Box { get; init; }
+
+    /// <summary>
+    /// The slicer or the timeline a frame of these two kinds shows: its key in <see cref="WorkbookModel.Slicers"/> or
+    /// <see cref="WorkbookModel.Timelines"/>. <see langword="null"/> when the file names none.
+    /// </summary>
+    public string? SlicerName { get; init; }
 }

@@ -4,9 +4,8 @@ using Rendlio.Report;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// <c>LAY/grouped-chart</c> and <c>LAY/slicer-flagged</c> through a conversion: a chart that is a member of a
-/// group (FS-19 §9.3), and a slicer, whose own text box in the file is never drawn (FS-03 §14). And
-/// <c>CHT/chartex</c>, whose charts are of the newer kinds and have such a text box too (FS-05 §1).
+/// <c>LAY/grouped-chart</c> through a conversion: a chart that is a member of a group (FS-19 §9.3). And
+/// <c>CHT/chartex</c>, whose charts are of the newer kinds and have a text box for older programs (FS-05 §1).
 /// </summary>
 public sealed class GroupedChartConversionTests
 {
@@ -52,29 +51,6 @@ public sealed class GroupedChartConversionTests
 
         run.Outcome.ExitCode.ShouldBeLessThan(2);
         run.Report.Warnings.ShouldNotContain(static warning => warning.Code == "W4021");
-    }
-
-    /// <summary>
-    /// Nothing is drawn in a slicer's place, and the report names it by the choice's own frame. The sentence
-    /// that the file holds for programs that know no slicer is on no page.
-    /// </summary>
-    [Fact]
-    public void A_slicer_is_named_and_the_sentence_beside_it_is_not_printed()
-    {
-        using ConversionRunResult run = Convert("LAY/slicer-flagged", out DocumentIr ir);
-
-        string printed = string.Concat(ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>().Select(static op => op.Unicode));
-        printed.ShouldContain("North");
-        printed.ShouldNotContain("This shape");
-
-        FeatureEntry slicer = run.Report.Features.Single(static entry => entry.Id == Features.F_LAY_Slicer);
-        slicer.Status.ShouldBe(FeatureStatus.Unsupported);
-        slicer.Count.ShouldBe(1);
-        ReportLocation where = slicer.Locations.ShouldHaveSingleItem();
-        (where.Sheet, where.Ref, where.ObjectId).ShouldBe(("Sales", "E2", "Region"));
-
-        run.Report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Shape || entry.Id == Features.F_LAY_Textbox);
-        run.Outcome.ExitCode.ShouldBe(2);
     }
 
     /// <summary>

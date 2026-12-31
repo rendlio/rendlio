@@ -104,7 +104,7 @@ public enum PartRole
     /// nothing a page renders from. Recorded in the graph so the walk still accounts for every
     /// relationship, never opened, and never warned about — <c>docProps/app.xml</c>, custom
     /// properties, <c>printerSettings</c>, the sensitivity label, the thumbnail,
-    /// XML maps, query tables, slicer caches, the threaded-comment author list, the Data Model
+    /// XML maps, query tables, the threaded-comment author list, the Data Model
     /// and add-in task panes all land here. The <see cref="CalcChain"/> row of §2.2 is the
     /// precedent: a part whose absence from the output costs the user nothing owes the report no
     /// sentence.
@@ -156,6 +156,18 @@ public enum PartRole
 
     /// <summary>The structures of the rich values: which of their fields is which (§4.3).</summary>
     RichValueStructures,
+
+    /// <summary>The slicers of one sheet: the caption, the size of the buttons and the style of each (§4.14).</summary>
+    Slicer,
+
+    /// <summary>What one slicer filters by, and the items it lists (§4.14).</summary>
+    SlicerCache,
+
+    /// <summary>The timelines of one sheet (§4.14).</summary>
+    Timeline,
+
+    /// <summary>The axis of one timeline and what is selected on it (§4.14).</summary>
+    TimelineCache,
 }
 
 /// <summary>
@@ -164,7 +176,10 @@ public enum PartRole
 /// </summary>
 public enum PartReadMode
 {
-    /// <summary>Detected and reported; the target is never opened (§2.2).</summary>
+    /// <summary>
+    /// Detected and reported; the target's own relationships are never followed and the target is never opened
+    /// (§2.2), but for the definition of a pivot cache that a slicer takes its items from (§4.14).
+    /// </summary>
     Detected,
 
     /// <summary>Read forward-only, one element at a time, never materialised as a tree (§3).</summary>

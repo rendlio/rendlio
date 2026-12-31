@@ -36,7 +36,6 @@ public sealed class DrawingFramesTests
     public static TheoryData<DrawingFrameKind, GraphicFrameContent, string> ReportedKinds => new()
     {
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt, Features.F_LAY_Smartart },
-        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Slicer, Features.F_LAY_Slicer },
 
         // FS-03 §14: an @uri nothing names, and a drawing by hand.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Other, Features.F_LAY_Shape },
@@ -63,6 +62,11 @@ public sealed class DrawingFramesTests
         // `Rendlio.Layout.PictureFramePainter`, records every picture's F-IMG-picture — drawn,
         // approximated, unprinted, hidden or byteless — so this pass records none of them.
         { DrawingFrameKind.Picture, GraphicFrameContent.None },
+
+        // And for FS-03 §14.2's arm, `Rendlio.Layout.SlicerFrames`, which draws a slicer and a timeline.
+        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Slicer },
+        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Timeline },
+
         // FS-05 §12's: already W4021 plus a per-construct entry, and a second one here would
         // double every construct's count.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart },

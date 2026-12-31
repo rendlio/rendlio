@@ -29,6 +29,10 @@
          hand. BuiltInTableStyles reads them. -->
     <EmbeddedResource Include="..\..\spec\table-styles\built-in.json"
                       LogicalName="Rendlio.Ooxml.built-in-table-styles.json" />
+    <!-- FS-01 §6.10's slicer styles and timeline styles, read out of Excel by tools/oracle-probe/fs03-slicers.ps1
+         and never edited by hand. StyleTableReader reads them. -->
+    <EmbeddedResource Include="..\..\spec\slicer-styles\built-in.xml"
+                      LogicalName="Rendlio.Ooxml.built-in-slicer-styles.xml" />
   </ItemGroup>
 
   <ItemGroup>
