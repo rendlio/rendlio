@@ -121,7 +121,7 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 | `xl/charts/chartExN.xml` | **full URI** `http://schemas.microsoft.com/office/2014/relationships/chartEx` — an MS type, not an `officeDocument/2006` one | streamed for detection only, to FS-05 §12, whose "root outside ChartML" arm is what it fires |
 | `xl/media/*` | `image` | bytes exposed by id, admitted to `WorkbookModel.Media` by the images module (`Rendlio.Images`) — the JPEG/PNG pass-through half verbatim and the BMP/GIF/TIFF half transcoded to PNG (RE-1253), both under FS-12 §11.2's pre-decode bounds guard; §2.1.1's SVG part verbatim under the codec `svg`, for layer 7's translator (RE-1254) |
 | `xl/tables/tableN.xml` | `table` | streamed: range, header row, total row, name of the style (§4.11). No style is applied, so §2.2 reports the part |
-| `xl/pivotTables/pivotTableN.xml` | `pivotTable` | streamed: range and name of the style (§4.11) |
+| `xl/pivotTables/pivotTableN.xml` | `pivotTable` | streamed: range and name of the style, which is not painted yet (§4.11) |
 | `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |
 
 **The `chartEx` row is a full URI, and it has to be.** Every other row in the table names a suffix
@@ -867,7 +867,7 @@ The schema admits one `pageSetup`, `printOptions`, `pageMargins` and `headerFoot
 
 Where a table stands and the style it asks for are read into `Sheet.Tables`, and the same of a pivot table into
 `Sheet.PivotTables`. A table prints with its style (§6.9) and is one `F-PARSE-tables` `rendered`. The style of a pivot
-table is not painted yet.
+table is not painted yet: one that names a style is **W1026** and `F-PARSE-tables` `unsupported`.
 
 **A table** (`xl/tables/tableN.xml`) is on the sheet whose `tableParts/tablePart/@r:id` names it. A part that has
 only the relationship is no table for Excel either. Taken from it:
@@ -1412,7 +1412,7 @@ The table below is every code FS-01 **owns**, and `ParseWarnings.Messages` is ch
 | W1023 | warn | Defined name '{name}' is not a literal reference union; ignored for print. | §4.6 grammar fails **on `_xlnm.Print_Area` or `_xlnm.Print_Titles` of a sheet**, and a print area is no formula whose areas can be told either — any other name, and either of the two for the whole workbook, records the `F-PARSE-defined-names` occurrence and nothing else (RE-1148, OPEN-18 (c)) |
 | W1024 | warn | Sheet '{name}' ({kind}) not rendered. | dialog or macro sheet |
 | W1025 | info/warn | Phonetic guide text present{, displayed but not rendered}. | warn + unsupported when displayed |
-| W1026 | warn | Table formatting on '{name}' not applied. | a table whose part cannot be read (§4.11) |
+| W1026 | warn | Table formatting on '{name}' not applied. | a table whose part cannot be read, or a pivot table that names a style (§4.11) |
 | W1027 | info | Workbook/sheet protection present; no rendering effect. | protection elements |
 | W1029 | info | AlternateContent element skipped (no understood Choice, no Fallback). | **no longer emitted since 2026-11-27** (RE-1148) — §2.3 makes the skip an `F-PARSE-mc-compat` occurrence only. Allocated, not reused |
 | W1030 | warn | Out-of-order rows/cells in sheet '{name}'; order normalised. | §3 — Excel refuses such files; once per affected sheet, never for omitted `@r` |
@@ -1461,7 +1461,7 @@ All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malf
 | PARSE/rich-text-escapes | §5 whole: runs + all nine `rPr` members, `_xHHHH_` upper and lower hex, the `_x005F_xHHHH_` literal interplay, four near-misses, `xml:space`, legacy run properties on and off, an unknown `u/@val`, an `rPh` tripwire, and an `is` on the inline path | decoded strings byte-exact at model level (no IR yet — §4.3's value reader is a later front); `scheme` replaces the typeface from the theme; exactly one W2009 with one `approximated` occurrence; one W2010 naming `rPr/u/@val`; `@count`/`@uniqueCount` ignored |
 | PARSE/rich-text-own-font *(assertions)* | §5's rule about a run that states a property: each child of an `rPr` alone, and runs without properties before and after one that has some | every run is drawn in the font, size, colour and rules Excel gives it |
 | PARSE/detect-only-parts | xlsm with vba, externalLink, connections, pivot, customXml, comments + threadedComments + vmlDrawing, calcChain, and the §4.9/§4.8 content rules (validations, sheetProtection, autoFilter, `col/@phonetic`, hyperlinks) | W1010/11/13 with the cardinality each template implies (a placeholder-free code once); W1025 info, W1027 info, W1016 for the one unplaceable `hyperlink/@ref`; calcChain and autoFilter silent; **W1012 and W1015 not raised at all** since RE-1148, their constructs recorded as `F-PARSE-pivot-refresh` and `F-PARSE-data-validation` occurrences only; every status `skipped` with count ≥ 1 and **exit 1**, which is now W1010/W1011/W1016's and no longer the detections'. The `unsupported` rows of the same tables (tables, embedded objects, `c/@ph`) are deliberately absent — one would take the fixture off its exit-1 claim — and are pinned by `DetectOnlyPartsTests`, `DetectOnlyContentTests` and `UnrenderedSheetsTests` |
-| PARSE/tables | §4.11: five tables (total row, no header row, no style, a style of the workbook's own) and two pivot tables, made by Excel | the model says what Excel says of each (`expected-tables.json`); one `F-PARSE-tables` `rendered` with five places, and no warning |
+| PARSE/tables | §4.11: five tables (total row, no header row, no style, a style of the workbook's own) and two pivot tables, made by Excel | the model says what Excel says of each (`expected-tables.json`); one `F-PARSE-tables` `rendered` with five places; **W1026** and `unsupported` for the pivot table that names a style, exit 2 |
 | STY/table-style-parts, STY/table-style-own, STY/table-style-lines, STY/table-style-built-in, STY/table-style-normal, STY/table-style-filled, STY/table-style-no-theme | §6.9: every part of a style with colours of its own; a style under the format of a cell; the lines, also beside hidden rows and columns; Excel's own 60; a Normal style that is not the first font, and one with a fill and lines; a workbook without a theme | every fill, line and text of Excel's own pages (`excel.json`) is on ours |
 | PARSE/mc-alternatecontent | Choice requiring unknown ns + Fallback | Fallback content parsed; W1029 when no Fallback |
 | PARSE/strict-form | §2.3's table and §4.4's inverse: a workbook Excel saved in both forms, with a date of every kind, a border and a rule with a side, a shape, a chart, a note, a header picture and a check box | the page of the strict file is the page of the common one but for the first days of the calendar, and says what Excel prints (`excel.pdf`) |

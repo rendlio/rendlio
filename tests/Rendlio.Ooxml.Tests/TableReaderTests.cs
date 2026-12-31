@@ -76,13 +76,13 @@ public sealed class TableReaderTests
     }
 
     [Fact]
-    public void Each_table_that_is_read_is_reported_as_printed_with_its_style()
+    public void Each_table_prints_with_its_style_and_the_pivot_table_that_names_one_does_not()
     {
         WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput("PARSE/tables"));
 
-        run.Has(ParseWarnings.TableFormattingNotApplied).ShouldBeFalse();
         run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered).Count.ShouldBe(5);
-        run.HasFeature(Features.F_PARSE_Tables, FeatureStatus.Unsupported).ShouldBeFalse();
+        NotApplied(run, "xl/pivotTables/pivotTable2.xml");
+        run.ExitCode.ShouldBe(2);
     }
 
     [Theory]
@@ -148,7 +148,7 @@ public sealed class TableReaderTests
         WorksheetRunResult run = Read(Part(string.Empty, Info).Replace("A1:B4", reference, StringComparison.Ordinal));
 
         run.Only.Sheet.Tables.ShouldBeEmpty();
-        NotRead(run, "xl/tables/table1.xml");
+        NotApplied(run, "xl/tables/table1.xml");
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class TableReaderTests
         run.Fault.ShouldBeNull();
         run.Only.Sheet.Tables.Select(static table => table.Name).ShouldBe(["Two"]);
         run.Warning(ParseWarnings.MalformedOptionalPart).Message.ShouldContain("xl/tables/table1.xml");
-        NotRead(run, "xl/tables/table1.xml");
+        NotApplied(run, "xl/tables/table1.xml");
         run.Feature(Features.F_PARSE_Tables, FeatureStatus.Rendered)
             .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/tables/table2.xml");
     }
@@ -215,7 +215,7 @@ public sealed class TableReaderTests
             [Rel.Office("rId1", "table", "../tables/table1.xml")]);
 
         run.Only.Sheet.Tables.ShouldBeEmpty();
-        NotRead(run, "xl/tables/table1.xml");
+        NotApplied(run, "xl/tables/table1.xml");
         run.HasFeature(Features.F_PARSE_Tables, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
@@ -253,7 +253,7 @@ public sealed class TableReaderTests
                 FirstDataColumn: 1,
                 new PivotTableStyleInfo("PivotStyleLight16", true, true, false, true, true)),
         ]);
-        run.Warnings.ShouldBeEmpty();
+        NotApplied(run, "xl/pivotTables/pivotTable1.xml");
     }
 
     [Fact]
@@ -261,9 +261,12 @@ public sealed class TableReaderTests
     {
         const string location = """<location ref="A1:F7" firstHeaderRow="0" firstDataRow="4" firstDataCol="1"/>""";
 
-        Pivot(location).Only.Sheet.PivotTables.ShouldHaveSingleItem().Style.ShouldBeNull();
-        Pivot(location + """<pivotTableStyleInfo showRowHeaders="1"/>""")
-            .Only.Sheet.PivotTables.ShouldHaveSingleItem().Style!.Name.ShouldBeNull();
+        WorksheetRunResult silent = Pivot(location);
+        silent.Only.Sheet.PivotTables.ShouldHaveSingleItem().Style.ShouldBeNull();
+        silent.Warnings.ShouldBeEmpty();
+        WorksheetRunResult nameless = Pivot(location + """<pivotTableStyleInfo showRowHeaders="1"/>""");
+        nameless.Only.Sheet.PivotTables.ShouldHaveSingleItem().Style!.Name.ShouldBeNull();
+        nameless.Warnings.ShouldBeEmpty();
         Pivot("""<pivotTableStyleInfo name="PivotStyleLight16"/>""").Only.Sheet.PivotTables.ShouldBeEmpty();
         Pivot(location.Replace("A1:F7", "A:F", StringComparison.Ordinal)).Only.Sheet.PivotTables.ShouldBeEmpty();
     }
@@ -419,7 +422,7 @@ public sealed class TableReaderTests
     private static string Part(string attributes, string info, string name = "T") =>
         $"""<table xmlns="{Main}" id="1" name="{name}" displayName="{name}" ref="A1:B4" {attributes}><tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns>{info}</table>""";
 
-    private static void NotRead(WorksheetRunResult run, string part)
+    private static void NotApplied(WorksheetRunResult run, string part)
     {
         run.Warning(ParseWarnings.TableFormattingNotApplied).Message.ShouldContain(part);
         FeatureEntry entry = run.Feature(Features.F_PARSE_Tables, FeatureStatus.Unsupported);

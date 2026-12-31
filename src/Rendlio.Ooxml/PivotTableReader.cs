@@ -10,7 +10,8 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// Nothing else of the part is read. The cells of a pivot table are ordinary cells of the sheet and print
-/// from there; its fields, its cache and its refresh change no page.
+/// from there; its fields, its cache and its refresh change no page. The style does, and no page has it yet:
+/// a pivot table that names one is W1026.
 /// </remarks>
 internal static class PivotTableReader
 {
@@ -18,11 +19,15 @@ internal static class PivotTableReader
     private const string LocationElement = "location";
     private const string StyleInfoElement = "pivotTableStyleInfo";
 
+    private const string StyleDetail =
+        "The style of a pivot table is not applied (FS-01 §4.11). Its cells print with their values and their own "
+        + "formats, and without the lines, the fills and the bold that the style gives them.";
+
     /// <summary>Reads the pivot tables that hang off one worksheet part.</summary>
     /// <param name="package">The container.</param>
     /// <param name="graph">The part graph.</param>
     /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator; W1005 and W2010 land here.</param>
+    /// <param name="report">The run accumulator; W1005, W1026 and W2010 land here.</param>
     /// <param name="worksheetPart">The name of the worksheet part.</param>
     /// <returns>The pivot tables in the order the sheet's relationships state them, each part once.</returns>
     /// <remarks>
@@ -52,12 +57,25 @@ internal static class PivotTableReader
                     }
 
                     pivots.Add(pivot);
+                    Report(report, pivot, part.Name);
                     return pivots;
                 });
             }
         }
 
         return pivots;
+    }
+
+    private static void Report(ReportBuilder report, SheetPivotTable pivot, string partName)
+    {
+        if (pivot.Style?.Name is null)
+        {
+            return;
+        }
+
+        var where = ReportLocation.ForObject(null, partName);
+        report.Warn(ParseWarnings.TableFormattingNotApplied, WarningSeverity.Warn, [partName], where);
+        report.Add(Features.F_PARSE_Tables, FeatureStatus.Unsupported, where, StyleDetail);
     }
 
     /// <summary>Reads one pivot table part.</summary>

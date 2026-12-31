@@ -61,6 +61,9 @@ What does not work yet, or is not built:
   number formats that a rule sets. Still left out are the icon sets of stars, triangles and boxes, rules
   that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
   own. The report names each;
+- **1.0.2 prints the cells of a table without the table's style.** The current source prints them with it, Excel's
+  own styles and those of the workbook: the heading, the stripes, the total row, the lines and the bold. The style
+  of a pivot table is still left out, and the report names each;
 - slicers and timelines are not drawn, and the report of the current source names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. Embedded
   objects and ActiveX controls nearly always show themselves by such a picture: the current source

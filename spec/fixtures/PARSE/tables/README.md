@@ -4,7 +4,8 @@
 style each asks for.
 
 **Registered under:** `F-PARSE-tables` (FS-01). The five tables print with their styles (§6.9) and are one occurrence
-`rendered` with five places. The look of the pivot tables is read and not painted yet.
+`rendered` with five places. The look of the pivot tables is read and not painted yet: the one that names a style is **W1026**
+and `unsupported`, so the run ends with exit code 2.
 
 ## Sheets
 

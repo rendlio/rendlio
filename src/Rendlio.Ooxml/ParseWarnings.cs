@@ -105,7 +105,9 @@ public static class ParseWarnings
     /// <summary>Phonetic (furigana) guide text is present (§5).</summary>
     public const string PhoneticGuidePresent = "W1025";
 
-    /// <summary>A table cannot be read, so its cells print without the look of its style (§4.11).</summary>
+    /// <summary>
+    /// The cells of a table print without the look of its style (§4.11): the table cannot be read, or it is a pivot table.
+    /// </summary>
     public const string TableFormattingNotApplied = "W1026";
 
     /// <summary>Workbook or sheet protection is present; it has no rendering effect (§2.2).</summary>
