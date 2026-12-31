@@ -272,7 +272,7 @@ internal static class SheetPaginator
         }
 
         // §7: the row numbers and column letters take their room on every page, so all of §5.3 and §6 is about the rest.
-        var headings = PrintHeadings.For(setup, regions.Areas, normalFace, normalSizePt);
+        var headings = PrintHeadings.For(setup, regions, normalFace, normalSizePt);
 
         // §6.1 is resolved only for a sheet that prints: ignoring titles is a pagination decision,
         // and a sheet with no pages has made none.
@@ -310,7 +310,7 @@ internal static class SheetPaginator
 
         // §6.4: whether the pages behind the last one that holds something are left out. Not where the file asks for
         // the pages itself: by a print area, by print titles, or by a number of pages on both axes (measured).
-        bool trims = regions.Source == PrintRegionSource.UsedRange
+        bool trims = regions.Ends.Count > 0
             && titles is { Rows: null, Columns: null }
             && (IsFree(setup.FitToWidth) || IsFree(setup.FitToHeight));
 

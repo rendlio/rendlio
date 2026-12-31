@@ -1,5 +1,4 @@
 using System.Globalization;
-using Rendlio.Model;
 using Rendlio.Text;
 
 namespace Rendlio.Layout;
@@ -14,8 +13,8 @@ namespace Rendlio.Layout;
 /// bands with that font: a sheet printed at 60 % does not get 60 % of the bands, but the bands of a font of 6.6 pt.
 /// </para>
 /// <para>
-/// The band of numbers is as wide on every page of the sheet: it has room for the largest number the sheet prints,
-/// and for three digits at least.
+/// The band of numbers is as wide on every page of the sheet: it has room for the number of
+/// <see cref="SheetPrintRegions.LastRow"/>, which need not be a row that prints, and for three digits at least.
 /// </para>
 /// </remarks>
 internal sealed class PrintHeadings
@@ -35,22 +34,22 @@ internal sealed class PrintHeadings
 
     /// <summary>The headings of one sheet.</summary>
     /// <param name="setup">The sheet's resolved page setup.</param>
-    /// <param name="areas">What the sheet prints; at least one rectangle.</param>
+    /// <param name="regions">What the sheet prints, and the row the numbers keep room for.</param>
     /// <param name="normalFace">The font the columns are measured in (§2.1).</param>
     /// <param name="normalSizePt">Its size, in points.</param>
     /// <returns>The headings, or <see langword="null"/> for a sheet that prints none.</returns>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal static PrintHeadings? For(ResolvedPageSetup setup, IReadOnlyList<CellRange> areas, ResolvedFont normalFace, double normalSizePt)
+    internal static PrintHeadings? For(ResolvedPageSetup setup, SheetPrintRegions regions, ResolvedFont normalFace, double normalSizePt)
     {
         ArgumentNullException.ThrowIfNull(setup);
-        ArgumentNullException.ThrowIfNull(areas);
+        ArgumentNullException.ThrowIfNull(regions);
         ArgumentNullException.ThrowIfNull(normalFace);
-        if (!setup.PrintHeadings || areas.Count == 0)
+        if (!setup.PrintHeadings || regions.Areas.Count == 0)
         {
             return null;
         }
 
-        int digits = areas.Max(static area => area.To.Row1).ToString(CultureInfo.InvariantCulture).Length;
+        int digits = regions.LastRow.ToString(CultureInfo.InvariantCulture).Length;
         return new PrintHeadings(ExcelFonts.Of(normalFace), normalSizePt, Math.Max(FewestDigits, digits));
     }
 

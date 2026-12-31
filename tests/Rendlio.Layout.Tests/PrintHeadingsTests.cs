@@ -55,19 +55,10 @@ public sealed class PrintHeadingsTests
         Of("Calibri", 11.0, lastRow).WidthPx(100).ShouldBe(width);
 
     [Fact]
-    public void The_last_row_is_that_of_all_print_areas_together()
-    {
-        CellRange first = new(new CellRef(1, 1), new CellRef(1000, 2));
-        CellRange second = new(new CellRef(5, 1), new CellRef(9, 2));
-
-        PrintHeadings.For(Setup(headings: true), [first, second], Face("Calibri"), 11.0)!.WidthPx(100).ShouldBe(220);
-    }
-
-    [Fact]
     public void A_sheet_that_does_not_ask_or_does_not_print_has_none()
     {
-        PrintHeadings.For(Setup(headings: false), [new CellRange(new CellRef(1, 1), new CellRef(5, 5))], Face("Calibri"), 11.0).ShouldBeNull();
-        PrintHeadings.For(Setup(headings: true), [], Face("Calibri"), 11.0).ShouldBeNull();
+        PrintHeadings.For(Setup(headings: false), Printing(lastRow: 5), Face("Calibri"), 11.0).ShouldBeNull();
+        PrintHeadings.For(Setup(headings: true), SheetPrintRegions.None, Face("Calibri"), 11.0).ShouldBeNull();
     }
 
     [Fact]
@@ -128,17 +119,19 @@ public sealed class PrintHeadingsTests
     [Fact]
     public void Arguments_are_guarded()
     {
-        CellRange[] areas = [new CellRange(new CellRef(1, 1), new CellRef(5, 5))];
+        SheetPrintRegions regions = Printing(lastRow: 5);
 
-        Should.Throw<ArgumentNullException>(() => PrintHeadings.For(null!, areas, Face("Calibri"), 11.0));
+        Should.Throw<ArgumentNullException>(() => PrintHeadings.For(null!, regions, Face("Calibri"), 11.0));
         Should.Throw<ArgumentNullException>(() => PrintHeadings.For(Setup(headings: true), null!, Face("Calibri"), 11.0));
-        Should.Throw<ArgumentNullException>(() => PrintHeadings.For(Setup(headings: true), areas, null!, 11.0));
+        Should.Throw<ArgumentNullException>(() => PrintHeadings.For(Setup(headings: true), regions, null!, 11.0));
     }
 
-    /// <summary>The headings of a sheet whose last printed row is this one.</summary>
+    /// <summary>The headings of a sheet whose print area ends in this row.</summary>
     internal static PrintHeadings Of(string family, double sizePt, int lastRow) =>
-        PrintHeadings.For(Setup(headings: true), [new CellRange(new CellRef(1, 1), new CellRef(lastRow, 5))], Face(family), sizePt)
-            .ShouldNotBeNull();
+        PrintHeadings.For(Setup(headings: true), Printing(lastRow), Face(family), sizePt).ShouldNotBeNull();
+
+    private static SheetPrintRegions Printing(int lastRow) =>
+        new([new CellRange(new CellRef(1, 1), new CellRef(lastRow, 5))], PrintRegionSource.PrintArea) { LastRow = lastRow };
 
     private static readonly PageSlice Slice = new(0, 0, 0, 1, 5, 1, 5, false, false);
 

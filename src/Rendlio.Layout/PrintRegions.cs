@@ -60,10 +60,16 @@ internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRe
     internal static SheetPrintRegions None { get; } = new([], PrintRegionSource.None);
 
     /// <summary>
-    /// Where everything that stands on the sheet ends, for a <see cref="PrintRegionSource.UsedRange"/> alone: Excel leaves
-    /// out the pages behind the last of these (§6.4).
+    /// Where everything that stands on the sheet ends, for a sheet that states no print area: Excel leaves out the pages
+    /// behind the last of these (§6.4). Empty for any other, one whose print area is the whole sheet among them.
     /// </summary>
     internal IReadOnlyList<RegionEnd> Ends { get; init; } = [];
+
+    /// <summary>
+    /// The row the printed row numbers keep room for (§7): the last one of the print areas as the file states them, or
+    /// without one the last row that the sheet states.
+    /// </summary>
+    internal int LastRow { get; init; } = 1;
 
     /// <summary>
     /// Whether the sheet contributes pages — FS-09's <c>sheets[].printed</c> and FS-03 §13's
@@ -349,9 +355,12 @@ internal static class PrintRegions
         }
 
         // The whole sheet alone is a sheet without an area to the layers behind this as well.
-        return wholeSheet.IsValueCreated && declared.Count == 1
-            ? wholeSheet.Value with { Areas = areas, Source = PrintRegionSource.UsedRange }
-            : new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
+        return new SheetPrintRegions(
+            areas,
+            wholeSheet.IsValueCreated && declared.Count == 1 ? PrintRegionSource.UsedRange : PrintRegionSource.PrintArea)
+        {
+            LastRow = declared.Max(static area => Clamp(area.Range).To.Row1),
+        };
     }
 
     /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
@@ -524,9 +533,15 @@ internal static class PrintRegions
             }
         }
 
-        return bounds is { } used
-            ? new SheetPrintRegions([new CellRange(new CellRef(1, 1), used.To)], PrintRegionSource.UsedRange) { Ends = ends }
-            : SheetPrintRegions.None;
+        return bounds is not { } used
+            ? SheetPrintRegions.None
+            : new SheetPrintRegions([new CellRange(new CellRef(1, 1), used.To)], PrintRegionSource.UsedRange)
+            {
+                Ends = ends,
+                LastRow = Math.Max(
+                    sheet.Rows is [.., { } last] ? last.Index1 : 1,
+                    sheet.Merges.Select(static merge => merge.To.Row1).DefaultIfEmpty(1).Max()),
+            };
     }
 
     /// <summary>Whether some row and some column of a block have extent.</summary>

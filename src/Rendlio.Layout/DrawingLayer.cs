@@ -228,7 +228,7 @@ public sealed class DrawingLayer
                 GrownHeights(sheet),
                 sheet.Setup?.ScalePercent ?? 100,
                 sheet.Setup is { } setup
-                    ? PageGeometry.WidestColumnPt(setup, PrintHeadings.For(setup, sheet.Regions.Areas, normalFace, normalSizePt))
+                    ? PageGeometry.WidestColumnPt(setup, PrintHeadings.For(setup, sheet.Regions, normalFace, normalSizePt))
                     : double.PositiveInfinity);
 
             // §14's three bullets. A null rect is an anchor that does not state the elements its own

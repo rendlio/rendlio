@@ -139,9 +139,10 @@ public sealed class DrawingLayerMetricsTests
     /// A frame over its right edge ends there too, and not in the margin (measured: at the last gridline).
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_frame_over_a_column_wider_than_the_page_ends_where_the_grid_ends(bool headings)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 1005)]
+    public void A_frame_over_a_column_wider_than_the_page_ends_where_the_grid_ends(bool headings, int lastRow)
     {
         Sheet sheet = SheetWith(
             Chart(new DrawingAnchor(
@@ -150,7 +151,9 @@ public sealed class DrawingLayerMetricsTests
                 new DrawingAnchorCell(Col1: 3, ColOffsetEmu: 0, Row1: 5, RowOffsetEmu: 0),
                 Position: null,
                 Extent: null)),
-            rows: [TestSheets.PlainRow(1, TestSheets.Text("B1", "Wide"))]) with
+            rows: lastRow == 1
+                ? [TestSheets.PlainRow(1, TestSheets.Text("B1", "Wide"))]
+                : [TestSheets.PlainRow(1, TestSheets.Text("B1", "Wide")), TestSheets.PlainRow(lastRow)]) with
         {
             Columns =
             [
@@ -163,7 +166,8 @@ public sealed class DrawingLayerMetricsTests
 
         LayoutRun run = Lay(sheet, painter);
 
-        (ChartFramePlanRequest request, FrameTransform transform, _) = painter.Paints.ShouldHaveSingleItem();
+        // The page of column B. The next one begins on the very edge of the frame, and nothing of it shows there.
+        (ChartFramePlanRequest request, FrameTransform transform, _) = painter.Paints[0];
         IrPage page = run.Result.Ir.Pages[1];
         double grid = page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt && line.X1 == line.X2).Max(static line => line.X1);
         transform.MapX(request.SheetRect.X + request.SheetRect.W).ShouldBe(grid - LayoutConstants.BlockInsetPt, 1e-6);

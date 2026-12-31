@@ -94,6 +94,17 @@ public sealed class PrintHeadingsRowsTests
         NumbersPx(sheet, Area("A981", "C1000")).ShouldBe(FourDigits);
     }
 
+    [Fact]
+    public void Of_several_print_areas_the_one_that_ends_last_says_the_rows()
+    {
+        Sheet sheet = Of([.. Enumerable.Range(1, 20).Select(Filled), PlainRow(1000, Number("B1000", 5))]);
+        NameArea near = new("Sheet1", NameAreaKind.Rectangle, Range("A1", "C20"));
+        NameArea far = new("Sheet1", NameAreaKind.Rectangle, Range("A981", "C1000"));
+
+        NumbersPx(sheet, Named(near, far)).ShouldBe(FourDigits);
+        NumbersPx(sheet, Named(far, near)).ShouldBe(FourDigits);
+    }
+
     private static Sheet Sixty(int columns) => Of(
     [
         PlainRow(1, [.. Enumerable.Range(1, columns).Select(static column => Number(new CellRef(1, column).ToA1(), column))]),
