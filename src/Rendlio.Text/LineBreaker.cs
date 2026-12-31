@@ -126,15 +126,16 @@ public static class LineBreaker
     /// <c>SA</c> and leaves their breaking to a dictionary. This engine has none and will not read
     /// the host's (FS-00 §3 R4), so LB1's stated default applies — <c>SA</c> becomes <c>AL</c> or
     /// <c>CM</c> — and <see cref="Segment"/> therefore offers <em>no</em> opportunity inside a run
-    /// of one of them: such a cell breaks at its spaces and nowhere else, and a long enough run
-    /// overflows under FS-03 §8.5 step 2's single-unit rule rather than wrapping.
+    /// of one of them: a line of such a cell ends at a space or a hyphen, and a run longer than the line is cut
+    /// where the line is full (FS-03 §8.5 step 2).
     /// </para>
     /// <para>
     /// That is a documented deviation from correct breaking and FS-06 §12 does not let it be a
     /// silent one (FS-00 §10). The entry belongs at the point of use, because a report entry needs
     /// a location and this front is handed a bare string: <b>the consumer records
     /// <c>F-TXT-linebreak</c> as <c>approximated</c></b>, with a <c>detail</c> naming the script,
-    /// for a cell that needed a soft break and whose text this method answers non-empty for. Both
+    /// for a cell that needed a soft break and whose text this method answers non-empty for, unless Excel cuts
+    /// that script where the line is full too (Burmese, Tai Le and New Tai Lue; FS-06 OPEN-16). Both
     /// halves are required, and the first is <em>needed</em> rather than <em>taken</em>: a Thai
     /// cell that fitted its column needed no break and was rendered faithfully, so there is
     /// nothing to report about it, while one whose run is wider than its column needed a break and
@@ -160,7 +161,7 @@ public static class LineBreaker
     /// <returns>
     /// The distinct UCD <c>Script</c> values of the <c>SA</c>-derived characters in
     /// <paramref name="text"/>, in first-appearance order; empty when it carries none, which is the
-    /// ordinary case and the one where no entry is owed.
+    /// ordinary case.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
     public static IReadOnlyList<string> DictionaryScripts(string text)

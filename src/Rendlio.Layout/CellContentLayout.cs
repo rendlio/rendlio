@@ -448,26 +448,49 @@ internal sealed class CellContentLayout
         + "repeats instead (FS-03 §8.1, OPEN-59).";
 
     /// <summary>
-    /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
-    /// the scripts <see cref="LineBreaker.DictionaryScripts"/> found in the cell's text.
+    /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
+    /// OPEN-16).
     /// </summary>
-    /// <param name="scripts">
-    /// The UCD <c>Script</c> values, in first-appearance order — never empty, since an empty answer
-    /// is what makes a cell owe nothing.
-    /// </param>
-    /// <returns>The detail.</returns>
+    private static readonly string[] DividedInExcel = ["Thai", "Lao", "Khmer"];
+
+    /// <summary>
+    /// The ones Excel cuts where the line is full, as this engine does (measured, the same row): a cell of them is drawn
+    /// as Excel draws it and owes nothing.
+    /// </summary>
+    private static readonly string[] CutInExcel = ["Myanmar", "Tai_Le", "New_Tai_Lue"];
+
+    /// <summary>
+    /// The <c>detail</c> an <c>F-TXT-linebreak</c> <c>approximated</c> occurrence carries, naming
+    /// the scripts of <see cref="LineBreaker.DictionaryScripts"/> that owe one.
+    /// </summary>
+    /// <param name="scripts">The UCD <c>Script</c> values found in the cell's text, in first-appearance order.</param>
+    /// <returns>
+    /// The detail, which says of each script what Excel does with it; <see langword="null"/> when none of them is
+    /// divided otherwise than in Excel, which is what makes a cell owe nothing.
+    /// </returns>
     /// <remarks>
     /// <b>Every script it found and not the first</b>, because a cell holding Thai and Khmer is
     /// ordinary in a glossary and a <c>detail</c> naming one of them would be true and incomplete.
     /// FS-09 §6 keeps the first non-null detail per aggregate, so what a report shows is the first
     /// such cell's scripts and the occurrence list is what says which cells there were.
     /// </remarks>
-    internal static string DictionaryScriptDetail(IReadOnlyList<string> scripts) =>
-        $"UAX #14 leaves line breaking for {string.Join(", ", scripts)} to a dictionary, and this engine "
-        + "has none — it will not read the host's, because two machines must break one cell in the same "
-        + "place (FS-00 §3 R4). So a run of one of those scripts offers no interior break opportunity "
-        + "(FS-06 §12): this cell was divided at its spaces, and a run wider than the column was cut where "
-        + "the line is full, where Excel ends the line between two words (FS-06 OPEN-16).";
+    internal static string? DictionaryScriptDetail(IReadOnlyList<string> scripts)
+    {
+        string[] owed = [.. scripts.Except(CutInExcel, StringComparer.Ordinal)];
+        if (owed.Length == 0)
+        {
+            return null;
+        }
+
+        string divided = string.Join(", ", owed.Intersect(DividedInExcel, StringComparer.Ordinal));
+        string unmeasured = string.Join(", ", owed.Except(DividedInExcel, StringComparer.Ordinal));
+        return $"UAX #14 leaves line breaking for {string.Join(", ", owed)} to a dictionary, and this engine "
+            + "has none — it will not read the host's, because two machines must break one cell in the same "
+            + "place (FS-00 §3 R4). So a line of this cell ends behind a space or a hyphen, and inside a run "
+            + "that is longer than the line where the line is full (FS-06 §12)."
+            + (divided.Length > 0 ? $" Excel ends a line of {divided} between two words (FS-06 OPEN-16)." : string.Empty)
+            + (unmeasured.Length > 0 ? $" Where Excel ends a line of {unmeasured} is not measured (FS-06 OPEN-16)." : string.Empty);
+    }
 
     private readonly TextShaper _shaper;
     private readonly TextDecorator _decorator;
@@ -1932,7 +1955,8 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>No warning code</b> — FS-00 §8 closes the W5xxx set that would own it and FS-03 §16 has no
     /// row for it, so FS-00 §15 rule 2 bans inventing one. The occurrence is the whole of what
-    /// FS-00 §3 R2 asks for. Excel ends the line between two words there (FS-06 OPEN-16).
+    /// FS-00 §3 R2 asks for. It is owed where Excel divides a script otherwise, or nobody has asked it:
+    /// <see cref="DictionaryScriptDetail"/> knows which.
     /// </para>
     /// </remarks>
     private static void ReportLineBreak(Pieces pieces, bool loneUnitSpill, CellRecord record)
@@ -1942,8 +1966,7 @@ internal sealed class CellContentLayout
             return;
         }
 
-        IReadOnlyList<string> scripts = LineBreaker.DictionaryScripts(pieces.Text());
-        if (scripts.Count == 0)
+        if (DictionaryScriptDetail(LineBreaker.DictionaryScripts(pieces.Text())) is not { } detail)
         {
             return;
         }
@@ -1955,7 +1978,7 @@ internal sealed class CellContentLayout
         // CellRecordArm.DictionaryBreak. The scripts themselves are the text's and are the same on
         // every drawing.
         record.Arm(CellRecordArm.DictionaryBreak)
-            .Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, DictionaryScriptDetail(scripts));
+            .Add(Features.F_TXT_Linebreak, FeatureStatus.Approximated, detail);
     }
 
     /// <summary>

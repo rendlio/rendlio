@@ -1197,6 +1197,41 @@ public sealed class CellContentLayoutTests
         }
     }
 
+    /// <summary>
+    /// The entry says of a script what Excel does with it: Thai, Lao and Khmer it divides between two words; Burmese, Tai Le
+    /// and New Tai Lue it cuts where the line is full, as here, so nothing is owed; the other three were not asked.
+    /// </summary>
+    /// <param name="letters">One letter of each script the cell holds.</param>
+    /// <param name="divided">What the entry says Excel divides between two words.</param>
+    /// <param name="unmeasured">What the entry says nobody has asked Excel about.</param>
+    [Theory]
+    [InlineData("\u0E01", "Thai", null)]
+    [InlineData("\u0E81", "Lao", null)]
+    [InlineData("\u1780", "Khmer", null)]
+    [InlineData("\u1000", null, null)]
+    [InlineData("\u1950", null, null)]
+    [InlineData("\u1980", null, null)]
+    [InlineData("\u1A20", null, "Tai_Tham")]
+    [InlineData("\uAA80", null, "Tai_Viet")]
+    [InlineData("\U00011700", null, "Ahom")]
+    [InlineData("\u1000 \u0E01", "Thai", null)]
+    [InlineData("\u1A20 \u0E01", "Thai", "Tai_Tham")]
+    public void The_entry_of_a_dictionary_script_says_what_Excel_does_with_it(string letters, string? divided, string? unmeasured)
+    {
+        string text = string.Join(' ', letters.Split(' ').Select(static letter => string.Concat(Enumerable.Repeat(letter, 12))));
+        WrappedText(text).Count.ShouldBeGreaterThan(1, "a line had to be divided");
+
+        FeatureEntry? entry = Report(TestSheets.Text("A1", text), Wrapped()).Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated);
+
+        (entry is null).ShouldBe(divided is null && unmeasured is null);
+        string detail = entry?.Detail ?? string.Empty;
+        detail.Contains("between two words", StringComparison.Ordinal).ShouldBe(divided is not null);
+        detail.Contains($"a line of {divided} between two words", StringComparison.Ordinal).ShouldBe(divided is not null);
+        detail.Contains("not measured", StringComparison.Ordinal).ShouldBe(unmeasured is not null);
+        detail.Contains($"a line of {unmeasured} is not measured", StringComparison.Ordinal).ShouldBe(unmeasured is not null);
+        detail.ShouldNotContain("Myanmar");
+    }
+
     [Fact]
     public void A_dictionary_script_cell_divided_only_by_a_hard_break_owes_nothing()
     {
