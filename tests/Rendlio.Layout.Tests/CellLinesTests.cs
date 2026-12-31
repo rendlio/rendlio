@@ -236,6 +236,13 @@ public sealed class CellLinesTests
     [InlineData(6, "abcd ef‐gh–ij—kl", "abcd ", "ef‐gh–", "ij—kl")]
     [InlineData(6, "abcd ef­gh​ij	kl", "abcd ", "ef­gh​", "ij	kl")]
     [InlineData(6, "abcd ef gh ij　kl", "abcd ", "ef gh ", "ij　kl")]
+    // Nor does a blank of another kind, where the line has room for what stands before it.
+    [InlineData(8, "abcd ef\u00A0gh", "abcd ", "ef\u00A0gh")]
+    [InlineData(8, "abcd ef\u2003gh", "abcd ", "ef\u2003gh")]
+    [InlineData(8, "abcd ef\u3000gh", "abcd ", "ef\u3000gh")]
+    [InlineData(8, "abcd ef\u200Bgh", "abcd ", "ef\u200Bgh")]
+    [InlineData(8, "abcd ef\u2028gh", "abcd ", "ef\u2028gh")]
+    [InlineData(8, "abcd ef\tgh", "abcd ", "ef\tgh")]
     public void A_cell_ends_a_line_behind_a_blank_and_a_hyphen_and_nowhere_else(int width, string text, params string[] expected)
     {
         // Where Excel 16.0.20625 ended the lines of these texts and of some two hundred more, in ten column widths each
