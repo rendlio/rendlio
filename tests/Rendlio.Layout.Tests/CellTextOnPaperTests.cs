@@ -349,6 +349,9 @@ public sealed class CellTextOnPaperTests
     [InlineData(1234.567, 10.5, -2, "##########", 20)]
     [InlineData(1234.567, 11.25, -2, "1234.567", 34)]
     [InlineData(-0.5, 5.25, -2, "####", 35)]
+    [InlineData(1.0 / 3, 1.45, 1, "#", 15)]
+    [InlineData(1.0 / 3, 2.8, -2, "##", 23)]
+    [InlineData(1234.567, 1.45, -2, "#", 15)]
     public void A_number_beside_an_indent_is_shortened_as_without_it_and_has_to_fit_with_it(
         double value, double width, int indent, string shown, int left)
     {
@@ -388,6 +391,19 @@ public sealed class CellTextOnPaperTests
             Print(100, width, 20, new Spec("A1", value, across, Code: code), new Spec("B1", null, across), new Spec("C1", null, across)),
             shown,
             left);
+    }
+
+    [Fact]
+    public void A_number_wider_than_all_the_columns_it_is_centred_across_is_hashed_in_the_middle_of_them()
+    {
+        // The rule of FS-03 §8.1 and not a reading: Excel cuts these hashes in a way of its own.
+        CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };
+
+        Printed page = Print(
+            100, 1.6, 20, new Spec("A1", 1234567.891, across, Code: "#,##0.00"), new Spec("B1", null, across), new Spec("C1", null, across));
+
+        page.Text.ShouldBe("####");
+        ((page.Words[0].LeftPx + page.Words[0].RightPx) / 2.0).ShouldBe((OnPaper.Column(1.6) * 1.5 / Px) + 4.0, 2.0);
     }
 
     [Theory]
