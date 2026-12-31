@@ -1,16 +1,16 @@
 # Page 1 against Excel's page 1
 
-Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `0934a67f96531ca7b50e2e7b83786a19e20a4b1a` ([what that is](schema.md#the-state)).
+Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `1c52c4936386d1e433ec930e7d5211c57265356e` ([what that is](schema.md#the-state)).
 
 **Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands somewhere else. White paper does not count.
 
 | | Files |
 |---|---:|
 | Compared | 336 |
-| **Alike, on average** | **91.0** |
-| As many pages as Excel | 317 |
-| Every word and number there, and no other | 263 |
-| Acceptable by [the rubric](../../docs/RUBRIC.md) | 236 |
+| **Alike, on average** | **92.2** |
+| As many pages as Excel | 331 |
+| Every word and number there, and no other | 270 |
+| Acceptable by [the rubric](../../docs/RUBRIC.md) | 241 |
 | Nothing to print, in Excel and here | 15 |
 | Not opened by Excel | 9 |
 | Not measured | 0 |
@@ -21,13 +21,13 @@ Read from the top left. Everything after the first difference is usually its con
 
 | First difference | Files |
 |---|---:|
-| word | 52 |
-| drawing | 19 |
-| columns | 16 |
-| page break | 10 |
-| pages | 8 |
+| word | 49 |
+| drawing | 23 |
+| columns | 18 |
+| page break | 9 |
+| extra word | 5 |
 | start | 4 |
-| extra word | 4 |
+| pages | 4 |
 | rows | 2 |
 | paper | 1 |
 
@@ -42,8 +42,8 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0003 | 92.1 | 2 | 2 | 0 / 0 | D | from '운영' on, words stand 5 pt too far left |
 | PUB-0004 | - | - | - | - | - | nothing to print |
 | PUB-0005 | - | - | - | - | - | nothing to print |
-| PUB-0006 | 92.9 | 12 | 11 | 65 / 27 | D | prints 12 pages, Excel prints 11 pages |
-| PUB-0007 | 92.9 | 12 | 11 | 65 / 27 | D | prints 12 pages, Excel prints 11 pages |
+| PUB-0006 | 92.9 | 11 | 11 | 65 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
+| PUB-0007 | 92.9 | 11 | 11 | 65 / 24 | D | C-SHEET-PAGE-COUNT: sheet 'Hires by Function': oracle prints 0 page(s), candidate prints 1 |
 | PUB-0008 | 95.3 | 2 | 2 | 0 / 0 | B | from 'test' on, words stand 12 pt too far right |
 | PUB-0009 | 95.3 | 2 | 2 | 0 / 0 | B | the first word, 'testdoc', stands 11 pt too far right |
 | PUB-0010 | 92.6 | 10 | 10 | 67 / 26 | D | 'workbook' reads 'workbook.xlsx' |
@@ -136,7 +136,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0097 | 99.1 | 2 | 2 | 0 / 3 | D | C-TEXT-EXTRA: candidate 'my' at (-60.667, 194.32) pt is not in the oracle |
 | PUB-0098 | 100.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0099 | 98.8 | 2 | 2 | 0 / 0 | A | - |
-| PUB-0100 | 97.0 | 6 | 5 | 4 / 4 | D | 'workbook' reads 'workbook.xlsx' |
+| PUB-0100 | 97.0 | 5 | 5 | 2 / 2 | D | 'workbook' reads 'workbook.xlsx' |
 | PUB-0101 | 99.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0102 | 98.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0103 | 98.5 | 1 | 1 | 0 / 0 | A | - |
@@ -147,7 +147,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0108 | 98.6 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0109 | 98.0 | 10 | 10 | 0 / 0 | A | - |
 | PUB-0110 | 99.2 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0111 | 91.1 | 94 | 84 | 20470 / 190 | D | 'Bearbeitung' is on page 2, Excel prints it on page 1 |
+| PUB-0111 | 91.1 | 84 | 84 | 20436 / 86 | D | 'Bearbeitung' is on page 2, Excel prints it on page 1 |
 | PUB-0112 | 99.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0113 | 98.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0114 | 99.1 | 3 | 3 | 23 / 5 | D | C-TEXT-NUM: oracle '14' is not in the candidate, at (168.17, 280.2) pt |
@@ -211,8 +211,8 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0172 | 96.8 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.9581 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0173 | 99.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0174 | - | - | - | - | - | nothing to print |
-| PUB-0175 | 98.1 | 64 | 67 | 33 / 10 | D | prints 64 pages, Excel prints 67 pages |
-| PUB-0176 | 93.3 | 37 | 36 | 23 / 23 | D | prints 37 pages, Excel prints 36 pages |
+| PUB-0175 | 98.1 | 67 | 67 | 11 / 27 | D | C-TEXT-EXTRA: candidate 'uals' at (515.76, 382.923) pt is not in the oracle |
+| PUB-0176 | 93.3 | 36 | 36 | 22 / 22 | D | C-TEXT-MISSING: oracle 'workbook' reads 'workbook.xlsx' in the candidate, at (291.41, 43.56) pt |
 | PUB-0177 | 99.2 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0178 | 30.8 | 4 | 4 | 3 / 3 | D | C-TEXT-MISSING: oracle 'ShowImportExApuotrotFViatlidationAEprpreonrsd' reads 'ShowImportExApuotrotVFiatlidationAEprrpoernsd' in the candidate, at (52.8, 108.62) pt |
 | PUB-0179 | 99.4 | 1 | 1 | 0 / 0 | A | - |
@@ -221,22 +221,22 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0182 | 96.3 | 2 | 2 | 1 / 1 | D | 'Ѿ▼ᵚḊʥ12﴿﴾ﷺ' reads 'ﷺ﴾﴿Ѿ▼ᵚḊʥ12' |
 | PUB-0183 | 93.6 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0184 | 99.2 | 2 | 2 | 0 / 0 | A | - |
-| PUB-0185 | 48.1 | 3 | 3 | 33 / 0 | D | 'A' is missing |
-| PUB-0186 | 49.6 | 3 | 3 | 103 / 0 | D | 'A' is on page 2, Excel prints it on page 1 |
-| PUB-0187 | 49.7 | 11 | 8 | 333 / 4 | D | 'A' is missing |
+| PUB-0185 | 94.3 | 3 | 3 | 0 / 0 | B | M-EDGE-DRIFT: max edge drift 4.022 pt on the column edge at x = 323.23 pt, median over 8 matched pair(s) of a 8-word cluster |
+| PUB-0186 | 93.0 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.91894 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
+| PUB-0187 | 93.0 | 8 | 8 | 10 / 10 | D | C-TEXT-NUM: oracle '1293' reads '75' in the candidate, at (157.944, 186.26) pt |
 | PUB-0188 | 75.7 | 3 | 3 | 0 / 0 | A | - |
 | PUB-0189 | 84.5 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0190 | 91.0 | 2 | 2 | 43 / 0 | D | 'Документ-в-докуме' is missing |
 | PUB-0191 | 97.1 | 30 | 30 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.95581 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0192 | 98.4 | 12 | 12 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.94076 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0193 | 98.9 | 3 | 3 | 0 / 0 | A | - |
-| PUB-0194 | 48.5 | 3 | 3 | 68 / 0 | D | 'A' is missing |
-| PUB-0195 | 48.4 | 3 | 4 | 121 / 0 | D | 'A' is missing |
+| PUB-0194 | 94.2 | 3 | 3 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.90576 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
+| PUB-0195 | 94.2 | 4 | 4 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.87947 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0196 | 98.8 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0197 | 98.7 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0198 | 98.1 | 119 | 116 | 10 / 11 | D | from 'D' on, words stand 8 pt too low and 7 pt too far left |
+| PUB-0198 | 98.1 | 116 | 116 | 10 / 11 | D | from 'D' on, words stand 8 pt too low and 7 pt too far left |
 | PUB-0199 | 98.7 | 5 | 5 | 0 / 0 | A | - |
-| PUB-0200 | 47.9 | 9 | 9 | 394 / 0 | D | 'A' is missing |
+| PUB-0200 | 94.6 | 9 | 9 | 0 / 0 | C | M-EDGE-DRIFT: max edge drift 4.801 pt on the column edge at x = 363.07 pt, median over 10 matched pair(s) of a 10-word cluster |
 | PUB-0201 | 99.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0202 | - | - | - | - | - | nothing to print |
 | PUB-0203 | 96.1 | 1 | 1 | 2 / 2 | D | from '#Missing' on, words stand 29 pt too low and 52 pt too far right |
@@ -244,12 +244,12 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0205 | 98.3 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0206 | 98.9 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0207 | 98.0 | 4156 | 4180 | 5286 / 5276 | D | '/N0C0A0C50A' reads '/N0C0A0C5A0' |
-| PUB-0208 | 68.4 | 5 | 5 | 88 / 28 | D | 'l' is missing |
-| PUB-0209 | 98.3 | 9 | 7 | 0 / 0 | D | prints 9 pages, Excel prints 7 pages |
+| PUB-0208 | 83.2 | 5 | 5 | 88 / 28 | D | 'l' is missing |
+| PUB-0209 | 98.3 | 7 | 7 | 0 / 0 | A | - |
 | PUB-0210 | 98.7 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.96526 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0211 | 97.9 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0212 | 47.3 | 7 | 8 | 586 / 285 | D | 'A' is missing |
-| PUB-0213 | 47.9 | 8 | 14 | 699 / 0 | D | 'A' is missing |
+| PUB-0212 | 94.5 | 8 | 8 | 254 / 285 | D | C-TEXT-NUM: oracle '#VALUE!' reads '\|1e5\|' in the candidate, at (120.98, 108.5) pt |
+| PUB-0213 | 94.5 | 14 | 14 | 0 / 0 | D | C-TEXT-MISSING: oracle 'Fractions,' reads 'Fra' in the candidate, at (-2.64, 445.87) pt |
 | PUB-0214 | 98.9 | 4 | 4 | 0 / 0 | A | - |
 | PUB-0215 | 99.3 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0216 | - | - | - | - | - | nothing to print |
@@ -261,11 +261,11 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0222 | 98.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0223 | 44.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0224 | 98.9 | 2 | 2 | 0 / 0 | A | - |
-| PUB-0225 | 93.6 | 296 | 281 | 0 / 0 | D | prints 296 pages, Excel prints 281 pages |
+| PUB-0225 | 93.6 | 281 | 281 | 0 / 0 | D | C-TEXT-NUM: oracle '46,097,753' is not in the candidate, at (110.18, 254.45) pt |
 | PUB-0226 | 97.5 | 12 | 12 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.96037 is below RUBRIC §4's floor of 0.9700, over 2143890 window position(s) |
 | PUB-0227 | 35.9 | 3 | 3 | 0 / 0 | A | - |
 | PUB-0228 | 98.0 | 1 | 1 | 0 / 0 | A | - |
-| PUB-0229 | 49.7 | 2 | 2 | 40 / 0 | D | 'A' is missing |
+| PUB-0229 | 93.0 | 2 | 2 | 0 / 0 | B | M-SSIM-FLOOR: page SSIM 0.9148 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0230 | 99.3 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0231 | 99.4 | 2 | 2 | 0 / 0 | A | - |
 | PUB-0232 | 84.1 | 2 | 2 | 0 / 0 | A | - |
@@ -315,7 +315,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0276 | 96.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0277 | 47.6 | 3 | 3 | 0 / 0 | C | M-SSIM-FLOOR: page SSIM 0.9603 is below RUBRIC §4's floor of 0.9700, over 2073335 window position(s) |
 | PUB-0278 | 86.6 | 1 | 1 | 3 / 2 | D | 'workbook' reads 'workbook.xlsx' |
-| PUB-0279 | 76.7 | 336 | 270 | 40 / 40 | D | '70.5' reads '71' |
+| PUB-0279 | 76.7 | 270 | 270 | 40 / 40 | D | '70.5' reads '71' |
 | PUB-0280 | 99.1 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0281 | 41.7 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0282 | 98.4 | 1 | 1 | 0 / 0 | A | - |
@@ -323,7 +323,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0284 | 95.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0285 | 95.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0286 | 17.0 | 1 | 1 | 1 / 1 | D | '#REF!' reads '30' |
-| PUB-0287 | 100.0 | 84 | 84 | 323 / 26 | D | 'Introduction' is on page 5, Excel prints it on page 1 |
+| PUB-0287 | 100.0 | 84 | 84 | 340 / 4 | D | 'Introduction' is on page 5, Excel prints it on page 1 |
 | PUB-0288 | 98.5 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0289 | 97.6 | 3321 | 3321 | 894 / 884 | - | - |
 | PUB-0290 | - | - | - | - | - | not in Excel: Open method of Workbooks class failed |

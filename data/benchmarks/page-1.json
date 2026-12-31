@@ -3,14 +3,14 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "0934a67f96531ca7b50e2e7b83786a19e20a4b1a",
+  "state": "1c52c4936386d1e433ec930e7d5211c57265356e",
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 91,
-    "samePages": 317,
-    "everyWord": 263,
-    "acceptable": 236,
+    "likeness": 92.2,
+    "samePages": 331,
+    "everyWord": 270,
+    "acceptable": 241,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -19,30 +19,30 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 52
+      "files": 49
     },
     {
       "kind": "drawing",
-      "files": 19
+      "files": 23
     },
     {
       "kind": "columns",
-      "files": 16
+      "files": 18
     },
     {
       "kind": "page break",
-      "files": 10
+      "files": 9
     },
     {
-      "kind": "pages",
-      "files": 8
+      "kind": "extra word",
+      "files": 5
     },
     {
       "kind": "start",
       "files": 4
     },
     {
-      "kind": "extra word",
+      "kind": "pages",
       "files": 4
     },
     {
@@ -120,24 +120,24 @@
       "outcome": "compared",
       "likeness": 92.9,
       "excelPages": 11,
-      "pages": 12,
+      "pages": 11,
       "wordsMissing": 65,
-      "wordsExtra": 27,
+      "wordsExtra": 24,
       "band": "D",
       "reasonKind": "pages",
-      "reason": "prints 12 pages, Excel prints 11 pages"
+      "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Hires by Function\u0027: oracle prints 0 page(s), candidate prints 1"
     },
     {
       "id": "PUB-0007",
       "outcome": "compared",
       "likeness": 92.9,
       "excelPages": 11,
-      "pages": 12,
+      "pages": 11,
       "wordsMissing": 65,
-      "wordsExtra": 27,
+      "wordsExtra": 24,
       "band": "D",
       "reasonKind": "pages",
-      "reason": "prints 12 pages, Excel prints 11 pages"
+      "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Hires by Function\u0027: oracle prints 0 page(s), candidate prints 1"
     },
     {
       "id": "PUB-0008",
@@ -1248,9 +1248,9 @@
       "outcome": "compared",
       "likeness": 97,
       "excelPages": 5,
-      "pages": 6,
-      "wordsMissing": 4,
-      "wordsExtra": 4,
+      "pages": 5,
+      "wordsMissing": 2,
+      "wordsExtra": 2,
       "band": "D",
       "reasonKind": "word",
       "reason": "\u0027workbook\u0027 reads \u0027workbook.xlsx\u0027"
@@ -1380,9 +1380,9 @@
       "outcome": "compared",
       "likeness": 91.1,
       "excelPages": 84,
-      "pages": 94,
-      "wordsMissing": 20470,
-      "wordsExtra": 190,
+      "pages": 84,
+      "wordsMissing": 20436,
+      "wordsExtra": 86,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u0027Bearbeitung\u0027 is on page 2, Excel prints it on page 1"
@@ -2148,24 +2148,24 @@
       "outcome": "compared",
       "likeness": 98.1,
       "excelPages": 67,
-      "pages": 64,
-      "wordsMissing": 33,
-      "wordsExtra": 10,
+      "pages": 67,
+      "wordsMissing": 11,
+      "wordsExtra": 27,
       "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 64 pages, Excel prints 67 pages"
+      "reasonKind": "extra word",
+      "reason": "C-TEXT-EXTRA: candidate \u0027uals\u0027 at (515.76, 382.923) pt is not in the oracle"
     },
     {
       "id": "PUB-0176",
       "outcome": "compared",
       "likeness": 93.3,
       "excelPages": 36,
-      "pages": 37,
-      "wordsMissing": 23,
-      "wordsExtra": 23,
+      "pages": 36,
+      "wordsMissing": 22,
+      "wordsExtra": 22,
       "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 37 pages, Excel prints 36 pages"
+      "reasonKind": "word",
+      "reason": "C-TEXT-MISSING: oracle \u0027workbook\u0027 reads \u0027workbook.xlsx\u0027 in the candidate, at (291.41, 43.56) pt"
     },
     {
       "id": "PUB-0177",
@@ -2266,38 +2266,38 @@
     {
       "id": "PUB-0185",
       "outcome": "compared",
-      "likeness": 48.1,
+      "likeness": 94.3,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 33,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "band": "B",
+      "reasonKind": "columns",
+      "reason": "M-EDGE-DRIFT: max edge drift 4.022 pt on the column edge at x = 323.23 pt, median over 8 matched pair(s) of a 8-word cluster"
     },
     {
       "id": "PUB-0186",
       "outcome": "compared",
-      "likeness": 49.6,
+      "likeness": 93,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 103,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "page break",
-      "reason": "\u0027A\u0027 is on page 2, Excel prints it on page 1"
+      "band": "C",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.91894 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0187",
       "outcome": "compared",
-      "likeness": 49.7,
+      "likeness": 93,
       "excelPages": 8,
-      "pages": 11,
-      "wordsMissing": 333,
-      "wordsExtra": 4,
+      "pages": 8,
+      "wordsMissing": 10,
+      "wordsExtra": 10,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "reason": "C-TEXT-NUM: oracle \u00271293\u0027 reads \u002775\u0027 in the candidate, at (157.944, 186.26) pt"
     },
     {
       "id": "PUB-0188",
@@ -2374,26 +2374,26 @@
     {
       "id": "PUB-0194",
       "outcome": "compared",
-      "likeness": 48.5,
+      "likeness": 94.2,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 68,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.90576 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0195",
       "outcome": "compared",
-      "likeness": 48.4,
+      "likeness": 94.2,
       "excelPages": 4,
-      "pages": 3,
-      "wordsMissing": 121,
+      "pages": 4,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.87947 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0196",
@@ -2424,7 +2424,7 @@
       "outcome": "compared",
       "likeness": 98.1,
       "excelPages": 116,
-      "pages": 119,
+      "pages": 116,
       "wordsMissing": 10,
       "wordsExtra": 11,
       "band": "D",
@@ -2446,14 +2446,14 @@
     {
       "id": "PUB-0200",
       "outcome": "compared",
-      "likeness": 47.9,
+      "likeness": 94.6,
       "excelPages": 9,
       "pages": 9,
-      "wordsMissing": 394,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "band": "C",
+      "reasonKind": "columns",
+      "reason": "M-EDGE-DRIFT: max edge drift 4.801 pt on the column edge at x = 363.07 pt, median over 10 matched pair(s) of a 10-word cluster"
     },
     {
       "id": "PUB-0201",
@@ -2542,7 +2542,7 @@
     {
       "id": "PUB-0208",
       "outcome": "compared",
-      "likeness": 68.4,
+      "likeness": 83.2,
       "excelPages": 5,
       "pages": 5,
       "wordsMissing": 88,
@@ -2556,12 +2556,12 @@
       "outcome": "compared",
       "likeness": 98.3,
       "excelPages": 7,
-      "pages": 9,
+      "pages": 7,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 9 pages, Excel prints 7 pages"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0210",
@@ -2590,26 +2590,26 @@
     {
       "id": "PUB-0212",
       "outcome": "compared",
-      "likeness": 47.3,
+      "likeness": 94.5,
       "excelPages": 8,
-      "pages": 7,
-      "wordsMissing": 586,
+      "pages": 8,
+      "wordsMissing": 254,
       "wordsExtra": 285,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "reason": "C-TEXT-NUM: oracle \u0027#VALUE!\u0027 reads \u0027|1e5|\u0027 in the candidate, at (120.98, 108.5) pt"
     },
     {
       "id": "PUB-0213",
       "outcome": "compared",
-      "likeness": 47.9,
+      "likeness": 94.5,
       "excelPages": 14,
-      "pages": 8,
-      "wordsMissing": 699,
+      "pages": 14,
+      "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "reason": "C-TEXT-MISSING: oracle \u0027Fractions,\u0027 reads \u0027Fra\u0027 in the candidate, at (-2.64, 445.87) pt"
     },
     {
       "id": "PUB-0214",
@@ -2748,12 +2748,12 @@
       "outcome": "compared",
       "likeness": 93.6,
       "excelPages": 281,
-      "pages": 296,
+      "pages": 281,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 296 pages, Excel prints 281 pages"
+      "reasonKind": "word",
+      "reason": "C-TEXT-NUM: oracle \u002746,097,753\u0027 is not in the candidate, at (110.18, 254.45) pt"
     },
     {
       "id": "PUB-0226",
@@ -2794,14 +2794,14 @@
     {
       "id": "PUB-0229",
       "outcome": "compared",
-      "likeness": 49.7,
+      "likeness": 93,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 40,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027A\u0027 is missing"
+      "band": "B",
+      "reasonKind": "drawing",
+      "reason": "M-SSIM-FLOOR: page SSIM 0.9148 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0230",
@@ -3396,7 +3396,7 @@
       "outcome": "compared",
       "likeness": 76.7,
       "excelPages": 270,
-      "pages": 336,
+      "pages": 270,
       "wordsMissing": 40,
       "wordsExtra": 40,
       "band": "D",
@@ -3493,8 +3493,8 @@
       "likeness": 100,
       "excelPages": 84,
       "pages": 84,
-      "wordsMissing": 323,
-      "wordsExtra": 26,
+      "wordsMissing": 340,
+      "wordsExtra": 4,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u0027Introduction\u0027 is on page 5, Excel prints it on page 1"
