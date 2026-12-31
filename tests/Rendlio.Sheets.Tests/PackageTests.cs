@@ -181,14 +181,25 @@ public sealed class PackageTests(PackedLibrary package) : IClassFixture<PackedLi
               </ItemGroup>
             </Project>
             """);
+        // It says itself why it was refused. On Windows an exception that nobody catches goes through the system's error reporting
+        // first: about ten seconds for each of the eight refusals below, a fifth of a second when it is caught.
         File.WriteAllText(Path.Combine(program, "Program.cs"), """
             using Rendlio.Sheets;
-            SheetsConversionResult result = SheetsConverter.Convert(args[0], args[1], new()
+            try
             {
-                UseSystemFonts = args is [_, _, "system fonts"],
-                FontDirectories = args is [_, _, "folder", var fonts] ? [fonts] : [],
-            });
-            Console.WriteLine($"{result.PageCount} pages");
+                SheetsConversionResult result = SheetsConverter.Convert(args[0], args[1], new()
+                {
+                    UseSystemFonts = args is [_, _, "system fonts"],
+                    FontDirectories = args is [_, _, "folder", var fonts] ? [fonts] : [],
+                });
+                Console.WriteLine($"{result.PageCount} pages");
+                return 0;
+            }
+            catch (Exception refused)
+            {
+                Console.Error.WriteLine(refused);
+                return 1;
+            }
             """);
 
         // The package from the folder it was packed into, the others from where this repository's restore put them, and
