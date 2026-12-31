@@ -87,8 +87,11 @@ public static class ColorReader
     /// <returns>The kind.</returns>
     internal static FontColorKind KindOf(ColorAttributes attributes) => attributes switch
     {
-        { Auto: "1" or "true" } or { Rgb: null, Theme: null, Indexed: null or "64" } => FontColorKind.Automatic,
+        { Auto: "1" or "true" } or { Rgb: null, Theme: null, Indexed: null } => FontColorKind.Automatic,
+        { Rgb: null, Theme: null, Indexed: "64" } => FontColorKind.SystemText,
+        { Rgb: null, Theme: null } => FontColorKind.Indexed,
         { Rgb: null, Theme: "1", Tint: null or "0" } => FontColorKind.ThemeText,
+        { Rgb: null } => FontColorKind.Theme,
         _ => FontColorKind.Stated,
     };
 

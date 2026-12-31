@@ -441,6 +441,10 @@ public static class WorkbookInspection
                 // the counted cadences).
                 governor.Checkpoint(PipelineStage.Layout);
 
+                // FS-01 §6.9: what of a table's look prints otherwise than in Excel is a fact about the file, and
+                // stands before the rules as it does in a conversion.
+                SheetTables.Classify(sheet, loaded.Styles, report);
+
                 // Every sheet, for UnrenderedSheets.Report's reason below: the command takes no
                 // `--sheets`, so nothing was excluded and there is no selection for a rule to fall
                 // outside of. The evaluator is discarded because the collection's whole product for

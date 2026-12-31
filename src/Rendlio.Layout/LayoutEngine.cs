@@ -681,7 +681,7 @@ public sealed class LayoutEngine : ILayoutEngine
                 continue;
             }
 
-            SheetTables.Report(sheet, _inputs.Styles, report);
+            SheetTables.Classify(sheet, _inputs.Styles, report);
 
             // FS-04 §9.6, before the sheet is cut into pages and whether or not it ever is: the
             // decision to draw a sparkline or refuse it is made from its group and its values

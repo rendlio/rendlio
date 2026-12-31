@@ -886,7 +886,8 @@ public static class StyleTableReader
         /// <summary>§6.9: one <c>tableStyle</c>, the parts of a table that it says something of.</summary>
         private TableStyleDraft ReadTableStyle(XmlReader reader)
         {
-            string name = TableReader.StyleName(reader) ?? string.Empty;
+            // No ST_Xstring (§4.11): `_x000a_` is seven characters here, where a table that names the style has a line end.
+            string name = reader.GetAttribute("name") ?? string.Empty;
             Dictionary<TableStylePart, (int Dxf, int Size)> parts = [];
             foreach (string child in Children(reader))
             {

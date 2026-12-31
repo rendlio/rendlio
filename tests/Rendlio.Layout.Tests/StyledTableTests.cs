@@ -89,21 +89,7 @@ public sealed class StyledTableTests
     [Fact]
     public void A_cell_that_names_no_format_keeps_what_its_column_says()
     {
-        StyleTable plain = StyleTable.Synthetic;
-        var styles = new StyleTable(
-            [CellFormat.Default, CellFormat.Default with { FontId = 1 }],
-            plain.NamedFormats,
-            plain.NamedStyles,
-            plain.NumberFormats,
-            [FontRecord.Default, FontRecord.Default with { Italic = true }],
-            plain.Fills,
-            plain.Borders,
-            plain.DifferentialFormats,
-            tableStyleCount: 1,
-            plain.Palette)
-        {
-            TableStyles = plain.TableStyles.Add("S", Style(DxfRecord.None with { Font = DxfFont.None with { Bold = true } })),
-        };
+        StyleTable styles = Texts(FontRecord.Default, FontRecord.Default with { Italic = true }, DxfFont.None with { Bold = true });
         Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]) with
         {
             Columns = [new ColumnSpan(2, 2, WidthChars: null, Hidden: false, CustomWidth: false, StyleXf: 1, OutlineLevel: 0)],
@@ -115,6 +101,57 @@ public sealed class StyledTableTests
         Cell heading = dressed!.Sheets[0].Rows[0].Cells[0];
         FontRecord font = extended!.ResolveFont(extended.Resolve(heading.XfIndex!.Value).FontId);
         (font.Bold, font.Italic).ShouldBe((true, true));
+    }
+
+    [Theory]
+    [InlineData(FontColorKind.Stated, FontColorKind.Stated, true)]
+    [InlineData(FontColorKind.Stated, FontColorKind.Indexed, false)]
+    [InlineData(FontColorKind.Indexed, FontColorKind.Stated, false)]
+    [InlineData(FontColorKind.ThemeText, FontColorKind.ThemeText, true)]
+    [InlineData(FontColorKind.Automatic, FontColorKind.SystemText, false)]
+    public void A_black_text_takes_the_tables_colour_where_its_black_is_written_as_the_first_fonts(
+        FontColorKind first,
+        FontColorKind own,
+        bool takes)
+    {
+        StyleTable styles = Texts(Black(first), Black(own), DxfFont.None with { Color = Red });
+        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading") with { XfIndex = 1 })]);
+        var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+
+        TableTexts.TryDress(model, styles, out _, out StyleTable? extended).ShouldBe(takes);
+        (extended?.Fonts[^1].Color).ShouldBe(takes ? Red : null);
+
+        static FontRecord Black(FontColorKind kind) => FontRecord.Default with { Color = Rgba.Black, ColorKind = kind };
+    }
+
+    [Fact]
+    public void A_cell_that_has_the_tables_colour_already_is_not_made_anew()
+    {
+        FontRecord font = FontRecord.Default with { Color = Rgba.Black, ColorKind = FontColorKind.ThemeText };
+        Sheet sheet = Sheet([TestSheets.PlainRow(2, TestSheets.Text("B2", "Heading"))]);
+        var model = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
+
+        TableTexts.TryDress(model, Texts(font, font, DxfFont.None with { Color = Rgba.Black }), out _, out _).ShouldBeFalse();
+    }
+
+    /// <summary>The styles of a workbook with two fonts, a cell format for each, and a table style for the texts.</summary>
+    private static StyleTable Texts(FontRecord first, FontRecord second, DxfFont table)
+    {
+        StyleTable plain = StyleTable.Synthetic;
+        return new StyleTable(
+            [CellFormat.Default, CellFormat.Default with { FontId = 1 }],
+            plain.NamedFormats,
+            plain.NamedStyles,
+            plain.NumberFormats,
+            [first, second],
+            plain.Fills,
+            plain.Borders,
+            plain.DifferentialFormats,
+            tableStyleCount: 1,
+            plain.Palette)
+        {
+            TableStyles = plain.TableStyles.Add("S", Style(DxfRecord.None with { Font = table })),
+        };
     }
 
     /// <summary>The fill of a cell that two parts cover.</summary>

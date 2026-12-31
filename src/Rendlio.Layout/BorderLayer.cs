@@ -60,7 +60,7 @@ internal sealed class BorderLayer
     private readonly int[] _slantedRows;
     private readonly HiddenLines _hiddenRows;
     private readonly HiddenLines _hiddenColumns;
-    private readonly Dictionary<int, int> _rowAfter = [];
+    private readonly Dictionary<(int Row, int Step), int> _rowBeside = [];
     private readonly Dictionary<(int Column, int Step), int> _columnBeside = [];
     private bool _drew;
     private bool _leaning;
@@ -169,12 +169,21 @@ internal sealed class BorderLayer
     /// decide only between two edges of one kind (FS-04 §6): Excel draws a rule's hair line over the
     /// neighbour's own double one, on either side of the edge. <b>A line of a table's style is the last in turn</b>
     /// (FS-01 §6.9): any line that a cell on either side has of itself or from a rule stands in its place, and a rule
-    /// that states the side without one takes it away.
+    /// that states the side without one takes it away. <b>A line of the format that a table names for itself is the
+    /// first</b>, over a rule's as well, and of two such lines the ranks decide (measured, sheets <c>Frames</c> and
+    /// <c>FramesTouch</c>).
     /// </remarks>
     private static BorderPaint? Winner(CellBorders nearCell, CellSides nearSide, CellBorders farCell, CellSides farSide)
     {
         BorderEdge near = nearCell.Edge(nearSide);
         BorderEdge far = farCell.Edge(farSide);
+        bool nearFramed = nearCell.Framed.HasFlag(nearSide);
+        bool farFramed = farCell.Framed.HasFlag(farSide);
+        if (nearFramed || farFramed)
+        {
+            return nearFramed && farFramed ? BorderPrecedence.Winner(near, far) : BorderPaint.Of(nearFramed ? near : far);
+        }
+
         bool nearTabled = nearCell.Tabled.HasFlag(nearSide);
         if (nearTabled != farCell.Tabled.HasFlag(farSide))
         {
@@ -190,24 +199,24 @@ internal sealed class BorderLayer
             : BorderPaint.Of(nearRuled ? near : far);
     }
 
-    /// <summary>The next row of the sheet that is not hidden, in the print area or not.</summary>
-    private int RowAfter(int row)
+    /// <summary>The next row of the sheet on either side that is not hidden, in the print area or not.</summary>
+    private int RowBeside(int row, int step)
     {
-        if (!_rowAfter.TryGetValue(row, out int next))
+        if (!_rowBeside.TryGetValue((row, step), out int next))
         {
-            next = row + 1;
-            while (next <= CellRef.MaxRow && _hiddenRows.Contains(next))
+            next = row + step;
+            while (next is >= 1 and <= CellRef.MaxRow && _hiddenRows.Contains(next))
             {
-                next++;
+                next += step;
             }
 
-            _rowAfter.Add(row, next);
+            _rowBeside.Add((row, step), next);
         }
 
         return next;
     }
 
-    /// <summary>The same for a column, on either side.</summary>
+    /// <summary>The same for a column.</summary>
     private int ColumnBeside(int column, int step)
     {
         if (!_columnBeside.TryGetValue((column, step), out int next))
@@ -369,7 +378,7 @@ internal sealed class BorderLayer
 
                 if (slants.Any && ends)
                 {
-                    CellBorders below = Sides(cell with { Row1 = _layer.RowAfter(cell.Row1) });
+                    CellBorders below = Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, 1) });
                     own = With(own, CellSides.Bottom, below, CellSides.Top);
                 }
 
@@ -379,14 +388,9 @@ internal sealed class BorderLayer
                     own = With(own, CellSides.Right, after, CellSides.Left);
                 }
 
-                if (_layer._borders.HasTables && ends)
+                if (_layer._borders.HasTables)
                 {
-                    own = BeforeTable(own, CellSides.Bottom, cell with { Row1 = _layer.RowAfter(cell.Row1) }, CellSides.Top);
-                }
-
-                if (_layer._borders.HasTables && EndsBand(_columns, column))
-                {
-                    own = BeforeTable(own, CellSides.Right, cell with { Col1 = _layer.ColumnBeside(cell.Col1, 1) }, CellSides.Left);
+                    own = BesideTables(own, cell, row, column);
                 }
 
                 if (slants.Left && (column == 0 || EndsBand(_columns, column - 1)))
@@ -399,16 +403,46 @@ internal sealed class BorderLayer
             }
         }
 
-        /// <summary>The last cell of a page or of a repeated band, before the first one of a table that this page may not show.</summary>
+        /// <summary>A cell at the edge of a page or of a repeated band, beside a table that this page may not show.</summary>
         /// <remarks>
         /// The line a table begins with, on its left or above it, stands at the end of the cells before it as well: at a
         /// page break, at the end of the print area, at a repeated title. The line it ends with stands only at its own
-        /// cells, and so does every line that is a cell's own (FS-01 §6.9, measured, sheets <c>Beside…</c>).
+        /// cells, and so does every line that is a cell's own (FS-01 §6.9, measured, sheets <c>Beside…</c>). A line of the
+        /// table's own format is on neither side but its own, and the cell beside it has none there, not even one that it
+        /// states itself (sheets <c>FramesBreak</c> and <c>FramesArea</c>).
         /// </remarks>
-        private CellBorders BeforeTable(CellBorders cell, CellSides side, CellRef next, CellSides opposite)
+        private CellBorders BesideTables(CellBorders own, CellRef cell, int row, int column)
         {
-            CellBorders after = Sides(next);
-            return after.Tabled.HasFlag(opposite) ? With(cell, side, after, opposite) : cell;
+            if (EndsBand(_rows, row))
+            {
+                own = Beside(own, CellSides.Bottom, Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, 1) }), CellSides.Top);
+            }
+
+            if (EndsBand(_columns, column))
+            {
+                own = Beside(own, CellSides.Right, Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, 1) }), CellSides.Left);
+            }
+
+            if (row == 0 || EndsBand(_rows, row - 1))
+            {
+                own = Beside(own, CellSides.Top, Sides(cell with { Row1 = _layer.RowBeside(cell.Row1, -1) }), CellSides.Bottom);
+            }
+
+            return column == 0 || EndsBand(_columns, column - 1)
+                ? Beside(own, CellSides.Left, Sides(cell with { Col1 = _layer.ColumnBeside(cell.Col1, -1) }), CellSides.Right)
+                : own;
+
+            static CellBorders Beside(CellBorders cell, CellSides side, CellBorders next, CellSides opposite)
+            {
+                if (next.Framed.HasFlag(opposite))
+                {
+                    return cell.Framed.HasFlag(side) ? cell : cell.With(side, CellBorders.None, opposite);
+                }
+
+                return side is CellSides.Bottom or CellSides.Right && next.Tabled.HasFlag(opposite)
+                    ? With(cell, side, next, opposite)
+                    : cell;
+            }
         }
 
         /// <summary>Which edges the texts at a slant open in one row, in each of the bands of columns.</summary>

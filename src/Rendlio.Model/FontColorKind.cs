@@ -9,12 +9,21 @@ namespace Rendlio.Model;
 /// </remarks>
 public enum FontColorKind
 {
-    /// <summary>A colour like any other: two of them are the same when they come to the same colour.</summary>
-    Stated,
-
-    /// <summary><c>auto</c>, or the palette's 64, which is the same: the colour of the system's text.</summary>
+    /// <summary>No colour, or <c>auto</c>, which is the same.</summary>
     Automatic,
+
+    /// <summary>The palette's 64, the colour of the system's text: not the same as <see cref="Automatic"/>.</summary>
+    SystemText,
 
     /// <summary><c>theme="1"</c> without a tint: the theme's own text colour, which Excel gives to new workbooks.</summary>
     ThemeText,
+
+    /// <summary>Another colour of the theme.</summary>
+    Theme,
+
+    /// <summary>Another colour of the palette.</summary>
+    Indexed,
+
+    /// <summary>A colour by its three parts.</summary>
+    Stated,
 }

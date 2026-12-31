@@ -39,7 +39,7 @@ THEME = HEAD + (
         '<a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>' * 3,
         "<a:effectStyle><a:effectLst/></a:effectStyle>" * 3, '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>' * 3)
 
-FIXTURES = ("parts", "own", "lines", "built-in", "normal", "filled", "no-theme")
+FIXTURES = ("parts", "own", "lines", "built-in", "normal", "filled", "first-font", "no-theme")
 
 books = []
 
@@ -477,6 +477,30 @@ def filled_book():
     s.table("Heading", 2, 5, len(cases) + 2, 2, "Heading", "", fill=False)
 
 
+def first_font_book():
+    """The first font of the file states no colour: which cells and runs without one of their own does the style colour?"""
+    size, face = '<sz val="11"/>', '<name val="Calibri"/><family val="2"/>'
+    b = Book("first-font", size + face)
+    b.style("White", wholeTable=dict(text=True), headerRow=dict(text="FFFFFFFF", fill=True))
+    colours = {"none": "", "auto": '<color auto="1"/>', "at 8": '<color indexed="8"/>', "at 64": '<color indexed="64"/>',
+               "black": '<color rgb="FF000000"/>', "theme": '<color theme="1"/>', "red": '<color rgb="FFC00000"/>'}
+    s = Sheet(b, "First", widths={n: 18 for n in range(1, 9)}, scale=60)
+    green = '<r><rPr>%s<color rgb="FF00B050"/>%s</rPr><t>green</t></r>' % (size, face.replace("name", "rFont"))
+    cells, runs = {0: "first"}, {0: "bare"}
+    for k, (name, colour) in enumerate(colours.items(), 1):
+        style = b.format(font=b.new(b.fonts, size + colour + face))
+        cells[k], runs[k] = name, "run " + name
+        for r in (2, 3):
+            s.put(r, 1 + k, name, style)
+        for r in (6, 7):
+            s.put(r, 1 + k, green + "<r><rPr>%s%s%s</rPr><t>run %s</t></r>" % (size, colour, face.replace("name", "rFont"), name))
+    s.put(3, 1, "first")
+    for r in (6, 7):
+        s.put(r, 1, green + "<r><t>bare</t></r>")
+    s.table("Cells", 2, 1, 2, 8, "White", "", words=cells)
+    s.table("Runs", 6, 1, 2, 8, "White", "", words={k: "green" + v for k, v in runs.items()})
+
+
 def lines_book():
     """The lines of the parts, where they meet each other and where they meet a cell's own."""
     b = Book("lines")
@@ -521,6 +545,7 @@ def lines_book():
     hidden(b)
     groups(b)
     border_lines(b)
+    frames(b)
 
 
 def beside(b):
@@ -646,6 +671,94 @@ def border_lines(b):
     s = Sheet(b, "BorderLines", scale=60)
     for n, (style, dxf) in enumerate((("Every", lines), ("Strong", outside), (None, outside), ("Strong", usual_border(b)))):
         s.table("Border_%d" % n, 2 + n // 3 * 9, 2 + n % 3 * 6, 7, 5, style, "flrc", total=1, more='tableBorderDxfId="%d"' % dxf)
+
+
+def frames(b):
+    """`tableBorderDxfId` beside the lines of cells, of their neighbours, of rules and of other tables on the same edge."""
+    def frame(style, who, tags=SIDES[:4]):
+        return 'tableBorderDxfId="%d"' % b.dxf("<border>%s</border>" % "".join(b.line(tag, style, who) for tag in tags))
+
+    def lined(style, who, tags=SIDES[:4]):
+        return b.format(border=b.border(who, **{tag: style for tag in tags}))
+
+    def block(s, r, c, height, width, style):
+        for k in range(height * width):
+            place = r + k // width, c + k % width
+            s.put(*place, "Head %d" % k if k < width else k, style)
+
+    s = Sheet(b, "Frames", scale=60)
+    # The cells of the table have lines, thinner and stronger ones; their neighbours have; both have.
+    for n, (own, inside, outside) in enumerate((("thin", "medium", None), ("medium", "thin", None), ("thin", None, "thick"),
+                                                ("medium", None, "thin"), ("thin", "medium", "thick"), ("thin", "thin", "thin"))):
+        r, c = 3 + n // 3 * 8, 3 + n % 3 * 7
+        if outside:
+            block(s, r - 1, c - 1, 7, 6, lined(outside, "Beside %d" % n))
+        block(s, r, c, 5, 4, lined(inside, "Cell %d" % n) if inside else 0)
+        s.table("Frame_%d" % n, r, c, 5, 4, None, "", fill=False, words={k: "Head %d" % k for k in range(4)},
+                more=frame(own, "Frame %d" % n))
+    # The border that Excel itself writes, above and below alone, and one that has lines inside too.
+    for n, more in enumerate(('tableBorderDxfId="%d"' % usual_border(b), frame("thin", "Within", SIDES))):
+        block(s, 19, 3 + n * 7, 5, 4, lined("medium", "Cell of %d" % n))
+        s.table("Within_%d" % n, 19, 3 + n * 7, 5, 4, "Weak", "", fill=False, words={k: "Head %d" % k for k in range(4)}, more=more)
+    # Under a rule with lines, and under one that states its sides without.
+    for n, (style, line) in enumerate((("Weak", "medium"), ("Strong", None))):
+        place = s.table("Ruled_%d" % n, 27, 3 + n * 7, 5, 4, style, "", more=frame("thin", "Ruled %d" % n))
+        s.rule(place, b.dxf("<border>%s</border>" % "".join(b.line(tag, line and "thin", "Rule %d" % n) for tag in SIDES[:4])))
+
+    s = Sheet(b, "FramesTouch", scale=60)
+    # Two tables side by side and one above the other: two borders of their own, and one beside the lines of a style.
+    for n, (first, second) in enumerate((("thin", "medium"), ("medium", "thin"), ("thin", "thin"), ("thin", None), (None, "thin"))):
+        for k, own in enumerate((first, second)):
+            more = frame(own, "Touch %d %d" % (n, k)) if own else ""
+            style = None if own else "Strong"
+            s.table("Across_%d_%d" % (n, k), 2 + n * 5, 2 + k * 2, 4, 2, style, "", more=more)
+            s.table("Down_%d_%d" % (n, k), 2 + k * 3, 7 + n * 3, 3, 2, style, "", more=more)
+
+    # A rim that is hidden, over cells without lines and with them.
+    for name, rows, columns in (("FramesFirst", (3, 11), (3, 10)), ("FramesLast", (7, 15), (6, 13)), ("FramesCorner", (7, 15), (3, 10))):
+        s = Sheet(b, name, scale=60)
+        s.hidden_rows, s.hidden_columns = rows, columns
+        for n, (tags, inside) in enumerate(((SIDES[:4], None), (SIDES[:4], "thin"), (SIDES, None), (SIDES, "medium"))):
+            r, c = 3 + n // 2 * 8, 3 + n % 2 * 7
+            block(s, r, c, 5, 4, lined(inside, "%s cell %d" % (name, n)) if inside else 0)
+            s.table("%s_%d" % (name, n), r, c, 5, 4, None, "", fill=False, words={k: "Head %d" % k for k in range(4)},
+                    more=frame("medium" if n % 2 else "thin", "%s %d" % (name, n), tags))
+
+    # A page that ends inside such a table, before it and behind it, beside cells with lines.
+    s = Sheet(b, "FramesBreak", scale=60)
+    s.row_breaks = (5, 12, 19)
+    beside = lined("thick", "At the break")
+    s.table("Break_0", 2, 2, 7, 3, None, "", more=frame("medium", "Break 0", SIDES))
+    for c in (2, 3):
+        s.put(12, c, "Above", beside)
+        s.put(20, c, "Below", beside)
+    s.table("Break_1", 13, 2, 7, 3, None, "", more=frame("thin", "Break 1"))
+    # The same at the end of a print area, and where a page ends beside such a table.
+    s = Sheet(b, "FramesArea", scale=60)
+    s.defined = [("Print_Area", "FramesArea!$B$2:$G$12")]
+    s.column_breaks = (4,)
+    beside = lined("thick", "At the end")
+    for r in range(3, 7):
+        for c in (4, 7):
+            s.put(r, c, "Before", beside)
+    for c in (2, 3):
+        s.put(12, c, "Above", beside)
+    s.table("Area_0", 3, 5, 4, 2, None, "", more=frame("medium", "Area 0"))
+    s.table("Area_1", 3, 8, 4, 2, None, "", more=frame("medium", "Area 1"))
+    s.table("Area_2", 13, 2, 4, 2, None, "", more=frame("medium", "Area 2"))
+    # A page that begins behind such a table, without titles and with titles that have lines and stand right before it.
+    for name in ("FramesBehind", "FramesTitles"):
+        s = Sheet(b, name, scale=60)
+        s.row_breaks, s.column_breaks = (6,), (4,)
+        behind = lined("thick", name)
+        if name == "FramesTitles":
+            s.defined = [("Print_Titles", "%s!$A:$B,%s!$1:$2" % (name, name))]
+            for r, c in ((2, 3), (2, 4), (2, 5), (2, 6), (3, 2), (4, 2), (5, 2), (6, 2), (7, 2), (8, 2)):
+                s.put(r, c, "Title", behind)
+        for r, c in ((7, 3), (7, 4), (3, 5), (4, 5), (5, 5), (6, 5)):
+            s.put(r, c, "Behind", behind)
+        s.put(7, 5, "Corner")
+        s.table(name, 3, 3, 4, 2, None, "", more=frame("medium", name + " own"))
 
 
 def looks(b):
@@ -909,6 +1022,7 @@ parts_book()
 own_book()
 normal_book()
 filled_book()
+first_font_book()
 lines_book()
 reported_book()
 built_in_book()

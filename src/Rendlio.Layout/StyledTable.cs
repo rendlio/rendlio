@@ -15,7 +15,11 @@ internal sealed record TableLook(
     BorderEdge Left,
     BorderEdge Right,
     BorderEdge Top,
-    BorderEdge Bottom);
+    BorderEdge Bottom)
+{
+    /// <summary>Which of the four are lines of <c>table/@tableBorderDxfId</c>: these lie over the cell's own.</summary>
+    internal CellSides Framed { get; init; }
+}
 
 /// <summary>
 /// One table with its style: which parts of the style cover a cell, and what they come to (FS-01 §6.9).
@@ -35,6 +39,10 @@ internal sealed record TableLook(
 /// <para>
 /// <b>Hidden rows and columns are as good as not there.</b> The stripes do not count them, and a rectangle ends at
 /// the last cell that is shown. All of it measured, <c>tools/oracle-probe/fs01-table-paint.py</c>.
+/// </para>
+/// <para>
+/// <b>The lines of the table's own format lie over the cells'</b>, and those of the style under them:
+/// <see cref="TableLook.Framed"/> says which they are.
 /// </para>
 /// </remarks>
 internal sealed class StyledTable
@@ -91,11 +99,18 @@ internal sealed class StyledTable
             }
         }
 
-        if (table.BorderDxfId is int index && styles.TryResolveDifferentialFormat(index, out DxfRecord own))
+        if (OwnFormatOf(table, styles) is DxfRecord own)
         {
             yield return (Own, own);
         }
     }
+
+    /// <summary>The one format that a table names for itself, <c>table/@tableBorderDxfId</c>.</summary>
+    /// <param name="table">The table.</param>
+    /// <param name="styles">The workbook's styles.</param>
+    /// <returns><see langword="null"/> for a table that names none the workbook has.</returns>
+    internal static DxfRecord? OwnFormatOf(SheetTable table, StyleTable styles) =>
+        table.BorderDxfId is int index && styles.TryResolveDifferentialFormat(index, out DxfRecord own) ? own : null;
 
     private static TableStyle? StyleOf(SheetTable table, StyleTable styles) =>
         table.Style?.Name is string name ? styles.TableStyles.GetValueOrDefault(name) : null;
@@ -230,13 +245,17 @@ internal sealed class StyledTable
             }
         }
 
+        CellSides framed = CellSides.None;
         return new TableLook(
             font,
             Painted(fill),
             Edge(CellSides.Left, column.Before is Spot before ? (row.Here, before) : null),
             Edge(CellSides.Right, column.After is Spot after ? (row.Here, after) : null),
             Edge(CellSides.Top, row.Before is Spot above ? (above, column.Here) : null),
-            Edge(CellSides.Bottom, row.After is Spot below ? (below, column.Here) : null));
+            Edge(CellSides.Bottom, row.After is Spot below ? (below, column.Here) : null)) with
+        {
+            Framed = framed,
+        };
 
         // What the later of the parts says that cover this cell or the one across the edge.
         BorderEdge Edge(CellSides side, (Spot Row, Spot Column)? across)
@@ -245,7 +264,9 @@ internal sealed class StyledTable
             (int Part, BorderEdge Edge)? other = across is (Spot theRow, Spot theColumn)
                 ? Stated(theRow, theColumn, Opposite(side))
                 : null;
-            return (other?.Part > (own?.Part ?? -1) ? other : own)?.Edge ?? BorderEdge.None;
+            (int Part, BorderEdge Edge)? last = other?.Part > (own?.Part ?? -1) ? other : own;
+            framed |= last?.Part == Own ? side : CellSides.None;
+            return last?.Edge ?? BorderEdge.None;
         }
     }
 
@@ -331,14 +352,22 @@ internal sealed class StyledTable
     /// <param name="BeforeAny">Whether there is one before it, shown or not.</param>
     /// <param name="AfterAny">Whether there is one behind it, shown or not.</param>
     /// <param name="FirstHidden">Whether the first of them all is hidden.</param>
-    private readonly record struct Lines(bool Before, bool After, bool BeforeAny, bool AfterAny, bool FirstHidden)
+    /// <param name="LastHidden">Whether the last of them all is.</param>
+    private readonly record struct Lines(
+        bool Before,
+        bool After,
+        bool BeforeAny,
+        bool AfterAny,
+        bool FirstHidden,
+        bool LastHidden)
     {
         internal static Lines Of(int line, int first, int last, HiddenLines hidden) => new(
             hidden.ShownIn(first, line) > 0,
             hidden.ShownIn(line + 1, last + 1) > 0,
             line > first,
             line < last,
-            hidden.Contains(first));
+            hidden.Contains(first),
+            hidden.Contains(last));
     }
 
     /// <summary>Where a row or a column lies in the table.</summary>
@@ -374,7 +403,10 @@ internal sealed class StyledTable
     /// Where the first or the last rows or columns of a table are hidden, the whole table, the heading and the total
     /// begin and end with those that are shown; the stripes go on under the hidden ones, and the two set-apart columns do
     /// at their end (measured, sheets <c>EveryHeads</c> and <c>EveryEnds</c>). Beside a hidden first column the first row
-    /// of the first stripe of each kind begins and ends at the rim all the same (sheet <c>RimRow</c>).
+    /// of the first stripe of each kind begins and ends at the rim all the same (sheet <c>RimRow</c>). The table's own
+    /// format begins and ends with the rows that are shown, but for a hidden last row together with a hidden first or last
+    /// column. Beside a hidden first or last column it has its left or right line in the first shown row alone (sheets
+    /// <c>FramesFirst</c> and <c>FramesLast</c>).
     /// </remarks>
     private readonly record struct Joins(bool Left, bool Right, bool Top, bool Bottom)
     {
@@ -387,7 +419,12 @@ internal sealed class StyledTable
             bool total = row.Kind is Kind.Total;
             return part switch
             {
-                (int)TableStylePart.WholeTable or Own => new Joins(across.Before, across.After, down.Before, down.After),
+                (int)TableStylePart.WholeTable => new Joins(across.Before, across.After, down.Before, down.After),
+                Own => new Joins(
+                    across.Before || (across.BeforeAny && down.Before),
+                    across.After || (across.AfterAny && down.Before),
+                    down.Before,
+                    down.After || (down.AfterAny && (across.FirstHidden || across.LastHidden))),
                 (int)TableStylePart.FirstColumnStripe => ColumnStripe(1),
                 (int)TableStylePart.SecondColumnStripe => ColumnStripe(2),
                 (int)TableStylePart.FirstRowStripe => RowStripe(1),

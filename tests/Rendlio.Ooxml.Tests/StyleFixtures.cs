@@ -1219,19 +1219,19 @@ internal static class StyleFixtures
         new(
             "a literal @rgb colour (§6.7 rule 2)",
             """<font><color rgb="FF3366CC"/></font>""",
-            Font(color: Rgba.FromRgb(0x3366CCu))),
+            Font(color: Rgba.FromRgb(0x3366CCu)) with { ColorKind = FontColorKind.Stated }),
         new(
             "a theme colour (§6.7 rule 3, @theme 4 = accent1 after the dk/lt swap)",
             """<font><color theme="4"/></font>""",
-            Font(color: Rgba.FromRgb(0x4472C4u))),
+            Font(color: Rgba.FromRgb(0x4472C4u)) with { ColorKind = FontColorKind.Theme }),
         new(
             "a tinted theme colour (§6.7.2's HSL luminance transform at t = 0.5)",
             """<font><color theme="4" tint="0.5"/></font>""",
-            Font(color: Rgba.FromRgb(0xA2B9E2u))),
+            Font(color: Rgba.FromRgb(0xA2B9E2u)) with { ColorKind = FontColorKind.Theme }),
         new(
             "an indexed colour (§6.7 rule 4, palette index 10)",
             """<font><color indexed="10"/></font>""",
-            Font(color: Rgba.FromRgb(0xFF0000u))),
+            Font(color: Rgba.FromRgb(0xFF0000u)) with { ColorKind = FontColorKind.Indexed }),
         new(
             "an automatic colour (§6.7 rule 1, text default)",
             """<font><color auto="1"/></font>""",

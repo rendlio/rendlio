@@ -348,6 +348,46 @@ public sealed class WorkbookInspectionTests
     }
 
     [Fact]
+    public void One_files_table_styles_are_reported_alike_by_diagnose_and_by_convert()
+    {
+        // A hatch and a gradient stand in Excel's own dialogue for a table style, so an ordinary file has them. They
+        // print as one colour, and so does a size of the text otherwise: FS-01 §6.9.
+        string scratch = Directory.CreateTempSubdirectory("rendlio-inspect-tables-").FullName;
+        try
+        {
+            string input = HatchedTablePackage(scratch);
+            using ConversionRunResult converted = ConversionRun.Run(path: input);
+            ConversionOutcome diagnosed = Inspect(input);
+
+            IReadOnlyList<string> expected = Looks(converted.Report);
+            expected.Count(static row => row.StartsWith("W2003", StringComparison.Ordinal)).ShouldBeGreaterThan(0);
+            expected.Count(static row => row.StartsWith("W2004", StringComparison.Ordinal)).ShouldBeGreaterThan(0);
+            expected.Count(static row => row.StartsWith(Features.F_PARSE_Tables, StringComparison.Ordinal)).ShouldBe(1);
+            Looks(diagnosed.Report).ShouldBe(expected);
+            diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode);
+            diagnosed.ExitCode.ShouldBe(1);
+        }
+        finally
+        {
+            Directory.Delete(scratch, recursive: true);
+        }
+
+        static IReadOnlyList<string> Looks(CompatibilityReport report) =>
+        [
+            .. report.Features
+                .Where(static entry => entry.Status != FeatureStatus.Rendered
+                    && entry.Id is Features.F_PARSE_Tables or Features.F_STY_FillsPattern or Features.F_STY_FillsGradient)
+                .Select(static entry => $"{entry.Id} {entry.Status} x{entry.Count} {Places(entry.Locations)} :: {entry.Detail}"),
+            .. report.Warnings
+                .Where(static warning => warning.Code is "W2003" or "W2004")
+                .Select(static warning => $"{warning.Code} {warning.Location?.Sheet}!{warning.Location?.Ref} :: {warning.Message}"),
+        ];
+
+        static string Places(IEnumerable<ReportLocation> places) =>
+            string.Join("; ", places.Select(static place => $"{place.Sheet}!{place.Ref}"));
+    }
+
+    [Fact]
     public void One_files_drawings_reach_the_same_rung_from_diagnose_and_from_convert()
     {
         // RE-1434's thesis, and the claim the two tests above make for a cfRule and a sparkline,
@@ -1003,6 +1043,40 @@ public sealed class WorkbookInspectionTests
     /// <returns>One pair per row, in the report's own order.</returns>
     private static IReadOnlyList<(string Name, bool Hidden)> HiddenRows(CompatibilityReport report) =>
         [.. report.Sheets.Select(static sheet => (sheet.Name, sheet.Hidden))];
+
+    /// <summary>
+    /// <c>STY/table-style-own</c> with a hatch and a gradient in place of the first two solid fills of its table styles,
+    /// written into <paramref name="directory"/>. One of its styles states a size of the text as it stands.
+    /// </summary>
+    /// <param name="directory">A scratch directory to write into.</param>
+    /// <returns>The path of the assembled workbook.</returns>
+    private static string HatchedTablePackage(string directory)
+    {
+        const string Solid = "<patternFill patternType=\"solid\">";
+        const string End = "</patternFill>";
+        string path = Path.Combine(directory, "hatched.xlsx");
+        using ZipArchive source = ZipFile.OpenRead(FixtureInput("STY/table-style-own"));
+        using FileStream file = File.Create(path);
+        using var target = new ZipArchive(file, ZipArchiveMode.Create);
+        foreach (ZipArchiveEntry entry in source.Entries)
+        {
+            string content = Read(entry);
+            if (entry.FullName == "xl/styles.xml")
+            {
+                int hatch = content.IndexOf(Solid, content.IndexOf("<dxfs", StringComparison.Ordinal), StringComparison.Ordinal);
+                content = content.Remove(hatch, Solid.Length).Insert(hatch, Solid.Replace("solid", "darkGrid", StringComparison.Ordinal));
+                int blend = content.IndexOf(Solid, hatch, StringComparison.Ordinal);
+                int end = content.IndexOf(End, blend, StringComparison.Ordinal) + End.Length;
+                content = content.Remove(blend, end - blend).Insert(
+                    blend,
+                    """<gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF00B050"/></stop></gradientFill>""");
+            }
+
+            Write(target, entry.FullName, content);
+        }
+
+        return path;
+    }
 
     /// <summary>
     /// <see cref="WinlossSparkline"/>'s package with a second worksheet added and each sheet's

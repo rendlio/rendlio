@@ -13,10 +13,13 @@
 | `Every…`, `Edges…` | the first, the last or the middle rows and columns hidden |
 | `RimRow`, `RimColumn`, `Row…`, `Column…` | bands of one, two and three with some of their rows or columns hidden |
 | `BorderLines` | the table's own format over the lines of the style |
+| `Frames`, `FramesTouch` | the lines of the table's own format beside those of its cells, of their neighbours, of rules and of other tables on the same edge |
+| `FramesFirst`, `FramesLast`, `FramesCorner` | the same with the first or the last row and column hidden, or the last row and the first column |
+| `FramesBreak`, `FramesArea`, `FramesBehind`, `FramesTitles` | the same where a page, the print area or a repeated title ends |
 
 ## Ground truth
 
-`excel.json` is Excel's answer: for each of its 46 pages the name of the sheet, every rectangle and line Excel paints on it, in the
+`excel.json` is Excel's answer: for each of its 65 pages the name of the sheet, every rectangle and line Excel paints on it, in the
 order of painting, as x, y, width and height in printer pixels of 0.12 pt from the paper's corner with the colour, and
 every text with its place, size, colour, bold and italic. It was read off the PDF that Excel 16.0.20625 exported from
 this very file on 2026-12-31, through "Microsoft Print to PDF". `tools/oracle-probe/fs01-table-paint.py` writes the

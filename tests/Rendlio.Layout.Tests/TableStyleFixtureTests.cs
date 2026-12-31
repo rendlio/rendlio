@@ -21,6 +21,7 @@ public sealed class TableStyleFixtureTests
                 "STY/table-style-built-in",
                 "STY/table-style-normal",
                 "STY/table-style-filled",
+                "STY/table-style-first-font",
                 "STY/table-style-no-theme",
             }
             .ToDictionary(

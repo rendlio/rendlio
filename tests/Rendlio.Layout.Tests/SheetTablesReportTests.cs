@@ -85,6 +85,21 @@ public sealed class SheetTablesReportTests
     }
 
     [Fact]
+    public void A_fill_or_a_font_of_the_tables_own_is_named_and_its_lines_are_not()
+    {
+        foreach (DxfRecord own in new[] { Red with { Font = null }, Red with { Fill = null } })
+        {
+            Approximated(Report(Red, own: own), Features.F_PARSE_Tables).Detail.ShouldBe(SheetTables.TextDetail);
+        }
+
+        DxfRecord lines = DxfRecord.None with
+        {
+            Border = DxfBorder.None with { Top = new BorderEdge(BorderStyle.Thin, Rgba.Black) },
+        };
+        Report(Red, own: lines).Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Approximated);
+    }
+
+    [Fact]
     public void A_part_that_the_table_has_switched_off_says_nothing()
     {
         CompatibilityReport report = Report(Red, new TableStyleElement(TableStylePart.FirstColumn, Hatched));

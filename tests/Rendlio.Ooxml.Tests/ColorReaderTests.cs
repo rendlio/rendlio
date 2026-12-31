@@ -282,6 +282,21 @@ public sealed class ColorReaderTests
         entry.Detail.ShouldBe(ColorReader.ThemeColorSubstituted);
     }
 
+    [Theory]
+    [InlineData("<color/>", FontColorKind.Automatic)]
+    [InlineData("<color auto=\"1\"/>", FontColorKind.Automatic)]
+    [InlineData("<color indexed=\"64\"/>", FontColorKind.SystemText)]
+    [InlineData("<color indexed=\"8\"/>", FontColorKind.Indexed)]
+    [InlineData("<color theme=\"1\"/>", FontColorKind.ThemeText)]
+    [InlineData("<color theme=\"1\" tint=\"0.5\"/>", FontColorKind.Theme)]
+    [InlineData("<color theme=\"4\"/>", FontColorKind.Theme)]
+    [InlineData("<color rgb=\"FF000000\"/>", FontColorKind.Stated)]
+    public void One_black_is_not_another_where_a_table_colours_its_text(string element, FontColorKind kind)
+    {
+        // Measured in Excel 16.0.20625, fixture STY/table-style-first-font (§6.9).
+        ColorReader.KindOf(Attributes(element)).ShouldBe(kind);
+    }
+
     [Fact]
     public void An_absent_colour_element_is_the_context_default_and_says_nothing()
     {

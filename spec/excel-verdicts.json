@@ -2417,8 +2417,16 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/STY/table-style-first-font/input.xlsx",
+      "sha256": "12ee78aca90159f80c6e08a16c7a33f65fa23caf7ef75376652021222c8058d9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/table-style-first-font/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/STY/table-style-lines/input.xlsx",
-      "sha256": "14ad8477a78aad28dcb60d71b269f2735094d81bfce67cc01b5d1e99d8fe098a",
+      "sha256": "7f8c7e722bbde92f19c8a03fbcdc55f1473a813a51c3e3fdb6ce2af48db38822",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/table-style-lines/README.md §Excel verdict — written part by part by tools/oracle-probe/fs01-table-paint.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",

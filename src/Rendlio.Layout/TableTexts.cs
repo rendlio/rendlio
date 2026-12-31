@@ -227,11 +227,9 @@ internal sealed class TableTexts
 
         bool TakesFace() => table.Name is not null && Takes(static font => font.Name);
 
-        bool TakesColor() => table.Color is not null && Takes(static font => font switch
-        {
-            { ColorKind: FontColorKind.Stated } => (FontColorKind.Stated, font.Color),
-            _ => (font.ColorKind, null),
-        });
+        // A cell that has the colour already stays as it is: else every cell of an ordinary table would be made anew.
+        bool TakesColor() => table.Color is not null && table.Color != own.Color
+            && Takes(static font => (font.ColorKind, font.ColorKind == FontColorKind.Automatic ? null : font.Color));
 
         bool Takes<T>(Func<FontRecord, T> property) =>
             Same(property, own, none) && (Same(property, parent, _normalFont) || Same(property, parent, _firstFont));

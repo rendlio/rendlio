@@ -10,18 +10,22 @@ namespace Rendlio.Layout;
 /// <see cref="SheetBorders"/> take the fill and the lines where the cell states none, whether or not the file has the
 /// cell, and <see cref="TableTexts"/> gives the cells of the file the font.
 /// </remarks>
-internal sealed class SheetTables
+public sealed class SheetTables
 {
     /// <summary>The detail of a table's part whose fill is not one colour.</summary>
     internal const string FillDetail =
         "A part of a table's style is filled with a pattern or a gradient. This release paints one colour in its place "
         + "(FS-01 §6.5, §6.9).";
 
-    /// <summary>The detail of a table's part that states more than Excel's own dialogue for a style offers.</summary>
+    /// <summary>
+    /// The detail of a table that asks for more than Excel's own dialogue for a style offers. A report keeps one
+    /// sentence for all of them.
+    /// </summary>
     internal const string TextDetail =
-        "A part of a table's style states a size of the text, a number format or an alignment. Excel prints a text in "
-        + "such a size and leaves its row as high as it was, where this release fits a row without a height of its own to "
-        + "the text. The number format and the alignment are not applied (FS-01 §6.9).";
+        "The look of a table asks for more than Excel's own dialogue for a table style offers (FS-01 §6.9). A size of the "
+        + "text: Excel leaves the row as high as it was, where this release fits a row without a height of its own to the "
+        + "text. A number format or an alignment: not applied. A fill or a font of the table's own, beside its style: "
+        + "Excel lays them over those of the cells, this release under them.";
 
     private static readonly SheetTables None = new(MergeIndex.Empty, []);
 
@@ -69,8 +73,9 @@ internal sealed class SheetTables
     /// <param name="sheet">The sheet.</param>
     /// <param name="styles">The workbook's styles.</param>
     /// <param name="report">The report accumulator; W2003, W2004 and an entry for <see cref="TextDetail"/> land here.</param>
+    /// <remarks>Facts about the file: a conversion asks for each sheet it prints, a diagnose for every sheet (FS-09 §5).</remarks>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal static void Report(Sheet sheet, StyleTable styles, ReportBuilder report)
+    public static void Classify(Sheet sheet, StyleTable styles, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(styles);
@@ -78,6 +83,12 @@ internal sealed class SheetTables
         foreach (SheetTable table in sheet.Tables)
         {
             var where = ReportLocation.ForCell(sheet.Name, CfRanges.ToA1(table.Range));
+            if (StyledTable.OwnFormatOf(table, styles) is { } own
+                && !((own.Font ?? DxfFont.None).ClaimsNothing && (own.Fill ?? DxfFill.None).ClaimsNothing))
+            {
+                report.Add(Features.F_PARSE_Tables, FeatureStatus.Approximated, where, TextDetail);
+            }
+
             foreach (DxfRecord format in StyledTable.FormatsOf(table, styles))
             {
                 if (format is not { Font: null or { SizePt: null }, NumberFormat: null, Alignment: null })

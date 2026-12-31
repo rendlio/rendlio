@@ -68,6 +68,13 @@ public sealed class TableStyleReaderTests
     }
 
     [Fact]
+    public void An_escape_in_the_name_of_a_style_stays_as_it_is_written()
+    {
+        // Excel reads the one in tableStyleInfo/@name and not this one (§4.11).
+        Read(Style("a_x000a_b", string.Empty)).Table.TableStyles.ShouldContainKey("a_x000a_b");
+    }
+
+    [Fact]
     public void Of_two_styles_with_one_name_the_first_counts()
     {
         const string header = """<tableStyleElement type="headerRow" dxfId="0"/>""";

@@ -28,6 +28,9 @@ namespace Rendlio.Layout;
 /// Which of the four edges a conditional-formatting rule states, one that it states without a line among them.
 /// </param>
 /// <param name="Tabled">Which of them are the lines of a table's style (FS-01 §6.9).</param>
+/// <param name="Framed">
+/// Which of those are lines of the format that the table names for itself, and so come over every other one.
+/// </param>
 internal readonly record struct CellBorders(
     BorderEdge Left,
     BorderEdge Right,
@@ -37,7 +40,8 @@ internal readonly record struct CellBorders(
     bool DiagonalUp,
     bool DiagonalDown,
     CellSides Ruled = CellSides.None,
-    CellSides Tabled = CellSides.None)
+    CellSides Tabled = CellSides.None,
+    CellSides Framed = CellSides.None)
 {
     /// <summary>
     /// A cell declaring nothing — the value for a reference outside FS-01 §4.2's addressable grid, and
@@ -78,6 +82,7 @@ internal readonly record struct CellBorders(
         {
             Ruled = other.Ruled.HasFlag(from) ? Ruled | side : Ruled & ~side,
             Tabled = other.Tabled.HasFlag(from) ? Tabled | side : Tabled & ~side,
+            Framed = other.Framed.HasFlag(from) ? Framed | side : Framed & ~side,
         };
         return side switch
         {
@@ -151,6 +156,7 @@ internal enum CellSides
 /// where the cell has the line of the Normal style and names no other style,
 /// and is marked, for that line gives way to every other one on the same edge
 /// (<see cref="CellBorders.Tabled"/>). A rule that states a side without a line leaves it without one.
+/// <b>A line of <c>table/@tableBorderDxfId</c> comes over all of these</b> (<see cref="CellBorders.Framed"/>).
 /// </para>
 /// </remarks>
 internal sealed class SheetBorders
@@ -257,11 +263,12 @@ internal sealed class SheetBorders
             Edge(CellSides.Bottom, table.Bottom)) with
         {
             Tabled = tabled,
+            Framed = table.Framed,
         };
 
         BorderEdge Edge(CellSides side, BorderEdge line)
         {
-            if (own.Ruled.HasFlag(side) || (own.Edge(side).IsDrawn && !isNormals))
+            if (!table.Framed.HasFlag(side) && (own.Ruled.HasFlag(side) || (own.Edge(side).IsDrawn && !isNormals)))
             {
                 return own.Edge(side);
             }
