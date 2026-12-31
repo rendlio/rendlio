@@ -3,14 +3,14 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "226d6adea039e5f90a215baae1c58a96299b13c4",
+  "state": "c85941a0bfe07ee3c1b8eb5f1b10985fc6db35ba",
   "summary": {
     "files": 360,
     "compared": 336,
-    "likeness": 85.4,
-    "samePages": 310,
-    "everyWord": 251,
-    "acceptable": 217,
+    "likeness": 86.7,
+    "samePages": 315,
+    "everyWord": 259,
+    "acceptable": 227,
     "nothingToPrint": 15,
     "notInExcel": 9,
     "notMeasured": 0
@@ -19,23 +19,27 @@
   "reasons": [
     {
       "kind": "word",
-      "files": 55
-    },
-    {
-      "kind": "columns",
-      "files": 30
+      "files": 52
     },
     {
       "kind": "drawing",
-      "files": 28
+      "files": 27
     },
     {
-      "kind": "pages",
-      "files": 11
+      "kind": "columns",
+      "files": 26
     },
     {
       "kind": "page break",
       "files": 10
+    },
+    {
+      "kind": "pages",
+      "files": 7
+    },
+    {
+      "kind": "extra word",
+      "files": 5
     },
     {
       "kind": "start",
@@ -43,15 +47,11 @@
     },
     {
       "kind": "rows",
-      "files": 3
-    },
-    {
-      "kind": "extra word",
-      "files": 3
+      "files": 4
     },
     {
       "kind": "no document",
-      "files": 2
+      "files": 1
     },
     {
       "kind": "paper",
@@ -86,14 +86,14 @@
     {
       "id": "PUB-0003",
       "outcome": "compared",
-      "likeness": 90.3,
+      "likeness": 91.5,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 38,
-      "wordsExtra": 38,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027\uAC00\uB098\uB2E4\u0027 reads \u0027\u0000\u0000\u0000\u0027"
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "B",
+      "reasonKind": "columns",
+      "reason": "from \u0027\uCCB4\uD5D8\uAD00\u0027 on, words stand 6 pt too far left"
     },
     {
       "id": "PUB-0004",
@@ -122,31 +122,31 @@
     {
       "id": "PUB-0006",
       "outcome": "compared",
-      "likeness": 90.9,
+      "likeness": 91.2,
       "excelPages": 11,
-      "pages": 11,
+      "pages": 12,
       "wordsMissing": 65,
-      "wordsExtra": 26,
+      "wordsExtra": 27,
       "band": "D",
       "reasonKind": "pages",
-      "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Profile of Class\u0027: oracle prints 3 page(s), candidate prints 4"
+      "reason": "prints 12 pages, Excel prints 11 pages"
     },
     {
       "id": "PUB-0007",
       "outcome": "compared",
-      "likeness": 91.1,
+      "likeness": 91.3,
       "excelPages": 11,
-      "pages": 11,
+      "pages": 12,
       "wordsMissing": 65,
-      "wordsExtra": 26,
+      "wordsExtra": 27,
       "band": "D",
       "reasonKind": "pages",
-      "reason": "C-SHEET-PAGE-COUNT: sheet \u0027Profile of Class\u0027: oracle prints 3 page(s), candidate prints 4"
+      "reason": "prints 12 pages, Excel prints 11 pages"
     },
     {
       "id": "PUB-0008",
       "outcome": "compared",
-      "likeness": 95,
+      "likeness": 95.2,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -170,11 +170,11 @@
     {
       "id": "PUB-0010",
       "outcome": "compared",
-      "likeness": 90.8,
+      "likeness": 90.9,
       "excelPages": 10,
-      "pages": 9,
+      "pages": 10,
       "wordsMissing": 67,
-      "wordsExtra": 25,
+      "wordsExtra": 26,
       "band": "D",
       "reasonKind": "word",
       "reason": "\u0027workbook\u0027 reads \u0027workbook.xlsx\u0027"
@@ -242,7 +242,7 @@
     {
       "id": "PUB-0016",
       "outcome": "compared",
-      "likeness": 85.3,
+      "likeness": 92.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -292,8 +292,8 @@
       "outcome": "compared",
       "likeness": 73.7,
       "excelPages": 17,
-      "pages": 16,
-      "wordsMissing": 136,
+      "pages": 17,
+      "wordsMissing": 127,
       "wordsExtra": 0,
       "band": "D",
       "reasonKind": "columns",
@@ -398,7 +398,7 @@
     {
       "id": "PUB-0029",
       "outcome": "compared",
-      "likeness": 94.9,
+      "likeness": 95,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 30,
@@ -410,14 +410,14 @@
     {
       "id": "PUB-0030",
       "outcome": "compared",
-      "likeness": 86.8,
+      "likeness": 90.5,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 57,
-      "wordsExtra": 30,
+      "wordsMissing": 34,
+      "wordsExtra": 8,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027\uFFE5100.00\u0027 reads \u0027\u0000100.00\u0027"
+      "reasonKind": "page break",
+      "reason": "\u00271/2\u0027 is on page 2, Excel prints it on page 1"
     },
     {
       "id": "PUB-0031",
@@ -494,14 +494,14 @@
     {
       "id": "PUB-0037",
       "outcome": "compared",
-      "likeness": 97.5,
+      "likeness": 97.6,
       "excelPages": 23,
       "pages": 23,
-      "wordsMissing": 28,
-      "wordsExtra": 23,
+      "wordsMissing": 9,
+      "wordsExtra": 6,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\u56F3\u5F62\uFF11\u0027 reads \u0027\u0000\u0000\u0000\u0027"
+      "reason": "C-TEXT-NUM: oracle \u0027$R[]{B,changeBreak=tru3De,hideDuplicate=true}\u0027 reads \u0027$R[]{B,changeBreak=tru3eD,hideDuplicate=true}\u0027 in the candidate, at (159.14, 94.58) pt"
     },
     {
       "id": "PUB-0038",
@@ -602,14 +602,14 @@
     {
       "id": "PUB-0046",
       "outcome": "compared",
-      "likeness": 62.5,
+      "likeness": 93.2,
       "excelPages": 6,
       "pages": 6,
-      "wordsMissing": 55,
-      "wordsExtra": 53,
+      "wordsMissing": 0,
+      "wordsExtra": 1,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027\u8C4A\u7530\u0027 reads \u0027\u0000\u0000\u0027"
+      "reasonKind": "extra word",
+      "reason": "C-TEXT-EXTRA: candidate \u0027\u73FE\u4EE3\u306E\u4EE3\u8868\u7684\u306A\u4F01\u696D\u5F62\u614B\u306E\u4E00\u3002\u682A\u4E3B\u306F\u682A\u5F0F\u306E\u5F15\u53D7\u4FA1\u984D\u3092\u9650\u5EA6\u3068\u3059\u308B\u6709\u9650\u306E\u51FA\u8CC7\u7FA9\u52D9\u3092\u8CA0\u3046\u3060\u3051\u3068\u306A\u308B\u0027 at (-442.26, 225.22) pt is not in the oracle"
     },
     {
       "id": "PUB-0047",
@@ -929,9 +929,9 @@
       "likeness": 72.3,
       "excelPages": 3,
       "pages": 3,
-      "wordsMissing": 2,
-      "wordsExtra": 2,
-      "band": "D",
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
       "reasonKind": "columns",
       "reason": "from \u0027About\u0027 on, words stand 6 pt too far left"
     },
@@ -974,7 +974,7 @@
     {
       "id": "PUB-0077",
       "outcome": "compared",
-      "likeness": 23.6,
+      "likeness": 29.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1214,26 +1214,26 @@
     {
       "id": "PUB-0097",
       "outcome": "compared",
-      "likeness": 94.3,
+      "likeness": 99.1,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 3,
       "band": "D",
-      "reasonKind": "columns",
-      "reason": "from \u0027text\u0027 on, words stand 7 pt too far right"
+      "reasonKind": "extra word",
+      "reason": "C-TEXT-EXTRA: candidate \u0027my\u0027 at (-60.667, 194.32) pt is not in the oracle"
     },
     {
       "id": "PUB-0098",
       "outcome": "compared",
-      "likeness": 0,
+      "likeness": 100,
       "excelPages": 1,
-      "pages": 0,
-      "wordsMissing": null,
-      "wordsExtra": null,
-      "band": "D",
-      "reasonKind": "no document",
-      "reason": "found nothing to print, Excel prints 1 page"
+      "pages": 1,
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0099",
@@ -1250,7 +1250,7 @@
     {
       "id": "PUB-0100",
       "outcome": "compared",
-      "likeness": 95.6,
+      "likeness": 95.7,
       "excelPages": 5,
       "pages": 6,
       "wordsMissing": 4,
@@ -1370,7 +1370,7 @@
     {
       "id": "PUB-0110",
       "outcome": "compared",
-      "likeness": 97.1,
+      "likeness": 97.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1384,9 +1384,9 @@
       "outcome": "compared",
       "likeness": 90.5,
       "excelPages": 84,
-      "pages": 92,
-      "wordsMissing": 20474,
-      "wordsExtra": 186,
+      "pages": 94,
+      "wordsMissing": 20470,
+      "wordsExtra": 190,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u0027Bearbeitung\u0027 is on page 2, Excel prints it on page 1"
@@ -1490,14 +1490,14 @@
     {
       "id": "PUB-0120",
       "outcome": "compared",
-      "likeness": 51.8,
+      "likeness": 98.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
-      "reasonKind": "columns",
-      "reason": "the first word, \u0027test\u0027, stands 13 pt too far left"
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0121",
@@ -1706,7 +1706,7 @@
     {
       "id": "PUB-0138",
       "outcome": "compared",
-      "likeness": 95.7,
+      "likeness": 96,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -1780,12 +1780,12 @@
       "outcome": "compared",
       "likeness": 95.5,
       "excelPages": 2,
-      "pages": 1,
-      "wordsMissing": 14,
+      "pages": 2,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 1 page, Excel prints 2 pages"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0145",
@@ -1946,7 +1946,7 @@
     {
       "id": "PUB-0158",
       "outcome": "compared",
-      "likeness": 88.7,
+      "likeness": 95.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -1958,19 +1958,19 @@
     {
       "id": "PUB-0159",
       "outcome": "compared",
-      "likeness": 94.4,
+      "likeness": 94.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "A",
       "reasonKind": "columns",
-      "reason": "from \u0027-\u0027 on, words stand 4 pt too far right"
+      "reason": "from \u0027-\u0027 on, words stand 5 pt too far right"
     },
     {
       "id": "PUB-0160",
       "outcome": "compared",
-      "likeness": 94.4,
+      "likeness": 97.6,
       "excelPages": 9,
       "pages": 9,
       "wordsMissing": 16,
@@ -2090,7 +2090,7 @@
     {
       "id": "PUB-0170",
       "outcome": "compared",
-      "likeness": 91.6,
+      "likeness": 97.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -2150,7 +2150,7 @@
     {
       "id": "PUB-0175",
       "outcome": "compared",
-      "likeness": 95.3,
+      "likeness": 95.8,
       "excelPages": 67,
       "pages": 65,
       "wordsMissing": 76,
@@ -2162,7 +2162,7 @@
     {
       "id": "PUB-0176",
       "outcome": "compared",
-      "likeness": 92.3,
+      "likeness": 92.7,
       "excelPages": 36,
       "pages": 37,
       "wordsMissing": 28,
@@ -2234,14 +2234,14 @@
     {
       "id": "PUB-0182",
       "outcome": "compared",
-      "likeness": 85.5,
+      "likeness": 85.4,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 1,
       "wordsExtra": 1,
       "band": "D",
       "reasonKind": "word",
-      "reason": "\u0027\u047E\u25BC\u1D5A\u1E0A\u02A512\uFD3F\uFD3E\uFDFA\u0027 reads \u0027\u0000\u0000\u0000\u047E\u25BC\u1D5A\u1E0A\u02A512\u0027"
+      "reason": "\u0027\u047E\u25BC\u1D5A\u1E0A\u02A512\uFD3F\uFD3E\uFDFA\u0027 reads \u0027\uFDFA\uFD3E\uFD3F\u047E\u25BC\u1D5A\u1E0A\u02A512\u0027"
     },
     {
       "id": "PUB-0183",
@@ -2510,7 +2510,7 @@
     {
       "id": "PUB-0205",
       "outcome": "compared",
-      "likeness": 95.1,
+      "likeness": 96.4,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -2546,7 +2546,7 @@
     {
       "id": "PUB-0208",
       "outcome": "compared",
-      "likeness": 68.4,
+      "likeness": 66.9,
       "excelPages": 5,
       "pages": 5,
       "wordsMissing": 97,
@@ -2704,12 +2704,12 @@
       "outcome": "compared",
       "likeness": 97.8,
       "excelPages": 2,
-      "pages": 1,
-      "wordsMissing": 18,
+      "pages": 2,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 1 page, Excel prints 2 pages"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0222",
@@ -2750,7 +2750,7 @@
     {
       "id": "PUB-0225",
       "outcome": "compared",
-      "likeness": 93.6,
+      "likeness": 93.7,
       "excelPages": 281,
       "pages": 296,
       "wordsMissing": 0,
@@ -2908,12 +2908,12 @@
       "outcome": "compared",
       "likeness": 91.5,
       "excelPages": 9,
-      "pages": 8,
-      "wordsMissing": 31,
-      "wordsExtra": 0,
+      "pages": 9,
+      "wordsMissing": 10,
+      "wordsExtra": 10,
       "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 8 pages, Excel prints 9 pages"
+      "reasonKind": "word",
+      "reason": "C-TEXT-NUM: oracle \u00272007\u0027 is not in the candidate, at (114.02, 108.62) pt"
     },
     {
       "id": "PUB-0239",
@@ -2930,14 +2930,14 @@
     {
       "id": "PUB-0240",
       "outcome": "compared",
-      "likeness": 42.7,
+      "likeness": 42.6,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.9415 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.94086 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0241",
@@ -2954,14 +2954,14 @@
     {
       "id": "PUB-0242",
       "outcome": "compared",
-      "likeness": 88.4,
+      "likeness": 90.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "B",
-      "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.96967 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0243",
@@ -2990,14 +2990,14 @@
     {
       "id": "PUB-0245",
       "outcome": "compared",
-      "likeness": 95.4,
+      "likeness": 98.2,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
       "wordsExtra": 14,
       "band": "D",
-      "reasonKind": "page break",
-      "reason": "\u00271.\u0027 is on page 2, Excel prints it on page 1"
+      "reasonKind": "word",
+      "reason": "C-TEXT-NUM: candidate \u00271.\u0027 at (-248.88, 103.114) pt is not in the oracle"
     },
     {
       "id": "PUB-0246",
@@ -3026,7 +3026,7 @@
     {
       "id": "PUB-0248",
       "outcome": "compared",
-      "likeness": 88.7,
+      "likeness": 91.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3074,7 +3074,7 @@
     {
       "id": "PUB-0252",
       "outcome": "compared",
-      "likeness": 83.3,
+      "likeness": 94.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3280,12 +3280,12 @@
       "outcome": "compared",
       "likeness": 95.5,
       "excelPages": 2,
-      "pages": 1,
-      "wordsMissing": 14,
+      "pages": 2,
+      "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "D",
-      "reasonKind": "pages",
-      "reason": "prints 1 page, Excel prints 2 pages"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0270",
@@ -3386,7 +3386,7 @@
     {
       "id": "PUB-0278",
       "outcome": "compared",
-      "likeness": 85.3,
+      "likeness": 86.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 3,
@@ -3398,7 +3398,7 @@
     {
       "id": "PUB-0279",
       "outcome": "compared",
-      "likeness": 71.7,
+      "likeness": 76.2,
       "excelPages": 270,
       "pages": 336,
       "wordsMissing": 40,
@@ -3458,7 +3458,7 @@
     {
       "id": "PUB-0284",
       "outcome": "compared",
-      "likeness": 83,
+      "likeness": 94.1,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3542,7 +3542,7 @@
     {
       "id": "PUB-0291",
       "outcome": "compared",
-      "likeness": 97.6,
+      "likeness": 98.9,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -3617,11 +3617,11 @@
       "likeness": 91,
       "excelPages": 2,
       "pages": 2,
-      "wordsMissing": 12,
-      "wordsExtra": 6,
+      "wordsMissing": 11,
+      "wordsExtra": 17,
       "band": "D",
       "reasonKind": "word",
-      "reason": "C-TEXT-MISSING: oracle \u0027\u0635\u0646\u0027 reads \u0027\u0000\u0000\u0027 in the candidate, at (132.14, 65.04) pt"
+      "reason": "C-TEXT-MISSING: oracle \u0027\u0635\u0646\u0027 reads \u0027S\u0635\u0027 in the candidate, at (132.14, 65.04) pt"
     },
     {
       "id": "PUB-0298",
@@ -3722,14 +3722,14 @@
     {
       "id": "PUB-0306",
       "outcome": "compared",
-      "likeness": 83.6,
+      "likeness": 89.7,
       "excelPages": 1,
       "pages": 1,
-      "wordsMissing": 48,
-      "wordsExtra": 48,
+      "wordsMissing": 0,
+      "wordsExtra": 0,
       "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027\uC0AC\uC774\uBC84\uC11C\uB2F9\u0027 reads \u0027\u0000\u0000\u0000\u0000\u0000\u0027"
+      "reasonKind": "columns",
+      "reason": "the first word, \u0027\uC0AC\uC774\uBC84\uC11C\uB2F9\u0027, stands 15 pt too far right"
     },
     {
       "id": "PUB-0307",
@@ -3801,7 +3801,7 @@
       "wordsExtra": 0,
       "band": "B",
       "reasonKind": "drawing",
-      "reason": "M-SSIM-FLOOR: page SSIM 0.92825 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
+      "reason": "M-SSIM-FLOOR: page SSIM 0.92726 is below RUBRIC \u00A74\u0027s floor of 0.9700, over 2073335 window position(s)"
     },
     {
       "id": "PUB-0313",
@@ -3830,7 +3830,7 @@
     {
       "id": "PUB-0315",
       "outcome": "compared",
-      "likeness": 92.5,
+      "likeness": 95.4,
       "excelPages": 2,
       "pages": 2,
       "wordsMissing": 0,
@@ -4034,7 +4034,7 @@
     {
       "id": "PUB-0332",
       "outcome": "compared",
-      "likeness": 74,
+      "likeness": 76.2,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4046,7 +4046,7 @@
     {
       "id": "PUB-0333",
       "outcome": "compared",
-      "likeness": 74.6,
+      "likeness": 76.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4058,7 +4058,7 @@
     {
       "id": "PUB-0334",
       "outcome": "compared",
-      "likeness": 71.9,
+      "likeness": 73.6,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
@@ -4262,38 +4262,38 @@
     {
       "id": "PUB-0351",
       "outcome": "compared",
-      "likeness": 53.3,
+      "likeness": 99.3,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
-      "reasonKind": "columns",
-      "reason": "the first word, \u0027region\u0027, stands 26 pt too far right"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0352",
       "outcome": "compared",
-      "likeness": 46.6,
-      "excelPages": 1,
-      "pages": 1,
-      "wordsMissing": 0,
-      "wordsExtra": 0,
-      "band": "C",
-      "reasonKind": "columns",
-      "reason": "the first word, \u0027region\u0027, stands 25 pt too far right"
-    },
-    {
-      "id": "PUB-0353",
-      "outcome": "compared",
-      "likeness": 57.4,
+      "likeness": 98.7,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
       "band": "B",
-      "reasonKind": "columns",
-      "reason": "the first word, \u0027region\u0027, stands 31 pt too far right"
+      "reasonKind": "rows",
+      "reason": "M-FONT-LINES: the matched tokens occupy 15 line(s) in the oracle and 14 in the candidate, with 1 font substitution(s) recorded: Aptos Narrow -\u003E Carlito"
+    },
+    {
+      "id": "PUB-0353",
+      "outcome": "compared",
+      "likeness": 98.2,
+      "excelPages": 1,
+      "pages": 1,
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0354",
@@ -4334,26 +4334,26 @@
     {
       "id": "PUB-0357",
       "outcome": "compared",
-      "likeness": 77.9,
-      "excelPages": 1,
-      "pages": 1,
-      "wordsMissing": 3,
-      "wordsExtra": 3,
-      "band": "D",
-      "reasonKind": "word",
-      "reason": "\u0027\u90FD\u5E02\u0027 reads \u0027\u0000\u0000\u0027"
-    },
-    {
-      "id": "PUB-0358",
-      "outcome": "compared",
-      "likeness": 72.1,
+      "likeness": 94,
       "excelPages": 1,
       "pages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "band": "C",
-      "reasonKind": "columns",
-      "reason": "the first word, \u0027region\u0027, stands 26 pt too far right"
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
+    },
+    {
+      "id": "PUB-0358",
+      "outcome": "compared",
+      "likeness": 99,
+      "excelPages": 1,
+      "pages": 1,
+      "wordsMissing": 0,
+      "wordsExtra": 0,
+      "band": "A",
+      "reasonKind": null,
+      "reason": null
     },
     {
       "id": "PUB-0359",
