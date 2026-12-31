@@ -51,16 +51,12 @@ public sealed class ShownColumnsTests
         asked.ShouldBeLessThanOrEqualTo(CellRef.MaxColumn);
     }
 
-    [Theory]
-    [InlineData(true, "B", "C", "XFC", "XFD")]
-    [InlineData(false, "A", "C", "A", "XFD")]
-    public void Two_hundred_texts_beside_all_columns_but_two_hidden_cost_what_they_cost_beside_none(
-        bool area, string nearFirst, string nearLast, string farFirst, string farLast)
+    [Fact]
+    public void Two_hundred_texts_that_run_into_the_print_area_cost_no_more_with_all_columns_between_hidden()
     {
-        // A text in every row of column A that runs on over two columns: into the print area that begins beside it,
-        // or, without one, as far as the range is measured.
-        (int nearTexts, long near) = Lay(area ? (nearFirst, nearLast) : null, nearLast, []);
-        (int farTexts, long far) = Lay(area ? (farFirst, farLast) : null, farLast, [HiddenColumns(2, CellRef.MaxColumn - 2)]);
+        // A text in every row of column A that runs on over two columns, and those two are the print area.
+        (int nearTexts, long near) = Lay("B", "C", []);
+        (int farTexts, long far) = Lay("XFC", "XFD", [HiddenColumns(2, CellRef.MaxColumn - 2)]);
 
         farTexts.ShouldBe(nearTexts);
         nearTexts.ShouldBeGreaterThanOrEqualTo(200);
@@ -70,29 +66,20 @@ public sealed class ShownColumnsTests
     }
 
     /// <summary>The texts on the pages of a sheet with a long text in each of 200 rows of column A, and what they took.</summary>
-    private static (int Texts, long Bytes) Lay((string First, string Last)? area, string lastColumn, IReadOnlyList<ColumnSpan> columns)
+    private static (int Texts, long Bytes) Lay(string firstColumn, string lastColumn, IReadOnlyList<ColumnSpan> columns)
     {
         const int rows = 200;
         const string text = "a text that runs on over the two columns beside it";
         Sheet sheet = Of(
-            [
-                PlainRow(1, TestSheets.Text("A1", text)),
-                .. Enumerable.Range(2, rows - 2).Select(static row => PlainRow(row, TestSheets.Text($"A{row}", text))),
-                PlainRow(rows, TestSheets.Text($"A{rows}", text), TestSheets.Text($"{lastColumn}{rows}", "x")),
-            ],
+            [.. Enumerable.Range(1, rows).Select(static row => PlainRow(row, TestSheets.Text($"A{row}", text)))],
             columns: columns,
             name: "First");
-        IReadOnlyList<DefinedName> names = area is not var (first, last)
-            ? []
-            :
-            [
-                new DefinedName(
-                    DefinedName.PrintArea,
-                    LocalSheetId: 0,
-                    "First!$A$1",
-                    [new NameArea("First", NameAreaKind.Rectangle, Range($"{first}1", $"{last}{rows}"))]),
-            ];
-        var workbook = new WorkbookModel(DateSystem.Date1900, [sheet], names, DocProps: null, WorkbookDetections.None);
+        var area = new DefinedName(
+            DefinedName.PrintArea,
+            LocalSheetId: 0,
+            "First!$A$1",
+            [new NameArea("First", NameAreaKind.Rectangle, Range($"{firstColumn}1", $"{lastColumn}{rows}"))]);
+        var workbook = new WorkbookModel(DateSystem.Date1900, [sheet], [area], DocProps: null, WorkbookDetections.None);
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = TextStage.Create(report);
         var inputs = new LayoutInputs(

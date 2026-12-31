@@ -150,7 +150,23 @@ public sealed class TextReachTests
         LastColumn(Of([PlainRow(1, TestSheets.Text("A1", Long), Blank("B1", 0))]), over).ShouldBe(3);
     }
 
-    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null)
+    [Fact]
+    public void Two_hundred_texts_cost_no_more_beside_columns_that_are_hidden_up_to_the_last()
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
+        Sheet hidden = sheet with { Columns = [HiddenColumns(2, CellRef.MaxColumn - 1)] };
+
+        // One look at a column takes 32 bytes, and 200 times all of them a hundred million.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        LastColumn(sheet, CellAlignment.Default, texts: 200).ShouldBe(4);
+        long beside = GC.GetAllocatedBytesForCurrentThread();
+        LastColumn(hidden, CellAlignment.Default, texts: 200).ShouldBe(CellRef.MaxColumn);
+        long over = GC.GetAllocatedBytesForCurrentThread();
+
+        (over - beside - (beside - before)).ShouldBeLessThan(20_000_000L);
+    }
+
+    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null, int texts = 1)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = TextStage.Create(report);
@@ -168,7 +184,8 @@ public sealed class TextReachTests
             new string('0', 64));
         Row row = sheet.Rows.ShouldHaveSingleItem();
 
-        return new TextReach(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, report)
-            .LastColumn(sheet, row, row.Cells.Last(static cell => cell.Value is not CellValue.Blank));
+        var reach = new TextReach(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, report);
+        Cell last = row.Cells.Last(static cell => cell.Value is not CellValue.Blank);
+        return Enumerable.Range(0, texts).Select(_ => reach.LastColumn(sheet, row, last)).Distinct().ShouldHaveSingleItem();
     }
 }
