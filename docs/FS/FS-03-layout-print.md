@@ -366,7 +366,7 @@ Result: ordered lists `colStrips[]` and `rowBands[]`; pages = their cross produc
 - `overThenDown`: `for i in rowBands: for j in colStrips: emit(i,j)`.
 - Multiple print-area ranges: all pages of range 1 (in the sheet's page order), then range 2, etc.
 
-**The pages behind the last one that holds something are left out.** Excel stops after the page, in this order, on which the last thing of the sheet stands; a blank page before that one is printed. A sheet of three strips by two bands whose last strip holds something in its first band only prints five pages. What counts is what §4.2's (a) to (h) count, each by its last cell, a row of (g) by its first; a frame that ends exactly in the corner where four pages meet does not reach the fourth of them.
+**The pages behind the last one that holds something are left out.** Excel stops after the page, in this order, on which the last thing of the sheet stands; a blank page before that one is printed. A sheet of three strips by two bands whose last strip holds something in its first band only prints five pages. What counts is what §4.2's (a) to (h) count, each by its last cell; a filled row of (g) that stands below the last row that prints counts there, by the last column it paints; a frame that ends exactly in the corner where four pages meet does not reach the fourth of them.
 
 It is so on the automatic range (§4.2) alone. All pages are printed where the file asks for them itself: with a print area of any kind, with print titles (§6.1; a name Excel cannot read does not count), and where the sheet is fitted to a number of pages on **both** axes. Measured 2026-12-30 on 89 sheets, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages.
 
