@@ -282,25 +282,26 @@ internal sealed class PrintSettingsReader
         {
             switch (name)
             {
-                // FS-03 §11.1's six strings, verbatim: §11.1 owns the tokenizer and §11.2 the
-                // field codes, whose expansions depend on the page being emitted.
+                // FS-03 §11.1's six strings, with their _xHHHH_ escapes read as in a cell: §11.1 owns
+                // the tokenizer and §11.2 the field codes, whose expansions depend on the page being
+                // emitted.
                 case "oddHeader":
-                    odd = XmlText.ReadTrimmed(reader);
+                    odd = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 case "oddFooter":
-                    oddFooter = XmlText.ReadTrimmed(reader);
+                    oddFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 case "evenHeader":
-                    even = XmlText.ReadTrimmed(reader);
+                    even = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 case "evenFooter":
-                    evenFooter = XmlText.ReadTrimmed(reader);
+                    evenFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 case "firstHeader":
-                    first = XmlText.ReadTrimmed(reader);
+                    first = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 case "firstFooter":
-                    firstFooter = XmlText.ReadTrimmed(reader);
+                    firstFooter = XStringEscapes.Decode(XmlText.ReadTrimmed(reader));
                     break;
                 default:
                     // `headerFooter` has no other child in the transitional schema; anything here

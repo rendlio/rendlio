@@ -84,7 +84,7 @@ internal abstract record HeaderFooterToken
 /// <param name="Text">The characters.</param>
 internal sealed record HeaderFooterTextToken(string Text) : HeaderFooterToken;
 
-/// <summary>§11.1 rule 9: a literal LF inside a section, which is a line break.</summary>
+/// <summary>§11.1 rule 9: a literal LF or CR inside a section, which is a line break.</summary>
 internal sealed record HeaderFooterLineBreakToken : HeaderFooterToken
 {
     /// <summary>The one instance: the token carries nothing.</summary>

@@ -153,6 +153,25 @@ public sealed class PrintSettingsReaderTests
     }
 
     [Fact]
+    public void The_escapes_of_every_header_and_footer_string_are_read_as_those_of_a_cell()
+    {
+        // As Excel reads them (measured 2026-12-31): _xHHHH_ is a character, in small letters too, _x005F_
+        // guards an underscore, and what is no whole escape is text.
+        HeaderFooter read = Run(
+                "<headerFooter><oddHeader>a_x000D_b</oddHeader><oddFooter>a_x000d_b</oddFooter>"
+                + "<evenHeader>8/12_x005F_x000D_</evenHeader><evenFooter>a_x0041_b</evenFooter>"
+                + "<firstHeader>a_x00D_ _x000D b</firstHeader><firstFooter>a_x000A_b</firstFooter></headerFooter>")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull();
+
+        read.OddHeader.ShouldBe("a\rb");
+        read.OddFooter.ShouldBe("a\rb");
+        read.EvenHeader.ShouldBe("8/12_x000D_");
+        read.EvenFooter.ShouldBe("aAb");
+        read.FirstHeader.ShouldBe("a_x00D_ _x000D b");
+        read.FirstFooter.ShouldBe("a\nb");
+    }
+
+    [Fact]
     public void An_element_carrying_nothing_still_makes_the_carrier_exist()
     {
         // §4.10: null means the sheet said nothing about printing. A bare `<printOptions/>` is

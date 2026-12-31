@@ -279,6 +279,21 @@ public sealed class HeaderFooterTokenizerTests
     }
 
     [Fact]
+    public void A_carriage_return_is_a_line_break_as_a_line_feed_is_and_the_two_together_are_two()
+    {
+        // Rule 9, off Excel's page.
+        Tokenize("&L\r&1#one\r\ntwo").Left.ShouldBe(
+        [
+            HeaderFooterLineBreakToken.Instance,
+            new HeaderFooterSizeToken(1),
+            new HeaderFooterTextToken("#one"),
+            HeaderFooterLineBreakToken.Instance,
+            HeaderFooterLineBreakToken.Instance,
+            new HeaderFooterTextToken("two"),
+        ]);
+    }
+
+    [Fact]
     public void A_literal_line_feed_inside_a_section_is_a_line_break()
     {
         // Rule 9: "Literal LF inside a section = line break (multi-line sections)". Text tokens never

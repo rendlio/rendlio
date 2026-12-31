@@ -776,7 +776,7 @@ Three properties hold of every member, and each is a decision:
 | `pageMargins/@left`, `@right`, `@top`, `@bottom`, `@header`, `@footer` | `PageMargins.*` (raw inches) | FS-03 §5.4 |
 | `headerFooter/@differentFirst`, `@differentOddEven` | `DifferentFirst`, `DifferentOddEven` | FS-03 §11.3 |
 | `headerFooter/@scaleWithDoc`, `@alignWithMargins` | `ScaleWithDoc`, `AlignWithMargins` | FS-03 §11.4 |
-| `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader`, `firstFooter` | the six strings, **untokenised**, without the blanks around them unless `xml:space="preserve"` (§4.3's reading, and Excel's) | FS-03 §11.1 (tokenizer), §11.2 (field codes) |
+| `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader`, `firstFooter` | the six strings, **untokenised**, without the blanks around them unless `xml:space="preserve"`, and with `_xHHHH_` decoded as in a cell (§5; §4.3's reading, and Excel's) | FS-03 §11.1 (tokenizer), §11.2 (field codes) |
 | `rowBreaks/brk`, `colBreaks/brk` `@id`, `@min`, `@max`, `@man` | `RowBreaks`, `ColumnBreaks` | FS-03 §6.2 |
 
 **Deliberately not carried**, each with the FS-03 row that drops it. All are "ignored silently" in FS-03's own words, so none is a report entry either — FS-00 §3's rule is about deviations from faithful rendering, and an attribute with no print semantics cannot be one.

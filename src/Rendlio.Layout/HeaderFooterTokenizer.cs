@@ -80,9 +80,9 @@ internal static class HeaderFooterTokenizer
         while (at < text.Length)
         {
             char c = text[at];
-            if (c == '\n')
+            if (c is '\n' or '\r')
             {
-                // Rule 9: a literal LF inside a section is a line break.
+                // Rule 9: a literal LF or CR inside a section is a line break, and the two together are two.
                 state.Add(HeaderFooterLineBreakToken.Instance);
                 at++;
                 continue;

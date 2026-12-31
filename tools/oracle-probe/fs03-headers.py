@@ -261,6 +261,11 @@ WORKBOOKS = {
         Sheet("One", 4, shapes=shapes("LHFIRST", "CHEVEN", "RH"), differentFirst=1, differentOddEven=1, firstHeader="&L&Gfirst",
               evenHeader="&C&Geven", oddHeader="&R&Godd"),
         Sheet("Two", 3, shapes=shapes("LH"), differentOddEven=1, evenHeader="&L&Geven", oddHeader="&L&Godd")],
+    "escapes": [
+        Sheet("Label", area=400.0, oddHeader='&C&"Calibri"&10&K000000 Internal use&1#_x000D_', oddFooter='&L_x000D_&1#&"Calibri"&10&K000000 Internal use'),
+        Sheet("Letters", area=400.0, oddHeader="&La_x0041_b&Rsmall _x000d_ letters", oddFooter="&Lfoot_x0026_Rright&C8/12_x005F_x000D_"),
+        Sheet("Breaks", area=400.0, oddHeader="&Lone_x000D__x000A_two&Cone_x000A_two&Rone_x000D_two"),
+        Sheet("None", area=400.0, oddHeader="&L_x000D no&C_x00D_ no&R_X000D_ no")],
     "order": [
         reaching("Whole"), reaching("Half", 76, scale=50), reaching("HalfWhole", 76, scale=50, scaleWithDoc=0), reaching("TwoPages", 60),
         reaching("RightToLeft", rtl=True), Sheet("ChartSheet", area=400.0, chart=True, shapes=shapes("CH", "CF", style="width:200pt;height:250pt"),
