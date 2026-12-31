@@ -155,8 +155,10 @@ public sealed partial class ConversionTests
         // The texts and numbers of the chart, and none of the four colours.
         string page = PageContents(pdf);
         page.ShouldContain(" Tf");
-        page.ShouldNotContain("0.7529 0.7529 0.7529 rg");
-        PageContents(ConvertedWith(string.Empty).Pdf).ShouldContain("0.7529 0.7529 0.7529 rg");
+        string chart = PageContents(ConvertedWith(string.Empty).Pdf);
+        string[] colours =
+            ["1.0000 0.0000 0.0000 rg", "0.7529 0.7529 0.7529 rg", "0.0000 0.0000 1.0000 rg", "0.0000 1.0000 0.0000 rg"];
+        colours.ShouldAllBe(colour => chart.Contains(colour) && !page.Contains(colour));
     }
 
     /// <summary>The Gantt chart alone, <c>A1:W17</c> of a workbook with these rows behind it.</summary>
