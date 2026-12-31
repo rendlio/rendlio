@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-31T12:42:01Z",
+  "generatedAtUtc": "2026-12-31T15:34:04Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -12,7 +12,7 @@
   "run": {
     "date": "2026-12-31",
     "previous": "2026-12-30",
-    "state": "b5e82354359650d09a7b811025381a1fed937bc9"
+    "state": "0934a67f96531ca7b50e2e7b83786a19e20a4b1a"
   },
   "profiles": {
     "ms-fonts": {
@@ -93,42 +93,42 @@
     "ofl-only": {
       "files": 335,
       "bands": {
-        "A": 210,
-        "B": 18,
-        "C": 17,
-        "D": 90
+        "A": 224,
+        "B": 12,
+        "C": 13,
+        "D": 86
       },
-      "acceptablePct": 68.1,
+      "acceptablePct": 70.4,
       "g1": {
-        "denominator": 251,
-        "acceptable": 185,
-        "pct": 73.7
+        "denominator": 252,
+        "acceptable": 193,
+        "pct": 76.6
       },
       "honestFlagging": {
-        "files": 84,
-        "pass": 84,
+        "files": 83,
+        "pass": 83,
         "pct": 100
       },
       "perArea": {
         "PARSE": {
           "files": 335,
-          "acceptablePct": 68.1
+          "acceptablePct": 70.4
         },
         "STY": {
           "files": 332,
-          "acceptablePct": 68.4
+          "acceptablePct": 70.8
         },
         "NUM": {
           "files": 335,
-          "acceptablePct": 68.1
+          "acceptablePct": 70.4
         },
         "LAY": {
           "files": 335,
-          "acceptablePct": 68.1
+          "acceptablePct": 70.4
         },
         "CF": {
           "files": 22,
-          "acceptablePct": 40.9
+          "acceptablePct": 54.5
         },
         "CHT": {
           "files": 27,
@@ -140,7 +140,7 @@
         },
         "TXT": {
           "files": 335,
-          "acceptablePct": 68.1
+          "acceptablePct": 70.4
         },
         "PDF": {
           "files": 18,
@@ -152,7 +152,7 @@
         },
         "REC": {
           "files": 129,
-          "acceptablePct": 57.4
+          "acceptablePct": 59.7
         },
         "LIC": {
           "files": 0,
@@ -170,17 +170,17 @@
           "acceptable": false,
           "criticals": 18,
           "majors": 0,
-          "minors": 2,
+          "minors": 1,
           "g1": false,
           "honestFlagging": "pass"
         },
         {
           "id": "PUB-0003",
-          "band": "B",
-          "acceptable": true,
-          "criticals": 0,
+          "band": "D",
+          "acceptable": false,
+          "criticals": 2,
           "majors": 1,
-          "minors": 10,
+          "minors": 2,
           "g1": true,
           "honestFlagging": null
         },
@@ -236,11 +236,11 @@
         },
         {
           "id": "PUB-0011",
-          "band": "C",
-          "acceptable": false,
+          "band": "A",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 43,
-          "minors": 554,
+          "majors": 0,
+          "minors": 6854,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -319,8 +319,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 127,
-          "majors": 30,
-          "minors": 14,
+          "majors": 28,
+          "minors": 16,
           "g1": true,
           "honestFlagging": null
         },
@@ -356,11 +356,11 @@
         },
         {
           "id": "PUB-0024",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 2,
+          "majors": 0,
+          "minors": 139,
           "g1": true,
           "honestFlagging": null
         },
@@ -398,9 +398,9 @@
           "id": "PUB-0028",
           "band": "D",
           "acceptable": false,
-          "criticals": 4,
-          "majors": 2,
-          "minors": 3,
+          "criticals": 2,
+          "majors": 1,
+          "minors": 28,
           "g1": true,
           "honestFlagging": null
         },
@@ -418,9 +418,9 @@
           "id": "PUB-0030",
           "band": "D",
           "acceptable": false,
-          "criticals": 32,
-          "majors": 0,
-          "minors": 3,
+          "criticals": 31,
+          "majors": 1,
+          "minors": 2,
           "g1": true,
           "honestFlagging": null
         },
@@ -430,7 +430,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 7,
           "g1": true,
           "honestFlagging": null
         },
@@ -488,9 +488,9 @@
           "id": "PUB-0037",
           "band": "D",
           "acceptable": false,
-          "criticals": 9,
+          "criticals": 5,
           "majors": 0,
-          "minors": 176,
+          "minors": 190,
           "g1": true,
           "honestFlagging": null
         },
@@ -500,7 +500,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 10,
           "g1": true,
           "honestFlagging": null
         },
@@ -570,7 +570,7 @@
           "acceptable": false,
           "criticals": 1,
           "majors": 1,
-          "minors": 5,
+          "minors": 57,
           "g1": true,
           "honestFlagging": null
         },
@@ -609,8 +609,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 34,
-          "minors": 2507,
+          "majors": 8,
+          "minors": 10305,
           "g1": true,
           "honestFlagging": null
         },
@@ -658,9 +658,9 @@
           "id": "PUB-0057",
           "band": "D",
           "acceptable": false,
-          "criticals": 60,
+          "criticals": 39,
           "majors": 4,
-          "minors": 0,
+          "minors": 107,
           "g1": true,
           "honestFlagging": null
         },
@@ -740,17 +740,17 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 13,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0066",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 2,
+          "majors": 0,
+          "minors": 40,
           "g1": true,
           "honestFlagging": null
         },
@@ -770,7 +770,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 1,
-          "minors": 57,
+          "minors": 150,
           "g1": true,
           "honestFlagging": null
         },
@@ -778,9 +778,9 @@
           "id": "PUB-0069",
           "band": "D",
           "acceptable": false,
-          "criticals": 6,
-          "majors": 11,
-          "minors": 97,
+          "criticals": 3,
+          "majors": 7,
+          "minors": 160,
           "g1": true,
           "honestFlagging": null
         },
@@ -788,9 +788,9 @@
           "id": "PUB-0070",
           "band": "D",
           "acceptable": false,
-          "criticals": 6,
-          "majors": 11,
-          "minors": 97,
+          "criticals": 3,
+          "majors": 7,
+          "minors": 160,
           "g1": true,
           "honestFlagging": null
         },
@@ -810,7 +810,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 45,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -890,7 +890,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 9,
+          "minors": 24,
           "g1": true,
           "honestFlagging": null
         },
@@ -970,7 +970,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 11,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1026,11 +1026,11 @@
         },
         {
           "id": "PUB-0096",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 2,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 5,
           "g1": true,
           "honestFlagging": null
         },
@@ -1060,7 +1060,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 3,
+          "minors": 70,
           "g1": true,
           "honestFlagging": null
         },
@@ -1116,11 +1116,11 @@
         },
         {
           "id": "PUB-0105",
-          "band": "C",
-          "acceptable": false,
+          "band": "A",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 10,
-          "minors": 12,
+          "majors": 0,
+          "minors": 4251,
           "g1": true,
           "honestFlagging": null
         },
@@ -1150,7 +1150,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 19,
           "g1": true,
           "honestFlagging": null
         },
@@ -1220,7 +1220,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 7,
+          "minors": 25,
           "g1": true,
           "honestFlagging": null
         },
@@ -1230,17 +1230,17 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 12,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0117",
-          "band": "D",
+          "band": "C",
           "acceptable": false,
-          "criticals": 555,
-          "majors": 11,
-          "minors": 238,
+          "criticals": 0,
+          "majors": 10,
+          "minors": 673,
           "g1": true,
           "honestFlagging": null
         },
@@ -1338,9 +1338,9 @@
           "id": "PUB-0127",
           "band": "D",
           "acceptable": false,
-          "criticals": 3,
+          "criticals": 76,
           "majors": 0,
-          "minors": 0,
+          "minors": 22,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1378,19 +1378,19 @@
           "id": "PUB-0131",
           "band": "D",
           "acceptable": false,
-          "criticals": 14,
+          "criticals": 4,
           "majors": 0,
-          "minors": 3,
+          "minors": 39,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0133",
-          "band": "C",
-          "acceptable": false,
+          "band": "A",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 59,
-          "minors": 136,
+          "majors": 0,
+          "minors": 11887,
           "g1": true,
           "honestFlagging": null
         },
@@ -1406,11 +1406,11 @@
         },
         {
           "id": "PUB-0135",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 4,
+          "majors": 0,
+          "minors": 25,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1430,7 +1430,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 10,
           "g1": true,
           "honestFlagging": null
         },
@@ -1476,11 +1476,11 @@
         },
         {
           "id": "PUB-0142",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 2,
-          "majors": 1,
-          "minors": 13,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
+          "majors": 0,
+          "minors": 182,
           "g1": true,
           "honestFlagging": null
         },
@@ -1490,7 +1490,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 8,
           "g1": true,
           "honestFlagging": null
         },
@@ -1506,11 +1506,11 @@
         },
         {
           "id": "PUB-0145",
-          "band": "D",
-          "acceptable": false,
-          "criticals": 2,
+          "band": "A",
+          "acceptable": true,
+          "criticals": 0,
           "majors": 0,
-          "minors": 1,
+          "minors": 7,
           "g1": true,
           "honestFlagging": null
         },
@@ -1536,10 +1536,10 @@
         },
         {
           "id": "PUB-0148",
-          "band": "D",
+          "band": "C",
           "acceptable": false,
-          "criticals": 18,
-          "majors": 1,
+          "criticals": 0,
+          "majors": 4,
           "minors": 55,
           "g1": true,
           "honestFlagging": null
@@ -1620,7 +1620,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 9,
+          "minors": 18,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1708,9 +1708,9 @@
           "id": "PUB-0165",
           "band": "D",
           "acceptable": false,
-          "criticals": 9,
+          "criticals": 1,
           "majors": 0,
-          "minors": 2,
+          "minors": 1,
           "g1": true,
           "honestFlagging": null
         },
@@ -1730,7 +1730,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 10,
           "g1": true,
           "honestFlagging": null
         },
@@ -1760,7 +1760,7 @@
           "acceptable": false,
           "criticals": 0,
           "majors": 3,
-          "minors": 3,
+          "minors": 1,
           "g1": true,
           "honestFlagging": null
         },
@@ -1808,9 +1808,9 @@
           "id": "PUB-0178",
           "band": "D",
           "acceptable": false,
-          "criticals": 3,
+          "criticals": 5,
           "majors": 0,
-          "minors": 22,
+          "minors": 10,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1839,8 +1839,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 34,
-          "majors": 2,
-          "minors": 30,
+          "majors": 1,
+          "minors": 104,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1849,7 +1849,7 @@
           "band": "D",
           "acceptable": false,
           "criticals": 1,
-          "majors": 1,
+          "majors": 0,
           "minors": 7,
           "g1": false,
           "honestFlagging": "pass"
@@ -1866,11 +1866,11 @@
         },
         {
           "id": "PUB-0184",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 3,
+          "majors": 0,
+          "minors": 196,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1879,8 +1879,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 33,
-          "majors": 4,
-          "minors": 10,
+          "majors": 3,
+          "minors": 11,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1888,9 +1888,9 @@
           "id": "PUB-0186",
           "band": "D",
           "acceptable": false,
-          "criticals": 103,
-          "majors": 4,
-          "minors": 10,
+          "criticals": 105,
+          "majors": 3,
+          "minors": 11,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1910,7 +1910,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 37,
+          "minors": 60,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1920,7 +1920,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 5,
+          "minors": 27,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1930,7 +1930,7 @@
           "acceptable": false,
           "criticals": 56,
           "majors": 17,
-          "minors": 37,
+          "minors": 36,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1939,8 +1939,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 33,
-          "minors": 28,
+          "majors": 16,
+          "minors": 1556,
           "g1": true,
           "honestFlagging": null
         },
@@ -1950,7 +1950,7 @@
           "acceptable": false,
           "criticals": 0,
           "majors": 7,
-          "minors": 89,
+          "minors": 185,
           "g1": true,
           "honestFlagging": null
         },
@@ -1960,7 +1960,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 4,
+          "minors": 66,
           "g1": true,
           "honestFlagging": null
         },
@@ -1969,8 +1969,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 60,
-          "majors": 3,
-          "minors": 13,
+          "majors": 2,
+          "minors": 14,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -1990,7 +1990,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 3,
+          "minors": 58,
           "g1": true,
           "honestFlagging": null
         },
@@ -2029,7 +2029,7 @@
           "band": "D",
           "acceptable": false,
           "criticals": 125,
-          "majors": 5,
+          "majors": 4,
           "minors": 43,
           "g1": false,
           "honestFlagging": "pass"
@@ -2098,9 +2098,9 @@
           "id": "PUB-0208",
           "band": "D",
           "acceptable": false,
-          "criticals": 248,
+          "criticals": 247,
           "majors": 9,
-          "minors": 80,
+          "minors": 77,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2119,8 +2119,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 16,
-          "minors": 8,
+          "majors": 3,
+          "minors": 84,
           "g1": true,
           "honestFlagging": null
         },
@@ -2130,7 +2130,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 12,
           "g1": true,
           "honestFlagging": null
         },
@@ -2180,7 +2180,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 13,
           "g1": true,
           "honestFlagging": null
         },
@@ -2220,7 +2220,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 55,
+          "minors": 78,
           "g1": true,
           "honestFlagging": null
         },
@@ -2269,8 +2269,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 12,
-          "minors": 12,
+          "majors": 9,
+          "minors": 397,
           "g1": true,
           "honestFlagging": null
         },
@@ -2299,8 +2299,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 40,
-          "majors": 3,
-          "minors": 6,
+          "majors": 2,
+          "minors": 7,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2316,11 +2316,11 @@
         },
         {
           "id": "PUB-0231",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 2,
-          "minors": 40,
+          "majors": 0,
+          "minors": 42,
           "g1": true,
           "honestFlagging": null
         },
@@ -2346,11 +2346,11 @@
         },
         {
           "id": "PUB-0234",
-          "band": "C",
-          "acceptable": false,
+          "band": "A",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 7,
-          "minors": 1,
+          "majors": 0,
+          "minors": 624,
           "g1": true,
           "honestFlagging": null
         },
@@ -2370,7 +2370,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 11,
           "g1": true,
           "honestFlagging": null
         },
@@ -2380,7 +2380,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 16,
+          "minors": 27,
           "g1": true,
           "honestFlagging": null
         },
@@ -2389,8 +2389,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 14,
-          "majors": 18,
-          "minors": 35,
+          "majors": 15,
+          "minors": 291,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2399,8 +2399,8 @@
           "band": "B",
           "acceptable": true,
           "criticals": 0,
-          "majors": 2,
-          "minors": 3,
+          "majors": 1,
+          "minors": 4,
           "g1": true,
           "honestFlagging": null
         },
@@ -2420,7 +2420,7 @@
           "acceptable": false,
           "criticals": 24,
           "majors": 4,
-          "minors": 13,
+          "minors": 12,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2430,7 +2430,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 74,
           "g1": true,
           "honestFlagging": null
         },
@@ -2470,7 +2470,7 @@
           "acceptable": false,
           "criticals": 18,
           "majors": 0,
-          "minors": 42,
+          "minors": 65,
           "g1": true,
           "honestFlagging": null
         },
@@ -2480,7 +2480,7 @@
           "acceptable": false,
           "criticals": 13,
           "majors": 0,
-          "minors": 35,
+          "minors": 58,
           "g1": true,
           "honestFlagging": null
         },
@@ -2490,7 +2490,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 59,
           "g1": true,
           "honestFlagging": null
         },
@@ -2498,7 +2498,7 @@
           "id": "PUB-0249",
           "band": "D",
           "acceptable": false,
-          "criticals": 52,
+          "criticals": 46,
           "majors": 2,
           "minors": 2,
           "g1": true,
@@ -2520,7 +2520,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 15,
           "g1": true,
           "honestFlagging": null
         },
@@ -2548,9 +2548,9 @@
           "id": "PUB-0254",
           "band": "D",
           "acceptable": false,
-          "criticals": 3,
+          "criticals": 2,
           "majors": 0,
-          "minors": 13,
+          "minors": 6,
           "g1": true,
           "honestFlagging": null
         },
@@ -2560,7 +2560,7 @@
           "acceptable": false,
           "criticals": 0,
           "majors": 274,
-          "minors": 20879,
+          "minors": 20827,
           "g1": true,
           "honestFlagging": null
         },
@@ -2580,7 +2580,7 @@
           "acceptable": false,
           "criticals": 1,
           "majors": 0,
-          "minors": 0,
+          "minors": 9,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2599,8 +2599,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 3,
-          "majors": 2,
-          "minors": 28,
+          "majors": 1,
+          "minors": 29,
           "g1": true,
           "honestFlagging": null
         },
@@ -2610,7 +2610,7 @@
           "acceptable": false,
           "criticals": 2,
           "majors": 0,
-          "minors": 4,
+          "minors": 3,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2619,8 +2619,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 201,
-          "majors": 9,
-          "minors": 502,
+          "majors": 0,
+          "minors": 511,
           "g1": true,
           "honestFlagging": null
         },
@@ -2660,7 +2660,7 @@
           "acceptable": false,
           "criticals": 16,
           "majors": 0,
-          "minors": 29,
+          "minors": 28,
           "g1": true,
           "honestFlagging": null
         },
@@ -2670,7 +2670,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 20,
+          "minors": 49,
           "g1": true,
           "honestFlagging": null
         },
@@ -2680,7 +2680,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 20,
+          "minors": 53,
           "g1": true,
           "honestFlagging": null
         },
@@ -2699,8 +2699,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 12,
-          "minors": 12,
+          "majors": 9,
+          "minors": 397,
           "g1": true,
           "honestFlagging": null
         },
@@ -2740,7 +2740,7 @@
           "acceptable": false,
           "criticals": 8,
           "majors": 0,
-          "minors": 2,
+          "minors": 33,
           "g1": true,
           "honestFlagging": null
         },
@@ -2760,7 +2760,7 @@
           "acceptable": false,
           "criticals": 0,
           "majors": 3,
-          "minors": 8,
+          "minors": 5,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2820,7 +2820,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 7,
           "g1": true,
           "honestFlagging": null
         },
@@ -2858,9 +2858,9 @@
           "id": "PUB-0287",
           "band": "D",
           "acceptable": false,
-          "criticals": 107,
-          "majors": 64,
-          "minors": 247,
+          "criticals": 74,
+          "majors": 44,
+          "minors": 5646,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2890,7 +2890,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 1,
-          "minors": 2,
+          "minors": 21,
           "g1": true,
           "honestFlagging": null
         },
@@ -2910,7 +2910,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 6,
+          "minors": 32,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -2940,17 +2940,17 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 3,
+          "minors": 46,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0300",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 1,
+          "majors": 0,
+          "minors": 83,
           "g1": true,
           "honestFlagging": null
         },
@@ -2979,8 +2979,8 @@
           "band": "D",
           "acceptable": false,
           "criticals": 17,
-          "majors": 2,
-          "minors": 3,
+          "majors": 1,
+          "minors": 4,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -3010,7 +3010,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 23,
           "g1": true,
           "honestFlagging": null
         },
@@ -3020,7 +3020,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 4,
+          "minors": 38,
           "g1": false,
           "honestFlagging": "pass"
         },
@@ -3056,11 +3056,11 @@
         },
         {
           "id": "PUB-0312",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 2,
-          "minors": 7,
+          "majors": 0,
+          "minors": 433,
           "g1": true,
           "honestFlagging": null
         },
@@ -3110,7 +3110,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 10,
           "g1": true,
           "honestFlagging": null
         },
@@ -3170,7 +3170,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 4,
+          "minors": 127,
           "g1": true,
           "honestFlagging": null
         },
@@ -3196,21 +3196,21 @@
         },
         {
           "id": "PUB-0329",
-          "band": "C",
-          "acceptable": false,
+          "band": "B",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 3,
-          "minors": 2,
+          "majors": 2,
+          "minors": 3,
           "g1": true,
           "honestFlagging": null
         },
         {
           "id": "PUB-0330",
-          "band": "C",
-          "acceptable": false,
+          "band": "B",
+          "acceptable": true,
           "criticals": 0,
-          "majors": 3,
-          "minors": 3,
+          "majors": 2,
+          "minors": 4,
           "g1": true,
           "honestFlagging": null
         },
@@ -3219,8 +3219,8 @@
           "band": "C",
           "acceptable": false,
           "criticals": 0,
-          "majors": 4,
-          "minors": 4,
+          "majors": 3,
+          "minors": 43,
           "g1": true,
           "honestFlagging": null
         },
@@ -3260,7 +3260,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 21,
           "g1": true,
           "honestFlagging": null
         },
@@ -3270,7 +3270,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 21,
           "g1": true,
           "honestFlagging": null
         },
@@ -3280,7 +3280,7 @@
           "acceptable": true,
           "criticals": 0,
           "majors": 0,
-          "minors": 2,
+          "minors": 21,
           "g1": true,
           "honestFlagging": null
         },
@@ -3401,8 +3401,8 @@
           "criticals": 0,
           "majors": 0,
           "minors": 9,
-          "g1": false,
-          "honestFlagging": "pass"
+          "g1": true,
+          "honestFlagging": null
         },
         {
           "id": "PUB-0350",
@@ -3426,11 +3426,11 @@
         },
         {
           "id": "PUB-0352",
-          "band": "B",
+          "band": "A",
           "acceptable": true,
           "criticals": 0,
-          "majors": 1,
-          "minors": 7,
+          "majors": 0,
+          "minors": 16,
           "g1": true,
           "honestFlagging": null
         },
@@ -3506,11 +3506,11 @@
         },
         {
           "id": "PUB-0360",
-          "band": "A",
+          "band": "B",
           "acceptable": true,
           "criticals": 0,
-          "majors": 0,
-          "minors": 4,
+          "majors": 1,
+          "minors": 2,
           "g1": false,
           "honestFlagging": "pass"
         }
