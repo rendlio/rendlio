@@ -197,13 +197,16 @@ internal static class ZipCentralDirectory
         bool recordSound = ReadUInt32(header, 10) == entry.LastModified
             && PaddingIsEmpty(ReadExactly(stream, dataOffset - extraLength, extraLength));
 
-        // APPNOTE 4.3.9/4.4.4: with the data-descriptor bit set the local CRC and sizes are
-        // written as zero and repeated after the data, so comparing them to the central values
-        // would reject every archive a streaming producer wrote. The bit itself is cross-checked
-        // above; what the local header asserts here is that it asserts nothing.
+        // APPNOTE 4.3.9/4.4.4: with the data-descriptor bit set the true CRC and sizes stand behind the
+        // data. A streaming producer writes zeros here; EPPlus 4 writes the true values as well, and
+        // other packers the uncompressed size alone. A field that says nothing and one that says what
+        // the directory says both hide nothing, so each may do either; Excel holds them to the same.
+        // The ZIP64 placeholder is neither, and Excel refuses it here too.
         if (entry.HasDataDescriptor)
         {
-            if (ReadUInt32(header, 14) != 0 || ReadUInt32(header, 18) != 0 || ReadUInt32(header, 22) != 0)
+            if (!IsSilentOrTrue(ReadUInt32(header, 14), entry.Crc32)
+                || !IsSilentOrTrue(ReadUInt32(header, 18), entry.CompressedSize)
+                || !IsSilentOrTrue(ReadUInt32(header, 22), entry.UncompressedSize))
             {
                 throw Mismatch(name);
             }
@@ -250,6 +253,12 @@ internal static class ZipCentralDirectory
 
         return (dataOffset, recordSound && VersionIsExplained(localVersion, entry, localUsesZip64));
     }
+
+    /// <summary>
+    /// Whether a field that a data descriptor repeats is left at zero in the local header, or states
+    /// what the central directory records.
+    /// </summary>
+    private static bool IsSilentOrTrue(uint stated, long recorded) => stated == 0 || stated == recorded;
 
     /// <summary>
     /// Whether the local header states a version the file accounts for: the directory's, or ZIP64's

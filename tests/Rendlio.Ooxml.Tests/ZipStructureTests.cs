@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
@@ -11,8 +12,47 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class ZipStructureTests
 {
+    /// <summary>Where the first entry's local header states its CRC; the two sizes follow it.</summary>
+    private const int LocalCrc = 14;
+
+    /// <summary>The CRC and the two sizes.</summary>
+    private const int StatedLength = 12;
+
     private static GuardedPackage Open(byte[] container, ResourceGovernor governor) =>
         GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
+
+    /// <summary>
+    /// One part behind a data descriptor whose local header states, of the three values that follow
+    /// the data, the ones asked for.
+    /// </summary>
+    private static byte[] StreamedStating(bool crc, bool compressedSize, bool uncompressedSize)
+    {
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { UseDataDescriptor = true });
+        int recorded = container.AsSpan().IndexOf("PK"u8) + 16;
+        bool[] stated = [crc, compressedSize, uncompressedSize];
+        for (int field = 0; field < stated.Length; field++)
+        {
+            if (stated[field])
+            {
+                container.AsSpan(recorded + (4 * field), 4).CopyTo(container.AsSpan(LocalCrc + (4 * field)));
+            }
+        }
+
+        return container;
+    }
+
+    private static void ShouldBeMismatch(byte[] container, string what)
+    {
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        InvalidContainerException exception =
+            Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]), what);
+        exception.Fault.Code.ShouldBe(SecurityWarnings.LocalHeaderMismatch, what);
+        exception.Fault.ExitCode.ShouldBe(3, what);
+        exception.Message.ShouldContain("xl/workbook.xml");
+    }
 
     [Fact]
     public void An_entry_written_with_a_data_descriptor_opens_and_reads_back()
@@ -57,23 +97,71 @@ public sealed class ZipStructureTests
         Encoding.UTF8.GetString(bytes.ToArray()).ShouldBe("<w/>");
     }
 
-    [Fact]
-    public void A_data_descriptor_entry_whose_local_header_still_asserts_sizes_is_W8007()
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public void A_data_descriptor_entry_may_state_the_true_values_ahead_of_its_data_too(
+        bool crc,
+        bool compressedSize,
+        bool uncompressedSize)
     {
-        // The other side of the carve-out. Bit 3 means "the local header asserts nothing"; an
-        // entry that sets the bit and then writes a CRC and sizes anyway is contradicting
-        // itself, and that is exactly the overlap a differential-parsing trick lives in.
-        byte[] container = ZipBuilder.Build(
-            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { ExtraFlags = 0x0008 });
+        // All three is what EPPlus 4.5.3.3 writes for every part, and the uncompressed size alone what
+        // 64667.xlsx and MalformedSSTCount.xlsx of Apache POI's own test files hold. Excel 16.0.20625
+        // opens each of these five spellings (measured 2026-12-31).
+        byte[] container = StreamedStating(crc, compressedSize, uncompressedSize);
 
         using ResourceGovernor governor = GuardedRun.Governor();
         using GuardedPackage package = Open(container, governor);
+        using MemoryStream bytes = package.OpenPart(package.Parts[0]);
 
-        InvalidContainerException exception =
-            Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]));
-        exception.Fault.Code.ShouldBe(SecurityWarnings.LocalHeaderMismatch);
-        exception.Fault.ExitCode.ShouldBe(3);
-        exception.Message.ShouldContain("xl/workbook.xml");
+        Encoding.UTF8.GetString(bytes.ToArray()).ShouldBe("<w/>");
+    }
+
+    [Fact]
+    public void A_data_descriptor_entry_that_states_anything_else_ahead_of_its_data_is_W8007()
+    {
+        // The other side of the carve-out: a header that says neither nothing nor what the directory
+        // says is the overlap a differential-parsing trick lives in. Every byte of the three fields;
+        // Excel refuses each field that is off by one (measured 2026-12-31).
+        byte[] sound = StreamedStating(crc: true, compressedSize: true, uncompressedSize: true);
+
+        for (int at = LocalCrc; at < LocalCrc + StatedLength; at++)
+        {
+            byte[] forged = [.. sound];
+            forged[at] ^= 0x01;
+
+            ShouldBeMismatch(forged, $"byte {at} of the local header");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_ZIP64_placeholder_ahead_of_a_data_descriptor_is_W8007(bool trueSizesInExtra)
+    {
+        // Apache POI writes this with Zip64Mode.AlwaysWithCompatibility, zeros in the extra field.
+        // Excel 16.0.20625 opens neither the file POI 5.4.1 wrote so nor one whose extra field holds
+        // the true sizes (measured 2026-12-31).
+        byte[] sizes = new byte[20];
+        BinaryPrimitives.WriteUInt16LittleEndian(sizes, 0x0001);
+        BinaryPrimitives.WriteUInt16LittleEndian(sizes.AsSpan(2), 16);
+        if (trueSizesInExtra)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(sizes.AsSpan(4), 4);
+            BinaryPrimitives.WriteInt64LittleEndian(sizes.AsSpan(12), 4);
+        }
+
+        byte[] container = ZipBuilder.Build(ZipEntrySpec.Text("xl/workbook.xml", "<w/>", ZipMethod.Stored) with
+        {
+            UseDataDescriptor = true,
+            LocalExtra = sizes,
+        });
+        container.AsSpan(LocalCrc + 4, 8).Fill(0xFF);
+
+        ShouldBeMismatch(container, "the placeholders");
     }
 
     [Fact]

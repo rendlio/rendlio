@@ -220,6 +220,18 @@ public sealed class DamagedPartTests
     }
 
     [Fact]
+    public void A_streamed_part_that_states_its_checksum_and_sizes_ahead_of_the_data_too_is_sound()
+    {
+        // What EPPlus 4.5.3.3 writes for every part: nothing to name, whether the part is read or not.
+        byte[] container = WithDescriptor(Written, signature: true, wideSizes: false);
+        int recorded = container.AsSpan().IndexOf("PK"u8) + 16;
+        container.AsSpan(recorded, 12).CopyTo(container.AsSpan(FirstLocalCrc));
+
+        Run(container, "read.xml").ShouldBeEmpty();
+        Run(container).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_streamed_part_with_ordinary_sizes_does_not_explain_another_version()
     {
         byte[] container = WithDescriptor(Written, signature: true, wideSizes: false);
