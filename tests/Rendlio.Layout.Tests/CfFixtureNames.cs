@@ -36,6 +36,12 @@ internal static class CfFixtureNames
     /// <summary>FS-04 §9.4's axes: shared and stated ends, dates, right to left, hidden cells.</summary>
     internal const string SparklineAxes = "CF/sparkline-axes";
 
+    /// <summary>The sheet of <see cref="SparklineAxes"/> that has the charts.</summary>
+    internal const string SparklineAxesSheet = "Axes";
+
+    /// <summary>The sheet beside it, whose cells some of the charts read.</summary>
+    internal const string SparklineAxesSecondSheet = "Elsewhere";
+
     /// <summary>FS-04 §5.10's icon rules of the x14 half: stars, triangles, boxes, sets put together.</summary>
     internal const string IconSetsNewer = "CF/icon-sets-newer";
 
@@ -318,21 +324,22 @@ internal static class CfFixtureNames
 
     /// <summary>
     /// The sheet a fixture's CF assertions are made against when its caller names none —
-    /// <see cref="CellIsComputed"/>'s rule sheet, and <see langword="null"/> for every other id.
+    /// <see cref="CellIsComputed"/>'s rule sheet, the sheet with the charts of <see cref="SparklineAxes"/>, and
+    /// <see langword="null"/> for every other id.
     /// </summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
     /// <returns>The sheet name, or <see langword="null"/> to take the workbook's only sheet.</returns>
     /// <remarks>
-    /// <para><b>One fixture answers non-null</b>, and it is not a convenience: FS-04 §5.1's
-    /// sheet-qualified operand names a sheet, and a workbook stating one sheet would give it nothing
-    /// to name. So <see cref="CellIsComputed"/> is read through the sheet its rules live on whether
-    /// or not the caller knows it has two.</para>
-    /// <para><b>Two CF workbooks declare a second sheet; only this one defaults through here.</b>
+    /// <para><b>Two fixtures answer non-null</b>, and it is not a convenience: FS-04 §5.1's
+    /// sheet-qualified operand names a sheet, and §9.4 has a rule for values that stand on another one, so a
+    /// workbook stating one sheet would give them nothing to name. Both are read through the sheet their
+    /// rules or charts live on whether or not the caller knows there are two.</para>
+    /// <para><b>Three CF workbooks declare a second sheet; one does not default through here.</b>
     /// <see cref="DefinedNameToday"/> declares two as well — a sheet-scoped defined name cannot
     /// exist without a sheet to scope it to — but neither of its sheets is <em>the</em> one to
     /// evaluate: the shadowing across the pair is what that fixture is about, so both are visited
     /// and <see cref="AllSheets"/> names them outright rather than defaulting through here. Every
-    /// CF workbook other than those two states exactly one sheet and <c>CfRun</c> asserts so, which
+    /// CF workbook other than those three states exactly one sheet and <c>CfRun</c> asserts so, which
     /// is what keeps a second appearing by accident from silently making an assertion about an
     /// arbitrary half of a workbook.</para>
     /// <para>Read by <c>CfRun.Of</c> as the default, so the whole-set walks —
@@ -340,7 +347,9 @@ internal static class CfFixtureNames
     /// evaluate this fixture's rule sheet without each of them having to know it has two.</para>
     /// </remarks>
     internal static string? EvaluatedSheetOf(string fixture) =>
-        string.Equals(fixture, CellIsComputed, StringComparison.Ordinal) ? CellIsComputedSheet : null;
+        string.Equals(fixture, CellIsComputed, StringComparison.Ordinal) ? CellIsComputedSheet
+        : string.Equals(fixture, SparklineAxes, StringComparison.Ordinal) ? SparklineAxesSheet
+        : null;
 
     /// <summary>Every fixture FS-04's evaluation front asserts against.</summary>
     internal static IReadOnlyList<string> All =>

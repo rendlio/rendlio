@@ -159,7 +159,7 @@ public sealed class SparklineReaderTests
         groups[8].ManualMax.ShouldBeNull();
 
         groups[4].RightToLeft.ShouldBeTrue();
-        groups[^1].DisplayHidden.ShouldBeTrue();
+        groups[22].DisplayHidden.ShouldBeTrue();
 
         // Dates: a flag without a range, and a range with it.
         (groups[7].DateAxis, groups[7].Dates).ShouldBe((true, null));
@@ -292,7 +292,8 @@ public sealed class SparklineReaderTests
 
     private static IReadOnlyList<SparklineGroup> Groups(string fixture) => Read(fixture).SparklineGroups;
 
-    private static Sheet Read(string fixture) => Run(fixture).Only.Sheet;
+    /// <summary>The sheet with the charts, which is the first of a workbook that has a second one.</summary>
+    private static Sheet Read(string fixture) => Run(fixture).Contents[0].Sheet;
 
     private static WorksheetRunResult Run(string fixture) =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture));

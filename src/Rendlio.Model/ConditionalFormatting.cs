@@ -699,8 +699,9 @@ public sealed record CfRuleExtension(
     CfUnreadX14Content UnreadContent)
 {
     /// <summary>
-    /// <c>@priority</c> when it is a positive number. A rule that states one stands by itself, beside the
-    /// classic ones; one that states none only adds to the classic rule of its id (§1, measured).
+    /// <c>@priority</c>, any whole number, zero and below among them. A rule that states one stands by
+    /// itself, beside the classic ones; one that states none only adds to the classic rule of its id (§1,
+    /// measured).
     /// </summary>
     public int? Priority { get; init; }
 

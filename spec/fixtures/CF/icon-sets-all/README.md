@@ -31,8 +31,8 @@ The thresholds are chosen so the five values reach **every** position of the row
 A set whose top or bottom glyph no cell selected would leave that position of §5.10's table asserted
 by nothing.
 
-Every rule states `n` cfvos for its `n` icons, and **the first is `percent 0`** — §5.10's convention,
-which the walk never reads because its `i == 0` clause answers true on its own.
+Every rule states `n` cfvos for its `n` icons, and **the first is `percent 0`**, as Excel writes it: every
+value reaches it. `CF/icon-sets-newer` has rules with another one.
 
 ## The rules
 

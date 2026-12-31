@@ -20,19 +20,23 @@ internal sealed class SparklineValues
     private readonly Sheet _ownSheet;
     private readonly IReadOnlyList<Sheet> _sheets;
     private readonly Dictionary<string, SheetCells?> _named = new(StringComparer.Ordinal);
+    private readonly int _activeTab;
     private SheetCells? _own;
+    private LoadOrder? _order;
 
     /// <summary>Creates the lookup for one sheet's sparklines.</summary>
     /// <param name="ownSheet">The sheet they are on — what an unqualified <c>xm:f</c> means (§9.1).</param>
     /// <param name="sheets">The workbook's sheets, for a qualified reference's target.</param>
+    /// <param name="activeTab">The <see cref="Sheet.Index"/> of the workbook's active sheet.</param>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    internal SparklineValues(Sheet ownSheet, IReadOnlyList<Sheet> sheets)
+    internal SparklineValues(Sheet ownSheet, IReadOnlyList<Sheet> sheets, int activeTab = 0)
     {
         ArgumentNullException.ThrowIfNull(ownSheet);
         ArgumentNullException.ThrowIfNull(sheets);
 
         _ownSheet = ownSheet;
         _sheets = sheets;
+        _activeTab = activeTab;
     }
 
     /// <summary>One sparkline's points, each in its slot, or why it has none.</summary>
@@ -91,6 +95,29 @@ internal sealed class SparklineValues
         return series;
     }
 
+    /// <summary>
+    /// Whether Excel has worked out the axis of a group while the cells of one of its sparklines were still
+    /// blank to it (§9.4, measured).
+    /// </summary>
+    /// <param name="group">The group, one of the sheet's.</param>
+    /// <param name="sparkline">The sparkline.</param>
+    /// <returns>
+    /// Whether the sheet of its values is loaded after its own, and another group is met between the two; but
+    /// at dates that are not there yet either, nothing is worked out.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal bool AreBlankAtFirst(SparklineGroup group, Sparkline sparkline)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(sparkline);
+
+        _order ??= LoadOrder.Of(_sheets, _activeTab, _ownSheet.Name);
+        int values = _order.At(sparkline.SheetName);
+        return values > _order.Own
+            && (values > _order.NextWithGroups || !ReferenceEquals(group, _ownSheet.SparklineGroups[^1]))
+            && !(group.DateAxis && _order.At(group.Dates?.SheetName) > _order.Own);
+    }
+
     private static SparklineValue Worth(CellValue value) => value switch
     {
         CellValue.Number number => new SparklineValue(number.Value),
@@ -133,6 +160,35 @@ internal sealed class SparklineValues
         internal bool IsHidden(CellRef cell) =>
             _hiddenColumns.Contains(cell.Col1)
             || SheetGridBuilder.RowIsHidden(Values.RowAt(cell.Row1), sheet.Format.ZeroHeight);
+    }
+
+    /// <summary>
+    /// The order in which Excel loads the sheets: the active one first, then the others as their tabs stand.
+    /// </summary>
+    /// <param name="Places">The place of each sheet, by its name.</param>
+    /// <param name="Own">The place of the sheet the sparklines are on.</param>
+    /// <param name="NextWithGroups">The place of the first sheet after it that has sparklines too.</param>
+    private sealed record LoadOrder(IReadOnlyDictionary<string, int> Places, int Own, int NextWithGroups)
+    {
+        internal static LoadOrder Of(IReadOnlyList<Sheet> sheets, int activeTab, string own)
+        {
+            var places = new Dictionary<string, int>(StringComparer.Ordinal);
+            int next = int.MaxValue;
+            foreach (Sheet sheet in sheets.OrderBy(sheet => sheet.Index != activeTab))
+            {
+                int place = places.Count;
+                if (places.TryAdd(sheet.Name, place) && sheet.SparklineGroups.Count > 0
+                    && next == int.MaxValue && places.TryGetValue(own, out int here) && here < place)
+                {
+                    next = place;
+                }
+            }
+
+            return new LoadOrder(places, places.GetValueOrDefault(own, -1), next);
+        }
+
+        /// <summary>The place of the sheet a reference names, which is the sparklines' own where it names none.</summary>
+        internal int At(string? name) => name is null ? Own : Places.GetValueOrDefault(name, -1);
     }
 
     /// <summary>The cells of one row or one column of a sheet, counted from its first.</summary>

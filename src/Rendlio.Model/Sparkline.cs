@@ -213,13 +213,11 @@ public sealed record SparklineGroup(
     /// <remarks>Measured with Excel 16.0.20625 on 30 December 2026: it opens 1584 and refuses 1585.</remarks>
     public const double MaxLineWeightPt = 1584.0;
 
-    /// <summary>Whether any of §9.5's five per-point marks is switched on.</summary>
+    /// <summary>Whether any of §9.5's six per-point marks is switched on.</summary>
     /// <remarks>
-    /// The question §9.5 asks before it draws a marker at all: "a line group's points are marked
-    /// when <b>any</b> of <c>@markers</c>, <c>@high</c>, <c>@low</c>, <c>@first</c> or <c>@last</c>
-    /// is set". <see cref="ShowNegative"/> is deliberately not one of them — it recolours a mark
-    /// that is already drawn rather than adding one, which is why §9.5 puts it at the top of the
-    /// colour ladder and outside this disjunction.
+    /// The question §9.5 asks before it draws a marker at all: a line group's points are marked when any of
+    /// <c>@markers</c>, <c>@high</c>, <c>@low</c>, <c>@first</c>, <c>@last</c> or <c>@negative</c> selects them.
     /// </remarks>
-    public bool HasPointMarks => ShowMarkers || ShowHigh || ShowLow || ShowFirst || ShowLast;
+    public bool HasPointMarks =>
+        ShowMarkers || ShowHigh || ShowLow || ShowFirst || ShowLast || ShowNegative;
 }

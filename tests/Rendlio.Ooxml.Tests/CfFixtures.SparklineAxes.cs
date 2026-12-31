@@ -9,7 +9,7 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// The data stands in <c>A:G</c> and the charts in <c>I:L</c>, one page in all, so that one export shows
-/// every rule.
+/// every rule. A second sheet holds the values of the charts for which it matters that they are elsewhere.
 /// </remarks>
 internal static partial class CfFixtures
 {
@@ -19,10 +19,13 @@ internal static partial class CfFixtures
     /// <summary>The sheet name <see cref="SparklineAxes"/> declares.</summary>
     internal const string SparklineAxesSheet = "Axes";
 
+    /// <summary>The sheet beside it, whose cells some of the charts read.</summary>
+    internal const string SparklineAxesSecondSheet = "Elsewhere";
+
     /// <summary>One group of <see cref="SparklineAxes"/>.</summary>
     /// <param name="Attributes">The attributes of its start tag.</param>
     /// <param name="Dates">The range its <c>xm:f</c> names, or null for a group without one.</param>
-    /// <param name="Sparklines">The range and the host of each sparkline.</param>
+    /// <param name="Sparklines">The range and the host of each sparkline; a range may name its sheet.</param>
     private sealed record AxisGroup(
         string Attributes,
         string? Dates,
@@ -53,6 +56,16 @@ internal static partial class CfFixtures
         (14, ["20"]),
         (15, ["40"]),
         (16, ["10", "50", "30", "20", "40", "25", "90"]),
+        (17, ["20", "40", "60", "80", "50", "30"]),
+        (18, ["-20", "-40", "-60", "-80", "-50", "-30"]),
+    ];
+
+    /// <summary>The rows of <see cref="SparklineAxesSecondSheet"/>.</summary>
+    private static readonly (int Row, string[] Cells)[] ElsewhereRows =
+    [
+        (1, ["20", "40", "60", "80", "50", "30"]),
+        (2, ["-20", "-40", "-60", "-80", "-50", "-30"]),
+        (3, ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#N/A"]),
     ];
 
     private static readonly AxisGroup[] AxisGroups =
@@ -89,6 +102,18 @@ internal static partial class CfFixtures
 
         new("""displayEmptyCellsAs="gap" markers="1" """, null, ("A10:A15", "I10"), ("A16:G16", "I16")),
         new("""displayEmptyCellsAs="gap" markers="1" displayHidden="1" """, null, ("A10:A15", "J10"), ("A16:G16", "J16")),
+
+        // One shared end, blank cells as zero: values of the sheet behind bring zero in where another group
+        // follows, those beside the chart do not, and a chart of #N/A alone changes nothing.
+        new("""type="column" displayXAxis="1" minAxisType="group" """, null, ("Elsewhere!A1:F1", "I17")),
+        new("""type="column" displayXAxis="1" minAxisType="group" """, null, ("A17:F17", "J17")),
+        new("""type="column" minAxisType="group" """, null, ("Elsewhere!A1:F1", "K17"), ("Elsewhere!A3:F3", "L17")),
+        new("""type="column" displayXAxis="1" maxAxisType="group" """, null, ("Elsewhere!A2:F2", "I18")),
+        new("""type="column" displayXAxis="1" maxAxisType="group" """, null, ("A18:F18", "J18")),
+
+        // The negative points of a line, alone and beside the highest.
+        new("""displayEmptyCellsAs="gap" negative="1" """, null, ("A2:F2", "K18")),
+        new("""displayEmptyCellsAs="gap" negative="1" high="1" """, null, ("A2:F2", "L18")),
     ];
 
     /// <summary>Builds <see cref="SparklineAxes"/>.</summary>
@@ -96,22 +121,10 @@ internal static partial class CfFixtures
     private static byte[] BuildSparklineAxes()
     {
         var xml = new StringBuilder();
-        xml.Append(SheetOpenX14("A1:L16"));
+        xml.Append(SheetOpenX14("A1:L18"));
         xml.Append("""<cols><col min="1" max="6" width="6" customWidth="1"/><col min="7" max="7" width="6" hidden="1" customWidth="1"/><col min="8" max="8" width="2" customWidth="1"/><col min="9" max="12" width="10" customWidth="1"/></cols>""");
-        xml.Append("<sheetData>");
-        foreach ((int row, string[] cells) in AxisRows)
-        {
-            string hidden = row == 12 ? " hidden=\"1\"" : string.Empty;
-            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row}" ht="36" customHeight="1"{hidden}>""");
-            for (int at = 0; at < cells.Length; at++)
-            {
-                xml.Append(AxisCell(ColumnName(at + 1) + row.ToString(CultureInfo.InvariantCulture), cells[at]));
-            }
-
-            xml.Append("</row>");
-        }
-
-        xml.Append(CultureInfo.InvariantCulture, $"""</sheetData><extLst><ext uri="{SparklineReader.X14SparklineUri}"><x14:sparklineGroups>""");
+        AppendAxisRows(xml, AxisRows, hidden: 12);
+        xml.Append(CultureInfo.InvariantCulture, $"""<extLst><ext uri="{SparklineReader.X14SparklineUri}"><x14:sparklineGroups>""");
         foreach (AxisGroup group in AxisGroups)
         {
             xml.Append(CultureInfo.InvariantCulture, $"<x14:sparklineGroup {group.Attributes.TrimEnd()}>{SparklineColorChildren}");
@@ -125,14 +138,42 @@ internal static partial class CfFixtures
             {
                 xml.Append(
                     CultureInfo.InvariantCulture,
-                    $"<x14:sparkline><xm:f>{SparklineAxesSheet}!{source}</xm:f><xm:sqref>{host}</xm:sqref></x14:sparkline>");
+                    $"<x14:sparkline><xm:f>{(source.Contains('!', StringComparison.Ordinal) ? source : $"{SparklineAxesSheet}!{source}")}</xm:f><xm:sqref>{host}</xm:sqref></x14:sparkline>");
             }
 
             xml.Append("</x14:sparklines></x14:sparklineGroup>");
         }
 
         xml.Append("</x14:sparklineGroups></ext></extLst></worksheet>");
-        return Package(SparklineAxesSheet, xml.ToString(), MinimalStyles());
+
+        var elsewhere = new StringBuilder(SheetOpen("A1:F3"));
+        AppendAxisRows(elsewhere, ElsewhereRows, hidden: null);
+        elsewhere.Append("</worksheet>");
+        return TwoSheetPackage(
+            SparklineAxesSheet,
+            xml.ToString(),
+            SparklineAxesSecondSheet,
+            elsewhere.ToString(),
+            MinimalStyles());
+    }
+
+    /// <summary>The <c>sheetData</c> of one of the two sheets.</summary>
+    private static void AppendAxisRows(StringBuilder xml, IEnumerable<(int Row, string[] Cells)> rows, int? hidden)
+    {
+        xml.Append("<sheetData>");
+        foreach ((int row, string[] cells) in rows)
+        {
+            string flag = row == hidden ? " hidden=\"1\"" : string.Empty;
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{row}" ht="36" customHeight="1"{flag}>""");
+            for (int at = 0; at < cells.Length; at++)
+            {
+                xml.Append(AxisCell(ColumnName(at + 1) + row.ToString(CultureInfo.InvariantCulture), cells[at]));
+            }
+
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData>");
     }
 
     /// <summary>One cell: a number, a text, a truth value, an error, or none for the empty string.</summary>

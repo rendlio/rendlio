@@ -131,8 +131,7 @@ internal sealed class ConditionalFormattingReader
     private const string SqrefElement = "sqref";
 
     /// <summary>
-    /// <c>x14:cfIcon</c> — §5.10's per-position custom icon. Never read; the name exists so the
-    /// carrier can say which unread element it met (FS-04 Open 14).
+    /// <c>x14:cfIcon</c> — §5.10's per-position custom icon.
     /// </summary>
     private const string CustomIconElement = "cfIcon";
 

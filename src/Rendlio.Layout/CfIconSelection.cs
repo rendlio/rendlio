@@ -8,8 +8,9 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para><b>Measured</b> (build 16.0.20625, <c>tools/oracle-probe/fs04-cf-paint-author.py</c>, sheets
-/// <c>IconCount</c> and <c>NewerIcons</c>): rules whose set or whose number of thresholds or of icons is not
-/// what the schema asks for, over eight values from below zero to the highest.</para>
+/// <c>IconCount</c>, <c>IconFirst</c> and <c>NewerIcons</c>): rules whose set or whose number of thresholds
+/// or of icons is not what the schema asks for, and rules whose first threshold some value does not reach,
+/// over eight values from below zero to the highest.</para>
 /// <para><b>The set table is the asset's, not this file's.</b> <c>spec/icons/cf-icons.json</c>
 /// carries both halves of §5.10's table — the glyph geometry per icon id and which ids each set
 /// names in threshold order. The lookup is ordinal and case-sensitive, which is that type's documented
@@ -20,7 +21,10 @@ internal static class CfIconSelection
     /// <summary>The set of an <c>@iconSet</c> that names none, which is also the attribute's default.</summary>
     internal const string DefaultSetName = "3TrafficLights1";
 
-    /// <summary>The icon id of a position that shows none: an <c>x14:cfIcon</c> of the set <c>NoIcons</c>.</summary>
+    /// <summary>
+    /// The icon id of a cell that shows none: its position's <c>x14:cfIcon</c> is of the set <c>NoIcons</c>, or
+    /// its value does not reach the first threshold.
+    /// </summary>
     internal const string NoIcon = "none";
 
     /// <summary>The set an <c>x14:cfIcon</c> names to show nothing.</summary>
@@ -63,16 +67,21 @@ internal static class CfIconSelection
     /// The rule's §4 <c>formula</c> thresholds, resolved once through the external engine and
     /// positional against <paramref name="icons"/>'s cfvos.
     /// </param>
-    /// <returns>§5.10's <c>idx</c>, and the icon id the set names once <c>@reverse</c> is applied.</returns>
+    /// <returns>
+    /// §5.10's <c>idx</c>, and the icon id the set names once <c>@reverse</c> is applied; −1 and
+    /// <see cref="NoIcon"/> for a value that reaches no threshold.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="icons"/> or <paramref name="statistics"/> is null.</exception>
     /// <remarks>
     /// <para><b>The set says how many positions there are, and not the file.</b> A threshold past the
     /// set's last position is not read. A position without a threshold is one the value takes when it is
     /// above zero. A custom set is one of so many positions too, which show the icons it names, and its own
     /// where it names none.</para>
-    /// <para><b>The first cfvo is never resolved.</b> §5.10: "the first is by convention
-    /// <c>percent 0</c> and is taken literally". The walk ends above it, so <c>t_0</c> is not read —
-    /// a first cfvo that would resolve to something else through §4 changes no cell's icon.</para>
+    /// <para><b>The first cfvo counts like the others.</b> Excel writes <c>percent 0</c> there, which every
+    /// value reaches. Where a file states something else, a value below it has no icon, and the rule has the
+    /// cell all the same: no later icon rule draws in it (measured).</para>
+    /// <para><b><c>min</c> and <c>max</c> are zero here</b>, at every position and whatever number stands beside
+    /// them (measured). No dialog of Excel writes them into an icon set.</para>
     /// <para><b>A null threshold is unreachable here.</b> <see cref="CfCfvo.Resolve"/> returns null
     /// only where §4's definition has no value, which needs a domain holding no number; a numeric
     /// cell a rule covers is inside that rule's own domain by construction. The comparison is written to
@@ -94,14 +103,15 @@ internal static class CfIconSelection
 
         CfIconSet set = SetOf(icons);
 
-        int index = 0;
-        for (int at = set.Icons.Count - 1; at >= 1; at--)
+        int index = set.Icons.Count - 1;
+        while (index >= 0 && !Reaches(index))
         {
-            if (Reaches(at))
-            {
-                index = at;
-                break;
-            }
+            index--;
+        }
+
+        if (index < 0)
+        {
+            return (index, NoIcon);
         }
 
         int position = icons.Reverse && icons.CustomIcons is null ? set.Icons.Count - 1 - index : index;
@@ -116,8 +126,10 @@ internal static class CfIconSelection
             }
 
             Cfvo cfvo = icons.Cfvos[at];
-            return CfCfvo.Resolve(cfvo, statistics, prepared?.ThresholdAt(at)) is double threshold
-                && (cfvo.Gte ? value >= threshold : value > threshold);
+            double? resolved = cfvo.Type is CfvoType.Min or CfvoType.Max
+                ? 0d
+                : CfCfvo.Resolve(cfvo, statistics, prepared?.ThresholdAt(at));
+            return resolved is double threshold && (cfvo.Gte ? value >= threshold : value > threshold);
         }
     }
 

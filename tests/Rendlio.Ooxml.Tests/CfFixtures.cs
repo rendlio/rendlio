@@ -3213,8 +3213,7 @@ internal static partial class CfFixtures
 
         xml.Append('>');
 
-        // §5.10: "the first is by convention `percent 0` and is taken literally". It carries no
-        // @gte, because no walk ever reads it — i == 0 answers true on its own.
+        // The first as Excel writes it, which every value reaches; so it needs no @gte.
         xml.Append("""<cfvo type="percent" val="0"/>""");
 
         string type = rule.Num ? "num" : "percent";

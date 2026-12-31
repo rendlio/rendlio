@@ -86,7 +86,7 @@ public sealed class SparklineLayerTests
         foreach (string fixture in All)
         {
             CfRunResult run = CfRun.Of(fixture);
-            SparklineLayer.Plan(run.Sheet, [run.Sheet], run.Builder);
+            SparklineLayer.Plan(run.Sheet, SparklineProbe.Sheets(fixture, run.Sheet), run.Builder);
             CfRun.Seal(run.Builder).Warnings.ShouldBeEmpty(fixture);
         }
     }
@@ -315,13 +315,13 @@ public sealed class SparklineLayerTests
     private static IReadOnlyList<SparklineCell> Plan(string fixture)
     {
         CfRunResult run = CfRun.Of(fixture);
-        return SparklineLayer.Plan(run.Sheet, [run.Sheet], run.Builder);
+        return SparklineLayer.Plan(run.Sheet, SparklineProbe.Sheets(fixture, run.Sheet), run.Builder);
     }
 
     private static IReadOnlyList<FeatureEntry> Report(string fixture)
     {
         CfRunResult run = CfRun.Of(fixture);
-        SparklineLayer.Plan(run.Sheet, [run.Sheet], run.Builder);
+        SparklineLayer.Plan(run.Sheet, SparklineProbe.Sheets(fixture, run.Sheet), run.Builder);
         return Sparklines(run.Resealed());
     }
 

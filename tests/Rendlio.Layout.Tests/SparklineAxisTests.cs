@@ -16,6 +16,14 @@ public sealed class SparklineAxisTests
 {
     private const double Tolerance = 1e-9;
 
+    /// <summary>Where the axis of values from 20 to 45 begins that does not take in zero: 1 % of its height below 20.</summary>
+    private const double LowWithRoom = 20d - (25d / 99d);
+
+    private static readonly CellValue Na = new CellValue.Error(CellError.NA);
+
+    /// <summary>A group that is there for being the last one of its sheet, with no chart that could be asked about.</summary>
+    private static SparklineGroup Follower => SparklineProbe.Group(SparklineType.Line) with { Sparklines = [] };
+
     private static readonly Rgba Series = Rgba.FromRgb(0x1F, 0x77, 0xB4);
     private static readonly Rgba Negative = Rgba.FromRgb(0xD6, 0x27, 0x28);
     private static readonly Rgba First = Rgba.FromRgb(0x2C, 0xA0, 0x2C);
@@ -53,6 +61,162 @@ public sealed class SparklineAxisTests
         Up(lower[3].Rect.Y).ShouldBe(35d / 90d, Tolerance);
         Up(lower[5].Rect.Y + lower[5].Rect.H).ShouldBe(0d, Tolerance);
         lower[5].Rgba.ShouldBe(Negative.Value);
+    }
+
+    [Fact]
+    public void One_shared_end_takes_in_zero_where_the_values_stand_on_a_sheet_behind()
+    {
+        // Measured: 20 to 80 on another sheet, and blank cells count as zero. Excel's axis runs from 0, and of
+        // the same numbers beside the chart it runs from 20.
+        Bars("I17").Select(Tall).ShouldBe([0.25, 0.5, 0.75, 1d, 0.625, 0.375], Tolerance);
+        Up(Fixture["I17"].OfType<IrLineOp>().ShouldHaveSingleItem().Y1).ShouldBe(0d, Tolerance);
+        Tall(Bars("J17")[0]).ShouldBe(0.01, 1e-6);
+        Fixture["J17"].OfType<IrLineOp>().ShouldBeEmpty();
+
+        // The mirror of it at the upper end.
+        Bars("I18").Select(Tall).ShouldBe([0.25, 0.5, 0.75, 1d, 0.625, 0.375], Tolerance);
+        Up(Fixture["I18"].OfType<IrLineOp>().ShouldHaveSingleItem().Y1).ShouldBe(1d, Tolerance);
+        Tall(Bars("J18")[0]).ShouldBe(0.01, 1e-6);
+        Fixture["J18"].OfType<IrLineOp>().ShouldBeEmpty();
+
+        // A chart without any value draws nothing, and leaves the axis of the others as it is.
+        Tall(Bars("K17")[0]).ShouldBe(0.25, Tolerance);
+        Fixture["L17"].ShouldBeEmpty();
+    }
+
+    [Theory]
+
+    // * marks a chart whose values stand on its own sheet, N holds #N/A alone. Read off Excel's own export, of
+    // groups that another one follows on their sheet.
+    [InlineData("P", true)]
+    [InlineData("P*", false)]
+    [InlineData("P,P*", true)]
+    [InlineData("P*,P", true)]
+    [InlineData("N,P", true)]
+    [InlineData("P,N", true)]
+    public void One_chart_with_values_of_another_sheet_is_enough_for_its_group(string charts, bool zero)
+    {
+        Sheet own = CfSheet.Of(("A1", new CellValue.Number(20d)), ("B1", new CellValue.Number(45d)), ("A2", Na), ("B2", Na));
+        Sheet other = own with { Name = "Other" };
+        SparklineGroup group = SparklineProbe.Group(SparklineType.Column) with
+        {
+            EmptyCells = SparklineEmptyCells.Zero,
+            MinAxis = SparklineAxisEnd.Group,
+            Sparklines =
+            [
+                .. charts.Split(',').Select(static (chart, at) => new Sparkline(
+                    new CellRef(at + 1, 8),
+                    chart.EndsWith('*') ? null : "Other",
+                    chart[0] == 'P' ? Range(1, 1, 1, 2) : Range(2, 1, 2, 2),
+                    "A1:B1")),
+            ],
+        };
+        Low(group).ShouldBe(zero ? 0d : LowWithRoom, Tolerance);
+
+        // Not where both ends are shared, nor where a blank cell is no value; and as well where the other end is stated.
+        Low(group with { MaxAxis = SparklineAxisEnd.Group }).ShouldBe(LowWithRoom, Tolerance);
+        Low(group with { EmptyCells = SparklineEmptyCells.Gap }).ShouldBe(LowWithRoom, Tolerance);
+        Low(group with { EmptyCells = SparklineEmptyCells.Span }).ShouldBe(LowWithRoom, Tolerance);
+        Low(group with { MaxAxis = SparklineAxisEnd.Custom, ManualMax = 45d }).ShouldBe(zero ? 0d : LowWithRoom, Tolerance);
+
+        double Low(SparklineGroup of) => SparklineLayer
+            .Plan(own with { SparklineGroups = [of, Follower] }, [own, other], new ReportBuilder(CfRun.Messages))
+            .First(static cell => cell.Series.Extent is not null)
+            .Scale.ShouldNotBeNull().Low;
+    }
+
+    [Theory]
+
+    // The tabs from left to right, + where one has a group of its own, * at the active one; the sheet that each
+    // group of K takes its values from; and whether each axis takes in zero. As Excel printed such workbooks.
+    [InlineData("K* V", "V", "0")]
+    [InlineData("V K*", "V", "0")]
+    [InlineData("K* V", "V V V", "110")]
+    [InlineData("K V*", "V V V", "000")]
+    [InlineData("V K*", "V V V", "110")]
+    [InlineData("V* K", "V V V", "000")]
+    [InlineData("V K* W", "V W V W K", "11110")]
+    [InlineData("V* K W", "V W V W K", "01010")]
+    [InlineData("V K W*", "V W V W K", "00000")]
+    [InlineData("K* V", "V K", "10")]
+    [InlineData("K* V", "K V", "00")]
+    [InlineData("K* V J+", "V", "0")]
+    [InlineData("J+ V K*", "V V", "11")]
+    [InlineData("J+* V K", "V V", "00")]
+    [InlineData("J+* K V", "V", "0")]
+    [InlineData("J+* K V", "V V", "10")]
+    [InlineData("J+ K* V", "V", "1")]
+    public void Zero_is_taken_in_where_another_group_is_loaded_before_the_values(string tabs, string groups, string zero)
+    {
+        Sheet numbers = CfSheet.OfNumbers(("A1", 20d), ("B1", 45d));
+        Sheet[] sheets =
+        [
+            .. tabs.Split(' ').Select((tab, at) => numbers with
+            {
+                Name = tab[..1],
+                Index = at,
+                SparklineGroups = tab.Contains('+', StringComparison.Ordinal) ? [Follower] : [],
+            }),
+        ];
+        int active = Array.FindIndex(tabs.Split(' '), static tab => tab.EndsWith('*'));
+        Sheet own = sheets.Single(static sheet => sheet.Name == "K") with
+        {
+            SparklineGroups =
+            [
+                .. groups.Split(' ').Select(static values => SparklineProbe.Group(SparklineType.Column) with
+                {
+                    EmptyCells = SparklineEmptyCells.Zero,
+                    MinAxis = SparklineAxisEnd.Group,
+                    Sparklines = [new Sparkline(new CellRef(1, 8), values, Range(1, 1, 1, 2), "A1:B1")],
+                }),
+            ],
+        };
+
+        string.Concat(SparklineLayer.Plan(own, sheets, new ReportBuilder(CfRun.Messages), active)
+            .Select(static cell => cell.Scale.ShouldNotBeNull().Low == 0d ? '1' : '0')).ShouldBe(zero);
+    }
+
+    [Theory]
+    [InlineData("Other", "Other", false)]
+    [InlineData("Other", null, true)]
+    [InlineData("Other", "First", true)]
+    [InlineData(null, "Other", false)]
+    public void At_dates_zero_is_taken_in_only_where_the_dates_are_loaded_before_the_values(string? values, string? dates, bool zero)
+    {
+        Sheet own = CfSheet.OfNumbers(("A1", 20d), ("B1", 45d), ("A2", 46000d), ("B2", 46001d));
+        SparklineGroup group = SparklineProbe.Group(SparklineType.Column) with
+        {
+            EmptyCells = SparklineEmptyCells.Zero,
+            MinAxis = SparklineAxisEnd.Group,
+            DateAxis = true,
+            Dates = new SparklineDates(dates, Range(2, 1, 2, 2)),
+            Sparklines = [new Sparkline(new CellRef(1, 8), values, Range(1, 1, 1, 2), "A1:B1")],
+        };
+
+        // The active sheet is the one that is loaded first.
+        Sheet[] sheets = [own, own with { Name = "Other", Index = 1 }, own with { Name = "First", Index = 2 }];
+        SparklineLayer.Plan(own with { SparklineGroups = [group, Follower] }, sheets, new ReportBuilder(CfRun.Messages), activeTab: 2)
+            .ShouldHaveSingleItem().Scale.ShouldNotBeNull().Low.ShouldBe(zero ? 0d : LowWithRoom, Tolerance);
+    }
+
+    [Fact]
+    public void The_negative_points_of_a_line_are_marked()
+    {
+        // -5, 5, 10, 25, 15, -10: the first and the last, and beside them the highest where that is asked for.
+        Marks("K18").ShouldBe([(0, Negative.Value), (5, Negative.Value)]);
+        Marks("L18").ShouldBe([(0, Negative.Value), (3, High.Value), (5, Negative.Value)]);
+
+        // A zero is not below zero, and a group without that colour marks nothing.
+        SparklineGroup line = SparklineProbe.Group(SparklineType.Line) with { ShowNegative = true };
+        SparklineProbe.Build(line, [10d, 0d, -5d, 0d, 5d], SparklineProbe.Box).OfType<IrFillPathOp>().ShouldBeEmpty();
+        line = line with { Colors = line.Colors with { Negative = Negative } };
+        SparklineProbe.Build(line, [10d, 0d, -5d, 0d, 5d], SparklineProbe.Box).OfType<IrFillPathOp>().Count().ShouldBe(1);
+
+        IReadOnlyList<(int Slot, uint Colour)> Marks(string host) =>
+        [
+            .. Fixture[host].OfType<IrFillPathOp>()
+                .Select(static mark => ((int)((mark.Path[0].Args[0] - Plot.X) / (Plot.W / 6d)), mark.Rgba)),
+        ];
     }
 
     [Fact]
@@ -94,7 +258,10 @@ public sealed class SparklineAxisTests
     public void Every_chart_of_the_workbook_is_told_as_drawn_and_none_as_missing()
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.SparklineAxes);
-        IReadOnlyList<SparklineCell> plan = SparklineLayer.Plan(run.Sheet, [run.Sheet], run.Builder);
+        IReadOnlyList<SparklineCell> plan = SparklineLayer.Plan(
+            run.Sheet,
+            SparklineProbe.Sheets(CfFixtureNames.SparklineAxes, run.Sheet),
+            run.Builder);
         IReadOnlyList<FeatureEntry> entries =
         [
             .. run.Resealed().Features.Where(static entry =>
@@ -103,9 +270,9 @@ public sealed class SparklineAxisTests
                 || entry.Id == Features.F_CF_SparklineWinloss),
         ];
 
-        plan.Count.ShouldBe(27);
+        plan.Count.ShouldBe(35);
         entries.ShouldAllBe(static entry => entry.Status == FeatureStatus.Approximated);
-        entries.Sum(static entry => entry.Count).ShouldBe(27);
+        entries.Sum(static entry => entry.Count).ShouldBe(35);
     }
 
     [Fact]

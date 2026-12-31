@@ -687,7 +687,7 @@ public sealed class LayoutEngine : ILayoutEngine
             // decision to draw a sparkline or refuse it is made from its group and its values
             // alone, so the occurrence is owed here and not from a paint site (FS-00 §3 R2). The report
             // a reader gets for a sparkline does not depend on whether a page happened to hold its cell.
-            IReadOnlyList<SparklineCell> sparklines = SparklineLayer.Plan(sheet, model.Sheets, report);
+            IReadOnlyList<SparklineCell> sparklines = SparklineLayer.Plan(sheet, model.Sheets, report, model.ActiveTab);
             CfSheetFacets? rules = Rules(sheet, model.DateSystem, report);
 
             SheetPages paginatedSheet = SheetPaginator.Paginate(

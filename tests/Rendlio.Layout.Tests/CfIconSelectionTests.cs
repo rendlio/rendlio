@@ -61,7 +61,7 @@ public sealed class CfIconSelectionTests
     }
 
     [Theory]
-    [InlineData(-1000, 0)]
+    [InlineData(-1000, -1)]
     [InlineData(0, 0)]
     [InlineData(32.9, 0)]
     [InlineData(33, 1)]
@@ -72,10 +72,8 @@ public sealed class CfIconSelectionTests
         double value,
         int expected)
     {
-        // §5.10's `idx`, over the whole real line: below the first threshold, on each of the two,
-        // between them, and past the last. The two out-of-range values matter because §4's
-        // thresholds are resolved over the rule's own domain and a cell of the rule's range can sit
-        // outside it — the walk has no clamp and neither should it.
+        // §5.10's `idx`, over the whole real line: below the first of the three thresholds, on each,
+        // between them, and past the last. -1 is a value that reaches none, which has no icon.
         CfIconSelection.Select(Spec("3TrafficLights1", 33, 67), ZeroToHundred, value)
             .Index.ShouldBe(expected);
     }
@@ -117,24 +115,71 @@ public sealed class CfIconSelectionTests
     }
 
     [Theory]
-    [InlineData(CfvoType.Min)]
-    [InlineData(CfvoType.Max)]
-    [InlineData(CfvoType.Percentile)]
-    public void The_first_cfvo_is_never_resolved(CfvoType type)
+    [InlineData(CfvoType.Num, 20, true, "none red red yellow green")]
+    [InlineData(CfvoType.Num, 20, false, "none none red yellow green")]
+    [InlineData(CfvoType.Percent, 25, true, "none none red yellow green")]
+    [InlineData(CfvoType.Percentile, 60, true, "none none none yellow green")]
+
+    // Above the second one: what reaches that has its icon.
+    [InlineData(CfvoType.Num, 90, true, "none none none yellow green")]
+
+    // Above the lowest value, which every value but that one is.
+    [InlineData(CfvoType.Percent, 0, false, "none red red yellow green")]
+    public void A_value_below_the_first_threshold_has_no_icon(CfvoType type, double from, bool gte, string expected)
     {
-        // §5.10: "the first is by convention `percent 0` and is taken literally", which the walk
-        // makes observable by never reading `t_0` — its `i == 0` clause answers true on its own.
-        // Each of these three first cfvos would resolve to something quite different through §4
-        // (0, 100 and the 100th percentile of the domain), and none of them moves a single cell.
         IconSetSpec icons = new(
             "3TrafficLights1",
-            [Cfvo(type, 100), Cfvo(CfvoType.Num, 33), Cfvo(CfvoType.Num, 67)],
+            [Cfvo(type, from, gte), Cfvo(CfvoType.Num, 40), Cfvo(CfvoType.Num, 67)],
             ShowValue: true,
             Reverse: false);
 
-        CfIconSelection.Select(icons, ZeroToHundred, 0).Index.ShouldBe(0);
-        CfIconSelection.Select(icons, ZeroToHundred, 50).Index.ShouldBe(1);
-        CfIconSelection.Select(icons, ZeroToHundred, 100).Index.ShouldBe(2);
+        Over(icons, 0, 20, 30, 50, 100).ShouldBe(expected);
+
+        // Turned over it is the icons that change places, and none stays none.
+        Over(icons with { Reverse = true }, 0, 20, 30, 50, 100).ShouldBe(
+            expected.Replace("red", "x", StringComparison.Ordinal)
+                .Replace("green", "red", StringComparison.Ordinal)
+                .Replace("x", "green", StringComparison.Ordinal));
+        CfIconSelection.Select(icons, ZeroToHundred, 0).ShouldBe((-1, CfIconSelection.NoIcon));
+    }
+
+    [Fact]
+    public void Thresholds_that_are_not_there_are_no_reason_for_the_lowest_icon()
+    {
+        // One of three: from above zero on it is the highest icon, and what does not reach the one has none.
+        IconSetSpec icons = new("3TrafficLights1", [Cfvo(CfvoType.Num, 20)], ShowValue: true, Reverse: false);
+
+        Over(icons, -10, 0, 5, 20, 100).ShouldBe("none none green green green");
+    }
+
+    [Theory]
+    [InlineData(CfvoType.Min)]
+    [InlineData(CfvoType.Max)]
+    public void The_lowest_and_the_highest_value_as_a_threshold_are_zero(CfvoType type)
+    {
+        foreach (double value in new[] { double.NaN, 40d })
+        {
+            Cfvo zero = Cfvo(type, value);
+            Cfvo above = zero with { Gte = false };
+            Cfvo low = Cfvo(CfvoType.Num, -100);
+
+            At(zero, Cfvo(CfvoType.Num, 20), Cfvo(CfvoType.Num, 70)).ShouldBe("none red red yellow green");
+            At(above, Cfvo(CfvoType.Num, 20), Cfvo(CfvoType.Num, 70)).ShouldBe("none none red yellow green");
+            At(low, zero, Cfvo(CfvoType.Num, 70)).ShouldBe("red yellow yellow yellow green");
+            At(low, Cfvo(CfvoType.Num, -20), zero).ShouldBe("yellow green green green green");
+        }
+
+        string At(params Cfvo[] cfvos) =>
+            Over(new IconSetSpec("3TrafficLights1", cfvos, ShowValue: true, Reverse: false), -10, 0, 1, 50, 100);
+    }
+
+    [Fact]
+    public void The_lowest_of_values_too_far_apart_still_has_the_first_icon()
+    {
+        // From -1e308 to 1e308 is further than a double can hold; 0 percent of the way is the lowest all the same.
+        CfRangeStatistics statistics = CfSheet.Over(CfSheet.OfColumn("A", -1e308, 1e308), "A1", "A2");
+
+        CfIconSelection.Select(Spec("3TrafficLights1", 33, 67), statistics, -1e308).ShouldBe((0, "circle-red"));
     }
 
     [Theory]
@@ -225,6 +270,11 @@ public sealed class CfIconSelectionTests
         Should.Throw<ArgumentNullException>(
             () => CfIconSelection.Select(Spec("3Flags", 33, 67), null!, 1));
     }
+
+    /// <summary>The colours of the traffic lights that values have in a range from 0 to 100.</summary>
+    private static string Over(IconSetSpec icons, params double[] values) => string.Join(
+        ' ',
+        values.Select(value => CfIconSelection.Select(icons, ZeroToHundred, value).IconId.Replace("circle-", string.Empty, StringComparison.Ordinal)));
 
     /// <summary>A spec naming a set, with <c>percent 0</c> then the given thresholds as <c>num</c>.</summary>
     private static IconSetSpec Spec(string set, params double[] thresholds) => new(

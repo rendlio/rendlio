@@ -1,3 +1,4 @@
+using Rendlio.Ir;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -72,6 +73,25 @@ public sealed class SparklineEngineSeamTests
             sheets: ["Not this sheet"]);
 
         Sparklines(CfFixtureNames.SparklineLine, narrowed).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_active_sheet_of_the_workbook_reaches_the_axis_of_a_group()
+    {
+        // FS-04 §9.4: the charts of I17 and I18 stand on an axis from zero, and show the x axis there, because
+        // the sheet of their values is loaded after their own. The active one is loaded first.
+        AxisLines(activeTab: 0).ShouldBe(AxisLines(activeTab: 1) + 2);
+
+        static int AxisLines(int activeTab)
+        {
+            LayoutFixtureRunResult parse = LayoutFixtureRun.Read(CfFixtureNames.SparklineAxes);
+            byte[] container = File.ReadAllBytes(LayoutFixtureRun.InputPath(CfFixtureNames.SparklineAxes));
+            var builder = new ReportBuilder(LayoutEngineRun.Messages);
+            using var text = TextStage.Create(builder);
+            return new LayoutEngine(LayoutEngineRun.Inputs(parse, container, text))
+                .Layout(parse.Workbook with { ActiveTab = activeTab }, LayoutEngineRun.Options, builder)
+                .Ir.Pages.SelectMany(static page => page.Ops).OfType<IrLineOp>().Count();
+        }
     }
 
     private static int Count(IReadOnlyList<FeatureEntry> entries, FeatureStatus status) =>

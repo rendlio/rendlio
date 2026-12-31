@@ -163,7 +163,7 @@
     },
     {
       "path": "spec/fixtures/CF/icon-sets-newer/input.xlsx",
-      "sha256": "8d18e4139b24532679bf655b084591f5dfc9726b76afa913d8d18281f1b1e184",
+      "sha256": "5d0166faedf4786589206b7bbd4486225197b602693fb66bf26f2dce99bebde7",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/icon-sets-newer/README.md §\"Excel verdict\" — the icon rules of the x14 half: stars, triangles, boxes, and sets put together from icons of others, beside four classic rules. Excel opened the committed bytes and printed their page without a repair prompt.",
@@ -267,7 +267,7 @@
     },
     {
       "path": "spec/fixtures/CF/sparkline-axes/input.xlsx",
-      "sha256": "5e966781e979da29dfa0e4038928a121bdea0e2af9f1779887b9ec436e30ff4c",
+      "sha256": "a870959f575fd9b37b1b3a87e7af5c665c529bf99e4aab559271809cf4234501",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/CF/sparkline-axes/README.md §\"Excel verdict\" — sparkline groups with shared and stated axis ends, dates and right to left. Excel opened the committed bytes and printed their page without a repair prompt.",

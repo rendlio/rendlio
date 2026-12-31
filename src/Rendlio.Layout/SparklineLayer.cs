@@ -132,19 +132,21 @@ public static class SparklineLayer
     /// The workbook's sheets, for a qualified <c>xm:f</c>'s target.
     /// </param>
     /// <param name="report">The run accumulator; §9.6's occurrences land here.</param>
+    /// <param name="activeTab">The <see cref="Sheet.Index"/> of the workbook's active sheet.</param>
     /// <returns>The drawable sparklines, in the document order their groups were read in.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static IReadOnlyList<SparklineCell> Plan(
         Sheet sheet,
         IReadOnlyList<Sheet> sheets,
-        ReportBuilder report)
+        ReportBuilder report,
+        int activeTab = 0)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(sheets);
         ArgumentNullException.ThrowIfNull(report);
 
         var drawn = new List<SparklineCell>();
-        var lookup = new SparklineValues(sheet, sheets);
+        var lookup = new SparklineValues(sheet, sheets, activeTab);
         long cells = 0;
         foreach (SparklineGroup group in sheet.SparklineGroups)
         {
@@ -173,7 +175,7 @@ public static class SparklineLayer
                 points.Add((sparkline, series));
             }
 
-            (double, double)? shared = sharesAxis ? Extent(points) : null;
+            (double, double)? shared = sharesAxis ? Extent(points, TakesInZero(group, points, lookup)) : null;
             foreach ((Sparkline sparkline, SparklineSeries series) in points)
             {
                 if (sharesAxis && !axisKnown)
@@ -240,10 +242,29 @@ public static class SparklineLayer
         return null;
     }
 
+    /// <summary>Whether zero counts among the values of a group that shares one end of its axis.</summary>
+    /// <remarks>
+    /// §9.4, measured. Excel looks for the shared end while it opens the workbook, when the cells of a sheet
+    /// that it loads later are still blank, and a blank one can count as zero. What it reads afterwards widens
+    /// the axis and does not narrow it, unless the group shares both ends. Its own export has the zero, and so
+    /// has its screen until one of the values is changed.
+    /// </remarks>
+    private static bool TakesInZero(
+        SparklineGroup group,
+        IReadOnlyList<(Sparkline Sparkline, SparklineSeries Series)> points,
+        SparklineValues lookup) =>
+        group.EmptyCells == SparklineEmptyCells.Zero
+        && (group.MinAxis == SparklineAxisEnd.Group) != (group.MaxAxis == SparklineAxisEnd.Group)
+        && points.Any(point => lookup.AreBlankAtFirst(group, point.Sparkline));
+
     /// <summary>The lowest and the highest value of all sparklines of a group, or null when none has one.</summary>
-    private static (double Low, double High)? Extent(IEnumerable<(Sparkline Sparkline, SparklineSeries Series)> points)
+    /// <param name="points">The sparklines and what they draw.</param>
+    /// <param name="zero">Whether zero counts among the values (<see cref="TakesInZero"/>).</param>
+    private static (double Low, double High)? Extent(
+        IEnumerable<(Sparkline Sparkline, SparklineSeries Series)> points,
+        bool zero)
     {
-        (double Low, double High)? all = null;
+        (double Low, double High)? all = zero ? (0d, 0d) : null;
         foreach ((_, SparklineSeries series) in points)
         {
             if (series.Extent is (double low, double high))

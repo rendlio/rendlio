@@ -53,8 +53,8 @@ namespace Rendlio.Engine;
 /// only unsupported construct is a sparkline column exits 2 from <c>convert</c> and exited 0 from
 /// <c>diagnose</c>. The argument that settles it is the collection's own, reaching a different
 /// section unchanged: §9.6's status is decided from the group's attributes and its cached values
-/// alone — an <c>xm:f</c> outside §9.1's grammar, a group stating an axis or direction family this
-/// milestone does not read — and none of that needs a page, which is why
+/// alone — an <c>xm:f</c> outside §9.1's grammar, values further apart than a double can hold — and
+/// none of that needs a page, which is why
 /// <see cref="SparklineLayer.Classify"/> asks for a sheet and a report and nothing else. It is the
 /// same call a conversion makes, made over every sheet for the reason the collection is: this
 /// command takes no <c>--sheets</c>. The drawable list that call plans is discarded by the member

@@ -925,6 +925,52 @@ for kind in (COLUMN, LINE):
     b.case('one without values', kind + SHARED, [LOW, [None] * 6])
 b.case('win and loss', STACKED + SHARED, [MIXED, LOW])
 
+# One shared end where a blank cell counts as zero, and what takes the zero away again.
+b = Charts('SpEnd')
+NA = ('e', '#N/A')
+UPPER, LOWER = ' maxAxisType="group"', ' minAxisType="group"'
+SPREAD = [46000 + d for d in (0, 1, 2, 5, 9, 10)]
+for kind in ('type="column" displayXAxis="1"', 'type="line" markers="1" displayXAxis="1"'):
+    for name, attrs, rows in [
+            ('lower end', LOWER, [LOW]), ('upper end, all below zero', UPPER, [FALLING]), ('lower end of two', LOWER, [LOW, HIGH]),
+            ('lower end, gap', LOWER + GAP, [LOW]), ('lower end, span', LOWER + ' displayEmptyCellsAs="span"', [LOW]), ('both ends', SHARED, [LOW]),
+            ('lower end, upper one 200', LOWER + ends(high=200), [LOW]), ('upper end, lower one -200', UPPER + ends(-200), [FALLING]),
+            ('lower end, upper one 0', LOWER + ends(high=0), [LOW]), ('upper end, lower one 0', UPPER + ends(0), [FALLING]),
+            ('lower end, upper one 0, below zero', LOWER + ends(high=0), [FALLING]), ('lower end, upper one -5', LOWER + ends(high=-5), [LOW]),
+            ('lower end, one of #N/A alone', LOWER, [LOW, [NA] * 6]), ('the same, #N/A first', LOWER, [[NA] * 6, LOW]),
+            ('of three one is #N/A', LOWER, [LOW, HIGH, [NA] * 6]), ('upper end, one of #N/A alone', UPPER, [FALLING, [NA] * 6]),
+            ('lower end, one of blanks alone', LOWER, [HIGH, [None] * 6]), ('lower end, #N/A among the values', LOWER, [LOW, [50, NA, 70, 80, 90, 100]]),
+            ('lower end, two values at the end of #N/A', LOWER, [HIGH, [NA, NA, NA, NA, 90, 100]]), ('both ends, one of #N/A alone', SHARED, [LOW, [NA] * 6])]:
+        b.case(name, kind + attrs, rows)
+    b.case('at dates', kind + LOWER + ' dateAxis="1"', [LOW], SPREAD)
+# The same over values of another sheet, in rows so low that the screen shows them all: * is a chart whose values
+# stand beside it. Without the screen Excel leaves some of them out.
+b, away = Charts('SpEndAway'), Sheet('SpEndData')
+for r, values in enumerate([LOW, HIGH, FALLING, [NA] * 6, SPREAD], 1):
+    for c, v in enumerate(values, 1):
+        away.put(r, c, v)
+kind = 'type="column" displayXAxis="1"'
+for name, attrs, items, dates in [
+        ('lower end', LOWER, [1], None), ('lower end of two', LOWER, [1, 2], None), ('upper end, all below zero', UPPER, [3], None),
+        ('lower end, gap', LOWER + GAP, [1], None), ('both ends', SHARED, [1], None), ('lower end, upper one 200', LOWER + ends(high=200), [1], None),
+        ('lower end, * with it', LOWER, [1, '*'], None), ('lower end, #N/A alone last', LOWER, [1, 4], None), ('lower end, #N/A alone first', LOWER, [4, 1], None),
+        ('at dates of that sheet', LOWER + ' dateAxis="1"', [1], 'SpEndData!A5:F5'), ('at dates beside the chart', LOWER + ' dateAxis="1"', [1], SPREAD)]:
+    hosts = []
+    for item in items:
+        here = b.row(HIGH if item == '*' else [], 30)
+        hosts.append((here if item == '*' else 'SpEndData!A%d:F%d' % (item, item), 'G%d' % b.r))
+    b.s.put(b.r, 9, name)
+    b.s.sparkgroup(kind + attrs, hosts, dict(RUNGS, Series='FF376092'), b.row(dates, 15) if isinstance(dates, list) else dates)
+
+# The negative points of a line, alone and beside each of the other marks, and past a stated end.
+b = Charts('SpNegative')
+for flags in ('', ' high="1"', ' low="1"', ' first="1"', ' last="1"', ' markers="1"'):
+    b.case('negative' + flags.replace('"', ''), 'type="line" negative="1"' + flags + GAP, [MIXED])
+b.case('below a stated end', 'type="line" negative="1"' + GAP + ends(-20), [MIXED])
+b.case('a zero', 'type="line" negative="1"' + GAP, [[10, 0, -5, 0, 5, -10]])
+b.case('without the colour', 'type="line" negative="1"' + GAP, [MIXED])
+b.s.spark[-1] = b.s.spark[-1].replace('<x14:colorNegative rgb="FFFF0000"/>', '')
+
 # Open 35: stated ends, with values inside, at, below and above them, and ends that are one number or crossed.
 b = Charts('SpCustom')
 for kind in (COLUMN, LINE):
@@ -941,7 +987,6 @@ b.case('win and loss', STACKED + ends(0, 200), [MIXED])
 # Open 37: from right to left, with a gap, with dates.
 b = Charts('SpRight')
 FIRST_LAST = ' first="1" last="1" rightToLeft="1"'
-SPREAD = [46000 + d for d in (0, 1, 2, 5, 9, 10)]
 b.case('columns', COLUMN + FIRST_LAST, [LOW])
 b.case('line', LINE + FIRST_LAST, [[10, 20, None, 40, 50, 60]])
 b.case('win and loss', STACKED + FIRST_LAST, [MIXED])
@@ -1051,6 +1096,44 @@ s.icons(q, '3Arrows')
 q = eight(s, 5, 'two of x14, one priority')
 s.newer(q, '3Stars', prio=20)
 s.newer(q, '5Boxes', 5, prio=20)
+
+# The first threshold, and a value that reaches none: beside a later icon rule, a bar and a left-aligned text.
+s = Sheet('IconFirst')
+FROM_20 = [('num', 20, ''), ('num', 40, ''), ('num', 70, '')]
+CLASSIC = lambda steps, name='3Arrows', attrs='': '<iconSet iconSet="%s"%s>%s</iconSet>' % (name, attrs, ''.join(
+    '<cfvo type="%s"%s%s/>' % (t, '' if v is None else ' val="%s"' % v, x) for t, v, x in steps))
+REST = FROM_20[1:]
+r = 0
+for name, steps, attrs in [
+        ('from 20', FROM_20, ''), ('above 25', [('num', 25, ' gte="0"')] + REST, ''), ('from 20, turned over', FROM_20, ' reverse="1"'),
+        ('from 20, no value', FROM_20, ' showValue="0"'), ('percent 10', [('percent', 10, '')] + REST, ''),
+        ('above percent 0', [('percent', 0, ' gte="0"')] + REST, ''), ('percentile 50', [('percentile', 50, '')] + REST, ''),
+        ('from 50, the second from 40', [('num', 50, '')] + REST, ''), ('one alone', FROM_20[:1], ''),
+        ('min', [('min', None, '')] + REST, ''), ('max', [('max', None, '')] + REST, ''), ('min with 20', [('min', 20, '')] + REST, ''),
+        ('max with 20', [('max', 20, '')] + REST, ''), ('min second', [('percent', 0, ''), ('min', None, ''), ('num', 70, '')], ''),
+        ('max second', [('percent', 0, ''), ('max', None, ''), ('num', 70, '')], ''), ('max third', [('percent', 0, ''), ('num', 40, ''), ('max', None, '')], ''),
+        ('min second with 40', [('percent', 0, ''), ('min', 40, ''), ('num', 70, '')], '')]:
+    r += 1
+    s.rule(eight(s, r, name, [-10] + EIGHT[1:]), CLASSIC(steps, attrs=attrs), 'type="iconSet"')
+for name, how in [('x14 from 20', {}), ('x14 with own icons', dict(attrs=OWN_SET, icons=[('3Flags', 2), ('3Signs', 0), ('5Boxes', 4)])),
+                  ('x14 without the values', dict(attrs=' showValue="0"'))]:
+    r += 1
+    s.newer(eight(s, r, name), '3Stars', FROM_20, **how)
+BEHIND = [('percent', 0, ''), ('percent', 33, ''), ('percent', 67, '')]
+for name, attrs in [('a later rule', ''), ('a later rule, no value in the first', ' showValue="0"')]:
+    r += 1
+    q = eight(s, r, name)
+    s.rule(q, CLASSIC(FROM_20, attrs=attrs), 'type="iconSet"')
+    s.rule(q, CLASSIC(BEHIND, '3Flags'), 'type="iconSet"')
+for name, attrs, show in [('icons without the value, then a bar', ' showValue="0"', 1), ('icons, then a bar without the value', '', 0)]:
+    r += 1
+    q = eight(s, r, name)
+    s.rule(q, CLASSIC(FROM_20, attrs=attrs), 'type="iconSet"')
+    s.bar(q, show=show)
+r += 1
+s.rule(eight(s, r, 'on the left'), CLASSIC(FROM_20), 'type="iconSet"')
+for c, v in enumerate(EIGHT, 1):
+    s.put(r, c, v, xf(fill=0, align=align('left')))
 
 
 def styles():

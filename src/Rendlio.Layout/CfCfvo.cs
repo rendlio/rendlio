@@ -273,7 +273,8 @@ internal static class CfCfvo
             CfvoType.Percent => cfvo.Val is double percent
                 && statistics.Min is double from
                 && statistics.Max is double to
-                    ? from + (percent / 100d * (to - from))
+                    // The two can lie further apart than a double can hold, and 0 % is the lowest value all the same.
+                    ? percent == 0d ? from : from + (percent / 100d * (to - from))
                     : null,
 
             CfvoType.Percentile => cfvo.Val is double percentile && percentile >= 0 && percentile <= 100

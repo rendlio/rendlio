@@ -119,7 +119,7 @@ All statistics for a rule are computed once over the union of that rule's ranges
 
 - `min(V)`, `max(V)`: IEEE-754 min/max. `mean(V) = Σv / n`. `stddev(V) = sqrt(Σ(v−mean)² / n)`, the deviation of the **population**, which is 0 over one value: over 10, 19, 30, 40, 50, 61, 70 Excel marks 19 and 61 as more than one deviation from the average, and dividing by `n − 1` would leave both out (sheet `Average`).
 - `percentile(V, p)` (PERCENTILE.INC): sort V ascending as v[0..n−1]; `r = p/100 × (n−1)`; `i = floor(r)`; `f = r − i`; result `= v[i] + f × (v[i+1] − v[i])` (`f=0` → `v[i]`).
-- cfvo resolution: `min`→min(V); `max`→max(V); `autoMin`→min(0, min(V)); `autoMax`→max(0, max(V)); `num`→literal `@val` (invariant double); `percent p`→`min(V) + p/100 × (max(V) − min(V))`; `percentile p`→percentile(V,p); `formula` → the paragraph below. Missing/non-numeric `@val` where required → W2505, rule not applied.
+- cfvo resolution: `min`→min(V); `max`→max(V), but both 0 in an icon set (§5.10); `autoMin`→min(0, min(V)); `autoMax`→max(0, max(V)); `num`→literal `@val` (invariant double); `percent p`→`min(V) + p/100 × (max(V) − min(V))`; `percentile p`→percentile(V,p); `formula` → the paragraph below. Missing/non-numeric `@val` where required → W2505, rule not applied.
 
 **A `formula` cfvo is evaluated, once per rule.** Text that parses as a bare numeric literal is that number and nothing is evaluated — the reading this section has always had, and the one every existing fixture exercises. Anything else is a formula: §2's `Cfvo.Formula` carries it, and this module prepares it once per rule and evaluates it **once**, at §5.11's origin. Once, and not per cell, because a cfvo is a property of the rule's *scale* rather than of a cell — §4's other five types are each computed a single time over the rule's whole domain, and §5.8's ramp, §5.9's bar geometry and §5.10's `idx` walk each read one number. The engine's typed result then enters the resolution above exactly as a `num` cfvo of that value would. A result that is not a Number is **W2505**, with `{detail}` naming the cfvo as below and then `formula result is not a number`, and the rule is not applied. A formula §5.11's preflight refuses is **W2502**, once per rule, and the rule is not applied.
 
@@ -321,7 +321,9 @@ Built-in sets and glyph order (lowest → highest). Glyph geometry is normative 
 | 3Stars (x14) | star-empty, star-half, star-full |
 | 5Boxes (x14) | boxes-0, boxes-1, boxes-2, boxes-3, boxes-4 |
 
-Semantics: the set has n icons; the first cfvo is by convention `percent 0` and is taken literally — the walk below never reads `t_0`, so it is never resolved. Thresholds `t_i` for i=1..n−1 resolve per §4. For numeric v: `idx` = largest i in [0, n−1] such that i == 0 OR (`cfvo_i.gte==1` ? v ≥ t_i : v > t_i) — walk from i = n−1 downward. `reverse=1` → glyph = icons[n−1−idx] (thresholds unchanged). Non-numeric cells get no icon.
+Semantics: the set has n icons. Thresholds `t_i` for i=0..n−1 resolve per §4, but for `min` and `max`, which are **0** in an icon set at every position, whatever number stands beside them. For numeric v: `idx` = largest i in [0, n−1] such that `cfvo_i.gte==1` ? v ≥ t_i : v > t_i — walk from i = n−1 downward. `reverse=1` → glyph = icons[n−1−idx] (thresholds unchanged). Non-numeric cells get no icon.
+
+**A value that reaches no threshold has no icon** (sheet `IconFirst`; measured 2026-12-31 in both halves of the file). Excel writes `percent 0` first, which every value reaches. Where a file has something else there, `num 20` for one, a value below it has none. The rule has the cell all the same, as with `NoIcons` below: no later icon rule draws in it, a left-aligned text still starts further right, and `showValue="0"` still hides the value.
 
 **What a file states otherwise.** Excel draws a rule of each shape, and so does this module, `rendered` (sheet `IconCount`, eleven rules over eight values; resolves Open 32):
 
@@ -593,7 +595,8 @@ an empty sparkline for a reference nothing in the file supports. Sheet names are
 which is what FS-01 §4.1 leaves a name as.
 
 A sparkline whose every value is empty draws nothing and is still reported (§9.6) — the file states a
-sparkline and the engine produced no marks for it, which is a fact the report owes its reader.
+sparkline and the engine produced no marks for it, which is a fact the report owes its reader. Where its group
+draws the x axis, Excel can show a line in such a cell: Open 48.
 
 ### 9.4 Geometry
 
@@ -636,8 +639,8 @@ highest value of the sparkline. With `@minAxisType="group"` `min` is the lowest 
 the group, and with `@maxAxisType="group"` `max` is the highest: each end by itself, and then as below
 (Open 35, resolved: sheet `SpGroup`). The values count and not the places of the charts: one in a hidden row
 adds the values whose own cells are shown (sheet `SpHideOne`). On a sheet that has not been drawn on the
-screen since the workbook was opened, Excel's export leaves charts of such a group out; once it has been, every
-one is printed (measured 2026-12-31 with 720 charts on eight sheets). So every one is drawn here.
+screen since the workbook was opened, Excel's export leaves most charts of such a group out; once it has been,
+every one is printed (measured 2026-12-31 with 720 charts on eight sheets). So every one is drawn here.
 
 - *Values of both signs, or a zero among values of one sign*: `lo = min`, `hi = max`.
 - *All values above zero*: `hi = max` and `lo = min − (max − min)/99`, so that the lowest value stands
@@ -646,6 +649,23 @@ one is printed (measured 2026-12-31 with 720 charts on eight sheets). So every o
 - *All values equal* to some `c`: `lo = min(c, 0)`, `hi = max(c, 0)` — a constant positive is
   full-height columns and a line across the plot's top, a constant negative the mirror of both — and a
   constant zero is a line across the plot's middle and no columns at all.
+
+**One shared end can take in zero.** It does where all of this is so (measured 2026-12-31 with some 1,200
+charts in 45 workbooks; sheets `SpEnd` and `SpEndAway`):
+
+- one end alone is `group`, and blank cells count as zero (`@displayEmptyCellsAs="zero"`, which is also the
+  default of a group that does not say);
+- the values of one or more of the group's sparklines stand on a sheet that Excel loads **after** the charts'
+  own. It loads the active sheet first (`workbookView/@activeTab`) and then the others from left to right;
+- another group of sparklines is loaded before those values: one after it on the same sheet, or one of a sheet
+  between the two;
+- at dates, the dates are there already: on the charts' sheet, or on one loaded before it.
+
+Then zero is one of the group's values: columns from 20 to 80 with a shared lower end stand on an axis from 0,
+and the x axis is there. In every other case the axis begins at 20: with the values beside the charts, with
+the values on a sheet that is loaded first, and with a single group in the workbook. Excel looks for the
+shared end while it opens the workbook, when the cells it has not loaded yet are blank, and what it loads
+later only widens the axis. Its export has the zero, and its screen until one of the values is changed.
 
 **A stated end** (`custom` with `@manualMin` or `@manualMax`; sheet `SpCustom`) is taken as it stands: it gets
 no 1 %, and the other end is found as above, from the data or from the group.
@@ -700,11 +720,11 @@ so where all values are equal every point is both. **The first and the last poin
 and the last slot: where such a cell gives no value, no other point takes the mark. At dates every point of the
 first day, month or year is a first one.
 
-A `line` group's points are marked when **any** of `@markers`, `@high`, `@low`, `@first` or `@last`
-selects them — `@negative` alone marks none. The mark is a **square standing on its corner**, centred on
-the vertex, whose diagonal goes with `@lineWeight`: 2.88 pt up to a weight of 1, 5.2 at 1.75, 5.9 at 2.25
-and 7.9 at 4.5, on a straight line between two of them and past the last (Open 41, resolved: sheets
-`SpMarks` and `SpWeight`).
+A `line` group's points are marked when **any** of `@markers`, `@high`, `@low`, `@first`, `@last` or
+`@negative` selects them; the last selects every point below zero (sheet `SpNegative`). The mark is a
+**square standing on its corner**, centred on the vertex, whose diagonal goes with `@lineWeight`: 2.88 pt up
+to a weight of 1, 5.2 at 1.75, 5.9 at 2.25 and 7.9 at 4.5, on a straight line between two of them and past the
+last (Open 41, resolved: sheets `SpMarks` and `SpWeight`).
 
 For `column` and `stacked` the flags recolour the **mark itself** rather than adding one. `@markers` changes
 nothing there (sheet `SpKinds`).
@@ -840,8 +860,8 @@ does. §8's caps are about rules and do not extend to this section.
 | CF/data-bar-classic | classic 10/90 bars, negatives, the minimum value's own bar | the ops of the page: every bar from the leading edge, the minimum value's a tenth of the room wide, a negative bar in the positive colour, no axis line, W2506 |
 | CF/data-bar-classic-defaults | §1's classic default column: 4 classic-only bars, **no extLst anywhere** | the five defaults on `DataBarSpec`; 10/90 kept; oracle-probe input (OPEN-9) |
 | CF/data-bar-x14 | automatic/middle/none axis, gradient, border, RTL direction, §1's twin key incl. an `xm:sqref` spelt in two pieces | the ops of the page: axis, bars, strips, outlines; the twin found by its id, whatever cells it names; an unmatchable twin → W2514 and classic attributes |
-| CF/icon-sets-all | all 17 classic sets, gte, reverse, showValue, the three x14 set names on a classic `@iconSet`, an unknown set name, a cfvo count its set does not have, an `x14:cfIcon` twin, and non-numeric cells inside an icon rule's range | the ops of the page; idx selection per cell and the glyph id it names, the first cfvo never resolved, the `gte` boundary both ways over a value equal to a threshold, `reverse` remapping the glyph and not the thresholds, `showValue=0` suppressing the cell's text ops and `showValue=1` not; W2508 four times with the traffic lights drawn; the twin, which states no priority, changing nothing and reported nowhere; `F-CF-icon-set` `rendered` for all 29 rules |
-| CF/icon-sets-newer | §5.10's icon rules of the x14 half: the three sets it alone has, sets put together, an empty place, `reverse`, `showValue`, priorities beside classic rules, a rule without one | the ops of the page; the icon of every cell; `F-CF-icon-custom` `rendered` for the custom sets; W2514 for the rule without a priority |
+| CF/icon-sets-all | all 17 classic sets, gte, reverse, showValue, the three x14 set names on a classic `@iconSet`, an unknown set name, a cfvo count its set does not have, an `x14:cfIcon` twin, and non-numeric cells inside an icon rule's range | the ops of the page; idx selection per cell and the glyph id it names, the `gte` boundary both ways over a value equal to a threshold, `reverse` remapping the glyph and not the thresholds, `showValue=0` suppressing the cell's text ops and `showValue=1` not; W2508 four times with the traffic lights drawn; the twin, which states no priority, changing nothing and reported nowhere; `F-CF-icon-set` `rendered` for all 29 rules |
+| CF/icon-sets-newer | §5.10's icon rules of the x14 half: the three sets it alone has, sets put together, an empty place, `reverse`, `showValue`, priorities beside classic rules, a rule without one, a first threshold that some values do not reach, and one of `min` or `max` | the ops of the page; the icon of every cell; `F-CF-icon-custom` `rendered` for the custom sets; W2514 for the rule without a priority |
 | CF/time-period | all 10 periods, pinned --reference-date | match windows; W2503 + approximated status |
 | CF/priority-stop | interleaved priorities across blocks incl. a tie, stopIfTrue on a matching and on a non-matching rule, two dataBars / two iconSets / two colorScales over one cell, a stopIfTrue on each visual kind, an unresolvable `@dxfId`, a merged region | §3 step 2's sort and its document-order tie-break; truncation and facet claiming order; step 5's one-per-kind and §3.4's ignored stopIfTrue; step 6's W2504 once per rule with no facet claimed; the anchor cell's value for a merged region |
 | CF/dxf-merge | multi-rule facet composition, numFmt, gradient dxf | facet-by-facet winner; W2510/W2511 |
@@ -860,7 +880,7 @@ does. §8's caps are about rules and do not extend to this section.
 | CF/sparkline-line | §9 line sparklines: markers, high/low/first/last/negative, the x axis, a `gap` and a `span` empty cell, and a group whose two sparklines share its attributes | the ops of the page; the marker colour ladder; the broken polyline under `gap` against the joined one under `span`; the `approximated` occurrences under `F-CF-sparkline-line` |
 | CF/sparkline-column | §9.4's two sign cases: all-positive with `min > 0` (the 1 % under the lowest value), data spanning zero (baseline at zero), and an exact zero drawing nothing | the ops of the page; the zero slot carrying no op |
 | CF/sparkline-winloss | §9.4's `stacked` branch: wins, losses and a zero over one group, with `@negative` recolouring the losses | the ops of the page: every mark exactly `H/2` tall whatever the magnitude, the zero drawing nothing, the losses in their colour |
-| CF/sparkline-axes | §9.4's axes: shared, shared at one end, stated, stated without a number, from right to left, at dates of days and of years, with a hidden row | the ops of the page; the marks of each chart against Excel's |
+| CF/sparkline-axes | §9.4's axes: shared, shared at one end, stated, stated without a number, from right to left, at dates of days and of years, with a hidden row, with one shared end over values of another sheet; and the negative points of a line | the ops of the page; the marks of each chart against Excel's |
 | CF/sparkline-unsupported | §9.1's refusals and §9.6's `unsupported` status: an `xm:f` that names a defined name and one that names a sheet the workbook does not hold; beside them a group from right to left and one with `@dateAxis` and no dates, which draws nothing in Excel either | one `unsupported` occurrence per refused sparkline, with §9.1's detail; the three others `approximated` |
 
 ### Probe inputs
@@ -950,3 +970,4 @@ the driver is `tools/oracle-probe/fs04-open-1-8.ps1`.
 | 45 | **§1 gives a classic `cfvo` its value in `@val` and an `x14:cfvo` its value in `xm:f`, and states no precedence for an element carrying both.** Neither element has the other's carrier in its own schema, so an element stating both states one threshold twice — and the shape is reachable, because §2's `Cfvo` now holds `Val` and `Formula` side by side and one reader path reads both elements. The two readings are a number and a formula, so they differ on the threshold itself and nothing about the scale is decidable without choosing. Documented fallback, stated in §1: each element's own carrier wins — `@val` on a `cfvo`, `xm:f` on an `x14:cfvo` — and the rule counts one `approximated` occurrence against the feature its type is registered under, naming this row, because a value the file stated was discarded. Implemented at the parse (RE-1177): `ConditionalFormattingReader` decides the contest per value object and raises the occurrence once per rule, against `F-CF-color-scale` / `F-CF-data-bar` / `F-CF-icon-set` — the three types §5 gives a cfvo-bearing child, each paired with the answer from *its own* child, since a rule may carry the other two and §5 reads none of them. The contest is decided for an `x14:cfvo` as well and charged for none of them, per §1's scope: no bar takes a value from one. `TwoCarrierCfvoDetail` is the wording — the second on `(F-CF-data-bar, approximated)`, beside §5.9's gradient, of which FS-09 §6 prints whichever was recorded first; **FS-09 OPEN-7** records that and neither row waits on it. The row stays open: the fallback is applied, not answered. | **Probe.** A classic `dataBar` with `<cfvo type="formula" val="3"><xm:f>MAX($A:$A)</xm:f></cfvo>`. Open in desktop Excel under FS-13 §2.2's settings and read the resolved thresholds off the exported bar geometry. Encode the answer in §1 and delete this row. |
 | ~~46~~ | ~~How does a border a rule sets stand against the neighbour's own?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): it is drawn whatever the neighbour states for itself, on either side of the edge. §6, sheet `RuleEdge`. | Done. |
 | 47 | **What does Excel draw of a dxf's content outside §6's facets?** More than nothing. In `CF/dxf-merge`, cell `D1`, Excel (16.0.20625) drew the value centred, in the theme's body face, at 14 pt and raised, as the dxf states — and without the double underline the same dxf states. One cell, one combination. Excel's own dialog offers none of it; a program that writes a whole cell style into a dxf does. **Documented fallback:** not drawn, W2510 for each part, and the rule's `F-CF-dxf` is `approximated`. | One cell for each part alone and for the pairs with the underline, read off one exported page; then the facets that count join §6's list. |
+| 48 | **What does Excel draw for a sparkline without any value whose group draws the x axis?** A line, but not always the same: across the middle of the cell where the group's shared end takes in zero (§9.4), upright at a third of its width where it does not and the values of the others are above zero, and none where both ends are shared (Excel 16.0.20625, `#N/A` alone, columns and lines). Where such a sparkline is the last of its group and has been on the screen, the shared end loses the zero besides. **Documented fallback:** nothing is drawn for it, and the zero stays. | Such charts with an axis of their own, with stated ends, at dates and from right to left, printed at two cell sizes. |

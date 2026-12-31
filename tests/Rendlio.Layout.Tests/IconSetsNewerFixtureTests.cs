@@ -35,6 +35,11 @@ public sealed class IconSetsNewerFixtureTests
     // Empty places keep the cells from the classic rule after them; and gte=0 at 33 and 67.
     [InlineData(13, "none none none none none")]
     [InlineData(15, "star-empty star-empty star-half star-half star-full")]
+
+    // From 20 on: what is below has none, not even that of the classic rule after it. The type min is zero.
+    [InlineData(16, "none none star-empty star-half star-full")]
+    [InlineData(17, "none none star-empty star-half star-full")]
+    [InlineData(18, "none none arrow-up-green arrow-up-green arrow-up-green")]
     public void Every_cell_has_the_icon_Excel_prints(int row, string icons)
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.IconSetsNewer);
@@ -69,6 +74,8 @@ public sealed class IconSetsNewerFixtureTests
         run.At("A6").SuppressTextOps.ShouldBeTrue();
         run.At("C4").SuppressTextOps.ShouldBeFalse();
         run.At("A13").SuppressTextOps.ShouldBeFalse();
+        run.At("A16").SuppressTextOps.ShouldBeFalse();
+        run.At("A18").SuppressTextOps.ShouldBeTrue();
     }
 
     [Fact]
@@ -76,8 +83,8 @@ public sealed class IconSetsNewerFixtureTests
     {
         CfRunResult run = CfRun.Of(CfFixtureNames.IconSetsNewer);
 
-        // Fourteen rules of the x14 half and four classic ones; four of the fourteen are custom sets.
-        run.Feature(Features.F_CF_IconSet, FeatureStatus.Rendered).Count.ShouldBe(18);
+        // Sixteen rules of the x14 half and six classic ones; four of the sixteen are custom sets.
+        run.Feature(Features.F_CF_IconSet, FeatureStatus.Rendered).Count.ShouldBe(22);
         run.Feature(Features.F_CF_IconCustom, FeatureStatus.Rendered).Count.ShouldBe(4);
 
         // Row 10, whose rule states no priority and belongs to no classic one.

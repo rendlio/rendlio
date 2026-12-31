@@ -63,10 +63,16 @@ internal static class SparklineProbe
         return
         [
             .. SparklineLayer
-                .Plan(run.Sheet, [run.Sheet], run.Builder)
+                .Plan(run.Sheet, Sheets(fixture, run.Sheet), run.Builder)
                 .Select(cell => (cell.Host.ToA1(), Build(cell, Box))),
         ];
     }
+
+    /// <summary>The sheets the charts of a fixture read: their own, and the second one of the workbook that has one.</summary>
+    internal static IReadOnlyList<Sheet> Sheets(string fixture, Sheet own) =>
+        fixture == CfFixtureNames.SparklineAxes
+            ? [own, CfRun.Of(fixture, sheetName: CfFixtureNames.SparklineAxesSecondSheet).Sheet]
+            : [own];
 
     /// <summary>What a planned sparkline draws in a rectangle.</summary>
     internal static IReadOnlyList<IrOp> Build(SparklineCell cell, IrRect rect) =>

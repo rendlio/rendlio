@@ -295,7 +295,8 @@ internal static class SparklinePlot
             || (Group.ShowHigh && value == High)
             || (Group.ShowLow && value == Low)
             || (Group.ShowFirst && IsFirst(point))
-            || (Group.ShowLast && IsLast(point));
+            || (Group.ShowLast && IsLast(point))
+            || (Group.ShowNegative && value < 0d);
 
         /// <summary>§9.5's colour ladder, highest rung first. Every point equal to an extreme is one.</summary>
         /// <param name="point">The point.</param>

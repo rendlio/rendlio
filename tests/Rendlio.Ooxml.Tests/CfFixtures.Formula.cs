@@ -541,8 +541,8 @@ internal static partial class CfFixtures
             $"""<cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="formula" val="$B$1*3"/><cfvo type="max"/><color rgb="{CfvoFormulaScaleArgb[0]}"/><color rgb="{CfvoFormulaScaleArgb[1]}"/><color rgb="{CfvoFormulaScaleArgb[2]}"/></colorScale></cfRule>""");
         xml.Append("</conditionalFormatting>");
 
-        // E — the icon set, formula thresholds. The first cfvo is §5.10's `percent 0` convention,
-        // which the walk never reads and which Excel writes on every icon rule.
+        // E — the icon set, formula thresholds. The first cfvo is `percent 0`, which Excel writes on
+        // every icon rule and which every value reaches.
         xml.Append("""<conditionalFormatting sqref="E2:E10">""");
         xml.Append(
             """<cfRule type="iconSet" priority="3"><iconSet><cfvo type="percent" val="0"/><cfvo type="formula" val="$B$1"/><cfvo type="formula" val="$B$1*2"/></iconSet></cfRule>""");

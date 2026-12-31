@@ -2,6 +2,7 @@
 
 **Exercises:** FS-04 §1's icon sets of the x14 half and FS-04 §5.10's sets put together from icons of
 others. Excel writes such a rule into the sheet's `extLst` and nothing of it beside the classic rules.
+And what a first threshold does that is not `percent 0`, in both halves of the file.
 
 **Registered under:** `F-CF-icon-set` and `F-CF-icon-custom`.
 
@@ -10,7 +11,7 @@ others. Excel writes such a rule into the sheet's `extLst` and nothing of it bes
 ## The rows
 
 One sheet, `Newer`. Every rule covers `A:E` of its row. The cells hold 0, 25, 50, 75 and 100, but for rows
-14 and 15, and the thresholds are 33 and 67 percent, but for rows 3 and 15.
+14 to 18, and the thresholds are 0, 33 and 67 percent, but for rows 3 and 15 to 18.
 
 | row | the rule | what is on the page |
 |---|---|---|
@@ -29,6 +30,9 @@ One sheet, `Newer`. Every rule covers `A:E` of its row. The cells hold 0, 25, 50
 | 13 | `custom`, all three places `NoIcons`; classic `3Arrows` with priority 113 | nothing: the first rule has the cells |
 | 14 | `3Stars` over 0, 100, a text, `TRUE` and `#N/A` | two stars |
 | 15 | `3Stars`, `num` thresholds 33 and 67 with `gte="0"`, over 0, 33, 50, 67, 100 | 33 has the empty star and 67 the half one |
+| 16 | `3Stars`, `num` thresholds 20, 40 and 60, over 0, 10, 20, 40, 60; classic `3Arrows` with priority 116 | 0 and 10 have no icon, not even an arrow |
+| 17 | `3Stars`, first threshold `min`, then 40 and 60, over −20, −10, 0, 40, 60 | −20 and −10 have no icon: `min` is 0 |
+| 18 | classic `3Arrows`, `num` 20 and 40, then `max`, `showValue="0"`, over −20, −10, 0, 20, 60 | from 0 on the green arrow, for `max` is 0 too; the first two cells are empty |
 
 **`expected.ir.json`** is the canonical IR of this workbook's page, written by `CfPageTests` and compared
 with it in three cultures.
