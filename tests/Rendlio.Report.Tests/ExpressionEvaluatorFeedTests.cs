@@ -67,11 +67,10 @@ public sealed class ExpressionEvaluatorFeedTests
     [Fact]
     public void The_emitted_minor_follows_the_member_rather_than_the_build()
     {
-        CompatibilityReportSerializer.ToJson(Report(Ran))
-            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersionWithExpressionEvaluator}\"");
-
-        CompatibilityReportSerializer.ToJson(Report(null))
-            .ShouldContain($"\"schemaVersion\": \"{CompatibilityReport.SchemaVersion}\"");
+        // Written out, not taken from the constants: these are the numbers a program that reads the
+        // report goes by.
+        CompatibilityReportSerializer.ToJson(Report(Ran)).ShouldContain("\"schemaVersion\": \"1.2\"");
+        CompatibilityReportSerializer.ToJson(Report(null)).ShouldContain("\"schemaVersion\": \"1.1\"");
 
         string pattern = Schema.RootElement
             .GetProperty("properties").GetProperty("schemaVersion").GetProperty("pattern").GetString()!;

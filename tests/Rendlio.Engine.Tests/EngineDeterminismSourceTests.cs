@@ -1,15 +1,12 @@
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// FS-00 §9 / FS-12 §1.5: no clock, no randomness in engine code. Analyzer RENDLIO002 now
-/// enforces §9's three named APIs — <c>DateTime.Now</c>, <c>Random</c>, <c>Guid.NewGuid</c> —
-/// semantically across every <c>src/Rendlio.*</c> project, and this file stays because it is
-/// deliberately wider: the fragments below also cover <c>DateTime.UtcNow</c>,
-/// <c>Environment.TickCount</c> and the random temp-name helpers, none of which are on §9's row
-/// and none of which may be added to the analyzer without amending FS-00 §9 first. Scoped to
-/// <c>src/Rendlio.Engine</c>, where the FS-12 §10 protocol lives: the fixed temp suffix of §10.1
-/// is the load-bearing case — a temp name derived from the clock or a GUID would still pass every
-/// behavioural test in this project while making a leftover unfindable.
+/// The code in <c>src/</c> asks for no clock, no random number, no environment variable and no culture
+/// of the machine, so that the same input gives the same bytes (FS-00 §3 R4, §9). Analyzer
+/// RENDLIO002 refuses <c>DateTime.Now</c>, <c>Random</c> and <c>Guid.NewGuid</c> at build time. This
+/// file reads the sources of every project for the other ways to the same thing, which no analyzer
+/// knows: <c>DateTime.UtcNow</c>, an environment variable, a random temp name. Most of them would
+/// change no page today, so no test of a page would see them.
 /// </summary>
 public sealed class EngineDeterminismSourceTests
 {
@@ -17,6 +14,7 @@ public sealed class EngineDeterminismSourceTests
     [
         "DateTime.Now",
         "DateTime.UtcNow",
+        "DateTime.Today",
         "DateTimeOffset.Now",
         "DateTimeOffset.UtcNow",
         "Guid.NewGuid",
@@ -27,38 +25,64 @@ public sealed class EngineDeterminismSourceTests
         "Path.GetRandomFileName",
         "Path.GetTempFileName",
         "Directory.CreateTempSubdirectory",
+        "GetEnvironmentVariable",
+        "CultureInfo.CurrentCulture",
+        "CultureInfo.CurrentUICulture",
+    ];
+
+    /// <summary>
+    /// The places that may, each with the words it may use. The two hosts read the clock and the
+    /// random bytes once and hand them to the engine as values.
+    /// </summary>
+    private static readonly string[] Allowed =
+    [
+        // The rule's own text names what it refuses.
+        "Rendlio.Analyzers/RendlioRules.cs: DateTime.Now",
+        "Rendlio.Analyzers/RendlioRules.cs: Guid.NewGuid",
+        "Rendlio.Analyzers/RendlioRules.cs: Random.Shared",
+
+        "Rendlio.Cli/CliHost.cs: DateTime.UtcNow",
+        "Rendlio.Cli/CliHost.cs: GetEnvironmentVariable",
+        "Rendlio.Cli/CliHost.cs: RandomNumberGenerator",
+        "Rendlio.Sheets/Conversion.cs: DateTime.UtcNow",
+        "Rendlio.Sheets/Conversion.cs: RandomNumberGenerator",
+
+        // RENDLIO_MAX_*, RENDLIO_TIMEOUT and RENDLIO_SANDBOX: what a host sets for its process.
+        "Rendlio.Ooxml/ResourceLimits.cs: GetEnvironmentVariable",
+        "Rendlio.Ooxml/SandboxPolicy.cs: GetEnvironmentVariable",
     ];
 
     [Fact]
-    public void No_engine_source_derives_a_value_from_the_clock_or_a_random_source()
+    public void Only_the_named_places_read_the_clock_a_random_source_the_environment_or_the_culture()
     {
-        string engine = Path.Combine(RepoPaths.Root, "src", "Rendlio.Engine");
+        string src = Path.Combine(RepoPaths.Root, "src");
+        List<string> found = [];
 
-        // Authored sources only: bin/ and obj/ hold SDK-generated files whose content is not
-        // this repo's to keep clean.
-        IReadOnlyList<string> sources =
-        [
-            .. Directory.EnumerateFiles(engine, "*.cs", SearchOption.AllDirectories)
-                .Where(static path => !path.Contains(
-                    Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar,
-                    StringComparison.Ordinal))
-                .Where(static path => !path.Contains(
-                    Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar,
-                    StringComparison.Ordinal)),
-        ];
-
-        sources.ShouldNotBeEmpty();
-        foreach (string source in sources)
+        foreach (string path in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories))
         {
-            string text = File.ReadAllText(source);
-            foreach (string banned in BannedFragments)
+            string id = Path.GetRelativePath(src, path).Replace('\\', '/');
+
+            // Authored sources only: bin/ and obj/ hold files the SDK generated.
+            if (id.Contains("/obj/", StringComparison.Ordinal) || id.Contains("/bin/", StringComparison.Ordinal))
             {
-                text.ShouldNotContain(
-                    banned,
-                    Case.Sensitive,
-                    $"'{banned}' in {Path.GetFileName(source)} would make engine output vary between runs.");
+                continue;
             }
+
+            // A remark may name what the code beside it must not do.
+            string[] code =
+            [
+                .. File.ReadLines(path)
+                    .Where(static line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)),
+            ];
+
+            found.AddRange(BannedFragments
+                .Where(banned => code.Any(line => line.Contains(banned, StringComparison.Ordinal)))
+                .Select(banned => $"{id}: {banned}"));
         }
+
+        // Compared as a whole: a new reader turns this red, and so does a place that no longer
+        // needs its exception.
+        found.Order(StringComparer.Ordinal).ShouldBe(Allowed.Order(StringComparer.Ordinal));
     }
 
     [Fact]
