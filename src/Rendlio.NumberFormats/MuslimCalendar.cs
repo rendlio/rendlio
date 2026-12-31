@@ -32,6 +32,9 @@ internal static class MuslimCalendar
     // The 29 February 1900 that never was: Excel has no Muslim date for it.
     private const long NoDay = 60;
 
+    // 1 January 1900 in a strict workbook. Excel has no Muslim date for the two days before it.
+    private const long FirstStrictDay = 2;
+
     // The leap years of a cycle, one bit each: 2, 5, 7, 10, 13, 15, 18, 21, 24, 26 and 29.
     private const int LeapYears = 0x2524_A4A4;
 
@@ -68,18 +71,19 @@ internal static class MuslimCalendar
 
     /// <summary>The Muslim date of a day.</summary>
     /// <param name="serial">The day in the 1900 system.</param>
+    /// <param name="strict">Whether the workbook is a strict one, whose first days are other dates (§10.1 rule 8).</param>
     /// <param name="calendar">Which of the two calendars.</param>
     /// <param name="date">The year, the month and the day.</param>
-    /// <returns>Whether the day has a date: serial 60 has none.</returns>
-    internal static bool TryRead(long serial, DateCalendar calendar, out (int Year, int Month, int Day) date)
+    /// <returns>Whether the day has a date: serial 60 has none, and in a strict workbook 0 and 1.</returns>
+    internal static bool TryRead(long serial, bool strict, DateCalendar calendar, out (int Year, int Month, int Day) date)
     {
         date = default;
-        if (serial == NoDay)
+        if (strict ? serial < FirstStrictDay : serial == NoDay)
         {
             return false;
         }
 
-        long day = RealDay(serial);
+        long day = strict ? serial : RealDay(serial);
         date = (calendar == DateCalendar.UmmAlQura ? FromTable(day - FirstTableSerial) : null)
             ?? FromCycle(day + DaysBeforeSerialZero);
         return true;

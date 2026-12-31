@@ -42,4 +42,51 @@ public sealed class CalendarDaysTests
 
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', dates)))).ShouldBe(excel);
     }
+
+    /// <summary>
+    /// The first days of a strict workbook (§10.1 rule 8) in the other calendars, as Excel 16.0.20625 showed them on
+    /// 2026-12-31 in one it had saved itself. Each calendar counts them straight on, and the two Muslim ones have no
+    /// date for the two days before 1 January 1900.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="excel0">What serial 0 shows. A null is a row of <c>#</c>.</param>
+    /// <param name="excel1">What serial 1 shows.</param>
+    /// <param name="excel2">What serial 2 shows, 1 January 1900.</param>
+    /// <param name="excel59">What serial 59 shows.</param>
+    /// <param name="excel60">What serial 60 shows, 28 February 1900.</param>
+    /// <param name="excel61">What serial 61 shows, from which on both forms are the same.</param>
+    [Theory]
+    [InlineData("[$-60409]yyyy/m/d", null, null, "1317/8/29", "1317/10/27", "1317/10/28", "1317/10/29")]
+    [InlineData("[$-170409]yyyy/m/d ddd", null, null, "1317/8/29 AlEthnien", "1317/10/27 AthThulatha", "1317/10/28 AlArbia'a", "1317/10/29 AlKhamis")]
+    [InlineData("B2yyyy/m/d", null, null, "1317/8/29", "1317/10/27", "1317/10/28", "1317/10/29")]
+    [InlineData("B2dddd", null, null, "الإثنين", "الثلاثاء", "الأربعاء", "الخميس")]
+    [InlineData("[$-411]ge-m-d", "M32-12-30", "M32-12-31", "M33-1-1", "M33-2-27", "M33-2-28", "M33-3-1")]
+    [InlineData("[$-404]e/m/d", "1899/12/30", "1899/12/31", "1900/1/1", "1900/2/27", "1900/2/28", "1900/3/1")]
+    [InlineData("d/m/bbbb", "30/12/2442", "31/12/2442", "1/1/2443", "27/2/2443", "28/2/2443", "1/3/2443")]
+    public void A_strict_workbook_counts_its_first_days_straight_on_in_each_calendar(
+        string code,
+        string? excel0,
+        string? excel1,
+        string? excel2,
+        string? excel59,
+        string? excel60,
+        string? excel61)
+    {
+        var engine = new NumberFormatEngine();
+        CompiledFormat strict = engine.Compile(
+            code,
+            CultureSpec.EnUs,
+            date1904: false,
+            IndexedPalette.Default.LegacyValues,
+            strictDates: true);
+
+        foreach ((int day, string? excel) in new[]
+            { (0, excel0), (1, excel1), (2, excel2), (59, excel59), (60, excel60), (61, excel61) })
+        {
+            FormatResult result = engine.Format(CellValue.ForNumber(day), strict);
+            result.Segments.ShouldBe(excel is null ? [new OutFill('#')] : [new OutText(excel)], FormattableString.Invariant($"serial {day}"));
+            result.Diagnostics.Select(static diagnostic => diagnostic.Code)
+                .ShouldBe(excel is null ? [NumberFormatWarnings.DateSerialOutOfRange] : [], FormattableString.Invariant($"serial {day}"));
+        }
+    }
 }

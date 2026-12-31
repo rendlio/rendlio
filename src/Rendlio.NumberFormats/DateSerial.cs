@@ -111,11 +111,11 @@ internal static class DateSerial
         {
             date = Civil(serial, date1904, strict);
         }
-        else if (!MuslimCalendar.TryRead(date1904 ? serial + DaysTo1904 : serial, counted, out date))
+        else if (!MuslimCalendar.TryRead(date1904 ? serial + DaysTo1904 : serial, strict, counted, out date))
         {
             return false;
         }
-        else if (counted == DateCalendar.HijriOfB2 && !date1904)
+        else if (counted == DateCalendar.HijriOfB2 && !date1904 && !strict)
         {
             weekday = MuslimCalendar.RealDay(serial);
         }
