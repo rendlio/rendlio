@@ -1650,15 +1650,15 @@ internal sealed class CellContentLayout
     /// </remarks>
     private static double FootPt(LineReach last, double baselinePt, double pixelPt, bool inLines)
     {
-        const double Pixel = PrintedGrid.PrinterPixelPt;
+        const double pixel = PrintedGrid.PrinterPixelPt;
         if (inLines)
         {
-            double own = last.DownPt + Pixel;
-            return own + (2.0 * Math.Max(0.0, baselinePt - own)) - (2.0 * (pixelPt - Pixel));
+            double own = last.DownPt + pixel;
+            return own + (2.0 * Math.Max(0.0, baselinePt - own)) - (2.0 * (pixelPt - pixel));
         }
 
-        double atFullSize = last.DownPt - (LineReach.PaddingPx * (pixelPt - Pixel)) + Pixel;
-        return Math.Max(baselinePt - Pixel, atFullSize) - (2.5 * (pixelPt - Pixel));
+        double atFullSize = last.DownPt - (LineReach.PaddingPx * (pixelPt - pixel)) + pixel;
+        return Math.Max(baselinePt - pixel, atFullSize) - (2.5 * (pixelPt - pixel));
     }
 
     /// <summary>Where the first line of an upright text begins (§8.3), as Excel sets it.</summary>
