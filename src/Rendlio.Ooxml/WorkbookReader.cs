@@ -66,7 +66,58 @@ public static class WorkbookReader
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
-        ReportBuilder report) => ReadWithParts(package, graph, governor, report).Workbook;
+        ReportBuilder report)
+    {
+        WorkbookModel workbook = ReadWithParts(package, graph, governor, report).Workbook;
+
+        // Here no sheet has its cells, and without them no formula gives an area.
+        foreach (DefinedName name in workbook.DefinedNames.Where(IsPrintAreaByFormula))
+        {
+            ReportUnusedPrintName(report, LocationOf(workbook.Sheets, name), name.Name);
+        }
+
+        return workbook;
+    }
+
+    /// <summary>
+    /// §4.6: works out the print areas that are formulas, once the sheets have their cells, and reports each of them.
+    /// </summary>
+    /// <param name="workbook">The model <see cref="ReadWithParts"/> returned, with its sheets read.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <returns>The model, with the areas of every such name that gives any.</returns>
+    internal static WorkbookModel WithPrintAreas(WorkbookModel workbook, ReportBuilder report)
+    {
+        if (!workbook.DefinedNames.Any(IsPrintAreaByFormula))
+        {
+            return workbook;
+        }
+
+        var formulas = new PrintAreaFormula(workbook);
+        List<DefinedName> names = [.. workbook.DefinedNames];
+        for (int at = 0; at < names.Count; at++)
+        {
+            DefinedName name = names[at];
+            if (!IsPrintAreaByFormula(name))
+            {
+                continue;
+            }
+
+            ReportLocation location = LocationOf(workbook.Sheets, name);
+            IReadOnlyList<NameArea> areas = workbook.Sheets.FirstOrDefault(sheet => sheet.Index == name.LocalSheetId) is { } sheet
+                ? formulas.AreasOf(name.Text, sheet)
+                : [];
+            if (areas.Count == 0)
+            {
+                ReportUnusedPrintName(report, location, name.Name);
+                continue;
+            }
+
+            names[at] = name with { Areas = areas };
+            report.Add(Features.F_PARSE_DefinedNames, FeatureStatus.Rendered, location);
+        }
+
+        return workbook with { DefinedNames = names };
+    }
 
     /// <summary>
     /// The same read, also returning which part each sheet's <c>r:id</c> addressed — what a caller
@@ -465,6 +516,12 @@ public static class WorkbookReader
                 continue;
             }
 
+            // A formula may still give a sheet its print area, but only from the cells, which are not read yet.
+            if (IsPrintAreaByFormula(names[^1]))
+            {
+                continue;
+            }
+
             // §7's status policy decides which of the two this is, and it turns on whether the
             // name would have changed printed output: a print name Rendlio cannot read means the
             // sheet paginates from something other than what the file asked for, which is
@@ -493,26 +550,39 @@ public static class WorkbookReader
             // below, so nothing became silent — only the sentence that was wrong went away.
             if (print)
             {
-                report.Warn(
-                    ParseWarnings.DefinedNameNotReferenceUnion,
-                    WarningSeverity.Warn,
-                    [entry.Name],
-                    location);
+                ReportUnusedPrintName(report, location, entry.Name);
+                continue;
             }
 
             report.Add(
                 Features.F_PARSE_DefinedNames,
-                print ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
+                FeatureStatus.Skipped,
                 location,
-                print
-                    ? "A print defined name is not a literal reference union (FS-01 §4.6); the "
-                        + "print area or titles it declares are not applied."
-                    : "A defined name is not a literal reference union (FS-01 §4.6); it is "
-                        + "recorded and never used for print.");
+                "A defined name is not a literal reference union (FS-01 §4.6); it is recorded and never used for print.");
         }
 
         return names;
     }
+
+    private static void ReportUnusedPrintName(ReportBuilder report, ReportLocation location, string name)
+    {
+        report.Warn(ParseWarnings.DefinedNameNotReferenceUnion, WarningSeverity.Warn, [name], location);
+        report.Add(
+            Features.F_PARSE_DefinedNames,
+            FeatureStatus.Unsupported,
+            location,
+            "A print defined name is not a literal reference union (FS-01 §4.6), nor a formula whose areas can be "
+                + "worked out; the print area or titles it declares are not applied.");
+    }
+
+    /// <summary>Whether a name is the print area of one sheet and not written as an area.</summary>
+    private static bool IsPrintAreaByFormula(DefinedName name) =>
+        name.LocalSheetId is not null
+        && !name.IsReferenceUnion
+        && string.Equals(name.Name, DefinedName.PrintArea, StringComparison.Ordinal);
+
+    private static ReportLocation LocationOf(IReadOnlyList<Sheet> sheets, DefinedName name) =>
+        ReportLocation.ForObject(SheetNameOf(sheets, name.LocalSheetId), name.Name);
 
     // Searched by Sheet.Index rather than by list position: the two agree for every workbook a
     // producer writes, and OPEN-20's dropped-entry path is exactly the case where they do not.

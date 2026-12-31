@@ -76,12 +76,32 @@ public sealed class PageGeometryTests
     }
 
     [Fact]
-    public void A_block_wider_than_the_body_is_anchored_not_pulled_off_the_page_which_is_OPEN_27()
+    public void A_block_larger_than_the_page_is_centred_too_and_is_cut_at_the_edges_of_the_paper()
     {
-        PagePlacement placement = PageGeometry.Place(Slice, Setup(hCenter: true, vCenter: true), 800.25, 900.0);
+        // Measured: a column of 3,900 printer pixels behind a title of 434 begins 221 before the margin.
+        ResolvedPageSetup centred = Setup(hCenter: true, vCenter: true);
+        PagePlacement placement = PageGeometry.Place(Slice, centred, 550.0, 900.0);
 
-        placement.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
-        placement.OriginYPt.ShouldBe(54.0 + OnPaper.InsetPt);
+        placement.OriginXPt.ShouldBe(50.4 + ((595.2755905511811 - 100.8 - 550.0) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+        placement.OriginYPt.ShouldBe(54.0 + ((841.8897637795276 - 108.0 - 900.0) / 2.0) + OnPaper.CentredShiftPt, tolerance: 1e-9);
+
+        IrRect clip = PageGeometry.BodyRect(centred, placement);
+        clip.X.ShouldBe(placement.OriginXPt - OnPaper.InsetPt, tolerance: 1e-9);
+        (clip.X + clip.W).ShouldBe(595.2755905511811, tolerance: 1e-9);
+        clip.Y.ShouldBe(0.0);
+        clip.H.ShouldBe(841.8897637795276, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Where_the_block_is_larger_than_the_page_the_clip_goes_to_the_edge_of_the_paper()
+    {
+        PagePlacement wide = PageGeometry.Place(Slice, A4, 550.0, 100.0);
+        PageGeometry.BodyRect(A4, wide).ShouldBe(PageGeometry.BodyRect(A4) with { W = 595.2755905511811 - 50.4 });
+
+        PagePlacement high = PageGeometry.Place(Slice, A4, 100.0, 800.0);
+        PageGeometry.BodyRect(A4, high).ShouldBe(PageGeometry.BodyRect(A4) with { H = 841.8897637795276 - 54.0 });
+
+        PageGeometry.BodyRect(A4, PageGeometry.Place(Slice, A4, 400.0, 700.0)).ShouldBe(PageGeometry.BodyRect(A4));
     }
 
     [Fact]

@@ -77,9 +77,9 @@ repair prompt rather than an open (`spec/fixtures/README.md` §3).
 1. The anchor is laid out over the union of the member rects, on both axes, and its centre is not the
    centre of its own cell.
 2. Values stored in non-anchor members reach no page, and the anchor still does.
-3. §8.5 fills to the union's inner width — two lines, each wider than the anchor's own box, each
-   centred across the union — and the row is still one line high with `AutoGrown` clear, which is
-   §3.2's "merged cells never trigger auto-height" read off the grid.
+3. §8.5 fills to the union's inner width — two lines and not six, the first wider than the anchor's own
+   box and centred across the union — and the row is still one line high with `AutoGrown` clear, which is
+   §3.2 read off the grid. The row has room for one line, so one line prints (§8.3).
 4. The box is four strokes round the union, closed at the corners, although no cell states all four
    sides; the interior vertical and the interior horizontal carry no ink at all.
 5. A range with no border still loses its interior gridlines and keeps its perimeter ones — the half

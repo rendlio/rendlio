@@ -47,7 +47,7 @@ public sealed class DrawingExtentConversionTests
     /// the layout suite's own end-to-end test cannot make about a conversion.
     /// </summary>
     /// <remarks>
-    /// <c>A1:M16</c> is thirteen 56.25 pt columns — 731.25 pt against a US Letter portrait body of
+    /// <c>A1:N17</c> is fourteen 60.36 pt columns — 845.04 pt against a US Letter portrait body of
     /// 511.2 — so §6.3 cuts it into two column strips and the second carries no cell. Both halves
     /// are asserted: a run that emitted two pages for some other reason would have text on the
     /// second one, and a run that dropped clause (e) has one page of two cells.

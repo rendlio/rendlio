@@ -389,8 +389,8 @@ public sealed class SheetExportFixtureTests
     public void A_range_for_a_sheet_outside_the_selection_is_inert()
     {
         // Row 4, and the row that separates "the qualifier selects" from "the qualifier is ignored".
-        // FS-03 OPEN-21 ignores a STORED print area's qualifier; an implementation that carried that
-        // across would apply Other!A1:D200 to Data and print its two hundred rows.
+        // An implementation that did not look at the qualifier would apply Other!A1:D200 to Data and
+        // print its two hundred rows.
         using var output = new DocumentOutput(Prefix);
         CliRun run = Convert(
             SheetExportFixtures.RangeOverride,

@@ -52,6 +52,7 @@ public sealed class DrawingExtentFixtureTests
     {
         Bounds()
             .AnchoredBlocks(Parsed)
+            .Select(static block => block.Cells)
             .ShouldBe([TestSheets.Range("K8", "N12"), TestSheets.Range("J2", "K5"), TestSheets.Range("A15", "A17")]);
     }
 
@@ -79,7 +80,7 @@ public sealed class DrawingExtentFixtureTests
             LayoutEngineRun.NormalSizePt);
 
         DrawingFrame frame = Parsed.Drawings[index];
-        AnchorGeometry.Cells(AnchorGeometry.Rect(frame.Anchor, metrics)!.Value, metrics)
+        AnchorGeometry.Block(frame, metrics)!.Value.Cells
             .ShouldBe(TestSheets.Range(from, to));
     }
 
@@ -106,7 +107,7 @@ public sealed class DrawingExtentFixtureTests
             LayoutEngineRun.NormalSizePt);
 
         // What it would have added: seventeen columns and twenty-three rows past the answer.
-        AnchorGeometry.Cells(AnchorGeometry.Rect(hidden.Anchor, metrics)!.Value, metrics)
+        AnchorGeometry.Block(hidden, metrics)!.Value.Cells
             .ShouldBe(TestSheets.Range("Z30", "AE40"));
 
         LayoutFixtures.DrawingExtentExpected.To.Col1.ShouldBeLessThan(26);
@@ -120,7 +121,7 @@ public sealed class DrawingExtentFixtureTests
     [InlineData(2)]
     public void A_frame_that_is_not_printed_extends_nothing(int index)
     {
-        CellRange[] all = [.. Bounds().AnchoredBlocks(Parsed)];
+        AnchoredBlock[] all = [.. Bounds().AnchoredBlocks(Parsed)];
 
         Bounds()
             .AnchoredBlocks(Parsed with { Drawings = [.. Parsed.Drawings.Select((frame, at) => at == index ? frame with { PrintsWithSheet = false } : frame)] })

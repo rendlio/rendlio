@@ -1138,6 +1138,54 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/LAY/printed-pages/input-edge.xlsx",
+      "sha256": "036ecd9129939f0c0f74faca4b22011565658d1390b28931d8d54e2fca2a355c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/printed-pages/input-fitted.xlsx",
+      "sha256": "0ddd7da798dd2d73606fb65190860e027917f08505b1747f813ebe07645737dd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/printed-pages/input-formula.xlsx",
+      "sha256": "7e66978d6ea2d81735e293ca90aad06f0a0712fa34256803d244961807e8c74e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/printed-pages/input-low.xlsx",
+      "sha256": "9d390021d4deece85ac609c020229c155073cf66e547b14e5f579057298558af",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/printed-pages/input-wide.xlsx",
+      "sha256": "8145f51eca8db7e9d2a2615c59475cb6eddac66ccc3b0f27de5dba9d1939808c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/printed-pages/input.xlsx",
+      "sha256": "053a2be48852030254621a48f6b60e8cf845ca51e9e167681222109ede141729",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/printed-pages/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/rotation-45/input.xlsx",
       "sha256": "e01991a2f03e3592502a5b5d012b724ebb8c25e40a5e708ac0c68fa5b0de636a",
       "verdict": "opens",

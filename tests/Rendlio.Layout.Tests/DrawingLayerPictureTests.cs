@@ -61,8 +61,8 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(1);
 
-        // The printed rectangle is A1:G8 — the cell and the three frames' cells, the one each ends at among
-        // them (FS-03 §4.2) — and every frame is clipped to it.
+        // The printed rectangle is A1:G8 — the cell and the three frames' cells, the second of which ends where
+        // column G begins and the last half a point into row 8 — and every frame is clipped to it.
         IrRect block = Rounded(new IrRect(BodyLeftPt, BodyTopPt, 7 * ColumnPt, 8 * RowPt));
 
         Drawn(laid, page: 0).ShouldBe(
@@ -136,8 +136,8 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
-        // The frame counts for B33:D37 (it ends where column D and row 37 begin), so the printed rectangle
-        // is A1:D40 — four columns.
+        // The frame stops where column D and row 37 begin, and they count as well (§4.2(e)), so the
+        // printed rectangle is A1:D40 — four columns.
         (IrRect Clip, IrImageOp Op) first = Drawn(laid, page: 0).ShouldHaveSingleItem();
         (IrRect Clip, IrImageOp Op) second = Drawn(laid, page: 1).ShouldHaveSingleItem();
 

@@ -94,15 +94,15 @@ internal sealed record SheetPages(
 /// oversized column report it once, because the fact reported is a property of the column. The
 /// dedup is a set of indices per axis kept for the sheet, and the location is the column or row
 /// over the first area it was met in — the shape <see cref="SheetGridBuilder"/> gives its own
-/// per-column entries. Each carries an <c>F-LAY-pagination</c> occurrence at
-/// <see cref="FeatureStatus.Approximated"/>, because a clipped column is content lost (FS-09 §3).
+/// per-column entries. Both are information and no more: Excel prints such a column and such a row the
+/// same way (§6.6).
 /// </para>
 /// <para>
 /// <b>Fit mode narrows the scale here, between the two passes.</b>
 /// <see cref="PageSetupResolver"/> implements §5.3 step 1 only and leaves
 /// <see cref="ResolvedPageSetup.ScalePercent"/> at 100 with the two targets non-null; steps 2–7 are
-/// <see cref="FitScale"/>'s, run by <c>Fit</c> over <see cref="PaginationAxis.Count"/> on every
-/// area's axes at once, because §6.4 sums the counting across all ranges. It is the last thing that
+/// <see cref="FitScale"/>'s, run by <c>Fit</c> on every area's axes at once, because all areas of a
+/// sheet print at one scale. It is the last thing that
 /// reads <see cref="ResolvedPageSetup.FitToWidth"/>: what it returns satisfies the record's
 /// invariant — the scale is final — so §6.3's budgets, §6.5's placement and the <c>s/100</c> on
 /// every <see cref="PagePlacement"/> are one code path for both branches of §5.3. Two entries are
@@ -112,7 +112,7 @@ internal sealed record SheetPages(
 /// <para>
 /// <b>Only fit mode makes a second pass, and it pays the cap as it goes.</b> A fixed-scale sheet
 /// runs one loop — grid, axes, breaks, split, charge, emit, per area — because its scale is settled
-/// before §6 starts. Fit mode cannot: §6.4 sums the strip and band counting across every range, so
+/// before §6 starts. Fit mode cannot: the smallest scale any area asks for holds for all of them, so
 /// <c>Measure</c> has to build every area's grid before <c>Fit</c> can choose. FS-12 §5 requires a
 /// breaching area to allocate "nothing beyond its grid and its two axis passes — linear in
 /// <em>the area's</em> extent, not in the product", so that pass would reopen FS-12 §2 T17 for a
@@ -147,16 +147,6 @@ internal sealed record SheetPages(
 /// </remarks>
 internal static class SheetPaginator
 {
-    /// <summary>The detail beside an <c>F-LAY-pagination</c> occurrence for a clipped column (§6.3 step 4, W3003).</summary>
-    internal const string ColumnClippedDetail =
-        "A column wider than the printable width was given a strip of its own and is drawn clipped at "
-        + "the page edge; content past the edge is not printed.";
-
-    /// <summary>The detail beside an <c>F-LAY-pagination</c> occurrence for a clipped row (§6.3 step 4, W3004).</summary>
-    internal const string RowClippedDetail =
-        "A row taller than the printable height was given a band of its own and is drawn clipped at "
-        + "the page edge; content past the edge is not printed.";
-
     /// <summary>The detail beside an <c>F-LAY-fit</c> occurrence for a target §5.3 step 7 could not reach.</summary>
     internal const string FitUnreachableDetail =
         "The fit-to-page target is not reachable at FS-03 §5.3's 10% floor, which the search never "
@@ -269,7 +259,8 @@ internal static class SheetPaginator
             new DrawingAnchorBounds(normalFace, normalSizePt),
             report,
             printRanges,
-            reach);
+            reach,
+            PageGeometry.WidestColumnPt(setup));
         if (!regions.Printed)
         {
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []);
@@ -309,6 +300,12 @@ internal static class SheetPaginator
         var autoHeight = new RowAutoHeight(
             sheet, styles, autoHeightCells, setup.Errors, PrintedGrid.For(normalFace, normalSizePt), report);
 
+        // §6.4: whether the pages behind the last one that holds something are left out. Not where the file asks for
+        // the pages itself: by a print area, by print titles, or by a number of pages on both axes (measured).
+        bool trims = regions.Source == PrintRegionSource.UsedRange
+            && titles is { Rows: null, Columns: null }
+            && (IsFree(setup.FitToWidth) || IsFree(setup.FitToHeight));
+
         double printableWidth = PageGeometry.BudgetWidthPt(setup);
         double printableHeight = PageGeometry.BudgetHeightPt(setup);
         var reportedColumns = new HashSet<int>();
@@ -316,7 +313,7 @@ internal static class SheetPaginator
         var sheetLocation = ReportLocation.ForSheet(sheet.Name);
 
         // §5.3 steps 2–7, and only where the sheet is in fit mode. The search reads every area's
-        // axes at once (§6.4: "Fit-mode strip/band counting sums across all ranges"), so it needs a
+        // axes at once (all areas print at the smallest scale any of them asks for), so it needs a
         // measuring pass of its own that the fixed-scale branch — whose scale is already final — has
         // no reason to make: that branch drops straight into the loop below and paginates exactly as
         // it did before this section existed, one grid at a time, each charged as it is cut.
@@ -327,7 +324,7 @@ internal static class SheetPaginator
         if (fitMode)
         {
             (measured, measuredColumns, measuredRows, floors) = Measure(
-                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, report, pageBudget, autoHeight);
+                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, trims, report, pageBudget, autoHeight);
             setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, report, sheetLocation);
         }
 
@@ -344,11 +341,12 @@ internal static class SheetPaginator
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
                     gridRange);
+            double widestColumn = PageGeometry.PrintableWidthPt(setup) / (setup.ScalePercent / 100.0);
             SheetGrid placed = (fullSize with
             {
                 WidthBeside = column => beside.Value.At(column).WidthPt,
                 BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
-            }).AtScale(setup.ScalePercent);
+            }).AtScale(setup.ScalePercent, PageGeometry.WidestColumnPt(setup));
             SheetGrid grid = placed with
             {
                 Shown = new ShownColumns(column => CellContentLayout.ColumnWidth(placed, column)),
@@ -368,32 +366,37 @@ internal static class SheetPaginator
                 report.Add(Features.F_LAY_Breaks, FeatureStatus.Rendered, RowAt(sheet.Name, area, row));
             }
 
+            // §6.6. The walk names every column and row that has a page of its own because it is too large for the
+            // room there; beside repeated titles that is not yet larger than the page.
+            double highestRow = PageGeometry.PrintableHeightPt(setup) / (setup.ScalePercent / 100.0);
             IReadOnlyList<PageBand> strips = columns.Split(
                 printableWidth,
                 setup.ScalePercent,
                 columnBreaksAfter,
-                (column, width) => Oversize(
-                    report,
-                    reportedColumns,
-                    column,
-                    width,
-                    LayoutWarnings.ColumnExceedsPrintableWidth,
-                    ColumnClippedDetail,
-                    ColumnAt(sheet.Name, area, column),
-                    Letters(column)));
+                (column, _) =>
+                {
+                    double width = PrintedGrid.AtScale(fullSize.Cols[column - fullSize.Cols[0].Index].WidthPt, setup.ScalePercent);
+                    if (width > widestColumn + LayoutConstants.Eps && reportedColumns.Add(column))
+                    {
+                        Oversize(report, LayoutWarnings.ColumnExceedsPrintableWidth, Letters(column), width, ColumnAt(sheet.Name, area, column));
+                    }
+                });
             IReadOnlyList<PageBand> bands = rows.Split(
                 printableHeight,
                 setup.ScalePercent,
                 rowBreaksAfter,
-                (row, height) => Oversize(
-                    report,
-                    reportedRows,
-                    row,
-                    height,
-                    LayoutWarnings.RowExceedsPrintableHeight,
-                    RowClippedDetail,
-                    RowAt(sheet.Name, area, row),
-                    row.ToString(CultureInfo.InvariantCulture)));
+                (row, height) =>
+                {
+                    if (height > highestRow + LayoutConstants.Eps && reportedRows.Add(row))
+                    {
+                        Oversize(
+                            report,
+                            LayoutWarnings.RowExceedsPrintableHeight,
+                            row.ToString(CultureInfo.InvariantCulture),
+                            height,
+                            RowAt(sheet.Name, area, row));
+                    }
+                });
 
             // FS-12 §5's page cap, charged here and not per emitted page: the count is known the
             // moment both axes are cut, and charging it before Emit is what keeps a breaching area
@@ -404,7 +407,9 @@ internal static class SheetPaginator
             // occurrence for pages that never existed would be the report claiming work the run did
             // not do.
             var place = ReportLocation.ForCell(sheet.Name, Describe(area));
-            long pageCount = PageBudget.Pages(strips.Count, bands.Count);
+            long pageCount = trims
+                ? 1 + LastPage(regions.Ends, columns, rows, strips, bands, setup.Order)
+                : PageBudget.Pages(strips.Count, bands.Count);
             pageBudget.Commit(pageCount - (floors?[index] ?? 0L), place);
 
             // And the cells of those pages, on the same terms: a file can ask for few pages and for many
@@ -449,6 +454,7 @@ internal static class SheetPaginator
     /// <param name="report">The accumulator.</param>
     /// <param name="pageBudget">FS-12 §5's page budget, charged one area at a time.</param>
     /// <param name="autoHeight">§3.2, applied to each grid before its axes are cut.</param>
+    /// <param name="trims">Whether the last pages are left out where they hold nothing (§6.4): then one page is all that is certain.</param>
     /// <returns>Each area's grid, its two axes, and the floor already committed for it.</returns>
     /// <exception cref="ResourceLimitException">
     /// The floors alone pass FS-12 §5's cap: W8113, exit 4, raised on the area that breached and
@@ -471,6 +477,7 @@ internal static class SheetPaginator
         double normalSizePt,
         double printableWidth,
         double printableHeight,
+        bool trims,
         ReportBuilder report,
         PageBudget pageBudget,
         RowAutoHeight autoHeight)
@@ -490,7 +497,7 @@ internal static class SheetPaginator
             columns[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
             rows[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
 
-            floors[index] = FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight);
+            floors[index] = trims ? 1L : FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight);
             pageBudget.Commit(floors[index], ReportLocation.ForCell(sheet.Name, Describe(area)));
         }
 
@@ -539,10 +546,10 @@ internal static class SheetPaginator
         // Steps 2 and 4–7. Both targets are non-null in fit mode, which is the branch this is on.
         FitScaleResult fit = FitScale.Resolve(
             columns,
-            Math.Max(0.0, printableWidth - LayoutConstants.FitReservePt),
+            printableWidth,
             setup.FitToWidth!.Value,
             rows,
-            Math.Max(0.0, printableHeight - LayoutConstants.FitReservePt),
+            printableHeight,
             setup.FitToHeight!.Value);
 
         if (fit.TargetMet)
@@ -610,6 +617,73 @@ internal static class SheetPaginator
         return new CellRange(new CellRef(firstRow, firstColumn), area.To);
     }
 
+    /// <summary>§6.4: the last page, counted from 0 in the order they print, that anything stands on.</summary>
+    /// <param name="ends">Where everything on the sheet ends.</param>
+    /// <param name="columns">The area's column axis.</param>
+    /// <param name="rows">Its row axis.</param>
+    /// <param name="strips">The strips of the area.</param>
+    /// <param name="bands">Its bands.</param>
+    /// <param name="order">The page order.</param>
+    /// <returns>The position; 0 where nothing prints at all.</returns>
+    /// <remarks>
+    /// Nothing reaches a later page than the one its last cell stands on, in either order. Only what ends exactly in
+    /// the corner where four pages meet does not reach the fourth.
+    /// </remarks>
+    private static long LastPage(
+        IReadOnlyList<RegionEnd> ends,
+        PaginationAxis columns,
+        PaginationAxis rows,
+        IReadOnlyList<PageBand> strips,
+        IReadOnlyList<PageBand> bands,
+        PageOrder order)
+    {
+        long last = 0;
+        foreach (RegionEnd end in ends)
+        {
+            int strip = PageOf(strips, end.Column);
+            int band = PageOf(bands, end.Row);
+            if (end.AtCorner && strip > 0 && band > 0 && Begins(columns, strips[strip], end.Column) && Begins(rows, bands[band], end.Row))
+            {
+                last = Math.Max(last, Math.Max(Position(strip - 1, band), Position(strip, band - 1)));
+            }
+            else
+            {
+                last = Math.Max(last, Position(strip, band));
+            }
+        }
+
+        return last;
+
+        long Position(int strip, int band) => order == PageOrder.DownThenOver
+            ? ((long)strip * bands.Count) + band
+            : ((long)band * strips.Count) + strip;
+    }
+
+    // The bands lie one behind the other from the area's first entry to its last.
+    private static int PageOf(IReadOnlyList<PageBand> bands, int index)
+    {
+        int low = 0;
+        int high = bands.Count - 1;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (bands[middle].Last < index)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>Whether an entry is the first of its page that has any extent.</summary>
+    private static bool Begins(PaginationAxis axis, PageBand band, int index) =>
+        index <= band.First || axis.Extent(new PageBand(band.First, index - 1)) <= 0.0;
+
     /// <summary>§6.4: the cross product of strips and bands in the sheet's page order, each page placed by §6.5.</summary>
     /// <remarks>
     /// <paramref name="pageCount"/> is <c>strips × bands</c> as the caller already charged it against
@@ -644,9 +718,9 @@ internal static class SheetPaginator
         if (setup.Order == PageOrder.DownThenOver)
         {
             // "for j in colStrips: for i in rowBands: emit(i,j)"
-            for (int j = 0; j < strips.Count; j++)
+            for (int j = 0; j < strips.Count && pages.Count < pageCount; j++)
             {
-                for (int i = 0; i < bands.Count; i++)
+                for (int i = 0; i < bands.Count && pages.Count < pageCount; i++)
                 {
                     pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j));
                 }
@@ -655,9 +729,9 @@ internal static class SheetPaginator
         else
         {
             // "for i in rowBands: for j in colStrips: emit(i,j)"
-            for (int i = 0; i < bands.Count; i++)
+            for (int i = 0; i < bands.Count && pages.Count < pageCount; i++)
             {
-                for (int j = 0; j < strips.Count; j++)
+                for (int j = 0; j < strips.Count && pages.Count < pageCount; j++)
                 {
                     pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j));
                 }
@@ -703,28 +777,9 @@ internal static class SheetPaginator
             (titleRows ? rows.TitleExtent : 0.0) + bandHeights[i]);
     }
 
-    /// <summary>
-    /// §6.3 step 4's report: the warning and the occurrence, once per column or row of the sheet
-    /// (§6.6), whatever the page count.
-    /// </summary>
-    private static void Oversize(
-        ReportBuilder report,
-        HashSet<int> reported,
-        int index,
-        double extent,
-        string code,
-        string detail,
-        ReportLocation location,
-        string label)
-    {
-        if (!reported.Add(index))
-        {
-            return;
-        }
-
-        report.Warn(code, LayoutWarnings.Severity(code), [label, Points(extent)], location);
-        report.Add(Features.F_LAY_Pagination, FeatureStatus.Approximated, location, detail);
-    }
+    /// <summary>§6.6: a column or a row larger than the page. Excel prints it the same way, so nothing is approximated.</summary>
+    private static void Oversize(ReportBuilder report, string code, string label, double extentPt, ReportLocation location) =>
+        report.Warn(code, LayoutWarnings.Severity(code), [label, Points(extentPt)], location);
 
     /// <summary>A point value as W3003/W3004's <c>{pt}</c> hole prints it: invariant, no trailing zeros.</summary>
     private static string Points(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);

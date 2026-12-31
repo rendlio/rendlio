@@ -1,8 +1,7 @@
 # LAY/oversize-column
 
 **Exercises:** FS-03 §6.3 step 4 and §6.6 — a column wider than the printable width gets a strip of
-its own, is clipped at the page edge, and is warned about with `W3003` **once per column, not per
-page**.
+its own, prints as wide as the page, and is named with `W3003` **once per column, not per page**.
 
 **Registered under:** `F-LAY-pagination` (FS-03 — "automatic pagination").
 
@@ -26,6 +25,9 @@ Column B's stored width of 152.4 characters is **859.44 pt** on paper (FS-03 §2
 One hundred default rows are two bands — rows 1–50 (726 pt ≤ 733.05) and 51–100 — so column B is on **two
 pages**. §6.6 says the warning "is emitted once per column/row, not per page", and
 that is the cardinality this fixture pins: one `W3003` for the sheet.
+
+What Excel prints of such a column is measured with [`LAY/printed-pages`](../printed-pages/README.md):
+the printable width of the page, to the printer pixel, and nothing of what is beyond it.
 
 ## Provenance
 
@@ -59,14 +61,14 @@ contract; a column wider than a page is ordinary markup to Excel.
 `tests/Rendlio.Layout.Tests/OversizeColumnFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. The area is `A1:D100`; column B resolves to 859.44 pt, wider than the 494.48 pt body; the strips
-   are A, B and C:D and the bands 1–50, 51–100.
-2. Column B is on two pages and exactly **one** `W3003` is raised — `Column B (859.44 pt) exceeds
-   printable width; clipped`, severity `warn`, located at `B1:B100`.
-3. `F-LAY-pagination` is recorded `approximated` once, at `B1:B100`, with the clip detail, and
-   `rendered` once for the area; the run's exit code is 1.
-4. The oversized strip's block is 859.44 pt wide and anchored at the left margin — §6.6's "clipped at
-   the page edge", with §6.5 having nothing to center (FS-03 OPEN-27).
+1. The area is `A1:D100`; column B, which the file states 859.44 pt wide, is 494.4 pt, the 4,120 whole
+   printer pixels of the 494.48 pt body; the strips are A, B and C:D and the bands 1–50, 51–100.
+2. Column B is on two pages and exactly **one** `W3003` is raised — `Column B (859.44 pt) is wider than
+   the page; what does not fit on its page is not printed (matches Excel)`, severity `info`, located at
+   `B1:B100`.
+3. `F-LAY-pagination` is recorded `rendered` once for the area and never `approximated`; the run's exit
+   code is 0.
+4. The strip's block is 494.4 pt wide and begins at the left margin.
 5. Six pages come out strip by strip: A's two bands, then B's, then those of C and D.
 
 ## Expectation at this milestone
@@ -75,7 +77,7 @@ committed bytes:
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame, and **layer 6** inside it — the
 cell text of §8.1–§8.4 (RE-622). It pins the page count and size — six A4 pages, where a pagination
 that split or dropped the wide column would give another number — and now the content the frame
-clips, so the §6.6 claim that an oversized column's text is cut at the page edge is a fact of the
+clips, so the §6.6 claim that nothing prints beyond the page is a fact of the
 golden rather than of the assertions alone. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no

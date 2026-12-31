@@ -35,6 +35,12 @@ internal enum PrintRegionSource
     UsedRange,
 }
 
+/// <summary>The last cell of one thing that stands on the sheet.</summary>
+/// <param name="Row">Its row, 1-based.</param>
+/// <param name="Column">Its column, 1-based.</param>
+/// <param name="AtCorner">Whether it only touches the upper left corner of that cell (<see cref="AnchoredBlock"/>).</param>
+internal readonly record struct RegionEnd(int Row, int Column, bool AtCorner = false);
+
 /// <summary>
 /// What FS-03 §4 decides for one sheet: the ordered rectangles the pagination of §6 runs over, or
 /// none.
@@ -52,6 +58,12 @@ internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRe
     /// not a worksheet, including §4.3's chartsheet, whose one page is not an area's.
     /// </summary>
     internal static SheetPrintRegions None { get; } = new([], PrintRegionSource.None);
+
+    /// <summary>
+    /// Where everything that stands on the sheet ends, for a <see cref="PrintRegionSource.UsedRange"/> alone: Excel leaves
+    /// out the pages behind the last of these (§6.4).
+    /// </summary>
+    internal IReadOnlyList<RegionEnd> Ends { get; init; } = [];
 
     /// <summary>
     /// Whether the sheet contributes pages — FS-09's <c>sheets[].printed</c> and FS-03 §13's
@@ -114,6 +126,7 @@ internal static class PrintRegions
     /// §4.2(f): how far the texts of the sheet run (<see cref="TextReach"/>). <see langword="null"/> for a caller
     /// with no fonts, to whom every text stays in its cell.
     /// </param>
+    /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional argument is <see langword="null"/>.</exception>
     internal static SheetPrintRegions For(
@@ -123,7 +136,8 @@ internal static class PrintRegions
         IDrawingFacets drawings,
         ReportBuilder report,
         IReadOnlyList<NameArea>? printRanges = null,
-        ITextReach? reach = null)
+        ITextReach? reach = null,
+        double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -131,7 +145,7 @@ internal static class PrintRegions
         ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(report);
 
-        reach ??= NoTextReach.Instance;
+        var texts = new Texts(reach ?? NoTextReach.Instance, widestColumnPt);
         if (sheet.Kind != SheetKind.Worksheet)
         {
             // §4 is a worksheet's: a print area and a used range are rectangles of cells. A
@@ -162,7 +176,7 @@ internal static class PrintRegions
             // Through ExplicitAreas, so the override goes through the same clamp, the same
             // no-trimming rule and the same F-LAY-print-area `rendered` occurrence per rectangle as
             // a stored area does — one implementation of §4.1, reached by two routes.
-            return ExplicitAreas(sheet, overridden, styles, reach, drawings, report);
+            return ExplicitAreas(sheet, overridden, styles, texts, drawings, report);
         }
 
         var names = PrintNames.For(definedNames, sheet.Index);
@@ -190,12 +204,23 @@ internal static class PrintRegions
                 ReportLocation.ForSheet(sheet.Name),
                 PrintAreaFallbackDetail);
         }
+        else if (names.Area.Any(area => !string.Equals(area.Sheet, sheet.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            // §4.1: a print area with a rectangle of another sheet in it is none, in Excel as here; the sheet prints
+            // what is on it. The person who set it is told, and nothing is approximated.
+            Warn(
+                report,
+                LayoutWarnings.InvalidPrintArea,
+                [DeclaredPrintAreaText(definedNames, sheet.Index)],
+                ReportLocation.ForSheet(sheet.Name));
+            report.Add(Features.F_LAY_PrintArea, FeatureStatus.Rendered, ReportLocation.ForSheet(sheet.Name));
+        }
         else if (names.Area.Count > 0)
         {
-            return ExplicitAreas(sheet, names.Area, styles, reach, drawings, report);
+            return ExplicitAreas(sheet, names.Area, styles, texts, drawings, report);
         }
 
-        return UsedRange(sheet, styles, reach, drawings, report);
+        return UsedRange(sheet, styles, texts, drawings, report);
     }
 
     /// <summary>
@@ -206,11 +231,9 @@ internal static class PrintRegions
     /// <returns>Its overrides, or an empty list.</returns>
     /// <remarks>
     /// <para>
-    /// <b><see cref="NameArea.Sheet"/> is the selector here, and FS-03 <b>OPEN-21</b> does not reach
-    /// this list.</b> That row is about a <em>stored</em> <c>_xlnm.Print_Area</c>, which is already
-    /// bound to its sheet by <c>@localSheetId</c> — so its qualifier is redundant and is ignored. A
-    /// <c>--range</c> entry has no other binding at all: the qualifier is the whole of what says
-    /// which sheet it is for, and ignoring it would apply every override to every sheet.
+    /// <b><see cref="NameArea.Sheet"/> is the selector here.</b> A <em>stored</em> <c>_xlnm.Print_Area</c> is bound
+    /// to its sheet by <c>@localSheetId</c>, and one that names another sheet counts for none. A <c>--range</c> entry
+    /// has no other binding at all: the qualifier is the whole of what says which sheet it is for.
     /// </para>
     /// <para>
     /// Matched ordinally, which is FS-10 §2's "exact, case-sensitive" for <c>--sheets</c> applied to
@@ -248,7 +271,7 @@ internal static class PrintRegions
         Sheet sheet,
         IReadOnlyList<NameArea> declared,
         StyleTable styles,
-        ITextReach reach,
+        Texts reach,
         IDrawingFacets drawings,
         ReportBuilder report)
     {
@@ -256,7 +279,7 @@ internal static class PrintRegions
         // — which is most of them — walks the sheet's rows not at all, and T18's union of 2 500
         // whole-column members walks them once rather than 2 500 times.
         BandEnds? ends = null;
-        var wholeSheet = new Lazy<CellRange?>(() => Automatic(sheet, styles, reach, drawings));
+        var wholeSheet = new Lazy<SheetPrintRegions>(() => Automatic(sheet, styles, reach, drawings));
 
         List<CellRange> areas = new(declared.Count);
         foreach (NameArea area in declared)
@@ -270,15 +293,6 @@ internal static class PrintRegions
             // Nothing else is done to a *rectangle*: "Explicit print areas are not trimmed", so an
             // area over empty cells keeps its full extent and pages out blank, and a union that
             // repeats or overlaps a rectangle keeps both — §4.1 paginates each separately.
-            //
-            // FS-03 OPEN-21 — NameArea.Sheet is not read. FS-01 §4.6 parses the sheet qualifier and
-            // declines to match it ("resolution belongs to the module that consumes the name",
-            // DefinedName's own doc comment), and this is that module; §4.1 selects the name by
-            // @localSheetId and states nothing about a ref that then names a different sheet. The
-            // reading implemented is that the qualifier is ignored, so 'Other'!$A$1:$B$2 on this
-            // sheet's Print_Area is applied to this sheet's grid — which prints something rather
-            // than nothing, and is the only arm that needs no rule §4.1 does not state. The row's
-            // discovery task is in FS-03's Open-decisions table.
             CellRange clamped = Clamp(area.Range);
 
             // A rectangle that runs from the first row to the last one IS whole columns, and one from A to XFD
@@ -303,7 +317,7 @@ internal static class PrintRegions
             // The whole sheet names no axis at all, however it is written ($A:$XFD, $1:$1048576 or the
             // rectangle), and prints the automatic range (measured).
             CellRange? ended = allRows && allColumns
-                ? wholeSheet.Value
+                ? wholeSheet.Value.Areas is [var all] ? all : null
                 : (ends ??= new BandEnds(sheet, styles, reach, drawings))
                     .Trim(clamped, allRows ? NameAreaKind.ColumnRange : NameAreaKind.RowRange);
             if (ended is not CellRange kept)
@@ -335,9 +349,9 @@ internal static class PrintRegions
         }
 
         // The whole sheet alone is a sheet without an area to the layers behind this as well.
-        return new SheetPrintRegions(
-            areas,
-            wholeSheet.IsValueCreated && declared.Count == 1 ? PrintRegionSource.UsedRange : PrintRegionSource.PrintArea);
+        return wholeSheet.IsValueCreated && declared.Count == 1
+            ? wholeSheet.Value with { Areas = areas, Source = PrintRegionSource.UsedRange }
+            : new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
     }
 
     /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
@@ -347,10 +361,10 @@ internal static class PrintRegions
     /// band of rows is as wide as its texts run. The band itself is what the name says and is not trimmed. All
     /// measured (build 16.0.20625).
     /// </remarks>
-    private sealed class BandEnds(Sheet sheet, StyleTable styles, ITextReach reach, IDrawingFacets drawings)
+    private sealed class BandEnds(Sheet sheet, StyleTable styles, Texts reach, IDrawingFacets drawings)
     {
         private readonly int[] _shown = NextShownColumn(sheet);
-        private List<CellRange>? _blocks;
+        private List<AnchoredBlock>? _blocks;
         private int[]? _lastRow;
         private int[]? _lastCell;
 
@@ -379,8 +393,9 @@ internal static class PrintRegions
                 }
             }
 
-            foreach (CellRange block in _blocks ??= [.. ShownBlocks(sheet, _shown, drawings)])
+            foreach (AnchoredBlock taken in _blocks ??= [.. ShownBlocks(sheet, _shown, drawings)])
             {
+                CellRange block = taken.Cells;
                 (int first, int past, int far) = columns
                     ? (block.From.Col1, block.To.Col1, block.To.Row1)
                     : (block.From.Row1, block.To.Row1, block.To.Col1);
@@ -422,13 +437,14 @@ internal static class PrintRegions
     private static SheetPrintRegions UsedRange(
         Sheet sheet,
         StyleTable styles,
-        ITextReach reach,
+        Texts reach,
         IDrawingFacets drawings,
         ReportBuilder report)
     {
         // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
         // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
-        if (Automatic(sheet, styles, reach, drawings) is not { } printed)
+        SheetPrintRegions printed = Automatic(sheet, styles, reach, drawings);
+        if (printed.Areas is not [var range])
         {
             Warn(
                 report,
@@ -449,19 +465,31 @@ internal static class PrintRegions
         report.Add(
             Features.F_LAY_UsedRange,
             FeatureStatus.Rendered,
-            ReportLocation.ForCell(sheet.Name, Describe(printed)));
+            ReportLocation.ForCell(sheet.Name, Describe(range)));
 
-        return new SheetPrintRegions([printed], PrintRegionSource.UsedRange);
+        return printed;
     }
 
-    /// <summary>§4.2's block, or <see langword="null"/> when nothing on the sheet counts.</summary>
-    private static CellRange? Automatic(Sheet sheet, StyleTable styles, ITextReach reach, IDrawingFacets drawings)
+    /// <summary>§4.2's block and where what stands in it ends, or none when nothing on the sheet counts.</summary>
+    private static SheetPrintRegions Automatic(Sheet sheet, StyleTable styles, Texts reach, IDrawingFacets drawings)
     {
         int[] shown = NextShownColumn(sheet);
         CellRange? bounds = null;
+        List<RegionEnd> ends = [];
         foreach (CellRef cell in ShownCells(sheet, styles, shown).Concat(ReachedCells(sheet, shown, reach)))
         {
             Extend(ref bounds, new CellRange(cell, cell));
+
+            // Of a row only its last cell matters, and the cells of a row come one behind the other.
+            var end = new RegionEnd(cell.Row1, cell.Col1);
+            if (ends.Count == 0 || ends[^1].Row != cell.Row1)
+            {
+                ends.Add(end);
+            }
+            else if (ends[^1].Column < cell.Col1)
+            {
+                ends[^1] = end;
+            }
         }
 
         // (d) A sparkline's host cell, whatever the group states: Excel prints a column that holds nothing
@@ -473,24 +501,29 @@ internal static class PrintRegions
             if (IsShown(sheet, shown, host))
             {
                 Extend(ref bounds, host);
+                ends.Add(new RegionEnd(host.To.Row1, host.To.Col1));
             }
         }
 
-        // (c) and (e): the merged ranges, and the cells every frame of the
+        // (c), (e) and (h): the merged ranges, the tables, and the cells every frame of the
         // sheet covers — resolved by FS-03 §14 against §2's and §3's cumulative offsets over the whole
         // sheet, so a picture anchored below the last stated row covers cells (a)–(d) can say nothing about.
-        foreach (CellRange block in ShownBlocks(sheet, shown, drawings))
+        foreach (AnchoredBlock block in ShownBlocks(sheet, shown, drawings))
         {
-            Extend(ref bounds, block);
+            Extend(ref bounds, block.Cells);
+            ends.Add(new RegionEnd(block.Cells.To.Row1, block.Cells.To.Col1, block.EndsAtCorner));
         }
 
         // (g) The rows that are formatted as a whole and stand close below what was found so far.
-        if (bounds is { } found)
+        if (bounds is { } found && LastFormattedRow(sheet, styles, found.To.Row1) is { } formatted)
         {
-            Extend(ref bounds, LastFormattedRow(sheet, styles, found.To.Row1));
+            Extend(ref bounds, formatted);
+            ends.Add(new RegionEnd(formatted.To.Row1, formatted.To.Col1));
         }
 
-        return bounds is { } used ? new CellRange(new CellRef(1, 1), used.To) : null;
+        return bounds is { } used
+            ? new SheetPrintRegions([new CellRange(new CellRef(1, 1), used.To)], PrintRegionSource.UsedRange) { Ends = ends }
+            : SheetPrintRegions.None;
     }
 
     /// <summary>Whether some row and some column of a block have extent.</summary>
@@ -573,7 +606,7 @@ internal static class PrintRegions
     /// hidden column stops no text.
     /// </remarks>
     private static IEnumerable<CellRef> ReachedCells(
-        Sheet sheet, int[] shown, ITextReach reach, int firstRow = 1, int lastRow = CellRef.MaxRow)
+        Sheet sheet, int[] shown, Texts reach, int firstRow = 1, int lastRow = CellRef.MaxRow)
     {
         for (int index = FirstAtOrAfter(sheet.Rows, firstRow, static row => row.Index1);
             index < sheet.Rows.Count && sheet.Rows[index].Index1 <= lastRow;
@@ -590,7 +623,7 @@ internal static class PrintRegions
                 Cell cell = row.Cells[at];
                 if (cell.Value is not CellValue.Blank && shown[cell.Ref.Col1] == cell.Ref.Col1)
                 {
-                    yield return new CellRef(row.Index1, reach.LastColumn(sheet, row, cell));
+                    yield return new CellRef(row.Index1, reach.Reach.LastColumn(sheet, row, cell, reach.WidestColumnPt));
                     break;
                 }
             }
@@ -628,10 +661,15 @@ internal static class PrintRegions
     /// A merged range counts though nothing stands in it (measured). One whose first row is hidden still shows its
     /// value in the rows that are left, and Excel prints them.
     /// </remarks>
-    private static IEnumerable<CellRange> ShownBlocks(Sheet sheet, int[] shown, IDrawingFacets drawings) =>
+    private static IEnumerable<AnchoredBlock> ShownBlocks(Sheet sheet, int[] shown, IDrawingFacets drawings) =>
         sheet.Merges
+            .Concat(sheet.Tables.Select(static table => table.Range))
+            .Select(static range => new AnchoredBlock(range))
             .Concat(drawings.AnchoredBlocks(sheet))
-            .Where(block => IsShown(sheet, shown, block));
+            .Where(block => IsShown(sheet, shown, block.Cells));
+
+    /// <summary>What §4.2(f) is asked with: how far a text runs, over columns no wider than this.</summary>
+    private readonly record struct Texts(ITextReach Reach, double WidestColumnPt);
 
     /// <summary>§4.2 (a) and (b) for one cell that exists in <c>sheetData</c>.</summary>
     /// <remarks>
@@ -762,13 +800,8 @@ internal static class PrintRegions
     /// rather than a sort. Normalising here instead would hide a provider that answered with a
     /// rectangle inside out.
     /// </remarks>
-    private static void Extend(ref CellRange? bounds, CellRange? addition)
+    private static void Extend(ref CellRange? bounds, CellRange add)
     {
-        if (addition is not { } add)
-        {
-            return;
-        }
-
         bounds = bounds is not { } current
             ? add
             : new CellRange(

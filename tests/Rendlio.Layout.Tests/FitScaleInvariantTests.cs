@@ -3,23 +3,20 @@ using System.Globalization;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §5.3's search held to the three properties its correctness rests on, over a family of axes
+/// FS-03 §5.3's search held to the two properties the page limit rests on, over a family of axes
 /// and budgets rather than over a list of shapes.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>FitScaleTests</c> pins each step of §5.3 on an axis chosen so that one step decides one
-/// number, and cross-checks the search against a scan on the grids it builds. This class asks the
-/// converse of the claims that are not about one number and cannot be read off one shape: is there
-/// <em>any</em> axis in the family on which the regime test, the page floor or the search departs
-/// from what §5.3 and FS-12 §5 promise.
+/// <c>FitScaleTests</c> holds the scales to Excel's. This class asks the converse of the claims that are not
+/// about one number and cannot be read off one shape: is there <em>any</em> axis in the family on which the
+/// regime test or the page floor departs from what FS-12 §5 needs of them.
 /// </para>
 /// <para>
 /// <b>The regime test is a promise about every axis, not about five.</b>
-/// <see cref="FitScale.IsMonotone"/> decides whether step 5 is answered by a binary search, and a
-/// binary search over a count that dips returns a scale the section did not ask for. So wherever
-/// the predicate says yes, the count is walked at all ninety-one candidates and held
-/// non-decreasing. The family carries the shape FS-03 OPEN-26 records as the one the predicate must
+/// <see cref="FitScale.IsMonotone"/> decides whether the pages at 10 % are the fewest of any scale, which is what
+/// the page floor is taken from. So wherever the predicate says yes, the count is walked at all ninety-one scales
+/// and held non-decreasing. The family carries the shape FS-03 OPEN-26 records as the one the predicate must
 /// say no to — an area that starts <em>before</em> its title band, at the extents and budget the row
 /// measures — so a predicate weakened to <see langword="true"/> reddens here rather than in
 /// whichever fixture happens to be built that way. <c>PaginationInvariantTests</c> sweeps the same
@@ -69,12 +66,12 @@ public sealed class FitScaleInvariantTests
         ("open-26", [50.0, 30.0, 30.0, 35.0, 35.0]),
     ];
 
-    /// <summary>§5.3 step 4's range, as the oracle enumerates it.</summary>
+    /// <summary>Every scale a fitted sheet can print at.</summary>
     private static IEnumerable<int> Candidates =>
-        Enumerable.Range(FitScale.MinScalePercent, FitScale.CandidateCount);
+        Enumerable.Range(FitScale.MinScalePercent, 91);
 
     [Fact]
-    public void Wherever_the_regime_test_admits_a_binary_search_the_count_never_falls_as_the_scale_rises()
+    public void Wherever_the_regime_test_says_so_the_count_never_falls_as_the_scale_rises()
     {
         int monotone = 0;
         int scanned = 0;
@@ -94,7 +91,7 @@ public sealed class FitScaleInvariantTests
                 monotone++;
                 falls.ShouldBeFalse(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{name}: admitted a binary search over counts [{string.Join(", ", counts)}]"));
+                    $"{name}: called monotone over counts [{string.Join(", ", counts)}]"));
             }
             else
             {
@@ -154,71 +151,13 @@ public sealed class FitScaleInvariantTests
             }
         }
 
-        checks.ShouldBe(family.Length * FitScale.CandidateCount);
+        checks.ShouldBe(family.Length * 91);
 
         // Not vacuous: `≤` alone is satisfied by a floor of a flat 1, so the sweep also asks that
         // the floor is above 1 on many pairs and is reached exactly on many scales — a bound that
         // is both non-trivial and not slack everywhere.
         working.ShouldBeGreaterThan(50);
         attained.ShouldBeGreaterThan(50);
-    }
-
-    [Fact]
-    public void The_search_answers_a_scan_of_the_ninety_one_candidates_on_every_axis_of_the_family()
-    {
-        (string Name, PaginationAxis Axis, double Budget)[] family = [.. Family()];
-        int reached = 0;
-        int refused = 0;
-
-        for (int at = 0; at < family.Length; at++)
-        {
-            (string name, PaginationAxis axis, double budget) = family[at];
-
-            // One area, and — at the same budget — two, because §6.4 sums the counting across every
-            // range and a search that shortcut on the first area would answer both alike here.
-            PaginationAxis second = family[(at + 3) % family.Length].Axis;
-            IReadOnlyList<PaginationAxis>[] grids = [[axis], [axis, second]];
-
-            foreach (IReadOnlyList<PaginationAxis> grid in grids)
-            {
-                foreach (int target in (int[])[1, 2, 5])
-                {
-                    string where = string.Create(
-                        CultureInfo.InvariantCulture, $"{name} over {grid.Count} area(s), target {target}");
-
-                    int? expected = Scan(grid, budget, target);
-                    FitScale.LargestFitting(grid, budget, target).ShouldBe(expected, where);
-
-                    if (expected is null)
-                    {
-                        refused++;
-                    }
-                    else
-                    {
-                        reached++;
-                    }
-                }
-            }
-        }
-
-        // Both outcomes of step 5 are reached — a target some scale in the range meets, and one no
-        // scale does.
-        reached.ShouldBeGreaterThan(0);
-        refused.ShouldBeGreaterThan(0);
-    }
-
-    /// <summary>Step 5's definition, transcribed: the largest of the ninety-one that fits, or none.</summary>
-    private static int? Scan(IReadOnlyList<PaginationAxis> axes, double printablePt, int target)
-    {
-        foreach (int candidate in Candidates.Reverse())
-        {
-            if (FitScale.Total(axes, printablePt, candidate) <= target)
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>Every (shape, title band, budget) the sweeps run over.</summary>

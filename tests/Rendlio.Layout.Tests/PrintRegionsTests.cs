@@ -253,7 +253,7 @@ public sealed class PrintRegionsTests
     {
         internal List<string> Asked { get; } = [];
 
-        public int LastColumn(Sheet sheet, Row row, Cell cell)
+        public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
         {
             Asked.Add(cell.Ref.ToA1());
             return cell.Ref.Col1 + columns;
@@ -491,6 +491,22 @@ public sealed class PrintRegionsTests
         Box(Of([RowOfHeight(5, 0.0, Number("C5", 5)) with { CustomHeight = false }])).ShouldBe(Range("A1", "C5"));
     }
 
+    /// <summary>
+    /// §4.2(g) and §6.4: with a value in row 41, rows 42 to 48 that are filled as a whole and a page that ends behind
+    /// row 44, Excel prints the second page (measured, build 16.0.20625).
+    /// </summary>
+    [Fact]
+    public void The_filled_rows_below_the_last_value_keep_their_page()
+    {
+        Sheet sheet = Of([PlainRow(41, TestSheets.Text("C41", "x")), .. Enumerable.Range(42, 8).Select(static row => PlainRow(row) with { StyleXf = 1, CustomFormat = true })]);
+
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder());
+
+        // Row 49 is in the next block of 16 rows, and a filled row adds no column.
+        regions.Areas.ShouldBe([Range("A1", "C48")]);
+        regions.Ends.ShouldBe([new RegionEnd(41, 3), new RegionEnd(48, 1)]);
+    }
+
     [Fact]
     public void An_unresolvable_print_area_warns_once_and_falls_back_to_the_used_range()
     {
@@ -511,7 +527,7 @@ public sealed class PrintRegionsTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         ReportWarning warning = report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe($"Print area '{AreaText}' is no plain range and was not read; used range substituted");
+        warning.Message.ShouldBe($"Print area '{AreaText}' is no plain range of this sheet and was not used; used range substituted");
 
         FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
@@ -928,7 +944,7 @@ public sealed class PrintRegionsTests
         ReportWarning warning = LayoutReport.Seal(builder)
             .Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Message.ShouldBe(
-            "Print area 'Second!$B$2:#REF!' is no plain range and was not read; used range substituted");
+            "Print area 'Second!$B$2:#REF!' is no plain range of this sheet and was not used; used range substituted");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Second"));
     }
 
@@ -957,7 +973,7 @@ public sealed class PrintRegionsTests
         regions.Areas.ShouldBe([Range("A1", "C3")]);
 
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem()
-            .Message.ShouldBe("Print area 'Sheet1!#REF!' is no plain range and was not read; used range substituted");
+            .Message.ShouldBe("Print area 'Sheet1!#REF!' is no plain range of this sheet and was not used; used range substituted");
     }
 
     [Fact]
@@ -1002,7 +1018,7 @@ public sealed class PrintRegionsTests
         // side by side: `$A$1:$F$40` over the same empty sheet prints forty blank rows, because
         // those rows are what the producer wrote. `$A:$H` over it prints nothing, because they are
         // not.
-        DefinedName[] names = [WholeColumnArea("Sheet1!$A:$H", first: 1, last: 8)];
+        DefinedName[] names = [WholeColumnArea("Bare!$A:$H", first: 1, last: 8)];
 
         ReportBuilder builder = LayoutReport.Builder();
         SheetPrintRegions regions = Run(Of([], name: "Bare"), builder, names);
@@ -1037,13 +1053,13 @@ public sealed class PrintRegionsTests
         // The count is per member and the warning is per sheet, which is the pair a single-member
         // case cannot separate: a warning raised inside the loop would be three here, and an
         // occurrence raised outside it would be one.
-        DefinedName name = WholeColumnArea("Sheet1!$A:$A,Sheet1!$B:$B,Sheet1!$C:$C", first: 1, last: 1) with
+        DefinedName name = WholeColumnArea("Bare!$A:$A,Bare!$B:$B,Bare!$C:$C", first: 1, last: 1) with
         {
             Areas =
             [
-                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "A1048576")),
-                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("B1", "B1048576")),
-                new NameArea("Sheet1", NameAreaKind.RowRange, Range("A3", "XFD9")),
+                new NameArea("Bare", NameAreaKind.ColumnRange, Range("A1", "A1048576")),
+                new NameArea("Bare", NameAreaKind.ColumnRange, Range("B1", "B1048576")),
+                new NameArea("Bare", NameAreaKind.RowRange, Range("A3", "XFD9")),
             ],
         };
 
@@ -1064,10 +1080,10 @@ public sealed class PrintRegionsTests
         var name = new DefinedName(
             DefinedName.PrintArea,
             LocalSheetId: 0,
-            "Sheet1!$A:$H,Sheet1!$A$1:$B$2",
+            "Bare!$A:$H,Bare!$A$1:$B$2",
             [
-                new NameArea("Sheet1", NameAreaKind.ColumnRange, Range("A1", "H1048576")),
-                new NameArea("Sheet1", NameAreaKind.Rectangle, Range("A1", "B2")),
+                new NameArea("Bare", NameAreaKind.ColumnRange, Range("A1", "H1048576")),
+                new NameArea("Bare", NameAreaKind.Rectangle, Range("A1", "B2")),
             ]);
 
         ReportBuilder builder = LayoutReport.Builder();
@@ -1081,6 +1097,40 @@ public sealed class PrintRegionsTests
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
             .ShouldBe([ReportLocation.ForSheet("Bare"), ReportLocation.ForCell("Bare", "A1:B2")], ignoreOrder: true);
     }
+
+    /// <summary>
+    /// §4.1: a print area with a rectangle of another sheet in it is no print area, and Excel prints what is on the
+    /// sheet (measured with one rectangle of another sheet, with one before and one behind a rectangle of its own, and
+    /// with a sheet that the workbook does not have).
+    /// </summary>
+    [Theory]
+    [InlineData("Other")]
+    [InlineData("Other", "Sheet1")]
+    [InlineData("Sheet1", "Other")]
+    public void An_area_of_another_sheet_leaves_the_sheet_without_a_print_area(params string[] sheets)
+    {
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(9, TestSheets.Text("C9", "x"))]);
+        DefinedName name = new(DefinedName.PrintArea, LocalSheetId: 0, "the text", [.. sheets.Select(static on => new NameArea(on, NameAreaKind.Rectangle, Range("A1", "B2")))]);
+        ReportBuilder builder = LayoutReport.Builder();
+
+        SheetPrintRegions regions = Run(sheet, builder, [name]);
+
+        regions.Source.ShouldBe(PrintRegionSource.UsedRange);
+        regions.Areas.ShouldBe([Range("A1", "C9")]);
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem().Message.ShouldBe("Print area 'the text' is no plain range of this sheet and was not used; used range substituted");
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldBeNull();
+        report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations.ShouldBe([ReportLocation.ForSheet("Sheet1")]);
+    }
+
+    /// <summary>The sheet's name is compared as Excel compares names: without regard to large and small letters.</summary>
+    [Fact]
+    public void An_area_that_writes_the_sheets_name_in_other_letters_is_the_sheets_own() =>
+        Run(
+            Of([PlainRow(9, TestSheets.Text("C9", "x"))]),
+            LayoutReport.Builder(),
+            [new(DefinedName.PrintArea, LocalSheetId: 0, "SHEET1!$A$1:$B$2", [new NameArea("SHEET1", NameAreaKind.Rectangle, Range("A1", "B2"))])])
+            .Areas.ShouldBe([Range("A1", "B2")]);
 
     [Theory]
     [InlineData(1, 3, "A1:C40")]
@@ -1201,7 +1251,7 @@ public sealed class PrintRegionsTests
         text,
         [
             new NameArea(
-                "Sheet1",
+                text[..text.IndexOf('!', StringComparison.Ordinal)],
                 NameAreaKind.ColumnRange,
                 new CellRange(new CellRef(1, first), new CellRef(CellRef.MaxRow, last))),
         ]);
@@ -1366,10 +1416,10 @@ public sealed class PrintRegionsTests
     /// <summary>A §4.2(e) seam that anchors fixed rectangles.</summary>
     private sealed class AnchoredRange(params CellRange[] anchored) : IDrawingFacets
     {
-        public IReadOnlyList<CellRange> AnchoredBlocks(Sheet sheet)
+        public IReadOnlyList<AnchoredBlock> AnchoredBlocks(Sheet sheet)
         {
             ArgumentNullException.ThrowIfNull(sheet);
-            return anchored;
+            return [.. anchored.Select(static cells => new AnchoredBlock(cells))];
         }
     }
 }

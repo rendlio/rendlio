@@ -277,8 +277,8 @@ public sealed class AnchorGeometryTests
 
         AnchorGeometry.Rect(anchor, hidden).ShouldNotBeNull().W.ShouldBe(0.0);
         AnchorGeometry.FlatSides(anchor).ShouldBe((false, false));
-        AnchorGeometry.CellsOf(Frame(anchor), hidden).ShouldBeNull();
-        AnchorGeometry.CellsOf(Frame(anchor), Metrics()).ShouldBe(TestSheets.Range("C2", "D6"));
+        AnchorGeometry.Block(Frame(anchor), hidden).ShouldBeNull();
+        AnchorGeometry.Block(Frame(anchor), Metrics())?.Cells.ShouldBe(TestSheets.Range("C2", "D6"));
     }
 
     /// <summary>
@@ -291,8 +291,8 @@ public sealed class AnchorGeometryTests
         DrawingAnchor anchor = TwoCell(Cell(2, 10), Cell(4, 11));
         DrawingFrame turned = Frame(anchor) with { Transform = new PictureTransform(45 * 60_000, false, false) };
 
-        CellRange level = AnchorGeometry.CellsOf(Frame(anchor), Metrics()).ShouldNotBeNull();
-        CellRange cells = AnchorGeometry.CellsOf(turned, Metrics()).ShouldNotBeNull();
+        CellRange level = AnchorGeometry.Block(Frame(anchor), Metrics()).ShouldNotBeNull().Cells;
+        CellRange cells = AnchorGeometry.Block(turned, Metrics()).ShouldNotBeNull().Cells;
 
         level.ShouldBe(TestSheets.Range("B10", "D11"));
 
@@ -303,16 +303,15 @@ public sealed class AnchorGeometryTests
         cells.To.Row1.ShouldBeGreaterThan(level.To.Row1);
     }
 
-    /// <summary>§4.2(e): the cells a rectangle counts for, closed at both ends, as measured.</summary>
-    /// <remarks>
-    /// The first two rows are the pair the rule turns on: a rectangle that ends exactly on column 3's left
-    /// edge counts column 3, and one a hair narrower does not. The two flat rows are a level and an upright
-    /// line, which stand in a row and in a column.
-    /// </remarks>
+    /// <summary>
+    /// §4.2(e): a rectangle that ends on the edge of a column takes that column too, as in Excel; one that ends a
+    /// printer pixel before it does not. A rectangle that begins on an edge begins in the column behind it.
+    /// </summary>
     [Theory]
     [InlineData(0.0, 0.0, 2 * ColumnPt, 2 * RowPt, "A1", "C3")]
-    [InlineData(0.0, 0.0, 1.9999 * ColumnPt, 1.9999 * RowPt, "A1", "B2")]
-    [InlineData(ColumnPt, RowPt, ColumnPt / 2, RowPt / 2, "B2", "B2")]
+    [InlineData(0.0, 0.0, (2 * ColumnPt) - 0.12, (2 * RowPt) - 0.12, "A1", "B2")]
+    [InlineData(0.0, 0.0, 2.01 * ColumnPt, 2.01 * RowPt, "A1", "C3")]
+    [InlineData(ColumnPt, RowPt, ColumnPt, RowPt, "B2", "C3")]
     [InlineData(-100.0, -100.0, 50.0, 50.0, "A1", "A1")]
     [InlineData(0.0, 2.5 * RowPt, 1.5 * ColumnPt, 0.0, "A3", "B3")]
     [InlineData(1.5 * ColumnPt, 0.0, 0.0, 1.5 * RowPt, "B1", "B2")]
@@ -323,16 +322,13 @@ public sealed class AnchorGeometryTests
         double height,
         string from,
         string to) =>
-        AnchorGeometry.Cells(new IrRect(x, y, width, height), Metrics())
+        AnchoredFrames.Cells(new IrRect(x, y, width, height), Metrics())
             .ShouldBe(TestSheets.Range(from, to));
 
-    /// <summary>A point counts for no cell, and neither does a rectangle with no finite size.</summary>
-    [Theory]
-    [InlineData(0.0, 0.0)]
-    [InlineData(double.NaN, 10.0)]
-    [InlineData(10.0, double.PositiveInfinity)]
-    public void A_point_counts_for_no_cell(double width, double height) =>
-        AnchorGeometry.Cells(new IrRect(0.0, 0.0, width, height), Metrics()).ShouldBeNull();
+    /// <summary>A point counts for no cell.</summary>
+    [Fact]
+    public void A_point_counts_for_no_cell() =>
+        AnchoredFrames.Cells(new IrRect(0.0, 0.0, 0.0, 0.0), Metrics()).ShouldBeNull();
 
     /// <summary>
     /// A frame hanging past the sheet's own edges is clamped to <c>XFD</c> / 1 048 576, as §4.1
@@ -341,7 +337,7 @@ public sealed class AnchorGeometryTests
     [Fact]
     public void A_frame_past_the_grid_is_clamped_to_it()
     {
-        CellRange cells = AnchorGeometry.Cells(
+        CellRange cells = AnchoredFrames.Cells(
             new IrRect(0.0, 0.0, 1e9, 1e9),
             Metrics()).ShouldNotBeNull();
 
@@ -355,10 +351,8 @@ public sealed class AnchorGeometryTests
     /// point ever lands inside one.
     /// </summary>
     /// <remarks>
-    /// Column 2 is hidden, so column 3 begins where column 2 would have — and a rectangle over the
-    /// first two cell-widths of the sheet reaches column 3 rather than stopping at column 2. That
-    /// is the difference between "hidden columns are zero wide" and "hidden columns are skipped",
-    /// which a test over offsets alone could not see.
+    /// Column 2 is hidden, so column 3 begins where column 2 would have, and a rectangle that ends two
+    /// widths from the left ends on the edge of column 4 and takes it.
     /// </remarks>
     [Fact]
     public void A_hidden_column_contributes_no_width_and_is_never_landed_in()
@@ -369,8 +363,8 @@ public sealed class AnchorGeometryTests
         metrics.ColumnOffsetPt(3).ShouldBe(ColumnPt, 1e-9);
         metrics.ColumnAt(ColumnPt).ShouldBe(3);
 
-        AnchorGeometry.Cells(new IrRect(0.0, 0.0, 1.5 * ColumnPt, RowPt / 2), metrics)
-            .ShouldBe(TestSheets.Range("A1", "C1"));
+        AnchoredFrames.Cells(new IrRect(0.0, 0.0, 2 * ColumnPt, RowPt), metrics)
+            .ShouldBe(TestSheets.Range("A1", "D2"));
     }
 
     /// <summary>The same, for a hidden row (§3.3).</summary>
@@ -411,7 +405,8 @@ public sealed class AnchorGeometryTests
 
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Rect(null!, Metrics()));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Rect(anchor, null!));
-        Should.Throw<ArgumentNullException>(() => AnchorGeometry.Cells(new IrRect(0, 0, 1, 1), null!));
+        Should.Throw<ArgumentNullException>(() => AnchorGeometry.Block(AnchoredFrames.At(new IrRect(0, 0, 1, 1)), null!));
+        Should.Throw<ArgumentNullException>(() => AnchorGeometry.Block(null!, Metrics()));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.StatesRectangle(null!));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.FlatSides(null!));
         Should.Throw<ArgumentNullException>(() => SheetAxisMetrics.For(null!, LayoutEngineRun.NormalFace, 11.0));

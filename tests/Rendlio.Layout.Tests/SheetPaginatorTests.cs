@@ -222,7 +222,7 @@ public sealed class SheetPaginatorTests
     }
 
     [Fact]
-    public void An_oversized_column_on_three_bands_is_warned_once_and_approximated_once()
+    public void A_column_wider_than_the_page_on_three_bands_is_named_once()
     {
         // §6.6: "the warning (W3003/W3004) is emitted once per column/row, not per page". Column B
         // is 859.44 pt against 510.36; a hundred rows are three bands, so B is on three pages.
@@ -241,19 +241,16 @@ public sealed class SheetPaginatorTests
 
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Column B (859.44 pt) is wider than the page; what does not fit on its page is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "B1:B100"));
 
-        FeatureEntry approximated = report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldNotBeNull();
-        approximated.Count.ShouldBe(1);
-        approximated.Detail.ShouldBe(SheetPaginator.ColumnClippedDetail);
-        approximated.Locations.ShouldBe([ReportLocation.ForCell("Sheet1", "B1:B100")]);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldBeNull();
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(1);
     }
 
     [Fact]
-    public void The_same_oversized_column_inside_two_areas_is_still_warned_once_per_sheet()
+    public void The_same_wide_column_inside_two_areas_is_still_named_once_per_sheet()
     {
         ReportBuilder builder = LayoutReport.Builder();
         Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x"))]) with { Columns = [Span(2, 2, PaginationFixtures.OversizeChars)] };
@@ -270,7 +267,6 @@ public sealed class SheetPaginatorTests
         CompatibilityReport report = LayoutReport.Seal(builder);
 
         report.Warnings.Count(static warning => warning.Code == LayoutWarnings.ColumnExceedsPrintableWidth).ShouldBe(1);
-        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Count.ShouldBe(1);
     }
 
     [Fact]
@@ -289,9 +285,10 @@ public sealed class SheetPaginatorTests
         pages.Areas[0].RowBands.ShouldBe([new PageBand(1, 1), new PageBand(2, 2)]);
         ReportWarning warning = report.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.RowExceedsPrintableHeight);
-        warning.Message.ShouldBe("Row 1 (398.52 pt) exceeds printable height; clipped");
+        warning.Message.ShouldBe(
+            "Row 1 (398.52 pt) is higher than the page; what does not fit on its page is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "A1:B1"));
-        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated)!.Detail.ShouldBe(SheetPaginator.RowClippedDetail);
+        report.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     [Fact]

@@ -116,16 +116,23 @@ public sealed record SheetGrid(
     /// </summary>
     internal ShownColumns? Shown { get; init; }
 
-    /// <summary>The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there.</summary>
+    /// <summary>
+    /// The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there, and no
+    /// column wider than the page (§6.6).
+    /// </summary>
     /// <param name="scalePercent">The scale.</param>
-    /// <returns>This grid at 100 %, else one whose widths and heights are the scaled page's, in points at 100 %.</returns>
-    internal SheetGrid AtScale(int scalePercent) => scalePercent == 100
-        ? this
-        : this with
+    /// <param name="widestColumnPt">The width of the widest column that page has room for, in points at 100 %.</param>
+    /// <returns>A grid whose widths and heights are the scaled page's, in points at 100 %.</returns>
+    internal SheetGrid AtScale(int scalePercent, double widestColumnPt = double.PositiveInfinity)
+    {
+        double Width(double widthPt) => Math.Min(PrintedGrid.AtScale(widthPt, scalePercent), widestColumnPt);
+
+        return this with
         {
-            Cols = [.. Cols.Select(column => column with { WidthPt = PrintedGrid.AtScale(column.WidthPt, scalePercent) })],
-            Rows = [.. Rows.Select(row => row with { HeightPt = PrintedGrid.AtScale(row.HeightPt, scalePercent) })],
-            WidthBeside = WidthBeside is Func<int, double> width ? column => PrintedGrid.AtScale(width(column), scalePercent) : null,
+            Cols = [.. Cols.Select(column => column with { WidthPt = Width(column.WidthPt) })],
+            Rows = scalePercent == 100 ? Rows : [.. Rows.Select(row => row with { HeightPt = PrintedGrid.AtScale(row.HeightPt, scalePercent) })],
+            WidthBeside = WidthBeside is Func<int, double> width ? column => Width(width(column)) : null,
             Shown = null,
         };
+    }
 }

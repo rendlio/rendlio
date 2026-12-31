@@ -101,6 +101,9 @@ internal static class PaginationFixtures
     /// <summary>The A4 printable width every sheet paginates against: 595.28 − 2 × 50.4.</summary>
     internal const double PrintableWidthPt = 595.2755905511811 - 100.8;
 
+    /// <summary>What is left of a column wider than that: the whole printer pixels in it, 4,120 (§6.6).</summary>
+    internal const double WidestColumnPt = 494.4;
+
     /// <summary>The A4 printable height every sheet paginates against: 841.89 − 2 × 54.</summary>
     internal const double PrintableHeightPt = 841.8897637795276 - 108.0;
 

@@ -130,38 +130,32 @@ public sealed class FitModeSheetTests
     }
 
     [Fact]
-    public void The_scale_meets_the_target_the_sheets_areas_add_up_to_and_not_the_one_each_reaches_alone()
+    public void Each_area_has_the_pages_of_the_target_for_itself_and_all_print_at_the_smallest_scale()
     {
-        // §6.4: "Fit-mode strip/band counting (§5.3) sums across all ranges." Two rectangles of five
-        // 116.76 pt columns — 583.8 pt each — with fitToWidth = 2. Alone, either is two strips at
-        // 100 % and already inside a target of two, so a search that measured one area would stop at
-        // 100 and emit four pages. Summed, 100 % is four strips and the largest scale holding both
-        // rectangles to one strip apiece is 87: 510.36 / 0.87 is 586.62 pt and 510.36 / 0.88 is 579.95,
-        // which column E of each rectangle no longer fits.
-        var run = Run.Of(
+        // §6.4, as measured: two areas "one page wide" are two pages and not one. Five 116.76 pt columns
+        // need 87 % for one page and two of them none; both areas print at the 87 % of the first.
+        Run Of(int pagesWide) => Run.Of(
             Sheet15([PlainRow(1, TestSheets.Text("A1", "x")), PlainRow(10, TestSheets.Text("K10", "x"))]) with
             {
                 Columns = [Wide(1, 11)],
-                Print = PageSetupRun.Print(FitTargets(2, 0), fitToPage: true),
+                Print = PageSetupRun.Print(FitTargets(pagesWide, 0), fitToPage: true),
             },
-            [PrintAreas(("A1", "E10"), ("G1", "K10"))]);
+            [PrintAreas(("A1", "E10"), ("G1", "H10"))]);
 
+        Run run = Of(1);
         run.Pages.Setup!.ScalePercent.ShouldBe(87);
         run.Pages.Areas.Count.ShouldBe(2);
         run.Pages.Areas.ShouldAllBe(area => area.ColStrips.Count == 1 && area.RowBands.Count == 1);
         (run.Pages.Areas[0].Columns.Extent(new PageBand(1, 5)) * 0.87).ShouldBe(5 * OnPaper.At(OnPaper.TwentyCharsPt, 87), tolerance: 1e-9);
         run.Pages.Pages.Count().ShouldBe(2);
 
-        // Not vacuous at either end: 87 is where the sum crosses the target, and one area alone
-        // would have answered 100.
-        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 87).ShouldBe(2);
-        FitScale.Total([run.Pages.Areas[0].Columns, run.Pages.Areas[1].Columns], BodyWidth, 88).ShouldBe(4);
-        FitScale.LargestFitting([run.Pages.Areas[0].Columns], BodyWidth, 2).ShouldBe(100);
+        // Two pages wide is what the first area is without any scaling.
+        Of(2).Pages.Setup!.ScalePercent.ShouldBe(100);
 
         // The measuring pass hands its grid to the pagination loop rather than building a second
-        // one: §2.2's occurrence is recorded per column of each area's grid, so ten columns over two
-        // areas is ten entries — twenty would be the same grid reported twice.
-        run.Report.Feature(Features.F_LAY_ColWidth, FeatureStatus.Rendered)!.Count.ShouldBe(10);
+        // one: §2.2's occurrence is recorded per column of each area's grid, so seven columns over two
+        // areas is seven entries — fourteen would be the same grid reported twice.
+        run.Report.Feature(Features.F_LAY_ColWidth, FeatureStatus.Rendered)!.Count.ShouldBe(7);
         run.Report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(2);
     }
 

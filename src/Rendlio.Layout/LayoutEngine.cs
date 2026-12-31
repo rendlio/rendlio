@@ -456,7 +456,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         drawn,
                         footer) with
                     {
-                        Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup)),
+                        Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup, placement)),
                     });
                 }
             }
@@ -881,7 +881,7 @@ internal static class PageAssembly
         };
         ops.AddRange(header);
         ops.Add(new IrSaveOp());
-        ops.Add(new IrClipRectOp(PageGeometry.BodyRect(setup)));
+        ops.Add(new IrClipRectOp(PageGeometry.BodyRect(setup, placement)));
 
         // §12's body order, and the only place it is stated: 2 gridlines, 3 cell fills, 4 CF
         // geometry, 5 borders, 6 cell content, 7 drawings.

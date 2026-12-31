@@ -62,9 +62,11 @@ internal sealed class SheetAxisMetrics
     private readonly double _sheetHeightPt;
     private readonly ExtentEnds _columnEnds;
     private readonly ExtentEnds _rowEnds;
+    private readonly PrintedGrid _printed;
 
-    private SheetAxisMetrics(double[] columnOffsets, RowRun[] rowRuns, double sheetHeightPt)
+    private SheetAxisMetrics(double[] columnOffsets, RowRun[] rowRuns, double sheetHeightPt, PrintedGrid printed)
     {
+        _printed = printed;
         _columnOffsets = columnOffsets;
         _rowRuns = rowRuns;
         _sheetHeightPt = sheetHeightPt;
@@ -86,6 +88,7 @@ internal sealed class SheetAxisMetrics
     /// caller passes the rows the paginated grid marked <c>AutoGrown</c> and nothing else.
     /// </param>
     /// <param name="scalePercent">The scale the sheet is printed at (§5.3), which the edges follow.</param>
+    /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
     /// <returns>The metrics.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">The face's bytes cannot be read as an sfnt.</exception>
@@ -94,7 +97,8 @@ internal sealed class SheetAxisMetrics
         ResolvedFont normalFace,
         double normalSizePt,
         IReadOnlyDictionary<int, double>? grownHeightsPt = null,
-        int scalePercent = 100)
+        int scalePercent = 100,
+        double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(normalFace);
@@ -106,9 +110,10 @@ internal sealed class SheetAxisMetrics
         double defaultRowHeightPt = SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed);
 
         return new SheetAxisMetrics(
-            ColumnOffsets(sheet, printed, defaultColumnWidthPt, scalePercent),
+            ColumnOffsets(sheet, printed, defaultColumnWidthPt, scalePercent, widestColumnPt),
             RowRuns(sheet, printed, defaultRowHeightPt, grownHeightsPt, scalePercent, out double sheetHeightPt),
-            sheetHeightPt);
+            sheetHeightPt,
+            printed);
     }
 
     /// <summary>
@@ -136,8 +141,31 @@ internal sealed class SheetAxisMetrics
     }
 
     /// <summary>
+    /// Where a corner that hangs on a cell ends on the sheet (§4.2(e)): inside its column, and at the column's far edge
+    /// where its offset is as wide as the column is on the display, or wider.
+    /// </summary>
+    /// <param name="corner">The corner.</param>
+    /// <returns>The offset in points; metrics at 100 % only.</returns>
+    internal double ColumnEndPt(DrawingAnchorCell corner) => EndPt(
+        ColumnOffsetPt(corner.Col1), ColumnOffsetPt(corner.Col1 + 1), corner.ColOffsetEmu, _printed.DisplayDigitPx, _printed.PrintedDigitPx);
+
+    /// <summary>The same for the row of the corner.</summary>
+    /// <param name="corner">The corner.</param>
+    /// <returns>The offset in points.</returns>
+    internal double RowEndPt(DrawingAnchorCell corner) => EndPt(
+        RowOffsetPt(corner.Row1), RowOffsetPt(corner.Row1 + 1), corner.RowOffsetEmu, _printed.DisplayLinePx, _printed.PrintedLinePx);
+
+    // A file states the offset for the display, where a column has another width than on paper.
+    private static double EndPt(double startPt, double endPt, long offsetEmu, int displayPx, int printedPx)
+    {
+        double cell = Math.Floor(((endPt - startPt) / PrintedGrid.PrinterPixelPt * displayPx / printedPx) + 0.5);
+        double offset = Math.Floor((AnchorGeometry.Points(offsetEmu) * PrintedGrid.DisplayDpi / 72.0) + 0.5);
+        return offset >= cell ? endPt : Math.Min(startPt + AnchorGeometry.Points(Math.Max(0L, offsetEmu)), endPt);
+    }
+
+    /// <summary>
     /// The first column whose own extent reaches past <paramref name="offsetPt"/> — the column a
-    /// point at that offset lands in, and the later one for a point on the edge between two.
+    /// point at that offset lands in, the one that begins there when it is an edge.
     /// </summary>
     /// <param name="offsetPt">A distance from the sheet's left edge, in points.</param>
     /// <returns>
@@ -262,7 +290,8 @@ internal sealed class SheetAxisMetrics
     /// §2.4 for every addressable column, as a prefix sum: entry <c>i</c> is the left edge of
     /// column <c>i + 1</c>, and the last entry is the sheet's full width.
     /// </summary>
-    private static double[] ColumnOffsets(Sheet sheet, PrintedGrid printed, double defaultWidthPt, int scalePercent)
+    private static double[] ColumnOffsets(
+        Sheet sheet, PrintedGrid printed, double defaultWidthPt, int scalePercent, double widestColumnPt)
     {
         ColumnSpan?[] winners = SheetGridBuilder.WinningSpans(
             sheet.Columns,
@@ -273,9 +302,11 @@ internal sealed class SheetAxisMetrics
         for (int index = 1; index <= CellRef.MaxColumn; index++)
         {
             offsets[index - 1] = running;
-            running += PrintedGrid.AtScale(
-                SheetGridBuilder.ColumnMetric(index, winners[index - 1], printed, defaultWidthPt).WidthPt,
-                scalePercent);
+            running += Math.Min(
+                PrintedGrid.AtScale(
+                    SheetGridBuilder.ColumnMetric(index, winners[index - 1], printed, defaultWidthPt).WidthPt,
+                    scalePercent),
+                widestColumnPt);
         }
 
         offsets[CellRef.MaxColumn] = running;

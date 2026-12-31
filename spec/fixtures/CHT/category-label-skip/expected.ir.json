@@ -165274,37 +165274,6 @@
           "op": "restore"
         }
       ]
-    },
-    {
-      "widthPt": 612,
-      "heightPt": 792,
-      "ops": [
-        {
-          "op": "fillRect",
-          "rect": {
-            "x": 0,
-            "y": 0,
-            "w": 612,
-            "h": 792
-          },
-          "rgba": "#ffffffff"
-        },
-        {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 50.4,
-            "y": 54,
-            "w": 511.2,
-            "h": 684
-          }
-        },
-        {
-          "op": "restore"
-        }
-      ]
     }
   ]
 }

@@ -13,32 +13,26 @@ namespace Rendlio.Layout;
 /// first column with <c>avail = budget − (stripFirst &gt; lastTitle ? titleExtent : 0)</c> (step 2);
 /// closes the strip before a column <c>c</c> when it is non-empty and
 /// <c>used + w &gt; avail + EPS</c>, never splitting a column (step 3); gives a first column that
-/// alone exceeds <c>avail</c> a strip of its own and tells the caller so (step 4 — the caller raises
-/// W3003/W3004 and the clip is the page's); closes the strip after a manual break (step 5); and
+/// alone exceeds <c>avail</c> a strip of its own and tells the caller so (step 4 — whether it is also
+/// larger than the page, W3003/W3004, is the caller's question); closes the strip after a manual break
+/// (step 5); and
 /// closes the trailing strip at the area's last column (step 6). Rows are the same code over row
 /// heights.
 /// </para>
 /// <para>
 /// <b>Two entry points, one walk.</b> <see cref="Split"/> is the emitting form — it honours breaks,
-/// reports oversize entries and returns the bands. <see cref="Count"/> is the pure counter FS-03 §5.3
-/// steps 5 and 6 search over a <em>candidate</em> scale: the same walk with no breaks (§5.3 step 3:
-/// manual breaks are ignored in fit mode), no callback and no allocation, so calling it ninety-one
-/// times costs ninety-one passes over the axis and writes nothing anywhere. The two cannot disagree
-/// because they are one method.
+/// reports oversize entries and returns the bands. <see cref="Count"/> is the pure counter: the same
+/// walk with no breaks (§5.3: an axis with a target ignores them), no callback and no allocation. The two
+/// cannot disagree because they are one method.
 /// </para>
 /// <para>
 /// <b>The counter is not monotone in the scale where the axis repeats titles — FS-03 OPEN-26.</b>
-/// §5.3 step 5 calls the strip count "monotone non-increasing in s". Two things are wrong with that
-/// sentence and this type is where both show. The direction: a larger <c>s</c> is a smaller budget,
-/// which cuts more strips, so the count is non-<em>decreasing</em> in <c>s</c> and the predicate
-/// <c>Count(s) ≤ fw</c> is what is monotone (true below some scale, false above). And the premise
-/// itself: without titles greedy contiguous packing under a larger budget never needs more strips,
-/// but with title columns a strip that starts after the titles pays <c>titleExtent</c> where one that
-/// starts inside them does not, so shifting where strips start can cost a strip — measured in
-/// <c>PaginationAxisTests</c> with a counterexample where budget 100 gives three strips and budget
-/// 101 gives four. A fit search that binary-searches over this axis with titles present can therefore
-/// land on a non-optimal scale; the row's disposition is in FS-03's Open-decisions table, and a scan
-/// of the ninety-one candidates is exact and costs ninety-one passes.
+/// Without titles greedy contiguous packing under a larger budget never needs more strips, so the count
+/// never falls as the scale rises. But with title columns a strip that starts after the titles pays
+/// <c>titleExtent</c> where one that starts inside them does not, so shifting where strips start can cost
+/// a strip — measured in <c>PaginationAxisTests</c> with a counterexample where budget 100 gives three
+/// strips and budget 101 gives four. Excel's own way to a scale (<see cref="FitScale"/>) does not rest on
+/// this; the page limit's lower bound does, and asks <see cref="FitScale.IsMonotone"/>.
 /// </para>
 /// <para>
 /// <b>Bounded by the axis.</b> Every entry point is one pass over the area's columns or rows, each
@@ -102,6 +96,14 @@ internal sealed class PaginationAxis
     /// space, hidden ones at zero (§6.1). Zero whenever <see cref="LastTitleIndex"/> is zero.
     /// </summary>
     internal double TitleExtent { get; }
+
+    /// <summary>Every column or row of the area in whole printer pixels, hidden ones at 0.</summary>
+    /// <returns>A new array.</returns>
+    internal int[] EntriesPx() => Px(_extents);
+
+    /// <summary>The same for the titles the area's later pages repeat; empty where none does.</summary>
+    /// <returns>A new array.</returns>
+    internal int[] TitlesPx() => Px(_titles);
 
     /// <summary>Whether §6.1's titles are repeated on a strip or band that starts at <paramref name="first"/>.</summary>
     /// <param name="first">The band's first column or row.</param>
@@ -370,6 +372,9 @@ internal sealed class PaginationAxis
     }
 
     /// <summary>One extent as the walk may hold it: finite and non-negative.</summary>
+    private static int[] Px(double[] extents) =>
+        Array.ConvertAll(extents, static extent => (int)Math.Min(Math.Round(extent / PrintedGrid.PrinterPixelPt), int.MaxValue));
+
     private static double Extent(double value)
     {
         if (!double.IsFinite(value) || value < 0.0)

@@ -180,7 +180,7 @@ public static class WorkbookIntakeReader
             .ToDictionary(static sheet => sheet.Index, sheet => read.SheetParts[sheet.Index].Name);
 
         return new WorkbookIntake(
-            read.Workbook with { Sheets = sheets },
+            WorkbookReader.WithPrintAreas(read.Workbook with { Sheets = sheets }, report),
             styles,
             theme,
             workbookPart,

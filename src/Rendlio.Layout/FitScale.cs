@@ -1,136 +1,65 @@
 namespace Rendlio.Layout;
 
-/// <summary>
-/// What FS-03 §5.3 steps 2–7 settled for one fit-mode sheet: the scale, and the strip and band
-/// totals at that scale against the sheet's two targets.
-/// </summary>
-/// <param name="ScalePercent">
-/// §5.3's <c>s</c>: <c>min(sX, sY)</c> where each is the largest integer in [10, 100] whose axis
-/// meets its target (steps 5–7), or <b>10</b> when a target is not met even there (step 7's "proceed
-/// at <c>s = 10</c>").
-/// </param>
-/// <param name="ColStrips">
-/// §6.4's sum of <c>CountColStrips(s)</c> across the sheet's print areas at
-/// <paramref name="ScalePercent"/> — W3014's <c>{nx}</c>, and the strips §6.3 will cut.
-/// </param>
-/// <param name="RowBands">The same for the row bands — W3014's <c>{ny}</c>.</param>
+/// <summary>What FS-03 §5.3 settled for one fitted sheet.</summary>
+/// <param name="ScalePercent">The scale the sheet prints at.</param>
+/// <param name="ColStrips">The pages side by side at that scale: those of the area that has most of them.</param>
+/// <param name="RowBands">The pages one below the other, on the same terms.</param>
 /// <param name="TargetMet">
-/// Whether both targets hold at <paramref name="ScalePercent"/>. <see langword="false"/> is step
-/// 7's W3014: the sheet is emitted at 10 % on more pages than the file asked for.
+/// Whether the search ended before its floor of 10 %, or both counts are within the targets there.
+/// <see langword="false"/> is W3014.
 /// </param>
 internal sealed record FitScaleResult(int ScalePercent, long ColStrips, long RowBands, bool TargetMet);
 
-/// <summary>
-/// FS-03 §5.3 steps 2 and 4–7 — the scale search of fit-to-page mode, over the pure counters
-/// <see cref="PaginationAxis.Count"/> of every print area on the sheet.
-/// </summary>
+/// <summary>FS-03 §5.3: the scale Excel prints a sheet at that is fitted to a number of pages.</summary>
 /// <remarks>
 /// <para>
-/// <b>The steps, as §5.3 states them.</b> Step 2: <c>fw</c> and <c>fh</c> arrive with their defaults
-/// applied (<see cref="PageSetupResolver"/>), <c>0</c> means that axis is unconstrained, and both
-/// zero is <c>s = 100</c> with nothing searched. Step 4: fit never enlarges, so the range is
-/// [<see cref="MinScalePercent"/>, <see cref="MaxScalePercent"/>]. Steps 5 and 6: <c>sX</c> is the
-/// <em>largest</em> <c>s</c> in that range with <c>CountColStrips(s) ≤ fw</c>, where the count is
-/// §6.4's sum across the sheet's areas — "Fit-mode strip/band counting (§5.3) sums across all
-/// ranges" — and it is 10 when even 10 fails; <c>sY</c> the same over the row bands. Step 7:
-/// <c>s = min(sX, sY)</c>, and if either axis still exceeds its target at that <c>s</c> the sheet
-/// proceeds at 10 with W3014, whose <c>{nx}</c> and <c>{ny}</c> are the counts at the scale the
-/// sheet is emitted at. Titles count inside every budget because the counter is §6.3's own walk
-/// (§6.1, and <see cref="PaginationAxis"/>'s contract); manual breaks count nowhere because the
-/// counter ignores them (step 3).
+/// <b>Excel does not look for the largest scale that fits.</b> It starts at 100 % and, as long as the sheet
+/// takes too many pages, guesses the next scale from what the pages of this one leave free: the paper of the
+/// wanted pages, over the sheet and as much waste per page as the full pages have now. The guess is a whole
+/// percent, and it always goes down. For one page that is the largest scale that fits; from two pages on it is
+/// often a smaller one. Read off 539 sheets fitted to one to seven pages, every one of them at Excel's scale.
 /// </para>
 /// <para>
-/// <b>Exact at every scale, and binary-searched only where that is provably sound — FS-03
-/// OPEN-26.</b> Step 5 calls the count "monotone non-increasing in s, so binary-search". The row
-/// records that the direction is reversed — a larger <c>s</c> is a smaller budget and cuts more
-/// strips, so the count is non-<em>decreasing</em> and it is the predicate <c>Count(s) ≤ fw</c> that
-/// is monotone — and that the premise fails where the titles alone exceed the budget. It fails in
-/// one more shape, measured in <c>PaginationAxisTests</c>: an area that <em>starts before</em> its
-/// title band. There a strip that begins inside the titles pays nothing while one that begins after
-/// them pays all of them, and a larger budget can carry strip 1 past the band so that strip 2 pays a
-/// deduction strip 2 under the smaller budget never did — two strips at budget 100 and three at
-/// 110 with a 60 pt title band that fits either budget with room to spare. So the search is a
-/// binary search only where the count is monotone on every axis it sums — no titles; titles the
-/// area starts after, where every strip pays the same deduction; or titles the area starts at or
-/// inside whose extent fits the budget at 100 %, hence at every smaller scale, so that strip 1
-/// always carries the whole band and every later strip pays it — and a scan of the ninety-one
-/// candidates everywhere else. The two agree wherever both are sound, which
-/// <c>FitScaleTests</c> pins against a brute-force scan over every grid it can build, and the
-/// scan is the definition of step 5's "largest integer" rather than an approximation of it. Which
-/// of the row's two dispositions the FS owner rules is still open; this is (a), with the regime
-/// corrected, and the row says so.
+/// <b>Everything here is in whole printer pixels,</b> as the page is: a guess that is one pixel off can end at
+/// another scale.
 /// </para>
 /// <para>
-/// <b>Step 7's parenthetical is a theorem only in that regime.</b> "Only possible when step 5/6
-/// flagged" assumes <c>Count(min(sX, sY)) ≤ fw</c> whenever <c>Count(sX) ≤ fw</c>, which is
-/// monotonicity again. Outside the regime <c>min(sX, sY)</c> can exceed a target neither step
-/// flagged, and step 7's drop to 10 runs there too. <see cref="FitScaleResult.TargetMet"/> is then
-/// read off the counts <em>at 10</em> rather than at <c>min(sX, sY)</c>, so W3014 describes the
-/// document and not the scale that was passed over: the drop can land inside both targets — a
-/// profile that dips at 100, peaks at <c>sY</c> and dips again at 10 does exactly that, and
-/// <c>FitScaleTests</c> builds one — and a warning reading "target 2x1 unreachable at 10%; emitting
-/// 1x1 pages" would be contradicted by its own numbers. The FS states no rule for a corner it calls
-/// impossible; of the two readings this is the one that cannot publish a false entry, and the row
-/// records it. A joint search for the largest <c>s</c> meeting both targets would be the exact
-/// generalisation, for the FS owner to rule on; nothing here implements that.
-/// </para>
-/// <para>
-/// <b>Bounded whatever the targets say (G1 criterion 3).</b> The targets are compared and never
-/// iterated: <c>fitToWidth = int.MaxValue</c> is met at 100 by the first probe, and <c>1 × 1</c>
-/// over a sheet that cannot fit at 10 is refused after the second. Between those a binary search
-/// costs at most seven counts per axis and a scan at most ninety-one, each count one pass over the
-/// axis (<see cref="PaginationAxis.Count"/>), so the whole search is at most
-/// <c>2 × 91 × Σ area extents</c> steps — on the addressable sheet, FS-01 §4.2's 16 384 columns and
-/// 1 048 576 rows — and allocates nothing. Sums are <see cref="long"/>s: a union of many whole-sheet
-/// areas can carry more strips than an <see cref="int"/>.
-/// </para>
-/// <para>
-/// <b>Pure.</b> A function of the axes, the two printable extents and the two targets (FS-03 §1,
-/// FS-00 §3 R4); the report is written by the caller, at the decision, with what this returns.
+/// <b>Bounded whatever a file says.</b> Every round lowers the scale by at least one percent, so there are at most
+/// ninety, each one pass over the axis; the targets are multiplied and never iterated.
 /// </para>
 /// </remarks>
 internal static class FitScale
 {
-    /// <summary>§5.3 step 4's floor: fit never goes below <b>10</b> %, the same bound step 1 clamps to.</summary>
+    /// <summary>The floor: fit never goes below <b>10</b> %, the same bound §5.3 step 1 clamps to.</summary>
     internal const int MinScalePercent = PageSetupResolver.MinScalePercent;
 
-    /// <summary>§5.3 step 4's ceiling: fit never enlarges, so <b>100</b> % is the largest candidate.</summary>
-    /// <remarks>
-    /// Spelled out rather than aliased to <see cref="PageSetupResolver.DefaultScalePercent"/>, which
-    /// is also 100 for an unrelated reason — <c>@scale</c>'s schema default, which step 1 reads and
-    /// this branch never does. <see cref="MinScalePercent"/> <em>is</em> an alias because there the
-    /// two really are one fact: §5.3's single 10 % floor, clamped to by step 1 and searched down to
-    /// by step 4.
-    /// </remarks>
+    /// <summary>The ceiling: fit never enlarges.</summary>
     internal const int MaxScalePercent = 100;
 
-    /// <summary>§5.3 step 2's spelling of "that axis is unconstrained": a target of <b>0</b>.</summary>
+    /// <summary>A target of <b>0</b>: that axis is left free.</summary>
     internal const int Unconstrained = 0;
 
-    /// <summary>How many integer scales steps 5 and 6 can choose between: 10 through 100 inclusive.</summary>
-    internal const int CandidateCount = MaxScalePercent - MinScalePercent + 1;
-
-    /// <summary>§5.3 steps 2 and 4–7 for one sheet.</summary>
+    /// <summary>§5.3 for one sheet.</summary>
     /// <param name="columns">The column axis of each print area, in §4.1's order.</param>
-    /// <param name="printableWidthPt">§5.4's printable width at scale 1, in points.</param>
-    /// <param name="fitToWidth">§5.3 step 2's <c>fw</c>, defaults applied; <see cref="Unconstrained"/> for none.</param>
+    /// <param name="widthPt">What §6.3 may fill of the printable width at 100 %, in points.</param>
+    /// <param name="fitToWidth"><c>@fitToWidth</c>, defaults applied; <see cref="Unconstrained"/> for none.</param>
     /// <param name="rows">The row axis of each print area, parallel to <paramref name="columns"/>.</param>
-    /// <param name="printableHeightPt">§5.4's printable height at scale 1, in points.</param>
-    /// <param name="fitToHeight">§5.3 step 2's <c>fh</c>, on the same terms.</param>
-    /// <returns>The scale and the counts at it.</returns>
+    /// <param name="heightPt">What §6.3 may fill of the printable height at 100 %, in points.</param>
+    /// <param name="fitToHeight"><c>@fitToHeight</c>, on the same terms.</param>
+    /// <returns>The scale and the pages at it.</returns>
+    /// <remarks>
+    /// The targets hold for <b>each</b> print area and not for all of them together, and every page of the sheet
+    /// has one scale: the smallest any area asks for on either axis (measured).
+    /// </remarks>
     /// <exception cref="ArgumentNullException">Either list is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The two lists are not the same length.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// There is no area, a target is negative — <c>@fitToWidth</c> is an <c>xsd:unsignedInt</c> and
-    /// FS-01's reader admits no sign, so a negative never arrives from a file — or a printable extent
-    /// is not finite.
-    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">There is no area, a target is negative, or an extent is not finite.</exception>
     internal static FitScaleResult Resolve(
         IReadOnlyList<PaginationAxis> columns,
-        double printableWidthPt,
+        double widthPt,
         int fitToWidth,
         IReadOnlyList<PaginationAxis> rows,
-        double printableHeightPt,
+        double heightPt,
         int fitToHeight)
     {
         ArgumentNullException.ThrowIfNull(columns);
@@ -143,125 +72,110 @@ internal static class FitScale
             throw new ArgumentException("Each print area contributes one column axis and one row axis.", nameof(rows));
         }
 
-        int scale;
-        if (fitToWidth == Unconstrained && fitToHeight == Unconstrained)
+        int scale = MaxScalePercent;
+        for (int area = 0; area < columns.Count; area++)
         {
-            // Step 2: "Both 0 → s = 100." Nothing is searched.
-            scale = MaxScalePercent;
-        }
-        else
-        {
-            // Steps 5 and 6, each on its own axis; an unconstrained axis is 100 and a target not met
-            // even at 10 is 10 "and flag" — the flag being that step 7 finds the axis over its
-            // target at the final scale.
-            int sX = fitToWidth == Unconstrained ? MaxScalePercent : LargestFitting(columns, printableWidthPt, fitToWidth) ?? MinScalePercent;
-            int sY = fitToHeight == Unconstrained ? MaxScalePercent : LargestFitting(rows, printableHeightPt, fitToHeight) ?? MinScalePercent;
-
-            // Step 7.
-            scale = Math.Min(sX, sY);
+            scale = Math.Min(scale, Search(columns[area], widthPt, fitToWidth));
+            scale = Math.Min(scale, Search(rows[area], heightPt, fitToHeight));
         }
 
-        long strips = Total(columns, printableWidthPt, scale);
-        long bands = Total(rows, printableHeightPt, scale);
-        if (!Meets(strips, fitToWidth) || !Meets(bands, fitToHeight))
-        {
-            if (scale != MinScalePercent)
-            {
-                // Step 7's "proceed at s = 10", reached without either step flagging — the regime the
-                // type's remarks describe under OPEN-26. W3014 quotes what is emitted, so the counts
-                // are re-taken at the scale the sheet proceeds at.
-                scale = MinScalePercent;
-                strips = Total(columns, printableWidthPt, scale);
-                bands = Total(rows, printableHeightPt, scale);
-            }
-        }
-
-        // Read off the counts this returns, and after the drop rather than before it, so that
-        // TargetMet always describes the document the sheet is emitted as. Taking it at
-        // min(sX, sY) instead lets the two disagree outside the monotone regime: a profile that
-        // dips at 100, peaks at sY and dips again at 10 would raise W3014 — "target 1x1
-        // unreachable at 10%; emitting 1x1 pages" — over a document that met the target, and
-        // grade F-LAY-fit approximated for a faithful page count. Step 7 calls that corner
-        // impossible and so states no rule for it (OPEN-26); of the two readings this is the one
-        // that cannot publish a warning contradicted by its own numbers.
-        bool met = Meets(strips, fitToWidth) && Meets(bands, fitToHeight);
+        long strips = Most(columns, widthPt, scale);
+        long bands = Most(rows, heightPt, scale);
+        bool met = scale > MinScalePercent || (Meets(strips, fitToWidth) && Meets(bands, fitToHeight));
         return new FitScaleResult(scale, strips, bands, met);
     }
 
-    /// <summary>
-    /// §5.3 step 5 (or 6) on one axis: the largest integer scale in [10, 100] at which the summed
-    /// count is within <paramref name="target"/>, or <see langword="null"/> when 10 itself is not.
-    /// </summary>
-    /// <param name="axes">The axis of each print area on this side.</param>
-    /// <param name="printablePt">The printable extent at scale 1, in points.</param>
-    /// <param name="target">The target, at least 1 — <see cref="Unconstrained"/> is the caller's case.</param>
-    /// <returns>The scale, or <see langword="null"/> when no scale in the range meets the target.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="axes"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is below 1.</exception>
-    /// <remarks>
-    /// A binary search where <see cref="IsMonotone"/> holds for every axis, a descending scan
-    /// otherwise; both answer the same question and <c>FitScaleTests</c> holds them to the same
-    /// answer. The two end points are probed first in either case, so the common sheet — one that
-    /// fits at 100 — costs one count, and the hostile one — that cannot fit at 10 — costs two.
-    /// </remarks>
-    internal static int? LargestFitting(IReadOnlyList<PaginationAxis> axes, double printablePt, int target)
+    /// <summary>The scale one axis of one print area ends at.</summary>
+    /// <param name="axis">The axis.</param>
+    /// <param name="pagePt">What §6.3 may fill of the page at 100 %, in points.</param>
+    /// <param name="target">The pages the file asks for, or <see cref="Unconstrained"/>.</param>
+    /// <returns>A scale in [10, 100].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="axis"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pagePt"/> is not finite.</exception>
+    internal static int Search(PaginationAxis axis, double pagePt, int target)
     {
-        ArgumentNullException.ThrowIfNull(axes);
-        ArgumentOutOfRangeException.ThrowIfLessThan(target, 1);
+        ArgumentNullException.ThrowIfNull(axis);
+        if (!double.IsFinite(pagePt))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pagePt), pagePt, "The page must be a finite number of points.");
+        }
 
-        if (Meets(Total(axes, printablePt, MaxScalePercent), target))
+        if (target == Unconstrained)
         {
             return MaxScalePercent;
         }
 
-        if (!Meets(Total(axes, printablePt, MinScalePercent), target))
+        double page = pagePt / PrintedGrid.PrinterPixelPt;
+        int[] entries = axis.EntriesPx();
+        int[] titles = axis.TitlesPx();
+        int scale = MaxScalePercent;
+        while (true)
         {
-            return null;
-        }
+            // Every page gives up the room of the titles here, the first one too, which does not repeat them.
+            double band = titles.Sum(title => (double)PrintedGrid.ScaledPx(title, scale));
+            double room = page - band;
+            Fill pages = FillPages(entries, room - (LayoutConstants.FitReservePt / PrintedGrid.PrinterPixelPt), scale);
 
-        if (IsMonotone(axes, printablePt))
-        {
-            // The predicate is true at `fits` and false at `fails`, and monotone between them: true
-            // up to some scale, false above it. Close the gap to one.
-            int fits = MinScalePercent;
-            int fails = MaxScalePercent;
-            while (fails - fits > 1)
+            // A page before the last counts as full whatever stands on it. The last one counts as what it holds,
+            // which is more than a page where a single column is wider than that.
+            double taken = (pages.Full * room) + pages.OnLast;
+            if (taken <= (target * room) + LayoutConstants.Eps || scale <= MinScalePercent)
             {
-                int middle = fits + ((fails - fits) / 2);
-                if (Meets(Total(axes, printablePt, middle), target))
-                {
-                    fits = middle;
-                }
-                else
-                {
-                    fails = middle;
-                }
+                return scale;
             }
 
-            return fits;
+            double waste = pages.Full == 0 ? room - pages.OnLast : room - (pages.OnFull / pages.Full);
+            double sheet = pages.OnFull + pages.OnLast + (target * band) + ((target - 1.0) * waste);
+            scale = Next(scale, 100.0 * target * page / sheet);
         }
-
-        // Where the count can fall as the scale rises, "the largest s with Count(s) ≤ target" is
-        // found by asking every candidate from the top; the first that fits is the answer, and 10
-        // is known to.
-        for (int candidate = MaxScalePercent - 1; candidate > MinScalePercent; candidate--)
-        {
-            if (Meets(Total(axes, printablePt, candidate), target))
-            {
-                return candidate;
-            }
-        }
-
-        return MinScalePercent;
     }
+
+    // The guess is a whole percent of this scale, and then a whole scale again. Where columns wider than several
+    // pages leave no sensible guess it is one percent less.
+    private static int Next(int scale, double ratio)
+    {
+        double guess = Math.Floor((scale * Math.Floor(ratio + 0.5) / 100.0) + 0.5);
+        return ratio > 0.0 && guess < scale
+            ? (int)Math.Max(guess, MinScalePercent)
+            : scale - 1;
+    }
+
+    private static Fill FillPages(int[] entries, double room, int scale)
+    {
+        int full = 0;
+        double onFull = 0.0;
+        double used = 0.0;
+        bool open = false;
+        foreach (int entry in entries)
+        {
+            double length = PrintedGrid.ScaledPx(entry, scale);
+            if (open && used + length > room + LayoutConstants.Eps)
+            {
+                full++;
+                onFull += used;
+                used = 0.0;
+            }
+
+            used += length;
+            open = true;
+        }
+
+        return new Fill(full, onFull, used);
+    }
+
+    /// <summary>The pages of one axis at one scale.</summary>
+    /// <param name="Full">How many there are before the last.</param>
+    /// <param name="OnFull">What stands on those together, in printer pixels.</param>
+    /// <param name="OnLast">What stands on the last one.</param>
+    private readonly record struct Fill(int Full, double OnFull, double OnLast);
 
     /// <summary>
     /// Whether <see cref="PaginationAxis.Count"/> is non-decreasing in the scale on every one of
-    /// <paramref name="axes"/> — the regime in which a binary search over §5.3's range is exact.
+    /// <paramref name="axes"/>, so that no scale gives fewer pages than 10 %.
     /// </summary>
-    /// <param name="axes">The axes whose counts are summed.</param>
+    /// <param name="axes">The axes.</param>
     /// <param name="printablePt">The printable extent at scale 1: the smallest budget the range reaches.</param>
-    /// <returns><see langword="true"/> when the sum of the counts is monotone over [10, 100].</returns>
+    /// <returns><see langword="true"/> when every count is monotone over [10, 100].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="axes"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
@@ -270,12 +184,11 @@ internal static class FitScale
     /// or inside, beginning no later than the area does, whose extent fits the budget at 100 % — so
     /// strip 1 carries the whole band at every scale in the range and every later strip pays it.
     /// An area that starts <em>before</em> its band is not monotone, and neither is a band wider
-    /// than the budget (OPEN-26's own counterexample). A sum of non-decreasing counts is
-    /// non-decreasing, so the sheet is monotone when each of its areas is.
+    /// than the budget (OPEN-26's own counterexample).
     /// </para>
     /// <para>
-    /// Strict <c>≤</c> on the extent, with no EPS: the regime test may be narrower than the truth
-    /// and stay correct, because its only consequence is a scan instead of a search.
+    /// Strict <c>≤</c> on the extent, with no EPS: the test may be narrower than the truth and stay
+    /// correct, because its only consequence is that every scale is asked.
     /// </para>
     /// </remarks>
     internal static bool IsMonotone(IReadOnlyList<PaginationAxis> axes, double printablePt)
@@ -315,8 +228,8 @@ internal static class FitScale
     /// <b>Why a floor exists at all.</b> FS-12 §5 charges the page cap "per print area before its
     /// pages are materialised", so that a breaching area "allocates nothing beyond its grid and its
     /// two axis passes — linear in <em>the area's</em> extent, not in the product". Fit mode cannot
-    /// charge the exact count there, because §6.4 sums the counting across every range and the scale
-    /// does not exist until the last area has been measured. It can charge this, which is exact
+    /// charge the exact count there, because all areas print at one scale, and that does not exist
+    /// until the last of them has been measured. It can charge this, which is exact
     /// enough to refuse FS-12 §2 T17 on the first area: <see cref="SheetPaginator"/> commits it as
     /// each area is measured and commits only the remainder once the scale is known, so the total is
     /// the true page count on every run that is not refused, and on one that is refused it is what
@@ -367,9 +280,8 @@ internal static class FitScale
             return axis.Count(printablePt, MinScalePercent);
         }
 
-        // Outside the regime the count can fall as the scale rises, so the minimum is found by
-        // asking every candidate — the same ninety-one passes the search itself falls back to on
-        // this axis, spent here only for a sheet whose titles put it outside the regime.
+        // Otherwise the count can fall as the scale rises, so the minimum is found by asking every
+        // scale: ninety-one passes, spent only for a sheet whose titles make it so.
         int fewest = axis.Count(printablePt, MinScalePercent);
         for (int candidate = MinScalePercent + 1; candidate <= MaxScalePercent; candidate++)
         {
@@ -383,26 +295,13 @@ internal static class FitScale
         return fewest;
     }
 
-    /// <summary>§6.4's sum of one side's counts across the sheet's areas at one scale.</summary>
+    /// <summary>The pages of the area that has most of them, on one axis at one scale.</summary>
     /// <param name="axes">The axis of each area.</param>
-    /// <param name="printablePt">The printable extent at scale 1, in points.</param>
-    /// <param name="scalePercent">The candidate scale.</param>
-    /// <returns>The total, as a <see cref="long"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="axes"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">See <see cref="PaginationAxis.BudgetPt"/>.</exception>
-    internal static long Total(IReadOnlyList<PaginationAxis> axes, double printablePt, int scalePercent)
-    {
-        ArgumentNullException.ThrowIfNull(axes);
+    /// <param name="printablePt">What §6.3 may fill at 100 %, in points.</param>
+    /// <param name="scalePercent">The scale.</param>
+    /// <returns>The count.</returns>
+    private static long Most(IReadOnlyList<PaginationAxis> axes, double printablePt, int scalePercent) =>
+        axes.Max(axis => (long)axis.Count(printablePt, scalePercent));
 
-        long total = 0;
-        foreach (PaginationAxis axis in axes)
-        {
-            total += axis.Count(printablePt, scalePercent);
-        }
-
-        return total;
-    }
-
-    /// <summary>Step 5's predicate: an unconstrained axis is always met; a constrained one when the count is within its target.</summary>
     private static bool Meets(long count, int target) => target == Unconstrained || count <= target;
 }

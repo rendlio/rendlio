@@ -126,6 +126,27 @@ public sealed class CellTextOnPaperTests
         page.Words.Select(static word => word.Text).ShouldBe(["one", "two"]);
     }
 
+    /// <summary>
+    /// A text of six lines in rows that somebody made lower and higher; the lines are Excel's
+    /// (LAY/printed-pages, input-low.xlsx, sheet "lines").
+    /// </summary>
+    [Theory]
+    [InlineData(6.0, 1)]
+    [InlineData(10.0, 1)]
+    [InlineData(14.0, 1)]
+    [InlineData(20.0, 2)]
+    [InlineData(25.0, 2)]
+    [InlineData(30.0, 3)]
+    [InlineData(37.0, 3)]
+    [InlineData(45.0, 4)]
+    [InlineData(52.0, 4)]
+    [InlineData(60.0, 5)]
+    [InlineData(75.0, 6)]
+    [InlineData(100.0, 6)]
+    public void A_cell_shows_the_lines_that_begin_in_it(double height, int lines) =>
+        Print(100, FourteenChars, height, new Spec("A1", "one\ntwo\nthree\nfour\nfive\nsix", Plain with { WrapText = true }))
+            .Words.Count.ShouldBe(lines);
+
     [Fact]
     public void A_raised_run_stands_above_the_baseline_of_an_unraised_one()
     {

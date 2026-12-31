@@ -164,6 +164,12 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
         return Points(Math.Floor((hundredths + 50.0) / 100.0)) / (scalePercent / 100.0);
     }
 
+    /// <summary>The same in printer pixels: a column's or a row's own at 100 %, on a page printed at a scale.</summary>
+    /// <param name="printerPx">The pixels at 100 %.</param>
+    /// <param name="scalePercent">The scale.</param>
+    /// <returns>The pixels at that scale.</returns>
+    internal static long ScaledPx(int printerPx, int scalePercent) => (((long)printerPx * scalePercent) + 50) / 100;
+
     private double PrintedColumnPt(double displayPx) =>
         Points(Math.Floor((displayPx * PrintedDigitPx / DisplayDigitPx) + 0.5));
 

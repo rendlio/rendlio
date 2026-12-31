@@ -17,8 +17,8 @@ namespace Rendlio.Model;
 /// The columns repeated at the left of every page, or <see langword="null"/> when there are none.
 /// </param>
 /// <param name="AreaUnresolved">
-/// A sheet-scoped <c>_xlnm.Print_Area</c> exists whose text is not a literal reference union.
-/// FS-01 has already reported the name (W1023); the flag is what lets FS-03 §4.1 tell "no print
+/// A sheet-scoped <c>_xlnm.Print_Area</c> exists whose text is not a literal reference union,
+/// nor a formula whose areas can be told. FS-01 has already reported the name (W1023); the flag is what lets FS-03 §4.1 tell "no print
 /// area" from "a print area Rendlio could not read" and take its own W3006 path.
 /// </param>
 /// <param name="TitlesUnresolved">

@@ -905,8 +905,7 @@ internal static class LayoutFixtures
         Drawings:
         [
             // §14 bullet 2 — twoCellAnchor. from K8, to N12 with both offsets zero, so the
-            // rectangle stops where column N and row 12 begin, and counts for both: K8:N12. That last step
-            // is Excel's (FS-03 §4.2), and the one this frame is here to hold.
+            // rectangle stops where column N and row 12 begin. They count all the same: K8:N12.
             new DrawingFrame(
                 DrawingFrameKind.Picture,
                 GraphicFrameContent.None,
@@ -964,7 +963,7 @@ internal static class LayoutFixtures
                 PrintsWithSheet: true),
 
             // cNvPr/@hidden — FS-03 OPEN-50. Anchored Z30:AE40, so counting it would put the
-            // printed rectangle at A1:AD39 instead of A1:M17.
+            // printed rectangle at A1:AE40 instead of A1:N17.
             new DrawingFrame(
                 DrawingFrameKind.Picture,
                 GraphicFrameContent.None,

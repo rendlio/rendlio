@@ -62,12 +62,8 @@ internal sealed record PagePlacement(
 /// discovery task is in FS-03's Open-decisions table.
 /// </para>
 /// <para>
-/// <b>A block wider or taller than the body is anchored, not centered — FS-03 OPEN-27.</b> §6.5's
-/// translation for a block that does not fit would be negative, moving the block's left edge off the
-/// body and discarding the start of the very column §6.3 step 4 clipped at the page edge; §6.6 says
-/// that column is "clipped at the page edge", which is the anchored reading. So the offset is floored
-/// at zero. Reachable only through an oversize strip or band (every other strip fits its budget), and
-/// recorded as a row because §6.5 does not say which of the two readings it means.
+/// <b>A block wider or taller than the body is centered as well</b>, and then begins before the margin, or
+/// above the paper: a row higher than the page loses its first lines there, in Excel too (measured).
 /// </para>
 /// </remarks>
 internal static class PageGeometry
@@ -120,6 +116,47 @@ internal static class PageGeometry
             PrintableHeightPt(setup));
     }
 
+    /// <summary>The clip of one page's layers: the printable body, and the paper to its edge where the block is larger.</summary>
+    /// <param name="setup">The resolved page setup.</param>
+    /// <param name="page">The page.</param>
+    /// <returns>The rect.</returns>
+    /// <remarks>
+    /// A row higher than the page and a column that shares a page with repeated titles run over the margin in Excel
+    /// too, down to the edge of the paper (§6.6); centered they do so on both sides. A chartsheet's page shows no
+    /// cell, and its chart is cut at the margins (§4.3).
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    internal static IrRect BodyRect(ResolvedPageSetup setup, PagePlacement page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        IrRect body = BodyRect(setup);
+        if (page.Slice.R2 < page.Slice.R1)
+        {
+            return body;
+        }
+
+        (double x, double width) = Along(body.X, body.W, setup.PaperWPt, page.OriginXPt, page.BlockWidthPt > BudgetWidthPt(setup) + LayoutConstants.Eps);
+        (double y, double height) = Along(body.Y, body.H, setup.PaperHPt, page.OriginYPt, page.BlockHeightPt > BudgetHeightPt(setup) + LayoutConstants.Eps);
+        return new IrRect(x, y, width, height);
+
+        static (double From, double Length) Along(double margin, double printable, double paper, double origin, bool isLarger)
+        {
+            double from = isLarger ? Math.Min(margin, Math.Max(0.0, origin - LayoutConstants.BlockInsetPt)) : margin;
+            return (from, isLarger ? Math.Max(printable, paper - from) : printable);
+        }
+    }
+
+    /// <summary>§6.6: the widest a column can be on a page printed at a scale: exactly the printable width.</summary>
+    /// <param name="setup">The resolved page setup, with its final scale.</param>
+    /// <returns>
+    /// The width in points at 100 %, a whole number of printer pixels on the page; no limit on a sheet that is fitted
+    /// to a number of pages, whose columns keep their width and run over the margin (measured).
+    /// </returns>
+    internal static double WidestColumnPt(ResolvedPageSetup setup) => setup.FitToWidth is not null
+        ? double.PositiveInfinity
+        : Math.Floor((PrintableWidthPt(setup) / PrintedGrid.PrinterPixelPt) + LayoutConstants.Eps)
+            * PrintedGrid.PrinterPixelPt / (setup.ScalePercent / 100.0);
+
     /// <summary>§6.5 for one page: the block's size at final scale and where it is anchored.</summary>
     /// <param name="slice">The page's slice.</param>
     /// <param name="setup">The resolved page setup.</param>
@@ -146,11 +183,10 @@ internal static class PageGeometry
         double width = blockWidthSheetPt * factor;
         double height = blockHeightSheetPt * factor;
 
-        // Centered inside [left, pageW − right]: the translation is half of what the body has to
-        // spare, and never negative (OPEN-27).
+        // Centered inside [left, pageW − right]: the translation is half of what the body has to spare, or lacks.
         const double extra = LayoutConstants.CentredBlockExtraPt;
-        double dx = setup.HCenter ? Math.Max(0.0, (PrintableWidthPt(setup) - width - extra) / 2.0) : 0.0;
-        double dy = setup.VCenter ? Math.Max(0.0, (PrintableHeightPt(setup) - height - extra) / 2.0) : 0.0;
+        double dx = setup.HCenter ? (PrintableWidthPt(setup) - width - extra) / 2.0 : 0.0;
+        double dy = setup.VCenter ? (PrintableHeightPt(setup) - height - extra) / 2.0 : 0.0;
 
         return new PagePlacement(
             slice,

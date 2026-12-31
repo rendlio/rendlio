@@ -16,8 +16,9 @@ internal interface ITextReach
     /// <param name="sheet">The sheet.</param>
     /// <param name="row">The cell's row.</param>
     /// <param name="cell">The cell: the last one of its row that holds a value and is shown.</param>
+    /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
     /// <returns>The 1-based column; the cell's own when the text stays in it.</returns>
-    public int LastColumn(Sheet sheet, Row row, Cell cell);
+    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity);
 }
 
 /// <summary>The seam of a caller with no fonts to offer: every text stays in its cell.</summary>
@@ -27,7 +28,7 @@ internal sealed class NoTextReach : ITextReach
     internal static NoTextReach Instance { get; } = new();
 
     /// <inheritdoc/>
-    public int LastColumn(Sheet sheet, Row row, Cell cell)
+    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(cell);
         return cell.Ref.Col1;
@@ -63,6 +64,7 @@ internal sealed class TextReach : ITextReach
     private SheetColumnWidths? _columns;
     private ShownColumns? _shown;
     private bool _listedRowsKeepTheDefault;
+    private double _widestColumnPt = double.PositiveInfinity;
 
     /// <summary>Binds the seam to one conversion's inputs, culture and date system.</summary>
     /// <param name="inputs">The engine's inputs: styles, the grid font, and the FS-06 §1 resolver.</param>
@@ -86,7 +88,7 @@ internal sealed class TextReach : ITextReach
     }
 
     /// <inheritdoc/>
-    public int LastColumn(Sheet sheet, Row row, Cell cell)
+    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(row);
@@ -107,7 +109,7 @@ internal sealed class TextReach : ITextReach
             return own;
         }
 
-        Bind(sheet);
+        Bind(sheet, widestColumnPt);
         if (_merges.Covering(row.Index1, own) is not null)
         {
             return own;
@@ -210,10 +212,12 @@ internal sealed class TextReach : ITextReach
         return heightPt / PrintedGrid.PrinterPixelPt;
     }
 
-    private int WidthPx(int column) => (int)Math.Floor((_columns!.At(column).WidthPt / PrintedGrid.PrinterPixelPt) + 0.5);
+    private int WidthPx(int column) =>
+        (int)Math.Floor((Math.Min(_columns!.At(column).WidthPt, _widestColumnPt) / PrintedGrid.PrinterPixelPt) + 0.5);
 
-    private void Bind(Sheet sheet)
+    private void Bind(Sheet sheet, double widestColumnPt)
     {
+        _widestColumnPt = widestColumnPt;
         if (!ReferenceEquals(_sheet, sheet))
         {
             _sheet = sheet;

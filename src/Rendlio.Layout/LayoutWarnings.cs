@@ -48,10 +48,10 @@ public static class LayoutWarnings
     /// <summary>§5.3 step 1: <c>@scale</c> outside 10–400, clamped.</summary>
     public const string ScaleClamped = "W3002";
 
-    /// <summary>§6.3 step 4: a column wider than the printable width; clipped.</summary>
+    /// <summary>§6.6: a column wider than the printable width; cut as Excel cuts it.</summary>
     public const string ColumnExceedsPrintableWidth = "W3003";
 
-    /// <summary>§6.3 step 4: a row taller than the printable height; clipped.</summary>
+    /// <summary>§6.6: a row higher than the printable height; cut as Excel cuts it.</summary>
     public const string RowExceedsPrintableHeight = "W3004";
 
     /// <summary>§5.3 step 3: manual page breaks ignored because fit-to-page is active.</summary>
@@ -130,14 +130,14 @@ public static class LayoutWarnings
         new(ScaleClamped, WarningSeverity.Info, "scale {0} outside 10–400; clamped to {1}"),
         new(
             ColumnExceedsPrintableWidth,
-            WarningSeverity.Warn,
-            "Column {0} ({1} pt) exceeds printable width; clipped"),
+            WarningSeverity.Info,
+            "Column {0} ({1} pt) is wider than the page; what does not fit on its page is not printed (matches Excel)"),
         new(
             RowExceedsPrintableHeight,
-            WarningSeverity.Warn,
-            "Row {0} ({1} pt) exceeds printable height; clipped"),
+            WarningSeverity.Info,
+            "Row {0} ({1} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)"),
         new(ManualBreaksIgnoredInFitMode, WarningSeverity.Info, "Manual page breaks ignored (fit-to-page active)"),
-        new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' is no plain range and was not read; used range substituted"),
+        new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' is no plain range of this sheet and was not used; used range substituted"),
         new(HeadingsNotSupported, WarningSeverity.Warn, "Row/column headings printing not supported until M4"),
         new(
             HeaderFooterPictureNotRendered,

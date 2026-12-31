@@ -349,11 +349,9 @@ public sealed record RenderOptions
     /// region a stored print area excludes.
     /// </para>
     /// <para>
-    /// <b><see cref="NameArea.Sheet"/> is the selector here, where §4.1's stored name ignores it.</b>
-    /// The two are not inconsistent: a stored <c>_xlnm.Print_Area</c> is already bound to a sheet by
-    /// its <c>@localSheetId</c>, so its qualifier is redundant and FS-03 <b>OPEN-21</b> ignores it;
-    /// an entry here has no other binding, so the qualifier is the whole of what says which sheet
-    /// it is for. Matched exactly and case-sensitively, as <see cref="Sheets"/> is, and against the
+    /// <b><see cref="NameArea.Sheet"/> is the selector here.</b> A stored <c>_xlnm.Print_Area</c> is bound to a
+    /// sheet by its <c>@localSheetId</c>, and counts for none when it names another sheet (§4.1); an entry here has
+    /// no other binding, so the qualifier is the whole of what says which sheet it is for. Matched exactly and case-sensitively, as <see cref="Sheets"/> is, and against the
     /// workbook before LAYOUT — an entry naming no sheet is FS-10 §2's exit 3, not a silent
     /// no-op.
     /// </para>

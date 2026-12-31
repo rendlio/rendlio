@@ -11,9 +11,10 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// <para>
 /// <b>The clamp and the collapse are different facts and the arithmetic cannot tell them apart.</b>
-/// <see cref="AnchorGeometry.Cells"/> documents two rules that agree on every ordinary sheet and
-/// disagree here. The first is that a hidden column or row has no place for a frame to stand in, so a
-/// zero-width column and a zero-height row are covered by nothing at all. The second is the clamp: "a frame hanging past it covers the last column and
+/// <see cref="AnchorGeometry.Block"/> documents two rules that agree on every ordinary sheet and
+/// disagree here. The first is half-open coverage: "a cell spans <c>[left, left + width)</c>" and "a
+/// zero-area overlap is not one", from which a zero-width column and a zero-height row are covered
+/// by nothing at all. The second is the clamp: "a frame hanging past it covers the last column and
 /// row and nothing beyond", written for a frame genuinely off the sheet. A sheet whose axis has
 /// little or no extent puts an ordinary frame past the end of that axis <em>at the origin</em>, and
 /// the clamp answers first — so a picture at the sheet's top-left is reported as covering XFD, or
@@ -49,22 +50,7 @@ namespace Rendlio.Layout.Tests;
 public sealed class AnchorGeometryCollapsedAxisTests
 {
     /// <summary>A 100 pt square at the sheet's top-left corner, stated absolutely.</summary>
-    private static readonly DrawingFrame OriginFrame = new(
-        DrawingFrameKind.Picture,
-        GraphicFrameContent.None,
-        new DrawingAnchor(
-            DrawingAnchorKind.Absolute,
-            From: null,
-            To: null,
-            new EmuVector(0L, 0L),
-            new EmuVector(100L * 12700L, 100L * 12700L)),
-        "Picture 1",
-        Hidden: false,
-        ChartPartName: null,
-        ImagePartName: null,
-        PictureSource.None,
-        Content: null,
-        PrintsWithSheet: true);
+    private static readonly DrawingFrame OriginFrame = AnchoredFrames.At(new IrRect(0.0, 0.0, 100.0, 100.0));
 
     /// <summary>
     /// A frame at the left edge of a sheet with every column hidden does not begin in the last
@@ -75,7 +61,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     {
         SheetAxisMetrics metrics = Metrics(AllColumnsHidden());
 
-        CellRange? covered = AnchorGeometry.Cells(new IrRect(0.0, 0.0, 100.0, 100.0), metrics);
+        CellRange? covered = AnchoredFrames.Cells(new IrRect(0.0, 0.0, 100.0, 100.0), metrics);
 
         if (covered is { } cells)
         {
@@ -96,7 +82,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     {
         SheetAxisMetrics metrics = Metrics(ZeroHeightSheet());
 
-        CellRange? covered = AnchorGeometry.Cells(new IrRect(0.0, 0.0, 100.0, 100.0), metrics);
+        CellRange? covered = AnchoredFrames.Cells(new IrRect(0.0, 0.0, 100.0, 100.0), metrics);
 
         if (covered is { } cells)
         {
@@ -235,7 +221,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     [Fact]
     public void A_frame_hanging_off_a_zero_height_sheet_stops_at_the_last_row_with_height()
     {
-        CellRange cells = AnchorGeometry.Cells(
+        CellRange cells = AnchoredFrames.Cells(
             new IrRect(0.0, 0.0, 100.0, 100.0),
             Metrics(ZeroHeightSheet())).ShouldNotBeNull();
 
@@ -247,7 +233,7 @@ public sealed class AnchorGeometryCollapsedAxisTests
     [Fact]
     public void A_frame_hanging_off_a_grid_whose_tail_is_hidden_stops_at_the_last_column_with_width()
     {
-        CellRange cells = AnchorGeometry.Cells(
+        CellRange cells = AnchoredFrames.Cells(
             new IrRect(0.0, 0.0, 1e6, 10.0),
             Metrics(ThreeColumnsThenHidden())).ShouldNotBeNull();
 
@@ -268,14 +254,14 @@ public sealed class AnchorGeometryCollapsedAxisTests
     [Fact]
     public void A_frame_off_the_near_edge_starts_at_the_first_entry_with_extent()
     {
-        CellRange columns = AnchorGeometry.Cells(
+        CellRange columns = AnchoredFrames.Cells(
             new IrRect(-100.0, 0.0, 50.0, 10.0),
             Metrics(FirstColumnHidden())).ShouldNotBeNull();
 
         columns.From.Col1.ShouldBe(2);
         columns.To.Col1.ShouldBe(2);
 
-        CellRange rows = AnchorGeometry.Cells(
+        CellRange rows = AnchoredFrames.Cells(
             new IrRect(0.0, -100.0, 10.0, 50.0),
             Metrics(FirstRowHidden())).ShouldNotBeNull();
 
@@ -297,8 +283,8 @@ public sealed class AnchorGeometryCollapsedAxisTests
     {
         var rect = new IrRect(0.0, 0.0, 100.0, 100.0);
 
-        AnchorGeometry.Cells(rect, Metrics(AllColumnsHidden())).ShouldBeNull();
-        AnchorGeometry.Cells(rect, Metrics(ZeroHeightSheet() with { Rows = [] })).ShouldBeNull();
+        AnchoredFrames.Cells(rect, Metrics(AllColumnsHidden())).ShouldBeNull();
+        AnchoredFrames.Cells(rect, Metrics(ZeroHeightSheet() with { Rows = [] })).ShouldBeNull();
     }
 
     /// <summary>

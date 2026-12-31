@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -53,7 +55,7 @@ public sealed class PrintedGridFixtureTests
     }
 
     /// <summary>Lays a workbook out over its own grid font, resolved as a conversion resolves it.</summary>
-    private static LayoutResult Lay(byte[] container)
+    internal static LayoutResult Lay(byte[] container)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
         var report = new ReportBuilder(LayoutEngineRun.Messages);
@@ -64,7 +66,16 @@ public sealed class PrintedGridFixtureTests
             NormalSizePt = NormalFont.SizePtOf(parse.Styles),
         };
 
-        return new LayoutEngine(inputs).Layout(parse.Workbook, LayoutEngineRun.Options, report);
+        return new LayoutEngine(inputs).Layout(Intake(container), LayoutEngineRun.Options, report);
+    }
+
+    /// <summary>The workbook as the engine reads it, with the print areas that are formulas worked out.</summary>
+    private static WorkbookModel Intake(byte[] container)
+    {
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
+        return WorkbookIntakeReader.Read(package, OpcPartGraph.Build(package, governor, report), governor, report).Workbook;
     }
 
     private static int[] Edges(IEnumerable<double> points) => [.. points.Select(Pixel).Distinct().Order()];

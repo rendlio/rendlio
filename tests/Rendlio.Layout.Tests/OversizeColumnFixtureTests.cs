@@ -4,8 +4,8 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/LAY/oversize-column</c> — FS-03 §6.3 step 4 and §6.6 over one committed workbook:
-/// an 800.25 pt column on A4 portrait gets a strip of its own, is clipped, and is warned about once
-/// although it appears on three pages.
+/// a column of 859.44 pt on A4 portrait gets a strip of its own, prints as wide as the page, and is named once in
+/// the report although it is on two pages.
 /// </summary>
 public sealed class OversizeColumnFixtureTests
 {
@@ -14,11 +14,10 @@ public sealed class OversizeColumnFixtureTests
     [Fact]
     public void The_wide_column_gets_a_strip_of_its_own_between_two_narrow_ones()
     {
-        // The fixture table's row: "800-pt column on A4 portrait → own strip + W3003, clipped".
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Wide").Areas.ShouldHaveSingleItem();
 
         area.Area.ShouldBe(TestSheets.Range("A1", "C100"));
-        area.Grid.Cols.Single(static column => column.Index == 2).WidthPt.ShouldBe(PaginationFixtures.OversizeWidthPt);
+        area.Grid.Cols.Single(static column => column.Index == 2).WidthPt.ShouldBe(PaginationFixtures.WidestColumnPt, 1e-9);
         (PaginationFixtures.OversizeWidthPt > PaginationFixtures.PrintableWidthPt).ShouldBeTrue();
         area.ColStrips.ShouldBe([new PageBand(1, 1), new PageBand(2, 2), new PageBand(3, 3)]);
         area.RowBands.ShouldBe([new PageBand(1, 50), new PageBand(51, 100)]);
@@ -36,36 +35,32 @@ public sealed class OversizeColumnFixtureTests
 
         ReportWarning warning = run.WarningsBeyondMetricSubstitution.ShouldHaveSingleItem();
         warning.Code.ShouldBe(LayoutWarnings.ColumnExceedsPrintableWidth);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Column B (859.44 pt) exceeds printable width; clipped");
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Column B (859.44 pt) is wider than the page; what does not fit on its page is not printed (matches Excel)");
         warning.Location.ShouldBe(ReportLocation.ForCell("Wide", "B1:B100"));
     }
 
     [Fact]
-    public void The_clip_is_reported_as_an_approximation_once_and_the_pagination_itself_as_rendered()
+    public void Excel_prints_the_column_the_same_way_and_so_nothing_is_approximated()
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
-        FeatureEntry approximated = run.Feature(Features.F_LAY_Pagination, FeatureStatus.Approximated);
-        approximated.Count.ShouldBe(1);
-        approximated.Detail.ShouldBe(SheetPaginator.ColumnClippedDetail);
-        approximated.Locations.ShouldBe([ReportLocation.ForCell("Wide", "B1:B100")]);
-
+        run.Report.Features.ShouldNotContain(static entry =>
+            entry.Id == Features.F_LAY_Pagination && entry.Status == FeatureStatus.Approximated);
         run.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).Locations
             .ShouldBe([ReportLocation.ForCell("Wide", "A1:D100")]);
-        run.Report.Result.ExitCode.ShouldBe(1);
+        run.Report.Result.ExitCode.ShouldBe(0);
     }
 
     [Fact]
-    public void The_oversized_strips_block_is_anchored_at_the_margin_and_wider_than_the_body()
+    public void The_column_prints_exactly_as_wide_as_the_page()
     {
-        // §6.6: clipped at the page edge — the block starts at the left margin and the body clip
-        // (§12's clipRect) is what cuts it; §6.5 has nothing to center here (FS-03 OPEN-27).
+        // §6.6: the block is the printable width, from the one margin to the other, whatever the file states.
         AreaPages area = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Wide").Areas[0];
 
         foreach (PagePlacement page in area.Pages.Where(static page => page.Slice.C1 == 2))
         {
-            page.BlockWidthPt.ShouldBe(PaginationFixtures.OversizeWidthPt);
+            page.BlockWidthPt.ShouldBe(PaginationFixtures.WidestColumnPt, 1e-9);
             page.OriginXPt.ShouldBe(50.4 + OnPaper.InsetPt);
         }
     }

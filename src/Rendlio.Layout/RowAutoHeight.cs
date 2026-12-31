@@ -66,9 +66,10 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 /// <para>
 /// <b>Every column takes part, not only those with text.</b> A row is as high as the tallest font any of its
 /// columns is formatted in: the cell's, else the row's, else the column's, else the workbook's default. An
-/// empty cell counts, and so does one in a hidden column or in a merged range. What only text can do is ask
-/// for more lines, and a merged cell cannot do that. A row whose <c>@thickTop</c> or <c>@thickBot</c> is
-/// set gets a pixel more for each.
+/// empty cell counts, and so does one in a hidden column or in a merged range of one row. What only text can do
+/// is ask for more lines, and a merged cell cannot do that. A merged range of several rows asks for nothing at
+/// all, and neither does an empty or a merged cell whose format turns its text. A row whose <c>@thickTop</c> or
+/// <c>@thickBot</c> is set gets a pixel more for each.
 /// </para>
 /// <para>
 /// <b>A sheet can fix its default height for the rows it lists, too.</b> With
@@ -139,7 +140,7 @@ internal sealed class RowAutoHeight
         _defaultFormatIsInUse = styled < CellRef.MaxColumn;
         foreach (ColumnSpan span in sheet.Columns)
         {
-            if (span.StyleXf is int style)
+            if (span.StyleXf is int style && !IsTurned(style))
             {
                 AutoHeightCell line = LineOf(style);
                 if (!_columnLines.TryGetValue(line, out List<ColumnSpan>? spans))
@@ -261,7 +262,7 @@ internal sealed class RowAutoHeight
         }
 
         AddRest(ref row, entry);
-        return row.DescentPx;
+        return AtLeastDefault(row).DescentPx;
     }
 
     private Row? RowAt(int index)
@@ -296,7 +297,7 @@ internal sealed class RowAutoHeight
         {
             Tallest row = default;
             AddColumns(ref row, []);
-            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, row.HeightPx));
+            _emptyRowPt = heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx));
         }
 
         return heightPt;
@@ -321,32 +322,39 @@ internal sealed class RowAutoHeight
         foreach (Cell cell in entry.Cells)
         {
             int style = StyleTable.StyleIndexFor(cell, entry, _sheet.Columns);
+            CellRange? merge = _merges.Covering(cell.Ref.Row1, cell.Ref.Col1);
 
-            // Only text is divided into lines, only what is turned stands higher than a line of its font, and a merged
-            // cell asks for one line whatever it holds.
+            // What a turned cell asks for is the box round its text, so an empty one asks for nothing. A merged range of
+            // one row asks for a line whatever it holds, a turned one again for nothing, and so does one of several rows.
+            if (merge is { } range && range.From.Row1 < range.To.Row1)
+            {
+                continue;
+            }
+
+            // Only text is divided into lines, and only what is turned stands higher than a line of its font.
             CellFormat format = _styles.Resolve(style);
-            bool turned = format.Alignment.TextRotation != 0;
+            bool turned = IsTurned(style);
             IReadOnlyList<RichRun>? runs = RunsOf(cell);
             bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
-            AutoHeightCell? asked = (turned || divided)
-                && cell.Value is not CellValue.Blank
-                && _merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is null
-                    ? Measured(entry, cell, format, grid)
-                    : null;
+            AutoHeightCell? asked = (turned || divided) && cell.Value is not CellValue.Blank && merge is null
+                ? Measured(entry, cell, format, grid)
+                : null;
             if (asked is AutoHeightCell text)
             {
                 row.Add(text);
             }
 
             // A text whose every part states its own font is as high as those, also in a cell of a larger one (measured).
-            if (asked is null || turned || runs is null || runs.Any(static run => run.Props is null))
+            if (turned
+                ? merge is null && cell.Value is not CellValue.Blank
+                : asked is null || runs is null || runs.Any(static run => run.Props is null))
             {
                 row.Add(LineOf(style));
             }
         }
 
         AddRest(ref row, entry);
-        return row.HeightPx + entry.ThickEdges;
+        return AtLeastDefault(row).HeightPx + entry.ThickEdges;
     }
 
     private AutoHeightCell? Measured(Row entry, Cell cell, CellFormat format, SheetGrid grid)
@@ -377,13 +385,13 @@ internal sealed class RowAutoHeight
     /// <summary>Adds the formats of what a row has no cell for: its own, or its columns'.</summary>
     private void AddRest(ref Tallest row, Row? entry)
     {
-        if (entry is { CustomFormat: true })
-        {
-            row.Add(LineOf(entry.StyleXf));
-        }
-        else
+        if (entry is not { CustomFormat: true })
         {
             AddColumns(ref row, entry?.Cells ?? []);
+        }
+        else if (!IsTurned(entry.StyleXf))
+        {
+            row.Add(LineOf(entry.StyleXf));
         }
     }
 
@@ -472,6 +480,20 @@ internal sealed class RowAutoHeight
         }
 
         return line;
+    }
+
+    /// <summary>Whether a format turns its text: to an angle, or into a stack.</summary>
+    private bool IsTurned(int style) => _styles.Resolve(style).Alignment.TextRotation != 0;
+
+    /// <summary>A row nothing asks a height for keeps the one of the default format.</summary>
+    private Tallest AtLeastDefault(Tallest row)
+    {
+        if (row.HeightPx == 0)
+        {
+            row.Add(LineOf(StyleTable.DefaultStyleIndex));
+        }
+
+        return row;
     }
 
     private ReportLocation RowAt(CellRange range, int row) =>

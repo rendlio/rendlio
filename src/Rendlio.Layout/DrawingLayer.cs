@@ -222,7 +222,12 @@ public sealed class DrawingLayer
             }
 
             metrics ??= SheetAxisMetrics.For(
-                sheet.Sheet, normalFace, normalSizePt, GrownHeights(sheet), sheet.Setup?.ScalePercent ?? 100);
+                sheet.Sheet,
+                normalFace,
+                normalSizePt,
+                GrownHeights(sheet),
+                sheet.Setup?.ScalePercent ?? 100,
+                sheet.Setup is { } setup ? PageGeometry.WidestColumnPt(setup) : double.PositiveInfinity);
 
             // §14's three bullets. A null rect is an anchor that does not state the elements its own
             // kind is defined by, and §14 defines no rectangle for one; a point, and a frame over
@@ -647,7 +652,7 @@ public sealed class DrawingLayer
         double bodyOriginXPt = placement.OriginXPt + (scale * titleW);
         double bodyOriginYPt = placement.OriginYPt + (scale * titleH);
 
-        IrRect body = PageGeometry.BodyRect(setup);
+        IrRect body = PageGeometry.BodyRect(setup, placement);
 
         List<IrOp>? ops = null;
 
@@ -814,7 +819,7 @@ public sealed class DrawingLayer
     /// </summary>
     /// <remarks>
     /// A zero-width or zero-height overlap is not an intersection, which keeps a frame ending exactly on a
-    /// page break off the page it ends at. (The printed range is closed there: <see cref="AnchorGeometry.Cells"/>.)
+    /// page break off the page it ends at. (The printed range is closed there: <see cref="AnchorGeometry.Block"/>.)
     /// </remarks>
     private static IrRect? Intersect(IrRect first, IrRect second) =>
         Overlap(first.X, first.W, second.X, second.W, out double x, out double width)

@@ -57,7 +57,7 @@ public sealed record NameArea(string Sheet, NameAreaKind Kind, CellRange Range);
 /// </param>
 /// <param name="Areas">
 /// The parsed reference union, in the order written, or empty when <see cref="Text"/> did not
-/// match §4.6's grammar.
+/// match §4.6's grammar. A sheet's print area that is a formula has the areas the formula gives.
 /// </param>
 public sealed record DefinedName(
     string Name,

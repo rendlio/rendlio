@@ -1,25 +1,14 @@
 namespace Rendlio.Layout.Tests;
 
-/// <summary>
-/// FS-03 §5.3 steps 2 and 4–7 — <see cref="FitScale"/> against the section's own words, and against
-/// a brute-force scan of the ninety-one candidates on every grid these tests can build.
-/// </summary>
+/// <summary>FS-03 §5.3: <see cref="FitScale"/> held to the scales Excel prints the same sheets at.</summary>
 /// <remarks>
 /// <para>
-/// <b>The scan is the oracle, and it is not the implementation.</b> Step 5 defines the answer as
-/// "the largest integer <c>s</c> in [10, 100] with <c>CountColStrips(s) ≤ fw</c>", which
-/// <see cref="Largest"/> below computes by asking all ninety-one in descending order — the
-/// definition, transcribed. <see cref="FitScale.LargestFitting"/> answers the same question with a
-/// binary search wherever the count is monotone (FS-03 OPEN-26) and a scan elsewhere, and probes the
-/// two end points first in both cases. Holding the two equal on every grid is what catches an
-/// off-by-one at either end of the range, a mis-stated monotone regime, and a binary search run over
-/// an axis that does not admit one.
+/// <b>The scales are Excel's and not the largest that fit.</b> Every number in the tables below was read off a page
+/// Excel printed (16.0.20625, 600 dpi, on Letter with margins of one inch): a column of that page is a whole number of
+/// printer pixels, which one scale alone gives.
 /// </para>
 /// <para>
-/// <b>Grids are declared as extents rather than as sheets</b>, through
-/// <see cref="PaginationAxis.Of"/>, so a case is one line and the counter under test is the same
-/// method §6.3 walks with. The printable extents are A4 portrait's, so the numbers line up with the
-/// fixtures'.
+/// Grids are declared as extents and not as sheets, through <see cref="PaginationAxis.Of"/>, so a case is one line.
 /// </para>
 /// </remarks>
 public sealed class FitScaleTests
@@ -27,58 +16,156 @@ public sealed class FitScaleTests
     /// <summary>A4 portrait's printable width — the budget at 100 %, and the fixtures' own.</summary>
     private const double Printable = PaginationFixtures.PrintableWidthPt;
 
-    /// <summary>§5.3 step 4's range, as the oracle enumerates it.</summary>
-    private static IEnumerable<int> Candidates =>
-        Enumerable.Range(FitScale.MinScalePercent, FitScale.CandidateCount);
-
-    /// <summary>The targets the two-axis cross-check pairs: unconstrained, the schema default, and a looser one.</summary>
-    private static IReadOnlyList<int> Targets { get; } = [0, 1, 3];
-
     [Fact]
-    public void The_search_range_is_the_ten_to_a_hundred_step_4_states()
+    public void The_scale_stays_between_ten_and_a_hundred()
     {
         FitScale.MinScalePercent.ShouldBe(10);
         FitScale.MaxScalePercent.ShouldBe(100);
-        FitScale.CandidateCount.ShouldBe(91);
-        Candidates.ShouldBe(Enumerable.Range(10, 91));
-
         // "Fit never enlarges": the ceiling is 100 and not §5.3 step 1's 400.
         FitScale.MaxScalePercent.ShouldBeLessThan(PageSetupResolver.MaxScalePercent);
     }
 
-    /// <summary>The scale Excel prints 9 to 40 default columns of Calibri 11 at, fitted to one page of Letter with 1 inch margins.</summary>
-    private static IReadOnlyList<int> ExcelByColumns { get; } =
-    [
-        99, 89, 81, 74, 69, 63, 59, 56, 52, 49, 47, 44, 42, 40, 39, 37,
-        35, 34, 33, 31, 30, 29, 28, 27, 27, 26, 25, 24, 24, 23, 22, 22,
-    ];
+    /// <summary>
+    /// The scales of sheets of 434 pixel columns that are fitted to so many pages side by side; the first number is how
+    /// many columns the first of them has, and each further one has one more.
+    /// </summary>
+    public static TheoryData<int, int, int[]> ExcelByColumns { get; } = new()
+    {
+        {
+            1, 9,
+            [
+                99, 89, 81, 74, 69, 63, 59, 56, 52, 49, 47, 44, 42, 40, 39, 37,
+                35, 34, 33, 31, 30, 29, 28, 27, 27, 26, 25, 24, 24, 23, 22, 22,
+            ]
+        },
+        {
+            2, 17,
+            [
+                99, 95, 89, 86, 81, 78, 74, 72, 69, 67, 63, 62, 59, 58, 56, 54, 52, 51, 49, 49,
+                47, 46, 44, 44, 42, 42, 40, 40, 39, 38, 37, 37, 35, 35, 34, 34, 33, 33, 31,
+            ]
+        },
+        {
+            3, 25,
+            [
+                99, 96, 93, 89, 87, 84, 81, 79, 77, 74, 73, 71, 69, 67, 66, 63, 63, 61, 59, 59,
+                57, 56, 55, 54, 52, 52, 51, 49, 49, 48, 47, 46, 46, 44, 44, 43, 42, 42, 41,
+            ]
+        },
+        {
+            4, 33,
+            [
+                99, 97, 95, 92, 89, 88, 86, 84, 81, 80, 78, 76, 74, 73, 72, 70, 69, 68, 67, 65,
+                63, 63, 62, 61, 59, 59, 58, 57, 56, 55, 54, 54, 52, 52, 51, 51, 49, 49, 49,
+            ]
+        },
+        {
+            5, 41,
+            [
+                99, 98, 96, 94, 92, 89, 88, 86, 85, 83, 81, 80, 79, 77, 76, 74, 74, 72, 71, 70,
+                69, 68, 67, 66, 65, 63, 63, 62, 62, 61, 59, 59, 58, 58, 57, 56, 55, 55, 54,
+            ]
+        },
+        {
+            7, 57,
+            [
+                99, 98, 97, 95, 94, 93, 91, 89, 89, 87, 86, 85, 84, 83, 81, 81, 80, 79, 78, 77,
+                76, 74, 74, 73, 72, 71, 71, 70, 69, 68, 68, 67, 66, 66, 65, 63, 63, 63, 62,
+            ]
+        },
+    };
 
-    /// <summary>The same for 44 to 80 rows, with 0.75 inch above and below.</summary>
-    private static IReadOnlyList<int> ExcelByRows { get; } =
-    [
-        100, 100, 100, 100, 97, 96, 93, 92, 90, 88, 87, 85, 83, 82, 81, 79, 78, 77, 75,
-        74, 73, 72, 71, 69, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 59, 59,
-    ];
+    /// <summary>The same for rows of 121 pixels and pages one below the other, each sheet with seven rows more.</summary>
+    public static TheoryData<int, int, int[]> ExcelByRows { get; } = new()
+    {
+        { 1, 45, [98, 85, 75, 67, 60, 55, 50, 47, 44, 40, 38, 36, 34, 32, 30, 29, 28, 26, 26, 25, 24, 23, 22] },
+        { 2, 89, [98, 92, 85, 81, 75, 71, 67, 64, 60, 58, 55, 53, 50, 49, 47, 45, 44, 42, 40, 40, 38, 37, 36] },
+        { 3, 133, [98, 94, 90, 85, 82, 79, 75, 73, 70, 67, 65, 63, 60, 59, 58, 55, 54, 53, 50, 49, 49, 47, 46] },
+        { 4, 177, [98, 96, 92, 88, 85, 83, 81, 78, 75, 73, 71, 69, 67, 66, 64, 62, 60, 59, 58, 57, 55, 54, 53] },
+    };
+
+    /// <summary>
+    /// Columns that are not equally wide, in pixels, and Excel's scale for one to five pages. A column of 7,068 is wider
+    /// than a page.
+    /// </summary>
+    public static TheoryData<int[], int[]> ExcelByWidths { get; } = new()
+    {
+        { [235, 282, 329, 376, 423, 470, 517, 564, 611, 658, 705, 752, 799, 846, 893, 940, 987, 1034, 1081, 1128], [28, 55, 77, 100, 100] },
+        { [1175, 1128, 1081, 1034, 987, 940, 893, 846, 799, 752, 705, 658, 611, 564, 517, 470, 423, 376, 329, 282], [26, 53, 74, 100, 100] },
+        { [.. Enumerable.Repeat(1175, 13)], [25, 47, 66, 82, 100] },
+        { [2820, 2820, 2820, 2820, 2820], [27, 46, 60, 68, 100] },
+        { [2820, 2820, 2820, 2820], [34, 63, 68, 100, 100] },
+        { [.. Enumerable.Repeat(430, 26), 1410], [30, 58, 90, 100, 100] },
+        { [434, 434, 7068], [49, 55, 100, 100] },
+        { [434, 434, 7068, .. Enumerable.Repeat(434, 7)], [35, 49, 100, 100] },
+        { [434, 434, 7068, .. Enumerable.Repeat(434, 17)], [25, 41, 52, 98] },
+    };
+
+    /// <summary>The first two columns, or five rows, repeated on every page: how many there are in all, and the scales for one to four pages.</summary>
+    public static TheoryData<int, int, int[]> ExcelByTitles { get; } = new()
+    {
+        { 2, 19, [42, 74, 99, 100] }, { 2, 24, [34, 62, 84, 100] }, { 2, 27, [30, 56, 77, 95] },
+        { 2, 30, [27, 51, 71, 88] }, { 2, 33, [25, 47, 66, 81] }, { 2, 36, [23, 44, 61, 76] },
+        { 5, 140, [30, 59, 85, 100] }, { 5, 160, [26, 52, 75, 98] }, { 5, 180, [24, 46, 68, 88] }, { 5, 200, [21, 42, 61, 80] },
+    };
+
+    // Letter less the margins, and less what §6.3 leaves of it.
+    private const double LetterWidthPt = 468.0 - LayoutConstants.PageReservePt;
+    private const double LetterHeightPt = 648.0 - LayoutConstants.PageReservePt;
+
+    [Theory]
+    [MemberData(nameof(ExcelByColumns))]
+    public void Sheets_of_columns_get_Excels_scale(int pages, int first, int[] scales)
+    {
+        ArgumentNullException.ThrowIfNull(scales);
+        for (int at = 0; at < scales.Length; at++)
+        {
+            FitScale.Search(Px(Enumerable.Repeat(434, first + at)), LetterWidthPt, pages).ShouldBe(scales[at], $"{first + at} columns");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ExcelByRows))]
+    public void Sheets_of_rows_get_Excels_scale(int pages, int first, int[] scales)
+    {
+        ArgumentNullException.ThrowIfNull(scales);
+        for (int at = 0; at < scales.Length; at++)
+        {
+            FitScale.Search(Px(Enumerable.Repeat(121, first + (7 * at))), LetterHeightPt, pages).ShouldBe(scales[at], $"{first + (7 * at)} rows");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ExcelByWidths))]
+    public void Columns_that_are_not_equally_wide_get_Excels_scale(int[] widths, int[] scales)
+    {
+        ArgumentNullException.ThrowIfNull(scales);
+        for (int pages = 1; pages <= scales.Length; pages++)
+        {
+            FitScale.Search(Px(widths), LetterWidthPt, pages).ShouldBe(scales[pages - 1], $"{pages} pages");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ExcelByTitles))]
+    public void Repeated_titles_cost_room_on_every_page_the_first_one_too(int titles, int count, int[] scales)
+    {
+        ArgumentNullException.ThrowIfNull(scales);
+        bool columns = titles == 2;
+        PaginationAxis axis = Px(Enumerable.Repeat(columns ? 434 : 121, count), new PageBand(1, titles));
+        for (int pages = 1; pages <= scales.Length; pages++)
+        {
+            FitScale.Search(axis, columns ? LetterWidthPt : LetterHeightPt, pages).ShouldBe(scales[pages - 1], $"{pages} pages");
+        }
+    }
 
     [Fact]
-    public void The_scale_is_the_one_Excel_prints_the_same_sheet_at()
+    public void A_hidden_column_counts_as_nothing()
     {
-        // 14 columns are the telling ones: 64 % of 434 printer pixels is 278 for each of them, 3,892 for all, of
-        // a page of 3,900. Excel takes 63.
-        for (int at = 0; at < ExcelByColumns.Count; at++)
-        {
-            Fitted(OnPaper.DefaultColumnPt, 9 + at, 468.0).ShouldBe(ExcelByColumns[at], $"{9 + at} columns");
-        }
+        int[] shown = [.. Enumerable.Repeat(434, 23)];
+        int[] hidden = [.. shown[..4], 0, 0, 0, 0, .. shown[4..]];
 
-        for (int at = 0; at < ExcelByRows.Count; at++)
-        {
-            Fitted(OnPaper.LinePt, 44 + at, 684.0).ShouldBe(ExcelByRows[at], $"{44 + at} rows");
-        }
-
-        static int? Fitted(double extentPt, int count, double printablePt) => FitScale.LargestFitting(
-            [Axis(Enumerable.Repeat(extentPt, count))],
-            printablePt - LayoutConstants.PageReservePt - LayoutConstants.FitReservePt,
-            target: 1);
+        FitScale.Search(Px(hidden), LetterWidthPt, 2).ShouldBe(FitScale.Search(Px(shown), LetterWidthPt, 2));
     }
 
     [Theory]
@@ -111,29 +198,11 @@ public sealed class FitScaleTests
         fit.ColStrips.ShouldBe(wide.Count(Printable, 100));
     }
 
-    [Theory]
-    [InlineData(0, 100)]
-    [InlineData(1, 70)]
-    [InlineData(2, 100)]
-    [InlineData(int.MaxValue, 100)]
-    public void An_axis_takes_the_largest_scale_its_target_admits(int target, int expected)
-    {
-        // Six 116.76 pt columns: 700.56 pt. One strip needs 70 (705.19 pt of budget) and not 71
-        // (695.26); two strips and an unconstrained axis are both met at 100 outright.
-        PaginationAxis six = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 6));
-
-        int? found = target == 0 ? FitScale.MaxScalePercent : FitScale.LargestFitting([six], Printable, target);
-
-        found.ShouldBe(expected);
-    }
-
     [Fact]
-    public void A_target_no_scale_in_the_range_reaches_is_null_and_becomes_ten_with_the_flag()
+    public void A_target_no_scale_reaches_is_ten_with_the_flag()
     {
-        // 46 columns are 5370.96 pt against 4936.36 at the floor — the fixture's second sheet.
+        // 46 columns are 5370.96 pt against 4936.36 at the floor.
         PaginationAxis tooWide = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 46));
-
-        FitScale.LargestFitting([tooWide], Printable, 1).ShouldBeNull();
 
         FitScaleResult fit = FitScale.Resolve([tooWide], Printable, 1, [Axis([15.0])], Printable, 0);
 
@@ -143,89 +212,38 @@ public sealed class FitScaleTests
     }
 
     [Fact]
-    public void A_drop_to_ten_that_meets_the_target_after_all_is_not_reported_as_unreachable()
-    {
-        // Step 7's parenthetical calls this corner impossible, so the FS states no rule for it and
-        // OPEN-26 records the reading taken. It is reachable outside the monotone regime, on the
-        // very axis PaginationAxisTests pins: [50, 30, 30, 35, 35] with the titles at columns 2–3,
-        // whose strip count against a 101 pt printable is 2 at s = 100, 3 at s = 91 and 1 at s = 10.
-        var columns = PaginationAxis.Of([50.0, 30.0, 30.0, 35.0, 35.0], first: 1, titles: new PageBand(2, 3));
-        var rows = PaginationAxis.Of([54.5, 54.5], first: 1);
-
-        columns.Count(101.0, 100).ShouldBe(2);
-        columns.Count(101.0, 91).ShouldBe(3);
-        columns.Count(101.0, 10).ShouldBe(1);
-
-        // sX = 100, because the first probe already meets fw = 2 and the search never looks lower.
-        // sY = 91, because two 54.5 pt rows are 109, which the 109.89 pt budget at 91 holds and the
-        // 108.70 pt at 92 does not. So step 7 takes 91 — where the columns need three strips, a
-        // target that neither step 5 nor step 6 flagged.
-        FitScale.LargestFitting([columns], 101.0, 2).ShouldBe(100);
-        FitScale.LargestFitting([rows], 100.0, 1).ShouldBe(91);
-
-        FitScaleResult fit = FitScale.Resolve([columns], 101.0, 2, [rows], 100.0, 1);
-
-        // The drop happens, and at 10 both axes are inside their targets — so the document is
-        // faithful and nothing may say otherwise. Reading TargetMet at min(sX, sY) instead would
-        // raise "Fit-to-page target 2x1 unreachable at 10%; emitting 1x1 pages" over a sheet that
-        // met 2x1, and grade F-LAY-fit approximated for it.
-        fit.ScalePercent.ShouldBe(10);
-        fit.ColStrips.ShouldBe(1);
-        fit.RowBands.ShouldBe(1);
-        fit.TargetMet.ShouldBeTrue();
-    }
-
-    [Fact]
     public void The_scale_is_the_smaller_of_the_two_axes_answers()
     {
-        // Step 7: "s = min(sX, sY)". Width alone would allow 75; height alone 50 — 1200 pt of rows
-        // against 733.89 needs the budget at 50 % (1467.78) and 51 % gives 1439, still enough…
-        // so the case is stated by measuring both and asserting the min, not by guessing either.
-        PaginationAxis columns = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 6));
-        PaginationAxis rows = Axis(Enumerable.Repeat(15.0, 80));
+        PaginationAxis columns = Px(Enumerable.Repeat(434, 27));
+        PaginationAxis rows = Px(Enumerable.Repeat(121, 190));
 
-        int sX = FitScale.LargestFitting([columns], Printable, 1)!.Value;
-        int sY = FitScale.LargestFitting([rows], PaginationFixtures.PrintableHeightPt, 1)!.Value;
-        sX.ShouldNotBe(sY);
+        FitScale.Search(columns, LetterWidthPt, 2).ShouldBe(63);
+        FitScale.Search(rows, LetterHeightPt, 3).ShouldBe(69);
+        FitScaleResult fit = FitScale.Resolve([columns], LetterWidthPt, 2, [rows], LetterHeightPt, 3);
+
+        fit.ShouldBe(new FitScaleResult(63, ColStrips: 2, RowBands: 3, TargetMet: true));
+        FitScale.Resolve([columns], LetterWidthPt, 0, [rows], LetterHeightPt, 3).ScalePercent.ShouldBe(69);
+        FitScale.Resolve([columns], LetterWidthPt, 2, [rows], LetterHeightPt, 0).ScalePercent.ShouldBe(63);
+    }
+
+    [Theory]
+    [InlineData(2, 12, 100)]
+    [InlineData(2, 14, 100)]
+    [InlineData(2, 18, 95)]
+    [InlineData(2, 24, 72)]
+    [InlineData(3, 24, 100)]
+    public void Each_print_area_may_take_the_pages_the_file_asks_for(int pages, int columns, int excel)
+    {
+        // Two areas, the second of nine columns. Together they take up to four pages where the file asks for two: what
+        // is counted is the pages of one area, and one scale serves all of them.
+        PaginationAxis rows = Px([121]);
 
         FitScaleResult fit = FitScale.Resolve(
-            [columns], Printable, 1, [rows], PaginationFixtures.PrintableHeightPt, 1);
+            [Px(Enumerable.Repeat(434, columns)), Px(Enumerable.Repeat(434, 9))], LetterWidthPt, pages, [rows, rows], LetterHeightPt, 0);
 
-        fit.ScalePercent.ShouldBe(Math.Min(sX, sY));
+        fit.ScalePercent.ShouldBe(excel);
         fit.TargetMet.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void The_counting_sums_across_every_print_area()
-    {
-        // §6.4: "Fit-mode strip/band counting (§5.3) sums across all ranges." Two areas of four
-        // 116.76 pt columns each are one strip apiece at 100 %, so the sheet is two — a search that
-        // counted only the first area would answer 100 for a target of 1.
-        PaginationAxis area = Axis(Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 4));
-
-        FitScale.Total([area, area], Printable, 100).ShouldBe(2);
-        FitScale.Total([area], Printable, 100).ShouldBe(1);
-
-        FitScale.LargestFitting([area, area], Printable, 1).ShouldBeNull();
-        FitScale.LargestFitting([area, area], Printable, 2).ShouldBe(100);
-    }
-
-    [Fact]
-    public void Titles_count_inside_the_budget_the_search_measures()
-    {
-        // §6.1: titles "therefore also count inside the fit-mode strip/band counting (§5.3)". Six
-        // 116.76 pt columns at C–H, with A–B repeated as titles on every strip that starts after
-        // them — which here is every strip, since the area begins at C. One strip then needs
-        // budget − 233.52 ≥ 700.56, so the search settles at 52 (715.78 pt of room) where the same
-        // columns without titles reach 70.
-        IReadOnlyList<double> extents = [.. Enumerable.Repeat(PaginationFixtures.TwentyCharsPt, 6)];
-        double[] band = [PaginationFixtures.TwentyCharsPt, PaginationFixtures.TwentyCharsPt];
-        var bare = PaginationAxis.Of(extents, first: 3);
-        var titled = PaginationAxis.Of(extents, first: 3, titles: new PageBand(1, 2), titleExtents: band);
-
-        titled.TitleExtent.ShouldBe(2 * PaginationFixtures.TwentyCharsPt);
-        FitScale.LargestFitting([bare], Printable, 1).ShouldBe(70);
-        FitScale.LargestFitting([titled], Printable, 1).ShouldBe(52);
+        FitScale.Resolve([Px(Enumerable.Repeat(434, columns))], LetterWidthPt, pages, [rows], LetterHeightPt, 0).ScalePercent.ShouldBe(excel);
     }
 
     [Fact]
@@ -242,7 +260,7 @@ public sealed class FitScaleTests
             long floor = FitScale.PageFloor(columns, width, rows, height);
             floor.ShouldBeGreaterThanOrEqualTo(1, name);
 
-            foreach (int scale in Candidates)
+            for (int scale = FitScale.MinScalePercent; scale <= FitScale.MaxScalePercent; scale++)
             {
                 long actual = (long)columns.Count(width, scale) * rows.Count(height, scale);
                 floor.ShouldBeLessThanOrEqualTo(actual, $"{name} at s={scale}");
@@ -250,7 +268,7 @@ public sealed class FitScaleTests
             }
         }
 
-        checks.ShouldBe(FloorCases().Count() * FitScale.CandidateCount);
+        checks.ShouldBe(FloorCases().Count() * 91);
     }
 
     [Fact]
@@ -282,25 +300,36 @@ public sealed class FitScaleTests
     }
 
     [Fact]
-    public void An_absurd_target_terminates_on_the_range_and_not_on_the_sheet()
+    public void An_absurd_target_ends_all_the_same()
     {
-        // G1 criterion 3. int.MaxValue is met by the first probe; 1 × 1 over an axis that cannot fit
-        // at 10 is refused by the second. Neither iterates the target, and the whole search is
-        // bounded by the ninety-one candidates however hostile the file is.
         PaginationAxis huge = Axis(Enumerable.Repeat(400.0, 4096));
 
-        FitScale.LargestFitting([huge], Printable, int.MaxValue).ShouldBe(100);
-        FitScale.LargestFitting([huge], Printable, 1).ShouldBeNull();
-
+        FitScale.Search(huge, Printable, int.MaxValue).ShouldBe(100);
+        FitScale.Search(huge, Printable, 1).ShouldBe(10);
         FitScaleResult fit = FitScale.Resolve([huge], Printable, 1, [huge], Printable, 1);
         fit.ScalePercent.ShouldBe(10);
         fit.TargetMet.ShouldBeFalse();
+    }
 
-        // The sums are longs because a union of large areas can carry more strips than an int: 4096
-        // columns of 400 pt at the floor is well past one page, and eight such areas are counted
-        // whole rather than wrapped.
-        FitScale.Total(Enumerable.Repeat(huge, 8).ToArray(), Printable, 100)
-            .ShouldBe(8L * huge.Count(Printable, 100));
+    [Fact]
+    public void Every_axis_ends_at_a_scale_whatever_it_holds()
+    {
+        // No room at all, titles wider than the page, one column of a hundred pages: the scale goes down one percent at
+        // a time where no guess is any good, and stops.
+        double[][] axes = [[0.0, 0.0], [3000.0, 0.0, 0.0], [48.0, 60000.0, 48.0], [.. Enumerable.Repeat(0.12, 500)], [1e300, 1e300], [600.0, 600.0, 600.0]];
+        foreach (double[] extents in axes)
+        {
+            foreach (double page in (double[])[0.0, 0.5, 101.0, Printable])
+            {
+                foreach (PageBand? titles in (PageBand?[])[null, new PageBand(1, 1), new PageBand(1, 2)])
+                {
+                    for (int pages = 1; pages <= 4; pages++)
+                    {
+                        FitScale.Search(PaginationAxis.Of(extents, first: 1, titles: titles), page, pages).ShouldBeInRange(10, 100);
+                    }
+                }
+            }
+        }
     }
 
     [Fact]
@@ -314,10 +343,8 @@ public sealed class FitScaleTests
         Should.Throw<ArgumentOutOfRangeException>(() => FitScale.Resolve([axis], Printable, -1, [axis], Printable, 1));
         Should.Throw<ArgumentOutOfRangeException>(() => FitScale.Resolve([axis], Printable, 1, [axis], Printable, -1));
         Should.Throw<ArgumentException>(() => FitScale.Resolve([axis], Printable, 1, [axis, axis], Printable, 1));
-
-        // The unconstrained case is the caller's, so the per-axis entry point refuses a zero target
-        // rather than quietly answering 100 for it.
-        Should.Throw<ArgumentOutOfRangeException>(() => FitScale.LargestFitting([axis], Printable, 0));
+        Should.Throw<ArgumentNullException>(() => FitScale.Search(null!, Printable, 1));
+        Should.Throw<ArgumentOutOfRangeException>(() => FitScale.Search(axis, double.PositiveInfinity, 1));
     }
 
     [Fact]
@@ -347,103 +374,6 @@ public sealed class FitScaleTests
         FitScale.IsMonotone(
             [PaginationAxis.Of([.. Enumerable.Repeat(600.0, 12)], first: 1, titles: new PageBand(1, 2))],
             Printable).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void The_search_answers_the_brute_force_scan_on_every_grid_these_tests_can_build()
-    {
-        // The DONE-WHEN of this change: binary search versus a linear scan of [10, 100], same answer
-        // everywhere. The grids below span the monotone regime and the two shapes outside it, at
-        // budgets from "fits at 100" through "cannot fit at 10", so both arms of LargestFitting run.
-        int monotone = 0;
-        int scanned = 0;
-        int reached = 0;
-        int refused = 0;
-
-        foreach (IReadOnlyList<PaginationAxis> grid in Grids())
-        {
-            if (FitScale.IsMonotone(grid, Printable))
-            {
-                monotone++;
-            }
-            else
-            {
-                scanned++;
-            }
-
-            for (int target = 1; target <= 8; target++)
-            {
-                int? expected = Largest(grid, target);
-                FitScale.LargestFitting(grid, Printable, target).ShouldBe(expected, Describe(grid, target));
-
-                if (expected is null)
-                {
-                    refused++;
-                }
-                else
-                {
-                    reached++;
-                }
-            }
-        }
-
-        // Not vacuous: both arms ran, and both outcomes were reached.
-        monotone.ShouldBeGreaterThan(0);
-        scanned.ShouldBeGreaterThan(0);
-        reached.ShouldBeGreaterThan(0);
-        refused.ShouldBeGreaterThan(0);
-    }
-
-    [Fact]
-    public void The_resolved_scale_is_the_scan_answer_on_both_axes_at_once()
-    {
-        // The same cross-check one level up, over Resolve: the pair (sX, sY) from the oracle, its
-        // min, and — where the min does not hold — step 7's drop to 10.
-        int dropped = 0;
-
-        foreach (IReadOnlyList<PaginationAxis> columns in Grids())
-        {
-            foreach (IReadOnlyList<PaginationAxis> rows in Grids())
-            {
-                if (rows.Count != columns.Count)
-                {
-                    continue;
-                }
-
-                foreach (int fw in Targets)
-                {
-                    foreach (int fh in Targets)
-                    {
-                        FitScaleResult fit = FitScale.Resolve(columns, Printable, fw, rows, Printable, fh);
-
-                        int sX = fw == 0 ? 100 : Largest(columns, fw) ?? 10;
-                        int sY = fh == 0 ? 100 : Largest(rows, fh) ?? 10;
-                        int min = Math.Min(sX, sY);
-                        bool holds = Meets(FitScale.Total(columns, Printable, min), fw)
-                            && Meets(FitScale.Total(rows, Printable, min), fh);
-
-                        fit.ScalePercent.ShouldBe(holds ? min : 10);
-                        fit.TargetMet.ShouldBe(
-                            Meets(fit.ColStrips, fw) && Meets(fit.RowBands, fh),
-                            $"fw={fw} fh={fh}");
-
-                        // The counts W3014 quotes are the ones at the scale the sheet proceeds at.
-                        fit.ColStrips.ShouldBe(FitScale.Total(columns, Printable, fit.ScalePercent));
-                        fit.RowBands.ShouldBe(FitScale.Total(rows, Printable, fit.ScalePercent));
-
-                        if (!holds)
-                        {
-                            dropped++;
-                        }
-                    }
-                }
-            }
-        }
-
-        // Step 7's drop is reachable — outside the monotone regime min(sX, sY) really can miss a
-        // target neither step 5 nor step 6 flagged, which is the half of the step the FS calls
-        // impossible (OPEN-26).
-        dropped.ShouldBeGreaterThan(0);
     }
 
     /// <summary>
@@ -488,59 +418,9 @@ public sealed class FitScaleTests
             100.0);
     }
 
-    /// <summary>Step 5's definition, transcribed: the largest of the ninety-one that fits, or none.</summary>
-    private static int? Largest(IReadOnlyList<PaginationAxis> axes, int target)
-    {
-        foreach (int candidate in Candidates.Reverse())
-        {
-            if (FitScale.Total(axes, Printable, candidate) <= target)
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
-
-    private static bool Meets(long count, int target) => target == 0 || count <= target;
-
-    /// <summary>The grids both cross-checks run over: monotone and not, at several budgets.</summary>
-    private static IEnumerable<IReadOnlyList<PaginationAxis>> Grids()
-    {
-        double[] widths = [40.0, 108.75, 250.0, 600.0];
-        foreach (double width in widths)
-        {
-            foreach (int count in (int[])[1, 3, 7, 20])
-            {
-                IReadOnlyList<double> extents = [.. Enumerable.Repeat(width, count)];
-
-                yield return [PaginationAxis.Of(extents, first: 1)];
-
-                if (count > 2)
-                {
-                    // Monotone with titles: the area starts at the band.
-                    yield return [PaginationAxis.Of(extents, first: 1, titles: new PageBand(1, 1))];
-
-                    // Not monotone: the area starts before the band.
-                    yield return [PaginationAxis.Of(extents, first: 1, titles: new PageBand(2, 3))];
-
-                    // Two areas, so §6.4's sum is exercised by the cross-check too.
-                    yield return
-                    [
-                        PaginationAxis.Of(extents, first: 1),
-                        PaginationAxis.Of(extents, first: 1, titles: new PageBand(2, 3)),
-                    ];
-                }
-            }
-        }
-
-        // A hidden run inside the area — zero extents the walk carries at no cost (§6.3 step 1).
-        yield return [PaginationAxis.Of([200.0, 0.0, 0.0, 200.0, 300.0, 0.0, 150.0], first: 1)];
-    }
-
-    private static string Describe(IReadOnlyList<PaginationAxis> grid, int target) =>
-        $"areas={grid.Count} entries={grid[0].EntryCount} titles={grid[0].LastTitleIndex} target={target}";
-
-    /// <summary>One area's axis from bare extents, starting at column 1 with no titles.</summary>
     private static PaginationAxis Axis(IEnumerable<double> extents) => PaginationAxis.Of([.. extents], first: 1);
+
+    /// <summary>An axis whose entries are stated in printer pixels, as they were read off Excel's pages.</summary>
+    private static PaginationAxis Px(IEnumerable<int> pixels, PageBand? titles = null) =>
+        PaginationAxis.Of([.. pixels.Select(static px => px * PrintedGrid.PrinterPixelPt)], first: 1, titles: titles);
 }
