@@ -24,7 +24,7 @@ use crate::cells::{fold, Block, Cells, Key};
 use crate::corrections::{digits_of, error, first_digits, number_of, text_order, unanswered};
 use crate::given::Given;
 use crate::lookup::LONGEST;
-use crate::pattern::{units, Pattern};
+use crate::pattern::{cells_in, Pattern};
 use crate::reading::{could_be, could_be_same, read, Reading};
 
 /// What one criterion asks of a cell.
@@ -116,8 +116,17 @@ impl Wanted {
         })
     }
 
-    /// Whether a cell is one. `None` where only Excel can say what stands in it.
-    fn meets(&self, v: &LiteralValue, dates: DateSystem) -> Option<bool> {
+    fn is_pattern(&self) -> bool {
+        match self {
+            Wanted::Pattern(_) => true,
+            Wanted::Not(wanted) => wanted.is_pattern(),
+            _ => false,
+        }
+    }
+
+    /// Whether a cell is one. `None` where only Excel can say what stands in it. A pattern is held
+    /// against `units`, the text of the cell.
+    fn meets(&self, v: &LiteralValue, units: Option<&[u16]>, dates: DateSystem) -> Option<bool> {
         let is_between = |n: f64, low: f64, high: f64| (low..=high).contains(&n);
         Some(match (self, v) {
             (Wanted::Not(wanted), v) => match (wanted.as_ref(), v) {
@@ -126,7 +135,7 @@ impl Wanted {
                 (Wanted::Unsure(text), LiteralValue::Text(t)) if fold(t) == fold(text) => {
                     return None
                 }
-                (wanted, v) => !wanted.meets(v, dates)?,
+                (wanted, v) => !wanted.meets(v, units, dates)?,
             },
             (Wanted::Never, _) => false,
             (Wanted::Nothing, v) => *v == LiteralValue::Empty,
@@ -140,7 +149,7 @@ impl Wanted {
                 _ => false,
             },
             (Wanted::Text(a), LiteralValue::Text(b)) => is_same(a, b),
-            (Wanted::Pattern(p), LiteralValue::Text(t)) => p.is_all_of(&units(t)),
+            (Wanted::Pattern(p), _) => units.is_some_and(|text| p.is_all_of(text)),
             (Wanted::Unsure(a), LiteralValue::Text(b)) => return could_be_same(a, b, dates),
             (Wanted::After(sign, a), LiteralValue::Text(b)) => {
                 let order = text_order(b, a)?;
@@ -204,7 +213,8 @@ fn error_named(text: &str) -> Option<ExcelErrorKind> {
 }
 
 /// `name(args)`, the ranges being cells and the criteria values. `None` leaves it to the engine where
-/// an argument is something else. `look` is told how many cells are looked at.
+/// an argument is something else. `look` is told how many cells are looked at, and a long text counts
+/// for several where a pattern goes through it.
 pub fn answer(
     name: &str,
     args: &[Given],
@@ -279,7 +289,8 @@ fn count(
     let looked_at = each(conditions, None, dates, look, |_, _| found += 1)?;
     // The others are empty in every range.
     let rest = conditions[0].0.block.count() - looked_at;
-    let is_met = |(_, wanted): &Condition| wanted.meets(&LiteralValue::Empty, dates) == Some(true);
+    let is_met =
+        |(_, wanted): &Condition| wanted.meets(&LiteralValue::Empty, None, dates) == Some(true);
     if rest > 0 && conditions.iter().all(is_met) {
         found += rest;
     }
@@ -299,7 +310,8 @@ fn each(
     let mut meet = |down: u32, across: u32| {
         let mut is_sure = true;
         for (range, wanted) in conditions {
-            match wanted.meets(range.at(down, across), dates) {
+            let units = if wanted.is_pattern() { range.units_at(down, across) } else { None };
+            match wanted.meets(range.at(down, across), units, dates) {
                 Some(true) => {}
                 Some(false) => return Ok(()),
                 None => is_sure = false,
@@ -325,7 +337,12 @@ fn each(
             all
         }
     };
-    if !look(places.len()) {
+    let mut looked_at = places.len();
+    for (range, _) in conditions.iter().filter(|(_, wanted)| wanted.is_pattern()) {
+        let texts = places.iter().filter_map(|(down, across)| range.units_at(*down, *across));
+        looked_at += texts.map(|text| cells_in(text) - 1).sum::<usize>();
+    }
+    if !look(looked_at) {
         return Err(error(ExcelErrorKind::Value));
     }
     places.iter().try_for_each(|(down, across)| meet(*down, *across))?;

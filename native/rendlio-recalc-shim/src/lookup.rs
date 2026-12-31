@@ -14,6 +14,7 @@
 //!
 //! Measured in Excel 16.0.20625 on 2026-12-29 (`spec/fixtures/REC/format-eval-rules`).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use formualizer_common::{ExcelErrorKind, LiteralValue};
@@ -21,7 +22,7 @@ use formualizer_common::{ExcelErrorKind, LiteralValue};
 use crate::cells::{fold, Cells, Key};
 use crate::corrections::{error, number_of, text_order, unanswered};
 use crate::given::Given;
-use crate::pattern::{units, Pattern};
+use crate::pattern::{cells_in, units, Pattern};
 
 /// The longest text that can be looked for, or be a criterion, in units of UTF-16.
 pub const LONGEST: usize = 255;
@@ -65,14 +66,29 @@ impl Line<'_> {
         }
     }
 
-    /// How many cells [`Line::find`] looks at one after the other. Otherwise it halves the line, or
-    /// knows what stands where in a column.
+    /// The text at a place, in [`units`].
+    fn units_at(&self, place: u32) -> Option<Cow<'_, [u16]>> {
+        match self {
+            Line::Column(cells) => cells.units_at(place, 0).map(Cow::Borrowed),
+            Line::Row(cells) => cells.units_at(0, place).map(Cow::Borrowed),
+            Line::Values(values) => match &values[place as usize] {
+                LiteralValue::Text(text) => Some(Cow::Owned(units(text))),
+                _ => None,
+            },
+        }
+    }
+
+    /// How many cells [`Line::find`] looks at one after the other, and a long text counts for several
+    /// where a pattern goes through it. Otherwise it halves the line, or knows what stands where in a
+    /// column.
     pub fn looked_at(&self, what: &LiteralValue, way: Way) -> usize {
         let is_pattern = matches!(what, LiteralValue::Text(t) if t.contains(PATTERN));
         match self {
-            Line::Column(cells) if way == Way::Falling || way == Way::None && is_pattern => {
-                cells.count()
+            _ if way == Way::None && is_pattern => {
+                let cells = |i| self.units_at(i).map_or(1, |text| cells_in(&text));
+                self.from(0).map(|(i, _)| cells(i)).sum()
             }
+            Line::Column(cells) if way == Way::Falling => cells.count(),
             _ => 0,
         }
     }
@@ -112,10 +128,8 @@ impl Line<'_> {
         if let LiteralValue::Text(text) = what {
             if text.contains(PATTERN) {
                 let pattern = Pattern::read(text);
-                return self.first(|v| match v {
-                    LiteralValue::Text(t) => pattern.is_all_of(&units(t)),
-                    _ => false,
-                });
+                let is_one = |i: &u32| self.units_at(*i).is_some_and(|t| pattern.is_all_of(&t));
+                return self.from(0).map(|(i, _)| i).find(is_one);
             }
         }
         let is_equal = |v: &LiteralValue| match (what, v) {

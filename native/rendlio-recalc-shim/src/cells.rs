@@ -10,6 +10,7 @@ use formualizer_common::{DateSystem, ExcelErrorKind, LiteralValue};
 use formualizer_parse::parser::{ASTNode, ASTNodeType, ReferenceType};
 
 use crate::corrections::{first_digits, number_of};
+use crate::pattern::units;
 use crate::reading::{read, Reading};
 use crate::reanchor::{MAX_COL, MAX_ROW};
 
@@ -139,6 +140,8 @@ pub struct Column {
     dates: DateSystem,
     places: OnceLock<Places>,
     has_odd: OnceLock<bool>,
+    /// The texts in [`units`], once a pattern was held against one of them.
+    units: OnceLock<Vec<Option<Vec<u16>>>>,
 }
 
 /// Where the values of a column stand, by row and in order.
@@ -152,17 +155,31 @@ struct Places {
 impl Column {
     /// `rows` in order, and what stands in each.
     pub fn new(rows: Vec<u32>, cells: Vec<LiteralValue>, dates: DateSystem) -> Column {
-        Column { rows, cells, dates, places: OnceLock::new(), has_odd: OnceLock::new() }
+        let (places, has_odd, units) = (OnceLock::new(), OnceLock::new(), OnceLock::new());
+        Column { rows, cells, dates, places, has_odd, units }
+    }
+
+    /// Where a row stands among those that hold something.
+    fn place(&self, row: u32) -> Option<usize> {
+        // Most columns have no gap, and then it stands where it would without one.
+        let guess = self.rows.first().map_or(0, |first| row.wrapping_sub(*first) as usize);
+        match self.rows.get(guess) {
+            Some(there) if *there == row => Some(guess),
+            _ => self.rows.binary_search(&row).ok(),
+        }
     }
 
     fn at(&self, row: u32) -> &LiteralValue {
-        // Most columns have no gap, and then it stands where it would without one.
-        let guess = self.rows.first().map_or(0, |first| row.wrapping_sub(*first) as usize);
-        let place = match self.rows.get(guess) {
-            Some(there) if *there == row => Ok(guess),
-            _ => self.rows.binary_search(&row),
+        self.place(row).map_or(&NOTHING, |i| &self.cells[i])
+    }
+
+    fn units_at(&self, row: u32) -> Option<&[u16]> {
+        let of = |v: &LiteralValue| match v {
+            LiteralValue::Text(text) => Some(units(text)),
+            _ => None,
         };
-        place.map_or(&NOTHING, |i| &self.cells[i])
+        let all = self.units.get_or_init(|| self.cells.iter().map(of).collect());
+        all[self.place(row)?].as_deref()
     }
 
     /// The rows from `top` to `last` that hold something, with what they hold.
@@ -272,15 +289,24 @@ impl Cells {
         Cells { block, columns }
     }
 
-    pub fn at(&self, down: u32, across: u32) -> &LiteralValue {
-        let column = match self.columns.get(across as usize) {
+    fn column(&self, across: u32) -> Option<&Column> {
+        match self.columns.get(across as usize) {
             Some((there, column)) if *there == across => Some(column),
             _ => {
                 let place = self.columns.binary_search_by_key(&across, |(there, _)| *there);
-                place.ok().map(|i| &self.columns[i].1)
+                place.ok().map(|i| &*self.columns[i].1)
             }
-        };
-        column.map_or(&NOTHING, |c| c.at(self.block.top + down))
+        }
+    }
+
+    pub fn at(&self, down: u32, across: u32) -> &LiteralValue {
+        self.column(across).map_or(&NOTHING, |c| c.at(self.block.top + down))
+    }
+
+    /// The text that stands there, in [`units`]. They are made once for all rules: to make them takes
+    /// longer than to hold a pattern against them.
+    pub fn units_at(&self, down: u32, across: u32) -> Option<&[u16]> {
+        self.column(across)?.units_at(self.block.top + down)
     }
 
     /// Those that hold something, with how far down and across they stand: row by row, and in a row
@@ -423,6 +449,10 @@ pub(crate) mod tests {
             assert_eq!(cells.at(down, 0), &expected);
         }
         assert_eq!((cells.at(60, 0), cells.at(0, 1)), (&NOTHING, &NOTHING));
+        assert_eq!(cells.units_at(6, 0), Some(&*units("smith ")));
+        for (down, across) in [(0, 0), (2, 0), (60, 0), (0, 1)] {
+            assert_eq!(cells.units_at(down, across), None, "{down}, {across}");
+        }
         // Of a part only what lies in it.
         cells.block = cells.block.part((1, 0), (2, 1));
         assert_eq!(cells.places(&Key::number(7.0)), [(0, 0)]);

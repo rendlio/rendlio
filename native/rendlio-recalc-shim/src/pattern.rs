@@ -14,6 +14,9 @@ pub struct Pattern(Vec<Vec<Option<u16>>>);
 
 /// The units of a text in small letters. A letter that has no single small one stays as it is.
 pub fn units(text: &str) -> Vec<u16> {
+    if text.is_ascii() {
+        return text.bytes().map(|b| b.to_ascii_lowercase().into()).collect();
+    }
     let mut units = Vec::with_capacity(text.len());
     for c in text.chars() {
         let mut small = c.to_lowercase();
@@ -25,6 +28,12 @@ pub fn units(text: &str) -> Vec<u16> {
         units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
     }
     units
+}
+
+/// How many cells a text counts for when a pattern is held against it: one for every 64 units it
+/// begins, because the pattern goes through them one after the other.
+pub fn cells_in(text: &[u16]) -> usize {
+    text.len().div_ceil(64).max(1)
 }
 
 impl Pattern {
@@ -70,7 +79,7 @@ impl Pattern {
     /// Where it begins in `text`, counted from 0, at `from` or after.
     pub fn find(&self, text: &[u16], from: usize) -> Option<usize> {
         let (first, others) = self.0.split_first().expect("there is always one");
-        let at = (from..text.len()).find(|at| stands_at(first, text, *at))?;
+        let at = place_of(first, text, from).filter(|at| *at < text.len())?;
         // What does not follow the first place does not follow a later one.
         follow(others, text, at + first.len()).then_some(at)
     }
@@ -81,13 +90,27 @@ fn stands_at(piece: &[Option<u16>], text: &[u16], at: usize) -> bool {
         .is_some_and(|part| piece.iter().zip(part).all(|(p, u)| p.is_none_or(|p| p == *u)))
 }
 
-/// Whether the pieces stand in `text` one after the other, from `at` on.
-fn follow(pieces: &[Vec<Option<u16>>], text: &[u16], mut at: usize) -> bool {
-    pieces.iter().all(|piece| {
-        let place = (at..=text.len()).find(|p| stands_at(piece, text, *p));
-        at = place.unwrap_or(at) + piece.len();
-        place.is_some()
-    })
+/// The first place in `text` where a piece stands, at `from` or after.
+fn place_of(piece: &[Option<u16>], text: &[u16], from: usize) -> Option<usize> {
+    let last = text.len().checked_sub(piece.len())?;
+    let Some(Some(first)) = piece.first() else {
+        return (from..=last).find(|at| stands_at(piece, text, *at));
+    };
+    let mut at = from;
+    loop {
+        // At most places another letter stands, and to look for one letter is quick.
+        at += text.get(at..=last)?.iter().position(|unit| unit == first)?;
+        if stands_at(piece, text, at) {
+            return Some(at);
+        }
+        at += 1;
+    }
+}
+
+/// Whether the pieces stand in `text` one after the other, from `from` on.
+fn follow(pieces: &[Vec<Option<u16>>], text: &[u16], from: usize) -> bool {
+    let after = |at, piece: &Vec<_>| Some(place_of(piece, text, at)? + piece.len());
+    pieces.iter().try_fold(from, after).is_some()
 }
 
 #[cfg(test)]
@@ -111,6 +134,10 @@ mod tests {
             ("*É", "caf\u{e9}"),
             ("*", ""),
             ("* ", "a "),
+            ("*aab*", "aaab"),
+            ("*?b*", "xab"),
+            ("*KÜHL*", "Großer Kühlschrank"),
+            ("*ΟΔΟΣ*", "η οδος μου"),
         ] {
             assert!(is_all(pattern, text), "{pattern} in {text}");
         }
@@ -123,6 +150,9 @@ mod tests {
             ("?", "😀"),
             ("*ss", "aß"),
             ("a*b*c", "aXcYb"),
+            ("*aab*", "abab"),
+            ("*abc*", "xxab"),
+            ("*b*b*", "abc"),
         ] {
             assert!(!is_all(pattern, text), "{pattern} in {text}");
         }
@@ -139,5 +169,14 @@ mod tests {
         assert_eq!(find("", "abc", 3), None);
         assert_eq!(find("b", "😀b", 0), Some(2));
         assert_eq!(find("Σ", "σας", 1), Some(2));
+        assert_eq!(find("aab", "aaab", 0), Some(1));
+        assert_eq!(find("ab", "ab", 1), None);
+        assert_eq!(find("ab", "ab", 7), None);
+    }
+
+    #[test]
+    fn a_long_text_counts_for_several_cells() {
+        let cells = |length: usize| cells_in(&units(&"x".repeat(length)));
+        assert_eq!([0, 1, 64, 65, 342].map(cells), [1, 1, 1, 2, 6]);
     }
 }

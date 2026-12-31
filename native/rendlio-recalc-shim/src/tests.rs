@@ -70,6 +70,33 @@ fn numeric_workbook(cells: &[(u32, u32, f64)], date_system: u8) -> Vec<u8> {
     v
 }
 
+/// One sheet with a text in each cell of column A, from A1 on.
+fn text_workbook(texts: &[String]) -> Vec<u8> {
+    let mut v = Vec::new();
+    v.extend_from_slice(&wire::MAGIC_WORKBOOK.to_le_bytes());
+    v.push(wire::DATE_SYSTEM_1900);
+    v.extend_from_slice(&1u32.to_le_bytes());
+    v.extend_from_slice(&6u32.to_le_bytes());
+    v.extend_from_slice(b"Sheet1");
+    v.extend_from_slice(&(texts.len() as u32).to_le_bytes());
+    v.extend(core::iter::repeat_n(wire::KIND_TEXT, texts.len()));
+    v.extend(core::iter::repeat_n(0f64.to_le_bytes(), texts.len()).flatten());
+    let mut pool = String::new();
+    for text in texts {
+        v.extend_from_slice(&(pool.len() as u32).to_le_bytes());
+        pool.push_str(text);
+    }
+    v.extend_from_slice(&(pool.len() as u32).to_le_bytes()); // where the last one ends
+    v.extend_from_slice(&(pool.len() as u32).to_le_bytes());
+    v.extend_from_slice(pool.as_bytes());
+    for row in 1..=texts.len() as u32 {
+        v.extend_from_slice(&row.to_le_bytes());
+        v.extend_from_slice(&1u32.to_le_bytes());
+    }
+    v.extend_from_slice(&0u32.to_le_bytes()); // no defined names
+    v
+}
+
 /// D10:H10 = 2026-03-15..19, B11:C11 = task 1, B12:C12 = task 2 — the grid ADR-019's probes
 /// measured the Gantt rule over.
 fn gantt_workbook() -> Vec<u8> {
@@ -1298,6 +1325,43 @@ fn a_rule_that_is_too_much_work_is_refused_and_the_others_are_not() {
         "{}",
         last_error(s.engine)
     );
+}
+
+/// A pattern goes through a text character by character, so that over long texts the limit comes sooner.
+/// What only looks at the first characters is no more work there.
+#[test]
+fn a_pattern_over_long_texts_is_more_work_than_over_short_ones() {
+    let status = |length: usize, rule: &str| {
+        let s = Session::open(&options(), &text_workbook(&vec!["x".repeat(length); 100]));
+        let id = s.prepare((1, 2), rule).id;
+        let handle = unsafe { &*(s.wb as *mut WorkbookHandle) };
+        // What is left is enough to look at the hundred cells ten times.
+        let leave = |spent: &AtomicU64, most| {
+            spent.store(most - 5_000, std::sync::atomic::Ordering::Relaxed);
+        };
+        leave(&handle.prepared.lock().expect("the table")[id as usize].spent, evaluate::LEAST);
+        leave(&handle.spent, evaluate::MOST);
+        match s.evaluate((1, 2), id, &[(1, 2)]) {
+            Ok(mut out) => {
+                unsafe { rendlio_recalc_v1_free(&mut out) };
+                OK
+            }
+            Err((status, why)) => {
+                assert!(why.starts_with("more cells to read than"), "{rule}: {why}");
+                status
+            }
+        }
+    };
+    for rule in [
+        "COUNTIF($A$1:$A$100,\"*\"&$C1&\"y*\")",
+        "COUNTIF($A$1:$A$100,\"<>*\"&$C1&\"y*\")",
+        "SUMIF($A$1:$A$100,\"?\"&$C1&\"*y\",$D$1:$D$100)",
+        "MATCH(\"*\"&$C1&\"y*\",$A$1:$A$100,0)",
+    ] {
+        assert_eq!(status(60, rule), OK, "{rule}");
+        assert_eq!(status(6_400, rule), ERR_REFUSED, "{rule}");
+    }
+    assert_eq!(status(6_400, "COUNTIF($A$1:$A$100,\">\"&$C1&\"y\")"), OK);
 }
 
 /// An error value is a value, and a kind that the engine's value model has and this wire does not is a

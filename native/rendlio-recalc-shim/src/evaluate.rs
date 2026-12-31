@@ -43,7 +43,7 @@ pub const LEAST: u64 = MOST / 100;
 
 /// A value that is handed to a function or to an operator,
 const HANDED: u64 = 3;
-/// a cell that is held against a criterion,
+/// a cell that is held against a criterion, or 64 characters of it against one with `*` or `?`,
 const HELD: u64 = 5;
 /// a call that is written out once for each cell,
 const WRITTEN: u64 = 30;
