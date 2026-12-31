@@ -216,6 +216,20 @@ public sealed class LocaleModifierTests
     public void The_tag_of_Taiwan_has_its_own_numerals(string code) =>
         Displayed.Text(Render(code, 45_061.75).Segments).ShouldBe("四萬五千○六十一.七五");
 
+    /// <summary>
+    /// A later section has the numerals of the country the first one names: China's for a tag that names none,
+    /// though its month names are Taiwan's. Read in Excel 16.0.20625 on 2026-12-31.
+    /// </summary>
+    [Theory]
+    [InlineData("[$-4]0;[DBNum2]-0", "-肆伍零陆贰")]
+    [InlineData("[$-4]0;[DBNum2]-General", "-肆万伍仟零陆拾壹.柒伍")]
+    [InlineData("[$-zh]0;[DBNum2]-0", "-肆伍零陆贰")]
+    [InlineData("[$-804]0;[DBNum2]-0", "-肆伍零陆贰")]
+    [InlineData("[$-404]0;[DBNum2]-0", "-肆伍零陸貳")]
+    [InlineData("[$-zh-Hant]0;[DBNum2]-0", "-肆伍零陸貳")]
+    public void A_later_section_has_the_numerals_of_the_first_ones_country(string code, string expected) =>
+        Displayed.Text(Render(code, -45_061.75).Segments).ShouldBe(expected);
+
     // ---- Rule 2: the two system formats ----
 
     /// <param name="code">The system-format modifier.</param>
