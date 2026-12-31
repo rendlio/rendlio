@@ -9,7 +9,7 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-03 §11.4's geometry, §11.1's run state and §12's layer 8, through <see cref="LayoutEngine"/>
+/// FS-03 §11.4's geometry, §11.1's run state and §12's place for both, through <see cref="LayoutEngine"/>
 /// over models built by hand: Letter portrait with the Normal margins, so the span is
 /// <c>[50.4, 561.6]</c>, the header band starts at 21.6 and the footer band ends at 770.4.
 /// </summary>
@@ -38,39 +38,47 @@ public sealed class HeaderFooterComposerTests
     private const string Logo = "xl/media/image1.png";
 
     [Fact]
-    public void Header_runs_are_emitted_after_the_restore_and_outside_the_body_clip()
+    public void The_header_is_painted_before_the_sheet_and_the_footer_after_it_both_outside_the_body_clip()
     {
-        // §12: "Layers 8–9 emit outside that clip" — so after the restore, never between the
-        // clipRect and it.
-        //
-        // This sheet's one cell is what makes the page able to tell the two apart at all. Until §8's
-        // cell content landed (RE-622) every op on it was the header's, so emitting the header inside
-        // the clip produced the identical list and nothing here could see it; now layer 6 draws the
-        // cell INSIDE the frame and the header stays outside, which is the shape §12 describes.
-        IrPage page = Layout(Sheet("&LHello")).Result.Ir.Pages.ShouldHaveSingleItem();
+        // §12, measured: Excel paints the header straight on the paper and the footer over everything.
+        // The cell is what makes the page able to tell the three apart.
+        IrPage page = Layout(Sheet("&LHello", "&LBye")).Result.Ir.Pages.ShouldHaveSingleItem();
 
         page.Ops.Select(static op => op.Op)
-            .ShouldBe(["fillRect", "save", "clipRect", "text", "restore", "text"]);
+            .ShouldBe(["fillRect", "text", "save", "clipRect", "text", "restore", "text"]);
+        page.Ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Hello", "x", "Bye"]);
 
-        IrTextOp header = page.OutsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
-        header.Unicode.ShouldBe("Hello");
-        page.InsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("x");
-
-        // The frame constant, named literally on a page that has a layer 8 — so it cannot drift into
-        // agreement with a wrong frame and take the whole suite with it. It counts the frame ALONE,
-        // which is why the two reads above go through the clip rather than through this number: it is
-        // layer 8's start index only on a page whose body layers are all empty, and this one's is not.
+        // Named literally, so that it cannot drift into agreement with a wrong frame.
         PageAssembly.FrameOpCount.ShouldBe(4);
     }
 
     [Fact]
-    public void A_bordered_page_keeps_layer_5_inside_the_clip_and_layer_8_after_the_restore()
+    public void A_header_picture_as_large_as_the_paper_lies_under_the_cells_and_one_of_a_footer_over_them()
     {
-        // §12 wraps "the body layers 2–7" in save/clipRect/…/restore and emits "Layers 8–9 … outside
-        // that clip". §9's border strokes are layer 5 and the header is layer 8, so a page carrying
-        // both is the only shape that tells the two apart: every other §11 test lays out a sheet with
-        // no border, where emitting the header inside the clip — or the strokes outside it — produces
-        // the identical op list.
+        // The way to make a watermark in Excel: `&C&G` with a picture of the whole paper. Painted after
+        // the cells it hides every one of them.
+        HeaderFooterPicture[] pictures =
+            [.. ((string[])["CH", "CF"]).Select(static place => new HeaderFooterPicture(place, 612.0, PageHeight, PictureSource.Embedded, Logo))];
+        (LayoutResult result, _) = Layout(
+            [
+                Sheet("&C&G", name: "Watermark") with { HeaderPictures = pictures },
+                Sheet(string.Empty, "&C&G", name: "Stamp", index: 1) with { HeaderPictures = pictures },
+            ],
+            LayoutEngineRun.Options,
+            media: PictureFramePainterTests.Media(Logo));
+
+        result.Ir.Pages.Count.ShouldBe(2);
+        result.Ir.Pages[0].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "image", "save", "clipRect", "text", "restore"]);
+        result.Ir.Pages[1].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "save", "clipRect", "text", "restore", "image"]);
+        result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem().Rect.H.ShouldBe(PageHeight, tolerance: 4.0);
+    }
+
+    [Fact]
+    public void A_bordered_page_keeps_layer_5_inside_the_clip_and_the_header_before_it()
+    {
+        // §12 wraps "the body layers 2–7" in save/clipRect/…/restore and emits the header outside that
+        // clip. §9's border strokes are layer 5, so a page carrying both is the only shape that tells
+        // the two apart: every other §11 test lays out a sheet with no border.
         Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "x", style: 1))], name: "S") with
         {
             Print = Print("&LHello", string.Empty),
@@ -79,22 +87,16 @@ public sealed class HeaderFooterComposerTests
         IrPage page = Layout([sheet], LayoutEngineRun.Options, Bordered()).Result.Ir.Pages.ShouldHaveSingleItem();
 
         page.Ops.Select(static op => op.Op)
-            .ShouldBe(["fillRect", "save", "clipRect", "line", "text", "restore", "text"]);
+            .ShouldBe(["fillRect", "text", "save", "clipRect", "line", "text", "restore"]);
 
-        // And the precondition PageAssembly.FrameOpCount documents, as a measured fact rather than as
-        // prose: it counts the frame, so it is layer 8's start index only while the body layers are
-        // empty. Two body ops sit inside this frame — §9's stroke and §8's cell text — so reading
-        // layer 8 off that constant would land two ops early, on the border. The clip is the boundary
-        // §12 actually states, so that is what both reads below use.
         page.InsideTheBodyClip().Select(static op => op.Op).ShouldBe(["line", "text"]);
-        IrTextOp header = page.OutsideTheBodyClip().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
+        IrTextOp header = page.UnderTheBody().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
         header.Unicode.ShouldBe("Hello");
 
         // What a render of this page would show, taken off the page's own clip rectangle rather
         // than off a repeated constant: the stroke lies within the body the clip states, the cell's
         // glyphs do too, and the header's baseline is above all of it — in §5.4's band, which is why
-        // §12 puts layer 8 outside. The header is read by band and not by `OfType<IrTextOp>()` over
-        // the page: layer 6 draws one as well, and it is inside.
+        // §12 puts it outside.
         IrRect body = page.Ops.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect;
         IrLineOp stroke = page.Ops.OfType<IrLineOp>().ShouldHaveSingleItem();
 
@@ -440,8 +442,8 @@ public sealed class HeaderFooterComposerTests
 
         (LayoutResult result, CompatibilityReport report) = Layout(none, unselected);
 
-        // "Draws nothing" is a claim about layer 8, and it is read where layer 8 is: outside the body
-        // clip. Both sheets carry a cell, so their pages are no longer empty — §8's content draws
+        // "Draws nothing" is a claim about headers and footers, and it is read where they are: outside
+        // the body clip. Both sheets carry a cell, so their pages are no longer empty — §8's content draws
         // inside the clip (RE-622), which is also why `Ir.Fonts` can no longer stand in for "no
         // header run was ever shaped". It says the opposite now, and deliberately: the one face is
         // the cell's, and it is asserted here so that a header leaking into it would still be a red.
@@ -883,11 +885,11 @@ public sealed class HeaderFooterComposerTests
         return (result, LayoutReport.Seal(report));
     }
 
-    /// <summary>The layer-8 text ops of a one-page result, in paint order.</summary>
+    /// <summary>The texts of the header and the footer of a one-page result, in paint order.</summary>
     private static IrTextOp[] Text((LayoutResult Result, CompatibilityReport Report) run) =>
         Text(run.Result.Ir.Pages.ShouldHaveSingleItem());
 
-    /// <summary>The layer-8 text ops of a page, in paint order — the band outside §12's body clip.</summary>
+    /// <summary>The texts of a page's header and footer, in paint order — what stands outside §12's body clip.</summary>
     private static IrTextOp[] Text(IrPage page) =>
         [.. page.OutsideTheBodyClip().OfType<IrTextOp>()];
 

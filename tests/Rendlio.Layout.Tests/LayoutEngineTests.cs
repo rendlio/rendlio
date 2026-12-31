@@ -65,7 +65,7 @@ public sealed class LayoutEngineTests
     }
 
     [Fact]
-    public void The_body_layers_emit_in_section_12s_order_and_the_header_and_footer_outside_the_clip()
+    public void The_header_the_body_layers_in_section_12s_order_and_the_footer()
     {
         // The frame test above drives the engine, and on a one-cell sheet only layer 6 is ever
         // non-empty — so it cannot see the order of the rest. This asks PageAssembly directly,
@@ -73,10 +73,9 @@ public sealed class LayoutEngineTests
         // distinguishable by reference — including layers 4 and 7. Layer 4 no workbook can fill at
         // all, FS-04's geometry having no child; layer 7 one can fill since RE-1162 phase 4a, but
         // only by anchoring a drawing part, which a hand-built page has none of — so no golden
-        // pins the two of them side by side. Layer 8 is here for the half a count
-        // cannot see: §12 puts the header and footer OUTSIDE the body clip, so what is asserted is
-        // that layer 6 precedes the `restore` and layer 8 follows it — swap those two and every op
-        // count still agrees while the header paints inside the clip that exists to keep it out.
+        // pins the two of them side by side. The header and the footer are here for what a count
+        // cannot see: §12 puts both OUTSIDE the body clip, the header under the body and the footer
+        // over it, as Excel paints them.
         //
         // `LAY/assembly-order`'s golden pins the same order over a real workbook for the six layers
         // a workbook can declare. This states it for all nine, over a page nothing has to declare.
@@ -101,50 +100,36 @@ public sealed class LayoutEngineTests
             "x",
             [new IrGlyph(1, 5.0, 0.0, 0.0)]);
         var drawing = new IrFillRectOp(new IrRect(6.0, 6.0, 2.0, 2.0), 0x00FF00FFu);
-        var headerRun = new IrTextOp(
-            0,
-            11.0,
-            0x000000FFu,
-            7.0,
-            27.0,
-            IrTextDirection.Ltr,
-            "h",
-            [new IrGlyph(2, 7.0, 0.0, 0.0)]);
+        IrTextOp headerRun = glyph with { YBaselinePt = 27.0, Unicode = "h" };
+        IrTextOp footerRun = glyph with { YBaselinePt = 700.0, Unicode = "f" };
 
         IrPage page = PageAssembly.Page(
             setup,
             placement,
+            [headerRun],
             [gridline],
             [cellFill],
             [dataBar],
             [border],
             [glyph],
             [drawing],
-            [headerRun]);
+            [footerRun]);
 
-        // Layer 1, the clip frame, the six body layers in §12's order, the restore, then layer 8.
-        page.Ops.Count.ShouldBe(11);
+        // Layer 1 with the header on it, the clip frame, the six body layers in §12's order, the
+        // restore, then the footer.
+        page.Ops.Count.ShouldBe(12);
         page.Ops[0].ShouldBeOfType<IrFillRectOp>();
-        page.Ops[1].ShouldBeOfType<IrSaveOp>();
-        page.Ops[2].ShouldBeOfType<IrClipRectOp>();
-        page.Ops[3].ShouldBeSameAs(gridline);
-        page.Ops[4].ShouldBeSameAs(cellFill);
-        page.Ops[5].ShouldBeSameAs(dataBar);
-        page.Ops[6].ShouldBeSameAs(border);
-        page.Ops[7].ShouldBeSameAs(glyph);
-        page.Ops[8].ShouldBeSameAs(drawing);
-        page.Ops[9].ShouldBeOfType<IrRestoreOp>();
-        page.Ops[10].ShouldBeSameAs(headerRun);
-
-        // The two sides of the clip, stated as the relation rather than as indices: an assembly
-        // that appended layer 7 after the restore, or layer 8 before it, would still emit eleven
-        // ops. Both ends of the body are named, so a layer that escaped the clip at either end
-        // fails here rather than only at the index it moved to.
-        List<IrOp> ops = [.. page.Ops];
-        int restore = ops.FindIndex(static op => op is IrRestoreOp);
-        ops.IndexOf(gridline).ShouldBeLessThan(restore);
-        ops.IndexOf(drawing).ShouldBeLessThan(restore);
-        ops.IndexOf(headerRun).ShouldBeGreaterThan(restore);
+        page.Ops[1].ShouldBeSameAs(headerRun);
+        page.Ops[2].ShouldBeOfType<IrSaveOp>();
+        page.Ops[3].ShouldBeOfType<IrClipRectOp>();
+        page.Ops[4].ShouldBeSameAs(gridline);
+        page.Ops[5].ShouldBeSameAs(cellFill);
+        page.Ops[6].ShouldBeSameAs(dataBar);
+        page.Ops[7].ShouldBeSameAs(border);
+        page.Ops[8].ShouldBeSameAs(glyph);
+        page.Ops[9].ShouldBeSameAs(drawing);
+        page.Ops[10].ShouldBeOfType<IrRestoreOp>();
+        page.Ops[11].ShouldBeSameAs(footerRun);
     }
 
     [Fact]

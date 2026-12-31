@@ -71,11 +71,11 @@ committed bytes:
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: two pages, each
 FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell content) —
 four `text` ops for the workbook's four cells with a value, two per page, each inside its own §8.10
-per-cell clip — and **layer 8** outside that frame, six `text` ops per page, three header sections
-and three footer sections, in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Layers 2 (§7's
+per-cell clip — and outside that frame six `text` ops per page, three header sections before it
+and three footer sections after it, in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Layers 2 (§7's
 gridlines) and 5 (§9's borders) are implemented; this workbook declares neither printed gridlines
 nor a border, so they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well,
 and this workbook declares no filled cell, so it contributes nothing here. Layer 4 holds data bars
 and sparklines, and this workbook states none. Layer 7 — §14's drawing frames — sits between the
 `clipRect` and the `restore` too and draws nothing here: this workbook anchors no frame. Unlike the §6 fixtures this golden already
-pins glyphs, positions and sizes: layer 8's on both pages, and layer 6's for the four valued cells.
+pins glyphs, positions and sizes: the header's and the footer's on both pages, and layer 6's for the four valued cells.

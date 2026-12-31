@@ -143,19 +143,19 @@ public sealed record LayoutInputs(
 
 /// <summary>
 /// The first implementation of FS-03 §13's <see cref="ILayoutEngine"/>: §4–§6 over every sheet in
-/// the selection, and §12's page assembly on every page — layer 1's background and the body clip,
-/// the body layers inside it and §11's headers and footers in layer 8 outside it.
+/// the selection, and §12's page assembly on every page — layer 1's background with §11's header on
+/// it, the body clip with the body layers inside it, and over them, in layer 8, §11's footer.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>What it emits, and what it does not.</b> Per page, in §12's order: the explicit white
-/// <c>fillRect</c> covering the page (layer 1, "never assumed"), then the <c>save</c> /
+/// <c>fillRect</c> covering the page (layer 1, "never assumed") and on it the header, then the <c>save</c> /
 /// <c>clipRect(printable body)</c> / <c>restore</c> that layers 2–7 draw inside, holding layer 2
 /// (<see cref="GridlineLayer"/>, §7), layer 3 (<see cref="CellFillLayer"/>, the effective cell fills,
 /// one colour side by side as one area), layer 5
 /// (<see cref="BorderLayer"/>, §9.3) and over them layer 6
-/// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major), then the header
-/// and footer text runs (layer 8), outside that clip. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
+/// (<see cref="PageContent"/>, §8.1–§8.4's cell text, row-major), then the
+/// footer (layer 8), outside that clip as the header is. Layer 7 (<see cref="DrawingLayer"/>, §14's fourth bullet) draws: FS-19's
 /// autoshapes, connectors and groups through <see cref="ShapeFramePainter"/>, every anchored picture
 /// whose bytes the model's media table holds through <see cref="PictureFramePainter"/> (FS-03
 /// §14.1), plus whatever a composed painter gives it for a chart frame — FS-05's, which a
@@ -436,17 +436,20 @@ public sealed class LayoutEngine : ILayoutEngine
                     // the two layers' strokes on the same lines.
                     GridlinePage grid = gridlines.Page(frame);
                     IReadOnlyList<IrOp> strokes = borders.Page(placement, frame, grid, over);
+                    IReadOnlyList<IrOp> drawn = drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [];
+                    (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(state, page);
 
                     pages.Add(PageAssembly.Page(
                         setup,
                         placement,
+                        header,
                         grid.Ops,
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
                         [.. grid.SeamOps, .. strokes, .. grid.Outline(placement)],
                         cells,
-                        drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [],
-                        composer.Compose(state, page)) with
+                        drawn,
+                        footer) with
                     {
                         Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup)),
                     });
@@ -484,8 +487,8 @@ public sealed class LayoutEngine : ILayoutEngine
     }
 
     /// <summary>
-    /// FS-03 §4.3's chartsheet page: §12's layer 1, layer 7's one chart frame and layer 8's header and
-    /// footer — layers 2–6 have no input on a sheet with no cells.
+    /// FS-03 §4.3's chartsheet page: §12's layer 1 with the header and the footer on it, and over them layer
+    /// 7's one chart frame — layers 2–6 have no input on a sheet with no cells.
     /// </summary>
     /// <param name="sheet">The chartsheet, as pass 1 left it.</param>
     /// <param name="page">§4.3's decision: the frame drawn, its rectangle and the page's placement.</param>
@@ -494,6 +497,10 @@ public sealed class LayoutEngine : ILayoutEngine
     /// <param name="place">The page's place in the print, the numbers §11.3 gave it, and the sheet name.</param>
     /// <returns>The page.</returns>
     /// <remarks>
+    /// <para>
+    /// <b>The footer lies under the chart too,</b> unlike a worksheet's, which lies over the cells: so Excel
+    /// paints a chartsheet (§12).
+    /// </para>
     /// <para>
     /// <b>The painter's contract is kept exactly, and the transform is the identity scale.</b> §14 has a
     /// painter lay a frame out in sheet points and applies the page transform at emission. A
@@ -539,19 +546,20 @@ public sealed class LayoutEngine : ILayoutEngine
         }
 
         HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
-        IReadOnlyList<IrOp> headerFooter = composer.Compose(state, place);
+        (IReadOnlyList<IrOp> header, IReadOnlyList<IrOp> footer) = composer.Compose(state, place);
         composer.End(state);
 
         return PageAssembly.Page(
             setup,
             page.Placement,
+            header: [.. header, .. footer],
             gridlines: [],
             cellFills: [],
             conditionalFormatting: [],
             borders: [],
             content: [],
             drawing,
-            headerFooter);
+            footer: []);
     }
 
     /// <summary>
@@ -759,19 +767,23 @@ public sealed class LayoutEngine : ILayoutEngine
 }
 
 /// <summary>
-/// FS-03 §12's page assembly: layer 1, the clip frame around layers 2–7 with all six body layers
-/// inside it in the section's order, and layer 8 outside it.
+/// FS-03 §12's page assembly: layer 1 with the header on it, the clip frame around layers 2–7 with
+/// all six body layers inside it in the section's order, and the footer, layer 8, over them.
 /// </summary>
 /// <remarks>
 /// <para>
 /// §12: "1. Page background: explicit white <c>fillRect</c> covering the page (never assumed)", and
 /// "The body layers 2–7 are wrapped in <c>save</c>/<c>clipRect(printable body rect)</c>/…/<c>restore</c>.
-/// Layer 8 emits outside that clip." So a page is <c>fillRect</c>, <c>save</c>, <c>clipRect</c>,
-/// layers 2, 3, 4, 5, 6 and 7 in that order, <c>restore</c>, then §11's header and footer runs. White is FS-00 §6's sRGB, opaque, taken from
-/// <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
+/// The header and the footer emit outside that clip." So a page is <c>fillRect</c>, §11's header, <c>save</c>,
+/// <c>clipRect</c>, layers 2, 3, 4, 5, 6 and 7 in that order, <c>restore</c>, then §11's footer. White is FS-00 §6's
+/// sRGB, opaque, taken from <c>Rendlio.Model.Rgba</c> unchanged (FS-08 §4).
 /// </para>
 /// <para>
-/// <b>Every body layer is a parameter, and the order is this method's alone.</b> Six lists arrive in
+/// <b>The header lies under the sheet and the footer over it,</b> as in Excel: a picture in a header is a
+/// watermark, and the fill of a cell covers the line of a header that is longer than the margin is high.
+/// </para>
+/// <para>
+/// <b>Every layer is a parameter, and the order is this method's alone.</b> Eight lists arrive in
 /// §12's order and are concatenated in it; nothing decides an order downstream and no layer can
 /// append to another's. An empty list is a page with nothing of that layer to draw.
 /// </para>
@@ -788,22 +800,16 @@ internal static class PageAssembly
     /// How many frame ops a page carries: the background and the three-op clip frame.
     /// </summary>
     /// <remarks>
-    /// This is layer 8's start index only on a page whose body layers are all empty. Layers 2–7 are
-    /// emitted <em>inside</em> the frame, before the <c>restore</c>, so on a page that draws any of
-    /// them the header and footer begin <c>FrameOpCount</c> plus every body layer's count ops in.
-    /// <para>
-    /// <b>Do not read layer 8 off this constant.</b> §11's suites used to, on the premise that their
-    /// fixtures declared none of the three — a premise RE-622's cell content ended, since the
-    /// <c>hf-*</c> workbooks put descriptive labels in their cells. It is a frame count and nothing
-    /// more; a caller that wants the band §12 puts outside the clip should find the <c>restore</c>
-    /// that closes the frame, which is what the §11 tests now do and is true of any page.
-    /// </para>
+    /// It is no index: the header stands between the first of the four and the other three, and the body
+    /// before the last. Who wants the header or the footer of a page looks for the <c>save</c> that opens
+    /// the frame and the <c>restore</c> that closes it, as the §11 tests do.
     /// </remarks>
     internal const int FrameOpCount = 4;
 
-    /// <summary>One page's ops: layer 1, the body clip frame with layers 2–7 inside it, then 8.</summary>
+    /// <summary>One page's ops: layer 1 and the header, the body clip frame with layers 2–7 inside it, then the footer.</summary>
     /// <param name="setup">The sheet's resolved page setup, for the page size and §5.4's body rect.</param>
     /// <param name="placement">The page's placement; carried for the children that fill the frame.</param>
+    /// <param name="header">§11's header of this page, in paint order; empty when the page has none.</param>
     /// <param name="gridlines">
     /// §12's layer 2 for this page (§7), in paint order; empty when the sheet's
     /// <c>printOptions/@gridLines</c> is clear, which is a page with no printed gridline and not a
@@ -833,29 +839,31 @@ internal static class PageAssembly
     /// on a run that composed no painter (<see cref="LayoutInputs.ChartPainter"/>), or a kind no
     /// painter draws yet.
     /// </param>
-    /// <param name="headerFooter">§11's ops for this page, in paint order; empty when the page has neither.</param>
+    /// <param name="footer">§11's footer of this page, in paint order; empty when the page has none.</param>
     /// <returns>The page.</returns>
     /// <exception cref="ArgumentNullException">Any reference argument is <see langword="null"/>.</exception>
     internal static IrPage Page(
         ResolvedPageSetup setup,
         PagePlacement placement,
+        IReadOnlyList<IrOp> header,
         IReadOnlyList<IrOp> gridlines,
         IReadOnlyList<IrOp> cellFills,
         IReadOnlyList<IrOp> conditionalFormatting,
         IReadOnlyList<IrOp> borders,
         IReadOnlyList<IrOp> content,
         IReadOnlyList<IrOp> drawings,
-        IReadOnlyList<IrOp> headerFooter)
+        IReadOnlyList<IrOp> footer)
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(gridlines);
         ArgumentNullException.ThrowIfNull(cellFills);
         ArgumentNullException.ThrowIfNull(conditionalFormatting);
         ArgumentNullException.ThrowIfNull(borders);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(drawings);
-        ArgumentNullException.ThrowIfNull(headerFooter);
+        ArgumentNullException.ThrowIfNull(footer);
 
         int body = gridlines.Count
             + cellFills.Count
@@ -864,12 +872,13 @@ internal static class PageAssembly
             + content.Count
             + drawings.Count;
 
-        List<IrOp> ops = new(FrameOpCount + body + headerFooter.Count)
+        List<IrOp> ops = new(FrameOpCount + header.Count + body + footer.Count)
         {
             new IrFillRectOp(new IrRect(0.0, 0.0, setup.PaperWPt, setup.PaperHPt), Rgba.White.Value),
-            new IrSaveOp(),
-            new IrClipRectOp(PageGeometry.BodyRect(setup)),
         };
+        ops.AddRange(header);
+        ops.Add(new IrSaveOp());
+        ops.Add(new IrClipRectOp(PageGeometry.BodyRect(setup)));
 
         // §12's body order, and the only place it is stated: 2 gridlines, 3 cell fills, 4 CF
         // geometry, 5 borders, 6 cell content, 7 drawings.
@@ -880,7 +889,7 @@ internal static class PageAssembly
         ops.AddRange(content);
         ops.AddRange(drawings);
         ops.Add(new IrRestoreOp());
-        ops.AddRange(headerFooter);
+        ops.AddRange(footer);
 
         return new IrPage(setup.PaperWPt, setup.PaperHPt, ops);
     }

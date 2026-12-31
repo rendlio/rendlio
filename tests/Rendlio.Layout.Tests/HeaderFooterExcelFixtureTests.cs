@@ -8,7 +8,8 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// The headers and footers of three workbooks against Excel's own PDF export of the same files (FS-03 §11):
-/// every text on its page, in its colour and on its baseline, and every picture in its rectangle.
+/// every text on its page, in its colour and on its baseline, every picture in its rectangle, and the header,
+/// the sheet and the footer painted one after the other as Excel paints them (§12).
 /// </summary>
 public sealed class HeaderFooterExcelFixtureTests
 {
@@ -59,16 +60,51 @@ public sealed class HeaderFooterExcelFixtureTests
         }
     }
 
+    [Theory]
+    [InlineData("LAY/hf-letterhead")]
+    [InlineData("LAY/hf-variants")]
+    [InlineData("LAY/hf-align-margins")]
+    public void Header_sheet_and_footer_are_painted_in_Excels_order(string fixture)
+    {
+        using var answers = JsonDocument.Parse(File.ReadAllBytes(RepoPaths.FixtureFile(fixture, "excel.json")));
+        JsonElement[] pages = [.. answers.RootElement.GetProperty("pages").EnumerateArray()];
+        (LayoutResult ours, _) = Layout(fixture);
+
+        for (int page = 0; page < pages.Length; page++)
+        {
+            string[] headerAndFooter = [.. pages[page].GetProperty("texts").EnumerateArray().Select(static one => one[0].GetString()!)];
+            List<string> order = [];
+            foreach (IrOp op in ours.Ir.Pages[page].Ops.Skip(1).Where(static op =>
+                op is not (IrSaveOp or IrClipRectOp or IrRestoreOp) && (op is not IrTextOp text || !string.IsNullOrWhiteSpace(text.Unicode))))
+            {
+                // Told apart by what is drawn and where it stands, never by its place among the ops.
+                double? at = op switch
+                {
+                    IrTextOp text when headerAndFooter.Contains(text.Unicode.Trim()) => text.YBaselinePt,
+                    IrImageOp image => image.Rect.Y + (image.Rect.H / 2.0),
+                    _ => null,
+                };
+                string layer = at is null ? "sheet" : at < ours.Ir.Pages[page].HeightPt / 2.0 ? "header" : "footer";
+                if (order.LastOrDefault() != layer)
+                {
+                    order.Add(layer);
+                }
+            }
+
+            order.ShouldBe(pages[page].GetProperty("order").EnumerateArray().Select(static one => one.GetString()!), $"{fixture}, page {page + 1}");
+        }
+    }
+
     [Fact]
     public void The_letterhead_says_what_it_drew_and_what_has_no_picture()
     {
         CompatibilityReport report = Layout("LAY/hf-letterhead").Report;
 
-        // One on the first page, one in the footer of the second, and two on the sheet at half the scale; the
-        // last sheet's &G has no picture, and Excel prints nothing for it either.
+        // One on the first page, one in the footer of the second, two on the sheet at half the scale and two
+        // on the last one; the &G of the sheet before it has no picture, and Excel prints nothing for it either.
         FeatureEntry drawn = report.Feature(Features.F_LAY_HfPicture, FeatureStatus.Rendered).ShouldNotBeNull();
         drawn.Locations.Select(static at => (at.Sheet, at.ObjectId)).ShouldBe(
-            [("Half", "CF"), ("Half", "LH"), ("Letter", "LHFIRST"), ("Letter", "RF")],
+            [("Half", "CF"), ("Half", "LH"), ("Letter", "LHFIRST"), ("Letter", "RF"), ("Under", "CF"), ("Under", "CH")],
             ignoreOrder: true);
         report.Feature(Features.F_LAY_HfPicture, FeatureStatus.Skipped).ShouldNotBeNull()
             .Locations.ShouldBe([ReportLocation.ForSheet("NoPicture")]);

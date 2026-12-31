@@ -899,7 +899,7 @@
     },
     {
       "path": "spec/fixtures/LAY/hf-letterhead/input.xlsx",
-      "sha256": "bc180c1f867f473fb288eec3ec3839e5807f5f60a2f4c581cec02d4de1ff33cc",
+      "sha256": "9c93b78a0cdbb7430bc080d0b6280c0ec58ecac00ca82e607e94a21dd9c504b1",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/hf-letterhead/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-headers.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",

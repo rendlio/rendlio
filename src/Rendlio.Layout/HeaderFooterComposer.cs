@@ -61,7 +61,7 @@ internal sealed class HeaderFooterSheetState
 /// <summary>
 /// FS-03 §11 for one conversion: selects a page's header and footer (§11.3), tokenises them (§11.1),
 /// expands their fields (§11.2), shapes the text through FS-06 and places it in §5.4's bands (§11.4)
-/// — producing the ops §12's layer 8 appends after the body's <c>restore</c>.
+/// — producing the ops of the header, which §12 puts under the body, and those of the footer, which it puts over it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -177,39 +177,34 @@ internal sealed class HeaderFooterComposer
         return new HeaderFooterSheetState(sheet, setup);
     }
 
-    /// <summary>§12's layer 8 for one page: the header's runs, then the footer's.</summary>
+    /// <summary>One page's header and its footer, apart: the sheet is painted between the two (§12).</summary>
     /// <param name="sheet">The sheet's state.</param>
     /// <param name="page">The page's place in the print, the numbers §11.3 gave it, and the sheet name.</param>
-    /// <returns>The ops, in paint order; empty when the page has neither.</returns>
+    /// <returns>The ops of each, in paint order; empty for the one the page does not have.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="page"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The page's place is below 1.</exception>
-    internal IReadOnlyList<IrOp> Compose(HeaderFooterSheetState sheet, HeaderFooterPage page)
+    internal (IReadOnlyList<IrOp> Header, IReadOnlyList<IrOp> Footer) Compose(HeaderFooterSheetState sheet, HeaderFooterPage page)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
 
         HeaderFooterSpec spec = sheet.Setup.Hf;
         HeaderFooterVariant variant = HeaderFooterVariants.Select(spec, page.Place);
-        bool header = HeaderFooterVariants.Header(spec, variant).Length > 0;
-        bool footer = HeaderFooterVariants.Footer(spec, variant).Length > 0;
-        if (!header && !footer)
+        List<IrOp> header = [];
+        List<IrOp> footer = [];
+        if (HeaderFooterVariants.Header(spec, variant).Length > 0)
         {
-            return [];
+            sheet.Used = true;
+            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, header: true, header);
         }
 
-        sheet.Used = true;
-        List<IrOp> ops = [];
-        if (header)
+        if (HeaderFooterVariants.Footer(spec, variant).Length > 0)
         {
-            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, header: true, ops);
+            sheet.Used = true;
+            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, header: false, footer);
         }
 
-        if (footer)
-        {
-            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, header: false, ops);
-        }
-
-        return ops;
+        return (header, footer);
     }
 
     /// <summary>Closes one sheet: the §11 entries it earned.</summary>

@@ -114,7 +114,7 @@ public sealed class HeaderFooterCultureTests
             report);
     }
 
-    /// <summary>The layer-8 text of the one page, in paint order.</summary>
+    /// <summary>The texts of the one page's header and footer, in paint order.</summary>
     private static string[] Texts(LayoutResult result) =>
     [
         .. result.Ir.Pages.ShouldHaveSingleItem()

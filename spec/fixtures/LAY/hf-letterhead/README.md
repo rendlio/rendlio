@@ -1,8 +1,8 @@
 # LAY/hf-letterhead
 
-**Exercises:** FS-03 §11.1 rule 6 and §11.3 to §11.5: the header a page takes by its place in the whole print, the
-theme's colors, a line that divides, and the picture of a header, on one print of nine sheets, each page beside
-Excel's own.
+**Exercises:** FS-03 §11.1 rule 6, §11.3 to §11.5 and §12: the header a page takes by its place in the whole print, the
+theme's colors, a line that divides, the picture of a header, and which of header, sheet and footer lies on top, on one
+print of ten sheets, each page beside Excel's own.
 
 **Registered under:** `F-LAY-hf`, `F-LAY-hf-variants` and `F-LAY-hf-picture` (FS-03).
 
@@ -19,6 +19,7 @@ Excel's own.
 | `Half` | 8 | `scale="50"`: a picture above a text, and one between two texts |
 | `Unaligned` | 9 | `alignWithMargins="0"` over margins of 100 and 250 pt |
 | `NoPicture` | 10 | a `&G` between two texts and no picture for it |
+| `Under` | 11 | a header and a footer of three lines and a picture of 200 by 150 pt each, higher than their margins of 1.5 in, over a sheet of gridlines, texts, filled and bordered rows and a purple bar |
 
 The picture is one PNG of 120 by 60 pixels, four quarters in four colors, drawn by the script. A second one lies in the
 package and is on no page.
@@ -26,8 +27,9 @@ package and is on no page.
 ## Ground truth
 
 `excel.json` is Excel's answer: per page the texts within two inches of the top and the bottom edge, each with its left
-end, its baseline and its right end in points and its color, and the rectangle of every picture. It was read off the
-PDF that Excel 16.0.20625 exported from this very file on 2026-12-30, on a display of 168 dpi, through "Microsoft
+end, its baseline and its right end in points and its color, the rectangle of every picture, and the order in which the
+header, the sheet and the footer are painted. It was read off the
+PDF that Excel 16.0.20625 exported from this very file on 2026-12-31, on a display of 168 dpi, through "Microsoft
 Print to PDF". `tools/oracle-probe/fs03-headers.py` writes the workbook (`fixtures <dir>`), drives Excel
 (`export <dir>`) and writes the answer (`answers <dir>`).
 
@@ -38,9 +40,10 @@ document properties.
 
 ## Assertions
 
-`tests/Rendlio.Layout.Tests/HeaderFooterExcelFixtureTests.cs`: ten pages, and on each the texts of `excel.json` and no
+`tests/Rendlio.Layout.Tests/HeaderFooterExcelFixtureTests.cs`: eleven pages, and on each the texts of `excel.json` and no
 other, 0.3 pt from Excel's baseline and 1.6 pt from its left end at most, in the same color to two steps of 255; and
-each picture's rectangle to 0.3 pt. The report counts four pictures as `rendered`, the one that is not there as
+each picture's rectangle to 0.3 pt; and the header, the sheet and the footer painted in the order of `excel.json`, which
+on the last page decides whether the cells or the pictures can be seen. The report counts six pictures as `rendered`, the one that is not there as
 `skipped`, and nothing as `unsupported`.
 
 The 1.6 pt are not a rule. Excel rounds the advance of each letter to a printer pixel, so a line of thirty letters ends

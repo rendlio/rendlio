@@ -66,18 +66,19 @@ public sealed class AssemblyOrderFixtureTests
         background.Rect.Y.ShouldBe(0.0);
         background.Rect.W.ShouldBe(page.WidthPt);
         background.Rect.H.ShouldBe(page.HeightPt);
-        page.Ops[1].ShouldBeOfType<IrSaveOp>();
-        IrRect clip = page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect;
+
+        // The header of two sections stands on it, and then the frame begins.
+        page.Ops[3].ShouldBeOfType<IrSaveOp>();
+        IrRect clip = page.Ops[4].ShouldBeOfType<IrClipRectOp>().Rect;
         clip.X.ShouldBe(50.4);
         clip.Y.ShouldBe(54.0);
         clip.W.ShouldBe(page.WidthPt - (2.0 * 50.4), tolerance: LayoutConstants.Eps);
         clip.H.ShouldBe(page.HeightPt - (2.0 * 54.0), tolerance: LayoutConstants.Eps);
 
-        // §12: "Layers 8–9 emit outside that clip." The band is everything after the restore that
+        // §12: "The header and the footer emit outside that clip", which ends with the restore that
         // returns the nesting to zero — §8.10's per-cell wrappers are inside it and are not it.
-        IReadOnlyList<IrOp> band = page.OutsideTheBodyClip();
-        band.ShouldNotBeEmpty();
-        band.ShouldAllBe(static op => op is IrTextOp);
+        page.UnderTheBody().Count.ShouldBe(2);
+        page.OutsideTheBodyClip().ShouldAllBe(static op => op is IrTextOp);
     }
 
     /// <summary>
@@ -333,14 +334,13 @@ public sealed class AssemblyOrderFixtureTests
         return (minX, maxX, minY, maxY);
     }
 
-    /// <summary>Layer 8 is the header and the footer, and nothing of layer 6 is in it.</summary>
+    /// <summary>The header stands before the clip frame and the footer after it, and neither holds anything of layer 6.</summary>
     [Fact]
-    public void Layer_8_carries_the_header_and_the_footer_outside_the_clip()
+    public void The_header_is_under_the_clip_frame_and_the_footer_over_it()
     {
-        IReadOnlyList<IrTextOp> band = [.. Page().OutsideTheBodyClip().OfType<IrTextOp>()];
-
         // "&LAssembly&Corder" is two sections and "&Cpage &P" is one, with §11.2's &P expanded.
-        band.Select(static op => op.Unicode).ShouldBe(["Assembly", "order", "page 1"]);
+        Page().UnderTheBody().OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Assembly", "order"]);
+        Page().OverTheBody().OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["page 1"]);
     }
 
     /// <summary>

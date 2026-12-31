@@ -1,4 +1,5 @@
-"""FS-03 section 11: which header Excel prints on which page, in which colours, where a line wraps and how high it is, where a picture stands.
+"""FS-03 section 11: which header Excel prints on which page, in which colours, where a line wraps and how high it is, where a picture stands,
+and which of the header, the sheet and the footer lies on top (section 12).
 
     python fs03-headers.py author <dir>    # the workbooks, one per question about a whole print
     python fs03-headers.py export <dir>    # Excel's own PDF of each, through a hidden Excel of its own
@@ -7,7 +8,8 @@
     python fs03-headers.py answers <dir>   # after `export <dir>`: writes that answer, `excel.json`, beside each of them
 
 `read` prints for each run of text its baseline, where it begins and ends, its font, size and colour, and for each
-picture its rectangle. Coordinates are points from the top left of the page.
+picture its rectangle, and for each page the order in which Excel paints the header, the sheet and the footer. Coordinates are points from the top
+left of the page.
 
 A second export of a workbook, with the sheets that EXPORTS names or from one page to another, is `<name>.<which>.pdf`.
 
@@ -59,10 +61,11 @@ MEDIA = {"quarters.png": png(120, 60, quarters), "ramps.png": png(120, 60, ramps
 
 class Sheet:
     def __init__(self, name, pages=1, area=200.0, left=None, right=None, scale=None, number=None, state=None,
-                 rtl=False, chart=False, shapes=None, part=True, header=36.0, footer=36.0, landscape=False, keep=False, **strings):
+                 rtl=False, chart=False, shapes=None, part=True, header=36.0, footer=36.0, landscape=False, keep=False, cells=0, **strings):
         self.name, self.pages, self.number, self.scale, self.state, self.rtl = name, pages, number, scale, state, rtl
         self.chart, self.shapes, self.part, self.header, self.footer = chart, shapes, part, header, footer
         self.landscape, self.space = landscape, ' xml:space="preserve"' if keep else ""
+        self.cells, self.edge = cells, "1.5" if cells else "2"
         self.width = 792.0 if landscape else 612.0
         self.left = (self.width - area) / 2 if left is None else left
         self.right = self.width - area - self.left if right is None else right
@@ -73,9 +76,9 @@ class Sheet:
         order = ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"]
         header = "".join("<%s%s>%s</%s>" % (k, self.space, escape(self.strings[k]).replace("\n", "&#10;"), k)
                          for k in order if k in self.strings)
-        return ('<pageMargins left="%r" right="%r" top="2" bottom="2" header="%r" footer="%r"/>'
+        return ('<pageMargins left="%r" right="%r" top="%s" bottom="%s" header="%r" footer="%r"/>'
                 '<pageSetup paperSize="1"%s orientation="%s"%s/><headerFooter%s>%s</headerFooter>') % (
-            self.left / 72, self.right / 72, self.header / 72, self.footer / 72,
+            self.left / 72, self.right / 72, self.edge, self.edge, self.header / 72, self.footer / 72,
             ' scale="%d"' % self.scale if self.scale else "", "landscape" if self.landscape else "portrait",
             ' firstPageNumber="%d" useFirstPageNumber="1"' % self.number if self.number is not None else "",
             "".join(' %s="%d"' % kv for kv in self.attributes.items()), header)
@@ -87,12 +90,17 @@ class Sheet:
                     '<drawing r:id="rId9"/>%s</chartsheet>') % (HEAD, MAIN, OFFICE, self.setup(), legacy)
         rows = "".join('<row r="%d"><c r="A%d" t="inlineStr"><is><t>%s %d</t></is></c></row>' % (n, n, self.name, n)
                        for n in range(1, self.pages + 1))
+        if self.cells:
+            # Six columns to the foot of the page; one row in three has a fill and a border, and a bar stands over all of them.
+            rows = "".join('<row r="%d">%s</row>' % (n, "".join(
+                '<c r="%s%d"%s t="inlineStr"><is><t>cell %d</t></is></c>' % (c, n, ' s="1"' if n % 3 == 1 else "", n) for c in "ABCDEF"))
+                for n in range(1, self.cells + 1))
         breaks = "".join('<brk id="%d" max="16383" man="1"/>' % n for n in range(1, self.pages))
         return ('%s<worksheet xmlns="%s" xmlns:r="%s"><sheetViews><sheetView %sworkbookViewId="0"/></sheetViews>'
-                '<sheetFormatPr defaultRowHeight="15"/><sheetData>%s</sheetData>%s%s%s</worksheet>') % (
-            HEAD, MAIN, OFFICE, 'rightToLeft="1" ' if self.rtl else "", rows, self.setup(),
+                '<sheetFormatPr defaultRowHeight="15"/><sheetData>%s</sheetData>%s%s%s%s%s</worksheet>') % (
+            HEAD, MAIN, OFFICE, 'rightToLeft="1" ' if self.rtl else "", rows, '<printOptions gridLines="1"/>' if self.cells else "", self.setup(),
             '<rowBreaks count="%d" manualBreakCount="%d">%s</rowBreaks>' % (self.pages - 1, self.pages - 1, breaks) if breaks else "",
-            legacy)
+            '<drawing r:id="rId9"/>' if self.cells else "", legacy)
 
     def vml(self):
         """`shapes`: the id of the shape -> (style, attributes of v:imagedata, picture or None, attributes of the shape)."""
@@ -122,6 +130,12 @@ FRAME = ["if lineDrawn pixelLineWidth 0", "sum @0 1 0", "sum 0 0 @1", "prod @2 1
 
 def shapes(*names, style=SIZE, data="", picture="1", shape=""):
     return {name: (style, data, picture, shape) for name in names}
+
+
+def reaching(name, cells=38, **more):
+    """A sheet whose header and footer, a text of three lines and a picture each, reach over its cells."""
+    lines = "&L&24first line\nsecond line\nthird line&C&G"
+    return Sheet(name, area=400.0, cells=cells, shapes=shapes("CH", "CF", style="width:200pt;height:150pt"), oddHeader=lines, oddFooter=lines, **more)
 
 
 ALL = [a + b for b in "HF" for a in "LCR"]
@@ -247,6 +261,10 @@ WORKBOOKS = {
         Sheet("One", 4, shapes=shapes("LHFIRST", "CHEVEN", "RH"), differentFirst=1, differentOddEven=1, firstHeader="&L&Gfirst",
               evenHeader="&C&Geven", oddHeader="&R&Godd"),
         Sheet("Two", 3, shapes=shapes("LH"), differentOddEven=1, evenHeader="&L&Geven", oddHeader="&L&Godd")],
+    "order": [
+        reaching("Whole"), reaching("Half", 76, scale=50), reaching("HalfWhole", 76, scale=50, scaleWithDoc=0), reaching("TwoPages", 60),
+        reaching("RightToLeft", rtl=True), Sheet("ChartSheet", area=400.0, chart=True, shapes=shapes("CH", "CF", style="width:200pt;height:250pt"),
+                                                 oddHeader="&Lheader&C&G", oddFooter="&Lfooter&C&G")],
 }
 
 # The workbook of spec/fixtures/LAY/hf-letterhead: every rule once, in one print.
@@ -264,7 +282,8 @@ LETTERHEAD = [
           oddFooter="&L&Bbold&B&Cplain&R&14big\n&8small"),
     Sheet("Half", scale=50, area=300.0, shapes=shapes("LH", "CF"), oddHeader="&L&G\nbelow the picture&Rplain", oddFooter="&Cbefore &G after"),
     Sheet("Unaligned", left=100.0, right=250.0, alignWithMargins=0, oddHeader="&LL&CC&RR"),
-    Sheet("NoPicture", oddHeader="&Lthere &G text")]
+    Sheet("NoPicture", oddHeader="&Lthere &G text"),
+    reaching("Under")]
 
 # The fixtures that hold Excel's answer, and how far from the edge of the paper a header or footer may stand in each.
 FIXTURES = {"hf-letterhead": 144.0, "hf-variants": 54.0, "hf-align-margins": 54.0}
@@ -285,6 +304,14 @@ DRAWING = ('%s<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2
            '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/'
            'drawingml/2006/chart" xmlns:r="%s" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/>'
            '</xdr:absoluteAnchor></xdr:wsDr>') % (HEAD, OFFICE)
+
+
+BAR = ('%s<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="1524000" y="0"/>'
+       '<xdr:ext cx="254000" cy="7112000"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="2" name="Bar 1"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+       '<xdr:spPr><a:xfrm><a:off x="1524000" y="0"/><a:ext cx="254000" cy="7112000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+       '<a:solidFill><a:srgbClr val="7030A0"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:sp><xdr:clientData/>'
+       '</xdr:absoluteAnchor></xdr:wsDr>') % HEAD
 
 
 def relationships(rows):
@@ -310,8 +337,11 @@ def theme():
 def parts_of(sheets):
     parts = {"xl/theme/theme1.xml": theme(), "xl/styles.xml": (
         '%s<styleSheet xmlns="%s"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>'
-        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-        '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf xfId="0"/></cellXfs>'
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>'
+        '<borders count="2"><border/><border><left/><right/><top style="thin"><color rgb="FF000000"/></top>'
+        '<bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>'
+        '<cellXfs count="2"><xf xfId="0"/><xf fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1"/></cellXfs>'
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>') % (HEAD, MAIN)}
     types, workbook = [], []
     for n, s in enumerate(sheets, 1):
@@ -326,6 +356,10 @@ def parts_of(sheets):
             parts["xl/drawings/vmlDrawing%d.vml" % n] = s.vml()
             parts["xl/drawings/_rels/vmlDrawing%d.vml.rels" % n] = relationships(
                 [("rId%d" % (m + 1), "image", "../media/" + name) for m, name in enumerate(MEDIA)])
+        if s.cells:
+            rows.append(("rId9", "drawing", "../drawings/drawing%d.xml" % n))
+            parts["xl/drawings/drawing%d.xml" % n] = BAR
+            types.append(("xl/drawings/drawing%d.xml" % n, "application/vnd.openxmlformats-officedocument.drawing+xml"))
         if s.chart:
             rows.append(("rId9", "drawing", "../drawings/drawing%d.xml" % n))
             parts["xl/drawings/drawing%d.xml" % n], parts["xl/charts/chart%d.xml" % n] = DRAWING, CHART
@@ -430,8 +464,22 @@ def export(directory):
     return failed
 
 
+def painted(page, band):
+    """The order in which a page is painted. A cell, a path, and whatever stands between the two bands is the sheet's."""
+    texts, order = {}, []
+    for span in page.get_texttrace():
+        texts.setdefault(span["seqno"], ("".join(chr(c[0]) for c in span["chars"]), span["chars"][0][2][1]))
+    for n, (kind, box) in enumerate(page.get_bboxlog()):
+        text, at = texts.get(n, ("", box[1] if box[1] < page.rect.height / 2 else box[3]))
+        sheet = kind.endswith("path") or text.startswith("cell ") or band <= at <= page.rect.height - band
+        name = "sheet" if sheet else "header" if at < page.rect.height / 2 else "footer"
+        if order[-1:] != [name]:
+            order.append(name)
+    return order
+
+
 def answers(directory):
-    """Per page the texts [text, left, baseline, right, colour] and the pictures [left, top, right, bottom], in points."""
+    """Per page the texts [text, left, baseline, right, colour], the pictures [left, top, right, bottom], in points, and the order of painting."""
     import pymupdf
     for name, band in FIXTURES.items():
         pages = []
@@ -439,8 +487,9 @@ def answers(directory):
             spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", ()) for s in line["spans"] if s["text"].strip()]
             pages.append({
                 "texts": [[s["text"].strip(), round(s["bbox"][0], 2), round(s["origin"][1], 2), round(s["bbox"][2], 2), "%06X" % s["color"]]
-                          for s in spans if not band < s["origin"][1] < page.rect.height - band],
-                "pictures": [[round(v, 2) for v in image["bbox"]] for image in page.get_image_info()]})
+                          for s in spans if not band < s["origin"][1] < page.rect.height - band and not s["text"].startswith("cell ")],
+                "pictures": [[round(v, 2) for v in image["bbox"]] for image in page.get_image_info()],
+                "order": painted(page, band)})
         with open(os.path.join(STORE, name, "excel.json"), "w", encoding="utf-8", newline="\n") as target:
             target.write('{"build":"%s","pages":[\n%s\n]}\n' % (
                 BUILD, ",\n".join(json.dumps(p, ensure_ascii=False, separators=(",", ":")) for p in pages)))
@@ -460,6 +509,7 @@ def read(directory, wanted):
                             s["origin"][1], s["bbox"][0], s["bbox"][2], s["font"], s["size"], s["color"], s["text"]))
             for image in page.get_image_info():
                 print("image %s  %d x %d" % (" ".join("%.2f" % v for v in image["bbox"]), image["width"], image["height"]))
+            print("order " + ", ".join(painted(page, 144.0)))
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ nothing in the package is out of contract.
 bytes:
 
 1. Six pages across the three sheets, two each, and a valid IR 1.0 document.
-2. Each page's layer-8 text is exactly the header (and footer) the table above gives it.
+2. The text outside each page's clip is exactly the header (and footer) the table above gives it.
 3. `F-LAY-hf-variants` `rendered` is recorded on `Restart` and `Variants` and not on `Continue`;
    `F-LAY-hf` `rendered` on all three; no W3xxx warning.
 
@@ -76,8 +76,8 @@ bytes:
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: six pages,
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell
-content), and layer 8 outside that frame — one centered header run per page and, on page 2,
-one centered footer run — in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those seven header and
+content), and outside that frame one centered header run per page, before it, and, on page 2,
+one centered footer run, after it, in Carlito (FS-06 §3's Calibri substitute) at 11 pt. Those seven header and
 footer runs and layer 6's eight are the golden's 15 `text` ops: one for each of the workbook's eight
 cells with a value. Layers 2 (§7's gridlines) and 5 (§9's borders)
 are implemented; this workbook declares neither printed gridlines nor a border, so they contribute

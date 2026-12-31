@@ -4,11 +4,12 @@
 module owns and FS-08 §5 mirrors. Not one layer's geometry: every layer here has its own fixture for
 that. What this one pins is the *sequence* — that layer 3 follows layer 2, that layer 5 follows
 layer 3, that layer 6 follows layer 5, that layers 2–7 sit inside one
-`save`/`clipRect(printable body)`/`restore` frame, and that layer 8 emits outside it.
+`save`/`clipRect(printable body)`/`restore` frame, and that the header stands before that frame and
+the footer after it.
 
 **Registered under:** the layer-owning ids whose ink the golden pins *in its §12 position* —
 `F-LAY-gridlines` (layer 2), `F-LAY-merge` (layer 3's merged-union fill), `F-LAY-borders` (layer 5),
-`F-LAY-rotation` (layer 6's `fillPath`) and `F-LAY-hf` (layer 8). §12 itself has **no registry id**:
+`F-LAY-rotation` (layer 6's `fillPath`) and `F-LAY-hf` (layers 1 and 8). §12 itself has **no registry id**:
 page assembly is the composition of the layers rather than a feature a workbook can declare, so the
 fixture attaches as evidence to the ids it composes and adds none.
 
@@ -172,8 +173,8 @@ nothing about which op belongs to which layer.
 
 1. **One page of one sheet**, A4 portrait, and the page map FS-09 publishes.
 2. **The frame**: `Ops[0]` is a white `fillRect` covering the page — read against the page's own
-   size, so the claim is coverage rather than a transcription of A4 — then `save` and
-   `clipRect(printable body)`, with the matching `restore` and everything after it being layer 8.
+   size, so the claim is coverage rather than a transcription of A4 — then the header, `save` and
+   `clipRect(printable body)`, and after the matching `restore` the footer, which is layer 8.
 3. **The body layers run in §12's order.** Each layer is found by its own *evidence* — a gridline is
    a `line` in §7's colour, a border a `line` in the workbook's own border colour, a fill a
    `fillRect` in the workbook's fill colour, layer 6 the text and the outlines — and the claim is
@@ -187,8 +188,8 @@ nothing about which op belongs to which layer.
 6. **§8.10's wrapper is owed by two cells and by no other**, the second of them around a
    `fillPath`, whose flattened ink is measured to be wider than its clip (which is why the wrapper
    is owed) and inside it vertically (which is why the fixed row height clips nothing).
-7. **Layer 8** is the header and the footer and nothing of layer 6: `Assembly`, `order`, `page 1` —
-   `&P` expanded by §11.2.
+7. **The header before the frame** is `Assembly` and `order`, **the footer after it** `page 1` —
+   `&P` expanded by §11.2 — and neither holds anything of layer 6.
 8. **The report**: one `W3017` for the sheet's one angled run and **no other** `W3xxx`. The fixture
    is about the order, so any other layout warning would be a property of the workbook nobody
    authored deliberately.

@@ -107,7 +107,7 @@ A document that keeps only some of its pages goes through `IrLinks.WithPages`, w
 
 Per page, producers append in this fixed order (FS-03 owns the assembly):
 
-1. page background (white `fillRect` — explicit, never assumed)
+1. page background (white `fillRect` — explicit, never assumed), and on it the page's header: texts, their rules, pictures
 2. printed gridlines (if `printOptions/@gridLines`)
 3. cell fills, the cell's own or the one a conditional-formatting rule gives it, neighbours of one colour as one
    rectangle (in the order of their first cells)
@@ -118,7 +118,7 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 7. drawings: every frame of a drawing part in document order — pictures, charts, shapes, connectors and
    groups alike, and a group's members in document order inside it — each inside its own
    `save`/`clipRect`/`restore` (FS-03 §14 and §12 item 7; FS-19 §9.2 for the shape half)
-8. headers/footers text
+8. the page's footer: texts, their rules, pictures
 9. reserved; nothing is drawn at this layer
 
 ## 6. Canonical serialization

@@ -18,7 +18,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>The golden is written from the workbook just written</b>, through the real FS-01 parse and the
 /// engine, so <c>expected.ir.json</c> can never describe a declaration the committed bytes do not
-/// carry. Unlike the §6 goldens these are not layer-1-only pages: §12's layer 8 is on every page
+/// carry. Unlike the §6 goldens these are not layer-1-only pages: a header or a footer is on every page
 /// with a header or footer, so the golden pins each run's glyphs, position, size, colour and font.
 /// </para>
 /// <para>
@@ -80,7 +80,7 @@ public sealed class HeaderFooterFixtureRegeneration
         run.Canonical.ShouldBe(golden, fixture);
 
         // The golden is its own canonical form and a valid IR 1.0 document (FS-08 §6, §7), and it
-        // is not a layer-1-only page: layer 8 is in it.
+        // is not a layer-1-only page: a header or a footer is in it.
         IrJson.WriteUtf8(IrJson.ReadUtf8(golden)).ShouldBe(golden, fixture);
         IrValidator.Validate(run.Result.Ir).Errors.ShouldBeEmpty(fixture);
         run.Result.Ir.Pages.ShouldAllBe(static page => page.Ops.Count > PageAssembly.FrameOpCount);

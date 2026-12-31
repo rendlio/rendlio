@@ -77,7 +77,7 @@ public sealed class HfAlignMarginsFixtureTests
         }
     }
 
-    /// <summary>The page's layer-8 text ops, in paint order — the band outside §12's body clip.</summary>
+    /// <summary>The texts of the page's header and footer, in paint order — what stands outside §12's body clip.</summary>
     private static IrTextOp[] Text(IrPage page) => [.. page.OutsideTheBodyClip().OfType<IrTextOp>()];
 
     private static double Advance(string text)

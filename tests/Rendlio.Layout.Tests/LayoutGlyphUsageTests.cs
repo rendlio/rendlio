@@ -199,27 +199,14 @@ public sealed class LayoutGlyphUsageTests
     [Fact]
     public void The_header_and_footer_runs_reach_the_union_as_the_cell_text_does()
     {
-        // Layer 8 is emitted outside the body clip, after every cell of the page, and §11's composer
-        // reaches it through TextShaper.Shape where §8's cell pass uses ShapeCell. Today those two
+        // Header and footer are emitted outside the body clip, and §11's composer
+        // reaches the union through TextShaper.Shape where §8's cell pass uses ShapeCell. Today those two
         // cannot diverge — Shape delegates to ShapeCell, which is the one place that records — so
         // this is a guard rather than a discriminating case: it is what would fail if Shape ever
         // stopped delegating and grew a body of its own without the recording line. The assertion
         // above already covers these ops; what this adds is the reason they are worth naming.
         LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/hf-field-codes");
-        IrPage page = run.Result.Ir.Pages[0];
-
-        // The composer's runs are layer 8 — emitted after the clipped body — so the ops that follow
-        // the last restore are the header's and the footer's.
-        int lastRestore = page.Ops
-            .Select(static (op, index) => (Op: op, Index: index))
-            .Where(static entry => entry.Op is IrRestoreOp)
-            .Select(static entry => entry.Index)
-            .DefaultIfEmpty(-1)
-            .Max();
-
-        lastRestore.ShouldBeGreaterThanOrEqualTo(0, "FS-03 §12 layer 1's clip is never closed");
-
-        IrTextOp[] outside = [.. page.Ops.Skip(lastRestore + 1).OfType<IrTextOp>()];
+        IrTextOp[] outside = [.. run.Result.Ir.Pages[0].OutsideTheBodyClip().OfType<IrTextOp>()];
         outside.ShouldNotBeEmpty("LAY/hf-field-codes draws no header or footer text");
 
         foreach (IrTextOp op in outside)

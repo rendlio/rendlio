@@ -77,8 +77,8 @@ nothing in the package is out of contract.
 `tests/Rendlio.Layout.Tests/HfFieldCodesFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. Three pages (2 + 1), every one carrying layer 8, and a valid IR 1.0 document.
-2. Page 1's layer-8 runs are the eighteen strings of the table above, in §11.4's order.
+1. Three pages (2 + 1), every one with its header and footer, and a valid IR 1.0 document.
+2. The runs of page 1's header and footer are the eighteen strings of the table above, in §11.4's order.
 3. Page 2 counts on; page 3 reads `Sheet Second page 3 of 3`.
 4. Sizes (14, 11, 2/3 × 11 for X/Y), faces (Caladea 700; Carlito 400, 700, 400 italic, dense in
    first-use order), colours (`FF0000`, then black), the super/subscript baselines and the four
@@ -98,14 +98,14 @@ committed bytes:
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: three pages,
 each FS-03 §12's layer 1, the `save`/`clipRect`/`restore` frame holding **layer 6** (§8's cell
 content) — five `text` ops for the workbook's five cells with a value, two on each of pages 1 and 2
-and one on page 3 — and layer 8 outside that frame, the runs above with their `fillRect`
+and one on page 3 — and outside that frame, the header before it and the footer after it, the runs above with their `fillRect`
 decorations, over a four-face `fonts[]`. Layers 2 (§7's gridlines) and 5 (§9's borders) are
 implemented; this workbook declares neither printed gridlines nor a border, so they contribute
 nothing here. Layer 3 (§12's cell fills) is implemented as well, and this workbook declares no
 filled cell, so it contributes nothing here. Layer 4 holds data bars
 and sparklines, and this workbook states none. Layer 7 — §14's drawing frames — sits between the
 `clipRect` and the `restore` too and draws nothing here: this workbook anchors no frame. This golden already pins glyphs, positions, sizes, colours and fonts:
-layer 8's on every page, and layer 6's for the five valued cells.
+the header's and the footer's on every page, and layer 6's for the five valued cells.
 
 ## Both verbs
 

@@ -316,10 +316,10 @@ public sealed class DrawingFramePagesFixtureTests
         IReadOnlyList<IrOp> ops = run.Result.Ir.Pages[0].Ops;
 
         // Read against §12's own boundary — the body clip's `restore`, the one that closes the
-        // page's first `save` — rather than against the last text op on the page. Layer 8 is
-        // header/footer TEXT and is emitted after layer 7, outside that clip: this workbook
-        // declares neither, but a fixture that did would invert an assertion keyed on the page's
-        // last text and would still be perfectly ordered.
+        // page's first `save` — rather than against the last text op on the page. A footer is
+        // TEXT and is emitted after layer 7, outside that clip: this workbook declares none, but a
+        // fixture that did would invert an assertion keyed on the page's last text and would still
+        // be perfectly ordered.
         int bodyRestore = BodyClipRestore(ops);
         int lastBodyText = ops.Select(static (op, at) => (op, at))
             .Last(entry => entry.at < bodyRestore && entry.op is IrTextOp).at;
