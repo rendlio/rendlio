@@ -481,7 +481,7 @@ public static class WorkbookConversion
             culture,
             request.Input.FileName ?? string.Empty,
             options.Sheets,
-            options.Title,
+            DocumentTitle.Of(options.Title, fileName: null, report),
             activeSheetIndex,
             printRanges,
             options.DefaultPaper)
@@ -651,7 +651,7 @@ public static class WorkbookConversion
             IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
 
             var meta = new PdfDocMeta(
-                Title(document.Meta.Title, request.Input.FileName),
+                DocumentTitle.Of(document.Meta.Title, request.Input.FileName, report),
                 $"{EngineInfo.Name} {RendlioBuild.Version}",
                 EngineInfo.Name,
                 instant,
@@ -1503,15 +1503,17 @@ public static class WorkbookConversion
         IReadOnlyDictionary<int, PdfFontPayload> payloads = Payloads(fonts, shaper, report);
         int pages = 0;
 
+        // FS-07 §9 resolves one Title from --title or the input's stem, and both are facts about the run
+        // rather than about a sheet — so every document of a split run carries the same Title, which is
+        // what §9 says and not a choice made here.
+        string? title = DocumentTitle.Of(documents.Count == 0 ? null : documents[0].Document.Meta.Title, inputFileName, report);
+
         foreach (SplitDocument split in documents)
         {
             string fileName = split.FileName;
 
             var meta = new PdfDocMeta(
-                // FS-07 §9 resolves one Title from --title or the input's stem, and both are facts
-                // about the run rather than about a sheet — so every document of a split run carries
-                // the same Title, which is what §9 says and not a choice made here.
-                Title(split.Document.Meta.Title, inputFileName),
+                title,
                 $"{EngineInfo.Name} {RendlioBuild.Version}",
                 EngineInfo.Name,
                 instant,
@@ -1778,23 +1780,6 @@ public static class WorkbookConversion
                 + string.Join(", ", EngineCultures.SupportedTags)
                 + ", matched exactly and case-sensitively.",
                 nameof(options));
-
-    /// <summary>FS-07 §9's Title, its three ordered rules.</summary>
-    /// <param name="irTitle">
-    /// <c>IrMeta.Title</c> — FS-10 §2's <c>--title</c> carried verbatim (FS-08 §3), or
-    /// <see langword="null"/> for the run that asked for none.
-    /// </param>
-    /// <param name="fileName">The input's file name, or <see langword="null"/> for stdin.</param>
-    /// <returns>The Title to write, or <see langword="null"/> to omit the field entirely.</returns>
-    /// <remarks>
-    /// The two nulls mean different things, which is why the resolution happens here and not in the
-    /// emitter (<see cref="PdfDocMeta.Title"/>'s remarks): <c>IrMeta.Title</c>'s means "derive from
-    /// the filename", <see cref="PdfDocMeta.Title"/>'s means "omit". Rule 3's null is a stdin run
-    /// that asked for nothing, and it is <b>FS-07 OPEN-4</b>'s documented fallback — a piped run that
-    /// <em>was</em> given a Title takes rule 1 like any other.
-    /// </remarks>
-    private static string? Title(string? irTitle, string? fileName) =>
-        irTitle ?? (fileName is null ? null : Path.GetFileNameWithoutExtension(fileName));
 
     /// <summary>
     /// FS-03 §11.2's <c>&amp;D</c>/<c>&amp;T</c> source: the run's reference date, at midnight UTC.
