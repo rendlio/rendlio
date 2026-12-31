@@ -419,6 +419,7 @@ internal static class ChartStyleReader
             own.Color is null ? defaults.SubstitutedSystemColor : own.SubstitutedSystemColor)
         {
             Decorated = own.Decorated ?? defaults.Decorated,
+            KerningPt = own.KerningPt ?? defaults.KerningPt,
         };
     }
 
@@ -552,6 +553,7 @@ internal static class ChartStyleReader
         bool? italic = Boolean(reader.GetAttribute("i"));
 
         bool? decorated = Decorated(reader);
+        double? kerning = ChartXml.Integer(reader.GetAttribute("kern")) / HundredthsPerPoint;
 
         string? family = null;
         DrawingMlColor color = DrawingMlColor.None;
@@ -604,6 +606,7 @@ internal static class ChartStyleReader
             color.SubstitutedSystemColor)
         {
             Decorated = decorated,
+            KerningPt = kerning,
         };
     }
 

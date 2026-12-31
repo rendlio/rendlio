@@ -54,6 +54,12 @@ public sealed record TextProps(
     /// <see langword="null"/> when it says nothing about any of them.
     /// </summary>
     public bool? Decorated { get; init; }
+
+    /// <summary>
+    /// <c>@kern</c>, in points: the smallest size whose pairs of letters are kerned, 0 for none, or
+    /// <see langword="null"/> when nothing states it.
+    /// </summary>
+    public double? KerningPt { get; init; }
 }
 
 /// <summary>

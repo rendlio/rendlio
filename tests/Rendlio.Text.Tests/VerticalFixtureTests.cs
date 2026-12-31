@@ -131,11 +131,15 @@ public sealed class VerticalFixtureTests
         ShapedVerticalText stack = StackTheCell(run);
         ShapedLine horizontal = run.ShapeText(TextFixtures.VerticalStackText);
 
-        // The same three characters on a line are TWO glyphs, because §6.5's liga replaces f + i.
-        // That is what makes the golden's three glyphs a claim about §9's isolation rather than an
-        // observation about a font that has no ligature.
-        horizontal.Ops.SelectMany(static op => op.Glyphs).Select(static glyph => glyph.Gid)
-            .ShouldBe([CarlitoTables.SmallEAcute, CarlitoTables.FiLigature]);
+        // The font would draw the same three clusters as TWO glyphs. That is what makes the golden's three a
+        // claim about §9's isolation rather than an observation about a font that has no ligature.
+        using (ShapingFont font = CarlitoTables.Open())
+        {
+            font.Shape(TextFixtures.VerticalStackText, HarfBuzzSharp.Script.Latin, kerned: null).Infos
+                .Select(static glyph => glyph.Codepoint)
+                .ShouldBe([(uint)CarlitoTables.SmallEAcute, (uint)CarlitoTables.FiLigature]);
+        }
+
         stack.Ops.SelectMany(static op => op.Glyphs).Select(static glyph => glyph.Gid)
             .ShouldNotContain(CarlitoTables.FiLigature);
 

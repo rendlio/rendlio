@@ -439,7 +439,7 @@ internal sealed partial class ChartPlanBuilder
         }
 
         ReportTurn(stated, upright ? -90.0 : 0.0);
-        return new AxisTitle(text, look.Font, look.SizePt, look.Color, _text.LineHeight(look.Font, look.SizePt), stated);
+        return new AxisTitle(text, look.Font, look.SizePt, look.Color, _text.LineHeight(look.Font, look.SizePt), stated, look.Kerned);
     }
 
     // ---------------------------------------------------------- §5's labels ---
@@ -1112,7 +1112,7 @@ internal sealed partial class ChartPlanBuilder
     {
         if (plan.Title is { } title)
         {
-            double length = _text.Measure(title.Text, title.Font, title.SizePt);
+            double length = _text.Measure(title.Text, title.Font, title.SizePt, title.Kerned);
             double start = horizontal
                 ? plotRect.X + ((plotRect.W - length) / 2.0)
                 : plotRect.Y + ((plotRect.H - length) / 2.0);
@@ -1127,7 +1127,7 @@ internal sealed partial class ChartPlanBuilder
     {
         if (plan.Units is { } units)
         {
-            double length = _text.Measure(units.Text, units.Font, units.SizePt);
+            double length = _text.Measure(units.Text, units.Font, units.SizePt, units.Kerned);
             double start = horizontal
                 ? plotRect.X + plotRect.W - ChartDefaults.TitleBoxPadPt - length
                 : plotRect.Y + ChartDefaults.TitleBoxPadPt;
@@ -1156,7 +1156,8 @@ internal sealed partial class ChartPlanBuilder
                 title.SizePt,
                 title.Color,
                 text.X,
-                _text.BaselineFromTop(title.Font, title.SizePt, text.Y)));
+                _text.BaselineFromTop(title.Font, title.SizePt, text.Y),
+                title.Kerned));
         }
         else
         {
@@ -1218,7 +1219,8 @@ internal sealed partial class ChartPlanBuilder
             title.Color,
             -90.0,
             (length / 2.0, 0.0),
-            (left + rise, middle));
+            (left + rise, middle),
+            title.Kerned);
         if (turned is not null)
         {
             _ops.AddRange(turned);
@@ -1337,13 +1339,15 @@ internal readonly record struct ManualPlot(IrRect Rect, bool Outer);
 /// <param name="Color">Its colour.</param>
 /// <param name="LineHeightPt">The font's line height at that size.</param>
 /// <param name="Stated">The element: its own layout, its box's fill and border.</param>
+/// <param name="Kerned">What <see cref="ChartText.Kerned"/> says of it.</param>
 internal readonly record struct AxisTitle(
     string Text,
     FontKey Font,
     double SizePt,
     Rgba Color,
     double LineHeightPt,
-    ChartTitle Stated)
+    ChartTitle Stated,
+    bool? Kerned)
 {
     /// <summary>Whether it is laid over the plot and keeps no room.</summary>
     internal bool Overlay => Stated.Overlay;

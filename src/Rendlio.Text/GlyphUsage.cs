@@ -250,16 +250,14 @@ public sealed class GlyphUsage
         /// </para>
         /// <para>
         /// <b>Determinism is the whole of the reason: shortest is not the better extraction in
-        /// general.</b> Carlito's <c>fi</c> ligature is the counterexample, and it is reachable.
-        /// Gid 67 is led by the one-character cluster U+FB01, which the face's <c>cmap</c> maps
-        /// straight to it, and by the two-character cluster <c>f</c>+<c>i</c>, which <c>GSUB</c>
-        /// reaches. Nothing in this pipeline normalises — FS-06 §6.1's filter touches C0 alone — so
-        /// a workbook that spells it both ways keeps the presentation form, and FS-07 §7 then
-        /// extracts <c>"ﬁ"</c> from text a reader typed as two letters, which is what §11.6's
-        /// ligature-safety exists to prevent. No monotone length rule is right for both cases:
-        /// longest-wins would take <c>f</c>+<c>i</c> here and the decomposed spelling above. Which
-        /// string is the better answer is exactly what OPEN-14 leaves open; that the answer may not
-        /// depend on sheet order is what is settled.
+        /// general.</b> A ligature that typed letters reach is the counterexample. FS-06 §6.5 draws none
+        /// in Latin, Greek or Cyrillic, so Carlito's <c>fi</c> is led by U+FB01 alone; in Arabic, lam and
+        /// alef reach the glyph that U+FEFB maps to. Nothing in this pipeline normalises — FS-06 §6.1's
+        /// filter touches C0 alone — so a workbook that spells it both ways keeps the presentation form,
+        /// and FS-07 §7 then extracts it from text a reader typed as two letters. No monotone length rule
+        /// is right for both cases: longest-wins would take the letters here and the decomposed spelling
+        /// above. Which string is the better answer is exactly what OPEN-14 leaves open; that the answer
+        /// may not depend on sheet order is what is settled.
         /// </para>
         /// </remarks>
         /// <param name="lead">The cluster's lead glyph.</param>

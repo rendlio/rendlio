@@ -142,20 +142,20 @@ public sealed class MinTextFixtureTests
     }
 
     [Fact]
-    public void The_ligature_is_one_glyph_mapped_to_the_two_letters_it_was_typed_as()
+    public void The_composed_letter_is_one_glyph_mapped_to_the_two_characters_it_was_typed_as()
     {
-        // FS-06 §11.6's lead-glyph rule, seen from this side: "Profit" is six characters and five
-        // glyphs, and the CMap maps the fourth glyph to "fi" — two UTF-16 code units in one bfchar
+        // FS-06 §11.6's lead-glyph rule, seen from this side: the run is six characters and five
+        // glyphs, and the CMap maps the fourth glyph to e + U+0301 — two UTF-16 code units in one bfchar
         // destination, the multi-character support FS-07 §4 names.
-        IrTextOp profit = MinTextFixture.Runs(Built)[MinTextFixture.LigatureRun];
+        IrTextOp composed = MinTextFixture.Runs(Built)[MinTextFixture.ComposedRun];
 
-        Assert.Equal("Profit", profit.Unicode);
-        Assert.Equal(5, profit.Glyphs.Count);
+        Assert.Equal("Cafe\u0301s", composed.Unicode);
+        Assert.Equal(5, composed.Glyphs.Count);
 
-        ushort ligature = profit.Glyphs[3].Gid;
-        Assert.Equal("fi", Built.Payload.GidToUnicode[ligature]);
+        ushort lead = composed.Glyphs[3].Gid;
+        Assert.Equal("e\u0301", Built.Payload.GidToUnicode[lead]);
         Assert.Contains(
-            "<" + ligature.ToString("X4", CultureInfo.InvariantCulture) + "> <00660069>",
+            "<" + lead.ToString("X4", CultureInfo.InvariantCulture) + "> <00650301>",
             MinTextFixture.EmbeddedFont(Built).ToUnicodeCMap(),
             StringComparison.Ordinal);
     }

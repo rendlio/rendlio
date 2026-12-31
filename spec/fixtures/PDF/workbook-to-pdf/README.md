@@ -63,7 +63,7 @@ none of them, which is the difference between a digest and an assertion, and is 
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
 | ops on the page | 16 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three `text` runs (§8), each in a clip frame of its own (§8.10) |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
-| text ops | 3, over 25 distinct gids | one per cell |
+| text ops | 3, over 24 distinct gids | one per cell |
 | warnings | none | |
 | feature entries | none | FS-09 §3 filters `rendered` in convert mode |
 | font substitutions | none | Carlito is named directly and is bundled |

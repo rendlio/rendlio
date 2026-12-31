@@ -1,10 +1,10 @@
 # `TXT/subset-determinism`
 
 **Exercises** — FS-06 §11's subsetting contract, all six rules, over text chosen so that each of them
-has something to do: a ligature (one cluster, two characters, one glyph — §11.6's lead-glyph rule),
-whose glyph is **composite** over three glyphs no shaped run ever names (§11.3), an accented letter
-that is a second composite and the only retained mapping above U+007F (§11.4), and a space whose
-`glyf` entry is empty in the source font to begin with. Every glyph it retains that has a record at
+has something to do: an accented letter typed as `e` and U+0301 (one cluster, two characters, one
+glyph — §11.6's lead-glyph rule), the ligature `ﬁ` typed as its own character, U+FB01, both of them
+**composite** over three glyphs no shaped run ever names (§11.3) and both mapped from above U+007F
+(§11.4), and a space whose `glyf` entry is empty in the source font to begin with. Every glyph it retains that has a record at
 all is **hinted** in the vendored face — 479 bytes of program across eight of the nine records the
 closure keeps, the space being the ninth and empty — so §11.2's rule that a retained record drops its
 program has something to remove here rather than nothing.
@@ -20,17 +20,15 @@ deviation from faithful rendering.
 different ones). This fixture does **not** reach it: its four characters produce three clusters and
 three distinct lead glyphs, so no gid is contested. The row's own executable pins are
 `FontSubsetterTests.A_gid_two_clusters_disagree_about_takes_the_shortest_string_FS06_OPEN14`, which
-builds the collision deliberately, and
-`FontSubsetterTests.The_fi_ligature_is_the_case_where_shortest_wins_is_the_worse_extraction_FS06_OPEN14`,
-which pins the counterexample on **this fixture's own ligature**: gid 67 is reached both by U+FB01
-and by `f`+`i`, so a workbook spelling it both ways keeps the presentation form. This fixture spells
-it once, which is why the row stays out of its subject.
+builds the collision deliberately on this fixture's `é`, and
+`FontSubsetterTests.Two_letters_and_the_presentation_form_are_both_read_back_as_they_were_typed_FS06_OPEN14`:
+`f` and `i` are two glyphs in a cell (FS-06 §6.5), so gid 67 is reached by U+FB01 alone.
 
 ## What is in here
 
 | file | what it is |
 |---|---|
-| `input.xlsx` | one sheet, one cell `A1`, whose style names `Carlito` and whose text is `fi é` |
+| `input.xlsx` | one sheet, one cell `A1`, whose style names `Carlito` and whose text is U+FB01, a space, `e` and U+0301 |
 
 **No `expected.*` golden, deliberately.** What this fixture pins is a SHA-256 and six letters, both
 constants in `tests/Rendlio.Text.Tests/SubsetFixtureTests.cs`. A committed 23 KiB subset would say
@@ -77,9 +75,9 @@ throwaway table reader. `head.unitsPerEm` = 2048, `maxp.numGlyphs` = **2783**, `
 
 | what | table | value |
 |---|---|---|
-| `f` + `i` → **one** glyph | `GSUB` `liga`, `latn/dflt`, lookup 37, type 4 LigatureSubst | **67** |
+| `ﬁ` (U+FB01) → glyph | `cmap` | **67** |
 | ` ` → glyph | `cmap` | 2, whose `glyf` entry is **empty** in the source |
-| `é` (U+00E9) → glyph | `cmap` | **2007** |
+| `é` (U+00E9) → glyph | `cmap` | **2007**, which HarfBuzz takes for `e` + U+0301 because the face has it |
 | glyph 67 is composite over | `glyf` component list | **75, 193, 2781** |
 | glyph 2007 is composite over | `glyf` component list | 59, 172, 2781 |
 | the code point of glyph 67 | `cmap`, reversed | U+FB01, its only one |
@@ -89,12 +87,12 @@ throwaway table reader. `head.unitsPerEm` = 2048, `maxp.numGlyphs` = **2783**, `
 **1387 of Carlito's 2783 glyphs are composite**, which is why §11.3's closure is the common case
 rather than an edge — and why this text was chosen. Retain glyph 67 without glyphs 75, 193 and 2781
 and the subset keeps the ligature's id, keeps its outline record, passes every structural check, and
-**paints nothing** where the cell says `fi`.
+**paints nothing** where the cell says `ﬁ`.
 
-**Rule 4 and rule 6 are complementary here, not redundant.** The retained `cmap` maps glyph 67 from
-U+FB01, so a PDF reader with no `ToUnicode` extracts the presentation-form ligature character. The
-§11.6 map carries `"fi"` against the same glyph, which is what makes the extraction two ordinary
-letters. Both are in this fixture and both are asserted.
+**Rule 4 and rule 6 are complementary here, not redundant.** The retained `cmap` maps glyph 2007 from
+U+00E9, so a PDF reader with no `ToUnicode` extracts the letter as one character. The §11.6 map carries
+`e` and U+0301 against the same glyph, which is what makes the extraction what was typed. Both are in
+this fixture and both are asserted.
 
 ## Assertions
 
@@ -110,7 +108,7 @@ letters. Both are in this fixture and both are asserted.
 | the glyphs arrive unhinted | §11.2 — no `fpgm`, `prep` or `cvt ` in the subset, and no `instructionLength` or `WE_HAVE_INSTRUCTIONS` left on any retained record; the source's per-glyph program sizes are pinned in `CarlitoTables`, so the drop is measured rather than vacuous |
 | `cmap` round-trips the original code points | §11.4 — three disjoint segments and a terminator; no format 12, because nothing retained is above the BMP |
 | `name` ids 1/2/6 only, `post` v3.0 | §11.2 — Carlito declares ids 0–14, and three survive |
-| the handoff maps the cluster to its lead glyph | §11.6 — `"fi"` on glyph 67, `" "` on 2, `"é"` on 2007 |
+| the handoff maps the cluster to its lead glyph | §11.6 — U+FB01 on glyph 67, `" "` on 2, `e` and U+0301 on 2007 |
 | the handoff carries an advance per retained gid, and the em | §11.6's fifth member — Carlito's own `hmtx` design units on all four retained gids including `.notdef`, over `unitsPerEm` 2048; total where the map above is partial, because FS-07 §4 writes a `/W` entry for every glyph a page can carry |
 | resolution and shaping reported no deviation | `Source = Bundled`, reason null, no warnings, no `fonts.substitutions[]`, no `fonts.missing[]`, and `features[]` exactly `F-TXT-resolution` + `F-TXT-shaping` + `F-TXT-subset`, all `rendered` |
 | two files and no golden | REG004's pair, and the deliberate absence of a committed subset |

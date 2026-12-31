@@ -1659,13 +1659,15 @@ internal sealed partial class ChartPlanBuilder
         if (_chart.Title?.Runs is not { Count: > 0 } runs)
         {
             ReportDecorated(props, ChartConstruct.Title);
+            double sizePt = ChartText.Size(props, StyledTitleSizePt);
             return
             [
                 new TextSegment(
                     text,
                     _text.Key(props, bold: true),
-                    ChartText.Size(props, StyledTitleSizePt),
-                    _text.Color(props)),
+                    sizePt,
+                    _text.Color(props),
+                    ChartText.Kerned(props?.KerningPt, sizePt)),
             ];
         }
 
@@ -1697,16 +1699,18 @@ internal sealed partial class ChartPlanBuilder
         bool styled = run.HasParagraphDefaults;
         props = styled ? props : null;
         ReportDecorated(own?.Decorated is null ? props : own, ChartConstruct.Title);
+        double sizePt = own?.SizePt is { } stated && double.IsFinite(stated) && stated > 0.0
+            ? stated
+            : ChartText.Size(props, styled ? defaultSizePt : ChartDefaults.TitleSizePt);
         return new TextSegment(
             run.Text,
             new FontKey(
                 _text.FamilyOf(own?.Family) ?? (styled ? _text.Key(props).Family : ChartDefaults.UnstyledRunFamily),
                 own?.Bold ?? props?.Bold ?? styled,
                 own?.Italic ?? props?.Italic ?? false),
-            own?.SizePt is { } stated && double.IsFinite(stated) && stated > 0.0
-                ? stated
-                : ChartText.Size(props, styled ? defaultSizePt : ChartDefaults.TitleSizePt),
-            own?.Color ?? _text.Color(props));
+            sizePt,
+            own?.Color ?? _text.Color(props),
+            ChartText.Kerned(own?.KerningPt ?? props?.KerningPt, sizePt));
     }
 
     /// <summary>The largest-size run a title line carries — the one its height and baseline are taken from.</summary>

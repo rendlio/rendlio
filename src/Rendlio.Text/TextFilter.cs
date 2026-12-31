@@ -48,6 +48,11 @@ internal static class TextFilter
     /// </remarks>
     internal const char FirstNonControl = (char)0x20;
 
+    /// <summary>Whether §6.1 leaves a character out of the text that is shaped.</summary>
+    /// <param name="character">The character.</param>
+    /// <returns><see langword="true"/> for a C0 control other than <see cref="Tab"/>.</returns>
+    internal static bool Drops(char character) => character < FirstNonControl && character != Tab;
+
     /// <summary>
     /// Applies FS-06 §6.1 to one styled run's text.
     /// </summary>
@@ -74,7 +79,7 @@ internal static class TextFilter
             {
                 filtered.Append(TabReplacement);
             }
-            else if (character >= FirstNonControl)
+            else if (!Drops(character))
             {
                 filtered.Append(character);
             }

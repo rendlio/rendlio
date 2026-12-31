@@ -49,13 +49,19 @@
             },
             {
               "gid": 59,
-              "advPt": 5.3765,
+              "advPt": 5.4731,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 91,
-              "advPt": 6.7729,
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -66,7 +72,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 239.1327,
+          "xPt": 239.0226,
           "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Center",
@@ -85,13 +91,13 @@
             },
             {
               "gid": 109,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -114,7 +120,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 463.279,
+          "xPt": 463.1769,
           "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Right",
@@ -139,7 +145,7 @@
             },
             {
               "gid": 95,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -574,13 +580,19 @@
             },
             {
               "gid": 59,
-              "advPt": 5.3765,
+              "advPt": 5.4731,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 91,
-              "advPt": 6.7729,
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -591,7 +603,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 239.1327,
+          "xPt": 239.0226,
           "yBaselinePt": 815.3698,
           "dir": "ltr",
           "unicode": "Center",
@@ -610,13 +622,13 @@
             },
             {
               "gid": 109,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -639,7 +651,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 463.279,
+          "xPt": 463.1769,
           "yBaselinePt": 815.3698,
           "dir": "ltr",
           "unicode": "Right",
@@ -664,7 +676,7 @@
             },
             {
               "gid": 95,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -710,13 +722,19 @@
             },
             {
               "gid": 59,
-              "advPt": 5.3765,
+              "advPt": 5.4731,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 91,
-              "advPt": 6.7729,
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -727,7 +745,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 282.3327,
+          "xPt": 282.2226,
           "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Center",
@@ -746,13 +764,13 @@
             },
             {
               "gid": 109,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -775,7 +793,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 517.279,
+          "xPt": 517.1769,
           "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Right",
@@ -800,7 +818,7 @@
             },
             {
               "gid": 95,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1235,13 +1253,19 @@
             },
             {
               "gid": 59,
-              "advPt": 5.3765,
+              "advPt": 5.4731,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 91,
-              "advPt": 6.7729,
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 124,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -1252,7 +1276,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 282.3327,
+          "xPt": 282.2226,
           "yBaselinePt": 815.3698,
           "dir": "ltr",
           "unicode": "Center",
@@ -1271,13 +1295,13 @@
             },
             {
               "gid": 109,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1300,7 +1324,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 517.279,
+          "xPt": 517.1769,
           "yBaselinePt": 815.3698,
           "dir": "ltr",
           "unicode": "Right",
@@ -1325,7 +1349,7 @@
             },
             {
               "gid": 95,
-              "advPt": 5.6772,
+              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             },

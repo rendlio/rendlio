@@ -236,6 +236,65 @@ public sealed partial class ChartRendererTests
         }
     }
 
+    /// <summary>
+    /// §7: a title's pairs are kerned from the size its own <c>@kern</c> states on, the run's before the
+    /// title's, and stand at their plain advances without one. A sign of FS-06 §6.5 kerns the latter.
+    /// </summary>
+    [Theory]
+    [InlineData("AVx", null, null, false)]
+    [InlineData("AVx", 12.0, null, true)]
+    [InlineData("AVx", 14.0, null, true)]
+    [InlineData("AVx", 14.5, null, false)]
+    [InlineData("AVx", 0.0, null, false)]
+    [InlineData("AVx", null, 12.0, true)]
+    [InlineData("AVx", 0.0, 12.0, false)]
+    [InlineData("AV@", null, null, true)]
+    public void A_title_is_kerned_as_its_own_kern_says(string text, double? run, double? title, bool kerned)
+    {
+        text = text.Replace('@', '\u2192');
+        var stated = new ChartTitle(
+            [new ChartTextRun(text, Sized(14.0) with { KerningPt = run }) { HasParagraphDefaults = true }],
+            Overlay: false,
+            Layout: null,
+            TxPr: Sized(14.0) with { KerningPt = title });
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), [Axes()[0] with { Title = stated }, Axes()[1]]) with
+        {
+            Title = stated,
+            AutoTitleDeleted = false,
+        });
+
+        List<double> first = [.. ops.OfType<IrTextOp>().Where(op => op.Unicode == text).Select(static op => op.Glyphs[0].AdvPt)];
+        first.Count.ShouldBe(2, "the chart's title and the axis's");
+        first.ShouldAllBe(advance => Math.Abs(advance - FirstOf(bold: true, kerned)) < 1e-9);
+    }
+
+    /// <summary>§7: no <c>@kern</c> and no sign kerns a name in the legend, where it is measured nor where it is drawn.</summary>
+    [Fact]
+    public void A_legends_name_is_never_kerned()
+    {
+        IrTextOp sign = Name("AV\u2192");
+        sign.Glyphs[0].AdvPt.ShouldBe(FirstOf(bold: false, kerned: false), 1e-9);
+
+        // The legend is as wide as its widest name, so that every name ends where any other does.
+        End(sign).ShouldBe(End(Name("AVx")), 1e-9);
+
+        IrTextOp Name(string name)
+        {
+            ChartPlot plot = ColumnPlot() with { Series = [Series(0, name, [30.0, 20.0])] };
+            ChartLegend legend = RightLegend() with { TxPr = Sized(14.0) with { KerningPt = 12.0 } };
+            return Text(Paint(Chart(plot, Axes()) with { Legend = legend }), name);
+        }
+
+        static double End(IrTextOp name) => name.XPt + name.Glyphs.Sum(static glyph => glyph.AdvPt);
+    }
+
+    /// <summary>The advance of the first letter in these charts' face at 14 pt; a title is bold.</summary>
+    private double FirstOf(bool bold, bool kerned) => _shaper.Shape(
+            [new StyledRun("AVx", new FontKey("Calibri", bold, Italic: false), 14.0, 0xFFu) { Kerned = kerned }],
+            ReportLocation.ForObject("Sheet1", "Chart 1"))
+        .Ops[0].Glyphs[0].AdvPt;
+
     /// <summary>A run's <c>a:rPr</c> stating a size and nothing else.</summary>
     private static TextProps Sized(double sizePt) => new(null, sizePt, null, null, null, null, false, false);
 

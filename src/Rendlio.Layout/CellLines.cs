@@ -26,11 +26,12 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="Cell">
 /// Whether this is the text of a cell, which Excel divides in a way of its own (<see cref="CellLines"/>):
-/// between words only at a space or behind a hyphen, and inside a word that is longer than a whole line.
+/// between words only at a space or behind a hyphen, and inside a word that is longer than a whole line. The hyphen
+/// a line ends in may stand over its edge.
 /// </param>
 /// <param name="Shape">
 /// Whether this is the text of a shape. Excel divides it as a cell's, but a line may also end beside a Chinese,
-/// Japanese or Korean character (FS-19 §7.2).
+/// Japanese or Korean character, and no hyphen stands over the edge (FS-19 §7.2).
 /// </param>
 /// <param name="PerPt">How many of the caller's units a point is: points for a line on a page, display pixels for §3.2's fit.</param>
 internal readonly record struct LineFill(
@@ -123,6 +124,12 @@ internal static class CellLines
     internal const string HardBreakText = "\n";
 
     /// <summary>
+    /// What stands for a line feed that ends no line, in a cell that does not wrap: a control character, which
+    /// draws nothing (FS-06 §6 step 1) and kerns the letters beside it as the line feed does (step 5).
+    /// </summary>
+    internal const string UnbrokenFeedText = "\v";
+
+    /// <summary>
     /// Divides one stretch of styled runs at its hard breaks (§8.5 step 1).
     /// </summary>
     /// <param name="runs">The runs, in text order.</param>
@@ -189,7 +196,7 @@ internal static class CellLines
     /// </summary>
     /// <remarks>
     /// Read off Excel, some two hundred texts in ten column widths each (FS-03 §8.5). Spaces at the end of a
-    /// line hang over its edge and weigh nothing. A word that is longer than a whole line starts a line of its
+    /// line hang over its edge and weigh nothing, and in a cell one hyphen too. A word that is longer than a whole line starts a line of its
     /// own and is cut wherever the line ends, between two characters; what is left of it shares its last line
     /// with the words that follow.
     /// </remarks>
@@ -206,7 +213,7 @@ internal static class CellLines
         foreach ((int wordStart, int end) in fill.Shape ? ShapeWords(logical) : Words(logical))
         {
             double Width(int from, int to) =>
-                fill.Measure(Slice(line, from, Trimmed(logical, from, to)).Runs) + (to == logical.Length ? reservedPt : 0.0);
+                fill.Measure(Slice(line, from, Weighed(logical, from, to, fill.Cell)).Runs) + (to == logical.Length ? reservedPt : 0.0);
 
             if (Width(start, end) <= available + LayoutConstants.Eps)
             {
@@ -220,7 +227,7 @@ internal static class CellLines
                 available = fill.AvailablePt;
             }
 
-            foreach (int cut in Cuts(line, logical, start, Trimmed(logical, start, end), fill, available))
+            foreach (int cut in Cuts(line, logical, start, Weighed(logical, start, end, fill.Cell), fill, available))
             {
                 into.Add(Slice(line, start, cut));
                 start = cut;
@@ -287,16 +294,24 @@ internal static class CellLines
         }
     }
 
-    /// <summary>The end of a stretch without the spaces it closes with; the whole of it when it is all spaces.</summary>
-    private static int Trimmed(string logical, int start, int end)
+    /// <summary>
+    /// The end of what a stretch weighs: without the spaces it closes with, and in a cell without the hyphen
+    /// before them. The whole of it when nothing else is left.
+    /// </summary>
+    private static int Weighed(string logical, int start, int end, bool hyphenHangs)
     {
-        int trimmed = end;
-        while (trimmed > start && logical[trimmed - 1] == ' ')
+        int weighed = end;
+        while (weighed > start && logical[weighed - 1] == ' ')
         {
-            trimmed--;
+            weighed--;
         }
 
-        return trimmed == start ? end : trimmed;
+        if (weighed == start)
+        {
+            return end;
+        }
+
+        return hyphenHangs && logical[weighed - 1] == '-' && weighed - 1 > start ? weighed - 1 : weighed;
     }
 
     /// <summary>
@@ -316,7 +331,7 @@ internal static class CellLines
         int start = 0;
         for (int at = 1; at < logical.Length; at++)
         {
-            if (logical[at - 1] is ' ' or '-' && logical[at] != ' ')
+            if (EndsWord(logical, at))
             {
                 yield return (start, at);
                 start = at;
@@ -330,18 +345,19 @@ internal static class CellLines
     }
 
     /// <summary>
-    /// The pieces of a shape's text a line may end between: FS-06 §12's units, joined where Excel does not
-    /// break. A slash, a comma or an at-sign ends no line there.
+    /// The pieces of a shape's text a line may end between: a cell's words, and some of FS-06 §12's opportunities
+    /// as well. A slash, a comma or an at-sign ends no line there either.
     /// </summary>
     private static IEnumerable<(int Start, int End)> ShapeWords(string logical)
     {
+        HashSet<int> opportunities = [.. LineBreaker.Segment(logical).Select(static unit => unit.Start)];
         int start = 0;
-        foreach (LineBreakUnit unit in LineBreaker.Segment(logical))
+        for (int at = 1; at < logical.Length; at++)
         {
-            if (unit.Start > start && EndsShapeWord(logical, unit.Start))
+            if (EndsWord(logical, at) || (opportunities.Contains(at) && EndsShapeWord(logical, at)))
             {
-                yield return (start, unit.Start);
-                start = unit.Start;
+                yield return (start, at);
+                start = at;
             }
         }
 
@@ -351,9 +367,12 @@ internal static class CellLines
         }
     }
 
+    /// <summary>Behind a space or a hyphen, whatever follows: a digit, a full stop, another hyphen.</summary>
+    private static bool EndsWord(string logical, int at) => logical[at - 1] is ' ' or '-' && logical[at] != ' ';
+
     private static bool EndsShapeWord(string logical, int at) =>
         char.IsWhiteSpace(logical[at - 1])
-        || logical[at - 1] is '-' or '\u00AD' or (>= '\u2010' and <= '\u2014')
+        || logical[at - 1] is '\u00AD' or '\u2013' or '\u2014'
         || logical[at - 1] >= FirstWithoutSpaces
         || logical[at] >= FirstWithoutSpaces;
 
@@ -650,7 +669,7 @@ internal static class CellLines
     /// <para>
     /// <b>Trailing spaces are inside the measured prefix</b>, because UAX #14's LB7 does not break before a
     /// space and so glues one to the end of the unit it follows. In a cell and in a shape they weigh nothing
-    /// (<see cref="Trimmed"/>, measured).
+    /// (<see cref="Weighed"/>, measured).
     /// </para>
     /// </remarks>
     private static void Fill(

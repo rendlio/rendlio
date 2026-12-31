@@ -64,7 +64,7 @@
           "glyphs": [
             {
               "gid": 23,
-              "advPt": 6.72,
+              "advPt": 6.622,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -117,7 +117,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 96.894,
+          "xPt": 96.796,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": " ",
@@ -135,7 +135,7 @@
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 99.3808,
+          "xPt": 99.2828,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": "B",
@@ -153,7 +153,7 @@
           "fontId": 3,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 105.5468,
+          "xPt": 105.4488,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": "I",
@@ -919,7 +919,7 @@
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -931,7 +931,7 @@
             },
             {
               "gid": 117,
-              "advPt": 3.6094,
+              "advPt": 3.835,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -973,7 +973,7 @@
             },
             {
               "gid": 49,
-              "advPt": 4.5601,
+              "advPt": 4.6514,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1216,14 +1216,14 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#ff0000ff",
-          "xPt": 437.024,
+          "xPt": 436.7608,
           "yBaselinePt": 816.3298,
           "dir": "ltr",
           "unicode": "red",
           "glyphs": [
             {
               "gid": 117,
-              "advPt": 3.6899,
+              "advPt": 3.835,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1246,7 +1246,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 451.9664,
+          "xPt": 451.8482,
           "yBaselinePt": 816.3298,
           "dir": "ltr",
           "unicode": "  Qq input.xlsx Codes",
@@ -1331,7 +1331,7 @@
             },
             {
               "gid": 118,
-              "advPt": 4.1841,
+              "advPt": 4.3022,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1407,7 +1407,7 @@
           "glyphs": [
             {
               "gid": 23,
-              "advPt": 6.72,
+              "advPt": 6.622,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1460,7 +1460,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 96.894,
+          "xPt": 96.796,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": " ",
@@ -1478,7 +1478,7 @@
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 99.3808,
+          "xPt": 99.2828,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": "B",
@@ -1496,7 +1496,7 @@
           "fontId": 3,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 105.5468,
+          "xPt": 105.4488,
           "yBaselinePt": 34.92,
           "dir": "ltr",
           "unicode": "I",
@@ -1902,7 +1902,7 @@
             },
             {
               "gid": 124,
-              "advPt": 3.5664,
+              "advPt": 3.6846,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1914,7 +1914,7 @@
             },
             {
               "gid": 117,
-              "advPt": 3.6094,
+              "advPt": 3.835,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1956,7 +1956,7 @@
             },
             {
               "gid": 49,
-              "advPt": 4.5601,
+              "advPt": 4.6514,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2199,14 +2199,14 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#ff0000ff",
-          "xPt": 437.024,
+          "xPt": 436.7608,
           "yBaselinePt": 816.3298,
           "dir": "ltr",
           "unicode": "red",
           "glyphs": [
             {
               "gid": 117,
-              "advPt": 3.6899,
+              "advPt": 3.835,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2229,7 +2229,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 451.9664,
+          "xPt": 451.8482,
           "yBaselinePt": 816.3298,
           "dir": "ltr",
           "unicode": "  Qq input.xlsx Codes",
@@ -2314,7 +2314,7 @@
             },
             {
               "gid": 118,
-              "advPt": 4.1841,
+              "advPt": 4.3022,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2383,7 +2383,7 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 241.1767,
+          "xPt": 241.0559,
           "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Sheet Second page 3 of 3",
@@ -2408,7 +2408,7 @@
             },
             {
               "gid": 59,
-              "advPt": 5.4141,
+              "advPt": 5.4731,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2438,7 +2438,7 @@
             },
             {
               "gid": 49,
-              "advPt": 4.5601,
+              "advPt": 4.6514,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2480,7 +2480,7 @@
             },
             {
               "gid": 93,
-              "advPt": 5.0864,
+              "advPt": 5.1777,
               "dxPt": 0,
               "dyPt": 0
             },

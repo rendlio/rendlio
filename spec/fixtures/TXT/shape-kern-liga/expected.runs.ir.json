@@ -33,7 +33,7 @@
           "glyphs": [
             {
               "gid": 3,
-              "advPt": 5.8867,
+              "advPt": 6.3647,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -50,8 +50,14 @@
               "dyPt": 0
             },
             {
-              "gid": 67,
-              "advPt": 5.8223,
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 2.5244,
               "dxPt": 0,
               "dyPt": 0
             }

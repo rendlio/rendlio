@@ -88,16 +88,16 @@ public sealed class MinTextRecipeTests
     }
 
     [Fact]
-    public void The_ligature_is_one_glyph_the_handoff_maps_to_the_two_letters_it_was_typed_as()
+    public void The_composed_letter_is_one_glyph_the_handoff_maps_to_the_two_characters_it_was_typed_as()
     {
-        // FS-06 §11.6's lead-glyph rule: "Profit" is six characters and five glyphs, and the fourth
-        // glyph — Carlito's fi — maps to "fi", the two-character cluster string a ToUnicode CMap
+        // FS-06 §11.6's lead-glyph rule: the second run is six characters and five glyphs, and the fourth
+        // glyph — Carlito's é — maps to e + U+0301, the two-character cluster string a ToUnicode CMap
         // then carries as two UTF-16 code units.
-        IrTextOp profit = Produced.Document.Pages[0].Ops.OfType<IrTextOp>().ElementAt(MinTextRecipe.LigatureRun);
+        IrTextOp composed = Produced.Document.Pages[0].Ops.OfType<IrTextOp>().ElementAt(MinTextRecipe.ComposedRun);
 
-        profit.Unicode.ShouldBe("Profit");
-        profit.Glyphs.Count.ShouldBe(5);
-        Produced.Subset.GidToUnicode[profit.Glyphs[3].Gid].ShouldBe("fi");
+        composed.Unicode.ShouldBe("Cafe\u0301s");
+        composed.Glyphs.Count.ShouldBe(5);
+        Produced.Subset.GidToUnicode[composed.Glyphs[3].Gid].ShouldBe("e\u0301");
     }
 
     [Fact]

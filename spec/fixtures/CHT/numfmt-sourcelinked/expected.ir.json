@@ -1770,14 +1770,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 302.6887,
+          "xPt": 302.5495,
           "yBaselinePt": 349.5345,
           "dir": "ltr",
           "unicode": "East",
           "glyphs": [
             {
               "gid": 11,
-              "advPt": 4.7168,
+              "advPt": 4.8828,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1789,7 +1789,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2900,14 +2900,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 300.0854,
+          "xPt": 299.9462,
           "yBaselinePt": 596.3745,
           "dir": "ltr",
           "unicode": "East",
           "glyphs": [
             {
               "gid": 11,
-              "advPt": 4.7168,
+              "advPt": 4.8828,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -2919,7 +2919,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -4551,14 +4551,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 162.6373,
+          "xPt": 162.564,
           "yBaselinePt": 364.0545,
           "dir": "ltr",
           "unicode": "Feb 2024",
           "glyphs": [
             {
               "gid": 13,
-              "advPt": 4.4482,
+              "advPt": 4.5947,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -5616,14 +5616,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 164.2272,
+          "xPt": 164.154,
           "yBaselinePt": 610.8945,
           "dir": "ltr",
           "unicode": "Feb 2024",
           "glyphs": [
             {
               "gid": 13,
-              "advPt": 4.4482,
+              "advPt": 4.5947,
               "dxPt": 0,
               "dyPt": 0
             },

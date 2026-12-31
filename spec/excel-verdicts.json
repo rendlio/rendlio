@@ -2666,11 +2666,11 @@
     },
     {
       "path": "spec/fixtures/TXT/subset-determinism/input.xlsx",
-      "sha256": "87c3e2d4fece1239583ee1d0668f3bd9d048f3cc09b201c81a012c1e03871dae",
+      "sha256": "b977588b1c933e3f5309dc65176db2939f0e902ee7a3c94467b8d4304ef84fa5",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/subset-determinism/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/shape-kern-liga and TXT/resolve-* siblings — content types, package and workbook relationships, one worksheet, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing only in the single cell it carries. Nothing in it is meant to be refused; the fixture's subject is what FS-06 §11 does to the font that cell's text resolves to, which happens in the engine and not in the file. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/TXT/synthetic-bold/input.xlsx",

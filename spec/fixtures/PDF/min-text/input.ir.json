@@ -135,35 +135,35 @@
           "xPt": 24,
           "yBaselinePt": 72,
           "dir": "ltr",
-          "unicode": "Profit",
+          "unicode": "Cafés",
           "glyphs": [
             {
-              "gid": 30,
-              "advPt": 6.1992,
+              "gid": 7,
+              "advPt": 6.3984,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 117,
-              "advPt": 3.9902,
+              "gid": 45,
+              "advPt": 5.6777,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 111,
-              "advPt": 6.3281,
+              "gid": 61,
+              "advPt": 3.3633,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 67,
-              "advPt": 6.3516,
+              "gid": 2007,
+              "advPt": 5.9707,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 124,
-              "advPt": 4.0195,
+              "gid": 118,
+              "advPt": 4.6934,
               "dxPt": -0.75,
               "dyPt": 0
             }

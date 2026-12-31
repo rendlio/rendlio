@@ -841,7 +841,7 @@ public sealed class ChartReaderTests
             <c:chart><c:plotArea/></c:chart>
             <c:txPr>
             <a:bodyPr rot="-5400000"/>
-            <a:p><a:pPr><a:defRPr sz="1400" b="1" i="0">
+            <a:p><a:pPr><a:defRPr sz="1400" b="1" i="0" kern="1200">
             <a:solidFill><a:srgbClr val="595959"/></a:solidFill>
             <a:latin typeface="Calibri Light"/>
             </a:defRPr></a:pPr></a:p>
@@ -856,6 +856,23 @@ public sealed class ChartReaderTests
         text.Family.ShouldBe("Calibri Light");
         text.Color.ShouldBe(Rgba.FromRgb(0x59_5959u));
         text.RotationDeg.ShouldBe(-90.0);
+        text.KerningPt.ShouldBe(12.0);
+    }
+
+    /// <summary>A run's own <c>@kern</c> counts, 0 too, and its paragraph's where it states none.</summary>
+    [Fact]
+    public void A_title_runs_kern_is_its_own_before_its_paragraphs()
+    {
+        ChartSpace? model = ChartRun.Model(Wrap("""
+            <c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr kern="1200"/></a:pPr>
+            <a:r><a:rPr kern="0"/><a:t>own</a:t></a:r><a:r><a:rPr sz="1400"/><a:t>paragraph</a:t></a:r></a:p>
+            <a:p><a:r><a:rPr sz="1400"/><a:t>none</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea/>
+            """));
+
+        model.ShouldNotBeNull().Title.ShouldNotBeNull().Runs.ShouldNotBeNull()
+            .Where(static run => run.Text.Trim().Length > 0)
+            .Select(static run => run.Props?.KerningPt)
+            .ShouldBe([0.0, 12.0, null]);
     }
 
     [Fact]

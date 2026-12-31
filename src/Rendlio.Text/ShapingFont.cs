@@ -135,7 +135,7 @@ internal sealed class ShapingFont : IDisposable
     /// The language tag a spec pins for this run, or <see langword="null"/> to leave the buffer
     /// without one. Never the host's.
     /// </param>
-    /// <param name="kerned">What the run states of its kerning (<see cref="StyledRun.Kerned"/>).</param>
+    /// <param name="kerned">Which of <see cref="ShapingFeatures"/>' sets the run takes.</param>
     /// <returns>The shaped glyphs, in visual order, with their positions in design units.</returns>
     internal ShapedGlyphs Shape(string text, Script script, Language? language = null, bool? kerned = null)
     {
@@ -167,6 +167,11 @@ internal sealed class ShapingFont : IDisposable
 
         return new ShapedGlyphs(infos, positions);
     }
+
+    /// <summary>Whether the face has a glyph for a character.</summary>
+    /// <param name="character">The character, of the basic plane.</param>
+    /// <returns><see langword="false"/> when <c>cmap</c> names none, or one the face does not have.</returns>
+    internal bool Holds(char character) => _font.TryGetNominalGlyph(character, out uint glyph) && glyph < _glyphCount;
 
     /// <inheritdoc/>
     public void Dispose()

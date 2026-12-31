@@ -206,7 +206,7 @@ features:
   - { id: F-TXT-metric-subst,     area: TXT, title: "metric substitution map (Calibri, Cambria, Aptos, Arial, Times, Courier New, Segoe UI, Georgia)", milestone: M1, fs: FS-06, fixtures: [TXT/resolve-metric-subst, TXT/resolve-aptos, TXT/resolve-liberation, TXT/resolve-selawik-gelasio] }
   - { id: F-TXT-resolution,       area: TXT, title: "font resolution pipeline with honest substitution reporting", milestone: M1, fs: FS-06, fixtures: [TXT/resolve-fonts-dir, TXT/resolve-fstype-restricted, TXT/family-class-fallback] }
   - { id: F-TXT-rtl,              area: TXT, title: "UAX#9 bidi + RTL alignment flip",                          milestone: M4,  fs: FS-06, fixtures: [TXT/rtl-detect-m1] }
-  - { id: F-TXT-shaping,          area: TXT, title: "HarfBuzz shaping, kerning, standard ligatures",            milestone: M1,  fs: FS-06, fixtures: [TXT/shape-kern-liga] }
+  - { id: F-TXT-shaping,          area: TXT, title: "HarfBuzz shaping, pairs kerned where Excel kerns them",      milestone: M1,  fs: FS-06, fixtures: [TXT/shape-kern-liga] }
   - { id: F-TXT-strike,           area: TXT, title: "strikethrough",                                            milestone: M1,  fs: FS-06, fixtures: [TXT/underline-variants] }
   - { id: F-TXT-subset,           area: TXT, title: "deterministic glyph subsetting for embedding",             milestone: M1,  fs: FS-06, fixtures: [TXT/subset-determinism] }
   - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: M1,  fs: FS-06, fixtures: [TXT/synthetic-bold, TXT/synthetic-oblique] }

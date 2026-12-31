@@ -5,20 +5,26 @@ namespace Rendlio.Text.Tests;
 
 /// <summary>
 /// FS-06 §6 steps 4 to 7 — font itemization and the M1 fallback chain, shaping with the §6.5
-/// feature set, glyph emission, and the missing-glyph report.
+/// feature sets, glyph emission, and the missing-glyph report.
 /// </summary>
 public sealed class TextShaperTests
 {
-    [Fact]
-    public void The_feature_set_is_exactly_the_six_flags_FS_06_65_states()
+    /// <summary>
+    /// The three sets of §6.5, so that a flag flipped without the FS text moving fails here rather than quietly
+    /// changing every golden: a cell's text, a stretch that is kerned, and a script whose letters join.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 0u, 0u)]
+    [InlineData(true, 1u, 0u)]
+    [InlineData(null, 1u, 1u)]
+    public void The_feature_sets_are_exactly_the_flags_FS_06_65_states(bool? kerned, uint kerning, uint joined)
     {
-        // Recorded to verify, not measured — FS-06 OPEN-3. The assertion exists so that a flag
-        // flipped without the FS text moving fails here rather than quietly changing every golden.
-        ShapingFeatures.Describe().ShouldBe(
+        ShapingFeatures.Describe(kerned).ShouldBe(
         [
-            ("kern", 1u),
-            ("liga", 1u),
-            ("calt", 1u),
+            ("kern", kerning),
+            ("liga", joined),
+            ("clig", joined),
+            ("calt", joined),
             ("dlig", 0u),
             ("hlig", 0u),
             ("smcp", 0u),
@@ -26,7 +32,7 @@ public sealed class TextShaperTests
     }
 
     [Fact]
-    public void The_kerning_pair_and_the_standard_ligature_both_fire()
+    public void No_pair_is_kerned_and_no_two_letters_are_joined()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
@@ -39,22 +45,20 @@ public sealed class TextShaperTests
             CarlitoTables.CapitalA,
             CarlitoTables.CapitalV,
             CarlitoTables.Space,
-            CarlitoTables.FiLigature,
+            CarlitoTables.SmallF,
+            CarlitoTables.SmallI,
         ]);
 
-        // The ligature: five characters, four glyphs, and f + i is the one that merged.
-        op.Glyphs.Count.ShouldBe(4);
-        op.Glyphs.Select(glyph => glyph.Gid).ShouldNotContain(CarlitoTables.SmallF);
-        op.Glyphs.Select(glyph => glyph.Gid).ShouldNotContain(CarlitoTables.SmallI);
-
-        // The kerning pair: A's advance is its hmtx advance plus GPOS's pair adjustment, which is
-        // what makes it falsifiable — an unkerned run would report the hmtx advance alone.
-        op.Glyphs[0].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceA + CarlitoTables.KernAV));
-        op.Glyphs[0].AdvPt.ShouldNotBe(CarlitoTables.Pt(CarlitoTables.AdvanceA));
-
-        op.Glyphs[1].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceV));
-        op.Glyphs[2].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceSpace));
-        op.Glyphs[3].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceFiLigature));
+        // Each letter at its own hmtx advance: A without GPOS's adjustment for the V behind it, and f and i
+        // without GSUB's one glyph for the two.
+        op.Glyphs.Select(glyph => glyph.AdvPt).ShouldBe(
+        [
+            CarlitoTables.Pt(CarlitoTables.AdvanceA),
+            CarlitoTables.Pt(CarlitoTables.AdvanceV),
+            CarlitoTables.Pt(CarlitoTables.AdvanceSpace),
+            CarlitoTables.Pt(CarlitoTables.AdvanceF),
+            CarlitoTables.Pt(CarlitoTables.AdvanceI),
+        ]);
     }
 
     /// <summary>
@@ -107,10 +111,11 @@ public sealed class TextShaperTests
 
         ShapedLine line = run.ShapeText(TextFixtures.ShapedText);
 
-        double expected = CarlitoTables.Pt(CarlitoTables.AdvanceA + CarlitoTables.KernAV)
+        double expected = CarlitoTables.Pt(CarlitoTables.AdvanceA)
             + CarlitoTables.Pt(CarlitoTables.AdvanceV)
             + CarlitoTables.Pt(CarlitoTables.AdvanceSpace)
-            + CarlitoTables.Pt(CarlitoTables.AdvanceFiLigature);
+            + CarlitoTables.Pt(CarlitoTables.AdvanceF)
+            + CarlitoTables.Pt(CarlitoTables.AdvanceI);
 
         line.AdvancePt.ShouldBe(expected);
         line.RunAdvancesPt.ShouldHaveSingleItem().ShouldBe(expected);
@@ -157,8 +162,8 @@ public sealed class TextShaperTests
         using var run = new ShaperRun(TestOptions.Default);
 
         ShapedLine line = run.Shape(
-            ShapedRuns.Of("A"),
-            ShapedRuns.Of("V"),
+            ShapedRuns.Of("A") with { Kerned = true },
+            ShapedRuns.Of("V") with { Kerned = true },
             ShapedRuns.Of(" "));
 
         line.Ops.Count.ShouldBe(3);
@@ -209,22 +214,21 @@ public sealed class TextShaperTests
     }
 
     [Fact]
-    public void The_cluster_map_keeps_a_ligature_whole()
+    public void The_cluster_map_has_a_glyph_for_each_letter()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
         ShapedLine line = run.ShapeText(TextFixtures.ShapedText);
 
-        // FS-06 §11.6's gid -> unicode handoff reads this: the ligature's cluster covers both
-        // characters and points at the one glyph that replaced them, which is what makes the map
-        // ligature-safe.
+        // FS-06 §11.6's gid -> unicode handoff reads this: f and i are two clusters with a glyph each.
         IReadOnlyList<ShapedCluster> clusters = line.Runs.ShouldHaveSingleItem().Clusters;
         clusters.ShouldBe(
         [
             new ShapedCluster(0, 1, 0, 1),
             new ShapedCluster(1, 1, 1, 1),
             new ShapedCluster(2, 1, 2, 1),
-            new ShapedCluster(3, 2, 3, 1),
+            new ShapedCluster(3, 1, 3, 1),
+            new ShapedCluster(4, 1, 4, 1),
         ]);
     }
 

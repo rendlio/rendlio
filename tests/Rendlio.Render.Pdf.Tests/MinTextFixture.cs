@@ -51,7 +51,7 @@ internal static class MinTextFixture
     internal const string HandoffFile = "font-0.handoff.json";
 
     /// <summary>The index, among the page's text ops, of the run whose last glyph carries the <c>dx</c>.</summary>
-    internal const int LigatureRun = 1;
+    internal const int ComposedRun = 1;
 
     /// <summary>The index, among the page's text ops, of the run whose middle glyph carries the <c>dy</c>.</summary>
     internal const int RaisedRun = 2;

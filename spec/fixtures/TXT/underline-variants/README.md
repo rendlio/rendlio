@@ -144,17 +144,14 @@ Two notes on that table, both load-bearing:
 
 **The horizontal geometry: FS-06 §6's own output.** §8's claim about the span is that it *is* the
 run's advance — `rect.w == ShapedLine.RunAdvancesPt[i]` — so the advances are not re-derived here.
-Where they come from is `TXT/shape-kern-liga`, which pins Carlito's `hmtx` advances and its `kern` and
-`liga` behaviour against the font's own tables. Two consequences worth stating, because a reader
-checking the golden by hand will hit both: **these strings kern** (`c`+`c` in `Accounting` adjusts by
-−17 design units) and **`t`+`i` ligates** to gid 2210 under the `liga` feature §6.5 switches on, so
-`A6`'s `tiny` shapes to three glyphs and `A3`'s sixteen characters to fifteen. Both belong to §6.5 and
-its OPEN-3, not to §8: if that feature set ever moves, this golden's widths move with it and every
-geometric assertion in the suite still holds, because each is written against `RunAdvancesPt` rather
-than against a number.
+Where they come from is `TXT/shape-kern-liga`, which pins Carlito's `hmtx` advances against the font's
+own tables: a cell's letters stand at those advances, unkerned and unjoined (§6.5), so `A6`'s `tiny`
+shapes to four glyphs and `A3`'s sixteen characters to sixteen. That belongs to §6.5, not to §8: if it
+ever moves, this golden's widths move with it and every geometric assertion in the suite still holds,
+because each is written against `RunAdvancesPt` rather than against a number.
 
-`A7` is the one cell whose widths are fully derivable from the table above plus two `hmtx` readings,
-because both its runs are a single character and nothing can kern or ligate across a run boundary:
+`A7` is the cell whose widths take the fewest readings beside the table above, because both its runs are
+a single character:
 `x` is gid 138 at 887 units and `2` is gid 401 at 1038.
 
 **The geometry: FS-06 §8 restated, at the sizes the workbook asks for.** With

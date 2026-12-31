@@ -7,16 +7,16 @@ begincmap
 1 begincodespacerange
 <0000> <FFFF>
 endcodespacerange
-19 beginbfchar
+20 beginbfchar
 <0002> <0020>
+<0007> <0043>
 <000F> <0048>
 <001B> <004F>
-<001E> <0050>
 <0024> <0054>
 <002D> <0061>
-<0043> <00660069>
+<003D> <0066>
 <006F> <006F>
-<0075> <0072>
+<0076> <0073>
 <007C> <0074>
 <0137> <002C>
 <013A> <002E>
@@ -27,6 +27,7 @@ endcodespacerange
 <0193> <0034>
 <0194> <0035>
 <0474> <006C>
+<07D7> <00650301>
 endbfchar
 endcmap
 CMapName currentdict /CMap defineresource pop

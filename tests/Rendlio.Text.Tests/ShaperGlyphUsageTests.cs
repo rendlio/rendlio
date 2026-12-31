@@ -35,10 +35,10 @@ namespace Rendlio.Text.Tests;
 public sealed class ShaperGlyphUsageTests
 {
     /// <summary>
-    /// A string whose clusters reach a ligature and several ordinary glyphs, so a lost recording is
+    /// A string with a cluster of two characters and several ordinary glyphs, so a lost recording is
     /// visible as a missing gid rather than hidden behind another cluster having added the same one.
     /// </summary>
-    private const string DrawnText = "Profit";
+    private const string DrawnText = "Cafe\u0301s";
 
     [Fact]
     public void Shape_records_every_gid_it_drew_into_the_shapers_own_union()
@@ -52,9 +52,9 @@ public sealed class ShaperGlyphUsageTests
         usage.FontIds.ShouldBe([fontId]);
         usage.RetainedGids(fontId).ShouldBe(Retained(line.Ops));
 
-        // FS-06 §11.6's lead-glyph rule came with the gids: Carlito draws "fi" as one glyph, and the
-        // cluster map the shaper recorded is what maps it back to the two letters it was typed as.
-        usage.GidToUnicode(fontId)[line.Ops[0].Glyphs[3].Gid].ShouldBe("fi");
+        // FS-06 §11.6's lead-glyph rule came with the gids: Carlito draws e + U+0301 as one glyph, and the
+        // cluster map the shaper recorded is what maps it back to the two characters it was typed as.
+        usage.GidToUnicode(fontId)[line.Ops[0].Glyphs[3].Gid].ShouldBe("e\u0301");
     }
 
     [Fact]

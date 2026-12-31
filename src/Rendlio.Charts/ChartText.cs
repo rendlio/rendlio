@@ -104,6 +104,15 @@ internal sealed class ChartText
     internal static double Size(TextProps? props, double defaultSizePt) =>
         props?.SizePt is { } size && double.IsFinite(size) && size > 0.0 ? size : defaultSizePt;
 
+    /// <summary>
+    /// Whether a title's pairs of letters are kerned (§7): from the size its <c>@kern</c> states on, or
+    /// <see langword="null"/>, which leaves it to the signs of FS-06 §6 step 5.
+    /// </summary>
+    /// <param name="kerningPt">What <c>@kern</c> states, in points, or <see langword="null"/>.</param>
+    /// <param name="sizePt">The size the title is drawn at.</param>
+    internal static bool? Kerned(double? kerningPt, double sizePt) =>
+        kerningPt is > 0.0 and var least && least <= sizePt ? true : null;
+
     /// <summary>One text's colour, with <c>c:txPr</c>'s override applied over §7's default.</summary>
     /// <param name="props">The properties the file states, or <see langword="null"/>.</param>
     /// <returns>The colour.</returns>
@@ -151,6 +160,7 @@ internal sealed class ChartText
     /// <param name="text">The string.</param>
     /// <param name="key">The font request.</param>
     /// <param name="sizePt">The size, in points.</param>
+    /// <param name="kerned">What <see cref="Kerned"/> says of a title. Every other text is never kerned (§7).</param>
     /// <returns>The advance, in points; zero for the empty string.</returns>
     /// <remarks>
     /// Through <see cref="TextShaper.Measure"/> rather than <see cref="TextShaper.Shape"/>: §4's
@@ -158,11 +168,11 @@ internal sealed class ChartText
     /// the clip, a label the skipping formula drops — and measuring does not put its gids in FS-06
     /// §11.1's subset union.
     /// </remarks>
-    internal double Measure(string text, FontKey key, double sizePt) =>
+    internal double Measure(string text, FontKey key, double sizePt, bool? kerned = false) =>
         text.Length == 0
             ? 0.0
             : _context.Shaper.Measure(
-                [new StyledRun(text, key, sizePt, DefaultColor.Value)],
+                [new StyledRun(text, key, sizePt, DefaultColor.Value) { Kerned = kerned }],
                 _location).AdvancePt;
 
     /// <summary>
@@ -202,6 +212,7 @@ internal sealed class ChartText
     /// <param name="color">The colour.</param>
     /// <param name="xPt">Where the run starts, in sheet points.</param>
     /// <param name="baselinePt">The baseline, in sheet points.</param>
+    /// <param name="kerned">As <see cref="Measure"/> takes it.</param>
     /// <returns>The ops, already at that origin; empty for the empty string.</returns>
     internal IReadOnlyList<IrOp> Draw(
         string text,
@@ -209,7 +220,8 @@ internal sealed class ChartText
         double sizePt,
         Rgba color,
         double xPt,
-        double baselinePt)
+        double baselinePt,
+        bool? kerned = false)
     {
         if (text.Length == 0)
         {
@@ -217,7 +229,7 @@ internal sealed class ChartText
         }
 
         ShapedLine line = _context.Shaper.Shape(
-            [new StyledRun(text, key, sizePt, color.Value)],
+            [new StyledRun(text, key, sizePt, color.Value) { Kerned = kerned }],
             _location);
 
         var ops = new List<IrOp>(line.Ops.Count);
@@ -312,6 +324,7 @@ internal sealed class ChartText
     /// <param name="degrees">The turn, clockwise.</param>
     /// <param name="pivot">The point the line turns about: x along the line from its start, y down from its baseline.</param>
     /// <param name="anchor">Where that point goes.</param>
+    /// <param name="kerned">As <see cref="Measure"/> takes it.</param>
     /// <returns>
     /// The ops, or <see langword="null"/> when a face the shaper resolved has no outlines to turn.
     /// </returns>
@@ -322,12 +335,13 @@ internal sealed class ChartText
         Rgba color,
         double degrees,
         (double X, double Y) pivot,
-        (double X, double Y) anchor)
+        (double X, double Y) anchor,
+        bool? kerned = false)
     {
         double cos = ChartMath.Cos(degrees);
         double sin = ChartMath.Sin(degrees);
         var turned = new List<IrOp>();
-        foreach (IrTextOp op in Draw(text, key, sizePt, color, 0.0, 0.0).OfType<IrTextOp>())
+        foreach (IrTextOp op in Draw(text, key, sizePt, color, 0.0, 0.0, kerned).OfType<IrTextOp>())
         {
             ResolvedFont face = _context.Fonts.GetFace(op.FontId);
             if (face.FontBytes is not { Length: > 0 } || !GlyphOutlineSource.TryOpen(face, out GlyphOutlineSource? outlines))
@@ -523,7 +537,10 @@ internal sealed class ChartText
                     segment.Text[(from - offset)..(to - offset)],
                     segment.Font,
                     segment.SizePt,
-                    segment.Color.Value));
+                    segment.Color.Value)
+                {
+                    Kerned = segment.Kerned,
+                });
             }
 
             offset += segment.Text.Length;
@@ -584,4 +601,5 @@ internal sealed class ChartText
 /// <param name="Font">The face it is shaped in.</param>
 /// <param name="SizePt">Its size, in points.</param>
 /// <param name="Color">Its colour.</param>
-internal readonly record struct TextSegment(string Text, FontKey Font, double SizePt, Rgba Color);
+/// <param name="Kerned">What <see cref="ChartText.Kerned"/> says of it.</param>
+internal readonly record struct TextSegment(string Text, FontKey Font, double SizePt, Rgba Color, bool? Kerned);

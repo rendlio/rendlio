@@ -22,7 +22,7 @@ namespace Rendlio.Harness;
 /// </para>
 /// <para>
 /// <b>Why the letters are cut into runs by glyph count.</b> PdfPig returns the page's letters in
-/// content order, one letter per glyph shown — a ligature is one glyph and one letter, whose value
+/// content order, one letter per glyph shown — e + U+0301 is one glyph and one letter, whose value
 /// is the whole cluster string the CMap maps it to. The emitter writes one <c>BT…ET</c> per run in
 /// op order (FS-07 §4), so the letters of run <em>k</em> are the next <c>glyphs.Length</c> letters
 /// after run <em>k − 1</em>'s, and the comparison is exact rather than a word-splitting heuristic's.
@@ -53,7 +53,7 @@ public sealed class MinTextExtractionTests
         using PdfDocument pdf = Open();
         IReadOnlyList<Letter> letters = pdf.GetPage(1).Letters;
 
-        letters.Count.ShouldBe(runs.Sum(static run => run.GlyphCount), "one letter per glyph shown — the ligature is one glyph and one letter");
+        letters.Count.ShouldBe(runs.Sum(static run => run.GlyphCount), "one letter per glyph shown — e + U+0301 is one glyph and one letter");
         LettersByRun(letters, runs)
             .Select(static run => string.Concat(run.Select(static letter => letter.Value)))
             .ToList()
@@ -91,17 +91,17 @@ public sealed class MinTextExtractionTests
     }
 
     [Fact]
-    public void The_ligature_comes_back_as_the_two_letters_it_was_typed_as()
+    public void The_composed_letter_comes_back_as_the_two_characters_it_was_typed_as()
     {
-        // FS-06 §11.6's lead-glyph rule through a reader: "Profit" is five glyphs, and the one that
-        // is the fi ligature carries a two-character value in the CMap.
+        // FS-06 §11.6's lead-glyph rule through a reader: the second run is five glyphs, and the one that
+        // is e + U+0301 carries a two-character value in the CMap.
         List<SourceRun> runs = SourceRuns();
         using PdfDocument pdf = Open();
-        List<Letter> profit = LettersByRun(pdf.GetPage(1).Letters, runs)[1];
+        List<Letter> composed = LettersByRun(pdf.GetPage(1).Letters, runs)[1];
 
-        profit.Count.ShouldBe(5);
-        profit.Select(static letter => letter.Value).ShouldContain("fi");
-        string.Concat(profit.Select(static letter => letter.Value)).ShouldBe("Profit");
+        composed.Count.ShouldBe(5);
+        composed.Select(static letter => letter.Value).ShouldContain("e\u0301");
+        string.Concat(composed.Select(static letter => letter.Value)).ShouldBe("Cafe\u0301s");
     }
 
     [Fact]

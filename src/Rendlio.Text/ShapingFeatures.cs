@@ -3,43 +3,37 @@ using HarfBuzzSharp;
 namespace Rendlio.Text;
 
 /// <summary>
-/// FS-06 §6 step 5's OpenType feature set — the one place the flags handed to HarfBuzz are written
+/// FS-06 §6 step 5's OpenType features — the one place the flags handed to HarfBuzz are written
 /// down.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The set is <c>kern=1, liga=1, calt=1, dlig=0, hlig=0, smcp=0</c>, exactly as FS-06 §6.5 states
-/// it: kerning, standard ligatures and contextual alternates on; discretionary and historical
-/// ligatures and small caps off. The three that are switched <em>off</em> are stated rather than
-/// omitted on purpose — a feature left out of the list is whatever the font's own
-/// <c>DefaultLangSys</c> turns on, so "no discretionary ligatures" is only true if it is said.
+/// <b>Excel sets a cell letter by letter</b> (measured, FS-06 §6 step 5): no pair is kerned, no ligature
+/// joins two letters and no contextual form takes a letter's place. A stretch that is kerned —
+/// <see cref="KerningSigns"/> says which — still has no ligature. Every feature is stated, those that are off
+/// too: one left out of the list is whatever the font's own <c>DefaultLangSys</c> turns on.
 /// </para>
 /// <para>
-/// <b>Recorded to verify — FS-06 OPEN-3.</b> The FS calls this set a decision to verify, not a
-/// measurement: its discovery task authors a diagnostic font whose <c>kern</c>, <c>liga</c> and
-/// <c>dlig</c> substitutions are visually distinct, renders it in Excel and encodes the confirmed
-/// flags in §6.5. That rig is the oracle harness's work (FS-13), not this front's. <b>Do not tune
-/// these six against a rendering.</b> A flag flipped because a screenshot looked closer is the
-/// silent approximation FS-00 §10 forbids and would also destroy the only thing OPEN-3 can
-/// measure: what this engine did before anyone checked. If a fixture disagrees with Excel, that is
-/// evidence for the OPEN row — record it there and change this list in the same change as the FS
-/// text, never alone.
+/// A script whose letters join or change their place takes <see cref="Joining"/>. What Excel does there has
+/// not been measured (FS-06 OPEN-3).
 /// </para>
 /// <para>
-/// Applied globally over each shaped run: HarfBuzz's two-argument <c>Feature(tag, value)</c>
-/// constructor spans the whole buffer, which is what "features" means in §6.5 — a set for the run,
-/// not a range inside it.
+/// Applied over each whole shaped run: HarfBuzz's two-argument <c>Feature(tag, value)</c> constructor spans
+/// the buffer.
 /// </para>
 /// </remarks>
 internal static class ShapingFeatures
 {
-    /// <summary>Kerning — <c>kern</c>, on.</summary>
+    /// <summary>Kerning — <c>kern</c>.</summary>
     internal const string Kerning = "kern";
 
-    /// <summary>Standard ligatures — <c>liga</c>, on.</summary>
+    /// <summary>Standard ligatures — <c>liga</c>.</summary>
     internal const string StandardLigatures = "liga";
 
-    /// <summary>Contextual alternates — <c>calt</c>, on.</summary>
+    /// <summary>Contextual ligatures — <c>clig</c>.</summary>
+    internal const string ContextualLigatures = "clig";
+
+    /// <summary>Contextual alternates — <c>calt</c>.</summary>
     internal const string ContextualAlternates = "calt";
 
     /// <summary>Discretionary ligatures — <c>dlig</c>, off.</summary>
@@ -57,49 +51,57 @@ internal static class ShapingFeatures
     /// <summary>The value that switches a feature off.</summary>
     internal const uint Off = 0;
 
-    /// <summary>
-    /// The six features of FS-06 §6.5, in the order the FS lists them.
-    /// </summary>
-    /// <remarks>
-    /// One shared array rather than one per shaped run: HarfBuzz copies the list into its own shape
-    /// plan and never writes to it, and a run of text is shaped many times per sheet.
-    /// </remarks>
-    internal static readonly Feature[] Fs06Section65 =
+    /// <summary>The scripts whose letters stand one beside the other. Any other is left to <see cref="Joining"/>.</summary>
+    private static readonly HashSet<Script> LetterByLetter =
     [
-        new(Tag.Parse(Kerning), On),
-        new(Tag.Parse(StandardLigatures), On),
-        new(Tag.Parse(ContextualAlternates), On),
+        Script.Common, Script.Inherited, Script.Unknown, Script.Latin, Script.Greek, Script.Cyrillic, Script.Armenian,
+        Script.Georgian, Script.Han, Script.Hiragana, Script.Katakana, Script.Bopomofo, Script.Hangul,
+    ];
+
+    /// <summary>For letters that join: pairs, ligatures and contextual forms on.</summary>
+    /// <remarks>
+    /// One shared array for each set rather than one per shaped run: HarfBuzz copies the list into its own
+    /// shape plan and never writes to it, and a run of text is shaped many times per sheet.
+    /// </remarks>
+    private static readonly Feature[] Joining = Set(kerning: On, joined: On);
+
+    private static readonly Feature[] PairsAlone = Set(kerning: On, joined: Off);
+
+    private static readonly Feature[] Plain = Set(kerning: Off, joined: Off);
+
+    /// <summary>Whether a run of one script is kerned when nothing else says so.</summary>
+    /// <param name="script">The script FS-06 §6 step 2 itemized the run to.</param>
+    /// <returns>
+    /// <see langword="false"/> for one that stands letter by letter, <see langword="null"/> for one that joins.
+    /// </returns>
+    internal static bool? KernedOf(Script script) => LetterByLetter.Contains(script) ? false : null;
+
+    /// <summary>The features of one run.</summary>
+    /// <param name="kerned">
+    /// Whether its pairs are kerned, no two letters joined; <see langword="null"/> for a script that joins.
+    /// </param>
+    /// <returns>The set, every feature stated.</returns>
+    internal static Feature[] Of(bool? kerned) => kerned switch
+    {
+        null => Joining,
+        true => PairsAlone,
+        false => Plain,
+    };
+
+    /// <summary>One set as (tag, value) pairs, which a test can state without HarfBuzz's own types.</summary>
+    /// <param name="kerned">As <see cref="Of"/> takes it.</param>
+    /// <returns>The pairs, in the order FS-06 §6 step 5 lists them.</returns>
+    internal static IReadOnlyList<(string Tag, uint Value)> Describe(bool? kerned) =>
+        [.. Of(kerned).Select(static feature => (feature.Tag.ToString(), feature.Value))];
+
+    private static Feature[] Set(uint kerning, uint joined) =>
+    [
+        new(Tag.Parse(Kerning), kerning),
+        new(Tag.Parse(StandardLigatures), joined),
+        new(Tag.Parse(ContextualLigatures), joined),
+        new(Tag.Parse(ContextualAlternates), joined),
         new(Tag.Parse(DiscretionaryLigatures), Off),
         new(Tag.Parse(HistoricalLigatures), Off),
         new(Tag.Parse(SmallCapitals), Off),
     ];
-
-    /// <summary>The features of a run that states its own kerning (<see cref="StyledRun.Kerned"/>).</summary>
-    /// <param name="kerned">What the run states.</param>
-    /// <returns><see cref="Fs06Section65"/> for a run that states nothing.</returns>
-    internal static Feature[] Of(bool? kerned) => kerned switch
-    {
-        null => Fs06Section65,
-        true => PairsAlone,
-        false => Neither,
-    };
-
-    private static readonly Feature[] PairsAlone = Unjoined(On);
-
-    private static readonly Feature[] Neither = Unjoined(Off);
-
-    private static Feature[] Unjoined(uint kerning) =>
-    [
-        new(Tag.Parse(Kerning), kerning),
-        new(Tag.Parse(StandardLigatures), Off),
-        .. Fs06Section65[2..],
-    ];
-
-    /// <summary>
-    /// The set as (tag, value) pairs — the shape an assertion can state FS-06 §6.5 in without
-    /// reaching for HarfBuzz's own types.
-    /// </summary>
-    /// <returns>The six pairs, in FS order.</returns>
-    internal static IReadOnlyList<(string Tag, uint Value)> Describe() =>
-        [.. Fs06Section65.Select(static feature => (feature.Tag.ToString(), feature.Value))];
 }

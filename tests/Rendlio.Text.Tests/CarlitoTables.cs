@@ -23,6 +23,11 @@ namespace Rendlio.Text.Tests;
 /// </remarks>
 internal static class CarlitoTables
 {
+    /// <summary>The face itself, for a test that asks it what no cell's text does (FS-06 §6.5).</summary>
+    /// <returns>The opened face, which the caller closes.</returns>
+    internal static ShapingFont Open() => ShapingFont.Open(BundledFonts.Faces
+        .Single(static face => face is { Family: ShapedRuns.BundledFamily, Bold: false, Italic: false }).ReadBytes());
+
     /// <summary><c>head.unitsPerEm</c>.</summary>
     internal const int UnitsPerEm = 2048;
 

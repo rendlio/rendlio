@@ -199,10 +199,12 @@ public sealed class VerticalStackTests
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The control: the same two characters, the same font, the same feature set — on a line.
-        ShapedLine horizontal = run.ShapeText("fi");
-        horizontal.Ops.SelectMany(static op => op.Glyphs).Select(static glyph => glyph.Gid)
-            .ShouldBe([CarlitoTables.FiLigature]);
+        // The control: the same two characters in the same font, asked for its ligatures.
+        using (ShapingFont font = CarlitoTables.Open())
+        {
+            font.Shape("fi", HarfBuzzSharp.Script.Latin, kerned: null).Infos.ShouldHaveSingleItem()
+                .Codepoint.ShouldBe((uint)CarlitoTables.FiLigature);
+        }
 
         ShapedVerticalText stack = run.ShapeVertical("fi");
 
@@ -219,8 +221,8 @@ public sealed class VerticalStackTests
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The control: on a line, GPOS kern pulls V towards A by 89 design units.
-        ShapedLine horizontal = run.ShapeText("AV");
+        // The control: on a line that is kerned, GPOS kern pulls V towards A by 89 design units.
+        ShapedLine horizontal = run.Shape(ShapedRuns.Of("AV") with { Kerned = true });
         horizontal.Ops.SelectMany(static op => op.Glyphs).First().AdvPt
             .ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceA + CarlitoTables.KernAV));
 

@@ -471,8 +471,7 @@ public sealed class TextShaper : IDisposable
     /// <para>
     /// <b>Isolation is structural, not asserted.</b> A cluster reaches HarfBuzz as a buffer holding
     /// that cluster and nothing else, so §6.5's <c>kern</c> and <c>liga</c> have no neighbour to
-    /// reach — an <c>f</c> and an <c>i</c> that would ligate on a horizontal line cannot here, because
-    /// they are never in the same buffer. That is what §9's "no cross-cluster ligatures/kerning"
+    /// reach. That is what §9's "no cross-cluster ligatures/kerning"
     /// asks for, and it costs one shaping call per cluster instead of one per run.
     /// </para>
     /// <para>
@@ -894,7 +893,20 @@ public sealed class TextShaper : IDisposable
 
             ResolvedFont primary = _fonts.Resolve(run.Font, location);
 
+            List<(ScriptSpan Script, List<FontRun> Runs)> spans = [];
             foreach (ScriptSpan script in ScriptItemizer.Itemize(text))
+            {
+                spans.Add((script, ItemizeFonts(text, script, run, primary, location, report)));
+            }
+
+            // FS-06 §6.5, once the fonts are settled: a stretch in the run's own face that holds one of the
+            // signs is kerned. The stored text is asked, because a line feed is one of them.
+            if (run.Kerned is null && KerningSigns.In(run.Text) is { Count: > 0 } signs)
+            {
+                KernStretches(text, spans, primary, signs);
+            }
+
+            foreach ((ScriptSpan script, List<FontRun> fontRuns) in spans)
             {
                 // FS-06 §10's subject is the script RUN, so the question is asked once per span
                 // and answered from what the whole span shaped to — not per op, which §6.4 may
@@ -902,7 +914,7 @@ public sealed class TextShaper : IDisposable
                 bool cjkSpan = CjkScripts.Includes(script.Script);
                 bool spanUncovered = false;
 
-                foreach (FontRun fontRun in ItemizeFonts(text, script, run, primary, location, report))
+                foreach (FontRun fontRun in fontRuns)
                 {
                     if (fontRun.Glyphs.Count == 0)
                     {
@@ -1031,7 +1043,8 @@ public sealed class TextShaper : IDisposable
         bool report)
     {
         string spanText = text.Substring(script.Start, script.Length);
-        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script, kerned: run.Kerned);
+        bool? kerned = run.Kerned ?? ShapingFeatures.KernedOf(script.Script);
+        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script, kerned: kerned);
         List<ShapedCluster> clusters = ClustersOf(shaped, spanText);
 
         List<CoverageRange> ranges = CoverageRanges(shaped, clusters, spanText);
@@ -1076,11 +1089,108 @@ public sealed class TextShaper : IDisposable
             }
 
             string runText = spanText[start..end];
-            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script, kerned: run.Kerned)));
+            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script, kerned: kerned)));
             start = end;
         }
 
         return runs;
+    }
+
+    /// <summary>
+    /// FS-06 §6 step 5: shapes each stretch of the run's own face that holds a sign once more, with its pairs
+    /// kerned. A stretch goes on over a change of script and ends where the face changes.
+    /// </summary>
+    /// <param name="text">The run's filtered text.</param>
+    /// <param name="spans">Its script spans in text order, whose shaping is replaced.</param>
+    /// <param name="primary">The run's own face. A sign it has no glyph for kerns nothing.</param>
+    /// <param name="signs">Where the signs stand in the text.</param>
+    private void KernStretches(
+        string text,
+        List<(ScriptSpan Script, List<FontRun> Runs)> spans,
+        ResolvedFont primary,
+        IReadOnlyList<SignPlace> signs)
+    {
+        HashSet<int> ends = [.. signs.Select(static sign => sign.End)];
+        List<(Script Script, List<FontRun> Runs, int Index, int Offset)> stretch = [];
+        int start = 0;
+        int end = 0;
+        int next = 0;
+        foreach ((ScriptSpan script, List<FontRun> runs) in spans)
+        {
+            for (int index = 0; index < runs.Count; index++)
+            {
+                int length = runs[index].Text.Length;
+                if (runs[index].Font.IrFontId == primary.IrFontId)
+                {
+                    stretch.Add((script.Script, runs, index, end));
+                }
+                else
+                {
+                    KernStretch();
+                    start = end + length;
+                }
+
+                end += length;
+            }
+        }
+
+        KernStretch();
+
+        void KernStretch()
+        {
+            // Both come in text order: the first held sign that is not before the stretch is in it, or none is.
+            while (next < signs.Count && (signs[next].Start < start || !IsHeld(signs[next])))
+            {
+                next++;
+            }
+
+            if (next < signs.Count && signs[next].End <= end)
+            {
+                foreach ((Script script, List<FontRun> runs, int index, int offset) in stretch)
+                {
+                    if (ShapingFeatures.KernedOf(script) is not null)
+                    {
+                        runs[index] = runs[index] with { Glyphs = Kerned(runs[index], script, offset, ends) };
+                    }
+                }
+            }
+
+            stretch.Clear();
+        }
+
+        bool IsHeld(SignPlace sign) => sign.Start == sign.End || FontFor(primary).Holds(text[sign.Start]);
+    }
+
+    /// <summary>
+    /// One run with its pairs kerned, but not a sign with what follows it, nor the blank after a sign with the
+    /// letter after that (measured).
+    /// </summary>
+    /// <param name="run">The run as it is without.</param>
+    /// <param name="script">Its script.</param>
+    /// <param name="offset">Where it starts in the filtered text.</param>
+    /// <param name="ends">Where the signs of that text end.</param>
+    private ShapedGlyphs Kerned(FontRun run, Script script, int offset, HashSet<int> ends)
+    {
+        ShapedGlyphs kerned = FontFor(run.Font).Shape(run.Text, script, kerned: true);
+
+        // The two sets differ in the kerning alone, so glyph for glyph they are the same, unless a font hides
+        // a substitution under that name.
+        if (kerned.Count == run.Glyphs.Count)
+        {
+            for (int index = 0; index < kerned.Count - 1; index++)
+            {
+                int left = ClusterIndex(kerned.Infos[index].Cluster, run.Text.Length);
+                int right = ClusterIndex(kerned.Infos[index + 1].Cluster, run.Text.Length);
+                if (ends.Contains(offset + right) || (IsBlank(left) && ends.Contains(offset + left)))
+                {
+                    kerned.Positions[index].XAdvance = run.Glyphs.Positions[index].XAdvance;
+                }
+            }
+        }
+
+        return kerned;
+
+        bool IsBlank(int at) => at < run.Text.Length && run.Text[at] == ' ';
     }
 
     /// <summary>Where each cluster of one range starts in the span, and at the end where the range ends.</summary>

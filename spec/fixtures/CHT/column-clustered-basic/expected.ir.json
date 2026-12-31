@@ -3268,14 +3268,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 229.0078,
+          "xPt": 228.8686,
           "yBaselinePt": 364.0545,
           "dir": "ltr",
           "unicode": "East",
           "glyphs": [
             {
               "gid": 11,
-              "advPt": 4.7168,
+              "advPt": 4.8828,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -3287,7 +3287,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -3304,14 +3304,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 274.4557,
+          "xPt": 274.2164,
           "yBaselinePt": 364.0545,
           "dir": "ltr",
           "unicode": "West",
           "glyphs": [
             {
               "gid": 41,
-              "advPt": 8.5303,
+              "advPt": 8.8965,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -3323,7 +3323,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },

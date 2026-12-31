@@ -4717,14 +4717,14 @@
           "fontId": 1,
           "sizePt": 18,
           "rgba": "#000000ff",
-          "xPt": 189.9715,
+          "xPt": 189.6376,
           "yBaselinePt": 150.8338,
           "dir": "ltr",
           "unicode": "Tiny",
           "glyphs": [
             {
               "gid": 55,
-              "advPt": 10.3271,
+              "advPt": 10.9951,
               "dxPt": 0,
               "dyPt": 0
             },

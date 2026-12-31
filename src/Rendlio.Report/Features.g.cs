@@ -671,7 +671,7 @@ public static class Features
     /// <summary>UAX#9 bidi + RTL alignment flip (FS-06, milestone M4).</summary>
     public const string F_TXT_Rtl = "F-TXT-rtl";
 
-    /// <summary>HarfBuzz shaping, kerning, standard ligatures (FS-06, milestone M1).</summary>
+    /// <summary>HarfBuzz shaping, pairs kerned where Excel kerns them (FS-06, milestone M1).</summary>
     public const string F_TXT_Shaping = "F-TXT-shaping";
 
     /// <summary>strikethrough (FS-06, milestone M1).</summary>

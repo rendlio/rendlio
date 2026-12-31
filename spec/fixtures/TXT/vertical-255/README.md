@@ -26,7 +26,7 @@ The cell's text is **four code units and three grapheme clusters**, which is the
 | cluster | code points | why it is here |
 |---|---|---|
 | 0 | U+0065 `e` + U+0301 COMBINING ACUTE ACCENT | **Two code points, one cluster.** UAX #29 rule GB9 keeps an Extend with its base, and Carlito composes the pair into one glyph. A segmentation that walked code points would stack a bare `e` above a floating accent — two baselines where §9 states one. |
-| 1 | U+0066 `f` | **Two clusters that would otherwise be one glyph.** On a horizontal line FS-06 §6.5's `liga` replaces `f` + `i` with the single `fi` glyph, which `TXT/shape-kern-liga` pins in this same font. §9 says each cluster is shaped in isolation, so here they must not. |
+| 1 | U+0066 `f` | **Two clusters that this font would draw as one glyph.** Its `liga` replaces `f` + `i` with the single `fi` glyph. FS-06 §6.5 does not ask for that on a horizontal line, and here nothing could: §9 shapes each cluster in isolation. |
 | 2 | U+0069 `i` | |
 
 The text is declared in `tests/Rendlio.Text.Tests/TextFixtures.cs` as escapes rather than as literal
@@ -154,8 +154,8 @@ golden quietly. The engine linux-gate leg runs those rows on Ubuntu against the 
 - every placement is §9's rule recomputed from `FontMeasurement.ReadMetrics` and the two caller
   inputs, so the golden and the formula are checked against each other rather than only against the
   file;
-- the same text **on a line** is two glyphs with one baseline, which is what makes three glyphs on
-  three baselines a claim about §9's isolation rather than an observation about a font;
+- the font itself would draw the same text as two glyphs, which is what makes three glyphs on three
+  baselines a claim about §9's isolation rather than an observation about a font;
 - the committed workbook really states `textRotation="255"` on the format the cell selects, and the
   `xf` above it states no rotation at all;
 - the report carries `F-TXT-vertical` `rendered` once and no warning;

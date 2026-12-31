@@ -80,7 +80,7 @@ the engine to them within half a point.
 | sheet | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
 | the five style sheets and `None` | 20.8 | 40.8 | 71.6 | 25.1 | (71.2684, 210.9582) 219.6446 × 166.4647 |
-| `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 210.9582) 211.9493 × 166.4647 |
+| `TextX` | 20.8 | 40.8 | 79.5 | 25.1 | (71.2684, 210.9582) 211.7638 × 166.4647 |
 | `Dates` | 50.5 | 40.8 | 82.7 | 54.8 | (101.0166, 210.9582) 179.2153 × 136.7165 |
 
 `TextX`'s legend holds a wider name, `gamma`. `Dates` carries an axis title on each axis. Its right margin

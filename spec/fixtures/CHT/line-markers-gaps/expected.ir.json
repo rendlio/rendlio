@@ -1628,14 +1628,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 123.2083,
+          "xPt": 122.8983,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Tue",
           "glyphs": [
             {
               "gid": 36,
-              "advPt": 4.2529,
+              "advPt": 4.873,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1658,14 +1658,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 157.1449,
+          "xPt": 156.9618,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Wed",
           "glyphs": [
             {
               "gid": 41,
-              "advPt": 8.5303,
+              "advPt": 8.8965,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1748,7 +1748,7 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 268.4296,
+          "xPt": 268.3832,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Sat",
@@ -1761,7 +1761,7 @@
             },
             {
               "gid": 45,
-              "advPt": 4.6973,
+              "advPt": 4.79,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -3475,7 +3475,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -5106,14 +5106,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 123.2083,
+          "xPt": 122.8983,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Tue",
           "glyphs": [
             {
               "gid": 36,
-              "advPt": 4.2529,
+              "advPt": 4.873,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -5136,14 +5136,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 157.1449,
+          "xPt": 156.9618,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Wed",
           "glyphs": [
             {
               "gid": 41,
-              "advPt": 8.5303,
+              "advPt": 8.8965,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -5226,7 +5226,7 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 268.4296,
+          "xPt": 268.3832,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Sat",
@@ -5239,7 +5239,7 @@
             },
             {
               "gid": 45,
-              "advPt": 4.6973,
+              "advPt": 4.79,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -7259,7 +7259,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -8890,14 +8890,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 123.2083,
+          "xPt": 122.8983,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Tue",
           "glyphs": [
             {
               "gid": 36,
-              "advPt": 4.2529,
+              "advPt": 4.873,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -8920,14 +8920,14 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 157.1449,
+          "xPt": 156.9618,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Wed",
           "glyphs": [
             {
               "gid": 41,
-              "advPt": 8.5303,
+              "advPt": 8.8965,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -9010,7 +9010,7 @@
           "fontId": 0,
           "sizePt": 10,
           "rgba": "#000000ff",
-          "xPt": 268.4296,
+          "xPt": 268.3832,
           "yBaselinePt": 393.0945,
           "dir": "ltr",
           "unicode": "Sat",
@@ -9023,7 +9023,7 @@
             },
             {
               "gid": 45,
-              "advPt": 4.6973,
+              "advPt": 4.79,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -10742,7 +10742,7 @@
             },
             {
               "gid": 118,
-              "advPt": 3.7988,
+              "advPt": 3.9111,
               "dxPt": 0,
               "dyPt": 0
             },

@@ -46,9 +46,9 @@ public sealed record StyledRun(
     VertAlignKind VertAlign = VertAlignKind.Baseline)
 {
     /// <summary>
-    /// Whether the letters stand each at its own advance, joined by no ligature: <see langword="true"/>
-    /// with the font's pairs kerned, <see langword="false"/> without. <see langword="null"/>, a cell's,
-    /// leaves the run to FS-06 §6 step 5's features; the text of a shape states it (FS-19 §7.3).
+    /// Whether the font's pairs of letters are kerned: always, or never. <see langword="null"/>, a cell's and
+    /// a header's, leaves it to FS-06 §6 step 5: only where a control character or one of the signs listed
+    /// there stands. The text of a shape states it (FS-19 §7.3), and that of a chart (FS-05 §7).
     /// </summary>
     public bool? Kerned { get; init; }
 

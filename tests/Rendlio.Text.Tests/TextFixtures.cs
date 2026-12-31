@@ -412,11 +412,11 @@ internal static class TextFixtures
     internal const string ShapedFamily = "Carlito";
 
     /// <summary>
-    /// The text <see cref="ShapeKernLiga"/>'s cell carries: a kerning pair, a space, and a standard
-    /// ligature.
+    /// The text <see cref="ShapeKernLiga"/>'s cell carries: a pair Carlito would kern, a space, and two letters
+    /// it would join. In a cell it does neither (FS-06 §6.5).
     /// </summary>
     /// <remarks>
-    /// Both effects are in Carlito's own tables and were read out of them rather than out of a
+    /// Both are in Carlito's own tables and were read out of them rather than out of a
     /// shaped result — <c>GPOS</c> <c>kern</c> gives A+V an XAdvance of −89 design units and
     /// <c>GSUB</c> <c>liga</c> maps f+i to one glyph. The fixture's <c>README.md</c> records where
     /// each number comes from.
@@ -543,24 +543,23 @@ internal static class TextFixtures
     /// </para>
     /// <list type="bullet">
     /// <item>
-    /// <c>fi</c> is one cluster of two characters, so §11.6's "the whole cluster string to its lead
-    /// glyph" has something to do. Its glyph, 67, is also <b>composite</b> over glyphs 2781, 75 and
-    /// 193 — none of which any shaped run names — so §11.3's closure is exercised by the golden
-    /// path and a subset that emptied those components would paint nothing where the cell has
-    /// letters.
+    /// U+FB01, the <c>fi</c> of the presentation forms. Its glyph, 67, is <b>composite</b> over glyphs 2781, 75
+    /// and 193 — none of which any shaped run names — so §11.3's closure is exercised by the golden path and a
+    /// subset that emptied those components would paint nothing where the cell has letters. No two typed
+    /// letters reach that glyph (§6.5).
     /// </item>
     /// <item>
     /// The space is glyph 2, whose <c>glyf</c> entry is empty in the source font: the one case where
     /// a retained glyph and an emptied one look the same in the rebuilt table, and correctly so.
     /// </item>
     /// <item>
-    /// <c>é</c> is glyph 2007, a second composite, and the only retained mapping above U+007F — so
-    /// §11.4's rebuilt <c>cmap</c> has three non-adjacent code points to segment rather than one
-    /// run.
+    /// <c>e</c> + U+0301 is one cluster of two characters, so §11.6's "the whole cluster string to its lead
+    /// glyph" has something to do. Its glyph is 2007, a second composite, whose own code point is U+00E9 — so
+    /// §11.4's rebuilt <c>cmap</c> has three non-adjacent code points to segment rather than one run.
     /// </item>
     /// </list>
     /// </remarks>
-    internal const string SubsetText = "fi é";
+    internal const string SubsetText = "\uFB01 e\u0301";
 
     /// <summary>
     /// The size every run of <see cref="VertAlignSuperSub"/>'s first two cells asks for — the
@@ -611,11 +610,9 @@ internal static class TextFixtures
     /// where §9 states one.
     /// </item>
     /// <item>
-    /// <b>Two clusters that would be one glyph.</b> <c>f</c> and <c>i</c> are separate clusters, and
-    /// on a horizontal line §6.5's <c>liga</c> turns them into <see cref="CarlitoTables.FiLigature"/>.
-    /// §9 says each cluster is shaped in isolation, so here they must not — which is a claim the same
-    /// two characters in <see cref="SubsetText"/> and <see cref="ShapedText"/> make the other way, in
-    /// the same font, in the same suite.
+    /// <b>Two clusters the font has one glyph for.</b> <c>f</c> and <c>i</c> are separate clusters, and
+    /// Carlito's <c>liga</c> would make them <see cref="CarlitoTables.FiLigature"/>. §9 says each cluster is
+    /// shaped in isolation, so here they are two whatever §6.5 switches on for a line.
     /// </item>
     /// </list>
     /// <para>

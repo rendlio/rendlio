@@ -980,10 +980,12 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 ### 7.2 Wrapping, anchoring and alignment
 
 - **`@wrap="square"`** (or absent): FS-03 §8.5 steps 1–3 over the inset width, through `Rendlio.Text`'s
-  `LineBreaker` and `TextShaper`. No break class is derived here, for §8.5's own reason. Measured
+  `LineBreaker` and `TextShaper`. No break class is derived here. Measured
   (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Wrapping"): a line ends after a space or
-  a hyphen and not after a slash, and, other than in a cell, between two Chinese or Japanese characters
-  (2026-12-31); the spaces it ends with hang over the edge, count for nothing when the
+  a hyphen and not after a slash; after a hyphen whatever follows it, after a dash and, other than in a cell, between
+  two Chinese or Japanese characters as well, and not after U+2010 (measured 2026-12-31); a hyphen without room goes to
+  the next line with its word, where a cell lets it stand over the edge (FS-03 §8.5); the spaces it ends with hang over
+  the edge, count for nothing when the
   line is centred or set to the right, and carry no underline and no strike; and a word wider than the box is
   divided between two characters, whatever `@latinLnBrk` says.
 - **`@wrap="none"`**: hard breaks only, and **no horizontal clip** — the run is drawn whole and
@@ -1046,7 +1048,8 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 - **A pair of letters is kerned only where the run's `@kern` says so** (measured, the same run, sheet
   "Kerning"): a `@kern` above 0 kerns text of its size and larger, the size taken as it is drawn, `@fontScale`
   included; a run with none, or with 0, stands letter by letter at its advances. Letters are never joined into
-  a ligature. §21.1.2.3.9 has it that an absent `@kern` kerns every size; Excel does not.
+  a ligature. A sign that kerns a cell's text (FS-06 §6.5) does nothing here. §21.1.2.3.9 has it that an absent
+  `@kern` kerns every size; Excel does not.
 - **Bullets.** `a:buChar` and `a:buAutoNum` are drawn in the font, the colour and the size of the paragraph's
   first run, at the paragraph's `@marL` and `@indent`, as Excel draws one that has no look of its own. One
   that has a font, a colour or a size of its own is drawn the same way: `approximated`, **W4209**. **It has them

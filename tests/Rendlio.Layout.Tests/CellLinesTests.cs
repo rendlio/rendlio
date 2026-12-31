@@ -226,8 +226,8 @@ public sealed class CellLinesTests
     [InlineData(4, "日本語です。注意", "日本語で", "す。注意")]
     // A hyphen ends a word whatever stands behind it: a digit, a bracket, another hyphen, but not a blank.
     [InlineData(6, "010-1234-5678", "010-", "1234-", "5678")]
-    [InlineData(6, "abcdef-)gh", "abcdef", "-)gh")]
-    [InlineData(3, "영어--일본", "영어-", "-일본")]
+    [InlineData(6, "abcdef-)gh", "abcdef-", ")gh")]
+    [InlineData(3, "영어--일본", "영어--", "일본")]
     [InlineData(4, "abc- def", "abc- ", "def")]
     // A blank does too, beside a bracket, a quotation mark or a unit as well.
     [InlineData(6, "abcd ( efgh ) ij", "abcd ( ", "efgh ) ", "ij")]
@@ -317,6 +317,35 @@ public sealed class CellLinesTests
                 at += Drawn(line).Length;
             }
         }
+    }
+
+    /// <summary>§8.5 step 2 as Excel's pages have it, in a cell and in a text box, at one point per character.</summary>
+    [Theory]
+    [InlineData("ab cd-ef", 5.0, "ab cd-|ef", "ab |cd-ef")] // the hyphen hangs over a cell's edge, not over a box's
+    [InlineData("ab cd-ef", 6.0, "ab cd-|ef", "ab cd-|ef")]
+    [InlineData("ab cd-ef", 4.0, "ab |cd-|ef", "ab |cd-|ef")]
+    [InlineData("ab cd- ef", 5.0, "ab cd- |ef", "ab |cd- |ef")] // and so does the space behind it
+    [InlineData("ab cd", 4.0, "ab |cd", "ab |cd")]
+    [InlineData("ab cd-", 5.0, "ab cd-", "ab |cd-")]
+    [InlineData("abcd-", 3.0, "abc|d-", "abc|d-")]
+    [InlineData("ab--cdef", 3.0, "ab--|cde|f", "ab-|-|cde|f")] // one hyphen hangs, and a line may end between two
+    [InlineData("ab--cdef", 2.0, "ab-|-|cd|ef", "ab|--|cd|ef")]
+    [InlineData("ab-12", 3.0, "ab-|12", "ab-|12")] // whatever follows the hyphen
+    [InlineData("ab-. cd", 3.0, "ab-|. |cd", "ab-|. |cd")]
+    [InlineData("ab cd/ef", 6.0, "ab |cd/ef", "ab |cd/ef")]
+    [InlineData("ab cd\u2013ef", 6.0, "ab |cd\u2013ef", "ab cd\u2013|ef")] // a dash ends no word of a cell
+    [InlineData("ab cd\u2014ef", 6.0, "ab |cd\u2014ef", "ab cd\u2014|ef")]
+    [InlineData("ab cd\u2003ef", 6.0, "ab |cd\u2003ef", "ab cd\u2003|ef")]
+    [InlineData("ab \u4E00\u4E8C\u4E09", 4.0, "ab |\u4E00\u4E8C\u4E09", "ab \u4E00|\u4E8C\u4E09")] // nor do two Han characters
+    [InlineData("\u4E00\u4E8C\u4E09\u3002\u4E00", 3.0, "\u4E00\u4E8C\u4E09|\u3002\u4E00", "\u4E00\u4E8C|\u4E09\u3002\u4E00")]
+    public void A_line_ends_where_Excel_ends_it(string text, double availablePt, string cell, string box)
+    {
+        Divided(Fill(availablePt) with { Cell = true }).ShouldBe(cell);
+        Divided(Fill(availablePt) with { Shape = true }).ShouldBe(box);
+
+        string Divided(LineFill fill) => string.Join(
+            '|',
+            CellLines.Lines([Run(text)], fill, LineShare.None).Select(Drawn));
     }
 
     [Fact]

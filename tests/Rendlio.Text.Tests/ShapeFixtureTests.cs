@@ -4,8 +4,8 @@ using Rendlio.Report;
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/TXT/shape-kern-liga</c> — FS-06 §6.5's feature set doing the two things it is
-/// switched on for, over the text the fixture's workbook carries.
+/// <c>spec/fixtures/TXT/shape-kern-liga</c> — a pair Carlito would kern and two letters it would join, in a
+/// cell: FS-06 §6.5 sets them letter by letter, as Excel does.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +19,7 @@ namespace Rendlio.Text.Tests;
 /// The numbers are checked twice over. Once as bytes, against the committed golden; and once
 /// against <see cref="CarlitoTables"/>, whose every value was read out of the font's own binary
 /// tables rather than captured from this pipeline — so the golden cannot drift into agreeing with a
-/// shaper that has stopped kerning.
+/// shaper that has begun to kern.
 /// </para>
 /// </remarks>
 public sealed class ShapeFixtureTests
@@ -78,36 +78,33 @@ public sealed class ShapeFixtureTests
         IrTextOp op = line.Ops.ShouldHaveSingleItem();
         op.Glyphs.ShouldBe(
         [
-            // A, kerned against the V that follows it: GPOS 'kern' PairPos, −89 design units.
-            new IrGlyph(CarlitoTables.CapitalA, CarlitoTables.Pt(CarlitoTables.AdvanceA + CarlitoTables.KernAV), 0.0, 0.0),
+            // A at its own advance, though GPOS 'kern' holds −89 design units for the V that follows it.
+            new IrGlyph(CarlitoTables.CapitalA, CarlitoTables.Pt(CarlitoTables.AdvanceA), 0.0, 0.0),
             new IrGlyph(CarlitoTables.CapitalV, CarlitoTables.Pt(CarlitoTables.AdvanceV), 0.0, 0.0),
             new IrGlyph(CarlitoTables.Space, CarlitoTables.Pt(CarlitoTables.AdvanceSpace), 0.0, 0.0),
 
-            // f + i as one glyph: GSUB 'liga' LigatureSubst.
-            new IrGlyph(CarlitoTables.FiLigature, CarlitoTables.Pt(CarlitoTables.AdvanceFiLigature), 0.0, 0.0),
+            // f and i as two, though GSUB 'liga' holds one glyph for both.
+            new IrGlyph(CarlitoTables.SmallF, CarlitoTables.Pt(CarlitoTables.AdvanceF), 0.0, 0.0),
+            new IrGlyph(CarlitoTables.SmallI, CarlitoTables.Pt(CarlitoTables.AdvanceI), 0.0, 0.0),
         ]);
     }
 
     [Fact]
-    public void The_two_effects_are_falsifiable_against_the_unshaped_metrics()
+    public void The_font_would_kern_the_pair_and_join_the_letters_if_it_were_asked()
     {
-        using var run = new ShaperRun(TestOptions.Default);
+        // The same text in the same face with the features on: four glyphs, and A nearer to the V. Both differ
+        // from the golden, which is what makes the golden say something.
+        using ShapingFont font = CarlitoTables.Open();
+        ShapedGlyphs joined = font.Shape(TextFixtures.ShapedText, HarfBuzzSharp.Script.Latin, kerned: null);
 
-        ShapedLine line = run.ShapeText(TextFixtures.ShapedText, TextFixtures.ShapedFamily);
-
-        // What the same text would measure with the features off: five glyphs, and A at its plain
-        // hmtx advance. Both differ from the golden, which is what makes the golden say something.
-        IrTextOp op = line.Ops.ShouldHaveSingleItem();
-        op.Glyphs.Count.ShouldBe(4);
-        op.Glyphs[0].AdvPt.ShouldNotBe(CarlitoTables.Pt(CarlitoTables.AdvanceA));
-
-        double unshaped = CarlitoTables.Pt(CarlitoTables.AdvanceA)
-            + CarlitoTables.Pt(CarlitoTables.AdvanceV)
-            + CarlitoTables.Pt(CarlitoTables.AdvanceSpace)
-            + CarlitoTables.Pt(CarlitoTables.AdvanceF)
-            + CarlitoTables.Pt(CarlitoTables.AdvanceI);
-
-        line.AdvancePt.ShouldBeLessThan(unshaped);
+        joined.Infos.Select(static glyph => glyph.Codepoint).ShouldBe(
+        [
+            (uint)CarlitoTables.CapitalA,
+            (uint)CarlitoTables.CapitalV,
+            (uint)CarlitoTables.Space,
+            (uint)CarlitoTables.FiLigature,
+        ]);
+        joined.Positions[0].XAdvance.ShouldBe(CarlitoTables.AdvanceA + CarlitoTables.KernAV);
     }
 
     [Fact]

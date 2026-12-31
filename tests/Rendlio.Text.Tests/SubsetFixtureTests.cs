@@ -277,19 +277,19 @@ public sealed class SubsetFixtureTests
     }
 
     [Fact]
-    public void The_fixtures_handoff_maps_the_ligature_cluster_to_its_lead_glyph()
+    public void The_fixtures_handoff_maps_the_two_character_cluster_to_its_lead_glyph()
     {
-        // FS-06 §11.6. "fi" is one cluster of two characters and one glyph, so the whole string
-        // rides on that glyph — which is what makes a PDF's ToUnicode extract "fi" rather than the
-        // U+FB01 the retained cmap would give on its own. The two rules are complementary here, not
+        // FS-06 §11.6. e + U+0301 is one cluster of two characters and one glyph, so the whole string
+        // rides on that glyph — which is what makes a PDF's ToUnicode extract what was typed rather than
+        // the U+00E9 the retained cmap would give on its own. The two rules are complementary here, not
         // redundant.
         FontSubset subset = SubsetTheFixture();
 
         subset.GidToUnicode.ShouldBe(new Dictionary<ushort, string>
         {
             [CarlitoTables.Space] = " ",
-            [CarlitoTables.FiLigature] = "fi",
-            [CarlitoTables.SmallEAcute] = "é",
+            [CarlitoTables.FiLigature] = "\uFB01",
+            [CarlitoTables.SmallEAcute] = "e\u0301",
         });
     }
 
@@ -316,7 +316,7 @@ public sealed class SubsetFixtureTests
     {
         // Every warning this fixture's suite could see would be §11's, because §1 answers the
         // request in silence and §6 finds a glyph for every character: the family it asks for is the
-        // one FS-06 §2 bundles, and Carlito covers all four characters of the cell.
+        // one FS-06 §2 bundles, and Carlito has a glyph for every cluster of the cell.
         using var run = new ShaperRun(TestOptions.Default);
         run.ShapeText(TextFixtures.SubsetText, TextFixtures.ShapedFamily);
         new FontSubsetter(run.Resolver, run.Builder).SubsetAll(run.Shaper.Usage, TestLocations.Cell);

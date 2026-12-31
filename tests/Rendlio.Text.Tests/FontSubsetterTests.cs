@@ -457,7 +457,7 @@ public sealed class FontSubsetterTests
     {
         // The same rule on the real face the golden path uses. Carlito's fi ligature is composite
         // over glyphs 2781, 75 and 193; the shaper never emits any of the three, so a subset without
-        // the closure would draw a blank where the fixture's cell says "fi".
+        // the closure would draw a blank where the fixture's cell says U+FB01.
         byte[] subset = SubsetCarlito(FixtureRetainedGids);
 
         foreach (ushort component in CarlitoTables.FiLigatureComponents)
@@ -690,16 +690,16 @@ public sealed class FontSubsetterTests
     [Fact]
     public void A_multi_character_cluster_maps_its_whole_string_to_its_lead_glyph()
     {
-        // §11.6's ligature-safe rule. "fi" is two characters and one glyph, so the map has to carry
-        // both characters against that glyph or a PDF's ToUnicode would extract "f" and lose the i.
+        // §11.6's lead-glyph rule. e + U+0301 is two characters and one glyph, so the map has to carry
+        // both characters against that glyph or a PDF's ToUnicode would extract "e" and lose the accent.
         using var run = new ShaperRun(TestOptions.Default);
         var usage = new GlyphUsage();
 
-        usage.Add(run.ShapeText("fi"));
+        usage.Add(run.ShapeText("e\u0301"));
 
         usage.GidToUnicode(0).ShouldBe(new Dictionary<ushort, string>
         {
-            [CarlitoTables.FiLigature] = "fi",
+            [CarlitoTables.SmallEAcute] = "e\u0301",
         });
     }
 
@@ -733,41 +733,23 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
-    public void The_fi_ligature_is_the_case_where_shortest_wins_is_the_worse_extraction_FS06_OPEN14()
+    public void Two_letters_and_the_presentation_form_are_both_read_back_as_they_were_typed_FS06_OPEN14()
     {
-        // FS-06 OPEN-14's counterexample, and the reason its row no longer claims shortest-wins is
-        // also the better extraction. Carlito reaches gid 67 two ways: U+FB01 straight out of its
-        // cmap, one character, and f + i through GSUB, two. Nothing between them normalises —
-        // FS-06 §6.1's filter touches C0 alone — so a workbook carrying both spellings keeps the
-        // presentation form, and FS-07 §7 would then extract "fi" (U+FB01) from text a reader typed
-        // as two letters. That is the outcome §11.6's ligature-safe lead-glyph rule exists to
-        // prevent; it is reachable, and it is pinned here so the row's discovery task is scoped
-        // from something executable rather than from a claim.
-        //
-        // This is NOT an assertion that the rule is right. It is an assertion that the rule's cost
-        // is this, and that the cost does not move without a test saying so.
-        string presentationForm = char.ConvertFromUtf32(CarlitoTables.FiLigatureCodePoint);
+        // The shortest string would be the worse one for Carlito's gid 67 if two typed letters reached it: a
+        // document that also holds U+FB01 would give the presentation form back for both. They do not reach
+        // it (§6.5), so each spelling has glyphs of its own.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
 
-        using (var run = new ShaperRun(TestOptions.Default))
+        usage.Add(run.ShapeText("fi"));
+        usage.Add(run.ShapeText("\uFB01"));
+
+        usage.GidToUnicode(0).ShouldBe(new Dictionary<ushort, string>
         {
-            run.ShapeText(presentationForm).Ops.ShouldHaveSingleItem().Glyphs
-                .ShouldHaveSingleItem().Gid
-                .ShouldBe(
-                    CarlitoTables.FiLigature,
-                    "the premise: Carlito's cmap maps U+FB01 onto the same glyph GSUB builds from f + i");
-        }
-
-        Both("fi", presentationForm).ShouldBe(presentationForm);
-        Both(presentationForm, "fi").ShouldBe(presentationForm);
-
-        static string Both(string first, string second)
-        {
-            using var run = new ShaperRun(TestOptions.Default);
-            var usage = new GlyphUsage();
-            usage.Add(run.ShapeText(first));
-            usage.Add(run.ShapeText(second));
-            return usage.GidToUnicode(0)[CarlitoTables.FiLigature];
-        }
+            [CarlitoTables.SmallF] = "f",
+            [CarlitoTables.FiLigature] = "\uFB01",
+            [CarlitoTables.SmallI] = "i",
+        });
     }
 
     [Fact]
@@ -778,7 +760,7 @@ public sealed class FontSubsetterTests
         // about a glyph the document really drew — strictly worse than the partial answer OPEN-14
         // settles for. ShapedCluster declares TextLength "never zero" and TextShaper.ClustersOf
         // clamps an out-of-range HarfBuzz cluster to keep it that way; this holds the shaper to it
-        // over the shapes that reach the clamp — a ligature, a composed mark, a surrogate pair, and
+        // over the shapes that reach the clamp — two letters, a composed mark, a surrogate pair, and
         // a run the §6.1 filter shortened.
         using var run = new ShaperRun(TestOptions.Default);
         var usage = new GlyphUsage();
@@ -885,7 +867,7 @@ public sealed class FontSubsetterTests
         // advance for A and the face's advance for A are two different numbers — and this member is
         // the second one, which is the only one a TJ adjustment can correct.
         using var run = new ShaperRun(TestOptions.Default);
-        ShapedLine line = run.ShapeText("AV");
+        ShapedLine line = run.Shape(ShapedRuns.Of("AV") with { Kerned = true });
         var usage = new GlyphUsage();
         usage.Add(line);
 

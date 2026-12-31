@@ -441,7 +441,7 @@ internal static class ChartFixtureExpectations
     internal static IReadOnlyList<string> StyleLabelsAcross => ["0", "2", "4", "6", "8"];
 
     /// <summary>The <c>TextX</c> sheet's <c>rect_plot</c> — narrower: its legend holds <c>gamma</c>.</summary>
-    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 210.9582, 211.9493, 166.4647);
+    internal static (double X, double Y, double W, double H) TextXPlot => (71.2684, 210.9582, 211.7638, 166.4647);
 
     /// <summary>The <c>Dates</c> sheet's <c>rect_plot</c> — both axis titles take a band.</summary>
     internal static (double X, double Y, double W, double H) DatesPlot => (101.0166, 210.9582, 179.2153, 136.7165);

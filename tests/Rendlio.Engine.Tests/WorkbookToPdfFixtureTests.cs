@@ -396,7 +396,7 @@ public sealed class WorkbookToPdfFixtureTests
         text.SelectMany(static op => op.Glyphs.Select(static glyph => glyph.Gid))
             .Distinct()
             .Count()
-            .ShouldBe(25, "the README's distinct-gid count.");
+            .ShouldBe(24, "the README's distinct-gid count.");
     }
 
     [Fact]

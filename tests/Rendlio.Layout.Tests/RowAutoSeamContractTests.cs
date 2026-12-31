@@ -152,6 +152,41 @@ public sealed class RowAutoSeamContractTests
     }
 
     /// <summary>
+    /// The hyphen that stands over the edge of its line (FS-03 §8.5) takes no line of its own: with room for all but
+    /// the hyphen of a word the row is two lines high and not three.
+    /// </summary>
+    [Fact]
+    public void A_hyphen_over_the_edge_makes_a_row_no_higher()
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var text = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], text),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+        CellSite wrapped = plain with
+        {
+            WidthPt = 60.0,
+            Format = plain.Format with { Alignment = CellAlignment.Default with { WrapText = true } },
+        };
+        int one = Height("ii");
+        string full = "ii ";
+        while (Height(full + "i") == one)
+        {
+            full += "i";
+        }
+
+        full.Length.ShouldBeGreaterThan(10);
+        Height(full + "-mm").ShouldBe(2 * one);
+        Height(full + "/mm").ShouldBe(3 * one, "a slash ends no line, so the word goes to the next one and is cut there");
+
+        int Height(string words) => cells.Of(wrapped with { Cell = wrapped.Cell with { Value = new CellValue.Text(RichText.Plain(words)) } })
+            .ShouldNotBeNull().HeightPx;
+    }
+
+    /// <summary>
     /// A font that nobody measured is read out of its own file, for a row as for a column: here a copy of Carlito under
     /// another name in a folder of the user's. A name no file has gets Arial's lines.
     /// </summary>

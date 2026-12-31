@@ -352,6 +352,27 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.2: a hyphen that has no room on its line goes to the next one with its word, where the text of a cell lets
+    /// it stand over the edge (FS-03 §8.5).
+    /// </summary>
+    [Fact]
+    public void A_hyphen_without_room_goes_to_the_next_line_with_its_word()
+    {
+        double letter = Advance(Lay(Body(Paragraph(null, Run("i")))).Ops.OfType<IrTextOp>().Single());
+        double before = Advance(Lay(Body(Paragraph(null, Run("ii i")))).Ops.OfType<IrTextOp>().Single()) - letter;
+        string word = new('i', (int)((85.6 - before) / letter));
+
+        Lines(word + "-end").ShouldBe(["ii ", word + "-", "end"]);
+        Lines(word[2..] + "-end").ShouldBe(["ii " + word[2..] + "-", "end"]);
+
+        static string[] Lines(string text) =>
+        [
+            .. Lay(Body(Paragraph(null, Run("ii " + text)))).Ops.OfType<IrTextOp>()
+                .GroupBy(static op => op.YBaselinePt).Select(static line => string.Concat(line.Select(static op => op.Unicode))),
+        ];
+    }
+
+    /// <summary>
     /// ECMA-376 §21.1.2.2.7's <c>@marR</c>: "the text body inset and the marR attributes are
     /// additive", so a right-aligned line ends that far inside the body rect's right edge — 92.8 less
     /// 20 pt — and a wrapped paragraph is filled only to it.

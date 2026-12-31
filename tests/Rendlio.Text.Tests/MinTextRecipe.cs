@@ -37,8 +37,9 @@ namespace Rendlio.Text.Tests;
 /// </para>
 /// <para>
 /// <b>What each run is for.</b> The first is plain ASCII with digits and punctuation — the ordinary
-/// case, whose <c>TJ</c> array shows the shaper's kerning against the font's advances. The second
-/// carries Carlito's <c>fi</c> ligature typed as two letters, so one glyph maps to a two-character
+/// case, whose <c>TJ</c> array shows the shaper's kerning against the font's advances: the runs are kerned
+/// as a text box's are (FS-19 §7.3), because a cell's text is not (FS-06 §6.5). The second carries an
+/// <c>e</c> with U+0301 behind it, which Carlito draws as one glyph, so one glyph maps to a two-character
 /// string in the CMap (FS-06 §11.6's lead-glyph rule); its last glyph is pulled left by a
 /// <c>dx</c>, which is the case FS-07 §4's literal adjustment formula omits and the pen-tracked form
 /// handles. The third has a glyph with a non-zero <c>dy</c> — a subscript, <c>+y</c> down — which is
@@ -46,11 +47,10 @@ namespace Rendlio.Text.Tests;
 /// colour so both operands appear in the golden with a value other than the first run's.
 /// </para>
 /// <para>
-/// <b>The ligature is spelled one way only, on purpose.</b> FS-06 OPEN-14 chooses the shortest
-/// string when two clusters of one document reach one gid, and Carlito's <c>fi</c> is that row's own
-/// counterexample: a document that also typed U+FB01 would extract both spellings as the
-/// presentation form, and the fixture's key assertion would be false by design. The row is this
-/// front's to close and the fixture stays out of its subject, as <c>TXT/subset-determinism</c> does.
+/// <b>The accented letter is spelled one way only, on purpose.</b> FS-06 OPEN-14 chooses the shortest
+/// string when two clusters of one document reach one gid: a document that also typed U+00E9 would extract
+/// both spellings as that one character, and the fixture's key assertion would be false by design. The row is
+/// this front's to close and the fixture stays out of its subject, as <c>TXT/subset-determinism</c> does.
 /// </para>
 /// </remarks>
 internal static class MinTextRecipe
@@ -82,8 +82,8 @@ internal static class MinTextRecipe
     /// <summary>The SHA-256 of the empty input, as every emitter fixture's <c>meta.sourceSha256</c> spells it.</summary>
     internal const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-    /// <summary>The index of the run whose last glyph carries the <c>dx</c>.</summary>
-    internal const int LigatureRun = 1;
+    /// <summary>The index of the run with the composed letter, whose last glyph carries the <c>dx</c>.</summary>
+    internal const int ComposedRun = 1;
 
     /// <summary>The index of the run whose middle glyph carries the <c>dy</c>.</summary>
     internal const int RaisedRun = 2;
@@ -92,7 +92,7 @@ internal static class MinTextRecipe
     internal static IReadOnlyList<TextRecipe> Runs { get; } =
     [
         new("Total 1,234.50", 12.0, 0x000000FFu, 24.0, 40.0, []),
-        new("Profit", 12.0, 0x000000FFu, 24.0, 72.0, [new GlyphOffset(4, -0.75, 0.0)]),
+        new("Cafe\u0301s", 12.0, 0x000000FFu, 24.0, 72.0, [new GlyphOffset(4, -0.75, 0.0)]),
         new("H2O", 16.0, 0x1F3864FFu, 24.0, 112.0, [new GlyphOffset(1, 0.0, 3.0)]),
     ];
 
@@ -117,7 +117,12 @@ internal static class MinTextRecipe
         foreach (TextRecipe recipe in Runs)
         {
             ShapedLine line = shaper.Shape(
-                [new StyledRun(recipe.Text, new FontKey(Family, Bold: false, Italic: false), recipe.SizePt, recipe.Rgba)],
+                [
+                    new StyledRun(recipe.Text, new FontKey(Family, Bold: false, Italic: false), recipe.SizePt, recipe.Rgba)
+                    {
+                        Kerned = true,
+                    },
+                ],
                 Location);
 
             IrTextOp op = line.Ops.Count == 1

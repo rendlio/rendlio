@@ -84,6 +84,31 @@ public sealed class CellContentLinesTests
         (spaced.Rights[0] - space).ShouldBe(spaced.Rights[1], tolerance: 1e-9);
     }
 
+    [Fact]
+    public void A_hyphen_that_has_no_room_at_the_end_of_a_line_hangs_over_the_edge()
+    {
+        // Measured: the line is as wide as its letters and a little more, and it is set as if the hyphen were not there.
+        double letter = Lay(TestSheets.Text("A1", "i"), Wrapped()).Widths[0];
+        double box = ContentGeometry.InnerWidth(WidthPt);
+        string full = new('i', (int)(box / letter));
+
+        Laid hung = Lay(TestSheets.Text("A1", full + "-mm"), Aligned(HorizontalAlignment.Right));
+
+        hung.Texts.ShouldBe([full + "-", "mm"]);
+        (hung.Rights[0] - hung.Ops[0].Glyphs[^1].AdvPt).ShouldBe(hung.Rights[1], tolerance: 1e-9);
+
+        // It is seen as far as the cell goes, and no further.
+        IrRect clip = hung.Content.Clip.ShouldNotBeNull();
+        (clip.X + clip.W).ShouldBe(WidthPt, tolerance: 1e-9);
+
+        // With room for it, it is a letter like any other.
+        Laid held = Lay(TestSheets.Text("A1", full[2..] + "-mm"), Aligned(HorizontalAlignment.Right));
+
+        held.Texts.ShouldBe([full[2..] + "-", "mm"]);
+        held.Rights[0].ShouldBe(held.Rights[1], tolerance: 1e-9);
+        held.Content.Clip.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData("one\ntwo", "one two")]
     [InlineData("\none", " one")]
@@ -99,6 +124,31 @@ public sealed class CellContentLinesTests
             double before = laid.Texts[op - 1] == " " ? 0.0 : laid.Ops[op - 1].Glyphs.Sum(static glyph => glyph.AdvPt);
             (laid.Ops[op].XPt - laid.Ops[op - 1].XPt).ShouldBe(before, 1e-9);
         }
+    }
+
+    /// <summary>
+    /// FS-06 §6.5 at the cell: a line feed that ends no line kerns the text it stands in, one that ends a line
+    /// kerns nothing, and any other sign kerns the line it is on.
+    /// </summary>
+    [Fact]
+    public void What_kerns_a_cell_kerns_the_line_it_stands_on()
+    {
+        double plain = FirstAdvances("AVx", Xf()).ShouldHaveSingleItem();
+        double kerned = FirstAdvances("AVx\nx", Xf()).ShouldHaveSingleItem();
+        kerned.ShouldBeLessThan(plain);
+
+        FirstAdvances("AVx\nAVx", Wrapped()).ShouldBe([plain, plain]);
+        FirstAdvances("AVx\u2192\nAVx", Wrapped()).ShouldBe([kerned, plain]);
+
+        // An alignment that wraps by itself wraps here too.
+        CellFormat distributed = Xf() with
+        {
+            Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Distributed },
+        };
+        FirstAdvances("AVx\nAVx", distributed).ShouldBe([plain, plain]);
+
+        static double[] FirstAdvances(string text, CellFormat format) =>
+            [.. Lay(TestSheets.Text("A1", text), format).Ops.Select(static op => op.Glyphs[0].AdvPt)];
     }
 
     [Theory]

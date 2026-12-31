@@ -1127,6 +1127,12 @@ internal sealed class CellContentLayout
             // visible text there, on the right and in the middle too.
             double lineWidth = pieces.Width(shaped, line, sizePt)
                 - (wraps && line < pieces.LineCount - 1 ? pieces.HangingSpaces(shaped, line) : 0.0);
+
+            // A hyphen at the end of a line that is full without it hangs over the edge like the space (§8.5).
+            // One that has room on the line counts.
+            double hyphen = wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps ? pieces.HangingHyphen(shaped, line) : 0.0;
+            lineWidth -= hyphen;
+            hyphenHangs |= hyphen > 0.0;
             widestLinePt = Math.Max(widestLinePt, lineWidth);
             double baseline = upright ? lineTop + reaches[line].UpPt : ContentGeometry.Baseline(lineTop, metrics, sizePt);
             lineTop += upright ? reaches[line].HeightPt : lineHeight;
@@ -1193,7 +1199,7 @@ internal sealed class CellContentLayout
             }
 
             contentLeft = Math.Min(contentLeft, left);
-            contentRight = Math.Max(contentRight, right);
+            contentRight = Math.Max(contentRight, right + hyphen);
         }
 
         // A cell whose every line was empty (text of nothing but hard breaks) placed nothing and has
@@ -2191,7 +2197,7 @@ internal sealed class CellContentLayout
     /// </para>
     /// <para>
     /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
-    /// §8.5 is implemented — step 1's hard breaks, step 2's greedy fill over UAX #14, step 3's
+    /// §8.5 is implemented — step 1's hard breaks, step 2's greedy fill, step 3's
     /// per-line shaping and step 4's no-spill — so most of what looks like a deviation is not one: a
     /// single break-unit wider than the box is not an unwrapped line but the outcome step 2 states
     /// for it ("placed alone and overflows, clipped by §8.10"), and a faithful rendering of a stated
@@ -3343,6 +3349,33 @@ internal sealed class CellContentLayout
             }
 
             return width;
+        }
+
+        /// <summary>The advance of the hyphen one line of text from left to right ends in, spaces behind it or not.</summary>
+        /// <param name="shaped">The cell as FS-06 shaped it, one entry per <see cref="Segments"/> member.</param>
+        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
+        /// <returns>The advance, in points; zero for a line that ends in anything else, or is a hyphen alone.</returns>
+        internal double HangingHyphen(ShapedCell shaped, int line)
+        {
+            if (_lines[line] is not [.., { Segment: >= 0 } last])
+            {
+                return 0.0;
+            }
+
+            IReadOnlyList<IrTextOp> ops = shaped.Lines[last.Segment].Ops;
+            for (int index = ops.Count - 1; index >= 0 && ops[index].Dir == IrTextDirection.Ltr; index--)
+            {
+                string text = ops[index].Unicode.TrimEnd(' ');
+                if (text.Length > 0)
+                {
+                    int behind = ops[index].Unicode.Length - text.Length;
+                    return text[^1] == '-' && (text.Length > 1 || index > 0) && ops[index].Glyphs.Count > behind
+                        ? ops[index].Glyphs[^(behind + 1)].AdvPt
+                        : 0.0;
+                }
+            }
+
+            return 0.0;
         }
 
         /// <summary>
