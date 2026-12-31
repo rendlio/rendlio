@@ -51,12 +51,12 @@ Two of them no Excel would write, so a script writes the file itself and Excel o
 |---|---|---|
 | `edge-airport-handbook` | The handbook of an airport | seventeen languages, turned and stacked text, a right-to-left page, reading aids, text that does not fit |
 | `edge-annual-report` | A yearly report of twenty sheets | a chart sheet, waterfall, doughnut and radar, pivot tables, notes at the end, black and white |
-| `edge-bank-ledger` | The ledger of a bank | 67 number formats, 36 date formats, General in every width, folded groups, printed gridlines |
+| `edge-bank-ledger` | The ledger of a bank | 67 number formats on one sheet and 33 for days and hours on the next, General in every width, folded groups, printed gridlines |
 | `edge-bare-weighbridge` | The list of a weighbridge, written by a program | no theme, few parts, no results of formulas |
 | `edge-controlling` | The quarter of a chain of bakeries | waterfall, treemap, sunburst, histogram, Pareto, box and funnel charts, printed gridlines |
 | `edge-customs-form` | A customs declaration | every border, pattern, gradient and theme tint, own palette, the widest and highest cells |
 | `edge-dashboard` | The control room of a tram company | slicers, a timeline, a pivot chart, sparklines with shared scales, a doughnut as a gauge, 240 trips |
-| `edge-ferry-sales` | The year of a ferry line | seven pivot tables on one list of 900 tickets, grouped dates, page breaks by item, rules bound to a pivot |
+| `edge-ferry-sales` | The year of a ferry line | seven pivot tables on one list of 960 tickets, grouped dates, page breaks by item, rules bound to a pivot |
 | `edge-inventory` | The stock of a boat repair shop | seventeen tables in as many styles, filters, form controls, check boxes in cells, notes at the end |
 | `edge-lab-protocol-1904` | A laboratory protocol | the calendar that begins in 1904, long times, scientific numbers, a chart over time |
 | `edge-last-cell` | A duty list of one page | a word in the very last cell of the sheet |

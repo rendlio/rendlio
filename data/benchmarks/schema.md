@@ -141,7 +141,7 @@ nothing to say is left out.
 | `together` | Group | The first number: `ours` and `corpus` in one. |
 | `groups` | `{ours, corpus, hard, templates, gallery, private: Group}` | Each group by itself. `hard` is the second number and part of no other. The last three are only counted and stand in no other field. |
 | `workbooks` | `[Workbook]` | One row per workbook of the first number, our own first. |
-| `hardWorkbooks` | `[Workbook]` | One row per hard workbook. Left out in tables that are older than the group. |
+| `hardWorkbooks` | `[Workbook]` | One row per hard workbook. Left out where none was measured, and in tables that are older than the group. |
 
 **Group:** `workbooks` that were compared; `likeness`, the mean over them; `alike`, those with every page alike;
 `samePages`, those with as many pages as Excel on every sheet; `allWords`, those with every word and number there and
