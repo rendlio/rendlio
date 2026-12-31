@@ -311,7 +311,7 @@ public sealed class CellTextOnPaperTests
     public void The_result_of_a_formula_is_not_printed_where_no_digit_has_room(double value, double width, string shown, int left)
     {
         ShouldShow(Print(100, width, 22, new Spec("A1", value, Formula: true)), shown, left);
-
+        Print(100, width, 22, new Spec("A1", value, Plain with { WrapText = true }, Formula: true)).Text.ShouldBe(shown);
     }
 
     [Theory]
