@@ -659,7 +659,9 @@ charts in 45 workbooks; sheets `SpEnd` and `SpEndAway`):
   own. It loads the active sheet first (`workbookView/@activeTab`) and then the others from left to right;
 - another group of sparklines is loaded before those values: one after it on the same sheet, or one of a sheet
   between the two;
-- at dates, the dates are there already: on the charts' sheet, or on one loaded before it.
+- at dates, the dates are there already: on the charts' sheet, or on one loaded before it. Excel asks when it
+  meets that other group, so for Excel dates on a sheet loaded in between, or on the sheet of that group, are
+  there as well (sixteen charts in nine workbooks). Here such a group does not get the zero.
 
 Then zero is one of the group's values: columns from 20 to 80 with a shared lower end stand on an axis from 0,
 and the x axis is there. In every other case the axis begins at 20: with the values beside the charts, with
