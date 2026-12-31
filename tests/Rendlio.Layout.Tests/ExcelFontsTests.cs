@@ -161,6 +161,30 @@ public sealed class ExcelFontsTests
     public void A_digit_is_as_wide_on_the_printer_as_Excel_prints_it(string family, string style, double sizePt, int excelPx) =>
         ExcelFonts.Of(new FontKey(family, Bold: style == "b", Italic: false)).PrintedDigitPx(sizePt).ShouldBe(excelPx);
 
+    [Theory]
+
+    // What Windows' GetCharWidth32 gives for the ten digits at 11 pt: the 0 of Corbel has 47 pixels, upright and bold, and
+    // others have more, the 4 upright and the 6 in bold.
+    [InlineData(false, 47, '4', 48)]
+    [InlineData(true, 47, '6', 51)]
+    public void The_widest_digit_need_not_be_the_zero(bool bold, int zeroPx, char widest, int widestPx)
+    {
+        ExcelFont corbel = ExcelFonts.Of(new FontKey("Corbel", bold, Italic: false));
+
+        corbel.PrintedAdvancePx('0', 11.0).ShouldBe(zeroPx);
+        corbel.PrintedAdvancePx(widest, 11.0).ShouldBe(widestPx);
+        corbel.PrintedDigitPx(11.0).ShouldBe(widestPx);
+    }
+
+    [Theory]
+
+    // An em of 254 pixels is the last with widths of the font's own; from 255 on the design width is rounded. Both as
+    // Windows' GetCharWidth32 gives them for this font.
+    [InlineData(30.48, 71)]
+    [InlineData(30.6, 75)]
+    public void The_widths_of_the_font_itself_hold_up_to_the_last_em_of_the_table(double sizePt, int windowsPx) =>
+        ExcelFonts.Of(new FontKey("Century Gothic", Bold: false, Italic: false)).PrintedAdvancePx('!', sizePt).ShouldBe(windowsPx);
+
     [Fact]
     public void Every_face_of_the_table_has_printed_widths_near_its_design_at_every_size()
     {
