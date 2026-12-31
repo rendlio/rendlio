@@ -267,7 +267,8 @@ public sealed class ShapedLine
     /// <summary>
     /// How far apart the letters of a word are drawn at most, in parts of their size. A reader of the PDF sees a blank
     /// between two letters by the gap alone: pdf.js from 0.102, pdfium from half the font's own blank, which is 0.11 in
-    /// the narrowest of the bundled ones, MuPDF and poppler from 0.15 (measured).
+    /// the narrowest of the bundled ones, MuPDF from 0.15 (measured). Xpdf does it from 0.07
+    /// where a word stands alone in its line; that is not followed, because the word would be too narrow beside Excel's.
     /// </summary>
     internal const double WidestLetterGap = 0.09;
 
