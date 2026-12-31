@@ -116,10 +116,9 @@ framework. Nothing about it is materialised beyond one 128 MiB part at a time.
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8003, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
-- `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8003, exit 4,
+  `resource-limit`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_total_bomb_fixture_really_passes_the_run_wide_cap_and_nothing_else` — both numbers in
   the table above, plus one entry inflated to a counting sink and measured, plus the entry
   count. A generated fixture has no committed bytes for a reviewer to check, so its README's

@@ -51,10 +51,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W1001, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-01 message table.
-- `The_fixture_produces_no_output_of_any_kind`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W1001, exit 3,
+  `invalid-input`; one warning, severity `error`, wording from the FS-01 message table; no output
+  of any kind, and nothing beside the input.
 - `The_committed_raw_fixture_is_byte_for_byte_what_the_generator_writes` — nothing here is
   compressed, so the committed file is compared to the generator's output byte for byte rather
   than by structure.

@@ -55,11 +55,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8006, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
-- `The_fixture_produces_no_output_of_any_kind` — run with an empty directory as the working
-  directory, nothing is written anywhere.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8006, exit 3,
+  `invalid-input`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_duplicate_part_fixture_carries_two_entries_that_are_one_OPC_part` — the pair still
   differs only in case, so the assertions above cannot pass on an exact-name duplicate that
   would leave §3.2's case folding untested.

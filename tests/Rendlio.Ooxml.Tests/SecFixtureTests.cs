@@ -98,17 +98,34 @@ public sealed class SecFixtureTests
 
     [Theory]
     [MemberData(nameof(Expectations))]
-    public void The_fixture_is_refused_with_its_code_and_exit_code(
+    public void The_fixture_is_refused_with_its_code_and_leaves_nothing_behind(
         string fixture,
         string code,
         int exitCode,
         ReportStatus status)
     {
+        // One walk for all of it: the total bomb inflates 2 GiB every time.
+        string directory = HostileInputs.InputDirectory(fixture);
+        string[] before = Contents(directory);
+        using var sandbox = new CurrentDirectorySandbox("rendlio-sec-");
+
         GuardedRunResult result = GuardedRun.WalkFile(HostileInputs.Locate(fixture));
 
+        result.Fault.ShouldNotBeNull(fixture);
         result.WarningCode.ShouldBe(code, fixture);
         result.ExitCode.ShouldBe(exitCode, fixture);
         result.Status.ShouldBe(status, fixture);
+
+        // FS-12 §10.4: the report survives the rejection and says what stopped the run.
+        ReportWarning warning = result.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(code);
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+        warning.Message.ShouldNotBeNullOrWhiteSpace();
+
+        // "No partial output, ever" (FS-12 §10): not where a relative path would put it, and not beside
+        // the input, where a writer that derives its path from the input would.
+        sandbox.ShouldBeEmpty();
+        Contents(directory).ShouldBe(before, fixture);
     }
 
     [Theory]
@@ -241,73 +258,6 @@ public sealed class SecFixtureTests
         run.ExitCode.ShouldBe(4, partName);
         run.Status.ShouldBe(ReportStatus.ResourceLimit, partName);
         run.Warnings.ShouldHaveSingleItem().Message.ShouldContain(partName);
-    }
-
-    [Theory]
-    [MemberData(nameof(Expectations))]
-    public void The_report_names_the_cause_at_error_severity(
-        string fixture,
-        string code,
-        int exitCode,
-        ReportStatus status)
-    {
-        _ = exitCode;
-        _ = status;
-
-        // FS-12 §10.4: the report survives the rejection and says what stopped the run.
-        ReportWarning warning = GuardedRun.WalkFile(HostileInputs.Locate(fixture))
-            .Warnings.ShouldHaveSingleItem();
-
-        warning.Code.ShouldBe(code);
-        warning.Severity.ShouldBe(WarningSeverity.Error);
-        warning.Message.ShouldNotBeNullOrWhiteSpace();
-    }
-
-    [Theory]
-    [MemberData(nameof(Expectations))]
-    public void The_fixture_produces_no_output_of_any_kind(
-        string fixture,
-        string code,
-        int exitCode,
-        ReportStatus status)
-    {
-        _ = code;
-        _ = exitCode;
-        _ = status;
-
-        // "No partial output, ever" (FS-12 §10) begins here: the guarded walk never writes,
-        // so there is nothing to clean up and no `.rendlio-partial` to leave behind.
-        using var sandbox = new CurrentDirectorySandbox("rendlio-sec-");
-
-        GuardedRun.WalkFile(HostileInputs.Locate(fixture)).Fault.ShouldNotBeNull();
-
-        sandbox.ShouldBeEmpty();
-    }
-
-    [Theory]
-    [MemberData(nameof(Expectations))]
-    public void The_fixture_leaves_nothing_beside_its_own_input(
-        string fixture,
-        string code,
-        int exitCode,
-        ReportStatus status)
-    {
-        _ = code;
-        _ = exitCode;
-        _ = status;
-
-        // The sandbox above only sees what a *relative* output path would produce. FS-12 §10's
-        // "no output file exists (including no .rendlio-partial leftovers)" also has to hold
-        // where the input is, which is where a writer deriving its output path from the input
-        // would put one — and a fixture directory is the one place a leftover would be committed.
-        // For a generated fixture "where the input is" is where it was produced, which is why
-        // this reads the input's own directory rather than the fixture directory.
-        string directory = HostileInputs.InputDirectory(fixture);
-        string[] before = Contents(directory);
-
-        GuardedRun.WalkFile(HostileInputs.Locate(fixture)).Fault.ShouldNotBeNull();
-
-        Contents(directory).ShouldBe(before, fixture);
     }
 
     [Theory]

@@ -308,18 +308,23 @@ public sealed class NativeShimPackagingTests
     /// </param>
     /// <returns>Every <c>None</c> item the project evaluates, in declaration order.</returns>
     private static IReadOnlyList<NoneItem> EvaluateNoneItems(string? globRoot = null) =>
-        Parse(Evaluate("-getItem:None", globRoot));
+        Parse(globRoot is null ? AsItStands.Value : Evaluate(globRoot));
 
     /// <summary>Reads the payload glob's root back out of the project, nothing overridden.</summary>
     /// <returns>The property's value, exactly as MSBuild evaluated it.</returns>
-    private static string EvaluateGlobRoot() =>
-        Evaluate($"-getProperty:{GlobRootProperty}", globRoot: null).Trim();
+    private static string EvaluateGlobRoot()
+    {
+        using var document = JsonDocument.Parse(Json(AsItStands.Value));
+        return document.RootElement.GetProperty("Properties").GetProperty(GlobRootProperty).GetString()!;
+    }
+
+    /// <summary>The project with nothing overridden, evaluated once for every test that asks.</summary>
+    private static readonly Lazy<string> AsItStands = new(static () => Evaluate(globRoot: null));
 
     /// <summary>Runs one evaluation of the project under test and returns what it printed.</summary>
-    /// <param name="request">The <c>-getItem</c> or <c>-getProperty</c> switch to answer.</param>
     /// <param name="globRoot">An override for the payload glob's root, or <see langword="null"/>.</param>
     /// <returns>Standard output, in full.</returns>
-    private static string Evaluate(string request, string? globRoot)
+    private static string Evaluate(string? globRoot)
     {
         string project = Path.Combine(
             RepoPaths.Root,
@@ -347,7 +352,8 @@ public sealed class NativeShimPackagingTests
             startInfo.ArgumentList.Add($"-p:{GlobRootProperty}={globRoot}");
         }
 
-        startInfo.ArgumentList.Add(request);
+        startInfo.ArgumentList.Add("-getItem:None");
+        startInfo.ArgumentList.Add($"-getProperty:{GlobRootProperty}");
 
         foreach (string leaked in LeakedMsbuildVariables)
         {
@@ -373,17 +379,25 @@ public sealed class NativeShimPackagingTests
         return stdout;
     }
 
-    /// <summary>Reads the <c>-getItem:None</c> JSON document.</summary>
+    /// <summary>
+    /// The JSON document in what MSBuild printed. It prints nothing else, but a restore notice ahead of it
+    /// would read as a malformed project, so this starts at the brace.
+    /// </summary>
+    /// <param name="stdout">Everything the evaluation printed.</param>
+    /// <returns>The document.</returns>
+    private static string Json(string stdout)
+    {
+        int start = stdout.IndexOf('{', StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, $"the evaluation printed no JSON document:\n{stdout}");
+        return stdout[start..];
+    }
+
+    /// <summary>Reads the items out of the JSON document.</summary>
     /// <param name="stdout">Everything the evaluation printed.</param>
     /// <returns>The items, or an empty list when the project declares none.</returns>
     private static IReadOnlyList<NoneItem> Parse(string stdout)
     {
-        // `-getItem` prints JSON and nothing else, but a restore notice ahead of it would make
-        // the document un-parseable in a way that reads as a malformed project. Start at the brace.
-        int start = stdout.IndexOf('{', StringComparison.Ordinal);
-        start.ShouldBeGreaterThanOrEqualTo(0, $"the evaluation printed no JSON document:\n{stdout}");
-
-        using var document = JsonDocument.Parse(stdout[start..]);
+        using var document = JsonDocument.Parse(Json(stdout));
 
         if (!document.RootElement.GetProperty("Items").TryGetProperty("None", out JsonElement none))
         {

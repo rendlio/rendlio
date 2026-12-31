@@ -44,9 +44,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8009, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the part.
-- `The_fixture_produces_no_output_of_any_kind`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8009, exit 3,
+  `invalid-input`; the warning names the part; no output of any kind, and nothing beside the
+  input.
 
 `tests/Rendlio.Ooxml.Tests/GuardedXmlTests.cs` covers the rule itself: the external-entity
 DOCTYPE, a billion-laughs DTD, a DOCTYPE hidden after a comment, and — the converse, which

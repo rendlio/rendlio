@@ -218,12 +218,23 @@ internal static class ZipBuilder
         Span<byte> header = stackalloc byte[46];
         Span<byte> trailer = stackalloc byte[16];
 
+        byte[]? summed = null;
+        uint checksum = 0;
         foreach (ZipEntrySpec spec in entries)
         {
             byte[] rawName = spec.RawNameBytes ?? Encoding.UTF8.GetBytes(spec.Name);
             byte[] payload = spec.RawPayload
                 ?? (spec.Method == ZipMethod.Stored ? spec.Content : Deflate(spec.Content));
-            uint crc = Crc32(spec.Content);
+
+            // The total bomb hands over one array of 128 MiB fifteen times.
+            if (!ReferenceEquals(spec.Content, summed))
+            {
+                summed = spec.Content;
+                checksum = Crc32(summed);
+            }
+
+            uint crc = checksum;
+
             long offset = output.Position;
             ushort flags = (ushort)(Utf8NameFlag
                 | spec.ExtraFlags

@@ -47,10 +47,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8008, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
-- `The_fixture_produces_no_output_of_any_kind`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8008, exit 3,
+  `invalid-input`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_zip_encrypted_entry_fixture_is_refused_for_encryption_and_nothing_else` — the message
   names the encrypted entry. W8008 is the code for *every* ZIP feature Rendlio will not read —
   multi-disk archives, unsupported compression methods, undecodable deflate data (OPEN-7) — so

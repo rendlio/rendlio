@@ -71,13 +71,12 @@ Produced into the test output directory on first use — `HostileInputs` in
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8013, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8013, exit 4,
+  `resource-limit`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_entry_bomb_is_refused_on_the_part_that_is_the_bomb` — the message names
   `xl/sharedStrings.xml`, which is the only thing that says the counter fired on the bomb
   rather than on one of the five ordinary parts around it.
-- `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_entry_bomb_fixture_really_inflates_past_the_per_entry_cap` — the entry is inflated to a
   counting sink and measured: exactly 536,871,170 bytes out, over the cap, at a ratio under
   1000:1. A generated fixture has no committed bytes for a reviewer to check, so its README's

@@ -64,10 +64,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8009, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
-- `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8009, exit 3,
+  `invalid-input`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_committed_container_still_matches_its_generator` — the committed archive's entry shapes.
 - `The_fixture_is_refused_the_same_way_through_the_part_graph` — the same W8009, exit 3 and
   `invalid-input` through a composition shaped like the pipeline's: the FS-01 §2 part graph, then

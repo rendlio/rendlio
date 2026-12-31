@@ -41,9 +41,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8010, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the cap and the part.
-- `The_fixture_produces_no_output_of_any_kind`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8010, exit 4,
+  `resource-limit`; the warning names the cap and the part; no output of any kind, and nothing
+  beside the input.
 
 `tests/Rendlio.Ooxml.Tests/GuardedXmlTests.cs` pins the boundary from both sides —
 `Nesting_exactly_at_the_cap_is_allowed` asserts that 128 passes and 129 does not, because an

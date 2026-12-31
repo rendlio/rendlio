@@ -75,9 +75,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8004, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the part and the cap.
-- `The_fixture_produces_no_output_of_any_kind`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8004, exit 4,
+  `resource-limit`; the warning names the part and the cap; no output of any kind, and nothing
+  beside the input.
 - `The_ratio_bomb_fixture_really_is_over_the_cap` — the committed entry is over the 1 MiB floor
   **and** over the cap, so the fixture cannot start passing for the wrong reason.
 - `The_fixture_is_refused_the_same_way_through_the_part_graph` — the same W8004, exit 4 and

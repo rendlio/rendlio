@@ -56,10 +56,9 @@ Produced into the test output directory on first use — `HostileInputs` in
 
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
-- `The_fixture_is_refused_with_its_code_and_exit_code` — W8102, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
-  the FS-12 message table.
-- `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
+- `The_fixture_is_refused_with_its_code_and_leaves_nothing_behind` — W8102, exit 4,
+  `resource-limit`; one warning, severity `error`, wording from the FS-12 message table; no output
+  of any kind, and nothing beside the input.
 - `The_string_too_long_fixture_really_carries_a_string_over_the_cap` — the produced part is read
   back and the run counted: exactly 40,000 characters, over the cap. A generated fixture has no
   committed bytes for a reviewer to check, so its README's numbers are asserted rather than
