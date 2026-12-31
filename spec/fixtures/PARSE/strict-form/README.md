@@ -24,8 +24,8 @@ another way in the strict form:
 
 ## Expected outcome
 
-Exit 2. The check box (`F-LAY-form-control`) and the picture in the header (`F-LAY-hf-picture`) are not drawn
-and are reported, in both files. `common.xlsx` has one entry more, `F-PARSE-mc-compat`: Excel wraps its sheet's
+Exit 2. The check box (`F-LAY-form-control`) is not drawn and is reported, in both files; the picture in the
+header is drawn in both. `common.xlsx` has one entry more, `F-PARSE-mc-compat`: Excel wraps its sheet's
 `controls` in an `mc:Choice` for programs that know Excel 2010, without an `mc:Fallback`.
 
 ## Excel verdict
