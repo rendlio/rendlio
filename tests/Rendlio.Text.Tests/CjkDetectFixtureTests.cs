@@ -39,7 +39,8 @@ public sealed class CjkDetectFixtureTests
     /// </remarks>
     private const string Detail =
         "No available font covers this CJK text; the characters render as .notdef. Supply a "
-        + "covering font with --fonts-dir (e.g. Noto Sans CJK).";
+        + "covering font with --fonts-dir (e.g. Noto Sans CJK), or allow the fonts of this computer "
+        + "with --use-system-fonts.";
 
     private static string FontsDirectory =>
         TextRepoPaths.FixtureFile(TextFixtures.CjkDetect, TextFixtures.FontsDirectory);
@@ -119,9 +120,9 @@ public sealed class CjkDetectFixtureTests
         warnings.Select(static warning => warning.Message).ShouldBe(
         [
             "CJK text detected in Cjk with no covering font; supply one via --fonts-dir (e.g. Noto "
-            + "Sans CJK).",
+            + "Sans CJK), or allow the fonts of this computer with --use-system-fonts.",
             "CJK text detected in Cjk2 with no covering font; supply one via --fonts-dir (e.g. Noto "
-            + "Sans CJK).",
+            + "Sans CJK), or allow the fonts of this computer with --use-system-fonts.",
         ]);
     }
 

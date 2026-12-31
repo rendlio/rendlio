@@ -470,6 +470,7 @@ internal sealed class CellContentLayout
     private readonly CellDisplayFormatter _display;
     private readonly StyleTable _styles;
     private readonly ReportBuilder _report;
+    private readonly bool _draws;
     private readonly RotatedRunLedger _rotatedRuns = new();
     private readonly CellRecordLedger _cellRecords = new();
 
@@ -479,6 +480,7 @@ internal sealed class CellContentLayout
     /// <param name="display">The FS-02 seam.</param>
     /// <param name="styles">The workbook's style table.</param>
     /// <param name="report">The run's accumulator.</param>
+    /// <param name="draws">Whether what is laid out is drawn; see <see cref="CellRecord"/>.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// FS-06 §8's decorator is built here rather than taken, on the arrangement
@@ -493,7 +495,8 @@ internal sealed class CellContentLayout
         CellFonts fonts,
         CellDisplayFormatter display,
         StyleTable styles,
-        ReportBuilder report)
+        ReportBuilder report,
+        bool draws = true)
     {
         ArgumentNullException.ThrowIfNull(shaper);
         ArgumentNullException.ThrowIfNull(fonts);
@@ -507,6 +510,7 @@ internal sealed class CellContentLayout
         _display = display;
         _styles = styles;
         _report = report;
+        _draws = draws;
     }
 
     /// <summary>Records a text of which another page shows the rest where Excel may not (§8.8, OPEN-61).</summary>
@@ -521,7 +525,7 @@ internal sealed class CellContentLayout
     }
 
     private CellRecord RecordOf(string sheet, string cellRef, ReportLocation location) =>
-        new(_report, location, _cellRecords, sheet, cellRef);
+        new(_report, location, _cellRecords, sheet, cellRef, _draws);
 
     /// <summary>
     /// The sheet's <b>W3017</b>, written after its last page — §16's "once per sheet, with the
@@ -2117,8 +2121,8 @@ internal sealed class CellContentLayout
     /// The width of a number at a size, its fill at zero: what §8.7 tries before §8.1 replaces the number.
     /// </summary>
     /// <remarks>
-    /// Measured through <see cref="TextShaper.Measure"/>, which records none of FS-06 §6.7's per-cell entries: the
-    /// cell may yet show something else.
+    /// Measured through <see cref="TextShaper.Measure"/>, which records none of FS-06 §6.7's per-cell entries and
+    /// names no other font it takes a character from (§6.4): the cell may yet show something else.
     /// </remarks>
     private Func<double, double> FixedWidth(
         IReadOnlyList<OutSegment> segments,

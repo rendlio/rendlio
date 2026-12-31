@@ -54,6 +54,18 @@ internal sealed class ResolverRun
     internal ResolvedFont Resolve(string family, bool bold = false, bool italic = false) =>
         Resolver.Resolve(new FontKey(family, bold, italic), TestLocations.Cell);
 
+    /// <summary>What draws characters the requested font does not have, taken as one cluster (FS-06 §6.4).</summary>
+    /// <param name="key">The request.</param>
+    /// <param name="codePoints">The characters.</param>
+    /// <returns>The font.</returns>
+    internal ResolvedFont Fallback(FontKey key, params int[] codePoints)
+    {
+        FontResolver.FallbackRun run =
+            Resolver.ResolveScriptFallback(key, [codePoints], TestLocations.Cell).ShouldHaveSingleItem();
+        run.Clusters.ShouldBe(1);
+        return run.Font;
+    }
+
     /// <summary>Every warning of one code, in report order.</summary>
     /// <param name="code">The warning code.</param>
     /// <returns>The warnings.</returns>

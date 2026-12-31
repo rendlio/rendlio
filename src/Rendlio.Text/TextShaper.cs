@@ -95,7 +95,8 @@ public sealed class TextShaper : IDisposable
     private const string MissingGlyphDetail =
         "Characters in this cell have no glyph in the resolved font or in any font of the FS-06 "
         + "§6.4 fallback chain, and are drawn as the last-resort font's .notdef placeholder "
-        + "(FS-06 §6.7).";
+        + "(FS-06 §6.7). A font that has them is used when it is in a folder given with --fonts-dir, "
+        + "or on this computer and allowed with --use-system-fonts.";
 
     /// <summary>
     /// The detail every <c>F-TXT-rtl</c> <c>unsupported</c> occurrence carries. One wording for the
@@ -126,15 +127,16 @@ public sealed class TextShaper : IDisposable
     /// is therefore the contract and not a convenience.
     /// </para>
     /// <para>
-    /// It names <c>--fonts-dir</c> because that is the route FS-06 §10 documents out of this state:
+    /// It names the two options because they are the routes FS-06 §10 documents out of this state:
     /// no CJK font is bundled (Noto Sans CJK is ~35 MB per weight), so a covering face has to come
-    /// from the user, and §1 step 1 then resolves it by family name like any other. It says nothing
+    /// from the user, and §6.4's chain then finds it whatever its name. It says nothing
     /// about the cell's contents, which FS-09 §5 forbids a <c>detail</c> from carrying.
     /// </para>
     /// </remarks>
     private const string UncoveredCjkDetail =
         "No available font covers this CJK text; the characters render as .notdef. Supply a "
-        + "covering font with --fonts-dir (e.g. Noto Sans CJK).";
+        + "covering font with --fonts-dir (e.g. Noto Sans CJK), or allow the fonts of this computer "
+        + "with --use-system-fonts.";
 
     private readonly object _gate = new();
     private readonly FontResolver _fonts;
@@ -279,23 +281,13 @@ public sealed class TextShaper : IDisposable
     /// that call carries the cell's entries.
     /// </para>
     /// <para>
-    /// <b>What still reports, and what that costs — RE-970.</b> FS-06 §1's resolution reporting is
-    /// per family and not per cell — a family resolved for the first time in the conversion writes
-    /// its <c>fonts.substitutions[]</c> row and its W5xxx at that moment, memoised per key by
-    /// <see cref="FontResolver"/> — and it fires from here as it does from any other shaping. Where
-    /// the caller draws what it measured, that is exactly the report the drawing call would have
-    /// written. Where the caller <b>discards</b> it, it is not: the entries are then about
-    /// characters the page never showed. Measured on the one call site that discards today —
-    /// FS-03 §8.1's hash trigger, which measures a display the <c>#</c> repeats then replace — a
-    /// numeric cell whose format code carries a literal only another font covers draws the same
-    /// <c>###</c> as one whose code carries none, and carries three entries the plain code does not:
-    /// a second <c>fonts.substitutions[]</c> row whose only new content is a <c>Fallback</c> reason,
-    /// its W5010 ("drawn with"), and one more <c>F-TXT-resolution</c> occurrence than the drawn
-    /// cells justify. So <b>per cell</b> is the exact scope of what this method does not record, and
-    /// §1's per-family entries are outside it. Closing that residue means suppressing §1's report
-    /// for a measurement without also suppressing the memo — or the row is lost for a later cell
-    /// that does draw the family — which is a <see cref="FontResolver"/> change and is tracked as
-    /// <b>RE-970</b>.
+    /// <b>What still reports.</b> FS-06 §1's resolution of the run's own family: the first call of a
+    /// conversion for a (family, style) writes its <c>fonts.substitutions[]</c> row and its W5xxx,
+    /// whichever call that is, and none after it does, because <see cref="FontResolver"/> remembers the
+    /// answer and not who asked. A <em>hop</em> to another font for characters the family lacks (§6.4) is
+    /// remembered by nobody, so it is reported where it is drawn: a number whose format code carries a
+    /// letter only another font has, in a column so narrow that the page shows <c>###</c>, says nothing of
+    /// that font.
     /// </para>
     /// <para>
     /// A glyph no face covers is counted on the returned line
@@ -340,7 +332,7 @@ public sealed class TextShaper : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ShapeSegment(runs, location).Line;
+            return ShapeSegment(runs, location, report: false).Line;
         }
     }
 
@@ -407,7 +399,7 @@ public sealed class TextShaper : IDisposable
             bool vertAligned = false;
             foreach (IReadOnlyList<StyledRun> segment in segments)
             {
-                (ShapedLine line, CjkCoverage segmentCjk) = ShapeSegment(segment, location);
+                (ShapedLine line, CjkCoverage segmentCjk) = ShapeSegment(segment, location, occasion == CellOccasion.First);
                 lines.Add(line);
                 missing += line.MissingGlyphCount;
                 cjk = cjk.Merge(segmentCjk);
@@ -559,7 +551,7 @@ public sealed class TextShaper : IDisposable
                     sizePt,
                     rgba);
 
-                (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location);
+                (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location, occasion == CellOccasion.First);
                 lines.Add(line);
                 missing += line.MissingGlyphCount;
                 cjk = cjk.Merge(clusterCjk);
@@ -745,8 +737,7 @@ public sealed class TextShaper : IDisposable
     /// </para>
     /// <para>
     /// <c>rendered</c> when the CJK was covered: FS-09 §3 makes that "faithful per the FS rule for
-    /// this feature", and §10's rule for a covered run is its guidance path — a face supplied
-    /// through <c>--fonts-dir</c>, resolved by §1 step 1 and rendered normally. FS-09 §3's
+    /// this feature", and §10's rule for a covered run is that a face the user has supplied draws it. FS-09 §3's
     /// convert-mode filter drops it, so a faithful workbook costs a reader nothing and
     /// <c>--diagnose</c> can still say the detection ran.
     /// </para>
@@ -833,7 +824,8 @@ public sealed class TextShaper : IDisposable
     /// <summary>Shapes one visual line segment, and watches it for FS-06 §10's five scripts.</summary>
     private (ShapedLine Line, CjkCoverage Cjk) ShapeSegment(
         IReadOnlyList<StyledRun> runs,
-        ReportLocation location)
+        ReportLocation location,
+        bool report)
     {
         List<IrTextOp> ops = [];
         List<ShapedRun> shapedRuns = [];
@@ -880,7 +872,7 @@ public sealed class TextShaper : IDisposable
                 bool cjkSpan = CjkScripts.Includes(script.Script);
                 bool spanUncovered = false;
 
-                foreach (FontRun fontRun in ItemizeFonts(text, script, run.Font, primary, location))
+                foreach (FontRun fontRun in ItemizeFonts(text, script, run.Font, primary, location, report))
                 {
                     if (fontRun.Glyphs.Count == 0)
                     {
@@ -988,9 +980,9 @@ public sealed class TextShaper : IDisposable
     /// </para>
     /// <para>
     /// <b>The <c>cmap</c> is still the oracle where §6.4 puts it</b> — on the other side of the
-    /// question. Each maximal uncovered range is re-resolved once, as a range, through
-    /// <c>FontResolver.ResolveScriptFallback</c>: §1 steps 3→6 "restricted to fonts covering that
-    /// range", and covering is that resolver's <c>cmap</c> query.
+    /// question. Each maximal uncovered range is re-resolved once, through
+    /// <c>FontResolver.ResolveScriptFallback</c>: a bundled family that covers all of it, else cluster by
+    /// cluster in the fonts the user has given, and covering is that resolver's <c>cmap</c> query.
     /// </para>
     /// <para>
     /// <b>Ranges that end on the same face are merged.</b> "Each distinct font produces a separate
@@ -1005,7 +997,8 @@ public sealed class TextShaper : IDisposable
         ScriptSpan script,
         FontKey requested,
         ResolvedFont primary,
-        ReportLocation location)
+        ReportLocation location,
+        bool report)
     {
         string spanText = text.Substring(script.Start, script.Length);
         ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script);
@@ -1019,26 +1012,32 @@ public sealed class TextShaper : IDisposable
 
         // One re-resolution per uncovered range, then a merge, so that a chain which lands back on
         // the resolved font leaves the span whole.
-        var fonts = new ResolvedFont[ranges.Count];
-        for (int index = 0; index < ranges.Count; index++)
+        List<(int End, ResolvedFont Font)> parts = [];
+        int cluster = 0;
+        foreach (CoverageRange range in ranges)
         {
-            fonts[index] = ranges[index].Uncovered
-                ? _fonts.ResolveScriptFallback(requested, ScalarsOf(spanText, ranges[index]), location)
-                : primary;
+            if (range.Uncovered)
+            {
+                List<int> starts = ClusterStarts(clusters, range, ref cluster);
+                AddFallbacks(parts, spanText, starts, requested, location, report);
+            }
+            else
+            {
+                parts.Add((range.Start + range.Length, primary));
+            }
         }
 
         List<FontRun> runs = [];
         int start = 0;
-        for (int index = 0; index < ranges.Count; index++)
+        for (int index = 0; index < parts.Count; index++)
         {
-            bool last = index == ranges.Count - 1;
-            if (!last && fonts[index + 1].IrFontId == fonts[index].IrFontId)
+            (int end, ResolvedFont font) = parts[index];
+            if (index < parts.Count - 1 && parts[index + 1].Font.IrFontId == font.IrFontId)
             {
                 continue;
             }
 
-            int end = ranges[index].Start + ranges[index].Length;
-            if (start == 0 && end == spanText.Length && fonts[index].IrFontId == primary.IrFontId)
+            if (start == 0 && end == spanText.Length && font.IrFontId == primary.IrFontId)
             {
                 // The whole span, on the font it was already shaped with: keep the first shaping
                 // rather than repeating it.
@@ -1047,11 +1046,60 @@ public sealed class TextShaper : IDisposable
             }
 
             string runText = spanText[start..end];
-            runs.Add(new FontRun(runText, fonts[index], FontFor(fonts[index]).Shape(runText, script.Script)));
+            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script)));
             start = end;
         }
 
         return runs;
+    }
+
+    /// <summary>Where each cluster of one range starts in the span, and at the end where the range ends.</summary>
+    /// <param name="clusters">The span's clusters, in text order.</param>
+    /// <param name="range">The range.</param>
+    /// <param name="next">
+    /// The first cluster that may lie in the range, and after the call in the next one. The ranges come in text
+    /// order too, so a span is walked once however many ranges it has.
+    /// </param>
+    private static List<int> ClusterStarts(List<ShapedCluster> clusters, CoverageRange range, ref int next)
+    {
+        int end = range.Start + range.Length;
+        List<int> starts = [range.Start];
+        for (; next < clusters.Count && clusters[next].TextStart < end; next++)
+        {
+            if (clusters[next].TextStart > range.Start)
+            {
+                starts.Add(clusters[next].TextStart);
+            }
+        }
+
+        starts.Add(end);
+        return starts;
+    }
+
+    /// <summary>
+    /// Re-resolves one uncovered range, and adds each font that draws a part of it with where that part
+    /// ends in the span.
+    /// </summary>
+    private void AddFallbacks(
+        List<(int End, ResolvedFont Font)> parts,
+        string spanText,
+        List<int> starts,
+        FontKey requested,
+        ReportLocation location,
+        bool report)
+    {
+        List<IReadOnlyList<int>> characters = new(starts.Count - 1);
+        for (int index = 0; index < starts.Count - 1; index++)
+        {
+            characters.Add(ScalarsOf(spanText, starts[index], starts[index + 1] - starts[index]));
+        }
+
+        int taken = 0;
+        foreach (FontResolver.FallbackRun run in _fonts.ResolveScriptFallback(requested, characters, location, report))
+        {
+            taken += run.Clusters;
+            parts.Add((starts[taken], run.Font));
+        }
     }
 
     /// <summary>
@@ -1106,9 +1154,9 @@ public sealed class TextShaper : IDisposable
         return false;
     }
 
-    /// <summary>The code points of one uncovered range — what the chain has to cover to qualify.</summary>
-    private static List<int> ScalarsOf(string spanText, CoverageRange range) =>
-        [.. ScriptItemizer.Scalars(spanText, range.Start, range.Length).Select(static scalar => scalar.Value)];
+    /// <summary>The code points of one uncovered cluster — what a font has to cover to draw it.</summary>
+    private static List<int> ScalarsOf(string spanText, int start, int length) =>
+        [.. ScriptItemizer.Scalars(spanText, start, length).Select(static scalar => scalar.Value)];
 
     /// <summary>
     /// The cluster map FS-06 §6.6 retains: which characters each group of glyphs came from.
@@ -1186,15 +1234,14 @@ public sealed class TextShaper : IDisposable
     /// <para>
     /// Read off the emitted glyphs rather than off the <c>cmap</c>, for the reason §6.4 walks
     /// clusters: a placeholder in the output is the only evidence that the whole chain — the
-    /// resolved font, then §1 steps 3→6 restricted to fonts covering the range — had nothing to
+    /// resolved font, the bundled families, the fonts the user has given — had nothing to
     /// draw with. By the time this is asked the hops have already happened, so a gid 0 here is
     /// final.
     /// </para>
     /// <para>
     /// <b>Any glyph, and so any part of the run.</b> A span half of whose characters came back as
-    /// placeholders is a span no single available font covered: §6.4's "restricted to fonts
-    /// covering that range" is all of the range, and §10's "runs that no resolved font covers"
-    /// reads the same way over the same objects. The alternative reading — fire only when the whole
+    /// placeholders is a span the available fonts did not cover, and §10's "runs that no resolved font
+    /// covers" is said of the run and not of its half. The alternative reading — fire only when the whole
     /// run is undrawable — would leave a mostly-broken cell silently unflagged, which FS-00 §3 R2
     /// does not allow.
     /// </para>

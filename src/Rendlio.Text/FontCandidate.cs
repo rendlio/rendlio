@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Rendlio.Ir;
 
@@ -10,7 +11,8 @@ namespace Rendlio.Text;
 /// <remarks>
 /// <para>
 /// Built once per file per conversion — the scans that produce them are memoised on the resolver —
-/// so each file is parsed once however many <see cref="FontKey"/>s the workbook asks for.
+/// so each file is parsed once however many <see cref="FontKey"/>s the workbook asks for. A font
+/// collection is several fonts in one file and gives a candidate for each (<see cref="ReadFile"/>).
 /// </para>
 /// <para>
 /// <b>A scan keeps no bytes.</b> Matching a family reads the <c>name</c> table and matching a style
@@ -18,7 +20,9 @@ namespace Rendlio.Text;
 /// what it is — but a fonts directory, and far more so a platform font set, runs to hundreds of
 /// megabytes, and holding all of it for the handful of faces a workbook asks for would count
 /// against FS-12 §5's memory cap for nothing. So <see cref="Read"/> parses and lets the bytes go,
-/// and <see cref="Materialise"/> reads them again at the moment a resolution has chosen the face.
+/// and <see cref="Materialise"/> reads them again at the moment a resolution has chosen the face. What
+/// stays is a few kilobytes: which characters the face has (<see cref="SfntCoverage"/>), because the
+/// search for a missing letter asks that of every face of a folder.
 /// What a conversion holds is therefore one file's bytes at a time while scanning, plus the faces
 /// the IR will actually carry.
 /// </para>
@@ -38,7 +42,12 @@ namespace Rendlio.Text;
 /// </remarks>
 internal sealed class FontCandidate
 {
+    /// <summary>Stands between a collection's file name and the number of one of its fonts.</summary>
+    private const char CollectionMark = '#';
+
     private readonly Func<byte[]> _read;
+
+    private readonly SfntCoverage _coverage;
 
     private byte[]? _bytes;
     private string? _sha256;
@@ -48,18 +57,21 @@ internal sealed class FontCandidate
         string location,
         Func<byte[]> read,
         SfntNames names,
-        SfntFaceFlags flags)
+        SfntFaceFlags flags,
+        SfntCoverage coverage)
     {
         Name = name;
         Location = location;
         _read = read;
         Names = names;
         Flags = flags;
+        _coverage = coverage;
     }
 
     /// <summary>
     /// How the face is named to a user: a file name for a fonts directory, the manifest resource
-    /// name for a bundled face. W5007's argument, and the key the fonts-directory scan sorts on.
+    /// name for a bundled face, and for a face of a collection the file name with its number behind it
+    /// (<c>msgothic.ttc#2</c>, from 0). W5007's argument, and the key the fonts-directory scan sorts on.
     /// </summary>
     internal string Name { get; }
 
@@ -78,17 +90,16 @@ internal sealed class FontCandidate
 
     /// <summary>
     /// The family this face is listed under by <c>rendlio sheets fonts list</c>: FS-06 §1's own
-    /// preference — <c>name</c> ID 16 before ID 1 — and <see cref="Name"/> for a face declaring
-    /// neither.
+    /// preference — <c>name</c> ID 16 before ID 1, the English spelling before another — and
+    /// <see cref="Name"/> for a face declaring neither. The report names a face by it too, when it draws
+    /// letters the requested font does not have (FS-06 §6.4).
     /// </summary>
     /// <remarks>
     /// A display string built from the same two ids <see cref="MatchesFamily"/> compares, so the
     /// table names a family a user can then type into a workbook. It is not a fourth answer to
-    /// "which family is this": a face carrying several spellings matches on all of them and is
-    /// listed under the first, which is what §1's "IDs 16 then 1" orders.
+    /// "which family is this": a face carrying several spellings matches on all of them.
     /// </remarks>
-    internal string DisplayFamily =>
-        FirstNonEmpty(Names.TypographicFamilies) ?? FirstNonEmpty(Names.Families) ?? Name;
+    internal string DisplayFamily => Names.DisplayFamily ?? Name;
 
     /// <summary>The complete font file, once <see cref="Materialise"/> has read it.</summary>
     /// <exception cref="InvalidOperationException">The face has not been materialised.</exception>
@@ -113,23 +124,61 @@ internal sealed class FontCandidate
     /// <returns>The candidate, not yet materialised.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
     /// <exception cref="SfntFormatException">
-    /// The bytes cannot be read as an sfnt, are a <c>ttcf</c> collection (FS-06 OPEN-7), lack a table
-    /// a conversion needs, or declare in one of them something it cannot measure by (FS-06 §4). FS-06
-    /// §1 step 1 turns this into W5007 and skips the file.
+    /// The bytes cannot be read as an sfnt, are a <c>ttcf</c> collection (which <see cref="ReadFile"/>
+    /// takes apart), lack a table a conversion needs, or declare in one of them something it cannot measure
+    /// by (FS-06 §4). FS-06 §1 step 1 turns this into W5007 and skips the file.
     /// </exception>
     internal static FontCandidate Read(string name, Func<byte[]> read, string? location = null)
     {
         ArgumentNullException.ThrowIfNull(read);
-        byte[] bytes = read();
-        var font = SfntFont.Read(bytes);
-        RefuseUnmeasurable(font);
-        _ = OutlinesOf(bytes);
-        return new FontCandidate(
-            name,
-            location ?? name,
-            read,
-            SfntNames.Read(font),
-            SfntFaceFlags.Read(font));
+        return From(name, location ?? name, read, read());
+    }
+
+    /// <summary>
+    /// Reads every font of one file: the one of a <c>.ttf</c> or <c>.otf</c>, each one of a collection.
+    /// </summary>
+    /// <remarks>
+    /// A font of a collection is a candidate like any other from here on: what it is asked for later is a
+    /// font file of its own (<see cref="SfntCollection.Font"/>), so nothing after this has to be told a
+    /// number. One that cannot be read costs itself and not the others of its file.
+    /// </remarks>
+    /// <param name="file">The file.</param>
+    /// <param name="unreadable">Told the name of each font of a collection that cannot be read.</param>
+    /// <returns>The candidates, in the file's own order, none of them materialised.</returns>
+    /// <exception cref="SfntFormatException">
+    /// The file is no font (<see cref="Read"/>), or a collection whose header
+    /// cannot be read.
+    /// </exception>
+    internal static IReadOnlyList<FontCandidate> ReadFile(FontFileHandle file, Action<string> unreadable)
+    {
+        byte[] bytes = file.Read();
+        if (!SfntCollection.IsCollection(bytes))
+        {
+            return [From(file.Name, file.Location, file.Read, bytes)];
+        }
+
+        int count = SfntCollection.Count(bytes);
+        List<FontCandidate> fonts = new(count);
+        for (int index = 0; index < count; index++)
+        {
+            // Copied out of the loop variable: every closure below would otherwise read the last number.
+            int member = index;
+            string mark = CollectionMark + index.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                fonts.Add(From(
+                    file.Name + mark,
+                    file.Location + mark,
+                    () => SfntCollection.Font(file.Read(), member),
+                    SfntCollection.Font(bytes, member)));
+            }
+            catch (SfntFormatException)
+            {
+                unreadable(file.Name + mark);
+            }
+        }
+
+        return fonts;
     }
 
     /// <summary>
@@ -189,19 +238,56 @@ internal sealed class FontCandidate
     /// FS-06 §1 step 1's scan order already names.
     /// </para>
     /// <para>
-    /// <b>Ids 16 and 1 are both consulted, ID 16 first.</b> The FS writes "IDs 16 then 1", which
-    /// for one candidate's yes-or-no answer is an order without a difference. Where it could make
-    /// one — two files in a directory, one matching on ID 16 and one on ID 1 — the winner is the
-    /// earlier in FS-06 §1 step 1's scan order rather than the ID-16 match, because §1 states the
-    /// scan order and states no ranking between the two ids (FS-06 OPEN-8).
+    /// <b>Ids 16 and 1 are both consulted.</b> For one face that is a yes or a no. Between two faces of
+    /// one source it is an order, and <see cref="IsNamed"/> is it: a face that has the name as its ID 1
+    /// goes first.
     /// </para>
     /// </remarks>
     /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
     /// <returns>Whether this face carries that family name.</returns>
-    internal bool MatchesFamily(string requestedFamily)
+    internal bool MatchesFamily(string requestedFamily) =>
+        IsNamed(requestedFamily) || Contains(Names.TypographicFamilies, requestedFamily.Trim());
+
+    /// <summary>
+    /// Whether the requested family is this face's <c>name</c> ID 1, the name Windows knows it by.
+    /// </summary>
+    /// <remarks>
+    /// A family of many weights has one ID 16 for all of them and an ID 1 for each: all of Yu Gothic, Yu
+    /// Gothic Light and Yu Gothic Medium is "Yu Gothic" by ID 16, and the first file of the folder is the
+    /// light one. Excel prints "Yu Gothic" with the face whose ID 1 that is (measured, FS-06 §1).
+    /// </remarks>
+    /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsNamed(string requestedFamily) => Contains(Names.Families, requestedFamily.Trim());
+
+    /// <summary>Whether the face has a glyph for every one of these characters.</summary>
+    /// <param name="codePoints">The characters.</param>
+    /// <returns><see langword="true"/> when it has.</returns>
+    internal bool Covers(IReadOnlyList<int> codePoints)
     {
-        string wanted = requestedFamily.Trim();
-        return Contains(Names.TypographicFamilies, wanted) || Contains(Names.Families, wanted);
+        foreach (int codePoint in codePoints)
+        {
+            if (!_coverage.Contains(codePoint))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static FontCandidate From(string name, string location, Func<byte[]> read, byte[] bytes)
+    {
+        var font = SfntFont.Read(bytes);
+        RefuseUnmeasurable(font);
+        _ = OutlinesOf(bytes);
+        return new FontCandidate(
+            name,
+            location,
+            read,
+            SfntNames.Read(font),
+            SfntFaceFlags.Read(font),
+            SfntCoverage.Read(font));
     }
 
     /// <summary>
@@ -261,19 +347,6 @@ internal sealed class FontCandidate
         }
 
         return false;
-    }
-
-    private static string? FirstNonEmpty(IReadOnlyList<string> names)
-    {
-        foreach (string name in names)
-        {
-            if (name.Trim() is { Length: > 0 } trimmed)
-            {
-                return trimmed;
-            }
-        }
-
-        return null;
     }
 
     private static InvalidOperationException NotMaterialised() =>

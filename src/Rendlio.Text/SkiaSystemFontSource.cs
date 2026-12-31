@@ -76,7 +76,11 @@ public sealed class SkiaSystemFontSource : ISystemFontSource
     /// </remarks>
     /// <param name="family">The family name the platform reported.</param>
     /// <param name="index">The face's index within that family's style set.</param>
-    /// <returns>The complete font file, or an empty array when the face cannot be opened.</returns>
+    /// <returns>
+    /// The complete font file, or an empty array when the face cannot be opened. For a face that is in a
+    /// collection, that one face as a file of its own: the platform lists each of them by itself, and the
+    /// whole collection would be all of them once for each.
+    /// </returns>
     private static byte[] Read(string family, int index)
     {
         using SKFontStyleSet styles = SKFontManager.Default.GetFontStyles(family);
@@ -86,13 +90,19 @@ public sealed class SkiaSystemFontSource : ISystemFontSource
             return [];
         }
 
-        using SKStreamAsset? stream = typeface.OpenStream();
+        using SKStreamAsset? stream = typeface.OpenStream(out int member);
         if (stream is not { HasLength: true, Length: > 0 })
         {
             return [];
         }
 
         byte[] bytes = new byte[stream.Length];
-        return stream.Read(bytes, bytes.Length) == bytes.Length ? bytes : [];
+        if (stream.Read(bytes, bytes.Length) != bytes.Length)
+        {
+            return [];
+        }
+
+        // The number's upper half is FreeType's, for an instance of a variable font.
+        return SfntCollection.IsCollection(bytes) ? SfntCollection.Font(bytes, member & 0xFFFF) : bytes;
     }
 }

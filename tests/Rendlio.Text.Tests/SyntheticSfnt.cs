@@ -41,7 +41,7 @@ internal static class SyntheticSfnt
     /// <summary><c>sfntVersion</c> <c>'OTTO'</c> — CFF outlines.</summary>
     internal const uint OpenTypeCffVersion = 0x4F54_544F;
 
-    /// <summary><c>sfntVersion</c> <c>'ttcf'</c> — a TrueType collection header (FS-06 OPEN-7).</summary>
+    /// <summary><c>sfntVersion</c> <c>'ttcf'</c> — the header of several fonts in one file (FS-06 §1).</summary>
     internal const uint CollectionVersion = 0x7474_6366;
 
     /// <summary>Bytes of offset table before the first directory record.</summary>
@@ -156,6 +156,58 @@ internal static class SyntheticSfnt
         }
 
         return font.ToArray();
+    }
+
+    /// <summary>
+    /// A font collection of complete font files: a header, a directory for each font, and every table once,
+    /// however many of the fonts have it. That is what a collection is for, and what a reader that took one
+    /// font for the rest of the file would trip over.
+    /// </summary>
+    /// <param name="fonts">The font files, as <see cref="Assemble"/> writes them.</param>
+    /// <returns>The <c>.ttc</c> file.</returns>
+    internal static byte[] Collection(params byte[][] fonts)
+    {
+        int headers = OffsetTableLength + (fonts.Length * sizeof(uint));
+        int directories = fonts.Sum(DirectoryLength);
+
+        Writer header = new();
+        header.UInt32(CollectionVersion);
+        header.UInt32(0x0001_0000);
+        header.UInt32((uint)fonts.Length);
+        Writer written = new();
+        Writer tables = new();
+        Dictionary<string, int> at = new(StringComparer.Ordinal);
+        int next = headers + directories;
+        int start = headers;
+        foreach (byte[] font in fonts)
+        {
+            header.UInt32((uint)start);
+            byte[] directory = font[..DirectoryLength(font)];
+            for (int record = OffsetTableLength; record < directory.Length; record += DirectoryRecordLength)
+            {
+                int offset = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record + 8));
+                int length = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record + 12));
+                byte[] table = font[offset..(offset + length)];
+                if (!at.TryGetValue(Convert.ToHexString(table), out int place))
+                {
+                    place = next;
+                    at.Add(Convert.ToHexString(table), place);
+                    tables.Bytes(table);
+                    tables.Pad(Aligned(length) - length);
+                    next += Aligned(length);
+                }
+
+                BinaryPrimitives.WriteUInt32BigEndian(directory.AsSpan(record + 8), (uint)place);
+            }
+
+            written.Bytes(directory);
+            start += directory.Length;
+        }
+
+        return [.. header.ToArray(), .. written.ToArray(), .. tables.ToArray()];
+
+        static int DirectoryLength(byte[] font) =>
+            OffsetTableLength + (BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)) * DirectoryRecordLength);
     }
 
     /// <summary>A 54-byte <c>head</c> table with <c>macStyle</c> zero.</summary>

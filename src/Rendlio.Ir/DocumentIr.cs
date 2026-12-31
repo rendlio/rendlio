@@ -41,7 +41,10 @@ public sealed record IrMeta(
 /// <param name="Family">Resolved family actually used, e.g. <c>"Carlito"</c> — never the requested name.</param>
 /// <param name="Weight">400 or 700 — the only weights Excel produces.</param>
 /// <param name="Italic">True for the italic face.</param>
-/// <param name="SourceSha256">SHA-256 of the font file bytes fed to the subsetter, lowercase hex.</param>
+/// <param name="SourceSha256">
+/// SHA-256 of the font file bytes fed to the subsetter, lowercase hex. For a font out of a collection
+/// (<c>.ttc</c>) that is the one font as a file of its own, and not the collection (FS-06 §1).
+/// </param>
 public sealed record IrFont(
     int Id,
     string Family,

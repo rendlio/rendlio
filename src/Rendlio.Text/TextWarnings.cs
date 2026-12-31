@@ -114,7 +114,7 @@ public static class TextWarnings
         new(
             CjkTextDetected,
             "CJK text detected in {0} with no covering font; supply one via --fonts-dir (e.g. Noto "
-            + "Sans CJK)."),
+            + "Sans CJK), or allow the fonts of this computer with --use-system-fonts."),
         new(FontFileUnreadable, "Font file '{0}' in fonts directory could not be read; ignored."),
         new(EmbeddingRestricted, "Font '{0}' forbids embedding (fsType); not used."),
         new(StyleFaceMissing, "Style {0} of '{1}' not available; used '{2}'."),

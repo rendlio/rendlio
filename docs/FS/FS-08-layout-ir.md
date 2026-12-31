@@ -37,7 +37,7 @@ public sealed record IrFont(
     string Family,                 // resolved family actually used, e.g. "Carlito"
     int Weight,                    // 400 | 700 (only values Excel produces)
     bool Italic,
-    string SourceSha256);          // hash of the font file bytes (subset input)
+    string SourceSha256);          // hash of the font file bytes (subset input); FS-06 §1 for a font out of a .ttc
 
 public sealed record IrImage(
     int Id,                        // dense, 0-based, order of first use

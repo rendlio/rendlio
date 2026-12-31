@@ -284,6 +284,12 @@ internal readonly struct CellRecord
     /// <param name="ledger">The pass's ledger, which this drawing's answer comes from.</param>
     /// <param name="sheetName">The sheet the cell is on.</param>
     /// <param name="cellRef">The cell, in A1 notation.</param>
+    /// <param name="draws">
+    /// Whether anything is drawn at all. <see langword="false"/> while a row's height is measured, and while a
+    /// text beside the page is tried that may not reach it: those passes write to an accumulator nobody reads,
+    /// but the fonts are shared with the page, and FS-06 §6.4 reports a character that goes to another font
+    /// where it is drawn.
+    /// </param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The question is asked here, once, so that the records a drawing owes as one are admitted or
@@ -295,7 +301,8 @@ internal readonly struct CellRecord
         ReportLocation location,
         CellRecordLedger ledger,
         string sheetName,
-        string cellRef)
+        string cellRef,
+        bool draws)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(location);
@@ -308,7 +315,7 @@ internal readonly struct CellRecord
         _ledger = ledger;
         _sheetName = sheetName;
         _cellRef = cellRef;
-        _first = ledger.FirstDrawing(sheetName, cellRef);
+        _first = ledger.FirstDrawing(sheetName, cellRef) && draws;
     }
 
     /// <summary>The same cell and the same writes, over one arm's answer instead of the drawing's.</summary>

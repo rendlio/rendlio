@@ -119,7 +119,7 @@ public sealed class CjkDetectionTests
         warning.Location.ShouldBe(first);
         warning.Message.ShouldBe(
             "CJK text detected in A1 with no covering font; supply one via --fonts-dir (e.g. Noto "
-            + "Sans CJK).");
+            + "Sans CJK), or allow the fonts of this computer with --use-system-fonts.");
         run.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(2);
     }
 

@@ -20,9 +20,9 @@ namespace Rendlio.Text;
 /// for choosing among them (FS-06 OPEN-8). Keeping them all makes the matcher's answer independent
 /// of a preference this front would otherwise have had to invent, and the alternative would be a
 /// second rule sitting where §4's <c>cmap</c> preference had to be written down explicitly for the
-/// same reason. Nothing here reaches the compat report: FS-06 §1 puts the <em>requested</em>
-/// spelling in <c>ResolvedFont.UsedFamily</c> when the family is honoured, so no name-table string
-/// is ever shown to a user.
+/// same reason. A user sees one of them where nobody asked for the font by a name: in
+/// <c>rendlio sheets fonts list</c>, and in the report when a font of theirs draws letters that another
+/// one does not have. That is <see cref="DisplayFamily"/>.
 /// </para>
 /// <para>
 /// Records are kept in the order the font declares them, deduplicated ordinally, so two runs over
@@ -36,6 +36,9 @@ internal readonly struct SfntNames
 
     /// <summary><c>name</c> ID 1 — the family. FS-06 §1 reads it when there is no ID 16.</summary>
     internal const int FamilyNameId = 1;
+
+    /// <summary>The Windows platform's language id for English (United States).</summary>
+    private const int EnglishLanguage = 0x0409;
 
     /// <summary>Unicode platform: every encoding is UTF-16BE in the <c>name</c> table.</summary>
     private const int UnicodePlatform = 0;
@@ -52,10 +55,11 @@ internal readonly struct SfntNames
     /// <summary>Bytes in one <c>NameRecord</c>.</summary>
     private const int RecordLength = 12;
 
-    private SfntNames(IReadOnlyList<string> typographicFamilies, IReadOnlyList<string> families)
+    private SfntNames(IReadOnlyList<string> typographicFamilies, IReadOnlyList<string> families, string? displayFamily)
     {
         TypographicFamilies = typographicFamilies;
         Families = families;
+        DisplayFamily = displayFamily;
     }
 
     /// <summary>Every readable <c>name</c> ID 16 string, in declaration order, deduplicated.</summary>
@@ -63,6 +67,13 @@ internal readonly struct SfntNames
 
     /// <summary>Every readable <c>name</c> ID 1 string, in declaration order, deduplicated.</summary>
     internal IReadOnlyList<string> Families { get; }
+
+    /// <summary>
+    /// The one name the font is shown under: ID 16 before ID 1, and of several the English one, which a
+    /// Windows font declares beside its own language's (<c>Microsoft JhengHei</c>, after
+    /// <c>微軟正黑體</c>). <see langword="null"/> for a font without a readable name.
+    /// </summary>
+    internal string? DisplayFamily { get; }
 
     /// <summary>
     /// Reads the family names of one font.
@@ -90,6 +101,8 @@ internal readonly struct SfntNames
 
         List<string> typographic = [];
         List<string> families = [];
+        string? typographicEnglish = null;
+        string? familyEnglish = null;
 
         for (int index = 0; index < recordCount; index++)
         {
@@ -122,10 +135,31 @@ internal readonly struct SfntNames
             {
                 target.Add(text);
             }
+
+            if (platform != WindowsPlatform
+                || name.ReadUInt16(record + 4) != EnglishLanguage
+                || string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            if (nameId == TypographicFamilyNameId)
+            {
+                typographicEnglish ??= text;
+            }
+            else
+            {
+                familyEnglish ??= text;
+            }
         }
 
-        return new SfntNames(typographic, families);
+        string? display =
+            typographicEnglish ?? FirstReadable(typographic) ?? familyEnglish ?? FirstReadable(families);
+        return new SfntNames(typographic, families, display?.Trim());
     }
+
+    private static string? FirstReadable(List<string> names) =>
+        names.Find(static name => !string.IsNullOrWhiteSpace(name));
 
     /// <summary>
     /// Decodes one <c>name</c> string, or declines a platform this reader has no encoding for.

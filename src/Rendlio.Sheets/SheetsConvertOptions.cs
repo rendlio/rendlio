@@ -124,13 +124,14 @@ public sealed record SheetsConvertOptions
     public string? RegionalProfile { get; init; }
 
     /// <summary>
-    /// Folders with fonts, searched in this order before the built-in fonts (<c>--fonts-dir</c>).
+    /// Folders with fonts, searched in this order before the built-in fonts (<c>--fonts-dir</c>), and also for
+    /// letters that no built-in font has, such as Chinese ones.
     /// </summary>
     public IReadOnlyList<string> FontDirectories { get; init; } = [];
 
     /// <summary>
-    /// Search the fonts installed on this computer too (<c>--use-system-fonts</c>). The same workbook can then
-    /// look different on another computer.
+    /// Search the fonts installed on this computer too, in the same way (<c>--use-system-fonts</c>). The same
+    /// workbook can then look different on another computer.
     /// </summary>
     public bool UseSystemFonts { get; init; }
 

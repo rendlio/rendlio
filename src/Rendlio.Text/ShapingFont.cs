@@ -26,7 +26,10 @@ namespace Rendlio.Text;
 /// </remarks>
 internal sealed class ShapingFont : IDisposable
 {
-    /// <summary>The face index inside the file. Always 0 — collections are refused (FS-06 OPEN-7).</summary>
+    /// <summary>
+    /// The face index inside the file. Always 0: a face of a collection is a file of its own by the time it
+    /// gets here (<see cref="SfntCollection"/>).
+    /// </summary>
     private const int SingleFaceIndex = 0;
 
     private readonly Blob _blob;

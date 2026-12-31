@@ -56,7 +56,10 @@ public enum FontSource
     /// </summary>
     MetricSubstitute,
 
-    /// <summary>Step 5 — the per-script fallback chain of FS-06 §6 step 5. Reason <c>fallback</c>.</summary>
+    /// <summary>
+    /// Step 5 — the chain of FS-06 §6 step 4 for letters the font in use does not have: the bundled families,
+    /// then the fonts the user has given or allowed. Reason <c>fallback</c>.
+    /// </summary>
     ScriptFallback,
 
     /// <summary>
@@ -108,7 +111,10 @@ public enum FontSource
 /// FS-06 §1's reporting contract admits in <c>fonts.substitutions[].reason</c>. A style-only
 /// downgrade (W5009) leaves this <see langword="null"/>: the family was honoured.
 /// </param>
-/// <param name="FontBytes">The complete font file, as read from its source. Not yet subsetted (FS-06 §11).</param>
+/// <param name="FontBytes">
+/// The complete font file, as read from its source. Not yet subsetted (FS-06 §11). A font out of a
+/// collection (<c>.ttc</c>) is a file of its own here, with that one font in it (FS-06 §1).
+/// </param>
 /// <param name="SourceSha256">
 /// Lowercase hex SHA-256 of <paramref name="FontBytes"/> — becomes IR <c>fonts[].sourceSha256</c>
 /// (FS-08 §3), and one of the two operands of FS-06 §11.5's subset tag.

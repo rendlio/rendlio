@@ -308,7 +308,7 @@
           "required": false,
           "repeatable": true,
           "milestone": "M1",
-          "description": "prepend a user font directory; repeatable"
+          "description": "folder of your own fonts, searched before the built-in ones, and also for letters no built-in font has, such as Chinese; repeatable"
         },
         {
           "long": "--use-system-fonts",
@@ -319,7 +319,7 @@
           "required": false,
           "repeatable": false,
           "milestone": "M1",
-          "description": "add OS fonts to resolution, at the cost of determinism"
+          "description": "search the fonts of this computer in the same way; the output then depends on the computer"
         },
         {
           "long": "--recalculate",
@@ -536,7 +536,7 @@
           "required": false,
           "repeatable": true,
           "milestone": "M1",
-          "description": "prepend a user font directory; repeatable"
+          "description": "folder of your own fonts, searched before the built-in ones, and also for letters no built-in font has, such as Chinese; repeatable"
         },
         {
           "long": "--use-system-fonts",
@@ -547,7 +547,7 @@
           "required": false,
           "repeatable": false,
           "milestone": "M1",
-          "description": "add OS fonts to resolution, at the cost of determinism"
+          "description": "search the fonts of this computer in the same way; the output then depends on the computer"
         }
       ],
       "examples": [

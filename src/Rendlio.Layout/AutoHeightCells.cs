@@ -21,7 +21,9 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>Its own accumulator and its own shaper.</b> Every cell measured here is laid out again on its page, on
 /// the run's own report; the entries of the measurement are dropped, or each would be there twice. The
-/// resolver is the conversion's, so the faces keep one numbering.
+/// resolver is the conversion's, so the faces keep one numbering. It writes to the run's report, so this
+/// pass says that it draws nothing, and a character that goes to another font (FS-06 §6.4) is counted where
+/// it is drawn and not here as well.
 /// </para>
 /// <para>
 /// Disposable, because the shaper holds HarfBuzz faces. One instance per <see cref="ILayoutEngine.Layout"/>.
@@ -64,7 +66,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         _shaper = new TextShaper(inputs.Fonts, measured);
         _fonts = new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt);
         _display = new CellDisplayFormatter(inputs.Styles, culture, dateSystem, measured, inputs.Regional);
-        _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured);
+        _cells = new CellContentLayout(_shaper, _fonts, _display, inputs.Styles, measured, draws: false);
         _checkpoints = inputs.Governor is { } governor
             ? CheckpointCounter.PerRow(governor, PipelineStage.Layout)
             : null;

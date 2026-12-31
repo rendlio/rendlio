@@ -488,9 +488,8 @@ public sealed class SfntFontTests
     [Fact]
     public void A_collection_header_is_refused_by_name()
     {
-        // FS-06 OPEN-7: §1 step 1 scans .ttc, but ResolvedFont carries no face index, so which face
-        // of a collection was resolved is not stated anywhere. Defaulting to face 0 would be this
-        // reader inventing the rule; the message names the open decision instead.
+        // FS-06 §1: the scan takes each font of a collection out of it, as a file of its own. A collection
+        // that gets to this reader has not been through that, and its first font would be a guess.
         byte[] font = SyntheticSfnt.Assemble(
             SyntheticSfnt.CollectionVersion,
             ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)));
@@ -498,7 +497,7 @@ public sealed class SfntFontTests
         string message = Should.Throw<SfntFormatException>(() => SfntFont.Read(font)).Message;
 
         message.ShouldContain("ttcf");
-        message.ShouldContain("OPEN-7");
+        message.ShouldContain("one of them has to be taken out of it");
     }
 
     [Fact]

@@ -491,7 +491,7 @@ public sealed class CellRecordPageWalkTests
                 [
                     "private readonly ReportBuilder _report;",
                     "_report = report;",
-                    "new(_report, location, _cellRecords, sheet, cellRef);",
+                    "new(_report, location, _cellRecords, sheet, cellRef, _draws);",
                     "_rotatedRuns.Report(_report, sheetName);",
                 ],
                 "The pass reaches `ReportBuilder` somewhere new. The two sanctioned reaches are "

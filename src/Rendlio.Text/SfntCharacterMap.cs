@@ -217,22 +217,65 @@ internal readonly struct SfntCharacterMap
             return mappings;
         }
 
-        switch (_format)
+        Walk((codePoint, glyph) =>
         {
-            case Format4:
-                WalkFormat4(glyphIds, mappings);
-                break;
-            case Format12:
-                WalkFormat12(glyphIds, mappings);
-                break;
-            default:
-                break;
-        }
+            if (glyphIds.Contains(glyph))
+            {
+                mappings.Add((codePoint, glyph));
+            }
+        });
 
         return mappings;
     }
 
-    private void WalkFormat4(IReadOnlySet<ushort> glyphIds, List<(int CodePoint, ushort GlyphId)> mappings)
+    /// <summary>
+    /// Every code point that has a glyph, as pairs of a first and a last one, in ascending order: what
+    /// <see cref="GlyphId"/> answers with a glyph for, small enough to keep for every font of a folder.
+    /// </summary>
+    /// <returns>The pairs, flat: first, last, first, last. Empty when no subtable is eligible.</returns>
+    /// <exception cref="SfntFormatException">As for <see cref="Mappings"/>.</exception>
+    internal int[] MappedRanges()
+    {
+        ushort glyphCount = _glyphCount;
+        List<int> ranges = [];
+        Walk((codePoint, glyph) =>
+        {
+            if (glyph >= glyphCount)
+            {
+                return;
+            }
+
+            if (ranges.Count > 0 && ranges[^1] == codePoint - 1)
+            {
+                ranges[^1] = codePoint;
+            }
+            else
+            {
+                ranges.Add(codePoint);
+                ranges.Add(codePoint);
+            }
+        });
+
+        return [.. ranges];
+    }
+
+    /// <summary>Visits every mapping of the chosen subtable to a glyph other than 0, in ascending order.</summary>
+    private void Walk(Action<int, ushort> visit)
+    {
+        switch (_format)
+        {
+            case Format4:
+                WalkFormat4(visit);
+                break;
+            case Format12:
+                WalkFormat12(visit);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void WalkFormat4(Action<int, ushort> visit)
     {
         int segmentCount = _cmap.ReadUInt16(_subtable + 6) / 2;
         int endCodes = _subtable + 14;
@@ -275,15 +318,15 @@ internal readonly struct SfntCharacterMap
                     glyph = stored == 0 ? (ushort)0 : (ushort)(stored + delta);
                 }
 
-                if (glyph != 0 && glyphIds.Contains(glyph))
+                if (glyph != 0)
                 {
-                    mappings.Add((codePoint, glyph));
+                    visit(codePoint, glyph);
                 }
             }
         }
     }
 
-    private void WalkFormat12(IReadOnlySet<ushort> glyphIds, List<(int CodePoint, ushort GlyphId)> mappings)
+    private void WalkFormat12(Action<int, ushort> visit)
     {
         int groupCount = (int)_cmap.ReadUInt32(_subtable + 12);
         int groups = _subtable + 16;
@@ -317,9 +360,9 @@ internal readonly struct SfntCharacterMap
                         + "has at most 65536 glyphs.");
                 }
 
-                if (glyph != 0 && glyphIds.Contains((ushort)glyph))
+                if (glyph != 0)
                 {
-                    mappings.Add(((int)codePoint, (ushort)glyph));
+                    visit((int)codePoint, (ushort)glyph);
                 }
             }
         }

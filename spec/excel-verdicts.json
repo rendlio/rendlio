@@ -2257,6 +2257,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/cjk-fallback/input.xlsx",
+      "sha256": "6e0f8e1f9369253137e74fe6c9e3e6ffecd029ec97a8bcfefc07652afa27b4ed",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/cjk-fallback/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored package shape as TXT/cjk-detect, with one worksheet of six cells, all in Calibri; the fixture's subject is the font collection beside it. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-10pt.xlsx",
       "sha256": "1432da751a0e2b5f582133f49c1c6ae8dec64dd40717e9152db9de514d9c3b3c",
       "verdict": "opens",

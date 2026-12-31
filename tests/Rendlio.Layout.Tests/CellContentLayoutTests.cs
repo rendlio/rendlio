@@ -409,21 +409,11 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void The_measurement_that_decides_the_hash_still_reports_the_families_the_page_never_shows()
+    public void The_measurement_that_decides_the_hash_names_no_font_the_page_never_shows()
     {
-        // The residue of the test above, pinned rather than left to be rediscovered. §6.7's per-cell
-        // entries are about the page — that is what the test above establishes — but FS-06 §1's
-        // resolution reporting is per *family*, and it fires from TextShaper.Measure exactly as it
-        // does from a drawing call. So rule 2's W, measured over a display the cell then discards,
-        // resolves a fallback face for a format-code literal the page never shows, and the report
-        // says so.
-        //
-        // That is a deviation from what §17 rule 4 asks for ("the compat report is unaffected"), and
-        // it is documented as one rather than claimed away: TextShaper.Measure's and FixedWidth's
-        // remarks both name it, and RE-970 owns the fix. The fix is FontResolver's rather than this
-        // section's — suppressing §1's report for a measurement without also suppressing the memo
-        // would lose the row for a later cell that *does* draw the family — so what this section owes
-        // is that the deviation stay visible, which is what this pins.
+        // The other half of the test above. Rule 2's W is measured over a display the cell then discards, and
+        // here that display has a letter the cell's font lacks. The page shows three `#`, so FS-02 §17 rule
+        // 4's "the compat report is unaffected" is owed by FS-06 §1's rows too (RE-970).
         var literal = new Dictionary<int, string> { [164] = "\"א\"#,##0" };
         var plain = new Dictionary<int, string> { [164] = "#,##0" };
 
@@ -446,24 +436,23 @@ public sealed class CellContentLayoutTests
         control.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
         control.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
 
-        // The same page, measured through a literal the cell's own face does not cover, earns a
-        // second Calibri row whose only new content is a reason no drawn glyph asked for, a W5010
-        // ("drawn with") for characters the page does not have, and one occurrence more than the
-        // sheet has cells. Since FS-06 §3.1 grades the two reasons apart, that second row is also
-        // the page's only `approximated` occurrence, standing for a drift no drawn glyph took.
-        //
-        // A Hebrew letter, because a hop is reported only where a font has the character (FS-06 §1), and
-        // Liberation Sans has it. Naming the family keeps this from being satisfiable by a chain that had
-        // stopped hopping at all.
-        hashed.Fonts.Substitutions.Select(static substitution => substitution.Reason)
-            .ShouldBe([FontSubstitutionReason.MetricSubstitute, FontSubstitutionReason.Fallback]);
-        hashed.Fonts.Substitutions.ShouldAllBe(static substitution =>
-            string.Equals(substitution.Requested, "Calibri", StringComparison.Ordinal));
-        hashed.Fonts.Substitutions.Select(static substitution => substitution.Used)
-            .ShouldBe(["Carlito", "Liberation Sans"]);
-        Codes(hashed).ShouldContain("W5010");
+        // The same page, the same report.
+        hashed.Fonts.Substitutions.ShouldBe(control.Fonts.Substitutions);
+        Codes(hashed).ShouldBe(Codes(control));
         hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+        hashed.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldBeNull();
+
+        // And where the letter is drawn it is said. A Hebrew one, because a hop is reported only where a font
+        // has the character (FS-06 §1), and Liberation Sans has it.
+        CompatibilityReport drawnLetter = Report(Number("A1", 7.0), Xf(numberFormatId: 164), codes: literal);
+        drawnLetter.Fonts.Substitutions.Select(static substitution => (substitution.Requested, substitution.Used, substitution.Reason))
+            .ShouldBe(
+            [
+                ("Calibri", "Carlito", FontSubstitutionReason.MetricSubstitute),
+                ("Calibri", "Liberation Sans", FontSubstitutionReason.Fallback),
+            ]);
+        Codes(drawnLetter).ShouldContain("W5010");
+        drawnLetter.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
         static Cell Wide() => Number("A1", 123456789012345.0);
 

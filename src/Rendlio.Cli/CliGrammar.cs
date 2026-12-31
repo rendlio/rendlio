@@ -420,14 +420,15 @@ public static class CliGrammar
             Value = OptionValue.Path,
             Repeatable = true,
             EnvironmentVariable = CliEnvironment.FontsDirVariable,
-            Help = "prepend a user font directory; repeatable",
+            Help = "folder of your own fonts, searched before the built-in ones, and also for letters no built-in "
+                + "font has, such as Chinese; repeatable",
         },
         new()
         {
             Name = "--use-system-fonts",
             Value = OptionValue.None,
             Default = "off",
-            Help = "add OS fonts to resolution, at the cost of determinism",
+            Help = "search the fonts of this computer in the same way; the output then depends on the computer",
         },
         new()
         {

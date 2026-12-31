@@ -33,7 +33,8 @@ namespace Rendlio.Text;
 /// here.
 /// </param>
 /// <param name="Location">
-/// Where the face is: the full path for a file in a fonts directory, the manifest resource name
+/// Where the face is: the full path for a file in a fonts directory, with the face's number behind it
+/// (<c>#2</c>, from 0) when the file is a collection, the manifest resource name
 /// for a bundled face, the platform's own handle for a system face. FS-10 §3's <c>path</c> column
 /// — bundled faces are embedded resources and have no filesystem path, which is the half of that
 /// column FS-10 <b>OPEN-7</b> records.

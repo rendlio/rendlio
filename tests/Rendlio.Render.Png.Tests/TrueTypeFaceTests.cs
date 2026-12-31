@@ -549,8 +549,8 @@ public sealed class TrueTypeFaceTests
     [Fact]
     public void Bytes_without_glyf_and_loca_are_not_this_readers()
     {
-        // Bytes that are not an sfnt at all, a 'ttcf' collection (FS-06 OPEN-7 has the resolver refuse
-        // those first), and a face with no outline tables. The rasteriser refuses each, naming the
+        // Bytes that are not an sfnt at all, a 'ttcf' collection (the resolver takes the one font that is
+        // meant out of it first, FS-06 §1), and a face with no outline tables. The rasteriser refuses each, naming the
         // font: no platform scaler is asked for anything.
         Assert.False(TrueTypeFace.TryRead("not an sfnt"u8.ToArray(), out _));
         Assert.False(TrueTypeFace.TryRead(new byte[5], out _));

@@ -301,7 +301,8 @@ internal sealed class PageContent : IDisposable
             _fonts,
             new CellDisplayFormatter(inputs.Styles, culture, dateSystem, dropped, inputs.Regional),
             inputs.Styles,
-            dropped);
+            dropped,
+            draws: false);
     }
 
     /// <inheritdoc/>

@@ -692,19 +692,22 @@ public sealed class TextShaperTests
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // Nothing carries this family, so §1 resolves it at step 6, and the uncovered U+0301 then
-        // hops step 5 onto Caladea: two substitution rows and one W5003, none of them per cell.
+        // Nothing carries this family, so §1 resolves it at step 5b, and says so whoever asks first. The
+        // uncovered U+0301 then hops onto Caladea, and that is said where the character is drawn (§6.4).
         run.Shaper.Measure([ShapedRuns.Of(CombiningAcute, ShapedRuns.AbsentFamily)], TestLocations.Cell);
 
         run.Report.Fonts.Missing.ShouldBe([ShapedRuns.AbsentFamily]);
-        run.Report.Fonts.Substitutions.Select(static row => row.Used)
-            .ShouldBe([CaladeaTables.Family, FontResolver.LastResortFamily]);
+        run.Report.Fonts.Substitutions.Select(static row => row.Used).ShouldBe([FontResolver.LastResortFamily]);
         run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
 
         // And still none of the per-cell ones, so both halves of the contract are one assertion
         // apart and neither can be satisfied by silencing the shaper altogether.
         run.Feature(Features.F_TXT_Shaping, FeatureStatus.Rendered).ShouldBeNull();
         run.Feature(Features.F_TXT_Shaping, FeatureStatus.Approximated).ShouldBeNull();
+
+        run.Shaper.Shape([ShapedRuns.Of(CombiningAcute, ShapedRuns.AbsentFamily)], TestLocations.Cell);
+        run.Report.Fonts.Substitutions.Select(static row => row.Used)
+            .ShouldBe([CaladeaTables.Family, FontResolver.LastResortFamily]);
     }
 
     /// <summary>A measurement of no runs is a line of no width, and records nothing at all.</summary>

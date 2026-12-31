@@ -69,8 +69,10 @@ What does not work yet, or is not built:
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
   boxes, and so does a number or a date whose format asks for digits or month names in such letters.
-  A font given with `--fonts-dir` is used only where the workbook names it, so it helps only there.
-  The report names this;
+  A font of your own that has the letters helps: 1.0.2 uses it only where the workbook names it; after
+  1.0.2 it is found in the folder you give with `--fonts-dir`, or on your computer with
+  `--use-system-fonts`, whatever the workbook names, and font collections (`.ttc`) are read. The report
+  names the font that was used, or the letters that no font has;
 - row numbers and column letters are left out where a sheet asks to print them; the report names it;
 - **of the charts, 1.0.2 draws only flat column, bar and line charts.** The current source draws pie,
   area and scatter charts too, and a 3-D pie as a flat one. Any other kind, such as a doughnut, a radar

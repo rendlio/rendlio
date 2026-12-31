@@ -19,9 +19,9 @@ namespace Rendlio.Text;
 /// 4 (the FS-06 §3 metric-substitution table, behind <see cref="IMetricSubstitutionTable"/> and
 /// defaulting to <see cref="MetricSubstitutionTable"/>'s eleven rows), 5b (the family-class
 /// fallback, behind <see cref="IFamilyClassTable"/>) and 6 (last resort) are here in full. Step 5,
-/// the per-script fallback chain, is <see cref="ResolveScriptFallback"/> and is reached only from
-/// the shaping pipeline's re-resolution of an uncovered cluster range (FS-06 §6 step 4), never from
-/// <see cref="Resolve"/>.
+/// the chain for characters the font in use lacks, is <see cref="ResolveScriptFallback"/> and is
+/// reached only from the shaping pipeline's re-resolution of an uncovered cluster range (FS-06 §6
+/// step 4), never from <see cref="Resolve"/>.
 /// </para>
 /// <para>
 /// <b>Determinism.</b> Every source is walked in a stated order — FS-06 §1 step 1's
@@ -191,12 +191,22 @@ public sealed class FontResolver
     private readonly Dictionary<FaceIdentity, int> _fontIds = [];
     private readonly List<ResolvedFont> _faces = [];
 
+    /// <summary>FS-06 §6.4's bundled families, per requested style.</summary>
+    private readonly Dictionary<(bool Bold, bool Italic), IReadOnlyList<FallbackFamily>> _bundledFallbacks = [];
+
+    /// <summary>The families of the user's fonts in FS-06 §10's order, per requested style and kind of font.</summary>
+    private readonly Dictionary<(bool Bold, bool Italic, FontFamilyClass Kind), IReadOnlyList<FallbackFamily>> _ownFallbacks = [];
+
+    /// <summary>What a face in use says of itself, by its digest: serif, sans, fixed pitch, or nothing.</summary>
+    private readonly Dictionary<string, FontFamilyClass?> _kinds = new(StringComparer.Ordinal);
+
     /// <summary>
-    /// One parsed <c>cmap</c> per distinct font file, keyed by its digest — the coverage question
-    /// FS-06 §6.4 asks of every cluster range. Null when the file declares a <c>cmap</c> this
-    /// reader refuses; see <see cref="Covers(string, byte[], int)"/>.
+    /// The hops recorded at <see cref="_hopLocation"/>. Of one place only: a workbook may have a million
+    /// cells with such letters, and the calls that draw one cell come one after the other.
     /// </summary>
-    private readonly Dictionary<string, SfntCharacterMap?> _characterMaps = new(StringComparer.Ordinal);
+    private readonly HashSet<(FontKey Requested, string Family)> _hops = [];
+
+    private ReportLocation? _hopLocation;
 
     private IReadOnlyList<FontCandidate>? _userDirectoryFaces;
     private IReadOnlyList<FontCandidate>? _systemFaces;
@@ -437,29 +447,35 @@ public sealed class FontResolver
     }
 
     /// <summary>
-    /// FS-06 §1 step 5 — the per-script fallback chain, reached only by FS-06 §6 step 4's
-    /// re-resolution of a cluster range the resolved font's <c>cmap</c> does not cover.
+    /// FS-06 §1 step 5 — the fallback chain, reached only by FS-06 §6 step 4's re-resolution of a
+    /// cluster range the resolved font's <c>cmap</c> does not cover.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Steps 3→6, restricted to faces covering the range.</b> The candidate set is coverage, not
-    /// name: §6.4 re-resolves "restricted to fonts covering that range", and names the M1 chain as
-    /// "bundled Carlito → Caladea → last resort" — which is the bundled set walked in
-    /// <c>Assets/manifest.json</c>'s own family order, style-matched to the request, taking the
-    /// first family that covers every code point of the range, and ending at step 6's Carlito
-    /// when none does. Steps 1 and 2 are deliberately outside it: §6.4 says 3→6, and a
-    /// fonts directory the user pointed at one family is not a fallback chain.
+    /// <b>The bundled set first, one family for the whole range.</b> The candidate set is coverage, not
+    /// name: the bundled families in <c>Assets/manifest.json</c>'s own order, style-matched to the
+    /// request, and the first that covers every character of the range. Without fonts of the user's that is
+    /// the whole chain, and it ends at step 6's Carlito.
+    /// </para>
+    /// <para>
+    /// <b>Then the fonts the user has given or allowed</b> (steps 1 and 2), and there the range is divided,
+    /// as Excel divides it: a cluster stays with the font of the one before it as long as that has it, and
+    /// where it has not, the first font of the order that has the cluster takes over. The order is
+    /// <see cref="FallbackOrder"/>, then every other family in the order of the scan; step 1 as a whole
+    /// comes before step 2. A range is divided and not given to one font as a whole because one character
+    /// no font has would otherwise turn all of its neighbours into boxes. A private-use character is not
+    /// looked for in these fonts: it is a sign of the font it was typed in, and in another one a random picture.
     /// </para>
     /// <para>
     /// <b>Not memoised.</b> <see cref="Resolve"/>'s memo answers a <see cref="FontKey"/>; this
-    /// answers a key <em>and</em> a set of code points, and caching it under the key alone would
+    /// answers a key <em>and</em> a set of characters, and caching it under the key alone would
     /// hand the next range whichever font the first one happened to need. The ledger, the id
     /// sequence and the report are shared with <see cref="Resolve"/> — which is the point: a
     /// fallback that reported through a mechanism of its own would produce a second W5003 for a
     /// family that already has one.
     /// </para>
     /// <para>
-    /// <b>What it reports.</b> When a face covers the range and its family is another than the one the
+    /// <b>What it reports.</b> When a face covers characters and its family is another than the one the
     /// request is drawn with, the characters really go to another font. That is a substitution and takes
     /// FS-06 §1's reporting contract through the same call <see cref="Resolve"/>'s step 6 uses: a
     /// <c>fonts.substitutions[]</c> row with reason <c>fallback</c>, one warning per conversion, and an
@@ -468,7 +484,13 @@ public sealed class FontResolver
     /// available" would be false of it.
     /// </para>
     /// <para>
-    /// <b>Nothing is reported where nothing went anywhere.</b> When no face covers the range, step 6
+    /// <b>Once for a cell, and only for one that is drawn.</b> The layout asks how wide a text is before it
+    /// draws it, and some of what it asks about is never drawn (<see cref="TextShaper.Measure"/>). Nor is a
+    /// cell that a repeated title band draws on every page another cell. <paramref name="report"/> is that
+    /// answer; which font was chosen does not depend on it.
+    /// </para>
+    /// <para>
+    /// <b>Nothing is reported where nothing went anywhere.</b> When no face covers the characters, step 6
     /// draws a box, and §6.7's W5004 says so; that the box is Carlito's is no substitution anybody could
     /// act on. When the covering family is the requested one, or the one its substitute already is, the
     /// text stays in the font the report names already.
@@ -482,26 +504,30 @@ public sealed class FontResolver
     /// </para>
     /// </remarks>
     /// <param name="key">The family and style the workbook asked for, as <see cref="Resolve"/> received it.</param>
-    /// <param name="codePoints">
-    /// The Unicode scalar values of the uncovered range. A face qualifies only by covering every
-    /// one of them, so a range is never split across two fallback faces — §6.4 re-resolves a
-    /// maximal contiguous range, not a character.
+    /// <param name="clusters">
+    /// The uncovered range, cluster by cluster: the Unicode scalar values of each. A face takes a cluster
+    /// only by covering all of it.
     /// </param>
     /// <param name="location">Where the request came from.</param>
-    /// <returns>The face to shape that range with. Never <see langword="null"/>: the chain ends at step 6.</returns>
+    /// <param name="report">Whether these characters are drawn now, and for the first time.</param>
+    /// <returns>
+    /// The faces to shape the range with, in the range's order, each with how many clusters are its own.
+    /// Together they are all of the range; the chain ends at step 6, which takes what nothing covers.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="key"/> carries no family, or none but whitespace.</exception>
     /// <exception cref="InvalidOperationException">
     /// The bundled set carries no Carlito for step 6 to end at — a broken build, as in
     /// <see cref="Resolve"/>.
     /// </exception>
-    internal ResolvedFont ResolveScriptFallback(
+    internal IReadOnlyList<FallbackRun> ResolveScriptFallback(
         FontKey key,
-        IReadOnlyList<int> codePoints,
-        ReportLocation location)
+        IReadOnlyList<IReadOnlyList<int>> clusters,
+        ReportLocation location,
+        bool report = true)
     {
         ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(codePoints);
+        ArgumentNullException.ThrowIfNull(clusters);
         ArgumentNullException.ThrowIfNull(location);
 
         if (string.IsNullOrWhiteSpace(key.Family))
@@ -520,37 +546,209 @@ public sealed class FontResolver
             // answer that depends on padding.
             ResolvedFont? inUse = Memoised(key) ?? Memoised(requested);
 
-            foreach (string family in BundledFamilies())
+            IReadOnlyList<FallbackFamily> bundled = BundledFallbacks(requested);
+            int[] range = [.. clusters.SelectMany(static cluster => cluster)];
+
+            // The chain asks each bundled family for the requested STYLE, so a family that
+            // matched but lacks the face is FS-06 §1's style downgrade and §14 runs over it,
+            // reported against the chosen family's name. ADR-018 made that reachable: Selawik
+            // ships an upright weight pair and no italic, so an italic range this family DOES
+            // cover is drawn sheared and says so. A family the search walks past says nothing at
+            // all, because `Select` only carries the downgrade and `Create` — which a discarded
+            // candidate never reaches — is what reports it.
+            if (FirstCovering(bundled, range, location) is { } whole)
             {
-                var candidateKey = new FontKey(family, requested.Bold, requested.Italic);
-                if (Select(BundledFaces(), candidateKey, location, StepRules.Bundled) is not { } candidate)
-                {
-                    continue;
-                }
-
-                if (!CoversAll(candidate.Face, codePoints))
-                {
-                    continue;
-                }
-
-                // The chain asks each bundled family for the requested STYLE, so a family that
-                // matched but lacks the face is FS-06 §1's style downgrade and §14 runs over it,
-                // reported against the chosen family's name. ADR-018 made that reachable: Selawik
-                // ships an upright weight pair and no italic, so an italic range this family DOES
-                // cover is drawn sheared and says so. A family the `continue` above walks past says
-                // nothing at all, because `Select` only carries the downgrade and `Create` — which
-                // a discarded candidate never reaches — is what reports it.
-                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, inUse);
+                return [new FallbackRun(clusters.Count, FallbackTo(requested, whole, location, inUse, report))];
             }
 
-            return FallbackTo(
-                requested,
-                LastResortFace(requested, location),
-                LastResortFamily,
-                FontSource.LastResort,
-                location,
-                inUse);
+            IReadOnlyList<FallbackFamily> own = OwnFallbacks(requested, inUse);
+            if (own.Count == 0)
+            {
+                return [new FallbackRun(clusters.Count, FallbackTo(requested, null, location, inUse, report))];
+            }
+
+            List<(int Clusters, FallbackFamily? Family)> parts = [];
+            foreach (IReadOnlyList<int> cluster in clusters)
+            {
+                FallbackFamily? before = parts.Count > 0 ? parts[^1].Family : null;
+                FallbackFamily? family;
+                if (cluster.Any(IsPrivateUse))
+                {
+                    family = FirstCovering(bundled, cluster, location);
+                }
+                else if (before is not null && before.Covers(cluster))
+                {
+                    family = before;
+                }
+                else
+                {
+                    family = FirstCovering(bundled, cluster, location) ?? FirstCovering(own, cluster, location);
+                }
+
+                if (parts.Count > 0 && ReferenceEquals(family, before))
+                {
+                    parts[^1] = (parts[^1].Clusters + 1, family);
+                }
+                else
+                {
+                    parts.Add((1, family));
+                }
+            }
+
+            return [.. parts.Select(part =>
+                new FallbackRun(part.Clusters, FallbackTo(requested, part.Family, location, inUse, report)))];
         }
+    }
+
+    /// <summary>Whether Unicode leaves a character's meaning to whoever made the font.</summary>
+    private static bool IsPrivateUse(int codePoint) =>
+        codePoint is (>= 0xE000 and <= 0xF8FF) or (>= 0xF_0000 and <= 0xF_FFFD) or (>= 0x10_0000 and <= 0x10_FFFD);
+
+    /// <summary>
+    /// The first family that has a glyph for every one of these characters and whose face can be used.
+    /// </summary>
+    /// <remarks>
+    /// The scan knows what a face covers and not whether all of it can be read, nor whether its licence
+    /// lets it into a document. Both are asked when a family is first needed, by the same
+    /// <see cref="Select"/> every other step goes through: a face it refuses costs its W5007 or W5008 there,
+    /// and whatever the family has beside it is asked again.
+    /// </remarks>
+    private FallbackFamily? FirstCovering(
+        IReadOnlyList<FallbackFamily> families,
+        IReadOnlyList<int> codePoints,
+        ReportLocation location)
+    {
+        foreach (FallbackFamily family in families)
+        {
+            if (!family.Covers(codePoints))
+            {
+                continue;
+            }
+
+            if (!family.Settled)
+            {
+                family.Settle(Select(family.Faces, family.Key, location, family.Rules));
+                if (!family.Covers(codePoints))
+                {
+                    continue;
+                }
+            }
+
+            return family;
+        }
+
+        return null;
+    }
+
+    /// <summary>The bundled families as fallbacks for one style, in <c>Assets/manifest.json</c>'s order.</summary>
+    private IReadOnlyList<FallbackFamily> BundledFallbacks(FontKey requested)
+    {
+        if (!_bundledFallbacks.TryGetValue((requested.Bold, requested.Italic), out IReadOnlyList<FallbackFamily>? families))
+        {
+            List<FallbackFamily> built = [];
+            foreach (string name in BundledFamilies())
+            {
+                AddFallback(built, name, requested, FontSource.Bundled, BundledFaces(), StepRules.Bundled);
+            }
+
+            families = built;
+            _bundledFallbacks.Add((requested.Bold, requested.Italic), families);
+        }
+
+        return families;
+    }
+
+    /// <summary>
+    /// The families of the fonts the user has given or allowed, in the order they are asked for a letter
+    /// the font in use does not have (FS-06 §10). Empty without such fonts, and in the sandbox.
+    /// </summary>
+    private IReadOnlyList<FallbackFamily> OwnFallbacks(FontKey requested, ResolvedFont? inUse)
+    {
+        bool directories = _options.Sandbox.AllowsUserFontDirectories && _options.FontDirectories.Count > 0;
+        bool system = _options.UseSystemFonts && _options.Sandbox.AllowsSystemFonts;
+        if (!directories && !system)
+        {
+            return [];
+        }
+
+        FontFamilyClass kind = KindOf(requested, inUse);
+        if (_ownFallbacks.TryGetValue((requested.Bold, requested.Italic, kind), out IReadOnlyList<FallbackFamily>? families))
+        {
+            return families;
+        }
+
+        List<FallbackFamily> built = [];
+        if (directories)
+        {
+            AddSource(FontSource.UserDir, UserDirectoryFaces(), StepRules.UserDirectory);
+        }
+
+        if (system)
+        {
+            AddSource(FontSource.System, SystemFaces(), StepRules.SystemFonts);
+        }
+
+        _ownFallbacks.Add((requested.Bold, requested.Italic, kind), built);
+        return built;
+
+        void AddSource(FontSource source, IReadOnlyList<FontCandidate> faces, StepRules rules)
+        {
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in FallbackOrder.For(kind))
+            {
+                AddFallback(built, name, requested, source, faces, rules);
+                seen.Add(name);
+            }
+
+            foreach (FontCandidate face in faces)
+            {
+                if (seen.Add(face.DisplayFamily))
+                {
+                    AddFallback(built, face.DisplayFamily, requested, source, faces, rules);
+                }
+            }
+        }
+    }
+
+    /// <summary>Puts one family of one source at the end of a chain, if the source has it.</summary>
+    private static void AddFallback(
+        List<FallbackFamily> chain,
+        string name,
+        FontKey requested,
+        FontSource source,
+        IReadOnlyList<FontCandidate> faces,
+        StepRules rules)
+    {
+        List<FontCandidate> matched = Matching(faces, name);
+        if (matched.Count == 0)
+        {
+            return;
+        }
+
+        // A family whose every face forbids embedding stays in the chain, so that the search gets to it, is
+        // refused, and the report says why a font that has the letter was not used.
+        List<FontCandidate> allowed = rules.GateEmbedding
+            ? matched.FindAll(static face => !face.Flags.EmbeddingRestricted)
+            : matched;
+        FontKey key = requested with { Family = name };
+        FontCandidate likely = ChooseStyle(allowed.Count > 0 ? allowed : matched, key, out bool downgraded);
+        chain.Add(new FallbackFamily(key, source, faces, rules, new StepFace(likely, downgraded ? key : null)));
+    }
+
+    /// <summary>
+    /// Which row of FS-06 §10's table a request takes: what the face in use says of itself, else what FS-06
+    /// §1 step 5b's name table says of the family, else sans.
+    /// </summary>
+    private FontFamilyClass KindOf(FontKey requested, ResolvedFont? inUse)
+    {
+        FontFamilyClass? stated = null;
+        if (inUse is not null && !_kinds.TryGetValue(inUse.SourceSha256, out stated))
+        {
+            stated = FamilyClassTable.ClassOf(SfntFaceFlags.Read(SfntFont.Read(inUse.FontBytes)));
+            _kinds.Add(inUse.SourceSha256, stated);
+        }
+
+        return stated ?? _options.FamilyClasses.Classify(requested.Family) ?? FontFamilyClass.Sans;
     }
 
     /// <summary>
@@ -622,7 +820,8 @@ public sealed class FontResolver
     /// cell rendered <c>.notdef</c> and raised W5004; Liberation Sans covers Hebrew, so those cells
     /// now draw real glyphs — in logical order with <c>dir = ltr</c>, which is what §6.3's M1 rule
     /// says to do with them, and with W5005 and <c>F-TXT-rtl</c> <c>unsupported</c> unchanged beside
-    /// them. Arabic, Thai and CJK are still uncovered by every bundled face.
+    /// them. Arabic, Thai and CJK are still uncovered by every bundled face; a font of the user's that has
+    /// them is asked next.
     /// </para>
     /// </remarks>
     private static IEnumerable<string> BundledFamilies()
@@ -637,27 +836,14 @@ public sealed class FontResolver
         }
     }
 
-    /// <summary>Whether one candidate face covers every code point of an uncovered range.</summary>
-    private bool CoversAll(FontCandidate face, IReadOnlyList<int> codePoints)
-    {
-        foreach (int codePoint in codePoints)
-        {
-            if (!Covers(face.Sha256, face.Bytes, codePoint))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /// <summary>
     /// Records a §6.4 hop and builds its <see cref="ResolvedFont"/>.
     /// </summary>
     /// <param name="requested">The request, trimmed.</param>
-    /// <param name="face">The face the chain landed on, with what FS-06 §14 synthesises over it.</param>
-    /// <param name="chosenFamily">Its family, as the bundled manifest names it.</param>
-    /// <param name="source">Step 5 or step 6.</param>
+    /// <param name="covering">
+    /// The family the chain landed on (step 5), or <see langword="null"/> when nothing has the characters
+    /// and Carlito draws the boxes (step 6).
+    /// </param>
     /// <param name="location">Where the request came from.</param>
     /// <param name="inUse">
     /// What the request itself resolved to in this conversion, or <see langword="null"/> when nothing
@@ -665,14 +851,31 @@ public sealed class FontResolver
     /// requested family is reached <em>only</em> through this chain
     /// (<see cref="ResolvedBeforeStepFive"/>), which is when it is missing.
     /// </param>
+    /// <param name="report">Whether the characters are drawn now, and for the first time.</param>
     private ResolvedFont FallbackTo(
         FontKey requested,
-        StepFace face,
-        string chosenFamily,
-        FontSource source,
+        FallbackFamily? covering,
         ReportLocation location,
-        ResolvedFont? inUse)
+        ResolvedFont? inUse,
+        bool report)
     {
+        StepFace face = covering?.Face ?? LastResortFace(requested, location);
+        string chosenFamily = covering?.Key.Family ?? LastResortFamily;
+        FontSource source = covering is null ? FontSource.LastResort : FontSource.ScriptFallback;
+
+        // The letters may be in several places of the text. It is one cell whose characters went to that font.
+        if (report && _hopLocation != location)
+        {
+            _hops.Clear();
+            _hopLocation = location;
+        }
+
+        bool first = report && _hops.Add((requested, chosenFamily));
+        if (first && covering is not null)
+        {
+            ReportOwnFont(covering.Source, location);
+        }
+
         // Case-insensitively, because FS-06 §1 matches families that way and echoing the font's own
         // spelling back would make a case difference read as a substitution. When the family was
         // honoured the requested spelling is what reaches IR fonts[].family, exactly as `Honoured`
@@ -680,14 +883,15 @@ public sealed class FontResolver
         bool honoured = StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, requested.Family);
         if (honoured)
         {
-            return Create(requested, face, source, requested.Family, substitutionReason: null, location);
+            return Create(requested, face, source, requested.Family, substitutionReason: null, location, first);
         }
 
         // Step 6 is reached because no face has the characters, which is W5004's to say; and a range the
         // substitute in use covers after all has gone nowhere. Neither is a second substitution.
-        if (inUse is null
-            || (source != FontSource.LastResort
-                && !StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, inUse.UsedFamily)))
+        if (first
+            && (inUse is null
+                || (source != FontSource.LastResort
+                    && !StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, inUse.UsedFamily))))
         {
             bool missing = !ResolvedBeforeStepFive(inUse);
             ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing, hop: !missing);
@@ -699,62 +903,8 @@ public sealed class FontResolver
             source,
             chosenFamily,
             FontSubstitutionReason.Fallback.ToToken(),
-            location);
-    }
-
-    /// <summary>
-    /// Whether one font file's <c>cmap</c> maps a code point to a glyph.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Cached on the file's digest, so a face is parsed once per conversion however many ranges are
-    /// tested against it — the same identity <c>ResolvedFont.SourceSha256</c> and
-    /// <c>FontCandidate.Sha256</c> both carry, which is what lets a candidate tested during the
-    /// chain and the resolved font it becomes share one entry.
-    /// </para>
-    /// <para>
-    /// <b>A <c>cmap</c> this reader refuses is a font that covers nothing.</b> FS-06 §1 refuses such a
-    /// file before it is used; for one that got past, the alternative would end the conversion.
-    /// Covering nothing is not silence: every cluster range then goes down §6.4's chain, which warns
-    /// where it substitutes, and §6.7 reports W5004 for whatever still has no glyph.
-    /// </para>
-    /// </remarks>
-    private bool Covers(string sha256, byte[] fontBytes, int codePoint)
-    {
-        if (!_characterMaps.TryGetValue(sha256, out SfntCharacterMap? characterMap))
-        {
-            characterMap = ReadCharacterMap(fontBytes);
-            _characterMaps.Add(sha256, characterMap);
-        }
-
-        if (characterMap is not { } map)
-        {
-            return false;
-        }
-
-        try
-        {
-            return map.GlyphId(codePoint) != 0;
-        }
-        catch (SfntFormatException)
-        {
-            // The subtable passed Read's up-front checks and failed on this particular lookup — a
-            // format-4 segment reaching outside its own table, say. Same answer as a cmap that
-            // could not be read at all: this font does not cover this character.
-            return false;
-        }
-    }
-
-    private static SfntCharacterMap? ReadCharacterMap(byte[] fontBytes)
-    {
-        try
-        {
-            return SfntCharacterMap.Read(SfntFont.Read(fontBytes));
-        }
-        catch (SfntFormatException)
-        {
-            return null;
-        }
+            location,
+            first);
     }
 
     private ResolvedFont ResolveUncached(FontKey key, ReportLocation location)
@@ -976,26 +1126,12 @@ public sealed class FontResolver
         ReportLocation location,
         StepRules rules)
     {
-        List<FontCandidate> matched = [];
-        bool anyRestricted = false;
+        List<FontCandidate> matched = Matching(faces, key.Family);
 
-        foreach (FontCandidate face in faces)
-        {
-            if (!face.MatchesFamily(key.Family))
-            {
-                continue;
-            }
-
-            if (rules.GateEmbedding && face.Flags.EmbeddingRestricted)
-            {
-                // Reported here rather than during the scan: FS-06 §1 puts the gate inside
-                // resolution, and a restricted font nobody asked for was not rejected for anything.
-                anyRestricted = true;
-                continue;
-            }
-
-            matched.Add(face);
-        }
+        // Reported here rather than during the scan: FS-06 §1 puts the gate inside resolution, and a
+        // restricted font nobody asked for was not rejected for anything.
+        bool anyRestricted = rules.GateEmbedding
+            && matched.RemoveAll(static face => face.Flags.EmbeddingRestricted) > 0;
 
         if (anyRestricted && _ledger.ShouldEmit(TextWarnings.EmbeddingRestricted, key.Family))
         {
@@ -1028,6 +1164,34 @@ public sealed class FontResolver
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// FS-06 §1's family matching over one step's faces: those that have the name as their ID 1, then those
+    /// that have it as their ID 16 alone, each in the step's own scan order.
+    /// </summary>
+    /// <remarks>
+    /// The order is what keeps "Yu Gothic" from being Yu Gothic Light, whose file comes first in the folder:
+    /// <see cref="FontCandidate.IsNamed"/>.
+    /// </remarks>
+    private static List<FontCandidate> Matching(IReadOnlyList<FontCandidate> faces, string family)
+    {
+        List<FontCandidate> named = [];
+        List<FontCandidate> grouped = [];
+        foreach (FontCandidate face in faces)
+        {
+            if (face.IsNamed(family))
+            {
+                named.Add(face);
+            }
+            else if (face.MatchesFamily(family))
+            {
+                grouped.Add(face);
+            }
+        }
+
+        named.AddRange(grouped);
+        return named;
     }
 
     /// <summary>
@@ -1279,14 +1443,7 @@ public sealed class FontResolver
         // ReportBuilder keeps the first non-null detail for a key, so two writers must agree.
         _report.Add(Features.F_TXT_Resolution, FeatureStatus.Rendered, location, FaithfulResolutionDetail);
 
-        if (source == FontSource.UserDir)
-        {
-            _report.Add(Features.F_TXT_FontsDir, FeatureStatus.Rendered, location);
-        }
-        else if (source == FontSource.System)
-        {
-            _report.Add(Features.F_TXT_SystemFonts, FeatureStatus.Rendered, location);
-        }
+        ReportOwnFont(source, location);
 
         // The family was honoured, so UsedFamily is the requested spelling: FS-06 §1's reporting
         // contract turns on `UsedFamily != Requested.Family`, and echoing the font's own name-table
@@ -1295,13 +1452,29 @@ public sealed class FontResolver
         return Create(key, face, source, key.Family, substitutionReason: null, location);
     }
 
+    /// <summary>Records that a font of the user's was used, and which of the two options it came by.</summary>
+    /// <param name="source">The step the face is from. The bundled set is nobody's option and records nothing.</param>
+    /// <param name="location">Where.</param>
+    private void ReportOwnFont(FontSource source, ReportLocation location)
+    {
+        if (source == FontSource.UserDir)
+        {
+            _report.Add(Features.F_TXT_FontsDir, FeatureStatus.Rendered, location);
+        }
+        else if (source == FontSource.System)
+        {
+            _report.Add(Features.F_TXT_SystemFonts, FeatureStatus.Rendered, location);
+        }
+    }
+
     private ResolvedFont Create(
         FontKey key,
         StepFace chosen,
         FontSource source,
         string usedFamily,
         string? substitutionReason,
-        ReportLocation location)
+        ReportLocation location,
+        bool report = true)
     {
         (FontCandidate face, FontKey? downgraded) = chosen;
         SyntheticStyle synthetic = chosen.Synthetic;
@@ -1313,7 +1486,7 @@ public sealed class FontResolver
         // — Selawik, asked for an italic it does not ship, over a range it does not cover — would
         // otherwise leave a W5009 and an `approximated` occurrence behind for a face that draws
         // nothing. The report belongs to the face the page carries (FS-00 §10, FS-09 §6).
-        if (downgraded is { } asked)
+        if (report && downgraded is { } asked)
         {
             ReportStyleDowngrade(asked, face, synthetic, location);
         }
@@ -1524,7 +1697,8 @@ public sealed class FontResolver
             .ThenBy(static handle => handle.Name, StringComparer.Ordinal);
 
     /// <summary>
-    /// Reads one source's files far enough to know what each one is (FS-06 §1 step 1).
+    /// Reads one source's files far enough to know what each one is (FS-06 §1 step 1). A collection gives a
+    /// candidate for each of its fonts.
     /// </summary>
     /// <remarks>
     /// None of their bytes survive this — see <see cref="FontCandidate"/> for why, and
@@ -1541,18 +1715,13 @@ public sealed class FontResolver
         {
             try
             {
-                faces.Add(FontCandidate.Read(handle.Name, handle.Read, handle.Location));
+                faces.AddRange(FontCandidate.ReadFile(handle, name => ReportUnreadable(name, reportUnreadable)));
             }
             catch (Exception failure) when (failure is IOException
                 or UnauthorizedAccessException
                 or NotSupportedException
                 or SfntFormatException)
             {
-                // The format half includes a `.ttc` collection: FS-06 OPEN-7 has to settle which
-                // face of a collection resolution uses before one can be read, and until it does
-                // the reader refuses the header rather than defaulting to face 0. So a collection
-                // in a fonts directory is reported as unreadable and skipped — the documented
-                // fallback, not a guess about which face was meant.
                 ReportUnreadable(handle.Name, reportUnreadable);
             }
         }
@@ -1614,6 +1783,53 @@ public sealed class FontResolver
         /// <summary>What FS-06 §14 synthesises over <see cref="Face"/> — <c>None</c> unless this step downgraded.</summary>
         internal SyntheticStyle Synthetic =>
             Downgraded is { } asked ? SynthesisedOver(asked, Face.Flags) : SyntheticStyle.None;
+    }
+
+    /// <summary>One stretch of a range the font in use does not cover, and the face that draws it.</summary>
+    /// <param name="Clusters">How many clusters of the range it is, from where the one before it ended.</param>
+    /// <param name="Font">The face.</param>
+    internal readonly record struct FallbackRun(int Clusters, ResolvedFont Font);
+
+    /// <summary>
+    /// One family of FS-06 §6.4's chain at one style: which of its faces draws, and what that one covers.
+    /// </summary>
+    /// <param name="key">The family, at the style the request asks for.</param>
+    /// <param name="source">The step the family is from.</param>
+    /// <param name="faces">All faces of that step, which <see cref="Select"/> looks through once more.</param>
+    /// <param name="rules">That step's rules.</param>
+    /// <param name="likely">The face the scan promises. Nobody has read all of it yet.</param>
+    private sealed class FallbackFamily(
+        FontKey key,
+        FontSource source,
+        IReadOnlyList<FontCandidate> faces,
+        StepRules rules,
+        StepFace likely)
+    {
+        private bool _refused;
+
+        internal FontKey Key { get; } = key;
+
+        internal FontSource Source { get; } = source;
+
+        internal IReadOnlyList<FontCandidate> Faces { get; } = faces;
+
+        internal StepRules Rules { get; } = rules;
+
+        internal StepFace Face { get; private set; } = likely;
+
+        /// <summary>Whether <see cref="Face"/> is what <see cref="Select"/> chose, and can be drawn with.</summary>
+        internal bool Settled { get; private set; }
+
+        /// <summary>Whether the family has a glyph for every one of these characters.</summary>
+        internal bool Covers(IReadOnlyList<int> codePoints) => !_refused && Face.Face.Covers(codePoints);
+
+        /// <summary>Takes what <see cref="Select"/> answered: a face, or nothing, which ends the family here.</summary>
+        internal void Settle(StepFace? chosen)
+        {
+            Settled = true;
+            _refused = chosen is null;
+            Face = chosen ?? Face;
+        }
     }
 
     /// <summary>

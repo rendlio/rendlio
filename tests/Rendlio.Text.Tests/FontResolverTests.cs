@@ -263,25 +263,6 @@ public sealed class FontResolverTests
     }
 
     [Fact]
-    public void A_TrueType_collection_in_the_fonts_directory_is_W5007_and_skipped()
-    {
-        // FS-06 OPEN-7: §1 step 1 scans .ttc, but ResolvedFont carries no face index, so which face
-        // of a collection a resolution used is unstated. The documented fallback until it is
-        // settled — the sfnt reader refuses the 'ttcf' header rather than defaulting to face 0 — is
-        // what makes this W5007 rather than a guess.
-        byte[] collection = SyntheticSfnt.Assemble(
-            SyntheticSfnt.CollectionVersion,
-            ("head", SyntheticSfnt.Head(TextFixtures.UnitsPerEm)));
-
-        using TempFontDirectory directory = TempFontDirectory.Create().With("collection.ttc", collection);
-        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
-
-        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.FamilyClass);
-        run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem()
-            .Message.ShouldBe("Font file 'collection.ttc' in fonts directory could not be read; ignored.");
-    }
-
-    [Fact]
     public void Only_the_three_stated_extensions_are_scanned()
     {
         byte[] bytes = TextFixtures.Font(TextFixtures.SansRegular);

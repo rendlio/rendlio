@@ -41,7 +41,14 @@ internal sealed record FixtureFace(
     bool Italic,
     int FsType,
     string? Covers = null,
-    int OutlineUnits = 0);
+    int OutlineUnits = 0)
+{
+    /// <summary>
+    /// The fonts of a collection (<c>.ttc</c>), first to last, or empty for a file that is one font. Then
+    /// what the record says of itself beside its file name says nothing: a collection has no family.
+    /// </summary>
+    internal IReadOnlyList<FixtureFace> Members { get; init; } = [];
+}
 
 /// <summary>
 /// One worksheet of a fixture's workbook: what it is called, and the styled runs whose cells it
@@ -226,6 +233,12 @@ internal static class TextFixtures
     /// FS-06 §10's M1 detection — CJK with no covering font, and the same workbook with one.
     /// </summary>
     internal const string CjkDetect = "TXT/cjk-detect";
+
+    /// <summary>
+    /// FS-06 §6.4 and §10 with a font folder: letters Calibri does not have, in a workbook that names no
+    /// other font, are drawn with the fonts of a collection in the folder, whatever their names.
+    /// </summary>
+    internal const string CjkFallback = "TXT/cjk-fallback";
 
     /// <summary>
     /// FS-06 §6.3's M1 bidi rule — right-to-left text detected, reported and drawn left to right.
@@ -801,6 +814,7 @@ internal static class TextFixtures
     internal static IReadOnlyList<string> All =>
     [
         CjkDetect,
+        CjkFallback,
         FamilyClassFallback,
         LineBreakUax14,
         ResolveAptos,
@@ -996,6 +1010,41 @@ internal static class TextFixtures
             FsTypeInstallable,
             CjkCoverage);
 
+    /// <summary>The cells of <see cref="CjkFallback"/>, all of them in Calibri.</summary>
+    /// <remarks>
+    /// A Chinese and a Japanese text, a Korean one with a blank between two words, an ordinary cell with one
+    /// Chinese letter in it, a text with a letter in the middle that no font here has, and one without such
+    /// letters.
+    /// </remarks>
+    internal static IReadOnlyList<string> CjkFallbackCells { get; } =
+        ["客户价格表", "ひらカタ中文", "고객 가격표", "Nr. 中 10", "中㐀文", "ascii"];
+
+    /// <summary>
+    /// The first font of <see cref="EastCollection"/> that has letters: Japanese ones and most of those of the
+    /// Chinese text, but not its second, <c>户</c>.
+    /// </summary>
+    internal static FixtureFace EastOne { get; } =
+        new("", "Rendlio Fixture East One", Bold: false, Italic: false, FsTypeInstallable, "ひらカタ中价客文格表", SyntheticStyleOutlineUnits);
+
+    /// <summary>The other one: the whole Chinese text, and the Korean one.</summary>
+    internal static FixtureFace EastTwo { get; } =
+        new("", "Rendlio Fixture East Two", Bold: false, Italic: false, FsTypeInstallable, "价客户格表가객격고표", SyntheticStyleOutlineUnits);
+
+    /// <summary>
+    /// <see cref="CjkFallback"/>'s one file, a collection of three fonts. The first has digits only: whoever
+    /// took a collection for its first font would find no letter in it.
+    /// </summary>
+    internal static FixtureFace EastCollection { get; } =
+        new("RendlioFixtureEast.ttc", "", Bold: false, Italic: false, FsTypeInstallable)
+        {
+            Members =
+            [
+                new("", "Rendlio Fixture East Digits", Bold: false, Italic: false, FsTypeInstallable, OutlineUnits: SyntheticStyleOutlineUnits),
+                EastOne,
+                EastTwo,
+            ],
+        };
+
     /// <summary>The faces one fixture's <c>fonts/</c> directory carries.</summary>
     /// <remarks>
     /// <para>
@@ -1023,6 +1072,7 @@ internal static class TextFixtures
     internal static IReadOnlyList<FixtureFace> Faces(string fixture) => fixture switch
     {
         CjkDetect => [CjkRegular],
+        CjkFallback => [EastCollection],
         FamilyClassFallback => [],
         LineBreakUax14 => [],
         ResolveFontsDir => [SansRegular],
@@ -1120,6 +1170,10 @@ internal static class TextFixtures
                 new(CjkFamily, Text: AsciiControlText),
             ]),
             new(CjkSecondSheet, [new(CjkFamily, Text: CjkBopomofoText)]),
+        ],
+        CjkFallback =>
+        [
+            new(CjkSheet, [.. CjkFallbackCells.Select(static text => new FixtureRun(CalibriFamily, Text: text))]),
         ],
         LineBreakUax14 =>
         [
@@ -1325,6 +1379,10 @@ internal static class TextFixtures
     internal static byte[] Font(FixtureFace face)
     {
         ArgumentNullException.ThrowIfNull(face);
+        if (face.Members.Count > 0)
+        {
+            return SyntheticSfnt.Collection([.. face.Members.Select(Font)]);
+        }
 
         // The two style sources agree, as the format asks a font tool to make them: fsSelection is
         // what FS-06 §1's matcher reads here, and a face whose macStyle contradicted it would be

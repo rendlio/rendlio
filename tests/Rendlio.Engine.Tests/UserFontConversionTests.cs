@@ -10,8 +10,8 @@ using Rendlio.Text;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// Whole conversions with fonts a user brings along: an <c>.otf</c> font drawn, turned and embedded; a
-/// damaged font that costs a warning; text no font has the letters for, which can still be copied; and
+/// Whole conversions with fonts a user brings along: an <c>.otf</c> font drawn, turned and embedded; letters
+/// Calibri does not have, drawn with the fonts of a collection; a damaged font that costs a warning; text no font has the letters for, which can still be copied; and
 /// the PDF/A documents of these cases, for the checker that runs over <c>artifacts/pdf-a2b</c>.
 /// </summary>
 public sealed class UserFontConversionTests
@@ -210,6 +210,70 @@ public sealed class UserFontConversionTests
             .Message.ShouldBe($"Some characters are not in the font used for '{CffFace.Family}'; they are drawn with 'Carlito'.");
     }
 
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    public void A_list_in_Calibri_reads_with_the_fonts_of_a_folder(OutputFormat format)
+    {
+        using ConversionRunResult run = ConvertFallback(format, Path.Combine(FallbackFixture, "fonts"));
+
+        // Every cell of the fixture, in its order. The one character no font has is a box that says what it is.
+        run.Outcome.Failure.ShouldBeNull();
+        ReadBack(run, out List<string> codes).ShouldBe("客户价格表" + "ひらカタ中文" + "고객 가격표" + "Nr. 中 10" + "中㐀文" + "ascii");
+        codes.Count(static code => code == "0000").ShouldBe(format == OutputFormat.Pdf ? 1 : 0);
+
+        var file = new PdfFile(run.Pdf);
+        PdfFontObjects.Type0Fonts(file).Select(static font => PdfFontObjects.NameValue(font, "/BaseFont")[7..]).Order(StringComparer.Ordinal)
+            .ShouldBe(["Carlito", "Rendlio#20Fixture#20East#20One", "Rendlio#20Fixture#20East#20Two"]);
+        run.Report.Warnings.Where(static warning => warning.Code == TextWarnings.CharactersFromAnotherFont)
+            .Select(static warning => warning.Message).ShouldBe(
+                [
+                    "Some characters are not in the font used for 'Calibri'; they are drawn with 'Rendlio Fixture East One'.",
+                    "Some characters are not in the font used for 'Calibri'; they are drawn with 'Rendlio Fixture East Two'.",
+                ],
+                ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData(OutputFormat.Pdf)]
+    [InlineData(OutputFormat.PdfA)]
+    [InlineData(OutputFormat.Png)]
+    public void The_fonts_of_a_collection_draw_what_they_draw_as_files_of_their_own(OutputFormat format)
+    {
+        // Nothing after the scan knows of the collection, so nothing after it can take the wrong font of one.
+        // One folder for both: its path is an option, and the document id is made of the options too.
+        using var folder = new OutputDirectory();
+        string fonts = Path.Combine(folder.FullPath, "fonts");
+        Directory.CreateDirectory(fonts);
+        string collection = Path.Combine(fonts, "a.ttc");
+        File.Copy(Path.Combine(FallbackFixture, "fonts", "RendlioFixtureEast.ttc"), collection);
+        List<string> together = Files();
+
+        var resolver = new FontResolver(new FontResolverOptions { FontDirectories = [fonts] }, new ReportBuilder(TextWarnings.Messages));
+        foreach (string name in new[] { "Digits", "One", "Two" })
+        {
+            ResolvedFont font = resolver.Resolve(new FontKey("Rendlio Fixture East " + name, Bold: false, Italic: false), ReportLocation.ForSheet("any"));
+            font.Source.ShouldBe(FontSource.UserDir);
+            File.WriteAllBytes(Path.Combine(fonts, name + ".ttf"), font.FontBytes);
+        }
+
+        File.Delete(collection);
+
+        Files().ShouldBe(together);
+        together.Count.ShouldBeGreaterThan(0);
+
+        List<string> Files()
+        {
+            using ConversionRunResult run = ConvertFallback(format, fonts);
+            run.Outcome.Failure.ShouldBeNull();
+            return
+            [
+                .. Directory.GetFiles(run.Output.FullPath).Order(StringComparer.Ordinal).Select(static path =>
+                    Path.GetFileName(path) + " " + System.Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))),
+            ];
+        }
+    }
+
     [Fact]
     public void A_damaged_font_costs_a_warning_and_not_the_document()
     {
@@ -253,8 +317,19 @@ public sealed class UserFontConversionTests
             File.WriteAllBytes(Path.Combine(directory, style + ".pdf"), run.Pdf);
         }
 
-        Directory.GetFiles(directory, "*.pdf").Length.ShouldBe(3);
+        using (ConversionRunResult run = ConvertFallback(OutputFormat.PdfA, Path.Combine(FallbackFixture, "fonts")))
+        {
+            File.WriteAllBytes(Path.Combine(directory, "cjk-fallback.pdf"), run.Pdf);
+        }
+
+        Directory.GetFiles(directory, "*.pdf").Length.ShouldBe(4);
     }
+
+    private static string FallbackFixture => RepoPaths.Fixture("TXT/cjk-fallback");
+
+    private static ConversionRunResult ConvertFallback(OutputFormat format, string fonts) => ConversionRun.Run(
+        ConversionRun.Options(format: format) with { FontsDirs = [fonts] },
+        path: Path.Combine(FallbackFixture, "input.xlsx"));
 
     /// <summary>
     /// One sheet: the font upright, turned by 45 degrees, bold (which it does not have), and a Calibri

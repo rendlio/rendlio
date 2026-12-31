@@ -249,10 +249,9 @@ public sealed class FontResolverSyntheticStyleTests
         // that range.
         var run = new ResolverRun(TestOptions.Default);
 
-        ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
+        ResolvedFont resolved = run.Fallback(
             new FontKey(ShapedRuns.AbsentFamily, bold, italic),
-            [UncoveredByEveryBundledFace],
-            TestLocations.Cell);
+            UncoveredByEveryBundledFace);
 
         resolved.Source.ShouldBe(FontSource.LastResort);
         resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
@@ -296,10 +295,9 @@ public sealed class FontResolverSyntheticStyleTests
         // real bold bundled beside it and nothing in the report to say so.
         var run = new ResolverRun(TestOptions.Default);
 
-        ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
+        ResolvedFont resolved = run.Fallback(
             new FontKey(ShapedRuns.BundledFamily, Bold: true, Italic: true),
-            [UncoveredByEveryBundledFace],
-            TestLocations.Cell);
+            UncoveredByEveryBundledFace);
 
         resolved.Source.ShouldBe(FontSource.LastResort);
         resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
@@ -321,10 +319,9 @@ public sealed class FontResolverSyntheticStyleTests
         // four faces answers with the real Bold Italic and there is nothing to synthesise.
         var run = new ResolverRun(TestOptions.Default);
 
-        ResolvedFont resolved = run.Resolver.ResolveScriptFallback(
+        ResolvedFont resolved = run.Fallback(
             new FontKey(ShapedRuns.BundledFamily, Bold: true, Italic: true),
-            [CoveredOnlyByTheSecondBundledFamily],
-            TestLocations.Cell);
+            CoveredOnlyByTheSecondBundledFamily);
 
         resolved.Source.ShouldBe(FontSource.ScriptFallback);
         resolved.UsedFamily.ShouldNotBe(ShapedRuns.BundledFamily);
@@ -385,10 +382,9 @@ public sealed class FontResolverSyntheticStyleTests
         // walked past — it draws no glyph, is in no fonts[] row, and is embedded nowhere.
         var run = new ResolverRun(TestOptions.Default);
 
-        run.Resolver.ResolveScriptFallback(
+        run.Fallback(
             new FontKey(ShapedRuns.BundledFamily, Bold: true, Italic: true),
-            [UncoveredByEveryBundledFace],
-            TestLocations.Cell);
+            UncoveredByEveryBundledFace);
 
         // Nothing about it reaches the report. A W5009 here would name a face the page does not
         // carry, and the `approximated` occurrence beside it would claim ink FS-07 never drew —
@@ -418,10 +414,9 @@ public sealed class FontResolverSyntheticStyleTests
     /// <param name="bold">Whether to ask for bold.</param>
     /// <returns>The last-resort resolution.</returns>
     private static ResolvedFont LastResortOf(ResolverRun run, string family, bool bold) =>
-        run.Resolver.ResolveScriptFallback(
+        run.Fallback(
             new FontKey(family, bold, Italic: false),
-            [UncoveredByEveryBundledFace],
-            TestLocations.Cell);
+            UncoveredByEveryBundledFace);
 
     /// <summary>
     /// U+A730 LATIN LETTER SMALL CAPITAL F — mapped by no bundled face, so a §6.4 hop over it walks

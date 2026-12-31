@@ -197,8 +197,8 @@ public sealed class SfntGlyphOutlines
         uint version = BinaryPrimitives.ReadUInt32BigEndian(file);
         if (version is not (VersionTrueType or VersionAppleTrueType or VersionOpenTypeCff))
         {
-            // A 'ttcf' collection lands here too: FS-06 OPEN-7 has the resolver refuse one before it
-            // reaches any seam, so defaulting to face 0 here would be a rule invented in a reader.
+            // A 'ttcf' collection lands here too: the resolver takes the one font that is meant out of it
+            // before anything reaches this seam (FS-06 §1), so choosing one here would be a guess.
             // 'OTTO' passes: it is an sfnt, and whether it carries glyf is the directory's answer,
             // not the version's.
             return false;

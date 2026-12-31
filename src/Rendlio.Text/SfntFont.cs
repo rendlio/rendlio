@@ -167,7 +167,7 @@ internal sealed class SfntFont
     internal const uint PostTag = ((uint)'p' << 24) | ((uint)'o' << 16) | ((uint)'s' << 8) | 't';
 
     /// <summary>Bytes in the offset table that precede the first directory record.</summary>
-    private const int OffsetTableLength = 12;
+    internal const int OffsetTableLength = 12;
 
     /// <summary>Offset of <c>unitsPerEm</c> within <c>head</c>.</summary>
     private const int HeadUnitsPerEmOffset = 18;
@@ -176,7 +176,7 @@ internal sealed class SfntFont
     private const int MaxpNumGlyphsOffset = 4;
 
     /// <summary>Bytes in one table directory record: tag, checksum, offset, length.</summary>
-    private const int DirectoryRecordLength = 16;
+    internal const int DirectoryRecordLength = 16;
 
     /// <summary><c>sfntVersion</c> 1.0 — TrueType outlines in a <c>glyf</c> table.</summary>
     private const uint VersionTrueType = 0x0001_0000;
@@ -187,8 +187,8 @@ internal sealed class SfntFont
     /// <summary><c>sfntVersion</c> <c>'true'</c> — the legacy Apple TrueType magic.</summary>
     private const uint VersionAppleTrueType = ((uint)'t' << 24) | ((uint)'r' << 16) | ((uint)'u' << 8) | 'e';
 
-    /// <summary>A <c>'ttcf'</c> collection header, refused with its own message below.</summary>
-    private const uint VersionCollection = ((uint)'t' << 24) | ((uint)'t' << 16) | ((uint)'c' << 8) | 'f';
+    /// <summary>A <c>'ttcf'</c> collection header: several fonts in one file (<see cref="SfntCollection"/>).</summary>
+    internal const uint VersionCollection = ((uint)'t' << 24) | ((uint)'t' << 16) | ((uint)'c' << 8) | 'f';
 
     private readonly SfntTable[] _tables;
 
@@ -227,14 +227,11 @@ internal sealed class SfntFont
 
         if (version == VersionCollection)
         {
-            // A TrueType collection holds several faces behind one file, and choosing among them
-            // is a resolution decision: FS-06 §1 step 1 scans .ttc files, but its ResolvedFont
-            // record carries no face index, so there is no stated rule for which face of a
-            // collection a resolution used (FS-06 OPEN-7). Defaulting to face 0 here would be
-            // that rule, invented in a measurement primitive.
+            // Which font of the collection is meant is not this reader's to say. The scan takes each
+            // one out (SfntCollection), so a collection that gets here was handed over by mistake.
             throw new SfntFormatException(
-                "The font is a 'ttcf' TrueType collection. FS-06 OPEN-7 has to settle which face of "
-                + "a collection resolution uses before one can be read.");
+                "The font is a 'ttcf' collection of several fonts; one of them has to be taken out of it "
+                + "before it can be read (FS-06 §1).");
         }
 
         if (version is not (VersionTrueType or VersionOpenTypeCff or VersionAppleTrueType))

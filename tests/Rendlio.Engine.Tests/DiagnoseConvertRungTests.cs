@@ -98,6 +98,8 @@ public sealed class DiagnoseConvertRungTests
             "its only unsupported id is F-TXT-cjk, whose refusal is 'no face in this run's resolved "
             + "stack covers these characters' — a fact about the host's fonts and not about the file, "
             + "which FS-09 §5 rules outside a diagnose (FS-09 OPEN-6).",
+        ["TXT/cjk-fallback"] =
+            "same: F-TXT-cjk alone, and the same ruling. With the font folder beside it the conversion refuses nothing.",
         ["TXT/linebreak-uax14"] =
             "same: F-TXT-cjk alone, and the same ruling.",
         ["TXT/rtl-detect-m1"] =
@@ -354,20 +356,20 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a TWENTY-SIXTH row added to silence a real gap, because
+        // its reason — but it would pass a TWENTY-SEVENTH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it. The eleventh
         // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
         // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            25,
-            "twenty-five stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
-            + "reaches FS-09 §4's ladder; the three FS-06 text-shaping workbooks FS-09 §5 rules "
+            26,
+            "twenty-six stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks FS-09 §5 rules "
             + "outside a diagnose; and nineteen fixtures whose charts a conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eight of bar charts, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
             + "beside an area-and-line combo, two of pies, one of scatters, "
-            + "two of several families, and one whole workbook. A twenty-sixth is an "
+            + "two of several families, and one whole workbook. A twenty-seventh is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }
