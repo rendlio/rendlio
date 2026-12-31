@@ -446,6 +446,28 @@ public sealed class CellTextOnPaperTests
     }
 
     [Fact]
+    public void A_border_is_left_out_from_four_pixels_before_a_text_that_runs_over_arrives_at_it()
+    {
+        // Excel's pages: with 0.57 pt between the end of the text and the edge the line is there, with 0.45 pt it is not.
+        BorderRecord right = BorderRecord.None with { Right = new BorderEdge(BorderStyle.Thin, Color: null) };
+        HashSet<bool> seen = [];
+        for (int points = 0; points < 15; points++)
+        {
+            string text = new string('i', 34 - points) + new string('.', points);
+            Printed page = Print(100, 8, 30, new Spec("A1", text), new Spec("B1", null, Border: right), new Spec("C2", "x"));
+            double free = (2.0 * OnPaper.Column(8) / Px) - page.Words[0].RightPx;
+
+            page.HasVerticalLineAt(2.0 * OnPaper.Column(8)).ShouldBe(free > 3.9, $"{free} pixels");
+            if (Math.Abs(free - 4.0) < 3.0)
+            {
+                seen.Add(free > 3.9);
+            }
+        }
+
+        seen.Count.ShouldBe(2, "both sides of the rule were asked close to it");
+    }
+
+    [Fact]
     public void A_border_is_not_drawn_through_a_text_centred_across_its_columns()
     {
         CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };

@@ -1246,9 +1246,11 @@ internal sealed class CellContentLayout
             // runs over, and the first of them may be one that shows no more than its end (§8.8).
             if (spill.Any)
             {
+                // Excel leaves a line out from four pixels before the text arrives at it (measured).
+                double near = ClipPx * pixelPt;
                 reach = new CellReach(
-                    Math.Max(contentLeft - inner.LeftPt, -spill.LeftPt),
-                    Math.Min(contentRight + inner.LeftPt, site.WidthPt + spill.RightPt));
+                    Math.Max(contentLeft - near, -spill.LeftPt),
+                    Math.Min(contentRight + near, site.WidthPt + spill.RightPt));
                 record.Arm(CellRecordArm.SpillNeighbour).Add(Features.F_LAY_Spill, FeatureStatus.Rendered);
             }
         }
