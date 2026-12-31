@@ -635,9 +635,9 @@ second, and so on to the end of the shorter of the two (Open 36, resolved: sheet
 highest value of the sparkline. With `@minAxisType="group"` `min` is the lowest value of all sparklines of
 the group, and with `@maxAxisType="group"` `max` is the highest: each end by itself, and then as below
 (Open 35, resolved: sheet `SpGroup`). The values count and not the places of the charts: one in a hidden row
-adds the values whose own cells are shown (sheet `SpHideOne`). Of such a group Excel's export at times leaves
-out the last chart that is shown, and prints the same one when another sheet of the workbook is not hidden;
-there is nothing to follow in that, and the chart is drawn.
+adds the values whose own cells are shown (sheet `SpHideOne`). On a sheet that has not been drawn on the
+screen since the workbook was opened, Excel's export leaves charts of such a group out; once it has been, every
+one is printed (measured 2026-12-31 with 720 charts on eight sheets). So every one is drawn here.
 
 - *Values of both signs, or a zero among values of one sign*: `lo = min`, `hi = max`.
 - *All values above zero*: `hi = max` and `lo = min − (max − min)/99`, so that the lowest value stands
