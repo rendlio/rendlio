@@ -200,6 +200,7 @@ public sealed class StrictFormTests
                 ("http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing"),
                 ("http://schemas.openxmlformats.org/drawingml/2006/chart", "http://purl.oclc.org/ooxml/drawingml/chart"),
                 ("http://schemas.openxmlformats.org/drawingml/2006/diagram", "http://purl.oclc.org/ooxml/drawingml/diagram"),
+                ("http://schemas.openxmlformats.org/officeDocument/2006/math", "http://purl.oclc.org/ooxml/officeDocument/math"),
             ])
         {
             // The common name works as before; both are asked for by the common one.
@@ -293,9 +294,12 @@ public sealed class StrictFormTests
     /// <summary>
     /// A strict drawing has a shape for every control and embedded object, by the id the sheet gives the
     /// object, and mostly without another mark: Excel draws the object where the shape is, and not the shape.
+    /// The mark of a copied sheet names the shape of the first one.
     /// </summary>
-    [Fact]
-    public void The_double_of_a_control_or_an_embedded_object_is_no_shape_of_its_own()
+    [Theory]
+    [InlineData("")]
+    [InlineData("""<a:extLst><a:ext uri="u"><a14:compatExt spid="_x0000_s7"/></a:ext></a:extLst>""")]
+    public void The_double_of_a_control_or_an_embedded_object_is_no_shape_of_its_own(string mark)
     {
         const string group = """
             <xdr:twoCellAnchor><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="4" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>
@@ -326,7 +330,7 @@ public sealed class StrictFormTests
                 """),
             (
                 "xl/drawings/drawing1.xml",
-                Drawing(Shape(2, "Box") + Shape(1025, "Tick") + Shape(1026, "Object") + Shape(1028, "Late") + Shape(null, "No id") + group)));
+                Drawing(Shape(2, "Box") + Shape(1025, "Tick", mark) + Shape(1026, "Object", mark) + Shape(1028, "Late") + Shape(null, "No id") + group)));
 
         IReadOnlyList<DrawingFrame> frames = WorksheetRun.Build(container).Only.Sheet.Drawings;
 
@@ -427,11 +431,11 @@ public sealed class StrictFormTests
         ("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{main}"><sheetData>{rows}</sheetData></worksheet>"""));
 
     private static string Drawing(string body) =>
-        $"""<xdr:wsDr xmlns:xdr="{StrictDrawing}">{body}</xdr:wsDr>""";
+        $"""<xdr:wsDr xmlns:xdr="{StrictDrawing}" xmlns:a="http://purl.oclc.org/ooxml/drawingml/main" xmlns:a14="{OoxmlNamespaces.DrawingMl2010}">{body}</xdr:wsDr>""";
 
-    private static string Shape(int? id, string name) =>
+    private static string Shape(int? id, string name, string mark = "") =>
         $"""
-        <xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr><xdr:cNvPr {(id is null ? "" : $"id=\"{id}\"")} name="{name}"/><xdr:cNvSpPr/></xdr:nvSpPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>
+        <xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr><xdr:cNvPr {(id is null ? "" : $"id=\"{id}\"")} name="{name}">{mark}</xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>
         """;
 
     private static IReadOnlyList<DrawingFrame> Frames(string body)
