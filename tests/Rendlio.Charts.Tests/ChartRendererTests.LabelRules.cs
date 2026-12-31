@@ -96,6 +96,32 @@ public sealed partial class ChartRendererTests
         Text(ops, "Own words");
     }
 
+    /// <summary>§7: a label is kerned from the size its <c>@kern</c> states, from 12 pt where none does, and by no sign.</summary>
+    [Theory]
+    [InlineData(14.0, null, null, true)]
+    [InlineData(12.0, null, null, true)]
+    [InlineData(11.0, null, null, false)]
+    [InlineData(14.0, 0.0, null, false)]
+    [InlineData(14.0, 18.0, null, false)]
+    [InlineData(10.0, 10.0, null, true)]
+    [InlineData(10.0, null, 10.0, true)]
+    [InlineData(14.0, null, 0.0, false)]
+    public void A_label_is_kerned_from_twelve_points_on(double sizePt, double? kern, double? run, bool kerned)
+    {
+        const string Words = "AVx\u2192";
+        DataLabels labels = Off with { ShowSeriesName = true, TxPr = Sized(sizePt) with { KerningPt = kern } };
+        if (run is not null)
+        {
+            labels = labels with { ShowSeriesName = false, Points = [new PointLabel(0, Off with { Runs = [new ChartTextRun(Words, Sized(sizePt) with { KerningPt = run })] })] };
+        }
+
+        ChartSeries series = Named(["North"], [30.0]) with { Name = Words, Labels = labels };
+
+        double drawn = Text(PaintIn(480.0, 300.0, Chart(ColumnPlot() with { Series = [series] }, Axes())), Words).Glyphs[0].AdvPt;
+
+        drawn.ShouldBe(FirstOf(bold: false, kerned) * sizePt / 14.0, 1e-9);
+    }
+
     /// <summary>A pie's lines to labels that are moved away are drawn where the part does not say, but for Excel 2007.</summary>
     [Theory]
     [InlineData(false, null, true)]
