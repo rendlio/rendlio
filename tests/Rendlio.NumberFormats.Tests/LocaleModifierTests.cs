@@ -208,6 +208,14 @@ public sealed class LocaleModifierTests
     public void A_year_behind_an_era_is_read_in_the_locale_of_the_machine(string machine, string expected) =>
         Displayed.Text(RenderIn("[$-400]gg yy", Serial, ExpectedStrings.Culture(machine)).Segments).ShouldBe(expected);
 
+    /// <summary>Taiwan's own tag has Taiwan's numerals, in any spelling. Read in Excel 16.0.20625 on 2026-12-31.</summary>
+    [Theory]
+    [InlineData("[DBNum1][$-zh-TW]General")]
+    [InlineData("[DBNum1][$-zh-tw]General")]
+    [InlineData("[DBNum1][$-zh-Hant-TW]General")]
+    public void The_tag_of_Taiwan_has_its_own_numerals(string code) =>
+        Displayed.Text(Render(code, 45_061.75).Segments).ShouldBe("四萬五千○六十一.七五");
+
     // ---- Rule 2: the two system formats ----
 
     /// <param name="code">The system-format modifier.</param>
