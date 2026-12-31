@@ -87,7 +87,7 @@ public sealed class RelationshipRegistryTests
     [Fact]
     public void Only_the_parts_section_1_4_names_are_required()
     {
-        // §1.4's required list, closed: workbook, any selected worksheet, styles, and
+        // §1.4's required list, closed: workbook, any selected worksheet or chartsheet, styles, and
         // sharedStrings when referenced. Everything else is optional by construction, so a new
         // row cannot quietly make some part fatal.
         foreach (RelationshipDefinition row in RelationshipRegistry.All)
@@ -95,7 +95,7 @@ public sealed class RelationshipRegistryTests
             PartRequirement expected = row.Role switch
             {
                 PartRole.Workbook or PartRole.Styles => PartRequirement.Required,
-                PartRole.Worksheet or PartRole.SharedStrings => PartRequirement.RequiredWhenReferenced,
+                PartRole.Worksheet or PartRole.Chartsheet or PartRole.SharedStrings => PartRequirement.RequiredWhenReferenced,
                 _ => PartRequirement.Optional,
             };
 

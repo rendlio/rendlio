@@ -80,6 +80,9 @@ public sealed class WorkbookFixtureTests
         // OPEN-14's housekeeping parts and is recorded as FS-01 OPEN-17; the assertion exists so that
         // resolving it has to change this test on purpose.
         result.Count(ParseWarnings.UnknownPart).ShouldBe(2);
+        result.Warnings
+            .Where(static warning => string.Equals(warning.Code, ParseWarnings.UnknownPart, StringComparison.Ordinal))
+            .ShouldAllBe(static warning => !warning.Message.Contains("chartsheets/", StringComparison.Ordinal));
         result.ExitCode.ShouldBe(1);
         result.Status.ShouldBe(ReportStatus.Warnings);
     }

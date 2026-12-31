@@ -283,7 +283,13 @@ internal static partial class ChartFixtures
     /// One worksheet: its grid, then the <c>drawing</c> relationship last — <c>CT_Worksheet</c>'s own
     /// sequence, which desktop Excel checks and this engine's forward reader does not.
     /// </summary>
-    private static string RenderWorksheet(RenderSheet sheet)
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="drawing">
+    /// Whether the sheet states its <c>drawing</c>. Every worksheet here does but one: the data sheet
+    /// of <c>CHT/chartsheet-chart</c>, whose chart lives on the chartsheet beside it and which
+    /// therefore has no drawing part and no <c>.rels</c> to name one.
+    /// </param>
+    private static string RenderWorksheet(RenderSheet sheet, bool drawing = true)
     {
         var xml = new StringBuilder();
         xml.Append(Prologue);
@@ -329,7 +335,11 @@ internal static partial class ChartFixtures
         }
 
         xml.Append("</sheetData>");
-        xml.Append("""<drawing r:id="rId1"/>""");
+        if (drawing)
+        {
+            xml.Append("""<drawing r:id="rId1"/>""");
+        }
+
         xml.Append("</worksheet>");
         return xml.ToString();
     }

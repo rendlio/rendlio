@@ -10,7 +10,7 @@ public enum SheetKind
     /// <summary>An ordinary worksheet: rows, cells, the whole grid (§3).</summary>
     Worksheet,
 
-    /// <summary>A chartsheet — one chart filling one page at M1S (§4.9, FS-03 §4.3).</summary>
+    /// <summary>A chartsheet — one page carrying its chart (FS-03 §4.3; FS-01 §4.9).</summary>
     Chartsheet,
 
     /// <summary>A legacy dialog sheet. Never rendered (§4.9).</summary>

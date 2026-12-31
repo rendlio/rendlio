@@ -42,6 +42,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.AreaBasic,
         ChartRenderFixtures.PieFirstSliceAng,
         ChartRenderFixtures.ScatterStyles,
+        ChartRenderFixtures.ChartsheetChart,
     ];
 
     /// <summary>§7's chart text colour, which every title here is drawn in unless a run says otherwise.</summary>
@@ -122,6 +123,7 @@ internal static class ChartFixtureCharts
         ChartRenderFixtures.AreaBasic => AreaBasic,
         ChartRenderFixtures.PieFirstSliceAng => PieFirstSliceAng,
         ChartRenderFixtures.ScatterStyles => ScatterStyles,
+        ChartRenderFixtures.ChartsheetChart => ChartsheetChart,
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "No README expectations for this fixture."),
     };
 
@@ -140,6 +142,23 @@ internal static class ChartFixtureCharts
             Series = [new("2024", Accent[0], 4), new("2025", Accent[1], 4), new("2026", Accent[2], 4)],
         },
     ];
+
+    // ---------------------------------------------- CHT/chartsheet-chart ---
+
+    /// <summary>The sibling's chart on a chart sheet: its frame is the anchor's own 648 × 432 pt at the body's corner.</summary>
+    private static IReadOnlyList<ChartExpectation> ChartsheetChart =>
+    [
+        ColumnClusteredBasic[0] with
+        {
+            Sheet = "Chart",
+            FrameName = "Chart 1",
+            Page = 1,
+            Frame = ChartsheetFrame,
+            Plot = Inside(ChartsheetFrame, 68.3, 40.8, 54.3, 25.1),
+        },
+    ];
+
+    private static IrRect ChartsheetFrame => new(50.4, 54.0, 648.0, 432.0);
 
     // ------------------------------------------- CHT/bar-clustered-negative ---
 

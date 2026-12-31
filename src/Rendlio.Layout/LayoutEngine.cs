@@ -190,8 +190,9 @@ public sealed record LayoutInputs(
 /// sheet selects it whatever the workbook hides it behind. The word <em>visible</em> in §4.3
 /// qualifies the third arm, the default, where the candidates are every
 /// <see cref="SheetVisibility.Visible"/> sheet in workbook order. A chartsheet in the selection —
-/// however it got there — contributes zero pages with <c>printed=false</c> (§4.3), its honest flag
-/// being FS-01 §4.9's.
+/// however it got there — contributes §4.3's one page in its place in workbook order (and none when its
+/// drawing holds no chart frame, OPEN-64), with every decision about it recorded by
+/// <see cref="Chartsheets"/>.
 /// </para>
 /// <para>
 /// <b>Selection is never ordering.</b> Workbook order is the order §4.3 states, and a selection is
@@ -322,6 +323,21 @@ public sealed class LayoutEngine : ILayoutEngine
         for (int index = 0; index < paginated.Count; index++)
         {
             SheetPages sheet = paginated[index];
+
+            // §4.3: a chartsheet's one page, which is not an area's page and draws none of the body
+            // layers a grid feeds — so it is assembled here, before the worksheet walk, and the
+            // drawing layer below never sees a chartsheet's frames, printed or not: Chartsheets has
+            // already decided every one of them, and a second pass over them would name a frame twice.
+            if (sheet.Sheet.Kind == SheetKind.Chartsheet)
+            {
+                if (sheet.Chartsheet is { } chartsheet && sheet.Setup is { } chartsheetSetup)
+                {
+                    _inputs.Governor?.Checkpoint(PipelineStage.Layout);
+                    pages.Add(AssembleChartsheetPage(sheet, chartsheet, chartsheetSetup, composer, logical[index][0], physicalTotal));
+                }
+
+                continue;
+            }
 
             // §14's fourth bullet, planned BEFORE the guard below and not after it: a frame's
             // painter decides what it draws from the frame and its rectangle alone, so the
@@ -458,6 +474,82 @@ public sealed class LayoutEngine : ILayoutEngine
     }
 
     /// <summary>
+    /// FS-03 §4.3's chartsheet page: §12's layer 1, layer 7's one chart frame and layer 8's header and
+    /// footer — layers 2–6 have no input on a sheet with no cells.
+    /// </summary>
+    /// <param name="sheet">The chartsheet, as pass 1 left it.</param>
+    /// <param name="page">§4.3's decision: the frame drawn, its rectangle and the page's placement.</param>
+    /// <param name="setup">The chartsheet's own resolved page setup (§5).</param>
+    /// <param name="composer">§11's composer for the run.</param>
+    /// <param name="logicalNumber">§11.3's logical number for this page.</param>
+    /// <param name="physicalTotal">The document's page count — §11.2's <c>&amp;N</c>.</param>
+    /// <returns>The page.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The painter's contract is kept exactly, and the transform is the identity scale.</b> §14 has a
+    /// painter lay a frame out in sheet points and applies the page transform at emission. A
+    /// chartsheet's sheet space is its drawing's own absolute space, so the frame is planned once over
+    /// <c>xdr:pos</c>/<c>xdr:ext</c> as they stand and painted once with the body's top-left corner as
+    /// the origin and a scale of 1 — §4.3's measured rule that the chart is drawn at the size its anchor
+    /// states, with nothing fitted or filled. The clip is the printable body, which is the block a
+    /// chartsheet's page shows: a frame larger than the body, or placed past it by <c>xdr:pos</c>, is cut
+    /// at the body's edge, as Excel was measured to cut it.
+    /// </para>
+    /// <para>
+    /// <b>A run that composes no painter still prints the page</b>, with its header and footer and no
+    /// chart — the state every LAY golden is in, and the one in which FS-05 §12's detection sentence for
+    /// the chart stands, as it does for a worksheet's chart frame on such a run.
+    /// </para>
+    /// </remarks>
+    private IrPage AssembleChartsheetPage(
+        SheetPages sheet,
+        ChartsheetPage page,
+        ResolvedPageSetup setup,
+        HeaderFooterComposer composer,
+        int logicalNumber,
+        int physicalTotal)
+    {
+        IrRect body = PageGeometry.BodyRect(setup);
+        IReadOnlyList<IrOp> drawing = [];
+
+        if (page is { Frame: { } frame, SheetRect: { } rect } && _inputs.ChartPainter is { } painter)
+        {
+            IChartFramePlan? plan = painter.Plan(
+                new ChartFramePlanRequest(sheet.Sheet, frame, rect, DrawingFrames.Locate(sheet.Sheet, frame)));
+
+            // A body with no area (OPEN-28's floor) shows nothing, so nothing is painted into it — the
+            // plan was still made, because the occurrences its decision owes are owed by the decision
+            // to draw and not by the page (FS-00 §3 R2).
+            if (plan is not null && body is { W: > 0.0, H: > 0.0 })
+            {
+                IReadOnlyList<IrOp> painted = plan.Paint(page.Transform, body);
+                if (painted.Count > 0)
+                {
+                    drawing = [new IrSaveOp(), new IrClipRectOp(body), .. painted, new IrRestoreOp()];
+                }
+            }
+        }
+
+        HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
+        IReadOnlyList<IrOp> headerFooter = composer.Compose(
+            state,
+            1,
+            new HeaderFooterPage(logicalNumber, physicalTotal, sheet.Sheet.Name));
+        composer.End(state);
+
+        return PageAssembly.Page(
+            setup,
+            page.Placement,
+            gridlines: [],
+            cellFills: [],
+            conditionalFormatting: [],
+            borders: [],
+            content: [],
+            drawing,
+            headerFooter);
+    }
+
+    /// <summary>
     /// FS-03 §13.1's probe mode for a caller that already has a <see cref="LayoutInputs"/>: what
     /// §4–§6 decided about a workbook, without emitting an IR.
     /// </summary>
@@ -575,8 +667,8 @@ public sealed class LayoutEngine : ILayoutEngine
 
             // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
             // exists — including for a worksheet that prints none, which asked all the same, so it is
-            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet never
-            // reaches §5 (§4.3) and so has no resolved flag to have asked with.
+            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet's setup
+            // resolves too (§4.3), and carries no printOptions to have asked with, so it flags nothing.
             if (paginatedSheet.Setup is { } headingsSetup)
             {
                 PrintHeadings.Report(sheet, headingsSetup, report);

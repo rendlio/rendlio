@@ -88,7 +88,8 @@ public sealed class DiagnoseConvertRungTests
         ["PARSE/cli-diagnose"] =
             "no sheet carries printable content, so a conversion is refused by FS-10 §2's pre-flight "
             + "(invalid-input, exit 3) before FS-09 §4's ladder is read at all; the diagnose reads it "
-            + "and finds the chartsheet, dialog sheet and macro sheet unsupported.",
+            + "and finds the dialog sheet and macro sheet unsupported (W1024), and its chartsheet, "
+            + "which holds no chart, too (FS-03 OPEN-64).",
         ["PARSE/strict-namespace"] =
             "a conversion refuses a strict workbook by name (FS-10 §2, exit 3) before the ladder is "
             + "read, and diagnose answers the ladder.",
@@ -123,6 +124,10 @@ public sealed class DiagnoseConvertRungTests
             "same, over two clustered column charts whose sixty category labels §5 thins by its own "
             + "formula and by an explicit c:tickLblSkip, which the conversion draws and a diagnose "
             + "leaves at FS-05 §12's sentence.",
+        ["CHT/chartsheet-chart"] =
+            "same: CHT/column-clustered-basic's chart, hosted on a chartsheet — the conversion draws it "
+            + "on the chartsheet's own page and a diagnose, which the chartsheet relationship now leads "
+            + "to the chart part, leaves it at FS-05 §12's sentence.",
         ["CHT/column-clustered-basic"] =
             "same: a clustered column chart the conversion draws and a diagnose leaves at FS-05 §12's "
             + "sentence.",
@@ -161,6 +166,9 @@ public sealed class DiagnoseConvertRungTests
             "same, over one clustered column chart with a two-run rich title and its own text "
             + "properties on both axes and the legend, which the conversion draws with its turned text as "
             + "outlines (W4022) and a diagnose leaves at FS-05 §12's sentence.",
+        ["LAY/chartsheet-page"] =
+            "same: one clustered column chart on a chartsheet, which the conversion draws on the "
+            + "chartsheet's page and a diagnose leaves at FS-05 §12's sentence.",
         ["LAY/hash-hinting-budget"] =
             "same bytes as CHT/date-axis, so the same three line charts and the same reason.",
         ["CHT/pie-explosion"] =
@@ -360,20 +368,21 @@ public sealed class DiagnoseConvertRungTests
     {
         // A speed bump rather than a proof, and it is the one thing the theory above cannot be: that
         // theory already fails a row that stops disagreeing (ShouldNotBe), so a row cannot outlive
-        // its reason — but it would pass a TWENTY-EIGHTH row added to silence a real gap, because
+        // its reason — but it would pass a THIRTIETH row added to silence a real gap, because
         // silencing is exactly what a row does. This number is what makes that edit visible, and the
         // sentence beside it is what the next author has to answer before moving it. The eleventh
         // and twelfth answered it with FS-09 §5's own sentence: "A chart a conversion draws" is
         // stated for a family FS-05 draws, and since RE-1163 the pie is one.
         Stated.Count.ShouldBe(
-            27,
-            "twenty-seven stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
+            29,
+            "twenty-nine stated exceptions: three FS-10 §2 pre-flight refusals, where a conversion never "
             + "reaches FS-09 §4's ladder; the four FS-06 text-shaping workbooks FS-09 §5 rules "
-            + "outside a diagnose; and twenty fixtures whose charts a conversion draws and a diagnose "
-            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — nine of bar charts, four of "
+            + "outside a diagnose; and twenty-two fixtures whose charts a conversion draws and a diagnose "
+            + "leaves at FS-05 §12's sentence (FS-05 Open 32 (l)) — eleven of bar charts, two of "
+            + "those on a chart sheet, four of "
             + "line charts, two of the line ones the same bytes under two paths, one of an area chart "
             + "beside an area-and-line combo, two of pies, one of scatters, "
-            + "two of several families, and one whole workbook. A twenty-eighth is an "
+            + "two of several families, and one whole workbook. A thirtieth is an "
             + "FS-09 §5 decision — either the refusal is knowable without a page and §5 owes it a "
             + "pass, or §5 owes it a sentence — and not a table edit.");
     }

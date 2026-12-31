@@ -48,7 +48,8 @@ internal enum PrintRegionSource
 internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRegionSource Source)
 {
     /// <summary>
-    /// A sheet that contributes no pages — §4.2's "no significant cells" and §4.3's chartsheet.
+    /// A sheet that contributes no area pages — §4.2's "no significant cells", and every sheet that is
+    /// not a worksheet, including §4.3's chartsheet, whose one page is not an area's.
     /// </summary>
     internal static SheetPrintRegions None { get; } = new([], PrintRegionSource.None);
 
@@ -133,21 +134,14 @@ internal static class PrintRegions
         reach ??= NoTextReach.Instance;
         if (sheet.Kind != SheetKind.Worksheet)
         {
-            // §4.3 at M1. A chartsheet's one full page of chart is M1S, so it contributes none
-            // here; a dialog or macro sheet reaches this only out of contract, because §4.3 takes
-            // the sheet list from FS-10 and its default is "all visible worksheets". Zero pages and
-            // `printed=false` is the whole of §4's answer for all three kinds.
+            // §4 is a worksheet's: a print area and a used range are rectangles of cells. A
+            // chartsheet has none and its one page is §4.3's, decided by Chartsheets and never by
+            // this method — SheetPaginator takes the chartsheet arm before it would call here — and
+            // a dialog or macro sheet reaches this only out of contract, FS-01 §4.9 rendering
+            // neither. No print rectangle is the whole of §4's answer for all three kinds.
             //
-            // Nothing is reported, deliberately. FS-01 §4.9 owns the flag for every one of the
-            // three and has already raised it against this very selection — Rendlio.Ooxml's
-            // UnrenderedSheets records (F-LAY-chartsheet, unsupported) at ReportLocation.ForSheet
-            // for a chartsheet that is IN the print selection, which is exactly the set of
-            // chartsheets that reach this method. A second occurrence under the same id, status and
-            // location would not be additive: ReportBuilder's feature accumulator does not dedupe,
-            // so the sheet would publish `"count": 2` naming itself twice, and a detail written
-            // here would be dropped anyway because the first non-null one wins and the parse stage
-            // records first. §4.3's honest flag for G1 criterion 2 is that occurrence.
-            //
+            // Nothing is reported, deliberately: the chartsheet's occurrences are Chartsheets', and
+            // FS-01 §4.9 owns the flag for the other two and raises it against the same selection.
             // No W3021 either: its template is §4.2's claim about a worksheet's contents, not about
             // a sheet that has no cells to have.
             return SheetPrintRegions.None;

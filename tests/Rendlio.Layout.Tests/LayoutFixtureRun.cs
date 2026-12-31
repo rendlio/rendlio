@@ -126,7 +126,8 @@ internal static class LayoutFixtureRun
         using (var package = GuardedPackage.Open(bytes, governor))
         {
             var graph = OpcPartGraph.Build(package, governor, parse);
-            workbook = WorkbookReader.Read(package, graph, governor, parse);
+            WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, parse);
+            workbook = read.Workbook;
 
             // The style table is read beside the workbook because FS-03 §4.2(b) and §6 consume it and
             // WorkbookModel does not carry one (FS-01 §4.1 lists the member and the model omits it
@@ -172,6 +173,15 @@ internal static class LayoutFixtureRun
                 // a:clrScheme, a:fmtScheme and a:fontScheme are what a drawing part's shapes
                 // resolve against (FS-19 §4, §7.3). A read that omitted it produced a model whose
                 // themed shapes carried no fill and no face, which is not what this engine does.
+                // A chartsheet goes through its own reader, bound to its part by its own r:id — the
+                // binding WorkbookIntake makes — because a chartsheet is not among the worksheet
+                // relationships the positional pairing above walks (RE-1941).
+                if (sheet.Kind == SheetKind.Chartsheet && read.SheetParts.TryGetValue(sheet.Index, out OpcPart? chartsheet))
+                {
+                    sheets.Add(ChartsheetReader.Read(package, graph, governor, parse, sheet, chartsheet, theme));
+                    continue;
+                }
+
                 sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
                     ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++], theme)
                     : sheet);

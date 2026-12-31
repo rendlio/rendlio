@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text.RegularExpressions;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -283,6 +285,43 @@ public sealed partial class ChartRenderFixtureTests
         run.Page(1).OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["no series"]);
         run.Page(1).OfType<IrLineOp>().ShouldBeEmpty();
         run.Page(1).OfType<IrStrokePathOp>().ShouldHaveSingleItem("the chart area's border");
+    }
+
+    /// <summary>§4 step 2: without a series a chart shows no title either, stated or not (measured).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_chart_with_no_series_shows_no_title(bool stated)
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("rendlio-no-series-").FullName, "input.xlsx");
+        try
+        {
+            File.Copy(RepoPaths.FixtureFile(ChartRenderFixtures.ColumnClusteredBasic, "input.xlsx"), path);
+            using (ZipArchive package = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                ZipArchiveEntry part = package.GetEntry("xl/charts/chart1.xml").ShouldNotBeNull();
+                string markup;
+                using (var reader = new StreamReader(part.Open()))
+                {
+                    markup = reader.ReadToEnd();
+                }
+
+                markup = Regex.Replace(markup, "<c:ser>.*</c:ser>", string.Empty, RegexOptions.Singleline);
+                markup.ShouldContain("<c:title>");
+                part.Delete();
+                using var writer = new StreamWriter(package.CreateEntry("xl/charts/chart1.xml").Open());
+                writer.Write(stated ? markup : Regex.Replace(markup, "<c:tx>.*?</c:tx>", string.Empty, RegexOptions.Singleline));
+            }
+
+            string[] text = [.. ChartConversionRun.ConvertFile(path).Page(0).OfType<IrTextOp>().Select(static op => op.Unicode)];
+            text.ShouldNotBeEmpty();
+            text.ShouldNotContain(ChartFixtureExpectations.ColumnTitle);
+            text.ShouldNotContain("Chart Title");
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
     }
 
     /// <summary>§11 column-clustered F1–F4 and F6: the bar rectangles, from §3.1's own formulas.</summary>

@@ -19,8 +19,9 @@ directory it was invoked from, and that the exit code is the ladder's rather tha
 FS-09 §4 gives diagnose's exit 2 a meaning of its own — "this file contains content Rendlio Sheets
 would not fully render" — so the fixture has to contain such content, and FS-09 §3 keeps `rendered`
 entries out of a convert-mode report, so it has to contain some of those too. This workbook has
-both: three ordinary worksheets read faithfully, and a chart sheet, a dialog sheet and an Excel 4.0
-macro sheet, none of which this milestone renders (FS-01 §4.9).
+both: three ordinary worksheets read faithfully, a dialog sheet and an Excel 4.0 macro sheet, which
+are never rendered (FS-01 §4.9), and a chart sheet with no chart on it, which prints no page (FS-03
+§4.3, OPEN-64).
 
 ## Provenance
 
@@ -54,7 +55,7 @@ Six sheets, from `spec/fixtures/PARSE/workbook-sheets/README.md`:
 | index | name | kind | this run reports |
 |---|---|---|---|
 | 0–2 | `Alpha`, `Beta`, `Gamma` | worksheet | `F-PARSE-worksheet` **rendered** |
-| 3 | `Chart` | chartsheet | `F-LAY-chartsheet` **unsupported** (FS-01 §4.9) |
+| 3 | `Chart` | chartsheet | `F-LAY-chartsheet` **unsupported** (FS-03 §4.3, OPEN-64: no chart, no page) |
 | 4 | `Dialog` | dialog sheet | `F-PARSE-workbook` **unsupported** (FS-01 §4.9, OPEN-26) |
 | 5 | `Macro4` | macro sheet | `F-PARSE-workbook` **unsupported**, aggregated with `Dialog` |
 
@@ -68,12 +69,14 @@ contain a cell's contents because there are none. The FS-09 §5 sentinel leak te
 cells hold known strings, asserted absent from the output — is the `PARSE/report-diagnose-privacy`
 fixture's, and is not this one.
 
-**The three non-worksheets are reported `unsupported` and not `skipped`**, which turns on the print
-selection FS-01 §4.9 takes as an input. A diagnose run paginates nothing and so resolves no
+**The dialog and macro sheets are reported `unsupported` and not `skipped`**, which turns on the
+print selection FS-01 §4.9 takes as an input. A diagnose run paginates nothing and so resolves no
 selection; it supplies the whole workbook, because nothing was excluded by a `--sheets` this command
 does not have and because FS-09 §4 makes diagnose's exit 2 a statement about what the *file*
 contains. That reading is **FS-09 OPEN-6**, together with what `sheets[].printed` means before
-LAYOUT exists — here, `false` for all six, since none of the three worksheets carries a row.
+LAYOUT exists — here, `false` for all six, since none of the three worksheets carries a row and the
+chart sheet holds no chart. Its `unsupported` turns on no selection: without a chart FS-03 §4.3 has
+nothing to print whichever sheets are chosen.
 
 **`sheets[].hidden` is not part of that question.** FS-09 §2 makes it a fact about the file,
 `@state` of `hidden` or `veryHidden`, and a run that paginates nothing can state that outright. So it
@@ -98,7 +101,8 @@ README may carry on its own (`tools/fixture-verdicts/README.md` §2).
 3. `mode` is `"diagnose"` and `pages.count` is `0` (FS-09 §5).
 4. `rendered` entries are present (FS-09 §3 shows them in diagnose mode only) — at least
    `F-PARSE-diagnose` and `F-PARSE-worksheet`.
-5. At least one `unsupported` entry, and `F-LAY-chartsheet` is among them.
+5. The `unsupported` entries are `F-PARSE-workbook`'s, for the dialog and macro sheets, and
+   `F-LAY-chartsheet`'s, for the chart sheet, and nothing else.
 6. **Nothing is written anywhere**: the whole scratch directory the command runs in is empty
    afterwards, and stays empty when `--report` is not passed.
 7. `--report <path>` writes exactly that one file, and it validates against
@@ -121,7 +125,7 @@ The other verb over these same bytes answers **exit 3**, and that is this fixtur
 than FS-09 §4's ladder disagreeing with itself: no sheet here carries printable content — every sheet
 part is a stub — so `rendlio sheets convert` is refused by FS-10 §2's pre-flight
 (`invalid-input`) without ever reading the ladder, while the diagnose above reads it and finds the
-three non-worksheets `unsupported`.
+chart, dialog and macro sheets `unsupported`.
 
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` sweeps both verbs over every committed
 workbook fixture and asserts that the exit-2 rung agrees; this fixture is one of its stated rows,

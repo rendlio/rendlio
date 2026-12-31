@@ -318,9 +318,10 @@ public sealed record RenderOptions
     /// </para>
     /// <para>
     /// <b>Explicit, in exactly the sense <see cref="Sheets"/> is.</b> It selects its sheet whatever
-    /// the <c>@state</c>, and it selects a chartsheet the same way — which then contributes zero
-    /// pages under §4.3 and leaves the run with nothing to print, the refusal FS-10 §2's
-    /// zero-selection paragraph owns. Both are the one reading FS-10 §2 takes for an explicit
+    /// the <c>@state</c>, and it selects a chartsheet the same way — which then prints §4.3's one
+    /// page, or, when its drawing holds no chart frame (OPEN-64), none, leaving the run with nothing
+    /// to print: the refusal FS-10 §2's zero-selection paragraph owns. Both are the one reading FS-10
+    /// §2 takes for an explicit
     /// selection, and they are one reading rather than two so that a user cannot discover that
     /// naming a sheet and pointing at it behave differently.
     /// </para>

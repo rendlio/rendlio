@@ -17,18 +17,29 @@ public sealed class SheetPaginatorTests
     private static ResolvedFont Face => GridFonts.Font(requested: "Calibri", used: "Carlito");
 
     [Fact]
-    public void A_chartsheet_contributes_no_pages_no_setup_and_no_entry_of_this_module()
+    public void A_chartsheet_with_no_chart_frame_resolves_its_setup_and_prints_no_page()
     {
+        // FS-03 §4.3 and OPEN-64: a chartsheet whose drawing holds no chart frame — a package desktop
+        // Excel refuses — prints no page. Its setup still resolves, as a worksheet's does whether or
+        // not it prints, and with no pageSetup element it is landscape (§5.2's measured chartsheet
+        // arm). §5.3 has no input on a chartsheet, so no F-LAY-scale is recorded; the one
+        // F-LAY-chartsheet occurrence is `unsupported`, located on the sheet.
         ReportBuilder builder = LayoutReport.Builder();
 
         SheetPages pages = Paginate(Of(kind: SheetKind.Chartsheet, name: "Chart"), [], builder);
 
-        pages.Setup.ShouldBeNull();
+        pages.Setup.ShouldNotBeNull().Landscape.ShouldBeTrue();
+        pages.Chartsheet.ShouldBeNull();
         pages.Areas.ShouldBeEmpty();
         pages.PageCount.ShouldBe(0);
         pages.Map.ShouldBe(new SheetPageMap(0, "Chart", Printed: false, PageCount: 0));
-        LayoutReport.Seal(builder).Features.ShouldBeEmpty();
-        LayoutReport.Seal(builder).Warnings.ShouldBeEmpty();
+
+        CompatibilityReport report = LayoutReport.Seal(builder);
+        report.Feature(Features.F_LAY_Chartsheet, FeatureStatus.Unsupported).ShouldNotBeNull()
+            .Locations.ShouldBe([ReportLocation.ForSheet("Chart")]);
+        report.Feature(Features.F_LAY_Chartsheet, FeatureStatus.Rendered).ShouldBeNull();
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Scale);
+        report.Warnings.ShouldBeEmpty();
     }
 
     [Fact]

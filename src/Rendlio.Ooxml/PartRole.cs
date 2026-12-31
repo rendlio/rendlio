@@ -21,12 +21,6 @@ public enum PartRole
     /// <summary>A worksheet part (§3 streams it).</summary>
     Worksheet,
 
-    /// <summary>
-    /// A chart sheet part (§4.9). Not opened, because the sheet prints no page yet; followed, so that the
-    /// chart on it is found and reported.
-    /// </summary>
-    Chartsheet,
-
     /// <summary>The shared-string table.</summary>
     SharedStrings,
 
@@ -140,6 +134,17 @@ public enum PartRole
     /// are the sheet's own and print from there.
     /// </summary>
     PivotTable,
+
+    /// <summary>
+    /// A chartsheet part (FS-01 §2.1): one chart on one page (FS-03 §4.3), streamed by
+    /// <see cref="ChartsheetReader"/> for its print elements and its <c>drawing</c> relationship.
+    /// </summary>
+    /// <remarks>
+    /// A role of its own rather than <see cref="Worksheet"/>'s, because the two are read by different
+    /// readers and a consumer pairing sheets with <c>OfRole(Worksheet)</c> parts must not be handed a
+    /// part with no cell grid.
+    /// </remarks>
+    Chartsheet,
 }
 
 /// <summary>

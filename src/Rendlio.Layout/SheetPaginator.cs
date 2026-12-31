@@ -34,26 +34,39 @@ internal sealed record AreaPages(
 /// </summary>
 /// <param name="Sheet">The sheet.</param>
 /// <param name="Setup">
-/// §5's resolution, or <see langword="null"/> for a sheet §4.3 never lays out (a chartsheet at M1).
+/// §5's resolution, or <see langword="null"/> for a sheet §4.3 never lays out (a dialog or macro
+/// sheet, which reaches pagination only out of contract).
 /// </param>
-/// <param name="Regions">§4's answer — which rectangles, or none.</param>
+/// <param name="Regions">§4's answer — which rectangles, or none. Always none for a chartsheet.</param>
 /// <param name="Titles">§6.1's titles; <see cref="PrintTitles.None"/> where the sheet prints nothing.</param>
 /// <param name="Areas">One entry per printed rectangle, in order; empty when the sheet prints nothing.</param>
+/// <param name="Chartsheet">
+/// §4.3's one page for a chartsheet that prints one, or <see langword="null"/> — for every worksheet,
+/// and for a chartsheet whose drawing holds no chart frame (OPEN-64). A chartsheet's page is not an
+/// area's: it has no grid, no slice of rows and columns and no §6 pagination, so it is carried beside
+/// <paramref name="Areas"/> rather than as one of them. Optional and last, so every worksheet call site
+/// is unchanged.
+/// </param>
 internal sealed record SheetPages(
     Sheet Sheet,
     ResolvedPageSetup? Setup,
     SheetPrintRegions Regions,
     PrintTitles Titles,
-    IReadOnlyList<AreaPages> Areas)
+    IReadOnlyList<AreaPages> Areas,
+    ChartsheetPage? Chartsheet = null)
 {
-    /// <summary>The pages of every area, in emission order — range 0's pages, then range 1's (§6.4).</summary>
-    internal IEnumerable<PagePlacement> Pages => Areas.SelectMany(static area => area.Pages);
+    /// <summary>
+    /// The pages of every area, in emission order — range 0's pages, then range 1's (§6.4) — or a
+    /// chartsheet's one page.
+    /// </summary>
+    internal IEnumerable<PagePlacement> Pages =>
+        Chartsheet is { } chartsheet ? [chartsheet.Placement] : Areas.SelectMany(static area => area.Pages);
 
-    /// <summary>How many pages the sheet contributed, summed across its areas (§6.4).</summary>
-    internal int PageCount => Areas.Sum(static area => area.Pages.Count);
+    /// <summary>How many pages the sheet contributed: summed across its areas (§6.4), or §4.3's one.</summary>
+    internal int PageCount => Chartsheet is not null ? 1 : Areas.Sum(static area => area.Pages.Count);
 
     /// <summary>FS-03 §13's <see cref="SheetPageMap"/> for this sheet — FS-09's <c>sheets[]</c> row.</summary>
-    internal SheetPageMap Map => new(Sheet.Index, Sheet.Name, Regions.Printed, PageCount);
+    internal SheetPageMap Map => new(Sheet.Index, Sheet.Name, Regions.Printed || Chartsheet is not null, PageCount);
 }
 
 /// <summary>
@@ -213,9 +226,28 @@ internal static class SheetPaginator
         ArgumentNullException.ThrowIfNull(gridBudget);
         ArgumentNullException.ThrowIfNull(autoHeightCells);
 
-        // §4.3 at M1: a chartsheet (or a dialog or macro sheet, out of contract) contributes zero
-        // pages and no entry of this module's — PrintRegions says whose the flag is. Its page setup
-        // is not resolved either: §5's occurrences would describe pages that do not exist.
+        // §4.3: a chartsheet is one page of its own, decided by Chartsheets — no print region, no grid,
+        // no §6 pagination. Its page setup is resolved first and whatever becomes of the page, as a
+        // worksheet's is resolved whether or not it prints (§5 owns the chartsheet arm of that
+        // resolution: CT_CsPageSetup's attributes, and landscape where no pageSetup is stated). The
+        // page is charged to FS-12 §5's page budget like any other, because the cap is a total of the
+        // document's pages.
+        if (sheet.Kind == SheetKind.Chartsheet)
+        {
+            ResolvedPageSetup chartSetup = PageSetupResolver.Resolve(sheet, report, defaultPaper);
+            ChartsheetPage? page = Chartsheets.Decide(sheet, chartSetup, report);
+            if (page is not null)
+            {
+                pageBudget.Commit(1);
+            }
+
+            return new SheetPages(sheet, chartSetup, SheetPrintRegions.None, PrintTitles.None, [], page);
+        }
+
+        // A dialog or macro sheet reaches this only out of contract — §4.3's default selection is
+        // visible worksheets and chartsheets, and FS-01 §4.9 renders neither kind — and contributes
+        // zero pages and no entry of this module's: FS-01 §4.9 owns its flag. Its page setup is not
+        // resolved either: §5's occurrences would describe pages that do not exist.
         if (sheet.Kind != SheetKind.Worksheet)
         {
             return new SheetPages(sheet, null, SheetPrintRegions.None, PrintTitles.None, []);

@@ -332,9 +332,9 @@ internal sealed class ExcelOracleRig : IOracleRig
     /// <remarks>
     /// <para><strong><c>Worksheets</c> and not <c>Sheets</c>.</strong> <c>Sheets</c> also carries
     /// chart sheets, dialog sheets and macro sheets, which have no <c>PageSetup.Pages</c> of the
-    /// shape asked for here — and FS-09's <c>sheets[]</c>, the other side of FS-13 §3 step 3's
-    /// comparison, is the worksheet list. A collection whose members the comparison cannot pair is
-    /// not a wider reading, it is a list with rows that can only ever be unmatched.</para>
+    /// shape asked for here. A chartsheet is therefore
+    /// a sheet of ours that has no partner here, and an unpaired name is no finding (FS-13 §3 step 3's
+    /// second decision).</para>
     /// <para><strong>A failed read is null, never a short list.</strong> A sidecar recording eight
     /// of a workbook's ten sheets would be read as a workbook with eight sheets, and the two
     /// missing ones would show up as a candidate that invented sheets. The whole reading is

@@ -130,7 +130,8 @@ public sealed partial class PageCapTests
     public void Sheets_outside_the_selection_spend_nothing()
     {
         // FS-10's default selection: a hidden sheet is not in the run at all, and a visible
-        // chartsheet contributes zero pages (FS-03 §4.3). Neither reaches the budget — a hidden
+        // chartsheet whose drawing holds no chart frame contributes zero pages (FS-03 §4.3,
+        // OPEN-64). Neither reaches the budget — a hidden
         // sheet carrying T17's full-sheet print area is never paginated, so it cannot be refused
         // for it, and the visible sheet's three pages against a cap of three still convert.
         WorkbookModel model = Model(

@@ -225,6 +225,21 @@ internal sealed class WorkbookProbeReader : IWorkbookProbeReader
             {
                 ct.ThrowIfCancellationRequested();
 
+                // A chartsheet contributes no region and is not a refusal: it has no cells for a
+                // conditionalFormatting range, and its one chart is an xdr:absoluteAnchor, which
+                // FS-13 §3 step 4 does not read. Refusing would void every other sheet's regions.
+                if (TryRelatedPart(
+                    package,
+                    governor,
+                    ref reading,
+                    workbookPart,
+                    relationshipId,
+                    PartRole.Chartsheet,
+                    out _))
+                {
+                    continue;
+                }
+
                 if (!TryRelatedPart(
                     package,
                     governor,

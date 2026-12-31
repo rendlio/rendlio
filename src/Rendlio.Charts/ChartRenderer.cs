@@ -1732,6 +1732,12 @@ internal sealed partial class ChartPlanBuilder
     /// </summary>
     private string? TitleText()
     {
+        // A chart without a series is its area and nothing else in Excel, whatever its title says.
+        if (SeriesCount == 0)
+        {
+            return null;
+        }
+
         if (_chart.Title?.Runs is { Count: > 0 } runs)
         {
             var text = new System.Text.StringBuilder();

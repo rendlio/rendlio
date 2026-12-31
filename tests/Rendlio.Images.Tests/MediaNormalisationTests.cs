@@ -524,6 +524,27 @@ public sealed class MediaNormalisationTests
         after.ShouldBe(before with { Media = after.Media });
     }
 
+    [Fact]
+    public void A_picture_beside_the_chart_of_a_chartsheet_is_not_opened()
+    {
+        // FS-03 §4.3: the page of a chartsheet draws its chart and reports a picture beside it, so the same
+        // picture is not opened and named a second time here.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        var report = new ReportBuilder(MediaRun.Messages);
+        byte[] container = MediaPackages.Build(Sheet, [Png()], [Embedded("Logo")]);
+
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, report);
+        WorkbookModel read = WorkbookIntakeReader.Read(package, graph, governor, report).Workbook;
+        WorkbookModel workbook = read with
+        {
+            Sheets = [.. read.Sheets.Select(static sheet => sheet with { Kind = SheetKind.Chartsheet })],
+        };
+
+        MediaNormalisation.Apply(package, graph, governor, report, workbook).Media.ShouldBeEmpty();
+    }
+
     private static MediaPart Png(byte[]? bytes = null) =>
         new("xl/media/image1.png", "png", "image/png", bytes ?? ImageGuardFixtures.Png(1, 1));
 

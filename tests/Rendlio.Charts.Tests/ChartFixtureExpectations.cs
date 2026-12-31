@@ -56,6 +56,11 @@ internal static class ChartRenderFixtures
 
     /// <summary>FS-05 §3.5's XY scatter — the style matrix, the ordinal fallback, §8's markers, a date x axis.</summary>
     internal const string ScatterStyles = "CHT/scatter-styles";
+    /// <summary>
+    /// <c>CHT/column-clustered-basic</c>'s chart hosted on a chartsheet: FS-05 reached through FS-01
+    /// §2.1's chartsheet relationship, on FS-03 §4.3's page.
+    /// </summary>
+    internal const string ChartsheetChart = "CHT/chartsheet-chart";
 }
 
 /// <summary>

@@ -116,8 +116,8 @@ public sealed class ChartDetectionLedger
     /// </param>
     /// <param name="leftOut">
     /// The part names of the chart sheets the run was not asked to print, or <see langword="null"/> for
-    /// none. A chart that stands on nothing else is <c>skipped</c>, as its sheet is (FS-01 §4.9): nothing
-    /// that would have printed is missing.
+    /// none. A chart that stands on nothing else is <c>skipped</c>: nothing that would have printed is
+    /// missing.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="report"/> or <paramref name="detail"/> is null.

@@ -44,9 +44,9 @@ namespace Rendlio.Layout;
 /// code carried only by a cell no page lays out is reported here and by no conversion, which
 /// compiles such a code at most while FS-03 §3.2 measures the cell's row, into an accumulator it
 /// drops (<c>AutoHeightCells</c>). FS-09 §5 states that as one of the places the two verbs part. A
-/// sheet FS-03 §4.3 does not lay out at all (a chartsheet, a dialog or a macro sheet) is skipped, as
-/// <see cref="PrintSettingsInspection"/> skips it: FS-01 §4.9's unrendered-sheet pass is what the
-/// report owes those.
+/// sheet that is not a worksheet carries no cell for a code to be compiled for — a chartsheet, a
+/// dialog or a macro sheet — and is skipped: a chartsheet's page draws no cell (FS-03 §4.3), and
+/// FS-01 §4.9's unrendered-sheet pass is what the report owes the other two.
 /// </para>
 /// <para>
 /// <b>One instance per run, and that is the cadence.</b> FS-02 §5 publishes a code once per run,
@@ -142,8 +142,8 @@ public sealed class NumberFormatInspection
     {
         ArgumentNullException.ThrowIfNull(sheet);
 
-        // FS-03 §4.3, as PrintSettingsInspection applies it: a sheet that is not a worksheet is not
-        // laid out by either verb, and FS-01 §4.9 reports it whole.
+        // A sheet that is not a worksheet has no cell for either verb to compile a code for: a
+        // chartsheet's page draws none (FS-03 §4.3), and FS-01 §4.9 reports the other two whole.
         if (sheet.Kind != SheetKind.Worksheet)
         {
             return;

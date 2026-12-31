@@ -63,9 +63,10 @@ public static class RelationshipRegistry
         Office("officeDocument", PartRole.Workbook, PartReadMode.Streamed, PartRequirement.Required),
         Office("worksheet", PartRole.Worksheet, PartReadMode.Streamed, PartRequirement.RequiredWhenReferenced),
 
-        // A chart sheet prints no page yet (§4.9), and its part is not opened. Its relationships are
-        // followed, because the chart on it is reported like every other one (FS-05 §12).
-        Office("chartsheet", PartRole.Chartsheet, PartReadMode.Recorded, PartRequirement.Optional),
+        // The type Excel's own save writes for a chartsheet. Its .rels is walked as a worksheet's is,
+        // which is what puts its drawing and the chart behind it in the graph. The other two
+        // non-worksheet types, `dialogsheet` and `xlMacrosheet`, have no row (FS-01 OPEN-17).
+        Office("chartsheet", PartRole.Chartsheet, PartReadMode.Streamed, PartRequirement.RequiredWhenReferenced),
         Office(
             "sharedStrings",
             PartRole.SharedStrings,

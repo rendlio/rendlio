@@ -68,7 +68,6 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_STY_FillsPattern, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names pattern blends; §6.5 renders solid and none faithfully"),
         (Features.F_PARSE_RichText, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names legacy run properties; a run without them is faithful"),
         (Features.F_PARSE_Phonetic, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names phonetics *displayed*; present-but-not-displayed has no visual impact"),
-        (Features.F_LAY_Chartsheet, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "§7 names a chartsheet *selected* pre-M1S; an unselected one prints nothing anyway"),
 
         // ---- FS-03 §14's anchored frames: the same split, and it is the frame's own @hidden that
         // decides which. This front paints nothing at all, so a frame of a kind IT reports is absent

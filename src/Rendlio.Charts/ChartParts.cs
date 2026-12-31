@@ -62,16 +62,15 @@ public static class ChartParts
     /// </summary>
     public const string NotRenderedDetail =
         "A chart is present and is not drawn (FS-05 §12): its family is not drawn yet, or its sheet is "
-        + "not printed, which no chart sheet is yet (FS-01 §4.9), or nothing places it on a page. Each "
-        + "construct the chart part carries is reported separately so that a report read on ids alone "
-        + "names what was lost.";
+        + "not printed, or nothing places it on a page. Each construct the chart part carries is "
+        + "reported separately so that a report read on ids alone names what was lost.";
 
     /// <summary>
-    /// The <c>detail</c> for a chart on a chart sheet the run was not asked to print. It is
-    /// <c>skipped</c>, as the sheet itself is.
+    /// The <c>detail</c> for a chart on a chart sheet the run was not asked to print, which is
+    /// <c>skipped</c>.
     /// </summary>
     public const string LeftOutDetail =
-        "A chart stands on a chart sheet outside the print selection (FS-01 §4.9). Nothing was asked of "
+        "A chart stands on a chart sheet outside the print selection (FS-05 §12). Nothing was asked of "
         + "the sheet, so nothing that would have printed is missing.";
 
     /// <summary>

@@ -27,9 +27,11 @@ public sealed record WorkbookParts(WorkbookModel Workbook, IReadOnlyDictionary<i
 /// filter, and it reaches its worksheets only through the part graph — never by part name.</para>
 /// <para>What it deliberately does not do: emit the detect-only warnings of §2.2 (W1010–W1013,
 /// W1021, W1026), which belong to <see cref="DetectOnlyParts"/> — the reader that consumes the
-/// part graph — and decide whether a chartsheet or macro sheet is <em>selected</em> for
+/// part graph — and decide whether a dialog or macro sheet is <em>selected</em> for
 /// rendering, which is §4.9's W1024 and belongs to <see cref="UnrenderedSheets"/>, called by the
-/// stage that has resolved what to print. Both facts are on the model for them. The one §4.9
+/// stage that has resolved what to print. Both facts are on the model for them. (A chartsheet is not
+/// that rule's since RE-1941: FS-03 §4.3 lays one out, and <see cref="ChartsheetReader"/> reads its
+/// part.) The one §4.9
 /// rule this reader does own is <c>workbookProtection</c> (W1027): that element is a child of
 /// <c>workbook</c>, so no other reader ever sees it.</para>
 /// </remarks>

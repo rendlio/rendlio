@@ -105,8 +105,10 @@ public sealed class LayoutFixtureRegeneration
         // and LAY/drawing-frame-pages' four per sheet — those last two state their own edges in
         // anchors rather than in cells, which is the point of them, and the eight cells the page
         // fixture does carry are one label and the three numbers its chart parts cache — plus
-        // LAY/hidden-row-extent's four, one per hidden row (RE-1455).
-        seen.Count.ShouldBe(42);
+        // LAY/hidden-row-extent's four, one per hidden row (RE-1455) — plus LAY/chartsheet-page's
+        // eight, the data worksheet its chartsheet's chart quotes; the chartsheet itself has none
+        // (RE-1941).
+        seen.Count.ShouldBe(50);
         seen.ShouldContain("K3");
         seen.ShouldContain("E6");
         seen.ShouldContain("C4");

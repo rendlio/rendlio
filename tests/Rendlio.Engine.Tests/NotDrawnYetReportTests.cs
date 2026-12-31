@@ -5,8 +5,8 @@ using Rendlio.Report;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// What a report says of two things Excel prints and this engine does not make yet, over one small workbook:
-/// the chart of a chart sheet (FS-05 §12) and the link of a picture or shape (FS-03 §15.3).
+/// What a report says of the chart of a chart sheet (FS-05 §12) and of the link of a picture or shape, which
+/// this engine does not make yet (FS-03 §15.3), over one small workbook.
 /// </summary>
 public sealed class NotDrawnYetReportTests
 {
@@ -17,19 +17,12 @@ public sealed class NotDrawnYetReportTests
     private const string Chart = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
     [Fact]
-    public void The_chart_of_a_chart_sheet_that_prints_is_named_as_missing()
+    public void The_chart_of_a_chart_sheet_that_prints_is_not_named_as_missing()
     {
         CompatibilityReport report = Convert(Workbook());
 
-        report.Result.ExitCode.ShouldBe(2);
-        Of(report, Features.F_LAY_Chartsheet).Status.ShouldBe(FeatureStatus.Unsupported);
-        foreach (string id in new[] { Features.F_CHT_ColumnClustered, Features.F_CHT_AxisValue, Features.F_CHT_Legend })
-        {
-            FeatureEntry entry = Of(report, id);
-            entry.Status.ShouldBe(FeatureStatus.Unsupported, id);
-            entry.Count.ShouldBe(1, id);
-            entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/charts/chart1.xml");
-        }
+        report.Result.ExitCode.ShouldBe(1);
+        report.Features.ShouldNotContain(static entry => entry.Status == FeatureStatus.Unsupported);
 
         // The part is known, so nothing calls it an unknown one.
         report.Warnings.Select(static warning => warning.Code).ShouldNotContain("W1009");
@@ -40,11 +33,12 @@ public sealed class NotDrawnYetReportTests
     [InlineData(true, false)]
     public void The_chart_of_a_chart_sheet_nobody_asked_for_is_not_missing(bool hidden, bool select)
     {
-        // Hidden, or left out by --sheets: as the sheet itself, and the run does not end in exit code 2.
+        // Hidden, or left out by --sheets: the run does not end in exit code 2, and the sheet has no entry
+        // of its own, as a hidden worksheet has none.
         CompatibilityReport report = Convert(Workbook(hidden), sheets: select ? ["Data"] : null);
 
         report.Result.ExitCode.ShouldBe(1);
-        Of(report, Features.F_LAY_Chartsheet).Status.ShouldBe(FeatureStatus.Skipped);
+        report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Chartsheet);
         FeatureEntry chart = Of(report, Features.F_CHT_ColumnClustered);
         chart.Status.ShouldBe(FeatureStatus.Skipped);
         chart.Detail.ShouldNotBeNull().ShouldContain("outside the print selection");

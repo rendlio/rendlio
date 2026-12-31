@@ -461,8 +461,9 @@ public sealed class PngStemUnavailableException : ConversionRefusedException
 /// the exit code.</b> That one is FS-10 <b>OPEN-19</b>'s: the workbook genuinely has nothing to
 /// print, anywhere, and the sentence a user needs is "this workbook is empty". This one is the case
 /// OPEN-19 explicitly set aside — the workbook may have printable sheets and the run selected none
-/// of them, by naming only hidden or empty ones, or by pointing <c>--active-sheet</c> at a
-/// chartsheet or an empty sheet. Telling that user their workbook is empty would send them to look
+/// of them, by naming only hidden or empty ones, or by pointing <c>--active-sheet</c> at an empty
+/// sheet or at a chartsheet whose drawing holds no chart frame (FS-03 §4.3, OPEN-64). Telling that
+/// user their workbook is empty would send them to look
 /// at the wrong thing. Which of the two is raised is decided by whether the run stated a selection
 /// at all, because that is exactly the condition under which each sentence is true.
 /// </para>
@@ -560,12 +561,13 @@ public sealed class ActiveSheetOutOfRangeException : ConversionRefusedException
 
 /// <summary>
 /// FS-10 §2's <c>--range</c> carried a value this run cannot apply: one that is not FS-01 §4.6's
-/// reference-union grammar, or one whose sheet qualifier names no sheet of the workbook.
+/// reference-union grammar, or one whose sheet qualifier names no sheet of the workbook or a chart
+/// sheet, which has no cells.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Two causes, one type</b>, because they are one thing to the user: a <c>--range</c> that cannot
-/// be applied. Which of the two it was is in the message, and the remedy differs with it.
+/// <b>Three causes, one type</b>, because they are one thing to the user: a <c>--range</c> that cannot
+/// be applied. Which of them it was is in the message, and the remedy differs with it.
 /// </para>
 /// <para>
 /// <b>Raised here although the grammar half is answerable from argv alone</b>, for
@@ -622,6 +624,27 @@ public sealed class PrintRangeRefusedException : ConversionRefusedException
                 sheet,
                 range),
             "Check the name against the workbook, then run the command again.",
+            range);
+    }
+
+    /// <summary>The refusal for a qualifier naming a chart sheet, which has no cells to print a range of.</summary>
+    /// <param name="range">The value as it was given.</param>
+    /// <param name="sheet">The chart sheet it names.</param>
+    /// <returns>The refusal.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public static PrintRangeRefusedException Chartsheet(string range, string sheet)
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        return new PrintRangeRefusedException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "'{0}' (from --range '{1}') is a chart sheet: it has no cells, and it prints as one "
+                + "whole page",
+                sheet,
+                range),
+            "Leave that range out; the sheet's page prints without it.",
             range);
     }
 }

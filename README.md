@@ -65,8 +65,9 @@ What does not work yet, or is not built:
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. The same goes
   for embedded objects and ActiveX controls, which nearly always show themselves by such a picture, and
   for check boxes, buttons and the other form controls;
-- a chart sheet, which is a sheet that holds nothing but a chart, prints no page yet; the report names
-  the sheet and (after 1.0.2) what the chart is made of;
+- **1.0.2 prints no page for a chart sheet,** which is a sheet that holds nothing but a chart. The current
+  source prints it, with the chart in the size Excel stored; a shape beside the chart is left out, and the
+  report names it;
 - right-to-left text, such as Hebrew, is printed left to right; the report names it;
 - text in letters that no bundled font has, such as Arabic, Chinese, Japanese and Korean, prints as
   boxes, and so does a number or a date whose format asks for digits or month names in such letters.

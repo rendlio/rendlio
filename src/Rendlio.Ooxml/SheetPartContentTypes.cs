@@ -7,15 +7,16 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// <para><b>FS-01 states no rule for this.</b> §4.1 declares all four kinds and §4.9 gives each
-/// its rendering rule, but §2.1's part table lists only the <c>worksheet</c> relationship type —
-/// so how a <c>sheet</c> entry becomes a chartsheet, a dialog sheet or a macro sheet is a gap.
-/// The rule implemented here is the target part's declared content type, which is the mechanism
-/// the work item names and the only one that distinguishes all four. FS-01 <b>OPEN-17</b> records
+/// its rendering rule, but §2.1's part table listed only the <c>worksheet</c> relationship type —
+/// so how a <c>sheet</c> entry becomes a chartsheet, a dialog sheet or a macro sheet was a gap, and
+/// for a dialog or macro sheet still is.
+/// The rule implemented here is the target part's declared content type, the only
+/// mechanism that distinguishes all four. FS-01 <b>OPEN-17</b> records
 /// the gap, the fallback below, and the discovery task.</para>
 /// <para>Consequence worth stating plainly: because §2.1/§2.2 list no row for the
-/// <c>chartsheet</c>, <c>dialogsheet</c> or <c>xlMacrosheet</c> relationship types, a package
-/// containing one also takes W1009 for it from the part graph — the same shape as FS-01 OPEN-14's
-/// housekeeping parts, and left as the FS literally reads.</para>
+/// <c>dialogsheet</c> or <c>xlMacrosheet</c> relationship types, a package containing one also
+/// takes W1009 for it from the part graph — the same shape as FS-01 OPEN-14's housekeeping parts,
+/// and left as the FS literally reads. The <c>chartsheet</c> type has had a row since RE-1941.</para>
 /// </remarks>
 public static class SheetPartContentTypes
 {
@@ -23,7 +24,7 @@ public static class SheetPartContentTypes
     public const string Worksheet =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
-    /// <summary>A chartsheet part — one chart filling one page at M1S (§4.9).</summary>
+    /// <summary>A chartsheet part — one page carrying its chart (FS-03 §4.3).</summary>
     public const string Chartsheet =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
 

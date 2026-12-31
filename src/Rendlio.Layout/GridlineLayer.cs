@@ -112,8 +112,8 @@ internal sealed class GridlineLayer
     /// <param name="styles">The workbook's style table (FS-01 §6), for rule (b)'s effective fills.</param>
     /// <param name="print">
     /// §5.5's resolved <c>printOptions/@gridLines</c> — <see cref="ResolvedPageSetup.PrintGridlines"/>.
-    /// A sheet that never lays out a page (a chartsheet at M1, §4.3) has no resolved setup and passes
-    /// <see langword="false"/>.
+    /// A sheet with no <c>printOptions</c> — every chartsheet, whose schema has none (§4.3) — resolves
+    /// <see langword="false"/>, and a chartsheet's page never reaches this layer anyway: it has no grid.
     /// </param>
     /// <param name="merges">
     /// The sheet's merged ranges, for §8.9's "interior edges have no borders <b>and no gridlines</b>" and

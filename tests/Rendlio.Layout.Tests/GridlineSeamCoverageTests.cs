@@ -344,9 +344,10 @@ public sealed class GridlineSeamCoverageTests
     /// <remarks>
     /// Three sheets in one run, because the claim is about which of them the flag reaches. The
     /// worksheet with no significant cell lays out no page (§4.2) and still asked for the band; the
-    /// chartsheet never reaches §5 (§4.3) and so has no resolved setup to have asked with; the
-    /// printing worksheet is the arm that says the run is otherwise working. One occurrence, two
-    /// locations, and the sheet that has no page among them.
+    /// chartsheet's setup resolves too, and reads no <c>printOptions</c> — <c>CT_Chartsheet</c> has
+    /// none (§4.3) — so even one a producer gave the attribute has not asked; the printing worksheet is
+    /// the arm that says the run is otherwise working. One occurrence, two locations, and the sheet
+    /// that has no page among them.
     /// </remarks>
     [Fact]
     public void A_worksheet_that_prints_no_page_still_earns_the_headings_flag_and_a_chartsheet_never_does()

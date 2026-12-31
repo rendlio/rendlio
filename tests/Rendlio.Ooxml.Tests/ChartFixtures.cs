@@ -120,6 +120,7 @@ internal static partial class ChartFixtures
         AreaBasic,
         PieFirstSliceAng,
         ScatterStyles,
+        ChartsheetChart,
     ];
 
     /// <summary>
@@ -206,6 +207,7 @@ internal static partial class ChartFixtures
             (MainWorkbook, BuildRenderPackage(ScatterStylesSheets, date1904: true)),
             (ScatterNoneWorkbook, BuildRenderPackage(ScatterNoneSheets)),
         ],
+        ChartsheetChart => [(MainWorkbook, BuildChartsheetPackage())],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CHT fixture."),
     };
 

@@ -52,9 +52,10 @@ namespace Rendlio.Ooxml;
 /// <c>xdr:contentPart</c> and a <see cref="DrawingFrameKind.Unknown"/> anchor have no
 /// <c>F-LAY-*</c> row at all — FS-03 §14 says so in as many words and names RE-1228 as the front
 /// that decides them with FS-19 — so this pass leaves them where §14 put them rather than minting a
-/// seventh id by implication. And a drawing on a <b>chartsheet</b> is not read at all
-/// (<see cref="Rendlio.Model.Sheet.Drawings"/> is empty for every kind but a worksheet), which is
-/// §14's own stated narrowing and lands with §4.3's arm.</para>
+/// seventh id by implication. And the frames of a <b>chartsheet</b>'s drawing are not this pass's
+/// either: FS-03 §4.3 decides every one of them at the moment it lays the chartsheet's page out —
+/// the one chart frame it draws, and an <c>F-LAY-chartsheet</c> occurrence for each frame it does
+/// not — so a second sentence here would name one frame twice under two ids.</para>
 /// <para><b>No new warning code.</b> FS-00 §15 rule 2 bans inventing one, and the occurrences carry
 /// the report: a reader filters <c>features[]</c> on the id, and <c>unsupported</c> is already
 /// exit 2 (FS-09 §4). FS-05's W4021 is the one W-code beside this pass, and it is not this pass's
@@ -112,6 +113,12 @@ public static class DrawingFrames
 
         foreach (Sheet sheet in workbook.Sheets)
         {
+            // FS-03 §4.3 owns a chartsheet's frames (this type's remarks).
+            if (sheet.Kind == SheetKind.Chartsheet)
+            {
+                continue;
+            }
+
             foreach (DrawingFrame frame in sheet.Drawings)
             {
                 Record(sheet, frame, report);

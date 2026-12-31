@@ -43,8 +43,9 @@ and the macro sheet and `<dialogsheet/>` for the dialog sheet, each the smallest
 type admits, and for the chart sheet a `<chartsheet>` holding one `sheetView`. That `sheetViews`
 is there for shape rather than for the verdict — a bare `<chartsheet/>` was measured to refuse
 identically, because what Excel objects to is the missing `drawing` (below). This fixture is
-about `workbook.xml`: a sheet's kind comes from the part's declared content type, and none of
-these parts is followed at M1.
+about `workbook.xml`: a sheet's kind comes from the part's declared content type. Since RE-1941
+the chartsheet part is the one of them FS-01 §2.1 has a relationship row for, and FS-01 §3.1 reads
+it — a stub with no `drawing`, so there is no drawing to follow and no chart frame on it.
 
 No Excel ground truth is claimed. Every value asserted below is stated by FS-01 or by the
 package's own markup — except the content-type-to-`SheetKind` mapping, which FS-01 does not
@@ -88,26 +89,31 @@ declaration. `PARSE/worksheet-stream` is the precedent for the shape of this sec
 `tests/Rendlio.Ooxml.Tests/UnrenderedSheetsFixtureTests.cs` — §4.9 over the same bytes, with a
 print selection supplied:
 
-7. **W1024 three times whatever the selection**, once per non-worksheet, naming the sheet and the
-   word its `SheetKind` takes — §4.9's warning is unconditional and only the *status* turns on
+7. **W1024 twice whatever the selection**, once per dialog or macro sheet, naming the sheet and
+   the word its `SheetKind` takes — §4.9's warning is unconditional and only the *status* turns on
    selection.
-8. **Selected → `unsupported`, exit 2**: `F-LAY-chartsheet` for `Chart`, `F-PARSE-workbook` for
-   `Dialog` and `Macro4` aggregated into one entry of two (FS-01 OPEN-26).
+8. **Selected → `unsupported`, exit 2**: `F-PARSE-workbook` for `Dialog` and `Macro4`, aggregated
+   into one entry of two (FS-01 OPEN-26).
 9. **Unselected → `skipped`, exit 1**, including the empty selection, which is what FS-03 §4.3
    resolves to for a workbook with no print content.
-10. **The selection is matched on `Sheet.Index`**: selecting only index 3 leaves the other two
-    `skipped`, which a reporter keyed on list position would get wrong here — the non-worksheets
-    sit at 3–5.
-11. **The three worksheets are never reported**, even when all six sheets are selected.
+10. **The selection is matched on `Sheet.Index`**: selecting only index 3 — the chartsheet — leaves
+    the other two `skipped`, which a reporter keyed on list position would get wrong here — the
+    non-worksheets sit at 3–5.
+11. **Neither the three worksheets nor the chartsheet are reported by §4.9**, even when all six
+    sheets are selected: whether either kind prints is FS-03's answer. The chartsheet's is FS-03
+    **OPEN-64**'s reading — its part states no `drawing`, so it holds no chart frame and prints no
+    page, recorded by the layout stage as one `F-LAY-chartsheet` occurrence at `unsupported`.
 
 ## Expectation at this milestone
 
-`§4.9`'s W1024 — a chartsheet, dialog sheet or macro sheet **selected** for rendering — is now
-asserted here, because the reporter takes the print selection as an *argument*: the stage that
-chooses what to print still does not exist (FS-03 §4.3 owns what FS-10's `--sheets` default
-resolves to), so the tests state a selection outright rather than derive one. Four runs are pinned
+`§4.9`'s W1024 — a dialog sheet or macro sheet **selected** for rendering — is asserted here,
+because the reporter takes the print selection as an *argument*: the stage that chooses what to
+print (FS-03 §4.3 owns what FS-10's `--sheets` default resolves to) is not part of this front's
+composition, so the tests state a selection outright rather than derive one. Four runs are pinned
 — all three non-worksheets selected, none of them, the chartsheet alone, and all six sheets — plus
-the run that supplies no selection at all and therefore reports no W1024.
+the run that supplies no selection at all and therefore reports no W1024. Until RE-1941 a selected
+chartsheet took a W1024 of its own, beside `F-LAY-chartsheet` `unsupported`; FS-03 §4.3 now prints a
+chartsheet, and this one prints nothing because it has no chart (FS-03 OPEN-64).
 
 That last run is the shape every *other* test in this repo reads this fixture through, which is why
 assertion 6 above still says exit 1: `WorksheetRun`'s §4.9 stage is opt-in, and only a caller that
@@ -125,8 +131,8 @@ The two verbs answer this workbook differently, and the difference is the fixtur
 than FS-09 §4's ladder disagreeing with itself. `rendlio sheets convert` is refused by FS-10 §2's
 pre-flight — no sheet here carries printable content — so it answers `invalid-input`, **exit 3**,
 without ever reading the ladder. `rendlio sheets diagnose` has no such pre-flight and reads the
-ladder normally: the chartsheet, the dialog sheet and the macro sheet are `unsupported` (FS-01
-§4.9), so it answers **exit 2**.
+ladder normally: the dialog sheet and the macro sheet are `unsupported` (FS-01 §4.9), and so is the
+chartsheet, which has no chart to print (FS-03 OPEN-64), so it answers **exit 2**.
 
 `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` carries this fixture as a stated row and
 asserts the difference, so it cannot be mistaken for the silence RE-1458 closed.

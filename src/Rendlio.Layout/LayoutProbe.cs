@@ -34,6 +34,14 @@ namespace Rendlio.Layout;
 /// So the prefix sum runs over every index between the slice's bounds with no gaps, and a consumer
 /// that skipped them would place every later column short.
 /// </para>
+/// <para>
+/// <b>A chartsheet's page (§4.3) shows no cell</b>, and says so in the members a cell range is mapped
+/// through: its <see cref="Grid"/> has no column and no row, and its <see cref="Slice"/> is empty —
+/// first row and column 1, last 0 — so no range meets it. Its <see cref="ScaleFactor"/> is 1 and its
+/// body origin is the printable body's top-left corner, which is §14's transform for a chartsheet's
+/// drawing: a frame's <c>xdr:pos</c>/<c>xdr:ext</c> lands on the page at that origin, unscaled. The page
+/// is in the list at all because <see cref="PageNumber"/> has to keep counting the document's pages.
+/// </para>
 /// </remarks>
 /// <param name="PageNumber">
 /// The page's 1-based number in the document, in the order the pages come out: sheets in FS-10's
@@ -99,7 +107,7 @@ public sealed record ProbePage(
 /// for the style table — <c>StyleTable.Synthetic</c> being FS-01 §6.1's table for a workbook with no
 /// <c>styles.xml</c>, not a route to a real one's styles. So this class removes one obstacle between
 /// that consumer and a probe and not the one it meets first; a report-free FS-01 intake is FS-01's
-/// decision. RE-1073 review round 2 measured it, and the follow-up work item carries it.
+/// decision.
 /// </para>
 /// <para>
 /// <b>What the discarded accumulator costs, and why it is safe.</b> §4–§6 decide deviations as they
@@ -134,6 +142,13 @@ public static class LayoutProbe
     /// <c>WorkbookConversion</c> uses, because it is the same resolution.
     /// </summary>
     private const string StylesPart = "xl/styles.xml";
+
+    /// <summary>
+    /// The grid a chartsheet's page carries: no column, no row, and no §2/§3 default either, because a
+    /// chartsheet has no grid for §2.3 or §3.1 to have resolved one for. One instance, shared by
+    /// reference, as an area's pages share their area's grid.
+    /// </summary>
+    private static readonly SheetGrid ChartsheetGrid = new([], [], DefaultColWidthPt: 0.0, DefaultRowHeightPt: 0.0, MdwPx: 0);
 
     /// <summary>
     /// Probes a workbook: the grid metrics and the per-page slices and placement FS-13 §3 step 4 maps
@@ -227,9 +242,10 @@ public static class LayoutProbe
     /// <exception cref="ArgumentNullException"><paramref name="paginated"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The walk is <c>LayoutEngine.Layout</c>'s pass-2 walk with the drawing left out: sheet, then
-    /// area, then page. A sheet that printed nothing has no areas and so contributes no record and
-    /// consumes no number — which is what makes <see cref="ProbePage.PageNumber"/> agree with the
-    /// IR's page index, since pass 2 skips such a sheet before it appends a page.
+    /// area, then page — or a chartsheet's one page, where pass 2 emits it. A sheet that printed
+    /// nothing has no areas and no chartsheet page, and so contributes no record and consumes no number
+    /// — which is what makes <see cref="ProbePage.PageNumber"/> agree with the IR's page index, since
+    /// pass 2 skips such a sheet before it appends a page.
     /// </remarks>
     internal static IReadOnlyList<ProbePage> Flatten(IReadOnlyList<SheetPages> paginated)
     {
@@ -239,6 +255,25 @@ public static class LayoutProbe
         int number = 0;
         foreach (SheetPages sheet in paginated)
         {
+            // §4.3's chartsheet page takes its number where pass 2 emits it — in workbook order,
+            // between the sheets around it — so every later sheet's pages keep the IR's numbering.
+            // It shows no cell: an empty grid, the empty slice ChartsheetPage carries, scale 1 and the
+            // printable body's corner, which are the three numbers §14 maps a chartsheet's
+            // xdr:pos/xdr:ext onto the page with.
+            if (sheet.Chartsheet is { } chartsheet)
+            {
+                probed.Add(new ProbePage(
+                    ++number,
+                    sheet.Sheet.Index,
+                    sheet.Sheet.Name,
+                    ChartsheetGrid,
+                    chartsheet.Placement.Slice,
+                    chartsheet.Placement.ScaleFactor,
+                    chartsheet.Placement.OriginXPt,
+                    chartsheet.Placement.OriginYPt));
+                continue;
+            }
+
             foreach (AreaPages area in sheet.Areas)
             {
                 foreach (PagePlacement placement in area.Pages)

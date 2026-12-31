@@ -30,8 +30,9 @@ namespace Rendlio.Layout;
 /// to draw the band is taken once for the sheet, so the entries are written where §5's resolution is
 /// first consumed — before any page of it exists, and whether or not any does. A worksheet that
 /// prints nothing (§4.2's <c>W3021</c>) still asked, and the band it asked for is still not drawn;
-/// a chartsheet never reaches §5 at all (§4.3) and so has no resolved setup to read the flag from,
-/// which is why the caller passes one rather than a sheet.
+/// a chartsheet's setup resolves too (§4.3) and carries no <c>printOptions</c> to ask with, and a
+/// dialog or macro sheet has no resolved setup at all — which is why the caller passes one rather
+/// than a sheet.
 /// </para>
 /// <para>
 /// <b>Static, unlike <see cref="GridlineLayer"/>.</b> There is no per-page work and no state to

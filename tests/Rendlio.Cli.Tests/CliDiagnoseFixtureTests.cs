@@ -91,13 +91,15 @@ public sealed class CliDiagnoseFixtureTests : IDisposable
     [Fact]
     public void The_unsupported_entries_are_the_sheets_this_milestone_does_not_render()
     {
-        IReadOnlyList<string> unsupported = Ids(Report("report.json"), FeatureStatus.Unsupported);
+        JsonElement report = Report("report.json");
+        IReadOnlyList<string> unsupported = Ids(report, FeatureStatus.Unsupported);
 
         unsupported.ShouldNotBeEmpty("exit 2 means the report lists unsupported entries (FS-09 §4).");
-        unsupported.ShouldContain(
-            Features.F_LAY_Chartsheet,
-            "the workbook's chart sheet is content Rendlio Sheets would not fully render "
-            + "(FS-01 §4.9).");
+        unsupported.ShouldBe(
+            [Features.F_LAY_Chartsheet, Features.F_PARSE_Workbook],
+            ignoreOrder: true,
+            "the dialog sheet and the macro sheet are never rendered (FS-01 §4.9), and the chart sheet "
+            + "holds no chart, so it prints no page (FS-03 §4.3, OPEN-64).");
     }
 
     [Fact]

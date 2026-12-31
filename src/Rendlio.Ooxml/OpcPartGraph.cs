@@ -306,14 +306,20 @@ public sealed class OpcPartGraph
                 continue;
             }
 
-            if (found is null && definition.Role == PartRole.Worksheet)
+            if (found is null && definition.Role is PartRole.Worksheet or PartRole.Chartsheet)
             {
                 // One of the three W1003 cases FS-01 §1.1's table names: "missing sheet target".
                 // The other absences are recorded and left to the reader that wanted the part —
-                // §1.1 lists the fatal ones explicitly, and a missing theme is not one of them.
+                // §1.1 lists the fatal ones explicitly, and a missing theme is not one of them. A
+                // chartsheet is a sheet the row names as much as a worksheet is, so its two roles
+                // take one rule.
                 throw InvalidContainerException.Identity(
                     ParseWarnings.RequiredPartMissing,
-                    Describe(target ?? relationship.Target, "worksheet target not in the package"));
+                    Describe(
+                        target ?? relationship.Target,
+                        definition.Role == PartRole.Chartsheet
+                            ? "chartsheet target not in the package"
+                            : "worksheet target not in the package"));
             }
 
             parts.Add(new GraphPart(

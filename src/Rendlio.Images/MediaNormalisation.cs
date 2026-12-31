@@ -238,6 +238,13 @@ public static class MediaNormalisation
 
         foreach (Sheet sheet in workbook.Sheets)
         {
+            // A chartsheet's page draws its chart and no picture, and FS-03 §4.3 reports a picture
+            // beside the chart. So nothing of one is opened or warned about here.
+            if (sheet.Kind == SheetKind.Chartsheet)
+            {
+                continue;
+            }
+
             foreach (DrawingFrame frame in sheet.Drawings.SelectMany(DrawingFrames.Pictures))
             {
                 if (frame.ImagePartName is { } blip)

@@ -90,8 +90,9 @@ A frame is what `Rendlio.Ooxml.DrawingReader` already publishes plus the Drawing
 section fixes which elements this module reads and where the reading happens; it states no geometry.
 
 - **The part is `xl/drawings/drawingN.xml`**, reached by the worksheet's `drawing` relationship
-  (FS-01 §2.1). A chartsheet's drawing is not read — FS-03 §14's narrowing, restated here so a reader
-  arriving from this module meets it (FS-00 §15 rule 3).
+  (FS-01 §2.1). A chartsheet's drawing is read too (RE-1941), and none of this module's frames is
+  drawn on one: FS-03 §4.3 prints the chart and reports a shape beside it `unsupported`, so this
+  module's painter is never handed a chartsheet's frame.
 - **`mc:AlternateContent` is resolved before this module sees anything** (FS-01 §2.3): the first
   satisfiable `mc:Choice`, else the `mc:Fallback`, else a drop that records W1029. `a14`
   (Office 2010 DrawingML) is outside `OoxmlNamespaces.Understood`, so a form control's `mc:Choice`

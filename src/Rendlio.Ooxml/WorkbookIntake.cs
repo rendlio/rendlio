@@ -9,8 +9,9 @@ namespace Rendlio.Ooxml;
 /// the two tables the read produced beside it.
 /// </summary>
 /// <param name="Workbook">
-/// The FS-01 §4.1 model, with every worksheet part read into it — the sheets carry their rows and
-/// their <see cref="Sheet.Print"/>, not just the names <c>xl/workbook.xml</c> declares.
+/// The FS-01 §4.1 model, with every worksheet and chartsheet part read into it — the sheets carry
+/// their rows, their <see cref="Sheet.Print"/> and their drawings, not just the names
+/// <c>xl/workbook.xml</c> declares.
 /// </param>
 /// <param name="Styles">
 /// The workbook's style table (FS-01 §6), or <see cref="StyleTable.Synthetic"/> for a package with
@@ -142,24 +143,33 @@ public static class WorkbookIntakeReader
         foreach (Sheet sheet in read.Workbook.Sheets)
         {
             // The part comes from the sheet's own r:id rather than from a position among the
-            // worksheet relationships, which is the same binding a conversion will use.
-            sheets.Add(
-                sheet.Kind == SheetKind.Worksheet
-                    && read.SheetParts.TryGetValue(sheet.Index, out OpcPart? part)
-                    ? WorksheetReader.Read(
-                        package,
-                        graph,
-                        governor,
-                        report,
-                        budget,
-                        sheet,
-                        part,
-                        theme,
-                        styles.Palette,
-                        shared,
-                        strings,
-                        read.Workbook.DateSystem)
-                    : sheet);
+            // worksheet relationships, which is the same binding a conversion will use. A worksheet
+            // and a chartsheet each go through the reader for their kind; a dialog or macro sheet is
+            // never read, FS-01 §4.9 rendering neither.
+            if (!read.SheetParts.TryGetValue(sheet.Index, out OpcPart? part))
+            {
+                sheets.Add(sheet);
+                continue;
+            }
+
+            sheets.Add(sheet.Kind switch
+            {
+                SheetKind.Worksheet => WorksheetReader.Read(
+                    package,
+                    graph,
+                    governor,
+                    report,
+                    budget,
+                    sheet,
+                    part,
+                    theme,
+                    styles.Palette,
+                    shared,
+                    strings,
+                    read.Workbook.DateSystem),
+                SheetKind.Chartsheet => ChartsheetReader.Read(package, graph, governor, report, sheet, part, theme),
+                _ => sheet,
+            });
         }
 
         var chartsheets = sheets

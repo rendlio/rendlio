@@ -170,7 +170,7 @@ public static class Features
     /// <summary>horizontal/vertical centering (FS-03, milestone M1).</summary>
     public const string F_LAY_Centering = "F-LAY-centering";
 
-    /// <summary>chartsheet single-page print (FS-03, milestone M1S).</summary>
+    /// <summary>chartsheet single-page print (FS-03, milestone M1).</summary>
     public const string F_LAY_Chartsheet = "F-LAY-chartsheet";
 
     /// <summary>sheet export modes: split, active sheet, range override (FS-10, milestone M1).</summary>
@@ -975,7 +975,7 @@ public static class Features
         new(F_LAY_Breaks, "M1"),
         new(F_LAY_BwDraft, "M5"),
         new(F_LAY_Centering, "M1"),
-        new(F_LAY_Chartsheet, "M1S"),
+        new(F_LAY_Chartsheet, "M1"),
         new(F_LAY_CliSheetExport, "M1"),
         new(F_LAY_ColDefault, "M1"),
         new(F_LAY_ColHidden, "M1"),

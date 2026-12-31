@@ -507,7 +507,7 @@ public static class WorkbookConversion
         // states no rectangle, one no graphic frame embeds, and one whose family this milestone does
         // not draw. A part that WAS planned is silent here and carries the renderer's own
         // occurrences instead, which is how W4021 retires one family at a time. The chart of a chart
-        // sheet nobody asked for is `skipped`, as the sheet itself is below.
+        // sheet nobody asked for is `skipped`.
         var considered = layout.PageMaps.Select(static map => map.SheetIndex).ToHashSet();
         loaded.ChartDetections.Report(
             report,
@@ -518,9 +518,11 @@ public static class WorkbookConversion
                 .ToHashSet(OpcPartName.Comparer));
 
         // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
-        // of --sheets: PageMaps carries one entry per sheet the stage walked, so a chartsheet inside
-        // the selection is `unsupported` (exit 2) and one outside it is `skipped`. WorkbookInspection
-        // passes the whole workbook here because a diagnose excludes nothing; a conversion does.
+        // of --sheets: PageMaps carries one entry per sheet the stage walked, so a dialog or macro
+        // sheet inside the selection is `unsupported` (exit 2) and one outside it is `skipped`.
+        // WorkbookInspection passes the whole workbook here because a diagnose excludes nothing; a
+        // conversion does. A chartsheet is not this rule's: FS-03 §4.3 lays one out, and Chartsheets
+        // recorded its F-LAY-chartsheet occurrences inside LAYOUT.
         UnrenderedSheets.Report(workbook.Sheets, considered, report);
 
         // FS-10 §2's zero-page refusal, both sentences of it, raised here rather than inside
@@ -818,7 +820,8 @@ public static class WorkbookConversion
     /// <param name="workbook">The workbook PARSE produced.</param>
     /// <returns>Every override, in the order the occurrences were given; empty when there are none.</returns>
     /// <exception cref="PrintRangeRefusedException">
-    /// An occurrence is not FS-01 §4.6's grammar, or its qualifier names no sheet of the workbook.
+    /// An occurrence is not FS-01 §4.6's grammar, or its qualifier names no sheet of the workbook, or
+    /// a chart sheet.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -847,7 +850,6 @@ public static class WorkbookConversion
             return [];
         }
 
-        string[] names = [.. workbook.Sheets.Select(static sheet => sheet.Name)];
         List<NameArea> resolved = [];
 
         foreach (string range in options.Ranges)
@@ -859,9 +861,14 @@ public static class WorkbookConversion
 
             foreach (NameArea area in areas)
             {
-                if (!names.Contains(area.Sheet, StringComparer.Ordinal))
+                Sheet sheet = workbook.Sheets.FirstOrDefault(
+                        candidate => string.Equals(candidate.Name, area.Sheet, StringComparison.Ordinal))
+                    ?? throw PrintRangeRefusedException.UnknownSheet(range, area.Sheet);
+
+                // A chart sheet has no cells, so no rectangle of them can be what prints of it.
+                if (sheet.Kind == SheetKind.Chartsheet)
                 {
-                    throw PrintRangeRefusedException.UnknownSheet(range, area.Sheet);
+                    throw PrintRangeRefusedException.Chartsheet(range, area.Sheet);
                 }
 
                 resolved.Add(area);

@@ -44,6 +44,34 @@ namespace Rendlio.Layout.Tests;
 internal static class LayoutFixtures
 {
     /// <summary>
+    /// FS-03 §4.3 — a chartsheet as a page of its own: a data worksheet and a chartsheet whose
+    /// drawing holds one <c>xdr:absoluteAnchor</c> chart frame, printed at the size its anchor
+    /// states, at the printable body's corner plus <c>xdr:pos</c>, on the chartsheet's own
+    /// landscape page with its own margins and header and footer (RE-1941).
+    /// </summary>
+    internal const string ChartsheetPage = "LAY/chartsheet-page";
+
+    /// <summary><see cref="ChartsheetPage"/>'s first sheet: the worksheet the chart's cache quotes.</summary>
+    internal const string ChartsheetDataSheetName = "Data";
+
+    /// <summary><see cref="ChartsheetPage"/>'s second sheet: the chartsheet.</summary>
+    internal const string ChartsheetSheetName = "Chart";
+
+    /// <summary>
+    /// The page rectangle <see cref="ChartsheetPage"/>'s chart frame lands on, hand-computed in its
+    /// <c>README.md</c>: Letter landscape (792 × 612 pt) with stated margins of 0.5 in left and right
+    /// and 0.75 in top and bottom, so the body's corner is (36, 54); plus the frame's
+    /// <c>xdr:pos</c> of (36, 18) pt; at its <c>xdr:ext</c> of 576 × 432 pt, unscaled.
+    /// </summary>
+    internal static IrRect ChartsheetFrameOnPage { get; } = new(72.0, 72.0, 576.0, 432.0);
+
+    /// <summary>
+    /// <see cref="ChartsheetPage"/>'s printable body — §5.4's rect, and the clip the chart frame is
+    /// painted inside: (36, 54) to (756, 558).
+    /// </summary>
+    internal static IrRect ChartsheetBody { get; } = new(36.0, 54.0, 720.0, 504.0);
+
+    /// <summary>
     /// FS-03 §4.1 — <c>_xlnm.Print_Area</c> as a union of two rectangles, each paginated separately
     /// in the order listed, and neither of them trimmed to the content it happens to contain.
     /// </summary>
@@ -236,6 +264,10 @@ internal static class LayoutFixtures
         "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 
     private const string DrawingType = "application/vnd.openxmlformats-officedocument.drawing+xml";
+
+    /// <summary>A chartsheet part's content type — what Excel's own save declares for one.</summary>
+    private const string ChartsheetType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
 
     private const string ChartType =
         "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
@@ -435,6 +467,7 @@ internal static class LayoutFixtures
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
     internal static IReadOnlyList<string> All =>
     [
+        ChartsheetPage,
         DrawingExtent,
         DrawingFramePages,
         HiddenRowExtent,
@@ -595,6 +628,7 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static IReadOnlyList<Sheet> Worksheets(string fixture) => fixture switch
     {
+        ChartsheetPage => [ChartsheetDataWorksheet(), ChartsheetChartsheet()],
         DrawingExtent => [DrawingWorksheet()],
         DrawingFramePages => [StraddleWorksheet(), ScaledWorksheet()],
         HiddenRowExtent => [HiddenRowWorksheet()],
@@ -674,6 +708,7 @@ internal static class LayoutFixtures
         ],
         UsedRangeTrim => [],
         UsedRangeCf => [],
+        ChartsheetPage => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
 
@@ -690,8 +725,8 @@ internal static class LayoutFixtures
     /// <exception cref="ArgumentOutOfRangeException">The id is not one this generator knows.</exception>
     internal static StyleTable Styles(string fixture) => fixture switch
     {
-        DrawingExtent or DrawingFramePages or HiddenRowExtent or PrintAreaMulti or PrintAreaWholeColumn
-            or UsedRangeTrim => Styles(),
+        ChartsheetPage or DrawingExtent or DrawingFramePages or HiddenRowExtent or PrintAreaMulti
+            or PrintAreaWholeColumn or UsedRangeTrim => Styles(),
         UsedRangeCf => Table([.. Dxfs.Select(static entry => entry.Record)]),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown LAY fixture."),
     };
@@ -710,14 +745,15 @@ internal static class LayoutFixtures
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets, media, [.. charts.Select(static chart => chart.Part)])),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets, DefinedNames(fixture))),
-            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets)),
         ];
 
+        // A worksheet part or a chartsheet part per sheet, by its kind (RE-1941's chartsheet arm).
         for (int at = 0; at < sheets.Count; at++)
         {
             entries.Add(ZipEntrySpec.Text(
-                string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{at + 1}.xml"),
-                WorksheetPart(sheets[at])));
+                SheetPartOf(sheets[at], at + 1),
+                sheets[at].Kind == SheetKind.Chartsheet ? ChartsheetPart(sheets[at]) : WorksheetPart(sheets[at])));
         }
 
         // The drawing half, three parts per sheet that declares a frame and in the order a producer
@@ -732,9 +768,7 @@ internal static class LayoutFixtures
                 continue;
             }
 
-            entries.Add(ZipEntrySpec.Text(
-                string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/_rels/sheet{at + 1}.xml.rels"),
-                WorksheetRels(at + 1)));
+            entries.Add(ZipEntrySpec.Text(SheetRelsOf(sheets[at], at + 1), WorksheetRels(at + 1)));
             entries.Add(ZipEntrySpec.Text(DrawingPartOf(at + 1), DrawingPartXml(sheets[at])));
             entries.Add(ZipEntrySpec.Text(
                 string.Create(CultureInfo.InvariantCulture, $"xl/drawings/_rels/drawing{at + 1}.xml.rels"),
@@ -753,7 +787,7 @@ internal static class LayoutFixtures
         // frame lands on a page, and a chart that differed per frame would be five parts saying one thing.
         foreach ((string part, string sheet) in charts)
         {
-            entries.Add(ZipEntrySpec.Text(part, ChartPartXml(sheet)));
+            entries.Add(ZipEntrySpec.Text(part, fixture == ChartsheetPage ? ChartsheetChartXml() : ChartPartXml(sheet)));
         }
 
         entries.Add(ZipEntrySpec.Text("xl/styles.xml", StylesPart(fixture)));
@@ -763,6 +797,21 @@ internal static class LayoutFixtures
     /// <summary>The OPC part name of one sheet's drawing, 1-based by sheet position.</summary>
     private static string DrawingPartOf(int sheet) =>
         string.Create(CultureInfo.InvariantCulture, $"xl/drawings/drawing{sheet}.xml");
+
+    /// <summary>
+    /// The OPC part name of one sheet, 1-based by sheet position: under <c>xl/worksheets/</c> for a
+    /// worksheet, which is every name this generator wrote before RE-1941, and under
+    /// <c>xl/chartsheets/</c> for a chartsheet. The name is a convention and nothing reads it (FS-01 §2
+    /// classifies by relationship type); the directory is what a person opening the package expects.
+    /// </summary>
+    private static string SheetPartOf(Sheet sheet, int position) => sheet.Kind == SheetKind.Chartsheet
+        ? string.Create(CultureInfo.InvariantCulture, $"xl/chartsheets/sheet{position}.xml")
+        : string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{position}.xml");
+
+    /// <summary>The relationships part of <see cref="SheetPartOf"/>'s part.</summary>
+    private static string SheetRelsOf(Sheet sheet, int position) => sheet.Kind == SheetKind.Chartsheet
+        ? string.Create(CultureInfo.InvariantCulture, $"xl/chartsheets/_rels/sheet{position}.xml.rels")
+        : string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/_rels/sheet{position}.xml.rels");
 
     /// <summary>
     /// Every chart part the workbook's frames name, with the sheet it is anchored on, in sheet then
@@ -1136,6 +1185,122 @@ internal static class LayoutFixtures
         Content: null,
         PrintsWithSheet: true);
 
+    /// <summary>
+    /// <see cref="ChartsheetPage"/>'s first sheet: the four rows the chart's cache quotes, so the
+    /// package is one a person can open and check against the chart.
+    /// </summary>
+    /// <remarks>
+    /// It prints its own page before the chartsheet's — §4.2's used range <c>A1:B4</c> on Letter
+    /// portrait with the Normal preset, the sheet stating no print markup — which is what puts the
+    /// chartsheet's page second and makes §11.2's <c>&amp;P</c> and <c>&amp;N</c> on it 2 and 2.
+    /// </remarks>
+    private static Sheet ChartsheetDataWorksheet() => new(
+        Index: 0,
+        SheetId: 1,
+        Name: ChartsheetDataSheetName,
+        Kind: SheetKind.Worksheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows:
+        [
+            PlainRow(1, TestSheets.Text("A1", "Region"), TestSheets.Text("B1", "Revenue")),
+            PlainRow(2, TestSheets.Text("A2", "North"), Number("B2", 1200)),
+            PlainRow(3, TestSheets.Text("A3", "South"), Number("B3", 980)),
+            PlainRow(4, TestSheets.Text("A4", "East"), Number("B4", 1540)),
+        ],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: null,
+        Detections: SheetDetections.None,
+        Drawings: []);
+
+    /// <summary>
+    /// <see cref="ChartsheetPage"/>'s chartsheet: its own landscape page, its own stated margins and
+    /// header and footer, and one chart frame anchored the way desktop Excel anchors one there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Every number is stated so the page is arithmetic.</b> <c>pageSetup orientation="landscape"</c>
+    /// on the default paper code is Letter turned, 792 × 612 pt (§5.1–§5.2); the margins are 0.5 in left
+    /// and right and 0.75 in top and bottom, all six attributes written because a <c>pageMargins</c> with
+    /// fewer is one Excel refuses, so the body is (36, 54) to (756, 558) (§5.4). The frame is an
+    /// <c>xdr:absoluteAnchor</c> at <c>xdr:pos</c> (36, 18) pt with an <c>xdr:ext</c> of 576 × 432 pt,
+    /// so §4.3's measured rule draws it at (72, 72, 576, 432): the body's corner plus the position, at
+    /// the anchor's own size, nothing fitted — <see cref="ChartsheetFrameOnPage"/>.
+    /// </para>
+    /// <para>
+    /// <b>A position that is not zero, on purpose.</b> Excel's own save writes (0, 0), at which "the
+    /// body's corner" and "the body's corner plus the position" are one point and a page that ignored
+    /// the position would pass.
+    /// </para>
+    /// </remarks>
+    private static Sheet ChartsheetChartsheet() => new(
+        Index: 1,
+        SheetId: 2,
+        Name: ChartsheetSheetName,
+        Kind: SheetKind.Chartsheet,
+        Visibility: SheetVisibility.Visible,
+        RightToLeft: false,
+        Format: SheetFormat.Unspecified,
+        Columns: [],
+        Rows: [],
+        Merges: [],
+        Hyperlinks: [],
+        ConditionalFormatting: [],
+        ConditionalFormattingExtensions: [],
+        SparklineGroups: [],
+        Print: new PrintSettings(
+            FitToPage: null,
+            new PageSetup(
+                PaperSize: null,
+                PaperWidth: null,
+                PaperHeight: null,
+                Orientation: "landscape",
+                Scale: null,
+                FitToWidth: null,
+                FitToHeight: null,
+                FirstPageNumber: null,
+                UseFirstPageNumber: null,
+                PageOrder: null,
+                Errors: null,
+                BlackAndWhite: null,
+                Draft: null,
+                CellComments: null),
+            PrintOptions: null,
+            new PageMargins(Left: 0.5, Right: 0.5, Top: 0.75, Bottom: 0.75, Header: 0.3, Footer: 0.3),
+            new HeaderFooter(
+                DifferentFirst: null,
+                DifferentOddEven: null,
+                ScaleWithDoc: null,
+                AlignWithMargins: null,
+                OddHeader: "&C&A",
+                OddFooter: "&CPage &P of &N",
+                EvenHeader: null,
+                EvenFooter: null,
+                FirstHeader: null,
+                FirstFooter: null),
+            RowBreaks: [],
+            ColumnBreaks: []),
+        Detections: SheetDetections.None,
+        Drawings:
+        [
+            ChartFrame(
+                new DrawingAnchor(
+                    DrawingAnchorKind.Absolute,
+                    From: null,
+                    To: null,
+                    new EmuVector(457_200, 228_600),
+                    new EmuVector(7_315_200, 5_486_400)),
+                "Chart 1",
+                "xl/charts/chart1.xml",
+                hidden: false),
+        ]);
+
     private static Sheet PrintAreaWorksheet() => new(
         Index: 0,
         SheetId: 1,
@@ -1453,14 +1618,15 @@ internal static class LayoutFixtures
             CultureInfo.InvariantCulture,
             $"""<Override PartName="/xl/workbook.xml" ContentType="{WorkbookType}"/>""");
 
-        // One per worksheet, in sheet order. A one-sheet package therefore writes exactly the three
+        // One per sheet, in sheet order. A one-sheet package therefore writes exactly the three
         // Override elements it always did, in the order it always did, which is what keeps the three
-        // fixtures that predate the second sheet byte-identical.
+        // fixtures that predate the second sheet byte-identical. A chartsheet takes its own type.
         for (int at = 1; at <= sheets.Count; at++)
         {
+            string type = sheets[at - 1].Kind == SheetKind.Chartsheet ? ChartsheetType : WorksheetType;
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<Override PartName="/xl/worksheets/sheet{at}.xml" ContentType="{WorksheetType}"/>""");
+                $"""<Override PartName="/{SheetPartOf(sheets[at - 1], at)}" ContentType="{type}"/>""");
         }
 
         // The drawing parts are written between the worksheets and the styles — where the one
@@ -1558,27 +1724,31 @@ internal static class LayoutFixtures
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
 
     /// <summary>
-    /// The workbook part's relationships: one per worksheet in sheet order, then the style table.
+    /// The workbook part's relationships: one per sheet in sheet order, then the style table.
     /// </summary>
     /// <remarks>
     /// The ids are positional — <c>rId1</c> is the first sheet and the styles relationship is
-    /// <c>rId(n+1)</c> — which is what <see cref="WorkbookPart"/>'s <c>@r:id</c> attributes name.
+    /// <c>rId(n+1)</c> — which is what <see cref="WorkbookPart"/>'s <c>@r:id</c> attributes name. A
+    /// chartsheet is reached by the <c>chartsheet</c> type Excel's own save writes, a worksheet by
+    /// <c>worksheet</c>.
     /// </remarks>
-    private static string WorkbookRels(int sheets)
+    private static string WorkbookRels(IReadOnlyList<Sheet> sheets)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{PackageRelationships}">""");
-        for (int at = 1; at <= sheets; at++)
+        for (int at = 1; at <= sheets.Count; at++)
         {
+            string type = sheets[at - 1].Kind == SheetKind.Chartsheet ? "chartsheet" : "worksheet";
+            string target = SheetPartOf(sheets[at - 1], at)["xl/".Length..];
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<Relationship Id="rId{at}" Type="{Relationships}/worksheet" Target="worksheets/sheet{at}.xml"/>""");
+                $"""<Relationship Id="rId{at}" Type="{Relationships}/{type}" Target="{target}"/>""");
         }
 
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<Relationship Id="rId{sheets + 1}" Type="{Relationships}/styles" Target="styles.xml"/>""");
+            $"""<Relationship Id="rId{sheets.Count + 1}" Type="{Relationships}/styles" Target="styles.xml"/>""");
         xml.Append("</Relationships>");
         return xml.ToString();
     }
@@ -1742,6 +1912,74 @@ internal static class LayoutFixtures
         xml.Append("</worksheet>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// One chartsheet part, in <c>CT_Chartsheet</c>'s own sequence: <c>sheetViews</c>, then the three
+    /// print elements the sheet states, then the <c>drawing</c> the schema requires.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>sheetViews</c> holds one <c>sheetView</c> because the element is required and an empty one is
+    /// a package Excel refuses (<c>spec/fixtures/README.md</c> §3), and <c>drawing</c> is written
+    /// unconditionally because a chartsheet without one is a package Excel refuses too
+    /// (FS-03 §4.3). Only what the declaration states is written: §5 owns every default, and a stated one
+    /// would be a number this generator invented.
+    /// </para>
+    /// </remarks>
+    private static string ChartsheetPart(Sheet sheet)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<chartsheet xmlns="{Main}" xmlns:r="{Relationships}">""");
+        xml.Append("""<sheetViews><sheetView workbookViewId="0"/></sheetViews>""");
+
+        if (sheet.Print?.PageMargins is { } margins)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<pageMargins left="{margins.Left}" right="{margins.Right}" top="{margins.Top}" bottom="{margins.Bottom}" header="{margins.Header}" footer="{margins.Footer}"/>""");
+        }
+
+        if (sheet.Print?.PageSetup is { Orientation: { } orientation })
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<pageSetup orientation="{orientation}"/>""");
+        }
+
+        if (sheet.Print?.HeaderFooter is { } headerFooter)
+        {
+            xml.Append("<headerFooter>");
+            if (headerFooter.OddHeader is { } header)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"<oddHeader>{Escape(header)}</oddHeader>");
+            }
+
+            if (headerFooter.OddFooter is { } footer)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"<oddFooter>{Escape(footer)}</oddFooter>");
+            }
+
+            xml.Append("</headerFooter>");
+        }
+
+        xml.Append("""<drawing r:id="rId1"/>""");
+        xml.Append("</chartsheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="ChartsheetPage"/>'s chart: one clustered column series over <c>Data</c>'s three
+    /// regions, its axes and its gridlines — <c>CHT/detect-families</c>' column chart in shape, with
+    /// every reference qualified by the data sheet's name, because a chartsheet has no cells for an
+    /// unqualified reference to resolve against.
+    /// </summary>
+    /// <remarks>
+    /// The cached values are what FS-05 §2 renders from; the grid on <c>Data</c> states the same
+    /// numbers so the package is one a person can check. No title and no legend: what this fixture is
+    /// about is where the frame lands on the chartsheet's page, and nothing here reads either.
+    /// </remarks>
+    private static string ChartsheetChartXml() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="{ChartMl}" xmlns:a="{DrawingMl}" xmlns:r="{Relationships}"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>Data!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:strRef><c:f>Data!$A$2:$A$4</c:f><c:strCache><c:ptCount val="3"/><c:pt idx="0"><c:v>North</c:v></c:pt><c:pt idx="1"><c:v>South</c:v></c:pt><c:pt idx="2"><c:v>East</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Data!$B$2:$B$4</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="3"/><c:pt idx="0"><c:v>1200</c:v></c:pt><c:pt idx="1"><c:v>980</c:v></c:pt><c:pt idx="2"><c:v>1540</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:gapWidth val="150"/><c:axId val="111111111"/><c:axId val="222222222"/></c:barChart><c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="222222222"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:crossAx val="111111111"/></c:valAx></c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>""");
 
     /// <summary>
     /// <see cref="DrawingExtent"/>'s <c>xl/drawings/drawing1.xml</c>, written from the sheet's own

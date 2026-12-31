@@ -157,19 +157,33 @@ internal static class PageSetupResolver
 
         PrintSettings? print = sheet.Print;
         PageSetup? setup = print?.PageSetup;
-        PrintOptions? options = print?.PrintOptions;
+        bool chartsheet = sheet.Kind == SheetKind.Chartsheet;
         var location = ReportLocation.ForSheet(sheet.Name);
+
+        // CT_Chartsheet has no printOptions: no centering, no gridlines, no headings band (§4.3).
+        PrintOptions? options = chartsheet ? null : print?.PrintOptions;
 
         // §5.1 then §5.2, in that order: the swap is stated against "the resolved paper size", so it
         // applies to an explicit paperWidth/paperHeight pair exactly as it does to a table row.
-        PaperSize paper = ResolvePaper(setup, defaultPaper, report, location);
-        bool landscape = string.Equals(setup?.Orientation, LandscapeOrientation, StringComparison.Ordinal);
+        // A chartsheet's pageSetup without @paperSize means the format's own default, Letter, in Excel;
+        // only one with no pageSetup at all takes the printer's paper, and with it landscape (§4.3).
+        PaperSize paper = ResolvePaper(
+            setup,
+            chartsheet && setup is { PaperSize: null } ? DefaultPaper.Letter : defaultPaper,
+            report,
+            location);
+        bool landscape = (chartsheet && setup is null)
+            || string.Equals(setup?.Orientation, LandscapeOrientation, StringComparison.Ordinal);
         if (landscape)
         {
             paper = paper.Swapped();
         }
 
-        (int scalePercent, int? fitToWidth, int? fitToHeight) = ResolveScale(print, setup, report, location);
+        // §5.3 has no input on a chartsheet: CT_CsPageSetup states no scale and no fit, and Excel prints
+        // the chart at the size its anchor states even where a file adds a scale (§4.3).
+        (int scalePercent, int? fitToWidth, int? fitToHeight) = chartsheet
+            ? (DefaultScalePercent, null, null)
+            : ResolveScale(print, setup, report, location);
 
         // §5.4 always applies — a sheet with no pageMargins takes the Normal preset — so the
         // occurrence is unconditional, the same reading §5.1's is: every printed page has margins,

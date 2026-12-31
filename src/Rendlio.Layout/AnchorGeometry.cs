@@ -73,19 +73,36 @@ internal static class AnchorGeometry
                     return Normalised(x0, y0, x1 - x0, y1 - y0);
                 }
 
-            case DrawingAnchorKind.Absolute when anchor is { Position: { } pos, Extent: { } ext }:
-                {
-                    // "xdr:pos and xdr:ext taken directly (EMU/12700), relative to the sheet origin."
-                    return Normalised(
-                        Points(pos.XEmu),
-                        Points(pos.YEmu),
-                        Points(ext.XEmu),
-                        Points(ext.YEmu));
-                }
+            case DrawingAnchorKind.Absolute:
+                return AbsoluteRect(anchor);
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// §14's third bullet alone: an <c>xdr:absoluteAnchor</c>'s rectangle, which needs no grid.
+    /// </summary>
+    /// <param name="anchor">The anchor, as the file states it.</param>
+    /// <returns>
+    /// The rectangle, or <see langword="null"/> for an anchor of another kind and for an
+    /// <c>xdr:absoluteAnchor</c> without both its <c>xdr:pos</c> and its <c>xdr:ext</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// A chartsheet's page is the caller that has no grid to hand <see cref="Rect"/> (FS-03 §4.3): a
+    /// chartsheet has no cells, its frame is the one kind of anchor Excel writes there, and the
+    /// rectangle is the drawing's own absolute space, which §4.3 maps onto the printable body.
+    /// </remarks>
+    internal static IrRect? AbsoluteRect(DrawingAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+
+        // "xdr:pos and xdr:ext taken directly (EMU/12700), relative to the sheet origin."
+        return anchor is { Kind: DrawingAnchorKind.Absolute, Position: { } pos, Extent: { } ext }
+            ? Normalised(Points(pos.XEmu), Points(pos.YEmu), Points(ext.XEmu), Points(ext.YEmu))
+            : null;
     }
 
     /// <summary>

@@ -134,12 +134,11 @@ public sealed class PrintSettingsInspectionTests
     }
 
     /// <summary>
-    /// FS-03 §4.3, as <c>SheetPaginator</c> applies it: a chartsheet has no page setup resolved from
-    /// either verb, so it earns nothing here — not the refusals, and not §5's own <c>rendered</c>
-    /// entries either. FS-01 §4.9's unrendered-sheet pass is what the report owes it.
+    /// FS-03 §4.3, as <c>SheetPaginator</c> applies it: a dialog or macro sheet has no page setup
+    /// resolved from either verb, so it earns nothing here — not the refusals, and not §5's own
+    /// <c>rendered</c> entries either. FS-01 §4.9's unrendered-sheet pass is what the report owes it.
     /// </summary>
     [Theory]
-    [InlineData(SheetKind.Chartsheet)]
     [InlineData(SheetKind.DialogSheet)]
     [InlineData(SheetKind.MacroSheet)]
     public void A_sheet_with_no_page_setup_earns_nothing(SheetKind kind)
@@ -152,6 +151,35 @@ public sealed class PrintSettingsInspectionTests
         CompatibilityReport built = LayoutReport.Seal(report);
         built.Warnings.ShouldBeEmpty();
         built.Features.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// FS-03 §4.3 gives a chartsheet a page of its own, so both verbs resolve its setup: what
+    /// <c>CT_CsPageSetup</c> states reaches the report exactly as a worksheet's would — a
+    /// <c>@blackAndWhite</c> is §5.5's <c>W3018</c> — while what the schema does not give a chartsheet
+    /// is not read even when a producer wrote it: no <c>printOptions</c>, so no headings band and no
+    /// <c>W3007</c>, and no §5.3 scale, so no <c>F-LAY-scale</c>.
+    /// </summary>
+    [Fact]
+    public void A_chartsheet_resolves_its_own_setup_and_reads_no_print_options()
+    {
+        ReportBuilder report = LayoutReport.Builder();
+        PrintSettingsInspection.Classify(
+            Of(kind: SheetKind.Chartsheet, name: "Chart") with
+            {
+                Print = Print(
+                    setup: PageSetupRun.EmptyPageSetup with { BlackAndWhite = true },
+                    options: new PrintOptions(null, null, null, Headings: true)),
+            },
+            report);
+
+        CompatibilityReport built = LayoutReport.Seal(report);
+        built.Warnings.Select(static warning => warning.Code).ShouldBe([LayoutWarnings.PrintOptionIgnored]);
+        built.Feature(Features.F_LAY_BwDraft, FeatureStatus.Approximated).ShouldNotBeNull();
+        built.Feature(Features.F_LAY_Paper, FeatureStatus.Rendered).ShouldNotBeNull();
+        built.Feature(Features.F_LAY_Margins, FeatureStatus.Rendered).ShouldNotBeNull();
+        built.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Headings);
+        built.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Scale);
     }
 
     /// <summary>

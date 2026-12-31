@@ -24,6 +24,16 @@ namespace Rendlio.Ooxml;
 /// value outside the set, which is FS-03's decision (its W3001-style reports) and not FS-01's.</para>
 /// <para>One instance per worksheet part: the six elements arrive as six separate dispatches from
 /// the streamed pass and are assembled at the end.</para>
+/// <para><b>A chartsheet part reads three of the six, and fewer attributes of one of them.</b>
+/// <c>CT_Chartsheet</c> carries <c>pageMargins</c>, <c>pageSetup</c> and <c>headerFooter</c> and no
+/// <c>printOptions</c>, <c>rowBreaks</c> or <c>colBreaks</c>, and its <c>pageSetup</c> is
+/// <c>CT_CsPageSetup</c>, which states paper, orientation, the first page number, the two print-quality
+/// flags and the device attributes this carrier already drops — and no <c>@scale</c>,
+/// <c>@fitToWidth</c>, <c>@fitToHeight</c>, <c>@pageOrder</c>, <c>@errors</c> or
+/// <c>@cellComments</c>. So a reader built for a chartsheet (<see cref="ChartsheetReader"/>) leaves
+/// those six members null and claims none of the three elements: an attribute or an element the
+/// schema does not give a chartsheet is markup FS-03 §5 has no rule for on one, and reading it would
+/// hand §5.3 an input FS-03 §4.3 says it does not have.</para>
 /// </remarks>
 internal sealed class PrintSettingsReader
 {
@@ -37,6 +47,7 @@ internal sealed class PrintSettingsReader
 
     private readonly ReportBuilder _report;
     private readonly string _sheetName;
+    private readonly bool _chartsheet;
 
     private PageSetup? _pageSetup;
     private PrintOptions? _printOptions;
@@ -48,10 +59,15 @@ internal sealed class PrintSettingsReader
     /// <summary>Creates the reader for one sheet.</summary>
     /// <param name="report">The run accumulator, for the W2010 entries of FS-01 OPEN-19.</param>
     /// <param name="sheetName">The sheet's name, so a W2010 entry says which sheet carried it.</param>
-    internal PrintSettingsReader(ReportBuilder report, string sheetName)
+    /// <param name="chartsheet">
+    /// Whether the part is a chartsheet, which carries three of the six elements and a narrower
+    /// <c>pageSetup</c> — see this type's remarks.
+    /// </param>
+    internal PrintSettingsReader(ReportBuilder report, string sheetName, bool chartsheet = false)
     {
         _report = report;
         _sheetName = sheetName;
+        _chartsheet = chartsheet;
     }
 
     /// <summary>Whether any of the six elements has been seen.</summary>
@@ -91,6 +107,11 @@ internal sealed class PrintSettingsReader
 
         switch (reader.LocalName)
         {
+            // CT_Chartsheet has none of these three; on a chartsheet each is markup the pass consumes
+            // unread, as it does any other element its schema does not place there.
+            case PrintOptionsElement or RowBreaksElement or ColumnBreaksElement when _chartsheet:
+                return false;
+
             case PrintOptionsElement:
                 _printOptions = ReadPrintOptions(reader);
                 XmlSubtree.Skip(reader);
@@ -161,9 +182,12 @@ internal sealed class PrintSettingsReader
             reader.GetAttribute("paperWidth"),
             reader.GetAttribute("paperHeight"),
             reader.GetAttribute("orientation"),
-            XmlAttributes.ReadIndex(reader.GetAttribute("scale"), "pageSetup/@scale", _report, location),
-            XmlAttributes.ReadIndex(reader.GetAttribute("fitToWidth"), "pageSetup/@fitToWidth", _report, location),
-            XmlAttributes.ReadIndex(reader.GetAttribute("fitToHeight"), "pageSetup/@fitToHeight", _report, location),
+
+            // CT_CsPageSetup states none of the five below, nor @cellComments: a chartsheet's are
+            // left null and unread (this type's remarks).
+            _chartsheet ? null : XmlAttributes.ReadIndex(reader.GetAttribute("scale"), "pageSetup/@scale", _report, location),
+            _chartsheet ? null : XmlAttributes.ReadIndex(reader.GetAttribute("fitToWidth"), "pageSetup/@fitToWidth", _report, location),
+            _chartsheet ? null : XmlAttributes.ReadIndex(reader.GetAttribute("fitToHeight"), "pageSetup/@fitToHeight", _report, location),
             XmlAttributes.ReadIndex(
                 reader.GetAttribute("firstPageNumber"),
                 "pageSetup/@firstPageNumber",
@@ -174,15 +198,15 @@ internal sealed class PrintSettingsReader
                 "pageSetup/@useFirstPageNumber",
                 _report,
                 location),
-            reader.GetAttribute("pageOrder"),
-            reader.GetAttribute("errors"),
+            _chartsheet ? null : reader.GetAttribute("pageOrder"),
+            _chartsheet ? null : reader.GetAttribute("errors"),
             XmlAttributes.ReadOptionalBoolean(
                 reader.GetAttribute("blackAndWhite"),
                 "pageSetup/@blackAndWhite",
                 _report,
                 location),
             XmlAttributes.ReadOptionalBoolean(reader.GetAttribute("draft"), "pageSetup/@draft", _report, location),
-            reader.GetAttribute("cellComments"));
+            _chartsheet ? null : reader.GetAttribute("cellComments"));
     }
 
     private PrintOptions ReadPrintOptions(XmlReader reader)

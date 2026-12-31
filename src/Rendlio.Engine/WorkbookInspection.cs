@@ -270,8 +270,12 @@ public static class WorkbookInspection
     /// tell — FS-09 §2's <c>sheets[].printed</c>.
     /// </summary>
     /// <param name="sheet">The sheet, as the parse left it.</param>
-    /// <returns>True for a visible worksheet carrying at least one row.</returns>
+    /// <returns>
+    /// True for a visible worksheet carrying at least one row, and for a visible chartsheet whose
+    /// drawing holds a chart frame.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// FS-09 §2 gives the field two disqualifiers, "outside print area / hidden". A diagnose run can
     /// answer the second outright and only approach the first: whether a sheet's <em>print area</em>
     /// is empty is FS-03 §4.3's answer and there is no LAYOUT stage here to ask. So the test is the
@@ -281,13 +285,24 @@ public static class WorkbookInspection
     /// <b>FS-09 OPEN-6 ratified that</b> on 2026-12-09 rather than leaving it provisional: a
     /// diagnose reports what the file contains, and whether a print area excludes content is a fact
     /// about a render.
+    /// </para>
+    /// <para>
+    /// <b>A chartsheet's answer needs no reading of that kind.</b> FS-03 §4.3 prints one page for a
+    /// chartsheet whose drawing holds a chart frame and none for one whose drawing holds no chart frame
+    /// (OPEN-64), and that is a fact about the markup, so a visible chartsheet reads here exactly as a
+    /// conversion of the default selection would print it.
+    /// </para>
     /// </remarks>
     public static bool WouldPrint(Sheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        return sheet.Kind == SheetKind.Worksheet
-            && sheet.Visibility == SheetVisibility.Visible
-            && sheet.Rows.Count > 0;
+        return sheet.Visibility == SheetVisibility.Visible
+            && sheet.Kind switch
+            {
+                SheetKind.Worksheet => sheet.Rows.Count > 0,
+                SheetKind.Chartsheet => Chartsheets.Prints(sheet),
+                _ => false,
+            };
     }
 
     private static ReportEnvelope Inspect(
@@ -456,8 +471,9 @@ public static class WorkbookInspection
                 // markup (RE-1458): @cellComments, @headings and a &Z or &G in a headerFooter string
                 // are attributes and characters a producer wrote there, so a workbook whose only
                 // unsupported construct is one of them has to reach FS-09 §4's exit 2 from either
-                // verb. Every sheet again; the pass itself skips what FS-03 §4.3 gives no page setup,
-                // and reads only the header/footer strings §11.3's two attributes make selectable.
+                // verb. Every sheet again; the pass itself resolves a worksheet's and a chartsheet's
+                // setup and skips the dialog and macro sheets FS-03 §4.3 gives none, and reads only
+                // the header/footer strings §11.3's two attributes make selectable.
                 // It resolves §5 and reads §11.1's strings and stops there — no print region, no
                 // pagination — because everything past that is a statement about pages.
                 PrintSettingsInspection.Classify(sheet, report);
@@ -489,15 +505,23 @@ public static class WorkbookInspection
                 // FS-03 §15's links, which layout reports as well: which address may be written and which
                 // place a jump names are facts about the file.
                 LinkLayer.Classify(sheet, workbook, report);
+
+                // FS-03 §4.3's decisions about a chartsheet (RE-1941): which page it prints and
+                // which of its drawing's frames that page draws, each recorded as F-LAY-chartsheet
+                // at the grade a conversion records — every one of them a fact about the markup, so
+                // the two verbs agree about a chartsheet without this one cutting a page. Every sheet
+                // again; the call records nothing for any other kind.
+                Chartsheets.Classify(sheet, report);
             }
         });
 
         // FS-01 §4.9, with the selection a diagnose run means by it: every sheet. The command takes
         // no `--sheets`, so nothing was excluded, and FS-09 §4 makes diagnose's exit 2 "this file
-        // contains content Rendlio Sheets would not fully render" — which a chartsheet is whether
-        // or not a pagination this run never performs would have reached it. Reporting the whole
-        // workbook `skipped` instead would answer a question nobody asked. FS-09 OPEN-6 (b),
-        // ratified with the rest of that row.
+        // contains content Rendlio Sheets would not fully render" — which a dialog or macro sheet is
+        // whether or not a pagination this run never performs would have reached it. Reporting the
+        // whole workbook `skipped` instead would answer a question nobody asked. FS-09 OPEN-6 (b),
+        // ratified with the rest of that row; a chartsheet left this rule with RE-1941, since FS-03
+        // §4.3 renders one.
         UnrenderedSheets.Report(
             workbook.Sheets,
             workbook.Sheets.Select(static sheet => sheet.Index).ToHashSet(),

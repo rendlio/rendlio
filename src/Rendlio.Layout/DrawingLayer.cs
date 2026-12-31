@@ -183,7 +183,9 @@ public sealed class DrawingLayer
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(report);
 
-        if (sheet.Sheet.Drawings.Count == 0)
+        // A chartsheet's page is FS-03 §4.3's, which plans its one chart frame itself; nothing of a
+        // chartsheet's drawing is laid out against grid metrics it does not have.
+        if (sheet.Sheet.Drawings.Count == 0 || sheet.Sheet.Kind == SheetKind.Chartsheet)
         {
             return null;
         }
@@ -383,6 +385,13 @@ public sealed class DrawingLayer
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(pictures);
         ArgumentNullException.ThrowIfNull(report);
+
+        // A chartsheet's frames are FS-03 §4.3's to grade, and Chartsheets.Classify is that reading
+        // for a diagnose; grading them here too would name one frame under two ids.
+        if (sheet.Kind == SheetKind.Chartsheet)
+        {
+            return;
+        }
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {

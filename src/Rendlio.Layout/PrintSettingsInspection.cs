@@ -33,8 +33,11 @@ namespace Rendlio.Layout;
 /// must, since each is a statement about pages.
 /// </para>
 /// <para>
-/// <b>Non-worksheets are skipped, and that is <c>SheetPaginator</c>'s rule rather than a narrowing
-/// invented here.</b> FS-03 §4.3 gives a chartsheet (or a dialog or macro sheet) no page setup at
+/// <b>A worksheet and a chartsheet are classified; a dialog or macro sheet is skipped</b>, which is
+/// <c>SheetPaginator</c>'s rule rather than a narrowing invented here. FS-03 §4.3 gives a chartsheet a
+/// page of its own and §5 resolves its setup — <c>CT_CsPageSetup</c>'s attributes, its margins and its
+/// <c>headerFooter</c> — so a <c>@blackAndWhite</c>, an unknown <c>@paperSize</c> or a <c>&amp;Z</c> in
+/// its footer is raised by both verbs, as for a worksheet. A dialog or macro sheet has no page setup at
 /// all — "§5's occurrences would describe pages that do not exist" — and FS-01 §4.9's unrendered-sheet
 /// pass is what the report owes those, which <c>WorkbookInspection</c> already runs over the whole
 /// workbook.
@@ -87,9 +90,9 @@ public static class PrintSettingsInspection
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(report);
 
-        // FS-03 §4.3, as SheetPaginator applies it: a sheet that is not a worksheet has no page
-        // setup resolved at all, from either verb.
-        if (sheet.Kind != SheetKind.Worksheet)
+        // FS-03 §4.3, as SheetPaginator applies it: a dialog or macro sheet has no page setup
+        // resolved at all, from either verb; a worksheet and a chartsheet do.
+        if (sheet.Kind is not (SheetKind.Worksheet or SheetKind.Chartsheet))
         {
             return;
         }

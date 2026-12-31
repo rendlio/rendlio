@@ -59,8 +59,6 @@ public sealed partial class Fs01HonestFlaggingTests
         { "hyperlinks", Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped },
         { "phonetic present", Features.F_PARSE_Phonetic, FeatureStatus.Skipped },
         { "phonetic displayed", Features.F_PARSE_Phonetic, FeatureStatus.Unsupported },
-        { "chartsheet unselected", Features.F_LAY_Chartsheet, FeatureStatus.Skipped },
-        { "chartsheet selected", Features.F_LAY_Chartsheet, FeatureStatus.Unsupported },
         { "dialog sheet unselected", Features.F_PARSE_Workbook, FeatureStatus.Skipped },
         { "dialog sheet selected", Features.F_PARSE_Workbook, FeatureStatus.Unsupported },
         { "macro sheet unselected", Features.F_PARSE_Workbook, FeatureStatus.Skipped },
@@ -280,8 +278,6 @@ public sealed partial class Fs01HonestFlaggingTests
         "phonetic displayed" => WorksheetRun.Build(TestPackage.WithWorksheetBody(
             """<sheetData><row r="1"><c r="A1" ph="1"><v>1</v></c></row></sheetData>""")).Report.Features,
 
-        "chartsheet unselected" => SheetRun(SheetKind.Chartsheet, selected: false),
-        "chartsheet selected" => SheetRun(SheetKind.Chartsheet, selected: true),
         "dialog sheet unselected" => SheetRun(SheetKind.DialogSheet, selected: false),
         "dialog sheet selected" => SheetRun(SheetKind.DialogSheet, selected: true),
         "macro sheet unselected" => SheetRun(SheetKind.MacroSheet, selected: false),

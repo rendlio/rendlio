@@ -53,6 +53,9 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The tree's one desktop-Excel save holding <c>chartEx</c> charts.</summary>
     private const string ChartExWorkbook = "spec/fixtures/CHT/chartex/input.xlsx";
 
+    /// <summary>A data sheet and a chartsheet whose one chart frame is an absolute anchor (FS-03 §4.3).</summary>
+    private const string ChartsheetWorkbook = "spec/fixtures/LAY/chartsheet-page/input.xlsx";
+
     /// <summary>
     /// The <c>a:graphicData/@uri</c> Excel writes on a <c>chartEx</c> frame, which FS-13 §3 step 4
     /// deliberately does not admit (RE-1338).
@@ -154,6 +157,30 @@ public sealed class WorkbookProbeReaderTests
             .Split("<xdr:oneCellAnchor", StringSplitOptions.None)
             .Length
             .ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_chartsheet_contributes_no_region_and_does_not_refuse_the_workbook()
+    {
+        // The fixture is a data sheet and a chartsheet whose one chart is an xdr:absoluteAnchor, and FS-13
+        // §3 step 4 reads a worksheet drawing's cell anchors alone, so the chartsheet gives it nothing.
+        // Refusing the workbook for it would void every other sheet's regions.
+        WorkbookProbeOutcome outcome = new WorkbookProbeReader(Absolute(ChartsheetWorkbook)).Read();
+
+        outcome.Available.ShouldBeTrue(outcome.UnavailableReason);
+
+        WorkbookProbeSet set = outcome.Set.ShouldNotBeNull();
+
+        set.ChartFrames.ShouldBeEmpty();
+        set.CfRanges.ShouldBeEmpty();
+
+        // A control on the negative, as the picture row above takes one: the chartsheet's drawing
+        // really does hold a chart frame, so the empty list is the source's stated scope rather than
+        // a walk that found no drawing. RE-1895 is what would widen the scope to it.
+        string drawing = Part(Absolute(ChartsheetWorkbook), "xl/drawings/drawing2.xml");
+
+        drawing.ShouldContain("<xdr:absoluteAnchor", Case.Sensitive);
+        drawing.ShouldContain("uri=\"" + WorkbookProbeReader.ChartGraphicUri + "\"", Case.Sensitive);
     }
 
     [Fact]

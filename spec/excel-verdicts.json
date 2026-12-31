@@ -378,6 +378,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CHT/chartsheet-chart/input.xlsx",
+      "sha256": "431588203e2dd7a6f1ffd28e3035eaf85eefb9c8f944caa415ad5332a32fbad7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CHT/chartsheet-chart/README.md §\"Provenance\": a worksheet and a chart sheet with one chart, written by the generator",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CHT/column-clustered-basic/input.xlsx",
       "sha256": "ab30bd6188bdde40e1a68257fd0a154fe8177d553c9bd188bca1bd9f65e00ab2",
       "verdict": "opens",
@@ -704,6 +712,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/centering/README.md §\"Excel verdict\" — the FS-03 §6.5 workbook: four A4 portrait sheets, each three 20-character columns by ten default rows with a $-anchored _xlnm.Print_Area, three of them stating printOptions/@horizontalCentered and/or @verticalCentered. Nothing in it is meant to be refused; every element sits in CT_Worksheet's sequence. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/chartsheet-page/input.xlsx",
+      "sha256": "3651de34734597fc05fe42f5aaca7e109edc3456ce297456daad454b15373181",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/chartsheet-page/README.md §\"Provenance\": a worksheet and a chart sheet with one chart, written by the generator",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/cli-active-sheet/input.xlsx",
