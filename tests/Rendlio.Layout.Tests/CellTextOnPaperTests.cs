@@ -1,0 +1,514 @@
+using System.Globalization;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// FS-03 §8 against Excel's own pages: where the text of a cell stands, in pixels of the printer. The numbers were read off
+/// pages Excel 16.0.20625 exported from the workbooks of <c>tools/oracle-probe/fs03-cell-text.py</c>.
+/// </summary>
+public sealed class CellTextOnPaperTests
+{
+    private const double Px = PrintedGrid.PrinterPixelPt;
+
+    /// <summary>What two readings of the same place may differ by: Excel's own positions are whole pixels.</summary>
+    private const double Pixel = 1.01;
+
+    /// <summary>The columns of the probe, 658 pixels wide.</summary>
+    private const double FourteenChars = 14.0;
+
+    private static readonly CellAlignment Plain = CellAlignment.Default;
+
+    [Theory]
+    [InlineData("Calibri", 11, 100, 16, 280, 537)]
+    [InlineData("Calibri", 24, 100, 30, 218, 398)]
+    [InlineData("Arial", 10, 100, 16, 280, 536)]
+    [InlineData("Times New Roman", 12, 100, 17, 272, 519)]
+    [InlineData("Calibri", 11, 60, 11, 170, 321)]
+    [InlineData("Arial", 10, 60, 11, 169, 320)]
+    [InlineData("Calibri", 24, 60, 20, 132, 237)]
+    public void A_word_begins_where_Excel_begins_it(string family, double size, int scale, int left, int centred, int right)
+    {
+        Start(HorizontalAlignment.Left).ShouldBe(left, Pixel);
+        Start(HorizontalAlignment.Center).ShouldBe(centred, Pixel);
+        Start(HorizontalAlignment.Right).ShouldBe(right, Pixel);
+
+        double Start(HorizontalAlignment horizontal) =>
+            Print(scale, FourteenChars, 60, new Spec("A1", "Hn", Plain with { Horizontal = horizontal }, Font(family, size))).Words[0].LeftPx;
+    }
+
+    [Theory]
+    [InlineData("Calibri", 11, 100, 16, 278, 541)]
+    [InlineData("Calibri", 24, 100, 30, 216, 402)]
+    [InlineData("Times New Roman", 12, 100, 17, 270, 523)]
+    [InlineData("Calibri", 11, 60, 11, 168, 325)]
+    [InlineData("Calibri", 24, 60, 20, 130, 241)]
+    public void In_a_cell_that_wraps_it_ends_four_pixels_nearer_to_the_right_edge(
+        string family, double size, int scale, int left, int centred, int right)
+    {
+        Start(HorizontalAlignment.Left).ShouldBe(left, Pixel);
+        Start(HorizontalAlignment.Center).ShouldBe(centred, Pixel);
+        Start(HorizontalAlignment.Right).ShouldBe(right, Pixel);
+
+        double Start(HorizontalAlignment horizontal) =>
+            Print(scale, FourteenChars, 60, new Spec("A1", "Hn\nHn", Plain with { Horizontal = horizontal, WrapText = true }, Font(family, size)))
+                .Words[0].LeftPx;
+    }
+
+    [Theory]
+    [InlineData(100, 79)]
+    [InlineData(60, 74)]
+    public void An_indent_is_63_pixels_of_the_page_at_every_scale(int scale, int left) =>
+        Print(scale, FourteenChars, 60, new Spec("A1", "Hn", Plain with { Horizontal = HorizontalAlignment.Left, Indent = 1 }))
+            .Words[0].LeftPx.ShouldBe(left, Pixel);
+
+    [Theory]
+    [InlineData("Calibri", 11, 100, 33.1)]
+    [InlineData("Calibri", 24, 100, 66.3)]
+    [InlineData("Arial", 10, 100, 32.6)]
+    [InlineData("Times New Roman", 12, 100, 32.9)]
+    [InlineData("Calibri", 11, 60, 17.7)]
+    [InlineData("Calibri", 24, 60, 38.2)]
+    public void A_text_at_the_foot_of_its_row_stands_as_high_as_in_Excel(string family, double size, int scale, double foot)
+    {
+        Printed page = Print(scale, FourteenChars, 60, new Spec("A1", "Hn", Font: Font(family, size)));
+
+        ((RowPx(60) * scale / 100.0) - page.Words[0].BaselinePx).ShouldBe(foot, 1.5);
+    }
+
+    [Fact]
+    public void All_texts_of_one_line_at_the_foot_of_a_row_share_one_baseline()
+    {
+        Printed page = Print(
+            100,
+            FourteenChars,
+            60,
+            new Spec("A1", "small"),
+            new Spec("B1", "large", Font: Font("Calibri", 24)),
+            new Spec("C1", "upper", Plain with { Vertical = VerticalAlignment.Top }));
+
+        page.Word("small").BaselinePx.ShouldBe(page.Word("large").BaselinePx, 1e-6);
+        page.Word("upper").BaselinePx.ShouldBeLessThan(page.Word("small").BaselinePx);
+    }
+
+    [Fact]
+    public void One_large_word_makes_its_own_line_higher_and_no_other()
+    {
+        RichRun[] runs = [new("Large ", Run(size: 24)), new("and small words that go on over a good many lines of this cell", null)];
+        CellAlignment wraps = Plain with { Vertical = VerticalAlignment.Top, WrapText = true };
+
+        double[] lines = [.. Print(100, FourteenChars, 200, new Spec("A1", runs, wraps)).Words.Select(static word => word.BaselinePx).Distinct()];
+
+        // 58 pixels are below the baseline of a line of Calibri 24, 92 above that of Calibri 11, whose lines are 121 apart.
+        lines.Length.ShouldBeGreaterThan(3);
+        (lines[1] - lines[0]).ShouldBe(150, 1.5);
+        (lines[2] - lines[1]).ShouldBe(121, 1e-6);
+        (lines[3] - lines[2]).ShouldBe(121, 1e-6);
+
+        // And the row that finds its own height is higher by what that one line is.
+        double withLarge = NextRow([new RichRun("Large", Run(size: 24)), new RichRun("\none\ntwo\nthree", null)]);
+        double without = NextRow([new RichRun("Large", null), new RichRun("\none\ntwo\nthree", null)]);
+        ExcelFont calibri = ExcelFonts.Of(GridFonts.Font("Calibri", "Carlito"));
+        (withLarge - without).ShouldBe((calibri.Line(24).HeightPx - calibri.Line(11).HeightPx) * 121.0 / 34.0, Pixel);
+
+        double NextRow(RichRun[] text) =>
+            Print(100, FourteenChars, null, new Spec("A1", text, wraps), new Spec("A2", "next")).Word("next").BaselinePx;
+    }
+
+    [Fact]
+    public void A_row_too_low_for_its_lines_shows_the_first_of_them()
+    {
+        Printed page = Print(100, FourteenChars, 20, new Spec("A1", "one\ntwo\nthree\nfour", Plain with { WrapText = true }));
+
+        page.Words.Select(static word => word.Text).ShouldBe(["one", "two"]);
+    }
+
+    [Fact]
+    public void A_raised_run_stands_above_the_baseline_of_an_unraised_one()
+    {
+        // Excel's is 83 pixels above the foot of the row, 46 of them the raise.
+        RichRun[] raised = [new("Hn", Run(raised: VertAlignKind.Superscript))];
+
+        (RowPx(24) - Print(100, FourteenChars, 24, new Spec("A1", raised)).Words[0].BaselinePx).ShouldBe(82.5, 1.5);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(50)]
+    public void A_text_that_does_not_fit_is_cut_four_pixels_inside_its_cell_at_every_scale(int scale)
+    {
+        Printed page = Print(scale, 6, 30, new Spec("A1", "much too long for six"), new Spec("B1", "x"));
+
+        IrRect clip = page.Clips.ShouldHaveSingleItem();
+        ((clip.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(4, 1e-6);
+        ((clip.Y - AlignmentRun.BodyTopPt) / Px).ShouldBe(4, 1e-6);
+        (clip.W / Px).ShouldBe((OnPaper.Column(6) / Px * scale / 100.0) - 8, Pixel);
+        (clip.H / Px).ShouldBe((RowPx(30) * scale / 100.0) - 8, Pixel);
+    }
+
+    [Theory]
+    [InlineData(14.52, true)]
+    [InlineData(18.0, false)]
+    public void One_line_is_cut_where_its_row_is_too_low_for_it(double height, bool cut) =>
+        Print(100, FourteenChars, height, new Spec("A1", "Hn")).Clips.Count.ShouldBe(cut ? 1 : 0);
+
+    [Theory]
+    [InlineData("Indiv", 182)]
+    [InlineData("applicant", 344)]
+    public void A_word_is_as_wide_as_its_letters_rounded_one_by_one(string word, int width) =>
+        Print(100, 20, null, new Spec("A1", word)).Words[0].WidthPx.ShouldBe(width, 0.05);
+
+    [Fact]
+    public void A_face_much_wider_than_the_named_font_keeps_its_own_advances()
+    {
+        // Another face stands in for Arial Narrow. At the named font's advances its letters would stand in one another.
+        double drawn = Print(100, 40, null, new Spec("A1", "Individuals", Font: Font("Arial Narrow", 10))).Words[0].WidthPx;
+        ExcelFont named = ExcelFonts.Of(GridFonts.Font("Arial Narrow", "Carlito"));
+        double narrow = "Individuals".Sum(character => named.PrintedAdvancePx(character, 10) ?? 0);
+
+        drawn.ShouldBeGreaterThan(narrow * 1.1);
+    }
+
+    [Theory]
+    [InlineData("Individualsofthe01/01/2011NATIONALITY", 58, "Indiv", "Indi")]
+    [InlineData("Individualsofthe01/01/2011NATIONALITY", 64, "Indivi", "Indiv")]
+    [InlineData("ofthe01/01/2011NATIONALITYapplicant", 76, "ofthe", "ofthe0")]
+    [InlineData("applicantREGISTEREDmmWiljtIndividual", 58, "appli", "appl")]
+    public void A_wrapped_text_is_divided_at_the_size_it_is_printed_in(string text, int columnPx, string full, string small)
+    {
+        Line(100).ShouldBe(full);
+        Line(66).ShouldBe(small);
+
+        string Line(int scale) =>
+            Print(scale, columnPx / 13.0, 300, new Spec("A1", text, Plain with { WrapText = true, Vertical = VerticalAlignment.Top })).Words[0].Text;
+    }
+
+    [Theory]
+    [InlineData("mmm/mmmmm", "mmm/m")]
+    [InlineData("mmmm​mmmm", "mmmm​m")]
+    [InlineData("mmmm­mmmm", "mmmm-m")]
+    [InlineData("mmmm,mmmm", "mmmm,m")]
+    [InlineData("mmmm-mmmm", "mmmm-")]
+    [InlineData("mmmm mmmm", "mmmm")]
+    public void A_line_ends_behind_a_space_and_behind_a_hyphen_alone(string text, string first) =>
+        Print(100, 9, 60, new Spec("A1", text, Plain with { WrapText = true })).Words[0].Text.TrimEnd().ShouldBe(first);
+
+    [Fact]
+    public void A_line_feed_in_a_cell_that_does_not_wrap_takes_room_and_prints_nothing()
+    {
+        CellAlignment right = Plain with { Horizontal = HorizontalAlignment.Right };
+        Printed plain = Print(100, FourteenChars, 30, new Spec("A1", "onetwo", right));
+        Printed fed = Print(100, FourteenChars, 30, new Spec("A1", "one\ntwo", right));
+
+        // 47 pixels are the advance of the character Calibri does not have.
+        (plain.Words[0].RightPx - fed.Word("two").RightPx).ShouldBe(47, Pixel);
+        fed.Word("one").RightPx.ShouldBe(fed.Word("two").LeftPx, 0.5);
+        fed.Word("one").BaselinePx.ShouldBe(fed.Word("two").BaselinePx, 1e-6);
+        fed.Entry(Features.F_TXT_Shaping, CellContentLayout.TabDetail).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_tab_moves_nothing_and_the_report_says_what_Excel_prints_for_it()
+    {
+        Printed page = Print(100, FourteenChars, 30, new Spec("A1", "one\ttwo"));
+
+        page.Word("one").RightPx.ShouldBe(page.Word("two").LeftPx, 0.5);
+        page.Entry(Features.F_TXT_Shaping, CellContentLayout.TabDetail).ShouldNotBeNull().Status.ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Theory]
+    [InlineData(0, 1.5, "", 0)]
+    [InlineData(0, 2, "0", 11)]
+    [InlineData(1234.567, 1.5, "", 0)]
+    [InlineData(1234.567, 2, "#", 18)]
+    [InlineData(1234.567, 3, "##", 19)]
+    [InlineData(1234.567, 5, "1235", 11)]
+    [InlineData(1234.567, 7, "1234.6", 11)]
+    [InlineData(-1234.567, 2, "0", 11)]
+    [InlineData(-1234.567, 5, "####", 20)]
+    [InlineData(1.0 / 3, 4, "0.3", 11)]
+    [InlineData(-1.0 / 3, 4, "0", 11)]
+    [InlineData(1e20, 5, "####", 20)]
+    [InlineData(1e20, 6, "1E+20", 11)]
+    public void A_number_under_the_text_format_is_shortened_and_then_hashed(double value, double width, string shown, int left) =>
+        ShouldShow(Print(60, width, 20, new Spec("A1", value, Code: "@")), shown, left);
+
+    [Theory]
+    [InlineData(7, "######", 21)]
+    [InlineData(10, "#########", 23)]
+    [InlineData(11, "1234.567", 74)]
+    public void With_an_indent_it_is_hashed_at_once(double width, string shown, int left) =>
+        ShouldShow(
+            Print(60, width, 20, new Spec("A1", 1234.567, Plain with { Horizontal = HorizontalAlignment.Left, Indent = 1 }, Code: "@")), shown, left);
+
+    [Theory]
+    [InlineData(0, new[] { 9 }, new[] { 30 })]
+    [InlineData(1, new[] { 6, 3 }, new[] { 99, 168 })]
+    [InlineData(2, new[] { 4, 4, 1 }, new[] { 145, 145, 214 })]
+    public void Hashes_in_a_cell_that_wraps_stand_in_lines_beside_an_indent(int indent, int[] counts, int[] lefts)
+    {
+        CellAlignment wrapped = Plain with { Horizontal = HorizontalAlignment.Right, WrapText = true, Indent = indent };
+
+        IReadOnlyList<Word> lines = Print(100, 10, 60, new Spec("A1", 1234567890123, wrapped, Code: "0")).Words;
+
+        lines.Select(static line => line.Text).ShouldBe(counts.Select(static count => new string('#', count)));
+        for (int line = 0; line < lefts.Length; line++)
+        {
+            lines[line].LeftPx.ShouldBe(lefts[line], Pixel);
+        }
+    }
+
+    [Theory]
+    [InlineData("-", 30)]
+    [InlineData("=", 18)]
+    public void A_repeated_text_is_repeated_as_often_as_in_Excel(string text, int copies)
+    {
+        CellAlignment repeated = Plain with { Horizontal = HorizontalAlignment.Fill };
+
+        // The digits of the two fonts are equally wide, the signs of this one are not Calibri's.
+        Print(100, 18.5, 20, new Spec("A1", text, repeated, Font("Aptos Narrow", 11))).Text
+            .ShouldBe(string.Concat(Enumerable.Repeat(text, copies)));
+    }
+
+    [Theory]
+    [InlineData(4, "[>5]0;[<3]0", 3, "##", 28)]
+    [InlineData(4, "[>5]0;[<3]0", 4, "###", 29)]
+    [InlineData(1234567.5, "_-0_-", 2, "", 0)]
+    [InlineData(1234567.5, "_-0_-", 3, "#", 74)]
+    [InlineData(1234567.5, "_-0_-", 4, "##", 75)]
+    [InlineData(1234567.5, "_-0_-", 6, "####", 76)]
+    public void The_place_of_a_skip_has_no_hash(double value, string code, double width, string shown, int left) =>
+        ShouldShow(Print(100, width, 30, new Spec("A1", value, Code: code)), shown, left);
+
+    [Fact]
+    public void In_a_cell_that_wraps_every_hash_is_there() =>
+        Print(100, 4, 30, new Spec("A1", 1234567.5, Plain with { WrapText = true }, Code: "_-0_-")).Text.ShouldBe("###");
+
+    [Theory]
+    [InlineData(1.5, "", 0)]
+    [InlineData(1.7, "#", 21)]
+    [InlineData(3, "##", 28)]
+    [InlineData(4, "###", 29)]
+    [InlineData(6, "TRUE", 45)]
+    public void A_truth_value_is_hashed_and_not_cut(double width, string shown, int left) =>
+        ShouldShow(Print(100, width, 30, new Spec("A1", true)), shown, left);
+
+    [Fact]
+    public void A_text_its_format_makes_longer_than_255_characters_prints_as_hashes()
+    {
+        string text = new('w', 253);
+        Printed page = Print(100, 40, 20, new Spec("A1", text, Code: "@\" kg\""), new Spec("A2", text, Code: "@"));
+
+        page.Words[0].Text.ShouldMatch("^#+$");
+        page.Words[1].Text.ShouldStartWith("ww");
+    }
+
+    [Fact]
+    public void An_indent_and_a_number_too_wide_for_the_rest_make_hashes_and_lose_no_digit()
+    {
+        // The column holds seven digits, and with an indent of two it does not.
+        CellAlignment indented = Plain with { Horizontal = HorizontalAlignment.Right, Indent = 2 };
+
+        Print(100, 9, 20, new Spec("A1", 1234567, Code: "0")).Text.ShouldBe("1234567");
+        Print(100, 9, 20, new Spec("A1", 1234567, indented, Code: "0")).Text.ShouldMatch("^#+$");
+        Print(100, 9, 20, new Spec("A1", 1234, indented, Code: "0")).Text.ShouldBe("1234");
+    }
+
+    [Fact]
+    public void An_accounting_underline_runs_from_margin_to_margin_and_belongs_to_the_cell()
+    {
+        FontRecord underlined = FontRecord.Default with { Underline = UnderlineKind.SingleAccounting };
+
+        Printed cell = Print(100, FourteenChars, 30, new Spec("A1", "Hn", Font: underlined));
+        IrRect rule = cell.Rules.ShouldHaveSingleItem();
+        ((rule.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(16, Pixel);
+        ((rule.X + rule.W - AlignmentRun.BodyLeftPt) / Px).ShouldBe(658 - 16 + 6, Pixel);
+        cell.Entry(Features.F_TXT_Underline, CellContentLayout.AccountingUnderlineDetail).ShouldNotBeNull().Status.ShouldBe(FeatureStatus.Approximated);
+
+        // Without a fill in its format, a number's runs under its digits alone.
+        Printed number = Print(100, FourteenChars, 30, new Spec("A1", 12, Font: underlined, Code: "0"));
+        IrRect digits = number.Rules.ShouldHaveSingleItem();
+        ((digits.X - AlignmentRun.BodyLeftPt) / Px).ShouldBe(number.Words[0].LeftPx, Pixel);
+        (digits.W / Px).ShouldBe(number.Words[0].WidthPx, Pixel);
+
+        // A run that asks for one gets nothing.
+        RichRun[] run = [new("Hn", Run(underline: UnderlineKind.SingleAccounting))];
+        Print(100, FourteenChars, 30, new Spec("A1", run)).Rules.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("a text that runs over the next two", false, false)]
+    [InlineData("short", false, true)]
+    [InlineData("a text that wraps in its own column", true, true)]
+    public void A_border_is_not_drawn_through_a_text_that_runs_over_it(string text, bool wraps, bool drawn)
+    {
+        var line = new BorderEdge(BorderStyle.Thin, Color: null);
+        Printed page = Print(
+            100, 8, 60, new Spec("A1", text, Plain with { WrapText = wraps }, Border: BorderRecord.None with { Right = line, Bottom = line }));
+
+        page.HasVerticalLineAt(OnPaper.Column(8)).ShouldBe(drawn);
+        page.Lines.Any(static op => Math.Abs(op.Y1 - op.Y2) < 0.01).ShouldBeTrue("the border below the text stays");
+    }
+
+    [Fact]
+    public void A_border_is_not_drawn_through_a_text_centred_across_its_columns()
+    {
+        CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };
+        BorderRecord right = BorderRecord.None with { Right = new BorderEdge(BorderStyle.Thin, Color: null) };
+
+        Print(100, 8, 30, new Spec("A1", "a title over two", across, Border: right), new Spec("B1", null, across))
+            .HasVerticalLineAt(OnPaper.Column(8)).ShouldBeFalse();
+        Print(100, 8, 30, new Spec("A1", "short", Border: right), new Spec("B1", null))
+            .HasVerticalLineAt(OnPaper.Column(8)).ShouldBeTrue();
+    }
+
+    private static void ShouldShow(Printed page, string shown, int left)
+    {
+        page.Text.ShouldBe(shown);
+        if (shown.Length > 0)
+        {
+            page.Words[0].LeftPx.ShouldBe(left, Pixel);
+        }
+    }
+
+    private static double RowPx(double heightPt) => OnPaper.Row(heightPt) / Px;
+
+    private static FontRecord Font(string family, double size) => FontRecord.Default with { Name = family, SizePt = size, Scheme = null };
+
+    private static RunProperties Run(double? size = null, VertAlignKind? raised = null, UnderlineKind? underline = null) =>
+        new(null, size, null, null, underline, null, raised, null, null);
+
+    /// <summary>Prints some cells of one sheet whose first six columns are equally wide.</summary>
+    private static Printed Print(int scale, double widthChars, double? heightPt, params Spec[] specs)
+    {
+        Dictionary<int, string> codes = [];
+        List<CellFormat> formats = [CellFormat.Default];
+        List<FontRecord> fonts = [FontRecord.Default];
+        List<BorderRecord> borders = [BorderRecord.None];
+        SortedDictionary<int, List<Cell>> rows = [];
+        foreach (Spec spec in specs)
+        {
+            int code = 0;
+            if (spec.Code is string stated)
+            {
+                code = 200 + codes.Count;
+                codes[code] = stated;
+            }
+
+            fonts.Add(spec.Font ?? FontRecord.Default);
+            borders.Add(spec.Border ?? BorderRecord.None);
+            formats.Add(CellFormat.Default with
+            {
+                FontId = fonts.Count - 1,
+                BorderId = borders.Count - 1,
+                NumberFormatId = code,
+                Alignment = spec.Alignment ?? Plain,
+            });
+
+            CellRef at = TestSheets.Ref(spec.At);
+            if (!rows.TryGetValue(at.Row1, out List<Cell>? row))
+            {
+                rows[at.Row1] = row = [];
+            }
+
+            CellValue value = spec.Value switch
+            {
+                string plain => new CellValue.Text(RichText.Plain(plain)),
+                RichRun[] runs => new CellValue.Text(new RichText([.. runs])),
+                bool truth => new CellValue.Boolean(truth),
+                null => CellValue.Blank.Instance,
+                object number => new CellValue.Number(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
+            };
+            row.Add(new Cell(at, value, formats.Count - 1, Formula: null));
+        }
+
+        Sheet sheet = TestSheets.Of(
+            [
+                .. rows.Select(row => heightPt is double height
+                    ? TestSheets.RowOfHeight(row.Key, height, [.. row.Value])
+                    : TestSheets.PlainRow(row.Key, [.. row.Value])),
+            ],
+            columns: [TestSheets.ColumnsOfWidth(1, 6, widthChars)]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { Scale = scale }),
+        };
+        var styles = new StyleTable(
+            formats,
+            namedFormats: [CellFormat.Default],
+            namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
+            codes,
+            fonts,
+            fills: [Fill.None],
+            borders,
+            differentialFormats: [],
+            tableStyleCount: 0,
+            IndexedPalette.Default);
+
+        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        using var text = TextStage.Create(report);
+        var inputs = new LayoutInputs(
+            styles,
+            LayoutEngineRun.NormalFace,
+            LayoutEngineRun.NormalSizePt,
+            text.Fonts,
+            text.Shaper,
+            ResourceLimits.Defaults,
+            CfReferenceDate.DeterministicReferenceDate,
+            LayoutEngineRun.EngineVersion,
+            new string('0', 64));
+        LayoutResult result = new LayoutEngine(inputs).Layout(
+            new WorkbookModel(DateSystem.Date1900, [sheet], DefinedNames: [], DocProps: null, WorkbookDetections.None),
+            LayoutEngineRun.Options,
+            report);
+        return new Printed(result.Ir.Pages[0].Ops, LayoutReport.Seal(report));
+    }
+
+    /// <summary>One cell: a text, rich runs, a number, a truth value or nothing, and what its format states.</summary>
+    private sealed record Spec(
+        string At,
+        object? Value,
+        CellAlignment? Alignment = null,
+        FontRecord? Font = null,
+        string? Code = null,
+        BorderRecord? Border = null);
+
+    /// <summary>One text op, in pixels from the corner of the printed block.</summary>
+    private sealed record Word(string Text, double LeftPx, double RightPx, double BaselinePx)
+    {
+        internal double WidthPx => RightPx - LeftPx;
+    }
+
+    private sealed class Printed(IReadOnlyList<IrOp> ops, CompatibilityReport report)
+    {
+        internal IReadOnlyList<Word> Words { get; } =
+        [
+            .. ops.OfType<IrTextOp>().Where(static op => !string.IsNullOrWhiteSpace(op.Unicode)).Select(static op => new Word(
+                op.Unicode,
+                (op.XPt - AlignmentRun.BodyLeftPt) / Px,
+                (op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt) - AlignmentRun.BodyLeftPt) / Px,
+                (op.YBaselinePt - AlignmentRun.BodyTopPt) / Px)),
+        ];
+
+        internal string Text => string.Concat(Words.Select(static word => word.Text));
+
+        /// <summary>The clips of the cells: the first of a page is its own.</summary>
+        internal IReadOnlyList<IrRect> Clips { get; } = [.. ops.OfType<IrClipRectOp>().Skip(1).Select(static op => op.Rect)];
+
+        internal IReadOnlyList<IrLineOp> Lines { get; } = [.. ops.OfType<IrLineOp>()];
+
+        /// <summary>The filled rules under a text; the first filled rectangle of a page is its paper.</summary>
+        internal IReadOnlyList<IrRect> Rules { get; } = [.. ops.OfType<IrFillRectOp>().Skip(1).Select(static op => op.Rect)];
+
+        internal Word Word(string text) =>
+            Words.Where(word => string.Equals(word.Text.Trim(), text, StringComparison.Ordinal)).ToList().ShouldHaveSingleItem();
+
+        internal bool HasVerticalLineAt(double xPt) => Lines.Any(op =>
+            Math.Abs(op.X1 - op.X2) < 0.01 && Math.Abs(op.X1 - AlignmentRun.BodyLeftPt - xPt) < 0.5);
+
+        internal FeatureEntry? Entry(string feature, string detail) => report.Features.SingleOrDefault(entry =>
+            string.Equals(entry.Id, feature, StringComparison.Ordinal) && string.Equals(entry.Detail, detail, StringComparison.Ordinal));
+    }
+}

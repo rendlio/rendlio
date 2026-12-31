@@ -43,6 +43,9 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     /// <summary>The pixels to the inch a stated row height is counted in.</summary>
     private int StatedDpi { get; init; } = DisplayDpi;
 
+    /// <summary>How deep the line of an empty row of the grid font is below its baseline on the display.</summary>
+    internal int DisplayDescentPx { get; init; }
+
     /// <summary>The grid of a workbook whose grid font is this one.</summary>
     /// <param name="face">The resolved grid font (<see cref="NormalFont"/>).</param>
     /// <param name="sizePt">Its size in points.</param>
@@ -62,7 +65,10 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
             font.DigitPx(sizePt),
             font.PrintedDigitPx(sizePt),
             font.Line(sizePt).HeightPx,
-            font.PrintedLinePx(sizePt));
+            font.PrintedLinePx(sizePt))
+        {
+            DisplayDescentPx = font.Line(sizePt).DescentPx,
+        };
     }
 
     /// <summary>The grid of one sheet of the workbook: its stated row heights are counted as Excel counts them.</summary>
@@ -98,6 +104,20 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
         int column = (int)Math.Floor((columnWidthPt / PrinterPixelPt * DisplayDigitPx / PrintedDigitPx) + 0.5)
             - GridMath.ColumnPaddingPx(DisplayDigitPx);
         return Math.Max(1, column - Math.Max(2, column / DisplayDigitPx / 4));
+    }
+
+    /// <summary>§8.3: how high above the foot of its row a text of one line stands that is aligned with the bottom.</summary>
+    /// <param name="descentPx">The deepest line of the row, below its baseline, in display pixels.</param>
+    /// <returns>The height in points.</returns>
+    /// <remarks>
+    /// The one baseline of a row, whatever is written in it. The line of the grid font carries it over from the display to
+    /// the printer. Read off rows of nine fonts and seven sizes, alone and mixed, under five grid fonts: within a pixel of
+    /// the printer.
+    /// </remarks>
+    internal double BaselinePt(int descentPx)
+    {
+        double own = Math.Max(1, DisplayDescentPx);
+        return Points(((descentPx + 1.0) * (own + 1.0) / own * PrintedLinePx / DisplayLinePx) + 1.0);
     }
 
     /// <summary>§3.1: a stated row height on paper.</summary>

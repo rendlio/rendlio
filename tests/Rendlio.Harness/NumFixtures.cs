@@ -874,8 +874,8 @@ internal static partial class NumFixtures
         NumFixtureCell.OfText("0.00", "abc"),
         NumFixtureCell.OfText("@", "abc"),
 
-        // §12 rule 4: a number through a text-only code is class Text, and is printed in full
-        // until layout can shorten it as Excel does (OPEN-6).
+        // §12 rule 4: a number through a text-only code is class Text, and hashed like one under
+        // General where shortening it does not help.
         NumFixtureCell.OfNumber("@", 1234.567),
 
         // §13: a boolean is hashed too.

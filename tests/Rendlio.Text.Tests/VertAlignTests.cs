@@ -11,10 +11,8 @@ namespace Rendlio.Text.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The three factors are provisional under FS-06 OPEN-4 and every number below is written as a
-/// product of one of them, never as a decimal literal: a test that spelled <c>3.63</c> would have to
-/// be edited in the same breath as the constant it is meant to hold, and the two edits are exactly
-/// what "never tune the constants to make a diff look better" is about. What the arithmetic is
+/// The three factors are measured (FS-06 OPEN-4) and stand here once; every other number below is written as a
+/// product of one of them. What the arithmetic is
 /// checked against instead is the *shape* of §7's rule — that the scale is applied to the glyphs and
 /// the shift is not, that the shift is a fraction of the size the run asked for rather than of the
 /// reduced one, and that each run in a segment takes its own size.
@@ -39,8 +37,8 @@ public sealed class VertAlignTests
         // The scale as the fraction the FS writes, not as a transcription of it: 0.6667 and 0.667 are
         // both "2/3" to a reader and neither is the nearest binary64 to it.
         VertAlignGeometry.ScaleFactor.ShouldBe(2.0 / 3.0);
-        VertAlignGeometry.SuperscriptShiftFactor.ShouldBe(0.33);
-        VertAlignGeometry.SubscriptShiftFactor.ShouldBe(0.25);
+        VertAlignGeometry.SuperscriptShiftFactor.ShouldBe(0.5);
+        VertAlignGeometry.SubscriptShiftFactor.ShouldBe(0.2);
     }
 
     [Fact]
@@ -100,7 +98,7 @@ public sealed class VertAlignTests
             : VertAlignGeometry.SubscriptShiftFactor;
 
         // FS-06 §7: "shifts computed from the original run size". The two readings differ by exactly
-        // the scale — 3.63 pt against 2.42 pt at 11 pt — and the wrong one still looks like a
+        // the scale — 5.5 pt against 3.67 pt at 11 pt — and the wrong one still looks like a
         // superscript, which is why this asserts the magnitude against both candidates rather than
         // only against the one it expects.
         double fromOriginal = factor * SizePt;
@@ -257,9 +255,7 @@ public sealed class VertAlignTests
 
         run.Shape(ShapedRuns.OfCell(TextFixtures.SuperscriptCell));
 
-        // `rendered`, not `approximated`: the engine does exactly what FS-06 §7 states. That §7's
-        // own factors are provisional pending OPEN-4 is a property of the specification, not a
-        // deviation this conversion made — the same reading §6.5 takes with OPEN-3's feature set.
+        // `rendered`, not `approximated`: the engine does exactly what FS-06 §7 states.
         FeatureEntry entry = run.Feature(Features.F_TXT_Vertalign, FeatureStatus.Rendered).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([TestLocations.Cell]);

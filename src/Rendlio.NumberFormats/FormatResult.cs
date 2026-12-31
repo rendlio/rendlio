@@ -19,8 +19,8 @@ namespace Rendlio.NumberFormats;
 /// </param>
 /// <param name="NumericHashEligible">
 /// Whether §17's too-narrow rule may replace the display with <c>#</c> repeats: true for a number, a
-/// date, a boolean and an error, and for the hash-fill cases of §6, §9 and §10; false for a text, a
-/// blank and a number a text section prints.
+/// date, a boolean and an error, for the hash-fill cases of §6, §9 and §10, and for a text its format makes
+/// longer than 255 characters; false for any other text and for a blank.
 /// </param>
 /// <param name="Diagnostics">
 /// This occurrence's decisions FS-09 must publish. Never null, and empty when the module rendered
@@ -32,4 +32,32 @@ public sealed record FormatResult(
     uint? ColorOverride,
     ValueClass Class,
     bool NumericHashEligible,
-    IReadOnlyList<FormatDiagnostic> Diagnostics);
+    IReadOnlyList<FormatDiagnostic> Diagnostics)
+{
+    private const int LongestFormattedValue = 255;
+
+    /// <summary>
+    /// Whether a formatted value is longer than Excel prints: 255 characters, a skip counted as one. The cell is
+    /// filled with <c>#</c> instead, however wide it is (measured).
+    /// </summary>
+    /// <param name="segments">The display.</param>
+    /// <returns><see langword="true"/> from 256 characters on.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
+    public static bool IsTooLong(IReadOnlyList<OutSegment> segments)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+
+        int length = 0;
+        foreach (OutSegment segment in segments)
+        {
+            length += segment switch
+            {
+                OutText text => text.Text.Length,
+                OutSkip => 1,
+                _ => 0,
+            };
+        }
+
+        return length > LongestFormattedValue;
+    }
+}

@@ -50,7 +50,7 @@ public sealed class LayoutEngineTests
         IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(5);
+        page.Ops.Count.ShouldBe(8);
         page.Ops[0].ShouldBe(new IrFillRectOp(new IrRect(0.0, 0.0, 612.0, 792.0), Rgba.White.Value));
         page.Ops[1].ShouldBeOfType<IrSaveOp>();
         IrRect clip = page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect;
@@ -58,8 +58,7 @@ public sealed class LayoutEngineTests
         clip.Y.ShouldBe(54.0);
         clip.W.ShouldBe(612.0 - 100.8, tolerance: LayoutConstants.Eps);
         clip.H.ShouldBe(792.0 - 108.0, tolerance: LayoutConstants.Eps);
-        page.Ops[3].ShouldBeOfType<IrTextOp>();
-        page.Ops[4].ShouldBeOfType<IrRestoreOp>();
+        page.Ops.Skip(3).Select(static op => op.Op).ShouldBe(["save", "clipRect", "text", "restore", "restore"]);
 
         Rgba.White.Value.ShouldBe(0xFFFFFFFFu);
     }

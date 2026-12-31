@@ -66,12 +66,12 @@ public sealed class HashEligibilityAuditTests
         new("§10.1 rule 1, negative serial under 1900", "number-1:m/d/yyyy", ValueClass.Date, true),
         new("§10.1 rule 6, serial past 9999-12-31", "number2958466:m/d/yyyy", ValueClass.Date, true),
 
-        // §17 rule 1: "Text is never hashed — it clips or spills per FS-03." Three sites: §12
-        // rule 1's verbatim text, §12 rule 2's selected text section, and §12 rule 4's number
-        // routed through a text-only code, which §12 calls class Text however numeric its value.
+        // §17 rule 1: a text clips or spills per FS-03. Two sites: §12 rule 1's verbatim text and
+        // §12 rule 2's selected text section. §12 rule 4's number routed through a text-only code is
+        // class Text and is hashed all the same.
         new("§12 rule 1, text with no text section", "text:0.00", ValueClass.Text, false),
         new("§12 rule 2, selected text section", "text:\"[\"@\"]\"", ValueClass.Text, false),
-        new("§12 rule 4, number through a text-only code", "number:\"Qty: \"@", ValueClass.Text, false),
+        new("§12 rule 4, number through a text-only code", "number:\"Qty: \"@", ValueClass.Text, true),
 
         // §13's two words, whatever the code.
         new("§13 boolean", "true:0.00", ValueClass.Boolean, true),
@@ -162,7 +162,7 @@ public sealed class HashEligibilityAuditTests
     }
 
     [Fact]
-    public void Every_class_but_Text_and_Blank_is_eligible_across_every_path_that_renders()
+    public void Everything_but_a_text_and_a_blank_is_eligible_across_every_path_that_renders()
     {
         // The class and the eligibility are decided at the same sites, so the sweep catches a site
         // that sets them independently. Driven over the cross product rather than a hand-made
@@ -179,7 +179,7 @@ public sealed class HashEligibilityAuditTests
                 FormatResult result = engine.Format(value, compiled);
 
                 result.NumericHashEligible.ShouldBe(
-                    result.Class is not (ValueClass.Text or ValueClass.Blank),
+                    value.Kind is not (CellValueKind.Text or CellValueKind.Blank),
                     customMessage: $"'{code}' over a {value.Kind} produced class {result.Class} with "
                         + $"NumericHashEligible={result.NumericHashEligible}. FS-02 §17 rule 1 hashes "
                         + "everything but a text and a blank.");

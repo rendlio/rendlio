@@ -69,6 +69,15 @@ internal static class OnPaper
     /// <summary>The first column's left edge from the left margin, and the first row's top edge from the top one.</summary>
     internal const double InsetPt = LayoutConstants.BlockInsetPt;
 
+    /// <summary>What a text in Calibri 11 keeps free on the left and on the right of its cell (FS-03 §8.1).</summary>
+    internal const double TextInsetPt = 1.92;
+
+    /// <summary>What it keeps free on the right of a cell that wraps.</summary>
+    internal const double WrappedRightPt = 1.44;
+
+    /// <summary>How far right of the middle of its cell a centred text stands that does not wrap.</summary>
+    internal const double CentredTextShiftPt = 0.48;
+
     /// <summary>A length on a page printed at a scale: a whole number of printer pixels (FS-03 §5.3).</summary>
     /// <param name="lengthPt">The length at 100 %.</param>
     /// <param name="scalePercent">The scale.</param>

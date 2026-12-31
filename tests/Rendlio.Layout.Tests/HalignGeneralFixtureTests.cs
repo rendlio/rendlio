@@ -80,31 +80,23 @@ public sealed class HalignGeneralFixtureTests
     [Fact]
     public void Vertical_alignment_places_the_block_top_centre_and_bottom_and_falls_back_to_top()
     {
-        // §8.3 over a 60 pt row: the block is one line, so `top` puts its top at the inner-box top,
-        // `bottom` puts its bottom at the inner-box bottom, and `center` is halfway between the two.
-        // The baseline is "block top + ascent", and the ascent is the same for all five cells, so the
-        // three placements are three baselines whose differences are the FS's arithmetic exactly.
+        // §8.3 over a 60 pt row: `top` begins at the upper edge, `bottom` stands on the row's baseline, and
+        // `center` is in the middle, three quarters of a printer pixel higher. The three are read as differences,
+        // because each has the same ascent.
         var run = AlignmentRun.Of(Fixture);
         IReadOnlyList<PageText> tall = run.OnPage(2 * StripsPerSheet);
 
-        double innerHeight = AlignmentFixtures.TallRowHeightPt - (2.0 * LayoutConstants.VerticalTextInsetPt);
+        double height = OnPaper.Row(AlignmentFixtures.TallRowHeightPt);
         double top = tall[0].BaselinePt;
         double centre = tall[1].BaselinePt;
         double bottom = tall[2].BaselinePt;
 
-        // `top`'s baseline sits one ascent below the inner-box top.
-        top.ShouldBeGreaterThan(AlignmentRun.BodyTopPt + LayoutConstants.VerticalTextInsetPt);
+        // Of the 121 pixels of a line of Calibri 11, 92 lie above the baseline.
+        top.ShouldBe(AlignmentRun.BodyTopPt + (92 * PrintedGrid.PrinterPixelPt), tolerance: Eps);
 
-        // bottom − top is the slack the block has in the box: innerHeight − lineHeight. `center` is
-        // exactly half of it, which is what makes the three one rule rather than three numbers.
-        double slack = bottom - top;
-        slack.ShouldBeGreaterThan(0.0);
-        (centre - top).ShouldBe(slack / 2.0, tolerance: Eps);
-
-        // The line height the slack implies is the cell font's, and it has to be a plausible one for
-        // an 11 pt face — a block height read from the wrong font would still satisfy the halving.
-        double lineHeight = innerHeight - slack;
-        lineHeight.ShouldBeInRange(11.0, 2.0 * 11.0);
+        // The row's baseline is 32.5 pixels above its foot, which is more than the 29 the line itself has.
+        (bottom - top).ShouldBe(height - (124.5 * PrintedGrid.PrinterPixelPt), tolerance: 0.5 * PrintedGrid.PrinterPixelPt);
+        (centre - top).ShouldBe(((height - OnPaper.LinePt) / 2.0) - (0.75 * PrintedGrid.PrinterPixelPt), tolerance: Eps);
 
         // §8.3's two M4 rows render as `top`: D on this strip, E on the next.
         tall[3].BaselinePt.ShouldBe(top, tolerance: Eps);
@@ -202,5 +194,5 @@ public sealed class HalignGeneralFixtureTests
 
     /// <summary>§8.2's <c>center</c>: the block's centre is the inner box's centre.</summary>
     private static void Centred(PageText text, double innerLeft, double innerWidth) =>
-        (text.XPt + (text.AdvancePt / 2.0)).ShouldBe(innerLeft + (innerWidth / 2.0), tolerance: Eps);
+        (text.XPt + (text.AdvancePt / 2.0)).ShouldBe(innerLeft + (innerWidth / 2.0) + OnPaper.CentredTextShiftPt, tolerance: Eps);
 }

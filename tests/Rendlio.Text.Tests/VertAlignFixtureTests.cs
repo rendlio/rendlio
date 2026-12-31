@@ -42,9 +42,7 @@ public sealed class VertAlignFixtureTests
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     /// <summary>
-    /// The documents whoever builds FS-06 OPEN-4's oracle rig reads before measuring anything: the
-    /// normative §7, the probe sheet that says what to measure, and the fixture the readings will be
-    /// compared against.
+    /// The documents that state FS-06 §7's factors: the section itself, and the fixture that holds them.
     /// </summary>
     /// <returns>One repo-relative path per document.</returns>
     public static TheoryData<string> Open4Documents() => new()

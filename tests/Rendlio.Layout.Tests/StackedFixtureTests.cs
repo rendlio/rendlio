@@ -229,8 +229,10 @@ public sealed class StackedFixtureTests
         // ContentGeometry.Indent against itself. This pair survives the multiplier moving — which
         // it did, when FS-03 OPEN-2 was measured on 2026-11-28 — while a span that had quietly
         // dropped the indent would not.
-        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + InsetPt + IndentPt(), 1e-9);
-        rule.Rect.W.ShouldBe(DecoratedInnerWidthPt - IndentPt(), 1e-9);
+        rule.Rect.X.ShouldBe(DecoratedCellLeftPt(1) + OnPaper.TextInsetPt + IndentPt(), 1e-9);
+
+        // It ends where a text on the right ends, and six printer pixels further (measured).
+        rule.Rect.W.ShouldBe(StackedFixtures.TwentyCharsPt - (2.0 * OnPaper.TextInsetPt) + 0.72 - IndentPt(), 1e-9);
 
         // Which is emphatically NOT the run's advance — that is what separates this kind from the
         // four that span `wRun`, and a span quietly defaulted to the run would pass every other
@@ -361,7 +363,8 @@ public sealed class StackedFixtureTests
         run.Report.Features
             .Where(entry => mine.Contains(entry.Id, StringComparer.Ordinal))
             .Where(static entry => entry.Status != FeatureStatus.Rendered)
-            .ShouldBeEmpty();
+            .Select(static entry => entry.Detail)
+            .ShouldBe([CellContentLayout.AccountingUnderlineDetail], "the two accounting underlines do not stand where Excel has them");
 
         // And nothing was recorded under the angled arm's id: 255 is not an angle, so a stacked cell
         // filed under `F-LAY-rotation` would be this pass claiming a decision it did not make.

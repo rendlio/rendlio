@@ -36,6 +36,9 @@ public sealed class CellContentLayoutTests
     /// <summary>§8.1's <c>wIn</c> for that column — 16.5 pt, read off the section's own arithmetic.</summary>
     private static readonly double NarrowInnerWidth = ContentGeometry.InnerWidth(NarrowWidthPt);
 
+    /// <summary>What an accounting underline has of that column (FS-06 §8), without an indent.</summary>
+    private const double NarrowRuleWidth = NarrowWidthPt - (2.0 * OnPaper.TextInsetPt) + 0.72;
+
     /// <summary>The indent every row of the §8.4 theory states — two units, which fit the box at every edge.</summary>
     private const int IndentUnits = 2;
 
@@ -154,7 +157,7 @@ public sealed class CellContentLayoutTests
         (IrTextOp op, IReadOnlyList<IrOp> ops) = OneOp(TestSheets.Text("A1", "a string far wider than the column"), Xf());
 
         op.Unicode.ShouldBe("a string far wider than the column");
-        ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
+        ops.OfType<IrClipRectOp>().Last().Rect.W.ShouldBeGreaterThan(op.Glyphs.Sum(static glyph => glyph.AdvPt));
     }
 
     [Fact]
@@ -224,15 +227,15 @@ public sealed class CellContentLayoutTests
         // being wrong for every numeric cell.
         var code = new Dictionary<int, string> { [SkipFormatId] = "0000000000" };
 
-        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
+        double cellLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt - OnPaper.TextInsetPt;
 
         (IrTextOp op, IReadOnlyList<IrOp> ops) = OneOp(
             Number("A1", 1234567890.0),
             ShrinkXf(SkipFormatId),
             numberFormats: code);
 
-        op.XPt.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
-        Right(op).ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
+        op.XPt.ShouldBeGreaterThanOrEqualTo(cellLeft);
+        Right(op).ShouldBeLessThanOrEqualTo(cellLeft + NarrowWidthPt);
         ops.OfType<IrClipRectOp>().Count().ShouldBe(1);
 
         // The skip costs width, so the code that carries one is drawn no larger than the one that
@@ -277,19 +280,27 @@ public sealed class CellContentLayoutTests
         // §8.1: "The number-format `*` fill marker (FS-02 hands layout an OutFill(char) segment,
         // FS-02 §17) expands here: copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char)))."
         // A code of `*-0` puts a run of dashes before the digit, and the whole display fills the box.
-        (IrTextOp op, _) = OneOp(
-            Number("A1", 7.0),
-            Xf(numberFormatId: 164),
-            numberFormats: new Dictionary<int, string> { [164] = "*-0" });
+        // What is left over stands between the last dash and the digit, so the digit ends at the margin (measured).
+        IReadOnlyList<IrTextOp> ops =
+        [
+            .. Ops(
+                Number("A1", 7.0),
+                Xf(numberFormatId: 164),
+                ErrorDisplay.Displayed,
+                new Dictionary<int, string> { [164] = "*-0" }).OfType<IrTextOp>(),
+        ];
 
-        op.Unicode.ShouldEndWith("7");
-        op.Unicode.TrimEnd('7').ShouldAllBe(static character => character == '-');
-        op.Unicode.Length.ShouldBeGreaterThan(2);
+        ops.Count.ShouldBe(2);
+        ops[0].Unicode.ShouldAllBe(static character => character == '-');
+        ops[1].Unicode.ShouldBe("7");
 
-        // The expansion stops inside the box: the fill is what makes the display as wide as the cell
-        // admits and not wider, so nothing here needs §8.10's wrapper.
-        op.Glyphs.Sum(static glyph => glyph.AdvPt)
-            .ShouldBeLessThanOrEqualTo(ContentGeometry.InnerWidth(NarrowWidthPt) + LayoutConstants.Eps);
+        double cellLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt - OnPaper.TextInsetPt;
+        ops[0].XPt.ShouldBe(cellLeft + OnPaper.TextInsetPt, 1e-9);
+        Right(ops[1]).ShouldBe(cellLeft + NarrowWidthPt - OnPaper.TextInsetPt, 1e-9);
+
+        // No dash more would have had room.
+        double gap = ops[1].XPt - Right(ops[0]);
+        gap.ShouldBeInRange(0.0, ops[0].Glyphs[0].AdvPt);
     }
 
     [Fact]
@@ -302,22 +313,22 @@ public sealed class CellContentLayoutTests
         // character left the conversion ending in ArgumentOutOfRangeException for a workbook that is
         // in contract. The disposition is §8.1's own for the fill character: drop the fill.
         //
-        // U+00AD SOFT HYPHEN is the case, in each of the three places FS-02 §4 lets a character into
+        // U+0301, an accent, is the case, in each of the three places FS-02 §4 lets a character into
         // a display beside the fill: quoted, backslash-escaped, and as a `_` skip's subject. The
         // character is composed rather than written, so neither this file's encoding nor a C# escape
         // decides what is being tested.
-        string shy = ((char)0x00AD).ToString();
+        string accent = ((char)0x0301).ToString();
 
         string[] drawn =
         [
-            .. ((string[])[$"\"{shy}\"*-0", $"\\{shy}*-0", $"_{shy}*-0"]).Select(code => Drawn(code)),
+            .. ((string[])[$"\"{accent}\"*-0", $"\\{accent}*-0", $"_{accent}*-0"]).Select(code => Drawn(code)),
         ];
 
-        // The first two put the soft hyphen in the display and it survives — dropping the fill is not
+        // The first two put the accent in the display and it survives — dropping the fill is not
         // dropping the display. The third is a skip, which advances a pen and draws nothing, so only
         // the digit reaches the page. In none of the three do the fill's dashes appear, and in none of
         // the three does the conversion throw, which is the whole of the finding.
-        drawn.ShouldBe([shy + "7", shy + "7", "7"]);
+        drawn.ShouldBe([accent + "7", accent + "7", "7"]);
     }
 
     [Fact]
@@ -558,8 +569,9 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void A_hard_break_in_a_cell_that_does_not_wrap_is_nothing()
     {
-        // Measured: it ends no line and takes no width (§8.5), so there is no decision to record.
-        OneOp(TestSheets.Text("A1", "a\nb"), Xf()).Op.Unicode.ShouldBe("ab");
+        // Measured: it ends no line and prints nothing (§8.5), so there is no decision to record.
+        Ops(TestSheets.Text("A1", "a\nb"), Xf(), ErrorDisplay.Displayed, numberFormats: null).OfType<IrTextOp>()
+            .Select(static op => op.Unicode).ShouldBe(["a", " ", "b"]);
         Status(TestSheets.Text("A1", "a\nb"), Xf(), Features.F_LAY_Wrap).ShouldBeNull();
     }
 
@@ -1476,7 +1488,7 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void An_accounting_span_takes_the_indent_off_the_edge_section_8_2_puts_it_on()
     {
-        // FS-06 §8's accounting span is "the cell inner rect minus FS-03 text insets and indent", and
+        // FS-06 §8's accounting span goes from margin to margin without the indent, and
         // which SIDE the indent comes off is §8.2's: `left` moves the box's left edge and `right`
         // moves its right. Both readings give the same width and different origins, so a span that
         // took the indent off the wrong edge would pass a width-only assertion.
@@ -1485,18 +1497,18 @@ public sealed class CellContentLayoutTests
         IrFillRectOp left = Rule(cell, Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting));
         IrFillRectOp right = Rule(cell, Decorated(Indented(HorizontalAlignment.Right, IndentUnits), UnderlineKind.SingleAccounting));
 
-        left.Rect.W.ShouldBe(right.Rect.W, 1e-9, "the width is wIn − indent either way");
-        left.Rect.W.ShouldBeLessThan(NarrowInnerWidth, "the indent came off it");
+        left.Rect.W.ShouldBe(right.Rect.W, 1e-9, "the width is the same either way");
+        left.Rect.W.ShouldBe(NarrowRuleWidth - (2 * 7.56), 1e-9, "the indent came off it");
 
         // The left-indented box starts one indent inside the inset and ends at the inner edge; the
         // right-indented one starts on the inset and ends one indent short of it.
         left.Rect.X.ShouldBeGreaterThan(right.Rect.X);
-        (left.Rect.X - right.Rect.X).ShouldBe(NarrowInnerWidth - left.Rect.W, 1e-9);
+        (left.Rect.X - right.Rect.X).ShouldBe(NarrowRuleWidth - left.Rect.W, 1e-9);
 
         // And a centred cell takes no indent at all (§8.4 admits left, right and distributed), so its
         // box is the whole inner width.
         Rule(cell, Decorated(Indented(HorizontalAlignment.Center, IndentUnits), UnderlineKind.SingleAccounting))
-            .Rect.W.ShouldBe(NarrowInnerWidth, 1e-9);
+            .Rect.W.ShouldBe(NarrowRuleWidth, 1e-9);
     }
 
     [Fact]
@@ -1567,17 +1579,10 @@ public sealed class CellContentLayoutTests
     [Fact]
     public void Section_5_3_s_scale_reaches_a_rule_by_the_same_multiplication_as_its_run()
     {
-        // §5.3: "every coordinate, font size and glyph advance is multiplied by s/100". FS-06 §8's
-        // rects are derived in cell-local sheet space from the run's baseline, advance and size, so
-        // they are coordinates and lengths of exactly that kind — and the page walk is the one place
-        // the multiplication happens. A rect that reached the page unscaled beside a scaled run
-        // would sit at the UNSCALED cell's baseline, which on a half-scale page is most of a cell
-        // away, and would be twice as wide as the characters it crosses.
-        //
-        // The accounting kind is the subject because its rect starts at the content box's left edge
-        // rather than at the run's pen, so its x is a coordinate that really differs from the run's:
-        // a `single` rule shares the run's x and an unscaled x would be masked by it.
-        StyleTable styles = Decorated(Indented(HorizontalAlignment.Left, IndentUnits), UnderlineKind.SingleAccounting);
+        // §5.3 makes the size, the row and the rule half as large. What stands free beside the text is counted in
+        // pixels of the page and is not half as wide (§8.1, §8.4): 16 of them for Calibri 11 and 10 for the half of
+        // it, and an indent of 63 on both pages.
+        StyleTable styles = Decorated(Indented(HorizontalAlignment.Left, ShrinkIndentUnits), UnderlineKind.SingleAccounting);
         Cell cell = TestSheets.Text("A1", "ab");
 
         (IrTextOp naturalText, IrFillRectOp naturalRule, double naturalOriginX, double naturalOriginY) =
@@ -1585,31 +1590,21 @@ public sealed class CellContentLayoutTests
         (IrTextOp halfText, IrFillRectOp halfRule, double halfOriginX, double halfOriginY) =
             Placed(cell, styles, scale: 50);
 
-        // §5.3 scales the content and not the margins, so A1 sits at the same page origin on both
-        // pages — which is what lets every number below be read as a distance from it.
         halfOriginX.ShouldBe(naturalOriginX, 1e-9);
         halfOriginY.ShouldBe(naturalOriginY, 1e-9);
 
-        // The row itself is 121 printer pixels high and 61 at half size, and what stands at its bottom goes with it.
-        const double HalfPixelPt = (0.5 * PrintedGrid.PrinterPixelPt) + 1e-9;
-
-        // The run first, so the ratio the rule is held to is the one the glyphs really took.
         halfText.SizePt.ShouldBe(naturalText.SizePt / 2.0, 1e-9);
-        (halfText.XPt - halfOriginX).ShouldBe((naturalText.XPt - naturalOriginX) / 2.0, 1e-9);
-        (halfText.YBaselinePt - halfOriginY).ShouldBe((naturalText.YBaselinePt - naturalOriginY) / 2.0, HalfPixelPt);
+        (naturalText.XPt - naturalOriginX).ShouldBe((16 + 63) * PrintedGrid.PrinterPixelPt, 1e-9);
+        (halfText.XPt - halfOriginX).ShouldBe((10 + 63) * PrintedGrid.PrinterPixelPt, 1e-9);
 
-        // And the rule, by the same multiplication: its corner as a distance from the same origin,
-        // and its two lengths. Each of the four is an independent way for the rect arm to be missing
-        // its `scale *`, and the x is non-zero precisely because the accounting span starts at the
-        // content edge (an indent inside the inset) rather than at the pen.
-        (naturalRule.Rect.X - naturalOriginX).ShouldBeGreaterThan(0.0, "the accounting box starts inside the cell");
-        (halfRule.Rect.X - halfOriginX).ShouldBe((naturalRule.Rect.X - naturalOriginX) / 2.0, 1e-9);
-        (halfRule.Rect.Y - halfOriginY).ShouldBe((naturalRule.Rect.Y - naturalOriginY) / 2.0, HalfPixelPt);
-        halfRule.Rect.W.ShouldBe(naturalRule.Rect.W / 2.0, HalfPixelPt);
+        // The rule begins where the text may begin and ends six pixels past where it may end.
+        naturalRule.Rect.X.ShouldBe(naturalText.XPt, 1e-9);
+        halfRule.Rect.X.ShouldBe(halfText.XPt, 1e-9);
+        naturalRule.Rect.W.ShouldBe(NarrowWidthPt - ((63 + 32 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
+        halfRule.Rect.W.ShouldBe(OnPaper.At(NarrowWidthPt, 50) - ((63 + 20 - 6) * PrintedGrid.PrinterPixelPt), 1e-9);
+
+        // As far below its text, and as thick, in proportion.
         halfRule.Rect.H.ShouldBe(naturalRule.Rect.H / 2.0, 1e-9);
-
-        // What the reader of a page actually sees: the rule stays the same distance below the
-        // baseline in the page's own units, which is the claim §5.3's uniformity is worth.
         (halfRule.Rect.Y - halfText.YBaselinePt)
             .ShouldBe((naturalRule.Rect.Y - naturalText.YBaselinePt) / 2.0, 1e-9);
     }
@@ -1706,13 +1701,13 @@ public sealed class CellContentLayoutTests
 
         distributed.Rect.X.ShouldBe(left.Rect.X, 1e-9);
         distributed.Rect.W.ShouldBe(left.Rect.W, 1e-9);
-        distributed.Rect.W.ShouldBeLessThan(NarrowInnerWidth, "the indent came off it");
+        distributed.Rect.W.ShouldBeLessThan(NarrowRuleWidth, "the indent came off it");
 
         // And `justify`, the row of the pair that §8.4 does NOT list, keeps the whole inner width —
         // so the equality above is about the indent this cell states and not about the fallback the
         // two share.
         Rule(cell, Decorated(Indented(HorizontalAlignment.Justify, IndentUnits), UnderlineKind.SingleAccounting))
-            .Rect.W.ShouldBe(NarrowInnerWidth, 1e-9);
+            .Rect.W.ShouldBe(NarrowRuleWidth, 1e-9);
     }
 
     /// <summary>
@@ -2088,11 +2083,12 @@ public sealed class CellContentLayoutTests
     {
         string numbers = string.Concat(Enumerable.Range(0, 400).Select(static n => n.ToString("0000 ", CultureInfo.InvariantCulture)));
 
-        IReadOnlyList<IrPage> printed = Pages(
-            [TestSheets.Text("A1", numbers)],
-            Xf() with { Alignment = CellAlignment.Default with { WrapText = true, Vertical = VerticalAlignment.Bottom } });
+        // In a column so wide that all its lines have room in the highest row there is.
+        IReadOnlyList<IrOp> printed = Ops(
+            Of([PlainRow(1, TestSheets.Text("A1", numbers))], columns: [Sliver(1, 1) with { WidthChars = 85.0 }]),
+            Decorated(Xf() with { Alignment = CellAlignment.Default with { WrapText = true, Vertical = VerticalAlignment.Bottom } }));
 
-        string.Concat(printed.SelectMany(static page => page.Ops.OfType<IrTextOp>()).Select(static op => op.Unicode)).ShouldContain("0399");
+        string.Concat(printed.OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldContain("0399");
     }
 
     /// <summary>

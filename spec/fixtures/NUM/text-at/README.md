@@ -6,7 +6,7 @@
 
 ## Cells
 
-Every result has class `Text` and is never hash-filled (§17 rule 1). `·` marks a space and `⌴(x)` the room of the character x, printed empty.
+Every result has class `Text`; of them only the numbers of A2, A9 and A10 may be hash-filled (§17 rule 1). `·` marks a space and `⌴(x)` the room of the character x, printed empty.
 
 | cell | value | format code | prints | reported | why it is here |
 |---|---|---|---|---|---|
@@ -21,7 +21,7 @@ Every result has class `Text` and is never hash-filled (§17 rule 1). `·` marks
 | `A9` | `1234.567` | `@` | `1234.567` | — | `General`'s decimal branch |
 | `A10` | `1234567890123` | `@` | `1.23457E+12` | — | and its scientific one |
 
-What Excel prints for such a number in a column too narrow for it is FS-02 **OPEN-6**.
+In a column too narrow for it such a number is shortened and then hashed (FS-02 §12 rule 4).
 
 ## Ground truth
 

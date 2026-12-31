@@ -93,6 +93,7 @@ internal sealed class RowAutoHeight
     private readonly PrintedGrid _printed;
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, double> _heights = [];
+    private readonly Dictionary<int, double> _baselines = [];
     private readonly Dictionary<int, AutoHeightCell> _lines = [];
     private readonly Dictionary<int, ReportLocation> _drawnFonts;
     private readonly Dictionary<AutoHeightCell, List<ColumnSpan>> _columnLines = [];
@@ -219,6 +220,74 @@ internal sealed class RowAutoHeight
         return fitted is null ? grid : grid with { Rows = fitted };
     }
 
+    /// <summary>§8.3: how high above the foot of a row a text of one line stands that is aligned with the bottom.</summary>
+    /// <param name="index">The row.</param>
+    /// <param name="grid">The area's grid at 100 %.</param>
+    /// <returns>The height in points.</returns>
+    /// <remarks>
+    /// Every cell of the row takes part that stands on that line, an empty one as well, whether or not the file fixes the
+    /// row's height. What is turned, set at the top or in the middle does not, and neither does a range merged over
+    /// several rows (measured).
+    /// </remarks>
+    internal double BaselinePt(int index, SheetGrid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+
+        if (!_baselines.TryGetValue(index, out double baselinePt))
+        {
+            baselinePt = _printed.BaselinePt(DescentPx(RowAt(index), grid));
+            _baselines.Add(index, baselinePt);
+        }
+
+        return baselinePt;
+    }
+
+    private int DescentPx(Row? entry, SheetGrid grid)
+    {
+        Tallest row = default;
+        foreach (Cell cell in entry?.Cells ?? [])
+        {
+            int style = StyleTable.StyleIndexFor(cell, entry!, _sheet.Columns);
+            CellFormat format = _styles.Resolve(style);
+            CellRange? merge = _merges.Covering(cell.Ref.Row1, cell.Ref.Col1);
+            if (format.Alignment.TextRotation != 0 || (merge is CellRange range && range.From.Row1 != range.To.Row1))
+            {
+                continue;
+            }
+
+            row.Add(merge is null && RunsOf(cell) is not null && Measured(entry!, cell, format, grid) is AutoHeightCell asked
+                ? asked
+                : LineOf(style));
+        }
+
+        AddRest(ref row, entry);
+        return row.DescentPx;
+    }
+
+    private Row? RowAt(int index)
+    {
+        int low = 0;
+        int high = _sheet.Rows.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (_sheet.Rows[middle].Index1 < index)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low < _sheet.Rows.Count && _sheet.Rows[low].Index1 == index ? _sheet.Rows[low] : null;
+    }
+
+    /// <summary>The runs of a cell's text that state a font of their own, or <see langword="null"/> where it has none.</summary>
+    private static IReadOnlyList<RichRun>? RunsOf(Cell cell) =>
+        cell.Value is CellValue.Text { Value.Runs: not ([{ Props: null }] or []) } text ? text.Value.Runs : null;
+
     /// <summary>The height of a row with no <c>row</c> element, under the sheet's column formats.</summary>
     /// <returns>The height in points.</returns>
     private double EmptyRowPt()
@@ -252,57 +321,70 @@ internal sealed class RowAutoHeight
         foreach (Cell cell in entry.Cells)
         {
             int style = StyleTable.StyleIndexFor(cell, entry, _sheet.Columns);
-            row.Add(LineOf(style));
 
             // Only text is divided into lines, only what is turned stands higher than a line of its font, and a merged
             // cell asks for one line whatever it holds.
             CellFormat format = _styles.Resolve(style);
             bool turned = format.Alignment.TextRotation != 0;
-            bool divided = cell.Value is CellValue.Text text
-                && (CellContentLayout.WrapApplies(format.Alignment) || text.Value.Runs is not ([{ Props: null }] or []));
-            if (cell.Value is CellValue.Blank
-                || (!turned && !divided)
-                || _merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is not null)
+            IReadOnlyList<RichRun>? runs = RunsOf(cell);
+            bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
+            AutoHeightCell? asked = (turned || divided)
+                && cell.Value is not CellValue.Blank
+                && _merges.Covering(cell.Ref.Row1, cell.Ref.Col1) is null
+                    ? Measured(entry, cell, format, grid)
+                    : null;
+            if (asked is AutoHeightCell text)
             {
-                continue;
+                row.Add(text);
             }
 
-            _columns ??= new SheetColumnWidths(_sheet, _printed);
-            ColMetric column = _columns.At(cell.Ref.Col1);
-
-            // The site is one column wide, which makes the measurement a property of the cell and not of
-            // the area that asked: §8.2's centerContinuous run and §8.8's spill are bounded by its edges.
-            if (_cells.Of(new CellSite(
-                    _sheet,
-                    entry,
-                    cell,
-                    format,
-                    column.WidthPt,
-                    grid.DefaultRowHeightPt,
-                    cell.Ref.Col1,
-                    cell.Ref.Col1,
-                    grid with
-                    {
-                        Cols = [column],
-                        Rows = [new RowMetric(entry.Index1, grid.DefaultRowHeightPt, Hidden: false, AutoGrown: false)],
-                    },
-                    _merges,
-                    _errors)) is AutoHeightCell asked)
+            // A text whose every part states its own font is as high as those, also in a cell of a larger one (measured).
+            if (asked is null || turned || runs is null || runs.Any(static run => run.Props is null))
             {
-                row.Add(asked);
+                row.Add(LineOf(style));
             }
         }
 
-        if (entry.CustomFormat)
+        AddRest(ref row, entry);
+        return row.HeightPx + entry.ThickEdges;
+    }
+
+    private AutoHeightCell? Measured(Row entry, Cell cell, CellFormat format, SheetGrid grid)
+    {
+        _columns ??= new SheetColumnWidths(_sheet, _printed);
+        ColMetric column = _columns.At(cell.Ref.Col1);
+
+        // The site is one column wide, which makes the measurement a property of the cell and not of
+        // the area that asked: §8.2's centerContinuous run and §8.8's spill are bounded by its edges.
+        return _cells.Of(new CellSite(
+            _sheet,
+            entry,
+            cell,
+            format,
+            column.WidthPt,
+            grid.DefaultRowHeightPt,
+            cell.Ref.Col1,
+            cell.Ref.Col1,
+            grid with
+            {
+                Cols = [column],
+                Rows = [new RowMetric(entry.Index1, grid.DefaultRowHeightPt, Hidden: false, AutoGrown: false)],
+            },
+            _merges,
+            _errors));
+    }
+
+    /// <summary>Adds the formats of what a row has no cell for: its own, or its columns'.</summary>
+    private void AddRest(ref Tallest row, Row? entry)
+    {
+        if (entry is { CustomFormat: true })
         {
             row.Add(LineOf(entry.StyleXf));
         }
         else
         {
-            AddColumns(ref row, entry.Cells);
+            AddColumns(ref row, entry?.Cells ?? []);
         }
-
-        return row.HeightPx + entry.ThickEdges;
     }
 
     /// <summary>Adds the formats of the columns a row has no cell in.</summary>
@@ -405,6 +487,9 @@ internal sealed class RowAutoHeight
         private int _free;
 
         internal readonly int HeightPx => Math.Max(_above + _below, _free);
+
+        /// <summary>The deepest descent on the baseline.</summary>
+        internal readonly int DescentPx => _below;
 
         /// <summary>Whether a cell would leave the row as high as it is.</summary>
         internal readonly bool Holds(AutoHeightCell cell) => cell.OnBaseline

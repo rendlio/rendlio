@@ -106,7 +106,7 @@ public sealed class NumberRoomTests
                 room.Holds(number, indentPt: 0.0, NoAdvance).ShouldBe(excel == 0, $"{turned} degrees");
                 if (excel is > 0 and < 9)
                 {
-                    room.Hashes(number, general: true, NoAdvance).ShouldBe([new OutText(new string('#', excel))], $"{turned} degrees");
+                    room.Hashes(number, atLeastOne: true, NoAdvance).ShouldBe([new OutText(new string('#', excel))], $"{turned} degrees");
                 }
             }
         }
@@ -127,7 +127,7 @@ public sealed class NumberRoomTests
     {
         ExcelFont font = ExcelFonts.Of(new FontKey("Calibri", Bold: false, Italic: false));
         IReadOnlyList<OutSegment> hashes = NumberRoom.OfTurned(font, italic: false, 11.0, rowHeightPt, degrees, scale: 1.0)
-            .Hashes([new OutText("1234.57")], general: false, NoAdvance);
+            .Hashes([new OutText("1234.57")], atLeastOne: false, NoAdvance);
 
         hashes.ShouldBe(count == 0 ? [] : [new OutText(new string('#', count))]);
     }
@@ -182,8 +182,8 @@ public sealed class NumberRoomTests
             ExcelFonts.Of(new FontKey("Calibri", Bold: false, Italic: false)), italic: false, 11.0, 40.0, scale: 1.0);
 
         // 333 pixels less 28 hold six hashes of 46.
-        room.Hashes([new OutText("1234567")], general: false, NoAdvance).ShouldBe([new OutText("######")]);
-        room.Hashes([new OutSkip('('), new OutText("1,234.56")], general: false, NoAdvance)
+        room.Hashes([new OutText("1234567")], atLeastOne: false, NoAdvance).ShouldBe([new OutText("######")]);
+        room.Hashes([new OutSkip('('), new OutText("1,234.56")], atLeastOne: false, NoAdvance)
             .ShouldBe([new OutSkip('#'), new OutText("#####")]);
     }
 

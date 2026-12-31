@@ -17,17 +17,17 @@ namespace Rendlio.Layout.Tests;
 /// <remarks>
 /// <para>
 /// <b>What can move under it.</b> The script recovers a column's width from a clipped cell's box as
-/// <c>clipRect.w + 2 × 1.5</c>, where the 1.5 is FS-03 §8.1's horizontal text inset — a copy of
-/// <see cref="LayoutConstants.HorizontalTextInsetPt"/> that no compiler can see. And its
-/// <c>-SelfTest</c> expects <c>LAY/col-width-mdw</c> to read 56.25 pt and 48.00 pt: FS-03 §2.2's
-/// worked example and §2.3's derivation for a defaulted column, which that fixture's README works
+/// <c>clipRect.w + 2 × 0.48</c>, where the 0.48 is what FS-03 §8.10 keeps free inside the cell — a copy of
+/// <see cref="CellContentLayout.ClipInsetPt"/> that no compiler can see. And its
+/// <c>-SelfTest</c> expects <c>LAY/col-width-mdw</c> to read 60.36 pt and 156.24 pt: FS-03 §2.2's
+/// worked example and three times §2.3's derivation for a defaulted column, which that fixture's README works
 /// through by hand.
 /// </para>
 /// <para>
 /// <b>Why the golden is the oracle rather than a third copy of the two numbers.</b>
 /// <see cref="LayGoldenTests"/> already holds <c>expected.ir.json</c> to the canonical IR of the
 /// committed workbook, so reading the widths back out of it measures the script against what the
-/// engine draws. Restating 56.25 and 48.00 here instead would only make the script agree with this
+/// engine draws. Restating the two numbers here instead would only make the script agree with this
 /// file, and both could be wrong together — the shape CONTRIBUTING.md's "no silent approximation" rule is
 /// about.
 /// </para>
@@ -58,12 +58,12 @@ public sealed class ColumnFitToolTests
 
     /// <summary>
     /// The script adds its own inset back on both sides of a clipped cell to recover the column,
-    /// so an <see cref="LayoutConstants.HorizontalTextInsetPt"/> that moved in the engine and not
+    /// so a <see cref="CellContentLayout.ClipInsetPt"/> that moved in the engine and not
     /// in the script would report every column width wrong by twice the difference — quietly, and
     /// in the one reading FS-03 §2.1's acceptance is taken from.
     /// </summary>
     [Fact]
-    public void The_scripts_inset_is_the_engines_horizontal_text_inset()
+    public void The_scripts_inset_is_where_the_engine_cuts_a_text_off()
     {
         Match inset = Regex.Match(
             RepoPaths.Text(Script),
@@ -76,8 +76,8 @@ public sealed class ColumnFitToolTests
             + "checks.");
 
         double.Parse(inset.Groups["pt"].Value, CultureInfo.InvariantCulture).ShouldBe(
-            LayoutConstants.HorizontalTextInsetPt,
-            customMessage: $"{Script} spells FS-03 §8.1's inset itself, because PowerShell cannot "
+            CellContentLayout.ClipInsetPt,
+            customMessage: $"{Script} spells FS-03 §8.10's inset itself, because PowerShell cannot "
                 + "reach a C# constant. The two have to agree.");
     }
 
@@ -395,7 +395,7 @@ public sealed class ColumnFitToolTests
         [
             .. clips.Skip(1).Select(clip =>
                 clip.GetProperty("rect").GetProperty("w").GetDouble()
-                + (2 * LayoutConstants.HorizontalTextInsetPt)),
+                + (2 * CellContentLayout.ClipInsetPt)),
         ];
     }
 }

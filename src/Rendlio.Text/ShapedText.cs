@@ -138,7 +138,15 @@ internal sealed class ShapedRun
 /// superscript because the IR's y grows downwards (FS-00 §6), and <c>0.0</c> — the segment's own
 /// baseline — for a run §7 did not move.
 /// </param>
-public readonly record struct RunPlacement(double EffectiveSizePt, double YBaselinePt);
+public readonly record struct RunPlacement(double EffectiveSizePt, double YBaselinePt)
+{
+    /// <summary>The placement of a run by its size and its vertical alignment.</summary>
+    /// <param name="vertAlign">Whether it stands on the line, above it or below it.</param>
+    /// <param name="sizePt">The size the run asked for.</param>
+    /// <returns>The size it is drawn at and the baseline it stands on.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="vertAlign"/> is none of the three.</exception>
+    public static RunPlacement Of(VertAlignKind vertAlign, double sizePt) => VertAlignGeometry.PlacementOf(vertAlign, sizePt);
+}
 
 /// <summary>
 /// What FS-06 §6 hands back for one visual line segment: the ops to paint, the width and placement of
@@ -249,6 +257,71 @@ public sealed class ShapedLine
 
     /// <summary>The shaped runs behind <see cref="Ops"/>, carrying the cluster maps.</summary>
     internal IReadOnlyList<ShapedRun> Runs { get; }
+
+    /// <summary>The same glyphs with every word as wide as asked: they move apart or together, each by the same.</summary>
+    /// <param name="widthPt">
+    /// The width in points of a word or of one space, from the index of its styled run, the id of the face it was shaped
+    /// with and its characters; <see langword="null"/> leaves it as it is.
+    /// </param>
+    /// <returns>The line; this one where nothing changes, and for text that is read from the right.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="widthPt"/> is <see langword="null"/>.</exception>
+    /// <remarks>Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's.</remarks>
+    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt)
+    {
+        ArgumentNullException.ThrowIfNull(widthPt);
+        if (ContainsRightToLeft || Runs.Count == 0)
+        {
+            return this;
+        }
+
+        var ops = new List<IrTextOp>(Runs.Count);
+        var runs = new List<ShapedRun>(Runs.Count);
+        double[] advances = new double[RunAdvancesPt.Count];
+        double pen = 0.0;
+        foreach (ShapedRun run in Runs)
+        {
+            IrGlyph[] glyphs = [.. run.Op.Glyphs];
+            for (int first = 0; first < run.Clusters.Count;)
+            {
+                int end = first + 1;
+                while (end < run.Clusters.Count && !IsSpace(run, first) && !IsSpace(run, end))
+                {
+                    end++;
+                }
+
+                ShapedCluster last = run.Clusters[end - 1];
+                int start = run.Clusters[first].TextStart;
+                if (widthPt(run.StyledRunIndex, run.Font.IrFontId, run.Text[start..(last.TextStart + last.TextLength)]) is double asked)
+                {
+                    double own = 0.0;
+                    for (int glyph = run.Clusters[first].FirstGlyph; glyph < last.FirstGlyph + last.GlyphCount; glyph++)
+                    {
+                        own += glyphs[glyph].AdvPt;
+                    }
+
+                    double each = (asked - own) / (end - first);
+                    for (int at = first; at < end; at++)
+                    {
+                        int glyph = run.Clusters[at].FirstGlyph + run.Clusters[at].GlyphCount - 1;
+                        glyphs[glyph] = glyphs[glyph] with { AdvPt = glyphs[glyph].AdvPt + each };
+                    }
+                }
+
+                first = end;
+            }
+
+            IrTextOp op = run.Op with { XPt = pen, Glyphs = glyphs };
+            double advance = glyphs.Sum(static glyph => glyph.AdvPt);
+            advances[run.StyledRunIndex] += advance;
+            pen += advance;
+            ops.Add(op);
+            runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters));
+        }
+
+        return new ShapedLine(ops, advances, RunPlacements, pen, MissingGlyphCount, ContainsRightToLeft, runs);
+
+        static bool IsSpace(ShapedRun run, int cluster) => run.Text[run.Clusters[cluster].TextStart] == ' ';
+    }
 }
 
 /// <summary>
@@ -286,4 +359,14 @@ public sealed class ShapedCell
     /// </summary>
     /// <remarks>Internal for the reason <see cref="ShapedLine.ContainsRightToLeft"/> is.</remarks>
     internal bool ContainsRightToLeft { get; }
+
+    /// <summary>The cell with other lines in place of its own.</summary>
+    /// <param name="line">What stands for a line, from its index and the line.</param>
+    /// <returns>The cell.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="line"/> is <see langword="null"/>.</exception>
+    public ShapedCell WithLines(Func<int, ShapedLine, ShapedLine> line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return new ShapedCell([.. Lines.Select((shaped, index) => line(index, shaped))], MissingGlyphCount, ContainsRightToLeft);
+    }
 }

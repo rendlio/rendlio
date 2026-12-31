@@ -48,38 +48,38 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 173.1,
-          "yBaselinePt": 130.4559,
+          "xPt": 173.52,
+          "yBaselinePt": 130.2555,
           "dir": "ltr",
           "unicode": "Alpha",
           "glyphs": [
             {
               "gid": 3,
-              "advPt": 6.3647,
+              "advPt": 6.3574,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 1140,
-              "advPt": 2.5244,
+              "advPt": 2.5171,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 114,
-              "advPt": 5.7793,
+              "advPt": 5.7719,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 95,
-              "advPt": 5.7793,
+              "advPt": 5.7719,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 45,
-              "advPt": 5.269,
+              "advPt": 5.2617,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -90,14 +90,14 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 285.2448,
-          "yBaselinePt": 150.3759,
+          "xPt": 284.76,
+          "yBaselinePt": 150.1755,
           "dir": "ltr",
           "unicode": "7",
           "glyphs": [
             {
               "gid": 405,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }

@@ -121,12 +121,12 @@ internal sealed class AlignmentRun
     /// <param name="widthPt">Each column's width.</param>
     /// <returns>The x §8.1's <c>wIn</c> starts at.</returns>
     internal static double InnerLeft(int column, double widthPt) =>
-        BodyLeftPt + (column * widthPt) + LayoutConstants.HorizontalTextInsetPt;
+        BodyLeftPt + (column * widthPt) + OnPaper.TextInsetPt;
 
     /// <summary>§8.1's <c>wIn</c> for a run of whole columns: their total width less the two insets.</summary>
     /// <param name="columns">How many columns the box spans.</param>
     /// <param name="widthPt">Each column's width.</param>
     /// <returns>The inner width.</returns>
     internal static double InnerWidth(int columns, double widthPt) =>
-        (columns * widthPt) - (2.0 * LayoutConstants.HorizontalTextInsetPt);
+        (columns * widthPt) - (2.0 * OnPaper.TextInsetPt);
 }

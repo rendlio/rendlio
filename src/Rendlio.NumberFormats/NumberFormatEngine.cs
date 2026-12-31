@@ -193,12 +193,14 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         }
 
         FormatSection section = format.Sections[format.TextSectionIndex];
+        List<OutSegment> segments = Segments(section, text);
         return new FormatResult(
-            Segments(section, text),
+            segments,
             section.Color,
             ValueClass.Text,
-            // §17 rule 1: text is never hashed — it clips or spills per FS-03.
-            NumericHashEligible: false,
+            // §17 rule 1: text clips or spills per FS-03. Only one the format adds something to is a formatted value,
+            // and of those Excel prints none that is longer than 255 characters.
+            NumericHashEligible: section.Tokens is not [TextAtToken] && FormatResult.IsTooLong(segments),
             Diagnostics: []);
     }
 
@@ -229,9 +231,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 Run((value.Number < 0 ? "-" : string.Empty) + GeneralString.Render(magnitude, text.Culture)),
                 ColorOverride: null,
                 ValueClass.Text,
-                // Excel shortens it like any General number, and hashes it when that does not help.
-                // Layout does not ask for that here yet (OPEN-6), and a hash alone would hide the number.
-                NumericHashEligible: false,
+                NumericHashEligible: true,
                 Diagnostics: []);
         }
 

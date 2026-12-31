@@ -62,74 +62,74 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 52.38,
-          "yBaselinePt": 70.6959,
+          "xPt": 52.8,
+          "yBaselinePt": 70.4955,
           "dir": "ltr",
           "unicode": "Text bodies",
           "glyphs": [
             {
               "gid": 36,
-              "advPt": 4.3828,
+              "advPt": 4.7002,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 59,
-              "advPt": 5.3066,
+              "advPt": 5.624,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 138,
-              "advPt": 4.7964,
+              "advPt": 5.1138,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.6846,
+              "advPt": 4.002,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 2,
-              "advPt": 2.4868,
+              "advPt": 2.52,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 48,
-              "advPt": 5.7793,
+              "advPt": 5.7961,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.8008,
+              "advPt": 5.8176,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 55,
-              "advPt": 5.7793,
+              "advPt": 5.7961,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 98,
-              "advPt": 2.5244,
+              "advPt": 2.5412,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 59,
-              "advPt": 5.4731,
+              "advPt": 5.4899,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 118,
-              "advPt": 4.3022,
+              "advPt": 4.319,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -484,7 +484,7 @@
           "sizePt": 7.3333,
           "rgba": "#000000ff",
           "xPt": 327.0449,
-          "yBaselinePt": 108.4239,
+          "yBaselinePt": 106.5539,
           "dir": "ltr",
           "unicode": "Sup",
           "glyphs": [
@@ -7112,7 +7112,7 @@
           "sizePt": 7.3333,
           "rgba": "#000000ff",
           "xPt": -155.8351,
-          "yBaselinePt": 108.4239,
+          "yBaselinePt": 106.5539,
           "dir": "ltr",
           "unicode": "Sup",
           "glyphs": [

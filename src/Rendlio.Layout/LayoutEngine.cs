@@ -286,8 +286,13 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
+        // §3.2's measurement, for both passes: the second asks it where the text of a row stands (§8.3). It holds a
+        // shaper of its own (AutoHeightCells says why) and that shaper holds HarfBuzz faces, so it is disposed on the way
+        // out however this returns — including on the ResourceLimitException FS-12 §5's two caps throw.
+        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
+
         // Pass 1: §4–§6 over the selection.
-        List<LaidSheet> laid = Paginate(model, options, report);
+        List<LaidSheet> laid = Paginate(model, options, report, autoHeightCells);
         List<SheetPages> paginated = [.. laid.Select(static sheet => sheet.Pages)];
         List<SheetPageMap> maps = [.. paginated.Select(static sheet => sheet.Map)];
 
@@ -605,7 +610,8 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(report);
 
-        return LayoutProbe.Flatten([.. Paginate(model, options, report).Select(static sheet => sheet.Pages)]);
+        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
+        return LayoutProbe.Flatten([.. Paginate(model, options, report, autoHeightCells).Select(static sheet => sheet.Pages)]);
     }
 
     /// <summary>
@@ -615,6 +621,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// <param name="model">The workbook model.</param>
     /// <param name="options">The options, whose <see cref="RenderOptions.Sheets"/> narrows the selection.</param>
     /// <param name="report">The accumulator §4–§6's decisions are written to.</param>
+    /// <param name="autoHeightCells">§3.2's measurement of the cells.</param>
     /// <returns>One entry per sheet the run considered, in FS-10's order.</returns>
     /// <remarks>
     /// <b>One walk, because two would be free to disagree.</b> <see cref="Probe"/> publishes a page
@@ -622,7 +629,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// same sheets, paginate them with the same inputs and visit them in the same order. Sharing the
     /// pass is what makes that a property of the code rather than of two comments agreeing.
     /// </remarks>
-    private List<LaidSheet> Paginate(WorkbookModel model, RenderOptions options, ReportBuilder report)
+    private List<LaidSheet> Paginate(WorkbookModel model, RenderOptions options, ReportBuilder report, AutoHeightCells autoHeightCells)
     {
         // FS-12 §5's two layout caps are workbook totals — §6.4 concatenates every sheet's areas into
         // one document — so each budget is one per call, not one per sheet and not one per engine: an
@@ -630,10 +637,6 @@ public sealed class LayoutEngine : ILayoutEngine
         var pageBudget = PageBudget.For(_inputs.Limits);
         var gridBudget = GridBudget.For(_inputs.Limits);
 
-        // §3.2's measurement, for the whole pass: it holds a shaper of its own (AutoHeightCells says
-        // why) and that shaper holds HarfBuzz faces, so it is disposed on the way out however this
-        // returns — including on the ResourceLimitException FS-12 §5's two caps throw from here.
-        using var autoHeightCells = new AutoHeightCells(_inputs, options.Culture, model.DateSystem, report);
         var reach = new TextReach(_inputs, options.Culture, model.DateSystem, report);
 
         List<LaidSheet> paginated = [];

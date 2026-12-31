@@ -342,8 +342,11 @@ internal static class SheetPaginator
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
                     gridRange);
-            SheetGrid grid = (fullSize with { WidthBeside = column => beside.Value.At(column).WidthPt })
-                .AtScale(setup.ScalePercent);
+            SheetGrid grid = (fullSize with
+            {
+                WidthBeside = column => beside.Value.At(column).WidthPt,
+                BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
+            }).AtScale(setup.ScalePercent);
             var columns = PaginationAxis.Columns(grid, area, titles.Columns);
             var rows = PaginationAxis.Rows(grid, area, titles.Rows);
 

@@ -11,13 +11,9 @@ runs at the first.
 silence, every glyph is covered, and §7 is a placement rule with no deviation to report: the compat
 report carries `F-TXT-vertalign` as `rendered` and nothing else.
 
-**Open items** — `OPEN-4` (are `2/3`, `0.33` and `0.25` what Excel does?). This fixture does **not**
-answer that, and which way it points matters: it pins what *Rendlio* does with the factors FS-06 §7
-records, so that OPEN-4's discovery task — the same workbook rendered in Excel at 400% zoom on the
-oracle rig — has something to compare against. If Excel turns out to disagree, that is evidence for
-the OPEN row and the golden moves with the FS text and the constants, in one change, never alone.
-The rig's instructions are
-the unpublished oracle-probe record FS-06-open-4-vertalign-factors.
+**Where the factors come from** — Excel's own PDFs, read on 2026-12-30 at 11 and at 24 pt (FS-06 `OPEN-4`, resolved;
+the unpublished oracle-probe record FS-03-cell-text). The golden moves with the FS text and the constants, in one
+change, never alone.
 
 ## What is in here
 
@@ -35,11 +31,11 @@ The three cells:
 | `A3` | x² H₂ at two sizes | `x` 11 — · `2` **24** superscript · `H` 11 — · `2` **24** subscript |
 
 **`A3` is the one that makes "from the original run size" falsifiable.** FS-06 §7 says the shifts are
-`0.33 × sizePt` and `0.25 × sizePt` "computed from the **original** run size", and there are three
+`0.5 × sizePt` and `0.2 × sizePt` "computed from the **original** run size", and there are three
 sizes a shaper could plausibly reach for: the run's own, the reduced one it is about to draw at, and
 whatever the run before it asked for. A cell where every run agreed about size cannot tell the first
 from the third. Here the shifted runs ask for 24 pt while the baseline runs beside them ask for 11,
-so `7.92` and `3.63` are different numbers and only one of them is §7's.
+so `12` and `5.5` are different numbers and only one of them is §7's.
 
 ### Why the golden is not called `expected.ir.json`
 
@@ -94,14 +90,14 @@ Two notes on that table, both load-bearing:
   the gid as well, because the advance alone could not tell a raised digit from a raised placeholder.
 
 **The geometry: FS-06 §7 restated, at the sizes the workbook asks for.** Effective size is
-`2/3 × sizePt`; the superscript baseline is `0.33 × sizePt` above the segment baseline and the
-subscript's is `0.25 × sizePt` below it, both fractions of the **original** size, and in the IR's
+`2/3 × sizePt`; the superscript baseline is `0.5 × sizePt` above the segment baseline and the
+subscript's is `0.2 × sizePt` below it, both fractions of the **original** size, and in the IR's
 y-down convention (FS-00 §6) "above" is negative.
 
 | original `sizePt` | effective size | superscript `yBaselinePt` | subscript `yBaselinePt` |
 |---|---|---|---|
-| 11 | `2/3 × 11` = 7.3333… | `−0.33 × 11` = −3.63 | `+0.25 × 11` = 2.75 |
-| 24 | `2/3 × 24` = **16 exactly** | `−0.33 × 24` = −7.92 | `+0.25 × 24` = 6 |
+| 11 | `2/3 × 11` = 7.3333… | `−0.5 × 11` = −5.5 | `+0.2 × 11` = 2.2 |
+| 24 | `2/3 × 24` = **16 exactly** | `−0.5 × 24` = −12 | `+0.2 × 24` = 4.8 |
 
 24 pt was chosen for the second size because its reduced size is exact in binary64, so that half of
 the golden can be read without arithmetic.
@@ -130,9 +126,9 @@ implementations produce three different goldens:
 | what it would do | what would show |
 |---|---|
 | skip §7 entirely | `sizePt` 11 and `yBaselinePt` 0 on the shifted runs |
-| take the shift off the **reduced** size | −2.42 instead of −3.63 at 11 pt, and −5.28 instead of −7.92 at 24 |
+| take the shift off the **reduced** size | −3.67 instead of −5.5 at 11 pt, and −8 instead of −12 at 24 |
 | shift the baseline and leave the glyphs at full size | `advPt` 5.5752 instead of 3.7168 |
-| take every shift off the segment's or the first run's size | −3.63 on `A3`'s 24 pt runs instead of −7.92 |
+| take every shift off the segment's or the first run's size | −5.5 on `A3`'s 24 pt runs instead of −12 |
 
 `VertAlignFixtureTests.The_three_factors_are_falsifiable_against_the_unscaled_unshifted_geometry`
 asserts against each of those, so a shaper that quietly took one of them fails here rather than
@@ -153,7 +149,7 @@ producing a golden that still looks plausible.
 | determinism | two independent runs serialize to the same bytes (FS-00 §3 R4) |
 | the golden is canonical and valid | re-serializing it reproduces it, and FS-08 §7 validation is clean |
 | committed form | LF endings, no BOM, one trailing LF |
-| the rig's three documents state the code's factors | FS-06 §7, the OPEN-4 probe sheet and this README each quote `2/3 × sizePt`, `0.33 × sizePt` and `0.25 × sizePt` |
+| the rig's three documents state the code's factors | FS-06 §7, the OPEN-4 probe sheet and this README each quote `2/3 × sizePt`, `0.5 × sizePt` and `0.2 × sizePt` |
 
 `tests/Rendlio.Text.Tests/VertAlignTests.cs` carries the rest of FS-06 §7 against the shaper
 directly — both directions, the original-size derivation isolated from the reduced-size one, the

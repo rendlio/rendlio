@@ -7,21 +7,11 @@ namespace Rendlio.Text;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>All three are provisional under FS-06 OPEN-4, and none of them may be tuned.</b> OPEN-4's
-/// discovery task is a measurement — an Excel fixture rendered at 400% zoom on the oracle rig, whose
-/// glyph size and baseline offset are read off the screen — and no automated run can drive it. Until
-/// it has been taken, a factor moved for any other reason is a guess about Excel's behaviour, which
-/// CONTRIBUTING.md's first hard rule forbids outright: moving one to make a golden or a rendered page look
-/// better would replace a documented provisional number with an undocumented invented one. When the
-/// rig has reported, the three move here, in one change, with FS-06 §7's prose and
-/// <c>spec/fixtures/TXT/vertalign-super-sub</c>'s golden beside them. What the rig has to measure,
-/// and the table its readings go in, is
-/// the unpublished oracle-probe record <c>FS-06-open-4-vertalign-factors</c>.
+/// Measured on 2026-12-30 in Excel's own PDFs, at 11 and at 24 pt, for a run and for a cell that states it (the
+/// unpublished oracle-probe record <c>FS-03-cell-text</c>): 0.66 of the size, half of it up, a fifth of it down.
 /// </para>
 /// <para>
-/// Internal, and in one place only, for the reason <c>FontMeasurement.RowPaddingPx</c> is (FS-06
-/// OPEN-2, and OPEN-13's resolution which says so): a provisional constant with two spellings is a
-/// constant the change that finally settles it moves in one of them.
+/// Internal, and in one place only: the row that makes room for such a run (FS-03 §3.2) reads them too.
 /// </para>
 /// <para>
 /// <b>Nothing here re-shapes.</b> <see cref="ShapingFont"/> sets HarfBuzz's scale to the face's own
@@ -41,25 +31,21 @@ internal static class VertAlignGeometry
     /// glyphs are shaped at, and the size its <c>IrTextOp.SizePt</c> carries.
     /// </summary>
     /// <remarks>
-    /// Provisional; replaced only by OPEN-4's oracle-rig measurement. Written as the FS writes it,
-    /// <c>2/3</c> rather than a rounded decimal, so the constant is the nearest binary64 to the
-    /// fraction the FS states and not to a transcription of it.
+    /// Excel sets such glyphs in whole pixels: 7.32 pt of 11, 15.96 of 24.
     /// </remarks>
     internal const double ScaleFactor = 2.0 / 3.0;
 
     /// <summary>
-    /// FS-06 §7's superscript shift — <c>yBaselinePt −= 0.33 × sizePt</c>, a fraction of the
+    /// FS-06 §7's superscript shift — <c>yBaselinePt −= 0.5 × sizePt</c>, a fraction of the
     /// <b>original</b> run size.
     /// </summary>
-    /// <remarks>Provisional; replaced only by OPEN-4's oracle-rig measurement.</remarks>
-    internal const double SuperscriptShiftFactor = 0.33;
+    internal const double SuperscriptShiftFactor = 0.5;
 
     /// <summary>
-    /// FS-06 §7's subscript shift — <c>yBaselinePt += 0.25 × sizePt</c>, a fraction of the
+    /// FS-06 §7's subscript shift — <c>yBaselinePt += 0.2 × sizePt</c>, a fraction of the
     /// <b>original</b> run size.
     /// </summary>
-    /// <remarks>Provisional; replaced only by OPEN-4's oracle-rig measurement.</remarks>
-    internal const double SubscriptShiftFactor = 0.25;
+    internal const double SubscriptShiftFactor = 0.2;
 
     /// <summary>
     /// FS-06 §7 for one styled run: the size its glyphs are drawn at, and the baseline they sit on.
@@ -68,8 +54,8 @@ internal static class VertAlignGeometry
     /// <para>
     /// The two multiplications are deliberately of <paramref name="sizePt"/> and not of each other:
     /// FS-06 §7 says the shifts are "computed from the <b>original</b> run size", so a shift taken
-    /// off the effective size would come out at <see cref="ScaleFactor"/> of the FS's number — 2.42
-    /// pt instead of 3.63 pt at 11 pt — and would still look like a superscript on the page, which
+    /// off the effective size would come out at <see cref="ScaleFactor"/> of the FS's number — 3.67
+    /// pt instead of 5.5 pt at 11 pt — and would still look like a superscript on the page, which
     /// is why the fixture pins the absolute value rather than only the sign.
     /// </para>
     /// <para>

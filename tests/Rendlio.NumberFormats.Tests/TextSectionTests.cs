@@ -10,16 +10,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// <para><b>What is here and what is in the fixture.</b> <c>NUM/text-at</c> carries §18 rows 40 and
 /// 41 and one case per clause of §12 that a workbook cell can carry, all asserted through the shared
 /// expected-strings driver; those are not repeated here. This file holds what a fixture case cannot
-/// say: the section shapes <b>OPEN-6</b> leaves unmeasured and which this child therefore ships as
-/// §12's own words rather than as a guess, the degenerate token combinations §12 rule 2's closing
-/// clause resolves, and the argument contract.</para>
-/// <para><b>OPEN-6, and the two questions it owns.</b> "Numeric value through <c>@</c> section: hash
-/// on overflow? ordering rules for multiple text sections (<c>0;@;@</c>)". Neither is decided here:
-/// overflow is settled by §17 rule 1 the only way this module can settle it — class Text means
-/// <c>NumericHashEligible</c> is false, so nothing downstream may hash the cell — and ordering ships
-/// as §3's "text values use the first text section", asserted below so the shipped reading is
-/// visible. A fixture case for an unpinned ordering would read as a measured expectation, which is
-/// why the ordering assertions live here instead.</para>
+/// say: a code of two text sections, which Excel refuses to load, so that only the shipped reading of it
+/// can be asserted (§3: "text values use the first text section"), the degenerate token combinations §12
+/// rule 2's closing clause resolves, how long a formatted text may be, and the argument contract.</para>
 /// </remarks>
 public sealed class TextSectionTests
 {
@@ -78,6 +71,39 @@ public sealed class TextSectionTests
         Render(code, CellValue.ForNumber(5)).ColorOverride.ShouldBeNull();
         Render(code, CellValue.ForText("abc")).ColorOverride.ShouldBe(0xFF0000FFu);
         Render(code, CellValue.ForBoolean(true)).ColorOverride.ShouldBe(0xFF0000FFu);
+    }
+
+    [Theory]
+    [InlineData("@", 1_000, false)]
+    [InlineData("General", 1_000, false)]
+    [InlineData("0.00", 1_000, false)]
+    [InlineData("@\" kg\"", 252, false)]
+    [InlineData("@\" kg\"", 253, true)]
+    [InlineData("@_-", 254, false)]
+    [InlineData("@_-", 255, true)]
+    [InlineData("@@", 127, false)]
+    [InlineData("@@", 128, true)]
+    public void A_text_its_format_makes_longer_than_255_characters_is_hashed(string code, int length, bool hashed)
+    {
+        // Measured: what the format adds to is a formatted value, and Excel prints none that is longer. A skip counts
+        // as one character. A text the format leaves as it is prints whole.
+        FormatResult result = Render(code, CellValue.ForText(new string('w', length)));
+
+        result.Class.ShouldBe(ValueClass.Text);
+        result.NumericHashEligible.ShouldBe(hashed);
+        FormatResult.IsTooLong(result.Segments).ShouldBe(hashed || length > 255);
+    }
+
+    [Theory]
+    [InlineData("@")]
+    [InlineData("\"No. \"@")]
+    public void A_number_under_a_code_of_text_sections_alone_may_be_hashed(string code)
+    {
+        FormatResult result = Render(code, CellValue.ForNumber(1234.567));
+
+        result.Segments.ShouldBe([new OutText("1234.567")]);
+        result.Class.ShouldBe(ValueClass.Text);
+        result.NumericHashEligible.ShouldBeTrue();
     }
 
     [Fact]

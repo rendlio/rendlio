@@ -569,7 +569,7 @@ internal static class TextFixtures
     /// </summary>
     /// <remarks>
     /// 11 pt because it is Excel's default and because the three factors land on numbers a reader
-    /// can check by hand: <c>2/3 × 11 = 7.3333…</c>, <c>0.33 × 11 = 3.63</c>, <c>0.25 × 11 = 2.75</c>.
+    /// can check by hand: <c>2/3 × 11 = 7.3333…</c>, <c>0.5 × 11 = 5.5</c>, <c>0.2 × 11 = 2.2</c>.
     /// </remarks>
     internal const double VertAlignSizePt = 11.0;
 
@@ -580,8 +580,8 @@ internal static class TextFixtures
     /// <remarks>
     /// A super/subscript run at this size next to a baseline run at <see cref="VertAlignSizePt"/> is
     /// what makes "shifts computed from the <b>original</b> run size" (FS-06 §7) falsifiable against
-    /// a shaper that took the size off the wrong run: <c>0.33 × 24 = 7.92</c> and
-    /// <c>0.33 × 11 = 3.63</c> are not each other, and 24 is chosen so the reduced size
+    /// a shaper that took the size off the wrong run: <c>0.5 × 24 = 12</c> and
+    /// <c>0.5 × 11 = 5.5</c> are not each other, and 24 is chosen so the reduced size
     /// <c>2/3 × 24</c> is exactly 16 pt and can be read off the golden without arithmetic.
     /// </remarks>
     internal const double VertAlignSecondSizePt = 24.0;

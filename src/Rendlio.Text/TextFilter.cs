@@ -27,12 +27,8 @@ internal static class TextFilter
     /// What FS-06 §6.1 puts in place of U+0009 in cell text: a single U+0020.
     /// </summary>
     /// <remarks>
-    /// <b>Provisional — FS-06 OPEN-6.</b> The FS records this as a decision to verify, and its
-    /// discovery task is an Excel fixture with embedded tabs read on the oracle rig. Until that
-    /// runs, this is the documented fallback and it is named here so the one place that would
-    /// change is one line. Do not tune it against a screenshot: a tab whose width is guessed is the
-    /// silent approximation FS-00 §10 forbids, and the whole point of the OPEN row is that nobody
-    /// has measured what Excel does yet.
+    /// It keeps the words apart in the text of the PDF. In a cell a tab moves nothing on the page, which is the layout's
+    /// to see to: Excel prints the sign of a missing character there (FS-06 §6.1, OPEN-6).
     /// </remarks>
     internal const char TabReplacement = ' ';
 

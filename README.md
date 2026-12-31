@@ -83,8 +83,6 @@ What does not work yet, or is not built:
   area and scatter charts too, and a 3-D pie as a flat one. Any other kind, such as a doughnut, a radar
   or a 3-D column chart, leaves an empty place; stacked charts show their axes and legend but not their
   series; series on a second axis and data labels are left out. The report names all of this;
-- text that runs past the last used column is cut off when the workbook sets no print area; the
-  report names it;
 - 1.0.2 does not convert a workbook saved as "Strict Open XML Spreadsheet"; the current source does;
 - not everything the first milestone lists (M1 in [`spec/features.yaml`](spec/features.yaml)) meets
   its bar yet; of what is drawn, charts and pictures are the weakest;

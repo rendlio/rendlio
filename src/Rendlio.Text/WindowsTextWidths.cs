@@ -44,4 +44,9 @@ public sealed class WindowsTextWidths
             ? (int)Math.Floor(emPx + 0.5)
             : (int)Math.Floor((_advances.AdvanceWidth(glyph) * emPx / _advances.UnitsPerEm) + 0.5);
     }
+
+    /// <summary>The advance of the glyph a font has for characters it does not know, in whole pixels.</summary>
+    /// <param name="emPx">The font's size in pixels.</param>
+    /// <returns>The advance.</returns>
+    public int MissingAdvancePx(double emPx) => (int)Math.Floor((_advances.AdvanceWidth(0) * emPx / _advances.UnitsPerEm) + 0.5);
 }

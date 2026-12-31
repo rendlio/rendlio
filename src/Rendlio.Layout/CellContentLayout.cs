@@ -185,12 +185,21 @@ internal sealed record CellContent(
     double? RotatedHeightPt,
     double? StackedHeightPt,
     CellReach? Reach = null,
-    int? AcrossTo = null);
+    int? AcrossTo = null)
+{
+    /// <summary>What each line is written in, for a cell that is measured to fit its row; empty for one that is drawn.</summary>
+    internal IReadOnlyList<CellLine> Lines { get; init; } = [];
+}
 
 /// <summary>From where to where a text covers its row, in the coordinates of its cell.</summary>
 /// <param name="FromPt">Where it begins; below zero for a text that runs to the left.</param>
 /// <param name="ToPt">Where it ends.</param>
 internal readonly record struct CellReach(double FromPt, double ToPt);
+
+/// <summary>One line of a cell's text, by the runs that make it as high as it is (§8.3).</summary>
+/// <param name="Runs">What is drawn on it; empty for an empty line.</param>
+/// <param name="Feed">The run whose line feed ends it, or <see langword="null"/>.</param>
+internal readonly record struct CellLine(IReadOnlyList<StyledRun> Runs, StyledRun? Feed);
 
 /// <summary>
 /// FS-03 §8.1–§8.7 and §8.10 for one cell: classify the display, measure the inner box, divide it
@@ -370,6 +379,16 @@ internal sealed class CellContentLayout
         + "and vertically top-aligned meanwhile (FS-03 §8.2, §8.3); W3010 beside this entry names "
         + "each alignment that took its fallback.";
 
+    /// <summary>The detail of the entry a cell with a tab in its text has.</summary>
+    internal const string TabDetail =
+        "Excel prints the sign of a missing character where a cell's text holds a tab, over the letter that follows. "
+        + "The page has the text without it, at the same place.";
+
+    /// <summary>The detail of the entry a cell with an accounting underline has.</summary>
+    internal const string AccountingUnderlineDetail =
+        "Excel lifts a value with an accounting underline, by about 3 pt at a size of 11 pt, and draws the line clear below "
+        + "its letters. Here the value is not lifted, and the line stands nearer to it.";
+
     /// <summary>W3010's <c>{fallback}</c> for a horizontal justify or distributed (§8.2).</summary>
     internal const string HorizontalFallback = "left";
 
@@ -492,7 +511,26 @@ internal sealed class CellContentLayout
             + (unmeasured.Length > 0 ? $" Where Excel ends a line of {unmeasured} is not measured (FS-06 OPEN-16)." : string.Empty);
     }
 
+    /// <summary>How far inside its cell Excel cuts upright text off, in points of the page: four printer pixels.</summary>
+    internal const double ClipInsetPt = ClipPx * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>The same, in printer pixels.</summary>
+    private const int ClipPx = 4;
+
+    /// <summary>How far text may reach over that edge before it is cut, in printer pixels.</summary>
+    private const int FitsPx = 2;
+
+    /// <summary>
+    /// How much a line may lack at the foot of its row before it is cut, in printer pixels: Excel's own edge lies between
+    /// nothing and this, in three fonts at six scales.
+    /// </summary>
+    private const double LacksPx = 2.5;
+
+    /// <summary>How far an accounting underline runs past the text's own margin on the right, in printer pixels.</summary>
+    private const int UnderlinePastPx = 6;
+
     private readonly TextShaper _shaper;
+    private readonly ExcelTextWidths _widths;
     private readonly TextDecorator _decorator;
     private readonly CellFonts _fonts;
     private readonly CellDisplayFormatter _display;
@@ -533,6 +571,7 @@ internal sealed class CellContentLayout
         ArgumentNullException.ThrowIfNull(report);
 
         _shaper = shaper;
+        _widths = new ExcelTextWidths(fonts);
         _decorator = new TextDecorator(report);
         _fonts = fonts;
         _display = display;
@@ -712,6 +751,12 @@ internal sealed class CellContentLayout
             return null;
         }
 
+        // A merged range all of whose columns or rows are hidden shows nothing, so nothing is said of its text either.
+        if (site.WidthPt <= 0.0 || site.HeightPt <= 0.0)
+        {
+            return null;
+        }
+
         // §5.9's and §5.10's showValue="0": the bar or the icon is the whole of what the cell shows.
         if (site.Look is { Hidden: true })
         {
@@ -749,8 +794,8 @@ internal sealed class CellContentLayout
         CellAlignment alignment = site.Format.Alignment;
         if (!WrapApplies(alignment) && !alignment.WrapText && !alignment.IsStacked)
         {
-            (ModelValue printed, display) = OneLineText.Of(cell.Value, display);
-            cell = cell with { Value = printed };
+            (ModelValue oneLine, display) = OneLineText.Of(cell.Value, display);
+            cell = cell with { Value = oneLine };
         }
 
         CellFont font = _fonts.Of(site.Format.FontId);
@@ -768,9 +813,22 @@ internal sealed class CellContentLayout
 
         ResolvedFont face = _fonts.Resolve(font.Key, location);
         FontMetrics metrics = _fonts.MetricsOf(face);
+        ExcelFont excel = _fonts.ExcelOf(face);
 
-        double innerLeft = LayoutConstants.HorizontalTextInsetPt;
-        double innerWidth = ContentGeometry.InnerWidth(site.WidthPt);
+        // §8.3: Excel lays out what wraps or has runs of its own at full size, and the page's scale shrinks the outcome.
+        // Everything else is laid out at the size it is printed in.
+        bool upright = alignment.TextRotation == 0;
+        bool inLines = upright && (alignment.WrapText || WrapApplies(alignment) || HasRuns(display.Segments, cell.Value, display));
+        // What it leaves free around the text is counted in pixels of the page either way.
+        double laidOutAt = inLines ? 1.0 : site.Scale;
+        double pixelPt = PrintedGrid.PrinterPixelPt / site.Scale;
+        var printed = new PrintedText(_shaper, _fonts, _widths, laidOutAt, location);
+
+        bool divided = alignment.WrapText || WrapApplies(alignment);
+        CellMargins margins = upright ? CellMargins.Of(excel, font.SizePt, site.Scale, divided) : CellMargins.Turned;
+        double innerLeft = margins.LeftPt;
+        double innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt;
+        double centerShiftPt = margins.CenterShiftPt;
         double innerTop = LayoutConstants.VerticalTextInsetPt;
         double innerHeight = ContentGeometry.InnerHeight(site.HeightPt);
         var horizontal = HorizontalRule.Of(alignment.Horizontal, display.Class);
@@ -791,7 +849,7 @@ internal sealed class CellContentLayout
         }
 
         var inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-        var advances = new CellAdvances(_shaper, font, display.ColorOverride, location);
+        var advances = new CellAdvances(printed, font, display.ColorOverride);
 
         // §8.4: applies to left, right and distributed only. One unit is three space advances of the
         // WORKBOOK'S NORMAL font — measured on the rig for OPEN-2, and the font is the half of that
@@ -799,9 +857,10 @@ internal sealed class CellContentLayout
         // The cell's own advance is deliberately NOT used: nine cells across three families and
         // three sizes gave one indent step in one workbook, and holding the cell font fixed while
         // varying only the Normal style moved it (probe record §2). Excel counts the space in whole
-        // pixels: 21 of the printer's for Calibri 11, so a unit is 63 of them.
+        // pixels: 21 of the printer's for Calibri 11, so a unit is 63 of them, on a page that is printed
+        // smaller too (measured at 100, 80 and 60 %, upright).
         bool indented = horizontal.TakesIndent && alignment.Indent > 0;
-        double indentPt = indented ? ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) : 0.0;
+        double indentPt = indented ? ContentGeometry.Indent(alignment.Indent, SpaceAdvancePt(location)) / (upright ? site.Scale : 1.0) : 0.0;
 
         // §8.1: a number that does not fit prints shorter or as hashes, and then the fill of whatever is left is expanded
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
@@ -810,61 +869,63 @@ internal sealed class CellContentLayout
         // Only text is divided: a number in a cell that wraps is hashed like any other.
         bool wraps = WrapApplies(alignment) && !display.NumericHashEligible;
         bool shrinks = ShrinkApplies(alignment);
-        double hashShiftPt = 0.0;
+        double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - iconPt - indentPt;
         IReadOnlyList<OutSegment> segments = display.Segments;
         int? angle = AngledRotation(alignment);
         if (display.NumericHashEligible && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
         {
             NumberRoom room = angle is int turned
-                ? NumberRoom.OfTurned(_fonts.ExcelOf(face), font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
-                : NumberRoom.Of(_fonts.ExcelOf(face), font.Key.Italic, font.SizePt, site.WidthPt - iconPt, site.Scale);
-            Func<IReadOnlyList<StyledRun>, double> measure = Measurer(location);
-            double Advance(Rune character) => measure([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
+                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
+                : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, site.WidthPt - iconPt, site.Scale);
+            double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
             double takenPt = angle is null ? indentPt : 0.0;
-            bool holds = room.Holds(segments, takenPt, Advance);
+            bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, takenPt, Advance);
+            bool centred = false;
 
             // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
             bool stays = !holds && iconPt > 0.0 && segments is [OutText { Text.Length: 1 }];
             if (!holds && shrinks && angle is null)
             {
-                Func<double, double> width = FixedWidth(segments, cell.Value, display, font, advances, location);
-                holds = ShrinkFit.AnyFittingSize(font.SizePt, innerWidth - besidePt - indentPt, width);
+                Func<double, double> width = FixedWidth(segments, cell.Value, display, font, advances, printed);
+                holds = ShrinkFit.AnyFittingSize(font.SizePt, shrinkToPt, width);
             }
-            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number })
+            else if (!stays && display.General is CultureSpec culture && cell.Value is ModelValue.Number { Value: double number }
+                && (display.ShowsAtLeastOne || indentPt == 0.0))
             {
                 // Excel counts characters here and not widths: a number whose narrow point would let it fit is
                 // shortened all the same.
                 int characters = room.Characters(number < 0, takenPt, Advance);
                 string? shown = display.IsGeneralCharacter ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
+
+                // Under the text format a column without room for one digit stays empty, a negative number whose sign takes
+                // all the room is a 0, and one that is shortened to nothing has no sign (measured). With an indent it is
+                // not shortened at all.
+                if (!display.ShowsAtLeastOne)
+                {
+                    shown = room.Characters(negative: false, takenPt, Advance) == 0 ? null
+                        : (number < 0 && characters == 0) || shown is "-0" ? "0"
+                        : shown;
+                }
+
                 segments = shown is null ? segments : [new OutText(shown)];
+                centred = !holds && display.IsGeneralCharacter && angle is null;
                 holds = shown is not null || display.IsGeneralCharacter;
             }
 
             if (!holds)
             {
-                segments = stays ? segments : room.Hashes(segments, display.General is not null, Advance);
-                if (angle is null)
-                {
-                    // In the middle of the column, whatever alignment and indent the cell states, and whatever
-                    // icon stands in it (FS-04 §5.10).
-                    if (besidePt == 0.0)
-                    {
-                        innerLeft -= iconPt;
-                        innerWidth += iconPt;
-                        inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
-                    }
-
-                    hashShiftPt = room.HashShiftPt;
-                    horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
-                    indentPt = 0.0;
-                }
+                // Without the first # for a leading skip, but not in a cell that wraps; there an indent divides them (measured).
+                segments = stays ? segments
+                    : alignment.WrapText ? room.Hashes([], display.ShowsAtLeastOne, Advance, takenPt)
+                    : room.Hashes(segments, display.ShowsAtLeastOne, Advance);
+                centred = angle is null;
             }
             else if (angle is int slant
                 && Math.Abs(slant) != 90
                 && display.Class is ValueClass.Number or ValueClass.Date
                 && RotatedBlock.Of(
-                    FixedWidth(segments, cell.Value, display, font, advances, location)(font.SizePt),
+                    FixedWidth(segments, cell.Value, display, font, advances, printed)(font.SizePt),
                     metrics.LineHeightPt(font.SizePt) + (2 * LayoutConstants.VerticalTextInsetPt),
                     slant).WidthPt > innerWidth - besidePt + LayoutConstants.Eps)
             {
@@ -873,9 +934,32 @@ internal sealed class CellContentLayout
                 segments = SegmentFillResolver.HashFill(Math.Max(0.0, innerWidth - besidePt), advances.Of);
                 record.Arm(CellRecordArm.SlantedHash).Add(Features.F_NUM_HashFill, FeatureStatus.Approximated, SlantedHashDetail);
             }
+
+            if (centred)
+            {
+                // In the middle of the column, whatever alignment and indent the cell states, and whatever icon stands in it
+                // (FS-04 §5.10): the hashes, and a value of one character that has no room either (measured).
+                if (besidePt == 0.0)
+                {
+                    innerLeft -= iconPt;
+                    innerWidth += iconPt;
+                    inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
+                }
+
+                centerShiftPt = inLines ? 0.0 : room.HashShiftPt;
+                horizontal = new HorizontalRule(HorizontalKind.Edge, ContentEdge.Center, TakesIndent: false, horizontal.Approximated);
+                indentPt = 0.0;
+            }
         }
 
-        segments = Filled(segments, Math.Max(0.0, innerWidth - besidePt), advances.Of);
+        bool filled = HasFill(segments);
+        (segments, FillGap gap) = Filled(segments, Math.Max(0.0, innerWidth - besidePt - indentPt), advances.Of);
+        if (filled && upright && horizontal is { Kind: HorizontalKind.Edge, Edge: ContentEdge.Right })
+        {
+            // A fill still reaches from edge to edge: the indent only takes copies out of it (measured).
+            gap = gap with { WidthPt = gap.WidthPt + indentPt };
+            indentPt = 0.0;
+        }
 
         if (!Visible(segments, display))
         {
@@ -906,10 +990,19 @@ internal sealed class CellContentLayout
         // §8.5's trigger decides whether step 2 runs, and its width is step 2's own — `wIn − indentPt`
         // and not the allowed rect, so a centerContinuous anchor fills to its own box and the run it
         // is centred across is §8.2's question about where the filled block lands.
+        //
+        // The division is made at the size the page is printed in, although the lines are laid out at full size: a small
+        // page may put a word on another line (measured at eight scales).
+        double fillPt = innerWidth - indentPt;
+        PrintedText division = laidOutAt == site.Scale ? printed : new PrintedText(_shaper, _fonts, _widths, site.Scale, location);
         LineFill? fill = !wraps ? null
             : site.DisplayFill is { } fitting ? fitting with { AvailablePt = fitting.AvailablePt - Math.Round(indentPt * PrintedGrid.DisplayDpi / 72.0) }
-            : new LineFill(innerWidth - indentPt, Measurer(location), Cell: true);
-        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill, feeds: wraps || alignment.WrapText);
+            : new LineFill(fillPt, runs => division.WidthPt(runs) + division.HiddenPt(runs), Cell: true);
+        var pieces = Pieces.Of(segments, cell.Value, display, font, advances, fill, feeds: wraps || alignment.WrapText, gap);
+        if (site.DisplayFill is not null)
+        {
+            return new CellContent([], Clip: null, pieces.LineCount, RotatedHeightPt: null, StackedHeightPt: null) { Lines = pieces.Lines() };
+        }
 
         // §8.7 steps 1–4. The size is settled before anything is shaped for the page, because every
         // measurement after this one — the line height, the ascent, each line's advance — is of it.
@@ -917,20 +1010,26 @@ internal sealed class CellContentLayout
         ShrinkFitResult? shrink = null;
         if (shrinks)
         {
-            shrink = ShrinkFit.Search(
-                font.SizePt,
-                innerWidth - besidePt - indentPt,
-                size => pieces.WidestAt(size, Measurer(location)));
+            shrink = ShrinkFit.Search(font.SizePt, shrinkToPt, size => pieces.WidestAt(size, printed.WidthPt));
             sizePt = shrink.SizePt;
+            if (sizePt < font.SizePt)
+            {
+                margins = CellMargins.Of(excel, sizePt, site.Scale, divided);
+                innerLeft = margins.LeftPt + iconPt - besidePt;
+                innerWidth = site.WidthPt - margins.LeftPt - margins.RightPt - iconPt + besidePt;
+                inner = new InnerBox(innerLeft, innerWidth, innerTop, innerHeight);
+            }
         }
 
-        ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location, record.Occasion);
+        ShapedCell shaped = printed.Shape(pieces.SegmentsAt(sizePt / font.SizePt), record.Occasion);
+        if (segments.OfType<OutText>().Any(static text => text.Text.Contains(CellLines.Tab, StringComparison.Ordinal)))
+        {
+            record.Add(Features.F_TXT_Shaping, FeatureStatus.Approximated, TabDetail);
+        }
 
-        // §8.3: the block is one line of the font and a pitch for every further one; justify and distributed
-        // take the top fallback (M4). Both are the drawn size's, so a shrunk cell's lines close up with its
-        // glyphs — §8.7's "never changes row height" is about the row, which §3.2 sets from the natural
-        // size, and not about the block inside it. The pitch is Excel's and not the font's: the lines of a
-        // cell stand as far apart as the empty rows of its font are high, which is what §3.2 made room for.
+        // §8.3: justify and distributed take the top fallback (M4). The lines of a turned text are as high as an empty
+        // row of its font, those of an upright one each as high as its own runs reach. Both are the drawn size's:
+        // §8.7's "never changes row height" is about the row, and not about the block inside it.
         VerticalAlignment vertical = alignment.Vertical;
         bool verticalApproximated = vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed;
         if (verticalApproximated)
@@ -939,11 +1038,26 @@ internal sealed class CellContentLayout
         }
 
         double lineHeight = metrics.LineHeightPt(sizePt);
-        double linePitch = pieces.LineCount > 1 && alignment.TextRotation == 0
-            ? _fonts.ExcelOf(face).PrintedLinePx(sizePt) * PrintedGrid.PrinterPixelPt
-            : lineHeight;
-        double blockHeight = lineHeight + ((pieces.LineCount - 1) * linePitch);
+        int drawnLines = pieces.LineCount;
+        double blockHeight = drawnLines * lineHeight;
         double blockTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, blockHeight);
+        List<LineReach> reaches = [];
+        bool tooHigh = false;
+        if (upright)
+        {
+            reaches = Reaches(pieces, font, sizePt / font.SizePt, laidOutAt, inLines, location);
+            drawnLines = ShownLines(reaches, site.HeightPt - pixelPt);
+            blockHeight = reaches.Take(drawnLines).Sum(static line => line.HeightPt);
+            double footPt = FootPt(
+                reaches[drawnLines - 1],
+                site.Grid.BaselineOf?.Invoke(site.Merge?.To.Row1 ?? site.Row.Index1) ?? _fonts.BaselinePt(font),
+                pixelPt,
+                inLines);
+            blockTop = BlockTop(vertical, reaches[drawnLines - 1], blockHeight, site.HeightPt, footPt, pixelPt, inLines);
+
+            // One line is cut where it has no room at the foot of the row, wherever it stands (measured).
+            tooHigh = !inLines && reaches[0].UpPt + footPt > site.HeightPt + (LacksPx * pixelPt);
+        }
 
         // §8.2, line by line. The allowed rect is §8.8 step 3's with no admitted neighbours — the
         // own inner box horizontally, and step 4's cell rect vertically — or the run's union for a
@@ -962,6 +1076,7 @@ internal sealed class CellContentLayout
         double allowedWidth = innerWidth;
         CellReach? reach = null;
         int? acrossTo = null;
+        double? acrossPt = null;
 
         // §8.2's run "never crosses a merge", so a merged anchor's run is the range itself and its
         // union inner box is already `innerWidth` (§8.9 sized the site). Asking the walk here would
@@ -972,7 +1087,8 @@ internal sealed class CellContentLayout
             // Over the whole run, also where the page or the range ends in the middle of it (measured).
             int end = Math.Max(site.LastColumn, site.Row.Cells[^1].Ref.Col1);
             int lastColumn = CenterContinuousRuns.LastColumn(site.Sheet, _styles, site.Row, cell, end, site.Merges);
-            allowedWidth = ContentGeometry.InnerWidth(RunWidth(site.Grid, cell.Ref.Col1, lastColumn));
+            acrossPt = RunWidth(site.Grid, cell.Ref.Col1, lastColumn);
+            allowedWidth = acrossPt.Value - margins.LeftPt - margins.RightPt;
             acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
         }
 
@@ -983,15 +1099,17 @@ internal sealed class CellContentLayout
         // because they are not the same number: `fill` draws whole copies upright, and its extremes span
         // them.
         double widestLinePt = 0.0;
+        double lineTop = blockTop;
 
-        for (int line = 0; line < pieces.LineCount; line++)
+        for (int line = 0; line < drawnLines; line++)
         {
             // The space a wrapped line ends in hangs over the edge the line is set against: Excel puts the
             // visible text there, on the right and in the middle too.
             double lineWidth = pieces.Width(shaped, line, sizePt)
                 - (wraps && line < pieces.LineCount - 1 ? pieces.HangingSpaces(shaped, line) : 0.0);
             widestLinePt = Math.Max(widestLinePt, lineWidth);
-            double baseline = ContentGeometry.Baseline(blockTop + (line * linePitch), metrics, sizePt);
+            double baseline = upright ? lineTop + reaches[line].UpPt : ContentGeometry.Baseline(lineTop, metrics, sizePt);
+            lineTop += upright ? reaches[line].HeightPt : lineHeight;
 
             // §8.5 step 4's "wrapped cells never spill", asked of every line that is drawn and at the
             // size it is drawn at — which is the only place all of §8.5's decisions have landed. See
@@ -1003,9 +1121,9 @@ internal sealed class CellContentLayout
             // overflows", which the section licenses — and which is exactly the arm the dictionary
             // scripts are reported from, because a run with no interior opportunity NEEDED a break
             // and got none. See ReportLineBreak.
-            if (wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps)
+            if (wraps && lineWidth > fillPt + LayoutConstants.Eps && AsDivided(line, lineWidth) > fillPt + LayoutConstants.Eps)
             {
-                bool textFits = lineWidth - pieces.SkipsWidth(line, sizePt) <= innerWidth - indentPt + LayoutConstants.Eps;
+                bool textFits = lineWidth - pieces.SkipsWidth(line, sizePt) <= fillPt + LayoutConstants.Eps;
                 skipSpill |= textFits;
                 loneUnitSpill |= !textFits;
             }
@@ -1016,7 +1134,7 @@ internal sealed class CellContentLayout
             {
                 case HorizontalKind.Edge:
                     left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt)
-                        + hashShiftPt;
+                        + (horizontal.Edge == ContentEdge.Center ? centerShiftPt : 0.0);
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1027,10 +1145,13 @@ internal sealed class CellContentLayout
                     // one string per line, and each is repeated across the box it is drawn in —
                     // which is the only reading under which every other §8.2 row and this one mean
                     // the same thing once a cell has more than one line.
+                    // They are counted in the column without its margins: that is Excel's number in two of three cells, and
+                    // nothing tried so far in more (OPEN-8, 1,176 cells).
                     // A turned cell draws its string once, in a narrow column and in a wide one: that is
                     // what Excel prints of a file that states both.
+                    double room = innerWidth + margins.LeftPt + margins.RightPt - pixelPt;
                     int copies = AngledRotation(alignment) is null
-                        ? ContentGeometry.FillCopies(innerWidth, lineWidth)
+                        ? ContentGeometry.FillCopies(room, lineWidth)
                         : 1;
                     left = innerLeft;
                     right = innerLeft + (copies * lineWidth);
@@ -1042,7 +1163,7 @@ internal sealed class CellContentLayout
                     break;
 
                 case HorizontalKind.CenterContinuous:
-                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0);
+                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0) + centerShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1094,11 +1215,17 @@ internal sealed class CellContentLayout
         // §8.8. Six of the seven preconditions are CellSpill's; the seventh — "text wider than wIn" —
         // is the block this pass has just measured, and it is the widest drawn line rather than the
         // extremes above, for §8.6's reason: `fill` draws copies, and its extremes span them.
+        double frame = upright ? ClipPx * pixelPt : 0.0;
+        double tolerance = upright ? FitsPx * pixelPt : 0.0;
         SpillExtent spill = SpillExtent.None;
         if (CellSpill.Applies(alignment, display.Class, covering is not null, PrintRegions.HasContent(cell.Value))
-            && widestLinePt > innerWidth + LayoutConstants.Eps)
+            && (contentLeft < frame - tolerance || contentRight > site.WidthPt - frame + tolerance))
         {
-            spill = CellSpill.Extend(site, CellSpill.SidesOf(horizontal), Math.Max(0.0, -contentLeft), Math.Max(0.0, contentRight - site.WidthPt));
+            spill = CellSpill.Extend(
+                site,
+                CellSpill.SidesOf(horizontal),
+                Math.Max(0.0, frame - contentLeft),
+                Math.Max(0.0, contentRight - site.WidthPt + frame));
 
             // The occurrence is the overflow and not the candidacy. `F-LAY-spill` is registered as
             // "text overflow into neighbours", and nothing in a workbook selects it — FS-13 OPEN-18
@@ -1125,11 +1252,20 @@ internal sealed class CellContentLayout
         ReportLineBreak(pieces, loneUnitSpill, record);
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
+        ContentBox ruled = pieces.Decorated && upright
+            ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, iconPt - besidePt, indentPt, advances)
+            : ContentSpanOf(horizontal, inner, indentPt);
+        if (ruled.WidthPt > 0.0
+            && pieces.Decorations.Any(static line => line.Any(static run => run.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting)))
+        {
+            record.Add(Features.F_TXT_Underline, FeatureStatus.Approximated, AccountingUnderlineDetail);
+        }
+
         List<IrOp> ops = Paint(
             pieces,
             shaped,
             placements,
-            ContentSpanOf(horizontal, inner, indentPt),
+            ruled,
             location,
             record.Occasion);
 
@@ -1180,7 +1316,13 @@ internal sealed class CellContentLayout
         // them rather than in the upright advance box that produced them. Measuring the upright box
         // would spare the wrapper a turned cell that overhangs its rect, which is §8.6 step 4's
         // "no spill, no overhang" going unenforced.
-        IrRect allowed = AllowedRect(site, innerLeft, allowedWidth, spill);
+        IrRect allowed = upright
+            ? AllowedRect(site, iconPt > besidePt ? innerLeft : frame, acrossPt, spill, frame)
+            : AllowedRect(site, innerLeft, allowedWidth);
+
+        // One line that is higher than its row says so itself (`tooHigh`), unless the page shows only a part of the
+        // height: then what is cut depends on where the line stands (§8.9).
+        bool byHeight = !upright || inLines || allowed.H < site.HeightPt - (2.0 * frame) - LayoutConstants.Eps;
         bool fits = turnedInk is IrRect turnedBox
             ? ContentGeometry.Fits(
                 turnedBox.X,
@@ -1188,7 +1330,12 @@ internal sealed class CellContentLayout
                 turnedBox.Y,
                 turnedBox.Y + turnedBox.H,
                 allowed)
-            : ContentGeometry.Fits(contentLeft, contentRight, blockTop, blockTop + blockHeight, allowed);
+            : ContentGeometry.Fits(
+                contentLeft + tolerance,
+                contentRight - tolerance,
+                byHeight ? blockTop + frame + tolerance : allowed.Y,
+                byHeight ? blockTop + blockHeight - frame - tolerance : allowed.Y,
+                allowed) && !tooHigh;
 
         IrRect? clip = fits ? null : allowed;
 
@@ -1204,7 +1351,7 @@ internal sealed class CellContentLayout
         // can take both, when a neighbour admits its overflow before the walk runs out of columns at
         // that same edge. One key would silence the second write, which is what CellRecordArm exists
         // to refuse — CellRecordArm.SpillTrimEdge.
-        if (spill.RightAtTrimEdge && contentRight > AllowedRight(site, innerLeft, allowedWidth, spill) + LayoutConstants.Eps)
+        if (spill.RightAtTrimEdge && contentRight > site.WidthPt + spill.RightPt - frame + LayoutConstants.Eps)
         {
             record.Arm(CellRecordArm.SpillTrimEdge).Add(
                 Features.F_LAY_Spill,
@@ -1213,6 +1360,14 @@ internal sealed class CellContentLayout
         }
 
         return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null, reach, acrossTo);
+
+        // The width of a line at the size it was divided at: at full size it may be a pixel or two over the edge.
+        double AsDivided(int line, double widthPt)
+        {
+            IReadOnlyList<StyledRun> runs = pieces.Lines()[line].Runs;
+            double fullPt = printed.WidthPt(runs);
+            return fullPt > 0.0 ? widthPt * division.WidthPt(runs) / fullPt : widthPt;
+        }
     }
 
     /// <summary>
@@ -1355,45 +1510,41 @@ internal sealed class CellContentLayout
         };
 
     /// <summary>
-    /// §8.8 step 3's allowed paint rect, with §8.9's slice clip applied to it — the rect §8.10 wraps
-    /// the ops in when the block does not provably fit inside it.
+    /// The rect a turned or a stacked text is drawn in (§8.10): the inner box beside it and the whole cell above and below.
     /// </summary>
-    /// <param name="site">The cell, for its rect's width and height and for a merged range's slice clip.</param>
+    /// <param name="site">The cell.</param>
     /// <param name="innerLeft">§8.1's left inset.</param>
-    /// <param name="allowedWidth">The box §8.2 placed the lines against — the inner width, or a <c>centerContinuous</c> run's union.</param>
-    /// <param name="spill">§8.8 step 2's admitted widths, or <see cref="SpillExtent.None"/>.</param>
+    /// <param name="allowedWidth">The inner width.</param>
     /// <returns>The allowed rect, cell-local.</returns>
     /// <remarks>
-    /// <para>
-    /// <b>Step 3, verbatim: "the union of the own inner box and the admitted neighbours' full
-    /// widths".</b> A union of rectangles is their bounding box, so an admitted neighbour carries the
-    /// edge out to its own <em>outer</em> boundary and past the 1.5 pt inset §8.1 keeps — while the
-    /// side that admitted nothing keeps that inset, because the own box is what the union is taken
-    /// with there. A cell with no admitted neighbour therefore has exactly the rect it had before
-    /// §8.8 existed.
-    /// </para>
-    /// <para>
-    /// <b>The page cuts it.</b> The walk of §8.8 goes past the edge of the page, because the text goes on on the next one;
-    /// <see cref="CellSite.PaintLimit"/> is what this page shows.
-    /// </para>
-    /// <para>
-    /// <b>Vertically it is the cell rect and not the inner box</b> — §8.8 step 4: "Vertically, text
-    /// is always clipped to the cell rect" — which for a merged anchor is the union rect §8.9 sized
-    /// the site with.
-    /// </para>
-    /// <para>
-    /// <b>§8.9's slice clip is the one intersection taken.</b> A merged range crossing a strip or
-    /// band boundary is laid out once over the whole union and drawn "clipped to that page's slice",
-    /// which is <see cref="CellSite.PaintLimit"/>; every other cell passes <see langword="null"/> and
-    /// the rect is the union above, unchanged.
-    /// </para>
+    /// Of a merged range, laid out once over all of it, a page draws its slice (§8.9), which is
+    /// <see cref="CellSite.PaintLimit"/>; every other cell passes <see langword="null"/>.
     /// </remarks>
-    private static IrRect AllowedRect(CellSite site, double innerLeft, double allowedWidth, SpillExtent spill)
-    {
-        double left = spill.LeftColumns > 0 ? -spill.LeftPt : innerLeft;
-        double right = AllowedRight(site, innerLeft, allowedWidth, spill);
-        var allowed = new IrRect(left, 0.0, Math.Max(0.0, right - left), site.HeightPt);
+    private static IrRect AllowedRect(CellSite site, double innerLeft, double allowedWidth) =>
+        OnPage(site, new IrRect(innerLeft, 0.0, Math.Max(0.0, allowedWidth), site.HeightPt));
 
+    /// <summary>
+    /// Where Excel cuts upright text off: a little inside its cell and the cells it runs over, on all four sides (measured).
+    /// </summary>
+    /// <param name="site">The cell.</param>
+    /// <param name="leftPt">Where its own part begins: behind an icon, or the frame.</param>
+    /// <param name="acrossPt">The width of the columns the text is centred across, or <see langword="null"/>.</param>
+    /// <param name="spill">§8.8 step 2's admitted widths, or <see cref="SpillExtent.None"/>.</param>
+    /// <param name="framePt">What stays free on each side.</param>
+    /// <returns>The allowed rect, cell-local.</returns>
+    /// <remarks>
+    /// The walk of §8.8 goes past the edge of the page, because the text goes on on the next one;
+    /// <see cref="CellSite.PaintLimit"/> is what this page shows.
+    /// </remarks>
+    private static IrRect AllowedRect(CellSite site, double leftPt, double? acrossPt, SpillExtent spill, double framePt)
+    {
+        double left = spill.LeftColumns > 0 ? framePt - spill.LeftPt : leftPt;
+        double right = (acrossPt ?? site.WidthPt) + spill.RightPt - framePt;
+        return OnPage(site, new IrRect(left, framePt, Math.Max(0.0, right - left), Math.Max(0.0, site.HeightPt - (2.0 * framePt))));
+    }
+
+    private static IrRect OnPage(CellSite site, IrRect allowed)
+    {
         // What the page shows all of keeps its rect as it is.
         if (site.PaintLimit is not IrRect slice
             || (slice.X <= allowed.X && slice.Y <= allowed.Y
@@ -1414,9 +1565,209 @@ internal sealed class CellContentLayout
             Math.Max(0.0, clippedBottom - clippedTop));
     }
 
-    /// <summary>The right edge of that rect before the page cuts it.</summary>
-    private static double AllowedRight(CellSite site, double innerLeft, double allowedWidth, SpillExtent spill) =>
-        spill.RightColumns > 0 ? site.WidthPt + spill.RightPt : innerLeft + allowedWidth;
+    /// <summary>How far each line reaches above and below its baseline (§8.3).</summary>
+    /// <param name="pieces">The division.</param>
+    /// <param name="font">The cell's font, which an empty text without any run is as high as.</param>
+    /// <param name="shrunk">The drawn size over the cell font's own (§8.7).</param>
+    /// <param name="scale">The page's scale; 1 for a cell that is laid out at full size.</param>
+    /// <param name="inLines">Whether Excel lays the cell out as text in lines.</param>
+    /// <param name="location">The cell.</param>
+    /// <returns>One reach per line.</returns>
+    /// <remarks>
+    /// In a text in lines a raised run keeps what its font needs below the baseline at full size (measured).
+    /// The line feed that ends a line counts with it, in the font it is written in; an empty last line is as high as the
+    /// line feed before it (measured).
+    /// </remarks>
+    private List<LineReach> Reaches(Pieces pieces, CellFont font, double shrunk, double scale, bool inLines, ReportLocation location)
+    {
+        List<LineReach> reaches = new(pieces.LineCount);
+        StyledRun before = CellFonts.Run(string.Empty, font, colorOverride: null, props: null);
+        foreach (CellLine line in pieces.Lines())
+        {
+            LineReach? reach = null;
+            foreach (StyledRun run in line.Runs)
+            {
+                Add(_fonts.ExcelOf(_fonts.Resolve(run.Font, location)), run);
+            }
+
+            if (line.Feed is StyledRun feed)
+            {
+                Add(ExcelFonts.Of(feed.Font), feed);
+                before = feed;
+            }
+
+            if (reach is null)
+            {
+                Add(ExcelFonts.Of(before.Font), before);
+            }
+
+            reaches.Add(reach!.Value);
+
+            void Add(ExcelFont excel, StyledRun run)
+            {
+                var own = LineReach.Of(excel, run.SizePt * shrunk, run.VertAlign, scale);
+                if (inLines && run.VertAlign == VertAlignKind.Superscript)
+                {
+                    own = own with { DownPt = LineReach.Of(excel, run.SizePt * shrunk, VertAlignKind.Baseline, scale).DownPt };
+                }
+
+                reach = reach is LineReach other ? other.With(own) : own;
+            }
+        }
+
+        return reaches;
+    }
+
+    /// <summary>How many lines a cell shows: as many as it takes to fill its height, and at least one.</summary>
+    /// <remarks>
+    /// Excel leaves out what comes behind them, and sets those it shows as though they were all: a text at the foot of a
+    /// row that is too low shows its first lines and not its last (measured, in all three alignments).
+    /// </remarks>
+    private static int ShownLines(List<LineReach> reaches, double heightPt)
+    {
+        double height = 0.0;
+        for (int line = 0; line < reaches.Count; line++)
+        {
+            height += reaches[line].HeightPt;
+            if (height >= heightPt)
+            {
+                return line + 1;
+            }
+        }
+
+        return reaches.Count;
+    }
+
+    /// <summary>How high above the foot of its row the last line of an upright text stands that is aligned with the bottom.</summary>
+    /// <param name="last">The last line that is drawn.</param>
+    /// <param name="baselinePt">The row's own baseline at full size (<see cref="PrintedGrid.BaselinePt"/>).</param>
+    /// <param name="pixelPt">One pixel of the page, in points of the sheet.</param>
+    /// <param name="inLines">Whether Excel lays the cell out as text in lines, which lifts it twice as far.</param>
+    /// <returns>The height in points of the sheet.</returns>
+    /// <remarks>
+    /// A part of it is counted in pixels of the page and does not shrink with its scale: two and a half of one line, two
+    /// of a text in lines. Read off nine scales from 100 to 10 %: within a pixel.
+    /// </remarks>
+    private static double FootPt(LineReach last, double baselinePt, double pixelPt, bool inLines)
+    {
+        const double Pixel = PrintedGrid.PrinterPixelPt;
+        if (inLines)
+        {
+            double own = last.DownPt + Pixel;
+            return own + (2.0 * Math.Max(0.0, baselinePt - own)) - (2.0 * (pixelPt - Pixel));
+        }
+
+        double atFullSize = last.DownPt - (LineReach.PaddingPx * (pixelPt - Pixel)) + Pixel;
+        return Math.Max(baselinePt - Pixel, atFullSize) - (2.5 * (pixelPt - Pixel));
+    }
+
+    /// <summary>Where the first line of an upright text begins (§8.3), as Excel sets it.</summary>
+    /// <param name="vertical">The alignment, its fallback taken.</param>
+    /// <param name="last">The last line that is drawn.</param>
+    /// <param name="blockHeight">The height of all that are.</param>
+    /// <param name="heightPt">The cell's height.</param>
+    /// <param name="footPt">How high above the foot of the row the last one stands (<see cref="FootPt"/>).</param>
+    /// <param name="pixelPt">One pixel of the page, in points of the sheet.</param>
+    /// <param name="inLines">Whether the lines are laid out at full size, without what they leave free on a smaller page.</param>
+    /// <returns>The top, in cell-local points; negative for a text that is higher than its cell.</returns>
+    private static double BlockTop(
+        VerticalAlignment vertical,
+        LineReach last,
+        double blockHeight,
+        double heightPt,
+        double footPt,
+        double pixelPt,
+        bool inLines)
+    {
+        double freePt = inLines ? LineReach.PaddingPx * (pixelPt - PrintedGrid.PrinterPixelPt) : 0.0;
+        return vertical switch
+        {
+            VerticalAlignment.Top => freePt,
+            VerticalAlignment.Center => ((heightPt - blockHeight) / 2.0) + freePt - (0.75 * (inLines ? PrintedGrid.PrinterPixelPt : pixelPt)),
+            _ => heightPt - footPt - (blockHeight - last.DownPt),
+        };
+    }
+
+    /// <summary>What an accounting underline of the cell's font runs under (FS-06 §8), cell-local.</summary>
+    /// <param name="segments">The display as it is drawn.</param>
+    /// <param name="display">The display it came from.</param>
+    /// <param name="filled">Whether the format fills the cell with a character.</param>
+    /// <param name="horizontal">§8.2's row, resolved.</param>
+    /// <param name="text">Where the text stands.</param>
+    /// <param name="widthPt">The cell's width.</param>
+    /// <param name="margins">What the text leaves free beside it.</param>
+    /// <param name="pixelPt">One printer pixel at the size the cell is laid out in.</param>
+    /// <param name="iconPt">What an icon takes off the left side.</param>
+    /// <param name="indentPt">The indent.</param>
+    /// <param name="advances">The advances of the cell's font.</param>
+    /// <returns>The box.</returns>
+    /// <remarks>
+    /// Read off eleven formats in two widths. A number without a fill is underlined where its digits are; everything else
+    /// from margin to margin, less what the format keeps free at either end.
+    /// </remarks>
+    private static ContentBox UnderlinedBox(
+        IReadOnlyList<OutSegment> segments,
+        CellDisplay display,
+        bool filled,
+        HorizontalRule horizontal,
+        ContentBox text,
+        double widthPt,
+        CellMargins margins,
+        double pixelPt,
+        double iconPt,
+        double indentPt,
+        CellAdvances advances)
+    {
+        double first = segments[0] is OutSkip opening ? advances.Of(opening.Ch) : 0.0;
+        double last = segments[^1] is OutSkip closing ? advances.Of(closing.Ch) : 0.0;
+        if (filled || display.Class != ValueClass.Number)
+        {
+            double left = margins.LeftPt + iconPt + first + (horizontal.Edge == ContentEdge.Left ? indentPt : 0.0);
+            double right = widthPt - margins.LeftPt + (UnderlinePastPx * pixelPt) - last - (horizontal.Edge == ContentEdge.Right ? indentPt : 0.0);
+            return new ContentBox(left, Math.Max(0.0, right - left));
+        }
+
+        double behind = 0.0;
+        for (int at = segments.Count - 1; at >= 0; at--)
+        {
+            switch (segments[at])
+            {
+                case OutSkip skip:
+                    behind += advances.Of(skip.Ch);
+                    break;
+
+                case OutText part:
+                    for (int index = part.Text.Length - 1; index >= 0; index--)
+                    {
+                        if (char.IsAsciiDigit(part.Text[index]))
+                        {
+                            return Digits();
+                        }
+
+                        behind += advances.Of(part.Text[index]);
+                    }
+
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        // The hashes in place of a number, and a format that shows none of its digits.
+        return text;
+
+        ContentBox Digits()
+        {
+            if (behind == 0.0)
+            {
+                return text;
+            }
+
+            double before = segments[0] is OutText { Text: [char sign, ..] } && !char.IsAsciiDigit(sign) ? advances.Of(sign) : first;
+            return new ContentBox(text.LeftPt + before, Math.Max(0.0, text.WidthPt - before - behind));
+        }
+    }
 
     /// <summary>
     /// FS-03 §8.6's stacked branch — <c>@textRotation="255"</c> — as one column of upright grapheme
@@ -1590,7 +1941,7 @@ internal sealed class CellContentLayout
         // stacked cell's allowed rect is. Every cluster sits inside the column by construction — it
         // is centred on the axis by an advance no wider than the column — so the block's own extremes
         // are the column's.
-        IrRect allowed = AllowedRect(site, inner.LeftPt, inner.WidthPt, SpillExtent.None);
+        IrRect allowed = AllowedRect(site, inner.LeftPt, inner.WidthPt);
         IrRect? clip = ContentGeometry.Fits(
             leftPt, leftPt + blockWidthPt, stackTopPt, stackTopPt + blockHeightPt, allowed)
             ? null
@@ -1779,19 +2130,6 @@ internal sealed class CellContentLayout
 
         return text.ToString();
     }
-
-    /// <summary>
-    /// <see cref="TextShaper.Measure"/> bound to one cell's location — the probe route §8.1's width
-    /// rule and §8.7's search share.
-    /// </summary>
-    /// <remarks>
-    /// <c>Measure</c> and not <c>ShapeCell</c>, and for the reason <see cref="FixedWidth"/> gives at
-    /// length: a probe records none of FS-06 §6.7's per-cell entries, so §8.7's twenty-odd
-    /// measurements of sizes the page never draws leave nothing in the report, and the one shaping
-    /// that does draw records them once.
-    /// </remarks>
-    private Func<IReadOnlyList<StyledRun>, double> Measurer(ReportLocation location) =>
-        runs => _shaper.Measure(runs, location).AdvancePt;
 
     /// <summary>The per-cell entries §8.5 and §8.7 owe, at the decisions this pass made.</summary>
     /// <param name="wraps">Whether §8.5's fill was asked for (<see cref="WrapApplies"/>).</param>
@@ -2008,6 +2346,10 @@ internal sealed class CellContentLayout
             ? text.Value
             : null;
 
+    /// <summary>Whether the text has runs of its own, which Excel lays out as text in lines (§8.3).</summary>
+    private static bool HasRuns(IReadOnlyList<OutSegment> segments, ModelValue value, CellDisplay display) =>
+        RichRuns(segments, value, display) is { Runs: not ([] or [{ Props: null }]) };
+
     /// <summary>
     /// §8.6's entry for a stacked cell: <c>F-LAY-stacked</c>, <c>rendered</c> unless FS-06 §9's
     /// one-font signature cost the cell its rich runs.
@@ -2146,7 +2488,7 @@ internal sealed class CellContentLayout
         CellFont font = _fonts.Normal;
         return _fonts.ExcelOf(_fonts.Resolve(font.Key, location)).PrintedAdvancePx(' ', font.SizePt) is int px
             ? px * PrintedGrid.PrinterPixelPt
-            : new CellAdvances(_shaper, font, null, location).Of(' ');
+            : new CellAdvances(new PrintedText(_shaper, _fonts, _widths, 1.0, location), font, null).Of(' ');
     }
 
     /// <summary>
@@ -2156,79 +2498,71 @@ internal sealed class CellContentLayout
     /// Measured through <see cref="TextShaper.Measure"/>, which records none of FS-06 §6.7's per-cell entries and
     /// names no other font it takes a character from (§6.4): the cell may yet show something else.
     /// </remarks>
-    private Func<double, double> FixedWidth(
+    private static Func<double, double> FixedWidth(
         IReadOnlyList<OutSegment> segments,
         ModelValue value,
         CellDisplay display,
         CellFont font,
         CellAdvances advances,
-        ReportLocation location)
+        PrintedText printed)
     {
         var pieces = Pieces.Of(WithoutFill(segments), value, display, font, advances, fill: null, feeds: false);
-        return sizePt => pieces.WidestAt(sizePt, Measurer(location));
+        return sizePt => pieces.WidestAt(sizePt, printed.WidthPt);
     }
 
     /// <summary>The display with its fill expanded over what the fixed text leaves of the width (FS-02 §17).</summary>
     /// <param name="segments">The display FS-02 rendered, or the hashes in its place.</param>
-    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
+    /// <param name="innerWidth">§8.1's <c>wIn</c>, less the indent.</param>
     /// <param name="advance">The advance of one character in the cell font, in points.</param>
-    /// <returns>The display the cell draws: nothing here is unresolved.</returns>
-    /// <exception cref="ArgumentNullException">
-    /// <paramref name="segments"/> or <paramref name="advance"/> is <see langword="null"/>.
-    /// </exception>
-    internal static IReadOnlyList<OutSegment> Filled(
+    /// <returns>The display the cell draws, with nothing unresolved, and what is left behind the last copy.</returns>
+    /// <remarks>
+    /// A character without a width is no error: a format may carry a zero-width space as its fill, as a skip or between its
+    /// digits. Such a display is drawn without the fill, which the resolver cannot be asked for.
+    /// </remarks>
+    private static (IReadOnlyList<OutSegment> Segments, FillGap Gap) Filled(
         IReadOnlyList<OutSegment> segments,
         double innerWidth,
         Func<char, double> advance)
     {
-        ArgumentNullException.ThrowIfNull(segments);
-        ArgumentNullException.ThrowIfNull(advance);
+        int at = 0;
+        while (at < segments.Count && segments[at] is not OutFill)
+        {
+            at++;
+        }
 
-        return HasFill(segments) ? Expanded(segments, innerWidth, advance) : segments;
+        if (at == segments.Count)
+        {
+            return (segments, default);
+        }
+
+        if (!Measurable(segments, advance))
+        {
+            return (WithoutFill(segments), default);
+        }
+
+        double taken = 0.0;
+        foreach (OutSegment segment in segments)
+        {
+            taken += segment switch
+            {
+                OutText text => text.Text.Sum(advance),
+                OutSkip skip => advance(skip.Ch),
+                _ => 0.0,
+            };
+        }
+
+        double room = Math.Max(0.0, innerWidth - taken);
+        IReadOnlyList<OutSegment> copies = SegmentFillResolver.Resolve([segments[at]], room + LayoutConstants.Eps, advance);
+        double filled = copies.Sum(copy => ((OutText)copy).Text.Sum(advance));
+        return (
+            [.. segments.Take(at), .. copies, .. segments.Skip(at + 1)],
+            new FillGap(at + copies.Count, Math.Max(0.0, room - filled)));
     }
 
-    /// <summary>
-    /// FS-02 §17's <b>Fill</b> expansion of a display's fill — or the display with the fill dropped,
-    /// where the resolver's argument contract cannot be met.
-    /// </summary>
-    /// <param name="segments">The display, which carries exactly one <see cref="OutFill"/>.</param>
-    /// <param name="innerWidth">§8.1's <c>wIn</c>.</param>
-    /// <param name="advance">The cell font's shaped advance of one character.</param>
-    /// <returns>The resolved display.</returns>
-    /// <remarks>
-    /// <para>
-    /// §8.1: <c>copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char)))</c>, which is the
-    /// resolver's <c>floor((A − W) / adv)</c> at <c>A = wIn + EPS</c>. The count is FS-02's
-    /// arithmetic and is not re-derived here.
-    /// </para>
-    /// <para>
-    /// <b>The guard is every character the resolver measures, not just the fill's.</b>
-    /// <c>SegmentFillResolver.Resolve</c> asks the delegate for the fill character <em>and</em> for
-    /// every character of every <see cref="OutText"/> and every <see cref="OutSkip"/> — its rule 2
-    /// sum — and refuses an advance that is not finite and positive, which its own argument contract
-    /// states outright. The advances this stage supplies are shaped ones, and a shaped advance is
-    /// legitimately <b>zero</b> for a character that occupies no width: a soft hyphen, a zero-width
-    /// space or joiner, a combining mark. Those are reachable from an ordinary workbook — a format
-    /// code may carry any of them as a literal, a <c>_</c> skip subject or the <c>*</c> character
-    /// itself — so asking the resolver about one would be this stage breaking a contract it was
-    /// handed, and the conversion would end in an <see cref="ArgumentOutOfRangeException"/> rather
-    /// than a page.
-    /// </para>
-    /// <para>
-    /// The disposition is the one §8.1's silence already implies for the fill character alone: §17
-    /// divides by an advance and states nothing for zero, and a character of no width contributes 0
-    /// to rule 2's <c>W</c> either way — so dropping the fill changes no count and draws every
-    /// character the display actually carries. Nothing visible is approximated by it and no W3xxx
-    /// row describes it, so nothing is reported (CONTRIBUTING.md's warning-codes rule).
-    /// </para>
-    /// </remarks>
-    private static IReadOnlyList<OutSegment> Expanded(
-        IReadOnlyList<OutSegment> segments,
-        double innerWidth,
-        Func<char, double> advance) =>
-        Measurable(segments, advance)
-            ? SegmentFillResolver.Resolve(segments, innerWidth + LayoutConstants.Eps, advance)
-            : WithoutFill(segments);
+    /// <summary>What a format's fill leaves over: less than one copy, and it stands behind the last one (measured).</summary>
+    /// <param name="Before">The segment it stands in front of.</param>
+    /// <param name="WidthPt">Its width; zero for a display without a fill.</param>
+    private readonly record struct FillGap(int Before, double WidthPt);
 
     /// <summary>
     /// Whether every character <c>SegmentFillResolver.Resolve</c> would measure has a positive
@@ -2438,19 +2772,20 @@ internal sealed class CellContentLayout
     /// </remarks>
     private sealed class CellAdvances
     {
-        private readonly TextShaper _shaper;
+        private readonly PrintedText _text;
         private readonly CellFont _font;
         private readonly uint? _colorOverride;
-        private readonly ReportLocation _location;
         private readonly Dictionary<(char Character, double SizePt), double> _measured = [];
 
-        internal CellAdvances(TextShaper shaper, CellFont font, uint? colorOverride, ReportLocation location)
+        internal CellAdvances(PrintedText text, CellFont font, uint? colorOverride)
         {
-            _shaper = shaper;
+            _text = text;
             _font = font;
             _colorOverride = colorOverride;
-            _location = location;
         }
+
+        /// <summary>What the tabs of a line take of its room (<see cref="PrintedText.HiddenPt"/>).</summary>
+        internal double HiddenPt(IReadOnlyList<StyledRun> runs) => _text.HiddenPt(runs);
 
         /// <summary>The advance at the cell font's own size — FS-02 §17's <c>adv(char)</c>.</summary>
         internal double Of(char character) => Of(character, _font.SizePt);
@@ -2469,9 +2804,7 @@ internal sealed class CellContentLayout
         {
             if (!_measured.TryGetValue((character, sizePt), out double advance))
             {
-                advance = _shaper.Measure(
-                    [CellFonts.Run(character.ToString(), _font with { SizePt = sizePt }, _colorOverride, props: null)],
-                    _location).AdvancePt;
+                advance = _text.WidthPt([CellFonts.Run(character.ToString(), _font with { SizePt = sizePt }, _colorOverride, props: null)]);
                 _measured.Add((character, sizePt), advance);
             }
 
@@ -2490,11 +2823,13 @@ internal sealed class CellContentLayout
         private const char NoSkip = '\0';
 
         private readonly List<List<Piece>> _lines;
+        private readonly List<StyledRun?> _feeds;
         private readonly CellAdvances _advances;
         private readonly double _sizePt;
 
         private Pieces(
             List<List<Piece>> lines,
+            List<StyledRun?> feeds,
             IReadOnlyList<IReadOnlyList<StyledRun>> segments,
             IReadOnlyList<IReadOnlyList<RunDecoration>> decorations,
             CellAdvances advances,
@@ -2502,6 +2837,7 @@ internal sealed class CellContentLayout
             bool softBreakTaken)
         {
             _lines = lines;
+            _feeds = feeds;
             Segments = segments;
             Decorations = decorations;
             _advances = advances;
@@ -2547,6 +2883,14 @@ internal sealed class CellContentLayout
         /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
         internal int LineCount => _lines.Count;
 
+        /// <summary>What each line is written in, in order.</summary>
+        internal List<CellLine> Lines() =>
+        [
+            .. _lines.Select((line, index) => new CellLine(
+                [.. line.Where(static piece => piece.Segment >= 0).SelectMany(piece => Segments[piece.Segment])],
+                _feeds[index])),
+        ];
+
         /// <summary>
         /// Whether §8.5 step 2's fill divided one of step 1's segments into more than one line —
         /// the first arm of the section's own test for a cell that <b>needed</b> a soft break.
@@ -2570,9 +2914,14 @@ internal sealed class CellContentLayout
         /// </remarks>
         internal string Text() => string.Concat(Segments.SelectMany(static segment => segment).Select(static run => run.Text));
 
-        /// <summary>Text as the page shows it: a line feed ends a line in a cell that wraps, and is nothing in another.</summary>
-        private static string Drawn(string text, bool feeds) =>
-            feeds ? text : text.Replace(CellLines.HardBreakText, string.Empty, StringComparison.Ordinal);
+        /// <summary>Text as the page shows it: a line feed ends a line in a cell that wraps, and is like a tab in another.</summary>
+        private static string Drawn(string text, bool feeds) => feeds ? text : text.Replace(CellLines.HardBreak, CellLines.Tab);
+
+        /// <summary>The runs of a line as they are printed: with a hyphen for each soft one.</summary>
+        private static List<StyledRun> Printed(List<StyledRun> line) =>
+            line.Exists(static run => run.Text.Contains(CellLines.SoftHyphen, StringComparison.Ordinal))
+                ? [.. line.Select(static run => run with { Text = run.Text.Replace(CellLines.SoftHyphen, '-') })]
+                : line;
 
         /// <summary>Divides a display into lines, and each line into pieces.</summary>
         /// <remarks>
@@ -2649,9 +2998,11 @@ internal sealed class CellContentLayout
             CellFont font,
             CellAdvances advances,
             LineFill? fill,
-            bool feeds)
+            bool feeds,
+            FillGap gap = default)
         {
             List<List<Piece>> lines = [];
+            List<StyledRun?> ends = [];
             List<Piece> current = [];
             List<IReadOnlyList<StyledRun>> texts = [];
             List<IReadOnlyList<RunDecoration>> decorations = [];
@@ -2661,6 +3012,12 @@ internal sealed class CellContentLayout
 
             for (int at = 0; at < segments.Count; at++)
             {
+                // Not in a cell that wraps, where the line it would stand on is not known yet.
+                if (at == gap.Before && gap.WidthPt > 0.0 && fill is null)
+                {
+                    current.Add(new Piece(-1, NoSkip, gap.WidthPt));
+                }
+
                 OutSegment segment = segments[at];
                 switch (segment)
                 {
@@ -2693,18 +3050,20 @@ internal sealed class CellContentLayout
                             && CellLines.OpensItsOwnLine(runs, seam, share))
                         {
                             lines.Add(current);
+                            ends.Add(null);
                             current = [];
                             share = share with { ConsumedPt = 0.0 };
                         }
 
                         List<List<StyledRun>> divided = CellLines.Lines(
-                            runs, fill, share, out bool broke, out List<List<int>> sources);
+                            runs, fill, share, out bool broke, out List<List<int>> sources, out List<StyledRun?> fed);
                         softBreakTaken |= broke;
                         for (int line = 0; line < divided.Count; line++)
                         {
                             if (line > 0)
                             {
                                 lines.Add(current);
+                                ends.Add(fed[line - 1]);
                                 current = [];
                             }
 
@@ -2713,9 +3072,30 @@ internal sealed class CellContentLayout
                             // and the line's existence is carried by the entry in `lines`.
                             if (divided[line].Count > 0)
                             {
-                                current.Add(new Piece(texts.Count, NoSkip));
-                                texts.Add(divided[line]);
-                                decorations.Add([.. sources[line].Select(source => asked[source])]);
+                                // What a tab takes stands behind the run it is in (measured), so such a run ends a piece.
+                                List<StyledRun> written = Printed(divided[line]);
+                                for (int first = 0; first < written.Count;)
+                                {
+                                    int end = first + 1;
+                                    while (end < written.Count && !written[end - 1].Text.Contains(CellLines.Tab, StringComparison.Ordinal))
+                                    {
+                                        end++;
+                                    }
+
+                                    bool opens = !CarriesText(current);
+                                    IReadOnlyList<StyledRun> printed = PrintedText.TabsApart(written[first..end], out IReadOnlyList<int> cut);
+                                    List<int> origins = sources[line][first..end];
+                                    current.Add(new Piece(texts.Count, NoSkip));
+                                    texts.Add(printed);
+                                    decorations.Add([.. cut.Select((from, run) => opens && run == 0 ? asked[origins[from]] : InsideLine(asked[origins[from]]))]);
+                                    double hiddenPt = advances.HiddenPt(printed);
+                                    if (hiddenPt > 0.0)
+                                    {
+                                        current.Add(new Piece(-1, NoSkip, hiddenPt));
+                                    }
+
+                                    first = end;
+                                }
                             }
                         }
 
@@ -2737,8 +3117,15 @@ internal sealed class CellContentLayout
             }
 
             lines.Add(current);
-            return new Pieces(lines, texts, decorations, advances, font.SizePt, softBreakTaken);
+            ends.Add(null);
+            return new Pieces(lines, ends, texts, decorations, advances, font.SizePt, softBreakTaken);
         }
+
+        /// <summary>An accounting underline crosses the whole cell: one for each line is all of it.</summary>
+        private static RunDecoration InsideLine(RunDecoration asked) =>
+            asked.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting
+                ? asked with { Underline = UnderlineKind.None }
+                : asked;
 
         /// <summary>
         /// The width the line a piece is about to be appended to already carries, in points — what
@@ -2782,9 +3169,9 @@ internal sealed class CellContentLayout
             double consumed = 0.0;
             foreach (Piece piece in current)
             {
-                consumed += piece.Segment < 0
-                    ? advances.Of(piece.Skip, sizePt)
-                    : step2.Measure(texts[piece.Segment]);
+                consumed += piece.Segment >= 0 ? step2.Measure(texts[piece.Segment])
+                    : piece.Skip == NoSkip ? 0.0
+                    : advances.Of(piece.Skip, sizePt) * step2.PerPt;
             }
 
             return consumed;
@@ -2841,7 +3228,7 @@ internal sealed class CellContentLayout
             CellAdvances advances,
             double sizePt)
         {
-            if (fill is null)
+            if (fill is not LineFill step2)
             {
                 return 0.0;
             }
@@ -2857,7 +3244,7 @@ internal sealed class CellContentLayout
                 reserved += advances.Of(skip.Ch, sizePt);
             }
 
-            return reserved;
+            return reserved * step2.PerPt;
         }
 
         /// <summary>
@@ -3073,7 +3460,8 @@ internal sealed class CellContentLayout
         /// one FS-02 §17's fill and hash rules already made.
         /// </para>
         /// </remarks>
-        private double SkipWidth(Piece piece, double sizePt) => _advances.Of(piece.Skip, sizePt);
+        private double SkipWidth(Piece piece, double sizePt) =>
+            piece.Skip == NoSkip ? piece.GapPt * sizePt / _sizePt : _advances.Of(piece.Skip, sizePt);
 
         /// <summary>
         /// One piece of a line: a text segment's index, or −1 with the character an FS-02 §17 skip
@@ -3085,6 +3473,9 @@ internal sealed class CellContentLayout
         /// captured here would be the one size a shrunk cell is not drawn at — see
         /// <see cref="SkipWidth"/>.
         /// </remarks>
-        private readonly record struct Piece(int Segment, char Skip);
+        /// <param name="Segment">The text segment's index, or −1.</param>
+        /// <param name="Skip">The skip's character; <see cref="NoSkip"/> for text and for a gap.</param>
+        /// <param name="GapPt">What a fill left over (<see cref="FillGap"/>) or tabs take, at the cell font's own size.</param>
+        private readonly record struct Piece(int Segment, char Skip, double GapPt = 0.0);
     }
 }

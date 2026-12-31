@@ -46,8 +46,8 @@ public sealed class HalignFillFixtureTests
         int drawn = 0;
         for (int column = 0; column < ColumnWidthsPt.Length; column++)
         {
-            double innerLeft = left + LayoutConstants.HorizontalTextInsetPt;
-            double innerWidth = ColumnWidthsPt[column] - (2.0 * LayoutConstants.HorizontalTextInsetPt);
+            double innerLeft = left + OnPaper.TextInsetPt;
+            double innerWidth = ColumnWidthsPt[column] - (2.0 * OnPaper.TextInsetPt);
             int expected = (int)Math.Floor((innerWidth + Eps) / advance);
 
             IReadOnlyList<PageText> inColumn =
@@ -84,7 +84,7 @@ public sealed class HalignFillFixtureTests
 
         foreach (double widthPt in ColumnWidthsPt)
         {
-            double innerWidth = widthPt - (2.0 * LayoutConstants.HorizontalTextInsetPt);
+            double innerWidth = widthPt - (2.0 * OnPaper.TextInsetPt);
             double exact = innerWidth / advance;
             (exact - Math.Floor(exact)).ShouldBeGreaterThan(2.0 * Eps / advance, $"column of {widthPt} pt");
         }
@@ -98,10 +98,10 @@ public sealed class HalignFillFixtureTests
         var run = AlignmentRun.Of(Fixture);
         double advance = run.AllDrawing(AlignmentFixtures.FillText)[0].AdvancePt;
 
-        double lastInnerWidth = ColumnWidthsPt[^1] - (2.0 * LayoutConstants.HorizontalTextInsetPt);
+        double lastInnerWidth = ColumnWidthsPt[^1] - (2.0 * OnPaper.TextInsetPt);
         lastInnerWidth.ShouldBeLessThan(advance);
 
-        double lastInnerLeft = AlignmentRun.BodyLeftPt + ColumnWidthsPt[..^1].Sum() + LayoutConstants.HorizontalTextInsetPt;
+        double lastInnerLeft = AlignmentRun.BodyLeftPt + ColumnWidthsPt[..^1].Sum() + OnPaper.TextInsetPt;
         run.Texts.Any(text => text.XPt >= lastInnerLeft - Eps).ShouldBeFalse();
     }
 

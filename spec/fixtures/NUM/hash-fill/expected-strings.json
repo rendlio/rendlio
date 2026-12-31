@@ -98,7 +98,7 @@
         ],
         "class": "Text",
         "colorOverride": null,
-        "numericHashEligible": false,
+        "numericHashEligible": true,
         "warnings": []
       }
     },

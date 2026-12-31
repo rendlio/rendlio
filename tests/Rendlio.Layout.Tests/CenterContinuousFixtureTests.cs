@@ -138,11 +138,10 @@ public sealed class CenterContinuousFixtureTests
         wide.AdvancePt.ShouldBeGreaterThan(AlignmentRun.InnerWidth(1, Width));
         wide.AdvancePt.ShouldBeLessThan(AlignmentRun.InnerWidth(2, Width));
 
-        // The `Run` page's anchors span three and four columns, so each fits its union and no cell
-        // of that page owes the wrapper: its only clip is §12's page body frame.
+        // The `Run` page's anchors span three and four columns, so where one is cut it is at the union's edges.
         IrRect[] onRun = [.. run.Run.Result.Ir.Pages[RunStrip].Ops.OfType<IrClipRectOp>().Select(static op => op.Rect)];
-        onRun.ShouldHaveSingleItem();
         onRun[0].X.ShouldBe(AlignmentRun.BodyLeftPt - OnPaper.InsetPt, tolerance: Eps);
+        onRun[1].W.ShouldBe((3.0 * Width) - (2.0 * MergeSpillRun.ClipInsetPt), tolerance: Eps);
 
         // On the `Stops` page two runs are the anchor alone, so the text overhangs its union on both
         // sides and each owes a wrapper — clipped to the union, which for a run of one cell is that
@@ -151,14 +150,14 @@ public sealed class CenterContinuousFixtureTests
         [
             .. run.Run.Result.Ir.Pages[StopsStrip].Ops.OfType<IrClipRectOp>()
                 .Select(static op => op.Rect)
-                .Where(rect => rect.X > AlignmentRun.BodyLeftPt + Eps),
+                .Where(static rect => Math.Abs(rect.X - AlignmentRun.BodyLeftPt - MergeSpillRun.ClipInsetPt) < Eps && rect.W < Width),
         ];
 
         onStops.Length.ShouldBe(2);
         foreach (IrRect clip in onStops)
         {
-            clip.X.ShouldBe(AlignmentRun.InnerLeft(0, Width), tolerance: Eps);
-            clip.W.ShouldBe(AlignmentRun.InnerWidth(1, Width), tolerance: Eps);
+            clip.X.ShouldBe(AlignmentRun.BodyLeftPt + MergeSpillRun.ClipInsetPt, tolerance: Eps);
+            clip.W.ShouldBe(Width - (2.0 * MergeSpillRun.ClipInsetPt), tolerance: Eps);
         }
 
         // And the clipped anchors do overhang: centred, so half of the excess on each side.
@@ -193,7 +192,7 @@ public sealed class CenterContinuousFixtureTests
         run.Run.Parse.ParseReport.Warnings.ShouldBeEmpty();
     }
 
-    /// <summary>§8.2's <c>center</c>: the block's centre is the box's centre.</summary>
+    /// <summary>§8.2's <c>center</c>: the block's centre is four printer pixels right of the box's.</summary>
     private static void Centred(PageText text, double innerLeft, double innerWidth) =>
-        (text.XPt + (text.AdvancePt / 2.0)).ShouldBe(innerLeft + (innerWidth / 2.0), tolerance: Eps);
+        (text.XPt + (text.AdvancePt / 2.0)).ShouldBe(innerLeft + (innerWidth / 2.0) + OnPaper.CentredTextShiftPt, tolerance: Eps);
 }

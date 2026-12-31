@@ -45,7 +45,7 @@ public sealed class HeaderFooterComposerTests
         IrPage page = Layout(Sheet("&LHello", "&LBye")).Result.Ir.Pages.ShouldHaveSingleItem();
 
         page.Ops.Select(static op => op.Op)
-            .ShouldBe(["fillRect", "text", "save", "clipRect", "text", "restore", "text"]);
+            .ShouldBe(["fillRect", "text", "save", "clipRect", "save", "clipRect", "text", "restore", "restore", "text"]);
         page.Ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Hello", "x", "Bye"]);
 
         // Named literally, so that it cannot drift into agreement with a wrong frame.
@@ -68,8 +68,8 @@ public sealed class HeaderFooterComposerTests
             media: PictureFramePainterTests.Media(Logo));
 
         result.Ir.Pages.Count.ShouldBe(2);
-        result.Ir.Pages[0].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "image", "save", "clipRect", "text", "restore"]);
-        result.Ir.Pages[1].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "save", "clipRect", "text", "restore", "image"]);
+        result.Ir.Pages[0].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "image", "save", "clipRect", "save", "clipRect", "text", "restore", "restore"]);
+        result.Ir.Pages[1].Ops.Select(static op => op.Op).ShouldBe(["fillRect", "save", "clipRect", "save", "clipRect", "text", "restore", "restore", "image"]);
         result.Ir.Pages[0].Ops.OfType<IrImageOp>().ShouldHaveSingleItem().Rect.H.ShouldBe(PageHeight, tolerance: 4.0);
     }
 
@@ -87,9 +87,9 @@ public sealed class HeaderFooterComposerTests
         IrPage page = Layout([sheet], LayoutEngineRun.Options, Bordered()).Result.Ir.Pages.ShouldHaveSingleItem();
 
         page.Ops.Select(static op => op.Op)
-            .ShouldBe(["fillRect", "text", "save", "clipRect", "line", "text", "restore"]);
+            .ShouldBe(["fillRect", "text", "save", "clipRect", "line", "save", "clipRect", "text", "restore", "restore"]);
 
-        page.InsideTheBodyClip().Select(static op => op.Op).ShouldBe(["line", "text"]);
+        page.InsideTheBodyClip().Select(static op => op.Op).ShouldBe(["line", "save", "clipRect", "text", "restore"]);
         IrTextOp header = page.UnderTheBody().ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>();
         header.Unicode.ShouldBe("Hello");
 
@@ -97,7 +97,7 @@ public sealed class HeaderFooterComposerTests
         // than off a repeated constant: the stroke lies within the body the clip states, the cell's
         // glyphs do too, and the header's baseline is above all of it — in §5.4's band, which is why
         // §12 puts it outside.
-        IrRect body = page.Ops.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect;
+        IrRect body = page.Ops.OfType<IrClipRectOp>().First().Rect;
         IrLineOp stroke = page.Ops.OfType<IrLineOp>().ShouldHaveSingleItem();
 
         stroke.Y1.ShouldBeInRange(body.Y, body.Y + body.H);
@@ -448,7 +448,7 @@ public sealed class HeaderFooterComposerTests
         // header run was ever shaped". It says the opposite now, and deliberately: the one face is
         // the cell's, and it is asserted here so that a header leaking into it would still be a red.
         result.Ir.Pages.ShouldAllBe(static page => page.OutsideTheBodyClip().Count == 0);
-        result.Ir.Pages.ShouldAllBe(static page => page.InsideTheBodyClip().Count == 1);
+        result.Ir.Pages.ShouldAllBe(static page => page.InsideTheBodyClip().OfType<IrTextOp>().Count() == 1);
         result.Ir.Fonts.ShouldHaveSingleItem();
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Hf);
         report.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_HfVariants);
@@ -675,12 +675,12 @@ public sealed class HeaderFooterComposerTests
     public void Superscript_and_subscript_exclude_each_other_and_go_through_FS06_section_7()
     {
         // §11.1 rule 5: "X and Y are mutually exclusive: enabling one disables the other". &X then &Y
-        // is a subscript; one more &Y is back on the baseline. FS-06 §7: 2/3 size, +0.25 × size down.
+        // is a subscript; one more &Y is back on the baseline. FS-06 §7: 2/3 size, +0.2 × size down.
         IrTextOp[] ops = Text(Layout(Sheet("&L&X&Ysub&Ybase")));
 
         ops.Select(static op => op.Unicode).ShouldBe(["sub", "base"]);
         ops[0].SizePt.ShouldBe(NormalSize * 2.0 / 3.0, tolerance: 1e-9);
-        ops[0].YBaselinePt.ShouldBe(ops[1].YBaselinePt + (0.25 * NormalSize), tolerance: 1e-9);
+        ops[0].YBaselinePt.ShouldBe(ops[1].YBaselinePt + (0.2 * NormalSize), tolerance: 1e-9);
         ops[1].SizePt.ShouldBe(NormalSize);
     }
 

@@ -85,15 +85,20 @@ public sealed class CellContentLinesTests
     }
 
     [Theory]
-    [InlineData("one\ntwo", "onetwo")]
-    [InlineData("\none", "one")]
+    [InlineData("one\ntwo", "one two")]
+    [InlineData("\none", " one")]
     public void A_hard_break_is_nothing_in_a_cell_that_does_not_wrap(string text, string drawn)
     {
-        // Measured (§8.5, OPEN-7): it ends no line and takes no width.
+        // Measured (§8.5, OPEN-7): it ends no line and moves nothing. In the text of the PDF it is a blank of no width.
         Laid laid = Lay(TestSheets.Text("A1", text), Xf());
 
         laid.Content.LineCount.ShouldBe(1);
-        laid.Texts.ShouldBe([drawn]);
+        string.Concat(laid.Texts).ShouldBe(drawn);
+        for (int op = 1; op < laid.Ops.Count; op++)
+        {
+            double before = laid.Texts[op - 1] == " " ? 0.0 : laid.Ops[op - 1].Glyphs.Sum(static glyph => glyph.AdvPt);
+            (laid.Ops[op].XPt - laid.Ops[op - 1].XPt).ShouldBe(before, 1e-9);
+        }
     }
 
     [Theory]

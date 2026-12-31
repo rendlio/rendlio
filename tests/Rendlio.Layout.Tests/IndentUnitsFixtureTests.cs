@@ -61,12 +61,15 @@ public sealed class IndentUnitsFixtureTests
                     .ElementAt(indent <= 4 ? indent - 1 : 0);
 
                 cell.XPt.ShouldBe(
-                    AlignmentRun.InnerLeft(column, Width) + (indent * unit),
+                    AlignmentRun.InnerLeft(column, Width) - OnPaper.TextInsetPt + Margins[font] + (indent * unit),
                     tolerance: Eps,
                     $"font {font} indent {indent}");
             }
         }
     }
+
+    /// <summary>What a text leaves free on the left in each of the fixture's three fonts (§8.1).</summary>
+    private static readonly double[] Margins = [OnPaper.TextInsetPt, 2.76, 2.04];
 
     /// <summary>The advance as Excel counts it: whole pixels of the printer (§8.4).</summary>
     private static double InPixels(double advancePt) =>
@@ -120,7 +123,7 @@ public sealed class IndentUnitsFixtureTests
         double[] measured =
         [
             .. Enumerable.Range(0, AlignmentFixtures.IndentFonts.Count)
-                .Select(font => InFont(run, font, page: 0)[0].XPt - AlignmentRun.InnerLeft(0, Width)),
+                .Select(font => InFont(run, font, page: 0)[0].XPt - AlignmentRun.InnerLeft(0, Width) + OnPaper.TextInsetPt - Margins[font]),
         ];
 
         measured.ShouldAllBe(offset => Math.Abs(offset - unit) < Eps);

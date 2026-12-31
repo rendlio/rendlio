@@ -8,15 +8,27 @@ public sealed class ExcelFontsTests
 {
     [Theory]
 
-    // Digit on the display and on the printer, an empty row on the display and on the printer.
-    [InlineData("Calibri", 11.0, 13, 47, 34, 121)]
-    [InlineData("Arial", 10.0, 13, 46, 29, 103)]
-    [InlineData("Times New Roman", 12.0, 14, 50, 36, 126)]
-    [InlineData("Verdana", 10.0, 15, 53, 29, 108)]
+    // Digit on the display and on the printer, an empty row on the display and on the printer, and how much of the
+    // display's row is below the baseline.
+    [InlineData("Calibri", 11.0, 13, 47, 34, 121, 7)]
+    [InlineData("Arial", 10.0, 13, 46, 29, 103, 5)]
+    [InlineData("Times New Roman", 12.0, 14, 50, 36, 126, 7)]
+    [InlineData("Verdana", 10.0, 15, 53, 29, 108, 5)]
     public void The_grid_of_a_font_is_the_one_Excel_makes(
-        string family, double sizePt, int digitPx, int printedDigitPx, int linePx, int printedLinePx) =>
+        string family, double sizePt, int digitPx, int printedDigitPx, int linePx, int printedLinePx, int descentPx) =>
         PrintedGrid.For(GridFonts.Font(family, "Carlito"), sizePt)
-            .ShouldBe(new PrintedGrid(digitPx, printedDigitPx, linePx, printedLinePx));
+            .ShouldBe(new PrintedGrid(digitPx, printedDigitPx, linePx, printedLinePx) { DisplayDescentPx = descentPx });
+
+    [Theory]
+
+    // On a page of 66 %, 11 pt are 7.25 pt and not 7.26; 11 pt at 90 % are 9.9 pt whichever way the product is rounded.
+    [InlineData(11.0 * 0.66, 60)]
+    [InlineData(7.26, 60)]
+    [InlineData(7.3, 61)]
+    [InlineData(11.0 * 0.9, 83)]
+    [InlineData(0.01, 1)]
+    public void A_size_counts_in_twentieths_of_a_point(double sizePt, int printedPx) =>
+        ExcelFont.EmPx(sizePt, PrintedGrid.PrinterDpi).ShouldBe(printedPx);
 
     [Fact]
     public void The_table_is_keyed_on_the_family_the_file_names_and_not_on_the_face_that_is_drawn()

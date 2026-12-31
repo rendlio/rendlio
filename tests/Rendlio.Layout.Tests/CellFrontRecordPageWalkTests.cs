@@ -168,12 +168,9 @@ public sealed class CellFrontRecordPageWalkTests
             .Select(static line => line.Trim())
             .ShouldBe(
                 [
-                    "ShapedCell shaped = _shaper.ShapeCell(pieces.SegmentsAt(sizePt / font.SizePt), location, record.Occasion);",
                     "ShapedVerticalText stack = _shaper.ShapeVertical(",
                     "? _decorator.DecorateStack(",
                     "IReadOnlyList<IReadOnlyList<IrOp>> painted = _decorator.DecorateCell(decorated, location, occasion);",
-                    "runs => _shaper.Measure(runs, location).AdvancePt;",
-                    "advance = _shaper.Measure(",
                 ],
                 "This pass reaches FS-06's fronts somewhere new, or one of the reaches changed shape. "
                 + "Three of them record per-cell entries at the cell's location and each must be "

@@ -81,9 +81,9 @@ public sealed partial class WrapShrinkFixtureTests
 
         Advance(ops[2]).ShouldBeGreaterThan(ShrinkInnerWidths[2]);
 
-        // One cell clip on the page, and it is the third column's inner box.
+        // One cell clip on the page, four printer pixels inside the third column on either side.
         IrRect clip = CellClips(WrapShrinkFixtures.ShrinkToFit, page: 0).ShouldHaveSingleItem();
-        clip.W.ShouldBe(ShrinkInnerWidths[2]);
+        clip.W.ShouldBe(ShrinkInnerWidths[2] + 3.0 - 0.96, LayoutConstants.Eps);
     }
 
     [Fact]
@@ -118,17 +118,19 @@ public sealed partial class WrapShrinkFixtureTests
         ops[0].Unicode.ShouldBe(WrapShrinkFixtures.ShrinkFits);
         ops[0].SizePt.ShouldBe(11.0);
 
-        // B1 — one line, sized down whole (Excel prints it so).
-        ops[1].Unicode.ShouldBe("ia much longer second line");
-        ops[1].SizePt.ShouldBeLessThan(11.0);
-        Advance(ops[1]).ShouldBeLessThanOrEqualTo(
+        // B1 — one line, sized down whole (Excel prints it so); the line feed in it prints nothing.
+        IReadOnlyList<IrTextOp> shrunk = [.. ops.Skip(1).Take(3)];
+        shrunk.Select(static op => op.Unicode).ShouldBe(["i", " ", "a much longer second line"]);
+        Advance(shrunk[1]).ShouldBe(0.0);
+        shrunk.ShouldAllBe(static op => op.SizePt < 11.0);
+        shrunk.Sum(Advance).ShouldBeLessThanOrEqualTo(
             ContentGeometry.InnerWidth(WrapShrinkFixtures.TwentyCharsPt) + LayoutConstants.Eps);
 
         // C1 — shrinkToFit AND wrapText, which §8.7's preconditions exclude. It is drawn at its own
         // size, unshrunk, and it is §8.5 rather than §8.7 that makes it fit: the fill divides it
         // into pieces that are still 11 pt each, which is exactly what "the section left this cell
         // alone" looks like once the other section has been implemented.
-        IReadOnlyList<IrTextOp> wrapped = [.. ops.Skip(2).Take(ops.Count - 3)];
+        IReadOnlyList<IrTextOp> wrapped = [.. ops.Skip(4).Take(ops.Count - 5)];
         string.Concat(wrapped.Select(static op => op.Unicode)).ShouldBe(WrapShrinkFixtures.LongLine);
         wrapped.Count.ShouldBeGreaterThan(1);
         wrapped.ShouldAllBe(static op => op.SizePt == 11.0);
@@ -154,11 +156,12 @@ public sealed partial class WrapShrinkFixtureTests
         // U+000A + "two", and A1 is one line and B1 two.
         IReadOnlyList<IrTextOp> ops = Texts(WrapShrinkFixtures.WrapHardLf, page: 0);
 
-        ops[0].Unicode.ShouldBe("onetwo");
-        ops[1].Unicode.ShouldBe("one");
-        ops[2].Unicode.ShouldBe("two");
-        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
-        (ops[2].YBaselinePt - ops[1].YBaselinePt).ShouldBe(OnPaper.LinePt, LayoutConstants.Eps);
+        // The words of A1 stand side by side, with a blank of no width between them.
+        ops.Take(5).Select(static op => op.Unicode).ShouldBe(["one", " ", "two", "one", "two"]);
+        Advance(ops[1]).ShouldBe(0.0);
+        (ops[2].XPt - ops[0].XPt).ShouldBe(Advance(ops[0]), LayoutConstants.Eps);
+        ops[2].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
+        (ops[4].YBaselinePt - ops[3].YBaselinePt).ShouldBe(OnPaper.LinePt, LayoutConstants.Eps);
 
         // Nothing on the page is clipped at all. A 60 pt row carries a two-line block at 11 pt with
         // room to spare, and C1's long line — the page's one wrapper before §8.5 step 2 landed — is
@@ -297,9 +300,9 @@ public sealed partial class WrapShrinkFixtureTests
         // Left, not centred or right: every line of both starts on its own column's left inner
         // edge, which is where §8.2's `left` row puts a block with no indent — and is emphatically
         // not where `justify` would put its interior lines if M4 had landed.
-        double left = BodyLeft + (3 * WrapShrinkFixtures.TwentyCharsPt) + LayoutConstants.HorizontalTextInsetPt;
-        Cell("D", row: 1).ShouldAllBe(op => op.XPt == left);
-        Cell("D", row: 2).ShouldAllBe(op => op.XPt == left);
+        double left = BodyLeft + (3 * WrapShrinkFixtures.TwentyCharsPt) + OnPaper.TextInsetPt;
+        Cell("D", row: 1).ShouldAllBe(op => Math.Abs(op.XPt - left) < LayoutConstants.Eps);
+        Cell("D", row: 2).ShouldAllBe(op => Math.Abs(op.XPt - left) < LayoutConstants.Eps);
     }
 
     [Fact]

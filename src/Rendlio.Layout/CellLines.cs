@@ -32,12 +32,13 @@ namespace Rendlio.Layout;
 /// Whether this is the text of a shape. Excel divides it as a cell's, but a line may also end beside a Chinese,
 /// Japanese or Korean character (FS-19 §7.2).
 /// </param>
-/// <remarks>The unit is the caller's: points for a line on a page, display pixels for §3.2's fit.</remarks>
+/// <param name="PerPt">How many of the caller's units a point is: points for a line on a page, display pixels for §3.2's fit.</param>
 internal readonly record struct LineFill(
     double AvailablePt,
     Func<IReadOnlyList<StyledRun>, double> Measure,
     bool Cell = false,
-    bool Shape = false);
+    bool Shape = false,
+    double PerPt = 1.0);
 
 /// <summary>
 /// What the line a stretch of text is placed on carries <em>besides</em> that stretch — the width
@@ -112,6 +113,12 @@ internal static class CellLines
     /// <summary>§8.5 step 1's break character — "literal LF (U+000A) in the string always ends a line".</summary>
     internal const char HardBreak = '\n';
 
+    /// <summary>The tab, whose place in a cell stays empty (<see cref="PrintedText.HiddenPt"/>).</summary>
+    internal const char Tab = '\t';
+
+    /// <summary>U+00AD, which Excel prints as a hyphen wherever it stands, and ends no line at (measured).</summary>
+    internal const char SoftHyphen = (char)0xAD;
+
     /// <summary><see cref="HardBreak"/> as a string.</summary>
     internal const string HardBreakText = "\n";
 
@@ -133,6 +140,13 @@ internal static class CellLines
     /// </remarks>
     internal static List<List<StyledRun>> HardLines(IReadOnlyList<StyledRun> runs) =>
         [.. HardDivisions(runs).Select(static line => line.Runs)];
+
+    /// <summary>The same lines, each with the run whose line feed ends it (§3.2 measures both).</summary>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <returns>The lines; always at least one.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
+    internal static List<CellLine> Hard(IReadOnlyList<StyledRun> runs) =>
+        [.. HardDivisions(runs).Select(static line => new CellLine(line.Runs, line.Feed))];
 
     /// <summary>
     /// <see cref="HardLines"/> with each slice's source — the index, into <paramref name="runs"/>, of
@@ -158,7 +172,7 @@ internal static class CellLines
             while ((at = run.Text.IndexOf(HardBreak, start)) >= 0)
             {
                 Append(current, source, run, start, at - start);
-                lines.Add(current);
+                lines.Add(current with { Feed = run });
                 current = Divided.Empty();
                 start = at + 1;
             }
@@ -441,10 +455,30 @@ internal static class CellLines
         LineFill? fill,
         LineShare share,
         out bool softBreakTaken,
-        out List<List<int>> sources)
+        out List<List<int>> sources) =>
+        Lines(runs, fill, share, out softBreakTaken, out sources, out _);
+
+    /// <inheritdoc cref="Lines(IReadOnlyList{StyledRun}, LineFill?, LineShare, out bool, out List{List{int}})"/>
+    /// <param name="runs">The runs, in text order.</param>
+    /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
+    /// <param name="share">What the lines this stretch begins and ends on carry besides it.</param>
+    /// <param name="softBreakTaken">Whether step 2's fill divided one of step 1's segments.</param>
+    /// <param name="sources">Where each run of each line was cut from.</param>
+    /// <param name="feeds">
+    /// For each line the run whose line feed ends it, or <see langword="null"/>: a line feed is as high as the font it is
+    /// written in, although nothing of it is drawn (§8.3).
+    /// </param>
+    internal static List<List<StyledRun>> Lines(
+        IReadOnlyList<StyledRun> runs,
+        LineFill? fill,
+        LineShare share,
+        out bool softBreakTaken,
+        out List<List<int>> sources,
+        out List<StyledRun?> feeds)
     {
         List<Divided> divided = Divisions(runs, fill, share, out softBreakTaken);
         sources = [.. divided.Select(static line => line.Sources)];
+        feeds = [.. divided.Select(static line => line.Feed)];
         return [.. divided.Select(static line => line.Runs)];
     }
 
@@ -474,6 +508,7 @@ internal static class CellLines
                 filled);
 
             softBreakTaken |= filled.Count - before > 1;
+            filled[^1] = filled[^1] with { Feed = hard[segment].Feed };
         }
 
         return filled;
@@ -781,7 +816,8 @@ internal static class CellLines
     /// </remarks>
     /// <param name="Runs">The line's runs, in text order.</param>
     /// <param name="Sources">Where each of them came from.</param>
-    private readonly record struct Divided(List<StyledRun> Runs, List<int> Sources)
+    /// <param name="Feed">The run whose line feed ends the line, or <see langword="null"/>.</param>
+    private readonly record struct Divided(List<StyledRun> Runs, List<int> Sources, StyledRun? Feed = null)
     {
         /// <summary>A line with nothing on it yet.</summary>
         internal static Divided Empty() => new([], []);

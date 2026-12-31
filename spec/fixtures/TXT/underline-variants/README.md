@@ -188,12 +188,12 @@ state.
 **`A7` is FS-06 §7's last bullet, which is the one clause of §7 that is §8's to implement.** "Underline
 and strike geometry for such runs uses the reduced size's metrics at the shifted baseline" — so the
 `sizePt` in every formula above is §7's effective size `2/3 × 11` and the `yB` is §7's shifted
-baseline `−0.33 × 11` = −3.63, both of which come from `ShapedLine.RunPlacements`:
+baseline `−0.5 × 11` = −5.5, both of which come from `ShapedLine.RunPlacements`:
 
 | rule | `y` | height |
 |---|---|---|
-| underline | `−3.63 + 0.36881510416…` = −3.26118489583… | 0.69466145833… |
-| strike | `−3.63 − 1.83333…` = −5.46333333333… | 0.47981770833… |
+| underline | `−5.5 + 0.36881510416…` = −5.13118489583… | 0.69466145833… |
+| strike | `−5.5 − 1.83333…` = −7.33333333333… | 0.47981770833… |
 
 Both rules start at the *raised* run's origin, `4.76416015625` — the `x` before it, not the segment's
 0 — and span the raised run's own reduced-width advance of `3.716796875`.

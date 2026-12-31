@@ -62,7 +62,7 @@ public sealed class MergeSpillPageWalkTests
     private const double BodyTopPt = 54.0 + OnPaper.InsetPt;
 
     /// <summary>§8.1's horizontal inset, spelled once.</summary>
-    private const double Inset = LayoutConstants.HorizontalTextInsetPt;
+    private const double Inset = OnPaper.TextInsetPt;
 
     private const double Eps = LayoutConstants.Eps;
 
@@ -115,13 +115,13 @@ public sealed class MergeSpillPageWalkTests
         // Each page's wrapper is the union's allowed rect cut to that page's slice, and the two are
         // the two halves of a 60 pt union: rows 2–3 on the first page, rows 4–5 on the second. They
         // are adjacent and disjoint in sheet space, which is why no part of the block is drawn twice.
-        PageClip first = run.Ops.ClipsOn(0).ShouldHaveSingleItem();
-        first.YPt.ShouldBe(BodyTopPt + RowPt, Eps);
-        first.HeightPt.ShouldBe(2.0 * RowPt, Eps);
+        PageClip first = run.Ops.ClipsOn(0).MaxBy(static clip => clip.HeightPt)!;
+        first.YPt.ShouldBe(BodyTopPt + RowPt + MergeSpillRun.ClipInsetPt, Eps);
+        first.HeightPt.ShouldBe((2.0 * RowPt) - MergeSpillRun.ClipInsetPt, Eps);
 
-        PageClip second = run.Ops.ClipsOn(1).ShouldHaveSingleItem();
+        PageClip second = run.Ops.ClipsOn(1).MaxBy(static clip => clip.HeightPt)!;
         second.YPt.ShouldBe(BodyTopPt, Eps);
-        second.HeightPt.ShouldBe(2.0 * RowPt, Eps);
+        second.HeightPt.ShouldBe((2.0 * RowPt) - MergeSpillRun.ClipInsetPt, Eps);
 
         // Once per merge, whatever the page count, and naming the range's two corners.
         ReportWarning crossing = run.Report.Warnings(LayoutWarnings.MergeCrossesPageBreak).ShouldHaveSingleItem();
@@ -157,15 +157,15 @@ public sealed class MergeSpillPageWalkTests
 
         // First page: A's segment is the whole body strip, so the walk admits B and C and stops at
         // D's value — the rect runs to D's left edge.
-        PageClip body = run.Ops.ClipsOn(0).ShouldHaveSingleItem();
-        body.XPt.ShouldBe(BodyLeftPt + Inset, Eps);
-        body.RightPt.ShouldBe(BodyLeftPt + (3.0 * ColumnPt), Eps);
+        PageClip body = run.Ops.ClipsOn(0)[0];
+        body.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        body.RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
 
         // Second page: the same cell, the same neighbours in the sheet, and a rect one column
         // narrower, because the band ends at B.
-        PageClip band = run.Ops.ClipsOn(1).ShouldHaveSingleItem();
-        band.XPt.ShouldBe(BodyLeftPt + Inset, Eps);
-        band.RightPt.ShouldBe(BodyLeftPt + (2.0 * ColumnPt), Eps);
+        PageClip band = run.Ops.ClipsOn(1)[0];
+        band.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        band.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(2), Eps);
         band.RightPt.ShouldBeLessThan(body.RightPt);
     }
 
@@ -193,12 +193,11 @@ public sealed class MergeSpillPageWalkTests
 
         run.Ops.AllDrawing(OtherLongText).ShouldBeEmpty();
 
-        // The visible row above it still spills, and its wrapper is the only one on the page — so
-        // the hidden row contributed neither a text op nor a §8.10 wrapper of its own.
+        // The visible row above it still spills, and no other wrapper is as wide as the hidden row's would be.
         run.Ops.AllDrawing(LongText).ShouldHaveSingleItem();
-        PageClip clip = run.Ops.ClipsOn(0).ShouldHaveSingleItem();
-        clip.YPt.ShouldBe(BodyTopPt, Eps);
-        clip.RightPt.ShouldBe(BodyLeftPt + (3.0 * ColumnPt), Eps);
+        run.Ops.ClipsOn(0)[0].YPt.ShouldBe(BodyTopPt + MergeSpillRun.ClipInsetPt, Eps);
+        run.Ops.ClipsOn(0)[0].RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
+        run.Ops.ClipsOn(0).Skip(1).ShouldAllBe(static clip => clip.WidthPt < ColumnPt);
     }
 
     [Fact]

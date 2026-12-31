@@ -45,7 +45,7 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
         ArgumentNullException.ThrowIfNull(font);
 
         double printed = sizePt * scale;
-        int margin = 2 * (((font.PrintedDigitPx(printed) + 3) / 4) + 2);
+        int margin = 2 * CellMargins.SidePx(font, printed);
         int overhang = italic ? (int)(OverhangShareOfEm * ExcelFont.EmPx(printed, PrintedGrid.PrinterDpi)) : 0;
         return new NumberRoom(font, printed, scale, Pixels(cellWidthPt * scale) - margin - overhang, overhang);
     }
@@ -107,7 +107,7 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
             }
         }
 
-        return width <= WidthPx;
+        return width <= WidthPx && !FormatResult.IsTooLong(display);
     }
 
     /// <summary>How many characters of a <c>General</c> number the room holds, each as wide as a digit.</summary>
@@ -123,28 +123,60 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
 
     /// <summary>What stands in the cell instead of a number that does not fit (FS-02 §17 rule 4).</summary>
     /// <param name="display">
-    /// The number. For one that begins with a skip Excel leaves the first <c>#</c> out and its place empty (measured).
+    /// The number. Where its display has a skip (<c>_-</c>), Excel leaves the <c>#</c> of that place out: the third
+    /// character is a skip, the third <c>#</c> is missing (measured; a fill has no place).
     /// </param>
-    /// <param name="general">
-    /// Whether the cell's code is <c>General</c>. Such a cell shows at least one <c>#</c>; under any other code a
-    /// column with no room for one stays empty (measured).
+    /// <param name="atLeastOne">
+    /// Whether the cell shows a <c>#</c> also where no whole one fits: <see cref="CellDisplay.ShowsAtLeastOne"/>.
     /// </param>
     /// <param name="advancePt">As for <see cref="Holds"/>.</param>
+    /// <param name="wrappedIndentPt">
+    /// The indent of a cell that wraps, else zero. There Excel divides the hashes the column holds without the indent
+    /// into lines that keep the indent free on both sides (measured: 1,344 cells, two fonts, one to three units).
+    /// </param>
     /// <returns>The hashes, or nothing.</returns>
-    internal IReadOnlyList<OutSegment> Hashes(IReadOnlyList<OutSegment> display, bool general, Func<Rune, double> advancePt)
+    internal IReadOnlyList<OutSegment> Hashes(
+        IReadOnlyList<OutSegment> display, bool atLeastOne, Func<Rune, double> advancePt, double wrappedIndentPt = 0.0)
     {
         ArgumentNullException.ThrowIfNull(display);
 
         int hash = Math.Max(1, AdvancePx(new Rune('#'), advancePt));
-        if (!general && WidthPx < hash)
+        if (!atLeastOne && WidthPx < hash)
         {
             return [];
         }
 
         IReadOnlyList<OutSegment> hashes = SegmentFillResolver.HashFill(WidthPx, _ => hash);
-        return display is [OutSkip, ..] && hashes is [OutText all]
-            ? [new OutSkip('#'), new OutText(all.Text[1..])]
-            : hashes;
+        if (wrappedIndentPt > 0.0 && hashes is [OutText { Text: string all }])
+        {
+            int line = Math.Max(1, (WidthPx - (2 * Pixels(wrappedIndentPt * Scale))) / hash);
+            return [new OutText(string.Join((char)CellLines.HardBreak, all.Chunk(line).Select(static part => new string(part))))];
+        }
+
+        if (hashes is not [OutText { Text.Length: int count }] || !display.Any(static segment => segment is OutSkip))
+        {
+            return hashes;
+        }
+
+        List<OutSegment> shown = [];
+        int place = 0;
+        foreach (OutSegment segment in display)
+        {
+            int next = Math.Min(count, place + (segment switch { OutText text => text.Text.Length, OutSkip => 1, _ => 0 }));
+            if (next > place)
+            {
+                shown.Add(segment is OutSkip ? new OutSkip('#') : new OutText(new string('#', next - place)));
+            }
+
+            place = next;
+        }
+
+        if (place < count)
+        {
+            shown.Add(new OutText(new string('#', count - place)));
+        }
+
+        return shown;
     }
 
     private int AdvancePx(Rune character, Func<Rune, double> advancePt) =>

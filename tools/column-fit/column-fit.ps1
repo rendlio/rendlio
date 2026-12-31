@@ -33,12 +33,13 @@
 
     **Reading 2 — a clipped cell's box (works only where the IR carries one).** When FS-03 §8.8 /
     §8.10 clip a cell's content to the cell, the IR carries the `clipRect` they clipped with, and
-    §8.1's horizontal inset is `LayoutConstants.HorizontalTextInsetPt` = 1.5 pt on each side:
+    that rect lies four printer pixels, 0.48 pt, inside the cell on each side:
 
-        columnWidthPt = clipRect.w + 2 × 1.5
-        columnLeftPt  = clipRect.x − 1.5
+        columnWidthPt = clipRect.w + 2 × 0.48
+        columnLeftPt  = clipRect.x − 0.48
 
-    A cell whose content fits, or spills into empty neighbours, is NOT clipped and has no rect, so
+    The rect of a text that runs on over empty neighbours spans them too: it is the width of the
+    columns the text touches together. A cell whose content fits is NOT clipped and has no rect, so
     a sheet can paint a full page of text and offer no band at all. The table says `Bands 0` and
     leaves the width empty rather than pretending the column is absent.
 
@@ -62,8 +63,8 @@
     column inside the print range — column A only when the print range starts at A.
 
     **The rect belongs to the cell, not the column.** A merged cell spans its whole merge, and
-    FS-03 §8.4 lets an indent reduce the width available to content. `w + 3` is the column's width
-    for an unmerged, unindented cell.
+    a text that runs over neighbours spans them. `w + 0.96` is the column's width for an unmerged
+    cell whose neighbour is not empty.
 
     **Scale is not undone.** A sheet printed at `pageSetup/@scale` other than 100, or under
     fit-to-width, states scaled geometry, and every point below is in the printed page's units.
@@ -107,8 +108,8 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 
-# FS-03 §8.1's horizontal text inset, one on each side of the cell — LayoutConstants.HorizontalTextInsetPt.
-$InsetPt = 1.5
+# How far inside its cell FS-03 §8.10 cuts a text off, on each side — CellContentLayout.ClipInsetPt.
+$InsetPt = 0.48
 
 function Resolve-Cli {
     param([string] $Explicit)
@@ -271,8 +272,9 @@ if ($SelfTest) {
         $clips = @($ir.pages[0].ops | Where-Object { $_.op -eq 'clipRect' } | Select-Object -Skip 1)
         $widths = @($clips | ForEach-Object { [math]::Round([double] $_.rect.w + (2 * $InsetPt), 4) })
 
-        # LAY/col-width-mdw's README: FS-03 §2.2's worked example is 60.36 pt.
-        $expected = @(60.36)
+        # LAY/col-width-mdw's README: FS-03 §2.2's worked example is 60.36 pt. The second text runs on over the two
+        # columns behind its own, 52.08 pt each.
+        $expected = @(60.36, 156.24)
         if ($widths.Count -ne $expected.Count) {
             Write-Host "FAIL: expected $($expected.Count) clipped cells, read $($widths.Count)"
             exit 1

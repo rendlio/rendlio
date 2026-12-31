@@ -48,7 +48,7 @@ public sealed class MergedLayoutFixtureTests
         PageText anchor = run.AllDrawing(MergeSpillFixtures.AnchorText).Single(text => text.Page == Union);
 
         double centre = anchor.XPt + (anchor.AdvancePt / 2.0);
-        centre.ShouldBe((MergeSpillRun.ColumnLeft(1) + MergeSpillRun.ColumnLeft(3)) / 2.0, Eps);
+        centre.ShouldBe(((MergeSpillRun.ColumnLeft(1) + MergeSpillRun.ColumnLeft(3)) / 2.0) + OnPaper.CentredTextShiftPt, Eps);
 
         // Centred in its own cell it would sit half a column to the left, which is what makes the
         // union do real work here rather than agree with the anchor's box by coincidence.
@@ -60,9 +60,8 @@ public sealed class MergedLayoutFixtureTests
         anchor.BaselinePt.ShouldBeGreaterThan(MergeSpillRun.RowTop(1) + (OnPaper.LinePt / 2.0));
         anchor.BaselinePt.ShouldBeLessThan(MergeSpillRun.RowTop(2) + (OnPaper.LinePt / 2.0));
 
-        // It fits the union, so §8.10 owes it no wrapper — the only clip on this page is the wrapped
-        // range's, below.
-        run.ClipsOn(Union).ShouldHaveSingleItem().YPt.ShouldBe(MergeSpillRun.RowTop(4), Eps);
+        // It fits the union, so §8.10 owes it no wrapper.
+        run.ClipsOn(Union).ShouldNotContain(clip => clip.YPt < anchor.BaselinePt && clip.YPt + clip.HeightPt > anchor.BaselinePt);
     }
 
     [Fact]
@@ -82,13 +81,14 @@ public sealed class MergedLayoutFixtureTests
     public void The_wrapping_width_is_the_unions_inner_width_and_the_row_never_grows_for_it()
     {
         // Row 5 of `Union`: B5:D5 is three columns wide and one row high, and the anchor wraps. §8.5
-        // fills to the union's inner width — 178.08 pt, not B5's 57.36 — which is what divides this
-        // string into two lines rather than six, and each line is centred across the union.
+        // fills to the union's inner width — 177.72 pt, not B5's 57 — which is what divides this
+        // string into two lines rather than six. The row is as high as one of them, and one is what the page
+        // shows (§8.3), centred across the union.
         var run = MergeSpillRun.Of(Fixture);
-        PageClip clip = run.ClipsOn(Union).ShouldHaveSingleItem();
+        PageClip clip = run.ClipsOn(Union).Single(static clip => Math.Abs(clip.YPt - MergeSpillRun.RowTop(4) - MergeSpillRun.ClipInsetPt) <= Eps);
 
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(1), Eps);
-        clip.WidthPt.ShouldBe(MergeSpillRun.InnerWidth(3), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(1), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(4), Eps);
 
         IReadOnlyList<PageText> lines =
         [
@@ -97,28 +97,29 @@ public sealed class MergedLayoutFixtureTests
                 && text.BaselinePt <= MergeSpillRun.RowTop(5)),
         ];
 
-        lines.Count.ShouldBe(2);
-        string.Concat(lines.Select(static line => line.Text)).ShouldBe(MergeSpillFixtures.WrappedAnchorText);
+        PageText only = lines.ShouldHaveSingleItem();
+        MergeSpillFixtures.WrappedAnchorText.ShouldStartWith(only.Text);
+        only.Text.Length.ShouldBeLessThan(MergeSpillFixtures.WrappedAnchorText.Length);
         lines.ShouldAllBe(line => line.AdvancePt - TrailingSpacePt(line) <= MergeSpillRun.InnerWidth(3) + Eps);
 
-        // Each is wider than the anchor's own inner box, so the union is what they were filled to.
+        // It is wider than the anchor's own inner box, so the union is what it was filled to.
         lines.ShouldAllBe(line => line.AdvancePt > MergeSpillRun.InnerWidth(1));
         foreach (PageText line in lines)
         {
             (line.XPt + ((line.AdvancePt - TrailingSpacePt(line)) / 2.0)).ShouldBe(
-                (MergeSpillRun.ColumnLeft(1) + MergeSpillRun.ColumnLeft(4)) / 2.0,
+                ((MergeSpillRun.ColumnLeft(1) + MergeSpillRun.ColumnLeft(4)) / 2.0) + (OnPaper.CentredTextShiftPt / 2.0),
                 Eps);
         }
 
         // §3.2's own rule — "merged cells never trigger auto-height" — read off the grid: the row is
-        // one line high although the block it carries is two lines tall, and the wrapper above is one
+        // one line high although the text has two, and the wrapper above is one
         // line high because of it.
         SheetGrid grid = LayoutEngineRun.Paginate(LayoutFixtureRun.Read(Fixture), "Union").Areas[0].Grid;
         RowMetric row = grid.Rows.Single(metric => metric.Index == 5);
 
         row.HeightPt.ShouldBe(OnPaper.LinePt, Eps);
         row.AutoGrown.ShouldBeFalse();
-        clip.HeightPt.ShouldBe(OnPaper.LinePt, Eps);
+        clip.HeightPt.ShouldBe(OnPaper.LinePt - (2.0 * MergeSpillRun.ClipInsetPt), Eps);
     }
 
     [Fact]
@@ -196,13 +197,13 @@ public sealed class MergedLayoutFixtureTests
         // The first strip draws G and H of the union; the second draws I. Each page's wrapper is the
         // union's allowed rect cut to what that page holds, and the two are disjoint and adjacent in
         // sheet space, which is why nothing of the text is drawn twice or lost between them.
-        PageClip first = run.ClipsOn(BreakFirstStrip).ShouldHaveSingleItem();
-        first.XPt.ShouldBe(MergeSpillRun.InnerLeft(6), Eps);
+        PageClip first = run.ClipsOn(BreakFirstStrip).Where(clip => clip.YPt < drawn[0].BaselinePt).MaxBy(static clip => clip.XPt)!;
+        first.XPt.ShouldBe(MergeSpillRun.ClipLeft(6), Eps);
         first.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(8), Eps);
 
-        PageClip second = run.ClipsOn(BreakSecondStrip).ShouldHaveSingleItem();
+        PageClip second = run.ClipsOn(BreakSecondStrip).First(clip => clip.YPt < drawn[1].BaselinePt);
         second.XPt.ShouldBe(MergeSpillRun.ColumnLeft(0), Eps);
-        second.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(1) - LayoutConstants.HorizontalTextInsetPt, Eps);
+        second.RightPt.ShouldBe(MergeSpillRun.ClipRight(1), Eps);
     }
 
     [Fact]
@@ -230,7 +231,7 @@ public sealed class MergedLayoutFixtureTests
         PageText anchor = run.AllDrawing(MergeSpillFixtures.AnchorText).Single(text => text.Page == Hidden);
 
         double centre = anchor.XPt + (anchor.AdvancePt / 2.0);
-        centre.ShouldBe(MergeSpillRun.ColumnLeft(1) + MergeSpillFixtures.TenCharsPt, Eps);
+        centre.ShouldBe(MergeSpillRun.ColumnLeft(1) + MergeSpillFixtures.TenCharsPt + OnPaper.CentredTextShiftPt, Eps);
         Math.Abs(centre - (MergeSpillRun.ColumnLeft(1) + (1.5 * MergeSpillFixtures.TenCharsPt)))
             .ShouldBeGreaterThan(MergeSpillFixtures.TenCharsPt / 4.0);
     }
@@ -253,7 +254,7 @@ public sealed class MergedLayoutFixtureTests
     }
 
     /// <summary>The space a wrapped line is broken at: it hangs over the edge and does not count (§8.5).</summary>
-    private static double TrailingSpacePt(PageText line) => line.Text.EndsWith(' ') ? line.SizePt * 463 / 2048 : 0.0;
+    private static double TrailingSpacePt(PageText line) => line.Text.EndsWith(' ') ? 21 * PrintedGrid.PrinterPixelPt : 0.0;
 
     private static bool Horizontal(IrLineOp line, double x1, double x2, double y) =>
         Math.Abs(line.Y1 - y) <= Eps

@@ -84,6 +84,7 @@ internal sealed class CellFonts
     private readonly Dictionary<int, FontMetrics> _metrics = [];
     private readonly Dictionary<int, GlyphOutlineSource> _outlines = [];
     private readonly Dictionary<FontKey, ExcelFont> _excel = [];
+    private readonly PrintedGrid _printed;
 
     /// <summary>Binds the resolution to one workbook's styles and one conversion's resolver.</summary>
     /// <param name="styles">The workbook's style table.</param>
@@ -111,6 +112,7 @@ internal sealed class CellFonts
         FontRecord normal = styles.ResolveFont(StyleTable.DefaultFontId);
         _normalFamily = NonBlank(normal.Name) ?? normalFace.Requested.Family;
         _normalSizePt = Size(normal.SizePt) ?? normalSizePt;
+        _printed = PrintedGrid.For(normalFace, normalSizePt);
     }
 
     /// <summary>The cell font an <c>xf</c>'s <c>@fontId</c> names.</summary>
@@ -190,6 +192,11 @@ internal sealed class CellFonts
     /// that writes no <c>u</c> at all takes the cell's.
     /// </para>
     /// <para>
+    /// <b>An accounting underline belongs to the cell and not to a run</b> (measured): Excel draws nothing for a run that
+    /// asks for one, and the cell font's goes across the cell whatever its runs say, but not under a run that is
+    /// underlined in its own way.
+    /// </para>
+    /// <para>
     /// <b>Split from <see cref="Run"/> rather than returned beside it</b>, because the two answers
     /// have different lifetimes: FS-02 §17's replacements build runs the cell font alone styles (a
     /// <c>#</c> repeat, a fill's copies) and FS-02 §12 rule 3 re-applies the rich runs only for the
@@ -205,9 +212,26 @@ internal sealed class CellFonts
     internal static RunDecoration Decoration(CellFont font, RunProperties? props)
     {
         ArgumentNullException.ThrowIfNull(font);
-        return props is null
-            ? new RunDecoration(font.Underline, font.Strike)
-            : new RunDecoration(props.Underline ?? font.Underline, props.Strike ?? font.Strike);
+        if (props is null)
+        {
+            return new RunDecoration(font.Underline, font.Strike);
+        }
+
+        UnderlineKind asked = props.Underline ?? font.Underline;
+        return new RunDecoration(
+            asked is UnderlineKind.Single or UnderlineKind.Double ? asked
+                : font.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting ? font.Underline
+                : UnderlineKind.None,
+            props.Strike ?? font.Strike);
+    }
+
+    /// <summary>§8.3: where a bottom-aligned line of a font stands in a row that holds nothing deeper but the grid font.</summary>
+    /// <param name="font">The font.</param>
+    /// <returns>The height above the foot of the row, in points.</returns>
+    internal double BaselinePt(CellFont font)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        return _printed.BaselinePt(Math.Max(ExcelFonts.Of(font.Key).Line(font.SizePt).DescentPx, _printed.DisplayDescentPx));
     }
 
     /// <summary>

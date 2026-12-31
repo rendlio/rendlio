@@ -158,6 +158,29 @@ internal sealed record ExcelFont(
             return line;
         }
 
+        return StatedPrintedLinePx(sizePt);
+    }
+
+    /// <summary>The advance of a character of <see cref="Advances"/> in 1/2048 em.</summary>
+    /// <param name="codePoint">A character of ASCII; <see cref="Advances"/> must not be empty.</param>
+    /// <returns>The advance.</returns>
+    internal int DesignAdvance(int codePoint) => Advances[codePoint - FirstCharacter];
+
+    /// <summary>How much of <see cref="PrintedLinePx"/> lies above the baseline.</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <returns>
+    /// The font's ascent and leading and half of the padding, less half of what the printed line falls short of the
+    /// font's own numbers. Read off the first line of cells set at the top, in nine fonts and seven sizes: within a pixel.
+    /// </returns>
+    internal int PrintedUpPx(double sizePt)
+    {
+        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
+        int missing = StatedPrintedLinePx(sizePt) - PrintedLinePx(sizePt);
+        return Round(Ascent * em) + Round(Leading * em) + (PrintedPaddingPx / 2) - (int)Math.Ceiling(missing / 2.0);
+    }
+
+    private int StatedPrintedLinePx(double sizePt)
+    {
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
         int ascent = Round(Ascent * em);
         return ascent + Round(Descent * em) + Round(Leading * em) + PrintedPaddingPx + Math.Max(0, ascent - em);
@@ -173,7 +196,15 @@ internal sealed record ExcelFont(
     /// <param name="sizePt">The font size in points.</param>
     /// <param name="dpi">The device's resolution.</param>
     /// <returns>The em; capped, because a file may state any positive size.</returns>
-    internal static int EmPx(double sizePt, int dpi) => (int)Math.Clamp(Math.Floor((sizePt * dpi / 72.0) + 0.5), 1.0, 100_000.0);
+    /// <remarks>
+    /// Excel counts a size in twentieths of a point: 11 pt on a page of 66 % are 7.25 pt, and 60 pixels of the printer
+    /// and not 61 (read off the lines of 5,000 wrapped cells).
+    /// </remarks>
+    internal static int EmPx(double sizePt, int dpi) =>
+        (int)Math.Clamp(Math.Floor(((Math.Floor((sizePt * 20.0) + 0.5 + Rounding) * dpi) + 720.0) / 1440.0), 1.0, 100_000.0);
+
+    /// <summary>What the product of a size and a scale may be off by: 11 times 0.9 is 9.9 and a little less or more.</summary>
+    private const double Rounding = 1e-9;
 
     private static int Round(double value) => (int)Math.Floor(value + 0.5);
 
@@ -257,8 +288,7 @@ internal static class ExcelFonts
             return font!;
         }
 
-        if (!string.Equals(face.UsedFamily, face.Requested.Family.Trim(), StringComparison.OrdinalIgnoreCase)
-            || face.FontBytes is not { Length: > 0 })
+        if (!IsItself(face))
         {
             return Fallback(face.Requested);
         }
@@ -286,6 +316,20 @@ internal static class ExcelFonts
 
         return Table.Value.Fonts.TryGetValue(new Style(NameOf(key.Family).ToUpperInvariant(), key.Bold, key.Italic), out font);
     }
+
+    /// <summary>Whether the numbers for a face are those of the font the workbook names, and not Arial's in its place.</summary>
+    /// <param name="face">The face the font resolved to.</param>
+    /// <returns><see langword="true"/> for a font of the table and for one that is drawn itself.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is <see langword="null"/>.</exception>
+    internal static bool IsMeasured(ResolvedFont face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        return TryGet(face.Requested, out _) || IsItself(face);
+    }
+
+    private static bool IsItself(ResolvedFont face) =>
+        string.Equals(face.UsedFamily, face.Requested.Family.Trim(), StringComparison.OrdinalIgnoreCase)
+        && face.FontBytes is { Length: > 0 };
 
     private static ExcelFont Fallback(FontKey key) =>
         TryGet(key with { Family = FallbackFamily }, out ExcelFont? arial)

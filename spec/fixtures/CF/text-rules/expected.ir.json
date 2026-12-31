@@ -320,60 +320,87 @@
           "widthPt": 0.96
         },
         {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 54.96,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 131.2392,
-          "yBaselinePt": 65.2959,
+          "xPt": 130.56,
+          "yBaselinePt": 65.0955,
           "dir": "ltr",
           "unicode": "2024",
           "glyphs": [
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 69.48,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
-          "xPt": 52.38,
-          "yBaselinePt": 79.8159,
+          "xPt": 52.8,
+          "yBaselinePt": 79.6155,
           "dir": "ltr",
           "unicode": "AL",
           "glyphs": [
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.7071,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.6514,
+              "advPt": 4.6929,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -382,9 +409,9 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 80.3691,
-            "w": 11.3169,
+            "x": 52.8,
+            "y": 80.1687,
+            "w": 11.4,
             "h": 1.042
           },
           "rgba": "#9c0006ff"
@@ -392,68 +419,98 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 77.0659,
-            "w": 11.3169,
+            "x": 52.8,
+            "y": 76.8655,
+            "w": 11.4,
             "h": 0.7197
           },
           "rgba": "#9c0006ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 69.48,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 125.664,
-          "yBaselinePt": 79.8159,
+          "xPt": 124.92,
+          "yBaselinePt": 79.6155,
           "dir": "ltr",
           "unicode": "20241",
           "glyphs": [
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 400,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 155.52,
+            "y": 69.48,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
-          "xPt": 156.54,
-          "yBaselinePt": 79.8159,
+          "xPt": 156.96,
+          "yBaselinePt": 79.6155,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
             {
               "gid": 138,
-              "advPt": 5.0542,
+              "advPt": 5.04,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -462,9 +519,9 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 156.54,
-            "y": 80.3691,
-            "w": 5.0542,
+            "x": 156.96,
+            "y": 80.1687,
+            "w": 5.04,
             "h": 1.042
           },
           "rgba": "#9c0006ff"
@@ -472,50 +529,80 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 156.54,
-            "y": 77.0659,
-            "w": 5.0542,
+            "x": 156.96,
+            "y": 76.8655,
+            "w": 5.04,
             "h": 0.7197
           },
           "rgba": "#9c0006ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 207.6,
+            "y": 69.48,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 208.62,
-          "yBaselinePt": 79.8159,
+          "xPt": 209.04,
+          "yBaselinePt": 79.6155,
           "dir": "ltr",
           "unicode": "x",
           "glyphs": [
             {
               "gid": 138,
-              "advPt": 4.7642,
+              "advPt": 4.8,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 84,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
-          "xPt": 52.38,
-          "yBaselinePt": 94.3359,
+          "xPt": 52.8,
+          "yBaselinePt": 94.1355,
           "dir": "ltr",
           "unicode": "al",
           "glyphs": [
             {
               "gid": 45,
-              "advPt": 5.8062,
+              "advPt": 5.8722,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 1139,
-              "advPt": 2.7017,
+              "advPt": 2.7678,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -524,9 +611,9 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 94.8891,
-            "w": 8.5078,
+            "x": 52.8,
+            "y": 94.6887,
+            "w": 8.64,
             "h": 1.042
           },
           "rgba": "#9c0006ff"
@@ -534,68 +621,98 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 91.5859,
-            "w": 8.5078,
+            "x": 52.8,
+            "y": 91.3855,
+            "w": 8.64,
             "h": 0.7197
           },
           "rgba": "#9c0006ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 84,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 125.664,
-          "yBaselinePt": 94.3359,
+          "xPt": 124.92,
+          "yBaselinePt": 94.1355,
           "dir": "ltr",
           "unicode": "12024",
           "glyphs": [
             {
               "gid": 400,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 155.52,
+            "y": 84,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
-          "xPt": 200.0448,
-          "yBaselinePt": 94.3359,
+          "xPt": 199.56,
+          "yBaselinePt": 94.1355,
           "dir": "ltr",
           "unicode": "5",
           "glyphs": [
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -604,9 +721,9 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 200.0448,
-            "y": 94.8891,
-            "w": 5.5752,
+            "x": 199.56,
+            "y": 94.6887,
+            "w": 5.64,
             "h": 1.042
           },
           "rgba": "#9c0006ff"
@@ -614,212 +731,302 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 200.0448,
-            "y": 91.5859,
-            "w": 5.5752,
+            "x": 199.56,
+            "y": 91.3855,
+            "w": 5.64,
             "h": 0.7197
           },
           "rgba": "#9c0006ff"
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 207.6,
+            "y": 84,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 252.1248,
-          "yBaselinePt": 94.3359,
+          "xPt": 251.64,
+          "yBaselinePt": 94.1355,
           "dir": "ltr",
           "unicode": "5",
           "glyphs": [
             {
               "gid": 404,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 98.52,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 2,
           "sizePt": 11,
           "rgba": "#9c0006ff",
-          "xPt": 52.38,
-          "yBaselinePt": 108.8559,
+          "xPt": 52.8,
+          "yBaselinePt": 108.6555,
           "dir": "ltr",
           "unicode": "ALPHA",
           "glyphs": [
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.7023,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.6514,
+              "advPt": 4.6881,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 30,
-              "advPt": 5.8545,
+              "advPt": 5.8912,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 15,
-              "advPt": 6.9395,
+              "advPt": 6.9762,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.7023,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 98.52,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 131.2392,
-          "yBaselinePt": 108.8559,
+          "xPt": 130.56,
+          "yBaselinePt": 108.6555,
           "dir": "ltr",
           "unicode": "2023",
           "glyphs": [
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 402,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 169.6745,
-          "yBaselinePt": 108.8559,
-          "dir": "ltr",
-          "unicode": "#N/A",
-          "glyphs": [
-            {
-              "gid": 370,
-              "advPt": 5.4785,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 25,
-              "advPt": 7.1006,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 326,
-              "advPt": 3.8672,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 3,
-              "advPt": 6.3647,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 155.52,
+            "y": 98.52,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 221.7545,
-          "yBaselinePt": 108.8559,
+          "xPt": 169.92,
+          "yBaselinePt": 108.6555,
           "dir": "ltr",
           "unicode": "#N/A",
           "glyphs": [
             {
               "gid": 370,
-              "advPt": 5.4785,
+              "advPt": 5.5958,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 25,
-              "advPt": 7.1006,
+              "advPt": 7.2178,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 326,
-              "advPt": 3.8672,
+              "advPt": 3.9844,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.3647,
+              "advPt": 6.482,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 207.6,
+            "y": 98.52,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 222,
+          "yBaselinePt": 108.6555,
+          "dir": "ltr",
+          "unicode": "#N/A",
+          "glyphs": [
+            {
+              "gid": 370,
+              "advPt": 5.5958,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 25,
+              "advPt": 7.2178,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 326,
+              "advPt": 3.9844,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 3,
+              "advPt": 6.482,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 113.04,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 52.38,
-          "yBaselinePt": 123.3759,
+          "xPt": 52.8,
+          "yBaselinePt": 123.1755,
           "dir": "ltr",
           "unicode": "REAL",
           "glyphs": [
             {
               "gid": 33,
-              "advPt": 6.1929,
+              "advPt": 6.2676,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 11,
-              "advPt": 5.2314,
+              "advPt": 5.3061,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.7402,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.6514,
+              "advPt": 4.7261,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -828,9 +1035,9 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 123.9291,
-            "w": 22.7412,
+            "x": 52.8,
+            "y": 123.7287,
+            "w": 23.04,
             "h": 1.042
           },
           "rgba": "#000000ff"
@@ -838,396 +1045,534 @@
         {
           "op": "fillRect",
           "rect": {
-            "x": 52.38,
-            "y": 120.6259,
-            "w": 22.7412,
+            "x": 52.8,
+            "y": 120.4255,
+            "w": 23.04,
             "h": 0.7197
           },
           "rgba": "#000000ff"
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 113.04,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 111.5918,
-          "yBaselinePt": 123.3759,
+          "xPt": 110.64,
+          "yBaselinePt": 123.1755,
           "dir": "ltr",
           "unicode": "1/1/2024",
           "glyphs": [
             {
               "gid": 400,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 326,
-              "advPt": 4.2485,
+              "advPt": 4.315,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 400,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 326,
-              "advPt": 4.2485,
+              "advPt": 4.315,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.6417,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 127.56,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 52.38,
-          "yBaselinePt": 137.8959,
+          "xPt": 52.8,
+          "yBaselinePt": 137.6955,
           "dir": "ltr",
           "unicode": "hALo",
           "glyphs": [
             {
               "gid": 95,
-              "advPt": 5.9028,
+              "advPt": 5.9525,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.7152,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.4795,
+              "advPt": 4.5291,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.9136,
+              "advPt": 5.9632,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 103.44,
+            "y": 127.56,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 122.726,
-          "yBaselinePt": 137.8959,
+          "xPt": 121.92,
+          "yBaselinePt": 137.6955,
           "dir": "ltr",
           "unicode": "2024.5",
           "glyphs": [
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.6395,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.6395,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.6395,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 403,
-              "advPt": 5.5752,
+              "advPt": 5.6395,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 314,
-              "advPt": 2.938,
+              "advPt": 3.0023,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 404,
-              "advPt": 5.5752,
+              "advPt": 5.6395,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 142.08,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 52.38,
-          "yBaselinePt": 152.4159,
+          "xPt": 52.8,
+          "yBaselinePt": 152.2155,
           "dir": "ltr",
           "unicode": "A L",
           "glyphs": [
             {
               "gid": 3,
-              "advPt": 6.3647,
+              "advPt": 6.36,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 2,
-              "advPt": 2.4868,
+              "advPt": 2.52,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.6245,
+              "advPt": 4.68,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 171.12,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 90.3096,
-          "yBaselinePt": 181.4559,
+          "xPt": 89.76,
+          "yBaselinePt": 181.2555,
           "dir": "ltr",
           "unicode": "12",
           "glyphs": [
             {
               "gid": 400,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 401,
-              "advPt": 5.5752,
+              "advPt": 5.64,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 185.64,
+            "w": 51.12,
+            "h": 13.56
+          }
         },
         {
           "op": "text",
           "fontId": 1,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 63.7662,
-          "yBaselinePt": 195.9759,
+          "xPt": 63.9,
+          "yBaselinePt": 195.7755,
           "dir": "ltr",
           "unicode": "FALSE",
           "glyphs": [
             {
               "gid": 13,
-              "advPt": 4.4258,
+              "advPt": 4.5643,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.6655,
+              "advPt": 6.804,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.6514,
+              "advPt": 4.7898,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 34,
-              "advPt": 5.1992,
+              "advPt": 5.3377,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 11,
-              "advPt": 5.3657,
+              "advPt": 5.5042,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 200.16,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 65.0391,
-          "yBaselinePt": 210.4959,
+          "xPt": 65.46,
+          "yBaselinePt": 210.2955,
           "dir": "ltr",
           "unicode": "TRUE",
           "glyphs": [
             {
               "gid": 36,
-              "advPt": 5.3604,
+              "advPt": 5.3899,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 33,
-              "advPt": 5.9727,
+              "advPt": 6.0022,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 38,
-              "advPt": 7.0576,
+              "advPt": 7.0872,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 11,
-              "advPt": 5.3711,
+              "advPt": 5.4007,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 214.68,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 57.9359,
-          "yBaselinePt": 225.0159,
+          "xPt": 57.96,
+          "yBaselinePt": 224.8155,
           "dir": "ltr",
           "unicode": "#VALUE!",
           "glyphs": [
             {
               "gid": 370,
-              "advPt": 5.4785,
+              "advPt": 5.6088,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 40,
-              "advPt": 5.7256,
+              "advPt": 5.8558,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 3,
-              "advPt": 6.3647,
+              "advPt": 6.495,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 21,
-              "advPt": 4.3882,
+              "advPt": 4.5184,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 38,
-              "advPt": 7.0576,
+              "advPt": 7.1879,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 11,
-              "advPt": 5.3711,
+              "advPt": 5.5013,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 308,
-              "advPt": 3.5825,
+              "advPt": 3.7128,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
         },
         {
+          "op": "restore"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 51.36,
+            "y": 229.2,
+            "w": 51.12,
+            "h": 13.56
+          }
+        },
+        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 59.8721,
-          "yBaselinePt": 239.5359,
+          "xPt": 59.94,
+          "yBaselinePt": 239.3355,
           "dir": "ltr",
           "unicode": "#DIV/0!",
           "glyphs": [
             {
               "gid": 370,
-              "advPt": 5.4785,
+              "advPt": 5.5963,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 9,
-              "advPt": 6.7676,
+              "advPt": 6.8853,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 17,
-              "advPt": 2.7715,
+              "advPt": 2.8892,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 40,
-              "advPt": 5.6719,
+              "advPt": 5.7896,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 326,
-              "advPt": 4.2485,
+              "advPt": 4.3663,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 399,
-              "advPt": 5.5752,
+              "advPt": 5.693,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 308,
-              "advPt": 3.5825,
+              "advPt": 3.7003,
               "dxPt": 0,
               "dyPt": 0
             }
           ]
+        },
+        {
+          "op": "restore"
         },
         {
           "op": "restore"

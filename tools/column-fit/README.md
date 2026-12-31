@@ -35,16 +35,16 @@ edge is content the page cuts off — which is what "the column overflows the pa
 here, and it is the reading that answers a wrapped, spilling text column.
 
 **Reading 2 — a clipped cell's box. Works only where the IR carries one.** When FS-03 §8.8 / §8.10
-clip a cell's content to the cell, the IR carries the `clipRect` they clipped with, and §8.1's
-horizontal inset is `LayoutConstants.HorizontalTextInsetPt` = **1.5 pt** on each side:
+clip a cell's content to the cell, the IR carries the `clipRect` they clipped with, and that rect
+lies four printer pixels, **0.48 pt**, inside the cell on each side:
 
 ```
-columnWidthPt = clipRect.w + 2 × 1.5
-columnLeftPt  = clipRect.x − 1.5
+columnWidthPt = clipRect.w + 2 × 0.48
+columnLeftPt  = clipRect.x − 0.48
 ```
 
-A cell whose content fits, or spills into empty neighbours, is **not** clipped and leaves no rect
-behind. A sheet can therefore paint a full page of text and offer no band at all — the table prints
+The rect of a text that runs on over empty neighbours spans the columns it touches. A cell whose
+content fits is **not** clipped and leaves no rect behind. A sheet can therefore paint a full page of text and offer no band at all — the table prints
 `Bands 0` rather than pretending the column is absent. That is the shape `-LimitPt` cannot answer,
 and it is not hypothetical: the About sheet this tool was built to measure reads `Bands 0` on both
 its pages, because its text spills into an empty column B. Reading 1 is what answers that sheet,
@@ -61,11 +61,11 @@ pwsh -File tools/column-fit/column-fit.ps1 -SelfTest
 through by hand: stored `width="10.7109375"` in Calibri 11 → **60.36 pt**. The text of its first cell is wider than
 that and stops at the value beside it, so it carries a clip, and the self-test compares that box with the number.
 The control is not tied to a tree — the fixture's README derives the number from FS-03 §2.2 by hand — and this
-transcript was taken on 2026-12-29, SDK 10.0.400, Debug:
+transcript was taken on 2026-12-31, SDK 10.0.404, Debug:
 
 ```
 Sheet  Pages Page BodyRightPt InkRightPt OverflowPt Bands Band1WidthPt
-Widths     1    1      561.60     218.79                2        60.36
+Widths     1    1      561.60     220.20                2        60.36
 
 PASS: LAY/col-width-mdw reads 60.36 pt, which is FS-03 §2.2.
 ```

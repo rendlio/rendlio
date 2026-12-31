@@ -55,10 +55,11 @@ public sealed class SpillFixtureTests
         anchor.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
         anchor.AdvancePt.ShouldBeGreaterThan(MergeSpillRun.InnerWidth(1));
 
-        // Nothing to clip: the block is inside the widened rect, so §8.10 skips the wrapper. Without
-        // §8.8 the rect would be A's own inner box, which the block is wider than — so this row's
-        // wrapper would exist and would be 57.36 pt wide.
-        ClipsInRow(run, Directions, 0).ShouldBeEmpty();
+        // The wrapper is there for the height of the row alone (§8.10); as wide as the three columns, it cuts nothing.
+        PageClip clip = ClipInRow(run, Directions, 0);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
+        anchor.RightPt.ShouldBeLessThan(clip.RightPt);
         anchor.RightPt.ShouldBeLessThan(MergeSpillRun.ColumnLeft(3));
         anchor.RightPt.ShouldBeGreaterThan(MergeSpillRun.ColumnLeft(1));
     }
@@ -72,12 +73,12 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, Directions, 2);
 
-        clip.XPt.ShouldBe(MergeSpillRun.ColumnLeft(2), Eps);
-        clip.RightPt.ShouldBe(MergeSpillRun.InnerLeft(4) + MergeSpillRun.InnerWidth(1), Eps);
-        clip.HeightPt.ShouldBe(OnPaper.LinePt, Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(2), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(5), Eps);
+        clip.HeightPt.ShouldBe(OnPaper.LinePt - (2.0 * MergeSpillRun.ClipInsetPt), Eps);
 
-        // "Vertically, text is always clipped to the cell rect" — the row, not the inner box.
-        clip.YPt.ShouldBe(MergeSpillRun.RowTop(2), Eps);
+        // Four printer pixels inside the row, as at the sides (§8.10).
+        clip.YPt.ShouldBe(MergeSpillRun.RowTop(2) + MergeSpillRun.ClipInsetPt, Eps);
     }
 
     [Fact]
@@ -89,15 +90,15 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, Directions, 4);
 
-        clip.XPt.ShouldBe(MergeSpillRun.ColumnLeft(3), Eps);
-        clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(6), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(3), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(6), Eps);
 
         // Centring is §8.2's and §8.8 moves no text: the block is still centred in E's own inner box,
         // which is what step 1's "half the overhang each side" comes to.
         PageText anchor = TextsInRow(run, Directions, 4)
             .Single(text => string.Equals(text.Text, MergeSpillFixtures.WideText, StringComparison.Ordinal));
         double centre = anchor.XPt + (anchor.AdvancePt / 2.0);
-        centre.ShouldBe(MergeSpillRun.InnerLeft(4) + (MergeSpillRun.InnerWidth(1) / 2.0), Eps);
+        centre.ShouldBe(MergeSpillRun.InnerLeft(4) + (MergeSpillRun.InnerWidth(1) / 2.0) + OnPaper.CentredTextShiftPt, Eps);
     }
 
     [Fact]
@@ -114,7 +115,7 @@ public sealed class SpillFixtureTests
 
         number.Text.ShouldBe("1.2346E+14");
         number.AdvancePt.ShouldBeLessThanOrEqualTo(MergeSpillRun.InnerWidth(1) + Eps);
-        ClipsInRow(run, Directions, 6).ShouldBeEmpty();
+        ClipInRow(run, Directions, 6).RightPt.ShouldBe(MergeSpillRun.ClipRight(1), Eps);
     }
 
     [Fact]
@@ -126,8 +127,8 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, Admission, 0);
 
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
-        clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(2), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(2), Eps);
     }
 
     [Fact]
@@ -140,8 +141,8 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, Admission, 2);
 
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
-        clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(3), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
     }
 
     [Fact]
@@ -154,11 +155,11 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         IReadOnlyList<PageClip> row = ClipsInRow(run, Admission, 4);
 
-        row.Count.ShouldBe(2);
-        row[0].XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
-        row[0].RightPt.ShouldBe(MergeSpillRun.ColumnLeft(3), Eps);
-        row[1].XPt.ShouldBe(MergeSpillRun.InnerLeft(3), Eps);
-        row[1].RightPt.ShouldBe(MergeSpillRun.ColumnLeft(6), Eps);
+        row.Count.ShouldBe(3, "the two and the value of G");
+        row[0].XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
+        row[0].RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
+        row[1].XPt.ShouldBe(MergeSpillRun.ClipLeft(3), Eps);
+        row[1].RightPt.ShouldBe(MergeSpillRun.ClipRight(6), Eps);
 
         // They meet exactly: A's rect ends where D's cell begins, so no point of the page is inside
         // both. That is the property step 5 states, and it is not the same claim as the two widths.
@@ -175,11 +176,11 @@ public sealed class SpillFixtureTests
         var run = MergeSpillRun.Of(Fixture);
         PageClip clip = ClipInRow(run, EdgesFirstStrip, 0);
 
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(0), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(0), Eps);
 
         // The page draws A, B, D, E … with C at zero extent, so D's left edge on the page is two
         // column widths in and not three.
-        clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(3), Eps);
+        clip.RightPt.ShouldBe(MergeSpillRun.ClipRight(3), Eps);
     }
 
     [Fact]
@@ -191,7 +192,7 @@ public sealed class SpillFixtureTests
         PageClip clip = ClipInRow(run, EdgesFirstStrip, 2);
 
         // A, B, D, E, F, G, H, I are the eight columns of extent the first strip draws; C is hidden.
-        clip.XPt.ShouldBe(MergeSpillRun.InnerLeft(6), Eps);
+        clip.XPt.ShouldBe(MergeSpillRun.ClipLeft(6), Eps);
         clip.RightPt.ShouldBe(MergeSpillRun.ColumnLeft(8), Eps);
 
         // The second strip begins with J, two columns behind H.
@@ -199,7 +200,7 @@ public sealed class SpillFixtureTests
         PageText rest = run.OnPage(EdgesSecondStrip).Single(static text => text.Text == MergeSpillFixtures.WideText);
         PageText begun = run.OnPage(EdgesFirstStrip).Single(text => text.Text == rest.Text && text.XPt > clip.XPt - 1.0 && text.BaselinePt == rest.BaselinePt);
         (begun.XPt - rest.XPt).ShouldBe(MergeSpillRun.ColumnLeft(8) - MergeSpillRun.ColumnLeft(0), Eps);
-        run.ClipsOn(EdgesSecondStrip).ShouldHaveSingleItem().XPt.ShouldBe(MergeSpillRun.ColumnLeft(0), Eps);
+        run.ClipsOn(EdgesSecondStrip)[0].XPt.ShouldBe(MergeSpillRun.ColumnLeft(0), Eps);
     }
 
     [Fact]
@@ -211,7 +212,8 @@ public sealed class SpillFixtureTests
 
         PageText last = run.OnPage(EdgesSecondStrip).Single(static text => text.Text == "widens the used range to J");
         last.AdvancePt.ShouldBeGreaterThan(MergeSpillRun.InnerWidth(1));
-        run.ClipsOn(EdgesSecondStrip).ShouldNotContain(clip => clip.YPt < last.BaselinePt && clip.YPt + clip.HeightPt > last.BaselinePt);
+        run.ClipsOn(EdgesSecondStrip).Where(clip => clip.YPt < last.BaselinePt && clip.YPt + clip.HeightPt > last.BaselinePt)
+            .ShouldAllBe(clip => clip.RightPt > last.RightPt);
     }
 
     [Fact]
@@ -236,7 +238,9 @@ public sealed class SpillFixtureTests
 
         // Not one of them reaches past the cell's own inner box — which is what "never spills" is,
         // measured rather than inferred: §8.8 admitted nothing, so the box is A's alone.
-        lines.ShouldAllBe(line => line.AdvancePt <= MergeSpillRun.InnerWidth(1) + Eps);
+        // The blank a line ends in hangs over the edge (§8.5).
+        double room = MergeSpillFixtures.TenCharsPt - OnPaper.TextInsetPt - OnPaper.WrappedRightPt;
+        lines.ShouldAllBe(line => line.AdvancePt - (line.Text.EndsWith(' ') ? (21 * PrintedGrid.PrinterPixelPt) : 0.0) <= room);
 
         // And the cell owes no §8.10 wrapper, which is the stronger statement of the same thing:
         // the section only omits it where the block PROVABLY fits the allowed rect, and for a
@@ -282,12 +286,13 @@ public sealed class SpillFixtureTests
     }
 
     /// <summary>
-    /// The one §8.10 wrapper standing on a page's <paramref name="row"/>th drawn row, counting the
+    /// The widest §8.10 wrapper on a page's <paramref name="row"/>th drawn row, counting the
     /// rows from 0 down the page. Each sheet of this fixture states its content on every other row,
-    /// so its first stated row is 0, its second is 2, and so on.
+    /// so its first stated row is 0, its second is 2, and so on. Every text of a row this low has one
+    /// (§8.10), and the widest is that of the cell that runs over its neighbours.
     /// </summary>
     private static PageClip ClipInRow(MergeSpillRun run, int page, int row) =>
-        ClipsInRow(run, page, row).ToList().ShouldHaveSingleItem();
+        ClipsInRow(run, page, row).MaxBy(static clip => clip.WidthPt).ShouldNotBeNull();
 
     /// <summary>Every §8.10 wrapper standing on that row, in emission order.</summary>
     /// <remarks>
@@ -295,7 +300,7 @@ public sealed class SpillFixtureTests
     /// the cell rect" — so a rect belongs to the row whose top it sits on, exactly.
     /// </remarks>
     private static IReadOnlyList<PageClip> ClipsInRow(MergeSpillRun run, int page, int row) =>
-        [.. run.ClipsOn(page).Where(clip => Math.Abs(clip.YPt - MergeSpillRun.RowTop(row)) <= Eps)];
+        [.. run.ClipsOn(page).Where(clip => Math.Abs(clip.YPt - MergeSpillRun.RowTop(row) - MergeSpillRun.ClipInsetPt) <= Eps)];
 
     /// <summary>
     /// Every text op whose baseline stands inside that row. A baseline is inside its own row rather

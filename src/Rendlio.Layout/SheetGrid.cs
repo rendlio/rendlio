@@ -104,6 +104,12 @@ public sealed record SheetGrid(
     /// </summary>
     internal Func<int, double>? WidthBeside { get; init; }
 
+    /// <summary>
+    /// How high above the foot of a row a text of one line stands that is aligned with the bottom, in points: the same for
+    /// every cell of the row (§8.3). <see langword="null"/> where nothing asks, and each cell stands as it would alone.
+    /// </summary>
+    internal Func<int, double>? BaselineOf { get; init; }
+
     /// <summary>The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there.</summary>
     /// <param name="scalePercent">The scale.</param>
     /// <returns>This grid at 100 %, else one whose widths and heights are the scaled page's, in points at 100 %.</returns>

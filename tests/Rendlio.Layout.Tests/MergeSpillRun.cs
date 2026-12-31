@@ -122,13 +122,26 @@ internal sealed class MergeSpillRun
     /// <summary>The left inner edge of that column — §8.1's <c>wIn</c> start.</summary>
     /// <param name="column">How many whole columns precede it on the page.</param>
     /// <returns>The x.</returns>
-    internal static double InnerLeft(int column) => ColumnLeft(column) + LayoutConstants.HorizontalTextInsetPt;
+    internal static double InnerLeft(int column) => ColumnLeft(column) + OnPaper.TextInsetPt;
+
+    /// <summary>How far inside its cells a text is cut, on every side (§8.10): four printer pixels.</summary>
+    internal const double ClipInsetPt = CellContentLayout.ClipInsetPt;
+
+    /// <summary>Where a text is cut whose allowed columns begin with that one.</summary>
+    /// <param name="column">How many whole columns precede it on the page.</param>
+    /// <returns>The x.</returns>
+    internal static double ClipLeft(int column) => ColumnLeft(column) + ClipInsetPt;
+
+    /// <summary>Where a text is cut whose allowed columns end before that one.</summary>
+    /// <param name="column">How many whole columns precede it on the page.</param>
+    /// <returns>The x.</returns>
+    internal static double ClipRight(int column) => ColumnLeft(column) - ClipInsetPt;
 
     /// <summary>§8.1's <c>wIn</c> for a run of whole columns: their total width less the two insets.</summary>
     /// <param name="columns">How many columns the box spans.</param>
     /// <returns>The inner width.</returns>
     internal static double InnerWidth(int columns) =>
-        (columns * MergeSpillFixtures.TenCharsPt) - (2.0 * LayoutConstants.HorizontalTextInsetPt);
+        (columns * MergeSpillFixtures.TenCharsPt) - (2.0 * OnPaper.TextInsetPt);
 
     /// <summary>The top edge of the <paramref name="row"/>th row of a page, counting from 0.</summary>
     /// <param name="row">How many whole rows precede it on the page.</param>

@@ -17,7 +17,7 @@ is the only difference between them.
 | `A2` | `44927` | `m/d/yyyy` | `1/1/2023` | — | a date: hashed |
 | `A3` | `abc` | `0.00` | `abc` | — | a text without a text section: never hashed |
 | `A4` | `abc` | `@` | `abc` | — | a text through one: never hashed |
-| `A5` | `1234.567` | `@` | `1234.567` | — | a number through `@`: Excel shortens or hashes it, and this engine prints it in full until layout can shorten (FS-02 OPEN-6) |
+| `A5` | `1234.567` | `@` | `1234.567` | — | a number through `@`: layout shortens it like one under `General`, and hashes it when that does not help (FS-02 §17 rule 1) |
 | `A6` | `TRUE` | `0.00` | `TRUE` | — | a boolean: hashed |
 | `A7` | `#DIV/0!` | `0.00` | `#DIV/0!` | — | an error: hashed |
 | `A8` | `(blank)` | `0.00` | *(nothing)* | — | a blank has nothing to hash |

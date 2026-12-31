@@ -516,6 +516,22 @@ public sealed class CellRecordPageWalkTests
     }
 
     [Fact]
+    public void A_merged_range_whose_columns_are_all_hidden_says_nothing_of_its_text()
+    {
+        // The text is longer than the range by all of its length, and nobody misses it: Excel shows none of it either.
+        Sheet sheet = TestSheets.Of(
+            [Row(1, TestSheets.Text("A1", Wide), TestSheets.Text("C1", "body"))],
+            merges: [TestSheets.Range("A1", "B1")],
+            columns: [TestSheets.HiddenColumns(1, 2)]);
+
+        Run run = Lay([sheet]);
+
+        run.Texts(0).ShouldHaveSingleItem();
+        run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Rendered).ShouldBeNull();
+        run.Report.Feature(Features.F_LAY_Spill, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
+    [Fact]
     public void The_pass_reaches_the_accumulator_only_for_the_record_whose_cadence_is_not_the_cell()
     {
         // The rows above assert the cadence of the records that exist. This one asserts it of the

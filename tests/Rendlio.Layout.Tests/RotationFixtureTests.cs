@@ -58,11 +58,11 @@ public sealed class RotationFixtureTests
         upright.Unicode.ShouldBe(RotationFixtures.ShortWord);
         upright.SizePt.ShouldBe(LayoutEngineRun.NormalSizePt);
 
-        // Five paths for five cells: A2's hard break divides nothing, because the cell does not wrap
-        // (§8.5 step 1; Excel prints it on one line). Each run is one `fillPath`, which is what
-        // W3017's count below is a count of.
+        // Six paths for five cells: A2's hard break divides nothing, because the cell does not wrap
+        // (§8.5 step 1; Excel prints it on one line), and the words on its two sides are a run each. Each run is one
+        // `fillPath`, which is what W3017's count below is a count of.
         IReadOnlyList<IrFillPathOp> paths = [.. ops.OfType<IrFillPathOp>()];
-        paths.Count.ShouldBe(5);
+        paths.Count.ShouldBe(6);
 
         // Non-zero winding, every one of them: TrueType contours are wound so that an even-odd fill
         // hollows out every counter that overlaps its outer contour (GlyphOutlineSource's remarks).
@@ -199,7 +199,7 @@ public sealed class RotationFixtureTests
         // Measured: Excel prints A2 on one line, and the same text under `wrapText` on two.
         CellContent whole = LayoutCells(RotationFixtures.Rotation45, "Angles", "A2")[0];
         whole.LineCount.ShouldBe(1);
-        CellOps.Paths(whole).Count.ShouldBe(1);
+        CellOps.Paths(whole).Count.ShouldBe(2, "a word on each side of the break");
 
         CellFormat turned = TestSheets.Xf() with { Alignment = CellAlignment.Default with { TextRotation = 45, WrapText = true } };
         CellFormat upright = TestSheets.Xf() with { Alignment = CellAlignment.Default with { WrapText = true } };
@@ -234,10 +234,10 @@ public sealed class RotationFixtureTests
         // cells resolved to a face that carries outlines and was flattened.
         Statuses(run, Features.F_LAY_Rotation).ShouldBe([FeatureStatus.Rendered]);
 
-        // W3017's cadence is the SHEET, and its count is the runs: one a cell here.
+        // W3017's cadence is the SHEET, and its count is the runs: one a cell here, and two in A2.
         ReportWarning outlined = run.Warning(Rendlio.Layout.LayoutWarnings.RotatedRunsOutlined);
         outlined.Severity.ShouldBe(WarningSeverity.Info);
-        outlined.Message.ShouldBe("5 rotated text runs emitted as outlines; not text-extractable");
+        outlined.Message.ShouldBe("6 rotated text runs emitted as outlines; not text-extractable");
 
         // The sheet and not a cell: §16 words the row over the sheet, so its location names one.
         outlined.Location.ShouldNotBeNull();
@@ -246,7 +246,7 @@ public sealed class RotationFixtureTests
 
         // The count really is the page's, which is what makes it a reading rather than a tally: every
         // `fillPath` on the page came from a run, because no cell here is decorated.
-        run.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Count().ShouldBe(5);
+        run.Result.Ir.Pages[0].Ops.OfType<IrFillPathOp>().Count().ShouldBe(6);
 
         // And W3017 is the only W3xxx this workbook owes.
         run.LayoutWarnings.Select(static warning => warning.Code)

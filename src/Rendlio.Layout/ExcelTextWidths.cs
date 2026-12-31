@@ -11,12 +11,57 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// The advances are the named font's (<see cref="ExcelFont"/>), whatever font is drawn, so that a row gets the
 /// lines and a page the columns Excel gives them. A character outside the table is taken from the drawn font, in
-/// the size at which its digits are as wide as the named font's. A line feed is nothing.
+/// the size at which its digits are as wide as the named font's. A tab and a line feed count as a
+/// character the font does not have.
 /// </remarks>
 /// <param name="fonts">The cell fonts of the conversion.</param>
 internal sealed class ExcelTextWidths(CellFonts fonts)
 {
+    /// <summary>
+    /// How much wider than the drawn face the named font may be, and how much narrower: letters may stand apart, but not
+    /// one over the other. Verdana's bold is the widest that was looked at, 1.36 times as wide as Carlito's.
+    /// </summary>
+    private const double Widest = 1.4;
+
+    private const double Narrowest = 0.9;
+
+    private const int DesignEm = 2048;
+
     private readonly Dictionary<int, (WindowsTextWidths Text, double Digit)> _drawn = [];
+    private readonly Dictionary<FontKey, bool> _follows = [];
+
+    /// <summary>
+    /// Whether the letters of a face can stand where Excel sets those of the font the workbook names. A face that is much
+    /// wider keeps its own advances, and so does one that stands for a font nobody measured.
+    /// </summary>
+    /// <param name="face">The face the font resolved to.</param>
+    /// <returns><see langword="true"/> where the words are drawn as wide as Excel prints them.</returns>
+    internal bool Follows(ResolvedFont face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (!_follows.TryGetValue(face.Requested, out bool follows))
+        {
+            follows = ExcelFonts.IsMeasured(face);
+            ExcelFont named = ExcelFonts.Of(face);
+            if (follows && !named.Advances.IsEmpty)
+            {
+                var drawn = WindowsTextWidths.Read(face);
+                int own = 0;
+                int asked = 0;
+                for (int letter = 'a'; letter <= 'z'; letter++)
+                {
+                    own += drawn.AdvancePx(letter, DesignEm);
+                    asked += named.DesignAdvance(letter);
+                }
+
+                follows = asked >= own * Narrowest && asked <= own * Widest;
+            }
+
+            _follows.Add(face.Requested, follows);
+        }
+
+        return follows;
+    }
 
     /// <summary>The width on the display, where Excel fits rows (§3.2).</summary>
     /// <param name="run">The text and its font.</param>
@@ -42,16 +87,20 @@ internal sealed class ExcelTextWidths(CellFonts fonts)
             _drawn.Add(face.IrFontId, drawn);
         }
 
-        double em = ExcelFont.EmPx(run.SizePt, dpi);
+        double sizePt = RunPlacement.Of(run.VertAlign, run.SizePt).EffectiveSizePt;
+        double em = ExcelFont.EmPx(sizePt, dpi);
         double scaled = drawn.Digit > 0.0 ? em * named.Digit / drawn.Digit : em;
         int width = 0;
         foreach (Rune character in run.Text.EnumerateRunes())
         {
-            width += character.Value == CellLines.HardBreak
-                ? 0
-                : advance(named, character.Value, run.SizePt) ?? drawn.Text.AdvancePx(character.Value, scaled);
+            // Excel has no sign for a tab and a line feed: they count like a character the font does not have (measured).
+            width += character.Value is CellLines.HardBreak or CellLines.Tab
+                ? drawn.Text.MissingAdvancePx(em)
+                : Advance(character.Value == CellLines.SoftHyphen ? '-' : character.Value);
         }
 
         return width;
+
+        int Advance(int character) => advance(named, character, sizePt) ?? drawn.Text.AdvancePx(character, scaled);
     }
 }
