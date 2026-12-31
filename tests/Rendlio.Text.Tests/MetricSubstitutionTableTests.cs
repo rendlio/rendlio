@@ -512,6 +512,11 @@ public sealed partial class MetricSubstitutionTableTests
         italic.UsedItalic.ShouldBeFalse(requested);
         italic.Synthetic.ShouldBe(SyntheticStyle.Bold | SyntheticStyle.Oblique, requested);
         italicRun.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem(requested);
+
+        // The same where the workbook asks for bold as well: Excel prints both with Segoe UI Semibold Italic.
+        ResolvedFont boldItalic = italicRun.Resolve(requested, bold: true, italic: true);
+        boldItalic.SourceSha256.ShouldBe(italic.SourceSha256, requested);
+        boldItalic.Synthetic.ShouldBe(italic.Synthetic, requested);
     }
 
     [Theory]

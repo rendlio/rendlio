@@ -332,6 +332,35 @@ public sealed class FontFallbackTests
         }
     }
 
+    [Theory]
+    [InlineData("RB", true, false)]
+    [InlineData("RI", false, true)]
+    [InlineData("R", false, false)]
+    public void A_bold_italic_letter_of_another_font_keeps_what_that_font_can_give(
+        string shipped,
+        bool usedBold,
+        bool usedItalic)
+    {
+        // Yu Gothic has a bold face and no italic one: Excel slants the bold one, as in a cell whose own font
+        // it is (FS-06 §1).
+        using var directory = TempFontDirectory.Create();
+        foreach (char style in shipped)
+        {
+            directory.With(new FixtureFace($"Han-{style}.ttf", "Rendlio Han", style == 'B', style == 'I', 0, Han));
+        }
+
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont letter = run.Fallback(new FontKey("Calibri", Bold: true, Italic: true), '中');
+
+        letter.UsedFamily.ShouldBe("Rendlio Han");
+        letter.UsedBold.ShouldBe(usedBold);
+        letter.UsedItalic.ShouldBe(usedItalic);
+        letter.Synthetic.ShouldBe(
+            (usedBold ? SyntheticStyle.None : SyntheticStyle.Bold)
+            | (usedItalic ? SyntheticStyle.None : SyntheticStyle.Oblique));
+    }
+
     [Fact]
     public void A_font_whose_licence_forbids_embedding_is_named_and_the_next_one_draws()
     {

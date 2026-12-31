@@ -930,6 +930,31 @@ public sealed class FontResolverTests
     }
 
     [Fact]
+    public void A_font_is_found_by_its_Macintosh_name_too_until_another_one_has_that_name_for_Windows()
+    {
+        // Candara Light: "Candara Light" in its Windows records, "Candara" in its Macintosh one.
+        byte[] light = TextFixtures.FaceNamed(SyntheticSfnt.NameTable(
+            TextFixtures.MacintoshName(1, "Rendlio Sans"),
+            TextFixtures.WindowsName(1, "Rendlio Sans Light")));
+        byte[] regular = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(TextFixtures.WindowsName(1, "Rendlio Sans")));
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("a-light.ttf", light);
+        var alone = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        alone.Resolve("Rendlio Sans").FontBytes.ShouldBe(light);
+        alone.Resolve("Rendlio Sans Light").FontBytes.ShouldBe(light);
+        alone.Report.Warnings.ShouldBeEmpty();
+
+        directory.With("b-regular.ttf", regular);
+        var both = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        both.Resolve("Rendlio Sans").FontBytes.ShouldBe(regular);
+        both.Resolve("Rendlio Sans Light").FontBytes.ShouldBe(light);
+        both.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Step_4_runs_before_step_6_and_reports_its_own_reason()
     {
         FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable()
