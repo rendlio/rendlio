@@ -1371,6 +1371,27 @@ fn a_pattern_over_long_texts_is_more_work_than_over_short_ones() {
     }
 }
 
+/// The limit ends a formula in the middle of a cell. A pattern is counted after its pass over the texts,
+/// so that the one that went too far is done, and none of the others is begun.
+#[test]
+fn past_the_limit_no_other_pattern_goes_through_the_texts() {
+    use std::sync::atomic::Ordering::Relaxed;
+    // A hundred texts, and under them a hundred patterns.
+    let texts = [vec!["x".repeat(480); 100], vec!["*y*".to_string(); 100]].concat();
+    let s = Session::open(&options(), &text_workbook(&texts));
+    let id = s.prepare((1, 2), "SUMPRODUCT(COUNTIF($A$1:$A$100,$A101:$A200))").id;
+    let handle = unsafe { &*(s.wb as *mut WorkbookHandle) };
+    // A hundred texts at 500 characters each, and 5 for every hundred characters.
+    let pass = 2_500;
+    let leave = |spent: &AtomicU64, most| spent.store(most - 6 * pass, Relaxed);
+    leave(&handle.prepared.lock().expect("the table")[id as usize].spent, evaluate::LEAST);
+    leave(&handle.spent, evaluate::MOST);
+    let (status, why) = s.evaluate((1, 2), id, &[(1, 2)]).expect_err("it is refused");
+    assert_eq!(status, ERR_REFUSED, "{why}");
+    let too_much = handle.spent.load(Relaxed) - evaluate::MOST;
+    assert!((1..=pass).contains(&too_much), "{too_much}");
+}
+
 /// An error value is a value, and a kind that the engine's value model has and this wire does not is a
 /// fault that names the cell.
 #[test]
