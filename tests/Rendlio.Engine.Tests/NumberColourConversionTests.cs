@@ -102,20 +102,48 @@ public sealed class NumberColourConversionTests
         ColumnA(OwnPalette).ShouldBe(
             ["255 units 0000FF", "7 0A0A0A", "7 0A0A0A", "7 FF0000", "7 0A0808", "7 333333"]);
 
-    /// <summary>What stands in the first column, cell by cell: the text and its colour.</summary>
-    private static IEnumerable<string> ColumnA(string fixture)
+    /// <summary>
+    /// A text of several fonts, and a cell a rule gives a number format to. Measured in Excel 16.0.20625: the
+    /// formatted text on 2026-12-31, the rule on 2026-12-30.
+    /// </summary>
+    [Fact]
+    public void A_section_colours_every_part_of_a_text_and_a_rules_number_format_brings_its_colour()
     {
-        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: InputPath(fixture));
+        const string Parts = """<is><r><t>own</t></r><r><rPr><b/><color rgb="FF0000FF"/><sz val="11"/><rFont val="Calibri"/></rPr><t>blue</t></r></is>""";
+        using var scratch = new OutputDirectory();
+        string path = scratch.PathTo("parts.xlsx");
+        File.WriteAllBytes(path, OtherProgramsConversionTests.Package(
+            $"""<row r="1"><c r="A1" s="1" t="inlineStr">{Parts}</c></row>"""
+                + $"""<row r="2"><c r="A2" s="2" t="inlineStr">{Parts}</c></row>"""
+                + $"""<row r="3"><c r="A3" s="3" t="inlineStr">{Parts}</c></row>"""
+                + """<row r="4"><c r="A4" s="4"><v>777</v></c></row>""",
+            Styles(["[Color10]@", "[Color10]General", "[Color10]0", "0"])
+                + """<dxfs count="1"><dxf><numFmt numFmtId="200" formatCode="[Color10]0"/></dxf></dxfs>""",
+            """<conditionalFormatting sqref="A4"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>0</formula></cfRule></conditionalFormatting>"""));
+
+        Rows(path).Select(static row => string.Join(' ', row.Select(Colour))).ShouldBe(
+            ["008000 008000", "008000 008000", $"{Font} 0000FF", "008000"]);
+    }
+
+    /// <summary>What stands in the first column, cell by cell: the text and its colour.</summary>
+    private static IEnumerable<string> ColumnA(string fixture) =>
+        Rows(InputPath(fixture)).Select(static row => $"{row[0].Unicode} {Colour(row[0])}");
+
+    /// <summary>The texts of a workbook's pages, row by row and in each from the left.</summary>
+    private static IrTextOp[][] Rows(string path)
+    {
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
         DocumentIr ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
         return
         [
             .. ir.Pages.SelectMany(static page => page.Ops.OfType<IrTextOp>()
                 .GroupBy(static op => op.YBaselinePt)
                 .OrderBy(static row => row.Key)
-                .Select(static row => row.MinBy(static op => op.XPt)!)
-                .Select(static op => $"{op.Unicode} {(op.Rgba >> 8).ToString("X6", CultureInfo.InvariantCulture)}")),
+                .Select(static row => row.OrderBy(static op => op.XPt).ToArray())),
         ];
     }
+
+    private static string Colour(IrTextOp op) => (op.Rgba >> 8).ToString("X6", CultureInfo.InvariantCulture);
 
     private static string InputPath(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx");
 
@@ -123,14 +151,6 @@ public sealed class NumberColourConversionTests
     private static byte[] Workbook()
     {
         string[] codes = [.. Cells.Select(static cell => cell.Code).Distinct(StringComparer.Ordinal)];
-        var formats = new StringBuilder();
-        var styles = new StringBuilder();
-        for (int index = 0; index < codes.Length; index++)
-        {
-            formats.Append(CultureInfo.InvariantCulture, $"""<numFmt numFmtId="{164 + index}" formatCode="{Escaped(codes[index])}"/>""");
-            styles.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{164 + index}" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>""");
-        }
-
         var rows = new StringBuilder();
         int row = 0;
         foreach ((string code, string type, string content, _, _) in Cells)
@@ -140,15 +160,27 @@ public sealed class NumberColourConversionTests
             rows.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}" s="{Array.IndexOf(codes, code) + 1}" t="{(type == "str" ? "inlineStr" : type)}">{value}</c><c r="B{row}" t="inlineStr"><is><t>{Escaped(code)}</t></is></c></row>""");
         }
 
-        return OtherProgramsConversionTests.Package(
-            rows.ToString(),
-            $"""<numFmts count="{codes.Length}">{formats}</numFmts>"""
-                + $"""<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="11"/><color rgb="FF{Font}"/><name val="Calibri"/><family val="2"/></font></fonts>"""
-                + """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"""
-                + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"""
-                + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
-                + $"""<cellXfs count="{codes.Length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>{styles}</cellXfs>"""
-                + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        return OtherProgramsConversionTests.Package(rows.ToString(), Styles(codes));
+    }
+
+    /// <summary>A styles part whose cell formats from 1 on are the codes, each in the dark blue font.</summary>
+    private static string Styles(string[] codes)
+    {
+        var formats = new StringBuilder();
+        var styles = new StringBuilder();
+        for (int index = 0; index < codes.Length; index++)
+        {
+            formats.Append(CultureInfo.InvariantCulture, $"""<numFmt numFmtId="{164 + index}" formatCode="{Escaped(codes[index])}"/>""");
+            styles.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{164 + index}" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>""");
+        }
+
+        return $"""<numFmts count="{codes.Length}">{formats}</numFmts>"""
+            + $"""<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="11"/><color rgb="FF{Font}"/><name val="Calibri"/><family val="2"/></font></fonts>"""
+            + """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"""
+            + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"""
+            + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+            + $"""<cellXfs count="{codes.Length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>{styles}</cellXfs>"""
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
     }
 
     private static string Escaped(string code) => code
