@@ -171,15 +171,31 @@ public sealed class PrintSettingsReaderTests
         read.FirstFooter.ShouldBe("a\nb");
     }
 
-    [Fact]
-    public void A_header_is_as_long_as_the_characters_its_escapes_stand_for()
+    [Theory]
+    [InlineData("oddHeader")]
+    [InlineData("oddFooter")]
+    [InlineData("evenHeader")]
+    [InlineData("evenFooter")]
+    [InlineData("firstHeader")]
+    [InlineData("firstFooter")]
+    public void A_header_or_footer_is_as_long_as_the_characters_its_escapes_stand_for(string element)
     {
         // 35,000 characters in the file, more than one string may have (FS-12 §4 item 3).
         string written = string.Concat(Enumerable.Repeat("_x0041_", 5_000));
 
-        Run($"<headerFooter><oddHeader>{written}</oddHeader></headerFooter>")
-            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull()
-            .OddHeader.ShouldBe(new string('A', 5_000));
+        HeaderFooter read = Run($"<headerFooter><{element}>{written}</{element}></headerFooter>")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull();
+
+        string? text = element switch
+        {
+            "oddHeader" => read.OddHeader,
+            "oddFooter" => read.OddFooter,
+            "evenHeader" => read.EvenHeader,
+            "evenFooter" => read.EvenFooter,
+            "firstHeader" => read.FirstHeader,
+            _ => read.FirstFooter,
+        };
+        text.ShouldBe(new string('A', 5_000));
     }
 
     [Fact]

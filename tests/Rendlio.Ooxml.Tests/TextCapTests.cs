@@ -109,6 +109,15 @@ public sealed class TextCapTests
             .Kind.ShouldBe(LimitKind.StringLength);
     }
 
+    [Fact]
+    public void A_very_large_limit_refuses_no_short_text()
+    {
+        // Seven times this limit is more than an int holds, and would be below zero in one.
+        ResourceLimits large = ResourceLimits.Defaults with { MaxStringLength = 1_000_000_000 };
+
+        Read("<t>@#<!---->@</t>", Rich, large).Runs.ShouldHaveSingleItem().Text.Length.ShouldBe(30);
+    }
+
     [Theory]
     [InlineData("0.5", 1.0)]
     [InlineData("12.5", 12.5)]

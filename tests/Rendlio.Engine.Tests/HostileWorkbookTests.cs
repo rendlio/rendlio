@@ -69,6 +69,26 @@ public sealed class HostileWorkbookTests
             $"""<sheetData><row r="1"><c r="A1" t="{type}">{before}{content}{after}</c></row></sheetData>""";
     }
 
+    [Fact]
+    public void A_long_shared_string_with_Windows_line_ends_converts_as_Excel_saves_it()
+    {
+        // A cell of 32,000 characters, a Windows line end after every 98. In the file they are 33,920, more than
+        // the cap; Excel 16.0.20625 saves it so, opens it and prints it (31 December 2026).
+        const string cell = """<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>""";
+        string text = Repeat(new string('x', 98) + "_x000D_\n", 320);
+        text.Length.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxStringLength);
+
+        using ConversionRunResult full = Convert(cell, strings: Item(text));
+        full.Outcome.Failure.ShouldBeNull();
+        full.Pdf.Length.ShouldBeGreaterThan(0);
+
+        // 768 characters more are one too many, and the same file ends at the cap.
+        using ConversionRunResult over = Convert(cell, strings: Item(text + new string('x', 768)));
+        Refused(over, LimitKind.StringLength, SecurityWarnings.StringTooLong);
+
+        static string Item(string content) => $"""<si><t xml:space="preserve">{content}</t></si>""";
+    }
+
     [Theory]
     [InlineData("numFmts", """<numFmt numFmtId="{0}" formatCode="0"/>""")]
     [InlineData("fonts", "<font/>")]
@@ -316,11 +336,11 @@ public sealed class HostileWorkbookTests
 
     private static ConversionRunResult Convert(
         string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, bool emitIr = false,
-        TimeSpan? deadline = null)
+        TimeSpan? deadline = null, string? strings = null)
     {
         using var input = new OutputDirectory();
         string path = input.PathTo("input.xlsx");
-        File.WriteAllBytes(path, Package(sheet, styles, names, drawing));
+        File.WriteAllBytes(path, Package(sheet, styles, names, drawing, strings));
         return new ConversionRunResult(
             path: path,
             emitIr: emitIr,
@@ -331,26 +351,35 @@ public sealed class HostileWorkbookTests
             });
     }
 
-    private static byte[] Package(string sheet, string styles, string names, string? drawing)
+    private static byte[] Package(string sheet, string styles, string names, string? drawing, string? strings)
     {
         const string main = OoxmlNamespaces.SpreadsheetMl;
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         const string package = "http://schemas.openxmlformats.org/package/2006/";
         const string type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
 
+        string shared = strings is null
+            ? string.Empty
+            : $"""<Relationship Id="rId3" Type="{office}/sharedStrings" Target="sharedStrings.xml"/>""";
+
         using var bytes = new MemoryStream();
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
             Part("[Content_Types].xml",
-                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>""");
+                $"""<Types xmlns="{package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{type}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{type}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="{type}styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{type}sharedStrings+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>""");
             Part("_rels/.rels",
                 $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
             Part("xl/workbook.xml",
                 $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{names}</workbook>""");
             Part("xl/_rels/workbook.xml.rels",
-                $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>""");
+                $"""<Relationships xmlns="{package}relationships"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/>{shared}</Relationships>""");
             Part("xl/worksheets/sheet1.xml", $"""<worksheet xmlns="{main}" xmlns:r="{office}">{sheet}</worksheet>""");
             Part("xl/styles.xml", $"""<styleSheet xmlns="{main}">{styles}</styleSheet>""");
+            if (strings is not null)
+            {
+                Part("xl/sharedStrings.xml", $"""<sst xmlns="{main}">{strings}</sst>""");
+            }
+
             if (drawing is not null)
             {
                 Part("xl/worksheets/_rels/sheet1.xml.rels",
