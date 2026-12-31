@@ -105,6 +105,26 @@ public sealed class PrintHeadingsRowsTests
         NumbersPx(sheet, Named(far, near)).ShouldBe(FourDigits);
     }
 
+    /// <summary>
+    /// The whole sheet as a print area ends where the content does, but it is an area that the file states: the band has room
+    /// for seven digits, and the blank page at the end is printed (Excel 16.0.20625, the three ways to write it).
+    /// </summary>
+    [Theory]
+    [InlineData(NameAreaKind.ColumnRange)]
+    [InlineData(NameAreaKind.RowRange)]
+    [InlineData(NameAreaKind.Rectangle)]
+    public void The_whole_sheet_is_a_print_area_that_the_file_states(NameAreaKind kind)
+    {
+        DefinedName whole = Named(new NameArea("Sheet1", kind, new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))));
+
+        // Two pages down and two across, and nothing on the fourth.
+        Sheet blankAtTheEnd = Of([PlainRow(1, Number("A1", 1), Number("L1", 3)), PlainRow(80, Number("A80", 2))]);
+
+        NumbersPx(Sixty(columns: 3), whole).ShouldBe(SevenDigits);
+        Paginate(blankAtTheEnd).Pages.Count().ShouldBe(3);
+        Paginate(blankAtTheEnd, whole).Pages.Count().ShouldBe(4);
+    }
+
     private static Sheet Sixty(int columns) => Of(
     [
         PlainRow(1, [.. Enumerable.Range(1, columns).Select(static column => Number(new CellRef(1, column).ToA1(), column))]),

@@ -269,6 +269,14 @@ def blank_sheet():
     }
 
 
+def area_sheet():
+    """The whole sheet as a print area, written in three ways: the room of the row numbers, and the blank page at the end."""
+    few = {"%s%d" % (c, r): "x" for c in "AC" for r in range(1, 21)}
+    ways = {"none": {}, "columns": {"area": "$A:$XFD"}, "rows": {"area": "$1:$1048576"}, "cells": {"area": "$A$1:$XFD$1048576"}}
+    return {**{"band-" + name: Case(few, options=GRID + NUMBERS, **area) for name, area in ways.items()},
+            **{"blank-" + name: Case({"A1": "one", "A80": "two", "L1": "three"}, options=GRID, **area) for name, area in ways.items()}}
+
+
 def wide():
     """Column B is 150 characters wide, 7,068 printer pixels on a page of 4,260."""
     def column(chars, at=2):
@@ -797,7 +805,7 @@ INPUTS = {
 
 FONTS = {"heads": ("Calibri", 11), "heads-arial": ("Arial", 10), "heads-aptos": ("Aptos Narrow", 11), "heads-large": ("Times New Roman", 16),
          "heads-bold": ("Calibri", 11, "b"), "heads-tahoma": ("Tahoma", 8)}
-GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "edge-flat": edge_flat, "fit-mixed": fit_mixed,
+GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "area-sheet": area_sheet, "edge": edge, "edge-flat": edge_flat, "fit-mixed": fit_mixed,
           "fit-more": fit_more, "fit-heads": fit_heads, "fit-titles": fit_titles, "fit-titles-near": fit_titles_near, "fit-titles-inside": fit_titles_inside,
           "titles-every-column": lambda: {"every-column": titled(12, 3, titles="$A:$XFD", fit=(1, 0))}, "titles-every-row": lambda: {"every-row": titled(12, 60, titles="$1:$1048576")},
           "area-iferror": area_iferror, "rest": rest, "low": low, "heads-filter": heads_filter, "filled": filled, "filled-columns": filled_columns,
