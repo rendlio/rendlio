@@ -1114,6 +1114,7 @@ internal sealed class ShapeTextLayout
             shifts ? Shift(properties?.Baseline) : VertAlignKind.Baseline)
         {
             Kerned = ShapeTextRules.Kerned(properties, SizePt(properties)),
+            Raise = shifts && properties?.Baseline is { } baseline and not 0 ? baseline / 100_000.0 : null,
         };
 
         /// <summary>The font of a line that holds no text, from the run property element that ends it.</summary>

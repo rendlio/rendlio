@@ -1032,8 +1032,10 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   frame with no `xdr:style` at all printed black over a navy fill, and the rungs above it were
   measured on the same sheet: a `fontRef` of `lt1` printed white, `dk1` black, `accent2` the theme's
   `#E97132` and a literal `srgbClr` its own value.
-- **`@u` and `@strike`** are FS-06 §8's geometry; **`@baseline`** is FS-06 §7's superscript/subscript.
-  Neither is re-derived here.
+- **`@u` and `@strike`** are FS-06 §8's geometry. **`@baseline`** draws the run at FS-06 §7's size, as far above the
+  line as it states, or below it where it is negative: `30000` is 30 % of the run's size, not the half a cell's
+  superscript takes. In Excel's PDF (31 December 2026) a run of 10 pt stands 3.00 pt higher at `30000` and 2.40 pt lower
+  at `-25000`.
 - **A run of nothing but spaces is text** (measured, the same run, sheet "End spaces"). XML calls such an `a:t`
   insignificant and Office writes no `xml:space` beside it, and it is the space between two words that have a run
   each.
@@ -1188,8 +1190,8 @@ of its own outline.
   `Normal` family (**OPEN-41**). The size is
   `@sz` over 100, 11 pt where absent (OPEN-14), times `@fontScale`. The colour is §7.3's ladder
   (OPEN-13), on which a placeholder colour is not a rung; a run stating `a:noFill` puts down no ink —
-  neither its text nor its rules — and keeps its place in the line (**OPEN-52**). `@baseline`'s sign
-  selects FS-06 §7's superscript or subscript. `@u` and `@strike` go to FS-06 §8's `TextDecorator`,
+  neither its text nor its rules — and keeps its place in the line (**OPEN-52**). `@baseline`
+  selects FS-06 §7's reduced size and states the shift itself (§7.3). `@u` and `@strike` go to FS-06 §8's `TextDecorator`,
   once per body, with DrawingML's vocabulary mapped onto §8's table by **OPEN-45**. `a:fld` draws its
   cached text.
 - **A line is as high as the fonts that the file names on it**, whatever faces are drawn for them. It reaches as far

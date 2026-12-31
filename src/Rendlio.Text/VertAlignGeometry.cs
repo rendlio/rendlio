@@ -47,6 +47,16 @@ internal static class VertAlignGeometry
     /// </summary>
     internal const double SubscriptShiftFactor = 0.2;
 
+    /// <summary>The same for a run that may state its own shift (<see cref="StyledRun.Raise"/>).</summary>
+    /// <param name="run">The run.</param>
+    /// <returns>The run's effective size and its baseline, in the segment's own coordinates.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Its <c>vertAlign</c> is not one of the three.</exception>
+    internal static RunPlacement PlacementOf(StyledRun run)
+    {
+        RunPlacement placement = PlacementOf(run.VertAlign, run.SizePt);
+        return run.Raise is { } raise ? placement with { YBaselinePt = -raise * run.SizePt } : placement;
+    }
+
     /// <summary>
     /// FS-06 §7 for one styled run: the size its glyphs are drawn at, and the baseline they sit on.
     /// </summary>

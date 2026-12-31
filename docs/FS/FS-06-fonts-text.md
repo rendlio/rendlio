@@ -317,7 +317,7 @@ Rotated text (1–180 encoding) is not handled here: FS-03 computes the rotated 
 
 - Effective size = `2/3 × sizePt` (glyphs shaped at the reduced size).
 - Baseline shift, IR y-down convention: superscript `yBaselinePt −= 0.5 × sizePt`; subscript `yBaselinePt += 0.2 × sizePt` (shifts computed from the **original** run size).
-- All three are Excel's own, measured (OPEN-4, resolved).
+- All three are Excel's own, measured (OPEN-4, resolved), in cells and in headers and footers. The text of a shape states its own shift (FS-19 §7.3).
 - Underline/strike geometry for such runs uses the reduced size's metrics at the shifted baseline.
 - Nothing here substitutes a glyph. §6.5's feature set is closed and carries no `sups`/`subs`, and the two rules above are a scale and a shift, so a super/subscript run draws the glyph its text would draw on the baseline, at the reduced size. A designed superior figure is not reached for, and reaching for one would be a rule this section does not state.
 

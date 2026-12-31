@@ -1601,6 +1601,26 @@ public sealed class ShapeTextLayoutTests
         run.YBaselinePt.ShouldBeLessThan(bullet.YBaselinePt, "and raised off the baseline the bullet keeps");
     }
 
+    /// <summary>
+    /// §7.3's <c>@baseline</c> says how far a run stands off the line, in thousandths of a percent of its size. Excel's own
+    /// PDF has a run of 10 pt 3.00 pt above it at 30000 and 2.40 pt below it at -25000, on its grid of 0.12 pt.
+    /// </summary>
+    [Theory]
+    [InlineData(30000, -6.0)]
+    [InlineData(-25000, 5.0)]
+    [InlineData(10000, -2.0)]
+    [InlineData(-60000, 12.0)]
+    public void A_raised_or_lowered_run_stands_as_far_off_the_line_as_it_states(int baseline, double below)
+    {
+        IrTextOp[] texts = [.. Lay(Body(Paragraph(
+            null,
+            Run("line", Properties(size: 2000)),
+            Run("run", Properties(size: 2000, baseline: baseline))))).Ops.OfType<IrTextOp>()];
+
+        (texts[1].YBaselinePt - texts[0].YBaselinePt).ShouldBe(below, Tolerance);
+        texts[1].SizePt.ShouldBeLessThan(texts[0].SizePt);
+    }
+
     /// <summary>Lays one body out over a fresh stage.</summary>
     private static ShapeTextResult Lay(
         TextBody body,

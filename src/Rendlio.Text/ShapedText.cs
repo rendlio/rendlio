@@ -51,6 +51,12 @@ public sealed record StyledRun(
     /// leaves the run to FS-06 §6 step 5's features; the text of a shape states it (FS-19 §7.3).
     /// </summary>
     public bool? Kerned { get; init; }
+
+    /// <summary>
+    /// How far a raised or lowered run stands off the line, in parts of its size, upwards;
+    /// <see langword="null"/>, a cell's and a header's, takes FS-06 §7's. The text of a shape states it (FS-19 §7.3).
+    /// </summary>
+    public double? Raise { get; init; }
 }
 
 /// <summary>
@@ -258,12 +264,6 @@ public sealed class ShapedLine
     /// <summary>The shaped runs behind <see cref="Ops"/>, carrying the cluster maps.</summary>
     internal IReadOnlyList<ShapedRun> Runs { get; }
 
-    /// <summary>The same glyphs with every word as wide as asked: they move apart or together, each by the same.</summary>
-    /// <param name="widthPt">
-    /// The width in points of a word or of one space, from the index of its styled run, the id of the face it was shaped
-    /// with and its characters; <see langword="null"/> leaves it as it is.
-    /// </param>
-    /// <returns>The line; this one where nothing changes, and for text that is read from the right.</returns>
     /// <summary>
     /// How far apart the letters of a word are drawn at most, in parts of their size. A reader of the PDF sees a blank
     /// between two letters by the gap alone: pdf.js from 0.102, pdfium from half the font's own blank, which is 0.11 in
@@ -271,16 +271,22 @@ public sealed class ShapedLine
     /// </summary>
     internal const double WidestLetterGap = 0.09;
 
-    /// <exception cref="ArgumentNullException"><paramref name="widthPt"/> is <see langword="null"/>.</exception>
-    /// <remarks>Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's.</remarks>
-    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt, double before)
-    {
-        ArgumentNullException.ThrowIfNull(widthPt);
+    /// <summary>The same glyphs with every word as wide as asked: they move apart or together, each by the same.</summary>
+    /// <param name="widthPt">
+    /// The width in points of a word or of one space, from the index of its styled run, the id of the face it was shaped
+    /// with and its characters; <see langword="null"/> leaves it as it is.
+    /// </param>
     /// <param name="before">
     /// Letters never stand so far apart that a word falls to pieces in a PDF reader. What a word then lacks of the width
     /// asked for stays free beside it, and this is the part of it in front of the word: 0 for text that is set against the
     /// left, 1 against the right, a half in the middle.
     /// </param>
+    /// <returns>The line; this one where nothing changes, and for text that is read from the right.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="widthPt"/> is <see langword="null"/>.</exception>
+    /// <remarks>Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's.</remarks>
+    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt, double before)
+    {
+        ArgumentNullException.ThrowIfNull(widthPt);
         if (ContainsRightToLeft || Runs.Count == 0)
         {
             return this;
@@ -314,14 +320,14 @@ public sealed class ShapedLine
 
                 ShapedCluster last = run.Clusters[next - 1];
                 int start = run.Clusters[first].TextStart;
+                int firstGlyph = run.Clusters[first].FirstGlyph;
+                int endGlyph = last.FirstGlyph + last.GlyphCount;
                 if (widthPt(run.StyledRunIndex, run.Font.IrFontId, run.Text[start..(last.TextStart + last.TextLength)]) is double asked)
                 {
                     double own = 0.0;
                     for (int glyph = firstGlyph; glyph < endGlyph; glyph++)
                     {
                         own += glyphs[index][glyph].AdvPt;
-                int firstGlyph = run.Clusters[first].FirstGlyph;
-                int endGlyph = last.FirstGlyph + last.GlyphCount;
                     }
 
                     double each = (asked - own) / (next - first);
@@ -342,6 +348,9 @@ public sealed class ShapedLine
 
                 first = next;
             }
+        }
+
+        CloseWord();
 
         var ops = new List<IrTextOp>(Runs.Count);
         var runs = new List<ShapedRun>(Runs.Count);
@@ -355,20 +364,11 @@ public sealed class ShapedLine
             advances[run.StyledRunIndex] += advance;
             pen += advance;
             ops.Add(op);
-        }
-
-        CloseWord();
             runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters));
         }
 
         return new ShapedLine(ops, advances, RunPlacements, pen, MissingGlyphCount, ContainsRightToLeft, runs);
 
-        static bool IsSpace(ShapedRun run, int cluster) => run.Text[run.Clusters[cluster].TextStart] == ' ';
-    }
-}
-
-/// <summary>
-/// What FS-06 §6 hands back for one cell: its visual line segments, and the missing-glyph count
         void CloseWord()
         {
             if (word is { } from && lackPt > 0.0)
@@ -391,6 +391,12 @@ public sealed class ShapedLine
             lackPt = 0.0;
         }
 
+        static bool IsSpace(ShapedRun run, int cluster) => run.Text[run.Clusters[cluster].TextStart] == ' ';
+    }
+}
+
+/// <summary>
+/// What FS-06 §6 hands back for one cell: its visual line segments, and the missing-glyph count
 /// W5004 reported for it.
 /// </summary>
 /// <remarks>

@@ -40,7 +40,7 @@ namespace Rendlio.Text;
 /// its glyphs by and the size the emitted <c>IrTextOp.SizePt</c> carries, and its shifted baseline is
 /// that op's <c>YBaselinePt</c> — both of them fields of the op this stage builds, which is why the
 /// reduction happens here rather than in a pass over ops that had already been emitted at the wrong
-/// size. <see cref="VertAlignGeometry"/> holds the three provisional factors (FS-06 OPEN-4) and
+/// size. <see cref="VertAlignGeometry"/> holds the three factors and
 /// <see cref="ShapedLine.RunPlacements"/> hands the pair on to §8.
 /// </para>
 /// <para>
@@ -874,7 +874,7 @@ public sealed class TextShaper : IDisposable
             // scales by, so the reduction has to be settled before the first advance is computed.
             // Filled for every run, including one filtering is about to empty — see
             // ShapedLine.RunPlacements.
-            RunPlacement placement = VertAlignGeometry.PlacementOf(run.VertAlign, run.SizePt);
+            RunPlacement placement = VertAlignGeometry.PlacementOf(run);
             runPlacements[index] = placement;
 
             // FS-06 §6.1 next, and once: every offset below — the script spans, the font spans,
@@ -940,7 +940,7 @@ public sealed class TextShaper : IDisposable
     /// <paramref name="placement"/> rather than <paramref name="run"/> is what the geometry is built
     /// from — FS-06 §7's effective size and shifted baseline, which for a run §7 did not move are the
     /// run's own size and <c>0.0</c>. So there is one expression per field and no branch on
-    /// <c>vertAlign</c> here at all; the branch is <see cref="VertAlignGeometry.PlacementOf"/>'s, once
+    /// <c>vertAlign</c> here at all; the branch is <see cref="VertAlignGeometry.PlacementOf(StyledRun)"/>'s, once
     /// per styled run.
     /// </remarks>
     private ShapedRun Emit(FontRun fontRun, StyledRun run, RunPlacement placement, int runIndex, double penPt)
