@@ -782,6 +782,199 @@ def kerning():
     return [page], {}
 
 
+def overflow():
+    """What a text that is too large leaves of itself, what the spaces at a line's end weigh, and where a line stands in deep faces."""
+    zero = 'lIns="0" tIns="0" rIns="0" bIns="0" '
+    grey = '<a:ln w="3175">%s</a:ln>' % rgb("808080")
+    arial = lambda points, more="": ' sz="%d"%s><a:latin typeface="Arial"/>' % (points * 100, more)
+    asks = lambda text, vertical, horizontal="clip": text.replace('vertOverflow="overflow" horzOverflow="overflow"',
+                                                                  'vertOverflow="%s" horzOverflow="%s"' % (vertical, horizontal))
+    spaced = lambda value: "<a:pPr><a:lnSpc>%s</a:lnSpc></a:pPr>" % (
+        '<a:spcPct val="%d"/>' % (value * 1000) if value > 0 else '<a:spcPts val="%d"/>' % (-value * 100))
+    pages = []
+
+    # Every line says which box it is of, so that the PDF's text alone tells how many were left.
+    page = Page("Clip lines", ONE)
+    lines = lambda n, properties="", sizes=(9, 9, 9, 9): "".join(para("n%dl%d" % (n, i), arial(s), properties) for i, s in enumerate(sizes, 1))
+    cases = [("", h) for h in (4, 8, 9, 10, 10.3, 10.4, 15, 18.6, 19, 20, 20.6, 20.8, 25, 31, 31.1, 41.3, 41.5)]
+    cases += [(spaced(150), h) for h in (10, 11.8, 13.4, 13.7, 15.4, 15.6, 27.3, 28.9, 29.2, 30.9, 31.2)]
+    cases += [(spaced(80), h) for h in (6, 8.2, 8.4, 16.4, 16.7, 18.5)] + [(spaced(-18), h) for h in (15.2, 15.6, 17.9, 18.1, 33.3, 33.6, 35.9, 36.1)]
+    cases += [('<a:pPr><a:spcAft><a:spcPts val="600"/></a:spcAft></a:pPr>', h) for h in (20.8, 26.6, 26.8, 32.8)]
+    cases += [('<a:pPr><a:spcBef><a:spcPts val="600"/></a:spcBef></a:pPr>', h) for h in (20.8, 26.6, 26.8)]
+    for at, (properties, height) in enumerate(cases):
+        page.put("clip %d, %s pt" % (at, height), (10 + 58 * (at % 9), 10 + 62 * (at // 9), 50, height), fill=NO_FILL, look=style(), line=grey,
+                 text=asks(body(lines(at, properties), zero), "clip"))
+    more = [("large in the middle", lambda n: lines(n, "", (9, 24, 9, 9)), "", 25), ("large first", lambda n: lines(n, "", (24, 9, 9, 9)), "", 15),
+            ("wrapped", lambda n: para("n%dl1 n%dl2 n%dl3 n%dl4" % ((n,) * 4), arial(9)), "", 21, 30),
+            ("insets", lambda n: lines(n), 'lIns="0" tIns="127000" rIns="0" bIns="127000"', 40), ("insets, a line more", lambda n: lines(n), 'lIns="0" tIns="127000" rIns="0" bIns="127000"', 41),
+            ("empty lines", lambda n: para("n%dl1" % n, arial(9)) + '<a:p><a:endParaRPr sz="900"/></a:p>' * 2 + para("n%dl4" % n, arial(9)), "", 25),
+            ("first and last", lambda n: lines(n, '<a:pPr><a:spcBef><a:spcPts val="600"/></a:spcBef></a:pPr>'), 'spcFirstLastPara="1"', 26)]
+    more += [("%s, %s pt" % (anchor, h), lambda n: lines(n), 'anchor="%s"' % anchor, h) for anchor in ("ctr", "b") for h in (6, 25, 30)]
+    for at, (name, paragraphs, properties, height, *width) in enumerate(more):
+        number = 100 + at
+        page.put(name, (10 + 58 * (at % 9), 400 + 62 * (at // 9), width[0] if width else 50, height), fill=NO_FILL, look=style(), line=grey,
+                 text=asks(body(paragraphs(number), zero + properties if "Ins=" not in properties else properties), "clip"))
+    pages.append(page)
+
+    # Where the letters are cut: a frame's box, the rectangle its geometry gives a text, and the insets are three different things here.
+    page = Page("Clip edges", ONE)
+    four = lines(0)
+    long = lambda align="": para("a text that is much too long for the box it stands in", arial(9), '<a:pPr algn="%s"/>' % align if align else "")
+    sides = 'lIns="127000" rIns="127000" tIns="0" bIns="0" wrap="none"'
+    turned = lambda degrees: ' rot="%d"' % (degrees * 60000)
+    cases = [("left", long(), sides, "clip", "clip", {}), ("centred", long("ctr"), sides, "clip", "clip", {}), ("right", long("r"), sides, "clip", "clip", {}),
+             ("anchorCtr", long(), sides + ' anchorCtr="1"', "clip", "clip", {}), ("down only", long(), sides, "clip", "overflow", {}),
+             ("across only", long(), sides, "overflow", "clip", {}), ("across only, lines", four, zero, "overflow", "clip", {}),
+             ("ellipse", four, zero, "clip", "clip", dict(geometry="ellipse")), ("ellipse, long", long(), zero + 'wrap="none"', "clip", "clip", dict(geometry="ellipse")),
+             ("ellipse, large", para("Hxg", arial(48)), zero + 'wrap="none"', "clip", "clip", dict(geometry="ellipse")),
+             ("shape 90", four, zero, "clip", "clip", dict(xfrm=turned(90))), ("shape 180", four, zero, "clip", "clip", dict(xfrm=turned(180))),
+             ("shape 30", four, zero, "clip", "clip", dict(xfrm=turned(30))), ("vert", four, zero + 'vert="vert"', "clip", "clip", {}),
+             ("vert270", four, zero + 'vert="vert270"', "clip", "clip", {}), ("body 90", four, zero + 'rot="5400000"', "clip", "clip", {}),
+             ("upright in 90", four, zero + 'upright="1"', "clip", "clip", dict(xfrm=turned(90))), ("upright", four, zero + 'upright="1"', "clip", "clip", {}),
+             ("shape 30, long", long(), zero + 'wrap="none"', "clip", "clip", dict(xfrm=turned(30))), ("vert, long", long(), zero + 'wrap="none" vert="vert"', "clip", "clip", {}),
+             ("ellipsis", four, zero, "ellipsis", "clip", {}), ("ellipsis, long", long(), zero + 'wrap="none"', "ellipsis", "clip", {}),
+             ("ellipsis, one line", para("a text that is too long", arial(9)), zero, "ellipsis", "clip", {}), ("stacked", para("abcdefgh", arial(9)), zero + 'vert="wordArtVert"', "clip", "clip", {}),
+             ("one large", para("Hxg", arial(48)), zero, "clip", "clip", {}), ("one large, ctr", para("Hxg", arial(48)), zero + 'anchor="ctr"', "clip", "clip", {}),
+             ("one large, b", para("Hxg", arial(48)), zero + 'anchor="b"', "clip", "clip", {}), ("one large, insets", para("Hxg", arial(48)), 'lIns="63500" tIns="63500" rIns="63500" bIns="63500"', "clip", "clip", {}),
+             ("underlined", para("a text underlined", arial(9, ' u="sng"')) * 3, zero, "clip", "clip", {}),
+             ("bullets", "".join(para("item", arial(9), '<a:pPr marL="127000" indent="-127000"><a:buChar char="&#8226;"/></a:pPr>') for _ in range(4)), zero, "clip", "clip", {})]
+    for at, (name, paragraphs, properties, vertical, horizontal, extra) in enumerate(cases):
+        box = (30 + 88 * (at % 6), 40 + 80 * (at // 6), 60, 25)
+        kept = (box[0] + 17.5, box[1] - 17.5, 25, 60) if name in ("shape 90", "upright in 90") else box
+        page.absolute(kept, page.shape(name, box, fill=NO_FILL, look=style(), line=grey, text=asks(body(paragraphs, properties), vertical, horizontal), **extra))
+    for at, (name, fit) in enumerate((("spAutoFit", "<a:spAutoFit/>"), ("normAutofit", "<a:normAutofit/>"))):
+        text = re.sub(r"(<a:bodyPr[^>]*)/>", r"\1>%s</a:bodyPr>" % fit, asks(body(four, zero), "clip"), count=1)
+        page.put(name, (30 + 88 * at, 440, 60, 25), fill=NO_FILL, look=style(), line=grey, text=text)
+    # Boxes that their insets leave nothing of.
+    x = 30
+    for number, (w, h, properties) in enumerate(((10, 60, ""), (10, 60, 'lIns="101600" rIns="25400"'), (13, 60, ""), (15, 60, ""), (60, 5, ""), (60, 5, 'anchor="ctr"'), (60, 5, 'anchor="b"'),
+                                                 (60, 5, 'tIns="88900" bIns="12700"'), (60, 5, 'tIns="88900" bIns="12700" anchor="b"'))):
+        for at, align in enumerate(("l", "ctr", "r") if w < 20 else ("l",)):
+            page.put("narrow %d %s" % (number, align) if w < 20 else "low %d" % number, (x, 510, w, h), fill=NO_FILL, look=style(), line=grey,
+                     text=body(para("%s%d" % ("nmpq"[at], number), arial(9), '<a:pPr algn="%s"/>' % align), properties))
+            x += w + 14 if w < 20 else 0
+        if w >= 20:
+            page.put("low %d, clipped" % number, (30 + 75 * (number - 4), 640, w, h), fill=NO_FILL, look=style(), line=grey, text=asks(body(para("k%d" % number, arial(9)), properties), "clip"))
+            page.frames[-2] = page.frames[-2].replace('<a:off x="%d" y="%d"/>' % (x * EMU, 510 * EMU), '<a:off x="%d" y="%d"/>' % ((30 + 75 * (number - 4)) * EMU, 600 * EMU)).replace(
+                '<xdr:pos x="%d" y="%d"/>' % (x * EMU, 510 * EMU), '<xdr:pos x="%d" y="%d"/>' % ((30 + 75 * (number - 4)) * EMU, 600 * EMU))
+    pages.append(page)
+
+    page = Page("Clip turns", ONE)
+    eight = "".join(para("n0l%d" % i, arial(9)) for i in range(1, 9))
+    none = zero + 'wrap="none" '
+    cases = [("body 90, long", long(), none + 'rot="5400000"', "clip", "clip", {}), ("body 30, long", long(), none + 'rot="1800000"', "clip", "clip", {}),
+             ("body 90, lines", eight, zero + 'rot="5400000"', "clip", "clip", {}), ("shape 90, long", long(), none, "clip", "clip", dict(xfrm=turned(90))),
+             ("shape 270, long", long(), none, "clip", "clip", dict(xfrm=turned(270))), ("shape 180, long", long(), none, "clip", "clip", dict(xfrm=turned(180))),
+             ("flipV, long", long(), none, "clip", "clip", dict(xfrm=' flipV="1"')), ("upright in 90, long", long(), none + 'upright="1"', "clip", "clip", dict(xfrm=turned(90))),
+             ("vert, long, down only", long(), none + 'vert="vert"', "clip", "overflow", {}), ("vert, long, across only", long(), none + 'vert="vert"', "overflow", "clip", {}),
+             ("vert, lines", eight, zero + 'vert="vert"', "clip", "clip", {}), ("vert, lines, down only", eight, zero + 'vert="vert"', "clip", "overflow", {}),
+             ("vert, lines, across only", eight, zero + 'vert="vert"', "overflow", "clip", {}), ("one large, down only", para("Hxg", arial(48)), none, "clip", "overflow", {}),
+             ("one large, across only", para("Hxg", arial(48)), none, "overflow", "clip", {}), ("shape 90, down only", long(), none, "clip", "overflow", dict(xfrm=turned(90))),
+             ("shape 90, across only", long(), none, "overflow", "clip", dict(xfrm=turned(90))), ("vert, one large", para("Hxg", arial(48)), none + 'vert="vert"', "clip", "clip", {})]
+    for at, (name, paragraphs, properties, vertical, horizontal, extra) in enumerate(cases):
+        box = (30 + 120 * (at % 4), 40 + 110 * (at // 4), 60, 25)
+        kept = (box[0] + 17.5, box[1] - 17.5, 25, 60) if extra.get("xfrm") in (turned(90), turned(270)) else box
+        page.absolute(kept, page.shape(name, box, fill=NO_FILL, look=style(), line=grey, text=asks(body(paragraphs, properties), vertical, horizontal), **extra))
+    # How exactly two lines have to fit, and how a stack goes on where its box ends.
+    for at in range(8):
+        page.put("fits %d" % at, (10 + 58 * at, 600, 50, 20.62 + 0.015 * at), fill=NO_FILL, look=style(), line=grey, text=asks(body(lines(200 + at), zero), "clip"))
+    stack = lambda text, more="": body(para(text, arial(9)), zero + 'vert="wordArtVert"' + more)
+    for at, (height, text) in enumerate(((20, stack("abcdefgh")), (31.5, stack("abcdefgh")), (45, stack("abcdefgh")), (25, stack("abcdefgh", ' anchorCtr="1"')),
+                                         (25, stack("abcdefgh", ' anchor="b"')), (25, stack("WiWiWiWi")), (25, body(para("abc", arial(9)) + para("def", arial(9)), zero + 'vert="wordArtVert"')))):
+        page.put("stack %d" % at, (10 + 74 * at, 640, 66, height), fill=NO_FILL, look=style(), line=grey, text=text)
+    pages.append(page)
+
+    page = Page("End spaces", ONE)
+    at = 0
+    under = arial(9, ' u="sng" strike="sngStrike"')
+    for wrap in ("none", "square"):
+        for name, properties, centred in (("l", "", ""), ("ctr", '<a:pPr algn="ctr"/>', ""), ("r", '<a:pPr algn="r"/>', ""), ("anchorCtr", "", ' anchorCtr="1"'),
+                                          ("r, anchorCtr", '<a:pPr algn="r"/>', ' anchorCtr="1"')):
+            for what, paragraphs in (("one", para("end          ", under, properties)), ("two", para("end          ", under, properties) + para("without", under, properties)),
+                                     ("run", "<a:p>%s<a:r><a:rPr%s</a:rPr><a:t>end</a:t></a:r><a:r><a:rPr%s</a:rPr><a:t>          </a:t></a:r></a:p>" % (properties, arial(9), under)),
+                                     ("only", para("          ", under, properties) + para("x", arial(9), properties)), ("before", para("     end", under, properties))):
+                page.put("%s %s %s" % (wrap, name, what), (10 + 106 * (at % 5), 10 + 34 * (at // 5), 100, 30), fill=NO_FILL, look=style(), line=grey,
+                         text=body(paragraphs, zero + 'wrap="%s"%s' % (wrap, centred)))
+                at += 1
+    for name, properties in (("wrapped", ""), ("wrapped, ctr", '<a:pPr algn="ctr"/>'), ("wrapped, r", '<a:pPr algn="r"/>')):
+        page.put(name, (10 + 106 * (at % 5), 10 + 34 * (at // 5), 100, 30), fill=NO_FILL, look=style(), line=grey,
+                 text=body(para("aaaa bbbb cccc dddd          eeee ffff          ", under, properties), zero))
+        at += 1
+    pages.append(page)
+
+    # The first letter names the face, the second the spacing; the second line of each box ends with a 2.
+    page = Page("Deep faces", ONE)
+    faces = (("Courier New", 24), ("Segoe Print", 24), ("Segoe Script", 24), ("Arial", 24), ("Calibri", 24), ("Times New Roman", 24), ("Georgia", 24), ("Courier New", 11))
+    spacings = (None, 100, 60, 70, 80, 85, 90, 95, 99, 101, 102, 104, 106, 107, 108, 109, 110, 112, 115, 120, 150, 200, -8, -12, -18, -24, -27, -30, -40, -60)
+    for i, (face, points) in enumerate(faces):
+        for j, value in enumerate(spacings):
+            name = chr(65 + i) + chr(97 + j if j < 26 else 48 + j - 26)
+            run = ' sz="%d"><a:latin typeface="%s"/>' % (points * 100, face)
+            properties = spaced(value) if value else ""
+            page.put("%s %d, %s" % (face, points, value), (5 + 35 * (j % 15), 5 + 42 * (2 * i + j // 15), 30, 40), fill=NO_FILL, look=style(),
+                     text=body(para(name, run, properties) + para(name + "2", run, properties), zero + 'wrap="none"'))
+    pages.append(page)
+
+    page = Page("Lists", ONE)
+    number = lambda start="": '<a:pPr marL="254000" indent="-254000"><a:buAutoNum type="arabicPeriod"%s/></a:pPr>' % start
+    one, three, dash, sign = ' startAt="1"', ' startAt="3"', '<a:buChar char="-"/>', '<a:buChar char="&#167;"/>'
+    wing, red = '<a:buFont typeface="Wingdings"/>', "<a:buClr>%s</a:buClr>" % '<a:srgbClr val="C00000"/>'
+    cases = [("start 1", "", [number(), number(one), number(), number(three), number(three), number(one)]), ("start 1 first", "", [number(one), number(), number(one)])]
+    listed = lambda inner: '<a:pPr marL="254000" indent="-254000">%s</a:pPr>' % inner
+    cases += [("font by level", wing + sign, ["", listed(dash)]), ("font by level, no sign", wing, [listed(dash)]), ("sign by level", sign, ["", listed(wing)]),
+              ("number under a font", wing, [number()]), ("own font of the text", wing + sign, [listed("<a:buFontTx/>" + dash)]),
+              ("own theme font", wing + sign, [listed('<a:buFont typeface="+mj-lt"/>' + dash)]),
+              ("colour and size by level", red + '<a:buSzPct val="200000"/>' + dash, ["", listed(dash)]),
+              ("own colour and size of the text", red + '<a:buSzPct val="200000"/>' + dash, [listed("<a:buClrTx/><a:buSzTx/>" + dash)]),
+              ("number, theme font by level", '<a:buFont typeface="+mj-lt"/>', [number()]), ("font, own number", "", [listed(wing + '<a:buAutoNum type="arabicPeriod"/>')]),
+              ("Courier, own number", "", [listed('<a:buFont typeface="Courier New"/><a:buAutoNum type="arabicPeriod"/>')]),
+              ("Courier by level, number", '<a:buFont typeface="Courier New"/>', [number()])]
+    for at, (name, by_level, items) in enumerate(cases):
+        page.put(name, (10 + 130 * (at % 4), 10 + 90 * (at // 4), 120, 80), fill=NO_FILL, look=style(), line=grey,
+                 text=body("".join(para("item %d" % n, arial(9), i) for n, i in enumerate(items, 1)), zero,
+                           level(1, ' marL="254000" indent="-254000"', more=by_level) if by_level else ""))
+    pages.append(page)
+    return pages, {}
+
+
+def flat_presets():
+    """Every preset of spec/drawing/preset-geometries.json without a height, and without a width; then the text of some."""
+    import json
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "drawing", "preset-geometries.json"), encoding="utf-8") as table:
+        names = sorted(json.load(table)["presets"])
+    pages = [Page("No height", ONE), Page("No width", ONE)]
+    for at, name in enumerate(names):
+        x, y = 20 + 64 * (at % 8), 20 + 42 * (at // 8)
+        pages[0].put(name, (x, y, 40, 0), geometry=name, fill=rgb("00A000"), line=line(1))
+        pages[1].put(name, (x, y, 0, 26), geometry=name, fill=rgb("00A000"), line=line(1))
+
+    # Where the text of such a frame stands, and a geometry of the file's own whose guides divide by the side that is gone.
+    own = ('<a:custGeom><a:avLst/><a:gdLst><a:gd name="a" fmla="*/ w 10000 h"/><a:gd name="b" fmla="pin 0 a 20000"/><a:gd name="c" fmla="*/ w b 20000"/></a:gdLst>'
+           '<a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path><a:moveTo><a:pt x="l" y="t"/></a:moveTo><a:lnTo><a:pt x="c" y="b"/></a:lnTo></a:path>'
+           '</a:pathLst></a:custGeom>')
+    page = Page("Text", ONE)
+    some = ("rect", "ellipse", "rightArrow", "hexagon", "chevron", "homePlate", "leftBrace", "triangle", "octagon", "mathMultiply", "wedgeRectCallout", "roundRect", own)
+    for at, name in enumerate(some):
+        x, y = 20 + 128 * (at % 4), 20 + 60 * (at // 4)
+        text = lambda more: body(para("Hxg", ' sz="900"><a:latin typeface="Arial"/>'), 'lIns="0" tIns="0" rIns="0" bIns="0" ' + more)
+        page.put("no height %d" % at, (x, y, 100, 0), geometry=name, line=line(1), look=style(), text=text(""))
+        page.put("no width %d" % at, (x, y + 300, 0, 40), geometry=name, line=line(1), look=style(), text=text('wrap="none"'))
+    # A level and an upright freeform in the words of Office: every guide of a connection site divides by the path's own side.
+    free = ('<a:custGeom><a:avLst/><a:gdLst><a:gd name="x0" fmla="*/ 0 w %d"/><a:gd name="y0" fmla="*/ 0 h %d"/><a:gd name="x1" fmla="*/ %d w %d"/>'
+            '<a:gd name="y1" fmla="*/ %d h %d"/></a:gdLst><a:ahLst/><a:cxnLst><a:cxn ang="0"><a:pos x="x0" y="y0"/></a:cxn><a:cxn ang="0"><a:pos x="x1" y="y1"/></a:cxn>'
+            '</a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="%d" h="%d"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="%d" y="%d"/></a:lnTo>'
+            '</a:path></a:pathLst></a:custGeom>')
+    wide, high = 1270000, 508000
+    page.put("level freeform", (148, 208, 100, 0), geometry=free % (wide, 0, wide, wide, 0, 0, wide, 0, wide, 0), line=line(1), look=style(), text=text(""))
+    page.put("upright freeform", (276, 208, 0, 40), geometry=free % (0, high, 0, 0, high, high, 0, high, 0, high), line=line(1), look=style())
+    for at, more in enumerate(('vert="vert"', 'vert="vert270"', 'upright="1"')):
+        page.put("no width, %s" % more[:-1].replace('="', " "), (148 + 60 * at, 260, 0, 40), line=line(1), look=style(), text=text(more))
+        page.put("no height, %s" % more[:-1].replace('="', " "), (340 + 60 * at, 260, 40, 0), line=line(1), look=style(), text=text(more))
+    page.put("half a level freeform", (404, 208, 100, 0), geometry=free % (wide, 0, wide, wide, 0, 0, wide, 0, wide // 2, 0), line=line(1), look=style())
+    pages.append(page)
+    return pages, {}
+
+
 def more_charts():
     pages, parts = [], []
     for at, turn in enumerate((45, 60, 120, 270), 1):
@@ -870,6 +1063,13 @@ def rules():
     page.absolute(box, page.group("group without a height", box, box, [
         page.shape("left rule", (48, 200, 60, 0), geometry="line", line=line(4, "0000C0"), kind="cxnSp"),
         page.shape("right rule", (120, 200, 72, 0), geometry="line", line=line(1, "0000C0"), kind="cxnSp")]))
+    for at, name in enumerate(("rightArrow", "arc", "bracePair", "mathMultiply")):
+        page.put(name + " without a height", (48 + 64 * at, 232, 48, 0), geometry=name, line=line(2))
+        page.put(name + " without a width", (320 + 24 * at, 20, 0, 48), geometry=name, line=line(2))
+    page.put("level freeform", (320, 110, 96, 0), line=line(2), geometry=(
+        '<a:custGeom><a:avLst/><a:gdLst><a:gd name="x0" fmla="*/ 0 w 1219200"/><a:gd name="y0" fmla="*/ 0 h 0"/></a:gdLst><a:ahLst/><a:cxnLst><a:cxn ang="0">'
+        '<a:pos x="x0" y="y0"/></a:cxn></a:cxnLst><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="1219200" h="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo>'
+        '<a:lnTo><a:pt x="1219200" y="0"/></a:lnTo></a:path></a:pathLst></a:custGeom>'))
     pages.append(page)
 
     page = Page("Text", ONE)
@@ -899,8 +1099,27 @@ def rules():
             text = re.sub(r"(<a:bodyPr[^>]*)/>", r"\1><a:normAutofit fontScale='62500' lnSpcReduction='0'/></a:bodyPr>", text, count=1)
         page.put(name, (10 + 98 * (at % 5), 20 + 100 * (at // 5), 88, 84), fill=NO_FILL, line='<a:ln w="3175">%s</a:ln>' % rgb("808080"), text=text,
                  **dict(dict(look=style()), **more))
-    page.cells = ONE + '<row r="30"><c r="A30"><v>30</v></c></row>'
+    page.cells = ONE + '<row r="30"><c r="A30"><v>30</v></c></row><row r="41"><c r="A41"><v>41</v></c></row>'
     page.put("without a height", (10, 330, 88, 0), fill=NO_FILL, look=style(), text=body(para("On the line", ' sz="1100">')))
+    four = "".join(para("line %d" % n, ' sz="1000">') for n in (1, 2, 3, 4))
+    clip = lambda text: text.replace('vertOverflow="overflow" horzOverflow="overflow"', 'vertOverflow="clip" horzOverflow="clip"')
+    spaced = lambda value: '<a:pPr><a:lnSpc><a:spcPct val="%d"/></a:lnSpc></a:pPr>' % (value * 1000)
+    words = '<a:pPr algn="%s"/>'
+    more = [("two of four lines", 30, clip(body(four, plain))), ("two of four, in the middle", 30, clip(body(four, plain + 'anchor="ctr"'))),
+            ("two of four, at the bottom", 30, clip(body(four, plain + 'anchor="b"'))), ("cut across", 30, clip(body(para("too long for its box", ' sz="1200">'), 'lIns="127000" tIns="0" wrap="none"'))),
+            ("upright, lower than its insets", 5, clip(body(para("low", ' sz="1000">'), 'tIns="50800" bIns="50800" upright="1"'))),
+            ("deep letters", 60, body(para("Hxg", ' sz="2400"><a:latin typeface="Courier New"/>', spaced(120)), plain)),
+            ("deep letters, tight", 60, body(para("Hxg", ' sz="2400"><a:latin typeface="Courier New"/>', spaced(80)), plain)),
+            ("spaces that count", 30, body(para("right     ", ' sz="1000" u="sng">', words % "r"), plain + 'wrap="none"')),
+            ("spaces that hang", 30, body(para("right     ", ' sz="1000" u="sng">', words % "r"), plain)),
+            ("a start of 1", 60, body(para("one", properties='<a:pPr marL="228600" indent="-228600"><a:buAutoNum type="arabicPeriod"/></a:pPr>')
+                                      + para("two", properties='<a:pPr marL="228600" indent="-228600"><a:buAutoNum type="arabicPeriod" startAt="1"/></a:pPr>'), plain)),
+            ("a bullet in its level's font", 30, body(para("item", properties='<a:pPr><a:buChar char="-"/></a:pPr>'), plain,
+                                                      level(1, ' marL="228600" indent="-228600"', more='<a:buFont typeface="Wingdings"/>'))),
+            ("a run of one space", 30, body("<a:p><a:r><a:rPr sz=\"1000\" b=\"1\"/><a:t>two</a:t></a:r><a:r><a:rPr sz=\"1000\"/><a:t> </a:t></a:r><a:r><a:rPr sz=\"1000\"/>"
+                                            "<a:t>words</a:t></a:r></a:p>", plain))]
+    for at, (name, height, text) in enumerate(more):
+        page.put(name, (10 + 98 * (at % 5), 380 + 80 * (at // 5), 88, height), fill=NO_FILL, line='<a:ln w="3175">%s</a:ln>' % rgb("808080"), look=style(), text=text)
     pages.append(page)
 
     page = Page("Gradients", ONE)
@@ -983,7 +1202,8 @@ def spec(directory):
 
 
 BOOKS = dict(colours=colours, lines=lines, flat=flat, charts=charts, text=text_pages, pictures=pictures, gradients=gradients,
-             refused=refused, more=more_pages, moregradients=more_gradients, wrapping=wrapping, kerning=kerning, edges=edges, morecharts=more_charts)
+             refused=refused, more=more_pages, moregradients=more_gradients, wrapping=wrapping, kerning=kerning, edges=edges, morecharts=more_charts,
+             overflow=overflow, flatpresets=flat_presets)
 
 
 def author(directory):
