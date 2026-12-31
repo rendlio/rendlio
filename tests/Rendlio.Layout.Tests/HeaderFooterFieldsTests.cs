@@ -86,6 +86,23 @@ public sealed class HeaderFooterFieldsTests
             .ShouldBe("8/19/2026");
     }
 
+    /// <summary>
+    /// The first weeks of 1900 are where the calendar of a strict workbook has other numbers (FS-01 §4.4): the
+    /// code is read in the one the number was taken in.
+    /// </summary>
+    [Fact]
+    public void The_date_is_the_same_in_a_strict_workbook()
+    {
+        var options = new RenderOptions(false, new DateTime(1900, 1, 15, 8, 30, 0, DateTimeKind.Utc), CultureSpec.EnUs, "x");
+
+        foreach (DateSystem system in (DateSystem[])[DateSystem.Date1900, DateSystem.Strict1900])
+        {
+            var fields = new HeaderFooterFields(options, system, Palette);
+            fields.Expand(new HeaderFooterFieldToken(HeaderFooterField.Date), Page).ShouldBe("1/15/1900");
+            fields.Expand(new HeaderFooterFieldToken(HeaderFooterField.Time), Page).ShouldBe("08:30:00");
+        }
+    }
+
     [Fact]
     public void A_date_before_the_date_systems_epoch_expands_to_nothing()
     {

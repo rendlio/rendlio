@@ -139,7 +139,8 @@ internal sealed class HeaderFooterFields
             BuiltInFormatCodes.Pinned[ShortDateFormatId],
             _options.Culture,
             _dateSystem.Is1904(),
-            _palette);
+            _palette,
+            _dateSystem.IsStrict());
 
         // The calendar date alone: FS-02 §10.2 rounds to a whole second first, so the last half second
         // of a day would otherwise print tomorrow's date.
@@ -148,7 +149,7 @@ internal sealed class HeaderFooterFields
 
     private string Time()
     {
-        _time ??= _engine.Compile(TimeFormatCode, _options.Culture, _dateSystem.Is1904(), _palette);
+        _time ??= _engine.Compile(TimeFormatCode, _options.Culture, _dateSystem.Is1904(), _palette, _dateSystem.IsStrict());
         return Render(_time, Source);
     }
 
