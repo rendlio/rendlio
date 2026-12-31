@@ -901,7 +901,7 @@ off when absent. Its cells are cells of the sheet and print from there.
   `styles.xml` is not: a line end stands there as itself, and `_x000a_` is seven characters.
 
 A part that is not in the file, a `@ref` that names no rectangle of the grid, and a part that is malformed or has another
-root give no table: **W1026** and `F-PARSE-tables` `unsupported`, for its cells print without the style. The last two are
+root give no table: **W1026** and `F-PARSE-tables` `unsupported`, for its cells print without the style. All but the first are
 **W1005** (§1.4) as well, and a flag or a count outside its lexical space is **W2010** and the default.
 
 Measured on 2026-12-29 in Excel 16.0.20625 with `tools/oracle-probe/fs01-table-styles.ps1`. Of the 360 public
