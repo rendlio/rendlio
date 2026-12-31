@@ -519,8 +519,9 @@ public static class MediaNormalisation
             // Classified before it is opened, by the package's own declaration, exactly as
             // MediaParts.Report classifies it — the same call, so the two stages can never disagree
             // about what a part is. A metafile and an unrecognised format leave here silently: that
-            // stage has already given each W4102 or W4103 and an F-IMG-* occurrence, and §2.1's
-            // boundary rules are about not saying one thing twice.
+            // stage has already given each W4102 or W4103 and an F-IMG-* occurrence, or, to one of a header
+            // or footer, W3008 is given where that is laid out (FS-03 §11.5), and §2.1's boundary rules are
+            // about not saying one thing twice.
             (MediaFormat format, string codec) = MediaParts.Classify(graph.ContentTypes.For(partName), partName);
             if (format is not (MediaFormat.PassThrough or MediaFormat.Raster)
                 || !package.TryGetPart(partName, out OpcPart? part))
