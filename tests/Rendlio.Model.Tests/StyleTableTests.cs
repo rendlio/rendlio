@@ -147,6 +147,26 @@ public sealed class StyleTableTests
     }
 
     [Fact]
+    public void The_table_without_styles_holds_the_font_it_is_given_and_is_the_synthetic_one_otherwise()
+    {
+        // §6.1 and §6.4: the reader knows which font a workbook without a style part has, and nothing else of it.
+        FontRecord font = FontRecord.Default with { Name = "Aptos Narrow", SizePt = 11.0, Bold = true };
+
+        var table = StyleTable.WithoutStyles(font);
+
+        table.Fonts.ShouldHaveSingleItem().ShouldBeSameAs(font);
+        table.ResolveFont(table.Resolve(0).FontId).ShouldBeSameAs(font);
+        table.CellFormats.ShouldBe(StyleTable.Synthetic.CellFormats);
+        table.Fills.ShouldBe(StyleTable.Synthetic.Fills);
+        table.Borders.ShouldBe(StyleTable.Synthetic.Borders);
+        table.NormalStyle.ShouldBeNull();
+
+        // The table every host shares keeps its own.
+        StyleTable.Synthetic.Fonts.ShouldHaveSingleItem().ShouldBe(FontRecord.Default);
+        Should.Throw<ArgumentNullException>(() => StyleTable.WithoutStyles(null!)).ParamName.ShouldBe("defaultFont");
+    }
+
+    [Fact]
     public void The_Normal_style_is_the_first_entry_of_builtinId_zero_whatever_its_name()
     {
         // §6.1 keys on @builtinId alone, and the schema does not stop a producer writing two.

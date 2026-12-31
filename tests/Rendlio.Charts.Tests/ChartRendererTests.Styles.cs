@@ -1,5 +1,6 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 
 namespace Rendlio.Charts.Tests;
@@ -130,6 +131,47 @@ public sealed partial class ChartRendererTests
         CompatibilityReport report = Report();
         report.Fonts.Substitutions.ShouldContain(static one => one.Requested == "Aptos Narrow");
         Status(report, Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// §7 and FS-01 §6.7.3: a workbook without a theme brings Excel's own along when it is read, and a caller of the
+    /// renderer that has none gets it here. The two are written down apart, and a chart is drawn alike in both.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    [InlineData(26)]
+    [InlineData(34)]
+    [InlineData(42)]
+    public void A_chart_without_a_theme_is_drawn_as_in_a_workbook_that_was_read_without_one(int? style)
+    {
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(RepoPaths.FixtureFile("STY/workbook-themes", "no-styles.xlsx"), governor);
+        ResolvedTheme read = WorkbookIntakeReader.ReadWithoutReport(package, governor).Theme;
+
+        List<string> themeless = Drawn(null);
+
+        themeless.Count.ShouldBeGreaterThan(20, "bars, a line, axes and texts");
+        themeless.ShouldBe(Drawn(read));
+
+        List<string> Drawn(ResolvedTheme? theme)
+        {
+            using var one = new ChartRendererTests();
+            List<string> ops = [];
+            foreach (ChartSpace chart in (ChartSpace[])[Chart(ColumnPlot(), Axes()), Chart(LinePlot(Line(0, "line", [10.0, 20.0])), Axes())])
+            {
+                ops.AddRange(ChartRenderer.Plan(
+                        chart with { Style = style, Legend = RightLegend() },
+                        new IrRect(10.0, 20.0, 360.0, 240.0),
+                        one.Context() with { Theme = theme },
+                        ReportLocation.ForObject("Sheet1", "Chart 1"))
+                    .ShouldNotBeNull()
+                    .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000))
+                    .Select(static op => System.Text.Json.JsonSerializer.Serialize(op, op.GetType())));
+            }
+
+            return ops;
+        }
     }
 
     // --------------------------------------------------- what is only named (§7) ---

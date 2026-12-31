@@ -78,14 +78,14 @@ public sealed class WorkbookIntakeTests
         free.Styles.Fonts.Count.ShouldBe(reported.Styles.Fonts.Count);
         free.Styles.Fills.Count.ShouldBe(reported.Styles.Fills.Count);
         free.Styles.Borders.Count.ShouldBe(reported.Styles.Borders.Count);
-        (free.Theme is null).ShouldBe(reported.Theme is null);
+        free.Theme.Slots.ShouldBe(reported.Theme.Slots);
+        free.Theme.MajorLatinTypeface.ShouldBe(reported.Theme.MajorLatinTypeface);
+        free.Theme.MinorLatinTypeface.ShouldBe(reported.Theme.MinorLatinTypeface);
 
-        // FS-01 §6.1's synthetic table and a workbook's own are the same shape, so the counts
-        // above would be satisfied by a form that always returned the synthetic one on a fixture
-        // whose table happens to be the default size. Which of the two each form produced is the
-        // distinction, and it has to match.
-        ReferenceEquals(free.Styles, StyleTable.Synthetic)
-            .ShouldBe(ReferenceEquals(reported.Styles, StyleTable.Synthetic));
+        // §6.1's defaults and a workbook's own table can be the same shape, so the counts above would be
+        // satisfied by a form that always returned the defaults on a fixture whose table happens to be that
+        // size. The fonts tell the two apart: the defaults hold the one the theme gives (§6.4).
+        free.Styles.Fonts.ShouldBe(reported.Styles.Fonts);
     }
 
     [Fact]

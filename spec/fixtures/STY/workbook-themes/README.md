@@ -39,6 +39,9 @@ hold no document properties.
 Excel's fills; the baselines of the five rows as many printer pixels apart as Excel's; and the fonts that the texts ask
 for are the fonts of Excel's page. Aptos Narrow, Aptos Display and the others are not bundled, so the report names each.
 
+`tests/Rendlio.Engine.Tests/WorkbookThemesConversionTests.cs`: the same rows out of a whole conversion, the fonts a user is told
+of, and the same bytes on every run.
+
 Where a baseline stands in its row is not asserted here. It is FS-03 §8's, and it is up to five pixels off for some fonts.
 
 **No golden `expected.ir.json`:** the answers are Excel's, and a second file of ours would only repeat them.

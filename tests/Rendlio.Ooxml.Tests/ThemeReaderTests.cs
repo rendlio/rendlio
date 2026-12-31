@@ -86,6 +86,23 @@ public sealed class ThemeReaderTests
         ThemeRun.Build(WithoutPart(version)).Theme.ShouldBeSameAs(OfficeThemes.Default);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("-1")]
+    [InlineData("166925.0")]
+    [InlineData("0x28C0D")]
+    [InlineData("99999999999999999999")]
+    public void A_theme_version_that_is_no_number_is_W2010_and_counts_as_none(string version)
+    {
+        // The schema has an unsigned integer there. What cannot be read as one says so and picks no theme.
+        ThemeRunResult part = ThemeRun.Build(Package(Theme(Slot("accent1", Literal(4))), version));
+
+        part.Theme.ShouldNotBeNull().Color(ThemeColorSlot.Accent1).ShouldBe(Rgba.FromRgb(0x11_1104u));
+        part.Warning(ParseWarnings.UnknownEnumValue).Message
+            .ShouldBe($"Unknown enum value '{version}' on workbookPr/@defaultThemeVersion; default used.");
+        ThemeRun.Build(WithoutPart(version)).Theme.ShouldBeSameAs(OfficeThemes.Default);
+    }
+
     [Fact]
     public void Nothing_in_a_theme_part_that_Excel_passes_over_is_a_finding()
     {
