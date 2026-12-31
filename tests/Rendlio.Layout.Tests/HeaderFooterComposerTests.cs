@@ -216,6 +216,19 @@ public sealed class HeaderFooterComposerTests
         ended[0].XPt.ShouldBe(Right - Advance("one"), tolerance: 1e-9);
     }
 
+    /// <summary>FS-06 §6.5 in a header: letter by letter, and kerned beside a sign, in the section that holds it (measured).</summary>
+    [Fact]
+    public void A_sign_kerns_its_own_section_and_no_other()
+    {
+        IrTextOp[] ops = Text(Layout(Sheet("&LAVx → x&RAVx", footer: "&CAVx")));
+
+        ops.Select(static op => op.Unicode).ShouldBe(["AVx → x", "AVx", "AVx"]);
+        double plain = Advance("A");
+        ops[0].Glyphs[0].AdvPt.ShouldBeLessThan(plain - 0.1);
+        ops[1].Glyphs[0].AdvPt.ShouldBe(plain, tolerance: 1e-9);
+        ops[2].Glyphs[0].AdvPt.ShouldBe(plain, tolerance: 1e-9);
+    }
+
     [Fact]
     public void A_footer_that_wraps_grows_upward()
     {

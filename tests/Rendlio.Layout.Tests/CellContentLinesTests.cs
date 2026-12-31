@@ -3,6 +3,7 @@ using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
+using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
 
@@ -33,6 +34,9 @@ public sealed class CellContentLinesTests
 
     /// <summary>Four default rows, so a two-line block fits without §8.10's wrapper.</summary>
     private const double TallPt = 60.0;
+
+    /// <summary>The number of a format with hyphens, whose dates have no room in <see cref="WidthPt"/>.</summary>
+    private const int LongDateId = 164;
 
     [Fact]
     public void A_hard_break_makes_two_lines_one_printed_row_apart()
@@ -109,6 +113,67 @@ public sealed class CellContentLinesTests
         held.Content.Clip.ShouldBeNull();
     }
 
+    /// <summary>The hyphen without room hangs in a run of its own too, whatever that run looks like (measured, bold and at 14 pt).</summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(null, true)]
+    [InlineData(14.0, null)]
+    public void A_hyphen_in_a_run_of_its_own_hangs_over_the_edge_too(double? sizePt, bool? bold)
+    {
+        string full = Full(ContentGeometry.InnerWidth(WidthPt));
+        var look = new RunProperties(null, sizePt, bold, null, null, null, null, null, null);
+        Cell cell = Rich(new RichRun(full, null), new RichRun("-", look), new RichRun("mm", null));
+
+        Laid laid = Lay(cell, Aligned(HorizontalAlignment.Right));
+
+        laid.Texts.ShouldBe([full, "-", "mm"]);
+        laid.Content.LineCount.ShouldBe(2);
+        laid.Rights[0].ShouldBe(laid.Rights[2], tolerance: 1e-9);
+        laid.Lefts[1].ShouldBe(laid.Rights[0], tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void A_hyphen_without_room_stands_in_the_indent_of_its_edge()
+    {
+        // Measured: the indent takes its room from the letters, and the hyphen stands in it.
+        CellFormat indented = Xf() with
+        {
+            Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Right, Indent = 1, WrapText = true },
+        };
+        double edge = Lay(TestSheets.Text("A1", "i"), indented).Rights[0];
+        double indent = Lay(TestSheets.Text("A1", "i"), Aligned(HorizontalAlignment.Right)).Rights[0] - edge;
+        indent.ShouldBeGreaterThan(5.0);
+        string full = Full(ContentGeometry.InnerWidth(WidthPt) - indent);
+
+        Laid laid = Lay(TestSheets.Text("A1", full + "-mm"), indented);
+
+        laid.Texts.ShouldBe([full + "-", "mm"]);
+        (laid.Rights[0] - laid.Ops[0].Glyphs[^1].AdvPt).ShouldBe(edge, tolerance: 1e-9);
+        laid.Rights[1].ShouldBe(edge, tolerance: 1e-9);
+        laid.Content.Clip.ShouldBeNull("the whole hyphen is inside the cell");
+    }
+
+    /// <summary>
+    /// The hyphen ends a line of a text and never of a value: a negative number or a date that has no room in a cell
+    /// that wraps prints as number signs on one line (measured).
+    /// </summary>
+    [Fact]
+    public void A_hyphen_divides_a_text_and_no_value()
+    {
+        Laid text = Lay(TestSheets.Text("A1", "2026-12-31 to 2027-01-01"), Wrapped());
+        text.Content.LineCount.ShouldBeGreaterThan(1);
+        text.Texts.SkipLast(1).ShouldAllBe(static line => line.EndsWith(' ') || line.EndsWith('-'));
+        text.Texts.ShouldContain(static line => line.EndsWith('-'));
+
+        Laid date = Lay(Number("A1", 46387.0), Wrapped() with { NumberFormatId = LongDateId });
+        date.Content.LineCount.ShouldBe(1);
+        date.Texts.ShouldHaveSingleItem().ShouldMatch("^#+$");
+
+        Laid number = Lay(Number("A1", -1234567890.5), Wrapped() with { NumberFormatId = 2 });
+        number.Content.LineCount.ShouldBe(1);
+        number.Texts.ShouldHaveSingleItem().ShouldMatch("^#+$");
+    }
+
     [Theory]
     [InlineData("one\ntwo", "one two")]
     [InlineData("\none", " one")]
@@ -147,8 +212,14 @@ public sealed class CellContentLinesTests
         };
         FirstAdvances("AVx\nAVx", distributed).ShouldBe([plain, plain]);
 
-        static double[] FirstAdvances(string text, CellFormat format) =>
-            [.. Lay(TestSheets.Text("A1", text), format).Ops.Select(static op => op.Glyphs[0].AdvPt)];
+        // It is the run the line feed stands in that is kerned, though the two look alike.
+        Advances(TestSheets.RichCell("A1", "AVx", "AVx\nx"), Xf()).ShouldBe([plain, kerned]);
+        Advances(TestSheets.RichCell("A1", "AVx\nx", "AVx"), Xf()).ShouldBe([kerned, plain]);
+
+        static double[] FirstAdvances(string text, CellFormat format) => Advances(TestSheets.Text("A1", text), format);
+
+        static double[] Advances(Cell cell, CellFormat format) =>
+            [.. Lay(cell, format).Ops.Select(static op => op.Glyphs[0].AdvPt)];
     }
 
     [Theory]
@@ -313,6 +384,13 @@ public sealed class CellContentLinesTests
         return new Laid(content);
     }
 
+    /// <summary>As many narrow letters as a line of a width holds.</summary>
+    private static string Full(double widthPt) =>
+        new('i', (int)(widthPt / Lay(TestSheets.Text("A1", "i"), Wrapped()).Widths[0]));
+
+    private static Cell Rich(params RichRun[] runs) =>
+        TestSheets.Text("A1", string.Empty) with { Value = new ModelValue.Text(new RichText(runs)) };
+
     private static CellFormat Xf() => TestSheets.Xf();
 
     private static CellFormat Wrapped() =>
@@ -331,7 +409,7 @@ public sealed class CellContentLinesTests
         [format],
         namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats: new Dictionary<int, string>(),
+        numberFormats: new Dictionary<int, string> { [LongDateId] = "yyyy-mm-dd dddd" },
         fonts: [FontRecord.Default],
         fills: [Fill.None],
         borders: [BorderRecord.None],
