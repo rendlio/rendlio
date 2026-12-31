@@ -174,9 +174,7 @@ public sealed class LegacyDrawingReaderTests
     [Fact]
     public void A_picture_of_cells_is_drawn_once()
     {
-        string camera = $"""<xdr:twoCellAnchor>{Corners}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Camera"/><xdr:cNvPicPr><a:extLst><a:ext uri="x"><a14:cameraTool cellRange="$A$1" spid="_x0000_s1025" xmlns:a14="{Drawing2010}"/></a:ext></a:extLst></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill><xdr:spPr/></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>""";
-
-        DrawingFrame frame = Only(Shape(Boxed), drawing: camera);
+        DrawingFrame frame = Only(Shape(Boxed), drawing: $"<xdr:twoCellAnchor>{Corners}{Cells}<xdr:clientData/></xdr:twoCellAnchor>");
 
         frame.Kind.ShouldBe(DrawingFrameKind.Picture);
         frame.Constructs.ShouldNotBeNull().Elements.ShouldBe(["a14:cameraTool"]);
@@ -190,24 +188,148 @@ public sealed class LegacyDrawingReaderTests
     public void A_stand_in_is_a_shape_of_its_own_where_nothing_takes_its_place(bool hidden, string standsFor, DrawingFrameKind[] kinds) =>
         Read(Part(Kind + Shape(Boxed)), drawing: StandIn("One", hidden, standsFor)).Select(static frame => frame.Kind).ShouldBe(kinds);
 
-    /// <summary>A group of shapes does not list the stand-in either: its shape lies in a group of the legacy drawing.</summary>
+    /// <summary>
+    /// An object that no legacy shape shows, as Apache POI writes it: the picture, the place and the flag are the
+    /// worksheet's, the fill and the line are the stand-in's, and it lies where the stand-in lies.
+    /// </summary>
+    [Fact]
+    public void An_object_without_a_legacy_shape_is_its_picture_in_the_box_of_its_stand_in()
+    {
+        const string Look = """<xdr:spPr><a:prstGeom prst="ellipse"/><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill><a:ln w="25400"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></xdr:spPr>""";
+        string drawing = StandIn("One", hidden: false, look: Look) + StandIn("Over it", hidden: false, "_x0000_s1026");
+
+        IReadOnlyList<DrawingFrame> frames = Read(Part(string.Empty), Object(Placed("")), drawing);
+
+        frames.Select(static frame => frame.Name).ShouldBe(["One", "Over it"]);
+        frames.Select(static frame => frame.Kind).ShouldBe([DrawingFrameKind.EmbeddedObject, DrawingFrameKind.Shape]);
+        frames[0].ImagePartName.ShouldBe("xl/media/sheet.png");
+        frames[0].Anchor.From.ShouldNotBeNull().Col1.ShouldBe(8);
+        frames[0].Hidden.ShouldBeFalse();
+        frames[0].PrintsWithSheet.ShouldBeTrue();
+        frames[0].Constructs.ShouldBeNull();
+        LegacyBox box = frames[0].Box.ShouldNotBeNull();
+        (box.Fill?.ToString(), box.Line?.ToString(), box.LineWidthPt).ShouldBe(("#00ff00ff", "#ff0000ff", 2.0));
+
+        Read(Part(string.Empty), Object(Placed("print=\"0\"")), drawing)[0].PrintsWithSheet.ShouldBeFalse();
+        Read(Part(string.Empty), Object(Placed("")), StandIn("One", hidden: true, look: Look))
+            .ShouldHaveSingleItem().Hidden.ShouldBeTrue("a hidden stand-in hides the object that has no other shape");
+    }
+
+    /// <summary>What a stand-in states beyond a plain fill and a plain line is named: only those two are drawn.</summary>
+    [Theory]
+    [InlineData("""<a:gradFill/>""", "a:gradFill")]
+    [InlineData("""<a:pattFill prst="pct5"/>""", "a:pattFill")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId2"/></a:blipFill>""", "a:blipFill")]
+    [InlineData("""<a:blipFill><a:blip r:embed="rId1"/></a:blipFill>""", null)]
+    [InlineData("""<a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="dash"/></a:ln>""", "a:prstDash")]
+    [InlineData("""<a:ln cmpd="dbl"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="solid"/></a:ln>""", "a:ln/@cmpd")]
+    [InlineData("""<a:ln cmpd="dbl"><a:prstDash val="dash"/></a:ln>""", null)]
+    [InlineData("""<a:effectLst><a:outerShdw/></a:effectLst>""", "a:effectLst")]
+    public void What_the_box_of_a_stand_in_loses_is_named(string look, string? construct)
+    {
+        DrawingFrame frame = Read(Part(string.Empty), Object(Placed("")), StandIn("One", hidden: false, look: $"<xdr:spPr>{look}</xdr:spPr>"))
+            .ShouldHaveSingleItem();
+
+        (frame.Constructs?.Elements ?? []).ShouldBe(construct is null ? [] : [construct]);
+    }
+
+    /// <summary>
+    /// Without a stand-in the object is above everything else. Without a picture of the worksheet the stand-in is
+    /// a shape and all there is, and without that nothing prints.
+    /// </summary>
+    [Fact]
+    public void An_object_that_only_the_worksheet_knows_is_on_top()
+    {
+        string other = StandIn("Other", hidden: false, "_x0000_s1026");
+
+        IReadOnlyList<DrawingFrame> frames = Read(Part(string.Empty), Object(Placed("")), other);
+        frames.Select(static frame => frame.Name).ShouldBe(["Other", "_x0000_s1025"]);
+        frames[1].Hidden.ShouldBeFalse();
+        frames[1].Box.ShouldBeNull();
+        frames[1].Anchor.From.ShouldNotBeNull().Col1.ShouldBe(8);
+
+        DrawingFrame shape = Read(Part(string.Empty), Object(""), StandIn("One", hidden: false)).ShouldHaveSingleItem();
+        (shape.Kind, shape.Name, shape.Hidden).ShouldBe((DrawingFrameKind.Shape, "One", false));
+
+        Read(Part(string.Empty), Object(""), StandIn("One", hidden: true)).ShouldHaveSingleItem().Hidden.ShouldBeTrue();
+        Read(Part(string.Empty), Object("")).ShouldHaveSingleItem().Hidden.ShouldBeTrue();
+    }
+
+    /// <summary>Of two shapes with one id the first is the object's. The second is a picture of its own.</summary>
+    [Fact]
+    public void Two_shapes_with_one_id_are_both_there()
+    {
+        const string Picture = """<v:imagedata o:relid="rId1"/>""";
+        string twice = Shape(Boxed, Picture) + Shape(Boxed, Picture, anchor: "5, 0, 2, 0, 7, 0, 6, 0", client: "<x:PrintObject>False</x:PrintObject>");
+
+        IReadOnlyList<DrawingFrame> frames = Read(Part(Kind + twice), Object("""<objectPr r:id="rId4"/>"""), StandIn("One", hidden: true));
+
+        frames.Select(static frame => frame.Name).ShouldBe(["One", "_x0000_s1025"]);
+        frames.Select(static frame => frame.ImagePartName).ShouldBe(["xl/media/sheet.png", "xl/media/legacy.png"]);
+        frames.Select(static frame => frame.Anchor.From?.Col1).ShouldBe([2, 6]);
+        frames.Select(static frame => frame.PrintsWithSheet).ShouldBe([true, false]);
+
+        // Two that state no id at all.
+        Read(Part(Kind + Shape(Boxed, id: string.Empty) + Shape(Boxed, id: string.Empty))).Count.ShouldBe(2);
+    }
+
+    /// <summary>
+    /// A group is written into the drawing part alone. The object takes the place of its stand-in among the
+    /// members, at every depth, and stands where the group puts the stand-in.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_object_in_a_group_is_a_member_of_it(bool nested)
+    {
+        const string Place = """<xdr:spPr><a:xfrm><a:off x="10" y="20"/><a:ext cx="30" cy="40"/></a:xfrm></xdr:spPr>""";
+        string members = ShapeOf(StandIn("Below", hidden: false, "_x0000_s1027")) + ShapeOf(StandIn("One", hidden: true, look: Place))
+            + ShapeOf(StandIn("Above", hidden: false, "_x0000_s1028"));
+
+        DrawingFrame frame = Only(Shape(Boxed), Object("""<objectPr r:id="rId4"/>"""), Grouped(nested ? GroupOf("Inner", members) : members));
+
+        GroupContent group = frame.Content.ShouldBeOfType<GroupContent>();
+        group = nested ? group.Members.ShouldHaveSingleItem().Content.ShouldBeOfType<GroupContent>() : group;
+        group.Members.Select(static member => member.Name).ShouldBe(["Below", "One", "Above"]);
+        group.Members.Select(static member => member.Embedded is not null).ShouldBe([false, true, false]);
+        DrawingFrame held = group.Members[1].Embedded.ShouldNotBeNull();
+        held.Hidden.ShouldBeFalse();
+        held.ImagePartName.ShouldBe("xl/media/sheet.png");
+        held.Box.ShouldNotBeNull();
+        held.Transform.ShouldBe(new PictureTransform(0, false, false, new EmuVector(30, 40), new EmuVector(10, 20)));
+    }
+
+    /// <summary>
+    /// An object whose picture the worksheet does not name prints above everything, also when its stand-in lies
+    /// in a group: the group has the stand-in only when that is not hidden.
+    /// </summary>
     [Theory]
     [InlineData(true, new[] { "Other" })]
     [InlineData(false, new[] { "One", "Other" })]
     public void A_hidden_stand_in_is_no_member_of_its_group(bool hidden, string[] members)
     {
-        string group = "<xdr:twoCellAnchor>" + Corners + "<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"9\" name=\"Group\"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>"
-            + ShapeOf(StandIn("One", hidden)) + ShapeOf(StandIn("Other", hidden: false, "_x0000_s1026")) + "</xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>";
+        string group = Grouped(ShapeOf(StandIn("One", hidden)) + ShapeOf(StandIn("Other", hidden: true, "_x0000_s1026")));
 
-        DrawingFrame frame = Read(Part(Kind), drawing: group).ShouldHaveSingleItem();
-        frame.Content.ShouldBeOfType<GroupContent>().Members.Select(static member => member.Name).ShouldBe(members);
+        IReadOnlyList<DrawingFrame> frames = Read(Part(Kind + Shape(Boxed)), drawing: group);
 
-        static string ShapeOf(string anchor)
-        {
-            int start = anchor.IndexOf("<xdr:sp>", StringComparison.Ordinal);
-            return anchor[start..(anchor.IndexOf("</xdr:sp>", StringComparison.Ordinal) + "</xdr:sp>".Length)];
-        }
+        frames.Select(static frame => frame.Kind).ShouldBe([DrawingFrameKind.GroupShape, DrawingFrameKind.EmbeddedObject]);
+        frames[0].Content.ShouldBeOfType<GroupContent>().Members.Select(static member => member.Name).ShouldBe(members);
     }
+
+    /// <summary>The camera's picture in a group: once, and named.</summary>
+    [Fact]
+    public void A_picture_of_cells_in_a_group_is_drawn_once()
+    {
+        DrawingFrame frame = Only(Shape(Boxed), drawing: Grouped(Cells));
+
+        GroupMember member = frame.Content.ShouldBeOfType<GroupContent>().Members.ShouldHaveSingleItem();
+        member.Content.ShouldBeOfType<PictureContent>().Constructs.ShouldNotBeNull().Elements.ShouldBe(["a14:cameraTool"]);
+    }
+
+    /// <summary>Excel 2007 has the camera's picture in the legacy drawing alone.</summary>
+    [Fact]
+    public void A_picture_of_cells_of_the_legacy_drawing_is_named() =>
+        Only(Shape(Boxed, client: "<x:Camera/>")).Constructs.ShouldNotBeNull().Elements.ShouldBe(["x:Camera"]);
 
     /// <summary>Excel prints nothing of a shape whose type is not in the part, not even its picture.</summary>
     [Theory]
@@ -262,11 +384,34 @@ public sealed class LegacyDrawingReaderTests
 
         Run(Part(Kind + shapes), limits: limits).Only.Sheet.Drawings.Count.ShouldBe(2);
         Run(Part(Kind + shapes + Shape(Boxed)), limits: limits).FaultCode.ShouldNotBeNull();
+
+        // The pictures that the worksheet names for its objects count by themselves.
+        Run(Part(string.Empty), Objects(3, "<objectPr/>"), limits: limits).Only.Sheet.Drawings.Count.ShouldBe(3);
+        Run(Part(string.Empty), Objects(2, Placed("")), limits: limits).Only.Sheet.Drawings.Count.ShouldBe(2);
+        Run(Part(string.Empty), Objects(3, Placed("")), limits: limits).FaultCode.ShouldBe("W8105");
+
+        static string Objects(int count, string properties) => "<oleObjects>" + string.Concat(Enumerable.Range(1025, count)
+            .Select(at => Invariant($"<oleObject shapeId=\"{at}\" r:id=\"rId3\">{properties}</oleObject>"))) + "</oleObjects>";
     }
 
     private const string Corners =
         "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
         + "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>";
+
+    private const string Cells =
+        $"""<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Camera"/><xdr:cNvPicPr><a:extLst><a:ext uri="x"><a14:cameraTool cellRange="$A$1" spid="_x0000_s1025" xmlns:a14="{Drawing2010}"/></a:ext></a:extLst></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill><xdr:spPr/></xdr:pic>""";
+
+    private static string Placed(string flag) =>
+        $"""<objectPr r:id="rId4" {flag}><anchor xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><from><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></objectPr>""";
+
+    private static string Grouped(string members) =>
+        $"<xdr:twoCellAnchor>{Corners}{GroupOf("Group", members)}<xdr:clientData/></xdr:twoCellAnchor>";
+
+    private static string GroupOf(string name, string members) =>
+        $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="9" name="{name}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>{members}</xdr:grpSp>""";
+
+    private static string ShapeOf(string anchor) =>
+        anchor[anchor.IndexOf("<xdr:sp>", StringComparison.Ordinal)..(anchor.IndexOf("</xdr:sp>", StringComparison.Ordinal) + "</xdr:sp>".Length)];
 
     private static string[] Ids(WorksheetRunResult run, string id, FeatureStatus status) =>
         [.. run.Feature(id, status).Locations.Select(static location => location.ObjectId ?? string.Empty)];
@@ -296,8 +441,8 @@ public sealed class LegacyDrawingReaderTests
     private static string Control(string name) =>
         $"""<controls><control shapeId="1025" r:id="rId3" name="{name}"/></controls>""";
 
-    private static string StandIn(string name, bool hidden, string standsFor = "_x0000_s1025") =>
-        $$"""<xdr:twoCellAnchor>{{Corners}}<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="{{name}}"{{(hidden ? " hidden=\"1\"" : string.Empty)}}><a:extLst><a:ext uri="{63B3BB69-23CF-44E3-9099-C40C66FF867C}"><a14:compatExt spid="{{standsFor}}" xmlns:a14="{{Drawing2010}}"/></a:ext></a:extLst></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""";
+    private static string StandIn(string name, bool hidden, string standsFor = "_x0000_s1025", string look = "<xdr:spPr/>") =>
+        $$"""<xdr:twoCellAnchor>{{Corners}}<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="{{name}}"{{(hidden ? " hidden=\"1\"" : string.Empty)}}><a:extLst><a:ext uri="{63B3BB69-23CF-44E3-9099-C40C66FF867C}"><a14:compatExt spid="{{standsFor}}" xmlns:a14="{{Drawing2010}}"/></a:ext></a:extLst></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr>{{look}}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""";
 
     private static WorksheetRunResult Run(string part, string objects = "", string drawing = "", ResourceLimits? limits = null) =>
         WorksheetRun.Build(
@@ -311,7 +456,7 @@ public sealed class LegacyDrawingReaderTests
                     Rel.Office("rId5", "image", "https://pictures.example/one.png") with { External = true },
                 ],
                 ("xl/drawings/drawing1.xml", $"""<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">{drawing}</xdr:wsDr>"""),
-                ("xl/drawings/_rels/drawing1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/sheet.png"))),
+                ("xl/drawings/_rels/drawing1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/sheet.png"), Rel.Office("rId2", "image", "../media/legacy.png"))),
                 ("xl/drawings/vmlDrawing1.vml", part),
                 ("xl/drawings/_rels/vmlDrawing1.vml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/legacy.png"))),
                 ("xl/embeddings/oleObject1.bin", "x"),

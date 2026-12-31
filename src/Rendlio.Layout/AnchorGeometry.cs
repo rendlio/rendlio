@@ -336,9 +336,8 @@ internal sealed class NoDrawingFacets : IDrawingFacets
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Hidden frames are left out.</b> <c>xdr:cNvPr/@hidden</c> says Excel does not show the frame,
-/// and §14 states no rule for one. What is implemented — a hidden frame covers no cell, so it
-/// extends nothing — is recorded as FS-03 <b>OPEN-50</b> with the probe that would settle it.
+/// <b>A frame that Excel does not print is left out</b> (FS-03 OPEN-50): one with
+/// <c>xdr:cNvPr/@hidden</c>, and one that is set not to print. Neither makes a page.
 /// </para>
 /// <para>
 /// <b>The metrics are built once, lazily, and only for a sheet that has a frame.</b> A sheet
@@ -363,7 +362,7 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
-            if (frame.Hidden)
+            if (frame.Hidden || !frame.PrintsWithSheet)
             {
                 continue;
             }

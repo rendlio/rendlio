@@ -1210,6 +1210,7 @@ public sealed class WorkbookProbeReaderTests
             [
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing2.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/PARSE/strict-form/common.xlsx :: xl/drawings/drawing1.xml",

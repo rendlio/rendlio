@@ -354,7 +354,7 @@ public static class DrawingReader
             checkpoints.Advance();
             var legacy = new LegacyLink(listed);
             DrawingFrame frame = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally, legacy);
-            frames.Add(new AnchoredFrame(frame, legacy.StandsFor, legacy.Twin));
+            frames.Add(new AnchoredFrame(frame, legacy.StandsFor, legacy.Twin, legacy.Members));
         }
 
         return frames;
@@ -763,7 +763,7 @@ public static class DrawingReader
                 case GroupShapeElement:
                 case GraphicFrameElement:
                 case ContentPartElement:
-                    var legacy = new LegacyLink(group.Listed);
+                    var legacy = new LegacyLink(group.Listed, group.Members);
                     GroupMember member = ReadFrameContent(
                         reader,
                         Content(reader.LocalName),
@@ -776,13 +776,12 @@ public static class DrawingReader
                         legacy,
                         anchored: false).Member;
 
-                    // A hidden stand-in shows nothing by itself, and the shape it stands for lies in a group of
-                    // the legacy drawing, which places it (FS-01 §4.13). A strict workbook does not say hidden.
-                    if (legacy.StandsFor is null || !(member.Hidden || legacy.IsListed))
+                    if ((legacy.StandsFor ?? legacy.Twin) is not null)
                     {
-                        members.Add(member);
+                        group.Members.Add(member, legacy);
                     }
 
+                    members.Add(member);
                     return true;
 
                 default:

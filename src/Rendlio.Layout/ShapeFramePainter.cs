@@ -893,7 +893,7 @@ internal sealed class ShapeFramePainter
             // names the thing that was not drawn rather than the group that held it.
             if (picture is not null)
             {
-                PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.Hidden);
+                SkipPicture(picture, where, ShapeFrameSkip.Hidden);
             }
             else
             {
@@ -917,8 +917,8 @@ internal sealed class ShapeFramePainter
 
         if (member.Content is null)
         {
-            // A diagram, a slicer, an embedded object or ink: FS-19's scope table gives each to another
-            // module, and none of them reaches inside a group.
+            // A diagram, a slicer or ink: FS-19's scope table gives each to another module, and none of them
+            // reaches inside a group.
             Warn(
                 ShapeWarnings.FrameSkipped,
                 [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture, a chart nor a group, and no other kind is drawn there"],
@@ -998,7 +998,8 @@ internal sealed class ShapeFramePainter
     /// <remarks>
     /// <b>Its occurrence is the picture's own</b> — <c>F-IMG-picture</c>, or <c>F-IMG-svg</c>, under its
     /// own <c>objectId</c> — because it is a picture whatever holds it: the group's grade speaks for
-    /// shapes, and a reader who lost a logo is told so by name (§9.3).
+    /// shapes, and a reader who lost a logo is told so by name (§9.3). An embedded object is placed the same
+    /// way and has FS-03 §14.3's occurrence.
     /// </remarks>
     private void Picture(DrawingFrame picture, ShapeTransform turned, ShapeTransform toGroup, ReportLocation where)
     {
@@ -1011,7 +1012,7 @@ internal sealed class ShapeFramePainter
                 ShapeWarnings.FrameSkipped,
                 [where.ObjectId ?? string.Empty, "it states no a:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
                 where);
-            PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.NoRectangle);
+            SkipPicture(picture, where, ShapeFrameSkip.NoRectangle);
             return;
         }
 
@@ -1021,12 +1022,15 @@ internal sealed class ShapeFramePainter
             toGroup);
         if (box.W <= 0.0 || box.H <= 0.0)
         {
-            PictureFramePainter.Skip(picture, where, _report, ShapeFrameSkip.NoArea);
+            SkipPicture(picture, where, ShapeFrameSkip.NoArea);
             return;
         }
 
-        if (PictureFramePainter.PlanIn(
-            picture, PictureBox.Of(box, transform, turned), _extentKnown, where, sources, _report) is { } plan)
+        var placed = PictureBox.Of(box, transform, turned);
+        IChartFramePlan? plan = EmbeddedObjectPainter.Draws(picture.Kind)
+            ? EmbeddedObjectPainter.Plan(picture, placed.Map(placed.Local), where, sources, _report)
+            : PictureFramePainter.PlanIn(picture, placed, _extentKnown, where, sources, _report);
+        if (plan is not null)
         {
             _ops.Add(new ShapePictureOp(plan, Bounds(new IrRect(0.0, 0.0, box.W, box.H), PictureBox.Of(box, transform, turned).Place)));
         }
@@ -1071,13 +1075,25 @@ internal sealed class ShapeFramePainter
         }
     }
 
+    private void SkipPicture(DrawingFrame picture, ReportLocation where, ShapeFrameSkip reason)
+    {
+        if (EmbeddedObjectPainter.Draws(picture.Kind))
+        {
+            EmbeddedObjectPainter.Skip(picture, where, _report, reason);
+        }
+        else
+        {
+            PictureFramePainter.Skip(picture, where, _report, reason);
+        }
+    }
+
     private const string HiddenMemberDetail =
         "§3: a member of a group carrying xdr:cNvPr/@hidden is not drawn, which extends FS-03 "
         + "OPEN-50's reading from a top-level frame to a nested one.";
 
     private const string UndrawnMemberDetail =
-        "§9: a member of the group is a diagram, a slicer, an embedded object or ink, and layer 7 draws "
-        + "none of these inside a group, so nothing is drawn for it.";
+        "§9: a member of the group is a diagram, a slicer or ink, and layer 7 draws none of these inside a "
+        + "group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
         "§9.1: the member states no a:xfrm/a:off and a:ext, so the group's child-space mapping "

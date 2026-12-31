@@ -816,8 +816,11 @@ internal static class ShapeTextRules
     internal static string Sentence(ShapeTextRule rule) => rule switch
     {
         ShapeTextRule.Formula =>
-            "§7.3: a mathematical formula is drawn as one line of text, its fractions with a slash and its "
-            + "exponents raised, where Excel sets it in two dimensions and in Cambria Math.",
+            "§7.3: a mathematical formula is drawn as one line of text: its fractions with a slash, its "
+            + "exponents raised, an exponent of an exponent behind a ^, and brackets where the line would say "
+            + "something else. Excel sets it in two dimensions and in Cambria Math. A brace over or under a "
+            + "part, a frame, a strike, an arrow over a letter, an accent over more than one letter and a bar "
+            + "over more than one word are left out.",
         ShapeTextRule.BodyRectangle =>
             "§7.1: the shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, "
             + "so the text is laid out in the whole box of the shape, which is the standard's default.",

@@ -179,6 +179,43 @@ public sealed class EmbeddedObjectsConversionTests
     }
 
     /// <summary>
+    /// Sheet <c>Places</c>, from the first painted to the last: an object between the two shapes it is grouped
+    /// with; one that no legacy shape shows, in the box of its stand-in and under the shape behind that; one
+    /// that only the worksheet knows, above the shapes; and both of two legacy shapes with one id.
+    /// </summary>
+    [Fact]
+    public void An_object_in_a_group_without_a_shape_or_with_the_id_of_another_is_there()
+    {
+        (IrPage page, CompatibilityReport report) = Convert(2);
+
+        // The white is the page's own and that of the text box.
+        page.Ops.Where(static op => op is IrImageOp or IrFillRectOp or IrFillPathOp or IrStrokePathOp).Select(op => Describe(op, _ir!))
+            .Where(static text => text != "fill #ffffffff").ShouldBe(
+        [
+            "fill #111111ff", "fill #00ff00ff", "picture 2x2", "fill #222222ff",
+            "fill #333333ff",
+            "fill #ffcc00ff", "picture 2x2", "line 3 #cc0000ff",
+            "fill #444444ff",
+            "fill #ff00ffff", "fill #00ffffff",
+            "picture 2x2",
+        ]);
+        IrRect[] pictures = [.. page.Ops.OfType<IrImageOp>().Select(static op => op.Rect)];
+        (int Column, int Row)[] places = [(2, 3), (1, 10), (5, 10)];
+        pictures.Length.ShouldBe(places.Length);
+        foreach ((IrRect picture, (int column, int row)) in pictures.Zip(places))
+        {
+            picture.X.ShouldBe(36.0 + (ColumnPt * column), 0.75);
+            picture.Y.ShouldBe(36.0 + (RowPt * row), 0.75);
+            picture.W.ShouldBe(2.0 * ColumnPt, 0.75);
+            picture.H.ShouldBe(3.0 * RowPt, 0.75);
+        }
+
+        // Nothing of the objects is missing, and nobody says so.
+        report.Features.Where(static entry => entry.Locations.Any(static location => location.Sheet == "Places"))
+            .Select(static entry => $"{entry.Id} {entry.Status}").ShouldBe([$"{Features.F_LAY_Textbox} {FeatureStatus.Approximated}"]);
+    }
+
+    /// <summary>
     /// A formula is one line: the fraction with a slash, the exponent raised, in brackets what is more than
     /// a word, and the letters the plain ones.
     /// </summary>
@@ -190,6 +227,10 @@ public sealed class EmbeddedObjectsConversionTests
         string text = string.Concat(page.Ops.OfType<IrTextOp>().Select(static op => op.Unicode));
         text.ShouldContain("before ex=1+x/(n+1) after");
         Statuses(report, Features.F_LAY_Textbox, "Order", "Formula").ShouldBe(["approximated"]);
+
+        // The exponent of the exponent, the two and a half, the accent and the two rows of a bracket.
+        string.Concat(_ir!.Pages[2].Ops.OfType<IrTextOp>().Select(static op => op.Unicode))
+            .ShouldContain("line e-x^2=2(1/2)ŷ(n; k) end");
     }
 
     /// <summary>What a <c>diagnose</c> says of the objects, without a page, is what a conversion says.</summary>
@@ -219,7 +260,7 @@ public sealed class EmbeddedObjectsConversionTests
     {
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: InputPath);
         _ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
-        _ir.Pages.Count.ShouldBe(2);
+        _ir.Pages.Count.ShouldBe(3);
         return (_ir.Pages[sheet], run.Report);
     }
 
@@ -346,9 +387,9 @@ public sealed class EmbeddedObjectsConversionTests
 
         string embedded = Relation("rId4", "package", "../embeddings/Microsoft_Excel_Worksheet.xlsx");
         return Package1(
-            """<sheet name="Objects" sheetId="1" r:id="rId1"/><sheet name="Order" sheetId="2" r:id="rId2"/>""",
-            Relation("rId1", "worksheet", "worksheets/sheet1.xml") + Relation("rId2", "worksheet", "worksheets/sheet2.xml"),
-            $"""<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="xlsx" ContentType="{Spreadsheet}sheet"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""",
+            """<sheet name="Objects" sheetId="1" r:id="rId1"/><sheet name="Order" sheetId="2" r:id="rId2"/><sheet name="Places" sheetId="3" r:id="rId3"/>""",
+            Relation("rId1", "worksheet", "worksheets/sheet1.xml") + Relation("rId2", "worksheet", "worksheets/sheet2.xml") + Relation("rId3", "worksheet", "worksheets/sheet3.xml"),
+            $"""<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="xlsx" ContentType="{Spreadsheet}sheet"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""",
             [
                 Sheet(1, Objects()),
                 Relations("worksheets/_rels/sheet1.xml.rels", Relation("rId3", "vmlDrawing", "../drawings/vmlDrawing1.vml") + embedded + Relation("rId7", "image", "../media/image2.png")),
@@ -359,6 +400,11 @@ public sealed class EmbeddedObjectsConversionTests
                 ZipEntrySpec.Text("xl/drawings/drawing1.xml", Shapes()),
                 ZipEntrySpec.Text("xl/drawings/vmlDrawing2.vml", Legacy(
                     Painted(2049, "lime", (2, 3), 1) + Painted(2050, "aqua", (6, 7), 9) + Painted(2051, "yellow", (5, 6), 5) + Painted(2052, "fuchsia", (4, 5), 3))),
+                Sheet(3, Places()),
+                Relations("worksheets/_rels/sheet3.xml.rels", Relation("rId2", "drawing", "../drawings/drawing2.xml") + Relation("rId3", "vmlDrawing", "../drawings/vmlDrawing3.vml") + embedded + Relation("rId7", "image", "../media/image2.png")),
+                ZipEntrySpec.Text("xl/drawings/drawing2.xml", ShapesOfPlaces()),
+                ZipEntrySpec.Text("xl/drawings/vmlDrawing3.vml", Legacy(
+                    PaintedAt(3073, "lime", (2, 3), 1) + PaintedAt(3076, "fuchsia", (1, 17), 2) + PaintedAt(3076, "aqua", (4, 17), 3))),
                 new ZipEntrySpec("xl/embeddings/Microsoft_Excel_Worksheet.xlsx", inner),
                 new ZipEntrySpec("xl/media/image1.png", Media("IMG/picture-crop", "image1.png")),
                 new ZipEntrySpec("xl/media/image2.png", Media("IMG/anchored-pictures", "image1.png")),
@@ -450,11 +496,44 @@ public sealed class EmbeddedObjectsConversionTests
         static string Painted(int id, string colour, (int From, int To) place, int order) => Invariant(
             $"""<v:shape id="_x0000_s{id}" type="#_x0000_t75" style='position:absolute;width:10pt;height:10pt;z-index:{order}' filled="t" fillcolor="{colour}"><x:ClientData ObjectType="Pict"><x:SizeWithCells/><x:Anchor>{place.From}, 0, {place.From}, 0, {place.To + 1}, 0, {place.To + 2}, 0</x:Anchor><x:CF>Pict</x:CF><x:AutoPict/></x:ClientData></v:shape>""");
 
+        static string PaintedAt(int id, string colour, (int Column, int Row) place, int order) => Invariant(
+            $"""<v:shape id="_x0000_s{id}" type="#_x0000_t75" style='position:absolute;width:10pt;height:10pt;z-index:{order}' filled="t" fillcolor="{colour}"><x:ClientData ObjectType="Pict"><x:SizeWithCells/><x:Anchor>{place.Column}, 0, {place.Row}, 0, {place.Column + 2}, 0, {place.Row + 3}, 0</x:Anchor><x:CF>Pict</x:CF><x:AutoPict/></x:ClientData></v:shape>""");
+
         static string Legacy(string shapes) =>
             $"""<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f"><v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/><v:f eqn="sum @0 1 0"/><v:f eqn="sum 0 0 @1"/><v:f eqn="prod @2 1 2"/><v:f eqn="prod @3 21600 pixelWidth"/><v:f eqn="prod @3 21600 pixelHeight"/><v:f eqn="sum @0 0 1"/><v:f eqn="prod @6 1 2"/><v:f eqn="prod @7 21600 pixelWidth"/><v:f eqn="sum @8 21600 0"/><v:f eqn="prod @7 21600 pixelHeight"/><v:f eqn="sum @10 21600 0"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path shadowok="f" o:extrusionok="f" strokeok="f" fillok="f" o:connecttype="rect"/><o:lock v:ext="edit" shapetype="t"/></v:shapetype>{shapes}</xml>""";
 
         string Order() =>
             $"""<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one over the other</t></is></c></row></sheetData>{Page("""<drawing r:id="rId2"/>""")}<oleObjects>{Object(2049, """ r:id="rId7" """, (2, 2), height: 3)}{Object(2052, null, default)}</oleObjects>""";
+
+        // An object in a group, one as Apache POI writes it, one that only the worksheet knows, and one id twice.
+        string Places() =>
+            $"""<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>in a group, without a shape, twice</t></is></c></row></sheetData>{Page("""<drawing r:id="rId2"/>""")}<oleObjects>{Object(3073, """ r:id="rId7" """, (2, 3), height: 3)}{Object(3074, """ r:id="rId7" """, (1, 10), height: 3)}{Object(3075, """ r:id="rId7" """, (5, 10), height: 3)}{Object(3076, null, default)}</oleObjects>""";
+
+        static string ShapesOfPlaces() =>
+            $"""{Head}<xdr:wsDr xmlns:xdr="{Anchors}" xmlns:a="{Drawing}">"""
+            + Together()
+            + Rectangle(5, "After the group", "333333", (3, 4))
+            + Choice(Rectangle(3074, "Object 2", "FFCC00", (1, 13), standsFor: "_x0000_s3074", inner: """<a:ln w="38100"><a:solidFill><a:srgbClr val="CC0000"/></a:solidFill></a:ln>"""))
+            + Rectangle(6, "Over the object", "444444", (2, 11))
+            + Choice(Rectangle(7, "Formulas", "FFFFFF", (1, 22), text: Formulas(), wide: true))
+            + "</xdr:wsDr>";
+
+        // One member under the object and one over it, in the places that Excel gave them when it made the group. The
+        // members have to fill the group to the last unit, else Excel does not open the workbook.
+        static string Together()
+        {
+            const string From = "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>";
+            const string To = "<xdr:to><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>7</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>";
+            const string Place = """<a:xfrm><a:off x="566057" y="370114"/><a:ext cx="2264229" cy="925286"/><a:chOff x="566057" y="370114"/><a:chExt cx="2264229" cy="925286"/></a:xfrm>""";
+            return $"""<xdr:twoCellAnchor>{From}{To}<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="4" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>{Place}</xdr:grpSpPr>"""
+                + Member(2, "Below", "111111", (566057, 370114, 1132114, 555172))
+                + Choice(Member(3073, "Object 1", "FFFFFF", (1132114, 555171, 1132115, 555172), hidden: true, standsFor: "_x0000_s3073"))
+                + Member(3, "Above", "222222", (1698171, 740229, 1132115, 555171))
+                + "</xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>";
+        }
+
+        static string Member(int id, string name, string colour, (int X, int Y, int Width, int Height) at, bool hidden = false, string? standsFor = null) => Body(
+            id, name, colour, Invariant($"""<a:xfrm><a:off x="{at.X}" y="{at.Y}"/><a:ext cx="{at.Width}" cy="{at.Height}"/></a:xfrm>"""), hidden, standsFor);
 
         // The stand-ins of two objects lie between two shapes. Two more stand for a shape that is not there.
         static string Shapes() =>
@@ -471,23 +550,45 @@ public sealed class EmbeddedObjectsConversionTests
         static string Choice(string anchor) =>
             $"""<mc:AlternateContent xmlns:mc="{Markup}"><mc:Choice xmlns:a14="{Drawing2010}" Requires="a14">{anchor}</mc:Choice><mc:Fallback/></mc:AlternateContent>""";
 
-        static string Rectangle(int id, string name, string colour, (int Column, int Row) at, bool hidden = false, string? standsFor = null, string text = "", bool wide = false)
+        static string Rectangle(int id, string name, string colour, (int Column, int Row) at, bool hidden = false, string? standsFor = null, string text = "", bool wide = false, string inner = "")
+        {
+            string shape = Body(id, name, colour, string.Empty, hidden, standsFor, text, inner);
+            return Invariant($"""<xdr:twoCellAnchor><xdr:from><xdr:col>{at.Column}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{at.Column + (wide ? 5 : 2)}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row + 3}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>{shape}<xdr:clientData/></xdr:twoCellAnchor>""");
+        }
+
+        static string Body(int id, string name, string colour, string place, bool hidden, string? standsFor, string text = "", string inner = "")
         {
             string extension = standsFor is null
                 ? string.Empty
                 : $$"""<a:extLst><a:ext uri="{63B3BB69-23CF-44E3-9099-C40C66FF867C}"><a14:compatExt spid="{{standsFor}}"/></a:ext></a:extLst>""";
-            return Invariant($"""<xdr:twoCellAnchor><xdr:from><xdr:col>{at.Column}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{at.Column + (wide ? 5 : 2)}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row + 3}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{id}" name="{name}"{(hidden ? " hidden=\"1\"" : string.Empty)}>{extension}</xdr:cNvPr><xdr:cNvSpPr{(text.Length > 0 ? " txBox=\"1\"" : string.Empty)}/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill></xdr:spPr>{text}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""");
+            return Invariant($"""<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{id}" name="{name}"{(hidden ? " hidden=\"1\"" : string.Empty)}>{extension}</xdr:cNvPr><xdr:cNvSpPr{(text.Length > 0 ? " txBox=\"1\"" : string.Empty)}/></xdr:nvSpPr><xdr:spPr>{place}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill>{inner}</xdr:spPr>{text}</xdr:sp>""");
         }
 
         // e to the power of x, equals one plus x over n plus one; the letters as Excel writes them.
         static string Formula()
         {
-            const string Properties = """<a:rPr lang="en-US" sz="1100" i="1"><a:latin typeface="Cambria Math"/></a:rPr>""";
             string fraction = $"<m:f><m:num>{Letters("\U0001D465")}</m:num><m:den>{Letters("\U0001D45B+1")}</m:den></m:f>";
-            return $"""<xdr:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>before </a:t></a:r><a14:m><m:oMath xmlns:m="{Math}"><m:sSup><m:e>{Letters("\U0001D452")}</m:e><m:sup>{Letters("\U0001D465")}</m:sup></m:sSup>{Letters("=1+")}{fraction}</m:oMath></a14:m><a:r><a:rPr lang="en-US" sz="1100"/><a:t> after</a:t></a:r></a:p></xdr:txBody>""";
-
-            static string Letters(string text) => $"<m:r>{Properties}<m:t>{text}</m:t></m:r>";
+            return Text("before ", Power(Letters("\U0001D452"), Letters("\U0001D465")) + Letters("=1+") + fraction, " after");
         }
+
+        // What a line says otherwise if it only leaves the two dimensions out: a power in a power, two and a half,
+        // a letter with an accent, n over k, and a part that is not shown.
+        static string Formulas() => Text(
+            "line ",
+            Power(Letters("e"), Letters("-") + Power(Letters("x"), Letters("2")))
+                + Letters("=2") + $"<m:f><m:num>{Letters("1")}</m:num><m:den>{Letters("2")}</m:den></m:f>"
+                + $"<m:acc><m:accPr><m:chr m:val=\"\u0302\"/></m:accPr><m:e>{Letters("y")}</m:e></m:acc>"
+                + $"<m:d><m:e><m:f><m:fPr><m:type m:val=\"noBar\"/></m:fPr><m:num>{Letters("n")}</m:num><m:den>{Letters("k")}</m:den></m:f></m:e></m:d>"
+                + $"<m:phant><m:phantPr><m:show m:val=\"0\"/></m:phantPr><m:e>{Letters("gone")}</m:e></m:phant>",
+            " end");
+
+        static string Power(string of, string to) => $"<m:sSup><m:e>{of}</m:e><m:sup>{to}</m:sup></m:sSup>";
+
+        static string Letters(string text) =>
+            $"""<m:r><a:rPr lang="en-US" sz="1100" i="1"><a:latin typeface="Cambria Math"/></a:rPr><m:t>{text}</m:t></m:r>""";
+
+        static string Text(string before, string formula, string after) =>
+            $"""<xdr:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>{before}</a:t></a:r><a14:m><m:oMath xmlns:m="{Math}">{formula}</m:oMath></a14:m><a:r><a:rPr lang="en-US" sz="1100"/><a:t>{after}</a:t></a:r></a:p></xdr:txBody>""";
 
         static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     }

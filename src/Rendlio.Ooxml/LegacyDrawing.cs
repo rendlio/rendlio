@@ -59,14 +59,23 @@ internal sealed record LegacyShape(
 /// <c>a14:cameraTool/@spid</c>, or <see langword="null"/>. Such a picture is the one that is printed, and
 /// the legacy shape of that id is not.
 /// </param>
-internal sealed record AnchoredFrame(DrawingFrame Frame, string? StandsFor, string? Twin);
+/// <param name="Members">The same of the members of a group at any depth, of those that have such an id.</param>
+internal sealed record AnchoredFrame(
+    DrawingFrame Frame,
+    string? StandsFor,
+    string? Twin,
+    IReadOnlyDictionary<GroupMember, LegacyLink> Members);
 
 /// <summary>What one content element of a drawing part says about the legacy drawing.</summary>
 /// <param name="listed">
 /// The legacy shapes of the objects and controls that the sheet lists (<see cref="SheetObjects.Listed"/>), or
 /// <see langword="null"/> for none.
 /// </param>
-internal sealed class LegacyLink(IReadOnlySet<string>? listed)
+/// <param name="members">
+/// Where a group enters its members that say something, or <see langword="null"/> for an element that stands
+/// in none.
+/// </param>
+internal sealed class LegacyLink(IReadOnlySet<string>? listed, Dictionary<GroupMember, LegacyLink>? members = null)
 {
     private string? _byId;
     private string? _named;
@@ -74,8 +83,9 @@ internal sealed class LegacyLink(IReadOnlySet<string>? listed)
     /// <summary>The same for a member of the group this element is.</summary>
     internal IReadOnlySet<string>? Listed => listed;
 
-    /// <summary>Whether the sheet lists what the element stands for.</summary>
-    internal bool IsListed => _byId is not null;
+    /// <inheritdoc cref="AnchoredFrame.Members"/>
+    /// <remarks>By reference: two members of a group may state the same.</remarks>
+    internal Dictionary<GroupMember, LegacyLink> Members { get; } = members ?? new(ReferenceEqualityComparer.Instance);
 
     /// <inheritdoc cref="AnchoredFrame.StandsFor"/>
     /// <remarks>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Rendlio.Model;
@@ -9,8 +10,15 @@ namespace Rendlio.Ooxml;
 /// indices are raised and lowered, a fraction is written with a slash (FS-19 §7.3).
 /// </summary>
 /// <remarks>
-/// Excel sets the formula in two dimensions and in Cambria Math. The line says the same and looks
-/// different, so every run of it is marked and the text is reported as approximated.
+/// <para>
+/// Excel sets the formula in two dimensions and in Cambria Math. The line looks different and says the same:
+/// what two dimensions tell apart stands in brackets, and an exponent of an exponent behind a <c>^</c>. Every
+/// run of it is marked, and the text is reported as approximated.
+/// </para>
+/// <para>
+/// <b>Left out</b>, and named in the report: a brace over or under a part, a frame, a strike, an arrow over
+/// a letter, which hardly a font has, an accent over more than one letter and a bar over more than one word.
+/// </para>
 /// </remarks>
 internal sealed class MathText
 {
@@ -18,9 +26,27 @@ internal sealed class MathText
     private const int Raised = 30_000;
     private const int Lowered = -25_000;
 
+    private const string Overline = "\u0305";
+    private const string Underline = "\u0332";
+
     private readonly XmlReader _reader;
     private readonly Func<XmlReader, TextRunProperties?> _readProperties;
     private readonly List<TextRun> _runs;
+
+    /// <summary>
+    /// The fraction or the root that was read last, as long as nothing stands behind it: what follows
+    /// decides whether it needs brackets.
+    /// </summary>
+    private (int Start, int End, int? Baseline)? _open;
+
+    /// <summary>Where the last exponent or index ended, and which of the two it was.</summary>
+    private (int End, int Moved) _script;
+
+    /// <summary>
+    /// Whether this is an <c>m:eqArr</c>, whose rows stand under each other at every <c>&amp;</c>. Excel does
+    /// not print the sign.
+    /// </summary>
+    private bool _aligned;
 
     private MathText(XmlReader reader, Func<XmlReader, TextRunProperties?> readProperties, List<TextRun> runs)
     {
@@ -113,43 +139,38 @@ internal sealed class MathText
             return true;
         }
 
+        if (_reader.LocalName is "r")
+        {
+            return Run(baseline);
+        }
+
+        Follow(next: null, baseline);
         switch (_reader.LocalName)
         {
-            case "r":
-                return Run(baseline);
-
             case "f":
-                bool numerator = true;
-                Parts(name =>
-                {
-                    if (name is "num" or "den")
-                    {
-                        if (!numerator)
-                        {
-                            Sign("/", baseline);
-                        }
-
-                        numerator = false;
-                        Operand(baseline);
-                        return true;
-                    }
-
-                    return false;
-                });
+                Fraction(baseline);
                 return false;
 
             case "rad":
+                Root(baseline);
+                return false;
+
+            case "sSup" or "sSub" or "sSubSup":
+                int before = _runs.Count;
                 Parts(name =>
                 {
                     switch (name)
                     {
-                        case "deg":
-                            Children(Raised);
+                        case "e":
+                            Children(baseline);
                             return true;
 
-                        case "e":
-                            Sign("√", baseline);
-                            Operand(baseline);
+                        case "sub":
+                            Script(baseline, Lowered, before);
+                            return true;
+
+                        case "sup":
+                            Script(baseline, Raised, before);
                             return true;
 
                         default:
@@ -157,6 +178,45 @@ internal sealed class MathText
                     }
                 });
                 return false;
+
+            case "limUpp":
+                Parts(name =>
+                {
+                    if (name is "lim")
+                    {
+                        Script(baseline, Raised);
+                    }
+                    else
+                    {
+                        Children(baseline);
+                    }
+
+                    return true;
+                });
+                return false;
+
+            case "phant":
+                bool shown = true;
+                bool simple = true;
+                Parts(name =>
+                {
+                    if (name is "phantPr")
+                    {
+                        shown = Value("show") is not ("0" or "false" or "off");
+                        return true;
+                    }
+
+                    if (shown)
+                    {
+                        simple &= Children(baseline);
+                    }
+
+                    return shown;
+                });
+                return simple;
+
+            case "acc" or "bar":
+                return Marked(baseline);
 
             case "d":
                 Delimited(baseline);
@@ -166,28 +226,31 @@ internal sealed class MathText
                 string sign = "∫";
                 Parts(name =>
                 {
+                    if (name is "naryPr")
+                    {
+                        sign = Value("chr") ?? sign;
+                        return true;
+                    }
+
+                    // Before the first of its parts, whichever that is.
+                    Sign(sign, baseline);
+                    sign = string.Empty;
                     switch (name)
                     {
-                        case "naryPr":
-                            sign = Value("chr") ?? sign;
-                            return true;
-
                         case "sub":
-                            Sign(sign, baseline);
-                            Children(Lowered);
-                            return true;
+                            Script(baseline, Lowered);
+                            break;
 
                         case "sup":
-                            Children(Raised);
-                            return true;
-
-                        case "e":
-                            Children(baseline);
-                            return true;
+                            Script(baseline, Raised);
+                            break;
 
                         default:
-                            return false;
+                            Children(baseline);
+                            break;
                     }
+
+                    return true;
                 });
                 return false;
 
@@ -205,37 +268,43 @@ internal sealed class MathText
                 return false;
 
             case "m" or "eqArr":
+                string row = string.Empty;
+                bool outer = _aligned;
+                _aligned = _reader.LocalName is "eqArr";
                 Parts(name =>
                 {
-                    if (name is "mr")
-                    {
-                        Parts(_ =>
-                        {
-                            Children(baseline);
-                            Sign(" ", baseline);
-                            return true;
-                        });
-                    }
-                    else if (name is "e")
-                    {
-                        Children(baseline);
-                    }
-                    else
+                    if (name is not ("mr" or "e"))
                     {
                         return false;
                     }
 
-                    Sign("; ", baseline);
+                    Sign(row, baseline);
+                    row = "; ";
+                    if (name is "e")
+                    {
+                        Children(baseline);
+                        return true;
+                    }
+
+                    string column = string.Empty;
+                    Parts(_ =>
+                    {
+                        Sign(column, baseline);
+                        column = " ";
+                        Children(baseline);
+                        return true;
+                    });
                     return true;
                 });
+                _aligned = outer;
                 return false;
 
             case "sup":
-                Children(Raised);
+                Script(baseline, Raised);
                 return false;
 
             case "sub" or "lim":
-                Children(Lowered);
+                Script(baseline, Lowered);
                 return false;
 
             default:
@@ -243,15 +312,258 @@ internal sealed class MathText
         }
     }
 
+    /// <summary>
+    /// A fraction with its slash. One without a bar is two rows, of which the one above comes first.
+    /// </summary>
+    private void Fraction(int? baseline)
+    {
+        int start = _runs.Count;
+        bool numerator = true;
+        bool barred = true;
+        Parts(name =>
+        {
+            if (name is "fPr")
+            {
+                barred = Value("type") is not "noBar";
+                return true;
+            }
+
+            if (name is not ("num" or "den"))
+            {
+                return false;
+            }
+
+            if (!numerator)
+            {
+                Sign(barred ? "/" : "; ", baseline);
+            }
+
+            numerator = false;
+            if (barred)
+            {
+                Operand(baseline);
+            }
+            else
+            {
+                Children(baseline);
+            }
+
+            return true;
+        });
+        Alone(start, baseline);
+    }
+
+    /// <summary>
+    /// A root with its sign, and its degree raised before it. In an exponent, where nothing can be raised,
+    /// it is a power: <c>(x+1)^(1/3)</c>.
+    /// </summary>
+    private void Root(int? baseline)
+    {
+        int start = _runs.Count;
+        List<TextRun> degree = [];
+        Parts(name =>
+        {
+            switch (name)
+            {
+                case "deg" when baseline is null:
+                    Children(Raised);
+                    return true;
+
+                case "deg":
+                    Operand(baseline);
+                    degree = _runs[start..];
+                    _runs.RemoveRange(start, degree.Count);
+                    (_open, _script) = (null, default);
+                    return true;
+
+                case "e" when degree.Count > 0:
+                    Operand(baseline);
+                    Sign("^(1/", baseline);
+                    _runs.AddRange(degree);
+                    Sign(")", baseline);
+                    return true;
+
+                case "e":
+                    Sign("√", baseline);
+                    Operand(baseline);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+        Alone(start, baseline);
+    }
+
+    /// <summary>
+    /// An exponent or an index. Within another one it stands at the same height, behind a <c>^</c> or a
+    /// <c>_</c>.
+    /// </summary>
+    /// <param name="baseline">Where the line is that it belongs to.</param>
+    /// <param name="moved"><see cref="Raised"/> or <see cref="Lowered"/>.</param>
+    /// <param name="start">Where what it belongs to begins, when that is known.</param>
+    private void Script(int? baseline, int moved, int? start = null)
+    {
+        if (start is { } first && _runs.Count > first && _script == (_runs.Count, moved))
+        {
+            // A power that is raised to a power: without brackets the two would be one number.
+            Bracket(first, _runs.Count, baseline);
+        }
+
+        int count = _runs.Count;
+        if (baseline is null)
+        {
+            Children(moved);
+        }
+        else
+        {
+            Sign(moved > 0 ? "^" : "_", baseline);
+            int own = _runs.Count;
+            Operand(baseline);
+            if (_runs.Count == own)
+            {
+                _runs.RemoveRange(count, own - count);
+            }
+        }
+
+        if (_runs.Count > count)
+        {
+            _script = (_runs.Count, moved);
+        }
+    }
+
+    /// <summary>An accent or a bar: behind the letter it stands over, a bar behind each letter of a word.</summary>
+    private bool Marked(int? baseline)
+    {
+        bool bar = _reader.LocalName is "bar";
+        string mark = bar ? Underline : "\u0302";
+        int start = _runs.Count;
+        bool simple = false;
+        Parts(name =>
+        {
+            switch (name)
+            {
+                case "accPr":
+                    mark = Value("chr") ?? mark;
+                    return true;
+
+                case "barPr":
+                    mark = Value("pos") is "top" ? Overline : Underline;
+                    return true;
+
+                case "e":
+                    simple = Children(baseline);
+                    return true;
+
+                default:
+                    return false;
+            }
+        });
+
+        if (Rune.TryGetRuneAt(mark.PadRight(1), 0, out Rune sign) && sign.Value is >= 0x0300 and <= 0x036F
+            && Stands(start, several: bar || mark is Overline or Underline))
+        {
+            for (int at = start; at < _runs.Count; at++)
+            {
+                if (_runs[at] is TextRun.Text run && !run.Characters.Contains(mark, StringComparison.Ordinal))
+                {
+                    _runs[at] = run with { Characters = Over(run.Characters, mark) };
+                }
+            }
+        }
+
+        return simple;
+    }
+
+    /// <summary>
+    /// Whether a mark can stand in the line: over one letter, and a bar over a word. Over a sum it would look
+    /// like one over each of its letters, which says another thing.
+    /// </summary>
+    private bool Stands(int start, bool several)
+    {
+        Rune[] letters = [.. _runs.Skip(start).OfType<TextRun.Text>().SelectMany(static run => run.Characters.EnumerateRunes()).Where(static rune => !IsMark(rune))];
+        return letters.Length == 1 || (several && letters.All(Rune.IsLetterOrDigit));
+    }
+
+    private static string Over(string text, string mark)
+    {
+        var marked = new StringBuilder(text.Length * 2);
+        Rune[] runes = [.. text.EnumerateRunes()];
+        for (int at = 0; at < runes.Length; at++)
+        {
+            marked.Append(runes[at]);
+            if (at + 1 == runes.Length || !IsMark(runes[at + 1]))
+            {
+                marked.Append(mark);
+            }
+        }
+
+        return marked.ToString();
+    }
+
+    private static bool IsMark(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
+
     /// <summary>One operand of a fraction or a root: in brackets when it is more than a word or a number.</summary>
     private void Operand(int? baseline)
     {
         int start = _runs.Count;
         if (!Children(baseline))
         {
-            _runs.Insert(start, Mark("(", properties: null, baseline));
-            Sign(")", baseline);
+            Bracket(start, _runs.Count, baseline);
         }
+    }
+
+    /// <summary>
+    /// A fraction or a root, which in one line runs into the letters beside it: a half behind a 2 would be
+    /// <c>21/2</c>.
+    /// </summary>
+    /// <param name="start">Where it begins.</param>
+    /// <param name="baseline">Where its line is.</param>
+    private void Alone(int start, int? baseline)
+    {
+        if (_runs.Count == start)
+        {
+            return;
+        }
+
+        if (start > 0
+            && _runs[start - 1] is TextRun.Text { Formula: true, Characters: [.., var last] } before
+            && before.RunProperties?.Baseline == baseline
+            && (last == ')' || Joins(last)))
+        {
+            Bracket(start, _runs.Count, baseline);
+        }
+        else
+        {
+            _open = (start, _runs.Count, baseline);
+        }
+    }
+
+    /// <summary>What stands behind the last fraction or root, before it is written.</summary>
+    /// <param name="next">Its first character, or <see langword="null"/> when it is no plain text.</param>
+    /// <param name="baseline">Where its line is.</param>
+    private void Follow(char? next, int? baseline)
+    {
+        if (_open is { } last && last.End == _runs.Count
+            && (last.Baseline == baseline
+                ? next is null or '(' or '[' or '√' or '^' or '_' || Joins(next.Value)
+                : last.Baseline is null))
+        {
+            Bracket(last.Start, last.End, last.Baseline);
+        }
+
+        _open = null;
+    }
+
+    private static bool Joins(char beside) =>
+        char.IsLetterOrDigit(beside) || CharUnicodeInfo.GetUnicodeCategory(beside) is UnicodeCategory.NonSpacingMark;
+
+    private void Bracket(int start, int end, int? baseline)
+    {
+        TextRunProperties? like = start < end ? _runs[start].RunProperties : null;
+        _runs.Insert(end, Mark(")", like, baseline));
+        _runs.Insert(start, Mark("(", like, baseline));
     }
 
     private void Delimited(int? baseline)
@@ -327,7 +639,7 @@ internal sealed class MathText
             {
                 string piece = XmlText.Read(_reader);
                 cap.Check(letters.Length + (long)piece.Length);
-                letters.Append(Plain(piece));
+                letters.Append(Plain(_aligned ? piece.Replace("&", string.Empty, StringComparison.Ordinal) : piece));
                 return true;
             }
 
@@ -337,6 +649,7 @@ internal sealed class MathText
         string text = letters.ToString();
         if (text.Length > 0)
         {
+            Follow(text[0], baseline);
             _runs.Add(Mark(text, properties, baseline));
         }
 
@@ -347,6 +660,7 @@ internal sealed class MathText
     {
         if (text.Length > 0)
         {
+            Follow(text[0], baseline);
             _runs.Add(Mark(text, _runs.LastOrDefault()?.RunProperties, baseline));
         }
     }

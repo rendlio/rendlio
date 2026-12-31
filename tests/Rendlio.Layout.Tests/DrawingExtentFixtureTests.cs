@@ -113,6 +113,20 @@ public sealed class DrawingExtentFixtureTests
         LayoutFixtures.DrawingExtentExpected.To.Row1.ShouldBeLessThan(30);
     }
 
+    /// <summary>A frame that is set not to print contributes nothing either, whatever its kind.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_frame_that_is_not_printed_extends_nothing(int index)
+    {
+        CellRange[] all = [.. Bounds().AnchoredBlocks(Parsed)];
+
+        Bounds()
+            .AnchoredBlocks(Parsed with { Drawings = [.. Parsed.Drawings.Select((frame, at) => at == index ? frame with { PrintsWithSheet = false } : frame)] })
+            .ShouldBe(all.Where((_, at) => at != index));
+    }
+
     /// <summary>
     /// The two pictures resolve to one <c>xl/media/image1.png</c>, and the shapes resolve to
     /// nothing — the relationship half of the read.

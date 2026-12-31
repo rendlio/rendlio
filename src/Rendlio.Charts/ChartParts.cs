@@ -73,6 +73,11 @@ public static class ChartParts
         "A chart stands on a chart sheet outside the print selection (FS-05 §12). Nothing was asked of "
         + "the sheet, so nothing that would have printed is missing.";
 
+    /// <summary>The <c>detail</c> for a chart that Excel does not print either, which is <c>skipped</c>.</summary>
+    public const string NotPrintedDetail =
+        "A chart is hidden or set not to print (FS-03 OPEN-50), or it stands on a chart sheet that is not "
+        + "printed. Excel prints none of it either, so nothing is missing.";
+
     /// <summary>
     /// The <c>detail</c> §12's sentence carries under a verb that runs no LAYOUT stage.
     /// </summary>

@@ -214,6 +214,13 @@ public sealed class DrawingLayer
                 continue;
             }
 
+            // Every other kind's painter looks at this itself and records it. A chart's does not: what no
+            // painter took is recorded when the pages are laid out (ChartDetectionLedger.Report).
+            if (frame is { Kind: DrawingFrameKind.GraphicFrame, PrintsWithSheet: false })
+            {
+                continue;
+            }
+
             metrics ??= SheetAxisMetrics.For(
                 sheet.Sheet, normalFace, normalSizePt, GrownHeights(sheet), sheet.Setup?.ScalePercent ?? 100);
 

@@ -143,6 +143,11 @@ them, as for frame 1 above — and §6.3 over `A1:AE70` is **four column strips*
 and **three row bands** (70 rows at 34 a band: 34 + 34 + 2) against
 today's one strip and two bands. The page count would say so before any rectangle was compared.
 
+The report calls the hidden chart `skipped`, because Excel does not print it either. A conversion of this
+workbook answers **exit 1**. `rendlio sheets diagnose` answers **exit 2**: it lays nothing out, so the other
+four charts are not drawn by it (FS-09 §5), and
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` holds the difference.
+
 ## Base versus grown row heights — FS-03 ~~OPEN-51~~
 
 The row is **resolved** and §14 now carries both sentences: §4.2(e)'s anchor → *cell* mapping at

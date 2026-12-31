@@ -548,6 +548,16 @@ internal static class LegacyDrawingReader
                         _print = Flag(XmlText.Read(reader)) ?? true;
                         return true;
 
+                    case "Camera":
+                        // A picture that shows cells. Excel paints the cells anew, and what the file holds is
+                        // the picture of the last time.
+                        if (Flag(XmlText.Read(reader)) ?? true)
+                        {
+                            Undrawn("x:Camera");
+                        }
+
+                        return true;
+
                     default:
                         return false;
                 }

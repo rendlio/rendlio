@@ -509,7 +509,8 @@ public static class WorkbookConversion
             loaded.Chartsheets
                 .Where(sheet => !considered.Contains(sheet.Key))
                 .Select(static sheet => sheet.Value)
-                .ToHashSet(OpcPartName.Comparer));
+                .ToHashSet(OpcPartName.Comparer),
+            workbook.Sheets);
 
         // FS-01 §4.9, against the selection LAYOUT actually considered rather than a second reading
         // of --sheets: PageMaps carries one entry per sheet the stage walked, so a dialog or macro

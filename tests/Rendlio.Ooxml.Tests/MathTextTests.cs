@@ -7,6 +7,9 @@ public sealed class MathTextTests
 {
     private const string N = "<m:r><m:t>n</m:t></m:r>";
     private const string Sum = "<m:r><m:t>n+1</m:t></m:r>";
+    private const string Word = "<m:r><m:t>ab</m:t></m:r>";
+    private const string Half = "<m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>";
+    private const string Power = $"<m:sSup><m:e>{N}</m:e><m:sup>{N}</m:sup></m:sSup>";
 
     /// <summary>Each construct with its parts: <c>^</c> and <c>_</c> stand here for a raised and a lowered run.</summary>
     [Theory]
@@ -23,8 +26,43 @@ public sealed class MathTextTests
     [InlineData($"<m:d><m:dPr><m:begChr m:val=\"[\"/><m:sepChr m:val=\",\"/><m:endChr m:val=\"\"/></m:dPr><m:e>{N}</m:e><m:e>{N}</m:e></m:d>", "[n,n")]
     [InlineData($"<m:func><m:fName><m:r><m:t>sin</m:t></m:r></m:fName><m:e>{N}</m:e></m:func>", "sin n")]
     [InlineData($"<m:limLow><m:e>{N}</m:e><m:lim>{N}</m:lim></m:limLow>", "n_n")]
-    [InlineData($"<m:m><m:mr><m:e>{N}</m:e><m:e>{N}</m:e></m:mr><m:mr><m:e>{N}</m:e></m:mr></m:m>", "n n ; n ; ")]
-    [InlineData($"<m:acc><m:accPr><m:chr m:val=\"̂\"/></m:accPr><m:e>{N}</m:e></m:acc>", "n")]
+    [InlineData($"<m:m><m:mr><m:e>{N}</m:e><m:e>{N}</m:e></m:mr><m:mr><m:e>{N}</m:e></m:mr></m:m>", "n n; n")]
+    [InlineData("<m:eqArr><m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e><m:e><m:r><m:t>&amp;=c</m:t></m:r></m:e></m:eqArr>", "a=b; =c")]
+    [InlineData($"<m:limUpp><m:e>{N}</m:e><m:lim>{N}</m:lim></m:limUpp>", "n^n")]
+
+    // Excel prints what is there, also where the formula says that it is hidden, but for a phantom.
+    [InlineData($"<m:nary><m:naryPr><m:subHide m:val=\"1\"/></m:naryPr><m:sub>{N}</m:sub><m:e>{N}</m:e></m:nary>", "∫_nn")]
+    [InlineData($"<m:phant><m:e>{N}</m:e></m:phant>", "n")]
+    [InlineData($"<m:phant><m:phantPr><m:show m:val=\"1\"/></m:phantPr><m:e>{N}</m:e></m:phant>", "n")]
+    [InlineData($"<m:phant><m:phantPr><m:show m:val=\"0\"/></m:phantPr><m:e>{Sum}</m:e></m:phant>", "")]
+
+    // Two rows without a bar between them are not a quotient.
+    [InlineData($"<m:d><m:e><m:f><m:fPr><m:type m:val=\"noBar\"/></m:fPr><m:num>{N}</m:num><m:den>{Sum}</m:den></m:f></m:e></m:d>", "(n; n+1)")]
+
+    // A fraction or a root beside a letter or a number would run into it.
+    [InlineData($"<m:r><m:t>2</m:t></m:r>{Half}", "2(1/2)")]
+    [InlineData($"<m:r><m:t>=</m:t></m:r>{Half}<m:r><m:t>+n</m:t></m:r>", "=1/2+n")]
+    [InlineData($"{Half}{N}", "(1/2)n")]
+    [InlineData($"{Half}{Half}", "(1/2)(1/2)")]
+    [InlineData($"<m:rad><m:e>{N}</m:e></m:rad>{N}", "(√n)n")]
+    [InlineData($"<m:sSup><m:e>{Half}</m:e><m:sup>{N}</m:sup></m:sSup>", "(1/2)^n")]
+
+    // In an exponent nothing is raised a second time.
+    [InlineData($"<m:sSup><m:e>{N}</m:e><m:sup>{Power}</m:sup></m:sSup>", "n^n^^^n")]
+    [InlineData($"<m:sSup><m:e>{N}</m:e><m:sup><m:sSub><m:e>{N}</m:e><m:sub>{Sum}</m:sub></m:sSub></m:sup></m:sSup>", "n^n^_^(^n+1^)")]
+    [InlineData($"<m:sSup><m:e>{Power}</m:e><m:sup>{N}</m:sup></m:sSup>", "(n^n)^n")]
+    [InlineData($"<m:sSup><m:e>{N}</m:e><m:sup><m:rad><m:deg>{N}</m:deg><m:e>{Sum}</m:e></m:rad></m:sup></m:sSup>", "n^(^n+1^)^^(1/^n^)")]
+    [InlineData($"<m:sSup><m:e>{N}</m:e><m:sup><m:rad><m:deg/><m:e>{N}</m:e></m:rad></m:sup></m:sSup>", "n^√^n")]
+
+    // An accent stands over one letter, and a bar over a word. An arrow no font has.
+    [InlineData($"<m:acc><m:accPr><m:chr m:val=\"̃\"/></m:accPr><m:e>{N}</m:e></m:acc>", "ñ")]
+    [InlineData($"<m:acc><m:e>{N}</m:e></m:acc>", "n̂")]
+    [InlineData($"<m:acc><m:e>{Word}</m:e></m:acc>", "ab")]
+    [InlineData($"<m:acc><m:accPr><m:chr m:val=\"⃗\"/></m:accPr><m:e>{N}</m:e></m:acc>", "n")]
+    [InlineData($"<m:bar><m:e>{N}</m:e></m:bar>", "n̲")]
+    [InlineData($"<m:bar><m:barPr><m:ctrlPr/></m:barPr><m:e>{N}</m:e></m:bar>", "n̲")]
+    [InlineData($"<m:bar><m:barPr><m:pos m:val=\"top\"/></m:barPr><m:e>{Word}</m:e></m:bar>", "a̅b̅")]
+    [InlineData($"<m:bar><m:barPr><m:pos m:val=\"top\"/></m:barPr><m:e>{Sum}</m:e></m:bar>", "n+1")]
     [InlineData($"<m:somethingNew><m:e>{Sum}</m:e></m:somethingNew>", "n+1")]
     [InlineData("<m:r/>", "")]
     [InlineData("<m:f/>", "")]
@@ -57,10 +95,10 @@ public sealed class MathTextTests
         TextRun.Text[] runs = [.. Paragraph($"<m:oMath><m:f><m:num>{Big}</m:num><m:den>{N}</m:den></m:f><m:sSup><m:e>{Big}</m:e><m:sup>{Big}</m:sup></m:sSup></m:oMath>")
             .Runs.Cast<TextRun.Text>()];
 
-        runs.Select(static run => run.Characters).ShouldBe(["x", "/", "n", "x", "x"]);
-        runs.Select(static run => run.Properties?.SizeHundredths).ShouldBe([2000, 2000, null, 2000, 2000]);
-        runs[4].Properties.ShouldNotBeNull().Baseline.ShouldBe(30_000);
-        runs[4].Properties.ShouldNotBeNull().Italic.ShouldBe(true);
+        runs.Select(static run => run.Characters).ShouldBe(["(", "x", "/", "n", ")", "x", "x"]);
+        runs.Select(static run => run.Properties?.SizeHundredths).ShouldBe([2000, 2000, 2000, null, 2000, 2000, 2000]);
+        runs[6].Properties.ShouldNotBeNull().Baseline.ShouldBe(30_000);
+        runs[6].Properties.ShouldNotBeNull().Italic.ShouldBe(true);
     }
 
     /// <summary>

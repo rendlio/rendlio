@@ -609,6 +609,10 @@ consumed. The ordering property Open 14 records is kept rather than promised: a 
 read reports the whole ledger before the exception travels on, so a workbook whose sheets do not
 parse still carries its chart rows.
 
+**A chart that Excel does not print either is `skipped`**, without a W4021 and whichever verb is asked:
+one that is hidden or set not to print wherever it stands, itself or the group around it (FS-03
+OPEN-50). Nothing of the page is missing.
+
 **A chart on a chart sheet is one of these parts (RE-1933),** and it is drawn on the sheet's page like any
 other (FS-03 §4.3, RE-1941). If the sheet is not in the print selection, its constructs are `skipped`:
 nothing was asked of it. A `diagnose` has no selection and says `unsupported`.

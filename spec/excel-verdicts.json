@@ -627,10 +627,10 @@
     },
     {
       "path": "spec/fixtures/IMG/embedded-objects/input.xlsx",
-      "sha256": "21ecb941836e0d46c7b01944c7a3c3a4e71ed03ab3b12c82a413c438d6118cef",
+      "sha256": "9dbbc652e644e8e67489349b473e150e6832da271abab1913a775ae01df847ac",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/IMG/embedded-objects/README.md §\"Excel verdict\" — an ordinary readable workbook: 23 embedded objects, controls and pictures with their shapes in a legacy drawing, and a second sheet with stand-ins among shapes and a formula in a text box. The objects are one embedded workbook with one empty sheet. Nothing in it is meant to be refused.",
+      "evidence": "spec/fixtures/IMG/embedded-objects/README.md §\"Excel verdict\" — an ordinary readable workbook: 23 embedded objects, controls and pictures with their shapes in a legacy drawing, a second sheet with stand-ins among shapes and a formula in a text box, and a third with an object in a group, objects that no legacy shape shows and one id twice. The objects are one embedded workbook with one empty sheet. Nothing in it is meant to be refused.",
       "excelBuild": "16.0.20625"
     },
     {

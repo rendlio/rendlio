@@ -96,7 +96,8 @@ public static class DrawingFrames
         + "slicer, such as a drawing by hand, and nothing is drawn in its place (FS-03 §14).";
 
     private const string HiddenDetail =
-        "The frame carries xdr:cNvPr/@hidden, so Excel does not show it and FS-03 OPEN-50 gives it "
+        "The frame is hidden (xdr:cNvPr/@hidden) or set not to print (xdr:clientData/@fPrintsWithSheet), so "
+        + "Excel does not print it and FS-03 OPEN-50 gives it "
         + "no cell coverage and no contribution to the printed extent. Nothing is drawn for it at "
         + "this milestone either, which is why it is recorded — but a frame that would not have "
         + "printed is not a fidelity loss, so this is skipped rather than unsupported.";
@@ -213,7 +214,7 @@ public static class DrawingFrames
     private static void Record(Sheet sheet, DrawingFrame frame, ReportBuilder report)
     {
         ReportLocation where = Locate(sheet, frame);
-        FeatureStatus status = frame.Hidden ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
+        FeatureStatus status = IsAbsent(frame) ? FeatureStatus.Skipped : FeatureStatus.Unsupported;
 
         // Twenty rows would be one lookup table if the registry allowed it: analyzer RENDLIO003
         // (FS-00 §9) accepts only a literal Features.* constant at a ReportBuilder.Add call site,
@@ -251,7 +252,7 @@ public static class DrawingFrames
 
             case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.Other:
             case DrawingFrameKind.ContentPart:
-                report.Add(Features.F_LAY_Shape, status, where, frame.Hidden ? HiddenDetail : OtherDetail);
+                report.Add(Features.F_LAY_Shape, status, where, IsAbsent(frame) ? HiddenDetail : OtherDetail);
                 break;
 
             case DrawingFrameKind.GraphicFrame:
@@ -265,7 +266,10 @@ public static class DrawingFrames
         }
     }
 
-    private static string Detail(DrawingFrame frame) => frame.Hidden ? HiddenDetail : frame.Kind switch
+    /// <summary>Whether Excel does not print the frame either.</summary>
+    private static bool IsAbsent(DrawingFrame frame) => frame.Hidden || !frame.PrintsWithSheet;
+
+    private static string Detail(DrawingFrame frame) => IsAbsent(frame) ? HiddenDetail : frame.Kind switch
     {
         // No arm for Shape, TextBox, Connector, GroupShape or Picture, and none is reachable: the
         // switch in `Record` publishes no detail for the five kinds layer 7 draws (FS-19 §11), so

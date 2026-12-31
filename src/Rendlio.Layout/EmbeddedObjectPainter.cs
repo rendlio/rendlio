@@ -27,9 +27,9 @@ internal static class EmbeddedObjectPainter
 
     private const string LostDetail =
         "FS-03 §14.3: Excel prints a picture for this embedded object, control or picture of the legacy "
-        + "drawing, and it is missing from the page; its fill and its line are drawn where it has any. The "
-        + "picture is a metafile (W4102), or the workbook does not hold it or it cannot be read, or nothing "
-        + "that is read here says where the object stands.";
+        + "drawing, and it is missing from the page. Its fill and its line are drawn where it has any and its "
+        + "place is known. The picture is a metafile (W4102), or the workbook does not hold it or it cannot be "
+        + "read, or nothing that is read here says where the object stands.";
 
     private const string AbsentDetail =
         "FS-03 §14.3: the embedded object, the control or the picture of the legacy drawing prints nothing, in "

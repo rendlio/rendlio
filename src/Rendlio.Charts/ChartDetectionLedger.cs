@@ -1,3 +1,4 @@
+using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -119,6 +120,10 @@ public sealed class ChartDetectionLedger
     /// none. A chart that stands on nothing else is <c>skipped</c>: nothing that would have printed is
     /// missing.
     /// </param>
+    /// <param name="sheets">
+    /// The sheets as they were read, or <see langword="null"/> when they were not. A chart that is hidden or
+    /// set not to print wherever it stands on them is <c>skipped</c>, without a W4021: Excel prints none.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="report"/> or <paramref name="detail"/> is null.
     /// </exception>
@@ -127,12 +132,20 @@ public sealed class ChartDetectionLedger
     /// failure path, and a part reported by either is settled for both — so a run that threw halfway
     /// still carries its chart rows exactly once.
     /// </remarks>
-    public void Report(ReportBuilder report, string detail, IReadOnlySet<string>? leftOut = null)
+    public void Report(
+        ReportBuilder report,
+        string detail,
+        IReadOnlySet<string>? leftOut = null,
+        IReadOnlyList<Sheet>? sheets = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(detail);
 
         HashSet<string> notAsked = LeftOutDrawings(leftOut);
+        HashSet<string> unprinted = Unprinted(sheets ?? []);
+
+        // The report keeps one sentence for all that is skipped, so it has to be true of each.
+        string absent = unprinted.Count > 0 ? ChartParts.NotPrintedDetail : ChartParts.LeftOutDetail;
         for (int index = 0; index < _entries.Count; index++)
         {
             Entry entry = _entries[index];
@@ -153,13 +166,17 @@ public sealed class ChartDetectionLedger
                     where);
             }
 
-            report.Warn(
-                ChartWarnings.ChartNotRendered,
-                ChartWarnings.Severity(ChartWarnings.ChartNotRendered),
-                [entry.PartName, entry.Detection.TypeList],
-                where);
+            bool prints = !unprinted.Contains(entry.PartName);
+            if (prints)
+            {
+                report.Warn(
+                    ChartWarnings.ChartNotRendered,
+                    ChartWarnings.Severity(ChartWarnings.ChartNotRendered),
+                    [entry.PartName, entry.Detection.TypeList],
+                    where);
+            }
 
-            bool asked = !StandsOnlyOn(notAsked, entry.PartName);
+            bool asked = prints && !StandsOnlyOn(notAsked, entry.PartName);
             foreach (ChartConstruct construct in entry.Detection.Constructs)
             {
                 ChartParts.Add(
@@ -167,7 +184,34 @@ public sealed class ChartDetectionLedger
                     where,
                     construct,
                     asked ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
-                    asked ? detail : ChartParts.LeftOutDetail);
+                    asked ? detail : absent);
+            }
+        }
+    }
+
+    /// <summary>The charts that stand on a sheet and print nowhere on it (FS-03 OPEN-50), by part name.</summary>
+    private static HashSet<string> Unprinted(IReadOnlyList<Sheet> sheets)
+    {
+        var unprinted = new HashSet<string>(OpcPartName.Comparer);
+        var printed = new HashSet<string>(OpcPartName.Comparer);
+        foreach (DrawingFrame frame in sheets.SelectMany(static sheet => sheet.Drawings))
+        {
+            Visit(frame.ChartPartName, frame.Content, !frame.Hidden && frame.PrintsWithSheet);
+        }
+
+        unprinted.ExceptWith(printed);
+        return unprinted;
+
+        void Visit(string? chart, DrawingContent? content, bool prints)
+        {
+            if (chart is not null)
+            {
+                (prints ? printed : unprinted).Add(chart);
+            }
+
+            foreach (GroupMember member in (content as GroupContent)?.Members ?? [])
+            {
+                Visit(member.ChartPartName, member.Content, prints && !member.Hidden);
             }
         }
     }

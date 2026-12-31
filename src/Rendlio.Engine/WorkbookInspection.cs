@@ -374,7 +374,7 @@ public static class WorkbookInspection
         // deferral did: a load that threw has already published the ledger with that text, and the
         // two texts are one verb's answer. Reached only when the load returned, since a throw
         // carries past it.
-        loaded.ChartDetections.Report(report, ChartParts.NotRenderedByThisVerbDetail);
+        loaded.ChartDetections.Report(report, ChartParts.NotRenderedByThisVerbDetail, sheets: loaded.Workbook.Sheets);
 
         WorkbookModel workbook = loaded.Workbook;
 

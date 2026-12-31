@@ -239,11 +239,18 @@ public sealed record GroupMember(
     }
 
     /// <summary>
-    /// A picture member as the frame FS-03 §14.1 and FS-01 §2.1 speak of, standing on its group's
-    /// anchor: the one shape every stage that opens, grades or draws a picture takes.
+    /// The embedded object, the control or the picture of the legacy drawing that the member stands for
+    /// (FS-01 §4.13), or <see langword="null"/> for every other member. Its transform is the member's, in the
+    /// group's child space.
+    /// </summary>
+    public DrawingFrame? Embedded { get; init; }
+
+    /// <summary>
+    /// A picture member, or an embedded object, as the frame FS-03 §14.1 and FS-01 §2.1 speak of, standing on
+    /// its group's anchor: the one shape every stage that opens, grades or draws a picture takes.
     /// </summary>
     /// <param name="group">The anchored group the member stands in, at whatever depth.</param>
-    /// <returns>The frame, or <see langword="null"/> when the member is no picture.</returns>
+    /// <returns>The frame, or <see langword="null"/> when the member is neither.</returns>
     /// <remarks>
     /// The anchor is the group's, which is what FS-09 §2's location reads: a member has none, and the
     /// cell a reader looks at is where its group stands. It is not where the picture lies — that is
@@ -252,6 +259,16 @@ public sealed record GroupMember(
     public DrawingFrame? AsPicture(DrawingFrame group)
     {
         ArgumentNullException.ThrowIfNull(group);
+
+        if (Embedded is { } held)
+        {
+            return held with
+            {
+                Anchor = group.Anchor,
+                Hidden = Hidden,
+                PrintsWithSheet = held.PrintsWithSheet && group.PrintsWithSheet,
+            };
+        }
 
         return Content is not PictureContent picture
             ? null

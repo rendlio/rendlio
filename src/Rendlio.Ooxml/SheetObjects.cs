@@ -30,6 +30,10 @@ internal sealed record SheetObject(string ShapeId, string? Name, string? ImageId
 /// </remarks>
 internal static class SheetObjects
 {
+    /// <summary>The width of a line that states none (FS-19 §5).</summary>
+    private const double DefaultLineEmu = 9525.0;
+    private const double EmuPerPoint = 12700.0;
+
     private const string ObjectElement = "oleObject";
     private const string ControlElement = "control";
 
@@ -65,7 +69,15 @@ internal static class SheetObjects
                 return false;
             }
 
-            objects.Add(ReadObject(reader, report, where));
+            SheetObject one = ReadObject(reader, report, where);
+            if (one.ImageId is not null
+                && objects.Count(static held => held.ImageId is not null) >= governor.Limits.MaxImagesPerSheet)
+            {
+                throw new ResourceLimitException(
+                    LimitKind.ImagesPerSheet, where.Sheet ?? string.Empty, governor.Limits.MaxImagesPerSheet);
+            }
+
+            objects.Add(one);
             return true;
         });
     }
@@ -90,8 +102,8 @@ internal static class SheetObjects
     /// <param name="ofSheet">Resolves a relationship id of the worksheet.</param>
     /// <param name="ofLegacy">Resolves a relationship id of the legacy drawing.</param>
     /// <returns>
-    /// The frames, in the order they are painted: an object where its stand-in is, if the worksheet names its
-    /// picture, and any other above everything else.
+    /// The frames, in the order they are painted: an object where its stand-in is, also inside a group, if the
+    /// worksheet names its picture, and any other above everything else.
     /// </returns>
     internal static IReadOnlyList<DrawingFrame> Place(
         IReadOnlyList<AnchoredFrame> anchored,
@@ -99,107 +111,326 @@ internal static class SheetObjects
         IReadOnlyList<string> sheetForms,
         LegacyDrawing? legacy,
         Func<string, GraphPart?> ofSheet,
-        Func<string, GraphPart?> ofLegacy)
+        Func<string, GraphPart?> ofLegacy) =>
+        new Joining(objects, sheetForms, legacy, ofSheet, ofLegacy).Frames(anchored);
+
+    /// <summary>One sheet's join: which of its objects and legacy shapes have found their place.</summary>
+    private sealed class Joining
     {
-        var frames = new List<DrawingFrame>(anchored.Count);
-        var shapes = new Dictionary<string, LegacyShape>(StringComparer.Ordinal);
-        foreach (LegacyShape shape in legacy?.Pictures ?? [])
-        {
-            shapes.TryAdd(shape.Id, shape);
-        }
+        private readonly IReadOnlyList<SheetObject> _objects;
+        private readonly Func<string, GraphPart?> _ofSheet;
+        private readonly Func<string, GraphPart?> _ofLegacy;
+        private readonly bool _legacyRead;
+        private readonly HashSet<string> _forms;
+        private readonly Dictionary<string, SheetObject> _stated = new(StringComparer.Ordinal);
 
-        var stated = new Dictionary<string, SheetObject>(StringComparer.Ordinal);
-        foreach (SheetObject one in objects)
-        {
-            stated.TryAdd(one.ShapeId, one);
-        }
+        // The shapes stand in a list and not by their ids: Excel paints both of two with one id, and the first
+        // of them is the one that an object or a stand-in means.
+        private readonly IReadOnlyList<LegacyShape> _shapes;
+        private readonly bool[] _taken;
+        private readonly Dictionary<string, int> _first = new(StringComparer.Ordinal);
 
-        HashSet<string> forms = new(
-            (legacy?.Forms ?? []).Select(static form => form.Id).Concat(sheetForms), StringComparer.Ordinal);
-
-        // A shape taken out of `shapes` is spoken for: by its stand-in, or by the picture of the drawing part
-        // that is printed in its place.
-        foreach (AnchoredFrame one in anchored)
+        internal Joining(
+            IReadOnlyList<SheetObject> objects,
+            IReadOnlyList<string> sheetForms,
+            LegacyDrawing? legacy,
+            Func<string, GraphPart?> ofSheet,
+            Func<string, GraphPart?> ofLegacy)
         {
-            if (one.StandsFor is { } id)
+            _objects = objects;
+            _ofSheet = ofSheet;
+            _ofLegacy = ofLegacy;
+            _legacyRead = legacy is not null;
+            _forms = new HashSet<string>(
+                (legacy?.Forms ?? []).Select(static form => form.Id).Concat(sheetForms), StringComparer.Ordinal);
+            _shapes = legacy?.Pictures ?? [];
+            _taken = new bool[_shapes.Count];
+            for (int at = 0; at < _shapes.Count; at++)
             {
-                // Only for an object whose picture the worksheet names does Excel paint it where its stand-in is.
-                if (stated.TryGetValue(id, out SheetObject? held) && held.ImageId is not null
-                    && shapes.Remove(id, out LegacyShape? shape))
+                _first.TryAdd(_shapes[at].Id, at);
+            }
+
+            foreach (SheetObject one in objects)
+            {
+                _stated.TryAdd(one.ShapeId, one);
+            }
+        }
+
+        internal List<DrawingFrame> Frames(IReadOnlyList<AnchoredFrame> anchored)
+        {
+            var frames = new List<DrawingFrame>(anchored.Count);
+            foreach (AnchoredFrame one in anchored)
+            {
+                DrawingFrame frame = one.Frame;
+                if (one.StandsFor is { } id
+                    && StandsForAnother(id, frame.Name, frame.Hidden, frame.Content, frame.Anchor, out DrawingFrame? held))
                 {
-                    frames.Add(Frame(shape, held, one.Frame.Name, ofSheet, ofLegacy));
-                    stated.Remove(id);
+                    if (held is not null)
+                    {
+                        frames.Add(held);
+                    }
+
                     continue;
                 }
 
-                // A form control is reported where its shape is read, and any other object below. A stand-in
-                // that is not hidden is a shape of its own in Excel.
-                if (forms.Contains(id) || (one.Frame.Hidden && (shapes.ContainsKey(id) || stated.ContainsKey(id))))
+                if (one.Twin is { } twin)
                 {
-                    continue;
+                    Take(twin);
+                    frame = frame with { Constructs = Camera(frame.Constructs) };
+                }
+
+                frames.Add(one.Members.Count > 0 && frame.Content is GroupContent group
+                    ? frame with { Content = Group(group, one) }
+                    : frame);
+            }
+
+            for (int at = 0; at < _shapes.Count; at++)
+            {
+                if (!_taken[at])
+                {
+                    _stated.Remove(_shapes[at].Id, out SheetObject? one);
+                    frames.Add(Shaped(_shapes[at], one, standIn: null));
                 }
             }
 
-            if (one.Twin is { } twin)
+            foreach (SheetObject one in _objects)
             {
-                // A picture that shows cells. Excel paints the cells anew, and what the file holds is the
-                // picture of the last time.
-                shapes.Remove(twin);
-                frames.Add(one.Frame with { Constructs = Camera(one.Frame.Constructs) });
-                continue;
+                if (_stated.Remove(one.ShapeId))
+                {
+                    // An object without a shape is printed by the picture and the place that the worksheet names.
+                    // One without those prints nothing, and of one whose legacy drawing cannot be read nobody can
+                    // say what it looks like.
+                    frames.Add(_legacyRead && one.ImageId is { } image
+                        ? Shapeless(one, image, standIn: null, hidden: false, content: null, Nowhere)
+                        : Unshown(one, hidden: _legacyRead));
+                }
             }
 
-            frames.Add(one.Frame);
+            return frames;
         }
 
-        foreach (LegacyShape shape in legacy?.Pictures ?? [])
+        /// <summary>A group whose members that stand for an object are that object, at every depth.</summary>
+        private GroupContent Group(GroupContent group, AnchoredFrame root)
         {
-            if (shapes.Remove(shape.Id))
+            var members = new List<GroupMember>(group.Members.Count);
+            foreach (GroupMember member in group.Members)
             {
-                frames.Add(Frame(shape, stated.GetValueOrDefault(shape.Id), standIn: null, ofSheet, ofLegacy));
-                stated.Remove(shape.Id);
+                LegacyLink? link = root.Members.GetValueOrDefault(member);
+                if (link?.StandsFor is { } id
+                    && StandsForAnother(id, member.Name, member.Hidden, member.Content, root.Frame.Anchor, out DrawingFrame? held))
+                {
+                    if (held is not null)
+                    {
+                        members.Add(Member(member, held));
+                    }
+
+                    continue;
+                }
+
+                if (link?.Twin is { } twin)
+                {
+                    Take(twin);
+                }
+
+                members.Add(member.Content switch
+                {
+                    PictureContent picture when link?.Twin is not null =>
+                        member with { Content = picture with { Constructs = Camera(picture.Constructs) } },
+                    GroupContent nested => member with { Content = Group(nested, root) },
+                    _ => member,
+                });
             }
+
+            return group with { Members = members };
         }
 
-        // What is left has no shape that shows it. Excel prints nothing of such an object, and of one whose
-        // legacy drawing cannot be read nobody can say where it stands.
-        foreach (SheetObject one in objects)
+        /// <summary>What a stand-in comes to.</summary>
+        /// <param name="id">The id of the legacy shape it stands for.</param>
+        /// <param name="name">Its name.</param>
+        /// <param name="hidden">Whether it is hidden, as Excel writes it.</param>
+        /// <param name="content">Its own fill and line.</param>
+        /// <param name="anchor">Where it, or its group, stands.</param>
+        /// <param name="held">The object to paint in its place, or <see langword="null"/> for nothing.</param>
+        /// <returns><see langword="false"/> when it is a shape like any other.</returns>
+        private bool StandsForAnother(
+            string id,
+            string? name,
+            bool hidden,
+            DrawingContent? content,
+            DrawingAnchor anchor,
+            out DrawingFrame? held)
         {
-            if (stated.Remove(one.ShapeId))
+            held = null;
+
+            // Only an object whose picture the worksheet names does Excel paint where its stand-in is.
+            if (_legacyRead && _stated.TryGetValue(id, out SheetObject? one) && one.ImageId is { } image)
             {
-                frames.Add(Unshown(one, hidden: legacy is not null));
+                _stated.Remove(id);
+                held = Take(id) is { } shape
+                    ? Shaped(shape, one, name)
+                    : Shapeless(one, image, name, hidden, content as ShapeContent, anchor);
+                return true;
             }
+
+            // A stand-in that is not hidden is a shape of its own in Excel, and where the object has neither a
+            // picture nor a legacy shape it is all that Excel prints of it.
+            if (!hidden && _legacyRead && !IsLeft(id))
+            {
+                _stated.Remove(id);
+            }
+
+            // A form control is reported where its shape is read, and any other object at the end.
+            return _forms.Contains(id) || (hidden && (IsLeft(id) || _stated.ContainsKey(id)));
         }
 
-        return frames;
+        private bool IsLeft(string id) => _first.TryGetValue(id, out int at) && !_taken[at];
+
+        /// <summary>
+        /// The first shape of an id, which is then spoken for: by its stand-in, or by the picture of the drawing
+        /// part that is printed in its place.
+        /// </summary>
+        private LegacyShape? Take(string id)
+        {
+            if (!IsLeft(id))
+            {
+                return null;
+            }
+
+            int at = _first[id];
+            _taken[at] = true;
+            return _shapes[at];
+        }
+
+        /// <summary>An object that a legacy shape shows, or a picture that has no object.</summary>
+        private DrawingFrame Shaped(LegacyShape shape, SheetObject? one, string? standIn)
+        {
+            (string? image, PictureSource source) = one?.ImageId is { } own
+                ? Image(_ofSheet(own))
+                : shape.ImageId is { } id ? Image(_ofLegacy(id)) : (null, PictureSource.None);
+
+            return new DrawingFrame(
+                DrawingFrameKind.EmbeddedObject,
+                GraphicFrameContent.None,
+                shape.Grouped ? Nowhere : one?.Anchor ?? shape.Anchor ?? Nowhere,
+                standIn ?? one?.Name ?? shape.Id,
+                shape.Hidden || !shape.Drawn,
+                ChartPartName: null,
+                image,
+                source,
+                Content: null,
+                one?.Print ?? shape.PrintObject,
+                Crop: shape.Crop,
+                Constructs: Named(shape.Constructs))
+            {
+                Box = shape.Box,
+            };
+        }
+
+        /// <summary>
+        /// An object that no legacy shape shows, as Apache POI writes it: the picture and the place are the
+        /// worksheet's, and the fill and the line are those of the stand-in.
+        /// </summary>
+        private DrawingFrame Shapeless(
+            SheetObject one,
+            string imageId,
+            string? standIn,
+            bool hidden,
+            ShapeContent? content,
+            DrawingAnchor anchor)
+        {
+            (string? image, PictureSource source) = Image(_ofSheet(imageId));
+            var undrawn = new List<string>();
+            LegacyBox? box = content is null ? null : Box(content, image, undrawn);
+            return new DrawingFrame(
+                DrawingFrameKind.EmbeddedObject,
+                GraphicFrameContent.None,
+                one.Anchor ?? anchor,
+                standIn ?? one.Name ?? one.ShapeId,
+                hidden,
+                ChartPartName: null,
+                image,
+                source,
+                Content: null,
+                one.Print ?? true,
+                Constructs: Named(undrawn))
+            {
+                Box = box,
+            };
+        }
     }
 
-    private static DrawingFrame Frame(
-        LegacyShape shape,
-        SheetObject? one,
-        string? standIn,
-        Func<string, GraphPart?> ofSheet,
-        Func<string, GraphPart?> ofLegacy)
+    /// <summary>The fill and the line of a stand-in, whose outline, angle and text Excel does not print.</summary>
+    /// <param name="content">The stand-in.</param>
+    /// <param name="image">The part of the object's picture, which lies over the fill.</param>
+    /// <param name="undrawn">Where the names of what it states beyond them go.</param>
+    /// <returns>The box, or <see langword="null"/> when it has neither.</returns>
+    private static LegacyBox? Box(ShapeContent content, string? image, List<string> undrawn)
     {
-        (string? image, PictureSource source) = one?.ImageId is { } own
-            ? Image(ofSheet(own))
-            : shape.ImageId is { } id ? Image(ofLegacy(id)) : (null, PictureSource.None);
-
-        return new DrawingFrame(
-            DrawingFrameKind.EmbeddedObject,
-            GraphicFrameContent.None,
-            shape.Grouped ? Nowhere : one?.Anchor ?? shape.Anchor ?? Nowhere,
-            standIn ?? one?.Name ?? shape.Id,
-            shape.Hidden || !shape.Drawn,
-            ChartPartName: null,
-            image,
-            source,
-            Content: null,
-            one?.Print ?? shape.PrintObject,
-            Crop: shape.Crop,
-            Constructs: shape.Constructs.Count == 0 ? null : new PictureConstructs(shape.Constructs))
+        Rgba? fill = Colour(content.Fill);
+        Rgba? line = Colour(content.Line?.Fill);
+        if (line is not null && content.Line?.Dash is not (null or LineDash.Preset { Value: "solid" }))
         {
-            Box = shape.Box,
+            undrawn.Add("a:prstDash");
+        }
+
+        if (line is not null && content.Line?.Compound is not (null or LineCompound.SingleLine))
+        {
+            undrawn.Add("a:ln/@cmpd");
+        }
+
+        if (content.Effects.Any)
+        {
+            undrawn.Add("a:effectLst");
+        }
+
+        return fill is null && line is null
+            ? null
+            : new LegacyBox(fill, line, (content.Line?.Width ?? DefaultLineEmu) / EmuPerPoint);
+
+        Rgba? Colour(ShapeFill? paint)
+        {
+            switch (paint)
+            {
+                case ShapeFill.Solid solid:
+                    return solid.Color?.Color;
+
+                case ShapeFill.Gradient:
+                    undrawn.Add("a:gradFill");
+                    return null;
+
+                case ShapeFill.Pattern:
+                    undrawn.Add("a:pattFill");
+                    return null;
+
+                // The picture of the object once more, under itself.
+                case ShapeFill.Blip blip when blip.ImagePartName == image:
+                    return null;
+
+                case ShapeFill.Blip:
+                    undrawn.Add("a:blipFill");
+                    return null;
+
+                default:
+                    return null;
+            }
+        }
+    }
+
+    /// <summary>A member of a group with the object it stands for, in the place that the group gives it.</summary>
+    private static GroupMember Member(GroupMember standIn, DrawingFrame held)
+    {
+        ShapeTransform? place = (standIn.Content as ShapeContent)?.Transform;
+        return new GroupMember(
+            held.Kind,
+            held.Graphic,
+            held.Name,
+            held.Hidden,
+            Content: null,
+            ChartPartName: null,
+            held.ImagePartName,
+            held.Source)
+        {
+            Embedded = held with { Transform = new PictureTransform(0, false, false, place?.Extent, place?.Offset) },
         };
     }
 
@@ -214,6 +445,9 @@ internal static class SheetObjects
         PictureSource.None,
         Content: null,
         one.Print ?? true);
+
+    private static PictureConstructs? Named(IReadOnlyList<string> constructs) =>
+        constructs.Count == 0 ? null : new PictureConstructs(constructs);
 
     private static PictureConstructs Camera(PictureConstructs? others) =>
         new([.. others?.Elements ?? [], "a14:cameraTool"], others?.Recolour);

@@ -1059,13 +1059,20 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   paragraph that carries the same number draws none, counts for nothing and interrupts nothing. What stands
   at a deeper level in between does not matter, and a paragraph ends every count deeper than its own. So
   §21.1.2.4.1's own example, levels 0, 1 and 0, prints 1, 1, 2.
-- **A formula** (`a14:m`, OMML inside) is drawn as **one line of text**: `approximated`, **W4209**. A
-  fraction is written with a slash and what is more than one word or number stands in brackets, exponents
-  and indices are raised and lowered, a root has its sign, a matrix its rows one behind the other, and the
-  letters of Unicode's mathematical block are the ordinary ones. Excel sets it in two dimensions in
-  Cambria Math, and what it prints is this formula, never the picture or the text of the `mc:Fallback`
-  (measured on Excel 16.0.20625, 30 December 2026). A formula in a line stands in the line; an
-  `m:oMathPara` that has the paragraph for itself stands in the middle, or where its `m:jc` says.
+- **A formula** (`a14:m`, OMML inside) is drawn as **one line of text** that says the same:
+  `approximated`, **W4209**. A fraction is written with a slash, and what is more than one word or number
+  stands in brackets; so does a fraction or a root beside a letter or a number, `2(1/2)` and not `21/2`.
+  Two rows without a bar, and the rows of a matrix, stand one behind the other with `; ` between them.
+  Exponents and indices are raised and lowered; one inside another stands behind a `^` or a `_`, and a
+  root with a degree in an exponent is a power, `^(1/3)`. A root has its sign. An accent stands over its
+  letter, and a bar over or under each letter of a word. The letters of Unicode's mathematical block are
+  the ordinary ones. What Excel does not print is not there either: a phantom with `m:show` off, and the
+  `&` that aligns the rows of an `m:eqArr`; a degree or a limit that says it is hidden and is there, Excel
+  prints. **Left out**, and named in the report: a brace over or under a part, a frame, a strike, an arrow
+  over a letter, an accent over more than one letter and a bar over more than one word. Excel sets it in
+  two dimensions in Cambria Math, and what it prints is this formula, never the picture or the text of the
+  `mc:Fallback` (measured on Excel 16.0.20625, 30 and 31 December 2026). A formula in a line stands in the
+  line; an `m:oMathPara` that has the paragraph for itself stands in the middle, or where its `m:jc` says.
 
 ### 7.4 Autofit and overflow
 
@@ -1423,7 +1430,12 @@ centre with the group. Measured (2026-12-30, Excel 16.0 build 20625, `tools/orac
 mirrored group inside a group. Its occurrences are its own, under its own `objectId` at the group's cell,
 and FS-05 §12's sentence stands for one nobody drew, as it does for an anchored chart.
 
-**A diagram, a slicer, an embedded object and ink inside a group are not drawn.** Each belongs to
+**An embedded object standing in a group is that object** (FS-01 §4.13): FS-03 §14.3 draws its fill, its
+picture and its line in the box that §9.1 gives its stand-in, between the members the stand-in was
+written between, and the occurrence is the object's own. Excel lets no group with an object in it be
+turned.
+
+**A diagram, a slicer and ink inside a group are not drawn.** Each belongs to
 another module, and none of them reaches inside a group: the member records `unsupported` under the
 group's id with its own `objectId`, beside a W4211 that says so.
 
