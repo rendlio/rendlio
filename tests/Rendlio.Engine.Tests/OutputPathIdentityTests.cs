@@ -317,24 +317,42 @@ public sealed class OutputPathIdentityTests : IDisposable
 
     /// <summary>
     /// Gives a folder a drive letter and returns it. A letter belongs to the whole computer, and these tests
-    /// run on two frameworks at once: when another run took one in between, the next is tried.
+    /// run on two frameworks at once, so they take turns: of two <c>subst</c> at the same moment both can
+    /// succeed, and the letter is then the later folder. When something else took a letter, the next is tried.
     /// </summary>
     private static string? SubstitutedDrive(string folder)
     {
-        foreach (string drive in FreeDrives())
+        using var turn = new Mutex(initiallyOwned: false, @"Global\rendlio-tests-subst");
+        try
         {
-            try
-            {
-                Shell.Command("subst", drive, folder);
-                return drive;
-            }
-            catch (ShouldAssertException)
-            {
-                // Taken since the list was made.
-            }
+            turn.WaitOne();
+        }
+        catch (AbandonedMutexException)
+        {
+            // The run that had it is gone, and it is ours.
         }
 
-        return null;
+        try
+        {
+            foreach (string drive in FreeDrives())
+            {
+                try
+                {
+                    Shell.Command("subst", drive, folder);
+                    return drive;
+                }
+                catch (ShouldAssertException)
+                {
+                    // Taken since the list was made.
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            turn.ReleaseMutex();
+        }
     }
 
     private static string[] FreeDrives()
