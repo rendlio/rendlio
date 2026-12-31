@@ -1190,7 +1190,7 @@ What it costs, exactly, and it is two different things for the two clocks:
   smoke verdict's last line, which reports how much of §4.1's budget the set spent and is the only
   warning anybody gets that it is creeping toward ten minutes, and the `HRN018` on a run that spent
   it. So two smoke runs differ in that one line and their artefacts do not.
-  `RunVerbTests.A_smoke_gates_documents_carry_no_elapsed_time` is what holds the second half.
+  `RunVerbSmokeTests.A_smoke_gates_documents_carry_no_elapsed_time` is what holds the second half.
 
 - **The budget.** A file close to §3's per-file budget can be measured on a quiet machine and
   abandoned on a busy one, which is the one place a scoring run is not a pure function of its
