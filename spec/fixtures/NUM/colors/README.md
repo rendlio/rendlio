@@ -35,7 +35,7 @@ Two reasons for a synthetic palette rather than the §6.7.1 default:
 - **It proves the palette *parameter* is what is consulted.** FS-02 §1 hands `Compile` the resolved
   56 precisely so `[ColorN]` needs no workbook model, and FS-01 §6.7.1 is where the override is
   applied. An engine carrying an internal copy of the default table would pass every assertion here
-  against a default palette and fail all four `[ColorN]` cells against this one.
+  against a default palette and fail `A2`, `A3` and `A5` against this one; `A6` is the default's either way.
 
 `A4` is the control for that second reason: `[rED]` is one of §14's eight fixed values, so it must
 come out `#FF0000FF` even though palette indices 2 and 10 have been moved. Named colours are a
@@ -106,7 +106,7 @@ reader would otherwise have to guess:
 
 - **A 56-entry `indexedColors` list loads**, so the override need not be the 64 Excel itself writes.
   `spec/fixtures/STY/indexed-palette/input-override.xlsx` had already shown that for eight entries;
-  this is the same answer at the size FS-02 §14 needs.
+  this is the same answer for 56, which reach up to `[Color48]` (FS-02 §14).
 - **The lowercase spellings load** — `[color3]` and `[rED]` are both in this workbook, and Excel reads every
   token in any letter case (§4).
 
