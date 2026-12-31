@@ -656,6 +656,61 @@ public sealed partial class ChartRendererTests
         SweepOf(wedges[1]).ShouldBe(180.0, 0.001);
     }
 
+    /// <summary>
+    /// A point's own explosion replaces its series', nothing included: in a pie that is pulled apart a slice of 0 stays at
+    /// the centre, and the radius is the one the series' explosion leaves.
+    /// </summary>
+    [Fact]
+    public void A_slice_of_no_explosion_stays_in_a_pie_that_is_pulled_apart()
+    {
+        ChartSeries series = PieSeries(0, "share", [50.0, 50.0]) with { Explosion = 25 };
+        IReadOnlyList<IrPathSeg> all = Paint(Chart(PiePlot(series))).OfType<IrFillPathOp>().First().Path;
+
+        using var kept = new ChartRendererTests();
+        IrFillPathOp[] slices =
+            [.. kept.Paint(Chart(PiePlot(series with { Points = [new DataPoint(0, Fill: null, Line: null, Marker: null, Explosion: 0)] }))).OfType<IrFillPathOp>()];
+
+        // The two slices are the right and the left half: each goes out level, a quarter of the radius.
+        double radius = all[0].Args[1] - all[1].Args[1];
+        (all[0].Args[0] - slices[0].Path[0].Args[0]).ShouldBe(0.25 * radius, 0.001);
+        (slices[0].Path[0].Args[0] - slices[1].Path[0].Args[0]).ShouldBe(0.25 * radius, 0.001);
+        (slices[0].Path[0].Args[1] - slices[0].Path[1].Args[1]).ShouldBe(radius, 0.001);
+    }
+
+    /// <summary>Labels round a pie take nothing from one whose plot area has a layout of its own.</summary>
+    [Fact]
+    public void A_pie_laid_out_by_the_file_keeps_its_size_with_labels()
+    {
+        double Radius(DataLabels? labels)
+        {
+            using var one = new ChartRendererTests();
+            ChartSpace chart = Chart(PiePlot(PieSeries(0, "share", [30.0, 20.0, 50.0]) with { Labels = labels }));
+            return RadiusOf(one.Paint(chart with
+            {
+                PlotArea = chart.PlotArea with
+                {
+                    Layout = new ManualLayout(LayoutTarget.Inner, 0.2, 0.2, 0.6, 0.6, LayoutMode.Edge, LayoutMode.Edge, null, null),
+                },
+            }));
+        }
+
+        Radius(Values with { Position = "outEnd" }).ShouldBe(Radius(null), 1e-9);
+    }
+
+    /// <summary>One slice beside slices of zero is the whole circle, and its edge has no line from the centre.</summary>
+    [Fact]
+    public void One_slice_beside_zeros_is_a_whole_circle()
+    {
+        LineStyle edge = new(Rgba.Black, 1.0, NoLine: false, UnappliedTransforms: false, SubstitutedSystemColor: false);
+        IReadOnlyList<IrPathSeg> Edge(params double[] values)
+        {
+            using var one = new ChartRendererTests();
+            return one.Paint(Chart(PiePlot(PieSeries(0, "share", values) with { Line = edge }))).OfType<IrStrokePathOp>().Single(static op => op.Rgba == Rgba.Black.Value).Path;
+        }
+
+        Edge(0.0, 40.0, 0.0).Select(static seg => seg.Cmd).ShouldBe(Edge(40.0).Select(static seg => seg.Cmd));
+    }
+
     /// <summary>A pie series in a chart, nothing else on it.</summary>
     private static ChartPlot PiePlot(params ChartSeries[] series) => new(
         "pieChart",

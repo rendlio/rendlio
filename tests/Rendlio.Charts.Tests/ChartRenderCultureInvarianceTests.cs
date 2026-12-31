@@ -95,6 +95,34 @@ public sealed class ChartRenderCultureInvarianceTests
     }
 
     /// <summary>
+    /// The workbooks that have no stored page: what is new on them — the shares of a stack, two scales, the dates and the
+    /// data labels — is written and placed the same whatever the host's culture is.
+    /// </summary>
+    /// <param name="fixture">The fixture id.</param>
+    /// <param name="label">A text on it that this culture would write otherwise.</param>
+    [Theory]
+    [InlineData("CHT/data-labels-defaults", "17.5")]
+    [InlineData("CHT/data-labels-defaults", "$1,234.50")]
+    [InlineData("CHT/stacked-groupings", "-30")]
+    [InlineData("CHT/secondary-axis", null)]
+    [InlineData("CHT/date-axis", null)]
+    [InlineData("CHT/pie-explosion", null)]
+    public void A_chart_without_a_stored_page_is_the_same_under_a_comma_decimal_culture(string fixture, string? label)
+    {
+        ChartConversion ambient = ChartConversionRun.Cached(fixture);
+        ChartConversion hostile = HostileCulture.Run(() => ChartConversionRun.Convert(fixture));
+
+        if (label is not null)
+        {
+            ambient.Texts.ShouldContain(label);
+        }
+
+        hostile.Texts.ShouldBe(ambient.Texts);
+        hostile.Canonical.ShouldBe(ambient.Canonical, fixture);
+        hostile.Pdf.ShouldBe(ambient.Pdf, fixture);
+    }
+
+    /// <summary>
     /// And the same claim on the other side of FS-08: a PDF content stream writes its coordinates as
     /// text too, so a chart's geometry has a second way to pick the ambient culture up.
     /// </summary>

@@ -502,4 +502,185 @@ public sealed partial class ChartRendererTests
         (turned ? box.W : box.H).ShouldBeLessThan(turned ? box.H : box.W);
         Status(Report(), Features.F_CHT_DataLabels).ShouldBe(reported ? FeatureStatus.Approximated : FeatureStatus.Rendered);
     }
+
+    // ------------------------------------------------------- what is left unsaid ---
+
+    /// <summary>
+    /// What a <c>c:dLbl</c> shows it says for itself. Its place, its separator, its text, its box and the shape and direction
+    /// of that it takes from the series where it is silent: every point silent is drawn as the series alone.
+    /// </summary>
+    [Theory]
+    [InlineData("place")]
+    [InlineData("separator")]
+    [InlineData("text")]
+    [InlineData("fill")]
+    [InlineData("edge")]
+    [InlineData("shape")]
+    [InlineData("direction")]
+    public void What_a_points_label_leaves_unsaid_is_the_series(string which)
+    {
+        DataLabels silent = Off with { ShowValue = true, ShowSeriesName = true };
+        DataLabels boxed = silent with { Fill = Boxed.Fill };
+        (DataLabels stated, DataLabels without) = which switch
+        {
+            "place" => (silent with { Position = "inBase" }, silent),
+            "separator" => (silent with { Separator = "; " }, silent),
+            "text" => (silent with { TxPr = Sized(14.0) }, silent),
+            "fill" => (boxed, silent),
+            "edge" => (silent with { Line = new LineStyle(Rgba.Black, 0.75, NoLine: false, UnappliedTransforms: false, SubstitutedSystemColor: false) }, silent),
+            "shape" => (boxed with { Shape = "ellipse" }, boxed),
+            _ => (silent with { Body = new TextBody(null, "vert", NoWrap: false) }, silent),
+        };
+
+        string[] all = Drawn(stated);
+
+        Drawn(stated with { Points = [new PointLabel(0, silent), new PointLabel(1, silent)] }).ShouldBe(all);
+        Drawn(without).ShouldNotBe(all, "else the row holds nothing");
+
+        static string[] Drawn(DataLabels labels)
+        {
+            using var one = new ChartRendererTests();
+            ChartSeries series = Series(0, "one", [30.0, 45.0]) with { Labels = labels };
+            return [.. one.PaintIn(700.0, 300.0, Chart(ColumnPlot() with { Series = [series] }, Axes())).Select(static op => Written(op) + op)];
+        }
+    }
+
+    /// <summary>A label's number goes through the format of its own cell, where the cache states one for that point alone.</summary>
+    [Fact]
+    public void A_labels_number_takes_its_own_cells_format()
+    {
+        ChartSeries series = Coded(Series(0, "one", [10.0, 20.0]), "0.0") with { Labels = Off with { ShowValue = true } };
+        series = series with { Values = series.Values! with { Points = [series.Values.Points[0], series.Values.Points[1] with { FormatCode = "0.000" }] } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, [Axes()[0], Axes()[1] with { Deleted = true }]));
+
+        Text(ops, "10.0").ShouldNotBeNull();
+        Text(ops, "20.000").ShouldNotBeNull();
+    }
+
+    /// <summary>Every field of a label's own text is filled in, and the text that a program left in it is not printed.</summary>
+    [Theory]
+    [InlineData("SERIESNAME", false, "share")]
+    [InlineData("CATEGORYNAME", false, "cat1")]
+    [InlineData("VALUE", false, "30")]
+    [InlineData("PERCENTAGE", false, "60%")]
+    [InlineData("XVALUE", true, "2.5")]
+    [InlineData("YVALUE", true, "4")]
+    public void A_field_of_a_labels_own_text_is_filled_in(string field, bool scatter, string expected)
+    {
+        DataLabels own = Off with { Runs = [new ChartTextRun("is ", null), new ChartTextRun("[STALE]", null) { Field = field }] };
+        DataLabels labels = Off with { Points = [new PointLabel(1, own)] };
+        ChartSpace chart = scatter
+            ? ScatterChart([ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(0, [1.5, 2.5], [3, 4], Symbol("square")) with { Labels = labels })])
+            : Chart(PiePlot(PieSeries(0, "share", [20.0, 30.0]) with { Labels = labels }));
+
+        string.Concat(Paint(chart).OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldContain("is " + expected);
+    }
+
+    /// <summary>A scatter whose x cells hold words has them for its categories, in its labels too.</summary>
+    [Fact]
+    public void A_scatter_over_words_has_them_in_its_labels()
+    {
+        ChartSeries series = ScatterSeriesOf(0, [1, 2], [3, 4], Symbol("square")) with { XValues = Texts("north", "south"), Labels = Off with { ShowCategoryName = true } };
+
+        string[] texts = [.. Paint(ScatterChart([ScatterPlotOf(ScatterStyle.Marker, series)])).OfType<IrTextOp>().Select(static op => op.Unicode)];
+
+        texts.ShouldContain("north");
+        texts.ShouldContain("south");
+    }
+
+    /// <summary>
+    /// The half marker that a label keeps off its point is that of the point's own marker; without a <c>c:marker</c> it is
+    /// §8's automatic size, 7 pt on a line of 2.25.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 20, 20.0)]
+    [InlineData(8, null, 8.0)]
+    [InlineData(null, null, 7.0)]
+    public void A_label_keeps_off_its_points_own_marker(int? size, int? own, double counted)
+    {
+        ChartSeries series = Line(0, "one", [10.0, 20.0, 30.0], size is null ? null : new Marker("square", size, null, null)) with
+        {
+            Labels = Values,
+            Points = own is null ? [] : [new DataPoint(1, Fill: null, Line: null, new Marker("square", own, null, null), Explosion: null)],
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(LinePlot(series), Axes()));
+
+        double point = PlotRect(ops).X + (PlotRect(ops).W / 2.0);
+        Text(ops, "20.00").XPt.ShouldBe(point + 3.0 + (counted / 2.0) + 3.0, 0.001);
+    }
+
+    /// <summary>A label inside the end of a bar that is lower than the label stands 3 pt from the bar's foot, over its end.</summary>
+    [Fact]
+    public void A_label_inside_the_end_is_no_nearer_to_the_foot_than_three_points()
+    {
+        ChartSeries series = Series(0, "one", [1.0, 30.0]) with { Labels = Values with { Position = "inEnd" } };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, Axes()));
+
+        IrRect low = Rects(ops, Accent1)[0];
+        low.H.ShouldBeLessThan(LabelHeight);
+        Text(ops, "1.00").YBaselinePt.ShouldBe(low.Y + low.H - 3.0 - (LabelHeight / 2.0) + LabelBaseline, 0.001);
+    }
+
+    /// <summary>
+    /// The part of a stacked area that begins under a stated end of the axis has its label in the middle of the whole part:
+    /// from 10 to 40 at 25, though the plot begins at 20.
+    /// </summary>
+    [Fact]
+    public void A_cut_part_of_an_area_is_labelled_in_the_middle_of_all_of_it()
+    {
+        ChartPlot plot = AreaPlot(Sparse(0, "under", [10.0, 10.0, 10.0]), Sparse(1, "over", [30.0, 30.0, 30.0]) with { Labels = Values }) with { Grouping = Grouping.Stacked };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot, [Axes()[0], Axes()[1] with { Scaling = new AxisScaling(20.0, 50.0, null, false), CrossBetween = CrossBetween.Between }]));
+
+        IrTextOp[] labels = [.. ops.OfType<IrTextOp>().Where(static op => op.Unicode == "30.00")];
+        labels.Select(op => ValueAt(ops, op.YBaselinePt - LabelBaseline)).ShouldBe([25.0, 25.0, 25.0], 0.01);
+    }
+
+    /// <summary>The one name of an area whose middle is between two points stands in the middle of the area there.</summary>
+    [Fact]
+    public void An_areas_one_name_stands_in_the_middle_of_the_area_between_two_points()
+    {
+        ChartSpace chart = Chart(AreaPlot(Sparse(0, "alone", [10.0, 30.0]) with { Labels = Off with { ShowSeriesName = true } }), Axes());
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        ValueAt(ops, Text(ops, "alone").YBaselinePt - LabelBaseline).ShouldBe(10.0, 0.01, "half of the 20 between 10 and 30");
+    }
+
+    /// <summary>
+    /// A word that is broken for its length is not broken inside a character that takes two code units, though the first of
+    /// them would still have had its place: so in a chart too narrow for one such character.
+    /// </summary>
+    [Theory]
+    [InlineData(360.0)]
+    [InlineData(60.0)]
+    public void A_broken_word_keeps_its_characters_whole(double width)
+    {
+        string word = string.Concat(Enumerable.Repeat("\U0001D400", 60));
+        ChartSeries series = Series(0, word, [30.0]) with { Labels = Off with { ShowSeriesName = true, Position = "ctr", TxPr = Sized(18.0) } };
+
+        IrTextOp[] lines =
+            [.. PaintIn(width, 240.0, Chart(ColumnPlot() with { Series = [series] }, Axes())).OfType<IrTextOp>().Where(static op => op.Unicode.Any(char.IsSurrogate))];
+
+        lines.Length.ShouldBeGreaterThan(1);
+        lines.ShouldAllBe(static line => line.Unicode.Length % 2 == 0 && char.IsHighSurrogate(line.Unicode[0]));
+    }
+
+    /// <summary>A format that leaves the width of a character free leaves a blank there, after the number of an axis too (§5).</summary>
+    [Fact]
+    public void The_room_a_format_leaves_for_a_bracket_is_a_blank()
+    {
+        ChartSeries series = Coded(Series(0, "one", [10.0, 20.0]), "0.0_);(0.0)") with
+        {
+            Labels = Off with { Points = [new PointLabel(0, Off with { Runs = [new ChartTextRun("[VALUE]", null) { Field = "VALUE" }, new ChartTextRun("each", null)] })] },
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot() with { Series = [series] }, Axes()));
+
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldContain("5.0 ", "the axis has the format of the cells");
+        string.Concat(ops.OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldContain("10.0 each");
+    }
 }

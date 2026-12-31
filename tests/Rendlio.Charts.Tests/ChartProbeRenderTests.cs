@@ -20,6 +20,9 @@ public sealed class ChartProbeRenderTests
     private const string Labels = "CHT/data-labels-defaults";
     private const string Explosion = "CHT/pie-explosion";
 
+    /// <summary>The five workbooks.</summary>
+    internal static IReadOnlyList<string> Workbooks => [Stacked, SecondAxis, Dates, Labels, Explosion];
+
     /// <summary>The value axis of every chart in the two workbooks, sheet by sheet, from its low end up.</summary>
     [Theory]
     [InlineData(Stacked, 0, "0 10 20 30 40 50 60 70 80 90")]

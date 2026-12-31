@@ -254,6 +254,73 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
     }
 
+    /// <summary>A pair with categories goes before a scatter's pair of value axes, also where the file has the scatter first.</summary>
+    [Fact]
+    public void Columns_go_before_a_scatter_that_is_written_first()
+    {
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(2, [1, 2.5, 4], [300, 400, 350], Symbol("square"))) with { AxisIds = [3, 4] };
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with
+        {
+            PlotArea = new PlotArea(
+                Layout: null,
+                [scatter, ColumnPlot()],
+                [ValueAxisOf(3, 4, deleted: true), ValueAxisOf(4, 3) with { Crosses = AxisCrossing.Maximum }, .. Axes()],
+                Fill: null,
+                Line: null),
+        };
+
+        ChartPlan plan = Plan(chart).ShouldNotBeNull();
+
+        Rects(Ops(plan), Accent1).Length.ShouldBe(3);
+        MarkerCentres(plan).Count.ShouldBe(3);
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_ColumnClustered).ShouldBe(FeatureStatus.Rendered);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Rendered);
+        report.Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.SecondaryAxisSeriesNotRendered);
+    }
+
+    /// <summary>A third pair, which Excel has not, is left out: the two others are drawn, and the report names the plot.</summary>
+    [Fact]
+    public void A_third_pair_of_axes_is_left_out_and_named()
+    {
+        ChartSpace chart = TwoPairs(ColumnPlot(), LinePlot(Line(2, "line", [500.0, 800.0, 650.0], NoMarker())), SecondAxes());
+        chart = chart with
+        {
+            PlotArea = chart.PlotArea with
+            {
+                Plots = [.. chart.PlotArea.Plots, AreaPlot(Sparse(3, "area", [1.0, 2.0, 3.0])) with { AxisIds = [5, 6] }],
+                Axes = [.. chart.PlotArea.Axes, SecondAxes()[0] with { Id = 5, CrossAxisId = 6 }, SecondAxes()[1] with { Id = 6, CrossAxisId = 5 }],
+            },
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        Polylines(ops, Accent3).Count.ShouldBe(1);
+        Rects(ops, Accent1).Length.ShouldBe(3);
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBe(1);
+        Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Area).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_Line).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>A scatter over horizontal bars runs the other way than they do: it is left out, and named.</summary>
+    [Fact]
+    public void A_scatter_over_horizontal_bars_is_left_out_and_named()
+    {
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(2, [1, 2, 3], [300, 400, 350], Symbol("square")));
+        IReadOnlyList<ChartAxis> axes = [ValueAxisOf(3, 4, deleted: true), ValueAxisOf(4, 3) with { Crosses = AxisCrossing.Maximum }];
+
+        ChartPlan plan = Plan(TwoPairs(ColumnPlot() with { BarDir = BarDirection.Bar }, scatter, axes)).ShouldNotBeNull();
+
+        Rects(Ops(plan), Accent1).Length.ShouldBe(3);
+        MarkerCentres(plan).ShouldBeEmpty();
+        CompatibilityReport report = Report();
+        report.Warnings.Count(static warning => warning.Code == ChartWarnings.SecondaryAxisSeriesNotRendered).ShouldBe(1);
+        Status(report, Features.F_CHT_Scatter).ShouldBe(FeatureStatus.Unsupported);
+        Status(report, Features.F_CHT_BarClustered).ShouldBe(FeatureStatus.Rendered);
+    }
+
     /// <summary>A category axis and a value axis on the ids 3 and 4, as Excel writes a second pair.</summary>
     private static IReadOnlyList<ChartAxis> SecondAxes() =>
     [

@@ -148,6 +148,21 @@ public sealed partial class ChartRendererTests
         Report().Warnings.ShouldNotContain(static warning => warning.Code.StartsWith("W40", StringComparison.Ordinal));
     }
 
+    /// <summary>Series lines between bars that stand side by side have no rule (OPEN-35): none is drawn, and the report says so.</summary>
+    [Fact]
+    public void Series_lines_between_bars_that_do_not_stack_are_named()
+    {
+        int Lines(IReadOnlyList<string> decorations)
+        {
+            using var one = new ChartRendererTests();
+            int lines = one.Paint(Chart(ColumnPlot() with { Decorations = decorations }, Axes())).OfType<IrLineOp>().Count();
+            Status(one.Report(), Features.F_CHT_ColumnClustered).ShouldBe(decorations.Count > 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+            return lines;
+        }
+
+        Lines(["serLines"]).ShouldBe(Lines([]));
+    }
+
     // ------------------------------------------------------- lines and areas ---
 
     /// <summary>
@@ -238,6 +253,43 @@ public sealed partial class ChartRendererTests
         Plan(Chart(plot, Axes())).ShouldNotBeNull();
         (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(2_000_000_000L);
         Status(Report(), Features.F_CHT_Stacked).ShouldBe(FeatureStatus.Approximated);
+    }
+
+    /// <summary>Shares under zero alone end their axis at the whole below it, and not a step past it.</summary>
+    [Fact]
+    public void Shares_below_zero_end_at_the_whole()
+    {
+        ChartPlot plot = ColumnPlot() with
+        {
+            Grouping = Grouping.PercentStacked,
+            Overlap = 100,
+            Series = [Series(0, "one", [-10.0, -20.0]), Series(1, "two", [-30.0, -20.0])],
+        };
+
+        string[] labels = ValueLabelsOf(Paint(Chart(plot, Axes())));
+
+        (labels[0], labels[^1]).ShouldBe(("-100%", "0%"));
+    }
+
+    /// <summary>
+    /// A line of plain numbers on the axis of stacked shares is on it with its own values: the axis goes as far as they do,
+    /// and does not end at the whole. So it does where the line has a pair of axes of its own whose value axis is deleted.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shares_beside_plain_numbers_do_not_end_the_axis_at_the_whole(bool secondPair)
+    {
+        ChartPlot bars = ColumnPlot() with { Grouping = Grouping.PercentStacked, Overlap = 100 };
+        ChartPlot line = LinePlot(Line(2, "line", [3.0, 8.0, 5.0], NoMarker()));
+        ChartSpace chart = secondPair
+            ? TwoPairs(bars, line, [SecondAxes()[0], SecondAxes()[1] with { Deleted = true }])
+            : Chart(bars, Axes()) with { PlotArea = new PlotArea(Layout: null, [bars, line], Axes(), Fill: null, Line: null) };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        Heights(ops, Polylines(ops, Accent3).ShouldHaveSingleItem()).ShouldBe([3.0, 8.0, 5.0], 1e-6);
+        Number(ValueLabelsOf(ops)[^1]).ShouldBe(9.0);
     }
 
     // --------------------------------------------------------------- reading ---

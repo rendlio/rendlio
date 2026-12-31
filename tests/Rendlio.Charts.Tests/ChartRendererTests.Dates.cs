@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Ir;
+using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Charts.Tests;
@@ -591,6 +592,100 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrTextOp>().Count(static op => op.Unicode.EndsWith(".00", StringComparison.Ordinal)).ShouldBe(5);
         Status(Report(), Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Rendered);
     }
+
+    /// <summary><c>c:min</c> and <c>c:max</c> are dates and end the axis, before the first point as after the last.</summary>
+    [Theory]
+    [InlineData(-3, null, 13, 3)]
+    [InlineData(null, 13, 14, 0)]
+    [InlineData(-3, 13, 17, 3)]
+    public void A_date_axis_ends_where_the_file_says(int? min, int? max, int slots, int first)
+    {
+        ChartSpace chart = OnDates(
+            DatedChart([0, 1, 2, 9], [10.0, 20.0, 30.0, 15.0]),
+            axis => axis with { Scaling = new AxisScaling(January2024 + min, January2024 + max, null, false) });
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        IrRect plot = PlotRect(ops);
+        double day = plot.W / slots;
+        Polylines(ops, Accent1).ShouldHaveSingleItem().Path.Select(seg => ((seg.Args[0] - plot.X) / day) - first)
+            .ShouldBe([0.5, 1.5, 2.5, 9.5], 1e-6);
+    }
+
+    /// <summary>A step the file states goes by the unit it states: every month over an axis of days, and not every day.</summary>
+    [Theory]
+    [InlineData(1.0, TimeUnit.Months, "1-Jan 1-Feb 1-Mar")]
+    [InlineData(2.0, TimeUnit.Months, "1-Jan 1-Mar")]
+    [InlineData(45.0, TimeUnit.Days, "1-Jan 15-Feb 31-Mar")]
+    public void A_stated_step_goes_by_its_own_unit(double count, TimeUnit unit, string printed)
+    {
+        ChartSpace chart = OnDates(DatedChart(91, "d-mmm"), axis => axis with { MajorUnit = count, MajorTimeUnit = unit });
+
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, chart);
+
+        ops.OfType<IrTextOp>().Where(static op => op.Unicode.Contains('-', StringComparison.Ordinal)).OrderBy(static op => op.XPt).Select(static op => op.Unicode)
+            .ShouldBe(printed.Split(' '));
+    }
+
+    /// <summary>
+    /// A step so short that its marks are nearer than a point has no more marks than the axis has points: a day over
+    /// thirty years.
+    /// </summary>
+    [Fact]
+    public void Marks_nearer_than_a_point_are_one()
+    {
+        ChartSpace chart = OnDates(DatedChart([0, 1, 10_957], [10.0, 20.0, 30.0]), static axis => axis with { MajorUnit = 1.0, MajorTimeUnit = TimeUnit.Days });
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        IrRect plot = PlotRect(ops);
+        Marks(ops, plot).ShouldBeInRange((int)(plot.W / 2.0), (int)plot.W + 1);
+    }
+
+    /// <summary>What the file says of one point goes with it to the place of its date: its colour, and the text of its cell.</summary>
+    [Fact]
+    public void A_points_own_look_and_words_go_with_its_date()
+    {
+        ChartSpace chart = DatedChart([2, 0, 1], [30.0, 10.0, 20.0]);
+        ChartSeries series = chart.PlotArea.Plots[0].Series[0] with
+        {
+            Marker = null,
+            Points = [new DataPoint(0, Solid(Rgba.FromRgb(1, 2, 3)), Line: null, Marker: null, Explosion: null)],
+            Labels = Off with { ShowRange = true },
+            LabelRange = Texts("last", "first", "middle"),
+        };
+        chart = chart with { PlotArea = chart.PlotArea with { Plots = [ColumnPlot() with { Series = [series] }] } };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        IrRect own = Rects(ops, 0x010203FFu).ShouldHaveSingleItem();
+        IrRect[] others = Rects(ops, Accent1);
+        others.Length.ShouldBe(2);
+        others.ShouldAllBe(other => other.X < own.X && other.H < own.H, "the first cell's bar is the last by date, and the highest");
+        ops.OfType<IrTextOp>().Where(static op => op.Unicode is "first" or "middle" or "last").OrderBy(static op => op.XPt).Select(static op => op.Unicode)
+            .ShouldBe(["first", "middle", "last"]);
+    }
+
+    /// <summary>§3.5: on a date axis a scatter's x is a date, and the axis goes on for one past the last category.</summary>
+    [Fact]
+    public void A_scatters_x_is_a_date_on_a_date_axis()
+    {
+        ChartSpace chart = DatedChart([0, 1, 2, 3], [10.0, 20.0, 30.0, 15.0]);
+        ChartPlot scatter = ScatterPlotOf(ScatterStyle.Marker, ScatterSeriesOf(1, [January2024 + 1, January2024 + 7], [12, 18], Symbol("square"))) with { AxisIds = [1, 2] };
+        chart = chart with { PlotArea = chart.PlotArea with { Plots = [chart.PlotArea.Plots[0], scatter] } };
+
+        ChartPlan plan = Plan(chart).ShouldNotBeNull();
+
+        IrRect plot = PlotRect(Ops(plan));
+        double day = plot.W / 8.0;
+        MarkerCentres(plan).Select(static centre => centre.X).ShouldBe([plot.X + (1.5 * day), plot.X + (7.5 * day)], 0.001);
+    }
+
+    /// <summary>The chart with something else on its date axis.</summary>
+    private static ChartSpace OnDates(ChartSpace chart, Func<ChartAxis, ChartAxis> change) => chart with
+    {
+        PlotArea = chart.PlotArea with { Axes = [change(chart.PlotArea.Axes[0]), chart.PlotArea.Axes[1]] },
+    };
 
     /// <summary>A date's number in the 1900 system.</summary>
     private static int SerialOf(string date) =>

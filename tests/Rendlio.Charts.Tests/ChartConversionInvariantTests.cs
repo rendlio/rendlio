@@ -4,7 +4,8 @@ namespace Rendlio.Charts.Tests;
 
 /// <summary>
 /// The contracts the chart seam states about the documents it helps produce, over every
-/// <c>CHT/</c> render fixture: FS-08 §7's IR contract, the one-font-table invariant FS-05 §1's seam
+/// <c>CHT/</c> render fixture and the five Excel wrote for stacks, second axes, dates, data labels and pulled-out
+/// slices: FS-08 §7's IR contract, the one-font-table invariant FS-05 §1's seam
 /// rests on, and the byte-for-byte determinism of the PDF beside the IR.
 /// </summary>
 /// <remarks>
@@ -28,8 +29,11 @@ namespace Rendlio.Charts.Tests;
 /// </remarks>
 public sealed class ChartConversionInvariantTests
 {
-    /// <summary>The render fixtures, as <see cref="ChartRenderFixtureTests.Fixtures"/> lists them.</summary>
-    public static TheoryData<string> Fixtures => ChartRenderFixtureTests.Fixtures;
+    /// <summary>
+    /// The render fixtures, as <see cref="ChartRenderFixtureTests.Fixtures"/> lists them, and
+    /// <see cref="ChartProbeRenderTests.Workbooks"/>, which have no stored page.
+    /// </summary>
+    public static TheoryData<string> Fixtures => [.. ChartFixtureCharts.Fixtures, .. ChartProbeRenderTests.Workbooks];
 
     /// <summary>FS-08 §7: the IR a chart contributes to is valid IR.</summary>
     /// <remarks>
