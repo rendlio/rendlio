@@ -24,7 +24,7 @@ use crate::cells::{fold, Block, Cells, Key};
 use crate::corrections::{digits_of, error, first_digits, number_of, text_order, unanswered};
 use crate::given::Given;
 use crate::lookup::LONGEST;
-use crate::pattern::{cells_in, Pattern};
+use crate::pattern::{Pattern, IN_A_CELL};
 use crate::reading::{could_be, could_be_same, read, Reading};
 
 /// What one criterion asks of a cell.
@@ -116,11 +116,12 @@ impl Wanted {
         })
     }
 
-    fn is_pattern(&self) -> bool {
+    /// The pattern that a text is to be, or not to be.
+    fn pattern(&self) -> Option<&Pattern> {
         match self {
-            Wanted::Pattern(_) => true,
-            Wanted::Not(wanted) => wanted.is_pattern(),
-            _ => false,
+            Wanted::Pattern(pattern) => Some(pattern),
+            Wanted::Not(wanted) => wanted.pattern(),
+            _ => None,
         }
     }
 
@@ -213,8 +214,8 @@ fn error_named(text: &str) -> Option<ExcelErrorKind> {
 }
 
 /// `name(args)`, the ranges being cells and the criteria values. `None` leaves it to the engine where
-/// an argument is something else. `look` is told how many cells are looked at, and a long text counts
-/// for several where a pattern goes through it.
+/// an argument is something else. `look` is told how many cells were looked at, and says whether there
+/// may be so many. Where patterns go through long texts, a place counts for several.
 pub fn answer(
     name: &str,
     args: &[Given],
@@ -307,15 +308,26 @@ fn each(
     look: impl Fn(usize) -> bool,
     mut with: impl FnMut(u32, u32),
 ) -> Result<u64, LiteralValue> {
+    // The work of all places, in units of a text.
+    let mut work = 0;
     let mut meet = |down: u32, across: u32| {
-        let mut is_sure = true;
+        let (mut is_met, mut is_sure, mut work_here) = (true, true, 0);
         for (range, wanted) in conditions {
-            let units = if wanted.is_pattern() { range.units_at(down, across) } else { None };
+            let pattern = wanted.pattern();
+            let units = pattern.and_then(|_| range.units_at(down, across));
+            work_here += pattern.zip(units).map_or(0, |(pattern, text)| pattern.work(text));
             match wanted.meets(range.at(down, across), units, dates) {
                 Some(true) => {}
-                Some(false) => return Ok(()),
+                Some(false) => {
+                    is_met = false;
+                    break;
+                }
                 None => is_sure = false,
             }
+        }
+        work += work_here.max(IN_A_CELL);
+        if !is_met {
+            return Ok(());
         }
         if !is_sure {
             return Err(unanswered("a text beside a criterion that Excel may read in another way"));
@@ -337,16 +349,11 @@ fn each(
             all
         }
     };
-    let mut looked_at = places.len();
-    for (range, _) in conditions.iter().filter(|(_, wanted)| wanted.is_pattern()) {
-        let texts = places.iter().filter_map(|(down, across)| range.units_at(*down, *across));
-        looked_at += texts.map(|text| cells_in(text) - 1).sum::<usize>();
-    }
-    if !look(looked_at) {
+    let looked = places.iter().try_for_each(|(down, across)| meet(*down, *across));
+    if !look(work / IN_A_CELL) {
         return Err(error(ExcelErrorKind::Value));
     }
-    places.iter().try_for_each(|(down, across)| meet(*down, *across))?;
-    Ok(places.len() as u64)
+    looked.map(|()| places.len() as u64)
 }
 
 #[cfg(test)]
@@ -414,6 +421,35 @@ mod tests {
         assert_eq!(count_if(&cells, LiteralValue::Empty), Some(1.0));
         assert_eq!(count_if(&cells, LiteralValue::Boolean(true)), Some(1.0));
         assert_eq!(count_if(&cells, text(&"x".repeat(256))), None);
+    }
+
+    /// Ten texts of 480 letters, and what is asked of each: how many cells they count for.
+    #[test]
+    fn a_place_counts_for_what_the_patterns_go_through() {
+        let texts = column(1, &vec![text(&"x".repeat(480)); 10]);
+        for (criteria, expected) in [
+            (&["*y*"][..], 50),
+            (&["<>*y*"], 50),
+            (&["x*"], 10),
+            (&["*y"], 10),
+            (&["x?*y"], 10),
+            (&[">y"], 10),
+            (&["<>*y*", "<>*z*", ">a"], 100),
+            // What the first of them does not meet is not held against the others.
+            (&["*y*", "*x*", "<>*z*"], 50),
+            (&["y*", "*x*"], 10),
+        ] {
+            let read =
+                |c: &&str| Wanted::read(&text(c), DateSystem::Excel1900).expect("a criterion");
+            let conditions: Vec<_> = criteria.iter().map(|c| (&texts, read(c))).collect();
+            let looked_at = std::cell::Cell::new(0);
+            let look = |cells| {
+                looked_at.set(cells);
+                true
+            };
+            count(&conditions, DateSystem::Excel1900, look).expect("a number");
+            assert_eq!(looked_at.get(), expected, "{criteria:?}");
+        }
     }
 
     #[test]

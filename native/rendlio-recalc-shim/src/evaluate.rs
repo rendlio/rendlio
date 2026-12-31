@@ -43,7 +43,7 @@ pub const LEAST: u64 = MOST / 100;
 
 /// A value that is handed to a function or to an operator,
 const HANDED: u64 = 3;
-/// a cell that is held against a criterion, or 64 characters of it against one with `*` or `?`,
+/// a cell that is held against a criterion, or a hundred characters that one with `*` goes through,
 const HELD: u64 = 5;
 /// a call that is written out once for each cell,
 const WRITTEN: u64 = 30;
@@ -112,8 +112,9 @@ impl Sheet<'_> {
         answer.map_err(|e| Failure::Engine(e.to_string()))
     }
 
-    /// Counts work before it is done, and ends the evaluation where it is too much. It is counted and
-    /// not timed, so that the same workbook always gives the same PDF.
+    /// Counts work, and ends the evaluation where it is too much. Most is counted before it is done, and
+    /// after it only what is over in one pass through some cells. It is counted and not timed, so that
+    /// the same workbook always gives the same PDF.
     fn spend(&self, count: usize, weight: u64) -> Result<(), ExcelError> {
         let work = count as u64 * weight;
         let [by_rule, by_all] =
@@ -528,11 +529,7 @@ impl Sheet<'_> {
 
     /// Where a lookup finds something, or its answer.
     fn find(&self, line: &Line, what: &Given, way: Way) -> Result<u32, LiteralValue> {
-        let what = what.value();
-        match self.spend(line.looked_at(&what, way), HELD) {
-            Ok(()) => line.find(&what, way),
-            Err(e) => Err(LiteralValue::Error(e)),
-        }
+        line.find(&what.value(), way, |cells| self.spend(cells, HELD).is_ok())
     }
 
     /// `VLOOKUP` and `HLOOKUP`. `None` leaves the answer, an error most likely, to the engine.

@@ -419,6 +419,16 @@ pub(crate) mod tests {
         Cells::new(block, vec![(0, Arc::new(Column::new(rows, cells, DateSystem::Excel1900)))])
     }
 
+    /// One row from A1 on.
+    pub(crate) fn row(values: &[LiteralValue]) -> Cells {
+        let one = |v: &LiteralValue| {
+            Arc::new(Column::new(vec![1], vec![v.clone()], DateSystem::Excel1900))
+        };
+        let block =
+            Block::of(&reference("$A$1")).expect("a cell").part((0, 0), (1, values.len() as u32));
+        Cells::new(block, (0..).zip(values.iter().map(one)).collect())
+    }
+
     pub(crate) fn text(t: &str) -> LiteralValue {
         LiteralValue::Text(t.to_string())
     }

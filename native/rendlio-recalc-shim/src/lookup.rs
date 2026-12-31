@@ -22,7 +22,7 @@ use formualizer_common::{ExcelErrorKind, LiteralValue};
 use crate::cells::{fold, Cells, Key};
 use crate::corrections::{error, number_of, text_order, unanswered};
 use crate::given::Given;
-use crate::pattern::{cells_in, units, Pattern};
+use crate::pattern::{units, Pattern, IN_A_CELL};
 
 /// The longest text that can be looked for, or be a criterion, in units of UTF-16.
 pub const LONGEST: usize = 255;
@@ -78,21 +78,6 @@ impl Line<'_> {
         }
     }
 
-    /// How many cells [`Line::find`] looks at one after the other, and a long text counts for several
-    /// where a pattern goes through it. Otherwise it halves the line, or knows what stands where in a
-    /// column.
-    pub fn looked_at(&self, what: &LiteralValue, way: Way) -> usize {
-        let is_pattern = matches!(what, LiteralValue::Text(t) if t.contains(PATTERN));
-        match self {
-            _ if way == Way::None && is_pattern => {
-                let cells = |i| self.units_at(i).map_or(1, |text| cells_in(&text));
-                self.from(0).map(|(i, _)| cells(i)).sum()
-            }
-            Line::Column(cells) if way == Way::Falling => cells.count(),
-            _ => 0,
-        }
-    }
-
     fn length(&self) -> u32 {
         match self {
             Line::Column(cells) => cells.block.rows,
@@ -101,8 +86,16 @@ impl Line<'_> {
         }
     }
 
-    /// Where `what` stands, counted from 0, or the error that is the answer.
-    pub fn find(&self, what: &LiteralValue, way: Way) -> Result<u32, LiteralValue> {
+    /// Where `what` stands, counted from 0, or the error that is the answer. `look` is told how many
+    /// cells are looked at one after the other, and says whether there may be so many: those of a column
+    /// that falls, and those a pattern is held against down to the one it finds, a long text for several.
+    /// Otherwise the line is halved, or it is known what stands where in a column.
+    pub fn find(
+        &self,
+        what: &LiteralValue,
+        way: Way,
+        look: impl Fn(usize) -> bool,
+    ) -> Result<u32, LiteralValue> {
         let zero = LiteralValue::Number(0.0);
         let what = match what {
             LiteralValue::Error(_) => return Err(what.clone()),
@@ -113,9 +106,23 @@ impl Line<'_> {
             other => other,
         };
         let place = match way {
-            Way::None => Some(self.equal(what)),
+            Way::None => match what {
+                LiteralValue::Text(text) if text.contains(PATTERN) => {
+                    let (place, looked_at) = self.like(&Pattern::read(text));
+                    if !look(looked_at) {
+                        return Err(error(ExcelErrorKind::Value));
+                    }
+                    Some(place)
+                }
+                _ => Some(self.equal(what)),
+            },
             Way::Rising => self.rising(what),
-            Way::Falling => self.falling(what),
+            Way::Falling => match self {
+                Line::Column(cells) if !look(cells.count()) => {
+                    return Err(error(ExcelErrorKind::Value))
+                }
+                _ => self.falling(what),
+            },
         };
         match place {
             Some(Some(i)) => Ok(i),
@@ -124,14 +131,18 @@ impl Line<'_> {
         }
     }
 
+    /// The first place with a text that is `pattern`, and how many cells were looked at for it.
+    fn like(&self, pattern: &Pattern) -> (Option<u32>, usize) {
+        let mut work = 0;
+        let place = self.from(0).map(|(i, _)| i).find(|i| {
+            let text = self.units_at(*i);
+            work += text.as_ref().map_or(0, |text| pattern.work(text)).max(IN_A_CELL);
+            text.is_some_and(|text| pattern.is_all_of(&text))
+        });
+        (place, work / IN_A_CELL)
+    }
+
     fn equal(&self, what: &LiteralValue) -> Option<u32> {
-        if let LiteralValue::Text(text) = what {
-            if text.contains(PATTERN) {
-                let pattern = Pattern::read(text);
-                let is_one = |i: &u32| self.units_at(*i).is_some_and(|t| pattern.is_all_of(&t));
-                return self.from(0).map(|(i, _)| i).find(is_one);
-            }
-        }
         let is_equal = |v: &LiteralValue| match (what, v) {
             (LiteralValue::Text(a), LiteralValue::Text(b)) => units(a) == units(b),
             _ => kind(v) == kind(what) && order(v, what) == Some(Ordering::Equal),
@@ -217,8 +228,10 @@ fn order(a: &LiteralValue, b: &LiteralValue) -> Option<Ordering> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
-    use crate::cells::tests::{column, text};
+    use crate::cells::tests::{column, row, text};
 
     /// The places Excel found: what is looked for, in order rising and falling.
     #[test]
@@ -228,7 +241,7 @@ mod tests {
         };
         let line = of(&[20.0, 45.0, 22.0, 21.0, 47.0, 49.0, 19.0, 36.0, 4.0, 11.0]);
         let find = |cells: &Cells, n: f64, way| {
-            Line::Column(cells).find(&LiteralValue::Number(n), way).ok()
+            Line::Column(cells).find(&LiteralValue::Number(n), way, |_| true).ok()
         };
         for (n, rising, falling) in [
             (45.0, Some(1), None),
@@ -244,6 +257,9 @@ mod tests {
         assert_eq!(find(&of(&[1.0, 2.0, 2.0, 2.0, 3.0]), 2.0, Way::Rising), Some(3));
         assert_eq!(find(&of(&[3.0, 2.0, 2.0, 1.0]), 2.0, Way::Falling), Some(1));
         assert_eq!(find(&of(&[0.1 + 0.2, 0.3]), 0.3, Way::None), Some(1));
+        // The cells of a column that falls are looked at one after the other, and are counted.
+        let twenty = LiteralValue::Number(20.0);
+        assert!(Line::Column(&line).find(&twenty, Way::Falling, |cells| cells < 10).is_err());
     }
 
     #[test]
@@ -260,13 +276,39 @@ mod tests {
                 LiteralValue::Empty,
             ],
         );
-        let line = Line::Column(&cells);
-        assert_eq!(line.find(&number(1e300), Way::Rising), Ok(4));
-        assert_eq!(line.find(&text("zzz"), Way::Rising), Ok(3));
-        assert_eq!(line.find(&text("HEAD"), Way::None), Ok(0));
-        assert_eq!(line.find(&text("h*"), Way::None), Ok(0));
-        assert_eq!(line.find(&LiteralValue::Empty, Way::None), Err(error(ExcelErrorKind::Na)));
+        let find = |what: &LiteralValue, way| Line::Column(&cells).find(what, way, |_| true);
+        assert_eq!(find(&number(1e300), Way::Rising), Ok(4));
+        assert_eq!(find(&text("zzz"), Way::Rising), Ok(3));
+        assert_eq!(find(&text("HEAD"), Way::None), Ok(0));
+        assert_eq!(find(&text("h*"), Way::None), Ok(0));
+        assert_eq!(find(&LiteralValue::Empty, Way::None), Err(error(ExcelErrorKind::Na)));
         let long = text(&"x".repeat(LONGEST + 1));
-        assert_eq!(line.find(&long, Way::None), Err(error(ExcelErrorKind::Value)));
+        assert_eq!(find(&long, Way::None), Err(error(ExcelErrorKind::Value)));
+    }
+
+    /// The same values down a column, along a row and in a list. A pattern looks at them down to the one
+    /// it finds, and at the long one as at five.
+    #[test]
+    fn a_pattern_is_looked_for_in_a_column_a_row_and_a_list() {
+        let long = "y".repeat(480);
+        let values = [text("x"), LiteralValue::Number(7.0), text(&long), text("Ab"), text("abc")];
+        let cells = [column(1, &values), row(&values)];
+        for line in [Line::Column(&cells[0]), Line::Row(&cells[1]), Line::Values(&values)] {
+            for (what, place, expected) in [
+                ("a*", Ok(3), 4),
+                ("*B*", Ok(3), 8),
+                ("?b?", Ok(4), 5),
+                ("*z*", Err(error(ExcelErrorKind::Na)), 9),
+            ] {
+                let looked_at = Cell::new(0);
+                let look = |cells| {
+                    looked_at.set(cells);
+                    true
+                };
+                assert_eq!(line.find(&text(what), Way::None, look), place, "{what}");
+                assert_eq!(looked_at.get(), expected, "{what}");
+            }
+            assert!(line.find(&text("a*"), Way::None, |_| false).is_err());
+        }
     }
 }

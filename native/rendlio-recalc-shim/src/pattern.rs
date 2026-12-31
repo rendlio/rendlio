@@ -9,6 +9,9 @@
 //!
 //! Measured in Excel 16.0.20625 on 2026-12-29 (`spec/fixtures/REC/format-eval-rules`).
 
+/// How many units of a text a pattern goes through while another criterion looks at a cell.
+pub const IN_A_CELL: usize = 100;
+
 /// A pattern, cut at its `*`. In a piece `None` is any one unit.
 pub struct Pattern(Vec<Vec<Option<u16>>>);
 
@@ -28,12 +31,6 @@ pub fn units(text: &str) -> Vec<u16> {
         units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
     }
     units
-}
-
-/// How many cells a text counts for when a pattern is held against it: one for every 64 units it
-/// begins, because the pattern goes through them one after the other.
-pub fn cells_in(text: &[u16]) -> usize {
-    text.len().div_ceil(64).max(1)
 }
 
 impl Pattern {
@@ -60,6 +57,13 @@ impl Pattern {
             piece.extend(units(sign.encode_utf8(&mut [0; 4])).into_iter().map(Some));
         }
         Pattern(pieces)
+    }
+
+    /// How much work it is to hold it against `text`, in units of a text. It goes through all of them
+    /// for a piece between two `*`, and the others stand at one end.
+    pub fn work(&self, text: &[u16]) -> usize {
+        let to_begin = 20;
+        to_begin + if self.0.len() > 2 { text.len() } else { 0 }
     }
 
     /// Whether it is all of `text`, given in [`units`].
@@ -175,8 +179,9 @@ mod tests {
     }
 
     #[test]
-    fn a_long_text_counts_for_several_cells() {
-        let cells = |length: usize| cells_in(&units(&"x".repeat(length)));
-        assert_eq!([0, 1, 64, 65, 342].map(cells), [1, 1, 1, 2, 6]);
+    fn a_pattern_goes_through_a_text_for_a_piece_between_two_stars() {
+        let work = |p: &str| Pattern::read(p).work(&units(&"x".repeat(480)));
+        assert_eq!(["*b*", "a*b*c", "**"].map(work), [500; 3]);
+        assert_eq!(["b*", "*b", "a?*b", "a?b", "~*b*"].map(work), [20; 5]);
     }
 }

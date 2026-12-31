@@ -1328,7 +1328,7 @@ fn a_rule_that_is_too_much_work_is_refused_and_the_others_are_not() {
 }
 
 /// A pattern goes through a text character by character, so that over long texts the limit comes sooner.
-/// What only looks at the first characters is no more work there.
+/// What only looks at the ends of a text, or finds its text at once, is no more work there.
 #[test]
 fn a_pattern_over_long_texts_is_more_work_than_over_short_ones() {
     let status = |length: usize, rule: &str| {
@@ -1355,13 +1355,20 @@ fn a_pattern_over_long_texts_is_more_work_than_over_short_ones() {
     for rule in [
         "COUNTIF($A$1:$A$100,\"*\"&$C1&\"y*\")",
         "COUNTIF($A$1:$A$100,\"<>*\"&$C1&\"y*\")",
-        "SUMIF($A$1:$A$100,\"?\"&$C1&\"*y\",$D$1:$D$100)",
+        "SUMIF($A$1:$A$100,\"?*\"&$C1&\"y*\",$D$1:$D$100)",
         "MATCH(\"*\"&$C1&\"y*\",$A$1:$A$100,0)",
     ] {
         assert_eq!(status(60, rule), OK, "{rule}");
         assert_eq!(status(6_400, rule), ERR_REFUSED, "{rule}");
     }
-    assert_eq!(status(6_400, "COUNTIF($A$1:$A$100,\">\"&$C1&\"y\")"), OK);
+    for rule in [
+        "COUNTIF($A$1:$A$100,\">\"&$C1&\"y\")",
+        "COUNTIF($A$1:$A$100,$C1&\"x*\")",
+        "SUMIF($A$1:$A$100,\"?\"&$C1&\"*y\",$D$1:$D$100)",
+        "MATCH(\"*\"&$C1&\"x*\",$A$1:$A$100,0)",
+    ] {
+        assert_eq!(status(6_400, rule), OK, "{rule}");
+    }
 }
 
 /// An error value is a value, and a kind that the engine's value model has and this wire does not is a
