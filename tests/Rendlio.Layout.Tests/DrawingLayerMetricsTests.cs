@@ -135,6 +135,41 @@ public sealed class DrawingLayerMetricsTests
     }
 
     /// <summary>
+    /// A column wider than the page ends where the page ends, and beside printed row numbers earlier by their width.
+    /// A frame over its right edge ends there too, and not in the margin (measured: at the last gridline).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_frame_over_a_column_wider_than_the_page_ends_where_the_grid_ends(bool headings)
+    {
+        Sheet sheet = SheetWith(
+            Chart(new DrawingAnchor(
+                DrawingAnchorKind.TwoCell,
+                new DrawingAnchorCell(Col1: 2, ColOffsetEmu: 2_540_000, Row1: 2, RowOffsetEmu: 0),
+                new DrawingAnchorCell(Col1: 3, ColOffsetEmu: 0, Row1: 5, RowOffsetEmu: 0),
+                Position: null,
+                Extent: null)),
+            rows: [TestSheets.PlainRow(1, TestSheets.Text("B1", "Wide"))]) with
+        {
+            Columns =
+            [
+                new ColumnSpan(1, 1, ColumnWidthChars, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+                new ColumnSpan(2, 2, 150.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+            ],
+            Print = PageSetupRun.Print() with { PrintOptions = PageSetupRun.EmptyPrintOptions with { Gridlines = true, Headings = headings } },
+        };
+        var painter = new FillClipChartPainter();
+
+        LayoutRun run = Lay(sheet, painter);
+
+        (ChartFramePlanRequest request, FrameTransform transform, _) = painter.Paints.ShouldHaveSingleItem();
+        IrPage page = run.Result.Ir.Pages[1];
+        double grid = page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt && line.X1 == line.X2).Max(static line => line.X1);
+        transform.MapX(request.SheetRect.X + request.SheetRect.W).ShouldBe(grid - LayoutConstants.BlockInsetPt, 1e-6);
+    }
+
+    /// <summary>
     /// A frame whose anchor states no rectangle, and one with no area, are planned for by nobody.
     /// </summary>
     /// <remarks>

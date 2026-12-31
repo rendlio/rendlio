@@ -45,7 +45,7 @@ internal sealed class PrintHeadings
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(areas);
         ArgumentNullException.ThrowIfNull(normalFace);
-        if (!setup.PrintHeadings)
+        if (!setup.PrintHeadings || areas.Count == 0)
         {
             return null;
         }

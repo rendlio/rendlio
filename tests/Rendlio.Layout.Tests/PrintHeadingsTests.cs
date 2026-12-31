@@ -64,8 +64,11 @@ public sealed class PrintHeadingsTests
     }
 
     [Fact]
-    public void A_sheet_that_does_not_ask_has_none() =>
+    public void A_sheet_that_does_not_ask_or_does_not_print_has_none()
+    {
         PrintHeadings.For(Setup(headings: false), [new CellRange(new CellRef(1, 1), new CellRef(5, 5))], Face("Calibri"), 11.0).ShouldBeNull();
+        PrintHeadings.For(Setup(headings: true), [], Face("Calibri"), 11.0).ShouldBeNull();
+    }
 
     [Fact]
     public void The_cells_begin_behind_the_bands_and_the_block_is_centered_with_them()

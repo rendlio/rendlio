@@ -278,7 +278,7 @@ public sealed class AnchorGeometryTests
         AnchorGeometry.Rect(anchor, hidden).ShouldNotBeNull().W.ShouldBe(0.0);
         AnchorGeometry.FlatSides(anchor).ShouldBe((false, false));
         AnchorGeometry.Block(Frame(anchor), hidden).ShouldBeNull();
-        AnchorGeometry.Block(Frame(anchor), Metrics())?.Cells.ShouldBe(TestSheets.Range("C2", "D6"));
+        AnchorGeometry.Block(Frame(anchor), Metrics()).ShouldNotBeNull().Cells.ShouldBe(TestSheets.Range("C2", "D6"));
     }
 
     /// <summary>
