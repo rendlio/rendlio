@@ -55,8 +55,8 @@ it does not re-derive it.
 
 The `dimension` element disagrees with the cells deliberately, and that is a rule rather than a
 measurement too: §3 says "dimension (ignored; used range computed from actual cells)". A reader
-that trusted it would compute 16 384 × 9 = 147 456 used-range cells instead of 4 × 9 = 36, which
-is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
+that trusted it would count 16 384 × 9 = 147 456 cells instead of the nine that stand on the grid,
+which is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
 
 ## Assertions
 
@@ -69,7 +69,7 @@ is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
   cell cannot pass by agreeing with a per-row expectation.
 - `A_skipped_cell_is_reported_as_skipped_rather_than_unsupported` — exit **1**: no workbook can
   address column 16 385, so nothing that would have printed was lost (§7's status policy).
-- `The_used_range_is_computed_from_the_cells_and_not_from_dimension` — **36**, not 147 456.
+- `The_cells_are_counted_and_dimension_is_not_believed` — **9**, not 147 456.
 - `A_legacy_drawing_by_itself_is_not_reported_as_notes` — a legacy drawing holds the shapes of
   notes, of embedded objects and of form controls, and only beside a part with notes does it say
   that the sheet has any (§2.2).

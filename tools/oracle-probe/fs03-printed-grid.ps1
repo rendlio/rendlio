@@ -16,6 +16,8 @@
     It stops after -Files workbooks, because an Excel that has lived for a minute may show a window, and says
     how many are left. Call it again for the rest: a workbook that has its sidecar is passed over.
 
+    With -To only the pages up to that one are exported, for a sheet that has twenty thousand.
+
 .EXAMPLE
     pwsh -File tools/oracle-probe/fs03-printed-grid.ps1 -Directory oracle-output/FS-03-printed-grid -Filter 'w-*'
 #>
@@ -26,7 +28,8 @@ param(
     [switch] $Again,
     [switch] $NoPdf,
     [int] $MaxRows = 80,
-    [int] $Files = 25
+    [int] $Files = 25,
+    [int] $To = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,7 +66,8 @@ try {
             $book = $books.GetType().InvokeMember('Open', [Reflection.BindingFlags]::InvokeMethod, $null, $books,
             @($file.FullName, 0, $true, $missing, 'no password', 'no password', $true, $missing, $missing, $missing,
                 $missing, $missing, $missing, $missing, 0))
-            if (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
+            if (-not $NoPdf -and $To) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false, 1, $To) }
+            elseif (-not $NoPdf) { $book.ExportAsFixedFormat(0, $pdf, 0, $true, $false) }
             $sheets = foreach ($sheet in $book.Worksheets) {
                 $used = $sheet.UsedRange
                 $lastColumn = [Math]::Min(60, $used.Column + $used.Columns.Count - 1)

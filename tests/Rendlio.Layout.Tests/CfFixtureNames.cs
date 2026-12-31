@@ -172,10 +172,9 @@ internal static class CfFixtureNames
     /// The second workbook of <see cref="CellIsCellRef"/>, holding §5.1's row wrap.
     /// </summary>
     /// <remarks>
-    /// Its own file because FS-12 §5 caps a used range at 50 000 000 cells and the reader measures
-    /// the bounding box of the cells a sheet states: a sheet holding both the column wrap's cell at
-    /// XFD and the row wrap's at row 1 048 576 spans the whole grid, which the engine refuses
-    /// before FS-04 sees it. Neither bound can be given up — §5.1 states both.
+    /// Its own file because a sheet prints as far as its last cell: one holding both the column wrap's
+    /// cell at XFD and the row wrap's at row 1 048 576 asks for tens of millions of pages, which
+    /// FS-12 §5 refuses. Neither bound can be given up — §5.1 states both.
     /// </remarks>
     internal const string CellIsRowWrapFile = "row-wrap.xlsx";
 

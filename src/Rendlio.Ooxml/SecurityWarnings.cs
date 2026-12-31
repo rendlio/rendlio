@@ -79,7 +79,7 @@ public static class SecurityWarnings
     /// <summary>The workbook declared more sheets than the cap allows (§5).</summary>
     public const string SheetsExceeded = "W8107";
 
-    /// <summary>The used range totalled more cells than the cap allows (§5).</summary>
+    /// <summary>The file states more cells than the cap allows, or its pages would draw more (§5).</summary>
     public const string UsedRangeCellsExceeded = "W8108";
 
     /// <summary>The conversion ran past its wall-clock deadline (§8).</summary>
@@ -165,7 +165,7 @@ public static class SecurityWarnings
             ImagePixelsExceeded,
             "Image '{0}' on sheet '{1}' is {2}x{3} px, over the {4}-pixel decode cap; skipped"),
         new(SheetsExceeded, "Workbook has {0} sheets; limit is {1} (RENDLIO_MAX_SHEETS)"),
-        new(UsedRangeCellsExceeded, "Used range totals {0} cells; limit is {1} (RENDLIO_MAX_CELLS)"),
+        new(UsedRangeCellsExceeded, "Cells {0} total {1}; limit is {2} (RENDLIO_MAX_CELLS)"),
         new(TimeoutExceeded, "Conversion exceeded the {0}-second timeout"),
         new(MemoryCapExceeded, "Memory use exceeded the {0}-byte cap"),
         new(Cancelled, "Conversion cancelled by host request"),

@@ -107,8 +107,8 @@ namespace Rendlio.Engine;
 /// conversion's walk exactly as it was before this pipeline collected anything. The classification
 /// adds no fourth cap and spends none: FS-04 §9.7 says §8's three "do not extend to this section
 /// and no cap of its own is invented", and the two bounds it names in their place — FS-12 §3's
-/// per-entry decompressed-byte limit on the worksheet part, and FS-12 §5's used-range cap on the
-/// cells an <c>xm:f</c> can name — are spent at PARSE and by the model, which this pipeline ran in
+/// per-entry decompressed-byte limit on the worksheet part, and FS-12 §5's cap on the
+/// cells a file states — are spent at PARSE and by the model, which this pipeline ran in
 /// full before it classified anything. The frame grade spends none of the three and adds none either:
 /// FS-19 §12 states no FS-12 row of its own, because a drawing part is already bounded by FS-12 §4's
 /// hardened reader and §5's registry, both spent at PARSE. Nor do the print-settings and format-code

@@ -1,21 +1,19 @@
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// The workbook-total used-range cell budget of FS-12 §5 (<c>RENDLIO_MAX_CELLS</c>, W8108) —
-/// "dimension accounting during parse".
+/// The workbook-total cell budget of FS-12 §5 (<c>RENDLIO_MAX_CELLS</c>, W8108) as the parse spends it:
+/// one for every cell a sheet states.
 /// </summary>
 /// <remarks>
 /// <para>One instance per conversion, because the limit is a <b>workbook total</b>: fifty sheets
 /// of a million cells each breach a 50 M cap that no single sheet comes near. The governor does
 /// not hold it for the reason FS-12 §6 gives — it owns only what is a function of elapsed time
 /// and measured memory, and the size-shaped limits are "checked where the quantity is known".</para>
-/// <para>A sheet's contribution is the extent its cells <em>span</em>, not how many it has:
-/// FS-01 §3 makes <c>dimension</c> ignored and the used range "computed from actual cells", so a
-/// sheet holding two cells at <c>A1</c> and <c>XFD3663</c> spends 60 014 592 cells of budget. That
-/// is the whole of threat T9 — <c>SEC/cells-cap</c> is a 1.6 KB file that asks for sixty million
-/// cells of work — and it is why <see cref="Verify"/> exists separately from
-/// <see cref="Commit"/>: the parse tests the running extent as it grows instead of discovering the
-/// breach after the cells have been allocated.</para>
+/// <para><b>Cells that are there, not the rectangle round them.</b> The name is from the time when a sheet
+/// spent the extent its cells span. One letter typed in <c>XFD1048576</c> made that 17,179,869,184 cells of a
+/// workbook that states 161, and refused a sheet of which Excel prints one page. A cell nobody states takes no
+/// memory in the model. What the pages make of an empty one is counted where the pages are known, against the
+/// same limit (<c>Rendlio.Layout.PageBudget</c>).</para>
 /// <para><b>Account in sheet order.</b> FS-01 §7 makes parsing a pure function of the input bytes,
 /// and §3 permits parallel parsing across sheets while requiring model assembly and warning
 /// emission to follow sheet order. The total this type quotes in W8108 is a running one, so a
@@ -52,15 +50,14 @@ public sealed class UsedRangeBudget
     /// <summary>The cap this budget measures against.</summary>
     public long Limit { get; }
 
-    /// <summary>Used-range cells committed by the sheets already parsed.</summary>
+    /// <summary>Cells committed by the sheets already parsed.</summary>
     public long Committed => Interlocked.Read(ref _committed);
 
     /// <summary>
-    /// Tests a sheet's running used range against what the workbook has already spent, without
-    /// spending anything. Called as the extent grows so a breach is refused before the cells
-    /// behind it are materialised.
+    /// Tests a sheet's running count against what the workbook has already spent, without spending
+    /// anything. Called for every cell before it is read, so the one past the limit is never kept.
     /// </summary>
-    /// <param name="cells">The extent the sheet in progress spans so far.</param>
+    /// <param name="cells">The cells the sheet in progress has stated so far, this one included.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cells"/> is negative.</exception>
     /// <exception cref="ResourceLimitException">
     /// The total passes <see cref="Limit"/>: W8108, <c>resource-limit</c>, exit 4 (FS-12 §5).
@@ -72,9 +69,9 @@ public sealed class UsedRangeBudget
     }
 
     /// <summary>
-    /// Adds a finished sheet's used range to the workbook total, testing it on the way in.
+    /// Adds a finished sheet's cells to the workbook total, testing it on the way in.
     /// </summary>
-    /// <param name="cells">The extent the sheet spans.</param>
+    /// <param name="cells">The cells the sheet states.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cells"/> is negative.</exception>
     /// <exception cref="ResourceLimitException">
     /// The total passes <see cref="Limit"/>: W8108, <c>resource-limit</c>, exit 4 (FS-12 §5).
@@ -85,29 +82,12 @@ public sealed class UsedRangeBudget
         Enforce(Interlocked.Add(ref _committed, cells));
     }
 
-    /// <summary>
-    /// The cells a rectangular extent spans, or 0 for an empty one. The corners are 1-based and
-    /// inclusive, so a single cell spans 1.
-    /// </summary>
-    /// <param name="rows">Rows in the extent.</param>
-    /// <param name="columns">Columns in the extent.</param>
-    /// <returns>The product, as a <see cref="long"/> so a full-width sheet cannot overflow.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Either argument is negative.</exception>
-    public static long Extent(int rows, int columns)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(rows);
-        ArgumentOutOfRangeException.ThrowIfNegative(columns);
-
-        // long before the multiply: 1 048 576 × 16 384 is 2^34, four bits past an int.
-        return (long)rows * columns;
-    }
-
     private void Enforce(long total)
     {
         if (total > Limit)
         {
-            // The message template is FS-12's: "Used range totals {n} cells; limit is {max}".
-            throw new ResourceLimitException(LimitKind.UsedRangeCells, total, Limit);
+            // The message template is FS-12's: "Cells {where} total {n}; limit is {max}".
+            throw new ResourceLimitException(LimitKind.UsedRangeCells, "in the file", total, Limit);
         }
     }
 }

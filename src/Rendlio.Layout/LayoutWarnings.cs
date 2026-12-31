@@ -137,7 +137,7 @@ public static class LayoutWarnings
             WarningSeverity.Warn,
             "Row {0} ({1} pt) exceeds printable height; clipped"),
         new(ManualBreaksIgnoredInFitMode, WarningSeverity.Info, "Manual page breaks ignored (fit-to-page active)"),
-        new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' invalid; used range substituted"),
+        new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' is no plain range and was not read; used range substituted"),
         new(HeadingsNotSupported, WarningSeverity.Warn, "Row/column headings printing not supported until M4"),
         new(
             HeaderFooterPictureNotRendered,

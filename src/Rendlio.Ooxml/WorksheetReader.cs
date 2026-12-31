@@ -8,14 +8,14 @@ namespace Rendlio.Ooxml;
 /// <summary>
 /// Reads one <c>xl/worksheets/sheetN.xml</c> in a single forward streamed pass (FS-01 §3): the
 /// sheet's format defaults, its column spans, its RTL flag, and the sparse row/cell grid, with
-/// A1 references resolved per §4.2 and the used range accounted against FS-12's W8108 cap.
+/// A1 references resolved per §4.2 and every cell counted against FS-12's W8108 cap.
 /// </summary>
 /// <remarks>
 /// <para>One pass, no DOM. Rows and cells are materialised as immutable records as they are read
 /// (§3); the row loop advances a <see cref="CheckpointCounter"/>, which is the primitive FS-12 §6's
 /// Implementation paragraph makes normative for item 2's "every 1,000 rows inside worksheet
-/// parsing"; and the running used range is tested against <see cref="UsedRangeBudget"/> as it
-/// grows, so a 1.6 KB file declaring sixty million cells is refused before those cells exist.</para>
+/// parsing"; and the cells are counted against <see cref="UsedRangeBudget"/> one by one, before each is
+/// read. The rectangle round them is not counted: two cells far apart are two cells.</para>
 /// <para>What this reader deliberately does not decide:</para>
 /// <list type="bullet">
 /// <item><description>what a cell <em>holds</em> — FS-01 §4.3–§4.5, behind
@@ -80,7 +80,7 @@ public static class WorksheetReader
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="governor">The run's governor, checkpointed on the row cadence.</param>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="budget">The workbook's used-range budget (FS-12 §5, W8108).</param>
+    /// <param name="budget">The workbook's cell budget (FS-12 §5, W8108).</param>
     /// <param name="sheet">
     /// The sheet as <see cref="WorkbookReader"/> left it — name, kind, visibility and workbook
     /// index from <c>workbook.xml</c>, with everything a worksheet part carries still empty.
@@ -123,7 +123,7 @@ public static class WorksheetReader
     /// <see cref="PartRequirement.RequiredWhenReferenced"/>).
     /// </exception>
     /// <exception cref="ResourceLimitException">
-    /// The workbook's used range passes <see cref="ResourceLimits.MaxUsedRangeCells"/> (W8108,
+    /// The workbook's cells pass <see cref="ResourceLimits.MaxUsedRangeCells"/> (W8108,
     /// exit 4), or the run passed its deadline or memory cap at a row checkpoint.
     /// </exception>
     /// <exception cref="OperationCanceledException">The host cancelled the run (FS-12 §9).</exception>
@@ -165,7 +165,7 @@ public static class WorksheetReader
     /// <param name="graph">The part graph.</param>
     /// <param name="governor">The run's governor.</param>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="budget">The workbook's used-range budget.</param>
+    /// <param name="budget">The workbook's cell budget.</param>
     /// <param name="sheet">The sheet from <c>workbook.xml</c>.</param>
     /// <param name="part">The worksheet part.</param>
     /// <param name="valueReader">
@@ -283,7 +283,7 @@ public static class WorksheetReader
     /// <summary>
     /// One streamed pass over one worksheet part. A class rather than a chain of arguments
     /// because the pass carries genuinely sequential state — the previous row index, the previous
-    /// column, the running used-range extent, whether the order has been disturbed — and §3's
+    /// column, the running count of cells, whether the order has been disturbed — and §3's
     /// implicit-index rules are stated in terms of exactly that state.
     /// </summary>
     private sealed class WorksheetPass(
@@ -365,12 +365,8 @@ public static class WorksheetReader
         // constructed with the governor.
         private readonly CheckpointCounter _rows1000 = CheckpointCounter.PerRow(governor, PipelineStage.Parse);
 
-        // The used range, "computed from actual cells" (§3) — the extent accepted cells span, not
-        // how many there are. 0 means no cell has been accepted yet.
-        private int _minRow;
-        private int _maxRow;
-        private int _minColumn;
-        private int _maxColumn;
+        // How many cells the sheet states: every `c` that names a place on the grid, a repeated one too.
+        private long _statedCells;
 
         /// <summary>The <c>tablePart/@r:id</c> values of the sheet.</summary>
         internal IReadOnlyList<string> TableRelationshipIds => _detections.TableRelationshipIds;
@@ -422,7 +418,7 @@ public static class WorksheetReader
         /// <summary>The ids of the shapes of its form controls, which its <c>controls</c> lists too.</summary>
         internal List<string> Forms { get; } = [];
 
-        /// <summary>Assembles what the pass found, and spends the sheet's used range.</summary>
+        /// <summary>Assembles what the pass found, and spends the sheet's cells.</summary>
         internal WorksheetContent Complete(Sheet sheet)
         {
             if (_orderDisturbed || _merged)
@@ -481,8 +477,7 @@ public static class WorksheetReader
                     ReportLocation.ForSheet(sheetName));
             }
 
-            long used = UsedRange();
-            budget.Commit(used);
+            budget.Commit(_statedCells);
 
             // §7's status policy decides between the two. A sheet whose order was disturbed
             // renders every value the markup names but not in the order the markup wrote them, so
@@ -547,7 +542,7 @@ public static class WorksheetReader
                 Resolve(graph, partName, _drawingRelationshipId),
                 _legacyDrawingRelationshipId,
                 legacyDrawing,
-                used);
+                _statedCells);
         }
 
         /// <summary>Keeps a formula that makes a link of its cell (§4.8); every other one is let go.</summary>
@@ -1062,13 +1057,6 @@ public static class WorksheetReader
             }
 
             ReadCells(reader, draft);
-
-            // The extent is tested as it grows, not once at the end: a dense sheet crossing the
-            // cap would otherwise have allocated every cell behind the breach first (FS-12 §5, T9).
-            if (_maxRow != 0)
-            {
-                budget.Verify(UsedRange());
-            }
         }
 
         /// <summary>
@@ -1205,6 +1193,10 @@ public static class WorksheetReader
                 return false;
             }
 
+            // Before the cell is read, and for each one: a row has no end of cells when its @r go back and
+            // forth, so a test after the row would come after the memory (FS-12 §5, T9).
+            budget.Verify(++_statedCells);
+
             var cellRef = new CellRef(draft.Index1, column);
             var cellLocation = ReportLocation.ForCell(sheetName, Reference(cellRef));
 
@@ -1266,44 +1258,8 @@ public static class WorksheetReader
                 maxColumn = column;
             }
 
-            Extend(cellRef);
             return true;
         }
-
-        /// <summary>Grows the sheet's used-range extent to cover one accepted cell.</summary>
-        private void Extend(CellRef cell)
-        {
-            if (_maxRow == 0)
-            {
-                _minRow = cell.Row1;
-                _maxRow = cell.Row1;
-                _minColumn = cell.Col1;
-                _maxColumn = cell.Col1;
-                return;
-            }
-
-            if (cell.Row1 < _minRow)
-            {
-                _minRow = cell.Row1;
-            }
-            else if (cell.Row1 > _maxRow)
-            {
-                _maxRow = cell.Row1;
-            }
-
-            if (cell.Col1 < _minColumn)
-            {
-                _minColumn = cell.Col1;
-            }
-            else if (cell.Col1 > _maxColumn)
-            {
-                _maxColumn = cell.Col1;
-            }
-        }
-
-        private long UsedRange() => _maxRow == 0
-            ? 0
-            : UsedRangeBudget.Extent(_maxRow - _minRow + 1, _maxColumn - _minColumn + 1);
 
         /// <summary>
         /// §3's "accepted and normalised by a stable sort". Run only when the order was actually
@@ -1524,9 +1480,8 @@ public static class WorksheetReader
 /// warning is raised here: the part's detection and its W1013 belong to
 /// <see cref="DetectOnlyParts"/>.
 /// </param>
-/// <param name="UsedRangeCells">
-/// The extent this sheet's cells span (§3, "used range computed from actual cells") — what it
-/// spent from the workbook's <see cref="UsedRangeBudget"/>.
+/// <param name="StatedCells">
+/// How many cells the sheet states — what it spent from the workbook's <see cref="UsedRangeBudget"/>.
 /// </param>
 /// <remarks>
 /// <b>Internal, and still the point — but for a smaller claim than it used to make.</b> FS-01 §3
@@ -1554,4 +1509,4 @@ internal sealed record WorksheetContent(
     GraphPart? Drawing,
     string? LegacyDrawingRelationshipId,
     GraphPart? LegacyDrawing,
-    long UsedRangeCells);
+    long StatedCells);

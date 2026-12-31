@@ -21,7 +21,7 @@ namespace Rendlio.Ooxml.Tests;
 /// together. Same split, and the same reason, as <see cref="TextFixtures"/> and
 /// <c>tests/Rendlio.Text.Tests</c>.</para>
 /// <para><b>One workbook per directory, with two exceptions.</b> <see cref="CellIsCellRef"/> holds
-/// two, because FS-12 §5's used-range cap forbids §5.1's two wraps sharing a sheet — see
+/// two, because a sheet with both of §5.1's wraps would print tens of millions of pages — see
 /// <see cref="CellIsRowWrapFile"/>; <see cref="ExpressionRefused"/> holds two because four of its
 /// twelve causes are shapes desktop Excel will not load, and the ledger's verdict is per workbook —
 /// see <see cref="ExpressionRefusedExcelRefusedFile"/>. <see cref="Files"/> is what the

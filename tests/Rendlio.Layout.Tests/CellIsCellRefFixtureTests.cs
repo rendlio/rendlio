@@ -161,9 +161,9 @@ public sealed class CellIsCellRefFixtureTests
     [InlineData("C1", 2, "the control's own Δ 0, also A1048576")]
     public void A_shifted_row_wraps_at_the_last_row_of_the_sheet(string reference, int priority, string why)
     {
-        // §5.1: "row' = ((row−1+Δr) mod 1048576) + 1", in the fixture's second workbook — FS-12
-        // §5's used-range cap forbids a sheet holding both a cell at XFD and a cell at row
-        // 1 048 576, so the two wraps cannot share one.
+        // §5.1: "row' = ((row−1+Δr) mod 1048576) + 1", in the fixture's second workbook: a
+        // sheet holding both a cell at XFD and a cell at row 1 048 576 prints tens of millions of
+        // pages, so the two wraps do not share one.
         RowWrap().MatchedPriorities(reference).ShouldBe([priority], customMessage: why);
     }
 

@@ -68,8 +68,8 @@ internal static class CfCapFixtures
 
     /// <summary>
     /// <see cref="CapStats"/>'s far corner row. 16 384 × 300 = 4 915 200 cells, 915 200 past §8's
-    /// four-million cap and 45 084 800 short of FS-12 §5's fifty-million used-range cap — so the
-    /// package reaches FS-04 at all, which a bigger rectangle would not.
+    /// four-million cap and 45 084 800 short of the fifty million cells FS-12 §5 lets a workbook
+    /// print, so that it is FS-04's cap and no other the package meets.
     /// </summary>
     internal const int StatsRows = 300;
 

@@ -1,6 +1,7 @@
 using Rendlio.Engine;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Cli;
 
@@ -489,7 +490,9 @@ internal static class ConvertCommand
     /// the FS-10 §4 table — with one exception, and it is the reason the cause is read here as well.
     /// §4's exit-4 row is written for a limit ("names the limit and the override env/flag"), and
     /// FS-12 §9 puts a second condition on that row that has no limit at all: a host cancellation is
-    /// exit 4 with an informational W8111. One status, two remedies; every other row is one to one.
+    /// exit 4 with an informational W8111. And where the limit was passed by what one range of a sheet
+    /// asks for, a smaller range is the remedy and not a higher limit. One status, three remedies;
+    /// every other row is one to one.
     /// </para>
     /// </remarks>
     internal static void Describe(TextWriter diagnostics, ConversionOutcome outcome, CliHost host)
@@ -518,7 +521,10 @@ internal static class ConvertCommand
 
         foreach (ReportWarning warning in named)
         {
-            diagnostics.WriteLine($"{CliGrammar.Binary}: {warning.Message} [{warning.Code}]");
+            string at = warning.Location is { Sheet: not null } place
+                ? $" at {TextWarnings.DescribeLocation(place)}"
+                : string.Empty;
+            diagnostics.WriteLine($"{CliGrammar.Binary}: {warning.Message}{at} [{warning.Code}]");
         }
 
         if (named.Count == 0)
@@ -537,6 +543,8 @@ internal static class ConvertCommand
         {
             (ReportStatus.InvalidInput, _) => Remedy.Input,
             (ReportStatus.ResourceLimit, SecurityWarnings.Cancelled) => Remedy.Cancelled,
+            (ReportStatus.ResourceLimit, SecurityWarnings.PagesExceeded or SecurityWarnings.UsedRangeCellsExceeded)
+                when named.Any(static warning => warning.Location is { Sheet: not null }) => Remedy.Range,
             (ReportStatus.ResourceLimit, _) => Remedy.Limit,
             _ => Remedy.Bug,
         });
@@ -694,6 +702,16 @@ internal static class ConvertCommand
             "The limit is named above. Raise it with that limit's RENDLIO_MAX_* variable, or with "
             + ResourceLimits.MaxMemoryFlag + " / " + ResourceLimits.TimeoutFlag
             + ", or convert a smaller workbook.";
+
+        /// <summary>
+        /// Exit 4 where a range asks for more pages, or for more cells on them, than the limits allow. Most often
+        /// one stray cell far down the sheet made the range what it is, and a higher limit prints 20,000 empty
+        /// pages.
+        /// </summary>
+        internal const string Range =
+            "A sheet without a print area prints as far as the last cell with a value, a fill or a border. Clear that "
+            + "cell if it is there by mistake, name a smaller print area, or convert a part with "
+            + CliGrammar.RangeOption + ". To print all of it, raise the limit named above.";
 
         /// <summary>
         /// Exit 4 reached through FS-12 §9 rather than §5 — the host asked the run to stop, so

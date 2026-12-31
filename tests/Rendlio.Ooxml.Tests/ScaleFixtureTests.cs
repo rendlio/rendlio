@@ -15,15 +15,15 @@ namespace Rendlio.Ooxml.Tests;
 /// here at test run.
 /// </summary>
 /// <remarks>
-/// <para><b>What is asserted.</b> The FS-12 §5 caps these fixtures cross are enforced by FS-01's
-/// part parsers — the ones that count <c>si</c> entries, <c>cellXfs</c> records,
-/// <c>mergeCell</c> entries and used-range cells — and all four of those exist now:
-/// <see cref="SharedStringReader"/> (W8101), <see cref="StyleTableReader"/> (W8103),
-/// <see cref="MergedCellsReader"/> (W8104), and the <see cref="UsedRangeBudget"/> that
-/// <see cref="WorksheetReader"/> spends as a sheet's extent grows (W8108). So each fixture's trip
+/// <para><b>What is asserted.</b> Three of the FS-12 §5 caps these fixtures cross are enforced by FS-01's
+/// part parsers — the ones that count <c>si</c> entries, <c>cellXfs</c> records and
+/// <c>mergeCell</c> entries: <see cref="SharedStringReader"/> (W8101), <see cref="StyleTableReader"/> (W8103)
+/// and <see cref="MergedCellsReader"/> (W8104). So each of those trips
 /// is asserted against the real parse of the real package — W81xx,
 /// <c>result.status = "resource-limit"</c>, exit 4, and nothing materialised behind the refusal —
-/// one test per fixture, each named in its README.</para>
+/// one test per fixture, each named in its README. <c>SEC/cells-cap</c> states two cells and asks for
+/// sixty million on its pages, so the parse lets it through and the layout refuses it:
+/// <c>CellCapTests</c> of <c>Rendlio.Layout.Tests</c>.</para>
 /// <para><b>What is still not.</b> FS-12 §10's output half — that no output file and no
 /// <c>.rendlio-partial</c> remains after the abort — is the engine's output protocol rather than a
 /// parser's, needs the CLI front, and so cannot be asserted from this assembly. It stays written
@@ -131,9 +131,9 @@ public sealed class ScaleFixtureTests
                     ["usedRangeColumns"] = HostileFileFactory.UsedRangeColumns,
                     ["usedRangeRows"] = HostileFileFactory.UsedRangeRows,
                 },
-                static (measured, cap) => [measured, cap],
+                static (measured, cap) => ["on the pages", measured, cap],
 
-                // 1.6 KB at full scale — spoofing a used range costs nothing — so unlike its three
+                // 1.7 KB at full scale — asking for cells costs nothing — so unlike its three
                 // siblings this fixture's walk is of the fixture itself. Built rather than taken
                 // from the Inputs cache so that Legible() returns fresh bytes on every call for
                 // every row, which is what keeps the repeat-build and culture pins below from
@@ -269,10 +269,8 @@ public sealed class ScaleFixtureTests
         ScaleFixture row = Rows[fixture];
         LimitDefinition definition = ResourceLimitRegistry.For(row.Limit);
         long cap = ResourceLimits.Defaults.Value(row.Limit);
-        long[] arguments = row.MessageArgs(row.Declared, cap);
-        GuardFault fault = new ResourceLimitException(
-            row.Limit,
-            Array.ConvertAll(arguments, static value => (object?)value)).Fault;
+        object?[] arguments = row.MessageArgs(row.Declared, cap);
+        GuardFault fault = new ResourceLimitException(row.Limit, arguments).Fault;
 
         fault.Code.ShouldBe(definition.WarningCode, fixture);
         fault.Severity.ShouldBe(WarningSeverity.Error, fixture);
@@ -282,9 +280,11 @@ public sealed class ScaleFixtureTests
         string message = fault.Format(SecurityWarnings.Messages);
         message.ShouldStartWith(definition.WarningCode + ": ", customMessage: fixture);
         message.ShouldContain(definition.EnvironmentVariable, customMessage: fixture);
-        foreach (long argument in arguments)
+        foreach (object? argument in arguments)
         {
-            message.ShouldContain(argument.ToString(CultureInfo.InvariantCulture), customMessage: fixture);
+            message.ShouldContain(
+                Convert.ToString(argument, CultureInfo.InvariantCulture).ShouldNotBeNull(),
+                customMessage: fixture);
         }
     }
 
@@ -362,10 +362,8 @@ public sealed class ScaleFixtureTests
     [Fact]
     public void The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner()
     {
-        // Without a cell at the far corner the fixture would spoof `dimension` and nothing more,
-        // and a parser that derived the used range from the cells it read would find one cell and
-        // let 60 million cells of declared work through. FS-12's row asks for a sparse sheet whose
-        // used range *is* 60M cells, so both readings have to reach the same number.
+        // Without a cell at the far corner the fixture would spoof `dimension` and nothing more: a sheet
+        // without a print area prints as far as its last cell, and `dimension` is not read.
         string corner = HostileFileFactory.ColumnName(HostileFileFactory.UsedRangeColumns)
             + HostileFileFactory.UsedRangeRows.ToString(CultureInfo.InvariantCulture);
         string sheet = Encoding.UTF8.GetString(Part(HostileFileFactory.CellsCap, WorksheetPart));
@@ -375,33 +373,15 @@ public sealed class ScaleFixtureTests
     }
 
     [Fact]
-    public void The_cells_cap_fixture_really_trips_W8108_at_the_sheet_parse()
+    public void The_cells_cap_fixture_parses_because_it_holds_two_cells()
     {
-        // The trip SEC/cells-cap was built for, now that WorksheetReader spends a UsedRangeBudget
-        // as each row widens the extent. Full scale costs nothing here — the fixture is 1.6 KB, and
-        // that asymmetry *is* threat T9 — so this is the whole 60,014,592-cell demand through the
-        // real parse. WorksheetReaderTests pins the accounting on a lowered cap; what the real
-        // package adds is the property the README calls graceful: a 1.6 KB file asking for sixty
-        // million cells comes back as a report rather than as an OutOfMemoryException.
+        // What the file states is two cells, and two cells is what the parse keeps. The 60,014,592 are what its
+        // pages would draw, and it is the layout that counts them: CellCapTests has the refusal.
         WorksheetRunResult run = WorksheetRun.Build(Input(HostileFileFactory.CellsCap));
 
-        run.FaultCode.ShouldBe(SecurityWarnings.UsedRangeCellsExceeded);
-        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.UsedRangeCells);
-        run.Status.ShouldBe(ReportStatus.ResourceLimit);
-        run.ExitCode.ShouldBe(4);
-        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Severity.ShouldBe(WarningSeverity.Error);
-
-        // Refused before the sheet was spent, not after: no content came back and the workbook
-        // total is still zero, so the extent was tested as it grew rather than totalled at the end.
-        run.Contents.ShouldBeEmpty();
-        run.Budget.Committed.ShouldBe(0);
-
-        // §10.4: the message quotes the extent the sheet actually spanned — recovered from the
-        // generated bytes by `The_generated_input_really_exceeds_its_cap`, not restated here — the
-        // cap that refused it, and the variable that tunes it.
-        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message.ShouldBe(
-            FormattableString.Invariant(
-                $"Used range totals {HostileFileFactory.UsedRangeCells} cells; limit is {ResourceLimits.Defaults.MaxUsedRangeCells} (RENDLIO_MAX_CELLS)"));
+        run.Fault.ShouldBeNull();
+        run.Only.StatedCells.ShouldBe(2);
+        run.Budget.Committed.ShouldBe(2);
     }
 
     [Theory]
@@ -480,7 +460,7 @@ public sealed class ScaleFixtureTests
         // The half `The_abort_each_fixture_is_built_for_is_already_wired` could only assert by
         // construction, now that FS-01 §4.7's counter exists: the full-scale package through the
         // real parse, refused at the cap rather than after 150,000 ranges were built. This is the
-        // merged-ranges trip of the four; W8101, W8103 and W8108 have theirs.
+        // merged-ranges trip; W8101 and W8103 have theirs.
         //
         // FS-12 §10's other half — that no output file and no `.rendlio-partial` remains — needs
         // the CLI and is not this assembly's to make.
@@ -623,6 +603,6 @@ public sealed class ScaleFixtureTests
         Func<byte[], long> Measure,
         long Declared,
         IReadOnlyDictionary<string, long> Parameters,
-        Func<long, long, long[]> MessageArgs,
+        Func<long, long, object?[]> MessageArgs,
         Func<byte[]> Legible);
 }

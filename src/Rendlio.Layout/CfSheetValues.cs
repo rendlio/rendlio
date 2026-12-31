@@ -12,7 +12,7 @@ namespace Rendlio.Layout;
 /// reference resolves to. Those are different addresses on the same grid, so the lookup is a type
 /// rather than a private method on the evaluator.</para>
 /// <para><b>Binary search, not a dictionary</b> (FS-01 §4.1 keeps rows and their cells sparse and
-/// ascending): FS-12 §5 caps a used range at four million cells, and an index of that size would be
+/// ascending): FS-12 §5 lets a file state fifty million cells, and an index of that size would be
 /// paid for by every sheet whether or not it carries a single CF rule. §5.1's operand lookup is one
 /// probe per (rule, cell) pair, which §8's own evaluation cap already bounds.</para>
 /// </remarks>

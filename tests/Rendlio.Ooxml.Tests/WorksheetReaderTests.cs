@@ -18,7 +18,7 @@ public sealed class WorksheetReaderTests
         WorksheetRunResult run = Run("<sheetData/>");
 
         run.Only.Sheet.Rows.ShouldBeEmpty();
-        run.Only.UsedRangeCells.ShouldBe(0);
+        run.Only.StatedCells.ShouldBe(0);
         run.Budget.Committed.ShouldBe(0);
         run.ExitCode.ShouldBe(0);
     }
@@ -583,25 +583,26 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
-    public void The_used_range_is_the_extent_the_cells_span_not_their_count()
+    public void A_stray_cell_in_the_last_row_and_column_counts_as_one_cell()
     {
-        // §3: "used range computed from actual cells" — and FS-12's threat T9 is precisely a
-        // sparse sheet whose *extent* is enormous. Two cells, 3 × 3 of budget.
+        // The rectangle these two span is 17,179,869,184 cells, and one letter typed at the end of a sheet
+        // cost the whole document while it was that rectangle which counted. What the file holds is two.
         WorksheetRunResult run = Run(
-            """<sheetData><row r="2"><c r="B2"><v>1</v></c></row><row r="4"><c r="D4"><v>2</v></c></row></sheetData>""");
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row></sheetData>""");
 
-        run.Only.UsedRangeCells.ShouldBe(9);
+        run.Fault.ShouldBeNull();
+        run.Only.StatedCells.ShouldBe(2);
+        run.Budget.Committed.ShouldBe(2);
+        run.Only.Sheet.Rows[^1].Cells.ShouldHaveSingleItem().Ref
+            .ShouldBe(new CellRef(CellRef.MaxRow, CellRef.MaxColumn));
     }
 
     [Fact]
-    public void A_used_range_past_the_cap_is_W8108_at_exit_4()
+    public void More_cells_than_the_cap_are_W8108_at_exit_4()
     {
-        // FS-12 §5's W8108 — "dimension accounting during parse". The cap is lowered rather than
-        // the sheet grown, so the assertion is about the accounting and not about allocating
-        // sixty million cells in a unit test.
-        WorksheetRunResult run = Run(
-            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="4"><c r="C4"><v>2</v></c></row></sheetData>""",
-            Capped(11));
+        // The cap is lowered rather than the sheet grown: the assertion is about the accounting and not about
+        // fifty million cells in a unit test.
+        WorksheetRunResult run = Run(ThreeCells, Capped(2));
 
         run.FaultCode.ShouldBe(SecurityWarnings.UsedRangeCellsExceeded);
         run.Fault.ShouldNotBeNull().Fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit);
@@ -609,29 +610,25 @@ public sealed class WorksheetReaderTests
         run.Status.ShouldBe(ReportStatus.ResourceLimit);
 
         // The message quotes the measured total and the cap that refused it (§10.4).
-        string message = run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message;
-        message.ShouldContain("12");
-        message.ShouldContain("11");
-        message.ShouldContain("RENDLIO_MAX_CELLS");
+        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message
+            .ShouldBe("Cells in the file total 3; limit is 2 (RENDLIO_MAX_CELLS)");
     }
 
     [Fact]
-    public void A_used_range_exactly_at_the_cap_is_allowed()
+    public void As_many_cells_as_the_cap_are_allowed()
     {
         // The registry row is a maximum, so the boundary belongs on the permitted side.
-        WorksheetRunResult run = Run(
-            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="4"><c r="C4"><v>2</v></c></row></sheetData>""",
-            Capped(12));
+        WorksheetRunResult run = Run(ThreeCells, Capped(3));
 
         run.Fault.ShouldBeNull();
-        run.Only.UsedRangeCells.ShouldBe(12);
+        run.Only.StatedCells.ShouldBe(3);
     }
 
     [Fact]
     public void The_cap_is_a_workbook_total_and_not_a_per_sheet_one()
     {
-        // FS-12 §5 spells the row "used-range cells (workbook total)": two sheets of nine cells
-        // each breach a cap of twelve that neither reaches alone.
+        // FS-12 §5 spells the row "cells (workbook total)": two sheets of nine cells each breach a cap of
+        // twelve that neither reaches alone.
         var budget = new UsedRangeBudget(12);
 
         budget.Commit(9);
@@ -639,24 +636,32 @@ public sealed class WorksheetReaderTests
             .Kind.ShouldBe(LimitKind.UsedRangeCells);
     }
 
-    [Fact]
-    public void The_running_extent_is_tested_before_the_cells_behind_it_are_read()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_count_is_tested_before_the_cell_behind_it_is_read(bool inOneRow)
     {
-        // The graceful half of FS-12's requirement: a sheet that crosses the cap must be refused
-        // while it is being read, not after. Asserted by the row count the reader got through —
-        // the breach lands on row 13 of a thousand, so it cannot have read the rest.
-        var body = new StringBuilder("<sheetData>");
-        for (int row = 1; row <= 1000; row++)
+        // A sheet that crosses the cap is refused while it is being read, not after: the breach lands on the
+        // thirteenth cell of a thousand, and twelve were read. In one row as well, where @r going back and
+        // forth between two columns makes a row without an end of cells, of which two are kept.
+        var body = new StringBuilder(inOneRow ? """<sheetData><row r="1">""" : "<sheetData>");
+        for (int cell = 1; cell <= 1000; cell++)
         {
-            body.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}"><v>1</v></c></row>""");
+            string number = cell.ToString(CultureInfo.InvariantCulture);
+            body.Append(
+                inOneRow
+                    ? $"""<c r="{(cell % 2 == 0 ? "B" : "A")}1"><v>1</v></c>"""
+                    : $"""<row r="{number}"><c r="A{number}"><v>1</v></c></row>""");
         }
 
-        body.Append("</sheetData>");
+        body.Append(inOneRow ? "</row></sheetData>" : "</sheetData>");
+        var recorder = new RecordingCellValueReader();
 
-        WorksheetRunResult run = Run(body.ToString(), Capped(12));
+        WorksheetRunResult run = Run(body.ToString(), Capped(12), valueReader: recorder);
 
         run.FaultCode.ShouldBe(SecurityWarnings.UsedRangeCellsExceeded);
-        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message.ShouldContain("13");
+        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message.ShouldStartWith("Cells in the file total 13;");
+        recorder.Locations.Count.ShouldBe(12);
     }
 
     [Fact]
@@ -1306,7 +1311,7 @@ public sealed class WorksheetReaderTests
 
         // §3 ignores `dimension` so a file cannot state its own extent; a `sheetData` smuggled in
         // through a branch would be that door by another route.
-        run.Only.UsedRangeCells.ShouldBe(0);
+        run.Only.StatedCells.ShouldBe(0);
 
         // §2.3 ignores this content "without warning", so refusing it is silent.
         run.Warnings.ShouldBeEmpty();
@@ -1326,7 +1331,7 @@ public sealed class WorksheetReaderTests
 
         wrappedRow.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
             .Value.ShouldBe(new CellValue.Number(7));
-        wrappedRow.Only.UsedRangeCells.ShouldBe(1);
+        wrappedRow.Only.StatedCells.ShouldBe(1);
 
         WorksheetRunResult wrappedCell = Run(
             """<sheetData><row r="1"><mc:AlternateContent><mc:Fallback><c r="A1"><v>7</v></c></mc:Fallback></mc:AlternateContent></row></sheetData>""");
@@ -1484,6 +1489,10 @@ public sealed class WorksheetReaderTests
         ResourceLimits.Defaults with { MaxUsedRangeCells = cells };
 
     private static byte[] Package(string worksheetBody) => TestPackage.WithWorksheetBody(worksheetBody);
+
+    /// <summary>Three cells that span twelve.</summary>
+    private const string ThreeCells =
+        """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="4"><c r="A4"><v>2</v></c><c r="C4"><v>3</v></c></row></sheetData>""";
 
     private static WorksheetRunResult Run(
         string worksheetBody,

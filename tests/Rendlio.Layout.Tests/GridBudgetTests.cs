@@ -193,7 +193,7 @@ public sealed class GridBudgetTests
 
         // And it is under the §5 rows that could otherwise have refused it first, which is what makes
         // this a false positive of this row rather than a workbook some other cap catches anyway: ten
-        // whole columns are 10,485,760 used-range cells, a fifth of RENDLIO_MAX_CELLS.
+        // whole columns are 10,485,760 cells on the pages, a fifth of RENDLIO_MAX_CELLS.
         (10L * CellRef.MaxRow).ShouldBe(10_485_760L);
         (10L * CellRef.MaxRow).ShouldBeLessThan(ResourceLimits.Defaults.MaxUsedRangeCells);
     }

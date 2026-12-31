@@ -107,7 +107,7 @@ public sealed class HostileFileFactoryTests
     [InlineData(HostileFileFactory.GridColumns, "XFD")]
     public void A_column_number_names_the_column_the_grid_calls_it(int column, string name)
     {
-        // The cells-cap fixture's used range is only 60,014,592 cells if XFD really is column
+        // The cells-cap fixture prints 60,014,592 cells only if XFD really is column
         // 16,384; an off-by-one here would put the fixture under the 50M cap with every other
         // assertion still green. The boundaries are where bijective base-26 goes wrong.
         HostileFileFactory.ColumnName(column).ShouldBe(name);

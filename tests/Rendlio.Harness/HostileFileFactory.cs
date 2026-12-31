@@ -99,7 +99,7 @@ internal static class HostileFileFactory
     /// <summary>A worksheet past the merged-range cap (W8104). Generated, never committed.</summary>
     internal const string MergeExplosion = "SEC/merge-explosion";
 
-    /// <summary>A sparse sheet past the used-range cell cap (W8108). Generated, never committed.</summary>
+    /// <summary>Two cells and more cells on its pages than the cell cap (W8108). Generated, never committed.</summary>
     internal const string CellsCap = "SEC/cells-cap";
 
     /// <summary>Element nesting in the deep-xml fixture — well past the 128 default (FS-12 §5).</summary>
@@ -183,16 +183,16 @@ internal static class HostileFileFactory
     /// <summary><c>mergeCell</c> entries in the merge explosion — FS-12 §Fixtures' 150k, over the 100k cap.</summary>
     internal const int MergedRanges = 150_000;
 
-    /// <summary>Columns the cells-cap fixture's used range spans: the whole grid, XFD.</summary>
+    /// <summary>Columns the cells-cap fixture prints: the whole grid, XFD.</summary>
     internal const int UsedRangeColumns = GridColumns;
 
     /// <summary>
-    /// Rows the cells-cap fixture's used range spans. The smallest count that puts the product
+    /// Rows the cells-cap fixture prints. The smallest count that puts the product
     /// past the 50M cap by a clear margin — FS-12 §Fixtures asks for 60M cells.
     /// </summary>
     internal const int UsedRangeRows = 3_663;
 
-    /// <summary>Cells in the cells-cap fixture's used range: 60,014,592, over the 50M cap.</summary>
+    /// <summary>Cells on the cells-cap fixture's pages: 60,014,592, over the 50M cap.</summary>
     internal const long UsedRangeCells = (long)UsedRangeColumns * UsedRangeRows;
 
     /// <summary>Columns in a SpreadsheetML grid (ECMA-376): the last one is <c>XFD</c>.</summary>
@@ -432,7 +432,7 @@ internal static class HostileFileFactory
 
     /// <summary>
     /// The scale/limit fixtures of FS-12 §2 T7–T9: shared strings, style records, merged ranges
-    /// and used-range cells, each built past its FS-12 §5 cap. Deliberately **not** in
+    /// and cells on the pages, each built past its FS-12 §5 cap. Deliberately **not** in
     /// <see cref="All"/> — these are the "generated" rows of FS-12 §Fixtures, tens of megabytes
     /// apiece, so their directories carry <c>README.md</c> + <c>gen.json</c> and no
     /// <c>input.xlsx</c>. Keeping them out of <see cref="All"/> is what stops
@@ -1073,8 +1073,8 @@ internal static class HostileFileFactory
     }
 
     /// <summary>
-    /// A package whose only worksheet holds two cells far apart, with a <c>dimension</c> spanning
-    /// every cell between them — FS-12's used-range cell cap (W8108).
+    /// A package whose only worksheet holds two cells far apart and prints every cell between them on a few
+    /// pages: columns a pixel wide, rows four high, at 10 % — FS-12's cell cap (W8108).
     /// </summary>
     /// <param name="columns">Columns the used range spans.</param>
     /// <param name="rows">Rows the used range spans.</param>
@@ -1197,12 +1197,11 @@ internal static class HostileFileFactory
         ArgumentOutOfRangeException.ThrowIfGreaterThan(columns, GridColumns);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(rows, GridRows);
 
-        // Sparse in the sense FS-12 §Fixtures means: two cells, and a used range spanning
-        // columns × rows of them. The far corner is a real cell, so the range is what the sheet
-        // declares *and* what its contents span — over the cap for a parser that trusts
-        // `dimension` and for one that derives the extent from the cells it reads.
+        // Two cells, and columns × rows of them on the pages. The far corner is a real cell, so without a
+        // print area the sheet prints as far as that. A sheet of ordinary cells meets the page cap long before
+        // this one; these are so small that a million of them go on a page.
         string corner = ColumnName(columns) + Number(rows);
-        return $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:{corner}"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>near</t></is></c></row><row r="{Number(rows)}"><c r="{corner}" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>""";
+        return $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:{corner}"/><sheetFormatPr defaultRowHeight="3" customHeight="1"/><cols><col min="1" max="{Number(columns)}" width="0.5" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>near</t></is></c></row><row r="{Number(rows)}"><c r="{corner}" t="inlineStr"><is><t>far</t></is></c></row></sheetData><pageSetup scale="10"/></worksheet>""";
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

@@ -30,7 +30,7 @@
       "sha256": "cc80cb57130121b4a0b04dc5366aa34ab579d57783e1ff926c2727032755814f",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576 in two blocks, and two more with their `@sqref` ranges stated out of order. It is a separate file because FS-12 §5 caps a used range at 50 000 000 cells and a sheet holding both a cell at XFD and one at row 1 048 576 spans 17 179 869 184, which the engine refuses before FS-04 sees it. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
+      "evidence": "spec/fixtures/CF/cellis-cellref/README.md §\"Two workbooks, and the reason is a product limit\" — the second workbook of that fixture, carrying FS-04 §5.1's row wrap at row 1 048 576 in two blocks, and two more with their `@sqref` ranges stated out of order. It is a separate file because a sheet holding both a cell at XFD and one at row 1 048 576 prints as far as both, tens of millions of pages, which FS-12 §5 refuses. Nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -1255,6 +1255,30 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/spill/README.md §\"Excel verdict\" — the FS-03 §8.8 workbook: three worksheets of inline-string cells over four alignment xfs, one `mergeCells` element of a single range, and one `cols` span carrying `hidden=\"1\"`. `mergeCells` sits in CT_Worksheet's sequence after `sheetData` and before `pageMargins`, and every `col` states `customWidth` beside its `width`, which is what Excel itself writes. Nothing in it is meant to be refused. Observed, not argued: tools/fixture-verdicts probe opened the committed bytes in desktop Excel 16.0.20625 with no repair prompt.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/stray-cell/input-last-row.xlsx",
+      "sha256": "6d02e0f67f9edc7254f65ea3a2cd91160986a3c77c7ec66f2a3fbbc278644a9f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/stray-cell/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-stray-cell.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/stray-cell/input-one-row-short.xlsx",
+      "sha256": "394b468cbce687df9188ab3cbf8f3821ad4f1462411a0f2b4a59a4ab43e57f0c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/stray-cell/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-stray-cell.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/LAY/stray-cell/input.xlsx",
+      "sha256": "72b573984a12735ea8d56024212e2b2d105ac4c62fec90f5a69ea8efb0828a01",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/stray-cell/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-stray-cell.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from.",
       "excelBuild": "16.0.20625"
     },
     {

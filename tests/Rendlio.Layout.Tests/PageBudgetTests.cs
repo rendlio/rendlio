@@ -97,6 +97,49 @@ public sealed class PageBudgetTests
             "W8113: Pagination reached 17179869184 pages; limit is 10000 (RENDLIO_MAX_PAGES)");
     }
 
+    [Fact]
+    public void Cells_on_the_pages_add_up_to_the_cell_cap_and_one_more_is_W8108()
+    {
+        var budget = PageBudget.For(ResourceLimits.Defaults with { MaxUsedRangeCells = 10 });
+        var place = ReportLocation.ForCell("Data", "A1:B5");
+
+        budget.CommitCells(4, place);
+        budget.CommitCells(6, place);
+        ResourceLimitException refusal = Should.Throw<ResourceLimitException>(() => budget.CommitCells(1, place));
+
+        refusal.Kind.ShouldBe(LimitKind.UsedRangeCells);
+        refusal.Fault.ExitCode.ShouldBe(4);
+        refusal.Fault.Location.ShouldBe(place);
+        refusal.Message.ShouldBe("W8108: Cells on the pages total 11; limit is 10 (RENDLIO_MAX_CELLS)");
+
+        // The pages are counted beside them and not with them.
+        budget.Committed.ShouldBe(0);
+        new PageBudget(1).CommitCells(long.MaxValue);
+    }
+
+    [Fact]
+    public void A_number_of_cells_past_a_long_is_refused_and_does_not_wrap()
+    {
+        // 2^34 pages, each with title bands of 2^34 cells: the product wraps to nothing in 64 bits.
+        long many = PageBudget.Cells(1L << 34, 1L << 34);
+        many.ShouldBe(long.MaxValue);
+        PageBudget.Cells(3, 5).ShouldBe(15);
+
+        // And so does a sum, under a cap set as high as it goes.
+        var budget = new PageBudget(1, long.MaxValue);
+        budget.CommitCells(many);
+        Should.Throw<ResourceLimitException>(() => budget.CommitCells(1)).Kind.ShouldBe(LimitKind.UsedRangeCells);
+    }
+
+    [Fact]
+    public void The_refusal_carries_the_area_that_asked_for_the_pages()
+    {
+        var place = ReportLocation.ForCell("Data", "A1:A1048576");
+
+        Should.Throw<ResourceLimitException>(() => new PageBudget(1).Commit(2, place)).Fault.Location.ShouldBe(place);
+        Should.Throw<ResourceLimitException>(() => new PageBudget(1).Commit(2)).Fault.Location.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData("de-DE")]
     [InlineData("tr-TR")]
@@ -142,6 +185,10 @@ public sealed class PageBudgetTests
         Should.Throw<ArgumentOutOfRangeException>(() => new PageBudget(10).Commit(-1));
         Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Pages(-1, 1));
         Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Pages(1, -1));
+        Should.Throw<ArgumentOutOfRangeException>(() => new PageBudget(10, -1));
+        Should.Throw<ArgumentOutOfRangeException>(() => new PageBudget(10).CommitCells(-1));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells(-1, 1));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells(1, -1));
         Should.Throw<ArgumentNullException>(() => PageBudget.For(null!));
     }
 }

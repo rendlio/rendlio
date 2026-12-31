@@ -121,7 +121,7 @@ internal sealed class MergedCellsReader
     {
         // Counted before anything is parsed or allocated, so a file declaring a hundred and fifty
         // thousand merges is refused at the cap rather than after the ranges behind it exist —
-        // the same reason UsedRangeBudget tests the extent as it grows. The tally is of declared
+        // the same reason UsedRangeBudget counts a cell before it is read. The tally is of declared
         // elements: an overlapping one still cost the parse that found it, and FS-12's own
         // SEC/merge-explosion fixture pins the count to "the declaration or the element tally".
         _declared++;

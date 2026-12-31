@@ -95,7 +95,7 @@ public sealed class OutputProtocolTests
     {
         // FS-00 §10: a resource limit is never swallowed. It becomes the report's verdict and
         // it stays available to the host for the stderr summary of FS-10 §6.
-        var limit = new ResourceLimitException(LimitKind.UsedRangeCells, 60_000_000L, 50_000_000L);
+        var limit = new ResourceLimitException(LimitKind.UsedRangeCells, "in the file", 60_000_000L, 50_000_000L);
 
         ConversionOutcome outcome = OutputProtocol.Run(
             OutputFixtures.Builder(),

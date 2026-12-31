@@ -82,7 +82,7 @@ internal static class AggregateReport
         Row(text, "Other FS-12 §5 limits", "defaults — file size " + Count(limits.MaxFileSizeBytes)
             + " B, zip entries " + Count(limits.MaxZipEntries)
             + ", uncompressed total " + Count(limits.MaxUncompressedTotal) + " B"
-            + ", used-range cells " + Count(limits.MaxUsedRangeCells));
+            + ", cells " + Count(limits.MaxUsedRangeCells));
         Row(text, "Host", Host());
         Row(text, "Build", Configuration);
         text.Append('\n');

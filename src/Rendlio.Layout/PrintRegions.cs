@@ -155,7 +155,7 @@ internal static class PrintRegions
             // only reading under which the flag can print a region the file's own area excludes.
             //
             // So W3006 cannot fire for an overridden sheet either, and that is right rather than an
-            // omission: the warning says "print area '{0}' invalid; used range substituted", and no
+            // omission: the warning says that the used range was substituted for the print area, and no
             // used range was substituted here. A sheet whose stored area is unreadable and whose
             // override is fine printed exactly what was asked for, and had nothing approximated.
             //
@@ -256,6 +256,7 @@ internal static class PrintRegions
         // — which is most of them — walks the sheet's rows not at all, and T18's union of 2 500
         // whole-column members walks them once rather than 2 500 times.
         BandEnds? ends = null;
+        var wholeSheet = new Lazy<CellRange?>(() => Automatic(sheet, styles, reach, drawings));
 
         List<CellRange> areas = new(declared.Count);
         foreach (NameArea area in declared)
@@ -280,7 +281,13 @@ internal static class PrintRegions
             // discovery task is in FS-03's Open-decisions table.
             CellRange clamped = Clamp(area.Range);
 
-            if (area.Kind is not (NameAreaKind.ColumnRange or NameAreaKind.RowRange))
+            // A rectangle that runs from the first row to the last one IS whole columns, and one from A to XFD
+            // is whole rows: Excel reads $A$1:$E$1048576 as $A:$E and prints it to the end of its content. One
+            // row short of that it is a rectangle, and all 20,165 pages of it are printed (measured, build
+            // 16.0.20625).
+            bool allRows = clamped.From.Row1 == 1 && clamped.To.Row1 == CellRef.MaxRow;
+            bool allColumns = clamped.From.Col1 == 1 && clamped.To.Col1 == CellRef.MaxColumn;
+            if (!allRows && !allColumns)
             {
                 areas.Add(clamped);
                 report.Add(
@@ -293,10 +300,15 @@ internal static class PrintRegions
             // §4.1's whole-axis rule. `$A:$H` states eight columns and no rows at all, and FS-01 §4.6
             // filled the silence with the grid's own height. Excel prints such an area from row 1 to the
             // last cell that counts in those eight columns, and all eight columns of it, empty ones too.
-            ends ??= new BandEnds(sheet, styles, reach, drawings);
-            if (ends.Trim(clamped, area.Kind) is not CellRange kept)
+            // The whole sheet names no axis at all, however it is written ($A:$XFD, $1:$1048576 or the
+            // rectangle), and prints the automatic range (measured).
+            CellRange? ended = allRows && allColumns
+                ? wholeSheet.Value
+                : (ends ??= new BandEnds(sheet, styles, reach, drawings))
+                    .Trim(clamped, allRows ? NameAreaKind.ColumnRange : NameAreaKind.RowRange);
+            if (ended is not CellRange kept)
             {
-                // Nothing in those columns counts: the member prints nothing, in Excel as here.
+                // Nothing in it counts: the member prints nothing, in Excel as here.
                 report.Add(
                     Features.F_LAY_PrintArea,
                     FeatureStatus.Rendered,
@@ -322,7 +334,10 @@ internal static class PrintRegions
                 ReportLocation.ForSheet(sheet.Name));
         }
 
-        return new SheetPrintRegions(areas, PrintRegionSource.PrintArea);
+        // The whole sheet alone is a sheet without an area to the layers behind this as well.
+        return new SheetPrintRegions(
+            areas,
+            wholeSheet.IsValueCreated && declared.Count == 1 ? PrintRegionSource.UsedRange : PrintRegionSource.PrintArea);
     }
 
     /// <summary>§4.1's whole-axis members: where the content of a band of whole columns or whole rows ends.</summary>
@@ -411,6 +426,37 @@ internal static class PrintRegions
         IDrawingFacets drawings,
         ReportBuilder report)
     {
+        // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
+        // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
+        if (Automatic(sheet, styles, reach, drawings) is not { } printed)
+        {
+            Warn(
+                report,
+                LayoutWarnings.SheetHasNoPrintableContent,
+                [sheet.Name],
+                ReportLocation.ForSheet(sheet.Name));
+            report.Add(
+                Features.F_LAY_UsedRange,
+                FeatureStatus.Rendered,
+                ReportLocation.ForSheet(sheet.Name));
+
+            return SheetPrintRegions.None;
+        }
+
+        // `rendered` in both arms: the range is faithful either way, and an empty sheet printing
+        // nothing is what the file says rather than a deviation from it. The warning above is what
+        // makes the skipped sheet visible; the status says the rule was applied as FS-03 states it.
+        report.Add(
+            Features.F_LAY_UsedRange,
+            FeatureStatus.Rendered,
+            ReportLocation.ForCell(sheet.Name, Describe(printed)));
+
+        return new SheetPrintRegions([printed], PrintRegionSource.UsedRange);
+    }
+
+    /// <summary>§4.2's block, or <see langword="null"/> when nothing on the sheet counts.</summary>
+    private static CellRange? Automatic(Sheet sheet, StyleTable styles, ITextReach reach, IDrawingFacets drawings)
+    {
         int[] shown = NextShownColumn(sheet);
         CellRange? bounds = null;
         foreach (CellRef cell in ShownCells(sheet, styles, shown).Concat(ReachedCells(sheet, shown, reach)))
@@ -444,34 +490,7 @@ internal static class PrintRegions
             Extend(ref bounds, LastFormattedRow(sheet, styles, found.To.Row1));
         }
 
-        // "No significant cells → the sheet emits zero pages, sheets[].printed=false, W3021". It is §4.2's rule
-        // and not pagination's: the same hidden rows under an explicit §4.1 print area print one blank page.
-        if (bounds is not { } used)
-        {
-            Warn(
-                report,
-                LayoutWarnings.SheetHasNoPrintableContent,
-                [sheet.Name],
-                ReportLocation.ForSheet(sheet.Name));
-            report.Add(
-                Features.F_LAY_UsedRange,
-                FeatureStatus.Rendered,
-                ReportLocation.ForSheet(sheet.Name));
-
-            return SheetPrintRegions.None;
-        }
-
-        var printed = new CellRange(new CellRef(1, 1), used.To);
-
-        // `rendered` in both arms: the range is faithful either way, and an empty sheet printing
-        // nothing is what the file says rather than a deviation from it. The warning above is what
-        // makes the skipped sheet visible; the status says the rule was applied as FS-03 states it.
-        report.Add(
-            Features.F_LAY_UsedRange,
-            FeatureStatus.Rendered,
-            ReportLocation.ForCell(sheet.Name, Describe(printed)));
-
-        return new SheetPrintRegions([printed], PrintRegionSource.UsedRange);
+        return bounds is { } used ? new CellRange(new CellRef(1, 1), used.To) : null;
     }
 
     /// <summary>Whether some row and some column of a block have extent.</summary>

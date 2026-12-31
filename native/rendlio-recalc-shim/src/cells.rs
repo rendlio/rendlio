@@ -355,6 +355,16 @@ impl Cells {
         last.map_or(0, |last| (last + 1).saturating_sub(top))
     }
 
+    /// How many columns there are across to the last one that holds something.
+    pub fn width(&self) -> u32 {
+        let (top, end) = (self.block.top, self.block.top + self.block.rows);
+        let holds = |c: &Column| {
+            c.rows.partition_point(|r| *r < end) > c.rows.partition_point(|r| *r < top)
+        };
+        let last = self.columns.iter().rev().find(|(_, column)| holds(column));
+        last.map_or(0, |(across, _)| across + 1)
+    }
+
     /// Whether it may hold something that `SUMPRODUCT` takes for 0 and the engine for a number.
     pub fn has_odd(&self) -> bool {
         self.columns.iter().any(|(_, c)| c.has_odd())
@@ -483,6 +493,9 @@ pub(crate) mod tests {
         assert_eq!(places, [(0, 2), (1, 0), (1, 1), (last.0 - 1, last.1 - 1)]);
         assert_eq!(cells.at(1, 1), &LiteralValue::Int(22));
         assert_eq!(cells.at(5, 5), &LiteralValue::Empty);
+        assert_eq!((cells.depth(), cells.width()), last);
+        let above = book.cells(0, whole.part((0, 0), (2, last.1)), read);
+        assert_eq!((above.depth(), above.width()), (2, 3));
         assert_eq!(book.cells(0, whole.part((0, 1), (2, 1)), read).filled().count(), 1);
     }
 

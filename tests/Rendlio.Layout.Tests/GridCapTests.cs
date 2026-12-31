@@ -153,7 +153,7 @@ public sealed class GridCapTests
     [Fact]
     public void A_sheet_that_breaches_both_caps_is_refused_for_its_grid_because_that_charge_comes_first()
     {
-        // T17's full-sheet area is 1 064 960 entries and 38 million pages. Under the published caps
+        // T17's full-sheet area is 1 064 958 entries and 38 million pages. Under the published caps
         // the grid row admits it and the page row refuses it (PageCapTests); under a grid cap it does
         // not fit, the grid charge — taken before either axis is cut — is the one that ends the run,
         // and no page count is ever computed.
@@ -166,7 +166,7 @@ public sealed class GridCapTests
 
         refusal.Kind.ShouldBe(LimitKind.GridEntries);
         refusal.Message.ShouldBe(
-            "W8114: Print-area grids total 1064960 rows and columns; limit is 1000000 (RENDLIO_MAX_GRID_ENTRIES)");
+            "W8114: Print-area grids total 1064958 rows and columns; limit is 1000000 (RENDLIO_MAX_GRID_ENTRIES)");
     }
 
     [Fact]
@@ -365,12 +365,12 @@ public sealed class GridCapTests
     private static DefinedName FullSheetPrintArea(int sheetIndex) => new(
         DefinedName.PrintArea,
         sheetIndex,
-        "Sheet1!$A$1:$XFD$1048576",
+        "Sheet1!$A$1:$XFC$1048575",
         [
             new NameArea(
                 "Sheet1",
                 NameAreaKind.Rectangle,
-                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))),
+                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow - 1, CellRef.MaxColumn - 1))),
         ]);
 
     /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> over one rectangle of <c>Sheet1</c>.</summary>

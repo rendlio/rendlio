@@ -105,7 +105,9 @@
          references no engine project, so a fixture's bytes cannot follow the code under test.
          Compiled in by source rather than referenced because the harness is a test project of its
          own: the same reason and the same pattern as tests/Rendlio.Text.Tests and
-         tests/Rendlio.Ooxml.Tests. -->
+         tests/Rendlio.Ooxml.Tests. HostileFileFactory writes SEC/cells-cap, which the layout refuses. -->
+    <Compile Include="..\Rendlio.Harness\DeflateBomb.cs" />
+    <Compile Include="..\Rendlio.Harness\HostileFileFactory.cs" />
     <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
   </ItemGroup>
 

@@ -29,7 +29,7 @@ internal readonly record struct CellContent(
 /// </summary>
 /// <remarks>
 /// <para>The split is where the FS itself splits. §3 owns where a cell <em>is</em> — the A1
-/// reference, the implicit-index rules, the ordering, the used-range accounting — and §4.3–§4.5
+/// reference, the implicit-index rules, the ordering, the counting of cells — and §4.3–§4.5
 /// own what it <em>holds</em>: the seven <c>@t</c> cases, the shared-string table, the error
 /// literals, the ISO date inverse, and the formula kinds. Only the second half needs the string
 /// table, so only the second half's implementation depends on it.</para>

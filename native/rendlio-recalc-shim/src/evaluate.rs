@@ -38,8 +38,14 @@ use crate::shape::{shape, takes_all, Shape};
 /// of them for each is a sixth of it. Past it a rule is refused by name, which is better than no PDF.
 pub const MOST: u64 = 2_000_000_000;
 
+const TOO_MUCH: &str = "more cells to read than the rules of a workbook may";
+
 /// What a rule may be whatever the others were.
 pub const LEAST: u64 = MOST / 100;
+
+/// How many cells the engine goes over for one question, the empty ones among them. It keeps something
+/// for each, and a file says a sheet of 17,179,869,184 cells with a single one in its last row and column.
+const WIDEST: u64 = 50_000_000;
 
 /// A value that is handed to a function or to an operator,
 const HANDED: u64 = 3;
@@ -120,7 +126,7 @@ impl Sheet<'_> {
         let [by_rule, by_all] =
             self.spent.map(|so_far| so_far.fetch_add(work, Ordering::Relaxed) + work);
         if by_rule > LEAST && by_all > MOST {
-            unanswered("more cells to read than the rules of a workbook may");
+            unanswered(TOO_MUCH);
             return Err(ExcelError::new(ExcelErrorKind::Cancelled));
         }
         Ok(())
@@ -145,8 +151,19 @@ impl Sheet<'_> {
         }
     }
 
-    /// The engine's answer to a call.
-    fn called(&self, name: &str, given: Vec<Given>, at: At) -> Result<Given, ExcelError> {
+    /// The engine's answer to a call. It goes over a range to the last row that is used and over every
+    /// column that is named. What passes over an empty cell is handed only the part that holds something.
+    fn called(&self, name: &str, mut given: Vec<Given>, at: At) -> Result<Given, ExcelError> {
+        if matches!(
+            name,
+            "SUM" | "MIN" | "MAX" | "AVERAGE" | "COUNT" | "COUNTA" | "MEDIAN" | "LARGE" | "SMALL"
+        ) {
+            to_the_last(&mut given);
+        }
+        // Of these the engine looks at the size alone.
+        if !matches!(name, "ROW" | "COLUMN" | "ROWS" | "COLUMNS") {
+            no_wider(&given, WIDEST)?;
+        }
         let args = given.into_iter().map(Given::node).collect();
         self.ask(&call(name, args), at).map(Given::of)
     }
@@ -359,19 +376,12 @@ impl Sheet<'_> {
         if !asked.iter().all(is_same) || asked.iter().any(is_nothing) {
             return Ok(Given::One(error(ExcelErrorKind::Value)));
         }
+        // What is after the last cell with something in it is 0. Of the others a value is made of each, and
+        // ten million of them are a gigabyte.
+        to_the_last(&mut asked);
+        no_wider(&asked, WIDEST / 5)?;
         if asked.iter().all(|given| matches!(given, Given::Cells(cells) if !cells.has_odd())) {
             return self.called("SUMPRODUCT", asked, at);
-        }
-        // What is below the last cell with something in it is 0.
-        let depth = |given: &Given| match given {
-            Given::Cells(cells) => cells.depth(),
-            other => other.size().0 as u32,
-        };
-        let deepest = asked.iter().map(depth).max().unwrap_or(0).max(1);
-        for given in &mut asked {
-            if let Given::Cells(cells) = given {
-                cells.block.rows = cells.block.rows.min(deepest);
-            }
         }
         self.spend(asked.iter().map(Given::spread_size).sum(), HANDED)?;
         let zeroed = |given| answer("RENDLIO.ZEROED", vec![given], self.dates);
@@ -440,6 +450,16 @@ impl Sheet<'_> {
                 criteria::answer(name, given, self.dates, |b| self.cells(b), look).map(Given::One)
             }
             "SUM" | "AVERAGE" => sum(name == "AVERAGE", given).map(Given::One),
+            // An empty text is blank too.
+            "COUNTBLANK" => match given {
+                [Given::Cells(cells)] => {
+                    let is_blank =
+                        |v: &LiteralValue| matches!(v, LiteralValue::Text(t) if t.is_empty());
+                    let held = cells.filled().filter(|(_, _, v)| !is_blank(v)).count() as u64;
+                    Some(Given::One(LiteralValue::Number((cells.block.count() - held) as f64)))
+                }
+                _ => None,
+            },
             "RANK" => match given.get(1)? {
                 Given::Cells(among) => Some(Given::One(self.rank(given, among))),
                 _ => None,
@@ -555,6 +575,35 @@ impl Sheet<'_> {
             Err(e) => e,
         }))
     }
+}
+
+/// Ends the ranges, all of them alike, where the last of them holds something.
+fn to_the_last(given: &mut [Given]) {
+    let end = |given: &Given| match given {
+        Given::Cells(cells) => (cells.depth(), cells.width()),
+        other => (other.size().0 as u32, other.size().1 as u32),
+    };
+    let ends = given.iter().map(end);
+    let (rows, columns) = ends.fold((1, 1), |all, one| (all.0.max(one.0), all.1.max(one.1)));
+    for one in given {
+        if let Given::Cells(cells) = one {
+            cells.block.rows = cells.block.rows.min(rows);
+            cells.block.columns = cells.block.columns.min(columns);
+        }
+    }
+}
+
+/// Refuses ranges of more than `most` cells, counted down to the last row that is used.
+fn no_wider(given: &[Given], most: u64) -> Result<(), ExcelError> {
+    let over = |given: &Given| match given {
+        Given::Cells(cells) => u64::from(cells.depth()) * u64::from(cells.block.columns),
+        _ => 0,
+    };
+    if given.iter().map(over).sum::<u64>() > most {
+        unanswered(TOO_MUCH);
+        return Err(ExcelError::new(ExcelErrorKind::Cancelled));
+    }
+    Ok(())
 }
 
 /// `SUM` and `AVERAGE`: the numbers one after the other, a range row by row. The engine adds a

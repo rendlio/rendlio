@@ -1,0 +1,21 @@
+{
+  "build": "16.0.20625",
+  "workbooks": {
+    "input.xlsx": {
+      "Area": 1,
+      "TwoAreas": 2,
+      "LastColumn": 1,
+      "AllRows": 1,
+      "AllColumns": 1,
+      "AllCells": 1,
+      "Bold": 1,
+      "Column": 1
+    },
+    "input-last-row.xlsx": {
+      "LastRow": 20972
+    },
+    "input-one-row-short.xlsx": {
+      "OneRowShort": 20972
+    }
+  }
+}

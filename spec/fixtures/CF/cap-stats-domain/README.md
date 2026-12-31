@@ -36,10 +36,9 @@ the used range "from actual cells", so a big rectangle with nothing in it has a 
 and this fixture would assert nothing at all. `SEC/cells-cap` makes the same argument for the same
 reason; this is the FS-04 half of it.
 
-**300 rows, not 3,663.** The rectangle has to be over FS-04 §8's four-million cap *and* under
-FS-12 §5's fifty-million used-range cap — a bigger one is refused by the parse (W8108, exit 4) and
-never reaches FS-04 at all. 4,915,200 clears the first by 23 % and the second by an order of
-magnitude, and `CapFixtureTests.The_container_guards_pass_every_cap_fixture_through_to_FS_04`
+**300 rows, not 3,663.** The rectangle has to be over FS-04 §8's four-million cap *and* under the
+fifty million cells FS-12 §5 lets a workbook print, so that no other limit is met. 4,915,200 clears the
+first by 23 % and the second by an order of magnitude, and `CapFixtureTests.The_container_guards_pass_every_cap_fixture_through_to_FS_04`
 asserts both sides of that from the parsed used range.
 
 **It breaches one cap.** One rule (against 65,536) and 4,915,200 rule-by-cell pairs (against

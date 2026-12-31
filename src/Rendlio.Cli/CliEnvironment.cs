@@ -219,7 +219,7 @@ internal static class CliEnvironment
         LimitKind.ImagesPerSheet => "images per sheet",
         LimitKind.ImagePixels => "pixels per image decode",
         LimitKind.Sheets => "sheet count",
-        LimitKind.UsedRangeCells => "used-range cells (workbook total)",
+        LimitKind.UsedRangeCells => "cells (workbook total)",
         LimitKind.Pages => "pages (workbook total)",
         LimitKind.GridEntries => "grid entries (workbook total)",
         LimitKind.EditedPixels => "pixels of edited pictures (workbook total)",

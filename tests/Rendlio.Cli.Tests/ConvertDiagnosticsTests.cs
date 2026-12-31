@@ -116,6 +116,39 @@ public sealed class ConvertDiagnosticsTests
             "and the override env/flag beside it.");
     }
 
+    [Fact]
+    public void Where_a_range_asks_for_too_much_the_line_names_it_and_the_remedy_is_a_smaller_range()
+    {
+        // A letter typed by mistake in the last row of a sheet: raising the limit prints twenty thousand empty
+        // pages, and the cell is what the person has to find.
+        var range = ReportLocation.ForCell("My data", "A1:E1048576");
+
+        string pages = Said(ResourceLimitException.At(range, LimitKind.Pages, 20_972L, 10_000L));
+        pages.ShouldContain(
+            "Pagination reached 20972 pages; limit is 10000 (RENDLIO_MAX_PAGES) at My data!A1:E1048576 [W8113]");
+        pages.ShouldContain(ConvertCommand.Remedy.Range);
+        pages.ShouldNotContain(ConvertCommand.Remedy.Limit);
+
+        string cells = Said(
+            ResourceLimitException.At(range, LimitKind.UsedRangeCells, "on the pages", 60_014_592L, 50_000_000L));
+        cells.ShouldContain("(RENDLIO_MAX_CELLS) at My data!A1:E1048576 [W8108]");
+        cells.ShouldContain(ConvertCommand.Remedy.Range);
+
+        // As many cells in the file itself are no matter of a range.
+        string stated = Said(
+            new ResourceLimitException(LimitKind.UsedRangeCells, "in the file", 60_014_592L, 50_000_000L));
+        stated.ShouldContain("(RENDLIO_MAX_CELLS) [W8108]");
+        stated.ShouldContain(ConvertCommand.Remedy.Limit);
+        stated.ShouldNotContain(ConvertCommand.Remedy.Range);
+    }
+
+    private static string Said(ResourceLimitException refusal)
+    {
+        using var diagnostics = new StringWriter();
+        ConvertCommand.Describe(diagnostics, Ended(refusal), CliRun.Host);
+        return diagnostics.ToString();
+    }
+
     /// <summary>The cap value the control breaches, in the bytes FS-12 §5 counts.</summary>
     private const long OneByte = 1L;
 

@@ -58,7 +58,8 @@ heap records and as many `F-LAY-row-hidden` report calls — and the union asks 
 At the forty-odd bytes a `RowMetric` occupies, the union is on the order of 100 GB of records, all of
 one sheet and therefore all retained at once (`SheetPages` holds every area's grid of a sheet until
 that sheet's pages are built) — asked of a file of a few kilobytes. Nothing else in FS-12 §5 sees it:
-`RENDLIO_MAX_PAGES` counts 2,500, `RENDLIO_MAX_CELLS` counts two, `RENDLIO_MAX_MEMORY` is unset by
+`RENDLIO_MAX_PAGES` counts 2,500, `RENDLIO_MAX_CELLS` counts two in the file and 5,000 on the pages
+(every row but two is hidden), `RENDLIO_MAX_MEMORY` is unset by
 default and not consulted inside the layout stage, and `RENDLIO_TIMEOUT` reaches it only as §8's
 process-termination backstop, by which time tens of gigabytes are committed. That is the whole threat,
 and it is T17's shape reached by a different door: a tiny file asking for an enormous amount of work,

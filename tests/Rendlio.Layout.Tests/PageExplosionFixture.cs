@@ -6,23 +6,23 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/SEC/page-explosion</c>: FS-12 §2 T17's workbook — one
-/// cell, and an explicit print area over the whole addressable sheet.
+/// cell, and an explicit print area over the whole addressable sheet but its last row and column.
 /// </summary>
 /// <remarks>
 /// <para><b>Generated, not committed — the <c>SEC/cells-cap</c> argument.</b> The package is a few
 /// kilobytes and would fit in the tree; it is generated because the hostility <em>is</em> the one
-/// parameter — <c>$A$1:$XFD$1048576</c> — and a <c>gen.json</c> puts that string in front of a
+/// parameter — <c>$A$1:$XFC$1048575</c> — and a <c>gen.json</c> puts that string in front of a
 /// reader where a ZIP container would bury it. FS-12 §Fixtures marks the row "(generated)", and a
 /// committed workbook would also owe <c>spec/excel-verdicts.json</c> a row probed against a real
 /// Excel, which a fixture whose subject is a page count has no use for.</para>
 /// <para><b>Nothing here reads the engine.</b> The addresses and the extent are ECMA-376's — the
-/// sheet's last column is XFD and its last row 1 048 576 — and the cap the workbook is measured
+/// sheet's last column is XFD and its last row 1 048 576, and one short of each, because all rows of a sheet
+/// are whole columns and end with their content (FS-03 §4.1) — and the cap the workbook is measured
 /// against comes from <c>ResourceLimitRegistry</c> at assertion time, so the generator cannot be
 /// tuned to the limit it is meant to breach. Written over <c>Rendlio.Harness.ZipBuilder</c> and
 /// packed stored, like every generated fixture in the tree (<c>spec/fixtures/README.md</c>).</para>
 /// <para><b>Everything else about the package is ordinary, deliberately.</b> One worksheet with one
-/// number at A1, so FS-01 §3's used range is one cell and FS-12 §5's fifty-million-cell cap is
-/// nowhere near; a <c>sheetFormatPr</c> stating <c>defaultRowHeight="15"</c>, so the row height the
+/// number at A1, so FS-12 §5's fifty-million-cell cap is nowhere near in the file; a <c>sheetFormatPr</c> stating <c>defaultRowHeight="15"</c>, so the row height the
 /// page count is derived from is the file's rather than a font metric's; no <c>cols</c> and no
 /// <c>pageSetup</c>, so the column width and the paper are FS-03 §2.3's and §5.1's defaults. A
 /// workbook hostile in a second way would be refused for the other reason, and the assertion would
@@ -36,17 +36,17 @@ internal static class PageExplosionFixture
     /// <summary>The one sheet the workbook declares.</summary>
     internal const string SheetName = "Sheet1";
 
-    /// <summary>The print area, absolute and unqualified: the whole addressable grid.</summary>
-    internal const string PrintArea = "$A$1:$XFD$1048576";
+    /// <summary>The print area, absolute and unqualified: the addressable grid but its last row and column.</summary>
+    internal const string PrintArea = "$A$1:$XFC$1048575";
 
     /// <summary>The <c>definedName</c>'s text as the workbook part spells it — sheet-qualified.</summary>
     internal const string PrintAreaText = SheetName + "!" + PrintArea;
 
-    /// <summary>Columns the area spans: A through XFD, the sheet's whole width.</summary>
-    internal const int PrintAreaColumns = 16_384;
+    /// <summary>Columns the area spans: A through XFC.</summary>
+    internal const int PrintAreaColumns = 16_383;
 
-    /// <summary>Rows the area spans: 1 through 1 048 576, the sheet's whole height.</summary>
-    internal const int PrintAreaRows = 1_048_576;
+    /// <summary>Rows the area spans: 1 through 1 048 575.</summary>
+    internal const int PrintAreaRows = 1_048_575;
 
     /// <summary>The <c>sheetFormatPr/@defaultRowHeight</c> the worksheet states, in points.</summary>
     internal const double DefaultRowHeightPt = 15.0;

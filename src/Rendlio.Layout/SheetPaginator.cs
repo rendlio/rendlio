@@ -172,7 +172,8 @@ internal static class SheetPaginator
     /// <param name="pageBudget">
     /// FS-12 §5's page budget for the run (<c>RENDLIO_MAX_PAGES</c>), charged with each area's page
     /// count before that area's pages are built. One instance per workbook, because the cap is a
-    /// workbook total — <see cref="LayoutEngine"/> creates it once per <see cref="ILayoutEngine.Layout"/>.
+    /// workbook total — <see cref="LayoutEngine"/> creates it once per <see cref="ILayoutEngine.Layout"/>. The
+    /// cells those pages draw (<c>RENDLIO_MAX_CELLS</c>) are charged to it as well.
     /// </param>
     /// <param name="gridBudget">
     /// FS-12 §5's grid budget for the run (<c>RENDLIO_MAX_GRID_ENTRIES</c>), charged with the rows and
@@ -201,7 +202,8 @@ internal static class SheetPaginator
     /// <exception cref="ResourceLimitException">
     /// The print areas' grids pass FS-12 §5's grid cap — W8114, thrown before any grid of this sheet
     /// exists — or the workbook's page count passes its page cap — W8113, thrown before any page of the
-    /// breaching area exists. Both <c>resource-limit</c>, exit 4.
+    /// breaching area exists — or those pages draw more cells than its cell cap allows — W8108, at the same
+    /// moment. All <c>resource-limit</c>, exit 4.
     /// </exception>
     internal static SheetPages Paginate(
         Sheet sheet,
@@ -397,10 +399,15 @@ internal static class SheetPaginator
             // of the area is recorded past this point either — a `rendered` F-LAY-pagination
             // occurrence for pages that never existed would be the report claiming work the run did
             // not do.
+            var place = ReportLocation.ForCell(sheet.Name, Describe(area));
             long pageCount = PageBudget.Pages(strips.Count, bands.Count);
-            pageBudget.Commit(pageCount - (floors?[index] ?? 0L));
+            pageBudget.Commit(pageCount - (floors?[index] ?? 0L), place);
 
-            report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, ReportLocation.ForCell(sheet.Name, Describe(area)));
+            // And the cells those pages draw, on the same terms: a file can ask for few pages and for many
+            // million cells on them (FS-12 §2 T9).
+            pageBudget.CommitCells(PageBudget.Cells(columns.Drawn(strips), rows.Drawn(bands)), place);
+
+            report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, place);
             areas.Add(new AreaPages(
                 index,
                 area,
@@ -480,7 +487,7 @@ internal static class SheetPaginator
             rows[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
 
             floors[index] = FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight);
-            pageBudget.Commit(floors[index]);
+            pageBudget.Commit(floors[index], ReportLocation.ForCell(sheet.Name, Describe(area)));
         }
 
         return (grids, columns, rows, floors);

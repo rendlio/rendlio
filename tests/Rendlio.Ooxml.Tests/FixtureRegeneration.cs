@@ -86,8 +86,8 @@ public sealed class FixtureRegeneration
 
     /// <summary>
     /// The same opt-in for the FS-04 CF fixtures. Like the STY ones, a directory here may hold more
-    /// than one workbook — <c>CF/cellis-cellref</c> needs a second for the row wrap, which FS-12
-    /// §5's used-range cap forbids sharing a sheet with the column wrap — so the writer walks the
+    /// than one workbook — <c>CF/cellis-cellref</c> needs a second for the row wrap, which
+    /// would print tens of millions of pages in one sheet with the column wrap — so the writer walks the
     /// generator's file list.
     /// </summary>
     [Fact]

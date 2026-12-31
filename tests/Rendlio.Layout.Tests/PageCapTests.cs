@@ -156,7 +156,7 @@ public sealed partial class PageCapTests
     public void A_full_sheet_explicit_print_area_is_refused_at_the_published_cap_before_a_page_exists()
     {
         // FS-12 §2 T17 over a hand-built model: one cell, and `_xlnm.Print_Area` over
-        // $A$1:$XFD$1048576, which FS-03 §4.1 prints untrimmed. Under the published cap the
+        // $A$1:$XFC$1048575, which FS-03 §4.1 prints untrimmed. Under the published cap the
         // pagination reaches tens of millions of pages and none of them is built — the grid and the
         // two axis passes are linear in the area's extent, and what they would have multiplied to
         // is refused instead of allocated. The exact count is PageExplosionFixtureTests' to derive;
@@ -181,7 +181,7 @@ public sealed partial class PageCapTests
         // §4 decided the area — the whole sheet — and §6 never emitted for it.
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
-            .ShouldBe([ReportLocation.ForCell("Sheet1", "A1:XFD1048576")]);
+            .ShouldBe([ReportLocation.ForCell("Sheet1", "A1:XFC1048575")]);
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).ShouldBeNull();
         report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldBeNull();
     }
@@ -260,7 +260,7 @@ public sealed partial class PageCapTests
     {
         // FS-12 §5's invariant for T17, stated over a union: a breaching area allocates "nothing
         // beyond its grid and its two axis passes — linear in THE AREA'S extent, not in the
-        // product". Restating $A$1:$XFD$1048576 K times is ~2.5 KB of defined-name text and nothing
+        // product". Restating $A$1:$XFC$1048575 K times is ~2.5 KB of defined-name text and nothing
         // caps the union's cardinality, so if the engine measured every rectangle before charging
         // any of them, K would multiply the memory behind a verdict that area 0 already settled.
         //
@@ -394,6 +394,7 @@ public sealed partial class PageCapTests
 
             refusal.Fault.Code.ShouldBe(SecurityWarnings.PagesExceeded);
             refusal.Fault.ExitCode.ShouldBe(4);
+            refusal.Fault.Location.ShouldBe(ReportLocation.ForCell("Sheet1", "A1:XFC1048575"));
             cheapest = Math.Min(cheapest, spent);
             message = refusal.Message;
         }
@@ -404,11 +405,11 @@ public sealed partial class PageCapTests
     /// <summary>FS-12 §2 T17's rectangle, restated <paramref name="k"/> times in one sheet-scoped name.</summary>
     private static DefinedName FullSheetUnion(int sheetIndex, int k)
     {
-        var whole = new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn));
+        var whole = new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow - 1, CellRef.MaxColumn - 1));
         return new DefinedName(
             DefinedName.PrintArea,
             sheetIndex,
-            string.Join(',', Enumerable.Repeat("Sheet1!$A$1:$XFD$1048576", k)),
+            string.Join(',', Enumerable.Repeat("Sheet1!$A$1:$XFC$1048575", k)),
             [.. Enumerable.Repeat(new NameArea("Sheet1", NameAreaKind.Rectangle, whole), k)]);
     }
 
@@ -452,12 +453,12 @@ public sealed partial class PageCapTests
     private static DefinedName FullSheetPrintArea(int sheetIndex) => new(
         DefinedName.PrintArea,
         sheetIndex,
-        "Sheet1!$A$1:$XFD$1048576",
+        "Sheet1!$A$1:$XFC$1048575",
         [
             new NameArea(
                 "Sheet1",
                 NameAreaKind.Rectangle,
-                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))),
+                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow - 1, CellRef.MaxColumn - 1))),
         ]);
 
     /// <summary>

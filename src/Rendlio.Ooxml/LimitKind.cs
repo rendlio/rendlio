@@ -55,7 +55,7 @@ public enum LimitKind
     /// <summary>Sheet count, <c>RENDLIO_MAX_SHEETS</c> (W8107).</summary>
     Sheets,
 
-    /// <summary>Used-range cells, <c>RENDLIO_MAX_CELLS</c> (W8108).</summary>
+    /// <summary>Cells: those the file states, and those its pages draw, <c>RENDLIO_MAX_CELLS</c> (W8108).</summary>
     UsedRangeCells,
 
     /// <summary>

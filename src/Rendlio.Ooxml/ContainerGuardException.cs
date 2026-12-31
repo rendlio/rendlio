@@ -40,12 +40,20 @@ public sealed class ResourceLimitException : ContainerGuardException
     /// <exception cref="ArgumentNullException"><paramref name="messageArgs"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a declared value.</exception>
     public ResourceLimitException(LimitKind kind, params object?[] messageArgs)
+        : this(location: null, kind, messageArgs)
+    {
+    }
+
+    private ResourceLimitException(ReportLocation? location, LimitKind kind, object?[] messageArgs)
         : base(
             new GuardFault(
                 ResourceLimitRegistry.For(kind).WarningCode,
                 WarningSeverity.Error,
                 TerminalCondition.ResourceLimit,
-                messageArgs ?? throw new ArgumentNullException(nameof(messageArgs))),
+                messageArgs ?? throw new ArgumentNullException(nameof(messageArgs)))
+            {
+                Location = location,
+            },
             SecurityWarnings.Messages)
     {
         Kind = kind;
@@ -53,6 +61,16 @@ public sealed class ResourceLimitException : ContainerGuardException
 
     /// <summary>The registry row that was breached.</summary>
     public LimitKind Kind { get; }
+
+    /// <summary>Creates the exception for a limit breached by one place of the workbook.</summary>
+    /// <param name="location">What the quantity was counted over, or <see langword="null"/> where nobody can say.</param>
+    /// <param name="kind">Which registry row was breached.</param>
+    /// <param name="messageArgs">Arguments for the row's warning template, in template order.</param>
+    /// <returns>The exception, ready to throw.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageArgs"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a declared value.</exception>
+    public static ResourceLimitException At(ReportLocation? location, LimitKind kind, params object?[] messageArgs) =>
+        new(location, kind, messageArgs);
 
     /// <summary>
     /// Creates the exception for a breached wall-clock deadline (FS-12 §8, W8109). The only

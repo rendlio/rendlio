@@ -1392,6 +1392,47 @@ fn past_the_limit_no_other_pattern_goes_through_the_texts() {
     assert!((1..=pass).contains(&too_much), "{too_much}");
 }
 
+/// A single cell far down or far across a sheet costs a rule over the whole sheet no more than what it
+/// holds. The engine went over every empty cell before it, column by column to the last one there is: it
+/// took gigabytes and came to no end. Where that is still what a question comes to, the rule is refused.
+#[test]
+fn a_far_cell_does_not_make_a_rule_read_the_empty_cells_before_it() {
+    let near = [(1, 1, 4.0), (2, 1, 2.0), (3, 1, 8.0)];
+    let with = |far| {
+        let cells: Vec<_> = near.into_iter().chain([far]).collect();
+        Session::open(&options(), &numeric_workbook(&cells, wire::DATE_SYSTEM_1900))
+    };
+    let s = with((1_048_576, 5, 16.0));
+    for (text, expected) in [
+        ("MAX($A$1:$XFD$1048576)", 16.0),
+        ("MIN($A:$XFD)", 2.0),
+        ("COUNT($1:$1048576)", 4.0),
+        ("COUNTA($A:$XFD)", 4.0),
+        ("MEDIAN($A:$XFD)", 6.0),
+        ("LARGE($A:$XFD,2)", 8.0),
+        ("SMALL($A:$XFD,2)", 4.0),
+        ("SUMPRODUCT($A:$XFD)", 30.0),
+        ("COUNTBLANK($A:$XFD)", 17_179_869_180.0),
+        ("COUNTBLANK($B$1:$C$9)", 18.0),
+        ("ROWS($A:$XFD)", 1_048_576.0),
+    ] {
+        assert_eq!(number_at_a1(&s, text), expected, "{text}");
+    }
+
+    let corner = (1_048_576, 16_384, 16.0);
+    let s = with(corner);
+    assert_eq!(number_at_a1(&s, "SUM($A:$XFD)"), 30.0);
+    assert_eq!(number_at_a1(&s, "COUNTBLANK($A:$XFD)"), 17_179_869_180.0);
+    assert_eq!(number_at_a1(&s, "MAX($A$1:$XFD$9)"), 8.0);
+    for (far, text) in [(corner, "MAX($A:$XFD)"), ((1_048_576, 11, 16.0), "SUMPRODUCT($A:$XFD)")] {
+        let s = with(far);
+        let (status, _) = s.call((1, 1), Expression::Text(text), &[(1, 1)]);
+        assert_eq!(status, ERR_REFUSED, "{text}");
+        let said = last_error(s.engine);
+        assert!(said.starts_with("more cells to read than"), "{said}");
+    }
+}
+
 /// An error value is a value, and a kind that the engine's value model has and this wire does not is a
 /// fault that names the cell.
 #[test]

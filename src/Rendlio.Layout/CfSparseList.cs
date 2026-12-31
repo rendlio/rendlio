@@ -4,7 +4,7 @@ namespace Rendlio.Layout;
 /// A lookup into one of FS-01 §4.1's sparse ascending lists — a sheet's rows, or a row's cells.
 /// </summary>
 /// <remarks>
-/// The module's whole indexing strategy, which is to build none: FS-12 §5 caps a used range at four
+/// The module's whole indexing strategy, which is to build none: FS-12 §5 lets a file state fifty
 /// million cells, and a per-sheet address map of that size would be paid for by every sheet whether
 /// or not it carries a single CF rule. This is the search behind §4's statistics walk — the row and
 /// column bounds it starts each range at, in <see cref="CfRangeStatistics"/>.

@@ -75,9 +75,9 @@ public sealed class PageExplosionFixtureTests
         parameters["printAreaRows"]!.GetValue<int>().ShouldBe(PageExplosionFixture.PrintAreaRows);
         parameters["defaultRowHeightPt"]!.GetValue<double>().ShouldBe(PageExplosionFixture.DefaultRowHeightPt);
 
-        // The two extents are ECMA-376's, which is what "the whole addressable sheet" means.
-        PageExplosionFixture.PrintAreaColumns.ShouldBe(CellRef.MaxColumn);
-        PageExplosionFixture.PrintAreaRows.ShouldBe(CellRef.MaxRow);
+        // One short of ECMA-376's extents: over all of them the area would be the automatic range.
+        PageExplosionFixture.PrintAreaColumns.ShouldBe(CellRef.MaxColumn - 1);
+        PageExplosionFixture.PrintAreaRows.ShouldBe(CellRef.MaxRow - 1);
 
         JsonObject expect = gen["expect"]!.AsObject();
         expect["warning"]!.GetValue<string>().ShouldBe(SecurityWarnings.PagesExceeded);
@@ -86,7 +86,7 @@ public sealed class PageExplosionFixtureTests
     }
 
     [Fact]
-    public void The_generated_workbook_parses_clean_and_its_print_area_is_the_whole_sheet()
+    public void The_generated_workbook_parses_clean_and_its_print_area_is_nearly_the_whole_sheet()
     {
         // Hostile in exactly one way. Every FS-12 §5 parse-time guard passed — the parse returned a
         // model rather than a ResourceLimitException — and nothing about the package earned a
@@ -110,7 +110,7 @@ public sealed class PageExplosionFixtureTests
 
         NameArea area = name.Areas.ShouldHaveSingleItem();
         area.Kind.ShouldBe(NameAreaKind.Rectangle);
-        area.Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn)));
+        area.Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow - 1, CellRef.MaxColumn - 1)));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class PageExplosionFixtureTests
 
         // The count quoted is the cross product §6.3 would have emitted, derived here from FS-03's
         // own defaults rather than read back from the engine: ten 48-pt columns to a strip and
-        // forty-five 15-pt rows to a band on Letter, over the whole addressable sheet.
+        // forty-five 15-pt rows to a band on Letter, over nearly the whole addressable sheet.
         long expected = ExpectedPages();
         expected.ShouldBe(40_628_331L);
         refusal.Message.ShouldBe(string.Create(
@@ -145,7 +145,7 @@ public sealed class PageExplosionFixtureTests
         // is not, so nothing claims pages that were never built.
         CompatibilityReport report = LayoutReport.Seal(builder);
         report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Rendered)!.Locations
-            .ShouldBe([ReportLocation.ForCell(PageExplosionFixture.SheetName, "A1:XFD1048576")]);
+            .ShouldBe([ReportLocation.ForCell(PageExplosionFixture.SheetName, "A1:XFC1048575")]);
         report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered).ShouldBeNull();
         report.Feature(Features.F_LAY_PageOrder, FeatureStatus.Rendered).ShouldBeNull();
     }

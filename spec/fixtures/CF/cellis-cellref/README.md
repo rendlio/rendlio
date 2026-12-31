@@ -47,12 +47,10 @@ expected the first range to be the anchor, and six cells that Excel leaves alone
 | `D3 D2` @3 | `E1` | the anchor is D2: D2 reads E1 and D3 the empty E2, and neither matches |
 | `F3 F2` @4 | `E1` | the same with 0 in F2 |
 
-It is a separate file because **FS-12 §5 caps a used range at 50 000 000 cells** and the reader
-measures the bounding box of the cells a sheet actually states. The column wrap needs a cell at
-XFD; the row wrap needs one at row 1 048 576; a sheet holding both spans 16 384 × 1 048 576 =
-**17 179 869 184** cells and the engine refuses the package with `W8108` before FS-04 sees it. Each
-is cheap alone (4 × 16 384 here, 1 048 576 × 6 there) and neither can be dropped — §5.1 states both
-bounds.
+It is a separate file because **a sheet prints as far as its last cell** (FS-03 §4.2). The column wrap
+needs a cell at XFD; the row wrap needs one at row 1 048 576; a sheet holding both asks for tens of
+millions of pages, and the engine refuses it with `W8113` (FS-12 §5). Neither can be dropped — §5.1
+states both bounds.
 
 The shift is never negative in a workbook, because the anchor is the smallest row and the smallest
 column of the rule's ranges. `tests/Rendlio.Layout.Tests/CfCellIsTests.cs` pins the arithmetic on both

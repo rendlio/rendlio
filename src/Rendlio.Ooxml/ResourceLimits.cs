@@ -39,7 +39,10 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxImagesPerSheet">Images per sheet (W8105).</param>
 /// <param name="MaxImagePixels">Pixels per image decode (W8106).</param>
 /// <param name="MaxSheets">Sheet count (W8107).</param>
-/// <param name="MaxUsedRangeCells">Used-range cells across the workbook (W8108).</param>
+/// <param name="MaxUsedRangeCells">
+/// Cells across the workbook (W8108): of those the file states, and again of those its pages draw. No longer the
+/// rectangle of the used range, after which it is named.
+/// </param>
 /// <param name="MaxPages">
 /// Pages the workbook paginates to, summed across its sheets and print areas (W8113; FS-03 §6.3).
 /// </param>

@@ -511,7 +511,7 @@ public sealed class PrintRegionsTests
         CompatibilityReport report = LayoutReport.Seal(builder);
         ReportWarning warning = report.Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe($"Print area '{AreaText}' invalid; used range substituted");
+        warning.Message.ShouldBe($"Print area '{AreaText}' is no plain range and was not read; used range substituted");
 
         FeatureEntry entry = report.Feature(Features.F_LAY_PrintArea, FeatureStatus.Approximated).ShouldNotBeNull();
         entry.Count.ShouldBe(1);
@@ -614,10 +614,12 @@ public sealed class PrintRegionsTests
     public void A_print_area_past_the_sheet_limits_is_clamped_to_them()
     {
         // "Ranges are clamped to sheet limits (XFD / 1048576)." A NameArea a parse produced is
-        // already inside them; this is the clamp §4.1 asks this module for, on a range built by
-        // hand the way a caller other than the parser could.
+        // already inside them; this is the clamp §4.1 asks this module for, on ranges built by
+        // hand the way a caller other than the parser could. Two of them, because one past all four
+        // limits is the whole sheet, and that is no rectangle.
+        var before = new CellRange(new CellRef(Row1: 0, Col1: 0), new CellRef(Row1: 4, Col1: 7));
         var beyond = new CellRange(
-            new CellRef(Row1: 0, Col1: 0),
+            new CellRef(Row1: 5, Col1: 5),
             new CellRef(Row1: CellRef.MaxRow + 500, Col1: CellRef.MaxColumn + 7));
 
         DefinedName[] names =
@@ -625,18 +627,16 @@ public sealed class PrintRegionsTests
             new DefinedName(
                 DefinedName.PrintArea,
                 LocalSheetId: 0,
-                "Sheet1!$A$1:$XFD$1048576",
-                [new NameArea("Sheet1", NameAreaKind.Rectangle, beyond)]),
+                "Sheet1!$A$1:$G$4,Sheet1!$E$5:$XFD$1048576",
+                [
+                    new NameArea("Sheet1", NameAreaKind.Rectangle, before),
+                    new NameArea("Sheet1", NameAreaKind.Rectangle, beyond),
+                ]),
         ];
 
         SheetPrintRegions regions = Run(Of([PlainRow(1, TestSheets.Text("A1", "x"))]), LayoutReport.Builder(), names);
 
-        regions.Areas.ShouldBe(
-        [
-            new CellRange(
-                new CellRef(1, 1),
-                new CellRef(CellRef.MaxRow, CellRef.MaxColumn)),
-        ]);
+        regions.Areas.ShouldBe([Range("A1", "G4"), Range("E5", "XFD1048576")]);
     }
 
     [Fact]
@@ -927,7 +927,8 @@ public sealed class PrintRegionsTests
 
         ReportWarning warning = LayoutReport.Seal(builder)
             .Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Print area 'Second!$B$2:#REF!' invalid; used range substituted");
+        warning.Message.ShouldBe(
+            "Print area 'Second!$B$2:#REF!' is no plain range and was not read; used range substituted");
         warning.Location.ShouldBe(ReportLocation.ForSheet("Second"));
     }
 
@@ -956,7 +957,7 @@ public sealed class PrintRegionsTests
         regions.Areas.ShouldBe([Range("A1", "C3")]);
 
         LayoutReport.Seal(builder).Warnings(LayoutWarnings.InvalidPrintArea).ShouldHaveSingleItem()
-            .Message.ShouldBe("Print area 'Sheet1!#REF!' invalid; used range substituted");
+            .Message.ShouldBe("Print area 'Sheet1!#REF!' is no plain range and was not read; used range substituted");
     }
 
     [Fact]
@@ -1135,6 +1136,63 @@ public sealed class PrintRegionsTests
 
         regions.Areas.ShouldBe(expected is null ? [] : [Range(expected.Split(':')[0], expected.Split(':')[1])]);
     }
+
+    [Theory]
+    [InlineData("A1", "E1048576", "A1:E32")]
+    [InlineData("C1", "D1048576", "C1:D20")]
+    [InlineData("F1", "G1048576", null)]
+    [InlineData("A1", "XFD20", "A1:E20")]
+    [InlineData("A33", "XFD40", null)]
+    [InlineData("A1", "E1048575", "A1:E1048575")]
+    [InlineData("A2", "E1048576", "A2:E1048576")]
+    [InlineData("A1", "XFC20", "A1:XFC20")]
+    [InlineData("B1", "XFD20", "B1:XFD20")]
+    public void A_rectangle_over_all_rows_is_whole_columns_and_one_row_short_of_them_it_is_not(
+        string from, string to, string? expected)
+    {
+        // Measured, each beside a value in XFD1048576: Excel stores `$A:$E` for `$A$1:$E$1048576` and prints it
+        // to the end of its content, and all columns are whole rows in the same way. One row or one column short
+        // it is a rectangle like any other and every page of it is printed, 20,165 of them.
+        Sheet sheet = Of(
+        [
+            PlainRow(20, TestSheets.Text("C20", "x"), TestSheets.Text("E20", "x")),
+            PlainRow(32, TestSheets.Text("A32", "x")),
+            PlainRow(CellRef.MaxRow, TestSheets.Text("XFD1048576", "x")),
+        ]);
+
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder(), [RectangleArea(Range(from, to))]);
+
+        regions.Source.ShouldBe(PrintRegionSource.PrintArea);
+        regions.Areas.ShouldBe(expected is null ? [] : [Range(expected.Split(':')[0], expected.Split(':')[1])]);
+    }
+
+    [Theory]
+    [InlineData(NameAreaKind.Rectangle)]
+    [InlineData(NameAreaKind.ColumnRange)]
+    [InlineData(NameAreaKind.RowRange)]
+    public void The_whole_sheet_as_a_print_area_is_the_automatic_range(NameAreaKind kind)
+    {
+        // Measured: `$A$1:$XFD$1048576`, `$A:$XFD` and `$1:$1048576` print what the sheet prints without an area.
+        DefinedName whole = RectangleArea(Range("A1", "XFD1048576"), kind);
+        Sheet sheet = Of([PlainRow(3, TestSheets.Text("C3", "x")), PlainRow(9, Blank("H9", FontOnlyXf))]);
+
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder(), [whole]);
+        regions.Source.ShouldBe(PrintRegionSource.UsedRange);
+        regions.Areas.ShouldBe([Range("A1", "C3")]);
+        regions.Areas.ShouldBe(Run(sheet, LayoutReport.Builder()).Areas);
+
+        // And nothing on an empty sheet, which is said.
+        ReportBuilder bare = LayoutReport.Builder();
+        Run(Of([], name: "Bare"), bare, [whole]).Printed.ShouldBeFalse();
+        LayoutReport.Seal(bare).Warnings(LayoutWarnings.SheetHasNoPrintableContent).ShouldHaveSingleItem();
+    }
+
+    /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> of one member, as FS-01 §4.6 resolves it.</summary>
+    private static DefinedName RectangleArea(CellRange range, NameAreaKind kind = NameAreaKind.Rectangle) => new(
+        DefinedName.PrintArea,
+        LocalSheetId: 0,
+        "Sheet1!$A$1:$Z$9",
+        [new NameArea("Sheet1", kind, range)]);
 
     /// <summary>A sheet-scoped <c>_xlnm.Print_Area</c> of one whole-column member, as FS-01 §4.6 resolves it.</summary>
     private static DefinedName WholeColumnArea(string text, int first, int last) => new(

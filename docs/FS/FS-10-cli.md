@@ -82,7 +82,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/data" ghcr.io/rendlio/she
 | 1 | rendered with warnings | Output written; report has `warn`/`error` warnings, or approximated entries |
 | 2 | unsupported content | Output written (one exception: a `--recalculate=strict-v1` refusal produces no document — scripts using strict-v1 must check `result.status`); report lists `unsupported` entries |
 | 3 | invalid input / invalid usage | No output. Message says exactly what and the remedy. An `-o` or `--report` the operating system refuses is this row and not the next two, and so is the slower of two runs that write one output at the same time: the message names the place and the reason (FS-12 §10) |
-| 4 | resource limit | Partial outputs **deleted**; message names the limit and the override env/flag |
+| 4 | resource limit | Partial outputs **deleted**; message names the limit and the override env/flag. Where one range of a sheet asks for too many pages, or cells on them, it names the range too and says how to print less |
 | 5 | internal error | Bug. Message asks to file an issue at `https://github.com/rendlio/rendlio/issues`; never silently swallowed |
 
 **What a refusal prints.** One line that says what is wrong, then the remedy. For a command line that does not fit the grammar, or carries a value §2 does not admit, the remedy is the usage block. For a `RENDLIO_*` variable, a limit that cannot be read, an input that is not there, is a folder or cannot be opened, and a place that cannot be written, it is one line and no usage block, which would bury the sentence that matters. `convert`, `diagnose` and `fonts list` refuse the same thing in the same words.

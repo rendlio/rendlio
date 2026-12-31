@@ -51,7 +51,7 @@ public sealed class CfSparseListTests
     [Fact]
     public void A_bound_over_a_long_list_is_logarithmic_and_not_linear()
     {
-        // The reason there is a search at all: FS-12 §5 caps a used range at four million cells and
+        // The reason there is a search at all: FS-12 §5 lets a file state fifty million cells and
         // §8 admits 65 536 rules per sheet, so a linear scan for where a rule's rows begin is the
         // per-rule sheet walk in another shape. A thousand entries settle in about ten compares —
         // the bound below leaves room for a different midpoint and none at all for a scan.

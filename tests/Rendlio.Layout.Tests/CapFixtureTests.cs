@@ -308,8 +308,8 @@ public sealed class CapFixtureTests
         // A generated hostile workbook that tripped an FS-12 §5 container limit would never reach
         // §8 at all, and every assertion above would then be asserting the wrong refusal. Run() has
         // already proved it for the published caps — the packages parse — so what is left is the
-        // quantity that makes the second fixture plausible: its used range is inside FS-12 §5's
-        // fifty-million cap while being outside FS-04 §8's four-million one.
+        // quantity that makes the second fixture plausible: its used range is inside the
+        // fifty million cells FS-12 §5 lets a workbook print while being outside FS-04 §8's four million.
         CfRunResult run = Run(CfCapFixtures.CapStats, Raised());
         CellRange used = run.Evaluator.Domain.UsedRange.ShouldNotBeNull();
 

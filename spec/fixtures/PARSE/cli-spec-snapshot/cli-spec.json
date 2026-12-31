@@ -74,7 +74,7 @@
     },
     {
       "name": "RENDLIO_MAX_CELLS",
-      "description": "overrides the used-range cells (workbook total) limit; a breach raises W8108"
+      "description": "overrides the cells (workbook total) limit; a breach raises W8108"
     },
     {
       "name": "RENDLIO_MAX_PAGES",

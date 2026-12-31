@@ -206,8 +206,8 @@ internal static class CfRun
     /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
     /// <param name="file">
     /// The workbook inside the fixture's directory. <c>input.xlsx</c> for all but
-    /// <c>CF/cellis-cellref</c>, which holds a second one because FS-12 §5's used-range cap forbids
-    /// §5.1's two wraps sharing a sheet.
+    /// <c>CF/cellis-cellref</c>, which holds a second one because a sheet with both of §5.1's
+    /// wraps would print tens of millions of pages.
     /// </param>
     /// <param name="referenceDate">
     /// FS-04 §5.7's <b>R</b>. Omitted takes <see cref="CfReferenceDate.DeterministicReferenceDate"/>, which is

@@ -20,6 +20,13 @@ public sealed record GuardFault(
     TerminalCondition Terminal,
     IReadOnlyList<object?> MessageArgs)
 {
+    /// <summary>
+    /// What the refused quantity was counted over, or <see langword="null"/> where it is the whole file. A page
+    /// count belongs to a rectangle of one sheet, and that rectangle is what shows the reader the stray cell
+    /// behind it.
+    /// </summary>
+    public ReportLocation? Location { get; init; }
+
     /// <summary>The exit code this fault ends the run with (FS-00 §8).</summary>
     public int ExitCode => Terminal switch
     {
@@ -31,8 +38,8 @@ public sealed record GuardFault(
     };
 
     /// <summary>
-    /// Records this fault as a warning. Container faults are workbook-wide — the part name,
-    /// where there is one, is already inside the message template — so no location is attached.
+    /// Records this fault as a warning, at its <see cref="Location"/>. Container faults have none: they are
+    /// workbook-wide, and the part name, where there is one, is already inside the message template.
     /// </summary>
     /// <param name="builder">The run accumulator.</param>
     /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
@@ -40,7 +47,7 @@ public sealed record GuardFault(
     public void Report(ReportBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Warn(Code, Severity, MessageArgs);
+        builder.Warn(Code, Severity, MessageArgs, Location);
     }
 
     /// <summary>Formats the fault against a table, for an exception message.</summary>

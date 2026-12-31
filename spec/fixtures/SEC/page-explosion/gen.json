@@ -4,9 +4,9 @@
   "limit": "RENDLIO_MAX_PAGES",
   "warning": "W8113",
   "parameters": {
-    "printArea": "$A$1:$XFD$1048576",
-    "printAreaColumns": 16384,
-    "printAreaRows": 1048576,
+    "printArea": "$A$1:$XFC$1048575",
+    "printAreaColumns": 16383,
+    "printAreaRows": 1048575,
     "defaultRowHeightPt": 15
   },
   "expect": {

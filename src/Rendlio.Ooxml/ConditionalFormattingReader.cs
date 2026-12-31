@@ -1275,8 +1275,8 @@ internal sealed class ConditionalFormattingReader
     /// statistics domain at four million cells, which is what a whole column costs. Excel's own
     /// output spells a whole column <c>A1:A1048576</c> and parses through the rectangle arm, so
     /// this arm serves a hand-authored or third-party producer — and costs two ints either way,
-    /// since a CF range never reaches the used-range budget (that is computed from actual
-    /// cells, FS-01 §3).</para>
+    /// since a CF range never reaches the cell budget (that counts the cells the file states,
+    /// FS-12 §5).</para>
     /// <para>A bare band token with no <c>':'</c> — <c>A</c>, <c>1</c> — is <em>not</em> expanded,
     /// for the same reason <see cref="DefinedNameGrammar"/> does not: §4.6's grammar spells both
     /// band forms with a separator, so a lone letter or digit run matches no production.</para>

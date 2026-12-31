@@ -1,18 +1,20 @@
 using Rendlio.Ooxml;
+using Rendlio.Report;
 
 namespace Rendlio.Layout;
 
 /// <summary>
 /// The workbook-total page budget of FS-12 §5 (<c>RENDLIO_MAX_PAGES</c>, W8113), spent by FS-03
-/// §6.3's pagination: one print area's <c>strips × bands</c> at a time, before the area's pages exist.
+/// §6.3's pagination: one print area's <c>strips × bands</c> at a time, before the area's pages exist. It also
+/// counts the cells those pages draw, against <c>RENDLIO_MAX_CELLS</c> (W8108).
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>One instance per <see cref="ILayoutEngine.Layout"/> call, because the limit is a workbook
 /// total</b>: FS-03 §6.4 concatenates every area of every selected sheet into one document, and a
 /// cap spent per sheet would let a thousand sheets each print the cap. The shape is
-/// <see cref="UsedRangeBudget"/>'s — the FS-12 §5 row FS-01 spends the same way for used-range
-/// cells — and for the same reason it is not the governor's: <see cref="ResourceGovernor"/> owns
+/// <see cref="UsedRangeBudget"/>'s — the FS-12 §5 row FS-01 spends the same way for the cells a file
+/// states — and for the same reason it is not the governor's: <see cref="ResourceGovernor"/> owns
 /// what is a function of elapsed time and measured memory, and a size-shaped limit is "checked
 /// where the quantity is known" (FS-12 §6). The page count is known once §6.3 has cut an area's
 /// strips and bands, and nowhere earlier.
@@ -21,7 +23,7 @@ namespace Rendlio.Layout;
 /// <b>Charged before the pages are materialised, which is the whole point.</b> §6.3 bounds the
 /// strips by the area's column count and the bands by its row count, so their product is bounded
 /// only by FS-01 §4.2's addressable sheet: an explicit <c>_xlnm.Print_Area</c> over
-/// <c>$A$1:$XFD$1048576</c> on an otherwise empty worksheet — which §4.1 prints untrimmed, "pages
+/// <c>$A$1:$XFC$1048575</c> on an otherwise empty worksheet — which §4.1 prints untrimmed, "pages
 /// may be blank" — is tens of millions of pages of four ops each, gigabytes of <c>IrPage</c> before
 /// any emitter runs (FS-12 §2 T17). Everything that runs before this budget is linear in the area's
 /// extent — the grid is one entry per row and per column, each axis one pass — and what it refuses
@@ -42,6 +44,13 @@ namespace Rendlio.Layout;
 /// <b>OPEN-16</b>'s last clause, and nothing in this module presumes an answer.
 /// </para>
 /// <para>
+/// <b>Few pages can be many cells.</b> At 10 % and with columns a few pixels wide a page holds a million of
+/// them, and a column that is formatted as a whole paints every one: ten million filled cells on 12 pages take
+/// 1.9 GB of memory for a file of 2 KB. No other limit sees them, because nobody states them: the parse counts
+/// the cells of the file, and an empty one is none. So <see cref="CommitCells"/> is charged as well, with the
+/// cells that have width and height, before the first of an area's pages is built.
+/// </para>
+/// <para>
 /// <b>Not graceful.</b> FS-04 §8's caps skip the remaining rules and let the conversion continue;
 /// this one ends the run — <see cref="ResourceLimitException"/>, <c>resource-limit</c>, exit 4,
 /// FS-12 §10's no-partial-output protocol — because a clamped page count would be a silently
@@ -59,25 +68,35 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class PageBudget
 {
+    private readonly long _cellLimit;
     private long _committed;
+    private long _cells;
 
     /// <summary>Creates a budget.</summary>
     /// <param name="limit">The cap, normally <see cref="ResourceLimits.MaxPages"/> from the run's registry.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="limit"/> is negative.</exception>
-    internal PageBudget(long limit)
+    /// <param name="cellLimit">
+    /// The cap on the cells the pages draw, normally <see cref="ResourceLimits.MaxUsedRangeCells"/>; none unless
+    /// it is given.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is negative.</exception>
+    internal PageBudget(long limit, long cellLimit = long.MaxValue)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfNegative(cellLimit);
         Limit = limit;
+        _cellLimit = cellLimit;
     }
 
     /// <summary>Creates a budget from a run's resolved limits.</summary>
     /// <param name="limits">The FS-12 §5 registry for this run.</param>
-    /// <returns>A budget capped at <see cref="ResourceLimits.MaxPages"/>.</returns>
+    /// <returns>
+    /// A budget capped at <see cref="ResourceLimits.MaxPages"/> and <see cref="ResourceLimits.MaxUsedRangeCells"/>.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="limits"/> is null.</exception>
     internal static PageBudget For(ResourceLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
-        return new PageBudget(limits.MaxPages);
+        return new PageBudget(limits.MaxPages, limits.MaxUsedRangeCells);
     }
 
     /// <summary>The cap this budget measures against.</summary>
@@ -91,11 +110,12 @@ internal sealed class PageBudget
     /// with §6.3's <c>strips × bands</c> before the first of those pages is built.
     /// </summary>
     /// <param name="pages">The pages the area would emit.</param>
+    /// <param name="area">The area, for the report: its far corner is where a stray cell shows.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pages"/> is negative.</exception>
     /// <exception cref="ResourceLimitException">
     /// The total passes <see cref="Limit"/>: W8113, <c>resource-limit</c>, exit 4 (FS-12 §5).
     /// </exception>
-    internal void Commit(long pages)
+    internal void Commit(long pages, ReportLocation? area = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pages);
 
@@ -103,9 +123,54 @@ internal sealed class PageBudget
         if (total > Limit)
         {
             // The message template is FS-12's: "Pagination reached {n} pages; limit is {max}".
-            throw new ResourceLimitException(LimitKind.Pages, total, Limit);
+            throw ResourceLimitException.At(area, LimitKind.Pages, total, Limit);
         }
     }
+
+    /// <summary>
+    /// Adds the cells one print area's pages draw to the workbook total, testing it on the way in — called with
+    /// <see cref="Cells"/> before the first of those pages is built.
+    /// </summary>
+    /// <param name="cells">The cells, each once for every page that draws it.</param>
+    /// <param name="area">The area, for the report.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="cells"/> is negative.</exception>
+    /// <exception cref="ResourceLimitException">
+    /// The total passes the cap: W8108, <c>resource-limit</c>, exit 4 (FS-12 §5).
+    /// </exception>
+    internal void CommitCells(long cells, ReportLocation? area = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cells);
+
+        // Added up in 128 bits: the limit may be set as high as a long goes, and a sum that wrapped would pass it.
+        Int128 total = (Int128)Interlocked.Read(ref _cells) + cells;
+        if (total > _cellLimit)
+        {
+            throw ResourceLimitException.At(
+                area, LimitKind.UsedRangeCells, "on the pages", Saturated(total), _cellLimit);
+        }
+
+        Interlocked.Add(ref _cells, cells);
+    }
+
+    /// <summary>
+    /// The cells one area's pages draw: on every page its shown rows times its shown columns, title bands
+    /// included (<see cref="PaginationAxis.Drawn"/>).
+    /// </summary>
+    /// <param name="columns">The shown columns, summed over the strips.</param>
+    /// <param name="rows">The shown rows, summed over the bands.</param>
+    /// <returns>
+    /// The product, at most <see cref="long.MaxValue"/>: titles of a million rows on each of a million pages are
+    /// more than a <see cref="long"/> holds, and a number that wrapped would pass the cap.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">Either count is negative.</exception>
+    internal static long Cells(long columns, long rows)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(columns);
+        ArgumentOutOfRangeException.ThrowIfNegative(rows);
+        return Saturated((Int128)columns * rows);
+    }
+
+    private static long Saturated(Int128 cells) => cells > long.MaxValue ? long.MaxValue : (long)cells;
 
     /// <summary>
     /// The pages one area's cross product yields (§6.3: "pages = their cross product"), as a

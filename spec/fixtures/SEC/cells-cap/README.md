@@ -1,42 +1,45 @@
 # SEC/cells-cap
 
-**Exercises:** FS-12 §5 — the used-range cell cap (`RENDLIO_MAX_CELLS`, default 50,000,000).
-Threat **T9** (huge used range: dimension spoofing, 1M-row sheets).
+**Exercises:** FS-12 §5 — the cell cap (`RENDLIO_MAX_CELLS`, default 50,000,000), in its second total: the
+cells the pages draw. Threat **T9** (huge used range: dimension spoofing, 1M-row sheets).
 
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 
 **Expected outcome:** **W8108**, `result.status = "resource-limit"`, **exit 4**, **graceful — no
-crash**, no output. FS-01's dimension accounting enforces the cap, so the trip is asserted against
-the real parse of the real package; see *Enforcement* below for what remains owed.
+crash**, no output. The parse counts two cells and lets them through; the layout refuses the sheet before a
+page of it exists.
 
 **Generated, not committed.** FS-12 §Fixtures marks this row "(generated)", and its input is a
 parameter set rather than a payload: two numbers, `16384 × 3663`. See *Why generated* below.
 
 ## Intent
 
-A structurally sound OPC package whose only worksheet is **sparse** — two cells — with a used range
-spanning **60,014,592 cells**, 10,014,592 past the 50M cap:
+A structurally sound OPC package whose only worksheet states **two cells** and prints **60,014,592**,
+10,014,592 past the 50M cap:
 
 ```xml
 <dimension ref="A1:XFD3663"/>
+<sheetFormatPr defaultRowHeight="3" customHeight="1"/>
+<cols><col min="1" max="16384" width="0.5" customWidth="1"/></cols>
 <sheetData>
   <row r="1"><c r="A1" t="inlineStr"><is><t>near</t></is></c></row>
   <row r="3663"><c r="XFD3663" t="inlineStr"><is><t>far</t></is></c></row>
 </sheetData>
+<pageSetup scale="10"/>
 ```
 
-`XFD` is column 16,384 — the whole width of the grid — and 16,384 × 3,663 = 60,014,592. That is the
-smallest row count that clears the cap by a clear margin while keeping the file at 1.6 KB, which is
-the whole threat: **a 1.6 KB file asks for 60 million cells of work.** A naive row loop allocating
-per cell of the declared range exhausts memory long before it notices; FS-12's answer is the cap
-plus row-loop governor checkpoints, and its requirement is that the refusal be *graceful* — a
-report, not an `OutOfMemoryException`.
+A sheet without a print area prints as far as its last cell (FS-03 §4.2), and `XFD` is column 16,384 — the
+whole width of the grid: 16,384 × 3,663 = 60,014,592. That is the smallest row count that clears the cap by a
+clear margin while keeping the file at 1.7 KB, which is the whole threat: **a 1.7 KB file asks for 60 million
+cells of work.**
 
-**The far corner is a real cell.** That is the point of the fixture rather than an accident: the
-used range is what the sheet **declares** *and* what its contents **span**, so it is over the cap
-for a parser that trusts `dimension` and for one that derives the extent from the cells it reads. A
-`dimension` with nothing behind it would only catch the first kind, and a parser that recomputed
-the extent would find one cell and let the file through.
+**The cells are tiny, and that is what makes it this cap's fixture.** Sixty million cells of an ordinary size are
+more than a hundred thousand pages, and the page cap refuses them (`SEC/page-explosion`, `LAY/stray-cell`). With
+columns of half a character, rows of 3 pt and a scale of 10 % more than a million cells go on one page, so the pages stay
+inside their limit while the cells on them do not.
+
+**The far corner is a real cell.** `dimension` is ignored (FS-01 §3), so with nothing behind it this sheet would
+print one cell.
 
 Everything else about the package is ordinary: five declared parts, `Stored` throughout — like
 every part `BasePackage` writes, so that the committed bytes are a function of their content and
@@ -44,12 +47,12 @@ not of the runtime that packed them — and depth-6 XML. The tests assert that t
 
 ## Why generated
 
-At 1.6 KB this input would fit in the tree, and FS-12's `SEC/ratio-bomb` row makes exactly that
+At 1.7 KB this input would fit in the tree, and FS-12's `SEC/ratio-bomb` row makes exactly that
 argument for committing a small hostile file. Two reasons it is generated anyway:
 
 1. **FS-12 §Fixtures marks the row "(generated)".** The FS text is the requirement; a fixture that
-   contradicts its own row would need an FS change first, not an implementer's judgement call.
-2. **The hostility here *is* the parameters.** `16384 × 3663` is the fixture — a reviewer checks
+   contradicts its own row would need an FS change first.
+2. **The hostility here *is* the parameters.** `16384 × 3663` is the fixture — a reader checks
    two numbers against the 50M cap, which is what `gen.json` puts in front of them. Committed bytes
    would bury the same two numbers inside a ZIP container and freeze them there.
 
@@ -63,62 +66,34 @@ The two dimensions come from `gen.json`, which `ScaleFixtureTests` pins to the g
 Nothing writes this fixture into the tree. `FixtureRegeneration`'s `RENDLIO_WRITE_FIXTURES=1` path
 walks `HostileFileFactory.All`, and the scale fixtures are deliberately not in it.
 
-Rebuild the bytes to look at them:
-
-```
-dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
-  --filter FullyQualifiedName~ScaleFixtureTests
-```
-
 ## Assertions
+
+`tests/Rendlio.Layout.Tests/CellCapTests.cs`:
+
+- `Two_cells_that_ask_for_sixty_million_are_refused_before_a_page_of_them_exists` — the trip itself, at full
+  scale: W8108 with `60014592`, the 50 M cap and `RENDLIO_MAX_CELLS` in its message and `Sheet1!A1:XFD3663` as its
+  place, `resource-limit`, exit 4, no pagination in the report, and less than 100 MB allocated.
+- `As_many_cells_as_the_cap_are_drawn_and_one_more_is_not`,
+  `The_cap_is_a_total_over_the_areas_and_the_sheets_of_a_workbook` and
+  `A_repeated_title_row_is_counted_on_every_page_that_repeats_it_and_a_hidden_row_on_none` — what is counted, on
+  small sheets under lowered caps.
 
 `tests/Rendlio.Ooxml.Tests/ScaleFixtureTests.cs`:
 
+- `The_cells_cap_fixture_parses_because_it_holds_two_cells` — the parse counts what the file states.
 - `Every_scale_fixture_carries_the_generated_shape` — `README.md` + `gen.json`, and no
   `input.xlsx`.
 - `The_gen_json_declares_what_the_generator_builds` — `gen.json`'s limit, warning code and both
   dimensions against `ResourceLimitRegistry` and the generator's own constants.
-- `The_generated_input_really_exceeds_its_cap` — the used range is **parsed back out of the
+- `The_generated_input_really_exceeds_its_cap` — the range is **parsed back out of the
   generated `dimension` element** (`A1:XFD3663` → 16,384 × 3,663) and compared to
-  `ResourceLimits.Defaults.MaxUsedRangeCells`. The cell count is recovered from the file, not
-  restated from the constant that built it.
-- `The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner` — without it the fixture would spoof
-  the dimension and nothing more, and a parser recomputing the extent would let it through.
+  `ResourceLimits.Defaults.MaxUsedRangeCells`.
+- `The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner` — without it the sheet would print one cell.
 - `The_generated_input_crosses_no_other_cap` — the container-level FS-12 §5 quantities.
-- `The_abort_each_fixture_is_built_for_is_already_wired` — the half FS-12 owns whichever reader
-  throws: `ResourceLimitException` for this cap carries **W8108** at error severity, exit 4,
-  `resource-limit`, and a message naming the variable that tunes it (§10.4), built from this
-  fixture's own measured quantity.
-- `The_cells_cap_fixture_really_trips_W8108_at_the_sheet_parse` — the trip itself, at full scale
-  through the whole parse composition: W8108 at error severity, `ResourceLimitException` with
-  `LimitKind.UsedRangeCells`, `resource-limit`, exit 4, **no worksheet content and a workbook total
-  still at zero** (so the extent was tested as it grew, not totalled after the fact), and a message
-  quoting `60014592`, the 50 M cap and `RENDLIO_MAX_CELLS`. `WorksheetReaderTests` pins the
-  accounting on a lowered cap; what the real package adds is *graceful* — the 1.6 KB file asking
-  for sixty million cells comes back as a report rather than as an `OutOfMemoryException`. Full
-  scale is free here, which is the asymmetry the threat is made of.
-- `The_package_walks_clean_at_a_legible_scale` — through the real guarded walk. This fixture is
-  1.6 KB at full scale, so unlike its three siblings the walk is of the fixture itself.
+- `The_abort_each_fixture_is_built_for_is_already_wired` — `ResourceLimitException` for this cap carries
+  **W8108** at error severity, exit 4, `resource-limit`, and a message naming the variable that tunes it (§10.4).
+- `The_package_walks_clean_at_a_legible_scale` — through the real guarded walk.
 
-## Enforcement — owned by FS-01, and landed
-
-FS-12 owns the *limit* (§5) and the *fixture*; the dimension accounting that totals used-range
-cells during the parse and throws `ResourceLimitException` belongs to FS-01. **It exists now** —
-`UsedRangeBudget`, spent by `WorksheetReader` (FS-01 §3), which tests the extent the sheet spans so
-far after every `row` element rather than once at the end. That ordering is what makes the refusal
-graceful: this sheet's second row widens the extent to 60,014,592 and is refused there, so the
-cells behind the breach are never allocated. The budget is a *workbook* total, which is why the
-assertion also pins it at zero after the abort — the sheet was never committed.
-
-`dimension` itself is ignored (FS-01 §3: the used range is "computed from actual cells"), so the
-real cell in the far corner is what makes this file hostile rather than merely mendacious.
-
-What is still pending is FS-12 §10's *output* half — that no output file and no `.rendlio-partial`
-remains — which needs the CLI front and cannot be asserted from `Rendlio.Ooxml.Tests`. It is
-written out below rather than silently dropped.
-
-## Expectation once the pipeline lands
-
-The FS-12 §10 assertion that no output file and no `.rendlio-partial` remains, on top of the W8108
-exit-4 refusal the parse already produces. `SEC/timeout-1m-rows` is the companion for the other half
-of T9 — a dense sheet that is *inside* the cell cap and outside the time budget.
+The cells a file states are counted by `UsedRangeBudget`, one by one while the sheet is read;
+`WorksheetReaderTests` has that total on a lowered cap. `SEC/timeout-1m-rows` is the companion for the other
+half of T9 — a dense sheet that is *inside* the cell cap and outside the time budget.

@@ -263,6 +263,32 @@ internal sealed class PaginationAxis
         return bands;
     }
 
+    /// <summary>
+    /// How many entries of the axis its pages draw: those with an extent, and before them the repeated title
+    /// entries on every page that begins after the titles. A hidden one is not drawn and not counted.
+    /// </summary>
+    /// <param name="bands">The bands <see cref="Split"/> cut.</param>
+    /// <returns>The sum over the bands.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="bands"/> is <see langword="null"/>.</exception>
+    internal long Drawn(IReadOnlyList<PageBand> bands)
+    {
+        ArgumentNullException.ThrowIfNull(bands);
+
+        long titles = _titles.LongCount(static extent => extent > 0.0);
+        long drawn = 0;
+        foreach (PageBand band in bands)
+        {
+            for (int index = band.First; index <= band.Last; index++)
+            {
+                drawn += _extents[index - _first] > 0.0 ? 1 : 0;
+            }
+
+            drawn += RepeatsTitles(band.First) ? titles : 0;
+        }
+
+        return drawn;
+    }
+
     /// <summary>The sum of a band's extents in sheet-space points — a strip's width or a band's height.</summary>
     /// <param name="band">A band inside this axis.</param>
     /// <returns>The extent, hidden entries contributing zero.</returns>

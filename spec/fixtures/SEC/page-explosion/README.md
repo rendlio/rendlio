@@ -10,16 +10,18 @@ output. The refusal is asserted against the real parse of the real package and t
 see *Enforcement* below for the half that still waits on the CLI.
 
 **Generated, not committed.** FS-12 §Fixtures marks this row "(generated)", and the hostility is one
-string — `$A$1:$XFD$1048576` — which `gen.json` puts in front of a reader. See *Why generated* below.
+string — `$A$1:$XFC$1048575` — which `gen.json` puts in front of a reader. See *Why generated* below.
 
 ## Intent
 
 A structurally sound OPC package whose only worksheet holds **one cell**, with a sheet-scoped
-`_xlnm.Print_Area` over the **whole addressable sheet**:
+`_xlnm.Print_Area` over the **whole addressable sheet but its last row and column**. Over all of it the area
+would be the sheet's automatic range, one page here: Excel reads all rows of a sheet as whole columns, and those end
+with their content (FS-03 §4.1).
 
 ```xml
 <definedNames>
-  <definedName name="_xlnm.Print_Area" localSheetId="0">Sheet1!$A$1:$XFD$1048576</definedName>
+  <definedName name="_xlnm.Print_Area" localSheetId="0">Sheet1!$A$1:$XFC$1048575</definedName>
 </definedNames>
 ```
 
@@ -27,15 +29,15 @@ FS-03 §4.1 is the reason this is hostile: "Explicit print areas are **not trimm
 that is mostly empty still produces its full page grid (pages may be blank)." §6.3 then cuts the area
 into column strips bounded by its column count and row bands bounded by its row count, and "pages =
 their cross product". Nothing about the file is large — the used range is one cell, so FS-12 §5's
-fifty-million-cell cap (`SEC/cells-cap`'s subject) is nowhere near — and nothing about it is malformed.
+fifty-million-cell cap (`SEC/cells-cap`'s subject) is nowhere near in the file — and nothing about it is malformed.
 What it asks for is the product:
 
 | quantity | value | why |
 |---|---|---|
 | columns per strip | 9 | Letter portrait with FS-03 §5.4's default margins has 510.36 pt for columns; one with no `cols` entry is §2.3's 52.08 pt |
-| strips | 1,821 | `ceil(16 384 / 9)` |
+| strips | 1,821 | `ceil(16 383 / 9)` |
 | rows per band | 47 | 683.16 pt for rows; one that no entry fixes is a line high, 14.52 pt (§3.1) |
-| bands | 22,311 | `ceil(1 048 576 / 47)` |
+| bands | 22,311 | `ceil(1 048 575 / 47)` |
 | **pages** | **40,628,331** | strips × bands; at 400 % scale it would be hundreds of millions |
 
 Each page is an `IrPage` of four ops before any emitter runs, so an engine that paginated this area would
@@ -57,7 +59,7 @@ At a few kilobytes this input would fit in the tree. Two reasons it is generated
 `SEC/cells-cap`'s:
 
 1. **FS-12 §Fixtures marks the row "(generated)".** The FS text is the requirement.
-2. **The hostility *is* the parameter.** `$A$1:$XFD$1048576` is the fixture — a reader checks one
+2. **The hostility *is* the parameter.** `$A$1:$XFC$1048575` is the fixture — a reader checks one
    string against FS-01 §4.2's addressable sheet, which is what `gen.json` puts in front of them. A
    committed workbook would bury the same string inside a ZIP container and freeze it there, and would
    also owe `spec/excel-verdicts.json` a row probed against a real Excel (`spec/fixtures/README.md` §3),
@@ -85,10 +87,10 @@ dotnet test tests/Rendlio.Layout.Tests --filter FullyQualifiedName~PageExplosion
 - `The_fixture_directory_carries_the_generated_shape` — `README.md` + `gen.json`, and no `input.xlsx`.
 - `The_gen_json_describes_the_fixture_the_generator_writes` — `gen.json`'s generator, limit, warning code,
   parameters and abort contract against `ResourceLimitRegistry`, `SecurityWarnings` and the generator's
-  own constants; and the two extents are ECMA-376's (`CellRef.MaxColumn`, `CellRef.MaxRow`).
-- `The_generated_workbook_parses_clean_and_its_print_area_is_the_whole_sheet` — through the real FS-01
+  own constants; and the two extents are one short of ECMA-376's (`CellRef.MaxColumn`, `CellRef.MaxRow`).
+- `The_generated_workbook_parses_clean_and_its_print_area_is_nearly_the_whole_sheet` — through the real FS-01
   front and the real FS-12 guards: no warning of any severity, one cell, and the defined name resolved
-  to one rectangle from `A1` to `XFD1048576`. Hostile in exactly one way.
+  to one rectangle from `A1` to `XFC1048575`. Hostile in exactly one way.
 - `The_fixture_is_refused_with_W8113_at_exit_4_before_a_page_exists` — the trip itself, through
   `LayoutEngine` at the published cap: `ResourceLimitException` with `LimitKind.Pages`, **W8113** at
   error severity, `resource-limit`, exit 4, and a message quoting **40,628,331** — derived in the test

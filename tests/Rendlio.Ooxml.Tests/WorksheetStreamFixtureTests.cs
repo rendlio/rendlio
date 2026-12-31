@@ -264,15 +264,15 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void The_used_range_is_computed_from_the_cells_and_not_from_dimension()
+    public void The_cells_are_counted_and_dimension_is_not_believed()
     {
         // §3: "dimension (ignored; used range computed from actual cells)". The fixture declares
-        // A1:XFD9 — 147 456 cells — while its cells span A1:D9. Trusting the element is half of
-        // FS-12's threat T9, so the number that reaches the W8108 budget has to be the small one.
+        // A1:XFD9 — 147 456 cells — and states nine cells that stand on the grid. Trusting the element is half of
+        // FS-12's threat T9, so what reaches the W8108 budget has to be the count.
         WorksheetRunResult run = Run();
 
-        run.Only.UsedRangeCells.ShouldBe(36);
-        run.Budget.Committed.ShouldBe(36);
+        run.Only.StatedCells.ShouldBe(9);
+        run.Budget.Committed.ShouldBe(9);
     }
 
     [Fact]
@@ -401,7 +401,7 @@ public sealed class WorksheetStreamFixtureTests
         text.Append(CultureInfo.InvariantCulture, $"-> {content.Drawing?.Part?.Name}\n");
         text.Append(CultureInfo.InvariantCulture, $"legacyDrawing={content.LegacyDrawingRelationshipId} ");
         text.Append(CultureInfo.InvariantCulture, $"-> {content.LegacyDrawing?.Part?.Name}\n");
-        text.Append(CultureInfo.InvariantCulture, $"usedRange={content.UsedRangeCells}\n");
+        text.Append(CultureInfo.InvariantCulture, $"cells={content.StatedCells}\n");
         return text.ToString();
     }
 

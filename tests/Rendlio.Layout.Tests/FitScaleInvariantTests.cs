@@ -29,7 +29,7 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>The page floor is a promise in one direction.</b> <see cref="SheetPaginator"/> commits it
 /// while measuring and <c>pageCount − floor</c> once the axes are cut, so a floor above the truth is
-/// a negative <see cref="PageBudget.Commit(long)"/> — a crash rather than FS-12 §10's refusal — and,
+/// a negative <see cref="PageBudget.Commit"/> — a crash rather than FS-12 §10's refusal — and,
 /// below the cap, a workbook refused for pages it never had. Low is safe and high is not, so the
 /// sweep is one-sided; that a floor of a flat <c>1</c> would satisfy it is why the counting beside
 /// it asserts the floor does real work.

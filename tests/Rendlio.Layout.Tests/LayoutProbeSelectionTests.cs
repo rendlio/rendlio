@@ -112,7 +112,7 @@ public sealed class LayoutProbeSelectionTests
         // LayoutProbe.Pages documents this exception — "a probe is charged the same budgets by the
         // same code, so a workbook a conversion refuses is a workbook a probe refuses" — and it is
         // the only documented outcome of the published surface that nothing reached. FS-12 §2 T17's
-        // name over a one-cell sheet: `_xlnm.Print_Area` at $A$1:$XFD$1048576, which FS-03 §4.1
+        // name over a one-cell sheet: `_xlnm.Print_Area` at $A$1:$XFC$1048575, which FS-03 §4.1
         // prints untrimmed, so §6.3 passes W8113's published cap long before a page is built.
         WorkbookModel model = Model([FullSheetPrintArea(sheetIndex: 0)], OneCell("Sheet1", 0));
 
@@ -171,12 +171,12 @@ public sealed class LayoutProbeSelectionTests
     private static DefinedName FullSheetPrintArea(int sheetIndex) => new(
         DefinedName.PrintArea,
         sheetIndex,
-        "Sheet1!$A$1:$XFD$1048576",
+        "Sheet1!$A$1:$XFC$1048575",
         [
             new NameArea(
                 "Sheet1",
                 NameAreaKind.Rectangle,
-                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow, CellRef.MaxColumn))),
+                new CellRange(new CellRef(1, 1), new CellRef(CellRef.MaxRow - 1, CellRef.MaxColumn - 1))),
         ]);
 
     private static WorkbookModel Model(IReadOnlyList<DefinedName> names, params Sheet[] sheets) => new(

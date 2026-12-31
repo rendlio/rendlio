@@ -69,10 +69,10 @@ public sealed class WorksheetReaderContractTests
         sheet.Columns.ShouldHaveSingleItem().Max.ShouldBe(2);
         sheet.Rows.Select(static row => row.Index1).ShouldBe([1, 3]);
 
-        // A1..B3 is the extent the cells span (§3), and the budget is the workbook's, so the read
-        // has to have left it spent — a Read that computed the used range and never committed it
-        // would let a fifty-sheet workbook walk past the cap one sheet at a time.
-        f.Budget.Committed.ShouldBe(6);
+        // Two cells, and the budget is the workbook's, so the read has to have left it spent — a Read
+        // that counted them and never committed them would let a fifty-sheet workbook walk past the cap
+        // one sheet at a time.
+        f.Budget.Committed.ShouldBe(2);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class WorksheetReaderContractTests
     [Fact]
     public void The_budget_refuses_a_negative_limit_and_a_negative_spend()
     {
-        // The three guards UsedRangeBudget documents. A negative anywhere in this accounting is a
+        // The guards UsedRangeBudget documents. A negative anywhere in this accounting is a
         // caller bug that would otherwise buy back cap the workbook has already spent.
         Should.Throw<ArgumentOutOfRangeException>(static () => new UsedRangeBudget(-1))
             .ParamName.ShouldBe("limit");
@@ -115,24 +115,9 @@ public sealed class WorksheetReaderContractTests
         var budget = new UsedRangeBudget(10);
         Should.Throw<ArgumentOutOfRangeException>(() => budget.Verify(-1)).ParamName.ShouldBe("cells");
         Should.Throw<ArgumentOutOfRangeException>(() => budget.Commit(-1)).ParamName.ShouldBe("cells");
-        Should.Throw<ArgumentOutOfRangeException>(static () => UsedRangeBudget.Extent(-1, 1))
-            .ParamName.ShouldBe("rows");
-        Should.Throw<ArgumentOutOfRangeException>(static () => UsedRangeBudget.Extent(1, -1))
-            .ParamName.ShouldBe("columns");
 
         budget.Committed.ShouldBe(0);
         budget.Limit.ShouldBe(10);
-    }
-
-    [Fact]
-    public void The_extent_widens_to_long_before_it_multiplies()
-    {
-        // The whole grid is 2^34 cells — four bits past an int — so a multiply done in int would
-        // wrap to 0 and hand the largest possible sheet an empty bill. The type's own remark says
-        // this; nothing measured it.
-        UsedRangeBudget.Extent(CellRef.MaxRow, CellRef.MaxColumn).ShouldBe(17_179_869_184L);
-        UsedRangeBudget.Extent(0, 0).ShouldBe(0);
-        UsedRangeBudget.Extent(1, 1).ShouldBe(1);
     }
 
     [Fact]
@@ -165,7 +150,7 @@ public sealed class WorksheetReaderContractTests
         // across cultures; this is the other half — every warning message, every feature location
         // and the exit code — which is where this reader does its own formatting: the A1 reference
         // W1016 quotes for a cell the file never spelled, the `N:N` a superseded row is located by,
-        // and FS-12's "Used range totals {0} cells" total.
+        // and FS-12's "Cells in the file total {0}".
         //
         // The body reaches all of them at once: an out-of-grid row (W1016), a malformed attribute
         // (W2010), out-of-order rows (W1030 + approximated), a superseded row declaration, and an
@@ -177,28 +162,22 @@ public sealed class WorksheetReaderContractTests
     [Theory]
     [InlineData("de-DE")]
     [InlineData("ar-SA")]
-    public void The_used_range_refusal_quotes_its_totals_without_the_ambient_separators(string culture)
+    public void The_refusal_quotes_its_totals_without_the_ambient_separators(string culture)
     {
-        // Two things, and the first is the one with teeth today. `A_used_range_past_the_cap_is_W8108_at_exit_4`
-        // asserts the message `ShouldContain("12")` and `ShouldContain("11")` — both of which the
-        // single substring "12000" satisfies on its own, so the measured total and the cap that
-        // refused it are not actually pinned apart. This spells the whole message, which is FS-12
-        // §10.4's contract.
-        //
-        // The culture half is honestly a net rather than a trap: `WarningMessageTable.Format`
+        // Honestly a net rather than a trap: `WarningMessageTable.Format`
         // already composes through `CultureInfo.InvariantCulture`, and a `long` written with the
         // default "G" format carries no group separator under any culture, so nothing here can go
         // red today. It goes red the day an argument is pre-formatted by its caller, or a template
         // gains an "N0" — which is exactly when a machine-readable report would start saying
         // "12.000".
-        const string Body =
-            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="4000"><c r="C4000"><v>2</v></c></row></sheetData>""";
+        const string Expected = "Cells in the file total 1201; limit is 1200 (RENDLIO_MAX_CELLS)";
+        string body = """<sheetData><row r="1">""" + string.Concat(Enumerable.Repeat("<c/>", 1_201)) + "</row></sheetData>";
 
-        string Message() => Run(Body, ResourceLimits.Defaults with { MaxUsedRangeCells = 11 })
+        string Message() => Run(body, ResourceLimits.Defaults with { MaxUsedRangeCells = 1_200 })
             .Warning(SecurityWarnings.UsedRangeCellsExceeded).Message;
 
-        Message().ShouldBe("Used range totals 12000 cells; limit is 11 (RENDLIO_MAX_CELLS)");
-        InCulture(culture, () => Message().ShouldBe("Used range totals 12000 cells; limit is 11 (RENDLIO_MAX_CELLS)"));
+        Message().ShouldBe(Expected);
+        InCulture(culture, () => Message().ShouldBe(Expected));
     }
 
     [Theory]
