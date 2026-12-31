@@ -807,6 +807,24 @@ public sealed partial class ChartRendererTests : IDisposable
         Status(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(lost ? FeatureStatus.Approximated : FeatureStatus.Rendered);
     }
 
+    /// <summary>
+    /// The report keeps one detail for an id and a status (FS-09 §6), so a chart whose axis labels lose a skip and
+    /// one whose labels lose a colour say it in the same words: else a workbook tells only what its first chart lost.
+    /// </summary>
+    [Fact]
+    public void Every_chart_says_what_its_axis_labels_lost_in_the_same_words()
+    {
+        using var other = new ChartRendererTests();
+        Plan(ColumnsWith("0_)")).ShouldNotBeNull();
+        other.Plan(ColumnsWith("[Red]0")).ShouldNotBeNull();
+
+        Detail(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(Detail(other.Report(), Features.F_CHT_AxisNumfmt));
+
+        static ChartSpace ColumnsWith(string format) => Chart(
+            ColumnPlot(),
+            [Axes()[0], Axes()[1] with { NumberFormat = new NumberFormat(format, SourceLinked: false) }]);
+    }
+
     private static IReadOnlyList<ChartAxis> Axes() =>
     [
         new(

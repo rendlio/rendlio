@@ -1294,7 +1294,7 @@ internal sealed partial class ChartPlanBuilder
             {
                 // A category's label has no colour of its format in Excel either.
                 string text = FormatText(value, formatCode, out bool dropped, out _);
-                RecordAxisLabel(axis, dropped, uncoloured: false);
+                RecordAxisLabel(axis, dropped);
                 return text;
             });
 
@@ -1395,7 +1395,7 @@ internal sealed partial class ChartPlanBuilder
         for (int index = 0; index < labels.Length; index++)
         {
             labels[index] = FormatText(scale.Tick(index) / divisor, code, out bool dropped, out bool coloured);
-            RecordAxisLabel(axis, dropped, coloured);
+            RecordAxisLabel(axis, dropped || coloured);
         }
 
         return labels;
@@ -1480,21 +1480,11 @@ internal sealed partial class ChartPlanBuilder
     /// the section's colour, which Excel prints on a value axis. An axis without labels lost nothing.
     /// FS-05 <c>OPEN-32</c> carries the question.
     /// </summary>
-    private void RecordAxisLabel(ChartAxis? axis, bool dropped, bool uncoloured)
+    private void RecordAxisLabel(ChartAxis? axis, bool lost)
     {
-        if (!LabelsShown(axis))
-        {
-            return;
-        }
-
-        if (dropped)
+        if (lost && LabelsShown(axis))
         {
             Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisFormatDetail);
-        }
-
-        if (uncoloured)
-        {
-            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisColourDetail);
         }
     }
 
@@ -1536,15 +1526,11 @@ internal sealed partial class ChartPlanBuilder
         return text.ToString();
     }
 
-    /// <summary>The detail of a label without its format's fill or skip.</summary>
+    /// <summary>The one detail for every axis label: the report keeps one for an id and a status (FS-09 §6).</summary>
     private const string AxisFormatDetail =
-        "This axis's number format asks for a cell-width fill or an alignment skip, and neither is "
-        + "drawn on an axis label (FS-05 §5, OPEN-32): the label carries the format's literal text.";
-
-    /// <summary>The detail of a value axis's label without its section's colour.</summary>
-    private const string AxisColourDetail =
-        "This value axis's number format gives some of its labels a colour, as [Red] does, and Excel "
-        + "prints them in it; here they have the axis's own text colour (FS-05 §5, OPEN-32).";
+        "An axis label carries the literal text of its number format and no more (FS-05 §5, OPEN-32): a "
+        + "cell-width fill and an alignment skip are not drawn, and a label that Excel prints in its "
+        + "section's colour, as [Red] gives one on a value axis, has the axis's own text colour.";
 
     // --------------------------------------------------------------- §4 step 1 ---
 
