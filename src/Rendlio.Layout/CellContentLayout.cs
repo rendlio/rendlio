@@ -1021,7 +1021,7 @@ internal sealed class CellContentLayout
             }
         }
 
-        ShapedCell shaped = printed.Shape(pieces.SegmentsAt(sizePt / font.SizePt), record.Occasion);
+        ShapedCell shaped = printed.Shape(pieces.SegmentsAt(sizePt / font.SizePt), record.Occasion, horizontal.Edge);
         if (segments.OfType<OutText>().Any(static text => text.Text.Contains(CellLines.Tab, StringComparison.Ordinal)))
         {
             record.Add(Features.F_TXT_Shaping, FeatureStatus.Approximated, TabDetail);

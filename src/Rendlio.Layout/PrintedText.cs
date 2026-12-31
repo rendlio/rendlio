@@ -23,7 +23,7 @@ internal sealed class PrintedText(TextShaper shaper, CellFonts fonts, ExcelTextW
     internal double WidthPt(IReadOnlyList<StyledRun> runs)
     {
         IReadOnlyList<StyledRun> apart = TabsApart(runs, out _);
-        return Fitted(apart, shaper.Measure(apart, location)).AdvancePt;
+        return Fitted(apart, shaper.Measure(apart, location), before: 0.0).AdvancePt;
     }
 
     /// <summary>What the tabs of a line take of its room although the text behind them does not move, in points.</summary>
@@ -86,12 +86,21 @@ internal sealed class PrintedText(TextShaper shaper, CellFonts fonts, ExcelTextW
     /// <summary>Shapes what the page draws of a cell.</summary>
     /// <param name="segments">The text segments of its lines.</param>
     /// <param name="occasion">Whether the cell is drawn for the first time.</param>
+    /// <param name="edge">The edge the lines are set against: a word drawn narrower than Excel's stands on that side of its place.</param>
     /// <returns>One line per segment.</returns>
-    internal ShapedCell Shape(IReadOnlyList<IReadOnlyList<StyledRun>> segments, CellOccasion occasion) =>
-        shaper.ShapeCell(segments, location, occasion).WithLines((index, line) => Fitted(segments[index], line));
+    internal ShapedCell Shape(IReadOnlyList<IReadOnlyList<StyledRun>> segments, CellOccasion occasion, ContentEdge edge)
+    {
+        double before = edge switch
+        {
+            ContentEdge.Left => 0.0,
+            ContentEdge.Center => 0.5,
+            _ => 1.0,
+        };
+        return shaper.ShapeCell(segments, location, occasion).WithLines((index, line) => Fitted(segments[index], line, before));
+    }
 
-    private ShapedLine Fitted(IReadOnlyList<StyledRun> runs, ShapedLine line) =>
-        line.WithWordWidths((run, face, word) => WordPt(runs[run], face, word));
+    private ShapedLine Fitted(IReadOnlyList<StyledRun> runs, ShapedLine line, double before) =>
+        line.WithWordWidths((run, face, word) => WordPt(runs[run], face, word), before);
 
     private double? WordPt(StyledRun run, int face, string word)
     {

@@ -173,6 +173,66 @@ public sealed class CellTextOnPaperTests
     }
 
     [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Center)]
+    [InlineData(HorizontalAlignment.Right)]
+    public void Letters_of_a_narrower_face_stand_too_near_to_each_other_to_be_read_one_by_one(HorizontalAlignment horizontal)
+    {
+        // Verdana is drawn in Carlito, whose letters would stand 0.12 of their size apart. A PDF reader takes a tenth for a blank.
+        const string Whole = "Number and names per member";
+        FontRecord font = Font("Verdana", 10);
+        CellAlignment alignment = Plain with { Horizontal = horizontal };
+        ExcelFont drawn = ExcelFonts.Of(GridFonts.Font("Calibri", "Carlito"));
+        ExcelFont named = ExcelFonts.Of(GridFonts.Font("Verdana", "Carlito"));
+
+        Word one = Print(100, 60, 20, new Spec("A1", Whole, alignment, font)).Words.ShouldHaveSingleItem();
+        for (int letter = 0; letter < Whole.Length - 1; letter++)
+        {
+            if (Whole[letter] != ' ' && Whole[letter + 1] != ' ')
+            {
+                Gap(one, letter).ShouldBeLessThan(0.095, one.Text[..(letter + 1)]);
+            }
+        }
+
+        // The line takes the room it takes in Excel. What its first word lacks stands behind it, on both sides of it or before it.
+        double excel = Whole.Sum(character => named.PrintedAdvancePx(character, 10) ?? 0);
+        double lacks = Whole[..6].Sum(character =>
+            (named.PrintedAdvancePx(character, 10) ?? 0) - (((drawn.DesignAdvance(character) / 2048.0) + 0.09) * 10 / Px));
+        double free = (OnPaper.Column(60) / Px) - excel;
+        double begins = horizontal switch
+        {
+            HorizontalAlignment.Left => 18.0,
+            HorizontalAlignment.Center => (free / 2.0) + 4.0 + (lacks / 2.0),
+            _ => free - 18.0 + lacks,
+        };
+        lacks.ShouldBeGreaterThan(8.0);
+        one.LeftPx.ShouldBe(begins, 2.0);
+        if (horizontal == HorizontalAlignment.Right)
+        {
+            Gap(one, Whole.Length - 1).ShouldBeLessThan(0.095);
+        }
+
+        double Gap(Word word, int letter) =>
+            (word.Glyphs[letter].AdvPt / word.SizePt) - (drawn.DesignAdvance(Whole[letter]) / 2048.0);
+    }
+
+    [Fact]
+    public void A_word_in_two_formats_stays_one_word()
+    {
+        // What it lacks of Excel's width stands before the whole word and not between its two halves.
+        RichRun[] runs = [new("num", Run(size: 10)), new("mun", Run(size: 10, underline: UnderlineKind.Single))];
+        CellAlignment right = Plain with { Horizontal = HorizontalAlignment.Right };
+        ExcelFont drawn = ExcelFonts.Of(GridFonts.Font("Calibri", "Carlito"));
+
+        IReadOnlyList<Word> halves = Print(100, 30, 20, new Spec("A1", runs, right, Font("Verdana", 10))).Words;
+
+        halves.Select(static half => half.Text).ShouldBe(["num", "mun"]);
+        halves[1].LeftPx.ShouldBe(halves[0].RightPx, 1e-6);
+        ((halves[0].Glyphs[^1].AdvPt / halves[0].SizePt) - (drawn.DesignAdvance('m') / 2048.0)).ShouldBeLessThan(0.095);
+        halves[1].RightPx.ShouldBe((OnPaper.Column(30) / Px) - 18.0, Pixel);
+    }
+
+    [Theory]
     [InlineData("Individualsofthe01/01/2011NATIONALITY", 58, "Indiv", "Indi")]
     [InlineData("Individualsofthe01/01/2011NATIONALITY", 64, "Indivi", "Indiv")]
     [InlineData("ofthe01/01/2011NATIONALITYapplicant", 76, "ofthe", "ofthe0")]
@@ -476,7 +536,7 @@ public sealed class CellTextOnPaperTests
         BorderRecord? Border = null);
 
     /// <summary>One text op, in pixels from the corner of the printed block.</summary>
-    private sealed record Word(string Text, double LeftPx, double RightPx, double BaselinePx)
+    private sealed record Word(string Text, double LeftPx, double RightPx, double BaselinePx, double SizePt, IReadOnlyList<IrGlyph> Glyphs)
     {
         internal double WidthPx => RightPx - LeftPx;
     }
@@ -489,7 +549,9 @@ public sealed class CellTextOnPaperTests
                 op.Unicode,
                 (op.XPt - AlignmentRun.BodyLeftPt) / Px,
                 (op.XPt + op.Glyphs.Sum(static glyph => glyph.AdvPt) - AlignmentRun.BodyLeftPt) / Px,
-                (op.YBaselinePt - AlignmentRun.BodyTopPt) / Px)),
+                (op.YBaselinePt - AlignmentRun.BodyTopPt) / Px,
+                op.SizePt,
+                op.Glyphs)),
         ];
 
         internal string Text => string.Concat(Words.Select(static word => word.Text));

@@ -264,57 +264,100 @@ public sealed class ShapedLine
     /// with and its characters; <see langword="null"/> leaves it as it is.
     /// </param>
     /// <returns>The line; this one where nothing changes, and for text that is read from the right.</returns>
+    /// <summary>
+    /// How far apart the letters of a word are drawn at most, in parts of their size. A reader of the PDF sees a blank
+    /// between two letters by the gap alone: pdf.js from 0.102, pdfium from half the font's own blank, which is 0.11 in
+    /// the narrowest of the bundled ones, MuPDF and poppler from 0.15 (measured).
+    /// </summary>
+    internal const double WidestLetterGap = 0.09;
+
     /// <exception cref="ArgumentNullException"><paramref name="widthPt"/> is <see langword="null"/>.</exception>
     /// <remarks>Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's.</remarks>
-    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt)
+    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt, double before)
     {
         ArgumentNullException.ThrowIfNull(widthPt);
+    /// <param name="before">
+    /// Letters never stand so far apart that a word falls to pieces in a PDF reader. What a word then lacks of the width
+    /// asked for stays free beside it, and this is the part of it in front of the word: 0 for text that is set against the
+    /// left, 1 against the right, a half in the middle.
+    /// </param>
         if (ContainsRightToLeft || Runs.Count == 0)
         {
             return this;
         }
 
-        var ops = new List<IrTextOp>(Runs.Count);
-        var runs = new List<ShapedRun>(Runs.Count);
-        double[] advances = new double[RunAdvancesPt.Count];
-        double pen = 0.0;
-        foreach (ShapedRun run in Runs)
+        IrGlyph[][] glyphs = [.. Runs.Select(static run => run.Op.Glyphs.ToArray())];
+        double[] leads = new double[Runs.Count];
+
+        // The word that is being laid out: its first letter, its last glyph so far, and what it lacks. It may go on in
+        // the next run, in another font or colour.
+        (int Run, int Glyph)? word = null;
+        (int Run, int Glyph) end = default;
+        double lackPt = 0.0;
+
+        for (int index = 0; index < Runs.Count; index++)
         {
-            IrGlyph[] glyphs = [.. run.Op.Glyphs];
+            ShapedRun run = Runs[index];
             for (int first = 0; first < run.Clusters.Count;)
             {
-                int end = first + 1;
-                while (end < run.Clusters.Count && !IsSpace(run, first) && !IsSpace(run, end))
+                int next = first + 1;
+                bool space = IsSpace(run, first);
+                while (next < run.Clusters.Count && !space && !IsSpace(run, next))
                 {
-                    end++;
+                    next++;
                 }
 
-                ShapedCluster last = run.Clusters[end - 1];
+                if (space)
+                {
+                    CloseWord();
+                }
+
+                ShapedCluster last = run.Clusters[next - 1];
                 int start = run.Clusters[first].TextStart;
                 if (widthPt(run.StyledRunIndex, run.Font.IrFontId, run.Text[start..(last.TextStart + last.TextLength)]) is double asked)
                 {
                     double own = 0.0;
-                    for (int glyph = run.Clusters[first].FirstGlyph; glyph < last.FirstGlyph + last.GlyphCount; glyph++)
+                    for (int glyph = firstGlyph; glyph < endGlyph; glyph++)
                     {
-                        own += glyphs[glyph].AdvPt;
+                        own += glyphs[index][glyph].AdvPt;
+                int firstGlyph = run.Clusters[first].FirstGlyph;
+                int endGlyph = last.FirstGlyph + last.GlyphCount;
                     }
 
-                    double each = (asked - own) / (end - first);
-                    for (int at = first; at < end; at++)
+                    double each = (asked - own) / (next - first);
+                    double drawn = space ? each : Math.Min(each, WidestLetterGap * run.Op.SizePt);
+                    lackPt += (each - drawn) * (next - first);
+                    for (int at = first; at < next; at++)
                     {
                         int glyph = run.Clusters[at].FirstGlyph + run.Clusters[at].GlyphCount - 1;
-                        glyphs[glyph] = glyphs[glyph] with { AdvPt = glyphs[glyph].AdvPt + each };
+                        glyphs[index][glyph] = glyphs[index][glyph] with { AdvPt = glyphs[index][glyph].AdvPt + drawn };
                     }
                 }
 
-                first = end;
+                if (!space)
+                {
+                    word ??= (index, firstGlyph);
+                    end = (index, endGlyph - 1);
+                }
+
+                first = next;
             }
 
-            IrTextOp op = run.Op with { XPt = pen, Glyphs = glyphs };
-            double advance = glyphs.Sum(static glyph => glyph.AdvPt);
+        var ops = new List<IrTextOp>(Runs.Count);
+        var runs = new List<ShapedRun>(Runs.Count);
+        double[] advances = new double[RunAdvancesPt.Count];
+        double pen = 0.0;
+        for (int index = 0; index < Runs.Count; index++)
+        {
+            ShapedRun run = Runs[index];
+            IrTextOp op = run.Op with { XPt = pen + leads[index], Glyphs = glyphs[index] };
+            double advance = leads[index] + glyphs[index].Sum(static glyph => glyph.AdvPt);
             advances[run.StyledRunIndex] += advance;
             pen += advance;
             ops.Add(op);
+        }
+
+        CloseWord();
             runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters));
         }
 
@@ -326,6 +369,28 @@ public sealed class ShapedLine
 
 /// <summary>
 /// What FS-06 §6 hands back for one cell: its visual line segments, and the missing-glyph count
+        void CloseWord()
+        {
+            if (word is { } from && lackPt > 0.0)
+            {
+                if (from.Glyph > 0)
+                {
+                    IrGlyph blank = glyphs[from.Run][from.Glyph - 1];
+                    glyphs[from.Run][from.Glyph - 1] = blank with { AdvPt = blank.AdvPt + (lackPt * before) };
+                }
+                else
+                {
+                    leads[from.Run] = lackPt * before;
+                }
+
+                IrGlyph letter = glyphs[end.Run][end.Glyph];
+                glyphs[end.Run][end.Glyph] = letter with { AdvPt = letter.AdvPt + (lackPt * (1.0 - before)) };
+            }
+
+            word = null;
+            lackPt = 0.0;
+        }
+
 /// W5004 reported for it.
 /// </summary>
 /// <remarks>
