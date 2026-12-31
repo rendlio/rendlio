@@ -27,9 +27,14 @@ public sealed partial class ChartRendererTests : IDisposable
 
     /// <summary>Builds one renderer context over the tree's bundled fonts.</summary>
     public ChartRendererTests()
+        : this([])
+    {
+    }
+
+    private ChartRendererTests(IReadOnlyList<string> fontDirectories)
     {
         _report = new ReportBuilder(ChartRun.Messages.Combine(TextWarnings.Messages));
-        _fonts = new FontResolver(new FontResolverOptions { UseSystemFonts = false }, _report);
+        _fonts = new FontResolver(new FontResolverOptions { UseSystemFonts = false, FontDirectories = fontDirectories }, _report);
         _shaper = new TextShaper(_fonts, _report);
     }
 

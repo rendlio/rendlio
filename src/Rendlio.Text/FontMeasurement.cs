@@ -301,12 +301,8 @@ public static class FontMeasurement
     public static ShapeLineMetrics ReadShapeLineMetrics(ResolvedFont font)
     {
         var design = SfntDesignMetrics.Read(ReadFace(font));
-
-        // The typographic numbers are signed. Where no line can be made of them, the unsigned pair is taken.
         (int ascent, int descent, int leading) =
-            design is { UsesTypographic: true, TypographicAscender: > 0, TypographicDescender: <= 0 }
-                ? ((int)design.TypographicAscender, -design.TypographicDescender, Math.Max(0, (int)design.TypographicLineGap))
-                : ((int)design.WindowsAscent, (int)design.WindowsDescent, ExternalLeading(design));
+            Typographic(design) ?? (design.WindowsAscent, design.WindowsDescent, ExternalLeading(design));
         double unitsPerEm = design.UnitsPerEm;
         if (design.IsEastAsian)
         {
@@ -316,6 +312,34 @@ public static class FontMeasurement
 
         return new ShapeLineMetrics((ascent + leading) / unitsPerEm, descent / unitsPerEm);
     }
+
+    /// <summary>How high Excel makes a line of an axis's labels in one resolved font, read from its own tables (FS-05 §4.9).</summary>
+    /// <param name="font">The resolved font to measure, as FS-06 §1 produced it.</param>
+    /// <returns>The line, as ratios of the em.</returns>
+    /// <remarks>
+    /// Measured in some forty fonts: the Windows pair, with the leading that GDI derives between two lines alone. Where the
+    /// font asks for its typographic three, the gap among them is a part of every line's ascent.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="font"/> carries no font bytes.</exception>
+    /// <exception cref="FormatException">The font bytes cannot be read as an sfnt.</exception>
+    public static ChartLineMetrics ReadChartLineMetrics(ResolvedFont font)
+    {
+        var design = SfntDesignMetrics.Read(ReadFace(font));
+        double unitsPerEm = design.UnitsPerEm;
+        return Typographic(design) is var (ascent, descent, gap)
+            ? new ChartLineMetrics((ascent + gap) / unitsPerEm, descent / unitsPerEm, 0.0)
+            : new ChartLineMetrics(design.WindowsAscent / unitsPerEm, design.WindowsDescent / unitsPerEm, ExternalLeading(design) / unitsPerEm);
+    }
+
+    /// <summary>
+    /// The typographic three of a font that asks for them, or <see langword="null"/>. They are signed: where no line can be
+    /// made of them, the unsigned Windows pair is what counts.
+    /// </summary>
+    private static (int Ascent, int Descent, int Gap)? Typographic(SfntDesignMetrics design) =>
+        design is { UsesTypographic: true, TypographicAscender: > 0, TypographicDescender: <= 0 }
+            ? (design.TypographicAscender, -design.TypographicDescender, Math.Max(0, (int)design.TypographicLineGap))
+            : null;
 
     /// <summary>The external leading GDI derives, in design units.</summary>
     private static int ExternalLeading(SfntDesignMetrics design) =>

@@ -28,6 +28,7 @@ internal sealed class ChartText
     private readonly ChartRenderContext _context;
     private readonly ReportLocation _location;
     private readonly Dictionary<FontKey, FontMetrics> _metrics = [];
+    private readonly Dictionary<FontKey, ChartLineMetrics> _labelLines = [];
 
     /// <summary>Creates the helper for one chart.</summary>
     /// <param name="context">The conversion's text pipeline and theme.</param>
@@ -88,6 +89,21 @@ internal sealed class ChartText
     {
         FontMetrics metrics = Metrics(key);
         return (metrics.Ascent + metrics.Descent + metrics.LineGap) * sizePt;
+    }
+
+    /// <summary>
+    /// The line an axis's label stands on, which is not <see cref="LineHeight"/>'s: that one is 1 em without its gap in
+    /// Calibri, and this one 1.22 (measured, FS-05 §4.9).
+    /// </summary>
+    internal ChartLineMetrics LabelLine(FontKey key)
+    {
+        if (!_labelLines.TryGetValue(key, out ChartLineMetrics? line))
+        {
+            line = FontMeasurement.ReadChartLineMetrics(_context.Fonts.Resolve(key, _location));
+            _labelLines.Add(key, line);
+        }
+
+        return line;
     }
 
     /// <summary>The baseline of a line whose line box starts at <paramref name="topPt"/>.</summary>

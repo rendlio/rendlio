@@ -113,6 +113,67 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// Each step goes from the date before it, and from the last day of a month to a last day: what Excel wrote after an
+    /// axis's own first date, years, months and days (31 December 2026, build 16.0.20625).
+    /// </summary>
+    [Theory]
+    [InlineData("2023-01-28", 1, "2023-02-28 2023-03-31 2023-04-30 2023-05-31")]
+    [InlineData("2023-01-29", 1, "2023-02-28 2023-03-31")]
+    [InlineData("2023-01-30", 1, "2023-02-28 2023-03-31 2023-04-30")]
+    [InlineData("2023-11-30", 1, "2023-12-31 2024-01-31 2024-02-29 2024-03-31")]
+    [InlineData("2024-02-29", 2, "2024-04-30 2024-06-30 2024-08-31 2024-10-31 2024-12-31 2025-02-28")]
+    [InlineData("2023-08-31", 2, "2023-10-31 2023-12-31 2024-02-29 2024-04-30")]
+    [InlineData("2023-11-30", 3, "2024-02-29 2024-05-31 2024-08-31")]
+    [InlineData("2023-02-28", 12, "2024-02-29 2025-02-28 2026-02-28 2027-02-28 2028-02-29")]
+    [InlineData("2016-02-29", 12, "2017-02-28 2018-02-28 2019-02-28 2020-02-29")]
+    public void The_last_day_of_a_month_is_followed_by_last_days(string first, int months, string then)
+    {
+        int begin = SerialOf(first);
+        string[] dates = then.Split(' ');
+        DateAxis axis = DateAxis.Of(Axes()[0], [begin, begin + 1, SerialOf(dates[^1])], [], date1904: false).ShouldNotBeNull();
+        DateStep step = months % 12 == 0 ? new DateStep(months / 12, TimeUnit.Years) : new DateStep(months, TimeUnit.Months);
+
+        axis.Marks(step, axis.Count - 1).Select(static one => (int)one.Serial).ShouldBe([begin, .. dates.Select(SerialOf)]);
+    }
+
+    /// <summary>
+    /// An axis of months begins on the first of its first month and one of years on 1 January, whatever day the first point
+    /// has: month ends are written `1/1`, `2/1`, `3/1`, and year ends `1/1/2015`, `1/1/2016` (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("2024-01-31 2024-02-29 2024-03-31", 1, "2024-01-01 2024-02-01 2024-03-01")]
+    [InlineData("2023-01-31 2023-02-28 2023-07-31", 3, "2023-01-01 2023-04-01 2023-07-01")]
+    [InlineData("2015-12-31 2016-12-31 2017-12-31", 12, "2015-01-01 2016-01-01 2017-01-01")]
+    [InlineData("2005-05-10 2007-05-10 2010-05-10", 24, "2005-01-01 2007-01-01 2009-01-01")]
+    public void An_axis_of_months_begins_on_the_first(string points, int months, string printed)
+    {
+        double[] dates = [.. points.Split(' ').Select(static date => (double)SerialOf(date))];
+        DateAxis axis = DateAxis.Of(Axes()[0], dates, [], date1904: false).ShouldNotBeNull();
+        DateStep step = months % 12 == 0 ? new DateStep(months / 12, TimeUnit.Years) : new DateStep(months, TimeUnit.Months);
+
+        axis.FirstDay.ShouldBe(SerialOf(printed.Split(' ')[0]));
+        axis.Marks(step, axis.Count - 1).Select(static one => (int)one.Serial).ShouldBe(printed.Split(' ').Select(SerialOf));
+        axis.SlotOf(dates[0]).ShouldBe(0, "the point stands in the first slot all the same");
+    }
+
+    /// <summary>
+    /// Twelve points on the fifteenth of their months: Excel writes `1-Jan-24` under the first, and it is that date whose
+    /// width is asked — level in 537 pt of chart, slanted in 506.
+    /// </summary>
+    [Theory]
+    [InlineData(506.3, false)]
+    [InlineData(536.7, true)]
+    public void Dates_in_mid_month_are_written_as_the_first(double width, bool level)
+    {
+        int[] days = [.. Enumerable.Range(1, 12).Select(static month => SerialOf($"2024-{month:00}-15") - January2024)];
+
+        IReadOnlyList<IrOp> ops = PaintIn(width, 209.1, DatedChart(days, [30, 37, 44, 51, 33, 40, 47, 54, 36, 43, 50, 32], "d-mmm-yy"));
+
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).Where(static text => text.EndsWith("-24", StringComparison.Ordinal))
+            .ShouldBe(level ? ["1-Jan-24", "1-Feb-24", "1-Mar-24", "1-Apr-24", "1-May-24", "1-Jun-24", "1-Jul-24", "1-Aug-24", "1-Sep-24", "1-Oct-24", "1-Nov-24", "1-Dec-24"] : []);
+    }
+
+    /// <summary>
     /// What Excel wrote under a line over so many days in Calibri of 10 pt: how many marks the axis has, and at what turn
     /// its dates stand (31 December 2026, build 16.0.20625). Shorter dates go on by weeks for longer, and what counts is one
     /// date for every axis, a Tuesday at the end of December: `31-May` and `Wednesday` are wider and settle nothing.
@@ -530,6 +591,10 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrTextOp>().Count(static op => op.Unicode.EndsWith(".00", StringComparison.Ordinal)).ShouldBe(5);
         Status(Report(), Features.F_CHT_DataLabels).ShouldBe(FeatureStatus.Rendered);
     }
+
+    /// <summary>A date's number in the 1900 system.</summary>
+    private static int SerialOf(string date) =>
+        DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture).DayNumber - new DateOnly(1899, 12, 30).DayNumber;
 
     /// <summary>How many tick marks the axis under the plot has.</summary>
     private static int Marks(IReadOnlyList<IrOp> ops, IrRect plot) =>

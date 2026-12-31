@@ -111,7 +111,13 @@ internal sealed partial class ChartPlanBuilder
             (bottom, top) = (bottom + near, top + far);
         }
 
-        double underTitles = body.H - bottom - top;
+        // Those bands, and what they leave between them.
+        (double leftTitles, double rightTitles, double underTitles, double overTitles) = (left, right, bottom, top);
+        double besideTitles = body.W - left - right;
+        double betweenTitles = body.H - bottom - top;
+
+        // The labels may take half of the height that the titles' own lines leave, whatever the gaps are (measured).
+        double shared = body.H - levels.Sum(static plan => plan.TitleLinesPt > 0.0 ? plan.TitleLinesPt + ChartDefaults.BareAxisTitleGapPt : 0.0);
 
         // What the labels alone take outside the plot, which an outer layout's rectangle includes.
         double leftLabels = 0.0;
@@ -124,7 +130,6 @@ internal sealed partial class ChartPlanBuilder
         double rightInside = 0.0;
         double overInside = 0.0;
         double underInside = 0.0;
-        double besideTitles = body.W - left - right;
 
         // 1. The labels of a value axis along the plot: their height, and half of the outermost ones, which
         // stand past the plot's two ends. An end that has a band already has the room.
@@ -148,8 +153,8 @@ internal sealed partial class ChartPlanBuilder
             StandAlong(along, TurnedHeight(text.LineHeightPt, turn, Widest(along.Labels, text)));
             if (turn == 0.0)
             {
-                double low = _text.Measure(along.Labels[0], text.Font, text.SizePt) / 2.0;
-                double high = _text.Measure(along.Labels[^1], text.Font, text.SizePt) / 2.0;
+                double low = _text.Measure(along.Ends.Low, text.Font, text.SizePt) / 2.0;
+                double high = _text.Measure(along.Ends.High, text.Font, text.SizePt) / 2.0;
                 (double atLeft, double atRight) = along.Axis.Scaling.MaxMin ? (high, low) : (low, high);
                 (leftHalf, rightHalf) = (Math.Max(leftHalf, atLeft), Math.Max(rightHalf, atRight));
             }
@@ -180,7 +185,7 @@ internal sealed partial class ChartPlanBuilder
             double taken = widest + up.Text.SideGapPt;
             if (up.Place is { LabelsFar: true, Outside: false })
             {
-                rightInside = Math.Max(rightInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, right > 0.0));
+                rightInside = Math.Max(rightInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, rightTitles));
             }
             else if (up.Place.LabelsFar)
             {
@@ -188,7 +193,7 @@ internal sealed partial class ChartPlanBuilder
             }
             else if (!up.Place.Outside)
             {
-                leftInside = Math.Max(leftInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, left > 0.0));
+                leftInside = Math.Max(leftInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, leftTitles));
             }
             else
             {
@@ -209,13 +214,16 @@ internal sealed partial class ChartPlanBuilder
             CategorySlots laid = slots with { Plot = new IrRect(0.0, 0.0, width, 0.0) };
             double slot = laid.Width;
             double half = slots.OnTicks ? 0.0 : slot / 2.0;
+
+            // Names under points that stand on the marks have the axis among them all, and not the distance of two marks (measured).
+            double each = slots.OnTicks ? width / slots.Count : slot;
             foreach (AxisPlan plan in named)
             {
                 AxisText text = plan.Text;
                 CategoryLabels names = plan.Names ?? categories;
                 LabelFit fit = slots.Dates is { } dates
-                    ? FitDates(plan.Axis, text, dates, laid, body)
-                    : FitLabels(plan.Axis, text, names, slot, width, body);
+                    ? FitDates(plan.Axis, text, dates, laid, body with { H = shared })
+                    : FitLabels(plan.Axis, text, names, each, width, body with { H = shared });
                 plan.Fit = fit;
                 StandAlong(plan, fit.HeightPt);
 
@@ -244,11 +252,13 @@ internal sealed partial class ChartPlanBuilder
                     string final = fit.Marks.LastOrDefault(static mark => mark.Label is { Length: > 0 }).Label ?? string.Empty;
                     toRight = slots.OnTicks ? LinesOf(final, text, fit).Max(static line => line.WidthPt) / 2.0 : 0.0;
                 }
-                else if (level && fit.Lines == 1)
+                else if (level && (slots.OnTicks || fit.Lines == 1))
                 {
                     string last = names[slots.Reversed ? 0 : names.Count - 1];
-                    toLeft = (leftmost / 2.0) - half;
-                    toRight = (_text.Measure(last, text.Font, text.SizePt) / 2.0) - (slots.OnTicks ? slots.Tail * slot : half);
+                    toLeft = (Widest(first) / 2.0) - half;
+                    toRight = (Widest(last) / 2.0) - (slots.OnTicks ? slots.Tail * slot : half);
+
+                    double Widest(string name) => LinesOf(name, text, fit).Max(static line => line.WidthPt);
                 }
 
                 (left, right) = (Math.Max(left, toLeft), Math.Max(right, toRight));
@@ -274,9 +284,9 @@ internal sealed partial class ChartPlanBuilder
                 return new IrRect(body.X, body.Y, 0.0, 0.0);
             }
 
-            // A low chart keeps half of its height for the plot, and the labels slide out under it; one with no
-            // room at all keeps a line of a plot, beside whatever its labels take (measured, FS-05 §4).
-            double least = Math.Max(ChartDefaults.MinPlotPt, (underTitles - ChartDefaults.LabelShareTrimPt) / 2.0);
+            // A low chart keeps for the plot what is left beside labels of half its height, and the labels slide out under
+            // it; one with no room at all keeps a line of a plot, beside whatever its labels take (measured, FS-05 §4).
+            double least = Math.Max(ChartDefaults.MinPlotPt, betweenTitles - ((shared + ChartDefaults.LabelShareTrimPt) / 2.0));
             double high = Math.Max(body.H - top - bottom, least);
             top = levels.Any(static plan => plan is { Labelled: true, Place.LabelsFar: true }) ? Math.Min(top, body.H - bottom - high) : top;
             double wide = Math.Max(body.W - left - right, ChartDefaults.MinPlotPt);
@@ -308,7 +318,7 @@ internal sealed partial class ChartPlanBuilder
             double taken = height + plan.Text.UnderGapPt;
             if (plan.Place is { LabelsFar: true, Outside: false })
             {
-                overInside = Math.Max(overInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), underTitles, top > 0.0));
+                overInside = Math.Max(overInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), betweenTitles, overTitles));
             }
             else if (plan.Place.LabelsFar)
             {
@@ -316,7 +326,7 @@ internal sealed partial class ChartPlanBuilder
             }
             else if (!plan.Place.Outside)
             {
-                underInside = Math.Max(underInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), underTitles, bottom > 0.0));
+                underInside = Math.Max(underInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), betweenTitles, underTitles));
             }
             else
             {
@@ -325,11 +335,15 @@ internal sealed partial class ChartPlanBuilder
         }
 
         // Labels beside an axis inside the plot have the plot as far as that axis, and it gives way for what they need
-        // beyond it, so that band = needed - share * (between - band) (measured).
-        static double Inside(AxisPlan plan, double needed, double between, bool titled)
+        // beyond it, so that band = needed - share * (between - band). A title on that side is counted into both, and stands
+        // as far from them as from labels beside the plot (measured).
+        static double Inside(AxisPlan plan, double needed, double between, double titles)
         {
             double share = plan.Place.LabelsFar ? 1.0 - plan.Place.At : plan.Place.At;
-            return share < 1.0 ? (needed - (share * (between + (titled ? 0.0 : ChartDefaults.InnerAxisReachPt)))) / (1.0 - share) : 0.0;
+            (double more, double reach) = titles > 0.0
+                ? (needed > 0.0 ? ChartDefaults.AxisTitleGapPt - ChartDefaults.BareAxisTitleGapPt : 0.0, titles + ChartDefaults.InnerInsetPt)
+                : (0.0, ChartDefaults.InnerAxisReachPt);
+            return share < 1.0 ? (needed + more - (share * (between + reach))) / (1.0 - share) : 0.0;
         }
 
         // One axis's labels outside what already stands on that side, which is then this much.
@@ -343,9 +357,9 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §5 step 7's last word on a value axis along the plot: where its labels are wider than they are apart, only
-    /// every n-th of them is there, with its mark and its gridline; the ends and the minor marks stay
-    /// (measured on fifteen charts). A unit the file states is drawn as stated.
+    /// §5 step 7's last word on a value axis along the plot: where the digits of its greatest number are wider than its
+    /// labels are apart, only every n-th of them is there, with its mark and its gridline; the ends and the minor marks
+    /// stay (measured). A unit the file states is drawn as stated.
     /// </summary>
     /// <param name="scale">The axis's scale.</param>
     /// <param name="labels">One label a tick.</param>
@@ -360,16 +374,13 @@ internal sealed partial class ChartPlanBuilder
             return (scale, labels);
         }
 
-        int step = (int)Math.Clamp(Math.Ceiling((Widest(labels, text) - LabelSlack) / apart), 1.0, labels.Length);
+        // Whatever else the labels say — a currency, a sign, two places — is not asked: they are printed over each other
+        // then, as they are in Excel (measured).
+        double needed = ChartMath.DigitsBeforePoint(scale.Max) * _text.Measure("0", text.Font, text.SizePt);
+        int step = (int)Math.Clamp(Math.Ceiling((needed - LabelSlack) / apart), 1.0, labels.Length);
         if (step == 1)
         {
             return (scale, labels);
-        }
-
-        // On an axis of more than two divisions it is sometimes a coarser unit instead, by no rule found (OPEN-40).
-        if (labels.Length > 3)
-        {
-            Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, LabelsThinnedDetail);
         }
 
         double unit = Math.Min(step * scale.Unit, double.MaxValue);
@@ -539,8 +550,15 @@ internal sealed partial class ChartPlanBuilder
         TextProps? props = OverChart(axis?.TxPr);
         FontKey font = _text.Key(props);
         double sizePt = ChartText.Size(props, ChartDefaults.TextSizePt);
-        FontMetrics metrics = _text.Metrics(font);
-        return new AxisText(font, sizePt, _text.Color(props), props?.RotationDeg, metrics.Ascent * sizePt, metrics.Descent * sizePt, metrics.LineGap * sizePt);
+        ChartLineMetrics line = _text.LabelLine(font);
+        return new AxisText(
+            font,
+            sizePt,
+            _text.Color(props),
+            props?.RotationDeg,
+            line.Ascent * sizePt,
+            line.Descent * sizePt,
+            line.Leading * sizePt);
     }
 
     /// <summary>Whether an axis draws labels: it is there, not deleted, and its <c>c:tickLblPos</c> is not <c>none</c>.</summary>
@@ -827,11 +845,6 @@ internal sealed partial class ChartPlanBuilder
     private const string DatesWrappedDetail =
         "In the face it is drawn in, a word of this axis's dates is longer than the dates are apart. Excel prints such dates over each "
         + "other, each on one line; they are set over several lines instead, so that they can be read (FS-05 §5.2).";
-
-    /// <summary>The detail a level value axis whose labels are wider than they are apart carries.</summary>
-    private const string LabelsThinnedDetail =
-        "The labels of this value axis are wider than they are apart, so only every n-th of them is drawn, with its "
-        + "gridline. Excel does the same or takes a coarser unit; when it does which is not settled (FS-05 §5, OPEN-40).";
 
     /// <summary>The detail labels that are turned where Excel does not turn them carry.</summary>
     private const string LabelsTurnedDetail =
@@ -1561,6 +1574,9 @@ internal sealed record AxisPlan(ChartAxis Axis, AxisPlace Place, AxisText Text, 
 
     /// <summary>A value axis's labels, one a major tick; none on an axis of categories, whose labels are the chart's.</summary>
     internal string[] Labels { get; set; } = [];
+
+    /// <summary>The numbers at a value axis's two ends in the axis's own format, whatever its display unit makes of them.</summary>
+    internal (string Low, string High) Ends { get; set; } = (string.Empty, string.Empty);
 
     /// <summary>The number format they are written in, or <see langword="null"/> for General.</summary>
     internal string? Code { get; set; }

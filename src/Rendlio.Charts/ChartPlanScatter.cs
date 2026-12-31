@@ -134,14 +134,13 @@ internal sealed partial class ChartPlanBuilder
             group.Y = group.Y?.At(x.Position(CrossingValue(group.Axes.Y, x)), x.MaxMin);
             if (group.X is { } level)
             {
-                level.Code = xCode;
-                level.Labels = ValueLabels(xCode, x, group.Axes.X);
+                Number(level, xCode, x, group.Axes.X);
             }
 
             if (group.Y is { } upright)
             {
-                upright.Code = yCode;
-                upright.Labels = Shown(ValueLabels(yCode, y, group.Axes.Y), yCode, y, group.Axes.Y);
+                Number(upright, yCode, y, group.Axes.Y);
+                upright.Labels = Shown(upright.Labels, yCode, y, group.Axes.Y);
             }
         }
 

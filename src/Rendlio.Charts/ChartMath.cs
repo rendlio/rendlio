@@ -186,6 +186,9 @@ internal static class ChartMath
         return index + MinTabulatedExponent;
     }
 
+    /// <summary>How many digits a finite number has before its point: 1 for one below 1, a negative one included.</summary>
+    internal static int DigitsBeforePoint(double value) => value >= 1.0 ? FloorLog10(value) + 1 : 1;
+
     // -------------------------------------------------------- trigonometry ---
 
     /// <summary>A full turn, in degrees.</summary>

@@ -382,8 +382,8 @@ internal static class ChartDefaults
     internal const double CategoryLabelShare = 0.5;
 
     /// <summary>
-    /// §4 step 4: what a chart has under its title, less this and shared out in halves, is the least its plot is
-    /// high: the labels under it slide out of a low chart rather than take its plot, in points.
+    /// §4 step 4: labels of half the height that a chart has under its title, and half of this, leave the least its plot
+    /// is high: they slide out of a low chart rather than take its plot, in points.
     /// </summary>
     internal const double LabelShareTrimPt = 3.52;
 
@@ -522,9 +522,15 @@ internal static class ChartDefaults
     /// <summary>§5: from where on the General format writes an axis's label with an exponent.</summary>
     internal const double GeneralAxisLimit = 1e9;
 
-    /// <summary>§5 step 7: the room a label of a horizontal value axis needs, in widths of its font's zero.</summary>
-    /// <remarks>Measured at four sizes in Calibri and one in Arial: of ten divisions 37.8 sizes were too few and 38.1 enough.</remarks>
-    internal const double SideBySideLabelZeros = 7.5;
+    /// <summary>§5 step 7: the room a part of a value axis along the plot needs for each digit of the greatest value, in widths of its font's zero.</summary>
+    /// <remarks>
+    /// Measured at four sizes in Calibri and one in Arial — of ten divisions 37.8 sizes were too few and 38.1 enough for numbers of
+    /// up to six digits — and in Aptos Narrow with up to nine.
+    /// </remarks>
+    internal const double ZerosADigit = 1.25;
+
+    /// <summary>§5 step 7: the fewest digits a part of such an axis has room for.</summary>
+    internal const int LeastDigitsAPart = 6;
 
     /// <summary>§9: a square sample's side as a fraction of the entry's font size.</summary>
     internal const double LegendSampleFactor = 0.55;

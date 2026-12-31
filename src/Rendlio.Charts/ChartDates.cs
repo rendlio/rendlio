@@ -40,7 +40,10 @@ internal sealed class DateAxis
     /// <summary>What one slot is.</summary>
     internal TimeUnit Unit { get; }
 
-    /// <summary>The axis's first date.</summary>
+    /// <summary>
+    /// The axis's first date: the first point's own day on an axis of days, and the first of its month or 1 January of its
+    /// year on one of months or years, whatever day of it the point has (measured).
+    /// </summary>
     internal double FirstDay => _firstDay;
 
     /// <summary>
@@ -81,7 +84,7 @@ internal sealed class DateAxis
         int last = Math.Max(first, Number(high, unit, date1904));
         return new DateAxis(
             unit,
-            (int)Math.Floor(low),
+            Begin(low, unit, date1904),
             first,
             last - first + 1,
             [.. dates.Select(one => Number(one, unit, date1904) - first)],
@@ -171,21 +174,17 @@ internal sealed class DateAxis
     /// <param name="last">The last slot a mark may stand before.</param>
     internal IEnumerable<(int Slot, double Serial)> Marks(DateStep step, int last)
     {
-        for (long at = 0; ; at += step.Count)
+        // Every step goes from the mark before it: the tenth of a month is followed by the tenth of the next.
+        double serial = _firstDay;
+        while (IsDate(serial) && SlotOf(serial) is var slot && slot <= last)
         {
-            // The axis steps from its own first date: the tenth of a month is followed by the tenth of the next.
-            double serial = step.Unit switch
+            yield return (slot, serial);
+            serial = step.Unit switch
             {
-                TimeUnit.Days => _firstDay + at,
-                TimeUnit.Months => Shifted(_firstDay, at, _date1904),
-                _ => Shifted(_firstDay, at * 12, _date1904),
+                TimeUnit.Days => serial + step.Count,
+                TimeUnit.Months => Shifted(serial, step.Count, _date1904),
+                _ => Shifted(serial, step.Count * 12L, _date1904),
             };
-            if (!IsDate(serial) || SlotOf(serial) is var slot && slot > last)
-            {
-                yield break;
-            }
-
-            yield return (SlotOf(serial), serial);
         }
     }
 
@@ -201,21 +200,45 @@ internal sealed class DateAxis
         return unit == TimeUnit.Months ? (date.Year * 12) + date.Month - 1 : date.Year;
     }
 
+    /// <summary>The first day of the day, the month or the year a serial falls in.</summary>
+    private static int Begin(double serial, TimeUnit unit, bool date1904)
+    {
+        if (unit == TimeUnit.Days)
+        {
+            return (int)Math.Floor(serial);
+        }
+
+        DateTime date = Date(serial, date1904);
+        return (int)Serial(new DateTime(date.Year, unit == TimeUnit.Years ? 1 : date.Month, 1, 0, 0, 0, DateTimeKind.Unspecified), date1904);
+    }
+
+    /// <summary>
+    /// The same day so many months on, or the last one of a month that has no such day — and from the last day of a month
+    /// always the last of the other, so that 30 January, 28 February is followed by 31 March (measured).
+    /// </summary>
     private static double Shifted(double serial, long months, bool date1904)
     {
         DateTime date = Date(serial, date1904);
         long number = (date.Year * 12L) + date.Month - 1 + months;
-        return number >= 10_000L * 12L ? EndOfDates : Serial(date.AddMonths((int)months), date1904);
+        if (number >= 10_000L * 12L)
+        {
+            return EndOfDates;
+        }
+
+        DateTime on = date.AddMonths((int)months);
+        return Serial(date.Day == DaysIn(date) ? on.AddDays(DaysIn(on) - on.Day) : on, date1904);
+
+        static int DaysIn(DateTime day) => DateTime.DaysInMonth(day.Year, day.Month);
     }
 
     /// <summary>
     /// A serial's day in the calendar. The 1900 system has a 29 February 1900, its day 60, which no calendar has: it is
-    /// taken for the first of March, and the days before it are counted from a day later.
+    /// taken for the first of March, and the days before it are counted from a day later. Its day 0 is in January 1900 too.
     /// </summary>
     private static DateTime Date(double serial, bool date1904)
     {
         double day = Math.Floor(serial) + (date1904 ? Epoch1904 : 0);
-        return Start.AddDays(Math.Min(day < 60.0 ? day + 1.0 : day, EndOfDates - 1.0));
+        return Start.AddDays(Math.Min(day < 60.0 ? Math.Max(day, 1.0) + 1.0 : day, EndOfDates - 1.0));
     }
 
     private static double Serial(DateTime date, bool date1904)

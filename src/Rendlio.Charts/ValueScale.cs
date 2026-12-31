@@ -143,6 +143,10 @@ internal static class ValueScaleFactory
     /// </param>
     /// <param name="scatter">Whether the axis is one of a scatter's two, which step 3 treats apart.</param>
     /// <param name="shares">Whether the data are shares of a whole: step 4 pads them no further than the whole.</param>
+    /// <param name="digits">
+    /// For an axis along the plot, how many digits stand beside each other on it: step 7 leaves each part room for those of
+    /// the greatest value. Endless for one up the plot, whose room is counted in lines.
+    /// </param>
     /// <returns>The scale, and whether a documented fallback was taken to reach it.</returns>
     internal static ScaleDecision Create(
         ValueRange? data,
@@ -150,12 +154,13 @@ internal static class ValueScaleFactory
         double? majorUnit,
         int maxDivisions = ChartDefaults.MaxDivisions,
         bool scatter = false,
-        bool shares = false)
+        bool shares = false,
+        double digits = double.PositiveInfinity)
     {
         bool maxMin = scaling?.MaxMin ?? false;
 
-        ValueScale computed = Computed(data, scaling, maxDivisions, scatter, shares, out bool spanNotFinite, out ValueRange padded);
-        ValueScale scale = Override(computed, padded, scaling, majorUnit, maxDivisions);
+        ValueScale computed = Computed(data, scaling, maxDivisions, scatter, shares, digits, out bool spanNotFinite, out ValueRange padded);
+        ValueScale scale = Override(computed, padded, scaling, majorUnit, maxDivisions, digits);
 
         // Step 8's three overrides are the file's own numbers and each is tested for finiteness on
         // its own above — but a c:min of −1e308 beside a c:max of 1e308 is a pair of ordinary
@@ -185,6 +190,7 @@ internal static class ValueScaleFactory
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
     /// <param name="scatter">Whether the axis is one of a scatter's two.</param>
     /// <param name="shares">Whether the data are shares of a whole.</param>
+    /// <param name="digits">§5 step 7's room along the plot.</param>
     /// <param name="spanNotFinite">
     /// Whether the bounds steps 2–4 arrived at name a span that is not a finite number, so that step
     /// 1's empty scale was used in their place.
@@ -200,6 +206,7 @@ internal static class ValueScaleFactory
         int maxDivisions,
         bool scatter,
         bool shares,
+        double digits,
         out bool spanNotFinite,
         out ValueRange padded)
     {
@@ -302,7 +309,7 @@ internal static class ValueScaleFactory
         // room for, then snap. It is the span that is counted and not what snapping makes of it: −3 … 86 is
         // drawn from −10 to 100 in eleven divisions (measured). There is no walk down: step 5
         // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it.
-        double unit = Fitted(FirstUnit(span), min, max, maxDivisions);
+        double unit = Fitted(FirstUnit(span), min, max, maxDivisions, digits);
         (double snappedMin, double snappedMax) = Snap(min, max, unit);
         return new ValueScale(snappedMin, snappedMax, unit, maxMin);
     }
@@ -477,6 +484,7 @@ internal static class ValueScaleFactory
     /// <param name="scaling">The file's <c>c:min</c> and <c>c:max</c>.</param>
     /// <param name="majorUnit">The file's <c>c:majorUnit</c>.</param>
     /// <param name="maxDivisions">§5 step 7's ceiling.</param>
+    /// <param name="digits">§5 step 7's room along the plot.</param>
     /// <returns>The scale.</returns>
     /// <remarks>
     /// <para>
@@ -502,7 +510,8 @@ internal static class ValueScaleFactory
         ValueRange padded,
         AxisScaling? scaling,
         double? majorUnit,
-        int maxDivisions)
+        int maxDivisions,
+        double digits)
     {
         double? explicitMin = scaling?.Min is { } min && double.IsFinite(min) ? min : null;
         double? explicitMax = scaling?.Max is { } max && double.IsFinite(max) ? max : null;
@@ -531,7 +540,7 @@ internal static class ValueScaleFactory
 
         // Step 5 over the span the stated bounds make, and step 7's walk — unless the unit is stated too: that one is the
         // file's and is not stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
-        double recomputed = explicitUnit ?? Fitted(FirstUnit(high - low), low, high, maxDivisions);
+        double recomputed = explicitUnit ?? Fitted(FirstUnit(high - low), low, high, maxDivisions, digits);
         return Around(low, high, recomputed, explicitMin, explicitMax, scale);
     }
 
@@ -539,9 +548,15 @@ internal static class ValueScaleFactory
     /// §5 step 7: the first rung from <paramref name="unit"/> up that cuts the span into no more parts than there is room
     /// for — and the last that is a number: a small chart of 1.7e308 has room for fewer than the largest leaves.
     /// </summary>
-    private static double Fitted(double unit, double low, double high, int maxDivisions)
+    /// <remarks>
+    /// Along the plot a part needs room for as many digits as the greatest value has before its point, six at least, whatever
+    /// the numbers' format adds to them and however long those below zero are (measured).
+    /// </remarks>
+    private static double Fitted(double unit, double low, double high, int maxDivisions, double digits)
     {
-        while (Parts(low, high, unit) > maxDivisions && Step(unit, up: true) is var next && double.IsFinite(next))
+        int each = Math.Max(ChartDefaults.LeastDigitsAPart, ChartMath.DigitsBeforePoint(high));
+        int most = (int)Math.Clamp(Math.Floor(digits / each), 1.0, maxDivisions);
+        while (Parts(low, high, unit) > most && Step(unit, up: true) is var next && double.IsFinite(next))
         {
             unit = next;
         }

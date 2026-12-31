@@ -6,8 +6,9 @@ namespace Rendlio.Text.Tests;
 /// <summary>
 /// What GDI answers for a font file, read from its own tables: <see cref="FontMeasurement.ReadWindowsMetrics"/> for the
 /// lines and the widest digit, <see cref="WindowsTextWidths"/> for a text a character at a time. A font of the user's own
-/// gets its rows and columns from here (FS-03 §2.1 and §3.2), and the lines of a shape's text from
-/// <see cref="FontMeasurement.ReadShapeLineMetrics"/> (FS-19 §7.6).
+/// gets its rows and columns from here (FS-03 §2.1 and §3.2), the lines of a shape's text from
+/// <see cref="FontMeasurement.ReadShapeLineMetrics"/> (FS-19 §7.6), and those of an axis's labels from
+/// <see cref="FontMeasurement.ReadChartLineMetrics"/> (FS-05 §4.9).
 /// </summary>
 public sealed class WindowsMeasuresTests
 {
@@ -98,6 +99,43 @@ public sealed class WindowsMeasuresTests
             asian ? 0.369 : 0.21);
     }
 
+    /// <summary>
+    /// A line of an axis's labels is the Windows pair too, with the leading kept apart — and in the ascent, where the font
+    /// asks for its typographic three. An East Asian font's is like any other's.
+    /// </summary>
+    [Theory]
+    [InlineData(0x0040, 0u, 850, -210, 40, 0.9, 0.25, 0.05)]
+    [InlineData(0x0080, 0u, 850, -210, 40, 0.89, 0.21, 0.0)]
+    [InlineData(0x0080, 0u, 850, -210, -40, 0.85, 0.21, 0.0)]
+    [InlineData(0x0080, 0u, 0, -210, 40, 0.9, 0.25, 0.05)]
+    [InlineData(0x0040, 1u << 17, 850, -210, 40, 0.9, 0.25, 0.05)]
+    [InlineData(0x0080, 1u << 17, 850, -210, 40, 0.89, 0.21, 0.0)]
+    public void A_line_of_an_axis_keeps_its_leading_apart(
+        int selection, uint codePages, int ascender, int descender, int lineGap, double ascent, double descent, double leading)
+    {
+        ChartLineMetrics line = FontMeasurement.ReadChartLineMetrics(
+            Face(new Lines { Selection = selection, CodePages = codePages, Typographic = (ascender, descender, lineGap) }));
+
+        line.Ascent.ShouldBe(ascent, 1e-12);
+        line.Descent.ShouldBe(descent, 1e-12);
+        line.Leading.ShouldBe(leading, 1e-12);
+    }
+
+    /// <summary>The bundled faces have the numbers they always had: only fonts whose <c>hhea</c> pair is another one differ.</summary>
+    [Theory]
+    [InlineData("Carlito-Regular.ttf")]
+    [InlineData("LiberationSans-Regular.ttf")]
+    [InlineData("LiberationSerif-Italic.ttf")]
+    [InlineData("LiberationMono-Bold.ttf")]
+    [InlineData("Caladea-Regular.ttf")]
+    [InlineData("Gelasio-Regular.ttf")]
+    public void A_line_of_an_axis_in_a_bundled_face_is_the_one_it_is_drawn_with(string file)
+    {
+        FontMetrics drawn = FontMeasurement.ReadMetrics(Bundled(file));
+
+        FontMeasurement.ReadChartLineMetrics(Bundled(file)).ShouldBe(new ChartLineMetrics(drawn.Ascent, drawn.Descent, drawn.LineGap));
+    }
+
     [Fact]
     public void A_table_without_room_for_the_code_pages_names_none()
     {
@@ -158,31 +196,36 @@ public sealed class WindowsMeasuresTests
     {
         Should.Throw<ArgumentNullException>(() => FontMeasurement.ReadWindowsMetrics(null!)).ParamName.ShouldBe("font");
         Should.Throw<ArgumentNullException>(() => FontMeasurement.ReadShapeLineMetrics(null!)).ParamName.ShouldBe("font");
+        Should.Throw<ArgumentNullException>(() => FontMeasurement.ReadChartLineMetrics(null!)).ParamName.ShouldBe("font");
         Should.Throw<ArgumentNullException>(() => WindowsTextWidths.Read(null!)).ParamName.ShouldBe("font");
 
         foreach (byte[]? none in (byte[]?[])[null, []])
         {
             Should.Throw<ArgumentException>(() => FontMeasurement.ReadWindowsMetrics(Own(none!))).ParamName.ShouldBe("font");
             Should.Throw<ArgumentException>(() => FontMeasurement.ReadShapeLineMetrics(Own(none!))).ParamName.ShouldBe("font");
+            Should.Throw<ArgumentException>(() => FontMeasurement.ReadChartLineMetrics(Own(none!))).ParamName.ShouldBe("font");
             Should.Throw<ArgumentException>(() => WindowsTextWidths.Read(Own(none!))).ParamName.ShouldBe("font");
         }
 
         Should.Throw<FormatException>(() => FontMeasurement.ReadWindowsMetrics(Own(new byte[8])));
         Should.Throw<FormatException>(() => FontMeasurement.ReadShapeLineMetrics(Own(new byte[8])));
+        Should.Throw<FormatException>(() => FontMeasurement.ReadChartLineMetrics(Own(new byte[8])));
         Should.Throw<FormatException>(() => WindowsTextWidths.Read(Own(new byte[8])));
     }
 
-    private static ShapeLineMetrics Shape(Lines lines)
+    private static ShapeLineMetrics Shape(Lines lines) => FontMeasurement.ReadShapeLineMetrics(Face(lines));
+
+    private static ResolvedFont Face(Lines lines)
     {
         byte[] os2 = SyntheticSfnt.Os2(
             version: 1, 900, 250, 50, 300, selection: lines.Selection, typographic: lines.Typographic, codePages: lines.CodePages);
         os2[1] = (byte)lines.Version;
 
-        return FontMeasurement.ReadShapeLineMetrics(Own(SyntheticSfnt.MetricsFont(
+        return Own(SyntheticSfnt.MetricsFont(
             UnitsPerEm,
             SyntheticSfnt.Hhea(1, lines.Hhea.Ascender, lines.Hhea.Descender, lines.Hhea.LineGap),
             [.. os2.Take(lines.Length)],
-            SyntheticSfnt.Post(-100, 50))));
+            SyntheticSfnt.Post(-100, 50)));
     }
 
     private static void ShouldBe(ShapeLineMetrics line, double above, double below)

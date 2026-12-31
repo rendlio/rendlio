@@ -219,7 +219,7 @@ public sealed partial class ChartRendererTests
         using var wide = new ChartRendererTests();
         ops = wide.PaintIn(280.0, 120.0, Chart(bars with { Series = [Named(["A", "B"], [95_000_000.0, 47_500_000.0])] }, Axes()));
         ops.OfType<IrTextOp>().Select(static op => op.Unicode).Where(IsNumber).ShouldBe(["0", "40000000", "80000000"]);
-        Detail(wide.Report(), Features.F_CHT_AxisValue).ShouldContain("n-th");
+        Status(wide.Report(), Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Rendered, "Excel leaves the same numbers out");
         Status(narrow.Report(), Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Rendered, "one division is what Excel has there");
         plot = PlotOf(ops);
         ops.OfType<IrLineOp>().Where(static op => op.X1 == op.X2 && op.Y2 - op.Y1 > 50.0).Select(static op => op.X1).Distinct()
@@ -291,7 +291,8 @@ public sealed partial class ChartRendererTests
     /// <summary>
     /// A small negative value puts the names of horizontal bars inside the plot, and the plot gives way for what the
     /// longest of them needs beyond the axis: it begins where Excel's does, 4 to 6 pt from the chart's edge, and nothing
-    /// is cut. Beside an axis title the plot has nothing past what the title leaves.
+    /// is cut. Beside an axis title they stand as far from it as names outside the plot do, less the plot's part of what
+    /// is beside it at both sides.
     /// </summary>
     [Fact]
     public void Names_beside_an_axis_inside_the_plot_have_their_room()
@@ -314,11 +315,12 @@ public sealed partial class ChartRendererTests
         name.ShouldBe(6.5 - (share * (beside - 5.2)), 0.001);
         name.ShouldBeInRange(4.0, 6.0);
 
-        // Where no labels stand between it and the plot the title takes 6.05 pt less.
-        double title = Drawn(10, titled: true).Name - Drawn(10, titled: false).Name - 6.05;
+        // A title takes this much beside labels that stand outside the plot, and as much beside these: 6.05 pt more than
+        // beside a plot without labels.
+        double title = Drawn(10, titled: true).Name - Drawn(10, titled: false).Name;
         (name, share, beside) = Drawn(-10, titled: true);
         share.ShouldBe(20.0 / 90.0, 0.001);
-        name.ShouldBe(title + 6.5 - (share * (beside - 11.0)), 0.001);
+        name.ShouldBe(title + 6.5 - (share * (beside + title - 6.05)), 0.001);
     }
 
     /// <summary>

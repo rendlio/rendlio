@@ -426,17 +426,16 @@ internal sealed partial class ChartPlanBuilder
             group.Across = group.Across?.At(group.Scale.Position(CrossingValue(group.OwnX, group.Scale)), group.Scale.MaxMin);
             if (group.Across is { } level)
             {
-                level.Code = AxisFormatCode(
+                string? own = AxisFormatCode(
                     group.OwnX,
                     group.Plots.Members.SelectMany(static member => member.Plot.Series).Select(static series => series.XValues).Where(PlottedData.IsNumericX));
-                level.Labels = ValueLabels(level.Code, across!, group.OwnX);
+                Number(level, own, across!, group.OwnX);
             }
 
             if (group.Value is { } plan)
             {
-                string[] labels = ValueLabels(code, group.Scale, group.Axes.Value);
-                plan.Code = code;
-                plan.Labels = transposed ? labels : Shown(labels, code, group.Scale, group.Axes.Value);
+                Number(plan, code, group.Scale, group.Axes.Value);
+                plan.Labels = transposed ? plan.Labels : Shown(plan.Labels, code, group.Scale, group.Axes.Value);
             }
 
             group.Category = group.Category?.At(group.Scale.Position(group.Baseline), group.Scale.MaxMin);

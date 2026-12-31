@@ -395,7 +395,8 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §5 step 7's ceiling for one value axis: ten divisions, or as many as keep its labels readable.
+    /// §5 step 7's ceiling for one value axis: ten divisions, or as many as keep its labels readable — and along the plot
+    /// how many digits of them stand beside each other.
     /// </summary>
     /// <param name="body">What the title and the legend left of the chart area.</param>
     /// <param name="axis">The value axis.</param>
@@ -406,21 +407,23 @@ internal sealed partial class ChartPlanBuilder
     /// those under the plot and nothing for those beside it, and beside long names it draws a value axis with
     /// labels as near as 17 pt (measured, FS-05 §5). An axis that shows no labels is counted as if it did.
     /// </remarks>
-    private int DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
+    private (int Most, double Digits) DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
     {
         if (axis is null)
         {
-            return ChartDefaults.MaxDivisions;
+            return (ChartDefaults.MaxDivisions, double.PositiveInfinity);
         }
 
         // Up the plot every label needs a line, and there is one more of them than divisions; along it a division
-        // needs the width of seven and a half zeros (measured on some three hundred charts).
+        // needs the width of the greatest value's digits and a quarter of it (measured on some three hundred charts).
         double length = (horizontal ? body.W : body.H - (other?.Text ?? axis.Text).LineHeightPt)
             - (other?.TitleLinesPt ?? 0.0);
         double fits = horizontal
-            ? Math.Floor(length / (ChartDefaults.SideBySideLabelZeros * _text.Measure("0", axis.Text.Font, axis.Text.SizePt)))
+            ? length / (ChartDefaults.ZerosADigit * _text.Measure("0", axis.Text.Font, axis.Text.SizePt))
             : Math.Floor(length / axis.Text.LineHeightPt) - 1.0;
-        return double.IsFinite(fits) ? (int)Math.Clamp(fits, 1.0, ChartDefaults.MaxDivisions) : ChartDefaults.MaxDivisions;
+        return !double.IsFinite(fits) ? (ChartDefaults.MaxDivisions, double.PositiveInfinity)
+            : horizontal ? (ChartDefaults.MaxDivisions, fits)
+            : ((int)Math.Clamp(fits, 1.0, ChartDefaults.MaxDivisions), double.PositiveInfinity);
     }
 
     /// <summary>
@@ -890,7 +893,7 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>§5 steps 1–8 over the values plotted on one value axis.</summary>
     /// <param name="axis">The axis, or <see langword="null"/> when the part declares none.</param>
-    /// <param name="maxDivisions">How many divisions the axis has room for.</param>
+    /// <param name="room">How many divisions the axis has room for, and digits beside each other.</param>
     /// <param name="plotted">Every number the drawn series plot on it.</param>
     /// <param name="scatter">Whether it is one of a scatter's two.</param>
     /// <param name="shares">Whether what is plotted are shares of a whole, which end at the whole.</param>
@@ -899,15 +902,22 @@ internal sealed partial class ChartPlanBuilder
     /// The scale steps 1–8 produce is held to what the frame can draw: see <see cref="DrawableTicks"/>, and FS-05
     /// <c>OPEN-32</c>(m) for why §5 needed a bound it does not state.
     /// </remarks>
-    private ValueScale BuildScale(ChartAxis? axis, int maxDivisions, IEnumerable<double> plotted, bool scatter = false, bool shares = false, bool blank = false)
+    private ValueScale BuildScale(
+        ChartAxis? axis,
+        (int Most, double Digits) room,
+        IEnumerable<double> plotted,
+        bool scatter = false,
+        bool shares = false,
+        bool blank = false)
     {
         (ValueScale scale, bool spanNotFinite) = ValueScaleFactory.Create(
             ValueRange.Of(plotted) ?? (blank ? new ValueRange(ChartDefaults.EmptyAxisMin, ChartDefaults.EmptyAxisMax) : null),
             axis?.Scaling,
             axis?.MajorUnit,
-            maxDivisions,
+            room.Most,
             scatter,
-            shares);
+            shares,
+            room.Digits);
 
         // Recorded before the coarsening below, because Record keeps the FIRST of two equally bad
         // statuses and this is the stronger claim: the file's bounds were dropped, not stepped.
@@ -961,6 +971,14 @@ internal sealed partial class ChartPlanBuilder
         }
 
         return labels;
+    }
+
+    /// <summary>Gives a value axis its labels, and what its two ends would say undivided, which is what it keeps free for them (measured).</summary>
+    private void Number(AxisPlan plan, string? code, ValueScale scale, ChartAxis? axis)
+    {
+        plan.Code = code;
+        plan.Labels = ValueLabels(code, scale, axis);
+        plan.Ends = (FormatNumber(scale.Min, code), FormatNumber(scale.Max, code));
     }
 
     /// <summary>
