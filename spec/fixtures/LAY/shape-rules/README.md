@@ -8,8 +8,8 @@ one shape for each.
 
 ## Provenance
 
-`python tools/oracle-probe/fs19-shapes.py spec <dir>` writes it, packed **stored**: 53 612 bytes, SHA-256
-`a0e52cb16d06816723d2b4593af05ffbd165736950bde02e101236bb67f9ca24`. The theme's twelve colours all differ
+`python tools/oracle-probe/fs19-shapes.py spec <dir>` writes it, packed **stored**: 71 491 bytes, SHA-256
+`afb3afffbefc59e8ad173fa06b910348f6e11d87f98ec509fa0df14f11e4f19f`. The theme's twelve colours all differ
 from each other and its line styles differ in width, colour, dash, cap and join, so every reading says where
 it came from. The same script asks the wider questions behind each rule (`author`) and has Excel print them
 (`export`); this workbook is one shape out of each answer.
@@ -19,15 +19,17 @@ it came from. The same script asks the wider questions behind each rule (`author
 | sheet | what its shapes ask |
 |---|---|
 | `Colours` | what `tx1`, `bg1`, `tx2` and `bg2` are; transforms in document order; colours by name, by light and by hue; the same names in a line, a run, a `fontRef` and a `fillRef`; a `phClr` that no reference fills |
-| `Lines` | what an `a:ln` takes from the line style its `lnRef` names; a line of no width; dashes under each cap; the join that nobody states; a level and an upright line, a rectangle without a height, a point, and a group whose child space has no height |
-| `Text` | a list style's levels, numbers per level, line spacing below and above the font's own, kerning, an automatic fit, spaces at the end of a line, a word wider than its box, the theme's headings face, an upright body in a shape lying across, a body turned by itself, and a text box without a height |
+| `Lines` | what an `a:ln` takes from the line style its `lnRef` names; a line of no width; dashes under each cap; the join that nobody states; a level and an upright line, a rectangle without a height, a point, and a group whose child space has no height; four presets without a height and the same four without a width, whose guides divide by the side that is gone; a level freeform in the words of Office |
+| `Text` | a list style's levels, numbers per level, line spacing below and above the font's own, kerning, an automatic fit, spaces at the end of a line, a word wider than its box, the theme's headings face, an upright body in a shape lying across, a body turned by itself, and a text box without a height; four lines in a box for two under each anchor, a text cut at the sides, an upright box lower than its insets; a face with deep letters at 120 % and at 80 %; underlined spaces at the end of a line with a wrap and without; numbers with and without a `startAt="1"`; a bullet in the font of its level; a run of one space |
 | `Gradients` | two opaque stops against three on one line, `@scaled`, and a path without a focus |
 
 ## What Excel prints, and ours
 
 Compared on Excel's PDF of these bytes. Colours: every shape the same. Lines: every width, dash and place
-the same; the point is on no page of either. Text: every line divided at the same place, its beginning and its
-baseline within 0.1 pt, but for the heading: the face that stands for Cambria sets it 0.6 pt higher.
+the same, and every outline without a height or a width as long; the point is on no page of either. Text: every line divided at the same place, the same lines
+left out of the boxes that are too low, each line's beginning and its baseline within 0.25 pt, but for the heading: the
+face that stands for Cambria sets it 0.6 pt higher. The bullet in its level's font is a hyphen where Excel prints the sign
+that Wingdings has there, and the report says so (**W4209**).
 Gradients: the same colours, in at most 64 bands where Excel writes a smooth shading.
 
 Excel's colour for a few of them, as read:

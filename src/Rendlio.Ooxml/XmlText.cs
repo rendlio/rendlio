@@ -29,6 +29,10 @@ internal static class XmlText
     /// end tag so the caller's own <see cref="XmlReader.Read"/> continues normally.
     /// </summary>
     /// <param name="reader">A reader positioned on an element.</param>
+    /// <param name="blanksAlone">
+    /// Whether a text of nothing but blanks is text, as it is in an <c>a:t</c>: the space between two words that
+    /// have a run each stands there without an <c>xml:space</c> (FS-19 §7.3).
+    /// </param>
     /// <returns>The concatenated text, CDATA and significant whitespace inside the element.</returns>
     /// <exception cref="ResourceLimitException">
     /// The pieces together are longer than <see cref="ResourceLimits.MaxStringLength"/> (FS-12 §4 item 3,
@@ -41,7 +45,7 @@ internal static class XmlText
     /// a hostile file can supply, and an exception type FS-01 §1.4 does not map would leave the run
     /// as an internal error (exit 5) instead of a reported one.
     /// </remarks>
-    internal static string Read(XmlReader reader)
+    internal static string Read(XmlReader reader, bool blanksAlone = false)
     {
         if (reader.IsEmptyElement)
         {
@@ -58,7 +62,8 @@ internal static class XmlText
                 break;
             }
 
-            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace)
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace
+                || (blanksAlone && reader.NodeType == XmlNodeType.Whitespace))
             {
                 string piece = reader.Value;
                 cap.Check(text.Length + (long)piece.Length);

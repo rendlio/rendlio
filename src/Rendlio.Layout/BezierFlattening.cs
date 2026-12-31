@@ -16,8 +16,8 @@ namespace Rendlio.Layout;
 /// polygon-clipping the shape outline flattened at a stated tolerance".
 /// </para>
 /// <para>
-/// <b>This is where that number is stated.</b> FS-19 OPEN-7's reading is 32 strips, FS-08 §3.2's
-/// cap, and a tolerance stated with the helper — the FS deliberately leaves the tolerance to the
+/// <b>This is where that number is stated.</b> FS-19 OPEN-7's reading is at most 64 strips
+/// (<see cref="GradientBands.MaxCount"/>) and a tolerance stated with the helper — the FS deliberately leaves the tolerance to the
 /// implementation and names the row that would move it. <see cref="TolerancePt"/> is it, and the
 /// row now quotes it.
 /// </para>
@@ -47,8 +47,7 @@ internal static class BezierFlattening
     /// engine writes, so that a gradient strip's clipped edge and the curved ink beside it cannot
     /// disagree by a visible amount at any supported scale; and not finer than that, because every
     /// halving of the tolerance costs the clipper roughly √2 as many edges for a difference no
-    /// output can carry. FS-19 OPEN-7 is the row that would move it, and its rig task scores
-    /// 32 strips against 64 at the same time.
+    /// output can carry. FS-19 OPEN-7 is the row that would move it.
     /// </remarks>
     internal const double TolerancePt = 0.05;
 

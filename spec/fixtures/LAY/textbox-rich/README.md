@@ -70,8 +70,8 @@ names the cells the frame **covers** rather than the `xdr:to` the file states: a
 `col=4 colOff=0` (column E) ends at column D's far edge.
 
 `Overflowing` and `Clipped Body` carry **identical** paragraph content and differ in exactly one
-attribute. That is the point of the pair: FS-19 §7.4 gives the first no clip and the second a
-`clipRect` on the body rect, and two boxes that differed in anything else could not separate the two
+attribute. That is the point of the pair: FS-19 §7.4 draws every line of the first and leaves out of the second
+what does not fit whole into its body, and two boxes that differed in anything else could not separate the two
 readings.
 
 ## What each body earns, and where its first line sits
@@ -109,7 +109,7 @@ rules and FS-06 §5's metrics, worked by hand and then held to the golden by
 | 13 | `Bullets` | 1, 1 | **566.0736**, each bullet at the inset and its text 22.5 pt further in, at `@marL` | **`approximated`** + **W4209**: each bullet states an `a:buFont` of its own and is drawn in its text's (§7.3) |
 | 14 | `Field Link` | 1 | **566.0736** | `rendered` |
 | 15 | `Overflowing` | 1 each, 7 | **566.0736**; the seventh at 646.6400 leaves the block's bottom 1.59 pt below the body's, on page 3 | `rendered` |
-| 16 | `Clipped Body` | 1 each, 7 | **685.5936**; page 1 ends at row 34, page 2 carries the rest, and each draws inside the body's vertical clip | `rendered` |
+| 16 | `Clipped Body` | 1 each, 6 | **685.5936**; the seventh line would end 1.59 pt below the body, so it is left out; page 1 ends at row 34, page 2 carries the rest, and each draws inside the shape's vertical clip | `rendered` |
 | 17 | `Theme Fonts` | 1, 1 | **685.5936**; `Major`'s `Calibri Light` resolves to Carlito and FS-06 reports it (W5003) | `rendered` |
 | 18 | `Empty Body` | — | — | nothing: the body draws nothing, so its frame's `F-LAY-shape` is the whole entry |
 

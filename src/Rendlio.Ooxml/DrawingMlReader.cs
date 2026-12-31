@@ -764,8 +764,29 @@ internal sealed class DrawingMlReader
     /// <summary>How far each level sets a paragraph in that nothing else gives a margin: half an inch, in EMU.</summary>
     private const long LevelMarginEmu = 457_200;
 
-    /// <summary>What one <c>a:pPr</c> or one level of an <c>a:lstStyle</c> states: the paragraph's half and its runs'.</summary>
-    private sealed record ParagraphStyle(ParagraphProperties Paragraph, TextRunProperties? Run);
+    /// <summary>
+    /// What one <c>a:pPr</c> or one level of an <c>a:lstStyle</c> states: the paragraph's half, its runs' and how its
+    /// bullet looks.
+    /// </summary>
+    private sealed record ParagraphStyle(ParagraphProperties Paragraph, TextRunProperties? Run, BulletLook Look);
+
+    /// <summary>
+    /// Whether a bullet has a font, a colour and a size of its own (<see langword="true"/>), its text's (<c>a:buFontTx</c>,
+    /// <c>a:buClrTx</c>, <c>a:buSzTx</c>: <see langword="false"/>), or what its level gives it (<see langword="null"/>).
+    /// </summary>
+    private readonly record struct BulletLook(bool? Font, bool? Color, bool? Size)
+    {
+        /// <summary>Each of the three is inherited by itself, also under a bullet of the paragraph's own (FS-19 §7.3).</summary>
+        internal BulletLook Or(BulletLook level) => new(Font ?? level.Font, Color ?? level.Color, Size ?? level.Size);
+
+        /// <summary>A number is never in the font of an <c>a:buFont</c> (FS-19 §7.3, measured).</summary>
+        internal bool IsOwn(TextBullet? bullet) => bullet switch
+        {
+            TextBullet.Character => (Font ?? false) || (Color ?? false) || (Size ?? false),
+            TextBullet.AutoNumber => (Color ?? false) || (Size ?? false),
+            _ => false,
+        };
+    }
 
     /// <summary>The <c>@idx</c> above which FS-19 §4's table indexes <c>a:bgFillStyleLst</c>.</summary>
     private const int BackgroundFillIndexBase = 1001;
@@ -1584,6 +1605,9 @@ internal sealed class DrawingMlReader
             paragraph = paragraph with { MarginLeft = paragraph.Level * LevelMarginEmu };
         }
 
+        BulletLook look = (own?.Look ?? default).Or(level?.Look ?? default);
+        paragraph = paragraph with { BulletHasOwnLook = look.IsOwn(paragraph.Bullet) };
+
         TextRunProperties? run = Inherit(own?.Run, level?.Run);
 
         // An a:pPr that stated nothing at all collapses to null, so "the paragraph carries
@@ -1612,7 +1636,6 @@ internal sealed class DrawingMlReader
         own.Bullet ?? from.Bullet)
     {
         Level = own.Level,
-        BulletHasOwnLook = own.BulletHasOwnLook || (own.Bullet is null && from.BulletHasOwnLook),
         MarginRight = own.MarginRight ?? from.MarginRight,
         FontAlignment = own.FontAlignment ?? from.FontAlignment,
         RightToLeft = own.RightToLeft ?? from.RightToLeft,
@@ -1740,7 +1763,7 @@ internal sealed class DrawingMlReader
         TextSpacing? before = null;
         TextSpacing? after = null;
         TextBullet? bullet = null;
-        bool ownLook = false;
+        BulletLook look = default;
         TextRunProperties? run = null;
 
         XmlSubtree.Children(reader, () =>
@@ -1786,14 +1809,16 @@ internal sealed class DrawingMlReader
                     run ??= ReadRunProperties(reader);
                     return true;
 
-                // A theme face is what the numbers of a list Excel wrote ask for, and it prints them in the
-                // run's own all the same (FS-19 §7.3).
-                case BulletFontElement:
-                    ownLook |= reader.GetAttribute("typeface") is { Length: > 0 } face && face[0] != '+';
+                case BulletFontElement or "buFontTx":
+                    look = look with { Font = look.Font ?? (reader.GetAttribute("typeface") is { Length: > 0 }) };
                     return false;
 
-                case "buClr" or "buSzPct" or "buSzPts":
-                    ownLook = true;
+                case "buClr" or "buClrTx":
+                    look = look with { Color = look.Color ?? (reader.LocalName == "buClr") };
+                    return false;
+
+                case "buSzPct" or "buSzPts" or "buSzTx":
+                    look = look with { Size = look.Size ?? (reader.LocalName != "buSzTx") };
                     return false;
 
                 default:
@@ -1805,7 +1830,6 @@ internal sealed class DrawingMlReader
         var paragraph = new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet)
         {
             Level = level ?? 0,
-            BulletHasOwnLook = ownLook,
             MarginRight = marginRight,
             FontAlignment = fontAlignment,
             RightToLeft = rightToLeft,
@@ -1813,7 +1837,7 @@ internal sealed class DrawingMlReader
             HangingPunctuation = hangingPunctuation,
         };
 
-        return new ParagraphStyle(paragraph, run);
+        return new ParagraphStyle(paragraph, run, look);
     }
 
     private TextSpacing? ReadSpacing(XmlReader reader, string element)
@@ -1865,7 +1889,7 @@ internal sealed class DrawingMlReader
                     return true;
 
                 case TextElement when text is null:
-                    text = XmlText.Read(reader);
+                    text = XmlText.Read(reader, blanksAlone: true);
                     return true;
 
                 default:
@@ -1896,7 +1920,7 @@ internal sealed class DrawingMlReader
                     return true;
 
                 case TextElement when text is null:
-                    text = XmlText.Read(reader);
+                    text = XmlText.Read(reader, blanksAlone: true);
                     return true;
 
                 default:

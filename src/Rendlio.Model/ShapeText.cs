@@ -435,9 +435,9 @@ public sealed record ParagraphProperties(
     public int Level { get; init; }
 
     /// <summary>
-    /// Whether the bullet states a font, a colour or a size of its own — <c>a:buFont</c> with a face that is
-    /// not the theme's, <c>a:buClr</c>, <c>a:buSzPct</c> or <c>a:buSzPts</c> — which FS-19 §7.3 draws in
-    /// the paragraph's first run's instead.
+    /// Whether the bullet has a font, a colour or a size of its own — the <c>a:buFont</c> of a character,
+    /// <c>a:buClr</c>, <c>a:buSzPct</c> or <c>a:buSzPts</c>, stated by the paragraph or by its level — which FS-19
+    /// §7.3 draws in the paragraph's first run's instead.
     /// </summary>
     public bool BulletHasOwnLook { get; init; }
 

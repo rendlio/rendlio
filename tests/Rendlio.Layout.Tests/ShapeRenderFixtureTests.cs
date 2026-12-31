@@ -317,11 +317,11 @@ public sealed class ShapeRenderFixtureTests
         At("Second line", Left(9) + 7.2, Top(14) + 3.6 + Line11 + Ascent11);
         Lines(9, 14).ShouldBe(2, "Wrap None");
 
-        // The seven-paragraph pair: seven lines each, one more than the 92.4 pt body holds.
+        // The seven-paragraph pair: one line more than the 92.4 pt body holds, which the clipped one leaves out.
         At("Seven", Left(9) + 7.2, Top(26) + 3.6 + (6.0 * Line11) + Ascent11);
         Lines(9, 26).ShouldBe(7, "Overflowing");
         At("One", Left(1) + 7.2, Top(32) + 3.6 + Ascent11);
-        Lines(1, 32).ShouldBe(7, "Clipped Body");
+        Lines(1, 32).ShouldBe(6, "Clipped Body");
 
         // `Empty Body` draws nothing: no op anywhere in its box.
         double emptyLeft = Left(9);

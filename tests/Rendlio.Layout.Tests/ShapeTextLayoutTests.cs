@@ -514,11 +514,11 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// §7.5's outline route, and §7.4's "a rotated body is <c>approximated</c> instead": a turned body
-    /// is <c>fillPath</c> glyph outlines, counted for W4208, and a clip it asks for is not given.
+    /// §7.5's outline route, and §7.4's "a rotated body is <c>approximated</c> instead": a body turned by 30° is
+    /// <c>fillPath</c> glyph outlines, counted for W4208, and nothing is cut at its edges.
     /// </summary>
     [Fact]
-    public void A_turned_body_is_outlines_and_gets_no_clip()
+    public void A_body_turned_by_no_quarter_is_outlines_and_gets_no_clip()
     {
         const long thirtyDegrees = 1_800_000;
         var chain = TextOrientation.Of(flipH: false, flipV: false, thirtyDegrees);
@@ -536,29 +536,234 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// §7.4's exact arm: a level body asking for a clip gets its body rect, bound on the axes it named.
+    /// §7.4: a clip cuts at the text rectangle, the insets not taken off, and each attribute on an axis of the
+    /// lines' own: <c>@horzOverflow</c> at the ends of the lines and <c>@vertOverflow</c> above and below them,
+    /// which for lines that run down the page are its sides (measured).
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0L, null, true, false)]
+    [InlineData(null, 5_400_000L, null, false, true)]
+    [InlineData(null, 10_800_000L, null, true, false)]
+    [InlineData(null, 0L, 5_400_000, false, true)]
+    [InlineData(TextVertical.Vertical, 0L, null, false, true)]
+    [InlineData(TextVertical.Vertical270, 5_400_000L, null, true, false)]
+    public void A_clip_cuts_at_the_text_rectangle_on_the_axes_of_the_lines(
+        TextVertical? vertical, long chain, int? own, bool acrossBindsTheSides, bool downBindsTheSides)
+    {
+        BodyProperties properties = BodyProperties.Default with { Vertical = vertical, Rotation = own };
+        bool lies = (chain + (own ?? 0)) % 10_800_000 != 0;
+        IrRect stands = lies ? new IrRect(25.0, -25.0, 50.0, 100.0) : TextRect;
+
+        ShapeTextClip Clip(BodyProperties asked) => Lay(
+                Body(asked with { LeftInset = 0, TopInset = 0, RightInset = 0, BottomInset = 0 }, Paragraph(null, Run("Clipped"))),
+                TextRect,
+                LayoutTransform.Rotate(chain, TextRect),
+                TextOrientation.Of(flipH: false, flipV: false, chain))
+            .Clip.ShouldNotBeNull();
+
+        ShapeTextClip across = Clip(properties with { HorizontalOverflow = TextOverflow.Clip });
+        (across.Horizontal, across.Vertical).ShouldBe((acrossBindsTheSides, !acrossBindsTheSides));
+
+        ShapeTextClip down = Clip(properties with { VerticalOverflow = TextOverflow.Clip });
+        (down.Horizontal, down.Vertical).ShouldBe((downBindsTheSides, !downBindsTheSides));
+
+        foreach (ShapeTextClip clip in (ShapeTextClip[])[across, down])
+        {
+            clip.Rect.X.ShouldBe(stands.X, Tolerance);
+            clip.Rect.Y.ShouldBe(stands.Y, Tolerance);
+            clip.Rect.W.ShouldBe(stands.W, Tolerance);
+            clip.Rect.H.ShouldBe(stands.H, Tolerance);
+        }
+    }
+
+    /// <summary>
+    /// §7.4: a body whose insets are larger than its box, as a shape out of an <c>.xls</c> has them, is cut at
+    /// that box, whichever way its text stands. There is no rectangle with a side below nought.
+    /// </summary>
+    [Theory]
+    [InlineData(100.0, 1.0)]
+    [InlineData(10.0, 50.0)]
+    public void Insets_larger_than_the_box_leave_the_clip_the_box(double width, double height)
+    {
+        foreach (bool upright in (bool[])[false, true])
+        {
+            BodyProperties clipped = BodyProperties.Default with
+            {
+                Upright = upright,
+                VerticalOverflow = TextOverflow.Clip,
+                HorizontalOverflow = TextOverflow.Clip,
+            };
+
+            Lay(Body(clipped, Paragraph(null, Run("Low"))), new IrRect(0.0, 0.0, width, height))
+                .Clip.ShouldNotBeNull().Rect.ShouldBe(new IrRect(0.0, 0.0, width, height));
+        }
+    }
+
+    /// <summary>
+    /// §7.1: insets that outrun their box leave the text the middle between the two edges they state. In a box
+    /// 5 pt high with the default 3.6 pt above and below that is 2.5 pt down (measured under every anchor).
     /// </summary>
     [Fact]
-    public void A_level_body_that_asks_for_a_clip_gets_its_body_rect_on_the_axes_it_named()
+    public void Insets_that_cross_leave_the_middle_between_their_two_edges()
     {
-        ShapeTextClip vertical = Lay(Body(
-            BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip },
-            Paragraph(null, Run("Clipped")))).Clip.ShouldNotBeNull();
+        var low = new IrRect(0.0, 0.0, 100.0, 5.0);
+        double Baseline(TextAnchor? anchor) =>
+            Lay(Body(BodyProperties.Default with { Anchor = anchor }, Paragraph(null, Run("Low"))), low)
+                .Ops.OfType<IrTextOp>().ShouldHaveSingleItem().YBaselinePt;
 
-        vertical.Rect.X.ShouldBe(LeftInset, Tolerance);
-        vertical.Rect.Y.ShouldBe(TopInset, Tolerance);
-        vertical.Rect.W.ShouldBe(85.6, Tolerance);
-        vertical.Rect.H.ShouldBe(42.8, Tolerance);
-        vertical.Vertical.ShouldBeTrue();
-        vertical.Horizontal.ShouldBeFalse();
+        Baseline(null).ShouldBe(2.5 + (Ascent * 11.0), Tolerance);
+        Baseline(TextAnchor.Center).ShouldBe(2.5 - (LineHeight11 / 2.0) + (Ascent * 11.0), Tolerance);
+        Baseline(TextAnchor.Bottom).ShouldBe(2.5 - (Descent * 11.0), Tolerance);
 
-        ShapeTextClip horizontal = Lay(Body(
-            BodyProperties.Default with { HorizontalOverflow = TextOverflow.Clip },
-            Paragraph(null, Run("Clipped")))).Clip.ShouldNotBeNull();
-
-        horizontal.Horizontal.ShouldBeTrue();
-        horizontal.Vertical.ShouldBeFalse();
+        Lay(Body(Paragraph(null, Run("N"))), new IrRect(0.0, 0.0, 10.0, 50.0))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt.ShouldBe(5.0, Tolerance);
     }
+
+    /// <summary>
+    /// §7.4: the lines that do not fit whole into the body are left out, counted from the first, and
+    /// <c>@anchor</c> places what is left (measured: four lines in a box for two print the first two under each
+    /// anchor). <c>ellipsis</c> leaves out the same ones.
+    /// </summary>
+    [Theory]
+    [InlineData(TextOverflow.Clip, null, 0.0)]
+    [InlineData(TextOverflow.Clip, TextAnchor.Center, 0.5)]
+    [InlineData(TextOverflow.Clip, TextAnchor.Bottom, 1.0)]
+    [InlineData(TextOverflow.Ellipsis, null, 0.0)]
+    public void Lines_that_do_not_fit_are_left_out_and_the_rest_is_anchored(TextOverflow overflow, TextAnchor? anchor, double share)
+    {
+        BodyProperties properties = BodyProperties.Default with { VerticalOverflow = overflow, Anchor = anchor };
+
+        IrTextOp[] texts = [.. Lay(Body(properties, Lines(4))).Ops.OfType<IrTextOp>()];
+
+        // 42.8 pt hold three lines of 13.43.
+        texts.Select(static text => text.Unicode).ShouldBe(["line 1", "line 2", "line 3"]);
+        texts[0].YBaselinePt.ShouldBe(TopInset + (share * (42.8 - (3.0 * LineHeight11))) + (Ascent * 11.0), Tolerance);
+
+        Lay(Body(properties with { VerticalOverflow = TextOverflow.Overflow }, Lines(4))).Ops.OfType<IrTextOp>().Count().ShouldBe(4);
+    }
+
+    /// <summary>
+    /// §7.4: a line fits if its letters do. What a wide spacing adds below the last ones needs no room, a
+    /// spacing between paragraphs does, and the lines are those of the body's own box, which for lines that run
+    /// down the page is its width (measured).
+    /// </summary>
+    [Fact]
+    public void A_line_fits_with_its_letters_and_not_with_the_room_below_them()
+    {
+        ParagraphProperties wide = ParagraphProperties.Inherited with { LineSpacing = new TextSpacing(TextSpacingUnit.Percent, 150_000) };
+        ParagraphProperties apart = ParagraphProperties.Inherited with { SpaceBefore = new TextSpacing(TextSpacingUnit.Points, 600) };
+        double pitch = 1.5 * LineHeight11;
+
+        Kept(2.0 * LineHeight11, null).ShouldBe(2);
+        Kept((2.0 * LineHeight11) - 0.02, null).ShouldBe(1);
+        Kept(pitch + (0.75 * pitch) + (Descent * 11.0), wide).ShouldBe(2);
+        Kept(pitch + (0.75 * pitch) + (Descent * 11.0) - 0.02, wide).ShouldBe(1);
+        Kept((2.0 * LineHeight11) + 6.0, apart).ShouldBe(2);
+        Kept((2.0 * LineHeight11) + 5.98, apart).ShouldBe(1);
+
+        BodyProperties down = Clipped with { Vertical = TextVertical.Vertical };
+        Lay(Body(down, Lines(9))).OutlinedRuns.ShouldBe(7, "100 pt across hold seven lines of 13.43");
+
+        static int Kept(double height, ParagraphProperties? properties) =>
+            Lay(Body(Clipped, Lines(4, properties)), new IrRect(0.0, 0.0, 100.0, height)).Ops.OfType<IrTextOp>().Count();
+    }
+
+    /// <summary>§7.4: the first line is drawn whatever the height, and the clip cuts it; no bullet stands without its line.</summary>
+    [Fact]
+    public void The_first_line_stays_and_no_bullet_is_drawn_for_a_line_that_does_not()
+    {
+        ParagraphProperties item = ParagraphProperties.Inherited with { Bullet = new TextBullet.Character("•") };
+
+        ShapeTextResult laid = Lay(Body(Clipped, Lines(3, item)), new IrRect(0.0, 0.0, 100.0, 6.0));
+
+        laid.Ops.OfType<IrTextOp>().Select(static text => text.Unicode).ShouldBe(["•", "line 1"]);
+        laid.Clip.ShouldNotBeNull().Rect.H.ShouldBe(6.0);
+    }
+
+    /// <summary>
+    /// §7.2: in a body that is not wrapped the spaces at the end of a line count, for the alignment and for
+    /// <c>@anchorCtr</c>; in one that is they hang over (measured).
+    /// </summary>
+    [Fact]
+    public void Spaces_at_the_end_of_a_line_count_only_where_nothing_wraps()
+    {
+        ParagraphProperties right = ParagraphProperties.Inherited with { Alignment = TextAlignment.Right };
+        double word = Advance(Lay(Body(Paragraph(null, Run("end")))).Ops.OfType<IrTextOp>().Single());
+        double spaced = Advance(Lay(Body(Paragraph(null, Run("end     ")))).Ops.OfType<IrTextOp>().Single());
+        (spaced - word).ShouldBeGreaterThan(5.0);
+
+        Start(TextWrap.None, right, centred: false).ShouldBe(LeftInset + 85.6 - spaced, Tolerance);
+        Start(TextWrap.Square, right, centred: false).ShouldBe(LeftInset + 85.6 - word, Tolerance);
+        Start(TextWrap.None, null, centred: true).ShouldBe(50.0 - (spaced / 2.0), Tolerance);
+        Start(TextWrap.Square, null, centred: true).ShouldBe(50.0 - (word / 2.0), Tolerance);
+
+        static double Start(TextWrap wrap, ParagraphProperties? paragraph, bool centred) =>
+            Lay(Body(BodyProperties.Default with { Wrap = wrap, AnchorCenter = centred }, Paragraph(paragraph, Run("end     "))))
+                .Ops.OfType<IrTextOp>().Single().XPt;
+    }
+
+    /// <summary>
+    /// §7.2: Excel draws neither an underline nor a strike below the spaces that hang over the end of a line, and
+    /// both below the ones of a body that is not wrapped. The spaces stay in the text.
+    /// </summary>
+    [Fact]
+    public void Spaces_that_hang_over_a_line_are_not_underlined()
+    {
+        TextRunProperties ruled = Properties(underline: "sng", strike: "sngStrike");
+        double word = Advance(Lay(Body(Paragraph(null, Run("end")))).Ops.OfType<IrTextOp>().Single());
+
+        Lengths(TextWrap.Square, Run("end     ", ruled)).ShouldAllBe(length => Math.Abs(length - word) < Tolerance);
+        Lengths(TextWrap.Square, Run("end"), Run("     ", ruled)).ShouldBeEmpty();
+        Lengths(TextWrap.None, Run("end     ", ruled)).ShouldAllBe(length => length > word + 5.0);
+
+        string.Concat(Lay(Body(Paragraph(null, Run("end     ", ruled)))).Ops.OfType<IrTextOp>().Select(static text => text.Unicode))
+            .ShouldBe("end     ");
+
+        static double[] Lengths(TextWrap wrap, params TextRun[] runs) =>
+        [
+            .. Lay(Body(BodyProperties.Default with { Wrap = wrap }, Paragraph(null, runs))).Ops.OfType<IrFillRectOp>().Select(static rule => rule.Rect.W),
+        ];
+    }
+
+    /// <summary>
+    /// §7.6: Courier New's letters reach further below the baseline than a quarter of its height, and Excel's
+    /// baselines at 24 pt say what that does to a line. The numbers are Excel's own, from the top of the body.
+    /// </summary>
+    [Theory]
+    [InlineData(60_000, 11.90)]
+    [InlineData(80_000, 15.98)]
+    [InlineData(100_000, 20.06)]
+    [InlineData(104_000, 21.14)]
+    [InlineData(110_000, 22.10)]
+    [InlineData(150_000, 30.26)]
+    [InlineData(200_000, 40.34)]
+    public void The_baseline_of_a_deep_face_lies_where_excel_puts_it(int percent, double excel)
+    {
+        ParagraphProperties spaced = ParagraphProperties.Inherited with { LineSpacing = new TextSpacing(TextSpacingUnit.Percent, percent) };
+
+        IrTextOp text = Lay(Body(
+                BodyProperties.Default with { TopInset = 0, BottomInset = 0 },
+                Paragraph(spaced, Run("Hx", Properties(size: 2400, typeface: "Courier New")))))
+            .Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
+
+        // Excel writes its places in steps of 0.12 pt.
+        text.YBaselinePt.ShouldBe(excel, 0.13);
+    }
+
+    /// <summary>A clip on both axes and no insets.</summary>
+    private static BodyProperties Clipped { get; } = BodyProperties.Default with
+    {
+        LeftInset = 0,
+        TopInset = 0,
+        RightInset = 0,
+        BottomInset = 0,
+        VerticalOverflow = TextOverflow.Clip,
+        HorizontalOverflow = TextOverflow.Clip,
+    };
+
+    /// <summary>So many paragraphs of one line each: "line 1", "line 2" and so on.</summary>
+    private static TextParagraph[] Lines(int count, ParagraphProperties? properties = null) =>
+        [.. Enumerable.Range(1, count).Select(at => Paragraph(properties, Run(FormattableString.Invariant($"line {at}"))))];
 
     /// <summary>
     /// OPEN-41: a run naming no face — or a scheme slot the theme does not declare, which the reader
@@ -763,28 +968,6 @@ public sealed class ShapeTextLayoutTests
         followed.Select(static op => op.Unicode).ShouldBe(["one", "two", " small"]);
         (followed[1].YBaselinePt - followed[0].YBaselinePt).ShouldBe(2.0 * lineHeight24, Tolerance);
         followed[2].YBaselinePt.ShouldBe(followed[1].YBaselinePt, Tolerance);
-    }
-
-    /// <summary>
-    /// §7.4's <c>ellipsis</c> row — "clip, no ellipsis glyph": the body rect binds the body's top and
-    /// bottom exactly as <c>clip</c> does, and nothing is added to the text.
-    /// </summary>
-    [Fact]
-    public void Ellipsis_clips_as_clip_does_and_adds_no_glyph()
-    {
-        ShapeTextResult laid = Lay(Body(
-            BodyProperties.Default with { VerticalOverflow = TextOverflow.Ellipsis },
-            Paragraph(null, Run("Clipped"))));
-
-        ShapeTextClip clip = laid.Clip.ShouldNotBeNull();
-        clip.Vertical.ShouldBeTrue();
-        clip.Horizontal.ShouldBeFalse();
-        clip.Rect.X.ShouldBe(LeftInset, Tolerance);
-        clip.Rect.Y.ShouldBe(TopInset, Tolerance);
-        clip.Rect.W.ShouldBe(85.6, Tolerance);
-        clip.Rect.H.ShouldBe(42.8, Tolerance);
-
-        laid.Ops.ShouldHaveSingleItem().ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Clipped");
     }
 
     /// <summary>

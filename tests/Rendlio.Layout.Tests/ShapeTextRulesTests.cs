@@ -144,27 +144,24 @@ public sealed class ShapeTextRulesTests
         long net = ShapeTextRules.NetAngle(vert270, chain);
 
         net.ShouldBe(0L);
-        ShapeTextRules.ClipsExactly(vert270, net, chain).ShouldBeFalse(
-            "the body is level but its rect is not: the chain turns it a quarter, so its height is "
-            + "the page's width and no clipRect on it is the body's own");
     }
 
     /// <summary>
-    /// §7.4's <c>clipRect</c> is given only where the text is level and the rect lands with its own
-    /// axes — a whole or a half turn of the chain, or an upright body, whose rect the chain does not turn.
+    /// §7.4's <c>clipRect</c> is given wherever the text rectangle stands level or upright on the page: the chain
+    /// and the body's own <c>@rot</c> turn it, together, and an upright body's is not turned at all.
     /// </summary>
     [Theory]
-    [InlineData(0L, 0L, false, true)]
-    [InlineData(0L, Half, false, true)]
-    [InlineData(0L, Quarter, false, false)]
-    [InlineData(Quarter, 0L, false, false)]
-    [InlineData(Quarter, Quarter, false, false)]
-    [InlineData(0L, Quarter, true, true)]
-    [InlineData(Quarter, Quarter, true, false)]
-    public void Only_a_level_body_in_a_rect_that_stands_on_the_page_clips_exactly(long net, long chain, bool upright, bool exact) =>
+    [InlineData(0L, null, false, true)]
+    [InlineData(Quarter, null, false, true)]
+    [InlineData(Half, null, false, true)]
+    [InlineData(Quarter / 3, null, false, false)]
+    [InlineData(0L, (int)Quarter, false, true)]
+    [InlineData(0L, (int)(Quarter / 3), false, false)]
+    [InlineData(Quarter / 3, (int)(Quarter / 3 * 2), false, true)]
+    [InlineData(Quarter / 3, (int)(Quarter / 3), true, true)]
+    public void A_text_rectangle_at_a_quarter_turn_clips_exactly(long chain, int? own, bool upright, bool exact) =>
         ShapeTextRules.ClipsExactly(
-                BodyProperties.Default with { Upright = upright },
-                net,
+                BodyProperties.Default with { Upright = upright, Rotation = own },
                 new TextOrientation(chain, Mirrored: false))
             .ShouldBe(exact);
 
@@ -217,6 +214,25 @@ public sealed class ShapeTextRulesTests
         ShapeTextRules.Colour(null, referenced).ShouldBe(referenced);
         ShapeTextRules.Colour(null, placeholder).ShouldBeNull("black, the ladder's last rung");
         ShapeTextRules.Colour(null, null).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// An absent <c>@startAt</c> is 1, so paragraphs that state it and paragraphs that do not are one list; 3 is
+    /// another (measured: 1, 2, 3, 3, 4, 1).
+    /// </summary>
+    [Fact]
+    public void An_absent_start_and_a_stated_one_are_the_same_list()
+    {
+        int?[] starts = [null, 1, null, 3, 3, 1];
+
+        ShapeTextRules.Bullets(Body(
+            [
+                .. starts.Select(static start => Paragraph(
+                    ParagraphProperties.Inherited with { Bullet = new TextBullet.AutoNumber("arabicPeriod", start) },
+                    Run("item"))),
+            ]))
+            .Select(static bullet => bullet!.Value.Text)
+            .ShouldBe(["1.", "2.", "3.", "3.", "4.", "1."]);
     }
 
     /// <summary>
@@ -598,23 +614,13 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
-    /// OPEN-47: a <c>wordArtVert</c> stack is one font, so runs that resolve to another are reported —
-    /// and a run restating its neighbour's values in other words is not rich text.
+    /// OPEN-47: a <c>wordArtVert</c> body is drawn as one stack in one font, and Excel begins another where the
+    /// body ends, so every such body is reported.
     /// </summary>
     [Fact]
-    public void A_stack_reports_runs_that_resolve_to_a_different_style_and_only_those()
-    {
-        BodyProperties stacked = BodyProperties.Default with { Vertical = TextVertical.WordArtVertical };
-
-        Rules(Body(stacked, Paragraph(null, Run("AB"), Run("CD", Properties(size: 2400)))))
-            .ShouldBe([ShapeTextRule.StackedRichText]);
-
-        Rules(Body(stacked, Paragraph(null, Run("AB"), Run("CD", Properties(size: 1100)), new TextRun.Break(null))))
-            .ShouldBeEmpty("an absent @sz is 1100, so the second run states the first one's size");
-
-        Rules(Body(stacked, Paragraph(null, Run("AB", Properties(underline: "none")), Run("CD"))))
-            .ShouldBeEmpty("none and an absent @u are the same rule");
-    }
+    public void A_stacked_body_is_always_reported() =>
+        Rules(Body(BodyProperties.Default with { Vertical = TextVertical.WordArtVertical }, Paragraph(null, Run("AB"))))
+            .ShouldBe([ShapeTextRule.Stacked]);
 
     /// <summary>
     /// The grades and the two codes: §7.5's missing outline is the one <c>unsupported</c> and carries

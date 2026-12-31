@@ -191,16 +191,12 @@ internal sealed class ShapeFramePlan : IChartFramePlan
                         : stroke.Style.WidthPt / 2.0);
                     break;
 
-                case ShapeTextOp { Clip: { } clip }:
-                    Add(clip.Rect);
-                    break;
-
                 case ShapeTextOp text:
                     foreach (IrOp drawn in text.Ops)
                     {
-                        if (Bounds(drawn) is IrRect glyphs)
+                        if (Bounds(drawn) is IrRect glyphs && Within(glyphs, text.Clip) is IrRect seen)
                         {
-                            Add(glyphs);
+                            Add(seen);
                         }
                     }
 
@@ -215,6 +211,16 @@ internal sealed class ShapeFramePlan : IChartFramePlan
             }
         }
 
+        return right > left && bottom > top ? new IrRect(left, top, right - left, bottom - top) : null;
+    }
+
+    /// <summary>What a text's clip leaves of one of its boxes, on the axes that it binds.</summary>
+    private static IrRect? Within(IrRect box, ShapeTextClip? clip)
+    {
+        double left = clip is { Horizontal: true } l ? Math.Max(box.X, l.Rect.X) : box.X;
+        double right = clip is { Horizontal: true } r ? Math.Min(box.X + box.W, r.Rect.X + r.Rect.W) : box.X + box.W;
+        double top = clip is { Vertical: true } t ? Math.Max(box.Y, t.Rect.Y) : box.Y;
+        double bottom = clip is { Vertical: true } b ? Math.Min(box.Y + box.H, b.Rect.Y + b.Rect.H) : box.Y + box.H;
         return right > left && bottom > top ? new IrRect(left, top, right - left, bottom - top) : null;
     }
 
@@ -287,8 +293,8 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// on the page as a cell's is put there — glyph advances, font size and baseline alike.
     /// </para>
     /// <para>
-    /// <b>One axis or both.</b> §7.4 clips <c>@vertOverflow</c> on the body's height and
-    /// <c>@horzOverflow</c> "on the other axis", so a body asking for one leaves the other as the
+    /// <b>One axis or both.</b> §7.4's <c>@vertOverflow</c> and <c>@horzOverflow</c> each cut
+    /// on an axis of their own, so a body asking for one leaves the other as the
     /// region's own clip already has it — which is that axis unclipped by the body, since a nested
     /// <c>clipRect</c> only ever intersects. A body with nothing to draw opens no clip.
     /// </para>

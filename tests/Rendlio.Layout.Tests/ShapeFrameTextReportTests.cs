@@ -307,24 +307,24 @@ public sealed class ShapeFrameTextReportTests
     }
 
     /// <summary>
-    /// §7.4's clip on the page, one axis at a time: <c>@horzOverflow="clip"</c> binds the body rect's
-    /// left and right and leaves the top and bottom as the region already clips them, and
-    /// <c>@vertOverflow="clip"</c> the reverse.
+    /// §7.4's clip on the page, one axis at a time: <c>@horzOverflow="clip"</c> binds the left and right of the
+    /// shape's text rectangle, here an ellipse's, and leaves the top and bottom as the region already clips
+    /// them, and <c>@vertOverflow="clip"</c> the reverse.
     /// </summary>
     [Fact]
-    public void A_clip_asked_for_on_one_axis_binds_the_body_rect_on_that_axis_alone()
+    public void A_clip_asked_for_on_one_axis_binds_the_text_rectangle_on_that_axis_alone()
     {
         IrRect across = PaintedClip(BodyProperties.Default with { HorizontalOverflow = TextOverflow.Clip });
-        across.X.ShouldBe(7.2, 1e-9);
-        across.W.ShouldBe(85.6, 1e-9);
+        across.X.ShouldBe(14.645, 0.001);
+        across.W.ShouldBe(70.711, 0.001);
         across.Y.ShouldBe(FrameRect.Y);
         across.H.ShouldBe(FrameRect.H);
 
         IrRect down = PaintedClip(BodyProperties.Default with { VerticalOverflow = TextOverflow.Clip });
         down.X.ShouldBe(FrameRect.X);
         down.W.ShouldBe(FrameRect.W);
-        down.Y.ShouldBe(3.6, 1e-9);
-        down.H.ShouldBe(42.8, 1e-9);
+        down.Y.ShouldBe(7.322, 0.001);
+        down.H.ShouldBe(35.355, 0.001);
     }
 
     /// <summary>Plans one frame over a fresh text stage writing to the builder.</summary>
@@ -345,7 +345,7 @@ public sealed class ShapeFrameTextReportTests
     private static IrRect PaintedClip(BodyProperties properties)
     {
         IReadOnlyList<IrOp> painted = Painted(Plan(
-            TextBox(Body(properties, Paragraph(null, Run("Clipped")))),
+            TextBox(Body(properties, Paragraph(null, Run("Clipped"))), "ellipse"),
             new ReportBuilder(LayoutStageMessages.Messages)));
 
         painted[0].ShouldBeOfType<IrSaveOp>();

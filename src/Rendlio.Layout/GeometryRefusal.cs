@@ -40,8 +40,7 @@ internal enum GeometryRefusalKind
 
     /// <summary>
     /// The box the geometry was asked for is unusable — a negative side, or a corner that is not a
-    /// number. A side of exactly zero is not refused: every length guide collapses to zero and the
-    /// definition evaluates, so only a guide that divides by one of them refuses (FS-19 OPEN-34).
+    /// number. A side of exactly zero is not refused: the outline is pressed flat (FS-19 §10.1).
     /// </summary>
     DegenerateBox,
 }

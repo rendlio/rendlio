@@ -526,11 +526,12 @@ public static class DrawingReader
         // deeply nested group still observes cancellation on the way down.
         tally.Element(frame);
 
-        if (frame == DrawingFrameKind.Shape && reader is AlternateContentReader { DeclinedGraphic: { } graphic })
+        if (frame == DrawingFrameKind.Shape
+            && reader is AlternateContentReader { DeclinedGraphic: { } graphic }
+            && NoticeOnly(graphic.Uri))
         {
-            // The text box Excel writes for older programs in the place of a slicer, a timeline or a
-            // newer kind of chart. Excel prints the graphic and never the notice, so the frame is the
-            // graphic's: nothing is drawn for it, and the report names it (FS-03 §14).
+            // Excel prints the graphic and never the notice, so the frame is the graphic's: nothing is
+            // drawn for it, and the report names it (FS-03 §14).
             XmlSubtree.Skip(reader);
             return new FrameContent(new GroupMember(
                 DrawingFrameKind.GraphicFrame, Graphic(graphic.Uri), graphic.Name, graphic.Hidden, null, null, null, PictureSource.None));
@@ -1879,6 +1880,15 @@ public static class DrawingReader
         ContentPartElement => DrawingFrameKind.ContentPart,
         _ => DrawingFrameKind.Unknown,
     };
+
+    /// <summary>
+    /// Whether the <c>mc:Fallback</c> beside a graphic of this kind is the text box in which Excel says that the
+    /// program does not know the graphic: a slicer, a timeline or a newer kind of chart, each of which the report
+    /// names (FS-03 §14, FS-05 §12). Beside any other graphic the fallback is the content the file gives instead.
+    /// </summary>
+    private static bool NoticeOnly(string uri) =>
+        Graphic(uri) == GraphicFrameContent.Slicer
+        || string.Equals(uri, "http://schemas.microsoft.com/office/drawing/2014/chartex", StringComparison.Ordinal);
 
     private static GraphicFrameContent Graphic(string? uri) => uri switch
     {

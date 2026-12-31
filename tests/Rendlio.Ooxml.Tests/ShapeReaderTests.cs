@@ -1101,6 +1101,103 @@ public sealed class ShapeReaderTests
         read.Frames[1].Name.ShouldBe("After");
     }
 
+    /// <summary>
+    /// A slicer whose wrapper has no fallback, or an empty one, stands for nothing behind it: the shapes after it
+    /// are their own.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("<mc:Fallback/>")]
+    [InlineData("<mc:Fallback></mc:Fallback>")]
+    public void The_shapes_behind_a_slicer_without_a_fallback_are_shapes(string fallback)
+    {
+        ReadResult read = Read(Root(
+            Anchor(Wrapped(SlicerFrame, fallback))
+            + Anchor(Shape("Note", text: "<a:bodyPr/><a:p/>"))
+            + Anchor(Shape("Second note", text: "<a:bodyPr/><a:p/>"))));
+
+        read.Frames.Skip(1).Select(static frame => (frame.Kind, frame.Name))
+            .ShouldBe([(DrawingFrameKind.Shape, "Note"), (DrawingFrameKind.Shape, "Second note")]);
+    }
+
+    /// <summary>
+    /// The fallback of a graphic of any other kind is what the file gives to be drawn instead, and nothing in the
+    /// report would say that it was left out.
+    /// </summary>
+    [Fact]
+    public void The_fallback_of_an_unknown_graphic_is_read()
+    {
+        ReadResult read = Read(Root(Anchor(Wrapped(
+            SlicerFrame.Replace("http://schemas.microsoft.com/office/drawing/2010/slicer", "http://schemas.example.com/2030/newthing", StringComparison.Ordinal),
+            "<mc:Fallback>" + Shape("Instead", text: "<a:bodyPr/><a:p><a:r><a:t>Read me</a:t></a:r></a:p>") + "</mc:Fallback>"))));
+
+        DrawingFrame frame = read.Frames.ShouldHaveSingleItem();
+        (frame.Kind, frame.Name).ShouldBe((DrawingFrameKind.Shape, "Instead"));
+        frame.Content.ShouldBeOfType<ShapeContent>().Text.ShouldNotBeNull();
+    }
+
+    /// <summary>A wrapper round a whole group stands for the group: what is beside the slicer in it is read.</summary>
+    [Fact]
+    public void The_shapes_of_a_group_that_holds_a_slicer_are_read_from_the_fallback()
+    {
+        string Group(string members) =>
+            """<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="5" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr/>""" + members + "</xdr:grpSp>";
+
+        ReadResult read = Read(Root(Anchor(Wrapped(
+            Group(Shape("Title") + SlicerFrame),
+            "<mc:Fallback>" + Group(Shape("Title") + Shape(string.Empty)) + "</mc:Fallback>"))));
+
+        read.Frames.ShouldHaveSingleItem().Content.ShouldBeOfType<GroupContent>()
+            .Members.Select(static member => member.Kind).ShouldBe([DrawingFrameKind.Shape, DrawingFrameKind.Shape]);
+    }
+
+    private const string SlicerFrame =
+        """<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="7" name="Region"/></xdr:nvGraphicFramePr><a:graphic>"""
+        + """<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"/></a:graphic></xdr:graphicFrame>""";
+
+    private static string Wrapped(string choice, string fallback) =>
+        """<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="sle15" """
+        + """xmlns:sle15="http://schemas.microsoft.com/office/drawing/2012/slicer">""" + choice + "</mc:Choice>" + fallback + "</mc:AlternateContent>";
+
+    /// <summary>
+    /// FS-19 §7.3: the font, the colour and the size of a bullet are each inherited by themselves, also under a
+    /// bullet of the paragraph's own; <c>a:buFontTx</c> and its like take the text's again; and a number is never
+    /// in the font of an <c>a:buFont</c> (measured).
+    /// </summary>
+    [Theory]
+    [InlineData("""<a:buFont typeface="Wingdings"/><a:buChar char="x"/>""", """<a:buChar char="-"/>""", true)]
+    [InlineData("""<a:buFont typeface="Wingdings"/>""", """<a:buChar char="-"/>""", true)]
+    [InlineData("""<a:buFont typeface="Wingdings"/><a:buChar char="x"/>""", "", true)]
+    [InlineData("""<a:buChar char="x"/>""", """<a:buFont typeface="Wingdings"/>""", true)]
+    [InlineData("""<a:buFont typeface="Wingdings"/><a:buChar char="x"/>""", """<a:buFontTx/><a:buChar char="-"/>""", false)]
+    [InlineData("""<a:buFont typeface="Wingdings"/>""", """<a:buAutoNum type="arabicPeriod"/>""", false)]
+    [InlineData("", """<a:buFont typeface="+mj-lt"/><a:buChar char="-"/>""", true)]
+    [InlineData("""<a:buClr><a:srgbClr val="C00000"/></a:buClr>""", """<a:buAutoNum type="arabicPeriod"/>""", true)]
+    [InlineData("""<a:buClr><a:srgbClr val="C00000"/></a:buClr><a:buSzPct val="200000"/>""", """<a:buClrTx/><a:buSzTx/><a:buChar char="-"/>""", false)]
+    [InlineData("""<a:buSzPct val="200000"/>""", """<a:buChar char="-"/>""", true)]
+    [InlineData("""<a:buFont typeface="Wingdings"/>""", "", false)]
+    public void A_bullet_inherits_its_font_its_colour_and_its_size_each_by_itself(string level, string own, bool ownLook)
+    {
+        ReadResult read = Read(Root(Anchor(Shape("List", text:
+            $"<a:bodyPr/><a:lstStyle><a:lvl1pPr>{level}</a:lvl1pPr></a:lstStyle><a:p><a:pPr>{own}</a:pPr><a:r><a:t>item</a:t></a:r></a:p>"))));
+
+        (Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs[0].Properties?.BulletHasOwnLook ?? false).ShouldBe(ownLook);
+    }
+
+    /// <summary>
+    /// A run of nothing but a space keeps two words apart. XML calls such a text insignificant, and Office writes
+    /// no <c>xml:space</c> beside it.
+    /// </summary>
+    [Fact]
+    public void A_run_of_spaces_alone_is_text()
+    {
+        ReadResult read = Read(Root(Anchor(Shape("Words", text:
+            "<a:bodyPr/><a:p><a:r><a:rPr b=\"1\"/><a:t>two</a:t></a:r><a:r><a:t> </a:t></a:r><a:r><a:t>words</a:t></a:r></a:p>"))));
+
+        string.Concat(Content<ShapeContent>(read).Text.ShouldNotBeNull().Paragraphs[0].Runs.OfType<TextRun.Text>().Select(static run => run.Characters))
+            .ShouldBe("two words");
+    }
+
     /// <summary>A fallback for anything but a graphic frame is the content it has always been.</summary>
     [Fact]
     public void A_fallback_shape_beside_a_declined_shape_is_still_a_shape()

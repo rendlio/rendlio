@@ -541,6 +541,58 @@ public sealed class ShapeFramePainterTests
                 "the tail's head sits on one side of the group upright and on the other flipped");
     }
 
+    /// <summary>
+    /// §10.1: a level line in a group that a quarter turn stands upright. The anchor has lost its width, and the
+    /// group's own box its height, so both verbs find the line and report its ends.
+    /// </summary>
+    [Fact]
+    public void Both_verbs_find_the_side_that_a_turned_group_has_lost()
+    {
+        DrawingFrame turned = GroupFrame(ChildSpace() with { Rotation = 5_400_000 }, ConnectorMember()) with
+        {
+            Anchor = new DrawingAnchor(DrawingAnchorKind.OneCell, From: null, To: null, new EmuVector(0, 0), new EmuVector(0, FrameWidthEmu)),
+        };
+
+        var graded = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeFramePainter.Grade(turned, Where, TestPictures.None, graded);
+
+        var planned = new ReportBuilder(LayoutStageMessages.Messages);
+        using var text = ShapeTextStage.Create(planned);
+        ShapeFramePlan plan = ShapeFramePainter
+            .Plan(turned, new IrRect(50.0, 0.0, 0.0, 100.0), Where, planned, text.Layout, TestPictures.None)
+            .ShouldNotBeNull();
+        Heads(plan.Paint(new FrameTransform(0.0, 0.0, 1.0), Frame)).Count.ShouldBe(2);
+
+        LayoutReport.Seal(graded).Warnings.Select(static warning => warning.Code)
+            .ShouldBe([ShapeWarnings.ArrowheadApproximated]);
+        LayoutReport.Seal(planned).Warnings.Select(static warning => warning.Code)
+            .ShouldBe([ShapeWarnings.ArrowheadApproximated]);
+    }
+
+    /// <summary>
+    /// §10.1: a member of a group that is a point prints nothing, as a frame that is one does, and it is no fault
+    /// of its geometry, whose guides divide by the sides it does not have.
+    /// </summary>
+    [Fact]
+    public void A_member_that_is_a_point_prints_nothing_and_refuses_nothing()
+    {
+        GroupMember arrow = Member("Point", "rightArrow");
+        GroupMember point = arrow with
+        {
+            Content = ((ShapeContent)arrow.Content!) with
+            {
+                Transform = new ModelShapeTransform(MemberOffset, new EmuVector(0, 0), null, null, null, null, null),
+            },
+        };
+
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        Painted(Plan(GroupFrame(ChildSpace(), point, Member("Beside")), report)).Count.ShouldBe(1);
+
+        CompatibilityReport sealed_ = LayoutReport.Seal(report);
+        sealed_.Warnings.ShouldBeEmpty();
+        sealed_.Feature(Features.F_LAY_GroupShape, FeatureStatus.Rendered).ShouldNotBeNull();
+    }
+
     /// <summary>The frame's <c>xdr:cNvPr/@name</c>, which is §11's <c>objectId</c>.</summary>
     private const string FrameName = "Frame";
 

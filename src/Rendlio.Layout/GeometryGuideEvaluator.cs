@@ -133,6 +133,10 @@ internal sealed class GeometryGuideEvaluator
     /// </param>
     /// <param name="evaluator">The populated evaluator, or <see langword="null"/> on a refusal.</param>
     /// <param name="refusal">The refusal, or <see langword="null"/> on success.</param>
+    /// <param name="flat">
+    /// Whether the frame has no height or no width (FS-19 §10.1). A quotient over nought is nought there: a freeform
+    /// that Office drew level states <c>*/ 0 h 0</c> for each of its connection sites, and Excel draws the line.
+    /// </param>
     /// <returns><see langword="true"/> when every guide evaluated to a finite number.</returns>
     internal static bool TryEvaluate(
         PresetGeometryDefinition definition,
@@ -140,7 +144,8 @@ internal sealed class GeometryGuideEvaluator
         double height,
         IReadOnlyDictionary<string, double>? adjustOverrides,
         [NotNullWhen(true)] out GeometryGuideEvaluator? evaluator,
-        [NotNullWhen(false)] out GeometryRefusal? refusal)
+        [NotNullWhen(false)] out GeometryRefusal? refusal,
+        bool flat = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
@@ -164,7 +169,7 @@ internal sealed class GeometryGuideEvaluator
         // Rule 2, first half: the preset's own avLst defaults.
         foreach (GeometryGuide adjust in definition.AdjustValues)
         {
-            if (!TryFormula(adjust, values, out double value, out refusal))
+            if (!TryFormula(adjust, values, flat, out double value, out refusal))
             {
                 return false;
             }
@@ -196,7 +201,7 @@ internal sealed class GeometryGuideEvaluator
         // Then gdLst, left to right, each formula seeing only what came before it.
         foreach (GeometryGuide guide in definition.Guides)
         {
-            if (!TryFormula(guide, values, out double value, out refusal))
+            if (!TryFormula(guide, values, flat, out double value, out refusal))
             {
                 return false;
             }
@@ -307,10 +312,15 @@ internal sealed class GeometryGuideEvaluator
         return built.ToImmutable();
     }
 
+    /// <summary>The angle of a point; in a flat frame the point at the origin has the angle nought.</summary>
+    private static double Angle(double y, double x, bool flat) =>
+        flat && x == 0.0 && y == 0.0 ? 0.0 : DegreeTrig.Atan2(y, x);
+
     /// <summary>Evaluates one <c>@fmla</c> against the values already in hand.</summary>
     private static bool TryFormula(
         GeometryGuide guide,
         Dictionary<string, double> values,
+        bool flat,
         out double result,
         [NotNullWhen(false)] out GeometryRefusal? refusal)
     {
@@ -378,13 +388,13 @@ internal sealed class GeometryGuideEvaluator
         switch (op)
         {
             case "*/":                                  // "*/ x y z" = ((x * y) / z)
-                if (a2 == 0.0)
+                if (a2 == 0.0 && !flat)
                 {
                     refusal = GeometryRefusal.DividedByZero(formula);
                     return false;
                 }
 
-                result = a0 * a1 / a2;
+                result = a2 == 0.0 ? 0.0 : a0 * a1 / a2;
                 break;
 
             case "+-":                                  // "+- x y z" = ((x + y) - z)
@@ -392,13 +402,13 @@ internal sealed class GeometryGuideEvaluator
                 break;
 
             case "+/":                                  // "+/ x y z" = ((x + y) / z)
-                if (a2 == 0.0)
+                if (a2 == 0.0 && !flat)
                 {
                     refusal = GeometryRefusal.DividedByZero(formula);
                     return false;
                 }
 
-                result = (a0 + a1) / a2;
+                result = a2 == 0.0 ? 0.0 : (a0 + a1) / a2;
                 break;
 
             case "?:":                                  // if (x > 0) then y else z
@@ -410,11 +420,11 @@ internal sealed class GeometryGuideEvaluator
                 break;
 
             case "at2":                                 // "at2 x y" = arctan(y / x)
-                result = DegreeTrig.Atan2(a1, a0);
+                result = Angle(a1, a0, flat);
                 break;
 
             case "cat2":                                // "cat2 x y z" = x * cos(arctan(z / y))
-                result = a0 * DegreeTrig.Cos(DegreeTrig.Atan2(a2, a1));
+                result = a0 * DegreeTrig.Cos(Angle(a2, a1, flat));
                 break;
 
             case "cos":                                 // "cos x y" = x * cos(y)
@@ -450,7 +460,7 @@ internal sealed class GeometryGuideEvaluator
                 break;
 
             case "sat2":                                // "sat2 x y z" = x * sin(arctan(z / y))
-                result = a0 * DegreeTrig.Sin(DegreeTrig.Atan2(a2, a1));
+                result = a0 * DegreeTrig.Sin(Angle(a2, a1, flat));
                 break;
 
             case "sin":                                 // "sin x y" = x * sin(y)

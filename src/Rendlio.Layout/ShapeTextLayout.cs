@@ -33,10 +33,12 @@ internal sealed record ShapeTextSite(
     ShapeColor? FontColour,
     ReportLocation Location);
 
-/// <summary>§7.4's clip, in sheet points, and which of the body's two axes it binds.</summary>
-/// <param name="Rect">The body rect as it lands on the sheet.</param>
-/// <param name="Horizontal"><c>@horzOverflow="clip"</c>: the rect's left and right edges bind.</param>
-/// <param name="Vertical"><c>@vertOverflow</c> <c>clip</c> or <c>ellipsis</c>: its top and bottom bind.</param>
+/// <summary>§7.4's clip, in sheet points, and which of the sheet's two axes it binds.</summary>
+/// <param name="Rect">The text rectangle as it lands on the sheet, the insets not taken off.</param>
+/// <param name="Horizontal">
+/// Its left and right edges bind: <c>@horzOverflow="clip"</c>, or for lines that run up or down the page <c>@vertOverflow</c>.
+/// </param>
+/// <param name="Vertical">Its top and bottom bind: the other attribute of the two.</param>
 internal readonly record struct ShapeTextClip(IrRect Rect, bool Horizontal, bool Vertical);
 
 /// <summary>What laying one body out produced.</summary>
@@ -93,6 +95,12 @@ internal sealed class ShapeTextLayout
 
     /// <summary>§7.1's <c>@tIns</c> and <c>@bIns</c> default: 45720 EMU, 3.6 pt (§21.1.2.1.1).</summary>
     private const long DefaultEndInsetEmu = 45720;
+
+    /// <summary>
+    /// How much a line may be higher than what is left of its box and still count as fitting: two lines that need
+    /// 20.698 pt fit into 20.695 and not into 20.68 (§7.4, measured).
+    /// </summary>
+    private const double FitTolerancePt = 0.01;
 
     /// <summary>
     /// The colour a run that draws no ink is shaped in: alpha zero, so <see cref="Inked"/> can tell
@@ -159,7 +167,6 @@ internal sealed class ShapeTextLayout
         double centreY = bodyRect.Y + (bodyRect.H / 2.0);
 
         long net = ShapeTextRules.NetAngle(properties, site.Chain);
-        bool exactClip = ShapeTextRules.ClipsExactly(properties, net, site.Chain);
 
         // OPEN-48: lines that @vert turns by a quarter run along the rect's height, so it is laid out with
         // its sides exchanged and the turn below stands the block up in it. The body's own @rot turns the
@@ -195,12 +202,23 @@ internal sealed class ShapeTextLayout
             outlined = turned.Runs;
         }
 
-        ShapeTextClip? clip = exactClip && ShapeTextRules.AsksForClip(properties)
-            ? new ShapeTextClip(
-                upright ? bodyRect with { X = bodyRect.X + dx, Y = bodyRect.Y + dy } : Landed(bodyRect, site.Place),
-                properties.HorizontalOverflow == TextOverflow.Clip,
-                properties.VerticalOverflow is TextOverflow.Clip or TextOverflow.Ellipsis)
-            : null;
+        ShapeTextClip? clip = null;
+        if (ShapeTextRules.AsksForClip(properties) && ShapeTextRules.ClipsExactly(properties, site.Chain))
+        {
+            // The rect turns with the shape and with the body's own @rot, which turns it about the body's centre.
+            IrRect cut = upright
+                ? textRect with { X = textRect.X + dx, Y = textRect.Y + dy }
+                : Landed(
+                    textRect,
+                    properties.Rotation is { } own and not 0
+                        ? ShapeTransform.Compose(ShapeTransform.Rotate(own, new IrRect(centreX + dx, centreY + dy, 0.0, 0.0)), site.Place)
+                        : site.Place);
+
+            bool level = net % TextOrientation.HalfTurn == 0;
+            bool across = properties.HorizontalOverflow == TextOverflow.Clip;
+            bool down = ShapeTextRules.LeavesLinesOut(properties);
+            clip = new ShapeTextClip(cut, level ? across : down, level ? down : across);
+        }
 
         return new ShapeTextResult(ops, clip, outlined);
     }
@@ -210,10 +228,9 @@ internal sealed class ShapeTextLayout
     /// standard's own default where the body states none.
     /// </summary>
     /// <remarks>
-    /// The arithmetic is kept as stated even where the insets meet or cross: a body whose insets
-    /// outrun its box has a negative width, every break-unit then takes a line of its own (FS-03 §8.5
-    /// step 2's single-unit rule), and the clip below is given no area at all rather than an inverted
-    /// one.
+    /// Insets that outrun their box leave the body no width, or no height, halfway between the two edges they
+    /// state (measured, §7.1). Every break-unit then takes a line of its own (FS-03 §8.5 step 2's single-unit
+    /// rule).
     /// </remarks>
     private static IrRect BodyRect(IrRect textRect, BodyProperties properties)
     {
@@ -224,12 +241,13 @@ internal sealed class ShapeTextLayout
         double top = textRect.H <= 0.0 ? 0.0 : (properties.TopInset ?? DefaultEndInsetEmu) / EmuPerPoint;
         double bottom = textRect.H <= 0.0 ? 0.0 : (properties.BottomInset ?? DefaultEndInsetEmu) / EmuPerPoint;
 
-        return new IrRect(
-            textRect.X + left,
-            textRect.Y + top,
-            textRect.W - left - right,
-            textRect.H - top - bottom);
+        (double x, double width) = Between(textRect.X + left, textRect.X + textRect.W - right);
+        (double y, double height) = Between(textRect.Y + top, textRect.Y + textRect.H - bottom);
+        return new IrRect(x, y, width, height);
     }
+
+    private static (double Start, double Length) Between(double start, double end) =>
+        end >= start ? (start, end - start) : ((start + end) / 2.0, 0.0);
 
     /// <summary>§7.4's <c>a:normAutofit/@lnSpcReduction</c>, in thousandths of a percent.</summary>
     private static double LineSpaceReduction(TextAutofit? autofit) =>
@@ -256,16 +274,16 @@ internal sealed class ShapeTextLayout
     }
 
     /// <summary>
-    /// The body rect as the shape's transform lands it on the sheet — exact, because §7.4's clip is
-    /// only asked for where that transform turns the rect by a multiple of 180°.
+    /// The text rectangle as a transform lands it on the sheet — exact, because §7.4's clip is only given
+    /// where that transform turns it by a multiple of 90°.
     /// </summary>
-    private static IrRect Landed(IrRect bodyRect, ShapeTransform place)
+    private static IrRect Landed(IrRect textRect, ShapeTransform place)
     {
-        double width = Math.Max(0.0, bodyRect.W);
-        double height = Math.Max(0.0, bodyRect.H);
+        double width = Math.Max(0.0, textRect.W);
+        double height = Math.Max(0.0, textRect.H);
 
-        (double x1, double y1) = place.Apply(bodyRect.X, bodyRect.Y);
-        (double x2, double y2) = place.Apply(bodyRect.X + width, bodyRect.Y + height);
+        (double x1, double y1) = place.Apply(textRect.X, textRect.Y);
+        (double x2, double y2) = place.Apply(textRect.X + width, textRect.Y + height);
 
         return new IrRect(Math.Min(x1, x2), Math.Min(y1, y2), Math.Abs(x2 - x1), Math.Abs(y2 - y1));
     }
@@ -317,6 +335,9 @@ internal sealed class ShapeTextLayout
 
         // How much the last line's own height reaches further below its baseline than its letters do.
         double slack = 0.0;
+
+        bool leavesOut = ShapeTextRules.LeavesLinesOut(properties);
+        bool full = false;
 
         // ECMA-376 §21.1.2.1.1: @spcFirstLastPara "should only effect the before paragraph spacing of
         // the first paragraph and the after paragraph spacing of the last paragraph", and "if this
@@ -394,15 +415,27 @@ internal sealed class ShapeTextLayout
             foreach (PendingLine line in pending)
             {
                 (double pitch, double ascent, double descent) = Band(line.Font, paragraphProperties?.LineSpacing, reduction, location);
-                slack = Math.Max(0.0, pitch - ascent - descent);
+                double below = Math.Max(0.0, pitch - ascent - descent);
 
+                // §7.4: a line that does not fit whole into the body rect is left out, and every one after it. The
+                // first one stays whatever the height, and the clip cuts it.
+                full = full || (leavesOut && lines.Count > 0 && y + pitch - below > box.H + FitTolerancePt);
+                if (full)
+                {
+                    break;
+                }
+
+                slack = below;
                 if (line.First && bullet is not null)
                 {
                     laidBullets.Add(new LaidBullet(bullet, box.X + marginPt + indentPt, lines.Count));
                 }
 
-                segments.Add(line.Runs);
-                decorations.Add(line.Decorations);
+                (IReadOnlyList<StyledRun> runs, IReadOnlyList<RunDecoration> rules) = wraps
+                    ? WithPlainLastSpaces(line.Runs, line.Decorations)
+                    : (line.Runs, line.Decorations);
+                segments.Add(runs);
+                decorations.Add(rules);
                 lines.Add(new LaidLine(
                     box.X + (line.First ? firstStartPt : marginPt),
                     box.X + box.W - marginRightPt,
@@ -410,6 +443,11 @@ internal sealed class ShapeTextLayout
                     alignment));
 
                 y += pitch;
+            }
+
+            if (full)
+            {
+                break;
             }
 
             if (at < body.Paragraphs.Count - 1 || spacesEdges)
@@ -439,8 +477,9 @@ internal sealed class ShapeTextLayout
         double[] widths = new double[lines.Count];
         for (int at = 0; at < lines.Count; at++)
         {
-            // The spaces at the end of a line hang over: they move neither a centred line nor a right one.
-            widths[at] = segments[at].Count > 0 && segments[at][^1].Text.EndsWith(' ')
+            // The spaces at the end of a line that was filled hang over: they move neither a centred line nor a
+            // right one. A body that is not wrapped fills no line, and its spaces count (§7.2, measured).
+            widths[at] = wraps && segments[at].Count > 0 && segments[at][^1].Text.EndsWith(' ')
                 ? WithoutLastSpaces(segments[at]) is { Count: > 0 } words ? measure(words) : 0.0
                 : shaped.Lines[at].AdvancePt;
             starts[at] = ContentGeometry.HorizontalStart(
@@ -517,6 +556,40 @@ internal sealed class ShapeTextLayout
     }
 
     /// <summary>
+    /// A line whose last spaces carry neither an underline nor a strike, which Excel does not draw below spaces that
+    /// hang over the end of a line (§7.2, measured). They stay in the text.
+    /// </summary>
+    private static (IReadOnlyList<StyledRun> Runs, IReadOnlyList<RunDecoration> Decorations) WithPlainLastSpaces(
+        List<StyledRun> runs,
+        IReadOnlyList<RunDecoration> decorations)
+    {
+        List<StyledRun> plainRuns = [.. runs];
+        List<RunDecoration> plain = [.. decorations];
+        for (int at = runs.Count - 1; at >= 0; at--)
+        {
+            string text = runs[at].Text;
+            int letters = text.TrimEnd(' ').Length;
+            if (letters < text.Length && decorations[at].Draws)
+            {
+                plain[at] = RunDecoration.None;
+                if (letters > 0)
+                {
+                    plainRuns[at] = runs[at] with { Text = text[letters..] };
+                    plainRuns.Insert(at, runs[at] with { Text = text[..letters] });
+                    plain.Insert(at, decorations[at]);
+                }
+            }
+
+            if (letters > 0)
+            {
+                break;
+            }
+        }
+
+        return (plainRuns, plain);
+    }
+
+    /// <summary>
     /// How far <c>@anchorCtr</c> moves every line: the block's own horizontal extent, centred in the
     /// box.
     /// </summary>
@@ -541,7 +614,7 @@ internal sealed class ShapeTextLayout
     /// <b>One stack for the body — OPEN-47.</b> FS-06 §9 is written over text at one size in one font,
     /// so the stack is the body's characters in its first run's face, and a body whose runs state
     /// others is the rich-text case §9 states no baseline for — FS-03 §8.6's own reading for a stacked
-    /// cell, which this mirrors and reports (<see cref="ShapeTextRule.StackedRichText"/>). A paragraph
+    /// cell, which this mirrors and reports (<see cref="ShapeTextRule.Stacked"/>). A paragraph
     /// boundary and an <c>a:br</c> add no cluster, as FS-06 §6.1's dropped LF adds none to a stacked
     /// cell. The stack is a block like a line's and is anchored as one: <c>@anchor</c> for its top,
     /// the first paragraph's <c>@algn</c> for its left, <c>@anchorCtr</c> centring it.
@@ -706,10 +779,15 @@ internal sealed class ShapeTextLayout
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Measured</b> on Arial, Calibri and Segoe UI at 9 to 24 pt, at 80 % to 200 % and at 8 to 50 pt.
-    /// The font's line gap lies above its letters. A spacing below the font's own height takes all it saves
-    /// from above the baseline; one above it puts the baseline three quarters down the band, and so does
-    /// one so tight that the first rule would lift the baseline higher than that.
+    /// <b>Measured</b> on seven faces at thirty spacings, at 60 % to 200 % and at 8 to 60 pt, and on Segoe UI.
+    /// The font's line gap lies above its letters. A spacing at or below the font's own height takes all it saves
+    /// from above the baseline, but no more than leaves the baseline three quarters down the band; one above it
+    /// puts the baseline there.
+    /// </para>
+    /// <para>
+    /// A face whose letters reach further below the baseline than a quarter of its height, Courier New and Segoe
+    /// Script among them, has its baseline higher than three quarters by what they reach further. A spacing
+    /// a little above such a face's own height widens the band above the baseline, until that is three quarters down.
     /// </para>
     /// </remarks>
     private (double Pitch, double Ascent, double Descent) Band(LineFont font, TextSpacing? spacing, double reduction, ReportLocation location)
@@ -722,7 +800,12 @@ internal sealed class ShapeTextLayout
             ? Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
             : Math.Max(0.0, ((spacing?.Value ?? ShapeTextRules.PercentScale) - reduction) / ShapeTextRules.PercentScale) * natural;
 
-        double ascent = Math.Max(natural - descent - Math.Max(0.0, natural - pitch), 0.75 * pitch);
+        double letters = pitch - descent;
+        double quarters = 0.75 * pitch;
+        double deep = Math.Max(0.0, descent - (0.25 * natural));
+        double ascent = pitch > natural
+            ? letters <= quarters ? letters : quarters - deep
+            : Math.Max(letters, quarters - deep);
         return (pitch, ascent, descent);
     }
 

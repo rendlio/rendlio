@@ -561,6 +561,92 @@ public sealed class ShapeOutlineTests
         refusal!.Kind.ShouldBe(GeometryRefusalKind.MalformedPath);
     }
 
+    /// <summary>
+    /// FS-19 §10.1: every preset has an outline without a height and without a width, on the side that is left
+    /// and as long as in a square on it. The numbers are Excel's, on 40 pt.
+    /// </summary>
+    [Fact]
+    public void A_preset_without_a_height_or_a_width_is_the_outline_of_a_square_pressed_flat()
+    {
+        foreach (string name in PresetGeometryTable.Asset.Presets.Select(static preset => preset.Name))
+        {
+            IrRect level = Extent(name, 40.0, 0.0);
+            IrRect upright = Extent(name, 0.0, 40.0);
+            (level.Y, level.H, upright.X, upright.W).ShouldBe((0.0, 0.0, 0.0, 0.0), name);
+            (level.W > 0.0 && upright.H > 0.0).ShouldBeTrue(name);
+        }
+
+        Flat("rightArrow").ShouldBe((0.0, 40.0));
+        Flat("hexagon").ShouldBe((0.0, 40.0));
+        Flat("arc").ShouldBe((20.0, 40.0));
+        Flat("chord").ShouldBe((0.0, 34.1));
+        Flat("mathMultiply").ShouldBe((6.3, 33.7));
+        Flat("mathDivide").ShouldBe((5.3, 34.7));
+
+        static (double, double) Flat(string name)
+        {
+            IrRect extent = Extent(name, 40.0, 0.0);
+            return (Math.Round(extent.X, 1), Math.Round(extent.X + extent.W, 1));
+        }
+
+        static IrRect Extent(string name, double width, double height)
+        {
+            ShapeOutline.TryBuildPreset(name, width, height, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+                .ShouldBeTrue(name + ": " + refusal?.Detail);
+            double[] xs = [.. Points(outline, 0)];
+            double[] ys = [.. Points(outline, 1)];
+            return new IrRect(xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min());
+        }
+
+        static IEnumerable<double> Points(ImmutableArray<ShapeSubpath> outline, int axis) => outline
+            .Where(static subpath => subpath.Stroke)
+            .SelectMany(static subpath => subpath.Segments)
+            .SelectMany(segment => segment.Args.Where((_, at) => at % 2 == axis))
+            // Pressed flat, a curve still turns within its control points and not at them.
+            .Select(static value => Math.Clamp(value, 0.0, 40.0));
+    }
+
+    /// <summary>
+    /// FS-19 §10.1: a level line drawn by hand, in the words Office writes it in: the guides of its connection
+    /// sites divide by the height that its path does not have, and Excel draws the line.
+    /// </summary>
+    [Fact]
+    public void A_level_freeform_is_drawn_although_its_guides_divide_by_its_height()
+    {
+        PresetGeometryDefinition definition = Custom(
+            guides: [new GeometryGuide("x1", "*/ 635000 w 1270000"), new GeometryGuide("y1", "*/ 0 h 0")],
+            commands: [Move("0", "0"), Line("635000", "0")],
+            width: 1_270_000,
+            height: 0);
+
+        ShapeOutline.TryBuild(definition, 100.0, 0.0, null, out ImmutableArray<ShapeSubpath> outline, out GeometryRefusal? refusal)
+            .ShouldBeTrue(refusal?.Detail);
+        outline.ShouldHaveSingleItem().Segments[1].Args.ShouldBe((double[])[50.0, 0.0]);
+
+        // With a height of its own the shape divides by nothing that is gone, and the guide refuses as before.
+        ShapeOutline.TryBuild(definition, 100.0, 10.0, null, out _, out refusal).ShouldBeFalse();
+        refusal.ShouldNotBeNull().Kind.ShouldBe(GeometryRefusalKind.DivisionByZero);
+    }
+
+    /// <summary>
+    /// FS-19 §10.1: the text of a frame without a height stands where the guides of the frame itself put it, a
+    /// quotient over nought taken as nought. Excel's numbers, on 100 pt.
+    /// </summary>
+    [Theory]
+    [InlineData("ellipse", 14.6)]
+    [InlineData("hexagon", 8.3)]
+    [InlineData("leftBrace", 64.6)]
+    [InlineData("mathMultiply", 24.0)]
+    [InlineData("octagon", 0.0)]
+    [InlineData("roundRect", 0.0)]
+    [InlineData("triangle", 25.0)]
+    public void The_text_of_a_frame_without_a_height_begins_where_excel_begins_it(string name, double left)
+    {
+        ShapeOutline.TryTextRect(Definition(name), 100.0, 0.0, null, out IrRect rect, out GeometryRefusal? refusal)
+            .ShouldBeTrue(refusal?.Detail);
+        rect.X.ShouldBe(left, 0.1);
+    }
+
     [Fact]
     public void A_box_with_a_zero_side_evaluates_and_a_negative_one_refuses()
     {

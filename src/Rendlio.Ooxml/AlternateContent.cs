@@ -322,10 +322,11 @@ public sealed record SkippedAlternateContent(
 internal sealed class AlternateContentReader : XmlReader, ITextCapped
 {
     /// <summary>
-    /// Depths of the branch elements currently spliced in, innermost last. A branch may itself
-    /// contain an <c>mc:AlternateContent</c>, so this is a stack and not a flag.
+    /// The branch elements currently spliced in, innermost last: the depth of each, and for an
+    /// <c>mc:Fallback</c> the graphic it stands for. A branch may itself contain an
+    /// <c>mc:AlternateContent</c>, so this is a stack and not a flag.
     /// </summary>
-    private readonly Stack<int> _branchDepths = new();
+    private readonly Stack<(int Depth, (string Uri, string? Name, bool Hidden)? StandsFor)> _branches = new();
 
     private readonly HashSet<string> _ignorable = new(StringComparer.Ordinal);
     private readonly XmlReader _inner;
@@ -362,12 +363,16 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     TextCap ITextCapped.Cap => TextCap.Of(_inner);
 
     /// <summary>
-    /// While the reader is inside an <c>mc:Fallback</c>: the <c>a:graphicData/@uri</c> of the graphic
-    /// that the declined <c>mc:Choice</c> holds in its place, that graphic's own name and whether it is
-    /// hidden; otherwise <see langword="null"/>. Excel's fallback for a slicer is a text box that says what a slicer is,
-    /// so whoever reads the fallback has to know what it stands for (FS-03 §14).
+    /// On an element that is itself the content of an <c>mc:Fallback</c>: the <c>a:graphicData/@uri</c> of the
+    /// graphic frame that the declined <c>mc:Choice</c> holds in its place, that frame's own name and whether it
+    /// is hidden; otherwise <see langword="null"/>, and so for every element deeper in the fallback and behind it.
+    /// Excel's fallback for a slicer is a text box that says what a slicer is, so whoever reads the fallback has to
+    /// know what it stands for (FS-03 §14).
     /// </summary>
-    internal (string Uri, string? Name, bool Hidden)? DeclinedGraphic { get; private set; }
+    internal (string Uri, string? Name, bool Hidden)? DeclinedGraphic =>
+        _branches.TryPeek(out (int Depth, (string Uri, string? Name, bool Hidden)? StandsFor) branch) && _inner.Depth == branch.Depth + 1
+            ? branch.StandsFor
+            : null;
 
     public override XmlNodeType NodeType => _inner.NodeType;
 
@@ -387,7 +392,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// so subtracting them is what makes the branch's content indistinguishable from content
     /// written inline. A reader that tracks nesting by depth is why this cannot just forward.
     /// </summary>
-    public override int Depth => _inner.Depth - (2 * _branchDepths.Count);
+    public override int Depth => _inner.Depth - (2 * _branches.Count);
 
     public override string BaseURI => _inner.BaseURI;
 
@@ -433,12 +438,11 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
             // The chosen branch's own end tag: pop it, then discard whatever the wrapper still
             // holds (the branches not taken) up to and including its end tag.
-            if (_branchDepths.Count > 0
+            if (_branches.Count > 0
                 && _inner.NodeType == XmlNodeType.EndElement
-                && _inner.Depth == _branchDepths.Peek())
+                && _inner.Depth == _branches.Peek().Depth)
             {
-                DeclinedGraphic = null;
-                int wrapperDepth = _branchDepths.Pop() - 1;
+                int wrapperDepth = _branches.Pop().Depth - 1;
                 DrainTo(wrapperDepth);
                 continue;
             }
@@ -494,7 +498,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
         List<string> required = [];
         List<string> unresolved = [];
         bool fullyStated = true;
-        DeclinedGraphic = null;
+        (string Uri, string? Name, bool Hidden)? declined = null;
 
         if (_inner.IsEmptyElement)
         {
@@ -528,7 +532,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                     return;
                 }
 
-                _branchDepths.Push(_inner.Depth);
+                _branches.Push((_inner.Depth, IsMarkupCompatibility(AlternateContent.FallbackElement) ? declined : null));
                 return;
             }
 
@@ -544,7 +548,8 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             // end tag.
             if (!_inner.IsEmptyElement)
             {
-                Decline(_inner.Depth);
+                (string Uri, string? Name, bool Hidden)? graphic = Decline(_inner.Depth);
+                declined ??= graphic;
             }
         }
 
@@ -645,12 +650,14 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
     /// <summary>
     /// Consumes a branch that is not taken, and keeps the one thing that a later branch does not say:
-    /// which graphic it would have put in its place.
+    /// which graphic it would have put in its place, where its content is a graphic frame.
     /// </summary>
-    private void Decline(int depth)
+    private (string Uri, string? Name, bool Hidden)? Decline(int depth)
     {
+        (string Uri, string? Name, bool Hidden)? graphic = null;
         string? name = null;
         bool hidden = false;
+        bool frame = false;
         while (_inner.Read() && !(_inner.NodeType == XmlNodeType.EndElement && _inner.Depth == depth))
         {
             if (_inner.NodeType != XmlNodeType.Element)
@@ -658,19 +665,26 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                 continue;
             }
 
-            if (string.Equals(_inner.LocalName, "cNvPr", StringComparison.Ordinal)
+            if (_inner.Depth == depth + 1)
+            {
+                frame = string.Equals(_inner.LocalName, "graphicFrame", StringComparison.Ordinal);
+            }
+            else if (string.Equals(_inner.LocalName, "cNvPr", StringComparison.Ordinal)
                 && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.SpreadsheetDrawing, StringComparison.Ordinal))
             {
                 name ??= _inner.GetAttribute("name");
                 hidden |= _inner.GetAttribute("hidden") is "1" or "true";
             }
-            else if (string.Equals(_inner.LocalName, "graphicData", StringComparison.Ordinal)
+            else if (frame
+                && string.Equals(_inner.LocalName, "graphicData", StringComparison.Ordinal)
                 && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal)
                 && _inner.GetAttribute("uri") is { } uri)
             {
-                DeclinedGraphic ??= (uri, name, hidden);
+                graphic ??= (uri, name, hidden);
             }
         }
+
+        return graphic;
     }
 
     /// <summary>Reads forward until the end tag at <paramref name="depth"/> has been consumed.</summary>

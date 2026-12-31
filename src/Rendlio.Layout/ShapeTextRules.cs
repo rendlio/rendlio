@@ -131,8 +131,8 @@ internal enum ShapeTextRule
     /// <summary>§7.5: <c>eaVert</c>, <c>mongolianVert</c> or <c>wordArtVertRtl</c>, drawn as <c>vert</c>.</summary>
     VerticalScript,
 
-    /// <summary>§7.5: a <c>wordArtVert</c> stack whose runs differ — OPEN-47.</summary>
-    StackedRichText,
+    /// <summary>§7.5: a <c>wordArtVert</c> body, drawn as one stack in one style — OPEN-47.</summary>
+    Stacked,
 
     /// <summary>§7.3: an underline or strike style FS-06 §8 has no row for — OPEN-45.</summary>
     Decoration,
@@ -334,29 +334,34 @@ internal static class ShapeTextRules
             + VerticalTurn(VerticalOf(properties)));
 
     /// <summary>
-    /// Whether §7.4's <c>clipRect</c> can be given to this body: it is not turned on the page, and its
-    /// rect lands axis-aligned there with its own axes.
+    /// Whether §7.4's clip can be given to this body as a <c>clipRect</c>: its text rectangle stands on the page
+    /// with its sides level and upright.
     /// </summary>
     /// <param name="properties">The body's properties.</param>
-    /// <param name="netAngle">The body's net turn (<see cref="NetAngle"/>).</param>
     /// <param name="chain">The frame chain's orientation.</param>
-    /// <returns>True when a clip on the body rect is a <c>clipRect</c> on the page.</returns>
+    /// <returns>True when a clip on the text rectangle is a <c>clipRect</c> on the page.</returns>
     /// <remarks>
-    /// <c>@vertOverflow</c> clips the body along its own block direction, and a <c>clipRect</c> is
-    /// axis-aligned (FS-08 §3.1) — so the clip is exact only where the text is level and its rect stands
-    /// on the page: an upright body's always does, and another's where the frame chain turns it by a
-    /// multiple of 180°, which leaves the rect's height on the page's height. Everywhere else §7.4's "a
-    /// rotated body is <c>approximated</c> instead" applies.
+    /// A <c>clipRect</c> is axis-aligned (FS-08 §3.1), and the rectangle turns with the frame chain and with the
+    /// body's own <c>@rot</c>, so the clip is exact at every quarter turn of the two. An upright body's rectangle
+    /// always stands on the page, and <c>@vert</c> turns the lines in it and not the rectangle. At any other angle
+    /// §7.4's "a rotated body is <c>approximated</c> instead" applies.
     /// </remarks>
-    internal static bool ClipsExactly(BodyProperties properties, long netAngle, TextOrientation chain) =>
-        netAngle == 0 && (properties.Upright == true || chain.Angle % TextOrientation.HalfTurn == 0);
+    internal static bool ClipsExactly(BodyProperties properties, TextOrientation chain) =>
+        properties.Upright == true || (chain.Angle + (properties.Rotation ?? 0)) % TextOrientation.QuarterTurn == 0;
+
+    /// <summary>
+    /// Whether the lines that do not fit into the body are left out: <c>@vertOverflow</c> <c>clip</c> or
+    /// <c>ellipsis</c> (§7.4).
+    /// </summary>
+    /// <param name="properties">The body's properties.</param>
+    internal static bool LeavesLinesOut(BodyProperties properties) =>
+        properties.VerticalOverflow is TextOverflow.Clip or TextOverflow.Ellipsis;
 
     /// <summary>Whether the body asks §7.4 for a clip on either axis.</summary>
     /// <param name="properties">The body's properties.</param>
     /// <returns>True for <c>@vertOverflow</c> <c>clip</c> or <c>ellipsis</c>, or <c>@horzOverflow="clip"</c>.</returns>
     internal static bool AsksForClip(BodyProperties properties) =>
-        properties.VerticalOverflow is TextOverflow.Clip or TextOverflow.Ellipsis
-        || properties.HorizontalOverflow is TextOverflow.Clip;
+        LeavesLinesOut(properties) || properties.HorizontalOverflow is TextOverflow.Clip;
 
     /// <summary>
     /// §7.3's colour ladder, as far as the markup decides it: the run's own <c>a:solidFill</c>, else
@@ -444,8 +449,8 @@ internal static class ShapeTextRules
     /// </para>
     /// <para>
     /// <b>One count per level, measured.</b> A paragraph goes on counting where the last one of its level
-    /// stopped if that one is numbered by the same scheme from the same <c>@startAt</c>, and begins anew
-    /// otherwise: after another scheme, another start, a bullet character, or no bullet at all. What stands
+    /// stopped if that one is numbered by the same scheme from the same <c>@startAt</c>, 1 where it states none,
+    /// and begins anew otherwise: after another scheme, another start, a bullet character, or no bullet at all. What stands
     /// at a deeper level in between does not matter, and a paragraph ends every count deeper than its own.
     /// An empty paragraph ends its level's count too, unless it carries the same number itself.
     /// </para>
@@ -455,7 +460,7 @@ internal static class ShapeTextRules
         ArgumentNullException.ThrowIfNull(body);
 
         var bullets = new ParagraphBullet?[body.Paragraphs.Count];
-        Dictionary<int, (TextBullet.AutoNumber Number, int Counted)> counts = [];
+        Dictionary<int, (string? Scheme, int StartAt, int Counted)> counts = [];
         for (int at = 0; at < bullets.Length; at++)
         {
             TextParagraph paragraph = body.Paragraphs[at];
@@ -472,7 +477,9 @@ internal static class ShapeTextRules
             {
                 counts.Remove(level);
             }
-            else if (counts.TryGetValue(level, out (TextBullet.AutoNumber Number, int Counted) last) && last.Number == number)
+            else if (counts.TryGetValue(level, out (string? Scheme, int StartAt, int Counted) last)
+                && last.Scheme == number.Scheme
+                && last.StartAt == (number.StartAt ?? 1))
             {
                 counted = last.Counted;
             }
@@ -484,7 +491,7 @@ internal static class ShapeTextRules
 
             if (number is not null)
             {
-                counts[level] = (number, counted + 1);
+                counts[level] = (number.Scheme, number.StartAt ?? 1, counted + 1);
             }
 
             bullets[at] = paragraph.Properties?.Bullet switch
@@ -726,9 +733,9 @@ internal static class ShapeTextRules
             yield return ShapeTextRule.VerticalScript;
         }
 
-        if (vertical == TextVertical.WordArtVertical && StacksRichText(body, fontColour))
+        if (vertical == TextVertical.WordArtVertical)
         {
-            yield return ShapeTextRule.StackedRichText;
+            yield return ShapeTextRule.Stacked;
         }
     }
 
@@ -773,65 +780,6 @@ internal static class ShapeTextRules
     internal static bool Kerned(TextRunProperties? run, double sizePt) =>
         run?.KerningThreshold is > 0 and var kern && kern / HundredthsPerPoint <= sizePt;
 
-    /// <summary>
-    /// Whether a <c>wordArtVert</c> body's runs state anything the one-font stack cannot carry —
-    /// a face, a size, a colour, a shift or a decoration other than its first run's.
-    /// </summary>
-    /// <remarks>
-    /// Compared on what each run <em>resolves</em> to under the markup's own defaults — an absent
-    /// <c>@sz</c> is 1100, an absent face is the same absent face — so a run restating its
-    /// neighbour's values is not rich text.
-    /// </remarks>
-    private static bool StacksRichText(TextBody body, ShapeColor? fontColour)
-    {
-        StackStyle? first = null;
-        foreach (TextRun run in body.Paragraphs.SelectMany(static paragraph => paragraph.Runs))
-        {
-            if (!HasCharacters(run))
-            {
-                continue;
-            }
-
-            var style = StackStyle.Of(run.RunProperties, fontColour);
-            if (first is null)
-            {
-                first = style;
-                continue;
-            }
-
-            if (style != first)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>What one stacked run resolves to, for <see cref="StacksRichText"/>.</summary>
-    private sealed record StackStyle(
-        string? Typeface,
-        bool Bold,
-        bool Italic,
-        double SizePt,
-        uint Rgba,
-        bool NoInk,
-        int Shift,
-        UnderlineKind Underline,
-        bool Strike)
-    {
-        internal static StackStyle Of(TextRunProperties? properties, ShapeColor? fontColour) => new(
-            properties?.Typeface,
-            properties?.Bold ?? false,
-            properties?.Italic ?? false,
-            ShapeTextRules.SizePt(properties),
-            (ShapeTextRules.Colour(properties, fontColour)?.Color ?? Model.Rgba.Black).Value,
-            ShapeTextRules.DrawsNoInk(properties),
-            Math.Sign(properties?.Baseline ?? 0),
-            ShapeTextRules.Underline(properties?.Underline, out _),
-            ShapeTextRules.Strike(properties?.Strike, out _));
-    }
-
     /// <summary>The status one rule earns.</summary>
     /// <param name="rule">The rule.</param>
     /// <returns><c>rendered</c> for no rule at all, <c>approximated</c> for each.</returns>
@@ -869,17 +817,19 @@ internal static class ShapeTextRules
             + "module numbers, or its number is outside the scheme's range, so no number is drawn for "
             + "it (OPEN-46).",
         ShapeTextRule.Ellipsis =>
-            "§7.4: @vertOverflow=\"ellipsis\" clips the body as clip does and draws no ellipsis glyph.",
+            "§7.4: @vertOverflow=\"ellipsis\" leaves out the lines that do not fit, as clip does, and draws no "
+            + "ellipsis behind the last one.",
         ShapeTextRule.TurnedClip =>
-            "§7.4: the body is turned on the page and a clipRect is axis-aligned, so its "
-            + "@vertOverflow or @horzOverflow clip is not applied and the text overflows the body rect.",
+            "§7.4: the body's rectangle is turned by an angle that is no quarter turn and a clipRect is "
+            + "axis-aligned, so letters that reach over its edge are not cut there; lines that do not fit "
+            + "are left out all the same.",
         ShapeTextRule.VerticalScript =>
             "§7.5: @vert is eaVert, mongolianVert or wordArtVertRtl, which is drawn as vert; the "
             + "script-specific arrangement each states is not implemented.",
-        ShapeTextRule.StackedRichText =>
-            "§7.5: a wordArtVert body is FS-06 §9's one-font stack, so it is drawn in its first run's "
-            + "face, size, colour, shift and decoration, and runs that state other ones are not "
-            + "applied (OPEN-47).",
+        ShapeTextRule.Stacked =>
+            "§7.5: a wordArtVert body is drawn as one stack in its first run's face, size, colour, "
+            + "shift and decoration; Excel begins another stack beside it where the body ends and at "
+            + "every paragraph (OPEN-47).",
         ShapeTextRule.Decoration =>
             "§7.3: an @u other than sng or dbl, or @strike=\"dblStrike\", is drawn as FS-06 §8's "
             + "single rule (OPEN-45).",
@@ -926,13 +876,13 @@ internal static class ShapeTextRules
             "a bullet's own font, colour or size not applied; it is drawn like the paragraph's first run (FS-19 §7.3, OPEN-46)",
         ShapeTextRule.BulletUnnumbered =>
             "an a:buAutoNum scheme or number this module does not write; no number drawn (FS-19 OPEN-46)",
-        ShapeTextRule.Ellipsis => "@vertOverflow=\"ellipsis\" clipped with no ellipsis glyph (FS-19 §7.4)",
+        ShapeTextRule.Ellipsis => "the lines that do not fit under @vertOverflow=\"ellipsis\" left out with no ellipsis behind the last one (FS-19 §7.4)",
         ShapeTextRule.TurnedClip =>
-            "the overflow clip of a turned body is not applied, because clipRect is axis-aligned (FS-19 §7.4)",
+            "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned (FS-19 §7.4)",
         ShapeTextRule.VerticalScript =>
             "@vert drawn as vert; the script-specific arrangement is not implemented (FS-19 §7.5)",
-        ShapeTextRule.StackedRichText =>
-            "a wordArtVert stack drawn in its first run's font; the other runs' properties are not applied (FS-19 OPEN-47)",
+        ShapeTextRule.Stacked =>
+            "a wordArtVert body drawn as one stack in its first run's font, whatever its height, paragraphs and runs (FS-19 OPEN-47)",
         ShapeTextRule.Decoration => "an underline or strike style drawn as FS-06 §8's single rule (FS-19 OPEN-45)",
         _ => null,
     };

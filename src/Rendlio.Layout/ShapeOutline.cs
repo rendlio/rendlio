@@ -152,9 +152,15 @@ internal static class ShapeOutline
     /// <param name="refusal">The refusal, or <see langword="null"/> on success.</param>
     /// <returns><see langword="true"/> when the whole definition evaluated.</returns>
     /// <remarks>
+    /// <para>
     /// FS-19 §2.3 rule 6: <c>custGeom</c> is evaluated by this same machinery, so there is one
     /// evaluator and one flattening in the engine rather than a preset path and a custom one that
     /// could drift.
+    /// </para>
+    /// <para>
+    /// <b>A box that has lost a side holds the outline of a square on the other one, pressed flat</b> (FS-19
+    /// §10.1, measured on every preset of the table, without a height and without a width).
+    /// </para>
     /// </remarks>
     internal static bool TryBuild(
         PresetGeometryDefinition definition,
@@ -168,13 +174,15 @@ internal static class ShapeOutline
 
         subpaths = [];
 
+        (double w, double h) = Square(width, height);
         if (!GeometryGuideEvaluator.TryEvaluate(
             definition,
-            width,
-            height,
+            w,
+            h,
             adjustOverrides,
             out GeometryGuideEvaluator? guides,
-            out refusal))
+            out refusal,
+            flat: IsFlat(width, height)))
         {
             return false;
         }
@@ -182,7 +190,7 @@ internal static class ShapeOutline
         ImmutableArray<ShapeSubpath>.Builder built = ImmutableArray.CreateBuilder<ShapeSubpath>();
         foreach (GeometryPath path in definition.Paths)
         {
-            if (!TryPath(definition.Name, path, guides, width, height, out ShapeSubpath? one, out refusal))
+            if (!TryPath(definition.Name, path, guides, w, h, out ShapeSubpath? one, out refusal))
             {
                 subpaths = [];
                 return false;
@@ -198,9 +206,21 @@ internal static class ShapeOutline
         }
 
         subpaths = built.ToImmutable();
+        if (IsFlat(width, height))
+        {
+            subpaths = PathTransform.Apply(subpaths, new ShapeTransform(width / w, 0.0, 0.0, height / h, 0.0, 0.0));
+        }
+
         refusal = null;
         return true;
     }
+
+    /// <summary>Whether a box has lost one of its two sides (FS-19 §10.1).</summary>
+    private static bool IsFlat(double width, double height) => (width == 0.0 && height > 0.0) || (height == 0.0 && width > 0.0);
+
+    /// <summary>The box the guides of a definition are read in: the box itself, or for a flat one the square on its side.</summary>
+    private static (double Width, double Height) Square(double width, double height) =>
+        IsFlat(width, height) ? (width + height, width + height) : (width, height);
 
     /// <summary>
     /// Evaluates one <c>a:path</c>'s text-rectangle-free geometry into IR segments.
@@ -642,7 +662,8 @@ internal static class ShapeOutline
             height,
             adjustOverrides,
             out GeometryGuideEvaluator? guides,
-            out refusal))
+            out refusal,
+            flat: IsFlat(width, height)))
         {
             return false;
         }

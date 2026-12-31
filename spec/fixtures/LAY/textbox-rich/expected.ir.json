@@ -5921,9 +5921,9 @@
           "op": "clipRect",
           "rect": {
             "x": 50.4,
-            "y": 675.12,
+            "y": 671.52,
             "w": 482.88,
-            "h": 92.4
+            "h": 99.6
           }
         },
         {
@@ -6125,48 +6125,6 @@
             {
               "gid": 138,
               "advPt": 4.7642,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 57.6,
-          "yBaselinePt": 766.16,
-          "dir": "ltr",
-          "unicode": "Seven",
-          "glyphs": [
-            {
-              "gid": 34,
-              "advPt": 5.0542,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 59,
-              "advPt": 5.4731,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 136,
-              "advPt": 4.9683,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 59,
-              "advPt": 5.4731,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 109,
-              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             }
@@ -6462,9 +6420,9 @@
           "op": "clipRect",
           "rect": {
             "x": 50.4,
-            "y": -2.16,
+            "y": -5.76,
             "w": 482.88,
-            "h": 92.4
+            "h": 99.6
           }
         },
         {
@@ -6666,48 +6624,6 @@
             {
               "gid": 138,
               "advPt": 4.7642,
-              "dxPt": 0,
-              "dyPt": 0
-            }
-          ]
-        },
-        {
-          "op": "text",
-          "fontId": 0,
-          "sizePt": 11,
-          "rgba": "#000000ff",
-          "xPt": 57.6,
-          "yBaselinePt": 88.88,
-          "dir": "ltr",
-          "unicode": "Seven",
-          "glyphs": [
-            {
-              "gid": 34,
-              "advPt": 5.0542,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 59,
-              "advPt": 5.4731,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 136,
-              "advPt": 4.9683,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 59,
-              "advPt": 5.4731,
-              "dxPt": 0,
-              "dyPt": 0
-            },
-            {
-              "gid": 109,
-              "advPt": 5.7793,
               "dxPt": 0,
               "dyPt": 0
             }

@@ -154,9 +154,9 @@ internal sealed class GuardedXmlReader : XmlReader, ITextCapped
         int max = _governor.Limits.MaxStringLength;
 
         // FS-12 §4.3 bounds "any single cell string, shared-string item, or attribute value".
-        // Text, CDATA and significant whitespace are the node types those arrive as. A string that
-        // arrives in several of them is held to the same cap where it is put together (TextCap).
-        if (_inner.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace
+        // Text, CDATA and whitespace are the node types those arrive as. A string that arrives in
+        // several of them is held to the same cap where it is put together (TextCap).
+        if (_inner.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace
             && _inner.Value.Length > max)
         {
             throw new ResourceLimitException(LimitKind.StringLength, max, _partName);

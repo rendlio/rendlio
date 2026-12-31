@@ -281,7 +281,13 @@ internal sealed class ShapeFramePainter
         (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
         if (flatWidth || flatHeight)
         {
-            // The anchor of a line has no height, or no width, under any grid.
+            // The anchor of a line has no height, or no width, under any grid. A frame that lies across is
+            // anchored by the box a quarter turn makes of its own, so there the sides change places.
+            if (TurnedBox.LiesAcross(Rotation(frame)))
+            {
+                (flatWidth, flatHeight) = (flatHeight, flatWidth);
+            }
+
             box = new IrRect(0.0, 0.0, flatWidth ? 0.0 : box.W, flatHeight ? 0.0 : box.H);
         }
 
@@ -590,6 +596,12 @@ internal sealed class ShapeFramePainter
         ShapeColor? fontColour,
         ReportLocation where)
     {
+        if (box.W <= 0.0 && box.H <= 0.0)
+        {
+            // §10.1: a member that is a point prints nothing, as a frame that is one does.
+            return;
+        }
+
         if (effects.Any)
         {
             // §6: once per frame, not once per effect — one shape losing its shadow and its glow is
@@ -714,8 +726,7 @@ internal sealed class ShapeFramePainter
     {
         _textReached = true;
 
-        long net = ShapeTextRules.NetAngle(body.Properties, turn);
-        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(body.Properties, net, turn), fontColour))
+        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(body.Properties, turn), fontColour))
         {
             NoteText(rule, where);
         }
@@ -725,9 +736,9 @@ internal sealed class ShapeFramePainter
             return;
         }
 
-        if (textRect.W <= 0.0 && body.Properties.Wrap != TextWrap.None)
+        if (textRect.W <= 0.0)
         {
-            // Measured: a body wrapped into a frame without width prints nothing (§10.1).
+            // Measured: a body in a frame without width prints nothing, wrapped or not (§10.1).
             return;
         }
 

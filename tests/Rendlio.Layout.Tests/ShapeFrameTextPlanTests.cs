@@ -175,12 +175,12 @@ public sealed class ShapeFrameTextPlanTests
     /// <summary>
     /// §7.6's emission onto a page that FS-03 §5.3 scales: a level body's <c>text</c> op is placed by
     /// the page's origin and scale exactly as a cell's is — pen, baseline, size and every glyph
-    /// advance — and §7.4's clip is the body rect on the same page, bound on the axis it names.
+    /// advance — and §7.4's clip is the text rectangle on the same page, bound on the axis it names.
     /// </summary>
     /// <remarks>
     /// At 50 % from (50.4, 54): the pen at 50.4 + 0.5 × 7.2 = 54, the baseline at
-    /// 54 + 0.5 × (3.6 + 10.4736328125), 5.5 pt, and the clip's top and height 54 + 0.5 × 3.6 and
-    /// 0.5 × 42.8, its sides the region's.
+    /// 54 + 0.5 × (3.6 + 10.4736328125), 5.5 pt, and the clip's top and height 54 and
+    /// 0.5 × 50, its sides the region's.
     /// </remarks>
     [Fact]
     public void A_level_body_on_a_scaled_page_is_placed_and_scaled_as_cell_text_is()
@@ -200,8 +200,8 @@ public sealed class ShapeFrameTextPlanTests
 
         clip.X.ShouldBe(region.X);
         clip.W.ShouldBe(region.W);
-        clip.Y.ShouldBe(54.0 + (0.5 * 3.6), Tolerance);
-        clip.H.ShouldBe(0.5 * 42.8, Tolerance);
+        clip.Y.ShouldBe(54.0, Tolerance);
+        clip.H.ShouldBe(25.0, Tolerance);
 
         text.XPt.ShouldBe(54.0, Tolerance);
         text.YBaselinePt.ShouldBe(54.0 + (0.5 * (3.6 + Ascent11)), Tolerance);
@@ -264,7 +264,7 @@ public sealed class ShapeFrameTextPlanTests
 
     /// <summary>
     /// §7.4's rotated arm, end to end: a turned shape whose body asks for
-    /// <c>@vertOverflow="clip"</c> is graded <c>approximated</c> with the turned-clip sentence and its
+    /// <c>@vertOverflow="clip"</c> by 30° is graded <c>approximated</c> with the turned-clip sentence and its
     /// W4209, and paints no <c>clipRect</c> — a <c>clipRect</c> is axis-aligned — while the same body
     /// level is clipped exactly and graded <c>rendered</c>.
     /// </summary>
@@ -300,8 +300,8 @@ public sealed class ShapeFrameTextPlanTests
     /// unequal, so a clip turned with the shape would miss the text.
     /// </summary>
     /// <remarks>
-    /// <c>tIns</c> 0 and <c>bIns</c> 20 pt put the body rect at (7.2, 0, 85.6, 30) in the box, so the clip
-    /// binds y 0 to 30 and the line's baseline is one ascent below 0.
+    /// <c>tIns</c> 0 and <c>bIns</c> 20 pt put the body rect at (7.2, 0, 85.6, 30) in the box, so the line's baseline
+    /// is one ascent below 0, and the clip binds the whole box.
     /// </remarks>
     [Fact]
     public void An_upright_body_in_a_half_turned_shape_keeps_its_insets_and_its_clip()
@@ -324,7 +324,7 @@ public sealed class ShapeFrameTextPlanTests
         IrTextOp text = painted[2].ShouldBeOfType<IrTextOp>();
 
         clip.Y.ShouldBe(0.0, Tolerance);
-        clip.H.ShouldBe(30.0, Tolerance);
+        clip.H.ShouldBe(50.0, Tolerance);
         text.XPt.ShouldBe(7.2, Tolerance);
         text.YBaselinePt.ShouldBe(Ascent11, Tolerance);
 
