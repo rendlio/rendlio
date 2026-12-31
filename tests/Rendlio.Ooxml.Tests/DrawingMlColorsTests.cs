@@ -272,8 +272,8 @@ public sealed class DrawingMlColorsTests
     [Theory]
     [InlineData("""<a:alpha val="40000"/>""", 0xFF0000, 0x66)]
     [InlineData("""<a:alpha val="0"/>""", 0xFF0000, 0x00)]
-    [InlineData("""<a:alpha val="50000"/><a:shade val="50000"/>""", 0xBA0000, 0x80)]
-    [InlineData("""<a:shade val="50000"/><a:alpha val="50000"/>""", 0xBA0000, 0x80)]
+    [InlineData("""<a:alpha val="50000"/><a:shade val="50000"/>""", 0xBC0000, 0x80)]
+    [InlineData("""<a:shade val="50000"/><a:alpha val="50000"/>""", 0xBC0000, 0x80)]
     public void An_alpha_is_the_colours_own(string transforms, int rgb, int alpha)
     {
         DrawingMlColor color = Read($"""<a:srgbClr val="FF0000">{transforms}</a:srgbClr>""");

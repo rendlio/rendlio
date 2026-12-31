@@ -167,9 +167,9 @@ public sealed class Fs05Section7MeasuredPaletteTests
             Rgba ours = SeriesPalette.Color(index, count, theme);
             Rgba excels = Parse(expected[index]);
 
-            // Two levels: FS-01 §6.7.2 linearises by a plain 2.2 power, and Excel by the sRGB curve.
+            // Excel's own to the level under the newer theme, and to one level under that of 2007.
             Math.Max(Math.Abs(ours.R - excels.R), Math.Max(Math.Abs(ours.G - excels.G), Math.Abs(ours.B - excels.B)))
-                .ShouldBeLessThanOrEqualTo(2, $"{index} of {count}: {ours} against {excels}");
+                .ShouldBeLessThanOrEqualTo(1, $"{index} of {count}: {ours} against {excels}");
         }
     }
 

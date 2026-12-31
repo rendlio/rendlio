@@ -185,7 +185,7 @@ internal static class ChartFixtureAssertions
     private const double LabelBandPt = 9.3;
 
     /// <summary>§4 step 1: the border of a part that states none — the theme's dk1 at three quarters tint.</summary>
-    private static readonly uint BorderColor = Rgba.FromRgb(136, 136, 136).Value;
+    private static readonly uint BorderColor = Rgba.FromRgb(137, 137, 137).Value;
 
     /// <summary>§7: the axes and gridlines of a part Excel did not write, which state no colour.</summary>
     private static readonly uint Furniture = Rgba.Black.Value;

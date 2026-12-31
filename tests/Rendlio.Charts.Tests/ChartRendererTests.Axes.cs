@@ -552,7 +552,7 @@ public sealed partial class ChartRendererTests
 
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), axes));
         IrRect plot = PlotRect(ops);
-        uint grey = Rgba.FromRgb(186, 186, 186).Value;
+        uint grey = Rgba.FromRgb(188, 188, 188).Value;
 
         List<IrLineOp> minor = [.. ops.OfType<IrLineOp>().Where(op => op.Rgba == grey)];
         minor.Count(static op => op.Y1 == op.Y2).ShouldBe(12);

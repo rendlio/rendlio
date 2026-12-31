@@ -45,12 +45,12 @@ is `s = 1.4·(c + 1)/(g + 2) − 0.7`: **−0.42**, **−0.14** and **0.14**. A 
 | j (1-based) | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|
 | accent | `4472C4` | `ED7D31` | `A5A5A5` | `FFC000` | `5B9BD5` | `70AD47` |
-| 1 – 6, shade 0.58 | `355999` | `B96226` | `818181` | `C79600` | `4779A6` | `578737` |
-| 7 – 12, shade 0.86 | `3F6AB7` | `DD752E` | `9A9A9A` | `EEB300` | `5591C7` | `69A242` |
-| 13 – 18, tint 0.86 | `7790CE` | `F09870` | `B5B5B5` | `FFCA68` | `83ADDB` | `8FBB78` |
+| 1 – 6, shade 0.58 | `335899` | `BA6124` | `818181` | `C89600` | `4679A7` | `568736` |
+| 7 – 12, shade 0.86 | `3F6AB7` | `DE752D` | `9A9A9A` | `EFB300` | `5591C7` | `68A242` |
+| 13 – 18, tint 0.86 | `7991CE` | `F09971` | `B5B5B5` | `FFCA69` | `84AEDC` | `90BB7A` |
 
-Excel's own colours for the same series are within two levels of each (read from its PDF on 29 December
-2026, build 16.0.20625): it linearises by the sRGB curve and FS-01 by a 2.2 power. Each series' polyline,
+They are Excel's own colours for the same series (read from its PDF on 29 December 2026, build 16.0.20625).
+Each series' polyline,
 its markers and its legend sample are drawn in its colour (§7).
 
 ### §8 — the symbols

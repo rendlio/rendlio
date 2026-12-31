@@ -63,8 +63,8 @@ public sealed partial class ChartRendererTests
     [Theory]
     [InlineData(null, 0x4472C4, 0xED7D31)]
     [InlineData(2, 0x4472C4, 0xED7D31)]
-    [InlineData(1, 0x5F5F5F, 0xB1B1B1)]
-    [InlineData(4, 0xD26F2B, 0xF1A789)]
+    [InlineData(1, 0x5F5F5F, 0xB3B3B3)]
+    [InlineData(4, 0xD36E2A, 0xF1A88B)]
     public void A_style_colours_the_series(int? style, int first, int second)
     {
         IReadOnlyList<IrOp> ops = Paint(Chart(ColumnPlot(), Axes()) with { Style = style });
@@ -86,8 +86,8 @@ public sealed partial class ChartRendererTests
 
         using var dark = new ChartRendererTests();
         IReadOnlyList<IrOp> grey = dark.Paint(Chart(ColumnPlot(), Axes()) with { Style = 34 });
-        grey.OfType<IrFillRectOp>().Skip(1).First().Rgba.ShouldBe(Rgba.FromRgb(230, 230, 230).Value);
-        grey.OfType<IrStrokePathOp>().Count(static op => op.Rgba == Rgba.FromRgb(0x32, 0x53, 0x8F).Value).ShouldBe(3, "the accent at half shade");
+        grey.OfType<IrFillRectOp>().Skip(1).First().Rgba.ShouldBe(Rgba.FromRgb(231, 231, 231).Value);
+        grey.OfType<IrStrokePathOp>().Count(static op => op.Rgba == Rgba.FromRgb(0x2F, 0x52, 0x8F).Value).ShouldBe(3, "the accent at half shade");
 
         using var one = new ChartRendererTests();
         one.Paint(Chart(ColumnPlot(), Axes()) with { Style = 36 }).OfType<IrFillRectOp>().Skip(1).First().Rgba.ShouldBe(Accent2);

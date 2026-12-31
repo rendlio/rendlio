@@ -24,7 +24,7 @@ it: from column **E** (0-based 4), the first at row 2 and the second seventeen r
 default columns by sixteen default rows each. On the page that is **(258.72, 68.52) → (571.2, 300.84)** and
 **(258.72, 315.36) → (571.2, 547.68)** — `50.4 + 4 × 52.08` and `54 + 1 × 14.52`. Nine columns fit across a
 Letter page and the frames end with the tenth, so each chart is cut at the page's edge and goes on on another
-page; the grid runs on below. What is asserted is read off the first page, whose ops hold both charts whole.
+page, beside column K, at whose left edge both frames end (FS-03 §4.2); the grid runs on below. What is asserted is read off the first page, whose ops hold both charts whole.
 
 ### The chart parts
 
