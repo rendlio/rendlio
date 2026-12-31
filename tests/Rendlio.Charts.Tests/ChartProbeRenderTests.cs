@@ -141,6 +141,18 @@ public sealed class ChartProbeRenderTests
             .ShouldBe(["pie-default", "pie-bestFit", "pie-leaders"], ignoreOrder: true);
     }
 
+    /// <summary>A labelled pie is as large as Excel printed it, 85.28 pt from its centre to its edge — but for the title's other face.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public void A_labelled_pie_has_the_radius_Excel_printed(int page)
+    {
+        IReadOnlyList<IrPathSeg> slice = ChartConversionRun.Cached(Labels).Page(page).OfType<IrFillPathOp>().First().Path;
+
+        Math.Sqrt(Math.Pow(slice[1].Args[0] - slice[0].Args[0], 2) + Math.Pow(slice[1].Args[1] - slice[0].Args[1], 2)).ShouldBe(85.28, 0.2);
+    }
+
     /// <summary>A chart's own texts on one page: 10 pt, where the cells' are 11.</summary>
     private static IReadOnlyList<IrTextOp> ChartTexts(string fixture, int page) =>
         [.. ChartConversionRun.Cached(fixture).Page(page).OfType<IrTextOp>().Where(static op => op.SizePt == 10.0)];

@@ -9,8 +9,8 @@ namespace Rendlio.Charts.Tests;
 /// labels at whole steps from the first of them.
 /// </summary>
 /// <remarks>
-/// The table of steps is measured on more than a hundred of Excel's own date axes. The serials below are of the 1900 system:
-/// 45292 is 1 January 2024.
+/// The table of steps is measured on some six hundred of Excel's own date axes. The serials below are of the 1900 system:
+/// 45292 is 1 January 2024. A frame of 405.1 by 261.4 pt is what a chart of 400 by 250 pt has on Excel's page.
 /// </remarks>
 public sealed partial class ChartRendererTests
 {
@@ -77,23 +77,25 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
-    /// How far apart the labels stand follows from how many slots one of them set on end needs: a day, two, a week, a
-    /// month, two months, then whole years.
+    /// Whether an axis of days writes days, months or years follows from how many there are for each label that would fit
+    /// level, and its step from how many labels it has room for: one, two, then whole weeks, months or years.
     /// </summary>
     [Theory]
-    [InlineData(1.0, 1, TimeUnit.Days)]
-    [InlineData(1.1, 2, TimeUnit.Days)]
-    [InlineData(2.1, 7, TimeUnit.Days)]
-    [InlineData(4.1, 1, TimeUnit.Months)]
-    [InlineData(30.0, 1, TimeUnit.Months)]
-    [InlineData(30.1, 2, TimeUnit.Months)]
-    [InlineData(47.1, 1, TimeUnit.Years)]
-    [InlineData(366.0, 2, TimeUnit.Years)]
-    public void An_axis_of_days_steps_by_whole_units(double needed, int count, TimeUnit unit)
+    [InlineData(30, 30, 3, 1, TimeUnit.Days)]
+    [InlineData(31, 30, 3, 2, TimeUnit.Days)]
+    [InlineData(61, 30, 5, 7, TimeUnit.Days)]
+    [InlineData(211, 30, 15, 14, TimeUnit.Days)]
+    [InlineData(149, 10, 10, 21, TimeUnit.Days)]
+    [InlineData(150, 30, 10, 1, TimeUnit.Months)]
+    [InlineData(310, 10, 2, 2, TimeUnit.Months)]
+    [InlineData(364, 30, 2, 1, TimeUnit.Months)]
+    [InlineData(365, 30, 2, 1, TimeUnit.Years)]
+    [InlineData(800, 2, 2, 2, TimeUnit.Years)]
+    public void An_axis_of_days_steps_by_whole_units(int days, int labels, int words, int count, TimeUnit unit)
     {
-        DateAxis axis = DateAxis.Of(Axes()[0], [January2024, January2024 + 1], [], date1904: false).ShouldNotBeNull();
+        DateAxis axis = DateAxis.Of(Axes()[0], [January2024, January2024 + 1, January2024 + days - 1], [], date1904: false).ShouldNotBeNull();
 
-        axis.StepFor(needed).ShouldBe(new DateStep(count, unit));
+        axis.StepFor(labels, words).ShouldBe(new DateStep(count, unit));
     }
 
     /// <summary>Labels go on from the axis's own first date: the tenth of a month is followed by the tenth of the next.</summary>
@@ -108,6 +110,242 @@ public sealed partial class ChartRendererTests
         axis.Marks(new DateStep(1, TimeUnit.Months), axis.Count - 1).Select(one => one.Serial - tenth)
             .ShouldBe([0.0, 31.0, 60.0, 91.0], "February 2024 has 29 days");
         axis.Marks(new DateStep(1, TimeUnit.Months), axis.Count - 1).Select(static one => one.Slot).ShouldBe([0, 31, 60, 91]);
+    }
+
+    /// <summary>
+    /// What Excel wrote under a line over so many days in Calibri of 10 pt: how many marks the axis has, and at what turn
+    /// its dates stand (31 December 2026, build 16.0.20625). Shorter dates go on by weeks for longer.
+    /// </summary>
+    [Theory]
+    [InlineData(126, "dd/mm/yy", 19, -90.0)]
+    [InlineData(133, "dd/mm/yy", 20, -90.0)]
+    [InlineData(140, "dd/mm/yy", 5, 0.0)]
+    [InlineData(147, "dd/mm/yy", 5, 0.0)]
+    [InlineData(160, "d\\-mmm", 23, -90.0)]
+    [InlineData(180, "d\\-mmm", 6, 0.0)]
+    [InlineData(190, "d\\-mmm", 7, 0.0)]
+    public void Dates_are_as_far_apart_as_Excel_has_them(int days, string code, int marks, double turn)
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart(days, code));
+
+        IrRect plot = PlotOf(ops);
+        Marks(ops, plot).ShouldBe(marks);
+        TurnUnder(ops, plot).ShouldBe(turn);
+        Status(Report(), Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// The same in a chart of 360 by 240 pt: by twos, by weeks where six days would have the room, by months, by two of
+    /// them and by years.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 16, 17, -90.0)]
+    [InlineData(0, 31, 16, -45.0)]
+    [InlineData(0, 85, 13, -45.0)]
+    [InlineData(0, 90, 3, 0.0)]
+    [InlineData(0, 800, 14, -45.0)]
+    [InlineData(0, 900, 15, -45.0)]
+    [InlineData(100, 2000, 6, -45.0)]
+    public void Dates_in_a_smaller_chart_stand_as_Excel_has_them(int from, int days, int marks, double turn)
+    {
+        ChartSpace chart = DatedChart([.. Enumerable.Range(from, days)], [.. Enumerable.Repeat(10.0, days)], "yyyy\\-mm\\-dd");
+
+        IReadOnlyList<IrOp> ops = PaintIn(360.0, 240.0, chart);
+
+        IrRect plot = ops.OfType<IrFillRectOp>().First(static op => op.Rect.W != 360.0).Rect;
+        Marks(ops, plot).ShouldBe(marks);
+        TurnUnder(ops, plot).ShouldBe(turn);
+    }
+
+    /// <summary>
+    /// Slanted dates want 1.2 × √2 lines each, and Excel gives an axis them where a step of one day less than its own would
+    /// have that, or where its own has and the last label has as many days behind it as the others, but for one: over 106
+    /// days a week apart, not over 107, again over 111 and 112, and not over 113. Months and years are asked as such,
+    /// from the axis's first date on: from the 15th of January 517 days are seventeen months and 518 are eighteen.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 105, -45.0)]
+    [InlineData(0, 106, -45.0)]
+    [InlineData(0, 107, -90.0)]
+    [InlineData(0, 110, -90.0)]
+    [InlineData(0, 111, -45.0)]
+    [InlineData(0, 112, -45.0)]
+    [InlineData(0, 113, -90.0)]
+    [InlineData(0, 116, -90.0)]
+    [InlineData(0, 119, -45.0)]
+    [InlineData(0, 120, -90.0)]
+    [InlineData(0, 517, -45.0)]
+    [InlineData(0, 520, -90.0)]
+    [InlineData(14, 517, -45.0)]
+    [InlineData(14, 518, -90.0)]
+    [InlineData(30, 515, -45.0)]
+    [InlineData(30, 517, -90.0)]
+    [InlineData(0, 1060, -45.0)]
+    [InlineData(0, 1075, -90.0)]
+    [InlineData(0, 6200, -45.0)]
+    [InlineData(0, 6215, -90.0)]
+    public void Dates_are_slanted_over_as_many_days_as_Excel_slants_them(int from, int days, double turn)
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart([.. Enumerable.Range(from, days)], [.. Enumerable.Repeat(10.0, days)], "d\\-mmm"));
+
+        TurnUnder(ops, PlotOf(ops)).ShouldBe(turn);
+        Status(Report(), Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// A step the file states is asked by the number of its labels alone: over a hundred days a stated week is slanted, and
+    /// over thirty-one days two stated days are on end, where two that Excel found itself are slanted.
+    /// </summary>
+    [Theory]
+    [InlineData(31, 2, -90.0)]
+    [InlineData(31, null, -45.0)]
+    [InlineData(31, 3, -45.0)]
+    [InlineData(100, 7, -45.0)]
+    [InlineData(110, 7, -90.0)]
+    public void Dates_at_a_stated_step_are_turned_by_their_number(int days, int? step, double turn)
+    {
+        ChartSpace chart = DatedChart(days, "yyyy\\-mm\\-dd");
+        chart = chart with { PlotArea = chart.PlotArea with { Axes = [chart.PlotArea.Axes[0] with { MajorUnit = step, MajorTimeUnit = TimeUnit.Days }, chart.PlotArea.Axes[1]] } };
+
+        IReadOnlyList<IrOp> ops = PaintIn(360.0, 240.0, chart);
+
+        TurnUnder(ops, ops.OfType<IrFillRectOp>().First(static op => op.Rect.W != 360.0).Rect).ShouldBe(turn);
+    }
+
+    /// <summary>A value axis that crosses at a number no calendar has stands at the end of the dates that is nearer to it.</summary>
+    [Theory]
+    [InlineData(-1e300, TimeUnit.Days, 0.0)]
+    [InlineData(-1e9, TimeUnit.Months, 0.0)]
+    [InlineData(1e300, TimeUnit.Days, 1.0)]
+    [InlineData(1e9, TimeUnit.Months, 1.0)]
+    public void An_axis_crossing_on_no_date_stands_at_the_nearer_end(double at, TimeUnit unit, double share)
+    {
+        ChartSpace chart = DatedChart(90, "d");
+        chart = chart with { PlotArea = chart.PlotArea with { Axes = [chart.PlotArea.Axes[0] with { BaseTimeUnit = unit }, chart.PlotArea.Axes[1] with { CrossesAt = at }] } };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        IrRect plot = PlotOf(ops);
+        IrTextOp zero = Text(ops, "0");
+        (zero.XPt < plot.X + (plot.W / 2.0)).ShouldBe(share == 0.0);
+    }
+
+    /// <summary>
+    /// A label narrower than a line needs no more than its own width: Excel numbered sixty days one by one, though the
+    /// longer numbers then touch, and seventy-five every second.
+    /// </summary>
+    [Theory]
+    [InlineData(60, 61)]
+    [InlineData(75, 38)]
+    public void Short_dates_stand_as_near_as_the_first_one_allows(int days, int marks)
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart(days, "d"));
+
+        Marks(ops, PlotOf(ops)).ShouldBe(marks);
+        TurnUnder(ops, PlotOf(ops)).ShouldBe(0.0);
+    }
+
+    /// <summary>
+    /// Where the words of the first date fit a step the dates are level, each over as many lines as its own words need: a
+    /// hundred days are written every seventh, "1 Jan" over "2024", and later "29", "Jan" and "2024".
+    /// </summary>
+    [Fact]
+    public void Dates_of_several_words_stand_over_lines()
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart(100, "d mmm yyyy"));
+
+        IrRect plot = PlotOf(ops);
+        string[][] labels =
+        [
+            .. ops.OfType<IrTextOp>()
+                .Where(op => op.YBaselinePt > plot.Y + plot.H + 5.0 && op.XPt > plot.X - 10.0)
+                .GroupBy(op => (int)((op.XPt + (Advance(op) / 2.0) - plot.X) / (7.0 * plot.W / 100.0)))
+                .Select(static label => label.OrderBy(static op => op.YBaselinePt).Select(static op => op.Unicode).ToArray()),
+        ];
+        labels.Length.ShouldBe(15);
+        labels[0].ShouldBe(["1 Jan", "2024"]);
+        labels[4].ShouldBe(["29", "Jan", "2024"]);
+        (281.4 - 6.5 - (plot.Y + plot.H) - UnderGap).ShouldBe(3.0 * Line10, 0.001, "the room of the highest");
+        Status(Report(), Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// Where the first date's words fit a step and another's do not — "May" is wider than "Jan" — Excel prints the dates
+    /// over each other. They are set over lines, and the report says so.
+    /// </summary>
+    [Fact]
+    public void Dates_with_a_word_too_long_are_set_over_lines_and_named()
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart(150, "d mmm"));
+
+        ops.OfType<IrTextOp>().ShouldContain(static op => op.Unicode == "May");
+        CompatibilityReport report = Report();
+        Status(report, Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Approximated);
+        report.Features.Single(static entry => entry.Id == Features.F_CHT_DateAxis).Detail.ShouldNotBeNull().ShouldContain("over each other");
+    }
+
+    /// <summary>A turn the file states is kept, and the step follows from what a label needs at it: Excel's for 120 days.</summary>
+    [Theory]
+    [InlineData(-90.0, 18)]
+    [InlineData(-45.0, 9)]
+    [InlineData(0.0, 9)]
+    public void A_stated_turn_settles_the_step(double turn, int marks)
+    {
+        ChartSpace chart = DatedChart(120, "d\\-mmm");
+        chart = chart with
+        {
+            PlotArea = chart.PlotArea with
+            {
+                Axes = [chart.PlotArea.Axes[0] with { TxPr = new TextProps(null, null, null, null, null, turn, false, false) }, chart.PlotArea.Axes[1]],
+            },
+        };
+
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, chart);
+
+        Marks(ops, PlotOf(ops)).ShouldBe(marks);
+        TurnUnder(ops, PlotOf(ops)).ShouldBe(turn);
+    }
+
+    /// <summary>
+    /// Beside horizontal bars a date counts a line for each of its words when the axis chooses between days and months,
+    /// and steps by one line: two weeks, three, or months, as Excel's.
+    /// </summary>
+    [Theory]
+    [InlineData(130, "mmm yy", 10, "May 24")]
+    [InlineData(150, "mmm yy", 5, "May 24")]
+    [InlineData(245, "d\\-mmm", 12, "19-Aug")]
+    [InlineData(275, "d\\-mmm", 10, "1-Oct")]
+    public void Dates_beside_bars_step_by_their_lines(int days, string code, int labels, string last)
+    {
+        ChartSpace chart = DatedChart(days, code);
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar, Series = chart.PlotArea.Plots[0].Series };
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, chart with { PlotArea = chart.PlotArea with { Plots = [bars] } });
+
+        IrRect plot = PlotOf(ops);
+        IrTextOp[] dates = [.. ops.OfType<IrTextOp>().Where(op => op.XPt < plot.X && op.YBaselinePt < plot.Y + plot.H + 5.0)];
+        dates.Length.ShouldBe(labels);
+        dates.MinBy(static op => op.YBaselinePt).ShouldNotBeNull().Unicode.ShouldBe(last);
+    }
+
+    /// <summary>
+    /// Where the points stand on the marks the last level date keeps its half beside the plot, as Excel's does; between
+    /// the marks, and on end, a date keeps nothing there.
+    /// </summary>
+    [Theory]
+    [InlineData(75, CrossBetween.MidCat, true)]
+    [InlineData(75, CrossBetween.Between, false)]
+    [InlineData(150, CrossBetween.MidCat, false)]
+    public void The_last_level_date_on_a_mark_keeps_its_half(int days, CrossBetween between, bool kept)
+    {
+        ChartSpace chart = DatedChart(days, "d\\-mmm");
+        chart = chart with { PlotArea = chart.PlotArea with { Axes = [chart.PlotArea.Axes[0], chart.PlotArea.Axes[1] with { CrossBetween = between }] } };
+
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, chart);
+
+        IrRect plot = PlotOf(ops);
+        double half = kept ? Advance(Text(ops, "11-Mar")) / 2.0 : 0.0;
+        TurnUnder(ops, plot).ShouldBe(days == 150 ? -90.0 : 0.0);
+        (415.1 - 11.0 - half).ShouldBe(plot.X + plot.W, 0.001);
     }
 
     /// <summary>
@@ -181,6 +419,24 @@ public sealed partial class ChartRendererTests
     /// <summary>How many tick marks the axis under the plot has.</summary>
     private static int Marks(IReadOnlyList<IrOp> ops, IrRect plot) =>
         ops.OfType<IrLineOp>().Count(op => op.X1 == op.X2 && Math.Abs(op.Y2 - op.Y1) < 10.0 && Math.Abs(Math.Min(op.Y1, op.Y2) - plot.Y - plot.H) < 0.001);
+
+    /// <summary>How the dates under the plot are turned, from the first of them: an outline is as wide as high at 45°.</summary>
+    private static double TurnUnder(IReadOnlyList<IrOp> ops, IrRect plot)
+    {
+        IrFillPathOp[] turned = [.. ops.OfType<IrFillPathOp>().Where(op => op.Path.All(seg => seg.Cmd == 'Z' || seg.Args[^1] > plot.Y + plot.H))];
+        if (turned.Length == 0)
+        {
+            return 0.0;
+        }
+
+        double[] xs = [.. turned[0].Path.Where(static seg => seg.Cmd != 'Z').Select(static seg => seg.Args[^2])];
+        double[] ys = [.. turned[0].Path.Where(static seg => seg.Cmd != 'Z').Select(static seg => seg.Args[^1])];
+        return xs.Max() - xs.Min() < 0.7 * (ys.Max() - ys.Min()) ? -90.0 : -45.0;
+    }
+
+    /// <summary>A line over so many days on end.</summary>
+    private static ChartSpace DatedChart(int days, string code) =>
+        DatedChart([.. Enumerable.Range(0, days)], [.. Enumerable.Repeat(10.0, days)], code);
 
     /// <summary>A line over dates, each so many days after 1 January 2024.</summary>
     private static ChartSpace DatedChart(int[] days, double[] values, string code = "d")

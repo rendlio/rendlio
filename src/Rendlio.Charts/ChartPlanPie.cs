@@ -244,9 +244,15 @@ internal sealed partial class ChartPlanBuilder
             // §3.3: "a numeric point plots at its magnitude — |v|", and "a zero or non-numeric point
             // draws no slice, consumes its colour slot and raises W4008". The slot is consumed by
             // construction: the colour is indexed by the point, not by the slices drawn so far.
-            if (value is not { } number || !double.IsFinite(number) || number == 0.0)
+            bool plots = value is { } stated && double.IsFinite(stated);
+            if (!plots || value == 0.0)
             {
                 Warn(ChartWarnings.PieValueSkipped, [slot]);
+            }
+
+            // A slice of nothing still has its place, and there its label (measured, §4.8).
+            if (!plots || value is not { } number)
+            {
                 continue;
             }
 
@@ -257,7 +263,7 @@ internal sealed partial class ChartPlanBuilder
             });
         }
 
-        if (slices.Count == 0)
+        if (slices.All(static slice => slice.Magnitude == 0.0))
         {
             Record(_pie, FeatureStatus.Approximated, PieEmptyDetail);
         }
@@ -388,14 +394,14 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="laidOut">Whether the file states that rectangle, which the pie then fills whatever stands round it.</param>
     private void PaintPie(IrRect plotRect, PieData pie, ChartPlot plot, bool laidOut)
     {
-        if (pie.Slices.Count == 0)
+        if (pie.Slices.All(static slice => slice.Magnitude == 0.0))
         {
             return;
         }
 
         // §3.3: the plot rectangle's own circle. An exploded pie fills the same one: the radius gives way for
         // the offset (measured). The negated test is what catches a NaN.
-        // Labels that may stand round it take a sixteenth of the chart off every side (measured, §4.8).
+        // Labels that may stand round it take a sixteenth of what the title and the legend leave off every side (measured, §4.8).
         SeriesLabels? labels = pie.Series is { } stated
             ? LabelsOf(plot, new PlottedSeries(SeriesIndex(stated), stated.Name ?? PlottedData.FallbackName(0), SeriesValues.None, default, Outline: null, HasCache: true)
             {
@@ -403,7 +409,7 @@ internal sealed partial class ChartPlanBuilder
                 Varied = pie.Look,
             })
             : null;
-        double room = !laidOut && KeepsLabelRoom(plot, pie.CategoryCount) ? ChartDefaults.PieLabelRoom * Math.Min(_frame.W, _frame.H) : 0.0;
+        double room = !laidOut && KeepsLabelRoom(plot, pie.CategoryCount) ? ChartDefaults.PieLabelRoom * (Math.Min(plotRect.W, plotRect.H) + (2.0 * ChartDefaults.InnerInsetPt)) : 0.0;
         double radius = ((Math.Min(plotRect.W, plotRect.H) / 2.0) - room) / (1.0 + pie.Explosion);
         if (!(radius > 0.0))
         {
@@ -436,7 +442,7 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        bool whole = pie.Slices.Count == 1;
+        bool whole = pie.Slices.Count(static slice => slice.Magnitude > 0.0) == 1;
         var body = new List<IrOp>(pie.Slices.Count * 2);
         var drawn = new List<DrawnSlice>(pie.Slices.Count);
         double boundary = pie.StartDegrees;
@@ -494,7 +500,7 @@ internal sealed partial class ChartPlanBuilder
 
 /// <summary>One slice §3.3 draws.</summary>
 /// <param name="Slot">The point's index in the series — §7's <c>j</c> for its colour.</param>
-/// <param name="Value">The point's own number, finite and not zero.</param>
+/// <param name="Value">The point's own number, finite; a zero has no slice, only a place for its label.</param>
 /// <param name="Fill">The slice's fill, or <see langword="null"/> for a point whose <c>c:dPt</c> says <c>a:noFill</c>.</param>
 /// <param name="BaseColor">The colour the point takes from §7 alone — an outline's fallback.</param>
 /// <param name="Outline">The <c>a:ln</c> the point or its series states, or <see langword="null"/>.</param>

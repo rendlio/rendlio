@@ -81,8 +81,20 @@ internal static class ChartDefaults
     /// <summary>§4.8: how much nearer to the box than a legend's to its text such a sample is, in points.</summary>
     internal const double LabelKeyShiftPt = 0.5;
 
-    /// <summary>§4.8: what a pie gives up of its radius for labels round it, as a part of the chart's shorter side.</summary>
+    /// <summary>§4.8: what a pie gives up of its radius for labels round it, as a part of the shorter side of what the title and the legend leave of the chart.</summary>
     internal const double PieLabelRoom = 1.0 / 16.0;
+
+    /// <summary>§4.8: how far inside a bar's end the pointer of a callout ends, in points; in a shorter bar at its end (measured).</summary>
+    internal const double CalloutReachPt = 14.4;
+
+    /// <summary>§4.8: the corner of a rounded box, as a part of its shorter side — the preset's own <c>adj</c>.</summary>
+    internal const double RoundedBoxCorner = 0.16667;
+
+    /// <summary>§4.8: half the angle at which the pointer of an oval callout leaves the oval, in degrees — the preset's own.</summary>
+    internal const double OvalPointerDeg = 11.0;
+
+    /// <summary>What a corner of a rounded box or of an oval takes of a text rectangle inside it: <c>1 − √½</c>.</summary>
+    internal const double CornerInset = 0.29289;
 
     /// <summary>§4.8: how far out, as a part of the radius, a label inside a slice's end reaches along the slice's middle.</summary>
     internal const double PieInnerLabelReach = 0.963;
@@ -122,6 +134,15 @@ internal static class ChartDefaults
 
     /// <summary>§5.2: the room a date axis gives a label, in label widths or line heights.</summary>
     internal const double DateLabelRoom = 1.2;
+
+    /// <summary>§5.2: from how many days for each label that would fit level an axis writes months.</summary>
+    internal const double DaysALabel = 15.0;
+
+    /// <summary>§5.2: from how many days for each of them it writes years.</summary>
+    internal const double HalfYearALabel = 182.5;
+
+    /// <summary>§5.2: how much of a step a line of a level date may be long.</summary>
+    internal const double LevelDateLine = 0.96;
 
     /// <summary>§5.2: how many halves of its slot a slanted label may use beside the plot.</summary>
     internal const double SlantedHalfSlot = 1.085;
@@ -314,6 +335,9 @@ internal static class ChartDefaults
 
     /// <summary>§4 step 4: from the chart area's edge to an axis's outermost label, in points.</summary>
     internal const double OuterLabelPadPt = 6.5;
+
+    /// <summary>§5: how much nearer to the chart's edge than <see cref="InnerInsetPt"/> a plot ends while an axis inside it is placed, in points.</summary>
+    internal const double InnerAxisReachPt = 5.8;
 
     /// <summary>§4 step 4: the same distance below the labels of a horizontal axis.</summary>
     internal const double BottomLabelPadPt = 6.5;

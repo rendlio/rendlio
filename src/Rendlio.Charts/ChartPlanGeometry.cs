@@ -390,12 +390,15 @@ internal sealed partial class ChartPlanBuilder
     ];
 
     /// <summary>The value on the axis it crosses at which <paramref name="axis"/> sits (§5, §5.1).</summary>
-    private static double CrossingValue(ChartAxis? axis, ValueScale crossed) => axis switch
+    private static double CrossingValue(ChartAxis? axis, ValueScale crossed) => Clamp(StatedCrossing(axis, crossed), crossed);
+
+    /// <summary>The same as the file has it, zero or a number the axis may end before.</summary>
+    private static double StatedCrossing(ChartAxis? axis, ValueScale crossed) => axis switch
     {
-        { CrossesAt: { } at } when double.IsFinite(at) => Clamp(at, crossed),
+        { CrossesAt: { } at } when double.IsFinite(at) => at,
         { Crosses: AxisCrossing.Minimum } => Math.Min(crossed.Min, crossed.Max),
         { Crosses: AxisCrossing.Maximum } => Math.Max(crossed.Min, crossed.Max),
-        _ => Clamp(0.0, crossed),
+        _ => 0.0,
     };
 
     /// <summary>§3.1 step 4's <c>clamp(v, axisMin, axisMax)</c>.</summary>

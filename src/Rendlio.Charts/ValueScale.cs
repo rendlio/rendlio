@@ -297,17 +297,12 @@ internal static class ValueScaleFactory
 
         // Step 5. The unit ladder.
         double span = max - min;
-        double unit = FirstUnit(span);
 
         // Steps 6 and 7. Walk the ladder UP until the span is cut into no more parts than the axis has
         // room for, then snap. It is the span that is counted and not what snapping makes of it: −3 … 86 is
         // drawn from −10 to 100 in eleven divisions (measured). There is no walk down: step 5
         // leaves u below 2.5 × rough, so span/u > 4 and hence d ≥ 5 before any snap widens it.
-        while (Parts(min, max, unit) > maxDivisions)
-        {
-            unit = Step(unit, up: true);
-        }
-
+        double unit = Fitted(FirstUnit(span), min, max, maxDivisions);
         (double snappedMin, double snappedMax) = Snap(min, max, unit);
         return new ValueScale(snappedMin, snappedMax, unit, maxMin);
     }
@@ -534,23 +529,24 @@ internal static class ValueScaleFactory
             };
         }
 
-        // Step 5 over the span the stated bounds make — unless the unit is stated too.
-        double recomputed = explicitUnit ?? FirstUnit(high - low);
-        ValueScale around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
+        // Step 5 over the span the stated bounds make, and step 7's walk — unless the unit is stated too: that one is the
+        // file's and is not stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
+        double recomputed = explicitUnit ?? Fitted(FirstUnit(high - low), low, high, maxDivisions);
+        return Around(low, high, recomputed, explicitMin, explicitMax, scale);
+    }
 
-        // Step 7's walk, for a unit the file did not state. A stated one is the file's and is not
-        // stepped; what the frame can draw of it is ChartPlanBuilder's coarsening (OPEN-32(m)).
-        if (explicitUnit is null && Parts(low, high, recomputed) > maxDivisions)
+    /// <summary>
+    /// §5 step 7: the first rung from <paramref name="unit"/> up that cuts the span into no more parts than there is room
+    /// for — and the last that is a number: a small chart of 1.7e308 has room for fewer than the largest leaves.
+    /// </summary>
+    private static double Fitted(double unit, double low, double high, int maxDivisions)
+    {
+        while (Parts(low, high, unit) > maxDivisions && Step(unit, up: true) is var next && double.IsFinite(next))
         {
-            while (Parts(low, high, recomputed) > maxDivisions)
-            {
-                recomputed = Step(recomputed, up: true);
-            }
-
-            around = Around(low, high, recomputed, explicitMin, explicitMax, scale);
+            unit = next;
         }
 
-        return around;
+        return unit;
     }
 
     /// <summary>

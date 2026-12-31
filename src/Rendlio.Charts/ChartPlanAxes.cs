@@ -119,6 +119,13 @@ internal sealed partial class ChartPlanBuilder
         double overLabels = 0.0;
         double underLabels = 0.0;
 
+        // What those beside an axis inside the plot need beside the plot.
+        double leftInside = 0.0;
+        double rightInside = 0.0;
+        double overInside = 0.0;
+        double underInside = 0.0;
+        double besideTitles = body.W - left - right;
+
         // 1. The labels of a value axis along the plot: their height, and half of the outermost ones, which
         // stand past the plot's two ends. An end that has a band already has the room.
         double leftHalf = 0.0;
@@ -148,8 +155,8 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        bottom += Band(underLabels, ChartDefaults.BottomLabelPadPt);
-        top += Band(overLabels, ChartDefaults.BottomLabelPadPt);
+        bottom += Math.Max(underInside, Band(underLabels, ChartDefaults.BottomLabelPadPt));
+        top += Math.Max(overInside, Band(overLabels, ChartDefaults.BottomLabelPadPt));
 
         // 2. The labels of the axes that run up the plot. A barDir="bar" chart's categories wrap, over as
         // many lines as a slot takes, so the plot's height comes before their width.
@@ -170,22 +177,27 @@ internal sealed partial class ChartPlanBuilder
                 widest = Widest(up.Labels, up.Text);
             }
 
-            if (up.Place.Outside)
+            double taken = widest + up.Text.SideGapPt;
+            if (up.Place is { LabelsFar: true, Outside: false })
             {
-                double taken = widest + up.Text.SideGapPt;
-                if (up.Place.LabelsFar)
-                {
-                    rightLabels = Stand(up, rightLabels, taken);
-                }
-                else
-                {
-                    leftLabels = Stand(up, leftLabels, taken);
-                }
+                rightInside = Math.Max(rightInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, right > 0.0));
+            }
+            else if (up.Place.LabelsFar)
+            {
+                rightLabels = Stand(up, rightLabels, taken);
+            }
+            else if (!up.Place.Outside)
+            {
+                leftInside = Math.Max(leftInside, Inside(up, Band(taken, ChartDefaults.OuterLabelPadPt), besideTitles, left > 0.0));
+            }
+            else
+            {
+                leftLabels = Stand(up, leftLabels, taken);
             }
         }
 
-        left = Math.Max(left + Band(leftLabels, ChartDefaults.OuterLabelPadPt), leftHalf);
-        right = Math.Max(right + Band(rightLabels, ChartDefaults.OuterLabelPadPt), rightHalf);
+        left = Math.Max(left + Math.Max(leftInside, Band(leftLabels, ChartDefaults.OuterLabelPadPt)), leftHalf);
+        right = Math.Max(right + Math.Max(rightInside, Band(rightLabels, ChartDefaults.OuterLabelPadPt)), rightHalf);
 
         // 3. The categories along the plot, whose setting depends on its width: each axis's in its own look and format.
         AxisPlan[] named = [.. levels.Where(static plan => plan is { Labelled: true, Labels.Length: 0 })];
@@ -225,9 +237,15 @@ internal sealed partial class ChartPlanBuilder
                     double across = (text.LineHeightPt * Math.Abs(ChartMath.Sin(fit.TurnDeg))) - room;
                     (toLeft, toRight) = fit.TurnDeg < 0.0 ? (along, across) : (across, along);
                 }
-                else if (level && fit.Lines == 1 && slots.Dates is null)
+                else if (level && slots.Dates is not null)
                 {
-                    // A level date is cut by the chart's edge instead (measured).
+                    // A level date is cut by the chart's edge instead, but where the points stand on the marks the last one
+                    // keeps its half (measured).
+                    string final = fit.Marks.LastOrDefault(static mark => mark.Label is { Length: > 0 }).Label ?? string.Empty;
+                    toRight = slots.OnTicks ? LinesOf(final, text, fit).Max(static line => line.WidthPt) / 2.0 : 0.0;
+                }
+                else if (level && fit.Lines == 1)
+                {
                     string last = names[slots.Reversed ? 0 : names.Count - 1];
                     toLeft = (leftmost / 2.0) - half;
                     toRight = (_text.Measure(last, text.Font, text.SizePt) / 2.0) - (slots.OnTicks ? slots.Tail * slot : half);
@@ -236,8 +254,8 @@ internal sealed partial class ChartPlanBuilder
                 (left, right) = (Math.Max(left, toLeft), Math.Max(right, toRight));
             }
 
-            bottom += Band(underLabels, ChartDefaults.BottomLabelPadPt);
-            top += Band(overLabels, ChartDefaults.BottomLabelPadPt);
+            bottom += Math.Max(underInside, Band(underLabels, ChartDefaults.BottomLabelPadPt));
+            top += Math.Max(overInside, Band(overLabels, ChartDefaults.BottomLabelPadPt));
         }
 
         // The topmost and the lowest label of an upright value axis stay 5 pt inside what the plot stands in: beside
@@ -287,20 +305,31 @@ internal sealed partial class ChartPlanBuilder
 
         void StandAlong(AxisPlan plan, double height)
         {
-            if (!plan.Place.Outside)
-            {
-                return;
-            }
-
             double taken = height + plan.Text.UnderGapPt;
-            if (plan.Place.LabelsFar)
+            if (plan.Place is { LabelsFar: true, Outside: false })
+            {
+                overInside = Math.Max(overInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), underTitles, top > 0.0));
+            }
+            else if (plan.Place.LabelsFar)
             {
                 overLabels = Stand(plan, overLabels, taken);
+            }
+            else if (!plan.Place.Outside)
+            {
+                underInside = Math.Max(underInside, Inside(plan, Band(taken, ChartDefaults.BottomLabelPadPt), underTitles, bottom > 0.0));
             }
             else
             {
                 underLabels = Stand(plan, underLabels, taken);
             }
+        }
+
+        // Labels beside an axis inside the plot have the plot as far as that axis, and it gives way for what they need
+        // beyond it, so that band = needed - share * (between - band) (measured).
+        static double Inside(AxisPlan plan, double needed, double between, bool titled)
+        {
+            double share = plan.Place.LabelsFar ? 1.0 - plan.Place.At : plan.Place.At;
+            return share < 1.0 ? (needed - (share * (between + (titled ? 0.0 : ChartDefaults.InnerAxisReachPt)))) / (1.0 - share) : 0.0;
         }
 
         // One axis's labels outside what already stands on that side, which is then this much.
@@ -658,9 +687,9 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// §5.2 for a date axis along the plot: which dates it writes, and how. The step is settled first, by how many
-    /// slots a label set on end would need; then the labels are level where 1.2 of the first one's widths fit a step,
-    /// slanted where 1.2 lines do, and on end otherwise (measured on more than a hundred axes).
+    /// §5.2 for a date axis: which dates it writes, and how. Both follow from how many labels have room beside each other:
+    /// the step is the least that leaves no more than that, and then the labels are level where so many of the first one's
+    /// words fit, over as many lines as that takes, else slanted or on end (measured on some six hundred and sixty axes).
     /// </summary>
     /// <param name="axis">The axis.</param>
     /// <param name="text">Its labels' look.</param>
@@ -671,21 +700,38 @@ internal sealed partial class ChartPlanBuilder
     {
         double line = text.LineHeightPt;
         double pitch = slots.Width;
+        double length = pitch * (slots.Boundaries - 1);
         string? code = axis.NumberFormat is { SourceLinked: false, FormatCode: { Length: > 0 } own } ? own : _dateFormat;
         double? turned = text.RotationDeg is { } rotation && Math.Abs(rotation) <= 90.0 ? rotation : null;
+        string first = Written(0).FirstOrDefault() ?? string.Empty;
 
-        // What one label needs along the axis: a line where it stands on end or beside the plot, and its own width where
-        // the file will have it level.
-        double needs = slots.Transposed ? line : ChartDefaults.DateLabelRoom * (turned == 0.0 ? FirstWidth() : line);
-        DateStep step = axis.MajorUnit is { } stated && double.IsFinite(stated) && stated > 0.0
-            ? dates.StepOf(stated, axis.MajorTimeUnit)
-            : dates.StepFor(needs / pitch);
-        double wide = dates.Slots(step).Mean * pitch;
+        DateStep step;
+        double? stated = axis.MajorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
+        if (stated is { } units)
+        {
+            step = dates.StepOf(units, axis.MajorTimeUnit);
+        }
+        else
+        {
+            // What one label needs along the axis: a line where it stands on end or beside the plot, or its own width where
+            // that is less or where the file has it at another turn. The widest word is looked for in a whole year of
+            // dates, where every month has its name; beside the plot a label counts a line a word.
+            double whole = _text.Measure(first, text.Font, text.SizePt);
+            double needs = slots.Transposed ? line
+                : turned is null || Math.Abs(turned.Value) == 90.0 ? Math.Min(line, whole)
+                : whole;
+            double word = slots.Transposed ? line * first.Split(' ').Length
+                : turned is not null ? whole
+                : Written(DaysAYear).Select(Word).DefaultIfEmpty(0.0).Max();
+            step = dates.StepFor(Fit(ChartDefaults.DateLabelRoom * needs), Fit(word));
+        }
+
+        double wide = dates.Slots(step) * pitch;
         if (wide < 1.0)
         {
             // Two marks nearer than a point are one.
             step = step with { Count = (int)Math.Min(1_000_000.0, Math.Ceiling(step.Count / wide)) };
-            wide = dates.Slots(step).Mean * pitch;
+            wide = dates.Slots(step) * pitch;
         }
 
         (int Slot, string? Label)[] marks =
@@ -694,24 +740,82 @@ internal sealed partial class ChartPlanBuilder
                 .Select(mark => (mark.Slot, mark.Slot < dates.Count ? FormatNumber(mark.Serial, code) : null)),
         ];
         string[] labels = [.. marks.Select(static mark => mark.Label).OfType<string>()];
-        double widest = Widest(labels, text);
-        double turn = turned
-            ?? (ChartDefaults.DateLabelRoom * FirstWidth() <= dates.Slots(step).Least * pitch ? 0.0
-            : ChartDefaults.DateLabelRoom * ChartDefaults.SlantedLineFactor * line <= wide ? -45.0
-            : -90.0);
-        LabelFit fit = turn == 0.0
-            ? new LabelFit(1, 0.0, line, 1, body.W)
-            : TurnedFit(1, turn, text, body.H, widest, measure => labels.Select(measure).DefaultIfEmpty(0.0).Max());
+        bool level = turned == 0.0 || (turned is null && labels.Length <= Fit(ChartDefaults.DateLabelRoom * Word(first)));
+        LabelFit fit = (level ? Level() : null) ?? TurnedFit(
+            1,
+            turned ?? (Slanted() ? -45.0 : -90.0),
+            text,
+            body.H,
+            Widest(labels, text),
+            measure => labels.Select(measure).DefaultIfEmpty(0.0).Max());
         return fit with { Marks = marks };
 
-        double FirstWidth() => _text.Measure(
-            dates.Marks(new DateStep(1, dates.Unit), 0).Select(mark => FormatNumber(mark.Serial, code)).FirstOrDefault() ?? string.Empty,
-            text.Font,
-            text.SizePt);
+        // How many of that length there is room for, side by side.
+        int Fit(double each) => (int)Math.Clamp(Math.Floor(length / Math.Max(each, LabelSlack)), 1.0, 1_000_000.0);
+
+        IEnumerable<string> Written(int last) => dates.Marks(new DateStep(1, dates.Unit), last).Select(mark => FormatNumber(mark.Serial, code));
+
+        double Word(string label) => label.Split(' ').Max(one => _text.Measure(one, text.Font, text.SizePt));
+
+        // Every label over lines of its own. Where there is no room for so many of the widest word, Excel sets none of
+        // them over lines, and prints them over each other.
+        LabelFit? Level()
+        {
+            double room = ChartDefaults.LevelDateLine * wide;
+            int lines = slots.Transposed ? 1 : labels.Select(label => Over(label).Count).DefaultIfEmpty(1).Max();
+            if (turned is null && lines * line > ChartDefaults.CategoryLabelShare * body.H && lines > 1)
+            {
+                return null;
+            }
+
+            if (lines > 1 && labels.Length > Fit(labels.Max(Word)))
+            {
+                Record(ChartConstruct.DateAxis, FeatureStatus.Approximated, DatesWrappedDetail);
+            }
+
+            return lines == 1 ? new LabelFit(1, 0.0, line, 1, body.W) : new LabelFit(1, 0.0, line + ((lines - 1) * text.PitchPt), lines, room);
+
+            IReadOnlyList<string> Over(string label) => _text.Wrap(label, text.Font, text.SizePt, room + LabelSlack);
+        }
+
+        // At 45° a label takes its first word and a line, or a line alone, across the slant. By the line a step the file
+        // states is asked by how many labels it makes. Any other is asked in its own unit: one day less than it has to have
+        // the room, or one month or year, or the step itself where the last one is whole but for one.
+        bool Slanted()
+        {
+            double across = ChartDefaults.DateLabelRoom / ChartDefaults.SlantedLineFactor;
+            double needs = across * 2.0 * line;
+            if (labels.Length <= Fit(across * (_text.Measure(first.Split(' ')[0], text.Font, text.SizePt) + line)))
+            {
+                return true;
+            }
+
+            if (stated is not null)
+            {
+                return labels.Length <= Fit(needs);
+            }
+
+            int units = dates.Unit == step.Unit ? dates.Count : dates.Marks(step with { Count = 1 }, dates.Count - 1).Count();
+            int last = units - ((labels.Length - 1) * step.Count);
+            return needs * units <= (last >= step.Count - 1 ? step.Count : step.Count - 1) * length;
+        }
     }
+
+    /// <summary>One label's lines, each with its width: as many as its axis's labels are set over, or one that is cut to its room.</summary>
+    private List<(string Text, double WidthPt)> LinesOf(string label, AxisText text, LabelFit fit) => fit.Lines > 1
+        ? [.. _text.Wrap(label, text.Font, text.SizePt, fit.RoomPt + LabelSlack).Select(line => (line, _text.Measure(line, text.Font, text.SizePt)))]
+        : SideLines(label, text, new SideFit(1, 1, fit.RoomPt + LabelSlack));
 
     /// <summary>The number format of a date axis's own cells, or <see langword="null"/> for General.</summary>
     private string? _dateFormat;
+
+    /// <summary>After how many days from an axis's first every month and every day has been written once.</summary>
+    private const int DaysAYear = 365;
+
+    /// <summary>The detail dates carry that are set over lines where Excel prints them over each other.</summary>
+    private const string DatesWrappedDetail =
+        "In the face it is drawn in, a word of this axis's dates is longer than the dates are apart. Excel prints such dates over each "
+        + "other, each on one line; they are set over several lines instead, so that they can be read (FS-05 §5.2).";
 
     /// <summary>The detail a level value axis whose labels are wider than they are apart carries.</summary>
     private const string LabelsThinnedDetail =
@@ -1058,9 +1162,7 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>§5.2's marks and labels: a mark before every major date, and the date in the middle of its slot.</summary>
-    /// <remarks>
-    /// Beside horizontal bars no date axis was measured: every date that has a line of its own is written, level.
-    /// </remarks>
+    /// <remarks>Beside horizontal bars a date is written on one line, whatever its axis states of a turn.</remarks>
     private void PaintDates(IrRect plotRect, CategorySlots slots, AxisPlan plan, double lineAt, AxisPen? line)
     {
         bool horizontal = !slots.Transposed;
@@ -1081,13 +1183,13 @@ internal sealed partial class ChartPlanBuilder
             }
 
             double at = slots.At((slot + (slots.OnTicks ? 0.0 : 0.5)) * slots.Width);
-            (string shown, double width) = SideLines(label, text, new SideFit(1, 1, horizontal ? plan.Fit.RoomPt + LabelSlack : plotRect.W))[0];
             if (horizontal)
             {
-                DrawBesideLabel(shown, text, width, at, edge, far, plan.Fit.TurnDeg, ChartConstruct.DateAxis);
+                DrawLines(LinesOf(label, text, plan.Fit), text, at, edge, far, plan.Fit.TurnDeg, ChartConstruct.DateAxis);
             }
             else
             {
+                (string shown, double width) = SideLines(label, text, new SideFit(1, 1, plotRect.W))[0];
                 double left = far ? edge + text.SideGapPt : edge - text.SideGapPt - width;
                 _ops.AddRange(_text.Draw(shown, text.Font, text.SizePt, text.Color, left, at + text.DropPt));
             }
@@ -1102,31 +1204,23 @@ internal sealed partial class ChartPlanBuilder
         bool far = plan.Place.LabelsFar;
         for (long index = 0; index < categories.Count; index += Math.Max(floorSkip, fit.Skip))
         {
-            string label = categories[(int)index];
-            List<(string Text, double WidthPt)> lines = fit switch
-            {
-                { Lines: > 1 } => [.. _text.Wrap(label, text.Font, text.SizePt, fit.RoomPt + LabelSlack).Select(line => (line, _text.Measure(line, text.Font, text.SizePt)))],
-                _ => SideLines(label, text, new SideFit(1, 1, fit.RoomPt + LabelSlack)),
-            };
-            for (int at = 0; at < lines.Count; at++)
-            {
-                if (lines[at].Text.Length == 0)
-                {
-                    continue;
-                }
+            DrawLines(LinesOf(categories[(int)index], text, fit), text, slots.Centre((int)index), edge, far, fit.TurnDeg, ChartConstruct.AxisCategory);
+        }
+    }
 
-                // Lines run downwards from the axis; over the axis the last of them is the near one.
-                double shift = (far ? at - lines.Count + 1 : at) * text.PitchPt;
-                DrawBesideLabel(
-                    lines[at].Text,
-                    text,
-                    lines[at].WidthPt,
-                    slots.Centre((int)index),
-                    edge + shift,
-                    far,
-                    fit.TurnDeg,
-                    ChartConstruct.AxisCategory);
+    /// <summary>One label's lines under the plot, or over it.</summary>
+    private void DrawLines(List<(string Text, double WidthPt)> lines, AxisText text, double x, double edge, bool far, double turn, ChartConstruct construct)
+    {
+        for (int at = 0; at < lines.Count; at++)
+        {
+            if (lines[at].Text.Length == 0)
+            {
+                continue;
             }
+
+            // Lines run downwards from the axis; over the axis the last of them is the near one.
+            double shift = (far ? at - lines.Count + 1 : at) * text.PitchPt;
+            DrawBesideLabel(lines[at].Text, text, lines[at].WidthPt, x, edge + shift, far, turn, construct);
         }
     }
 

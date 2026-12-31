@@ -37,6 +37,15 @@ internal sealed partial class ChartPlanBuilder
         "A data label states a place FS-05 §4.8 has no rule for on this family of chart; it stands where the "
         + "family's labels stand by themselves.";
 
+    /// <summary>The detail a label of a shape that is not drawn carries.</summary>
+    private const string LabelShapeDetail =
+        "A data label's box has a shape FS-05 §4.8 has no rule for; it is drawn as a rectangle.";
+
+    /// <summary>The detail a label whose letters stand upright under each other carries.</summary>
+    private const string LabelDirectionDetail =
+        "A data label sets its letters upright under each other, or turns further than a quarter; it is drawn without that "
+        + "(FS-05 §4.8, Open 17).";
+
     /// <summary>The detail the labels of points that stand closer than a point of length carry.</summary>
     private const string DenseLabelsDetail =
         "This chart has more points or slices than points of length to set them on, and only one of those closer to "
@@ -57,6 +66,32 @@ internal sealed partial class ChartPlanBuilder
         return new SeriesLabels(stated, one);
     }
 
+    /// <summary>
+    /// How a label's text is turned: by its <c>@rot</c>, and a quarter further where it runs down or up the page —
+    /// letters of our alphabet do so in Excel's East Asian directions too (measured).
+    /// </summary>
+    private double LabelTurn(LabelSpec spec, TextProps? props, List<TextSegment> segments)
+    {
+        double turn = spec.Body?.TurnDeg ?? props?.RotationDeg ?? 0.0;
+        turn = Math.Abs(turn) <= 90.0 ? turn : 0.0;
+        string? way = spec.Body?.Vertical;
+        double all = turn + way switch
+        {
+            "vert" or "eaVert" or "mongolianVert" => 90.0,
+            "vert270" => -90.0,
+            _ => 0.0,
+        };
+        bool upright = way is "wordArtVert" or "wordArtVertRtl"
+            || (way is "eaVert" or "mongolianVert" && segments.Any(static segment => segment.Text.Any(static letter => letter >= '\u1100')));
+        if (!upright && Math.Abs(all) <= 90.0)
+        {
+            return all;
+        }
+
+        ReportLabels(LabelDirectionDetail);
+        return Math.Abs(all) <= 90.0 ? all : turn;
+    }
+
     /// <summary>What one label is set as: its text in the look §7 gives it, on as many lines as it takes.</summary>
     /// <param name="spec">The label.</param>
     /// <param name="labels">Its series' labels.</param>
@@ -71,7 +106,10 @@ internal sealed partial class ChartPlanBuilder
         PlottedSeries one = labels.Series;
         TextProps? props = OverChart(spec.TxPr);
         ReportDecorated(props, ChartConstruct.DataLabels);
-        string? code = spec.Format ?? labels.FormatOf(idx);
+
+        // Beside a share the label's own format is the share's alone, and the value keeps its cell's (measured).
+        string? code = (spec.Percent ? null : spec.Format) ?? labels.FormatOf(idx);
+        value = InUnit(value, labels.Unit);
         Rgba? colour = spec.Value ? FormatColor(value, code) : null;
         string Value() => FormatNumber(value, code);
         string Share() => share is { } part ? FormatNumber(part, spec.Format ?? ChartDefaults.PercentFormat) : string.Empty;
@@ -128,16 +166,22 @@ internal sealed partial class ChartPlanBuilder
             return null;
         }
 
-        double most = Math.Max(1.0, (ChartDefaults.LabelWidthCap * _frame.W * narrow) - (2.0 * ChartDefaults.LabelBoxPadPt));
+        // A box of a stated size keeps it, whatever is in it; and a text that does not wrap makes one as wide as it is.
+        double turn = LabelTurn(spec, props, segments);
+        (double W, double H)? size = spec.Size is { W: { } wide, H: { } high } && Fraction(wide) is > 0.0 and var across && Fraction(high) is > 0.0 and var down
+            ? (across * _frame.W, down * _frame.H)
+            : null;
+        double room = size is { } stated ? Math.Abs(turn) == 90.0 ? stated.H : stated.W : ChartDefaults.LabelWidthCap * _frame.W * narrow;
+        double most = spec.Body is { NoWrap: true } ? double.MaxValue : Math.Max(1.0, room - (2.0 * ChartDefaults.LabelBoxPadPt));
         var lines = new List<LabelLine>();
         foreach ((int start, int end) in _text.WrapSegments(segments, most))
         {
             TextSegment lead = Tallest(segments, start, Math.Max(end, start + 1));
             IReadOnlyList<StyledRun> line = ChartText.Slice(segments, start, end);
-            double wide = _text.MeasureRuns(line);
-            if (wide <= most || line.Count != 1)
+            double set = _text.MeasureRuns(line);
+            if (set <= most || line.Count != 1)
             {
-                lines.Add(new LabelLine(line, lead, wide));
+                lines.Add(new LabelLine(line, lead, set));
                 continue;
             }
 
@@ -151,11 +195,20 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
+        (double w, double h) = ShapedBox(
+            spec.Shape,
+            lines.Max(static line => line.WidthPt) + (2.0 * ChartDefaults.LabelBoxPadPt),
+            lines.Sum(line => _text.LineHeight(line.Lead.Font, line.Lead.SizePt)) + (2.0 * ChartDefaults.TitleBoxRisePt));
+        if (size is { } own && Math.Abs(turn) is 0.0 or 90.0)
+        {
+            (w, h) = turn == 0.0 ? own : (own.H, own.W);
+        }
+
         return new LabelBox(
             lines,
-            lines.Max(static line => line.WidthPt) + (2.0 * ChartDefaults.LabelBoxPadPt),
-            lines.Sum(line => _text.LineHeight(line.Lead.Font, line.Lead.SizePt)) + (2.0 * ChartDefaults.TitleBoxRisePt),
-            props?.RotationDeg is { } turn && Math.Abs(turn) <= 90.0 ? turn : 0.0,
+            w,
+            h,
+            turn,
             spec.Key ? LegendItemOf(one, idx) : null,
             SampleOf([LegendItemOf(one, idx)], ChartText.Size(props, ChartDefaults.TextSizePt)));
 
@@ -171,6 +224,21 @@ internal sealed partial class ChartPlanBuilder
                 sizePt,
                 colour ?? own?.Color ?? _text.Color(props),
                 ChartText.Kerned(own?.KerningPt ?? props?.KerningPt ?? ChartDefaults.LabelKerningPt, sizePt) ?? false);
+        }
+    }
+
+    /// <summary>How large a shape is round a text's rectangle: a rounded one and an oval keep it inside their corners (measured).</summary>
+    private static (double W, double H) ShapedBox(string? shape, double w, double h)
+    {
+        switch (shape)
+        {
+            case "ellipse" or "wedgeEllipseCallout":
+                return (w * ChartDefaults.SlantedLineFactor, h * ChartDefaults.SlantedLineFactor);
+            case "roundRect" or "wedgeRoundRectCallout":
+                double more = Math.Min(w, h) / ((1.0 / (2.0 * ChartDefaults.CornerInset * ChartDefaults.RoundedBoxCorner)) - 1.0);
+                return (w + more, h + more);
+            default:
+                return (w, h);
         }
     }
 
@@ -214,6 +282,9 @@ internal sealed partial class ChartPlanBuilder
                     continue;
                 }
 
+                labels.Unit = LabelDivisor(group.Scale, group.Axes.Value);
+                labels.UnitX = group.AcrossScale is { } across ? LabelDivisor(across, group.OwnX) : 1.0;
+
                 // Points and not slots: a year of days has more of them than points of length, and may have twelve labels.
                 labels.Every = BoundarySkip(group.Slots.Length, categories.Count);
                 if (labels.Every > 1)
@@ -234,7 +305,7 @@ internal sealed partial class ChartPlanBuilder
                         var own = one.Values.Points.ToDictionary(static point => point.Slot, static point => point.Value);
                         foreach ((int slot, double value, _) in MarkerPoints(drawn, drawn.SlotCount, BoundarySkip(group.Slots.Length, drawn.SlotCount)))
                         {
-                            (double x, double y) = (group.Slots.Centre(slot), ValuePosition(plotRect, transposed: false, group.Scale, value));
+                            (double x, double y) = (group.Slots.Centre(slot), LabelPosition(plotRect, transposed: false, group.Scale, value));
                             PaintPointLabel(plotRect, labels, slot, categories[slot], own.GetValueOrDefault(slot), x, y);
                         }
 
@@ -242,17 +313,37 @@ internal sealed partial class ChartPlanBuilder
                     default:
                         PaintScatterLabels(
                             plotRect,
-                            plot.Plot.Plot,
-                            one,
+                            labels,
                             group.PlaceOfX,
-                            value => ValuePosition(plotRect, transposed: false, group.Scale, value));
+                            value => LabelPosition(plotRect, transposed: false, group.Scale, value));
                         break;
                 }
             }
         }
     }
 
-    /// <summary>The labels of the bars of one series: beyond their end, inside it, in their middle or at their foot, 3 pt off (measured).</summary>
+    /// <summary>Where a value stands, on the axis or past its ends, and never so far out that no number says it.</summary>
+    private static double LabelPosition(IrRect plotRect, bool transposed, ValueScale scale, double value)
+    {
+        double at = ValuePosition(plotRect, transposed, scale, value);
+        return Math.Clamp(double.IsNaN(at) ? 0.0 : at, -ChartDefaults.LineVertexReach, ChartDefaults.LineVertexReach);
+    }
+
+    /// <summary>
+    /// The labels of the bars of one series: beyond their end, inside it, in their middle or at their foot, 3 pt off
+    /// (measured).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A bar goes by the side of the value the category axis crosses at, whatever its sign; one without a height stands
+    /// above it, or right of it. Its foot is where the plot begins, its end where its value is — on the axis or not.
+    /// </para>
+    /// <para>
+    /// A chart that says so, and every one Excel saves does, has no label whose own place — the end, the foot or the middle
+    /// between them — is outside the axis: in the middle of a bar that is cut at the top it still has one (measured on
+    /// some forty charts).
+    /// </para>
+    /// </remarks>
     private void PaintBarLabels(IrRect plotRect, AxisGroup group, PlotSeries plot, int j, SeriesLabels labels, CategoryLabels categories)
     {
         PlottedSeries one = labels.Series;
@@ -263,7 +354,10 @@ internal sealed partial class ChartPlanBuilder
         }
 
         var values = one.Values.Points.ToDictionary(static point => point.Slot, static point => point.Value);
-        foreach ((int slot, double from, double to) in BarSpans(one, group.Baseline))
+        ValueScale scale = group.Scale;
+        (double least, double most) = (Math.Min(scale.Min, scale.Max), Math.Max(scale.Min, scale.Max));
+        double slack = (most - least) * 1e-9;
+        foreach ((int slot, double from, double to) in BarSpans(one, StatedCrossing(group.Axes.Category, scale)))
         {
             if (labels.At(slot) is not { } spec || BoxOf(spec, labels, slot, categories[slot], values[slot], share: null) is not { } box)
             {
@@ -273,41 +367,58 @@ internal sealed partial class ChartPlanBuilder
             string place = PlaceOf(spec, stacked ? "ctr" : "outEnd", stacked ? ["ctr", "inEnd", "inBase"] : ["outEnd", "ctr", "inEnd", "inBase"]);
             IrRect bar = BarAt(plotRect, group, bars, j, slot, from, to);
             bool transposed = group.Plots.Transposed;
+            (double middle, double first, double last) = transposed
+                ? (bar.Y + (bar.H / 2.0), plotRect.Y, plotRect.Y + plotRect.H)
+                : (bar.X + (bar.W / 2.0), plotRect.X, plotRect.X + plotRect.W);
 
-            // Which way the bar grows on the page: right or up for a value, and for a negative one or on an axis that
-            // runs backwards the other way.
-            bool grows = (values[slot] >= 0.0) != group.Scale.MaxMin;
-            (double w, double h) = (box.TurnedWidthPt, box.TurnedHeightPt);
-            (double low, double high, double size) = transposed ? (bar.X, bar.X + bar.W, w) : (bar.Y, bar.Y + bar.H, h);
-            bool endHigh = transposed == grows;
-            (double foot, double end, double outward) = endHigh ? (low, high, 1.0) : (high, low, -1.0);
+            bool over = to >= from;
+            double start = over ? Math.Max(from, least) : Math.Min(from, most);
+            double anchor = place switch
+            {
+                "outEnd" or "inEnd" => to,
+                "inBase" => start,
+                _ => (start / 2.0) + (to / 2.0),
+            };
+            if (!_chart.LabelsOverMax
+                && (anchor < least - slack || anchor > most + slack || (over ? to < least - slack : to > most + slack)
+                    || middle < first - EdgeSlack || middle > last + EdgeSlack))
+            {
+                continue;
+            }
+
+            // Which way the bar grows on the page: right or up, and the other way below the crossing or on an axis that
+            // runs backwards.
+            bool grows = to == from || over != scale.MaxMin;
+            double outward = transposed == grows ? 1.0 : -1.0;
+            (double foot, double end) = (LabelPosition(plotRect, transposed, scale, start), LabelPosition(plotRect, transposed, scale, to));
+            double off = outward * (ChartDefaults.LabelGapPt + ((transposed ? box.TurnedWidthPt : box.TurnedHeightPt) / 2.0));
             double centre = place switch
             {
-                "outEnd" => end + (outward * (ChartDefaults.LabelGapPt + (size / 2.0))),
-                "inEnd" => end - (outward * (ChartDefaults.LabelGapPt + (size / 2.0))),
-                "inBase" => foot + (outward * (ChartDefaults.LabelGapPt + (size / 2.0))),
-                _ => (low + high) / 2.0,
+                "outEnd" => end + off,
+                "inEnd" => end - off,
+                "inBase" => foot + off,
+                _ => to == from && !stacked ? foot + off : (foot + end) / 2.0,
             };
 
             if (place is "inEnd" && !stacked)
             {
                 // One too long for its bar stands on the bar's foot rather than past it (measured).
-                double least = foot + (outward * (ChartDefaults.LabelGapPt + (size / 2.0)));
-                centre = outward > 0.0 ? Math.Max(centre, least) : Math.Min(centre, least);
+                centre = outward > 0.0 ? Math.Max(centre, foot + off) : Math.Min(centre, foot + off);
             }
 
-            IrRect drawn = PaintLabel(spec, box, transposed ? (centre, bar.Y + (bar.H / 2.0)) : (bar.X + (bar.W / 2.0), centre));
+            double inner = Math.Abs(end - foot) >= ChartDefaults.CalloutReachPt ? end - (outward * ChartDefaults.CalloutReachPt) : end;
+            (double X, double Y) On(double along) => transposed ? (along, middle) : (middle, along);
+            IrRect drawn = PaintLabel(spec, box, On(centre), label => stacked ? Side(bar, label, transposed) : On(inner));
             if (Led(labels, spec) && !Meet(drawn, bar))
             {
-                (double X, double Y) tip = transposed ? (end, bar.Y + (bar.H / 2.0)) : (bar.X + (bar.W / 2.0), end);
-                PaintLeader(labels.Stated.LeaderLine, drawn, stacked ? Side(bar, drawn, transposed) : tip);
+                PaintLeader(labels.Stated.LeaderLine, drawn, stacked ? Side(bar, drawn, transposed) : On(end));
             }
         }
 
-        // Between the parts of a stack a line starts at the side of its own (measured on one chart).
+        // Between the parts of a stack a line, and the pointer of a callout, starts at the side of its own (measured).
         static (double X, double Y) Side(IrRect bar, IrRect label, bool transposed) => transposed
-            ? (bar.X + (bar.W / 2.0), label.Y + (label.H / 2.0) < bar.Y + (bar.H / 2.0) ? bar.Y : bar.Y + bar.H)
-            : (label.X + (label.W / 2.0) < bar.X + (bar.W / 2.0) ? bar.X : bar.X + bar.W, bar.Y + (bar.H / 2.0));
+            ? (bar.X + (bar.W / 2.0), label.Y + (label.H / 2.0) <= bar.Y + (bar.H / 2.0) + EdgeSlack ? bar.Y : bar.Y + bar.H)
+            : (label.X + (label.W / 2.0) <= bar.X + (bar.W / 2.0) + EdgeSlack ? bar.X : bar.X + bar.W, bar.Y + (bar.H / 2.0));
 
         static bool Meet(IrRect one, IrRect two) =>
             one.X < two.X + two.W && two.X < one.X + one.W && one.Y < two.Y + two.H && two.Y < one.Y + one.H;
@@ -320,22 +431,19 @@ internal sealed partial class ChartPlanBuilder
     private void PaintAreaLabels(IrRect plotRect, AxisGroup group, PlotSeries plot, PlottedSeries one, SeriesLabels labels, CategoryLabels categories)
     {
         var values = one.Values.Points.ToDictionary(static point => point.Slot, static point => point.Value);
-        List<(int Slot, double X, double Y, double Top)> middles =
+        List<(int Slot, double From, double To)> spans =
         [
-            .. (one.Stack?.Segments.Select(static segment => (segment.Slot, segment.From, segment.To))
-                    ?? one.Values.Points.Select(point => (point.Slot, From: group.Baseline, To: point.Value)))
-                .Select(point => (
-                    point.Slot,
-                    group.Slots.Centre(point.Slot),
-                    (Y(point.From) + Y(point.To)) / 2.0,
-                    Y(point.To))),
+            .. one.Stack?.Segments.Select(static segment => (segment.Slot, segment.From, segment.To))
+                ?? one.Values.Points.Select(point => (point.Slot, From: group.Baseline, To: point.Value)),
         ];
+        List<(int Slot, double X, double Y)> middles =
+            [.. spans.Select(point => (point.Slot, group.Slots.Centre(point.Slot), (Y(point.From) + Y(point.To)) / 2.0))];
 
         if (labels.Stated is { ShowSeriesName: true, ShowValue: not true, ShowCategoryName: not true, ShowRange: false } && middles.Count > 0)
         {
             double centre = plotRect.X + (plotRect.W / 2.0);
-            (int slot, double x, double y, _) = middles.MinBy(point => Math.Abs(point.X - centre));
-            foreach ((int Slot, double X, double Y, double Top) next in middles)
+            (int slot, double x, double y) = middles.MinBy(point => Math.Abs(point.X - centre));
+            foreach ((int Slot, double X, double Y) next in middles)
             {
                 // Between two points the middle of the area is between theirs.
                 if ((next.X > centre) != (x > centre) && Math.Abs(next.Slot - slot) == 1)
@@ -352,22 +460,36 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        foreach ((int slot, double x, double y, double top) in middles)
+        foreach ((int slot, double from, double to) in spans)
         {
-            if (labels.At(slot) is { } spec
+            // What lies on the axis ends with it; a part of a stack that begins under the plot keeps its own middle, and
+            // so does what ends over it (measured).
+            double x = group.Slots.Centre(slot);
+            double foot = from == 0.0 ? Y(from) : Uncut(from);
+            if ((_chart.LabelsOverMax || (IsOn(plotRect, x, Uncut(to))))
+                && labels.At(slot) is { } spec
                 && BoxOf(spec, labels, slot, categories[slot], values.GetValueOrDefault(slot), share: null) is { } box)
             {
                 PlaceOf(spec, "ctr", ["ctr"]);
-                IrRect drawn = PaintLabel(spec, box, (x, y));
+
+                // A callout points at the curve; one on a part of a stack at itself, which shows no pointer (measured).
+                IrRect drawn = PaintLabel(spec, box, (x, (foot + Uncut(to)) / 2.0), one.Stack is null ? _ => (x, Uncut(to)) : null);
                 if (Led(labels, spec))
                 {
-                    PaintLeader(labels.Stated.LeaderLine, drawn, (x, top));
+                    PaintLeader(labels.Stated.LeaderLine, drawn, (x, Y(to)));
                 }
             }
         }
 
         double Y(double value) => ValuePosition(plotRect, transposed: false, group.Scale, Clamp(value, group.Scale));
+
+        double Uncut(double value) => LabelPosition(plotRect, transposed: false, group.Scale, value);
     }
+
+    /// <summary>Whether a point is on the plot, its edges included.</summary>
+    private static bool IsOn(IrRect plotRect, double x, double y) =>
+        x >= plotRect.X - EdgeSlack && x <= plotRect.X + plotRect.W + EdgeSlack
+        && y >= plotRect.Y - EdgeSlack && y <= plotRect.Y + plotRect.H + EdgeSlack;
 
     /// <summary>The labels of a scatter on two value axes.</summary>
     private void PaintScatterLabels(IrRect plotRect, ScatterGroup group)
@@ -376,19 +498,24 @@ internal sealed partial class ChartPlanBuilder
         {
             foreach (PlottedSeries one in plot.Series.Where(static one => one.HasCache))
             {
-                PaintScatterLabels(
-                    plotRect,
-                    plot.Plot,
-                    one,
-                    x => ValuePosition(plotRect, transposed: true, group.XScale, x),
-                    y => ValuePosition(plotRect, transposed: false, group.YScale, y));
+                if (LabelsOf(plot.Plot, one) is { } labels)
+                {
+                    labels.Unit = LabelDivisor(group.YScale, group.Axes.Y);
+                    labels.UnitX = LabelDivisor(group.XScale, group.Axes.X);
+                    PaintScatterLabels(
+                        plotRect,
+                        labels,
+                        x => LabelPosition(plotRect, transposed: true, group.XScale, x),
+                        y => LabelPosition(plotRect, transposed: false, group.YScale, y));
+                }
             }
         }
     }
 
-    private void PaintScatterLabels(IrRect plotRect, ChartPlot plot, PlottedSeries one, Func<double, double> across, Func<double, double> up)
+    private void PaintScatterLabels(IrRect plotRect, SeriesLabels labels, Func<double, double> across, Func<double, double> up)
     {
-        if (LabelsOf(plot, one) is not { } labels || one.Scatter is not { } values)
+        PlottedSeries one = labels.Series;
+        if (one.Scatter is not { } values)
         {
             return;
         }
@@ -411,19 +538,19 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            string name = texts.TryGetValue(idx, out string? text) ? text : FormatNumber(x, values.Ordinal ? null : names?.FormatCode);
+            string name = texts.TryGetValue(idx, out string? text) ? text : FormatNumber(InUnit(x, labels.UnitX), values.Ordinal ? null : names?.FormatCode);
             PaintPointLabel(plotRect, labels, idx, name, y, across(x), up(y));
         }
     }
 
     /// <summary>
     /// The label of a point: right of it by itself, 3 pt from where a marker of its series ends — whether one is
-    /// drawn there or not (measured). A point outside the plot has none.
+    /// drawn there or not (measured). A point outside the plot has one in a chart that leaves out
+    /// <c>c:showDLblsOverMax</c>, as Excel never does.
     /// </summary>
     private void PaintPointLabel(IrRect plotRect, SeriesLabels labels, int idx, string category, double value, double x, double y)
     {
-        if (!(x >= plotRect.X - EdgeSlack && x <= plotRect.X + plotRect.W + EdgeSlack
-                && y >= plotRect.Y - EdgeSlack && y <= plotRect.Y + plotRect.H + EdgeSlack)
+        if (!(_chart.LabelsOverMax || IsOn(plotRect, x, y))
             || labels.At(idx) is not { } spec
             || BoxOf(spec, labels, idx, category, value, share: null) is not { } box)
         {
@@ -440,7 +567,8 @@ internal sealed partial class ChartPlanBuilder
             "b" => (x, y + h),
             "ctr" => (x, y),
             _ => (x + w, y),
-        });
+        },
+            _ => (x, y));
         if (Led(labels, spec))
         {
             PaintLeader(labels.Stated.LeaderLine, drawn, (x, y));
@@ -586,7 +714,11 @@ internal sealed partial class ChartPlanBuilder
                 _ => Along(right, up, from),
             };
 
-            IrRect drawn = PaintLabel(spec, box, (slice.CentreX + stand.x, slice.CentreY + stand.y));
+            IrRect drawn = PaintLabel(
+                spec,
+                box,
+                (slice.CentreX + stand.x, slice.CentreY + stand.y),
+                _ => (slice.CentreX + (radius * right), slice.CentreY - (radius * up)));
 
             // One over the pie has none.
             double toX = Math.Max(Math.Max(drawn.X - slice.CentreX, slice.CentreX - drawn.X - drawn.W), 0.0);
@@ -721,8 +853,9 @@ internal sealed partial class ChartPlanBuilder
     /// <param name="spec">The label.</param>
     /// <param name="box">What it is set as.</param>
     /// <param name="middle">Where the middle of its box goes, key and all.</param>
+    /// <param name="tip">What the pointer of a callout ends at, once the box has its place; <see langword="null"/> for none.</param>
     /// <returns>The box's place, without the key.</returns>
-    private IrRect PaintLabel(LabelSpec spec, LabelBox box, (double X, double Y) middle)
+    private IrRect PaintLabel(LabelSpec spec, LabelBox box, (double X, double Y) middle, Func<IrRect, (double X, double Y)>? tip = null)
     {
         (double w, double h) = (box.TurnedWidthPt, box.TurnedHeightPt);
 
@@ -742,16 +875,25 @@ internal sealed partial class ChartPlanBuilder
         }
 
         var place = new IrRect(x + box.KeyPt, y, w - box.KeyPt, h);
-        if (box.TurnDeg == 0.0 || Math.Abs(box.TurnDeg) == 90.0)
-        {
-            PaintBox(place, spec.Fill, spec.Line);
-        }
-        else
+        if (box.TurnDeg != 0.0 && Math.Abs(box.TurnDeg) != 90.0)
         {
             PaintTurnedBox(place, box, spec);
         }
+        else if (spec.Shape is null or "rect")
+        {
+            PaintBox(place, spec.Fill, spec.Line);
+        }
+        else if (LabelShape.Of(spec.Shape, place, tip?.Invoke(place)) is { } outline)
+        {
+            PaintLabelShape(outline, spec);
+        }
+        else
+        {
+            ReportLabels(LabelShapeDetail);
+            PaintBox(place, spec.Fill, spec.Line);
+        }
 
-        double top = -(box.HeightPt / 2.0) + ChartDefaults.TitleBoxRisePt;
+        double top = -box.Lines.Sum(line => _text.LineHeight(line.Lead.Font, line.Lead.SizePt)) / 2.0;
         foreach (LabelLine line in box.Lines)
         {
             TextSegment lead = line.Lead;
@@ -792,6 +934,17 @@ internal sealed partial class ChartPlanBuilder
         }
 
         path.Add(new IrPathSeg('Z', []));
+        if (spec.Shape is not (null or "rect"))
+        {
+            ReportLabels(LabelShapeDetail);
+        }
+
+        PaintLabelShape(path, spec);
+    }
+
+    /// <summary>A label's outline with the fill and the edge it states.</summary>
+    private void PaintLabelShape(IReadOnlyList<IrPathSeg> path, LabelSpec spec)
+    {
         if (spec.Fill is { } fill && AreaFill(fill) is { } color)
         {
             _ops.Add(new IrFillPathOp(path, color.Value, IrFillRule.Nonzero));
@@ -864,6 +1017,12 @@ internal sealed class SeriesLabels
     /// <summary>The series.</summary>
     internal PlottedSeries Series { get; }
 
+    /// <summary>The display unit of the value axis, which the labels' values follow (measured, §4.8).</summary>
+    internal double Unit { get; set; } = 1.0;
+
+    /// <summary>The unit of the axis a scatter's x stands on.</summary>
+    internal double UnitX { get; set; } = 1.0;
+
     /// <summary>Every how many-th category has one: more than one where they stand closer than a point.</summary>
     internal int Every { get; set; } = 1;
 
@@ -897,6 +1056,9 @@ internal sealed class SeriesLabels
         {
             Layout = own.Layout,
             Runs = own.Runs,
+            Shape = own.Shape ?? Stated.Shape,
+            Size = own.Size,
+            Body = own.Body ?? Stated.Body,
         };
     }
 }
@@ -933,6 +1095,15 @@ internal sealed record LabelSpec(
 
     /// <summary>A text of its own in place of the parts, or <see langword="null"/>.</summary>
     internal IReadOnlyList<ChartTextRun>? Runs { get; init; }
+
+    /// <summary>The preset its box is shaped by, or <see langword="null"/>.</summary>
+    internal string? Shape { get; init; }
+
+    /// <summary>The size its box was given by hand, or <see langword="null"/>.</summary>
+    internal ManualLayout? Size { get; init; }
+
+    /// <summary>How its text stands in the box, or <see langword="null"/>.</summary>
+    internal TextBody? Body { get; init; }
 }
 
 /// <summary>One line of a label.</summary>

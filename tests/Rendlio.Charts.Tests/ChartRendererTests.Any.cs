@@ -148,10 +148,14 @@ public sealed partial class ChartRendererTests
             return new CachePoint(index, value, null, null);
         }
 
-        DataRef Cache(bool numeric)
+        // Days, months or years apart, and now and then on no day there is.
+        CachePoint Day(int at, int apart) => new(at, Pick(40) == 0 ? Of(OddValues) : 45_292.0 + (at * apart), null, Rarely() ? "mmm yy" : null);
+
+        DataRef Cache(bool numeric, bool dated = false)
         {
             int count = Of(0, 1, 2, 3, 7, 40);
-            CachePoint[] points = [.. Enumerable.Range(0, count).Select(at => Point(at, count, numeric))];
+            int apart = Of(0, 1, 7, 31, 500, -3, 70_000);
+            CachePoint[] points = [.. Enumerable.Range(0, count).Select(at => dated ? Day(at, apart) : Point(at, count, numeric))];
             int? declared = Pick(8) switch
             {
                 0 => null,
@@ -169,12 +173,34 @@ public sealed partial class ChartRendererTests
             FlatCap = Rarely(),
         };
 
+        DataLabels Label() => new(
+            Rarely(),
+            Pick(2) == 0,
+            Pick(3) == 0,
+            Pick(3) == 0,
+            Pick(3) == 0,
+            Rarely(),
+            Rarely(),
+            Of<string?>(null, "outEnd", "inEnd", "inBase", "ctr", "bestFit", "t", "unheard-of"),
+            Of<string?>(null, "\n", " "),
+            Rarely() ? new NumberFormat(Of("0.0%", "[Red]0", string.Empty, "\""), Rarely()) : null,
+            Rarely() ? new TextProps(null, Of(0.0, 10.0, 90.0), null, null, null, Of<double?>(null, -90.0, 33.0, 400.0), false, false) : null)
+        {
+            Shape = Of<string?>(null, null, "wedgeRectCallout", "wedgeRoundRectCallout", "wedgeEllipseCallout", "ellipse", "roundRect", "star5"),
+            Size = Rarely() ? new ManualLayout(null, null, null, Of(0.0, 0.3, -1.0, 1e300), Of(0.0, 0.2, 5.0), null, null, null, null) : null,
+            Layout = Rarely() ? new ManualLayout(null, Of(0.0, 0.2, -9.0), Of(0.0, -0.3, 1e300), null, null, null, null, null, null) : null,
+            Body = Rarely() ? new TextBody(Of<double?>(null, 45.0, -90.0), Of<string?>(null, "vert", "vert270", "eaVert", "wordArtVert"), Rarely()) : null,
+            ShowLeaderLines = Rarely(),
+            Fill = Rarely() ? Solid(Rgba.FromRgb(1, 2, 3)) : null,
+            Line = Rarely() ? Pen() : null,
+        };
+
         ChartSeries Any(int index)
         {
             bool scatter = family == "scatter";
             return Series(index, Of(OddNames), [1.0]) with
             {
-                Categories = scatter || Rarely() ? null : Cache(Rarely()),
+                Categories = scatter || Rarely() ? null : Pick(3) == 0 ? Cache(true, dated: true) : Cache(Rarely()),
                 Values = scatter || Rarely() ? null : Cache(true),
                 XValues = scatter && !Rarely() ? Cache(!Rarely()) : null,
                 YValues = scatter && !Rarely() ? Cache(true) : null,
@@ -183,6 +209,7 @@ public sealed partial class ChartRendererTests
                 Marker = Rarely() ? new Marker(Of("circle", "none", "x", "unheard-of", "auto"), Of<int?>(null, 2, 72, 900), null, null) : null,
                 Points = Rarely() ? [new DataPoint(Pick(5) - 1, null, Pen(), null, Of<int?>(null, 0, 30, 400))] : [],
                 Explosion = Of<int?>(null, null, 25, 5000),
+                Labels = Pick(2) == 0 ? Label() with { Points = Rarely() ? [new PointLabel(Pick(4), Label())] : [] } : null,
             };
         }
 
@@ -220,7 +247,17 @@ public sealed partial class ChartRendererTests
             TickLabelSkip = Rarely() ? Of(1, 3, 1_000_000) : null,
             CrossBetween = Of(CrossBetween.Between, CrossBetween.MidCat),
             Title = Rarely() ? StyledTitle(Of(OddNames)) : null,
+            DisplayUnits = Rarely() ? new DisplayUnits(Of(1000.0, 1e-300, 1e300), "Units", null) : null,
             TxPr = Rarely() ? new TextProps(null, Of(1.0, 10.0, 60.0), null, null, null, Of<double?>(null, -90.0, 33.0, 400.0), false, false) : null,
+        };
+
+        // Over words such an axis is drawn as one of names, and says so.
+        ChartAxis Dated(ChartAxis axis) => Pick(2) == 0 ? axis : axis with
+        {
+            Kind = AxisKind.Date,
+            BaseTimeUnit = Of<TimeUnit?>(null, TimeUnit.Days, TimeUnit.Months, TimeUnit.Years),
+            MajorTimeUnit = Of<TimeUnit?>(null, TimeUnit.Days, TimeUnit.Months, TimeUnit.Years),
+            NumberFormat = Rarely() ? new NumberFormat(Of("d mmm yyyy", "yyyy", "[$-F800]", "\""), false) : null,
         };
 
         ChartPlot[] plots = family == "combo"
@@ -230,7 +267,7 @@ public sealed partial class ChartRendererTests
         {
             "pie" or "pie3D" => [],
             "scatter" => [Bent(ValueAxisOf(ScatterX, ScatterY)), Bent(ValueAxisOf(ScatterY, ScatterX))],
-            _ => [.. Axes().Select(Bent)],
+            _ => [Dated(Bent(Axes()[0])), Bent(Axes()[1])],
         };
 
         ChartSpace chart = Combo(axes, plots) with
@@ -239,6 +276,7 @@ public sealed partial class ChartRendererTests
             Legend = Pick(2) == 0 ? LegendAt(Of(LegendPosition.Right, LegendPosition.Left, LegendPosition.Top, LegendPosition.Bottom)) : null,
             DispBlanksAs = Of<DisplayBlanks?>(null, DisplayBlanks.Gap, DisplayBlanks.Span, DisplayBlanks.Zero),
             RoundedCorners = Rarely(),
+            LabelsOverMax = Pick(2) == 0,
             RotationY = Of<double?>(null, 20.0),
         };
         if (Rarely())

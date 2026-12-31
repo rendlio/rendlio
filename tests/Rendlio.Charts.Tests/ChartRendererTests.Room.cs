@@ -288,6 +288,80 @@ public sealed partial class ChartRendererTests
         PlotRect(whole).ShouldBe(PlotRect(begun));
     }
 
+    /// <summary>
+    /// A small negative value puts the names of horizontal bars inside the plot, and the plot gives way for what the
+    /// longest of them needs beyond the axis: it begins where Excel's does, 4 to 6 pt from the chart's edge, and nothing
+    /// is cut. Beside an axis title the plot has nothing past what the title leaves.
+    /// </summary>
+    [Fact]
+    public void Names_beside_an_axis_inside_the_plot_have_their_room()
+    {
+        const string Longest = "Northern region of the country";
+        ChartPlot Bars(double second) => ColumnPlot() with { BarDir = BarDirection.Bar, Series = [Named([Longest, "South"], [60, second])] };
+
+        // Where the name begins, how far up the plot zero stands, and what is left of the chart right of the plot.
+        (double Name, double Share, double Beside) Drawn(double second, bool titled)
+        {
+            using var one = new ChartRendererTests();
+            IReadOnlyList<IrOp> ops = one.PaintIn(480.0, 240.0, Chart(Bars(second), [Axes()[0] with { Title = titled ? StyledTitle("Region") : null }, Axes()[1]]));
+            IrRect plot = PlotOf(ops);
+            IrTextOp name = Text(ops, Longest);
+            return (name.XPt - FrameLeft, (name.XPt + Advance(name) + SideGap - plot.X) / plot.W, FrameLeft + 480.0 - plot.X - plot.W);
+        }
+
+        (double name, double share, double beside) = Drawn(-10, titled: false);
+        share.ShouldBe(20.0 / 90.0, 0.001, "zero on an axis from -20 to 70");
+        name.ShouldBe(6.5 - (share * (beside - 5.2)), 0.001);
+        name.ShouldBeInRange(4.0, 6.0);
+
+        // Where no labels stand between it and the plot the title takes 6.05 pt less.
+        double title = Drawn(10, titled: true).Name - Drawn(10, titled: false).Name - 6.05;
+        (name, share, beside) = Drawn(-10, titled: true);
+        share.ShouldBe(20.0 / 90.0, 0.001);
+        name.ShouldBe(title + 6.5 - (share * (beside - 11.0)), 0.001);
+    }
+
+    /// <summary>
+    /// The same under columns: turned names that need more than there is between the axis and the chart's edge push the
+    /// plot up by the rest, as much as they need outside it; short ones push nothing.
+    /// </summary>
+    [Fact]
+    public void Names_under_an_axis_inside_the_plot_have_their_room()
+    {
+        // How much of the chart is left under the plot.
+        double Under(string name, double second)
+        {
+            using var one = new ChartRendererTests();
+            double[] values = [60, second, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30];
+            IrRect plot = PlotOf(one.Paint(Chart(ColumnPlot() with { Series = [Named([.. values.Select((_, at) => $"{name}{at}")], values)] }, Axes())));
+            return FrameBottom - plot.Y - plot.H;
+        }
+
+        const double Share = 20.0 / 90.0;
+        double needed = Under("Northernmost region ", 10) - 11.0;
+        needed.ShouldBeGreaterThan(60.0, "slanted under the plot");
+        Under("Northernmost region ", -10).ShouldBe(11.0 + ((needed - (Share * (240.0 - 22.0 + 5.8))) / (1.0 - Share)), 0.001);
+        Under("N", -10).ShouldBe(EndLabelInset, 0.001, "half of the lowest number");
+    }
+
+    /// <summary>
+    /// A value axis that is deleted or shows no numbers has the same ends as one that shows them: Excel's bars of 7.7 to
+    /// 11.4 in a chart of 200 by 170 pt are drawn on 0 to 15.
+    /// </summary>
+    [Theory]
+    [InlineData(false, TickLabelPosition.NextTo)]
+    [InlineData(false, TickLabelPosition.None)]
+    [InlineData(true, TickLabelPosition.NextTo)]
+    public void An_axis_without_numbers_has_the_ends_of_one_with_them(bool deleted, TickLabelPosition labels)
+    {
+        ChartPlot bars = ColumnPlot() with { BarDir = BarDirection.Bar, Series = [Named(["A", "B", "C"], [7.7, 11.4, 9.9])] };
+
+        IReadOnlyList<IrOp> ops = PaintIn(200.0, 170.0, Chart(bars, [Axes()[0], Axes()[1] with { Deleted = deleted, TickLabelPosition = labels }]));
+
+        IrRect plot = PlotOf(ops);
+        Rects(ops, Accent1).Max(static bar => bar.W).ShouldBe(plot.W * 11.4 / 15.0, 0.001);
+    }
+
     /// <summary>The plot area, whose background is the second thing painted.</summary>
     private static IrRect PlotOf(IReadOnlyList<IrOp> ops) => ops.OfType<IrFillRectOp>().Skip(1).First().Rect;
 

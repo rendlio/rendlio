@@ -443,6 +443,21 @@ public sealed class ValueScaleTests
             .Scale.MaxMin.ShouldBeTrue();
     }
 
+    /// <summary>
+    /// An axis with room for fewer parts than the largest unit there is would cut it into — a small chart that ends at
+    /// 1.7e308 — keeps that unit: the next one is no number.
+    /// </summary>
+    [Fact]
+    public void The_unit_ladder_ends_at_the_last_number()
+    {
+        ScaleDecision stated = ValueScaleFactory.Create(new ValueRange(0.0, 10.0), new AxisScaling(null, 1.7e308, null, false), null, maxDivisions: 1);
+        ScaleDecision cached = ValueScaleFactory.Create(new ValueRange(0.0, 1.6e308), null, null, maxDivisions: 1);
+
+        (stated.Scale.Min, stated.Scale.Max, stated.Scale.TickCount).ShouldBe((0.0, 1.7e308, 2));
+        double.IsFinite(stated.Scale.Unit).ShouldBeTrue();
+        double.IsFinite(cached.Scale.Unit).ShouldBeTrue();
+    }
+
     /// <summary>The control: bounds an order of magnitude smaller scale normally.</summary>
     /// <remarks>
     /// The fallback above is keyed on the span and not on the size of the numbers — an axis that

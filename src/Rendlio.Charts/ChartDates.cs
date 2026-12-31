@@ -78,8 +78,8 @@ internal sealed class DateAxis
         static double? Bound(double? stated) => IsDate(stated) ? stated : null;
     }
 
-    /// <summary>Which slot a date stands in, counted from the axis's first.</summary>
-    internal int SlotOf(double serial) => Number(serial, Unit, _date1904) - First;
+    /// <summary>Which slot a date stands in, counted from the axis's first; a number outside the calendar has the slot of its nearer end.</summary>
+    internal int SlotOf(double serial) => Number(Math.Clamp(serial, 0.0, EndOfDates - 1.0), Unit, _date1904) - First;
 
     /// <summary>
     /// The base unit of an axis that states none: the widest that keeps the two nearest dates apart (measured on
@@ -103,36 +103,41 @@ internal sealed class DateAxis
     }
 
     /// <summary>
-    /// The step the axis takes by itself where a slot is <paramref name="needed"/> times too narrow for a label set
-    /// on end: one day, two, a week, a month, two, then whole years — and as many months or years as it takes on an
-    /// axis that counts in those (measured, FS-05 §5.2).
+    /// The step the axis takes by itself: the least that leaves no more labels than there is room for (measured, FS-05
+    /// §5.2). An axis of days writes days — each, every second, or whole weeks of them — while it has fewer than fifteen
+    /// for each of its labels that would fit level, months while it has fewer than half a year, and else years.
     /// </summary>
-    internal DateStep StepFor(double needed) => Unit switch
+    /// <param name="labels">How many labels the axis has room for.</param>
+    /// <param name="words">How many it would have room for level, by the widest word of any.</param>
+    internal DateStep StepFor(int labels, int words)
     {
-        TimeUnit.Days => needed switch
+        double needed = (double)Count / labels;
+        return Unit switch
         {
-            <= 1.0 => new DateStep(1, TimeUnit.Days),
-            <= 2.0 => new DateStep(2, TimeUnit.Days),
-            <= 4.0 => new DateStep(7, TimeUnit.Days),
-            <= 30.0 => new DateStep(1, TimeUnit.Months),
-            <= 47.0 => new DateStep(2, TimeUnit.Months),
-            _ => new DateStep(Whole(needed / 365.0), TimeUnit.Years),
-        },
-        _ => new DateStep(Whole(needed), Unit),
-    };
+            TimeUnit.Days when Count < ChartDefaults.DaysALabel * words =>
+                new DateStep(needed <= 2.0 ? Whole(needed) : 7 * Whole(needed / 7.0), TimeUnit.Days),
+            TimeUnit.Days when Count < ChartDefaults.HalfYearALabel * words => new DateStep(Whole(needed / DaysAMonth), TimeUnit.Months),
+            TimeUnit.Days => new DateStep(Whole(needed / DaysAYear), TimeUnit.Years),
+            _ => new DateStep(Whole(needed), Unit),
+        };
+    }
 
     /// <summary>The step a file states, held to whole units no finer than the axis's own.</summary>
     internal DateStep StepOf(double count, TimeUnit? unit) =>
         unit is { } stated && stated > Unit ? new DateStep(Whole(count), stated) : new DateStep(Whole(count), Unit);
 
-    /// <summary>How many slots a step is long, taken together and at its shortest: a month counts 28 days there.</summary>
-    internal (double Mean, double Least) Slots(DateStep step) => (Unit, step.Unit) switch
+    /// <summary>How many slots a step is long, taken over the years.</summary>
+    internal double Slots(DateStep step) => step.Count * (Unit, step.Unit) switch
     {
-        (TimeUnit.Days, TimeUnit.Months) => (step.Count * 30.44, step.Count * 28.0),
-        (TimeUnit.Days, TimeUnit.Years) => (step.Count * 365.25, step.Count * 336.0),
-        (TimeUnit.Months, TimeUnit.Years) => (step.Count * 12.0, step.Count * 12.0),
-        _ => (step.Count, step.Count),
+        (TimeUnit.Days, TimeUnit.Months) => DaysAMonth,
+        (TimeUnit.Days, TimeUnit.Years) => DaysAYear,
+        (TimeUnit.Months, TimeUnit.Years) => 12.0,
+        _ => 1.0,
     };
+
+    private const double DaysAYear = 365.25;
+
+    private const double DaysAMonth = DaysAYear / 12.0;
 
     /// <summary>The slots the axis's major marks stand before, from its first date on, and the date of each.</summary>
     /// <param name="step">The step.</param>
@@ -176,7 +181,10 @@ internal sealed class DateAxis
         return number >= 10_000L * 12L ? EndOfDates : Serial(date.AddMonths((int)months), date1904);
     }
 
-    /// <summary>A serial's day in the calendar. The 1900 system's day 60, which no calendar has, is the first of March.</summary>
+    /// <summary>
+    /// A serial's day in the calendar. The 1900 system has a 29 February 1900, its day 60, which no calendar has: it is
+    /// taken for the first of March, and the days before it are counted from a day later.
+    /// </summary>
     private static DateTime Date(double serial, bool date1904)
     {
         double day = Math.Floor(serial) + (date1904 ? Epoch1904 : 0);

@@ -1149,6 +1149,46 @@ public sealed class ChartReaderTests
     }
 
     /// <summary>
+    /// §4.8: the shape and the size of a label's box are in its extension, and how its text stands in the box in the text
+    /// it states, else in its text properties. The chart's word on values past the axis is read, and absent means yes.
+    /// </summary>
+    [Fact]
+    public void The_box_of_a_label_and_the_word_on_values_past_the_axis_are_read()
+    {
+        const string C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
+        ChartSpace Chart(string after) => ChartRun.Model(Wrap($"""
+            <c:plotArea><c:barChart><c:ser><c:dLbls>
+            <c:dLbl><c:idx val="0"/>
+              <c:tx><c:rich><a:bodyPr rot="-5400000" vert="horz" wrap="none"/><a:p><a:r><a:t>own</a:t></a:r></a:p></c:rich></c:tx>
+              <c:txPr><a:bodyPr rot="0" vert="vert270" wrap="square"/><a:p/></c:txPr>
+              <c:showVal val="1"/>
+              <c:extLst><c:ext uri="x" xmlns:c15="{C15}">
+                <c15:spPr><a:prstGeom prst="wedgeEllipseCallout"><a:avLst/></a:prstGeom></c15:spPr>
+                <c15:layout><c:manualLayout><c:w val="0.25"/><c:h val="0.125"/></c:manualLayout></c15:layout>
+              </c:ext></c:extLst>
+            </c:dLbl>
+            <c:txPr><a:bodyPr rot="-60000000" vert="wordArtVert"/><a:p/></c:txPr>
+            <c:showVal val="1"/>
+            <c:extLst><c:ext uri="x" xmlns:c15="{C15}"><c15:spPr><a:prstGeom prst="wedgeRectCallout"/><a:noFill/></c15:spPr><c15:layout/></c:ext></c:extLst>
+            </c:dLbls></c:ser></c:barChart></c:plotArea>{after}
+            """)).ShouldNotBeNull();
+
+        ChartSpace chart = Chart("<c:showDLblsOverMax val=\"0\"/>");
+        DataLabels labels = chart.PlotArea.Plots[0].Series[0].Labels.ShouldNotBeNull();
+        labels.Shape.ShouldBe("wedgeRectCallout");
+        (labels.Size?.W, labels.Size?.H).ShouldBe((null, null));
+        labels.Body.ShouldBe(new TextBody(null, "wordArtVert", NoWrap: false));
+        DataLabels own = labels.Points.ShouldHaveSingleItem().Labels;
+        own.Shape.ShouldBe("wedgeEllipseCallout");
+        (own.Size.ShouldNotBeNull().W, own.Size.H).ShouldBe((0.25, 0.125));
+        own.Body.ShouldBe(new TextBody(-90.0, "horz", NoWrap: true), "the text's own word goes before the properties'");
+
+        chart.LabelsOverMax.ShouldBeFalse();
+        Chart("<c:showDLblsOverMax/>").LabelsOverMax.ShouldBeTrue();
+        Chart(string.Empty).LabelsOverMax.ShouldBeTrue();
+    }
+
+    /// <summary>
     /// §4.8: beside anything but a pie it is the labels' extension that asks for leader lines, while the element's own
     /// flag is 0; a run of nothing but a new line between two fields is a line's end.
     /// </summary>

@@ -72,6 +72,18 @@ public sealed record DataLabels(
     /// <summary>What <c>c:leaderLines</c> states its lines are drawn with, or <see langword="null"/>.</summary>
     public LineStyle? LeaderLine { get; init; }
 
+    /// <summary>
+    /// The shape of the label's box, a preset's name out of the extension's <c>c15:spPr</c>, or <see langword="null"/> for
+    /// the rectangle every label has.
+    /// </summary>
+    public string? Shape { get; init; }
+
+    /// <summary>The size the label's box was given by hand (<c>c15:layout</c>), or <see langword="null"/>.</summary>
+    public ManualLayout? Size { get; init; }
+
+    /// <summary>How the text stands in its box — the word of the label's own text, else of its text properties —, or <see langword="null"/>.</summary>
+    internal TextBody? Body { get; init; }
+
     /// <summary>§4.8: whether the element asks for labels — for its own points, or for one of them.</summary>
     /// <remarks>
     /// Every chart Excel saves carries a <c>c:dLbls</c> whose flags are all 0, on the plot: it asks for nothing,
@@ -88,6 +100,12 @@ public sealed record DataLabels(
         || ShowPercent == true
         || ShowLegendKey == true;
 }
+
+/// <summary>What an <c>a:bodyPr</c> says of how text stands in its box.</summary>
+/// <param name="TurnDeg">Its <c>@rot</c> in degrees, or <see langword="null"/> for none and for one past a quarter turn.</param>
+/// <param name="Vertical"><c>@vert</c>, verbatim, or <see langword="null"/>.</param>
+/// <param name="NoWrap">Whether <c>@wrap</c> is <c>none</c>.</param>
+internal sealed record TextBody(double? TurnDeg, string? Vertical, bool NoWrap);
 
 /// <summary>What one point states for its own label.</summary>
 /// <param name="Idx">The point's index in the series.</param>

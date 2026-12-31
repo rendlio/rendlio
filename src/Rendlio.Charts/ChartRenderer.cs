@@ -404,11 +404,11 @@ internal sealed partial class ChartPlanBuilder
     /// <remarks>
     /// Excel decides this before it knows how much room the other axis's labels take: it counts one line for
     /// those under the plot and nothing for those beside it, and beside long names it draws a value axis with
-    /// labels as near as 17 pt (measured, FS-05 §5).
+    /// labels as near as 17 pt (measured, FS-05 §5). An axis that shows no labels is counted as if it did.
     /// </remarks>
     private int DivisionsIn(IrRect body, AxisPlan? axis, AxisPlan? other, bool horizontal)
     {
-        if (axis is not { Labelled: true })
+        if (axis is null)
         {
             return ChartDefaults.MaxDivisions;
         }
@@ -991,6 +991,9 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>What <c>c:dispUnits</c> divides an axis's labels by, when that leaves numbers.</summary>
     private static double LabelDivisor(ValueScale scale, ChartAxis? axis) => axis?.DisplayUnits?.Divisor is { } unit
         && double.IsFinite(scale.Min / unit) && double.IsFinite(scale.Max / unit) ? unit : 1.0;
+
+    /// <summary>A value in that unit, or itself where it is so far past the axis's ends that the unit leaves no number of it.</summary>
+    private static double InUnit(double value, double unit) => value / unit is var part && double.IsFinite(part) ? part : value;
 
     /// <summary>
     /// §5: <c>@sourceLinked=1</c> or no <c>c:numFmt</c> at all → the <c>formatCode</c> of the first cached point

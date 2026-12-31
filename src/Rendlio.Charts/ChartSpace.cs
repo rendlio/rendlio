@@ -124,6 +124,12 @@ public sealed record ChartSpace(
     /// <summary>Whether shapes are drawn inside the chart (<c>c:userShapes</c>), which nothing here draws.</summary>
     public bool StatesUserShapes { get; init; }
 
+    /// <summary>
+    /// <c>c:showDLblsOverMax/@val</c>, and <see langword="true"/> when absent: whether a value outside the stated ends of
+    /// its axis keeps its data label (FS-05 §4.8). Excel writes 0.
+    /// </summary>
+    public bool LabelsOverMax { get; init; } = true;
+
     /// <summary><c>c:view3D/c:rotY/@val</c> in degrees, or <see langword="null"/>: where a 3-D pie's first slice starts.</summary>
     public double? RotationY { get; init; }
 }

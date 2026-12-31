@@ -435,8 +435,12 @@ public static class ChartReader
                 StatesEffects = _effects,
                 StatesUserShapes = userShapes,
                 RotationY = _rotationY,
+                LabelsOverMax = _labelsOverMax,
             };
         }
+
+        /// <summary>Whether a value outside a stated scale keeps its data label (<c>c:showDLblsOverMax</c>).</summary>
+        private bool _labelsOverMax = true;
 
         private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks)
             ReadChart(XmlReader reader)
@@ -487,6 +491,10 @@ public static class ChartReader
 
                     case "dispBlanksAs":
                         blanks = Blanks(reader.GetAttribute("val"));
+                        return false;
+
+                    case "showDLblsOverMax":
+                        _labelsOverMax = ChartXml.Flag(reader) ?? true;
                         return false;
 
                     default:
@@ -1694,6 +1702,8 @@ public static class ChartReader
             LineStyle? line = null;
             bool? leaders = null;
             LineStyle? leaderLine = null;
+            TextBody? body = null;
+            LabelExtension extension = new();
 
             ChartXml.Children(reader, () =>
             {
@@ -1727,7 +1737,7 @@ public static class ChartReader
                         return false;
 
                     case "tx":
-                        runs ??= ReadLabelText(reader);
+                        runs ??= ReadLabelText(reader, stated => body = stated);
                         return true;
 
                     case "layout":
@@ -1749,8 +1759,8 @@ public static class ChartReader
                     case "extLst":
                         // Beside anything but a pie it is the extension that asks for leader lines, and the element's
                         // own flag says no.
-                        (bool cells, bool? lines, LineStyle? look) = ReadLabelExtension(reader);
-                        (range, leaders, leaderLine) = (range || cells, lines ?? leaders, look ?? leaderLine);
+                        extension = ReadLabelExtension(reader);
+                        (range, leaders, leaderLine) = (range || extension.Cells, extension.Leaders ?? leaders, extension.LeaderLine ?? leaderLine);
                         return true;
 
                     case "showLegendKey":
@@ -1791,7 +1801,7 @@ public static class ChartReader
                         return false;
 
                     case "txPr":
-                        txPr = ChartStyleReader.ReadTextProperties(reader, theme);
+                        txPr = ChartStyleReader.ReadTextProperties(reader, theme, stated => body ??= stated);
                         return true;
 
                     default:
@@ -1821,11 +1831,16 @@ public static class ChartReader
                 Line = line,
                 ShowLeaderLines = leaders,
                 LeaderLine = leaderLine,
+                Shape = extension.Shape,
+                Size = extension.Size,
+                Body = body,
             };
         }
 
         /// <summary>The <c>c:rich</c> text a single label states in place of its parts, fields and all.</summary>
-        private IReadOnlyList<ChartTextRun>? ReadLabelText(XmlReader reader)
+        /// <param name="reader">A reader positioned on the <c>c:tx</c>.</param>
+        /// <param name="body">Told how it stands in the label's box.</param>
+        private IReadOnlyList<ChartTextRun>? ReadLabelText(XmlReader reader, Action<TextBody> body)
         {
             IReadOnlyList<ChartTextRun>? runs = null;
             ChartXml.Children(reader, () =>
@@ -1835,19 +1850,33 @@ public static class ChartReader
                     return false;
                 }
 
-                runs = ChartStyleReader.ReadRichText(reader, theme, fields: true);
+                runs = ChartStyleReader.ReadRichText(reader, theme, fields: true, body: body);
                 return true;
             });
 
             return runs;
         }
 
-        /// <summary>What the extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> states: that the labels come from cells, and leader lines.</summary>
-        private (bool Cells, bool? Leaders, LineStyle? LeaderLine) ReadLabelExtension(XmlReader reader)
+        /// <summary>What the 2012 extension of a <c>c:dLbls</c> or a <c>c:dLbl</c> states.</summary>
+        /// <param name="Cells">That the labels come from cells.</param>
+        /// <param name="Leaders">Whether they have leader lines, or <see langword="null"/>.</param>
+        /// <param name="LeaderLine">What those are drawn with, or <see langword="null"/>.</param>
+        /// <param name="Shape">The shape of their box, or <see langword="null"/>.</param>
+        /// <param name="Size">How large that is, or <see langword="null"/>.</param>
+        private sealed record LabelExtension(
+            bool Cells = false,
+            bool? Leaders = null,
+            LineStyle? LeaderLine = null,
+            string? Shape = null,
+            ManualLayout? Size = null);
+
+        private LabelExtension ReadLabelExtension(XmlReader reader)
         {
             bool cells = false;
             bool? leaders = null;
             LineStyle? line = null;
+            string? shape = null;
+            ManualLayout? size = null;
             ChartXml.Children(reader, () =>
             {
                 ChartXml.Children(reader, () =>
@@ -1865,6 +1894,21 @@ public static class ChartReader
                         line ??= ReadLine(reader);
                         return true;
                     }
+                    else if (Is2012(reader, "spPr"))
+                    {
+                        ChartXml.Children(reader, () =>
+                        {
+                            shape ??= reader.LocalName is "prstGeom" ? reader.GetAttribute("prst") : null;
+                            return false;
+                        });
+
+                        return true;
+                    }
+                    else if (Is2012(reader, "layout"))
+                    {
+                        size ??= ReadLayout(reader);
+                        return true;
+                    }
 
                     return false;
                 });
@@ -1872,7 +1916,7 @@ public static class ChartReader
                 return true;
             });
 
-            return (cells, leaders, line);
+            return new LabelExtension(cells, leaders, line, shape, size);
         }
 
         /// <summary>

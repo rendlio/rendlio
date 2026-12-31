@@ -258,13 +258,14 @@ internal static class ChartStyleReader
     /// </summary>
     /// <param name="reader">A reader positioned on the text-properties element.</param>
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
+    /// <param name="body">Told what its <c>a:bodyPr</c> states.</param>
     /// <returns>The properties, or <see langword="null"/> when the element states none of them.</returns>
     /// <remarks>
     /// The <em>first</em> <c>a:defRPr</c>: a <c>c:txPr</c>'s paragraphs are one text body and
     /// FS-05 §7 treats it as one set of defaults, so a body whose second paragraph disagrees with
     /// its first states nothing §7 has a rule for and the first is what it asked for first.
     /// </remarks>
-    internal static TextProps? ReadTextProperties(XmlReader reader, ResolvedTheme? theme)
+    internal static TextProps? ReadTextProperties(XmlReader reader, ResolvedTheme? theme, Action<TextBody>? body = null)
     {
         double? rotation = null;
         TextProps? run = null;
@@ -281,6 +282,7 @@ internal static class ChartStyleReader
                 rotation = ChartXml.Integer(reader.GetAttribute("rot")) is { } units
                     ? units / UnitsPerDegree
                     : null;
+                body?.Invoke(ReadBody(reader));
                 return false;
             }
 
@@ -305,6 +307,7 @@ internal static class ChartStyleReader
     /// <param name="theme">The workbook's resolved theme, or <see langword="null"/>.</param>
     /// <param name="turn">Told the turn its <c>a:bodyPr</c> states (<see cref="ChartTitle.TurnDeg"/>).</param>
     /// <param name="fields">Whether an <c>a:fld</c> is a run too, marked as the field it is — a data label's text.</param>
+    /// <param name="body">Told what its <c>a:bodyPr</c> states.</param>
     /// <returns>The runs; empty when the element carries none.</returns>
     /// <remarks>
     /// In a title <c>a:r</c> children only. An <c>a:fld</c> carries an <c>a:t</c> too, but it is a field whose
@@ -312,7 +315,7 @@ internal static class ChartStyleReader
     /// <c>c:title/c:tx/c:rich</c> runs" — so reading one would put a stale cached value on the
     /// page under a rule that does not name it (FS-05 <b>Open 16</b>).
     /// </remarks>
-    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme, Action<double?>? turn = null, bool fields = false)
+    internal static IReadOnlyList<ChartTextRun> ReadRichText(XmlReader reader, ResolvedTheme? theme, Action<double?>? turn = null, bool fields = false, Action<TextBody>? body = null)
     {
         List<ChartTextRun> runs = [];
 
@@ -321,6 +324,7 @@ internal static class ChartStyleReader
             if (IsDrawingMl(reader) && reader.LocalName is "bodyPr")
             {
                 turn?.Invoke(ReadTurn(reader));
+                body?.Invoke(ReadBody(reader));
                 return false;
             }
 
@@ -385,14 +389,17 @@ internal static class ChartStyleReader
         return runs;
     }
 
+    /// <summary>What an <c>a:bodyPr</c> says of how a data label's text stands in its box.</summary>
+    private static TextBody ReadBody(XmlReader reader) =>
+        new(StatedTurn(reader), reader.GetAttribute("vert"), reader.GetAttribute("wrap") is "none");
+
     /// <summary>
     /// The turn an <c>a:bodyPr</c> states: its <c>@rot</c> — but an angle past a quarter turn, which is what
     /// Excel's own <c>-60000000</c> is, states none — and the quarter turn a <c>@vert</c> adds.
     /// </summary>
     private static double? ReadTurn(XmlReader reader)
     {
-        double? turn = ChartXml.Integer(reader.GetAttribute("rot")) / UnitsPerDegree;
-        turn = Math.Abs(turn ?? 0.0) > 90.0 ? null : turn;
+        double? turn = StatedTurn(reader);
         return reader.GetAttribute("vert") switch
         {
             null or "horz" => turn,
@@ -401,6 +408,10 @@ internal static class ChartStyleReader
             _ => double.NaN,
         };
     }
+
+    /// <summary>An <c>a:bodyPr</c>'s <c>@rot</c> in degrees, or <see langword="null"/> for none and for one past a quarter turn.</summary>
+    private static double? StatedTurn(XmlReader reader) =>
+        ChartXml.Integer(reader.GetAttribute("rot")) / UnitsPerDegree is { } turn && Math.Abs(turn) <= 90.0 ? turn : null;
 
     /// <summary>A run's own properties over its paragraph's, attribute by attribute.</summary>
     private static TextProps? Over(TextProps? own, TextProps? defaults)
