@@ -160,10 +160,10 @@ namespace Rendlio.Engine;
 /// pattern's or a dash's preset, an arrowhead's type, and the guide formula W4210 names when it
 /// could not evaluate it. A text body is graded from its markup and never quoted: FS-19 §7's
 /// <c>F-LAY-textbox</c> details and W4209's readings are compile-time constants too, so no character
-/// a body holds reaches a string (FS-09 §5). The print-settings pass adds two markup tokens and no
-/// channel: <c>W3016</c> quotes <c>@cellComments</c>' value, and <c>W3019</c> the <c>&amp;</c>
-/// sequence a <c>headerFooter</c> string states that §11.1 could not parse — an attribute and
-/// characters of the worksheet part, neither of them in <c>sheetData</c>. The format-code pass reads
+/// a body holds reaches a string (FS-09 §5). The print-settings pass adds markup and no channel:
+/// <c>W3016</c> quotes <c>@cellComments</c>' value, <c>W3008</c> the name of the media part of a
+/// header's picture and <c>W3023</c> its place and the attributes left out — none of it in
+/// <c>sheetData</c>, and no character of a header or footer. The format-code pass reads
 /// a cell's value for one bit, whether it is blank, and publishes the modifier <c>W2102</c> names
 /// out of a code in <c>styles.xml</c>, at the first cell that carried the code — a sheet and a
 /// reference, two of the kinds FS-09 §2's own shape requires.
@@ -476,7 +476,7 @@ public static class WorkbookInspection
                 // the header/footer strings §11.3's two attributes make selectable.
                 // It resolves §5 and reads §11.1's strings and stops there — no print region, no
                 // pagination — because everything past that is a statement about pages.
-                PrintSettingsInspection.Classify(sheet, report);
+                PrintSettingsInspection.Classify(sheet, pictures, report);
 
                 // FS-02's format codes, the last of stage 4's passes (RE-1458). A CJK era, Thai
                 // calendar or unrecognised bracketed modifier is decided while a code is COMPILED,

@@ -18,27 +18,20 @@ namespace Rendlio.Layout;
 /// sees the string exactly as <c>Rendlio.Ooxml</c> read it.
 /// </para>
 /// <para>
-/// <b>What is reported here, and why here.</b> Three of the nine rules deviate from faithful
-/// rendering, and each deviation is decided in this pass, so each is written to the report in this
-/// pass (FS-00 §3 R2): rule 6's unparseable <c>&amp;K</c> form (W3019, <c>F-LAY-hf</c>
-/// <c>approximated</c>), §11.2's <c>&amp;Z</c> (W3020, <c>F-LAY-hf-path</c> <c>unsupported</c>) and
-/// §11.2's <c>&amp;G</c> (W3008, <c>F-LAY-hf-picture</c> <c>unsupported</c>). Rule 8's lenient
-/// <c>&amp;x</c> is <em>not</em> reported: §11.1 states it as the grammar's own rule ("lenient,
-/// matches observed Excel tolerance"), so dropping the ampersand is faithful rendering and the
-/// W3xxx table has no code for it. The cadence follows from where the call sits: the caller
-/// tokenises a string once per sheet and per variant it selects, so each entry is raised once per
-/// occurrence in a string that is actually used, never once per page.
+/// <b>What is reported here.</b> §11.2's <c>&amp;Z</c> alone (W3020, <c>F-LAY-hf-path</c>
+/// <c>unsupported</c>): this pass is where it is decided that nothing prints for it. The caller tokenises
+/// a string once per sheet and per variant it selects, so the entry is raised once per occurrence in a
+/// string that is used, never once per page. Every other rule does what Excel does with the same
+/// characters, a <c>&amp;K</c> that names no colour included, so none of them owes an entry; what
+/// becomes of a <c>&amp;G</c> is known to who draws the picture.
 /// </para>
 /// <para>
 /// <b>The edges §11.1 does not word</b> are read as follows, and recorded as FS-03 <b>OPEN-37</b>
 /// rather than settled here: an <c>&amp;"…"</c> with no comma names a family and no style, which
 /// rule 3's "unknown style string → Regular" covers; an <c>&amp;"…"</c> with no closing quote is
 /// rule 8's <c>&amp;x</c> with <c>x = "</c>; an empty family — <c>&amp;",Bold"</c> — is the default
-/// family, since a request with no family is one FS-06 §1 refuses outright; a trailing lone
-/// <c>&amp;</c> is dropped, rule 8 with no <c>x</c> to keep; and an unparseable <c>&amp;K</c>'s
-/// literal is the ampersand's next six characters at most, stopping at the next <c>&amp;</c> or
-/// line break — six because both forms rule 6 names are six characters long, and stopping at the
-/// next escape so that the literal cannot swallow a field code that follows it.
+/// family, since a request with no family is one FS-06 §1 refuses outright; and a trailing lone
+/// <c>&amp;</c> is dropped, rule 8 with no <c>x</c> to keep.
 /// </para>
 /// </remarks>
 internal static class HeaderFooterTokenizer
@@ -55,19 +48,15 @@ internal static class HeaderFooterTokenizer
     /// <summary>How many characters an <c>&amp;K</c> form is, in both spellings rule 6 names.</summary>
     private const int ColorFormLength = 6;
 
-    /// <summary>The detail beside an <c>F-LAY-hf</c> <c>approximated</c> occurrence for W3019.</summary>
-    internal const string UnparseableSequenceDetail =
-        "A header/footer &K colour sequence is neither six hex digits nor a theme form FS-03 OPEN-14 "
-        + "has closed; it is rendered as literal text without its ampersand (FS-03 §11.1 rule 6).";
+    /// <summary>The theme's twelve colours; Excel reads a number beyond them as the first (rule 6).</summary>
+    private const int ThemeColorCount = 12;
+
+    /// <summary>The largest tint; Excel reads one beyond it as none (rule 6).</summary>
+    private const int MaxTintPercent = 100;
 
     /// <summary>The detail beside an <c>F-LAY-hf-path</c> <c>unsupported</c> occurrence for W3020.</summary>
     internal const string PathFieldDetail =
         "The &Z file-path field is M4; it expands to nothing until then (FS-03 §11.2).";
-
-    /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>unsupported</c> occurrence for W3008.</summary>
-    internal const string PictureFieldDetail =
-        "The &G header/footer picture (legacyDrawingHF) is M4; nothing is drawn for it until then "
-        + "(FS-03 §11.2).";
 
     /// <summary>Tokenises one header or footer string (FS-03 §11.1).</summary>
     /// <param name="text">The string, verbatim from <see cref="HeaderFooterSpec"/>.</param>
@@ -176,7 +165,7 @@ internal static class HeaderFooterTokenizer
                     break;
 
                 case 'K':
-                    at = Color(text, at, state, report, location);
+                    at = Color(text, at, state);
                     break;
 
                 case 'P':
@@ -212,15 +201,17 @@ internal static class HeaderFooterTokenizer
                     // §11.2: M4. The token is kept so the stream is faithful to the string; the
                     // expander renders it empty, and the deviation is recorded here, once per
                     // occurrence in a string the sheet uses.
-                    Warn(report, LayoutWarnings.PathFieldEmpty, [], location);
+                    report.Warn(
+                        LayoutWarnings.PathFieldEmpty,
+                        LayoutWarnings.Severity(LayoutWarnings.PathFieldEmpty),
+                        [],
+                        location);
                     report.Add(Features.F_LAY_HfPath, FeatureStatus.Unsupported, location, PathFieldDetail);
                     state.Add(new HeaderFooterFieldToken(HeaderFooterField.Path));
                     at += 2;
                     break;
 
                 case 'G':
-                    Warn(report, LayoutWarnings.HeaderFooterPictureNotRendered, [], location);
-                    report.Add(Features.F_LAY_HfPicture, FeatureStatus.Unsupported, location, PictureFieldDetail);
                     state.Add(new HeaderFooterFieldToken(HeaderFooterField.Picture));
                     at += 2;
                     break;
@@ -306,36 +297,67 @@ internal static class HeaderFooterTokenizer
     }
 
     /// <summary>
-    /// Rule 6: <c>&amp;K</c> + six hex digits is a colour; anything else is rendered literally minus
-    /// the ampersand, with W3019 (OPEN-14's fallback).
+    /// Rule 6: a theme colour, a colour of six letters and digits, or, for anything else, the code alone
+    /// is dropped and what follows it is text.
     /// </summary>
-    private static int Color(string text, int at, TokenizerState state, ReportBuilder report, ReportLocation location)
+    private static int Color(string text, int at, TokenizerState state)
     {
         int start = at + 2;
-        if (start + ColorFormLength <= text.Length && IsHex(text.AsSpan(start, ColorFormLength)))
+        ReadOnlySpan<char> rest = text.AsSpan(start);
+        if (rest.Length < ColorFormLength)
         {
-            uint rgb = uint.Parse(text.AsSpan(start, ColorFormLength), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-            state.Add(new HeaderFooterColorToken(Rgba.FromRgb(rgb)));
+            // Too near the end of the string for a colour: Excel goes back to black and prints the rest.
+            state.Add(new HeaderFooterColorToken(HeaderFooterComposer.DefaultColor));
+            return start;
+        }
+
+        ReadOnlySpan<char> form = rest[..ColorFormLength];
+        if (IsThemeForm(form))
+        {
+            int theme = int.Parse(form[..2], NumberStyles.None, CultureInfo.InvariantCulture);
+            int tint = int.Parse(form[3..], NumberStyles.None, CultureInfo.InvariantCulture);
+            state.Add(new HeaderFooterThemeColorToken(
+                theme < ThemeColorCount ? theme : 0,
+                tint > MaxTintPercent ? 0 : form[2] == '-' ? -tint : tint));
             return start + ColorFormLength;
         }
 
-        // The sequence the warning quotes: the ampersand, the K, and at most six characters after
-        // them, stopping short of the next escape or line break so the literal cannot swallow a
-        // field code that happens to follow (OPEN-37).
-        int end = start;
-        while (end < text.Length && end - start < ColorFormLength && text[end] != '&' && text[end] != '\n')
+        if (IsLettersAndDigits(form))
         {
-            end++;
+            state.Add(new HeaderFooterColorToken(Rgba.FromRgb(Channel(form, 0), Channel(form, 2), Channel(form, 4))));
+            return start + ColorFormLength;
         }
 
-        string sequence = text[at..end];
-        Warn(report, LayoutWarnings.UnparseableHeaderFooterSequence, [sequence], location);
-        report.Add(Features.F_LAY_Hf, FeatureStatus.Approximated, location, UnparseableSequenceDetail);
-
-        // "rendered as literal text minus the &".
-        state.Append(sequence.AsSpan(1));
-        return end;
+        return start;
     }
+
+    /// <summary><c>04-024</c>: two digits, a sign, three digits.</summary>
+    private static bool IsThemeForm(ReadOnlySpan<char> form) =>
+        char.IsAsciiDigit(form[0])
+        && char.IsAsciiDigit(form[1])
+        && form[2] is '+' or '-'
+        && char.IsAsciiDigit(form[3])
+        && char.IsAsciiDigit(form[4])
+        && char.IsAsciiDigit(form[5]);
+
+    private static bool IsLettersAndDigits(ReadOnlySpan<char> form)
+    {
+        foreach (char c in form)
+        {
+            if (!char.IsLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Two characters as Excel reads them: hexadecimal, and letters past F by the same rule.</summary>
+    private static byte Channel(ReadOnlySpan<char> form, int at) =>
+        unchecked((byte)((Digit(form[at]) << 4) | Digit(form[at + 1])));
+
+    private static int Digit(char c) => char.IsAsciiDigit(c) ? c - '0' : c - 'A' + 10;
 
     /// <summary>§11.2: <c>&amp;P</c>, and <c>&amp;P+n</c>/<c>&amp;P-n</c> with the digits read greedily.</summary>
     private static int PageNumber(string text, int at, TokenizerState state)
@@ -363,22 +385,6 @@ internal static class HeaderFooterTokenizer
         return next;
     }
 
-    private static bool IsHex(ReadOnlySpan<char> span)
-    {
-        foreach (char c in span)
-        {
-            if (!char.IsAsciiHexDigit(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static void Warn(ReportBuilder report, string code, IReadOnlyList<object?> args, ReportLocation location) =>
-        report.Warn(code, LayoutWarnings.Severity(code), args, location);
-
     /// <summary>The pass's state: three streams, the current one, and the literal run being built.</summary>
     private sealed class TokenizerState
     {
@@ -389,8 +395,6 @@ internal static class HeaderFooterTokenizer
         private HeaderFooterSection _section = HeaderFooterSection.Center;
 
         internal void Append(char c) => _pending.Append(c);
-
-        internal void Append(ReadOnlySpan<char> text) => _pending.Append(text);
 
         internal void Add(HeaderFooterToken token)
         {

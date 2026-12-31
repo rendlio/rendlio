@@ -101,58 +101,79 @@ public sealed class HeaderFooterTokenizerTests
     [Theory]
     [InlineData("&KFF0000", 0xFF, 0x00, 0x00)]
     [InlineData("&kff0000", 0xFF, 0x00, 0x00)]
-    [InlineData("&K1a2B3c", 0x1A, 0x2B, 0x3C)]
+    [InlineData("&K1A2B3C", 0x1A, 0x2B, 0x3C)]
     public void K_plus_six_hex_digits_is_an_sRGB_colour(string text, int r, int g, int b)
     {
-        // Rule 6, first half; hex digits in either case, opaque (FS-00 §6: colours are sRGB).
+        // Rule 6, first half; opaque (FS-00 §6: colours are sRGB).
         Tokenize(text).Center.ShouldBe([new HeaderFooterColorToken(Rgba.FromRgb((byte)r, (byte)g, (byte)b))]);
     }
 
-    [Fact]
-    public void A_K_sequence_that_is_not_six_hex_digits_is_literal_text_minus_the_ampersand_with_W3019()
+    [Theory]
+    [InlineData("&K04-024", 4, -24)]
+    [InlineData("&K04+024", 4, 24)]
+    [InlineData("&K00+000", 0, 0)]
+    [InlineData("&K11-100", 11, -100)]
+    [InlineData("&K12-050", 0, -50)]
+    [InlineData("&K99+050", 0, 50)]
+    [InlineData("&K04-101", 4, 0)]
+    [InlineData("&k04-024", 4, -24)]
+    public void K_with_two_digits_a_sign_and_three_digits_is_a_theme_colour_and_its_tint(string text, int theme, int tint)
     {
-        // Rule 6, second half (OPEN-14): "unparseable &K sequences render as literal text minus the
-        // &, W3019". The theme form is six characters after the K, so the literal is "K01+000".
+        // Rule 6: a number past the theme's twelve is the first, a tint past the whole is none.
+        Tokenize(text + "Page").Center.ShouldBe([new HeaderFooterThemeColorToken(theme, tint), new HeaderFooterTextToken("Page")]);
+    }
+
+    [Theory]
+    [InlineData("&KGGGGGG", 0x10, 0x10, 0x10)]
+    [InlineData("&KZZ00FF", 0x33, 0x00, 0xFF)]
+    [InlineData("&KZZ9z01", 0x33, 0xD3, 0x01)]
+    [InlineData("&K1c344a", 0x3C, 0x34, 0x6A)]
+    public void K_with_six_letters_or_digits_is_read_as_hexadecimal_even_where_it_is_none(string text, int r, int g, int b)
+    {
+        // Excel's own colours, and it reads a small letter as another digit than the capital.
+        Tokenize(text + "x").Center.ShouldBe([new HeaderFooterColorToken(Rgba.FromRgb((byte)r, (byte)g, (byte)b)), new HeaderFooterTextToken("x")]);
+    }
+
+    [Theory]
+    [InlineData("&K04-02 after", "04-02 after")]
+    [InlineData("&K04024- after", "04024- after")]
+    [InlineData("&K#FF0000 after", "#FF0000 after")]
+    public void Any_other_K_is_dropped_alone_and_the_colour_stays(string text, string rest)
+    {
+        // Rule 6's last case, and nothing to report: Excel prints the same text.
         ReportBuilder report = LayoutReport.Builder();
-        TokenizedHeaderFooter tokens = HeaderFooterTokenizer.Tokenize("&K01+000 after", report, AtSheet);
 
-        tokens.Center.ShouldBe([new HeaderFooterTextToken("K01+000 after")]);
-
+        HeaderFooterTokenizer.Tokenize(text, report, AtSheet).Center.ShouldBe([new HeaderFooterTextToken(rest)]);
         CompatibilityReport built = LayoutReport.Seal(report);
-        ReportWarning warning = built.Warnings(LayoutWarnings.UnparseableHeaderFooterSequence).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Unparseable header/footer sequence '&K01+000' rendered literally");
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Location.ShouldBe(AtSheet);
+        built.Warnings.ShouldBeEmpty();
+        built.Features.ShouldBeEmpty();
+    }
 
-        FeatureEntry entry = built.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldNotBeNull();
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(HeaderFooterTokenizer.UnparseableSequenceDetail);
+    [Theory]
+    [InlineData("&KZZ&P", "ZZ")]
+    [InlineData("&K9", "9")]
+    public void K_with_fewer_than_six_characters_left_goes_back_to_black(string text, string rest)
+    {
+        IReadOnlyList<HeaderFooterToken> tokens = Tokenize(text).Center;
+
+        tokens[0].ShouldBe(new HeaderFooterColorToken(HeaderFooterComposer.DefaultColor));
+        tokens[1].ShouldBe(new HeaderFooterTextToken(rest));
+        tokens.Count.ShouldBe(text.EndsWith("&P", StringComparison.Ordinal) ? 3 : 2);
     }
 
     [Fact]
-    public void An_unparseable_K_sequence_stops_at_the_next_escape_or_line_break()
+    public void Two_codes_side_by_side_are_two_codes()
     {
-        // OPEN-37: the literal is at most six characters and never swallows the field code after it.
-        ReportBuilder report = LayoutReport.Builder();
-        TokenizedHeaderFooter tokens = HeaderFooterTokenizer.Tokenize("&KZZ&P\n&K9\nx", report, AtSheet);
-
-        tokens.Center.ShouldBe(
+        // The code of the colour takes its own six characters and none of the next code.
+        Tokenize("&K04-024&Bdark&K1C344A&12x").Center.ShouldBe(
         [
-            new HeaderFooterTextToken("KZZ"),
-            new HeaderFooterFieldToken(HeaderFooterField.PageNumber),
-            HeaderFooterLineBreakToken.Instance,
-            new HeaderFooterTextToken("K9"),
-            HeaderFooterLineBreakToken.Instance,
+            new HeaderFooterThemeColorToken(4, -24),
+            new HeaderFooterToggleToken(HeaderFooterToggle.Bold),
+            new HeaderFooterTextToken("dark"),
+            new HeaderFooterColorToken(Rgba.FromRgb(0x1C, 0x34, 0x4A)),
+            new HeaderFooterSizeToken(12),
             new HeaderFooterTextToken("x"),
         ]);
-
-        LayoutReport.Seal(report).Warnings(LayoutWarnings.UnparseableHeaderFooterSequence)
-            .Select(static warning => warning.Message)
-            .ShouldBe(
-            [
-                "Unparseable header/footer sequence '&KZZ' rendered literally",
-                "Unparseable header/footer sequence '&K9' rendered literally",
-            ]);
     }
 
     [Theory]
@@ -213,23 +234,13 @@ public sealed class HeaderFooterTokenizerTests
     }
 
     [Fact]
-    public void The_picture_field_is_kept_as_a_token_and_reported_as_the_M4_gap_it_is()
+    public void The_picture_field_is_a_token_and_nothing_is_said_of_it_here()
     {
-        // §11.2: "&G header/footer picture from legacyDrawingHF — M4; until then W3008 warn, feature
-        // unsupported".
+        // What it stands for is asked of the sheet, not of the string (HeaderFooterResolutionTests).
         ReportBuilder report = LayoutReport.Builder();
-        TokenizedHeaderFooter tokens = HeaderFooterTokenizer.Tokenize("&G", report, AtSheet);
 
-        tokens.Center.ShouldBe([new HeaderFooterFieldToken(HeaderFooterField.Picture)]);
-
-        CompatibilityReport built = LayoutReport.Seal(report);
-        ReportWarning warning = built.Warnings(LayoutWarnings.HeaderFooterPictureNotRendered).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("Header/footer picture (&G) not rendered until M4");
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-
-        FeatureEntry entry = built.Feature(Features.F_LAY_HfPicture, FeatureStatus.Unsupported).ShouldNotBeNull();
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(HeaderFooterTokenizer.PictureFieldDetail);
+        HeaderFooterTokenizer.Tokenize("&G", report, AtSheet).Center.ShouldBe([new HeaderFooterFieldToken(HeaderFooterField.Picture)]);
+        LayoutReport.Seal(report).Features.ShouldBeEmpty();
     }
 
     [Theory]

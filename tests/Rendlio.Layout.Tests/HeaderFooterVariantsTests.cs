@@ -7,7 +7,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <see cref="HeaderFooterVariants"/> against FS-03 §11.3: the logical counter across a print job,
-/// its restart at a sheet's <c>firstPageNumber</c>, and the per-page choice between the three pairs.
+/// its restart at a sheet's <c>firstPageNumber</c>, and the choice between the three pairs by a page's place.
 /// </summary>
 public sealed class HeaderFooterVariantsTests
 {
@@ -75,37 +75,30 @@ public sealed class HeaderFooterVariantsTests
     }
 
     [Theory]
-    [InlineData(false, false, 1, 1, "Odd")]
-    [InlineData(false, false, 2, 2, "Odd")]
-    [InlineData(false, false, 1, 10, "Odd")]
-    [InlineData(true, false, 1, 1, "First")]
-    [InlineData(true, false, 2, 2, "Odd")]
-    [InlineData(true, false, 1, 10, "First")]
-    [InlineData(false, true, 1, 1, "Odd")]
-    [InlineData(false, true, 1, 10, "Even")]
-    [InlineData(false, true, 2, 2, "Even")]
-    [InlineData(false, true, 3, 3, "Odd")]
-    [InlineData(true, true, 1, 10, "First")]
-    [InlineData(true, true, 2, 11, "Odd")]
-    [InlineData(true, true, 3, 12, "Even")]
-    [InlineData(false, true, 1, 0, "Even")]
-    [InlineData(false, true, 1, -3, "Odd")]
-    public void The_variant_is_first_for_the_sheets_page_1_else_by_the_logical_numbers_parity(
+    [InlineData(false, false, 1, "Odd")]
+    [InlineData(false, false, 2, "Odd")]
+    [InlineData(true, false, 1, "First")]
+    [InlineData(true, false, 2, "Odd")]
+    [InlineData(true, false, 3, "Odd")]
+    [InlineData(false, true, 1, "Odd")]
+    [InlineData(false, true, 2, "Even")]
+    [InlineData(false, true, 3, "Odd")]
+    [InlineData(true, true, 1, "First")]
+    [InlineData(true, true, 2, "Even")]
+    [InlineData(true, true, 3, "Odd")]
+    public void The_variant_goes_by_the_papers_place_in_the_whole_print(
         bool differentFirst,
         bool differentOddEven,
-        int pageInSheet,
-        int logical,
+        int place,
         string expected)
     {
-        // §11.3's second bullet, row by row. The (false, true, 1, 10) row is the one that separates
-        // "logical" from "sheet-relative": the sheet's first page is even.
         HeaderFooterSpec spec = HeaderFooterSpec.Defaults with
         {
             DifferentFirst = differentFirst,
             DifferentOddEven = differentOddEven,
         };
 
-        HeaderFooterVariants.Select(spec, pageInSheet, logical).ShouldBe(Enum.Parse<HeaderFooterVariant>(expected));
+        HeaderFooterVariants.Select(spec, place).ShouldBe(Enum.Parse<HeaderFooterVariant>(expected));
     }
 
     [Fact]
@@ -125,8 +118,8 @@ public sealed class HeaderFooterVariantsTests
     public void Invalid_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.LogicalNumbers(null!));
-        Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.Select(null!, 1, 1));
-        Should.Throw<ArgumentOutOfRangeException>(() => HeaderFooterVariants.Select(HeaderFooterSpec.Defaults, 0, 1));
+        Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.Select(null!, 1));
+        Should.Throw<ArgumentOutOfRangeException>(() => HeaderFooterVariants.Select(HeaderFooterSpec.Defaults, 0));
         Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.Header(null!, HeaderFooterVariant.Odd));
         Should.Throw<ArgumentNullException>(() => HeaderFooterVariants.Footer(null!, HeaderFooterVariant.Odd));
         Should.Throw<ArgumentOutOfRangeException>(() => HeaderFooterVariants.Header(HeaderFooterSpec.Defaults, (HeaderFooterVariant)9));

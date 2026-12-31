@@ -29,7 +29,8 @@ internal sealed record LayoutFixtureRunResult(
     WorkbookModel Workbook,
     CompatibilityReport ParseReport,
     IReadOnlyList<PageSetupRunResult> Sheets,
-    StyleTable Styles)
+    StyleTable Styles,
+    ResolvedTheme? Theme)
 {
     /// <summary>One sheet's resolution, by the name the workbook gives it.</summary>
     /// <param name="name">The sheet name.</param>
@@ -120,6 +121,7 @@ internal static class LayoutFixtureRun
         var parse = new ReportBuilder(ParseMessages);
         WorkbookModel workbook;
         StyleTable styles;
+        ResolvedTheme? theme;
 
         using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
         using (var bytes = new MemoryStream(container, writable: false))
@@ -132,7 +134,7 @@ internal static class LayoutFixtureRun
             // The style table is read beside the workbook because FS-03 §4.2(b) and §6 consume it and
             // WorkbookModel does not carry one (FS-01 §4.1 lists the member and the model omits it
             // until the styles front lands it). The same two calls CfRun makes, in the same order.
-            ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, parse);
+            theme = ThemeReader.Read(package, graph, governor, parse);
             styles = StyleTableReader.Read(package, graph, governor, parse, theme);
 
             // workbook.xml names the sheets; the print markup lives in each worksheet part, so the
@@ -194,7 +196,8 @@ internal static class LayoutFixtureRun
             workbook,
             parse.Build(Envelope(container)),
             [.. workbook.Sheets.Select(static sheet => PageSetupRun.Resolve(sheet))],
-            styles);
+            styles,
+            theme);
     }
 
     private static ReportEnvelope Envelope(byte[] container) => new(

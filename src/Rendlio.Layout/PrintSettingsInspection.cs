@@ -52,22 +52,20 @@ namespace Rendlio.Layout;
 /// either. The position and the parity are a pagination's and are not read, so a string the
 /// attributes make selectable is read whether or not a page would take it: the odd pair of a
 /// one-page sheet under <c>@differentFirst</c>, the even pair of a sheet no page of which takes an
-/// even logical number, and every string of a worksheet that prints no page are reported here and
-/// by no conversion. FS-09 §5 states that as one of the places the two verbs part, and it runs one
+/// even place in the print, the first pair of a sheet that does not hold the print's first paper, and
+/// every string of a worksheet that prints no page are reported here and by no conversion. FS-09 §5 states that as one of the places the two verbs part, and it runs one
 /// way only: nothing a conversion tokenises is skipped here. Each slot is tokenised once, which is
 /// the conversion's own cache — <c>HeaderFooterSheetState</c> keys it on the slot, not on the text —
 /// so two slots holding the same text are two strings, here as in a conversion whose pages select
 /// both.
 /// </para>
 /// <para>
-/// <b>Privacy (ENG-12, FS-09 §5).</b> Nothing here puts a cell's contents anywhere. The tokenizer's
-/// <c>F-LAY-hf-path</c> and <c>F-LAY-hf-picture</c> entries carry the fixed details
-/// <see cref="HeaderFooterTokenizer"/> owns; one of its codes does quote a string's characters —
-/// <c>W3019</c> names the <c>&amp;</c> sequence it could not parse, <c>&amp;K01+000</c> in
-/// <c>LAY/hf-field-codes</c> — and that sequence is markup a producer wrote into a
-/// <c>headerFooter</c> element, quoted by the very code that exists to say it was not understood,
-/// which is the class FS-09 §5 admits. §5's own entries carry either fixed text or another such
-/// token — <c>@cellComments</c>'s value, which <c>W3016</c> quotes — the class <c>c/@t</c>'s value
+/// <b>Privacy (ENG-12, FS-09 §5).</b> Nothing here puts a cell's contents anywhere, nor a character of a
+/// header or footer. The entries for <c>&amp;Z</c>, <c>&amp;G</c> and a theme colour carry the fixed
+/// details of <see cref="HeaderFooterTokenizer"/> and <see cref="HeaderFooterResolution"/>; what
+/// <c>W3008</c> and <c>W3023</c> add is the name of a media part, the place of the picture
+/// (<c>LH</c>) and names of attributes. §5's own entries carry either fixed text or a token of the
+/// markup — <c>@cellComments</c>'s value, which <c>W3016</c> quotes — the class <c>c/@t</c>'s value
 /// is already in and the half of §5's sentence <c>DiagnoseCellContentPrivacyTests</c> pins as
 /// permitted. No template here reads <c>sheetData</c>.
 /// </para>
@@ -78,16 +76,18 @@ public static class PrintSettingsInspection
     /// Classifies one sheet's print settings into the report, keeping nothing.
     /// </summary>
     /// <param name="sheet">The sheet, whose <see cref="Sheet.Print"/> is read.</param>
-    /// <param name="report">The run accumulator; FS-03 §5, §7 and §11.1's entries land here.</param>
+    /// <param name="pictures">The run's picture inspection: what a header's <c>&amp;G</c> is read from (§11.5).</param>
+    /// <param name="report">The run accumulator; FS-03 §5, §7 and §11's entries land here.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The resolved setup is discarded by the member itself: it is the input to a pagination this
     /// pipeline does not run, and what a diagnose wants is what the resolution put in the report on
     /// the way past — <see cref="SparklineLayer.Classify"/>'s shape, for its reason.
     /// </remarks>
-    public static void Classify(Sheet sheet, ReportBuilder report)
+    public static void Classify(Sheet sheet, PictureInspection pictures, ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(pictures);
         ArgumentNullException.ThrowIfNull(report);
 
         // FS-03 §4.3, as SheetPaginator applies it: a dialog or macro sheet has no page setup
@@ -105,6 +105,7 @@ public static class PrintSettingsInspection
 
         var location = ReportLocation.ForSheet(sheet.Name);
         HeaderFooterSpec hf = setup.Hf;
+        var resolution = new HeaderFooterResolution(pictures.Sources, pictures.Theme, report);
 
         // §11.3's variants as far as its two attributes decide them, in HeaderFooterVariant's
         // order: the odd pair always, the other two only where their attribute lets a page reach
@@ -123,17 +124,17 @@ public static class PrintSettingsInspection
 
         void Tokenize(HeaderFooterVariant variant)
         {
-            Read(HeaderFooterVariants.Header(hf, variant));
-            Read(HeaderFooterVariants.Footer(hf, variant));
+            Read(HeaderFooterVariants.Header(hf, variant), variant, footer: false);
+            Read(HeaderFooterVariants.Footer(hf, variant), variant, footer: true);
         }
 
         // HeaderFooterComposer.Compose's own test before it tokenises a slot: an empty string is
         // §11.3's "no header/footer" and is never handed to the tokenizer.
-        void Read(string text)
+        void Read(string text, HeaderFooterVariant variant, bool footer)
         {
             if (text.Length != 0)
             {
-                _ = HeaderFooterTokenizer.Tokenize(text, report, location);
+                _ = resolution.Resolve(sheet, variant, footer, HeaderFooterTokenizer.Tokenize(text, report, location));
             }
         }
     }

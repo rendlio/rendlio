@@ -63,10 +63,13 @@ public static class LayoutWarnings
     /// <summary>§7: printed row/column headings, which are M4.</summary>
     public const string HeadingsNotSupported = "W3007";
 
-    /// <summary>§11.2: a header/footer picture (<c>&amp;G</c>), which is M4.</summary>
+    /// <summary>§11.5: a header/footer picture (<c>&amp;G</c>) that cannot be drawn, and why.</summary>
     public const string HeaderFooterPictureNotRendered = "W3008";
 
-    /// <summary>§11.4: <c>alignWithMargins=0</c> treated as <c>1</c> pending OPEN-6.</summary>
+    /// <summary>
+    /// §11.4: <c>alignWithMargins=0</c> treated as <c>1</c>. <b>No longer emitted since 2026-12-30</b>, when
+    /// OPEN-6 was measured. Allocated, not reused.
+    /// </summary>
     public const string AlignWithMarginsTreatedAsTrue = "W3009";
 
     /// <summary>§8.2/§8.3: an alignment approximated by another until M4.</summary>
@@ -96,7 +99,10 @@ public static class LayoutWarnings
     /// <summary>§5.5: <c>@blackAndWhite</c> or <c>@draft</c>, which are M5.</summary>
     public const string PrintOptionIgnored = "W3018";
 
-    /// <summary>§11.1: a header/footer escape sequence the grammar does not know.</summary>
+    /// <summary>
+    /// §11.1: a header/footer <c>&amp;K</c> that names no colour. <b>No longer emitted since 2026-12-30</b>,
+    /// when OPEN-14 was measured: Excel prints the same characters. Allocated, not reused.
+    /// </summary>
     public const string UnparseableHeaderFooterSequence = "W3019";
 
     /// <summary>§11.2: the <c>&amp;Z</c> path field, which is M4.</summary>
@@ -136,7 +142,7 @@ public static class LayoutWarnings
         new(
             HeaderFooterPictureNotRendered,
             WarningSeverity.Warn,
-            "Header/footer picture (&G) not rendered until M4"),
+            "Header/footer picture (&G) not rendered: {0}"),
         new(
             AlignWithMarginsTreatedAsTrue,
             WarningSeverity.Info,

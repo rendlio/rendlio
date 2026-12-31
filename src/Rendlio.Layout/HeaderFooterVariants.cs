@@ -6,10 +6,10 @@ internal enum HeaderFooterVariant
     /// <summary><c>oddHeader</c>/<c>oddFooter</c> — also the pair that serves every page when <c>differentOddEven</c> is clear.</summary>
     Odd,
 
-    /// <summary><c>evenHeader</c>/<c>evenFooter</c> — an even <b>logical</b> page number under <c>differentOddEven</c>.</summary>
+    /// <summary><c>evenHeader</c>/<c>evenFooter</c> — every second paper of the print under <c>differentOddEven</c>.</summary>
     Even,
 
-    /// <summary><c>firstHeader</c>/<c>firstFooter</c> — page 1 of the sheet under <c>differentFirst</c>.</summary>
+    /// <summary><c>firstHeader</c>/<c>firstFooter</c> — the first paper of the print under <c>differentFirst</c>.</summary>
     First,
 }
 
@@ -27,10 +27,10 @@ internal enum HeaderFooterVariant
 /// neither reads nor moves it — there is no first page to restart at.
 /// </para>
 /// <para>
-/// <b>The parity is the logical number's</b>, not the sheet-relative one, which is the whole reason
-/// the two numberings are kept apart: a sheet restarted at 10 puts its <em>first</em> page on the
-/// even header. <c>&amp;N</c> is the physical total and is not this type's — it is a sum the caller
-/// already has.
+/// <b>Which header a page takes goes by its place in the print</b>, and never by the number printed on
+/// it or by its place in its sheet: a sheet that begins on the second paper begins with its even header,
+/// whatever its <c>firstPageNumber</c> says, and the first header stands on the first paper of the print
+/// alone. <c>&amp;N</c> is the physical total and is not this type's — it is a sum the caller already has.
 /// </para>
 /// </remarks>
 internal static class HeaderFooterVariants
@@ -71,27 +71,25 @@ internal static class HeaderFooterVariants
 
     /// <summary>§11.3's selection for one page.</summary>
     /// <param name="spec">The sheet's header/footer facts.</param>
-    /// <param name="pageInSheet">The page's 1-based position among the sheet's own pages.</param>
-    /// <param name="logicalNumber">The page's logical number, whose parity decides odd/even.</param>
+    /// <param name="place">The page's 1-based place among all the pages of the print.</param>
     /// <returns>The variant.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageInSheet"/> is below 1.</exception>
-    internal static HeaderFooterVariant Select(HeaderFooterSpec spec, int pageInSheet, int logicalNumber)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="place"/> is below 1.</exception>
+    internal static HeaderFooterVariant Select(HeaderFooterSpec spec, int place)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        ArgumentOutOfRangeException.ThrowIfLessThan(pageInSheet, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(place, 1);
 
-        // "page 1 of the sheet uses first header/footer when differentFirst=1; otherwise (and for
-        // all other pages) differentOddEven=1 selects odd/even by the logical page number's parity;
-        // plain oddHeader/oddFooter serve all pages when differentOddEven=0."
-        if (pageInSheet == 1 && spec.DifferentFirst)
+        // Both by the paper's place in the whole print, as Excel has it (FS-03 §11.3): the first sheet
+        // that prints owns the first paper, so no other sheet's differentFirst ever has a page.
+        if (place == 1 && spec.DifferentFirst)
         {
             return HeaderFooterVariant.First;
         }
 
         if (spec.DifferentOddEven)
         {
-            return logicalNumber % 2 == 0 ? HeaderFooterVariant.Even : HeaderFooterVariant.Odd;
+            return place % 2 == 0 ? HeaderFooterVariant.Even : HeaderFooterVariant.Odd;
         }
 
         return HeaderFooterVariant.Odd;

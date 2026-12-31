@@ -130,20 +130,43 @@ internal sealed record ExcelFont(
         return new ExcelLine(em + descent + (2 * extra) + 1, descent + extra);
     }
 
+    /// <summary>How far a printed line of this font reaches above its baseline, in whole printer pixels.</summary>
+    /// <param name="sizePt">The font size in points.</param>
+    /// <returns>The ascent.</returns>
+    /// <remarks>
+    /// The design value, but for a font whose own height tables make the line higher than the design does. Of
+    /// such a line everything that <see cref="PrintedLinePx"/> puts below the baseline is taken off, the leading
+    /// by half: within two pixels of Excel's for the families and sizes that were read, four for Times New Roman
+    /// in bold.
+    /// </remarks>
+    internal int PrintedAscentPx(double sizePt)
+    {
+        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
+        int ascent = Round(Ascent * em);
+        return MeasuredPrintedLinePx(sizePt) is { } line
+            ? line - PrintedPaddingPx - Round((Descent + (Leading / 2.0)) * em) - Math.Max(0, ascent - em)
+            : ascent;
+    }
+
     /// <summary>The height of an empty printed row of this font, in whole printer pixels.</summary>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>The height; at least <see cref="PrintedPaddingPx"/>.</returns>
     internal int PrintedLinePx(double sizePt)
     {
-        int measured = Printed.IsEmpty ? -1 : IndexOf(ExcelFonts.PrintedSizes, sizePt);
-        if (measured >= 0 && Printed[measured] > 0)
+        if (MeasuredPrintedLinePx(sizePt) is { } line)
         {
-            return Printed[measured];
+            return line;
         }
 
         int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
         int ascent = Round(Ascent * em);
         return ascent + Round(Descent * em) + Round(Leading * em) + PrintedPaddingPx + Math.Max(0, ascent - em);
+    }
+
+    private int? MeasuredPrintedLinePx(double sizePt)
+    {
+        int measured = Printed.IsEmpty ? -1 : IndexOf(ExcelFonts.PrintedSizes, sizePt);
+        return measured >= 0 && Printed[measured] > 0 ? Printed[measured] : null;
     }
 
     /// <summary>The em in whole pixels, at least one.</summary>

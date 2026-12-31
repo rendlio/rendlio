@@ -8,6 +8,9 @@ namespace Rendlio.Layout;
 /// What FS-03 §11.2's field codes are expanded against for one page: the numbers §11.3 assigned it
 /// and the sheet it belongs to.
 /// </summary>
+/// <param name="Place">
+/// The page's 1-based place among all the pages of the print, which is what §11.3 chooses the header by.
+/// </param>
 /// <param name="LogicalNumber">
 /// The page's logical number (§11.3): the document-wide counter, restarted at a sheet's
 /// <c>firstPageNumber</c> where <c>useFirstPageNumber</c> asks for it. What <c>&amp;P</c> prints,
@@ -18,7 +21,7 @@ namespace Rendlio.Layout;
 /// — which §11.3 makes the meaning of <c>&amp;N</c> whatever the logical numbering did.
 /// </param>
 /// <param name="SheetName">The sheet's tab name, for <c>&amp;A</c>.</param>
-internal sealed record HeaderFooterPage(int LogicalNumber, int PhysicalTotal, string SheetName);
+internal sealed record HeaderFooterPage(int Place, int LogicalNumber, int PhysicalTotal, string SheetName);
 
 /// <summary>
 /// FS-03 §11.2's field-code expansion for one conversion: the page fields from
@@ -53,9 +56,9 @@ internal sealed record HeaderFooterPage(int LogicalNumber, int PhysicalTotal, st
 /// expand to nothing, since FS-02 has no serial to render and §11.2 states no other spelling.
 /// </para>
 /// <para>
-/// <b><c>&amp;Z</c> and <c>&amp;G</c> expand to nothing</b>, per §11.2's M4 rows; the report entries
-/// for them were written when the string was tokenised (<see cref="HeaderFooterTokenizer"/>), which
-/// is where the decision was made.
+/// <b><c>&amp;Z</c> expands to nothing</b>; the report entry for it was written when the string was
+/// tokenised (<see cref="HeaderFooterTokenizer"/>), which is where the decision was made.
+/// <c>&amp;G</c> is a picture and no text, so it is none of this type's (§11.5).
 /// </para>
 /// </remarks>
 internal sealed class HeaderFooterFields
@@ -99,9 +102,9 @@ internal sealed class HeaderFooterFields
     /// <summary>Expands one field for one page (§11.2).</summary>
     /// <param name="token">The field.</param>
     /// <param name="page">The page it is on.</param>
-    /// <returns>The text; empty for the two M4 fields and for a date or time with no serial.</returns>
+    /// <returns>The text; empty for the path and for a date or time with no serial.</returns>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The token's field is not one §11.2 lists.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The token's field is none of §11.2's texts.</exception>
     internal string Expand(HeaderFooterFieldToken token, HeaderFooterPage page)
     {
         ArgumentNullException.ThrowIfNull(token);
@@ -116,8 +119,7 @@ internal sealed class HeaderFooterFields
             HeaderFooterField.FileName => _options.InputFileName,
             HeaderFooterField.SheetName => page.SheetName,
             HeaderFooterField.Path => string.Empty,
-            HeaderFooterField.Picture => string.Empty,
-            _ => throw new ArgumentOutOfRangeException(nameof(token), token.Field, "Not one of FS-03 §11.2's field codes."),
+            _ => throw new ArgumentOutOfRangeException(nameof(token), token.Field, "Not one of FS-03 §11.2's texts."),
         };
     }
 

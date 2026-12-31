@@ -76,6 +76,10 @@ public static class DetectOnlyParts
         + "(FS-01 §2.2). Whether comments print at all is FS-03's rule, driven by "
         + "pageSetup/@cellComments; at this milestone nothing is drawn for them.";
 
+    private const string LegacyDrawingDetail =
+        "A legacy VML drawing is present on a sheet without comments (FS-01 §4.9): older form controls, or "
+        + "note shapes whose notes are gone. It is not read, and nothing is drawn for it.";
+
     private const string TablesDetail =
         "A table (listObject) part is present and its style banding is not applied (FS-01 §2.2, "
         + "OPEN-8). Cell values, and any direct formatting the cells carry, render normally; the "
@@ -116,9 +120,16 @@ public static class DetectOnlyParts
             graph.OfRole(PartRole.Chart).Select(static part => part.Target),
             OpcPartName.Comparer);
 
+        // A VML part beside a comments part holds the shapes of its notes. One without holds something
+        // else, and what is known once the sheet is read (ReportLegacyDrawing, HeaderPictureReader).
+        HashSet<string> commented = new(
+            graph.OfRole(PartRole.Comments).Select(static part => part.Source),
+            OpcPartName.Comparer);
+
         foreach (GraphPart part in graph.Parts)
         {
-            if (part.Role == PartRole.EmbeddedObject && charts.Contains(part.Source))
+            if ((part.Role == PartRole.EmbeddedObject && charts.Contains(part.Source))
+                || (part.Role == PartRole.VmlDrawing && !commented.Contains(part.Source)))
             {
                 continue;
             }
@@ -130,11 +141,33 @@ public static class DetectOnlyParts
         }
     }
 
+    /// <summary>
+    /// Reports the VML part a sheet's <c>legacyDrawing</c> names, where the sheet has no comments whose shapes it
+    /// could hold (§4.9).
+    /// </summary>
+    /// <param name="graph">The part graph.</param>
+    /// <param name="legacyDrawing">What the sheet's <c>legacyDrawing</c> leads to, or <see langword="null"/>.</param>
+    /// <param name="report">The run accumulator.</param>
+    internal static void ReportLegacyDrawing(OpcPartGraph graph, GraphPart? legacyDrawing, ReportBuilder report)
+    {
+        if (legacyDrawing is { Role: PartRole.VmlDrawing }
+            && !graph.OfRole(PartRole.Comments).Any(part => OpcPartName.Comparer.Equals(part.Source, legacyDrawing.Source)))
+        {
+            report.Add(
+                Features.F_LAY_CommentsPrint,
+                FeatureStatus.Skipped,
+                Where(legacyDrawing),
+                LegacyDrawingDetail);
+        }
+    }
+
+    /// <summary>A relationship may state no target, and then its own name is what the report can give.</summary>
+    private static ReportLocation Where(GraphPart part) => ReportLocation.ForObject(
+        null, part.Target.Length > 0 ? part.Target : $"{part.Source}#{part.RelationshipId}");
+
     private static void Detect(GraphPart part, ReportBuilder report, HashSet<string> said)
     {
-        // A relationship may state no target, and then its own name is what the report can give.
-        var where = ReportLocation.ForObject(
-            null, part.Target.Length > 0 ? part.Target : $"{part.Source}#{part.RelationshipId}");
+        ReportLocation where = Where(part);
 
         switch (part.Role)
         {

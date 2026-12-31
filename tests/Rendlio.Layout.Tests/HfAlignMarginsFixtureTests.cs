@@ -5,15 +5,11 @@ using Rendlio.Text;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/LAY/hf-align-margins</c> — FS-03 §11.4 and its OPEN-6 discovery over one
-/// committed workbook: asymmetric margins (0.3″ left, 1.5″ right) on two otherwise identical sheets,
-/// one with <c>alignWithMargins="1"</c> and one with <c>"0"</c>.
+/// <c>spec/fixtures/LAY/hf-align-margins</c> — FS-03 §11.4 over one committed workbook: asymmetric
+/// margins (0.3″ left, 1.5″ right) on two otherwise identical sheets, one with
+/// <c>alignWithMargins="1"</c> and one with <c>"0"</c>. Excel's own page beside it is
+/// <see cref="HeaderFooterExcelFixtureTests"/>.
 /// </summary>
-/// <remarks>
-/// The targeted assertions pin what ships today — the provisional "treated the same" reading with its
-/// W3009 — and the fixture's README records the rig task that decides whether it stays. When OPEN-6
-/// closes, the <c>NotAligned</c> expectations below are what moves.
-/// </remarks>
 public sealed class HfAlignMarginsFixtureTests
 {
     private const string Fixture = HeaderFooterFixtures.AlignMargins;
@@ -27,7 +23,9 @@ public sealed class HfAlignMarginsFixtureTests
 
     private const double RightPt = HeaderFooterFixtures.AlignMarginsRightIn * 72.0;
 
-    private static readonly FontMetrics Carlito = FontMeasurement.ReadMetrics(LayoutEngineRun.NormalFace);
+    /// <summary>One printer pixel, and the eight a section of one line in one style stands off its edges.</summary>
+    private const double Px = 0.12;
+    private const double Inset = 8 * Px;
 
     [Fact]
     public void The_three_sections_sit_on_the_asymmetric_span()
@@ -36,40 +34,26 @@ public sealed class HfAlignMarginsFixtureTests
         // on its midpoint, right at its end — in the header and again in the footer.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
         IrTextOp[] ops = Text(run.Result.Ir.Pages[0]);
-        double spanEnd = A4WidthPt - RightPt;
+        Across(ops, LeftPt, A4WidthPt - RightPt);
 
-        ops.Select(static op => op.Unicode).ShouldBe(["Left", "Center", "Right", "Left", "Center", "Right"]);
-        ops[0].XPt.ShouldBe(LeftPt, tolerance: 1e-9);
-        ops[1].XPt.ShouldBe(((LeftPt + spanEnd) / 2.0) - (Advance("Center") / 2.0), tolerance: 1e-9);
-        (ops[2].XPt + Advance("Right")).ShouldBe(spanEnd, tolerance: 1e-9);
-
-        // §5.4: header top at 0.3″ stacking down, footer bottom at pageH − 0.3″ stacking up.
-        double ascent = Carlito.Ascent * LayoutEngineRun.NormalSizePt;
-        ops[0].YBaselinePt.ShouldBe(21.6 + ascent, tolerance: 1e-9);
-        ops[3].YBaselinePt.ShouldBe(A4HeightPt - 21.6 - Carlito.LineHeightPt(LayoutEngineRun.NormalSizePt) + ascent, tolerance: 1e-9);
+        // §5.4: header top at 0.3″ stacking down, footer bottom at pageH − 0.3″ stacking up. A line of
+        // Calibri 11 is 121 printer pixels high, 88 of them above the baseline.
+        ops[0].YBaselinePt.ShouldBe(21.6 + Inset + (88 * Px), tolerance: 1e-9);
+        ops[3].YBaselinePt.ShouldBe(A4HeightPt - 21.6 - Inset - ((121 - 88) * Px), tolerance: 1e-9);
     }
 
     [Fact]
-    public void alignWithMargins_false_is_placed_the_same_provisionally_and_says_so()
+    public void alignWithMargins_false_stands_three_quarters_of_an_inch_from_both_edges_of_the_paper()
     {
-        // §11.4: "alignWithMargins=0: provisionally treated the same, W3009 info — exact semantics is
-        // OPEN-6". The two pages' runs are at the same coordinates; the second sheet alone carries
-        // the warning and the approximated occurrence.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
+        IrTextOp[] ops = Text(run.Result.Ir.Pages[1]);
 
-        Text(run.Result.Ir.Pages[1]).Select(static op => (op.Unicode, op.XPt, op.YBaselinePt))
-            .ShouldBe(Text(run.Result.Ir.Pages[0]).Select(static op => (op.Unicode, op.XPt, op.YBaselinePt)));
+        Across(ops, 54.0, A4WidthPt - 54.0);
+        ops.Select(static op => op.YBaselinePt)
+            .ShouldBe(Text(run.Result.Ir.Pages[0]).Select(static op => op.YBaselinePt));
 
-        ReportWarning warning = run.Warning(LayoutWarnings.AlignWithMarginsTreatedAsTrue);
-        warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Message.ShouldBe("alignWithMargins=false treated as true (OPEN-6)");
-        warning.Location.ShouldBe(ReportLocation.ForSheet("NotAligned"));
-        run.LayoutWarnings.ShouldHaveSingleItem();
-
-        FeatureEntry approximated = run.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated);
-        approximated.Count.ShouldBe(1);
-        approximated.Locations.ShouldBe([ReportLocation.ForSheet("NotAligned")]);
-        approximated.Detail.ShouldBe(HeaderFooterComposer.AlignWithMarginsDetail);
+        run.LayoutWarnings.ShouldBeEmpty();
+        run.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Hf && entry.Status != FeatureStatus.Rendered);
         run.Feature(Features.F_LAY_Hf, FeatureStatus.Rendered).Count.ShouldBe(2);
     }
 
@@ -79,6 +63,18 @@ public sealed class HfAlignMarginsFixtureTests
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet1.xml").ShouldContain("alignWithMargins=\"1\"");
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet2.xml").ShouldContain("alignWithMargins=\"0\"");
         LayoutFixtureRun.Part(Fixture, "xl/worksheets/sheet1.xml").ShouldContain("left=\"0.3\" right=\"1.5\"");
+    }
+
+    /// <summary>The three sections of the header, and the three of the footer, on one span.</summary>
+    private static void Across(IrTextOp[] ops, double start, double end)
+    {
+        ops.Select(static op => op.Unicode).ShouldBe(["Left", "Center", "Right", "Left", "Center", "Right"]);
+        foreach (int band in (int[])[0, 3])
+        {
+            ops[band].XPt.ShouldBe(start + Inset, tolerance: 1e-9);
+            ops[band + 1].XPt.ShouldBe(((start + end) / 2.0) - (Advance("Center") / 2.0) - (3 * Px), tolerance: 1e-9);
+            (ops[band + 2].XPt + Advance("Right")).ShouldBe(end - Inset, tolerance: 1e-9);
+        }
     }
 
     /// <summary>The page's layer-8 text ops, in paint order — the band outside §12's body clip.</summary>

@@ -294,7 +294,6 @@ public sealed class LayoutEngine : ILayoutEngine
         // Pass 2: §11.3's numbering over the whole job, then §12 per page.
         int physicalTotal = paginated.Sum(static sheet => sheet.PageCount);
         IReadOnlyList<IReadOnlyList<int>> logical = HeaderFooterVariants.LogicalNumbers(paginated);
-        var composer = new HeaderFooterComposer(_inputs, options, model.DateSystem, report);
 
         // §12's layer 6, over the conversion's own shaper rather than one of the engine's: FS-06
         // §1/§6 is "one instance per conversion", the host builds it and hands it over on
@@ -306,6 +305,7 @@ public sealed class LayoutEngine : ILayoutEngine
         // names an entry the first time a page draws it, so ids follow page order and an image two
         // sheets draw is one entry (ImageTable's remarks).
         var images = new ImageTable(model.Media);
+        var composer = new HeaderFooterComposer(_inputs, options, model.DateSystem, images, report);
 
         // §12's layer 7 text — FS-19 §7's bodies — over the same shaper and resolver for the same
         // reason: a body's glyphs belong in FS-06 §11.1's union and its font ids in the one
@@ -333,7 +333,12 @@ public sealed class LayoutEngine : ILayoutEngine
                 if (sheet.Chartsheet is { } chartsheet && sheet.Setup is { } chartsheetSetup)
                 {
                     _inputs.Governor?.Checkpoint(PipelineStage.Layout);
-                    pages.Add(AssembleChartsheetPage(sheet, chartsheet, chartsheetSetup, composer, logical[index][0], physicalTotal));
+                    pages.Add(AssembleChartsheetPage(
+                        sheet,
+                        chartsheet,
+                        chartsheetSetup,
+                        composer,
+                        new HeaderFooterPage(pages.Count + 1, logical[index][0], physicalTotal, sheet.Sheet.Name)));
                 }
 
                 continue;
@@ -415,7 +420,11 @@ public sealed class LayoutEngine : ILayoutEngine
                     // placements, built here rather than by each of them (PageFrame).
                     var frame = PageFrame.Of(sheet, placement, merges);
 
-                    var page = new HeaderFooterPage(logical[index][pageInSheet], physicalTotal, sheet.Sheet.Name);
+                    var page = new HeaderFooterPage(
+                        pages.Count + 1,
+                        logical[index][pageInSheet],
+                        physicalTotal,
+                        sheet.Sheet.Name);
                     pageInSheet++;
 
                     // The texts first: neither layer of lines draws one that a text runs over.
@@ -437,7 +446,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         [.. grid.SeamOps, .. strokes, .. grid.Outline(placement)],
                         cells,
                         drawings?.Page(placement.ForDrawings, area, titleWidthPt, titleHeightPt, setup) ?? [],
-                        composer.Compose(state, pageInSheet, page)) with
+                        composer.Compose(state, page)) with
                     {
                         Links = sheetLinks?.Page(placement, frame, PageGeometry.BodyRect(setup)),
                     });
@@ -482,8 +491,7 @@ public sealed class LayoutEngine : ILayoutEngine
     /// <param name="page">§4.3's decision: the frame drawn, its rectangle and the page's placement.</param>
     /// <param name="setup">The chartsheet's own resolved page setup (§5).</param>
     /// <param name="composer">§11's composer for the run.</param>
-    /// <param name="logicalNumber">§11.3's logical number for this page.</param>
-    /// <param name="physicalTotal">The document's page count — §11.2's <c>&amp;N</c>.</param>
+    /// <param name="place">The page's place in the print, the numbers §11.3 gave it, and the sheet name.</param>
     /// <returns>The page.</returns>
     /// <remarks>
     /// <para>
@@ -507,8 +515,7 @@ public sealed class LayoutEngine : ILayoutEngine
         ChartsheetPage page,
         ResolvedPageSetup setup,
         HeaderFooterComposer composer,
-        int logicalNumber,
-        int physicalTotal)
+        HeaderFooterPage place)
     {
         IrRect body = PageGeometry.BodyRect(setup);
         IReadOnlyList<IrOp> drawing = [];
@@ -532,10 +539,7 @@ public sealed class LayoutEngine : ILayoutEngine
         }
 
         HeaderFooterSheetState state = HeaderFooterComposer.Begin(sheet.Sheet, setup);
-        IReadOnlyList<IrOp> headerFooter = composer.Compose(
-            state,
-            1,
-            new HeaderFooterPage(logicalNumber, physicalTotal, sheet.Sheet.Name));
+        IReadOnlyList<IrOp> headerFooter = composer.Compose(state, place);
         composer.End(state);
 
         return PageAssembly.Page(

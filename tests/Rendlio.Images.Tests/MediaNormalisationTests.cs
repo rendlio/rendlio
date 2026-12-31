@@ -293,6 +293,24 @@ public sealed class MediaNormalisationTests
     }
 
     /// <summary>
+    /// The pictures of headers and footers (FS-01 §4.12) are admitted as those of the sheet are, each part
+    /// once, and measured against the same cap.
+    /// </summary>
+    [Fact]
+    public void The_pictures_of_headers_and_footers_are_admitted_under_the_same_guard()
+    {
+        const string Letterhead = "LAY/hf-letterhead";
+
+        MediaRun.OfFixture(Letterhead).Media.Keys.ShouldBe(["xl/media/quarters.png"]);
+
+        MediaRunResult capped = MediaRun.OfFixture(Letterhead, ResourceLimits.Defaults with { MaxImagePixels = 7_199 });
+        capped.Media.ShouldBeEmpty();
+        ReportWarning warning = capped.Warning(SecurityWarnings.ImagePixelsExceeded);
+        warning.Message.ShouldContain("120x60");
+        warning.Location.ShouldBe(ReportLocation.ForObject("Letter", "LHFIRST"));
+    }
+
+    /// <summary>
     /// The cap is the one an operator set, not a constant: one pixel refuses a 2 × 2 PNG the
     /// default would have admitted.
     /// </summary>

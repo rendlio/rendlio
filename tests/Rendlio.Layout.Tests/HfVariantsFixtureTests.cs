@@ -5,8 +5,8 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/LAY/hf-variants</c> — FS-03 §11.3 over one committed three-sheet workbook: the
-/// first-page pair, odd and even by the <b>logical</b> number, a counter restarted at 10 that puts a
-/// sheet's first page on the even header, and a plain sheet continuing from wherever the counter is.
+/// first-page pair, odd and even by the paper's place in the whole print, a counter restarted at 10 that
+/// changes nothing about them, and a plain sheet continuing from wherever the counter is.
 /// </summary>
 public sealed class HfVariantsFixtureTests
 {
@@ -24,20 +24,19 @@ public sealed class HfVariantsFixtureTests
     }
 
     [Fact]
-    public void Each_page_selects_its_pair_by_first_page_then_by_logical_parity()
+    public void Each_page_selects_its_pair_by_its_place_in_the_print()
     {
-        // The fixture table's row: "differentFirst + differentOddEven selection by logical page
-        // parity". Page 1 of the first sheet takes the first header and — its firstFooter being
-        // absent — no footer; the restarted sheet's first page is logical 10 and takes the even
-        // header; the last sheet's plain header continues at 12 and prints the physical six.
+        // The first paper takes the first header and — its firstFooter being absent — no footer; the
+        // restarted sheet begins on the third paper, so its page 10 takes the odd header; the last
+        // sheet's plain header continues at 12 and prints the physical six.
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
 
         run.Result.Ir.Pages.Select(Texts).ShouldBe(
         [
             ["First 1"],
             ["Even 2", "even foot 2"],
-            ["Even 10"],
-            ["Odd 11"],
+            ["Odd 10"],
+            ["Even 11"],
             ["Plain 12 of 6"],
             ["Plain 13 of 6"],
         ]);

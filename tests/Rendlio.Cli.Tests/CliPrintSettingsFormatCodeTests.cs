@@ -77,7 +77,7 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     public static TheoryData<string, string[]> Refusals => new()
     {
         { "LAY/gridlines-print", [Row(Features.F_LAY_Headings, 1)] },
-        { "LAY/hf-field-codes", [Row(Features.F_LAY_HfPath, 1), Row(Features.F_LAY_HfPicture, 1)] },
+        { "LAY/hf-field-codes", [Row(Features.F_LAY_HfPath, 1)] },
         { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1), Row(Features.F_LAY_Headings, 1)] },
         {
             "NUM/cjk-era-detect",

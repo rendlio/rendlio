@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
-using Rendlio.Ooxml;
 using Rendlio.Report;
 using static Rendlio.Layout.Tests.TestSheets;
 
@@ -55,8 +54,6 @@ public sealed partial class Fs03WarningTableTests
         LayoutWarnings.RowExceedsPrintableHeight,
         LayoutWarnings.InvalidPrintTitles,
         LayoutWarnings.HeaderFooterPictureNotRendered,
-        LayoutWarnings.AlignWithMarginsTreatedAsTrue,
-        LayoutWarnings.UnparseableHeaderFooterSequence,
         LayoutWarnings.PathFieldEmpty,
     ];
 
@@ -148,49 +145,24 @@ public sealed partial class Fs03WarningTableTests
         // builder, and a table without that code would throw before the W3xxx under test was read.
         var builder = new ReportBuilder(LayoutEngineRun.Messages);
 
-        // §11.1's tokenizer is where three of the four §11 codes are decided, once per string a
-        // sheet uses — so the drive is the string itself.
-        string? headerFooter = code switch
+        // Both §11 codes are decided once per string a sheet uses: the path by the tokenizer, the
+        // picture where the sheet is asked for it.
+        if (code is LayoutWarnings.PathFieldEmpty)
         {
-            LayoutWarnings.HeaderFooterPictureNotRendered => "&G",
-            LayoutWarnings.UnparseableHeaderFooterSequence => "&K01+000",
-            LayoutWarnings.PathFieldEmpty => "&Z",
-            _ => null,
-        };
-
-        if (headerFooter is not null)
-        {
-            HeaderFooterTokenizer.Tokenize(headerFooter, builder, ReportLocation.ForSheet("Sheet1"));
+            HeaderFooterTokenizer.Tokenize("&Z", builder, ReportLocation.ForSheet("Sheet1"));
             return Recorded(builder, code);
         }
 
-        // §11.4's W3009 is a decision about a sheet that drew a header, made when the sheet's pages
-        // are done — which is the engine's second pass, so the drive is a whole layout.
-        if (code is LayoutWarnings.AlignWithMarginsTreatedAsTrue)
+        if (code is LayoutWarnings.HeaderFooterPictureNotRendered)
         {
-            Sheet aligned = Of([PlainRow(1, TestSheets.Text("A1", "x"))]) with
-            {
-                Print = PageSetupRun.Print() with
+            PrintSettingsInspection.Classify(
+                Of() with
                 {
-                    HeaderFooter = PageSetupRun.EmptyHeaderFooter with { AlignWithMargins = false, OddHeader = "x" },
+                    Print = PageSetupRun.Print() with { HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&G" } },
+                    HeaderPictures = [new HeaderFooterPicture("CH", 1.0, 1.0, PictureSource.Linked, null)],
                 },
-            };
-
-            using var text = TextStage.Create(builder);
-            new LayoutEngine(new LayoutInputs(
-                    Styles([Xf()]),
-                    GridFonts.Font(requested: "Calibri", used: "Carlito"),
-                    11.0,
-                    text.Fonts,
-                    text.Shaper,
-                    ResourceLimits.Defaults,
-                    CfReferenceDate.DeterministicReferenceDate,
-                    "0.0.0",
-                    new string('0', 64)))
-                .Layout(
-                    new WorkbookModel(DateSystem.Date1900, [aligned], [], null, WorkbookDetections.None),
-                    LayoutEngineRun.Options,
-                    builder);
+                PictureInspection.Create(PictureFramePainterTests.Media()),
+                builder);
             return Recorded(builder, code);
         }
 

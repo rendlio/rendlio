@@ -354,9 +354,10 @@ internal static class TestPackage
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{mainNamespace ?? Main}" xmlns:r="{RelationshipsPrefix}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
 
     /// <summary>A minimal worksheet part.</summary>
+    /// <param name="content">What stands in it; <c>r:</c> is the relationships namespace.</param>
     /// <returns>The part's content.</returns>
-    internal static string Worksheet() =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetData/></worksheet>""";
+    internal static string Worksheet(string content = "<sheetData/>") =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}" xmlns:r="{RelationshipsPrefix}">{content}</worksheet>""";
 
     /// <summary>A core-properties part carrying a title and a creator.</summary>
     /// <param name="title">The <c>dc:title</c>, or null to omit the element.</param>

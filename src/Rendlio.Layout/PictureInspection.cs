@@ -10,13 +10,17 @@ namespace Rendlio.Layout;
 /// </summary>
 public sealed class PictureInspection
 {
-    private PictureInspection(PictureSources sources)
+    private PictureInspection(PictureSources sources, ResolvedTheme? theme)
     {
         Sources = sources;
+        Theme = theme;
     }
 
     /// <summary>What <see cref="DrawingLayer.Classify"/> reads pictures from.</summary>
     internal PictureSources Sources { get; }
+
+    /// <summary>The workbook's theme, or <see langword="null"/>: a header's colour may be one of its own (§11.1).</summary>
+    internal ResolvedTheme? Theme { get; }
 
     /// <summary>Starts an inspection.</summary>
     /// <param name="media">The admitted payloads: <see cref="WorkbookModel.Media"/>.</param>
@@ -40,6 +44,6 @@ public sealed class PictureInspection
         return new PictureInspection(new PictureSources(
             new ImageTable(media, draws: false),
             new SvgPictureTranslations(theme, governor, SvgLimits.Defaults),
-            governor));
+            governor), theme);
     }
 }

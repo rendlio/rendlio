@@ -1,8 +1,8 @@
 # LAY/hf-variants
 
 **Exercises:** FS-03 §11.3 — which of a sheet's three header/footer pairs a page gets:
-`differentFirst` for a sheet's first page, `differentOddEven` by the **logical** page number's parity,
-the plain odd pair otherwise; and the logical numbering itself — one counter across the whole print
+`differentFirst` for the first paper of the print, `differentOddEven` by the paper's place in the whole print,
+the plain odd pair otherwise; and the logical numbering, which has no say in it — one counter across the whole print
 job, restarted where a sheet states `useFirstPageNumber`, with `&N` staying the physical total.
 
 **Registered under:** `F-LAY-hf-variants` (FS-03 — "differentFirst / differentOddEven") and
@@ -24,15 +24,15 @@ What each page therefore prints, in §11.3's words:
 
 | page | sheet | logical | header | footer | why |
 |---|---|---|---|---|---|
-| 1 | Variants | 1 | `First 1` | — | "page 1 of the sheet uses first header/footer when differentFirst=1"; the absent `firstFooter` is the empty string, "no footer" |
-| 2 | Variants | 2 | `Even 2` | `even foot 2` | even parity |
-| 3 | Restart | 10 | `Even 10` | — | "restarts the counter at its firstPageNumber for its first page" — and the parity is the **logical** number's, so the sheet's first page is even |
-| 4 | Restart | 11 | `Odd 11` | — | odd parity |
+| 1 | Variants | 1 | `First 1` | — | the first paper of the print, and its sheet states `differentFirst="1"`; the absent `firstFooter` is the empty string, "no footer" |
+| 2 | Variants | 2 | `Even 2` | `even foot 2` | the second paper is even |
+| 3 | Restart | 10 | `Odd 10` | — | "restarts the counter at its firstPageNumber for its first page" — and the third paper takes the odd header, whatever number is printed on it |
+| 4 | Restart | 11 | `Even 11` | — | the fourth paper is even |
 | 5 | Continue | 12 | `Plain 12 of 6` | — | "subsequent sheets continue from wherever the counter is"; `&N` "= the physical total page count" |
 | 6 | Continue | 13 | `Plain 13 of 6` | — | |
 
-Page 3 is the row that makes the fixture: a numbering that were per sheet, or a parity read off the
-sheet-relative page, would print `Odd 10` there.
+Pages 3 and 4 are the rows that make the fixture: a choice by the number printed on the page would print `Even 10`
+and `Odd 11` there. The cells of that sheet still say what their number's parity is.
 
 ## Provenance
 
@@ -48,8 +48,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --filter FullyQu
 
 and re-probe `spec/excel-verdicts.json` afterwards.
 
-**No Excel ground truth is claimed for the assertions and none is needed:** §11.3 states both rules
-in full, and the table above is those rules applied to this workbook.
+**Excel's own answer is `excel.json`:** what Excel 16.0.20625 printed in the margins of each of the six pages on
+2026-12-30, read off its PDF export of these very bytes by `tools/oracle-probe/fs03-headers.py`
+([`hf-letterhead`](../hf-letterhead/README.md) says how). It prints the table above.
 
 ## Excel verdict
 
@@ -68,6 +69,8 @@ bytes:
 2. Each page's layer-8 text is exactly the header (and footer) the table above gives it.
 3. `F-LAY-hf-variants` `rendered` is recorded on `Restart` and `Variants` and not on `Continue`;
    `F-LAY-hf` `rendered` on all three; no W3xxx warning.
+
+`HeaderFooterExcelFixtureTests` holds every page to `excel.json`: the same texts, on Excel's baseline.
 
 ## Expectation at this milestone
 

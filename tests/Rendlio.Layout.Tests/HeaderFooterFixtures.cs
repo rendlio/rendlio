@@ -46,13 +46,13 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 internal static class HeaderFooterFixtures
 {
-    /// <summary>FS-03 §11.1–§11.2 — every M1 field code, <c>&amp;&amp;</c>, sizes, fonts, colours, the toggles, a line break, and the three reported gaps.</summary>
+    /// <summary>FS-03 §11.1–§11.2 — every M1 field code, <c>&amp;&amp;</c>, sizes, fonts, colours, the toggles, a line break, and what is reported.</summary>
     internal const string FieldCodes = "LAY/hf-field-codes";
 
-    /// <summary>FS-03 §11.3 — <c>differentFirst</c> and <c>differentOddEven</c> selected by the <b>logical</b> page number, across a three-sheet job with a restart.</summary>
+    /// <summary>FS-03 §11.3 — <c>differentFirst</c> and <c>differentOddEven</c> selected by the paper's place in a three-sheet job with a restart.</summary>
     internal const string Variants = "LAY/hf-variants";
 
-    /// <summary>FS-03 §11.4, OPEN-6 discovery — asymmetric margins and <c>alignWithMargins</c> toggled.</summary>
+    /// <summary>FS-03 §11.4 — asymmetric margins and <c>alignWithMargins</c> toggled.</summary>
     internal const string AlignMargins = "LAY/hf-align-margins";
 
     /// <summary>Every fixture this generator produces, in ordinal id order.</summary>
@@ -67,9 +67,9 @@ internal static class HeaderFooterFixtures
 
     /// <summary>
     /// The odd footer of <see cref="FieldCodes"/>' first sheet: doubled ampersands and a line break on
-    /// the left; the seven toggles in the center; a colour, an unparseable <c>&amp;K</c> (W3019), a
-    /// lenient <c>&amp;Q</c>, the file and sheet names, <c>&amp;Z</c> (W3020) and <c>&amp;G</c> (W3008)
-    /// on the right.
+    /// the left; the seven toggles in the center; a colour, a theme colour of a workbook without a theme, a
+    /// lenient <c>&amp;Q</c>, the file and sheet names, <c>&amp;Z</c> (W3020) and a <c>&amp;G</c> without a
+    /// picture on the right.
     /// </summary>
     internal const string FieldCodesFooter =
         "&L&&&&literal\nsecond line&C&UU&U &EE&E &SS&S &X2&X&Y2&Y&R&KFF0000red&K000000 &K01+000 &Qq &F &A&Z&G";
@@ -151,7 +151,7 @@ internal static class HeaderFooterFixtures
         Variants =>
         [
             // Three pages under both attributes: page 1 takes the first header and — its firstFooter
-            // being absent — no footer; pages 2 and 3 take even and odd by their logical numbers.
+            // being absent — no footer; the pages after it take even and odd by their places.
             Worksheet(
                 "Variants",
                 index: 0,
@@ -174,8 +174,8 @@ internal static class HeaderFooterFixtures
                     FirstHeader: "&CFirst &P",
                     FirstFooter: null))),
 
-            // Two pages restarted at 10: the sheet's FIRST page is logically even, which is the whole
-            // of §11.3's "by the logical page number's parity".
+            // Two pages restarted at 10. The cells say what the number is; the header goes by the place of
+            // the paper in the print, so the page numbered 10 takes the odd one (§11.3).
             Worksheet(
                 "Restart",
                 index: 1,

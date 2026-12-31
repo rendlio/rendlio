@@ -341,7 +341,7 @@ Three shapes a real part reaches, which this decides rather than leaving to a tr
 | `xl/pivotCache/*` | `pivotCacheDefinition` | none | skipped (pivot **cells** render from cached values) |
 | `customXml/*` | `customXml` | none | skipped |
 | `xl/comments*.xml`, `xl/threadedComments/*` | `comments`, `…/2017/10/relationships/threadedComment` | W1013 | skipped (printing is FS-03's `F-LAY-comments-print`, M6) |
-| `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 | skipped (legacy note shapes). Its relationships are read, and nothing else of it: §2.1 reports the metafiles of embedded objects |
+| `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 on a sheet with comments | skipped (legacy note shapes). Its relationships are read: §2.1 reports the metafiles of embedded objects. The part itself is read only where a sheet's `legacyDrawingHF` names it: §4.12 |
 | `xl/tables/tableN.xml` | `table` | W1026 | unsupported (table-style banding not applied; OPEN-8). The one part of this table that is read: §4.11 |
 | `xl/embeddings/*`, OLE objects, ActiveX | `oleObject`, `control`, `package` | W1021 | unsupported. `package` is an embedded workbook, document or presentation of Office 2007 and later. One that hangs on a chart is the data the chart was made of, stands on no sheet and is not reported |
 | `xl/calcChain.xml` | `calcChain` | none | ignored silently (no fidelity impact) |
@@ -776,7 +776,7 @@ Three properties hold of every member, and each is a decision:
 | `pageMargins/@left`, `@right`, `@top`, `@bottom`, `@header`, `@footer` | `PageMargins.*` (raw inches) | FS-03 §5.4 |
 | `headerFooter/@differentFirst`, `@differentOddEven` | `DifferentFirst`, `DifferentOddEven` | FS-03 §11.3 |
 | `headerFooter/@scaleWithDoc`, `@alignWithMargins` | `ScaleWithDoc`, `AlignWithMargins` | FS-03 §11.4 |
-| `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader`, `firstFooter` | the six strings, **untokenised** | FS-03 §11.1 (tokenizer), §11.2 (field codes) |
+| `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader`, `firstFooter` | the six strings, **untokenised**, without the blanks around them unless `xml:space="preserve"` (§4.3's reading, and Excel's) | FS-03 §11.1 (tokenizer), §11.2 (field codes) |
 | `rowBreaks/brk`, `colBreaks/brk` `@id`, `@min`, `@max`, `@man` | `RowBreaks`, `ColumnBreaks` | FS-03 §6.2 |
 
 **Deliberately not carried**, each with the FS-03 row that drops it. All are "ignored silently" in FS-03's own words, so none is a report entry either — FS-00 §3's rule is about deviations from faithful rendering, and an attribute with no print semantics cannot be one.
@@ -839,6 +839,18 @@ with one table in it. For the other 62 tables and all 12 pivot tables, Excel's r
 and stripes are the ones read here. The fixture is `PARSE/tables`.
 
 ---
+
+### 4.12 Pictures of headers and footers
+
+A worksheet's `legacyDrawingHF/@r:id` names a VML part, and in it each picture of the sheet's headers and footers is a `v:shape`. `Sheet.HeaderPictures` holds them, one `HeaderFooterPicture` for each place; FS-03 §11.5 draws them. Measured 2026-12-30 (Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`):
+
+- **The shape's `@id` is the place**, in any case: `L`, `C` or `R` for the section, `H` or `F` for header or footer, then nothing, `EVEN` or `FIRST`. The first shape of a place counts. Any other shape of the part is none of them.
+- **The size** is `width` and `height` of `@style`, in `pt`, `px` (96 to the inch), `in`, `cm`, `mm` or `pc`; a number alone is in `px`. A side that is not stated is 1000 pixels of the display, 428.57 pt. A side is kept up to 20,000 pt.
+- **The image** is `v:imagedata/@o:relid`, else `@r:id`, looked up in the VML part's own relationships. It is admitted as a picture on the sheet is (§2.1, FS-12 §11).
+- **What is cut off** is `@cropleft`, `@croptop`, `@cropright` and `@cropbottom`, each a fraction (`.25`) or in 65,536ths (`16384f`); the size is that of what is left. A negative one adds room.
+- **The effects on its colors** become the ones a blip has (FS-03 §14.1), and draw as Excel draws them: `@grayscale`; `@bilevel`, a line at the middle of the range; `@gain` and `@blacklevel` as contrast and brightness; `@chromakey` as a color that is made transparent.
+- **Named and not drawn:** `v:shape/@stroked` and `@filled` when they are on, `v:imagedata/@gamma`, a `@chromakey` that is no `#RRGGBB`. The turn and the visibility of the shape change nothing on Excel's page and are not named.
+- A VML part that is missing or cannot be read (**W1005**) costs the workbook its logos and nothing else: every place then has a picture that is not there, and FS-03 §11.5 says so at each `&G`.
 
 ## 5. Shared strings and rich text
 

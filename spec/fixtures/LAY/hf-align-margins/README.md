@@ -2,8 +2,8 @@
 
 **Exercises:** FS-03 §11.4 — the horizontal span a header's three sections are laid on,
 `[leftMargin, pageW − rightMargin]`, on margins asymmetric enough that a span anchored anywhere else
-would be visibly elsewhere; and the **OPEN-6 discovery**: what `headerFooter/@alignWithMargins="0"`
-actually does, which FS-03 does not state and this engine does not guess.
+would be visibly elsewhere; and the span under `headerFooter/@alignWithMargins="0"`, three quarters of an inch
+from both edges of the paper.
 
 **Registered under:** `F-LAY-hf` (FS-03 — "headers/footers with field codes").
 
@@ -19,11 +19,10 @@ nowhere near the page's (297.64):
 | `Aligned` | `alignWithMargins="1"` | `&LLeft&CCenter&RRight` |
 | `NotAligned` | `alignWithMargins="0"` | `&LLeft&CCenter&RRight` |
 
-§11.4: "Horizontal span: `[leftMargin, pageW − rightMargin]` when `alignWithMargins=1`.
-`alignWithMargins=0`: **provisionally treated the same**, `W3009` info — exact semantics is OPEN-6."
-So today both sheets place `Left` at x = 21.6, `Center` centered on x = 254.44 and `Right` ending at
-x = 487.28, in the header (top edge at y = 21.6, §5.4) and in the footer (bottom edge at
-y = 841.89 − 21.6); `NotAligned` alone carries W3009 and an `F-LAY-hf` `approximated` occurrence.
+`Aligned` places `Left` at the start of `[21.6, 487.28]`, `Center` on its middle and `Right` at its end;
+`NotAligned` does the same on `[54, 541.28]`, whatever the margins say. A section of one line in one style stands
+0.96 pt further in than its span and a centered one 0.36 pt further left (§11.4). The header's top edge is at
+y = 21.6 (§5.4) and the footer's bottom edge at y = 841.89 − 21.6 on both.
 
 ## Provenance
 
@@ -41,37 +40,9 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --filter FullyQu
 which rewrites `input.xlsx` and `expected.ir.json` together; re-probe `spec/excel-verdicts.json`
 afterwards.
 
-**No Excel ground truth is claimed for the `Aligned` sheet and none is needed:** §11.4 states the
-span, and the numbers above are that span over these margins. **For `NotAligned` the opposite holds
-— nothing is claimed, because nothing is known.** The engine's placement of that sheet is FS-03's
-documented fallback, reported as such, and the rig task below is what turns it into a rule.
-
-## OPEN-6 — the rig task this fixture exists for
-
-FS-03's Open-decisions row: *"`alignWithMargins=0` true semantics — Fixture LAY/hf-align-margins:
-asymmetric margins (0.3/1.5 in), toggle attribute, measure header section x-positions in Excel
-output."* No automated run can drive it; it needs a licensed desktop Excel and a human at the rig
-(FS-13 §2). What to do, and what to bring back:
-
-1. Open the committed `input.xlsx` in desktop Excel and print each sheet to PDF (the rig's
-   print-to-PDF path, FS-13 §2.2), one PDF per sheet, at 100 % scale.
-2. In each PDF, measure — in points from the page's left edge — the **left edge of the glyph `L`**
-   of `Left`, the **horizontal center** of `Center`, and the **right edge of the glyph `t`** of
-   `Right`, in the header and in the footer. Six numbers per sheet, twelve in all.
-3. For `Aligned`, the three should read 21.6, ≈254.4 and 487.3 (±0.5 pt for the glyph's own side
-   bearing). If they do not, the finding is about §11.4's stated rule and is filed against it.
-4. For `NotAligned`, the three readings **are the answer**. The candidates OPEN-6 has to choose
-   between are: the same span as `Aligned` (then the fallback is exact and the W3009 row retires);
-   the page's own edges `[0, 595.28]` (midpoint 297.64); the page's edges inset by a fixed amount;
-   or something keyed on the header margin. Only the reading decides — the page midpoint being
-   43.2 pt off the span midpoint is what makes the candidates distinguishable at a glance.
-5. Record the twelve readings, the Excel build, and the rig's display DPI in a probe record beside
-   the other FS-03 oracle-probe records (`FS-03-open-6-align-with-margins.md`), then amend FS-03 §11.4's
-   bullet, the OPEN-6 row and `HfAlignMarginsFixtureTests`' `NotAligned` expectations **in the same
-   discovery PR**. `HeaderFooterComposer.Block` is the one arm that moves; the W3009 emission in
-   `HeaderFooterComposer.End` is what goes when the reading says "the same".
-
-Until that PR lands, OPEN-6 stays open and this README is its instruction sheet.
+**Excel's own answer is `excel.json`:** where Excel 16.0.20625 printed the six texts of each sheet on 2026-12-30,
+read off its PDF export of these very bytes by `tools/oracle-probe/fs03-headers.py`
+([`hf-letterhead`](../hf-letterhead/README.md) says how). It is what answered FS-03 OPEN-6.
 
 ## Excel verdict
 
@@ -86,14 +57,14 @@ nothing in the package is out of contract.
 `tests/Rendlio.Layout.Tests/HfAlignMarginsFixtureTests.cs`, over the model FS-01 builds from the
 committed bytes:
 
-1. `Aligned`'s six runs read `Left`, `Center`, `Right` twice; `Left` starts at 21.6, `Center` is
-   centered on 254.44 and `Right` ends at 487.28 (the advance of each word measured through the same
-   FS-06 shaper); the header baseline is 21.6 + Carlito's ascent × 11 and the footer baseline one
-   line height above 841.89 − 21.6, plus the ascent.
-2. `NotAligned`'s six runs are at the same coordinates; exactly one W3009 (info) is raised, at that
-   sheet, with one `F-LAY-hf` `approximated` occurrence; `F-LAY-hf` `rendered` counts both sheets.
-3. This README names OPEN-6 and the attribute, and the two worksheet parts state
-   `alignWithMargins="1"` and `"0"` respectively with the asymmetric margins.
+1. `Aligned`'s six runs read `Left`, `Center`, `Right` twice, on the span above (the advance of each word measured
+   through the same FS-06 shaper), the baselines 88 printer pixels below the header's top edge and 33 above the
+   footer's bottom edge, the 0.96 pt apart.
+2. `NotAligned`'s six runs are on its own span and the same baselines; no W3xxx warning; `F-LAY-hf` is `rendered` on
+   both sheets and nothing else.
+3. The two worksheet parts state `alignWithMargins="1"` and `"0"` respectively with the asymmetric margins.
+
+`HeaderFooterExcelFixtureTests` holds both pages to `excel.json`.
 
 ## Expectation at this milestone
 

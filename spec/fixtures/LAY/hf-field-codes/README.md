@@ -1,11 +1,11 @@
 # LAY/hf-field-codes
 
 **Exercises:** FS-03 §11.1 — the tokenizer's nine rules on a real header and footer string — and
-§11.2 — every M1 field code expanded on every page of a multi-sheet job, plus the two M4 codes that
-expand to nothing and say so.
+§11.2 — every M1 field code expanded on every page of a multi-sheet job, plus the M4 code that
+expands to nothing and says so.
 
-**Registered under:** `F-LAY-hf` (FS-03 — "headers/footers with field codes"), and the two M4 flags
-the footer trips, `F-LAY-hf-path` (`&Z`) and `F-LAY-hf-picture` (`&G`).
+**Registered under:** `F-LAY-hf` (FS-03 — "headers/footers with field codes"), the M4 flag the footer
+trips, `F-LAY-hf-path` (`&Z`), and `F-LAY-hf-picture` for a `&G` whose sheet has no picture.
 
 ## Intent
 
@@ -28,9 +28,9 @@ What the first page of `Codes` prints, section by section, is the whole of §11.
 | header R | `1/1/2000 00:00:00` | `&D` and `&T` under `--deterministic`: the pinned 2000-01-01 through FS-02's short date (id 14), and 00:00:00 |
 | footer L | `&&literal` then `second line` on a second line | rule 2 (`&&`), rule 9 (LF) |
 | footer C | `U` underlined, `E` double-underlined, `S` struck, `2` superscript, `2` subscript, with spaces between | rule 5's other five toggles; FS-06 §7 for X/Y, FS-06 §8 for the rules drawn |
-| footer R | `red` in `FF0000`, then black ` K01+000 Qq input.xlsx Codes` | rule 6 (`&KFF0000`, `&K000000`; `&K01+000` is unparseable → literal minus `&`, **W3019**), rule 8 (`&Q` → `Qq`), `&F` (FS-09 `input.fileName`), `&A`, `&Z` (empty, **W3020**, `F-LAY-hf-path` unsupported), `&G` (nothing, **W3008**, `F-LAY-hf-picture` unsupported) |
+| footer R | `red` in `FF0000`, then black `  Qq input.xlsx Codes` | rule 6 (`&KFF0000`, `&K000000`; `&K01+000` is theme color 1 of a workbook without a theme → black, `F-LAY-hf` approximated), rule 8 (`&Q` → `Qq`), `&F` (FS-09 `input.fileName`), `&A`, `&Z` (empty, **W3020**, `F-LAY-hf-path` unsupported), `&G` (nothing, `F-LAY-hf-picture` skipped: the sheet has no picture) |
 
-Page 2 differs only in the center header — `2 of 3 (3/-8)` — and the three warnings are raised **once for the sheet**, when its strings are tokenised, not once per page.
+Page 2 differs only in the center header — `2 of 3 (3/-8)` — and what the report says is said **once for the sheet**, when its strings are tokenised, not once per page.
 `Second`'s one page prints `Sheet Second page 3 of 3`.
 
 ## Provenance
@@ -49,8 +49,8 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --filter FullyQu
 and re-probe `spec/excel-verdicts.json` afterwards.
 
 **No Excel ground truth is claimed for the expansions and none is needed:** §11.1 and §11.2 state
-every rule the table above applies. Two things on this page are FS-03's **provisional** readings,
-each with an open row and a rig task:
+every rule the table above applies. One thing on this page is FS-03's **provisional** reading, with an open
+row and a rig task:
 
 ### OPEN-13 — the default header/footer font
 
@@ -63,18 +63,6 @@ size or family does not follow the Normal font, `HeaderFooterComposer`'s default
 `_defaultFamily`/`_defaultSizePt`, read from `LayoutInputs.NormalFace`/`NormalSizePt`) is the one
 arm that moves, and §11.4's bullet and the OPEN-13 row are amended by that discovery PR — not by
 this fixture's.
-
-### OPEN-14 — the `&K` theme-colour grammar
-
-`&K01+000` is what this fixture *guesses a theme form looks like*, and the guess is deliberately not
-encoded anywhere but here: the engine treats every `&K` that is not six hex digits as unparseable and
-renders it literally with W3019, which is §11.1 rule 6's stated fallback. The rig task FS-03's row
-names: in desktop Excel's header dialog, set a header's text colour to a **theme** colour (not a
-standard one), save, unzip, and read the `oddHeader` string out of `xl/worksheets/sheet1.xml` — the
-form Excel stores is the grammar. Then also set a tint/shade of the theme colour and read that. Encode
-the grammar in `HeaderFooterTokenizer.Color` — resolving through the workbook theme the way FS-01 §6.7
-resolves a cell colour — replace this fixture's `&K01+000` with the real form (and its expectation
-with the resolved colour), and amend §11.1 rule 6 and the OPEN-14 row in that same discovery PR.
 
 ## Excel verdict
 
@@ -95,8 +83,8 @@ committed bytes:
 4. Sizes (14, 11, 2/3 × 11 for X/Y), faces (Caladea 700; Carlito 400, 700, 400 italic, dense in
    first-use order), colours (`FF0000`, then black), the super/subscript baselines and the four
    decoration rectangles.
-5. W3008, W3019 (quoting `&K01+000`) and W3020 once each, at `Codes`; `F-LAY-hf` `rendered` twice,
-   `approximated` once; `F-LAY-hf-path` and `F-LAY-hf-picture` `unsupported` once each; no
+5. W3020 once, at `Codes`, and no other W3xxx; `F-LAY-hf` `rendered` twice, `approximated` once for the
+   theme color; `F-LAY-hf-path` `unsupported` once and `F-LAY-hf-picture` `skipped` once; no
    `F-LAY-hf-variants`; FS-06's `F-TXT-metric-subst` present in the same report, `rendered` —
    this workbook's Normal style names Calibri, and FS-06 §3.1 grades that row on the geometry it
    leaves alone, so the entry is visible here only because this suite seals its report in
@@ -121,12 +109,11 @@ layer 8's on every page, and layer 6's for the five valued cells.
 
 ## Both verbs
 
-`rendlio sheets diagnose` over these bytes answers **exit 2** with the same two `unsupported`
-entries the conversion reports — `F-LAY-hf-path` and `F-LAY-hf-picture`, count 1 each, with `W3020`
-and `W3008` beside them; both verbs also raise `W3019` for the unparseable `&K01+000` sequence,
-which carries no status. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
+`rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported` entry the
+conversion reports — `F-LAY-hf-path`, count 1, with `W3020` beside it — and the same `approximated`
+one for the theme color. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
 `headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even and
-first pairs only under `@differentOddEven` and `@differentFirst` — which is where `&Z` and `&G` are
+first pairs only under `@differentOddEven` and `@differentFirst` — which is where the `&Z` is
 found; no page is needed to find a character in a string a producer wrote.
 
 **The counts are per selectable slot here and per selected slot in a conversion**, and FS-09 §4's

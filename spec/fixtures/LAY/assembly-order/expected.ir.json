@@ -2570,8 +2570,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 50.4,
-          "yBaselinePt": 32.0736,
+          "xPt": 51.36,
+          "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Assembly",
           "glyphs": [
@@ -2630,8 +2630,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 285.3514,
-          "yBaselinePt": 32.0736,
+          "xPt": 284.9914,
+          "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "order",
           "glyphs": [
@@ -2672,8 +2672,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 282.8028,
-          "yBaselinePt": 817.3357,
+          "xPt": 282.4428,
+          "yBaselinePt": 815.3698,
           "dir": "ltr",
           "unicode": "page 1",
           "glyphs": [

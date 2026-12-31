@@ -227,7 +227,7 @@ public static class Features
     /// <summary>&amp;Z path field (FS-03, milestone M4).</summary>
     public const string F_LAY_HfPath = "F-LAY-hf-path";
 
-    /// <summary>&amp;G header/footer pictures (FS-03, milestone M4).</summary>
+    /// <summary>&amp;G header/footer pictures (FS-03, milestone M1).</summary>
     public const string F_LAY_HfPicture = "F-LAY-hf-picture";
 
     /// <summary>differentFirst / differentOddEven (FS-03, milestone M1).</summary>
@@ -994,7 +994,7 @@ public static class Features
         new(F_LAY_Headings, "M4"),
         new(F_LAY_Hf, "M1"),
         new(F_LAY_HfPath, "M4"),
-        new(F_LAY_HfPicture, "M4"),
+        new(F_LAY_HfPicture, "M1"),
         new(F_LAY_HfVariants, "M1"),
         new(F_LAY_Indent, "M1"),
         new(F_LAY_Margins, "M1"),

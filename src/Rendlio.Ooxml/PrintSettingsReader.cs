@@ -285,22 +285,22 @@ internal sealed class PrintSettingsReader
                 // FS-03 §11.1's six strings, verbatim: §11.1 owns the tokenizer and §11.2 the
                 // field codes, whose expansions depend on the page being emitted.
                 case "oddHeader":
-                    odd = XmlText.Read(reader);
+                    odd = XmlText.ReadTrimmed(reader);
                     break;
                 case "oddFooter":
-                    oddFooter = XmlText.Read(reader);
+                    oddFooter = XmlText.ReadTrimmed(reader);
                     break;
                 case "evenHeader":
-                    even = XmlText.Read(reader);
+                    even = XmlText.ReadTrimmed(reader);
                     break;
                 case "evenFooter":
-                    evenFooter = XmlText.Read(reader);
+                    evenFooter = XmlText.ReadTrimmed(reader);
                     break;
                 case "firstHeader":
-                    first = XmlText.Read(reader);
+                    first = XmlText.ReadTrimmed(reader);
                     break;
                 case "firstFooter":
-                    firstFooter = XmlText.Read(reader);
+                    firstFooter = XmlText.ReadTrimmed(reader);
                     break;
                 default:
                     // `headerFooter` has no other child in the transitional schema; anything here

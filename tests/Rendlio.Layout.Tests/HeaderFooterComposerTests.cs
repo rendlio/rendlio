@@ -21,8 +21,21 @@ public sealed class HeaderFooterComposerTests
     private const double Band = 21.6;
     private const double NormalSize = 11.0;
 
-    /// <summary>Carlito Regular's FS-06 §5 metrics — the face every default run resolves to.</summary>
-    private static readonly FontMetrics Carlito = FontMeasurement.ReadMetrics(LayoutEngineRun.NormalFace);
+    /// <summary>One pixel of Excel's printer, 600 to the inch: every height below is a whole number of them.</summary>
+    private const double Px = 0.12;
+
+    /// <summary>Calibri 11 on the printer: how far it reaches above the baseline, and the whole line.</summary>
+    private const double Ascent = 88 * Px;
+    private const double Line = 121 * Px;
+
+    /// <summary>The same of Calibri 20.</summary>
+    private const double Ascent20 = 159 * Px;
+    private const double Line20 = 212 * Px;
+
+    /// <summary>How far a section of one line in one style stands off the span and off the band's edge.</summary>
+    private const double Inset = 8 * Px;
+
+    private const string Logo = "xl/media/image1.png";
 
     [Fact]
     public void Header_runs_are_emitted_after_the_restore_and_outside_the_body_clip()
@@ -96,22 +109,35 @@ public sealed class HeaderFooterComposerTests
     public void The_left_section_starts_at_the_left_margin_and_the_header_top_is_the_header_band()
     {
         // §11.4: "Left section left-aligned at span start"; §5.4: "the header block's top edge sits
-        // at y = header". The baseline is that top plus the line's ascent (OPEN-36).
+        // at y = header". One line in one style stands eight pixels in from both.
         IrTextOp op = Text(Layout(Sheet("&LHello")))[0];
 
-        op.XPt.ShouldBe(Left);
-        op.YBaselinePt.ShouldBe(Band + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+        op.XPt.ShouldBe(Left + Inset, tolerance: 1e-9);
+        op.YBaselinePt.ShouldBe(Band + Inset + Ascent, tolerance: 1e-9);
         op.SizePt.ShouldBe(NormalSize);
+    }
+
+    [Theory]
+    [InlineData("&LHello&B&I", "a style that no text follows is a second one")]
+    [InlineData("&L&BHello&B", "so is the end of the only one")]
+    [InlineData("&LHe&Bllo", "two styles")]
+    [InlineData("&LHello\nyou", "two lines")]
+    public void A_section_of_several_styles_or_lines_starts_at_the_margin_and_the_band_itself(string header, string why)
+    {
+        IrTextOp op = Text(Layout(Sheet(header)))[0];
+
+        op.XPt.ShouldBe(Left, tolerance: 1e-9, why);
+        op.YBaselinePt.ShouldBe(Band + Ascent, tolerance: 1e-9, why);
     }
 
     [Fact]
     public void The_center_section_is_centered_on_the_spans_midpoint()
     {
         // §11.4: "center section centered on the span's midpoint". The initial section is center
-        // (§11.1 rule 1), so no marker is needed.
+        // (§11.1 rule 1), so no marker is needed. One line in one style stands three pixels to the left.
         IrTextOp op = Text(Layout(Sheet("Hello")))[0];
 
-        op.XPt.ShouldBe(((Left + Right) / 2.0) - (Advance("Hello") / 2.0), tolerance: 1e-9);
+        op.XPt.ShouldBe(((Left + Right) / 2.0) - (Advance("Hello") / 2.0) - (3 * Px), tolerance: 1e-9);
     }
 
     [Fact]
@@ -120,71 +146,166 @@ public sealed class HeaderFooterComposerTests
         // §11.4: "right section right-aligned at span end".
         IrTextOp op = Text(Layout(Sheet("&RHello")))[0];
 
-        (op.XPt + Advance("Hello")).ShouldBe(Right, tolerance: 1e-9);
+        (op.XPt + Advance("Hello")).ShouldBe(Right - Inset, tolerance: 1e-9);
     }
 
     [Fact]
     public void Colliding_sections_overlap_rather_than_reflow()
     {
-        // §11.4: "Sections that collide simply overlap (no reflow — faithful)". Two long sections
-        // whose spans cross are each placed where their own rule puts them.
-        string wide = new('W', 60);
+        // §11.4: "Sections that collide simply overlap: each has the whole span". Two long sections
+        // whose lines cross are each placed where their own rule puts them.
+        string wide = new('W', 45);
         IrTextOp[] ops = Text(Layout(Sheet("&L" + wide + "&R" + wide)));
 
         ops.Length.ShouldBe(2);
-        ops[0].XPt.ShouldBe(Left);
-        (ops[1].XPt + Advance(wide)).ShouldBe(Right, tolerance: 1e-9);
+        ops[0].XPt.ShouldBe(Left + Inset, tolerance: 1e-9);
+        (ops[1].XPt + Advance(wide)).ShouldBe(Right - Inset, tolerance: 1e-9);
         (ops[0].XPt + Advance(wide)).ShouldBeGreaterThan(ops[1].XPt);
+    }
+
+    [Fact]
+    public void A_line_longer_than_the_span_goes_on_in_the_next_one()
+    {
+        // §11.4: "A line longer than the span goes on in the next one", here twice; every line of the
+        // section is aligned on its own, and the two sections beside it are where they were.
+        const string Word = "wood ";
+        string text = string.Concat(Enumerable.Repeat(Word, 50)).TrimEnd();
+        IrTextOp[] ops = Text(Layout(Sheet("&L" + text + "&Rend")));
+
+        ops.Length.ShouldBe(4);
+        string.Concat(ops[..3].Select(static op => op.Unicode)).ShouldBe(text);
+        ops[..3].ShouldAllBe(static op => op.XPt == Left);
+        ops[0].Unicode.ShouldEndWith(Word);
+        Advance(ops[0].Unicode.TrimEnd()).ShouldBeLessThanOrEqualTo(Right - Left);
+        Advance(ops[0].Unicode + Word.TrimEnd()).ShouldBeGreaterThan(Right - Left);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + Line, tolerance: 1e-9);
+        ops[2].YBaselinePt.ShouldBe(ops[1].YBaselinePt + Line, tolerance: 1e-9);
+        ops[3].YBaselinePt.ShouldBe(Band + Inset + Ascent, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void Blanks_at_a_lines_end_count_for_its_place_only_where_the_text_goes_on_in_the_next_line()
+    {
+        // §11.4. A line that wraps ends with the blank it wrapped after, and that stands at the margin; the
+        // blanks the string itself ends a line with stand past it.
+        IrTextOp[] wrapped = Text(Layout(Sheet("&R" + string.Concat(Enumerable.Repeat("wood ", 30)))));
+        IrTextOp[] ended = Text(Layout(Sheet("&Rone  \ntwo")));
+
+        wrapped.Length.ShouldBe(2);
+        wrapped[0].Unicode.ShouldEndWith("wood ");
+        wrapped[0].XPt.ShouldBe(Right - Advance(wrapped[0].Unicode), tolerance: 1e-9);
+
+        ended[0].Unicode.ShouldBe("one  ");
+        ended[0].XPt.ShouldBe(Right - Advance("one"), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void A_footer_that_wraps_grows_upward()
+    {
+        string text = string.Concat(Enumerable.Repeat("wood ", 30)).TrimEnd();
+        IrTextOp[] ops = Text(Layout(Sheet(header: string.Empty, footer: "&R" + text)));
+
+        ops.Length.ShouldBe(2);
+        ops[1].YBaselinePt.ShouldBe(PageHeight - Band - Line + Ascent, tolerance: 1e-9);
+        ops[0].YBaselinePt.ShouldBe(ops[1].YBaselinePt - Line, tolerance: 1e-9);
+        (ops[1].XPt + Advance(ops[1].Unicode)).ShouldBe(Right, tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void A_line_divides_at_the_same_word_at_every_scale_of_the_same_room()
+    {
+        // §11.4: everything is laid out at 100 % and scaled after, so a header of half the size in the
+        // same span has room for twice the words and divides once.
+        string text = string.Concat(Enumerable.Repeat("wood ", 50)).TrimEnd();
+        Sheet half = Sheet("&L" + text) with
+        {
+            Print = Print("&L" + text, string.Empty) with { PageSetup = PageSetupRun.EmptyPageSetup with { Scale = 50 } },
+        };
+
+        IrTextOp[] ops = Text(Layout(half));
+
+        ops.Length.ShouldBe(2);
+        ops[0].SizePt.ShouldBe(NormalSize / 2.0);
+        (Advance(ops[0].Unicode.TrimEnd()) / 2.0).ShouldBeLessThanOrEqualTo(Right - Left);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (Line / 2.0), tolerance: 1e-9);
+    }
+
+    [Fact]
+    public void A_picture_is_stretched_over_the_gaps_to_its_texts_but_for_one_that_opens_its_section()
+    {
+        // §11.5: a text beside a picture stands 0.13 em of its own size away, and Excel draws the picture
+        // over those gaps, unless it is the first thing of its section.
+        HeaderFooterPicture[] logos =
+            [.. ((string[])["LH", "RH"]).Select(static place => new HeaderFooterPicture(place, 60.0, 30.0, PictureSource.Embedded, Logo))];
+        (LayoutResult result, CompatibilityReport report) = Layout(
+            [Sheet("&L&Gafter&Rbefore&Gafter") with { HeaderPictures = logos }],
+            LayoutEngineRun.Options,
+            media: PictureFramePainterTests.Media(Logo));
+
+        IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
+        IrRect[] pictures = [.. page.OutsideTheBodyClip().OfType<IrImageOp>().Select(static op => op.Rect)];
+        IrTextOp[] texts = Text(page);
+        const double Gap = 0.13 * 92 * Px;
+
+        pictures.Length.ShouldBe(2);
+        pictures[0].X.ShouldBe(Left, tolerance: 1e-9);
+        texts[0].XPt.ShouldBe(Left + pictures[0].W + Gap, tolerance: 1e-9);
+
+        pictures[1].W.ShouldBe(pictures[0].W + (2 * Gap), tolerance: 1e-9);
+        pictures[1].X.ShouldBe(texts[1].XPt + Advance("before"), tolerance: 1e-9);
+        texts[2].XPt.ShouldBe(pictures[1].X + pictures[1].W, tolerance: 1e-9);
+        report.Feature(Features.F_LAY_HfPicture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(2);
     }
 
     [Fact]
     public void Footer_lines_stack_upward_from_the_footer_band()
     {
         // §5.4: "the footer block's bottom edge sits at y = pageH − footer. Lines stack upward" —
-        // two lines of Carlito 11 end on that edge, so the block starts two pitches above it.
+        // two lines of Calibri 11 end on that edge, so the block starts two pitches above it.
         IrTextOp[] ops = Text(Layout(Sheet(header: string.Empty, footer: "&Lone\ntwo")));
-        double pitch = Carlito.LineHeightPt(NormalSize);
-        double top = PageHeight - Band - (2 * pitch);
+        double top = PageHeight - Band - (2 * Line);
 
         ops.Select(static op => op.Unicode).ShouldBe(["one", "two"]);
-        ops[0].YBaselinePt.ShouldBe(top + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
-        ops[1].YBaselinePt.ShouldBe(top + pitch + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+        ops[0].YBaselinePt.ShouldBe(top + Ascent, tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(top + Line + Ascent, tolerance: 1e-9);
     }
 
     [Fact]
     public void Each_footer_section_ends_on_the_same_bottom_edge_whatever_its_line_count()
     {
         IrTextOp[] ops = Text(Layout(Sheet(header: string.Empty, footer: "&Lone\ntwo&Rone")));
-        double pitch = Carlito.LineHeightPt(NormalSize);
 
-        // The left section's last line and the right section's only line share a baseline.
+        // The left section's last line and the right section's only line share a baseline, but for the
+        // inset of a section that is one line in one style.
         ops.Select(static op => op.Unicode).ShouldBe(["one", "two", "one"]);
-        ops[2].YBaselinePt.ShouldBe(ops[1].YBaselinePt, tolerance: 1e-9);
-        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + pitch, tolerance: 1e-9);
+        ops[2].YBaselinePt.ShouldBe(ops[1].YBaselinePt - Inset, tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + Line, tolerance: 1e-9);
     }
 
     [Fact]
     public void Line_pitch_is_the_line_height_of_the_lines_largest_font()
     {
-        // §11.4: "Line pitch = lineHeight of each line's largest font". Line 1 carries 11 pt and
-        // 20 pt runs, so line 2 starts one 20 pt line height below the band.
+        // §11.4: a line reaches above and below its baseline as far as the text that takes most there.
+        // Line 1 carries 11 pt and 20 pt runs, so line 2 starts one 20 pt line below the band.
         IrTextOp[] ops = Text(Layout(Sheet("&Lsmall&20BIG\n&11next")));
 
         ops.Select(static op => op.Unicode).ShouldBe(["small", "BIG", "next"]);
-        ops[0].YBaselinePt.ShouldBe(Band + (Carlito.Ascent * 20.0), tolerance: 1e-9);
+        ops[0].YBaselinePt.ShouldBe(Band + Ascent20, tolerance: 1e-9);
         ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt);
-        ops[2].YBaselinePt.ShouldBe(Band + Carlito.LineHeightPt(20.0) + (Carlito.Ascent * NormalSize), tolerance: 1e-9);
+        ops[2].YBaselinePt.ShouldBe(Band + Line20 + Ascent, tolerance: 1e-9);
     }
 
     [Fact]
     public void An_empty_line_still_takes_a_pitch_from_the_state_font()
     {
-        // Two consecutive breaks: the middle line has no run and still occupies a line (OPEN-36).
+        // Two consecutive breaks: the middle line has no run and still occupies a line, as high as the
+        // style in force where it ends.
         IrTextOp[] ops = Text(Layout(Sheet("&Lone\n\nthree")));
-        double pitch = Carlito.LineHeightPt(NormalSize);
+        IrTextOp[] tall = Text(Layout(Sheet("&Lone\n&20\n&11three")));
 
         ops.Select(static op => op.Unicode).ShouldBe(["one", "three"]);
-        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (2 * pitch), tolerance: 1e-9);
+        ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (2 * Line), tolerance: 1e-9);
+        tall[1].YBaselinePt.ShouldBe(tall[0].YBaselinePt + Line + Line20, tolerance: 1e-9);
     }
 
     [Fact]
@@ -199,7 +320,7 @@ public sealed class HeaderFooterComposerTests
     [Fact]
     public void scaleWithDoc_multiplies_the_sizes_by_the_scale_and_clear_leaves_them_alone()
     {
-        // §11.4: "scaleWithDoc=1: multiply header/footer font sizes by s/100; =0: always 100%".
+        // §11.4: "scaleWithDoc=1: the finished header or footer is multiplied by s/100; =0: always 100%".
         Sheet scaled = Sheet("&L&20Hi") with
         {
             Print = Print("&L&20Hi", string.Empty) with
@@ -218,8 +339,9 @@ public sealed class HeaderFooterComposerTests
         Text(Layout(scaled))[0].SizePt.ShouldBe(10.0);
         Text(Layout(unscaled))[0].SizePt.ShouldBe(20.0);
 
-        // The pitch scales with the size: the baseline is the band plus the scaled ascent.
-        Text(Layout(scaled))[0].YBaselinePt.ShouldBe(Band + (Carlito.Ascent * 10.0), tolerance: 1e-9);
+        // The heights scale with the size and the inset does not.
+        Text(Layout(scaled))[0].YBaselinePt.ShouldBe(Band + Inset + (Ascent20 / 2.0), tolerance: 1e-9);
+        Text(Layout(unscaled))[0].YBaselinePt.ShouldBe(Band + Inset + Ascent20, tolerance: 1e-9);
     }
 
     [Fact]
@@ -248,7 +370,7 @@ public sealed class HeaderFooterComposerTests
         // alone; §5.3's "every coordinate" is the sheet-space-to-page-space mapping body content is
         // paginated in, which a header is never in. So the left section still starts at the margin
         // itself, not at 43.848.
-        run.XPt.ShouldBe(Left, tolerance: 1e-9);
+        run.XPt.ShouldBe(Left + Inset, tolerance: 1e-9);
 
         // The two controls that make 17.4 mean "the computed scale reached the composer" rather than
         // "some factor did". The same five columns outside fit mode state no @scale at all, so step 1
@@ -274,11 +396,10 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
-    public void alignWithMargins_false_uses_the_same_span_and_says_so_once_per_sheet()
+    public void alignWithMargins_false_uses_three_quarters_of_an_inch_from_both_edges()
     {
-        // §11.4: "alignWithMargins=0: provisionally treated the same, W3009 info — exact semantics is
-        // OPEN-6". Two sheets differing only in the attribute place their runs identically; the
-        // second earns the warning and an approximated occurrence, once, at the sheet.
+        // §11.4: "three quarters of an inch from both edges of the paper". Two sheets differing only in
+        // the attribute, and neither owes the report anything but the header it drew.
         Sheet aligned = Sheet("&LLeft&CCenter&RRight", name: "Aligned", index: 0);
         Sheet unaligned = Sheet("&LLeft&CCenter&RRight", name: "Unaligned", index: 1) with
         {
@@ -290,19 +411,16 @@ public sealed class HeaderFooterComposerTests
 
         (LayoutResult result, CompatibilityReport report) = Layout(aligned, unaligned);
 
-        Text(result.Ir.Pages[1]).Select(static op => (op.XPt, op.YBaselinePt))
-            .ShouldBe(Text(result.Ir.Pages[0]).Select(static op => (op.XPt, op.YBaselinePt)));
+        const double Unaligned = 54.0;
+        IrTextOp[] margins = Text(result.Ir.Pages[0]);
+        IrTextOp[] edges = Text(result.Ir.Pages[1]);
+        edges[0].XPt.ShouldBe(margins[0].XPt - Left + Unaligned, tolerance: 1e-9);
+        edges[1].XPt.ShouldBe(margins[1].XPt, tolerance: 1e-9);
+        edges[2].XPt.ShouldBe(margins[2].XPt - Right + (612.0 - Unaligned), tolerance: 1e-9);
+        edges.Select(static op => op.YBaselinePt).ShouldBe(margins.Select(static op => op.YBaselinePt));
 
-        ReportWarning warning = report.Warnings(LayoutWarnings.AlignWithMarginsTreatedAsTrue).ShouldHaveSingleItem();
-        warning.Message.ShouldBe("alignWithMargins=false treated as true (OPEN-6)");
-        warning.Severity.ShouldBe(WarningSeverity.Info);
-        warning.Location.ShouldBe(ReportLocation.ForSheet("Unaligned"));
-
-        FeatureEntry approximated = report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldNotBeNull();
-        approximated.Count.ShouldBe(1);
-        approximated.Locations.ShouldBe([ReportLocation.ForSheet("Unaligned")]);
-        approximated.Detail.ShouldBe(HeaderFooterComposer.AlignWithMarginsDetail);
-
+        report.Warnings(LayoutWarnings.AlignWithMarginsTreatedAsTrue).ShouldBeEmpty();
+        report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldBeNull();
         report.Feature(Features.F_LAY_Hf, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(2);
     }
 
@@ -347,7 +465,7 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
-    public void An_empty_first_footer_under_differentFirst_means_no_footer_on_the_sheets_first_page()
+    public void An_empty_first_footer_under_differentFirst_means_no_footer_on_the_first_paper()
     {
         // Rows 1 and 60 on Letter portrait: two pages, the first with the first header and no footer.
         Sheet sheet = TwoPages("S", 0, "&Lodd") with
@@ -417,7 +535,7 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
-    public void Parity_selection_reads_the_logical_number_so_a_restarted_sheets_first_page_can_be_even()
+    public void Odd_and_even_go_by_the_papers_place_and_not_by_the_number_printed_on_it()
     {
         Sheet restarted = TwoPages("Restarted", 0, "&Codd &P") with
         {
@@ -431,15 +549,67 @@ public sealed class HeaderFooterComposerTests
         (LayoutResult result, CompatibilityReport _) = Layout(restarted);
 
         result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode)))
-            .ShouldBe(["even 10", "odd 11"]);
+            .ShouldBe(["odd 10", "even 11"]);
     }
 
     [Fact]
-    public void The_counter_and_the_sheets_page_1_are_the_sheets_own_and_run_on_across_a_second_print_area()
+    public void The_first_header_stands_on_the_first_paper_of_the_print_and_on_no_other()
+    {
+        // §11.3: the second sheet states a first header of its own and begins on the third paper, which
+        // is an odd one; the third begins on the fourth, which is even.
+        Sheet[] sheets =
+        [
+            Variants(TwoPages("A", 0, "&Codd &A")),
+            Variants(Sheet("&Codd &A", name: "B", index: 1)),
+            Variants(TwoPages("C", 2, "&Codd &A")),
+        ];
+
+        (LayoutResult result, CompatibilityReport _) = Layout(sheets);
+
+        result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode)))
+            .ShouldBe(["first A", "even A", "odd B", "even C", "odd C"]);
+
+        static Sheet Variants(Sheet sheet) => sheet with
+        {
+            Print = sheet.Print! with
+            {
+                HeaderFooter = sheet.Print!.HeaderFooter! with
+                {
+                    EvenHeader = "&Ceven &A",
+                    FirstHeader = "&Cfirst &A",
+                    DifferentFirst = true,
+                    DifferentOddEven = true,
+                },
+            },
+        };
+    }
+
+    [Fact]
+    public void A_sheet_that_prints_nothing_takes_no_place()
+    {
+        // §11.3: a hidden sheet and an empty one in between, and the next begins on the second paper.
+        Sheet odd = Sheet("&Codd", name: "A", index: 0);
+        Sheet hidden = Sheet("&Codd", name: "Hidden", index: 1) with { Visibility = SheetVisibility.Hidden };
+        Sheet empty = Of([PlainRow(3, Blank("C3", 0))], name: "Empty", index: 2) with { Print = Print("&Codd", string.Empty) };
+        Sheet even = Sheet("&Codd", name: "B", index: 3) with
+        {
+            Print = Print("&Codd", string.Empty) with
+            {
+                HeaderFooter = PageSetupRun.EmptyHeaderFooter with { OddHeader = "&Codd", EvenHeader = "&Ceven", DifferentOddEven = true },
+            },
+        };
+
+        (LayoutResult result, CompatibilityReport _) = Layout(odd, hidden, empty, even);
+
+        result.Ir.Pages.Select(page => string.Concat(Text(page).Select(static op => op.Unicode))).ShouldBe(["odd", "even"]);
+    }
+
+    [Fact]
+    public void The_counter_and_the_place_run_on_across_a_second_print_area()
     {
         // §6.4 concatenates a sheet's print areas into one page sequence, so §11.3's counter and its
-        // "page 1 of the sheet" are the SHEET's and not the area's: two rectangles are three pages
-        // numbered 1, 2, 3 with one first header, not two runs of 1.
+        // first paper run on over the areas: two rectangles are three pages numbered 1, 2, 3 with one
+        // first header, not two runs of 1.
         //
         // Every other §11 test lays out a sheet with a single area — the used range — where a
         // counter kept per area and one kept per sheet emit the identical text. This is the shape
@@ -688,7 +858,8 @@ public sealed class HeaderFooterComposerTests
         Sheet[] sheets,
         RenderOptions options,
         StyleTable? styles = null,
-        DefinedName[]? names = null)
+        DefinedName[]? names = null,
+        IReadOnlyDictionary<string, MediaImage>? media = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
@@ -703,8 +874,9 @@ public sealed class HeaderFooterComposerTests
             "0.0.0",
             new string('0', 64));
 
+        var workbook = new WorkbookModel(DateSystem.Date1900, sheets, names ?? [], null, WorkbookDetections.None);
         LayoutResult result = new LayoutEngine(inputs).Layout(
-            new WorkbookModel(DateSystem.Date1900, sheets, names ?? [], null, WorkbookDetections.None),
+            media is null ? workbook : workbook with { Media = media },
             options,
             report);
 

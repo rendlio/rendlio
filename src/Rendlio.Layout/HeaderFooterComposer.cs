@@ -1,5 +1,6 @@
 using Rendlio.Ir;
 using Rendlio.Model;
+using Rendlio.Ooxml;
 using Rendlio.Report;
 using Rendlio.Text;
 
@@ -7,7 +8,7 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// One sheet's header/footer state while its pages are composed: the tokenised variants, cached so
-/// each string is tokenised — and its lenient readings reported — once per sheet rather than once per
+/// each string is tokenised — and what it states reported — once per sheet rather than once per
 /// page, and whether any page of the sheet selected a non-empty string.
 /// </summary>
 internal sealed class HeaderFooterSheetState
@@ -33,18 +34,27 @@ internal sealed class HeaderFooterSheetState
     /// <summary>Whether a page of the sheet selected a non-empty header or footer string.</summary>
     internal bool Used { get; set; }
 
-    /// <summary>The tokens of one variant's header or footer, tokenised on first use.</summary>
+    /// <summary>The tokens of one variant's header or footer, tokenised and resolved on first use.</summary>
     /// <param name="variant">The variant §11.3 selected.</param>
     /// <param name="footer">Whether the footer string is wanted rather than the header's.</param>
+    /// <param name="resolution">What the theme colours and the pictures of the string stand for (§11.5).</param>
     /// <param name="report">The run accumulator, for the tokenizer's entries.</param>
     /// <returns>The three section streams.</returns>
-    internal TokenizedHeaderFooter Tokens(HeaderFooterVariant variant, bool footer, ReportBuilder report)
+    internal TokenizedHeaderFooter Tokens(
+        HeaderFooterVariant variant,
+        bool footer,
+        HeaderFooterResolution resolution,
+        ReportBuilder report)
     {
         int slot = ((int)variant * 2) + (footer ? 1 : 0);
-        return _tokens[slot] ??= HeaderFooterTokenizer.Tokenize(
-            footer ? HeaderFooterVariants.Footer(Setup.Hf, variant) : HeaderFooterVariants.Header(Setup.Hf, variant),
-            report,
-            Location);
+        return _tokens[slot] ??= resolution.Resolve(
+            Sheet,
+            variant,
+            footer,
+            HeaderFooterTokenizer.Tokenize(
+                footer ? HeaderFooterVariants.Footer(Setup.Hf, variant) : HeaderFooterVariants.Header(Setup.Hf, variant),
+                report,
+                Location));
     }
 }
 
@@ -55,57 +65,55 @@ internal sealed class HeaderFooterSheetState
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Geometry, as §11.4 states it.</b> The horizontal span is <c>[leftMargin, pageW − rightMargin]</c>;
-/// the left section starts at its start, the center section is centered on its midpoint, the right
-/// section ends at its end, and "sections that collide simply overlap (no reflow — faithful)". Each
-/// line of a section is aligned on its own — a two-line center section centers each line — since the
-/// rule names a section's alignment and a line is the thing that has a width. Vertically, §5.4: the
-/// header block's top edge is at <c>y = header</c> and its lines stack downward; the footer block's
-/// bottom edge is at <c>pageH − footer</c> and its lines stack upward — implemented as the block's
-/// height subtracted once, then the same downward stacking. Each section is its own block: a
-/// two-line left footer and a one-line right footer both end on the same bottom edge. Nothing here
-/// clips against the body and nothing reads §6.5's centering (§11.4's last bullet).
+/// <b>Geometry, as §11.4 states it.</b> The horizontal span is <c>[leftMargin, pageW − rightMargin]</c>, or
+/// three quarters of an inch from both edges of the paper under <c>alignWithMargins=0</c>; the left section
+/// starts at its start, the center section is centered on its midpoint, the right section ends at its end,
+/// and each of the three has the whole of it: a line longer than the span goes on in the next line
+/// (<see cref="HeaderFooterLines"/>), and sections that meet overlap. Vertically, §5.4: the header block's
+/// top edge is at <c>y = header</c> and its lines stack downward; the footer block's bottom edge is at
+/// <c>pageH − footer</c> and its lines stack upward — implemented as the block's height subtracted once,
+/// then the same downward stacking. Nothing here clips against the body and nothing reads §6.5's centering.
 /// </para>
 /// <para>
-/// <b>Line pitch and baseline.</b> "Line pitch = lineHeight of each line's largest font" — FS-06 §5's
-/// <c>(Ascent + Descent + LineGap) × sizePt</c> for the run with the largest size on the line, the
-/// first such run when two tie. Where the baseline sits inside that line box §11.4 does not say;
-/// the line's top plus that same font's <c>Ascent × sizePt</c> is used — FS-06 §9's own placement for
-/// a stacked line — and FS-03 <b>OPEN-36</b> records the choice and its two tie-breaks. A line with
-/// no run (two consecutive line breaks) takes its pitch from the run state in force at its start,
-/// so it still occupies a line.
+/// <b>Heights.</b> A line is as high as Excel makes it on the printer: the largest ascent on it, and below the
+/// baseline the largest of what its fonts take there, eight pixels included, which is the height of a row of
+/// that font (<see cref="ExcelFont.PrintedLinePx"/>). Everything is laid out at 100 % in printer pixels and
+/// scaled after, as Excel does, so a line divides at the same word at every scale of the same room.
 /// </para>
 /// <para>
 /// <b>Fonts.</b> The default font, where a string sets none, is the Normal style's family at its size
 /// — §11.4's provisional rule, FS-03 <b>OPEN-13</b> — read from where the seam put it,
 /// <c>LayoutInputs.NormalFace</c> and <c>NormalSizePt</c>, family and size only: the toggles start
 /// clear and the default colour is FS-01 §6.7's text default, black. <c>scaleWithDoc</c> multiplies
-/// every size by <c>s/100</c> before shaping, so glyph advances scale with the text (§5.3's closing
-/// paragraph applied to §11.4's rule); clear, the sizes are the string's own. The shaping is FS-06
+/// every size by <c>s/100</c>; clear, the sizes are the string's own. The shaping is FS-06
 /// §6's through the run's <see cref="TextShaper"/>, decorations FS-06 §8's through
 /// <see cref="TextDecorator"/>, and super/subscript FS-06 §7's through the run's
 /// <see cref="VertAlignKind"/> — nothing about a glyph is decided here.
 /// </para>
 /// <para>
 /// <b>Report.</b> Per sheet that selected a non-empty string: <c>F-LAY-hf</c> <c>rendered</c>, and
-/// <c>F-LAY-hf-variants</c> <c>rendered</c> when either selection attribute is set. §11.4's
-/// <c>alignWithMargins=0</c> is "provisionally treated the same, W3009 info" (OPEN-6): the span is
-/// the same, and the sheet earns the warning and an <c>approximated</c> occurrence once. The
-/// tokenizer's three entries are raised when a variant is first tokenised, which is the first page
-/// that selects it. Nothing is recorded for a sheet none of whose pages had a header or footer: it
-/// made no §11 decision.
+/// <c>F-LAY-hf-variants</c> <c>rendered</c> when either selection attribute is set. What the tokenizer and
+/// <see cref="HeaderFooterResolution"/> say of a string is said when a variant is first used, which is the
+/// first page that selects it. Nothing is recorded for a sheet none of whose pages had a header or footer:
+/// it made no §11 decision.
 /// </para>
 /// </remarks>
 internal sealed class HeaderFooterComposer
 {
-    /// <summary>The detail beside an <c>F-LAY-hf</c> <c>approximated</c> occurrence for W3009.</summary>
-    internal const string AlignWithMarginsDetail =
-        "headerFooter/@alignWithMargins is false, whose exact meaning FS-03 OPEN-6 has not measured; "
-        + "the header and footer span the printable body [left, pageW - right] as when it is true "
-        + "(FS-03 section 11.4).";
-
     /// <summary>§11.4's default text colour where no <c>&amp;K</c> appears: FS-01 §6.7's text default.</summary>
     internal static Rgba DefaultColor => Rgba.Black;
+
+    /// <summary>§11.4: how far the span stands off both edges of the paper under <c>alignWithMargins=0</c>.</summary>
+    internal const double UnalignedMarginPt = 54.0;
+
+    /// <summary>
+    /// §11.4: how far a section of one line in one style stands off the span and off the band's edge, whatever
+    /// the scale; Excel draws it another way than a section of several.
+    /// </summary>
+    private const double PlainInsetPt = 8.0 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>§11.4: how far left of the span's middle such a section is centered.</summary>
+    private const double PlainMiddlePt = 3.0 * PrintedGrid.PrinterPixelPt;
 
     private static readonly HeaderFooterSection[] Sections =
         [HeaderFooterSection.Left, HeaderFooterSection.Center, HeaderFooterSection.Right];
@@ -114,27 +122,44 @@ internal sealed class HeaderFooterComposer
     private readonly FontResolver _fonts;
     private readonly TextDecorator _decorator;
     private readonly HeaderFooterFields _fields;
+    private readonly HeaderFooterResolution _resolution;
+    private readonly ExcelTextWidths _widths;
+    private readonly PrintedGrid _grid;
+    private readonly Action _checkpoint;
     private readonly ReportBuilder _report;
     private readonly string _defaultFamily;
     private readonly double _defaultSizePt;
-    private readonly Dictionary<int, FontMetrics> _metrics = [];
 
     /// <summary>Creates the composer for one conversion.</summary>
-    /// <param name="inputs">The engine's inputs: the shaper, the resolver, the Normal face and size, the style table's palette.</param>
+    /// <param name="inputs">The engine's inputs: the shaper, the resolver, the Normal face and size, the theme and the style table's palette.</param>
     /// <param name="options">The run's options, for §11.2's fields.</param>
     /// <param name="dateSystem">The workbook's date system, for §11.2's date and time.</param>
+    /// <param name="images">The document's images, for §11.5's pictures.</param>
     /// <param name="report">The run accumulator, shared with the shaper and the resolver.</param>
     /// <exception cref="ArgumentNullException">A reference argument is <see langword="null"/>.</exception>
-    internal HeaderFooterComposer(LayoutInputs inputs, RenderOptions options, DateSystem dateSystem, ReportBuilder report)
+    internal HeaderFooterComposer(
+        LayoutInputs inputs,
+        RenderOptions options,
+        DateSystem dateSystem,
+        ImageTable images,
+        ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(report);
 
         _shaper = inputs.Shaper;
         _fonts = inputs.Fonts;
         _decorator = new TextDecorator(report);
         _fields = new HeaderFooterFields(options, dateSystem, inputs.Styles.Palette.LegacyValues);
+        _resolution = new HeaderFooterResolution(
+            new PictureSources(images, new SvgPictureTranslations(inputs.Theme, inputs.Governor, SvgLimits.Defaults), inputs.Governor),
+            inputs.Theme,
+            report);
+        _widths = new ExcelTextWidths(new CellFonts(inputs.Styles, inputs.Fonts, inputs.NormalFace, inputs.NormalSizePt));
+        _grid = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
+        _checkpoint = () => inputs.Governor?.Checkpoint(PipelineStage.Layout);
         _report = report;
         _defaultFamily = inputs.NormalFace.Requested.Family;
         _defaultSizePt = inputs.NormalSizePt;
@@ -154,18 +179,17 @@ internal sealed class HeaderFooterComposer
 
     /// <summary>§12's layer 8 for one page: the header's runs, then the footer's.</summary>
     /// <param name="sheet">The sheet's state.</param>
-    /// <param name="pageInSheet">The page's 1-based position among the sheet's own pages (§11.3's "page 1 of the sheet").</param>
-    /// <param name="page">The numbers §11.3 gave the page, and the sheet name.</param>
+    /// <param name="page">The page's place in the print, the numbers §11.3 gave it, and the sheet name.</param>
     /// <returns>The ops, in paint order; empty when the page has neither.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sheet"/> or <paramref name="page"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageInSheet"/> is below 1.</exception>
-    internal IReadOnlyList<IrOp> Compose(HeaderFooterSheetState sheet, int pageInSheet, HeaderFooterPage page)
+    /// <exception cref="ArgumentOutOfRangeException">The page's place is below 1.</exception>
+    internal IReadOnlyList<IrOp> Compose(HeaderFooterSheetState sheet, HeaderFooterPage page)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(page);
 
         HeaderFooterSpec spec = sheet.Setup.Hf;
-        HeaderFooterVariant variant = HeaderFooterVariants.Select(spec, pageInSheet, page.LogicalNumber);
+        HeaderFooterVariant variant = HeaderFooterVariants.Select(spec, page.Place);
         bool header = HeaderFooterVariants.Header(spec, variant).Length > 0;
         bool footer = HeaderFooterVariants.Footer(spec, variant).Length > 0;
         if (!header && !footer)
@@ -177,12 +201,12 @@ internal sealed class HeaderFooterComposer
         List<IrOp> ops = [];
         if (header)
         {
-            Block(sheet, sheet.Tokens(variant, footer: false, _report), page, header: true, ops);
+            Block(sheet, sheet.Tokens(variant, footer: false, _resolution, _report), page, header: true, ops);
         }
 
         if (footer)
         {
-            Block(sheet, sheet.Tokens(variant, footer: true, _report), page, header: false, ops);
+            Block(sheet, sheet.Tokens(variant, footer: true, _resolution, _report), page, header: false, ops);
         }
 
         return ops;
@@ -205,16 +229,6 @@ internal sealed class HeaderFooterComposer
         {
             _report.Add(Features.F_LAY_HfVariants, FeatureStatus.Rendered, sheet.Location);
         }
-
-        if (!spec.AlignWithMargins)
-        {
-            _report.Warn(
-                LayoutWarnings.AlignWithMarginsTreatedAsTrue,
-                LayoutWarnings.Severity(LayoutWarnings.AlignWithMarginsTreatedAsTrue),
-                [],
-                sheet.Location);
-            _report.Add(Features.F_LAY_Hf, FeatureStatus.Approximated, sheet.Location, AlignWithMarginsDetail);
-        }
     }
 
     /// <summary>One header or footer block: its three sections, each laid out per §11.4 and appended in L, C, R order.</summary>
@@ -222,8 +236,9 @@ internal sealed class HeaderFooterComposer
     {
         ResolvedPageSetup setup = sheet.Setup;
         double factor = setup.Hf.ScaleWithDoc ? setup.ScalePercent / 100.0 : 1.0;
-        double spanStart = setup.Margins.Left;
-        double spanEnd = setup.PaperWPt - setup.Margins.Right;
+        double pixelPt = PrintedGrid.PrinterPixelPt * factor;
+        double spanStart = setup.Hf.AlignWithMargins ? setup.Margins.Left : UnalignedMarginPt;
+        double spanEnd = setup.PaperWPt - (setup.Hf.AlignWithMargins ? setup.Margins.Right : UnalignedMarginPt);
 
         foreach (HeaderFooterSection section in Sections)
         {
@@ -233,45 +248,97 @@ internal sealed class HeaderFooterComposer
                 continue;
             }
 
-            List<ShapedHeaderFooterLine> lines = Shape(Lines(stream, page, factor), sheet.Location);
+            List<HeaderFooterLine> lines =
+            [
+                .. Lines(stream, page, out HeaderFooterRunStyle end).SelectMany(line => HeaderFooterLines.Divide(
+                    line,
+                    (spanEnd - spanStart) / pixelPt,
+                    (text, style) => _widths.PrintedPx(new StyledRun(text, style.Key, Drawn(style), style.Rgba), sheet.Location),
+                    _checkpoint)),
+            ];
+            List<(double Above, double Below)> heights = [.. lines.Select(line => Height(line, sheet.Location))];
+
+            // One text in one style to the section's end: `&Bbold&B` is two styles, the second without a text.
+            bool plain = lines is [{ Pieces: [{ Picture: null } only] }] && only.Style == end;
+            double inset = plain ? PlainInsetPt : 0.0;
 
             // §5.4: the header's top edge at y = header, stacking down; the footer's bottom edge at
             // pageH − footer, stacking up — which is the block's height taken off once.
             double y = header
-                ? setup.Margins.Header
-                : setup.PaperHPt - setup.Margins.Footer - lines.Sum(static line => line.PitchPt);
+                ? setup.Margins.Header + inset
+                : setup.PaperHPt - setup.Margins.Footer - inset - (heights.Sum(static line => line.Above + line.Below) * pixelPt);
 
-            foreach (ShapedHeaderFooterLine line in lines)
+            for (int index = 0; index < lines.Count; index++)
             {
-                double x = section switch
+                (double above, double below) = heights[index];
+                double bottom = y + ((above + below) * pixelPt);
+                if (bottom > 0.0 && y < setup.PaperHPt)
                 {
-                    HeaderFooterSection.Left => spanStart,
-                    HeaderFooterSection.Right => spanEnd - line.AdvancePt,
-                    _ => ((spanStart + spanEnd) / 2.0) - (line.AdvancePt / 2.0),
-                };
-
-                double baseline = y + line.AscentPt;
-                foreach (IrOp op in line.Ops)
-                {
-                    // §11.4's placement of a segment FS-06 handed back in its own coordinates — the
-                    // same addition §8's cell path spends, and deliberately the same expression:
-                    // a rule and the glyphs it crosses moved by two arithmetics is how they part.
-                    ops.Add(ContentGeometry.Translate(op, x, baseline));
+                    PlacedLine line = Shape(lines[index], factor, plain, sheet.Location);
+                    double x = section switch
+                    {
+                        HeaderFooterSection.Left => spanStart + inset,
+                        HeaderFooterSection.Right => spanEnd - inset - line.AlignedPt,
+                        _ => ((spanStart + spanEnd) / 2.0) - (line.AlignedPt / 2.0) - (plain ? PlainMiddlePt : 0.0),
+                    };
+                    Place(line, x, y + (above * pixelPt), below * pixelPt, pixelPt, ops);
                 }
 
-                y += line.PitchPt;
+                y = bottom;
             }
         }
     }
 
+    /// <summary>§11.4: how far a line reaches above its baseline and below it, in printer pixels at 100 %.</summary>
+    /// <remarks>
+    /// A line of nothing is as high as the style in force where it ends. A picture alone in a line has the style
+    /// of the line break under it; in the last line of a section there is none, and the picture is the whole
+    /// height of its line.
+    /// </remarks>
+    private (double Above, double Below) Height(HeaderFooterLine line, ReportLocation location)
+    {
+        double above = 0.0;
+        double below = 0.0;
+        foreach (HeaderFooterPiece piece in line.Pieces)
+        {
+            if (piece.Picture is { } picture)
+            {
+                above = Math.Max(above, picture.HeightPx);
+            }
+            else
+            {
+                Text(piece.Style);
+            }
+        }
+
+        if (line.Pieces.Count == 0 || (line.Break is not null && below == 0.0))
+        {
+            Text(line.Break ?? line.StyleAtStart);
+        }
+
+        return (above, below);
+
+        void Text(HeaderFooterRunStyle style)
+        {
+            ExcelFont font = ExcelFonts.Of(_fonts.Resolve(style.Key, location));
+            int ascent = font.PrintedAscentPx(style.SizePt);
+            above = Math.Max(above, ascent);
+            below = Math.Max(below, font.PrintedLinePx(style.SizePt) - ascent);
+        }
+    }
+
+    /// <summary>The size a text is drawn at: FS-06 §7 makes a raised or lowered one smaller.</summary>
+    private static double Drawn(HeaderFooterRunStyle style) =>
+        style.VertAlign == VertAlignKind.Baseline ? style.SizePt : style.SizePt * 2.0 / 3.0;
+
     /// <summary>
     /// §11.1's run state applied over one section's stream: the lines it breaks into, each a list of
-    /// styled runs, with adjacent runs of one style merged so a field and the literal beside it shape
+    /// pieces, with adjacent texts of one style merged so a field and the literal beside it shape
     /// as one run.
     /// </summary>
-    private List<HeaderFooterLine> Lines(IReadOnlyList<HeaderFooterToken> stream, HeaderFooterPage page, double factor)
+    private List<HeaderFooterLine> Lines(IReadOnlyList<HeaderFooterToken> stream, HeaderFooterPage page, out HeaderFooterRunStyle end)
     {
-        var state = new RunState(_defaultFamily, _defaultSizePt, factor);
+        var state = new RunState(_defaultFamily, _defaultSizePt);
         List<HeaderFooterLine> lines = [];
         var line = new HeaderFooterLine(state.Style());
 
@@ -292,7 +359,19 @@ internal sealed class HeaderFooterComposer
 
                     break;
 
+                case HeaderFooterPictureToken { Picture: { } picture } placed:
+                    line.Pieces.Add(new HeaderFooterPiece(
+                        string.Empty,
+                        state.Style(),
+                        new HeaderFooterInlinePicture(
+                            _grid.PictureWidthPx(picture.WidthPt),
+                            _grid.PictureHeightPx(picture.HeightPt),
+                            OpensSection: lines.Count == 0 && line.Pieces.Count == 0,
+                            placed.Plan)));
+                    break;
+
                 case HeaderFooterLineBreakToken:
+                    line.Break = state.Style();
                     lines.Add(line);
                     line = new HeaderFooterLine(state.Style());
                     break;
@@ -319,113 +398,115 @@ internal sealed class HeaderFooterComposer
         }
 
         lines.Add(line);
+        end = state.Style();
         return lines;
     }
 
-    /// <summary>FS-06 §6, §7 and §8 over each line, and §11.4's pitch and baseline for it.</summary>
-    private List<ShapedHeaderFooterLine> Shape(List<HeaderFooterLine> lines, ReportLocation location)
+    /// <summary>FS-06 §6, §7 and §8 over each text of a line, and where each piece starts in it.</summary>
+    private PlacedLine Shape(HeaderFooterLine line, double factor, bool plain, ReportLocation location)
     {
-        List<ShapedHeaderFooterLine> shaped = new(lines.Count);
-        foreach (HeaderFooterLine line in lines)
+        List<PlacedPiece> placed = [];
+        double x = 0.0;
+        for (int index = 0; index < line.Pieces.Count;)
         {
-            if (line.Runs.Count == 0)
+            if (line.Pieces[index].Picture is { } picture)
             {
-                // An empty line still has a pitch: the state font in force where it began (OPEN-36).
-                FontMetrics metrics = Metrics(line.StateAtStart, location);
-                shaped.Add(new ShapedHeaderFooterLine(
+                double width = (picture.WidthPx + line.GapsPx(index)) * PrintedGrid.PrinterPixelPt * factor;
+
+                // Excel's own: the gaps stretch the picture, but for one that opens its section.
+                placed.Add(new PlacedPiece(
+                    x,
                     [],
-                    AdvancePt: 0.0,
-                    metrics.LineHeightPt(line.StateAtStart.SizePt),
-                    metrics.Ascent * line.StateAtStart.SizePt));
+                    picture,
+                    picture.OpensSection ? picture.WidthPx * PrintedGrid.PrinterPixelPt * factor : width));
+                x += width;
+                index++;
                 continue;
             }
 
-            var runs = new StyledRun[line.Runs.Count];
-            var decorations = new RunDecoration[line.Runs.Count];
-            RunStyle largest = line.Runs[0].Style;
-            for (int index = 0; index < line.Runs.Count; index++)
+            int first = index;
+            while (index < line.Pieces.Count && line.Pieces[index].Picture is null)
             {
-                (string text, RunStyle style) = line.Runs[index];
-                runs[index] = new StyledRun(text, style.Key, style.SizePt, style.Rgba, style.VertAlign);
-                decorations[index] = new RunDecoration(style.Underline, style.Strike);
-                if (style.SizePt > largest.SizePt)
-                {
-                    largest = style;
-                }
+                index++;
+            }
+
+            var runs = new StyledRun[index - first];
+            var decorations = new RunDecoration[runs.Length];
+            for (int run = 0; run < runs.Length; run++)
+            {
+                (string text, HeaderFooterRunStyle style, _) = line.Pieces[first + run];
+                runs[run] = new StyledRun(text, style.Key, style.SizePt * factor, style.Rgba, style.VertAlign);
+                decorations[run] = new RunDecoration(style.Underline, style.Strike);
             }
 
             ShapedLine segment = _shaper.Shape(runs, location);
-            IReadOnlyList<IrOp> ops = _decorator.Decorate(
-                new DecoratedSegment(segment, decorations, CellContentSpan.Unavailable),
-                location);
-
-            FontMetrics largestMetrics = Metrics(largest, location);
-            shaped.Add(new ShapedHeaderFooterLine(
-                ops,
-                segment.AdvancePt,
-                largestMetrics.LineHeightPt(largest.SizePt),
-                largestMetrics.Ascent * largest.SizePt));
+            placed.Add(new PlacedPiece(
+                x,
+                _decorator.Decorate(new DecoratedSegment(segment, decorations, CellContentSpan.Unavailable), location)));
+            x += segment.AdvancePt;
         }
 
-        return shaped;
-    }
+        return new PlacedLine(placed, plain || line.Wrapped ? x : x - Trailing());
 
-    /// <summary>FS-06 §5's metrics of the face a style resolves to, read once per face per conversion.</summary>
-    private FontMetrics Metrics(RunStyle style, ReportLocation location)
-    {
-        ResolvedFont face = _fonts.Resolve(style.Key, location);
-        if (_metrics.TryGetValue(face.IrFontId, out FontMetrics? metrics))
+        // The blanks a line of several ends with stand past the edge it is aligned to.
+        double Trailing()
         {
-            return metrics;
-        }
-
-        metrics = FontMeasurement.ReadMetrics(face);
-        _metrics[face.IrFontId] = metrics;
-        return metrics;
-    }
-
-    /// <summary>One run's whole style: what FS-06 §6 shapes with and what §8 decorates with.</summary>
-    private sealed record RunStyle(
-        FontKey Key,
-        double SizePt,
-        uint Rgba,
-        VertAlignKind VertAlign,
-        UnderlineKind Underline,
-        bool Strike);
-
-    /// <summary>One line of one section before shaping: its runs, and the style in force where it began.</summary>
-    private sealed class HeaderFooterLine
-    {
-        internal HeaderFooterLine(RunStyle stateAtStart)
-        {
-            StateAtStart = stateAtStart;
-        }
-
-        internal RunStyle StateAtStart { get; }
-
-        internal List<(string Text, RunStyle Style)> Runs { get; } = [];
-
-        internal void Append(string text, RunStyle style)
-        {
-            if (Runs.Count > 0 && Runs[^1].Style == style)
+            if (line.Pieces is not [.., { Picture: null } last])
             {
-                Runs[^1] = (Runs[^1].Text + text, style);
-                return;
+                return 0.0;
             }
 
-            Runs.Add((text, style));
+            int blanks = last.Text.Length - last.Text.AsSpan().TrimEnd(' ').Length;
+            return blanks == 0
+                ? 0.0
+                : _shaper.Measure(
+                    [new StyledRun(new string(' ', blanks), last.Style.Key, last.Style.SizePt * factor, last.Style.Rgba, last.Style.VertAlign)],
+                    location).AdvancePt;
         }
     }
 
-    /// <summary>One line after shaping: its page-relative-to-be ops and §11.4's three measures.</summary>
-    private sealed record ShapedHeaderFooterLine(IReadOnlyList<IrOp> Ops, double AdvancePt, double PitchPt, double AscentPt);
+    /// <summary>One line's ops on the page.</summary>
+    private static void Place(PlacedLine line, double x, double baseline, double belowPt, double pixelPt, List<IrOp> ops)
+    {
+        foreach (PlacedPiece piece in line.Pieces)
+        {
+            foreach (IrOp op in piece.Ops)
+            {
+                // §11.4's placement of a segment FS-06 handed back in its own coordinates — the
+                // same addition §8's cell path spends, and deliberately the same expression:
+                // a rule and the glyphs it crosses moved by two arithmetics is how they part.
+                ops.Add(ContentGeometry.Translate(op, x + piece.XPt, baseline));
+            }
+
+            if (piece.Picture is { Plan: { } plan } picture)
+            {
+                // §11.5: a picture stands in the middle of its line, its foot half of what the text takes below
+                // the baseline under it.
+                double height = picture.HeightPx * pixelPt;
+                double top = baseline + (belowPt / 2.0) - height;
+                IrRect part = plan.SheetRect;
+                ops.AddRange(plan.PaintIn(new IrRect(
+                    x + piece.XPt + (part.X * piece.WidthPt),
+                    top + (part.Y * height),
+                    part.W * piece.WidthPt,
+                    part.H * height)));
+            }
+        }
+    }
+
+    /// <summary>One piece of a shaped line: where it starts in it, and its ops or its picture.</summary>
+    private sealed record PlacedPiece(
+        double XPt,
+        IReadOnlyList<IrOp> Ops,
+        HeaderFooterInlinePicture? Picture = null,
+        double WidthPt = 0.0);
+
+    /// <summary>One shaped line, and the width it is aligned by.</summary>
+    private sealed record PlacedLine(IReadOnlyList<PlacedPiece> Pieces, double AlignedPt);
 
     /// <summary>§11.1's run state for one section: the bits its tokens set and flip.</summary>
-    private sealed class RunState
+    private sealed class RunState(string defaultFamily, double defaultSizePt)
     {
-        private readonly string _defaultFamily;
-        private readonly double _defaultSizePt;
-        private readonly double _factor;
         private string? _family;
         private bool _bold;
         private bool _italic;
@@ -434,17 +515,9 @@ internal sealed class HeaderFooterComposer
         private bool _strike;
         private VertAlignKind _vertAlign;
 
-        internal RunState(string defaultFamily, double defaultSizePt, double factor)
-        {
-            _defaultFamily = defaultFamily;
-            _defaultSizePt = defaultSizePt;
-            _factor = factor;
-            Color = DefaultColor;
-        }
-
         internal int? SizePt { get; set; }
 
-        internal Rgba Color { get; set; }
+        internal Rgba Color { get; set; } = DefaultColor;
 
         internal void Font(HeaderFooterFontToken font)
         {
@@ -484,10 +557,10 @@ internal sealed class HeaderFooterComposer
             }
         }
 
-        /// <summary>The state as a run style, scaled: §11.4's <c>scaleWithDoc</c> factor is applied here and only here.</summary>
-        internal RunStyle Style() => new(
-            new FontKey(_family ?? _defaultFamily, _bold, _italic),
-            (SizePt ?? _defaultSizePt) * _factor,
+        /// <summary>The state as a run style, at 100 %.</summary>
+        internal HeaderFooterRunStyle Style() => new(
+            new FontKey(_family ?? defaultFamily, _bold, _italic),
+            SizePt ?? defaultSizePt,
             Color.Value,
             _vertAlign,
 

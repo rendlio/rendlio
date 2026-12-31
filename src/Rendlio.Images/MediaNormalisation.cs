@@ -134,7 +134,7 @@ public static class MediaNormalisation
 
     private const string GuardSkippedDetail =
         "The image's declared bounds are over RENDLIO_MAX_IMAGE_PIXELS, so it was not decoded and "
-        + "nothing is drawn in its anchor rectangle (FS-12 §11.2). The bounds were read from the "
+        + "nothing is drawn for it (FS-12 §11.2). The bounds were read from the "
         + "codec header alone — no pixel of the image was decompressed — which is what makes the "
         + "guard cheaper than the decode it refuses. The conversion continues; whether a breach "
         + "should instead abort is FS-12 OPEN-3.";
@@ -152,7 +152,7 @@ public static class MediaNormalisation
         "The package declares this part a BMP, GIF or TIFF and its bytes do not open with a "
         + "well-formed header of any of the three — a payload of some other format under that "
         + "declaration included — so its bounds could not be measured (FS-12 §11.2) and it was not "
-        + "decoded. Nothing is drawn in its anchor rectangle (FS-01 §2.1).";
+        + "decoded. Nothing is drawn for it (FS-01 §2.1).";
 
     /// <summary>
     /// Runs FS-01 §2.1's media normalisation and FS-12 §11's pre-decode bounds guard and decode
@@ -303,7 +303,7 @@ public static class MediaNormalisation
                         break;
 
                     case PictureSource.Embedded when frame.ImagePartName is { } partName:
-                        pass.Admit(sheet, frame, partName);
+                        pass.Admit(sheet.Name, DrawingFrames.Locate(sheet, frame), partName);
                         break;
 
                     case PictureSource.Linked:
@@ -320,6 +320,16 @@ public static class MediaNormalisation
                         // DrawingReader sets that value only with a resolved part name, and
                         // Rendlio.Model.PictureSource records the invariant.
                         break;
+                }
+            }
+
+            // The pictures of the sheet's headers and footers (FS-01 §4.12). What becomes of one whose bytes
+            // are not admitted is said where the header is laid out: FS-03 §11.5.
+            foreach (HeaderFooterPicture picture in sheet.HeaderPictures)
+            {
+                if (picture.ImagePartName is { } logo)
+                {
+                    pass.Admit(sheet.Name, ReportLocation.ForObject(sheet.Name, picture.Place), logo);
                 }
             }
         }
@@ -388,7 +398,7 @@ public static class MediaNormalisation
         CultureInfo.InvariantCulture,
         "The raster decoded to {0} x {1} and its header states {2} x {3}, so the bounds FS-12 "
             + "§11.2's guard measured and the decode was registered for are not the image's. It is "
-            + "not admitted, and nothing is drawn in its anchor rectangle (FS-01 §2.1).",
+            + "not admitted, and nothing is drawn for it (FS-01 §2.1).",
         decoded.Width,
         decoded.Height,
         header.Width,
@@ -399,7 +409,7 @@ public static class MediaNormalisation
     /// <returns>The detail.</returns>
     internal static string EncodeRefusedDetail(string refusal) =>
         "The raster decoded and its re-encode as a PNG was refused, so it is not admitted and "
-        + "nothing is drawn in its anchor rectangle (FS-01 §2.1): " + refusal;
+        + "nothing is drawn for it (FS-01 §2.1): " + refusal;
 
     /// <summary>
     /// The <c>detail</c> of a transcode that drew less than its whole source: which of FS-01 §2.1's
@@ -495,11 +505,11 @@ public static class MediaNormalisation
         /// </summary>
         internal Dictionary<string, MediaImage> Media { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Decides one part, at the first printing frame that reaches it.</summary>
-        /// <param name="sheet">The sheet the frame is anchored on.</param>
-        /// <param name="frame">The frame.</param>
-        /// <param name="partName">The part its <c>a:blip/@r:embed</c> resolved to.</param>
-        internal void Admit(Sheet sheet, DrawingFrame frame, string partName)
+        /// <summary>Decides one part, at the first picture that reaches it.</summary>
+        /// <param name="sheetName">The sheet the picture is on.</param>
+        /// <param name="picture">Where the picture is: its frame, or its place in a header or footer.</param>
+        /// <param name="partName">The part its relationship resolved to.</param>
+        internal void Admit(string sheetName, ReportLocation picture, string partName)
         {
             if (!_decided.Add(partName))
             {
@@ -551,7 +561,7 @@ public static class MediaNormalisation
                     return;
                 }
 
-                if (WithinCap(sheet, frame, partName, header))
+                if (WithinCap(sheetName, picture, partName, header))
                 {
                     AdmitVerbatim(partName, bytes, header);
                 }
@@ -565,7 +575,7 @@ public static class MediaNormalisation
                 return;
             }
 
-            if (WithinCap(sheet, frame, partName, header))
+            if (WithinCap(sheetName, picture, partName, header))
             {
                 Transcode(partName, codec, bytes, header, where);
             }
@@ -625,12 +635,12 @@ public static class MediaNormalisation
         /// FS-12 §11.2, before any decode: whether the header's bounds are inside
         /// <c>RENDLIO_MAX_IMAGE_PIXELS</c>, and the guard's two entries when they are not.
         /// </summary>
-        /// <param name="sheet">The sheet the first printing frame is on, which W8106 names.</param>
-        /// <param name="frame">That frame, which the guard's entries are located at.</param>
+        /// <param name="sheetName">The sheet the first picture is on, which W8106 names.</param>
+        /// <param name="picture">That picture, which the guard's entries are located at.</param>
         /// <param name="partName">The part.</param>
         /// <param name="header">What its header said.</param>
         /// <returns>Whether the image may be decoded — or, for a pass-through, admitted.</returns>
-        private bool WithinCap(Sheet sheet, DrawingFrame frame, string partName, ImageHeader header)
+        private bool WithinCap(string sheetName, ReportLocation picture, string partName, ImageHeader header)
         {
             // The multiplication is `checked` in a long because the header admits two int
             // dimensions whose product overflows int by a factor of billions, and an overflow that
@@ -641,14 +651,12 @@ public static class MediaNormalisation
                 return true;
             }
 
-            ReportLocation where = DrawingFrames.Locate(sheet, frame);
-
             report.Warn(
                 SecurityWarnings.ImagePixelsExceeded,
                 WarningSeverity.Warn,
-                [partName, sheet.Name, header.Width, header.Height, governor.Limits.MaxImagePixels],
-                where);
-            report.Add(Features.F_SEC_ImageGuard, FeatureStatus.Skipped, where, GuardSkippedDetail);
+                [partName, sheetName, header.Width, header.Height, governor.Limits.MaxImagePixels],
+                picture);
+            report.Add(Features.F_SEC_ImageGuard, FeatureStatus.Skipped, picture, GuardSkippedDetail);
             return false;
         }
 

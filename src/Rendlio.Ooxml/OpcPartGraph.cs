@@ -358,7 +358,14 @@ public sealed class OpcPartGraph
             applyMarkupCompatibility: false) ?? ContentTypeMap.Empty;
     }
 
-    private static IReadOnlyList<OpcRelationship> ReadRelationships(
+    /// <summary>Reads the relationships a part declares.</summary>
+    /// <param name="package">The container.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="source">The part, or the empty string for the package.</param>
+    /// <param name="requirement">Whether a malformed relationship part ends the run (§1.4).</param>
+    /// <returns>The relationships; none when the part declares none or they were skipped as malformed.</returns>
+    internal static IReadOnlyList<OpcRelationship> ReadRelationships(
         GuardedPackage package,
         ResourceGovernor governor,
         ReportBuilder report,

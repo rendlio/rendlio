@@ -54,6 +54,7 @@ public static class WorksheetReader
     private const string ExtensionListElement = "extLst";
     private const string DrawingElement = "drawing";
     private const string LegacyDrawingElement = "legacyDrawing";
+    private const string HeaderPicturesElement = "legacyDrawingHF";
     private const string SheetProtectionElement = "sheetProtection";
     private const string AutoFilterElement = "autoFilter";
     private const string DataValidationsElement = "dataValidations";
@@ -237,6 +238,9 @@ public static class WorksheetReader
         // graph rather than off the frames, and FS-03 OPEN-53 for what that costs.
         DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, report);
 
+        // §4.9: which of a sheet's VML parts is which is only known now.
+        DetectOnlyParts.ReportLegacyDrawing(graph, content.LegacyDrawing, report);
+
         // §3's `drawing` r:id, followed. The relationship was resolved by the pass against the
         // graph; opening what it points at is this line, and it happens AFTER the worksheet part is
         // closed rather than from inside the pass — two parts of one container open at once is a
@@ -254,6 +258,8 @@ public static class WorksheetReader
                 Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, content.Drawing, theme),
                 Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
                 PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
+                HeaderPictures = HeaderPictureReader.Read(
+                    package, graph, governor, report, part.Name, pass.HeaderPicturesRelationshipId),
             },
         };
     }
@@ -312,6 +318,10 @@ public static class WorksheetReader
         private bool? _fitToPage;
         private string? _drawingRelationshipId;
         private string? _legacyDrawingRelationshipId;
+
+        /// <summary><c>legacyDrawingHF/@r:id</c>: the pictures of the headers and footers (§4.12).</summary>
+        internal string? HeaderPicturesRelationshipId { get; private set; }
+
 
         // §3's "accepted and normalised by a stable sort, and emit W1030 once per affected sheet".
         private bool _orderDisturbed;
@@ -470,8 +480,9 @@ public static class WorksheetReader
             // to is only knowable from the relationship that reached it — its Source is this
             // worksheet part — so the answer is read off the graph here rather than guessed from
             // a part name. The warnings those parts carry are DetectOnlyParts', not this pass's.
+            GraphPart? legacyDrawing = Resolve(graph, partName, _legacyDrawingRelationshipId);
             SheetDetections detections = _detections.Complete(
-                Attached(PartRole.Comments) || Attached(PartRole.VmlDrawing),
+                Attached(PartRole.Comments) || legacyDrawing is { Role: PartRole.VmlDrawing },
                 Attached(PartRole.EmbeddedObject));
 
             return new WorksheetContent(
@@ -499,7 +510,7 @@ public static class WorksheetReader
                 _drawingRelationshipId,
                 Resolve(graph, partName, _drawingRelationshipId),
                 _legacyDrawingRelationshipId,
-                Resolve(graph, partName, _legacyDrawingRelationshipId),
+                legacyDrawing,
                 used);
         }
 
@@ -675,6 +686,11 @@ public static class WorksheetReader
 
                 case LegacyDrawingElement:
                     _legacyDrawingRelationshipId = RelationshipId(reader);
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                case HeaderPicturesElement:
+                    HeaderPicturesRelationshipId = RelationshipId(reader);
                     XmlSubtree.Skip(reader);
                     break;
 

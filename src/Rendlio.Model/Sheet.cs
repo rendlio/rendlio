@@ -110,7 +110,10 @@ public sealed record ColumnSpan(
 /// <see cref="WorkbookDetections"/> these are facts about the input; the warnings they justify
 /// (W1013, W1015, W1026, W1021, W1025, and FS-03 §10's W3015) are raised where they are discovered.
 /// </summary>
-/// <param name="Comments">A comments or threaded-comments part is attached to the sheet (W1013).</param>
+/// <param name="Comments">
+/// A comments or threaded-comments part is attached to the sheet (W1013), or a <c>legacyDrawing</c>, the VML
+/// of notes and older form controls. The VML that holds the pictures of its headers is neither.
+/// </param>
 /// <param name="DataValidations">
 /// How many <c>dataValidation</c> rules the sheet declares (W1015 quotes the count). Dropdown
 /// arrows and input messages never print, so fidelity is unaffected.
@@ -207,10 +210,9 @@ public sealed record SheetDetections(
 /// that anchors no drawing and for one whose drawing part could not be read (W1005).
 /// <para>
 /// The <em>legacy</em> VML drawing a sheet may also carry (<c>legacyDrawing</c>: note shapes and
-/// form controls) is not here and is not a second list. It is already a flag —
-/// <see cref="SheetDetections.Comments"/> is set for a sheet with a <c>vmlDrawing</c> part, FS-01
-/// §4.9 — and VML is a different grammar with no <c>xdr:</c> anchor to read, so a frame of it
-/// could not be one of these.
+/// form controls) is not here and is not a second list. It is already a flag,
+/// <see cref="SheetDetections.Comments"/> (FS-01 §4.9), and VML is a different grammar with no
+/// <c>xdr:</c> anchor to read, so a frame of it could not be one of these.
 /// </para>
 /// </param>
 /// <remarks>
@@ -254,6 +256,9 @@ public sealed record Sheet(
 
     /// <summary>The sheet's pivot tables (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetPivotTable> PivotTables { get; init; } = [];
+
+    /// <summary>The pictures of the sheet's headers and footers, one for each place at most (FS-01 §4.12).</summary>
+    public IReadOnlyList<HeaderFooterPicture> HeaderPictures { get; init; } = [];
 
     /// <summary>The cells whose formula calls <c>HYPERLINK</c>, in document order (§4.8).</summary>
     public IReadOnlyList<LinkFormula> LinkFormulas { get; init; } = [];

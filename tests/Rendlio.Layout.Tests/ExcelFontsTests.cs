@@ -81,6 +81,19 @@ public sealed class ExcelFontsTests
         }
     }
 
+    [Theory]
+
+    // The first baseline of a header in Excel's PDF, off the band's edge and in printer pixels (FS-03 §11.4).
+    [InlineData("Calibri", 11.0, 88)]
+    [InlineData("Arial", 8.0, 62)]
+    [InlineData("Arial", 12.0, 93)]
+    [InlineData("Arial", 20.0, 155)]
+    [InlineData("Times New Roman", 8.0, 63)]
+    [InlineData("Times New Roman", 12.0, 94)]
+    [InlineData("Times New Roman", 20.0, 157)]
+    public void A_printed_line_reaches_above_its_baseline_as_in_Excel_to_two_pixels(string family, double sizePt, int excelPx) =>
+        ExcelFonts.Of(new FontKey(family, Bold: false, Italic: false)).PrintedAscentPx(sizePt).ShouldBeInRange(excelPx - 2, excelPx + 2);
+
     [Fact]
     public void Letters_are_counted_in_whole_pixels_and_in_the_fonts_own_where_it_brings_them()
     {

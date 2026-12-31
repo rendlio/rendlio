@@ -198,7 +198,7 @@ public sealed class DiagnoseConvertRungTests
     /// <para>
     /// The four that are meant to differ are two of FS-09 §5's places where the verbs part. Three
     /// are the header/footer page residue: §11.3's attributes make a string selectable and a
-    /// diagnose reads it, while the page count — one here — and the logical number that page takes
+    /// diagnose reads it, while the page count — one here — and the place of that page in the print
     /// decide that no page takes it, so the conversion never tokenises it. The fourth is the
     /// format-code pass's cell set: a value in a hidden row is a value the file holds, and a cell no
     /// page lays out, so only the diagnose compiles its code. They are asserted as the difference,
@@ -207,14 +207,18 @@ public sealed class DiagnoseConvertRungTests
     /// </remarks>
     private static readonly IReadOnlyDictionary<string, Probe> Probes = new Dictionary<string, Probe>(StringComparer.Ordinal)
     {
-        ["control: a picture in the odd header"] = new(
+        ["control: a path in the odd header"] = new(
             Diagnosed: true,
             Converted: true,
-            HeaderFooter: "<headerFooter><oddHeader>&amp;C&amp;G</oddHeader></headerFooter>"),
-        ["a picture in an even header no page can select"] = new(
+            HeaderFooter: "<headerFooter><oddHeader>&amp;C&amp;Z</oddHeader></headerFooter>"),
+        ["a picture code in the header of a sheet that holds no picture"] = new(
             Diagnosed: false,
             Converted: false,
-            HeaderFooter: "<headerFooter><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
+            HeaderFooter: "<headerFooter><oddHeader>&amp;C&amp;G</oddHeader></headerFooter>"),
+        ["a path in an even header no page can select"] = new(
+            Diagnosed: false,
+            Converted: false,
+            HeaderFooter: "<headerFooter><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;Z</evenHeader></headerFooter>"),
         ["a path in a first footer no page can select"] = new(
             Diagnosed: false,
             Converted: false,
@@ -222,23 +226,22 @@ public sealed class DiagnoseConvertRungTests
         ["page residue: an even header a one-page sheet never takes"] = new(
             Diagnosed: true,
             Converted: false,
-            HeaderFooter: "<headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
+            HeaderFooter: "<headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;Z</evenHeader></headerFooter>"),
         ["page residue: an odd header a one-page sheet under differentFirst never takes"] = new(
             Diagnosed: true,
             Converted: false,
-            HeaderFooter: "<headerFooter differentFirst=\"1\"><oddHeader>&amp;C&amp;G</oddHeader><firstHeader>&amp;CPlain</firstHeader></headerFooter>"),
+            HeaderFooter: "<headerFooter differentFirst=\"1\"><oddHeader>&amp;C&amp;Z</oddHeader><firstHeader>&amp;CPlain</firstHeader></headerFooter>"),
 
-        // FS-03 §11.3 reads parity off the LOGICAL page number, so a sheet whose one page is
-        // numbered 2 takes the even pair and never the odd one — the case FS-09 §5's page-residue
-        // bullet names as "one whose only page takes an even logical number".
-        ["control: an even header the one page takes when the sheet starts on page 2"] = new(
+        // FS-03 §11.3 asks for the place of the page in the print and never for the number on it: the
+        // one page of a sheet numbered from 2 is still the first of the print, so it takes the odd pair.
+        ["control: the odd header the one page takes when the sheet is numbered from 2"] = new(
             Diagnosed: true,
             Converted: true,
-            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;G</evenHeader></headerFooter>"),
-        ["page residue: an odd header a sheet starting on page 2 under differentOddEven never takes"] = new(
+            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;C&amp;Z</oddHeader><evenHeader>&amp;CPlain</evenHeader></headerFooter>"),
+        ["page residue: an even header the one page of a sheet numbered from 2 never takes"] = new(
             Diagnosed: true,
             Converted: false,
-            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;C&amp;G</oddHeader><evenHeader>&amp;CPlain</evenHeader></headerFooter>"),
+            HeaderFooter: "<pageSetup firstPageNumber=\"2\" useFirstPageNumber=\"1\"/><headerFooter differentOddEven=\"1\"><oddHeader>&amp;CPlain</oddHeader><evenHeader>&amp;C&amp;Z</evenHeader></headerFooter>"),
         ["control: an era code on a cell carrying a value"] = new(
             Diagnosed: true,
             Converted: true,

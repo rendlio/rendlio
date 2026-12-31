@@ -7,7 +7,7 @@ namespace Rendlio.Layout.Tests;
 /// <summary>
 /// <c>spec/fixtures/LAY/hf-field-codes</c> — FS-03 §11.1–§11.2 over one committed workbook: every M1
 /// field code expanded on every page of a three-page sheet and a one-page sheet, <c>&amp;&amp;</c>
-/// literal, sizes and fonts, the seven toggles, a colour, a line break, and the three reported gaps.
+/// literal, sizes and fonts, the seven toggles, a colour, a line break, and what the report says of it.
 /// </summary>
 public sealed class HfFieldCodesFixtureTests
 {
@@ -51,9 +51,9 @@ public sealed class HfFieldCodesFixtureTests
             // Footer, center: &U, &E, &S, then &X and &Y, each around one character.
             "U", " ", "E", " ", "S", " ", "2", "2",
 
-            // Footer, right: a red run, then black — the unparseable &K01+000 literal minus its
-            // ampersand, the lenient &Q, the file name, the tab name, and nothing for &Z and &G.
-            "red", " K01+000 Qq input.xlsx Codes",
+            // Footer, right: a red run, then black — &K01+000 is the theme's own black and prints
+            // nothing, the lenient &Q, the file name, the tab name, and nothing for &Z and &G.
+            "red", "  Qq input.xlsx Codes",
         ]);
     }
 
@@ -106,17 +106,14 @@ public sealed class HfFieldCodesFixtureTests
     }
 
     [Fact]
-    public void The_three_gaps_are_reported_once_per_sheet_and_the_faithful_rest_once_per_sheet()
+    public void What_is_missing_is_reported_once_per_sheet_and_the_faithful_rest_once_per_sheet()
     {
         LayoutEngineRunResult run = LayoutEngineRun.Layout(Fixture);
         var codes = ReportLocation.ForSheet("Codes");
 
-        // §11.1 rule 6 (OPEN-14), §11.2's &Z and &G — each decided when the string was tokenised,
-        // once for the sheet, not once per page.
+        // §11.2's &Z — decided when the string was tokenised, once for the sheet, not once per page.
         run.LayoutWarnings.Select(static warning => (warning.Code, warning.Message, warning.Location)).ShouldBe(
         [
-            (LayoutWarnings.HeaderFooterPictureNotRendered, "Header/footer picture (&G) not rendered until M4", codes),
-            (LayoutWarnings.UnparseableHeaderFooterSequence, "Unparseable header/footer sequence '&K01+000' rendered literally", codes),
             (LayoutWarnings.PathFieldEmpty, "&Z path field rendered empty until M4", codes),
         ]);
 
@@ -126,10 +123,11 @@ public sealed class HfFieldCodesFixtureTests
 
         FeatureEntry approximated = run.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated);
         approximated.Count.ShouldBe(1);
-        approximated.Detail.ShouldBe(HeaderFooterTokenizer.UnparseableSequenceDetail);
 
+        // The workbook holds no theme for &K01+000, and no picture for &G.
+        approximated.Detail.ShouldBe(HeaderFooterResolution.ThemeColorMissingDetail);
         run.Feature(Features.F_LAY_HfPath, FeatureStatus.Unsupported).Count.ShouldBe(1);
-        run.Feature(Features.F_LAY_HfPicture, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        run.Feature(Features.F_LAY_HfPicture, FeatureStatus.Skipped).Count.ShouldBe(1);
         run.Mentions(Features.F_LAY_HfVariants).ShouldBeFalse();
 
         // FS-06 §3's substitutions are in the same report, as the shaping stage wrote them.
@@ -153,7 +151,7 @@ public sealed class HfFieldCodesFixtureTests
         first.Canonical.ShouldBe(second.Canonical);
         first.Result.Ir.Meta.Deterministic.ShouldBeFalse();
         Text(first.Result.Ir.Pages[0])[5].Unicode.ShouldBe("8/19/2026 13:05:09");
-        Text(first.Result.Ir.Pages[0])[17].Unicode.ShouldBe(" K01+000 Qq quarterly.xlsx Codes");
+        Text(first.Result.Ir.Pages[0])[17].Unicode.ShouldBe("  Qq quarterly.xlsx Codes");
     }
 
     [Fact]
@@ -175,16 +173,11 @@ public sealed class HfFieldCodesFixtureTests
         // `&F &A&Z&G` with no file name: the space the footer states between the two fields
         // survives, and nothing stands where the name would have been. Not trimmed and not elided —
         // §11.2 makes the FIELD empty, not the literal text around it.
-        Text(run.Result.Ir.Pages[0])[17].Unicode.ShouldBe(" K01+000 Qq  Codes");
+        Text(run.Result.Ir.Pages[0])[17].Unicode.ShouldBe("  Qq  Codes");
 
-        // An empty name is a value and not a missing one, so nothing is reported for it: the two
-        // gaps this footer does report — `&Z` and `&G` — are unchanged, and no third joins them.
-        run.LayoutWarnings.Select(static warning => warning.Code).ShouldBe(
-        [
-            LayoutWarnings.HeaderFooterPictureNotRendered,
-            LayoutWarnings.UnparseableHeaderFooterSequence,
-            LayoutWarnings.PathFieldEmpty,
-        ]);
+        // An empty name is a value and not a missing one, so nothing is reported for it: the one gap
+        // this footer does report — `&Z` — is unchanged, and no second joins it.
+        run.LayoutWarnings.Select(static warning => warning.Code).ShouldBe([LayoutWarnings.PathFieldEmpty]);
     }
 
     private static string Center(IrPage page) => Text(page)[4].Unicode;

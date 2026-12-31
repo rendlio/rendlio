@@ -87,14 +87,6 @@ public sealed class DetectOnlyPartsTests
             FeatureStatus.Skipped
         },
         {
-            Office("vmlDrawing"),
-            "xl/drawings/vmlDrawing1.vml",
-            ParseWarnings.CommentsPresent,
-            WarningSeverity.Info,
-            Features.F_LAY_CommentsPrint,
-            FeatureStatus.Skipped
-        },
-        {
             Office("table"),
             "xl/tables/table1.xml",
             ParseWarnings.TableFormattingNotApplied,
@@ -215,6 +207,31 @@ public sealed class DetectOnlyPartsTests
             .ShouldNotContain(static location => location.ObjectId == "xl/calcChain.xml");
 
         run.ExitCode.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("legacyDrawing", 1)]
+    [InlineData("legacyDrawingHF", 0)]
+    public void A_vml_drawing_without_comments_is_never_called_a_comment(string element, int occurrences)
+    {
+        // §2.2: what a VML part holds is known only from the element that names it. Without comments beside it
+        // the shapes are form controls or the like, which are not drawn; and those of a header are §4.12's.
+        WorksheetRunResult run = WorksheetRun.Build(TestPackage.Of(
+        [
+            .. Parts([]).Where(static part => part.Name != "xl/worksheets/sheet1.xml"),
+            ("xl/worksheets/sheet1.xml", TestPackage.Worksheet($"""<sheetData/><{element} r:id="rIdV"/>""")),
+            ("xl/worksheets/_rels/sheet1.xml.rels", TestPackage.Rels(Rel.Office("rIdV", "vmlDrawing", "../drawings/vmlDrawing1.vml"))),
+            ("xl/drawings/vmlDrawing1.vml", Stub("xml")),
+        ]));
+
+        run.Has(ParseWarnings.CommentsPresent).ShouldBeFalse();
+        run.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint).Sum(static entry => entry.Count).ShouldBe(occurrences);
+        if (occurrences > 0)
+        {
+            FeatureEntry entry = run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped);
+            entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/drawings/vmlDrawing1.vml");
+            entry.Detail.ShouldStartWith("A legacy VML drawing is present on a sheet without comments");
+        }
     }
 
     [Fact]

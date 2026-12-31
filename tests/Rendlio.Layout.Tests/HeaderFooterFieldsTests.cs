@@ -4,12 +4,12 @@ using Rendlio.NumberFormats;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// <see cref="HeaderFooterFields"/> against FS-03 §11.2: every M1 code's expansion, the two M4 codes'
+/// <see cref="HeaderFooterFields"/> against FS-03 §11.2: every M1 code's expansion, the M4 code's
 /// emptiness, the deterministic pins, and the injected date and time under a non-deterministic run.
 /// </summary>
 public sealed class HeaderFooterFieldsTests
 {
-    private static readonly HeaderFooterPage Page = new(LogicalNumber: 7, PhysicalTotal: 12, SheetName: "Budget");
+    private static readonly HeaderFooterPage Page = new(Place: 2, LogicalNumber: 7, PhysicalTotal: 12, SheetName: "Budget");
 
     [Theory]
     [InlineData(0, "7")]
@@ -120,11 +120,12 @@ public sealed class HeaderFooterFieldsTests
     }
 
     [Fact]
-    public void Z_and_G_expand_to_nothing()
+    public void Z_expands_to_nothing_and_G_is_no_text()
     {
-        // §11.2's two M4 rows; their report entries are the tokenizer's, made where the string was read.
+        // §11.2's M4 row; its report entry is the tokenizer's, made where the string was read. A &G is a
+        // picture before a text is ever asked of it (HeaderFooterResolution).
         Expand(new HeaderFooterFieldToken(HeaderFooterField.Path)).ShouldBeEmpty();
-        Expand(new HeaderFooterFieldToken(HeaderFooterField.Picture)).ShouldBeEmpty();
+        Should.Throw<ArgumentOutOfRangeException>(() => Expand(new HeaderFooterFieldToken(HeaderFooterField.Picture)));
     }
 
     [Fact]

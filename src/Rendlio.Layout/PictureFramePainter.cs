@@ -307,8 +307,16 @@ internal static class PictureFramePainter
     /// <param name="sources">Where payloads come from.</param>
     /// <returns>A <c>jpeg</c> or <c>png</c> payload.</returns>
     internal static MediaImage? Payload(DrawingFrame frame, PictureSources sources) =>
-        frame.Source == PictureSource.Embedded
-        && frame.ImagePartName is { } part
+        Payload(frame.Source, frame.ImagePartName, sources);
+
+    /// <summary>The same for a picture that hangs in no frame: a header's (§11.5).</summary>
+    /// <param name="source">Where its bytes are.</param>
+    /// <param name="partName">The media part, or <see langword="null"/>.</param>
+    /// <param name="sources">The run's images.</param>
+    /// <returns>The raster, or <see langword="null"/>.</returns>
+    internal static MediaImage? Payload(PictureSource source, string? partName, PictureSources sources) =>
+        source == PictureSource.Embedded
+        && partName is { } part
         && sources.Images.Media.TryGetValue(part, out MediaImage? image)
         && ImageTable.IsRaster(image)
             ? image
@@ -330,10 +338,27 @@ internal static class PictureFramePainter
         PictureBox box,
         MediaImage image,
         PictureSources sources,
+        ReportBuilder report) =>
+        Lay(box, Cropped(frame.Crop), frame.Constructs?.Recolour, image, sources, report);
+
+    /// <summary>The same for a picture that hangs in no frame: a header's (§11.5).</summary>
+    /// <param name="box">The box it is laid in.</param>
+    /// <param name="crop">What is cut off its source, or <see langword="null"/>.</param>
+    /// <param name="recolour">The effects on its colours, or <see langword="null"/>.</param>
+    /// <param name="image">The raster.</param>
+    /// <param name="sources">The run's images, and the governor it is decoded under.</param>
+    /// <param name="report">The run accumulator; W4103 lands here.</param>
+    /// <returns>The plan, or <see langword="null"/> when the raster does not decode.</returns>
+    internal static PictureFramePlan? Lay(
+        PictureBox box,
+        PictureCrop? crop,
+        PictureRecolour? recolour,
+        MediaImage image,
+        PictureSources sources,
         ReportBuilder report)
     {
-        var window = PictureWindow.Of(box.Local, Cropped(frame.Crop), image);
-        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright, frame.Constructs?.Recolour);
+        var window = PictureWindow.Of(box.Local, crop, image);
+        var edit = new PictureEdit(window.Window, box.Orientation ?? ImageOrientation.Upright, recolour);
 
         if (sources.Images.Edits.Make(image, edit, sources.Governor, out bool firstRefusal) is not { } drawn)
         {
@@ -555,7 +580,14 @@ internal sealed class PictureFramePlan : IChartFramePlan
     /// </remarks>
     public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)
     {
-        IrRect picture = transform.Map(SheetRect);
+        return PaintIn(transform.Map(SheetRect));
+    }
+
+    /// <summary>The picture in a rectangle of the page.</summary>
+    /// <param name="picture">The rectangle.</param>
+    /// <returns>The ops.</returns>
+    internal IReadOnlyList<IrOp> PaintIn(IrRect picture)
+    {
         IrRect payload = Picture.Around(picture);
         var image = new IrImageOp(_images.Use(Image), payload);
         return payload == picture

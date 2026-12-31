@@ -193,15 +193,13 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void Recording_the_legacy_drawing_raises_exactly_one_W1013()
+    public void The_legacy_drawing_of_a_sheet_without_comments_is_reported_once_and_not_as_comments()
     {
-        // The vmlDrawing *part* detection and its W1013 belong to DetectOnlyParts, and the sheet
-        // reader records the r:id without warning. Both run in this pipeline, so the fact reaches
-        // the report once — two readers emitting one code would be two entries for one fact.
+        // §2.2: W1013 says that comments are present, and this sheet has none; its VML part is something
+        // else that is not drawn.
         WorksheetRunResult run = Run();
 
-        run.Count(ParseWarnings.CommentsPresent).ShouldBe(1);
-        run.Warning(ParseWarnings.CommentsPresent).Severity.ShouldBe(WarningSeverity.Info);
+        run.Count(ParseWarnings.CommentsPresent).ShouldBe(0);
 
         // Located on the part, which is where §2.2 puts the detection — not on the sheet, which
         // is where the r:id was read.
@@ -267,9 +265,8 @@ public sealed class WorksheetStreamFixtureTests
         Sheet sheet = Sheet();
 
         // The sheet declares no hyperlinks, no validations, no tableParts and no phonetic markup.
-        // Comments is true and is not this reader's doing: the sheet's own rels name a vmlDrawing,
-        // which §2.2 counts among the note parts (W1013). The merge the sheet *does* declare is the
-        // previous test's subject.
+        // Comments is true because its legacyDrawing names a vmlDrawing, which is where the shapes of
+        // notes are. The merge the sheet *does* declare is the previous test's subject.
         sheet.Hyperlinks.ShouldBeEmpty();
         sheet.Detections.ShouldBe(SheetDetections.None with { Comments = true });
     }

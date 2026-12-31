@@ -47,7 +47,7 @@ public sealed class PrintSettingsInspectionTests
 
     /// <summary>
     /// §11.1 over the strings, which is where <c>&amp;Z</c> and <c>&amp;G</c> live — the two ids a
-    /// conversion could reach and a diagnose could not.
+    /// conversion could reach and a diagnose could not. This sheet has no picture for the second.
     /// </summary>
     [Fact]
     public void The_header_and_footer_strings_are_tokenised()
@@ -55,7 +55,29 @@ public sealed class PrintSettingsInspectionTests
         CompatibilityReport built = Classify(Print(headerFooter: HeaderFooterWith(oddHeader: "&Z", oddFooter: "&G")));
 
         built.Feature(Features.F_LAY_HfPath, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
-        built.Feature(Features.F_LAY_HfPicture, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        built.Feature(Features.F_LAY_HfPicture, FeatureStatus.Skipped).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    /// <summary>§11.5 as a conversion answers it: a picture that will be drawn, and one that cannot be.</summary>
+    [Theory]
+    [InlineData(PictureSource.Embedded, FeatureStatus.Rendered, 0)]
+    [InlineData(PictureSource.Linked, FeatureStatus.Unsupported, 1)]
+    public void The_picture_of_a_header_is_classified_as_a_conversion_classifies_it(PictureSource source, FeatureStatus status, int warnings)
+    {
+        const string Part = "xl/media/image1.png";
+        ReportBuilder report = LayoutReport.Builder();
+        PrintSettingsInspection.Classify(
+            Of() with
+            {
+                Print = Print(headerFooter: HeaderFooterWith(oddHeader: "&G")),
+                HeaderPictures = [new HeaderFooterPicture("CH", 60.0, 30.0, source, source == PictureSource.Embedded ? Part : null)],
+            },
+            PictureInspection.Create(PictureFramePainterTests.Media(Part)),
+            report);
+
+        CompatibilityReport built = LayoutReport.Seal(report);
+        built.Features.Where(static entry => entry.Id == Features.F_LAY_HfPicture).ShouldHaveSingleItem().Status.ShouldBe(status);
+        built.Warnings(LayoutWarnings.HeaderFooterPictureNotRendered).Count.ShouldBe(warnings);
     }
 
     /// <summary>
@@ -95,9 +117,9 @@ public sealed class PrintSettingsInspectionTests
 
     /// <summary>
     /// The page residue FS-09 §5 states, from the side this pass can see: the odd pair serves every
-    /// page <c>@differentFirst</c> does not take, and whether a sheet has such a page is its page
-    /// count — which a run that paginates nothing cannot ask. So the odd header is read, and a
-    /// one-page sheet's conversion, whose only page takes the first header, does not read it.
+    /// page <c>@differentFirst</c> does not take, and which pages those are goes by their place in the
+    /// print — which a run that paginates nothing cannot ask. So the odd header is read, and the
+    /// conversion of a workbook of one page, which takes the first header, does not read it.
     /// </summary>
     [Fact]
     public void The_odd_pair_is_read_under_differentFirst_whatever_the_page_count()
@@ -146,6 +168,7 @@ public sealed class PrintSettingsInspectionTests
         ReportBuilder report = LayoutReport.Builder();
         PrintSettingsInspection.Classify(
             Of(kind: kind) with { Print = Print(options: new PrintOptions(null, null, null, Headings: true)) },
+            NoPictures,
             report);
 
         CompatibilityReport built = LayoutReport.Seal(report);
@@ -171,6 +194,7 @@ public sealed class PrintSettingsInspectionTests
                     setup: PageSetupRun.EmptyPageSetup with { BlackAndWhite = true },
                     options: new PrintOptions(null, null, null, Headings: true)),
             },
+            NoPictures,
             report);
 
         CompatibilityReport built = LayoutReport.Seal(report);
@@ -203,20 +227,23 @@ public sealed class PrintSettingsInspectionTests
         Sheet sheet = Of();
         ReportBuilder report = LayoutReport.Builder();
 
-        Should.Throw<ArgumentNullException>(() => PrintSettingsInspection.Classify(null!, report));
-        Should.Throw<ArgumentNullException>(() => PrintSettingsInspection.Classify(sheet, null!));
+        Should.Throw<ArgumentNullException>(() => PrintSettingsInspection.Classify(null!, NoPictures, report));
+        Should.Throw<ArgumentNullException>(() => PrintSettingsInspection.Classify(sheet, null!, report));
+        Should.Throw<ArgumentNullException>(() => PrintSettingsInspection.Classify(sheet, NoPictures, null!));
     }
+
+    private static PictureInspection NoPictures => PictureInspection.Create(PictureFramePainterTests.Media());
 
     private static CompatibilityReport Classify(PrintSettings? print)
     {
         ReportBuilder report = LayoutReport.Builder();
-        PrintSettingsInspection.Classify(Of() with { Print = print }, report);
+        PrintSettingsInspection.Classify(Of() with { Print = print }, NoPictures, report);
         return LayoutReport.Seal(report);
     }
 
-    /// <summary>The <c>unsupported</c> occurrences of one id; 0 when the report carries none.</summary>
+    /// <summary>The occurrences of one id; 0 when the report carries none.</summary>
     private static int Count(CompatibilityReport report, string featureId) =>
-        report.Feature(featureId, FeatureStatus.Unsupported)?.Count ?? 0;
+        report.Features.Where(entry => entry.Id == featureId).Sum(static entry => entry.Count);
 
     private static PrintSettings Print(
         PageSetup? setup = null,

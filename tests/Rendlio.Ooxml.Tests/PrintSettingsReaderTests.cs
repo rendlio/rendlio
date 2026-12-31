@@ -138,20 +138,15 @@ public sealed class PrintSettingsReaderTests
     }
 
     [Theory]
-    [InlineData("<oddHeader>&amp;C x </oddHeader>", "&C x ")]
+    [InlineData("<oddHeader>&amp;C x  y </oddHeader>", "&C x  y")]
+    [InlineData("<oddHeader>  x&amp;R\n</oddHeader>", "x&R")]
+    [InlineData("""<oddHeader xml:space="preserve"> &amp;C x </oddHeader>""", " &C x ")]
     [InlineData("""<oddHeader xml:space="preserve">   </oddHeader>""", "   ")]
-    public void The_spacing_inside_a_header_string_survives_the_read(string element, string expected)
+    [InlineData("<oddHeader>   </oddHeader>", "")]
+    public void Blanks_at_the_ends_of_a_header_string_count_only_where_the_file_says_so(string element, string expected)
     {
-        // FS-03 §11.1's tokenizer reads these strings position by position — `&L`, `&C`, `&R` and
-        // the literal text between them — so a space the file wrote is content, not layout, and
-        // trimming one would move a header. Both rows are the shapes that reach the carrier
-        // intact: text with spaces around it, and a run declared significant by `xml:space`.
-        //
-        // The one shape that does not is a header of nothing *but* whitespace and no
-        // `xml:space="preserve"` — XmlReader calls that `Whitespace` rather than
-        // `SignificantWhitespace` and `XmlText.Read` drops it, so `<oddHeader>   </oddHeader>`
-        // arrives as the empty string. Not asserted here: which of the two it should be is a
-        // reading of FS-01 §3 that FS-01 does not state, and it is filed rather than invented.
+        // As Excel reads them (measured 2026-12-30): the blanks inside a string are content always, those
+        // around it only under `xml:space="preserve"`, which Excel writes itself when there are any.
         Run($"<headerFooter>{element}</headerFooter>")
             .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull()
             .OddHeader.ShouldBe(expected);

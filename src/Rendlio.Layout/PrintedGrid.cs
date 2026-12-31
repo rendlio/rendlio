@@ -111,6 +111,18 @@ internal sealed record PrintedGrid(int DisplayDigitPx, int PrintedDigitPx, int D
     /// <returns>The height in points; a whole number of printer pixels.</returns>
     internal double FittedRowHeightPt(int heightPx) => PrintedRowPt((double)heightPx * Quarters);
 
+    /// <summary>§11.5: the width of a picture in a header or footer on paper, before the scale.</summary>
+    /// <param name="widthPt">Its width in points; finite and never negative.</param>
+    /// <returns>The width in printer pixels, not rounded.</returns>
+    internal double PictureWidthPx(double widthPt) => (double)PicturePx(widthPt) * PrintedDigitPx / DisplayDigitPx;
+
+    /// <summary>§11.5: its height, likewise.</summary>
+    /// <param name="heightPt">Its height in points; finite and never negative.</param>
+    /// <returns>The height in printer pixels, not rounded.</returns>
+    internal double PictureHeightPx(double heightPt) => (double)PicturePx(heightPt) * PrintedLinePx / DisplayLinePx;
+
+    private static int PicturePx(double lengthPt) => ExcelFont.EmPx(lengthPt, DisplayDpi);
+
     /// <summary>§5.3: a printed width or height on a page printed at a scale.</summary>
     /// <remarks>
     /// Every column and every row is a whole number of printer pixels on a scaled page too: its pixels at 100 %

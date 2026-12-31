@@ -31,26 +31,24 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="OddFooter"><c>oddFooter</c>, or empty.</param>
 /// <param name="EvenHeader">
-/// <c>evenHeader</c>, or empty. Selected by the <b>logical</b> page number's parity, and only when
+/// <c>evenHeader</c>, or empty. For the pages in an even place of the whole print, and only when
 /// <paramref name="DifferentOddEven"/> is set (§11.3).
 /// </param>
 /// <param name="EvenFooter"><c>evenFooter</c>, or empty.</param>
 /// <param name="FirstHeader">
-/// <c>firstHeader</c>, or empty. Used for page 1 <em>of the sheet</em> when
-/// <paramref name="DifferentFirst"/> is set (§11.3).
+/// <c>firstHeader</c>, or empty. For the first page <em>of the whole print</em>, when it is this
+/// sheet's and <paramref name="DifferentFirst"/> is set (§11.3).
 /// </param>
 /// <param name="FirstFooter"><c>firstFooter</c>, or empty.</param>
 /// <param name="DifferentFirst"><c>@differentFirst</c>; §11.1 default <see langword="false"/>.</param>
 /// <param name="DifferentOddEven"><c>@differentOddEven</c>; §11.1 default <see langword="false"/>.</param>
 /// <param name="ScaleWithDoc">
-/// <c>@scaleWithDoc</c>; §11.1 default <see langword="true"/>. §11.4: when set, header and footer
-/// font sizes are multiplied by <c>s/100</c>; when clear they are always 100%.
+/// <c>@scaleWithDoc</c>; §11.1 default <see langword="true"/>. §11.4: when set, the header and the
+/// footer are multiplied by <c>s/100</c>; when clear they are always 100%.
 /// </param>
 /// <param name="AlignWithMargins">
-/// <c>@alignWithMargins</c>; §11.1 default <see langword="true"/>. §11.4 treats <c>false</c> the same
-/// as <c>true</c> <b>provisionally</b>, with <c>W3009</c> info, until OPEN-6 measures what it really
-/// means — so the value has to reach §11.4 even though it changes no geometry yet, or there is
-/// nothing to raise the warning about.
+/// <c>@alignWithMargins</c>; §11.1 default <see langword="true"/>. §11.4: when clear, the span is
+/// three quarters of an inch from both edges of the paper instead of the margins.
 /// </param>
 public sealed record HeaderFooterSpec(
     string OddHeader,

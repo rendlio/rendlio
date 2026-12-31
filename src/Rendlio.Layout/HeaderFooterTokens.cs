@@ -64,12 +64,12 @@ internal enum HeaderFooterField
     /// <summary><c>&amp;Z</c>: the file path — M4; expands empty with W3020 until then.</summary>
     Path,
 
-    /// <summary><c>&amp;G</c>: the header/footer picture — M4; not rendered, W3008 until then.</summary>
+    /// <summary><c>&amp;G</c>: the picture the sheet's VML part holds for this place (FS-03 §11.5).</summary>
     Picture,
 }
 
 /// <summary>
-/// One token of a tokenised header or footer section (FS-03 §11.1). A closed hierarchy: the six
+/// One token of a tokenised header or footer section (FS-03 §11.1). A closed hierarchy: the eight
 /// records below are every kind §11.1's nine rules produce, so a consumer can switch over them
 /// exhaustively.
 /// </summary>
@@ -111,6 +111,16 @@ internal sealed record HeaderFooterToggleToken(HeaderFooterToggle Toggle) : Head
 /// <summary>§11.1 rule 6: <c>&amp;K</c> + six hex digits, an sRGB text colour.</summary>
 /// <param name="Color">The colour, opaque.</param>
 internal sealed record HeaderFooterColorToken(Rgba Color) : HeaderFooterToken;
+
+/// <summary>§11.1 rule 6: <c>&amp;K</c> + a theme colour's number and tint, <c>&amp;K04-024</c>.</summary>
+/// <param name="Theme">The number, as a cell's <c>@theme</c> counts: 0 is the light background, 4 the first accent.</param>
+/// <param name="TintPercent">How much lighter, or below zero how much darker, from −100 to 100.</param>
+internal sealed record HeaderFooterThemeColorToken(int Theme, int TintPercent) : HeaderFooterToken;
+
+/// <summary>§11.5: a <c>&amp;G</c> whose section has a picture; what <see cref="HeaderFooterResolution"/> makes of the code.</summary>
+/// <param name="Picture">The picture.</param>
+/// <param name="Plan">What is drawn for it, or <see langword="null"/> when its room stays empty.</param>
+internal sealed record HeaderFooterPictureToken(HeaderFooterPicture Picture, PictureFramePlan? Plan) : HeaderFooterToken;
 
 /// <summary>§11.2: one field code.</summary>
 /// <param name="Field">Which code.</param>
