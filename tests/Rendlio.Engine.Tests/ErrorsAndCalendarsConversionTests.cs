@@ -98,8 +98,11 @@ public sealed class ErrorsAndCalendarsConversionTests
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
-            CultureInfo.CurrentCulture = new CultureInfo(culture);
-            CultureInfo.CurrentCulture.Calendar.ShouldNotBeOfType<GregorianCalendar>();
+            // Which calendar comes first is the language data's word, and ICU 76 and later put ours first for Saudi
+            // Arabia: the computer of this test asks for the other one by itself, as a user does in the settings.
+            var computer = new CultureInfo(culture);
+            computer.DateTimeFormat.Calendar = computer.OptionalCalendars.First(static calendar => calendar is not GregorianCalendar);
+            CultureInfo.CurrentCulture = computer;
             using ConversionRunResult actual = ConversionRun.Run(path: InputPath(Calendars));
             actual.Pdf.ShouldBe(expected.Pdf);
         }
