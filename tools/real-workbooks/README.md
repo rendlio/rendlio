@@ -24,6 +24,12 @@ processors, and 5 GB on one with four. Where there is less, it is named as not m
 missing, or one too many, or when a word more is missing or too many. It goes by the page, since one spoiled page of a
 long workbook does not move the workbook's number. `summary.md` beside `index.html` says what is worse and what moved.
 
+`-Floor` is for main, where the published table is one landing behind: it is measured anew after a landing that moved pages.
+Whatever is worse is said, as a warning beside the run on GitHub too, and exit code 1 is for a loss alone: a workbook that
+gives no document any more; a page that is gone, and at least half a page of its words with it (rows that stand closer, so
+that a page fewer holds the same words, are no loss); a number that fell by more than one point; a workbook that was not
+measured.
+
 ## A change that moves pages
 
 Measure it, and put the last lines of the run into the change's description and into its commit's message: the average
@@ -64,8 +70,8 @@ others; `-Publish` refuses it, because the table keeps every row. They are measu
 workbook that is missing and that the file does not name (`left-out.json`) makes `-NoWorse` red.
 
 GitHub takes our own and the hard ones on every change (`.github/workflows/build.yml`, the job `likeness`) and all of them
-every night (`corpus-nightly.yml`), both with `-NoWorse`. The page of the run says what is worse, and `index.html` with the pages
-side by side is in its artefact.
+every night (`corpus-nightly.yml`), both with `-NoWorse`, but for a push to main, which takes `-Floor`. The page of the run says
+what is worse, and `index.html` with the pages side by side is in its artefact.
 
 ## Which workbooks
 

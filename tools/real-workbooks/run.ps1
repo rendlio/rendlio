@@ -29,6 +29,9 @@
     With -Publish: those workbooks are meant to be gone.
 .PARAMETER NoWorse
     Ends with exit code 1 when a page is worse than the published table says. This is what a run on GitHub asks.
+.PARAMETER Floor
+    The same for main, where the published table is one landing behind: says what is worse, as a warning beside the run too,
+    and ends with exit code 1 only for a loss. README.md says what one is.
 #>
 param(
     [Parameter(Mandatory)] [string] $Store,
@@ -38,7 +41,8 @@ param(
     [int] $Parallel = 3,
     [switch] $Publish,
     [switch] $Fewer,
-    [switch] $NoWorse
+    [switch] $NoWorse,
+    [switch] $Floor
 )
 $ErrorActionPreference = 'Stop'
 $engine = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
@@ -113,6 +117,7 @@ try {
     if ($Publish) { $arguments += '--publish' }
     if ($Fewer) { $arguments += '--fewer' }
     if ($NoWorse) { $arguments += '--no-worse' }
+    if ($Floor) { $arguments += '--floor' }
     dotnet $tool @arguments
     exit $LASTEXITCODE
 }

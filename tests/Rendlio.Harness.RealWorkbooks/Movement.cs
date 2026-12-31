@@ -16,6 +16,14 @@ internal static class Movement
         "If that is meant, name it in the description of the change and in the commit's message, with the number before and after."
         + " The published table is written from main, not with the change.";
 
+    private const string Follows =
+        "This is main, and the published table follows from it: everything is measured anew, within the hour as a rule, and that table"
+        + " says what fell. Red here is only what nobody lands on purpose: a workbook without a document, a page that is gone with its"
+        + " words, a number that fell by more than one point, a workbook that was not measured.";
+
+    /// <summary>What a number may fall by on main, in points of 100, and be a warning.</summary>
+    private const double MostANumberMayFall = 1.0;
+
     /// <summary>
     /// What is worse than before, a line for each workbook. It is what makes a run with
     /// <c>--no-worse</c> red.
@@ -49,12 +57,79 @@ internal static class Movement
             }
         }
 
-        // Nothing measured is nothing worse, and must not pass for that. A store may be without the public ones and
-        // without the hard ones: then it has none of them.
-        lines.AddRange(((Group[])[Group.Ours, Group.Corpus, Group.Hard])
-            .Where(group => everything && Count(now, group) < Count(before, group) && (group == Group.Ours || Count(now, group) > 0))
-            .Select(group => Table.Name(group) + ": " + Count(before, group) + " in the table, " + Count(now, group) + " now"));
+        lines.AddRange(NotMeasured(before, now, everything));
         return lines;
+    }
+
+    /// <summary>What is lost, a line for each. It is what makes a run with <c>--floor</c> red, the run of a push to main.</summary>
+    /// <remarks>
+    /// On main the table is one landing behind, and <see cref="Worse"/> would call every small fall red until the table has
+    /// followed. A run that is red for the table alone teaches everybody to look past it.
+    /// </remarks>
+    /// <param name="before">The published table, or null when there is none yet.</param>
+    /// <param name="now">What was measured.</param>
+    /// <param name="results">The same, page by page.</param>
+    /// <param name="everything">Whether that was meant to be everything in the store, and not some workbooks by name.</param>
+    /// <returns>The lines, in the order of the table; none when nothing is lost.</returns>
+    internal static IReadOnlyList<string> Lost(PublishedTable? before, PublishedTable now, IReadOnlyList<WorkbookResult> results, bool everything)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        ArgumentNullException.ThrowIfNull(results);
+        if (before is null)
+        {
+            return [];
+        }
+
+        var old = before.Named
+            .Where(static workbook => workbook.Likeness is not null)
+            .ToDictionary(static workbook => workbook.Id, StringComparer.Ordinal);
+        List<string> lines = [];
+        foreach (WorkbookResult result in results.Where(result => result.Refused is null && old.ContainsKey(result.Id)))
+        {
+            PublishedWorkbook was = old[result.Id];
+            if (result.OurPages == 0 && was.OurPages > 0)
+            {
+                lines.Add(result.Id + ": no document any more");
+            }
+            else if (GoneWithTheirWords(was, result) is { Count: > 0 } gone)
+            {
+                lines.Add(result.Id + ": page " + gone[0].Page + " of '" + (gone[0].Sheet ?? Table.AllSheets) + "' is gone"
+                    + (gone.Count > 1 ? " and " + (gone.Count - 1) + " more pages" : string.Empty)
+                    + ", words missing " + was.WordsMissing + " -> " + result.WordsMissing);
+            }
+        }
+
+        lines.AddRange(((Group[])[Group.Ours, Group.Corpus, Group.Hard])
+            .Where(group => everything && Count(now, group) == Count(before, group) && Count(now, group) > 0
+                && Math.Round(before.Groups[group].Likeness!.Value - now.Groups[group].Likeness!.Value, 1) > MostANumberMayFall)
+            .Select(group => Table.Name(group) + ": " + Table.Number(before.Groups[group].Likeness) + " -> " + Table.Number(now.Groups[group].Likeness)));
+        lines.AddRange(NotMeasured(before, now, everything));
+        return lines;
+    }
+
+    // Nothing measured is nothing worse, and must not pass for that. A store may be without the public ones and
+    // without the hard ones: then it has none of them.
+    private static IEnumerable<string> NotMeasured(PublishedTable before, PublishedTable now, bool everything) =>
+        ((Group[])[Group.Ours, Group.Corpus, Group.Hard])
+            .Where(group => everything && Count(now, group) < Count(before, group) && (group == Group.Ours || Count(now, group) > 0))
+            .Select(group => Table.Name(group) + ": " + Count(before, group) + " in the table, " + Count(now, group) + " now");
+
+    /// <summary>
+    /// The pages that stood beside Excel's in the table and stand nowhere now. One whose rows have only moved closer to the
+    /// page before keeps its words in the document; a page is lost when at least half a page of words is in it no more. A
+    /// page without a word, a picture or a chart, is lost when it is not there.
+    /// </summary>
+    private static List<PageResult> GoneWithTheirWords(PublishedWorkbook was, WorkbookResult now)
+    {
+        PageResult[] gone = [.. now.Pages.Where(page => page is { Excel: not null, Ours: null } && StoodThere(page))];
+        PageResult[] written = [.. gone.Where(static page => page.WordsMissing > 0)];
+        int words = written.Sum(static page => page.WordsMissing);
+        bool lost = (now.WordsMissing - was.WordsMissing) * 2 * written.Length >= words;
+        return [.. gone.Where(page => lost || page.WordsMissing == 0)];
+
+        bool StoodThere(PageResult page) =>
+            was.Pages.TryGetValue(page.Sheet ?? Table.AllSheets, out string? pages)
+            && Likenesses(pages) is var before && page.Page <= before.Length && before[page.Page - 1] is not null;
     }
 
     /// <summary>What is worse, for whoever ran it.</summary>
@@ -70,20 +145,57 @@ internal static class Movement
             : ["Worse than " + than + ":", .. worse.Select(static line => "  " + line), Meant];
     }
 
+    /// <summary>The same on main: what is lost, what is worse, and both once more for GitHub, which sets them beside the run.</summary>
+    /// <param name="worse">The lines of <see cref="Worse"/>.</param>
+    /// <param name="lost">The lines of <see cref="Lost"/>.</param>
+    /// <param name="than">What it was held against.</param>
+    /// <returns>Nothing when nothing is worse.</returns>
+    internal static IReadOnlyList<string> SaidOnMain(IReadOnlyList<string> worse, IReadOnlyList<string> lost, string than = Published)
+    {
+        ArgumentNullException.ThrowIfNull(worse);
+        ArgumentNullException.ThrowIfNull(lost);
+
+        List<string> lines = [];
+        if (lost.Count > 0)
+        {
+            lines.AddRange(["Lost on main:", .. lost.Select(static line => "  " + line), Beside("error", "Lost on main", lost)]);
+        }
+
+        if (worse.Count > 0)
+        {
+            lines.AddRange(
+            [
+                "Worse than " + than + ":", .. worse.Select(static line => "  " + line), Follows,
+                Beside("warning", "Less like Excel than " + than + " says", [.. worse, Follows]),
+            ]);
+        }
+
+        return lines;
+
+        // GitHub's own form of a note beside a run: one line, in which a line break is %0A.
+        static string Beside(string kind, string title, IReadOnlyList<string> said) =>
+            "::" + kind + " title=" + title + "::" + string.Join('\n', said)
+                .Replace("%", "%25", StringComparison.Ordinal)
+                .Replace("\r", "%0D", StringComparison.Ordinal)
+                .Replace("\n", "%0A", StringComparison.Ordinal);
+    }
+
     /// <summary>The same as a page of Markdown: what is worse first, then the numbers and what moved.</summary>
     /// <param name="moved">The lines of <see cref="Of"/>.</param>
     /// <param name="worse">The lines of <see cref="Worse"/>.</param>
     /// <param name="than">What it was held against.</param>
+    /// <param name="lost">The lines of <see cref="Lost"/> in a run of main, or null in any other.</param>
     /// <returns>The page.</returns>
-    internal static string Markdown(IReadOnlyList<string> moved, IReadOnlyList<string> worse, string than = Published)
+    internal static string Markdown(IReadOnlyList<string> moved, IReadOnlyList<string> worse, string than = Published, IReadOnlyList<string>? lost = null)
     {
         ArgumentNullException.ThrowIfNull(moved);
         ArgumentNullException.ThrowIfNull(worse);
 
         return "## How alike the pages are to Excel's\n\n"
+            + (lost is { Count: > 0 } ? "**Lost on main: " + lost.Count + ".**\n\n" + Block(lost) + "\n" : string.Empty)
             + (worse.Count == 0
                 ? "No page is worse than in " + than + ".\n"
-                : "**Worse than " + than + ": " + worse.Count + ".**\n\n" + Block(worse) + "\n" + Meant + "\n")
+                : "**Worse than " + than + ": " + worse.Count + ".**\n\n" + Block(worse) + "\n" + (lost is null ? Meant : Follows) + "\n")
             + "\n" + Block(moved);
 
         // As it stands: the lines hold names of sheets, and Markdown would act on what is in them.

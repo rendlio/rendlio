@@ -1253,7 +1253,7 @@ and a likeness of 0.
 ### 4.1 PR-time gate (every merge to main)
 
 1. All golden-IR fixture tests (xUnit, `spec/fixtures/**`) — hard fail on any mismatch.
-2. Every page of our own real workbooks (`spec/fixtures/REAL`) and of the hard ones against the PDF Excel printed of it — red when a page is worse than the published table says.
+2. Every page of our own real workbooks (`spec/fixtures/REAL`) and of the hard ones against the PDF Excel printed of it — red when a page is worse than the published table says, and on `main` when something is lost.
 
 **Amended 2026-12-30 (RE-1910): rule 2 is the job `likeness` of `build.yml`, and nothing has to be there first.**
 Until then rule 2 was the smoke corpus, in a workflow of its own that waited for a runner and a storage account that
@@ -1269,8 +1269,11 @@ were never set up. All it did on a pull request was to say that nothing had been
   when a workbook of the table was not measured. It goes by the page, because one spoiled page of a long workbook does
   not move the workbook's number.
 - **How a change is allowed to make a page worse.** By saying so. Its description and its commit's message name the
-  average before and after and every workbook that falls. The table is written from `main` right after it, and until then
-  this job is red for that page.
+  average before and after and every workbook that falls. The table is written from `main` right after it.
+- **What is red on `main`** (amended 2026-12-31). There the table is one landing behind, so a small fall is a warning beside
+  the run and on its page, until the table has followed (`run.ps1 -Floor`). Red is a workbook that gives no document any
+  more, a page that is gone and at least half a page of its words with it, a number that fell by more than one point, and a
+  workbook that was not measured. A pull request, a branch and the run of every night stay as strict as above.
 - **Who writes the tables** (amended 2026-12-30, RE-1932). A program on the computer that has Excel, from `main`, once a
   day. Until then every change that moved a page wrote them, so any two of them met in the same files, and each landing made
   the table of the next one old. `real-files`, `page-1` and §5's scoreboard are refused (exit 2, before anything is

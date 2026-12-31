@@ -353,6 +353,57 @@ public sealed partial class RealWorkbooksTests
             .ShouldBe(["invoice: 50.0 -> 20.0"]);
     }
 
+    /// <summary>
+    /// A push to main is red for a loss, and for nothing the published table will say within the hour; the same small fall is
+    /// red in a pull request.
+    /// </summary>
+    [Fact]
+    public void On_main_a_small_fall_is_a_warning_and_a_loss_is_red()
+    {
+        WorkbookResult result = Result("invoice", Group.Ours) with { Pages = [.. Enumerable.Range(1, 100).Select(static page => At(page, 50.0))], WordsMissing = 1530 };
+
+        Red(At(7, 20.0)).ShouldBeEmpty("one page of a hundred");
+        Movement.Worse(Published(result), Published(With(At(7, 20.0))), everything: true).ShouldBe(["invoice: page 7 of 'S' 50.0 -> 20.0"]);
+        Lost(result with { Pages = [.. result.Pages.Select(static page => page with { Likeness = 49.0 })] }).ShouldBeEmpty("a number may fall by one point");
+        Lost(result with { Pages = [.. result.Pages.Select(static page => page with { Likeness = 48.9 })] }).ShouldBe(["Our own, made in Excel: 50.0 -> 48.9"]);
+        Lost(result with { Pages = [.. result.Pages.Select(static page => page with { Ours = null, Likeness = 0.0 })] })[0].ShouldBe("invoice: no document any more");
+
+        // One page fewer, whose lines stand on the page before: 19 words more are missing, of the 200 on it.
+        PageResult gone = At(100, 0.0) with { Ours = null, WordsMissing = 200 };
+        Red(gone, wordsMissing: 1549).ShouldBeEmpty();
+        Movement.Worse(Published(result), Published(With(gone) with { WordsMissing = 1549 }), everything: true)
+            .ShouldBe(["invoice: page 100 of 'S' 50.0 -> missing, pages missing or too many 0 -> 1, words missing or too many 1530 -> 1549"]);
+        Red(gone, wordsMissing: 1629).ShouldBeEmpty();
+        Red(gone, wordsMissing: 1630).ShouldBe(["invoice: page 100 of 'S' is gone, words missing 1530 -> 1630"]);
+        Red(gone with { WordsMissing = 0 }).ShouldBe(["invoice: page 100 of 'S' is gone, words missing 1530 -> 1530"], "a picture has no words to stand elsewhere");
+
+        Movement.Lost(null, Published(result), [result], everything: true).ShouldBeEmpty();
+        Movement.Lost(Published(result), Published(), [], everything: true).ShouldBe(["Our own, made in Excel: 1 in the table, 0 now"]);
+
+        WorkbookResult With(PageResult page) => result with { Pages = [.. result.Pages.Select(one => one.Page == page.Page ? page : one)] };
+        IReadOnlyList<string> Red(PageResult page, int wordsMissing = 1530) => Lost(With(page) with { WordsMissing = wordsMissing });
+        IReadOnlyList<string> Lost(WorkbookResult now) => Movement.Lost(Published(result), Published(now), [now], everything: true);
+        static PageResult At(int page, double likeness) => new("S", page, page, page, likeness, 0, 0);
+    }
+
+    [Fact]
+    public void What_a_push_to_main_says_stands_beside_the_run_as_well()
+    {
+        string[] worse = ["invoice: page 7 of '50% off' 50.0 -> 20.0", "survey: words missing or too many 0 -> 1"];
+
+        IReadOnlyList<string> said = Movement.SaidOnMain(worse, []);
+        said.Take(3).ShouldBe(["Worse than the published table:", "  " + worse[0], "  " + worse[1]]);
+        said[^1].ShouldStartWith("::warning title=Less like Excel than the published table says::invoice: page 7 of '50%25 off' 50.0 -> 20.0%0Asurvey:");
+        said[^1].ShouldContain("the published table follows from it");
+        Movement.SaidOnMain(worse, ["invoice: no document any more"]).ShouldContain("::error title=Lost on main::invoice: no document any more");
+        Movement.SaidOnMain([], []).ShouldBeEmpty();
+
+        string page = Movement.Markdown(["x"], worse, Movement.Published, ["invoice: no document any more"]);
+        page.ShouldContain("**Lost on main: 1.**\n\n```text\ninvoice: no document any more\n```\n\n**Worse than the published table: 2.**");
+        page.ShouldContain("the published table follows from it");
+        page.ShouldNotContain("name it in the description");
+    }
+
     /// <summary>A run that finds no workbook ends red, and one over some of them by name is asked about those only.</summary>
     [Fact]
     public void Nothing_measured_does_not_pass_for_nothing_worse()

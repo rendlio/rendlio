@@ -229,10 +229,11 @@ public sealed class NightlyWorkflowTests
 
     /// <summary>
     /// The measures are run so that a page worse than the published table ends the run red, on every change and every
-    /// night, and on GitHub's own machines: without a secret, a cloud, or a right to write into the repository.
+    /// night, but for a push to main alone, where only a loss does (FS-13 §4.1), and on GitHub's own machines: without a
+    /// secret, a cloud, or a right to write into the repository.
     /// </summary>
     [Theory]
-    [InlineData(".github/workflows/build.yml", "run.ps1 -Store artifacts/measure -NoWorse")]
+    [InlineData(".github/workflows/build.yml", "run.ps1 -Store artifacts/measure ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '-Floor' || '-NoWorse' }}")]
     [InlineData(Workflow, "run.ps1 -Store \"$RENDLIO_HARNESS_DATA\" -Parallel 1 -NoWorse")]
     [InlineData(Workflow, "score --profile ofl-only --jobs 2 --no-worse")]
     public void A_worse_page_ends_the_run_red_and_nothing_but_github_is_needed(string workflow, string asked)

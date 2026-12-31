@@ -37,8 +37,8 @@
 #      the rule; the `native-lane` job carries it out.
 #  13. Likeness to Excel: every page of our own workbooks (spec/fixtures/REAL) and of the hard ones
 #      (fetched: a file of this repository's releases) against the PDF Excel printed of it. Red when a
-#      page is worse than data/benchmarks/real-files.md says; the page of the run says which. The public
-#      test workbooks are measured every night (corpus-nightly.yml).
+#      page is worse than data/benchmarks/real-files.md says, and on main, where that table follows, when one is
+#      lost; the page of the run says which. The public test workbooks are measured every night (corpus-nightly.yml).
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that needs signing
 # belongs in release.yml.
@@ -784,6 +784,9 @@ jobs:
   # No Excel: its PDFs of the fifteen lie in the repository, and the hard ones are fetched with theirs, a file of
   # this repository's releases that tools/real-workbooks/stored.json names by its SHA-256. Ours are made with the
   # fonts the program brings along, so the numbers are the same here as on the computer that published.
+  #
+  # On main the table is one landing behind: it is measured anew after each that moved pages. Until it has followed, a small
+  # fall is a warning beside the run and on its page, and red is a loss alone (-Floor; the README says what one is).
   likeness:
     name: likeness
     runs-on: ubuntu-latest
@@ -799,7 +802,7 @@ jobs:
         run: pwsh tools/real-workbooks/fetch.ps1 -Store artifacts/measure -Hard
 
       - name: Likeness — every page of our own workbooks and of the hard ones against Excel's
-        run: pwsh tools/real-workbooks/run.ps1 -Store artifacts/measure -NoWorse
+        run: pwsh tools/real-workbooks/run.ps1 -Store artifacts/measure ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '-Floor' || '-NoWorse' }}
 
       - name: Likeness — say it on the page of this run
         if: ${{ !cancelled() }}

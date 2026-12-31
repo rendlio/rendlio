@@ -59,6 +59,9 @@ internal static class Table
     /// <summary>The table for programs: in <c>data/benchmarks</c>, and in the folder of every run.</summary>
     internal const string JsonFile = "real-files.json";
 
+    /// <summary>What stands for the sheet where the pages could not be told apart by sheet.</summary>
+    internal const string AllSheets = "all sheets";
+
     internal static PublishedTable Of(
         IReadOnlyList<WorkbookResult> results,
         IReadOnlyDictionary<string, Seen> seen,
@@ -105,7 +108,7 @@ internal static class Table
             result.First is null ? null : seen?.Area,
             result.Refused,
             result.Pages
-                .GroupBy(static page => page.Sheet ?? "all sheets", StringComparer.Ordinal)
+                .GroupBy(static page => page.Sheet ?? AllSheets, StringComparer.Ordinal)
                 .ToDictionary(
                     static sheet => sheet.Key,
                     static sheet => string.Join(' ', sheet.Select(static page =>
@@ -229,7 +232,7 @@ internal static class Table
             Line(text);
             Line(text, "**`" + result.Id + "`**");
             Line(text);
-            foreach (IGrouping<string, PageResult> sheet in result.Pages.GroupBy(static page => page.Sheet ?? "all sheets", StringComparer.Ordinal))
+            foreach (IGrouping<string, PageResult> sheet in result.Pages.GroupBy(static page => page.Sheet ?? AllSheets, StringComparer.Ordinal))
             {
                 Line(text, "- " + Cell(sheet.Key) + ": " + Runs([.. sheet]));
             }

@@ -13,7 +13,7 @@ internal static class Program
     private const string Usage = """
         real-workbooks plan    --store <dir> --out <dir> [--only <id>,...]
         real-workbooks measure --store <dir> --out <dir> [--only <id>,...] [--parallel <n>]
-                                [--against <dir of an earlier run>] [--publish [--fewer]] [--no-worse]
+                                [--against <dir of an earlier run>] [--publish [--fewer]] [--no-worse | --floor]
         """;
 
     /// <summary>A workbook that takes longer is not measured, and said to be so.</summary>
@@ -25,7 +25,7 @@ internal static class Program
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int at = 1; at < args.Length; at++)
         {
-            bool isSwitch = args[at] is "--publish" or "--fewer" or "--no-worse";
+            bool isSwitch = args[at] is "--publish" or "--fewer" or "--no-worse" or "--floor";
             if (!isSwitch && (at + 1 >= args.Length || args[at] is not ("--store" or "--out" or "--only" or "--parallel" or "--id" or "--against")))
             {
                 Console.Error.WriteLine(Usage);
@@ -285,16 +285,19 @@ internal static class Program
 
         IReadOnlyList<string> moved = Movement.Of(before, table, whole, than);
         bool noWorse = options.ContainsKey("--no-worse");
+        bool floor = !noWorse && options.ContainsKey("--floor");
+        bool everything = !options.ContainsKey("--only");
         moved = elsewhere.Count == 0 ? moved : [.. moved, LeftOut.Said(elsewhere)];
-        IReadOnlyList<string> worse =
+        string[] unanswered =
         [
-            .. Movement.Worse(before, table, everything: !options.ContainsKey("--only")),
             .. missing.Select(static workbook => workbook.Id + ": not measured"),
-            .. (string[])(noWorse && before is null ? ["there is no published table to be measured by"] : []),
+            .. (string[])((noWorse || floor) && before is null ? ["there is no published table to be measured by"] : []),
         ];
-        Store.WriteText(store.Summary, Movement.Markdown(moved, worse, than));
+        IReadOnlyList<string> worse = [.. Movement.Worse(before, table, everything), .. unanswered];
+        IReadOnlyList<string> lost = floor ? [.. Movement.Lost(before, table, results, everything), .. unanswered] : [];
+        Store.WriteText(store.Summary, Movement.Markdown(moved, worse, than, floor ? lost : null));
         Console.WriteLine();
-        foreach (string line in moved.Concat(Movement.Said(worse, than)))
+        foreach (string line in moved.Concat(floor ? Movement.SaidOnMain(worse, lost, than) : Movement.Said(worse, than)))
         {
             Console.WriteLine(line);
         }
@@ -313,7 +316,7 @@ internal static class Program
         Console.WriteLine("The page to look at: " + store.LookPage);
         if (!options.ContainsKey("--publish"))
         {
-            return worse.Count == 0 || !noWorse;
+            return noWorse ? worse.Count == 0 : lost.Count == 0;
         }
 
         IReadOnlyList<string> gone = Movement.Gone(all, table);

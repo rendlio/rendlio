@@ -105,6 +105,10 @@ public sealed class RealWorkbooksRunTests : IDisposable
         output.ShouldContain("Worse than the published table:");
         output.ShouldContain("  " + Id + ": ");
         File.ReadAllText(Store.Summary).ShouldContain("**Worse than the published table: 1.**");
+
+        (exit, output) = Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id, "--floor");
+        exit.ShouldBe(0, "a push to main, whose table follows: " + output);
+        output.ShouldContain("::warning title=Less like Excel than the published table says::" + Id + ": ");
         Program("measure", "--store", _folder, "--out", Store.Output, "--only", Id).Exit.ShouldBe(0, "nobody asked");
     }
 
