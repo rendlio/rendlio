@@ -366,6 +366,69 @@ public sealed class SlicerFramesTests
         page.ShouldBeLessThan(whole / 50);
     }
 
+    /// <summary>The upper row of labels, the months over the days, may be larger: the days stay as wide as their own.</summary>
+    [Fact]
+    public void A_period_is_as_wide_as_the_labels_right_over_it_ask_for()
+    {
+        double plain = Day(Time);
+        plain.ShouldBe(22.54, 0.001);
+        Day(Time with { SlicerName = "Time, large months" }).ShouldBe(plain, 0.001);
+
+        static double Day(DrawingFrame frame)
+        {
+            double width = 0.0;
+            _ = Report((frames, report) =>
+            {
+                IChartFramePlan plan = frames.Plan(frame, Box with { W = 400.0 }, 1.0, Where, report).ShouldNotBeNull();
+                IrTextOp[] texts = [.. plan.Paint(new FrameTransform(0.0, 0.0, 1.0), Box with { W = 400.0 }).OfType<IrTextOp>()];
+                width = texts.Single(static text => text.Unicode == "3").XPt - texts.Single(static text => text.Unicode == "2").XPt;
+            });
+            return width;
+        }
+    }
+
+    /// <summary>
+    /// A slicer that stands on several pages has on each the buttons of that page, and one that the edge of the page goes
+    /// through on both. None is missing, and no page has those of all the others.
+    /// </summary>
+    [Fact]
+    public void A_page_has_its_own_part_of_a_slicer()
+    {
+        const double height = 700.0;
+        const double width = 90.0;
+        const int across = 4;
+        const int down = 5;
+
+        // The edge between the first two columns of pages goes through a button, in front of its text.
+        IrRect box = new(0.0, 0.0, (across * width) - 50.0, down * height);
+        _ = Report((frames, report) =>
+        {
+            IChartFramePlan plan = frames.Plan(Frame("Long, in columns"), box, 1.0, Where, report).ShouldNotBeNull();
+            List<IrTextOp> all = Page(0, 0, box);
+            all.Count.ShouldBeGreaterThan(500);
+            for (int row = 0; row < down; row++)
+            {
+                for (int column = 0; column < across; column++)
+                {
+                    List<IrTextOp> page = Page(column, row, new IrRect(0.0, 0.0, width, height));
+                    page.Count.ShouldBeLessThan(all.Count / 5);
+                    string[] printed = [.. page.Select(static text => text.Unicode)];
+
+                    // What has ink on the page: a text that begins on it, and whose upper half stands in it or reaches into it.
+                    foreach (IrTextOp text in all.Where(text =>
+                        text.XPt >= column * width && text.XPt < (column + 1) * width
+                        && text.YBaselinePt > row * height && text.YBaselinePt - 5.0 < (row + 1) * height))
+                    {
+                        printed.ShouldContain(text.Unicode, $"page {column},{row}");
+                    }
+                }
+            }
+
+            List<IrTextOp> Page(int column, int row, IrRect clip) =>
+                [.. plan.Paint(new FrameTransform(-column * width, -row * height, 1.0), clip).OfType<IrTextOp>()];
+        });
+    }
+
     private static readonly SlicerStyle Plain = new(null, null, null, null, null, null);
 
     private static readonly CellFont Normal = Font("Calibri", 11.0, bold: false);
@@ -434,6 +497,7 @@ public sealed class SlicerFramesTests
                 ["Empty"] = Slicer(),
                 ["Long"] = Slicer() with { Source = Source(10_000) },
                 ["Long, shaded"] = Slicer() with { Source = Source(10_000), Style = "Buttons" },
+                ["Long, in columns"] = Slicer(columns: 7) with { Source = Source(10_000) },
             },
             Timelines = new Dictionary<string, Timeline>(StringComparer.OrdinalIgnoreCase)
             {
@@ -443,6 +507,8 @@ public sealed class SlicerFramesTests
                     "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "Shaded", DateOnly.MinValue, DateOnly.MaxValue, null),
                 ["Time, hatched"] = new(
                     "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "Hatched", DateOnly.MinValue, DateOnly.MaxValue, null),
+                ["Time, large months"] = new(
+                    "Time", "Time", TimelineLevel.Days, TimelineLevel.Days, DateOnly.MinValue, "Large", DateOnly.MinValue, DateOnly.MaxValue, null),
             },
         };
         StyleTable styles = CfTestRules.Styles();
@@ -486,6 +552,8 @@ public sealed class SlicerFramesTests
                     [SlicerStyles.FirstTimelineStyle] = new(null, null, null, null, null, null, Look(9u), null, null),
                     ["Hatched"] = new(null, null, null, null, null, null, null, Look(Hatch), null),
                     ["Shaded"] = new(null, null, null, null, null, null, Look(Shade(7u, 200u)), null, null),
+                    ["Large"] = new(
+                        null, null, null, null, Look((uint?)null) with { Font = DxfFont.None with { SizePt = 18.0 } }, null, null, null, null),
                 },
             },
         };

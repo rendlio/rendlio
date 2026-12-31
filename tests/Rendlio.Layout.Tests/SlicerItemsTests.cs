@@ -1,5 +1,6 @@
 using Rendlio.Model;
 using Rendlio.NumberFormats;
+using Rendlio.Ooxml;
 using ModelValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Layout.Tests;
@@ -220,6 +221,32 @@ public sealed class SlicerItemsTests
         Items(texts, maxItems: 5).Of(Source).Doubts.ShouldBe(SlicerDoubts.TooManyRows);
     }
 
+    /// <summary>
+    /// A run that was called off, or whose time is up, stops in the middle of a table or of a long list: every thousandth
+    /// row asks. A column that several slicers show is gone through once.
+    /// </summary>
+    [Fact]
+    public void A_run_that_was_called_off_stops_among_the_rows()
+    {
+        using var cancelled = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancelled.Token);
+        cancelled.Cancel();
+
+        SlicerItems almost = Items([Text("a")], rows: 999, governor: governor);
+        almost.Of(Source).Buttons.Count.ShouldBe(2, "a, and the empty cells");
+        almost.Of(Source with { }).Buttons.Count.ShouldBe(2);
+        Should.Throw<OperationCanceledException>(() => almost.Of(Source with { ColumnId = 11 }));
+
+        Should.Throw<OperationCanceledException>(() => Items([Text("a")], rows: 1_000, governor: governor).Of(Source));
+        Items([], governor: governor).Of(Pivot(999)).Buttons.Count.ShouldBe(999);
+        Should.Throw<OperationCanceledException>(() => Items([], governor: governor).Of(Pivot(1_000)));
+
+        static PivotSlicerSource Pivot(int items) => new(
+            [.. Enumerable.Range(0, items).Select(static at => new PivotSlicerItem(Number(at), null, Selected: true, HasData: true))],
+            NumberFormatId: 0,
+            SlicerNoData.Last);
+    }
+
     /// <summary>A cell holds up to 32,767 characters, and no slicer shows more than the first few.</summary>
     [Fact]
     public void The_place_of_a_text_is_decided_by_its_beginning()
@@ -259,7 +286,8 @@ public sealed class SlicerItemsTests
         int[]? hidden = null,
         int? rows = null,
         int format = 0,
-        int maxItems = SlicerItems.MaxItems)
+        int maxItems = SlicerItems.MaxItems,
+        ResourceGovernor? governor = null)
     {
         StyleTable styles = new(
             [CellFormat.Default, CellFormat.Default with { NumberFormatId = format }],
@@ -298,7 +326,7 @@ public sealed class SlicerItemsTests
             ],
         };
         var workbook = new WorkbookModel(DateSystem.Date1900, [sheet], [], DocProps: null, WorkbookDetections.None);
-        return new SlicerItems(workbook, styles, CultureSpec.EnUs, regional: null, governor: null, maxItems);
+        return new SlicerItems(workbook, styles, CultureSpec.EnUs, regional: null, governor, maxItems);
 
         static Row Of(int row, bool hide, ModelValue value, ModelValue? second) => TestSheets.PlainRow(
             row,

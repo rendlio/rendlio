@@ -130,6 +130,77 @@ public sealed partial class SlicerConversionTests
         ];
     }
 
+    /// <summary>
+    /// The sheet with the slicers can be printed alone, and the sheet with their table is hidden in most dashboards: the
+    /// slicers know its rows all the same.
+    /// </summary>
+    [Theory]
+    [InlineData("LAY/slicers", "Slicers", "name=\"Table\"", 2)]
+    [InlineData("LAY/timelines", "Board", "name=\"Pivot\"", 3)]
+    public void A_slicer_needs_no_page_of_what_it_filters(string fixture, string sheet, string filtered, int page)
+    {
+        using ConversionRunResult whole = Convert(fixture, out DocumentIr all);
+        using ConversionRunResult alone = ConversionRun.Run(
+            ConversionRun.Options(sheets: [sheet]), emitIr: true, path: Path.Combine(RepoPaths.Fixture(fixture), "input.xlsx"));
+        using var directory = new OutputDirectory();
+        string path = Edited(directory, fixture, "xl/workbook.xml", text =>
+            text.Replace(filtered, filtered + " state=\"hidden\"", StringComparison.Ordinal));
+        using ConversionRunResult hidden = Convert(path, out DocumentIr rest, fixture: false);
+
+        string[] expected = Texts(all.Pages[page - 1]);
+        expected.Length.ShouldBeGreaterThan(30);
+        Texts(IrJson.ReadUtf8(File.ReadAllBytes(alone.Output.PathTo(ConversionRun.IrName))).Pages[0]).ShouldBe(expected);
+        rest.Pages.Count.ShouldBe(all.Pages.Count - 1);
+        Texts(rest.Pages[page - 2]).ShouldBe(expected);
+        ReportOf(alone).ShouldBeEmpty();
+        ReportOf(hidden).ShouldBeEmpty();
+
+        static string[] Texts(IrPage page) =>
+        [
+            .. page.Ops.OfType<IrTextOp>().Select(static op =>
+                string.Create(CultureInfo.InvariantCulture, $"{op.Unicode}@{op.XPt:0.00},{op.YBaselinePt:0.00}")),
+        ];
+    }
+
+    /// <summary>
+    /// The same bytes a second time, and also on a computer that writes numbers and names its months in its own way: what
+    /// a slicer counts and what a timeline says in words comes from the file alone.
+    /// </summary>
+    [Theory]
+    [InlineData("LAY/slicers")]
+    [InlineData("LAY/timelines")]
+    public void The_language_of_the_computer_is_on_no_slicer(string fixture)
+    {
+        byte[] first = Pdf();
+        Pdf().ShouldBe(first);
+
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            string[] months = [.. Enumerable.Range('a', 12).Select(static month => "m" + (char)month), string.Empty];
+            var other = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            other.NumberFormat.NumberDecimalSeparator = ",";
+            other.NumberFormat.NegativeSign = "!";
+            other.DateTimeFormat.AbbreviatedMonthNames = months;
+            other.DateTimeFormat.AbbreviatedMonthGenitiveNames = months;
+            CultureInfo.CurrentCulture = other;
+
+            // Else this would prove nothing.
+            new DateOnly(2026, 1, 1).ToString("MMM", CultureInfo.CurrentCulture).ShouldBe("ma");
+            Pdf().ShouldBe(first);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+
+        byte[] Pdf()
+        {
+            using ConversionRunResult run = Convert(fixture, out _);
+            return run.Pdf;
+        }
+    }
+
     /// <summary>A hidden slicer is on no page of Excel's, and one that does not print with its sheet is not either.</summary>
     [Theory]
     [InlineData("name=\"Region\"", "name=\"Region\" hidden=\"1\"", "Excel does not show a hidden slicer")]

@@ -328,6 +328,33 @@ public sealed class TimelineDrawingTests
             .OfType<IrFillRectOp>().Single(static op => op.Rect.H == 5.28).Rgba.ToString("X8", CultureInfo.InvariantCulture)[..6];
     }
 
+    /// <summary>A selection may run on behind the last day of the axis. Behind that day there is nothing to be selected.</summary>
+    [Fact]
+    public void Nothing_is_selected_behind_the_end_of_the_axis()
+    {
+        Timeline year = Timeline(TimelineLevel.Months) with
+        {
+            End = new DateOnly(2026, 1, 1),
+            ScrollPosition = new DateOnly(2025, 1, 1),
+            Selection = new TimelineSelection(new DateOnly(2025, 11, 1), new DateOnly(2026, 6, 30)),
+        };
+        TimelineLooks looks = Looks(Style with
+        {
+            SelectedBlock = Part(fill: new DxfFill(PatternType.Solid, null, Red)),
+            SelectedGap = Part(fill: new DxfFill(PatternType.Solid, null, Green)),
+        });
+
+        List<IrOp> ops = Draw(year, 700.0, looks);
+
+        double november = ops.OfType<IrTextOp>().Single(static text => text.Unicode == "NOV").XPt;
+        double december = ops.OfType<IrTextOp>().Single(static text => text.Unicode == "DEC").XPt;
+        double end = december + (31.0 * (december - november) / 30.0);
+        IrRect[] selected = [.. ops.OfType<IrFillRectOp>().Where(static op => op.Rgba == Red.Value).Select(static op => op.Rect)];
+        selected.Length.ShouldBe(2, "November and December");
+        IrRect strip = ops.OfType<IrFillRectOp>().Single(static op => op.Rgba == Green.Value).Rect;
+        (strip.X + strip.W).ShouldBeInRange(selected[^1].X + selected[^1].W - 0.001, end);
+    }
+
     [Theory]
     [InlineData(0.0)]
     [InlineData(5.0)]
