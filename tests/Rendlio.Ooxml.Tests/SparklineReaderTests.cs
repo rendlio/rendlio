@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -211,6 +212,28 @@ public sealed class SparklineReaderTests
         run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().ManualMax.ShouldBe(expected);
         run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(warnings);
         run.Report.Warnings.Count.ShouldBe(warnings);
+    }
+
+    [Fact]
+    public void The_ends_of_an_axis_are_read_the_same_under_a_culture_with_a_decimal_comma()
+    {
+        // FS-01 §7. The numbers in CF/sparkline-axes are whole and would come through a wrong culture unharmed;
+        // under de-DE that culture takes 0.5 for 5, and 1,5 for a number, which it is not in a file.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            WorksheetRunResult run = WorksheetRun.Build(Synthetic(
+                """ minAxisType="custom" manualMin="0.5" maxAxisType="custom" manualMax="1,5" """.TrimEnd()));
+
+            SparklineGroup group = run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem();
+            (group.ManualMin, group.ManualMax).ShouldBe((0.5, 0d));
+            run.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Theory]

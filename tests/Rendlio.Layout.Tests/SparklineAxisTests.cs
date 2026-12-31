@@ -146,6 +146,11 @@ public sealed class SparklineAxisTests
     [InlineData("J+* K V", "V", "0")]
     [InlineData("J+* K V", "V V", "10")]
     [InlineData("J+ K* V", "V", "1")]
+
+    // The next sheet with a group is the one with the values: they are there by the time that group is met.
+    [InlineData("K* V+", "V", "0")]
+    [InlineData("K* V+ W+", "V", "0")]
+    [InlineData("J+* W+ K V+", "V", "0")]
     public void Zero_is_taken_in_where_another_group_is_loaded_before_the_values(string tabs, string groups, string zero)
     {
         Sheet numbers = CfSheet.OfNumbers(("A1", 20d), ("B1", 45d));

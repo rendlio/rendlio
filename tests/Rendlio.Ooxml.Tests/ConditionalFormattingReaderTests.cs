@@ -968,6 +968,34 @@ public sealed class ConditionalFormattingReaderTests
         ]);
     }
 
+    [Fact]
+    public void The_thresholds_of_a_newer_icon_set_are_read_the_same_under_a_culture_with_a_decimal_comma()
+    {
+        // Under de-DE that culture takes 12.5 for 125, and 12,5 for a number, which is a formula in a file.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            CfRuleExtension rule = NewerIcons(
+                "priority=\"-3\"",
+                "iconSet=\"3Stars\"",
+                """<x14:cfvo type="num"><xm:f>-2.5</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>12.5</xm:f></x14:cfvo>"""
+                + """<x14:cfvo type="num"><xm:f>12,5</xm:f></x14:cfvo>""");
+
+            rule.Priority.ShouldBe(-3);
+            rule.IconSet.ShouldNotBeNull().Cfvos.Select(static cfvo => (cfvo.Type, cfvo.Val, cfvo.Formula)).ShouldBe(
+            [
+                (CfvoType.Num, -2.5, null),
+                (CfvoType.Percent, 12.5, null),
+                (CfvoType.Formula, null, "12,5"),
+            ]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Theory]
     [InlineData("priority=\"0\"", 0)]
     [InlineData("priority=\"-3\"", -3)]

@@ -347,6 +347,52 @@ public sealed class WorkbookInspectionTests
         diagnosed.Status.ShouldBe(ReportStatus.UnsupportedContent);
     }
 
+    [Theory]
+    [InlineData("CF/icon-sets-newer", 0, "W2514")]
+    [InlineData("CF/sparkline-axes", 3, "")]
+    public void Newer_icon_sets_and_charts_with_an_axis_are_told_alike_by_diagnose_and_by_convert(
+        string fixture,
+        int entries,
+        string codes)
+    {
+        // An icon rule that stands only in the newer part of the file, and a small chart whose axis the group, a
+        // number or a date decides: both verbs grade each one the same and say the same words about it. What is
+        // drawn as in Excel only a diagnose lists.
+        string input = FixtureInput(fixture);
+
+        using ConversionRunResult converted = ConversionRun.Run(path: input);
+        ConversionOutcome diagnosed = Inspect(input);
+
+        IReadOnlyList<string> told = Told(diagnosed.Report);
+        told.ShouldBe(Told(converted.Report));
+        told.Count.ShouldBe(entries);
+        diagnosed.ExitCode.ShouldBe(converted.Outcome.ExitCode);
+
+        string.Join(' ', Codes(diagnosed.Report)).ShouldBe(codes);
+        Codes(converted.Report).ShouldBe(Codes(diagnosed.Report));
+
+        static IReadOnlyList<string> Told(CompatibilityReport report) =>
+        [
+            .. report.Features
+                .Where(static entry => entry.Status != FeatureStatus.Rendered && entry.Id
+                    is Features.F_CF_IconSet
+                    or Features.F_CF_IconCustom
+                    or Features.F_CF_SparklineLine
+                    or Features.F_CF_SparklineColumn
+                    or Features.F_CF_SparklineWinloss)
+                .Select(static entry =>
+                    $"{entry.Id} {entry.Status} {entry.Count} {entry.Detail} "
+                    + string.Join(',', entry.Locations.Select(static location => $"{location.Sheet}!{location.Ref}"))),
+        ];
+
+        static IReadOnlyList<string> Codes(CompatibilityReport report) =>
+        [
+            .. report.Warnings
+                .Select(static warning => warning.Code)
+                .Where(static code => code.StartsWith("W25", StringComparison.Ordinal)),
+        ];
+    }
+
     [Fact]
     public void One_files_table_styles_are_reported_alike_by_diagnose_and_by_convert()
     {
