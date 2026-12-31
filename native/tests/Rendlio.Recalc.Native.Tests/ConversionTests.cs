@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
@@ -87,7 +88,7 @@ public sealed partial class ConversionTests
     public void An_inspected_Gantt_chart_reports_its_four_rules_as_rendered()
     {
         CompatibilityReport report = Run(
-            "expression-gantt", ReportMode.Diagnose, static path => WorkbookInspection.ForFile(path));
+            Fixture("expression-gantt"), ReportMode.Diagnose, static path => WorkbookInspection.ForFile(path));
 
         report.Warnings.Where(static warning => warning.Code == "W2502").ShouldBeEmpty();
         report.Features
@@ -107,6 +108,99 @@ public sealed partial class ConversionTests
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Sheet1");
         warning.Message.ShouldContain("function INDIRECT is on the excluded-by-design list");
         TheEngine(report, prepared: 4, refused: 1);
+    }
+
+    /// <summary>
+    /// A letter in the last cell of the sheet changes nothing on the page of the chart: the library reads the same
+    /// values, and what it keeps for them does not grow to the sheet's last row and column.
+    /// </summary>
+    [Fact]
+    public void A_stray_letter_in_the_last_cell_changes_nothing_that_the_rules_paint()
+    {
+        (_, byte[] chart) = ConvertedWith(string.Empty);
+        (CompatibilityReport report, byte[] pdf) = ConvertedWith(
+            """<row r="1048576"><c r="XFD1048576" t="inlineStr"><is><t>x</t></is></c></row>""");
+
+        TheEngine(report, prepared: 4, refused: 0);
+        report.Warnings.ShouldNotContain(static warning => warning.Code == "W2502");
+        PageContents(pdf).ShouldBe(PageContents(chart));
+    }
+
+    /// <summary>
+    /// Values so far from each other that the library would keep sixty million empty cells beside them: it is
+    /// not given them. Every rule with a formula is left out and says why, and the page is printed without.
+    /// </summary>
+    [Fact]
+    public void Values_too_far_apart_cost_the_rules_and_not_the_document()
+    {
+        const int apart = 32 * 1024;
+        var far = new StringBuilder();
+        for (int row = apart + 1; row <= 31 * apart + 1; row += apart)
+        {
+            far.Append(CultureInfo.InvariantCulture, $"<row r=\"{row}\">");
+            far.Insert(far.Length, "<c><v>1</v></c>", count: 65).Append("</row>");
+        }
+
+        (CompatibilityReport report, byte[] pdf) = ConvertedWith(far.ToString());
+
+        ReportWarning[] refused = [.. report.Warnings.Where(static warning => warning.Code == "W2502")];
+        refused.Length.ShouldBe(4);
+        refused.ShouldAllBe(static warning =>
+            warning.Message.Contains("lie too far apart to be read") && warning.Location!.Sheet == "Gantt");
+        report.Features
+            .Where(static entry => entry.Id == Features.F_CF_Expression)
+            .Select(static entry => entry.Status)
+            .ShouldBe([FeatureStatus.Unsupported]);
+
+        // The texts and numbers of the chart, and none of the four colours.
+        string page = PageContents(pdf);
+        page.ShouldContain(" Tf");
+        page.ShouldNotContain("0.7529 0.7529 0.7529 rg");
+        PageContents(ConvertedWith(string.Empty).Pdf).ShouldContain("0.7529 0.7529 0.7529 rg");
+    }
+
+    /// <summary>The Gantt chart alone, <c>A1:W17</c> of a workbook with these rows behind it.</summary>
+    private static (CompatibilityReport Report, byte[] Pdf) ConvertedWith(string rows)
+    {
+        string folder = Directory.CreateTempSubdirectory("rendlio-far-values-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "input.xlsx");
+            File.Copy(Fixture("expression-gantt"), path);
+            using (ZipArchive package = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                ZipArchiveEntry sheet = package.GetEntry("xl/worksheets/sheet1.xml").ShouldNotBeNull();
+                string markup;
+                using (var reader = new StreamReader(sheet.Open()))
+                {
+                    markup = reader.ReadToEnd();
+                }
+
+                sheet.Delete();
+                using var writer = new StreamWriter(package.CreateEntry("xl/worksheets/sheet1.xml").Open());
+                writer.Write(markup.Replace("</sheetData>", rows + "</sheetData>", StringComparison.Ordinal));
+            }
+
+            using var document = new MemoryStream();
+            CompatibilityReport report = Run(
+                path,
+                ReportMode.Convert,
+                file => WorkbookConversion.ForFile(file, ConversionDestination.ToStream(document)),
+                "Gantt!A1:W17");
+            return (report, document.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>What is drawn on the pages, as the PDF states it.</summary>
+    private static string PageContents(byte[] pdf)
+    {
+        var file = new PdfFile(pdf);
+        return string.Concat(PdfStreams.PageContents(file)
+            .Select(page => PdfStreams.InflateToText(PdfStreams.StreamBytes(file, page))));
     }
 
     /// <summary>How many cells lie along one side of a rectangle, which is a little longer than they are.</summary>
@@ -129,26 +223,34 @@ public sealed partial class ConversionTests
     {
         using var document = new MemoryStream();
         CompatibilityReport report = Run(
-            fixture,
+            Fixture(fixture),
             ReportMode.Convert,
             path => WorkbookConversion.ForFile(path, ConversionDestination.ToStream(document)));
         return (report, document.ToArray());
     }
 
+    private static string Fixture(string name) =>
+        Path.Combine(NativeShim.RepoRoot, "spec", "fixtures", "CF", name, "input.xlsx");
+
     private static CompatibilityReport Run(
-        string fixture,
+        string path,
         ReportMode mode,
-        Func<string, ConversionPipeline> pipeline)
+        Func<string, ConversionPipeline> pipeline,
+        params string[] ranges)
     {
         NativeShim.Require();
-        string path = Path.Combine(NativeShim.RepoRoot, "spec", "fixtures", "CF", fixture, "input.xlsx");
 
         ConversionOutcome outcome = ConversionEngine.Convert(
             new ConversionRequest
             {
                 Input = new InputInfo(new string('0', 64), new FileInfo(path).Length, "input.xlsx"),
                 Mode = mode,
-                Options = new ConvertOptions { Deterministic = true, ReferenceDate = NativeShim.ReferenceDate },
+                Options = new ConvertOptions
+                {
+                    Deterministic = true,
+                    ReferenceDate = NativeShim.ReferenceDate,
+                    Ranges = ranges,
+                },
             },
             pipeline(path),
             static _ => { });

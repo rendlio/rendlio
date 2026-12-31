@@ -42,6 +42,7 @@ and hold no document properties.
 
 `tests/Rendlio.Layout.Tests/StrayCellFixtureTests.cs`: `Every_sheet_has_the_pages_that_Excel_prints_of_it`, and
 `Twenty_thousand_pages_are_refused_with_Excels_own_count_and_the_range_that_asks_for_them`: W8113 with the same
-20,972 and the range as its place.
+20,972 and the range as its place. `tests/Rendlio.Cli.Tests/StrayCellCliTests.cs` holds the same from the command
+line: the exit codes, the line that names the range, and that the smaller range it advises prints the page.
 
 **No golden `expected.ir.json`:** what is held is the number of pages, which is Excel's.
