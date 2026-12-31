@@ -167,7 +167,7 @@ public static class NumberFormatWarnings
         new(
             DateSerialOutOfRange,
             DiagnosticSeverity.Warn,
-            "Date/time value {0} is outside the renderable serial range for the workbook date system; cell hashed"),
+            "Date/time value {0} has no date in the calendar of its format; cell hashed"),
         new(
             BuiltInMachineComposed,
             DiagnosticSeverity.Info,

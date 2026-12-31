@@ -692,7 +692,7 @@ FS-02 owns sub-range **W2100–W2199** of the W2xxx styles/number-format range.
 | W2108 | info | Additional '*' fill tokens ignored (one per section) | More than one `*` in a section |
 | W2109 | warn | Format code longer than 255 UTF-16 units rejected; General used | Hostile-limit breach (§4; registered FS-12 §5) |
 | W2110 | info | System format [$-{{F800\|F400}}] expanded to fixed pattern | §15 rule 2 |
-| W2111 | warn | Date/time value {value} is outside the renderable serial range for the workbook date system; cell hashed | §10.1 rule 6 — past 9999-12-31 in either system, and serial 60 in a Muslim calendar. A negative serial under 1904 is **not** this code's: rule 7 renders it, signed, and in a strict workbook it is W2106 |
+| W2111 | warn | Date/time value {value} has no date in the calendar of its format; cell hashed | §10.1 rule 6 — past 9999-12-31 in either system, and serial 60 in a Muslim calendar. A negative serial under 1904 is **not** this code's: rule 7 renders it, signed, and in a strict workbook it is W2106 |
 | W2112 | info | Built-in numFmtId {id} has no single code; pinned to '{code}' | Ids 5–8/14–17/20–22/42/44 (machine-composed, §16.3) and every reserved id aliasing one of them, without workbook override — and, under `--regional-profile`, only the ids §16.4 leaves pinned |
 | W2113 | info | Built-in numFmtId {id} composed from regional profile '{name}' as '{code}' | The ids §16.4 composes from a `--regional-profile` — 5–8, 14, 20–22, 42, 44 and every reserved id aliasing one of them — without workbook override. Exclusive with W2112 per id |
 
