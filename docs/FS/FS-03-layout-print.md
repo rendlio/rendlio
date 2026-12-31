@@ -499,7 +499,7 @@ the last of lines               s * (its depth + 1 + 2 * max(0, b − its depth 
 
   A turned cell, one at the top or in the middle and a range merged over several rows have no part in `D`.
 - **`top`**: the first line begins at the upper edge. **`center`**: the lines stand in the middle, three quarters of a pixel higher.
-- **More lines than the row holds**: Excel prints the first ones only, as many as begin inside the row, and sets those by the rule of the alignment. So a low row shows the beginning of its text also where it is aligned with the bottom.
+- **More lines than the row holds**: Excel prints the first ones only, as many as begin inside the row and at least one, and sets those by the rule of the alignment. It counts in whole pixels of the page, each line by itself (measured at 20 scales, the unpublished oracle-probe record FS-03-pages). So a low row shows the beginning of its text also where it is aligned with the bottom.
 
 ### 8.4 Indent
 

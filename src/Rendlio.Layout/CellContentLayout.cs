@@ -1078,7 +1078,7 @@ internal sealed class CellContentLayout
         if (upright)
         {
             reaches = Reaches(pieces, font, sizePt / font.SizePt, laidOutAt, inLines, location);
-            drawnLines = ShownLines(reaches, site.HeightPt - pixelPt);
+            drawnLines = ShownLines(reaches, site.HeightPt, pixelPt);
             blockHeight = reaches.Take(drawnLines).Sum(static line => line.HeightPt);
             double footPt = FootPt(
                 reaches[drawnLines - 1],
@@ -1643,15 +1643,17 @@ internal sealed class CellContentLayout
     /// <summary>How many lines a cell shows: as many as it takes to fill its height, and at least one.</summary>
     /// <remarks>
     /// Excel leaves out what comes behind them, and sets those it shows as though they were all: a text at the foot of a
-    /// row that is too low shows its first lines and not its last (measured, in all three alignments).
+    /// row that is too low shows its first lines and not its last (measured, in all three alignments). It counts in whole
+    /// pixels of the page, each line by itself (measured at 20 scales).
     /// </remarks>
-    private static int ShownLines(List<LineReach> reaches, double heightPt)
+    private static int ShownLines(List<LineReach> reaches, double heightPt, double pixelPt)
     {
         double height = 0.0;
+        double cell = Math.Round(heightPt / pixelPt, MidpointRounding.AwayFromZero);
         for (int line = 0; line < reaches.Count; line++)
         {
-            height += reaches[line].HeightPt;
-            if (height >= heightPt)
+            height += Math.Round(reaches[line].HeightPt / pixelPt, MidpointRounding.AwayFromZero);
+            if (height >= cell)
             {
                 return line + 1;
             }

@@ -147,6 +147,15 @@ public sealed class CellTextOnPaperTests
         Print(100, FourteenChars, height, new Spec("A1", "one\ntwo\nthree\nfour\nfive\nsix", Plain with { WrapText = true }))
             .Words.Count.ShouldBe(lines);
 
+    /// <summary>A row of 29.25 pt is about two lines high: whether a third one begins in it goes by the page's own pixels.</summary>
+    [Theory]
+    [InlineData(77, 3)]
+    [InlineData(63, 3)]
+    [InlineData(50, 2)]
+    [InlineData(40, 3)]
+    public void On_a_scaled_page_the_lines_are_counted_in_its_pixels(int scale, int lines) =>
+        Print(scale, 10.0, 29.25, new Spec("A1", "one\ntwo\nthree\nfour", Plain with { WrapText = true })).Words.Count.ShouldBe(lines);
+
     [Fact]
     public void A_raised_run_stands_above_the_baseline_of_an_unraised_one()
     {
