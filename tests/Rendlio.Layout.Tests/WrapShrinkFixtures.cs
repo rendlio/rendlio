@@ -39,7 +39,7 @@ namespace Rendlio.Layout.Tests;
 /// <b>Three fixtures for §8.5 — one per step, and one for its closing paragraph.</b>
 /// <see cref="WrapHardLf"/> is step 1 — the half that needs nothing but the string — under
 /// <c>wrapText</c> set and cleared, which is also OPEN-7's probe; <see cref="WrapGreedy"/> is step
-/// 2's fill over the UAX #14 opportunities <c>Rendlio.Text</c>'s <c>LineBreaker</c> supplies; and
+/// 2's fill, line by line; and
 /// <see cref="WrapDictionaryScript"/> is the closing paragraph's <c>F-TXT-linebreak</c> entry, over
 /// the scripts that fill is given no opportunities inside. They are separate workbooks and not
 /// sheets of one because OPEN-7's rig task is stated over a whole file ("observe Excel print"),
@@ -165,6 +165,12 @@ internal static class WrapShrinkFixtures
     /// Prose on both sides of a hard break — step 1 and step 2 over one string, in that order.
     /// </summary>
     internal const string GreedyHardAndSoft = "first half of the text\nand the second half of it";
+
+    /// <summary>Two numbers with hyphens, each across the end of a line.</summary>
+    internal const string GreedyHyphens = "you can call us at 010-1234-5678 or at 010-9876-5432";
+
+    /// <summary>Two years with an en dash that would still fit the line.</summary>
+    internal const string GreedyDash = "for all the years 1990\u20132020 or so";
 
     /// <summary>
     /// One break-unit wider than any column here: no space, no hyphen, nothing UAX #14 breaks
@@ -376,8 +382,8 @@ internal static class WrapShrinkFixtures
                         1,
                         GreedyRowHeightPt,
 
-                        // A1 — the fill itself: prose with no hard break, divided at the UAX #14
-                        // opportunities its spaces are, every line inside `wIn`.
+                        // A1 — the fill itself: prose with no hard break, divided at its spaces,
+                        // every line inside `wIn`.
                         Text("A1", GreedyProse, WrapTopXf),
 
                         // B1 — step 1 then step 2, in that order and over one string: the LF ends a
@@ -401,6 +407,11 @@ internal static class WrapShrinkFixtures
                         // four-unit indent, in A1's own column, so the fill has less room and breaks
                         // it in different places than the cell directly above it.
                         Text("A2", GreedyProse, WrapIndentTopXf),
+
+                        // B2 — a hyphen ends a line, between two digits as well, where UAX #14 keeps
+                        // the number whole. C2 — an en dash ends none, where UAX #14 lets it.
+                        Text("B2", GreedyHyphens, WrapTopXf),
+                        Text("C2", GreedyDash, WrapTopXf),
 
                         // D2 — §8.2's distributed row is "like justify", so it implies wrap too and
                         // takes the same M4 fallback. A1's text again, under D1: the two M4 rows

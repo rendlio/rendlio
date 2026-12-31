@@ -44,8 +44,8 @@ third occurrence names the control it came from.
 | ภาษาไทย | U+0E20 U+0E32 U+0E29 U+0E32 U+0E44 U+0E17 U+0E22 | *phasa thai*, "the Thai language" |
 | ประเทศไทย | U+0E1B U+0E23 U+0E30 U+0E40 U+0E17 U+0E28 U+0E44 U+0E17 U+0E22 | *prathet thai*, "Thailand" |
 
-Real words rather than a string of consonants, because **FS-06 OPEN-16 (b)'s rig task is to print
-`A1` and read off where desktop Excel broke it** — and Excel's dictionary has nothing to find in text
+Real words rather than a string of consonants, because **the sheet is there to be printed with Excel,
+to read off where it breaks `A1`** (FS-06 OPEN-16) — and Excel's dictionary has nothing to find in text
 that spells nothing. `A1` carries no space between them, which is how Thai is written and is the
 whole reason UAX #14 needs a dictionary for it. `B1` puts a space between each pair, which is *not*
 ordinary Thai orthography: it is there so one cell of this sheet reaches §8.5's trigger through a
@@ -90,28 +90,21 @@ fact a count cannot carry.
 
 Three reasons, in this order.
 
-1. **Two rig tasks, two workbooks.** `wrap-greedy` is FS-03 OPEN-40's probe and its README is written
-   as one; this sheet is FS-06 OPEN-16 (b)'s, whose task is a different print and a different
-   question. `wrap-hard-lf` and `wrap-greedy` are already two files rather than two sheets for
+1. **Two questions, two workbooks.** `wrap-greedy` is about where a line ends; this sheet was printed with
+   Excel for FS-06 OPEN-16, which asks something else. `wrap-hard-lf` and `wrap-greedy` are already two files rather than two sheets for
    exactly that reason.
 2. **`wrap-greedy` states that it has no face concern** — "one font, Calibri 11, because neither
    section's rule is about a face". A cell drawing 28 `.notdef` boxes and raising W5004 would
    make that sentence false.
-3. Its golden's op count is quoted in its own README (`3 + 3 + 1 + 3 + 3 + 3`), and adding a cell
-   would move a number several paragraphs there depend on.
+3. Its golden's op count is quoted in its own README, and adding a cell would move a number
+   several paragraphs there depend on.
 
-## Open decision
+## What Excel does
 
-**FS-06 OPEN-16 (b)** — "a Thai run offers no interior opportunity at all, so a wrapped Thai cell
-is not divided between its words, where Excel — which ships a dictionary — very likely divides it. Same rig, a Thai sentence in a
-narrow column." `A1` is that sentence in that column.
-
-Whatever the rig returns, this engine will not follow it by reading the host's ICU (FS-00 §3 R4).
-What the answer decides is whether the `approximated` entry §12 obliges is the right **remedy**, or
-whether a bundled break table for those scripts earns its bytes. It does not decide whether the
-deviation is reported — that is settled by FS-00 §10 — so this fixture is not blocked on it, and
-**only the discovery PR amends FS-06's OPEN-16 row**. Nothing here encodes a measured answer about
-Excel's wrapping.
+Printed on 31 December 2026 with Excel 16.0.20625 (FS-06 OPEN-16): `A1` is divided between two words,
+`สวัสดีชาวโลก` / `ภาษาไทยประเทศไทย`, and `B1` behind its second space. Excel has a dictionary. This engine has
+none and will not read the host's (FS-00 §3 R4), so `A1` is cut where its line is full, and the report says
+`approximated`.
 
 ## What this fixture does *not* exercise, and why
 

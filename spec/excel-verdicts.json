@@ -1291,11 +1291,11 @@
     },
     {
       "path": "spec/fixtures/LAY/wrap-greedy/input.xlsx",
-      "sha256": "b2c2275edc19a2fa1b45e7d998c9567ff4710c9b8744486fda5784a07854af39",
+      "sha256": "209c0bb03ef2cccce7e316570a62cad25bff68afa583480e27d305a1090b270c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/wrap-greedy/README.md §\"Excel verdict\" — the FS-03 §8.5 step 2 / OPEN-40 workbook: a 6-part package with no theme, one worksheet, whose only unusual content is four `xf`s stating alignment values the §8.5 and §8.2 rules turn on — `wrapText=\"1\"`, `horizontal=\"justify\"`, `horizontal=\"distributed\"` and `indent=\"4\"` beside `horizontal=\"left\"` — and one hard line break written as the numeric character reference `&#10;` inside an `inlineStr`. Every one of those is an ordinary `CT_CellAlignment` value, and `&#10;` is exactly what Excel itself writes for Alt+Enter text in a wrapped cell, so nothing in it is meant to be refused. Probed with the probe verb on the committed bytes; Excel opened it without a repair prompt.",
-      "excelBuild": "16.0.20326"
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/wrap-hard-lf/input.xlsx",

@@ -213,6 +213,49 @@ public sealed class CellLinesTests
         CellLines.Lines([run], Fill(1.0), LineShare.None).ShouldHaveSingleItem().ShouldHaveSingleItem().ShouldBeSameAs(run);
     }
 
+    [Theory]
+    // Korean: between the words, where UAX #14 would let the line end between any two syllables.
+    [InlineData(6, "한국어 문장은 단어 사이에 공백이 있습니다.", "한국어 ", "문장은 단어 ", "사이에 ", "공백이 ", "있습니다.")]
+    // A word longer than a line starts one of its own and is cut where it is full; the rest shares its line.
+    [InlineData(8, "가나다 대한민국헌법재판소재판관 라마", "가나다 ", "대한민국헌법재판", "소재판관 라마")]
+    // Chinese and Japanese, alone and beside other letters, are words like any other.
+    [InlineData(5, "ab 漢字漢字漢字 cd", "ab ", "漢字漢字漢", "字 cd")]
+    [InlineData(5, "ab ひらがなカタ cd", "ab ", "ひらがなカ", "タ cd")]
+    [InlineData(7, "서울 漢字漢字한국 규칙", "서울 ", "漢字漢字한국 ", "규칙")]
+    [InlineData(4, "日本語です。注意", "日本語で", "す。注意")]
+    // A hyphen ends a word whatever stands behind it: a digit, a bracket, another hyphen, but not a blank.
+    [InlineData(6, "010-1234-5678", "010-", "1234-", "5678")]
+    [InlineData(6, "abcdef-)gh", "abcdef", "-)gh")]
+    [InlineData(3, "영어--일본", "영어-", "-일본")]
+    [InlineData(4, "abc- def", "abc- ", "def")]
+    // A blank does too, beside a bracket, a quotation mark or a unit as well.
+    [InlineData(6, "abcd ( efgh ) ij", "abcd ( ", "efgh ) ", "ij")]
+    [InlineData(6, "about $ 200 € on", "about ", "$ 200 ", "€ on")]
+    // No other sign does: these are cut, and so is the word that holds one.
+    [InlineData(6, "abcd ef/gh,ij?kl", "abcd ", "ef/gh,", "ij?kl")]
+    [InlineData(6, "abcd ef‐gh–ij—kl", "abcd ", "ef‐gh–", "ij—kl")]
+    [InlineData(6, "abcd ef­gh​ij	kl", "abcd ", "ef­gh​", "ij	kl")]
+    [InlineData(6, "abcd ef gh ij　kl", "abcd ", "ef gh ", "ij　kl")]
+    public void A_cell_ends_a_line_behind_a_blank_and_a_hyphen_and_nowhere_else(int width, string text, params string[] expected)
+    {
+        // Where Excel 16.0.20625 ended the lines of these texts and of some two hundred more, in ten column widths each
+        // (31 December 2026). The widths here are counted in characters, so the lines are the rule's and not a font's.
+        List<List<StyledRun>> lines = CellLines.Lines([Run(text)], Fill(width) with { Cell = true }, LineShare.None);
+
+        lines.Select(Drawn).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("漢字漢字 ab", true)]
+    [InlineData("한국 ab", false)]
+    [InlineData("12-34", false)]
+    [InlineData("12–34", true)]
+    public void A_piece_of_a_cell_moves_to_a_line_of_its_own_by_its_first_whole_word(string text, bool opens)
+    {
+        // Three characters of room are left on the line the piece begins on.
+        CellLines.OpensItsOwnLine([Run(text)], Fill(8.0) with { Cell = true }, new LineShare(5.0, 0.0)).ShouldBe(opens);
+    }
+
     [Fact]
     public void Step_1_runs_before_step_2_and_a_hard_break_ends_its_line_however_much_room_is_left()
     {

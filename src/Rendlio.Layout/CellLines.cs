@@ -70,19 +70,14 @@ internal readonly record struct LineShare(double ConsumedPt, double ReservedPt)
 /// <remarks>
 /// <para>
 /// <b>Both steps, and the second one only where §8.5's trigger asked for it.</b> §8.5 breaks a
-/// cell's text at two kinds of place: literal LF, which "always ends a line", and the UAX #14
-/// opportunities step 2's greedy fill chooses among. The first needs nothing but the string
-/// (<see cref="HardLines"/>). The second needs a line-break-opportunity classification, and <b>this
-/// type derives none</b> — it consumes <see cref="LineBreaker"/>, because the front's ruling is that
-/// Unicode segmentation comes from the FS-06 front (<see cref="GraphemeSegmenter"/> is the standing
-/// precedent for UAX #29) and is never derived ad hoc in this assembly: a wrong break class moves a
-/// line count, which moves a row height (§3.2 step 3), which moves a page count.
+/// cell's text at two kinds of place: literal LF, which "always ends a line", and the ends of words
+/// step 2's greedy fill chooses among. The first needs nothing but the string (<see cref="HardLines"/>).
 /// </para>
 /// <para>
-/// The claim above is deliberately about where this pass gets its classification and not about what
-/// <c>Rendlio.Text</c> contains beyond the one API named: an assembly that describes another
-/// assembly's contents goes stale the moment that one changes, and nothing in the tree checks such
-/// a sentence.
+/// <b>What a word is depends on whose text it is.</b> Excel ends a line of a cell behind a blank or a hyphen
+/// and knows nothing of UAX #14, so a cell's words are found here (<see cref="Words"/>). The text of a shape
+/// is divided at the opportunities of <see cref="LineBreaker"/>: a wrong word moves a line count, which moves a
+/// row height (§3.2 step 3), which moves a page count.
 /// </para>
 /// <para>
 /// <b>Every line feed ends a line here.</b> Whether a cell asks at all is the caller's: without <c>wrapText</c> a line
@@ -174,7 +169,7 @@ internal static class CellLines
     /// §8.5 step 2 for a cell: the greedy fill as Excel makes it.
     /// </summary>
     /// <remarks>
-    /// Read off sixteen texts in five column widths. Spaces at the end of a line hang over its edge and weigh
+    /// Read off Excel, some two hundred texts in ten column widths each (FS-03 §8.5). Spaces at the end of a line hang over its edge and weigh
     /// nothing. A word that is longer than a whole line starts a line of its own and is cut wherever the line
     /// ends, between two characters; what is left of it shares its last line with the words that follow.
     /// </remarks>
@@ -188,9 +183,8 @@ internal static class CellLines
     {
         double available = fill.AvailablePt - consumedPt;
         int start = 0;
-        foreach (LineBreakUnit word in Words(logical))
+        foreach ((int wordStart, int end) in Words(logical))
         {
-            int end = word.Start + word.Length;
             double Width(int from, int to) =>
                 fill.Measure(Slice(line, from, Trimmed(logical, from, to)).Runs) + (to == logical.Length ? reservedPt : 0.0);
 
@@ -199,10 +193,10 @@ internal static class CellLines
                 continue;
             }
 
-            if (word.Start > start)
+            if (wordStart > start)
             {
-                into.Add(Slice(line, start, word.Start));
-                start = word.Start;
+                into.Add(Slice(line, start, wordStart));
+                start = wordStart;
                 available = fill.AvailablePt;
             }
 
@@ -286,36 +280,34 @@ internal static class CellLines
     }
 
     /// <summary>
-    /// The pieces of a cell's text a line may end between: FS-06 §12's units, joined where Excel does not
-    /// break. A slash, a comma or an at-sign ends no line there.
+    /// The pieces of a cell's text a line may end between: Excel ends one behind a blank and behind a hyphen,
+    /// and nowhere else.
     /// </summary>
-    private static List<LineBreakUnit> Words(string logical)
+    /// <param name="logical">The text, without a line feed.</param>
+    /// <returns>Where each word starts and ends, the blanks behind it included; nothing for an empty text.</returns>
+    /// <remarks>
+    /// The same in every script but those with a dictionary (FS-06 §12): Korean, Chinese and Japanese words are not
+    /// divided between two characters, only cut like any other that is longer than a line. A blank is U+0020 alone and a
+    /// hyphen is U+002D alone. The no-break, em and ideographic spaces, the tab, the dashes and the soft hyphen
+    /// end no word, and what stands beside the blank does not matter: a bracket or a quotation mark, say.
+    /// </remarks>
+    private static IEnumerable<(int Start, int End)> Words(string logical)
     {
-        List<LineBreakUnit> words = [];
-        foreach (LineBreakUnit unit in LineBreaker.Segment(logical))
+        int start = 0;
+        for (int at = 1; at < logical.Length; at++)
         {
-            if (words.Count > 0 && !EndsWord(logical, unit.Start))
+            if (logical[at - 1] is ' ' or '-' && logical[at] != ' ')
             {
-                LineBreakUnit last = words[^1];
-                words[^1] = last with { Length = unit.Start + unit.Length - last.Start };
-            }
-            else
-            {
-                words.Add(unit);
+                yield return (start, at);
+                start = at;
             }
         }
 
-        return words;
+        if (logical.Length > 0)
+        {
+            yield return (start, logical.Length);
+        }
     }
-
-    private static bool EndsWord(string logical, int at) =>
-        char.IsWhiteSpace(logical[at - 1])
-        || logical[at - 1] is '-' or '\u00AD' or (>= '\u2010' and <= '\u2014')
-        || logical[at - 1] >= FirstWithoutSpaces
-        || logical[at] >= FirstWithoutSpaces;
-
-    /// <summary>The first code unit of the scripts that are written without spaces between words.</summary>
-    private const char FirstWithoutSpaces = '\u2E80';
 
     /// <summary>
     /// Divides one stretch of styled runs the way §8.5 asks for the cell: at its hard breaks
@@ -460,15 +452,14 @@ internal static class CellLines
     /// <param name="fill">§8.5 step 2's fill.</param>
     /// <param name="share">What that line carries besides this stretch.</param>
     /// <returns>
-    /// <see langword="true"/> when the stretch's first break-unit does not fit what is left of that
+    /// <see langword="true"/> when the stretch's first word does not fit what is left of that
     /// line, so the longest prefix that fits ends at the boundary and the stretch starts the next
     /// line; <see langword="false"/> otherwise, including for a stretch that opens a line already.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="runs"/> or one of its members is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// <b>This is not a break class and not a UAX #14 opportunity.</b> The units are
-    /// <see cref="LineBreaker"/>'s, exactly as everywhere else in this type; what is decided here is
+    /// <b>This is no end of a word.</b> The words are the fill's own (<see cref="Words"/>); what is decided here is
     /// whether a boundary the <em>display</em> already drew — FS-02 §1's sequence of segments, with
     /// a §17 skip's pen movement between two of them, drawing nothing — is a place a line may end.
     /// That is a layout question about the display's structure and not a Unicode question about
@@ -498,29 +489,29 @@ internal static class CellLines
             return false;
         }
 
-        // The first hard segment's first unit: what step 1 leaves for step 2 to place first. A
+        // The first hard segment's first word: what step 1 leaves for step 2 to place first. A
         // stretch that opens with an LF places nothing on this line, and the hard break ends it.
         List<Divided> hard = HardDivisions(runs);
         Divided first = hard[0];
-        IReadOnlyList<LineBreakUnit> units = LineBreaker.Segment(Logical(first.Runs));
-        if (units.Count == 0)
+        string logical = Logical(first.Runs);
+        if (logical.Length == 0)
         {
             return false;
         }
 
-        // The reserved width is glued to the stretch's last unit, which is this one only when the
-        // stretch is a single unit — one segment, one opportunity.
-        double glued = hard.Count == 1 && units.Count == 1 ? share.ReservedPt : 0.0;
+        // The reserved width is glued to the stretch's last word, which is this one only when the
+        // stretch is a single word — one segment, no place to end a line.
+        (_, int end) = Words(logical).First();
+        double glued = hard.Count == 1 && end == logical.Length ? share.ReservedPt : 0.0;
 
-        LineBreakUnit unit = units[0];
-        return fill.Measure(Slice(first, 0, unit.Start + unit.Length).Runs) + glued
+        return fill.Measure(Slice(first, 0, end).Runs) + glued
             > fill.AvailablePt - share.ConsumedPt + LayoutConstants.Eps;
     }
 
     /// <summary>
-    /// FS-03 §8.5 step 2 for one hard-break segment: "compute UAX #14 line-break opportunities over
-    /// the logical string; greedy fill: place the longest prefix of break-units whose shaped width
-    /// ≤ <c>wIn − indentPt + EPS</c>; a single break-unit wider than the line is placed alone and
+    /// FS-03 §8.5 step 2 for one hard-break segment. A cell's goes to <see cref="FillCell"/>. A shape's is
+    /// divided here: "compute UAX #14 line-break opportunities over the logical string; greedy fill:
+    /// place the longest prefix of break-units whose shaped width ≤ <c>wIn − indentPt + EPS</c>; a single break-unit wider than the line is placed alone and
     /// overflows (clipped by §8.10)".
     /// </summary>
     /// <param name="line">One line of <see cref="HardLines"/> — its runs carry no LF.</param>
@@ -582,14 +573,12 @@ internal static class CellLines
     /// characters would add U+000B, U+000C (both already dropped by FS-06 §6.1), U+0085, U+2028,
     /// U+2029 and a lone CR to a set the FS closed, which is a rule the FS does not state. So those
     /// characters reach the shaper exactly as they do in a cell that does not wrap at all: this
-    /// step changes nothing about them. FS-03 <b>OPEN-40</b> owns the question and names the probe.
+    /// step changes nothing about them. In a cell Excel does the same (FS-03 OPEN-40).
     /// </para>
     /// <para>
-    /// <b>Trailing spaces are inside the measured prefix</b>, because UAX #14's LB7 does not break
-    /// before a space and so glues one to the end of the unit it follows. §8.5 step 2 measures "the
-    /// longest prefix of break-units", and a unit is what that annex says it is; subtracting a
-    /// trailing space's advance before comparing would be a rule §8.5 does not state, and it can
-    /// move a line count. OPEN-40 owns that too.
+    /// <b>Trailing spaces are inside the measured prefix</b> of a shape's line, because UAX #14's LB7 does not
+    /// break before a space and so glues one to the end of the unit it follows. In a cell they weigh nothing
+    /// (<see cref="Trimmed"/>, measured).
     /// </para>
     /// </remarks>
     private static void Fill(

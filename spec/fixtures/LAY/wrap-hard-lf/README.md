@@ -14,7 +14,7 @@ row — four default rows, so every block here sits inside its cell.
 |---|---|---|---|
 | `A1` | `vertical="top"` only — **no wrap** | `one` + U+000A + `two` | one line, `onetwo`: without `wrapText` the line feed ends nothing and takes no width |
 | `B1` | `wrapText="1"`, `vertical="top"` | the same | step 1: two lines, `one` and `two` |
-| `C1` | `wrapText="1"`, `vertical="top"` | one long line, spaces in it | step 2 running after step 1 found nothing: divided at its UAX #14 opportunities, every piece inside the column |
+| `C1` | `wrapText="1"`, `vertical="top"` | one long line, spaces in it | step 2 running after step 1 found nothing: divided between its words, every piece inside the column |
 | `D1` | `vertical="top"` only | U+000A + `second line only` | one line, on the first baseline: the line feed the text opens with is nothing either |
 
 The hard break is written as the numeric character reference `&#10;` rather than as a literal

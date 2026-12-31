@@ -267,18 +267,12 @@ internal readonly record struct CellReach(double FromPt, double ToPt);
 /// <see cref="MergeLayout"/>'s, and the perimeter borders are <see cref="BorderLayer"/>'s.
 /// </para>
 /// <para>
-/// <b>§8.5 is whole, and one thing about that is worth stating.</b> Step 2's greedy fill consumes
-/// <see cref="LineBreaker"/> and derives nothing itself — the front's ruling is that Unicode
-/// segmentation comes from the FS-06 front and is never derived here, because a wrong break class
-/// moves a line count, which moves a row height (§3.2 step 3), which moves a page count. The one
-/// line the fill cannot narrow, a single break-unit wider than the box, is "placed alone and
-/// overflows (clipped by §8.10)" — which is §8.5 step 2's own sentence about it, so the cell is
-/// <c>Rendered</c> and no deviation is recorded for it. Two silences §8.5 leaves — whether Excel
-/// breaks at the four non-LF mandatory breaks UAX #14 counts, and whether the trailing space LB7
-/// glues to a unit is inside the width the fill compares — are FS-03 <b>OPEN-40</b> and are
-/// implemented as the section's own words read, not as a guess at Excel. A third — how a display of
-/// several pieces (FS-02 §1, §17) is filled, when it has no single "logical string" for step 2 to be
-/// worded over — is <b>OPEN-41</b>, and the reading there is the one under which step 2's comparison
+/// <b>§8.5 is whole, and one thing about that is worth stating.</b> Step 2's greedy fill ends a line
+/// behind a blank or a hyphen, as Excel does (<see cref="CellLines"/>). The one line it cannot narrow, a
+/// single character wider than the box, is placed alone and clipped by §8.10, so the cell is
+/// <c>Rendered</c> and no deviation is recorded for it. How a display of several pieces (FS-02 §1, §17)
+/// is filled, when it has no single "logical string" for step 2 to be worded over, is <b>OPEN-41</b>, and
+/// the reading there is the one under which step 2's comparison
 /// holds of the line rather than of a piece of it; see <see cref="Pieces.Of"/>. It is also where §8.5
 /// <em>does</em> deviate: a §17 skip sharing a line with text — standing before it, after it, or
 /// both — can put that line over the cell width when its text alone fits it, and because a skip
@@ -473,8 +467,7 @@ internal sealed class CellContentLayout
         + "has none — it will not read the host's, because two machines must break one cell in the same "
         + "place (FS-00 §3 R4). So a run of one of those scripts offers no interior break opportunity "
         + "(FS-06 §12): this cell was divided at its spaces, and a run wider than the column was cut where "
-        + "the line is full and not between two words. What desktop Excel "
-        + "does with the same cell is unmeasured and is FS-06 OPEN-16.";
+        + "the line is full, where Excel ends the line between two words (FS-06 OPEN-16).";
 
     private readonly TextShaper _shaper;
     private readonly TextDecorator _decorator;
@@ -1939,9 +1932,7 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>No warning code</b> — FS-00 §8 closes the W5xxx set that would own it and FS-03 §16 has no
     /// row for it, so FS-00 §15 rule 2 bans inventing one. The occurrence is the whole of what
-    /// FS-00 §3 R2 asks for. What desktop Excel does with the same cell is unmeasured and is FS-06
-    /// <b>OPEN-16</b> (b); its answer may change the remedy — a bundled break table instead of this
-    /// entry — but not whether the deviation is reported.
+    /// FS-00 §3 R2 asks for. Excel ends the line between two words there (FS-06 OPEN-16).
     /// </para>
     /// </remarks>
     private static void ReportLineBreak(Pieces pieces, bool loneUnitSpill, CellRecord record)

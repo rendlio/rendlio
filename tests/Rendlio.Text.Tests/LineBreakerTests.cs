@@ -297,8 +297,8 @@ public sealed class LineBreakerTests
     /// </para>
     /// <para>
     /// <b>This is a deviation from correct breaking, not a bug, and it is deliberate.</b> The
-    /// engine will not read the host's ICU to fix it (FS-00 §3 R4), and whether Excel's own
-    /// dictionary puts the line somewhere else is FS-06 OPEN-16. What this row guards is that the
+    /// engine will not read the host's ICU to fix it (FS-00 §3 R4), and Excel's own
+    /// dictionary does put the line somewhere else (FS-06 OPEN-16). What this row guards is that the
     /// deviation stays the documented one: a break table for these scripts arriving quietly, or
     /// LB1's resolution being moved, would change a row height for every Thai cell in a corpus and
     /// this is the only assertion that would say so.

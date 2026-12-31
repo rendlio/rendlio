@@ -34,8 +34,8 @@ public readonly record struct LineBreakUnit(int Start, int Length, bool Mandator
 /// <remarks>
 /// <para>
 /// <b>What this front decides and what it does not.</b> FS-06 §12 classifies the opportunities;
-/// FS-03 §8.5 decides which of them a cell takes, because only it knows the column width, the
-/// indent and the shaped advance of a candidate prefix. So this API answers one question — "where
+/// the layout of a shape or a chart decides which of them it takes, because only that knows the width of
+/// the line and the shaped advance of a candidate prefix. So this API answers one question — "where
 /// could this string be broken, in order?" — and answers it for every string, with no width, no
 /// font and no cell in its signature. <see cref="DictionaryScripts"/> answers the one question a
 /// caller cannot ask of that output: which of the opportunities are missing because the annex left
@@ -60,9 +60,8 @@ public readonly record struct LineBreakUnit(int Start, int Length, bool Mandator
 /// oracle that exists for this algorithm, so implementing anything else would make "UAX&#160;#14
 /// conformant" a claim nothing in the tree could check; and it is the better rule for a spreadsheet,
 /// where the default LB25's pair list is the annex's own stated approximation of the number pattern
-/// and this is the pattern itself — <c>$(12.35)</c> and <c>2,1234</c> stay whole. What Excel does
-/// with a number too wide for its column is a separate question and an unmeasured one: FS-06
-/// OPEN-16 owns it, and closing it can only narrow this choice, never silently move it.
+/// and this is the pattern itself — <c>$(12.35)</c> and <c>2,1234</c> stay whole. It is not Excel's
+/// rule for a cell, which has one of its own (FS-03 §8.5 step 2).
 /// </para>
 /// <para>
 /// <b>Determinism.</b> Every input is the string and <see cref="LineBreakProperty"/>'s committed

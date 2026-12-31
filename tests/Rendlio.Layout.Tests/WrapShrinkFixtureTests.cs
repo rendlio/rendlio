@@ -219,7 +219,7 @@ public sealed partial class WrapShrinkFixtureTests
     public void The_fill_divides_prose_into_lines_that_each_fit_the_column()
     {
         // §8.5 step 2 on the ordinary case: A1 asks to wrap, its prose has no hard break, and the
-        // fill places the longest prefix of UAX #14 units that fits `wIn` on each line. Read back
+        // fill places the longest prefix of words that fits `wIn` on each line. Read back
         // as text rather than as a line count, because what the step decides is WHERE the breaks
         // fall — a count would pass for a division that broke in the wrong places.
         Column("A", row: 1).ShouldBe(
@@ -227,7 +227,7 @@ public sealed partial class WrapShrinkFixtureTests
 
         // The concatenation is still the stored string: the fill chooses break positions and never
         // edits, drops or reorders a character. Trailing spaces are inside the lines they end
-        // because UAX #14's LB7 glues a space to the unit before it (FS-03 OPEN-40).
+        // because a space belongs to the word before it.
         string.Concat(Column("A", row: 1)).ShouldBe(WrapShrinkFixtures.GreedyProse);
 
         // Every line inside the box it was filled to, and every one on its own baseline, one line
@@ -265,6 +265,14 @@ public sealed partial class WrapShrinkFixtureTests
         run.Report.Features
             .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
             .Detail.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_line_ends_behind_a_hyphen_between_two_digits_and_not_behind_an_en_dash()
+    {
+        // Excel 16.0.20625 divides both cells of this very workbook so (31 December 2026).
+        Column("B", row: 2).ShouldBe(["you can call us at 010-", "1234-5678 or at 010-", "9876-5432"]);
+        Column("C", row: 2).ShouldBe(["for all the years ", "1990\u20132020 or so"]);
     }
 
     [Fact]

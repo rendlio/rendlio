@@ -2,8 +2,7 @@
 
 **Exercises:** FS-03 §8.5 **step 2** — the greedy fill at the places where Excel ends a line, and the word
 wider than its line, which is cut where the line is full — together with step 1 running before it, §8.4's indent narrowing the width the fill fills to, and
-§8.2's two M4 rows reaching the section without stating `wrapText`. This is also the fixture
-**FS-03 OPEN-40** will land in once its two questions are measured.
+§8.2's two M4 rows reaching the section without stating `wrapText`.
 
 **Registered under:** `F-LAY-wrap` (FS-03 — "wrap text"), with `F-LAY-halign-justify` on the two M4
 cells.
@@ -20,10 +19,12 @@ rows — six default rows each, so a filled block of up to six lines sits inside
 | `C1` | the same | one unbreakable token | step 2's last clause: cut between two characters where the line is full, in two lines, as Excel prints it |
 | `D1` | `horizontal="justify"`, `vertical="top"` | `A1`'s text | §8.2's "implies wrap even if wrapText=0": filled identically to `A1`, and still `approximated` + `W3010` for the justification it does not do |
 | `A2` | `wrapText="1"`, `horizontal="left"`, `indent="4"` | `A1`'s text | §8.4's "indent reduces `wIn` for wrapping": the same text in the same column, divided in **different** places |
+| `B2` | `wrapText="1"`, `vertical="top"` | two numbers with hyphens | a line ends behind a hyphen, between two digits as well, where UAX #14 keeps the number whole |
+| `C2` | the same | two years with an en dash | a line does not end behind an en dash, where UAX #14 lets it: the first year would still fit the line |
 | `D2` | `horizontal="distributed"`, `vertical="top"` | `A1`'s text | §8.2's "like justify": the same fill and the same fallback as `D1` |
 
 Four columns and not six because six of these widths is 700.56 pt against a body of 494.48 pt, and
-the sheet would paginate; the three cells that are variations on `A1` sit under it or under `D1`
+the sheet would paginate; the cells that are variations on `A1` sit under it or under `D1`
 instead, in the column they are compared with, so the golden shows one text filled to three widths
 at one x origin.
 
@@ -45,21 +46,11 @@ LF is dropped rather than shaped, and the fill adds nothing to a line step 1 had
 `wrap this line of `, `text over as many `, `lines as it takes`. The line *count* is deliberately not the
 evidence: a count can move for a reason that has nothing to do with the indent, and where the breaks fall cannot.
 
-## Open decision
+## What does not start a line
 
-**FS-03 OPEN-40** — what §8.5 step 2 does not say about the *mandatory* opportunities. UAX #14's LB4/LB5
-*require* a break at U+000B, U+000C, U+0085, U+2028, U+2029 and CR, and `Rendlio.Text`'s API reports which
-opportunities are mandatory. This release does **not** read that flag: step 2 is a fill that chooses among
-opportunities by width, and step 1 is where §8.5 names what ends a line unconditionally — "literal LF
-(U+000A)", exactly one character. So those characters reach the shaper exactly as they do in a cell that does
-not wrap. Nothing is approximated on that reading, so no entry and no `W3xxx` is owed for it.
-
-**The rig task, for whoever runs it.** A wrapped cell whose text is `before` + U+2028 + `after` in a column wide
-enough for both, beside the same text with U+0085 and with a lone CR. If Excel starts a new line at any of them,
-the characters join §8.5's unconditional set and this module reads `LineBreakUnit.Mandatory`.
-
-**Only the discovery PR amends FS-03's OPEN-40 row.** This fixture is the probe and the documented
-reading; nothing here encodes a measured answer.
+UAX #14 requires a break at U+000B, U+000C, U+0085, U+2028, U+2029 and a lone CR. Excel starts no line at any
+of them (FS-03 OPEN-40, printed on 31 December 2026), and neither does this engine: a line feed is the only
+character that ends a line whatever room is left.
 
 ## What this fixture does *not* exercise, and why
 
@@ -97,7 +88,7 @@ this `input.xlsx` concurrently with two runtimes' deflate tables. Re-probe
 
 ## Excel verdict
 
-**Desktop Excel opens it** — build 16.0.20326, recorded in
+**Desktop Excel opens it**, and prints the lines this golden has (31 December 2026) — build 16.0.20625, recorded in
 [`spec/excel-verdicts.json`](../../../excel-verdicts.json) and obtained by handing the committed
 bytes to `tools/fixture-verdicts -- probe`. Everything in the package is an ordinary
 `CT_CellAlignment` value — `wrapText`, `horizontal="justify"`, `horizontal="distributed"`,
@@ -113,8 +104,9 @@ text; nothing in it is out of contract.
    nothing.
 2. `B1`'s first line ends at the LF with room to spare and carries no trailing space; both of its
    filled lines are inside `wIn`.
-3. `C1` is one op wider than `wIn`, is the page's only cell clip, and that clip is `wIn` wide by the
-   row's own height — with `F-LAY-wrap` still `rendered`, no detail, and no `W3xxx`.
+3. `C1` is cut into two lines that each fit `wIn`, and no cell of the page is clipped — with `F-LAY-wrap`
+   `rendered`, no detail, and no `W3xxx`. `B2` and `C2` draw exactly Excel's lines:
+   `you can call us at 010-`, `1234-5678 or at 010-`, `9876-5432`, and `for all the years `, `1990–2020 or so`.
 4. `D1` and `D2` are divided identically to `A1`, every line of both starts on their column's left
    inner edge, and `F-LAY-halign-justify` is `approximated` with `W3010`.
 5. `A2` is divided in different places than `A1`, every line fits the narrowed width, and the offset
@@ -128,15 +120,13 @@ text; nothing in it is out of contract.
 ## Expectation at this milestone
 
 `expected.ir.json` is the canonical IR (FS-08 §6) of the workbook as laid out today: one page
-holding §12's layer 1, its body clip frame, layer 6 — **seventeen** `text` ops, being
-`3 + 3 + 1 + 3 + 4 + 3` (`A1`, `B1`, `C1`, `D1`, `A2`, `D2`, in emission order, and the four are `A2`'s under
-OPEN-2's wider indent) — and one `save`/`clipRect`/`restore` around `C1`. Layers 2 (§7's gridlines)
+holding §12's layer 1, its body clip frame and layer 6 — **twenty-one** `text` ops, being
+`3 + 2 + 2 + 3 + 3 + 3 + 2 + 3` (`A1` to `D1`, then `A2` to `D2`, in emission order). Layers 2 (§7's gridlines)
 and 5 (§9's borders) are implemented; this workbook declares neither printed gridlines nor a border,
 so they contribute nothing here. Layer 3 (§12's cell fills) is implemented as well, and this
 workbook declares no filled cell, so it contributes nothing here. Layer 4 holds data bars and
 sparklines, and this workbook states none. Layer 7 — §14's drawing frames — is wired, and draws
 nothing here: this workbook anchors no frame.
 
-**It will also be regenerated when OPEN-40 is measured**, and by anything that moves Carlito's
-advances: every break position here is the outcome of a shaped width, not a number this fixture
+**It is regenerated by anything that moves Carlito's advances**: every break position here is the outcome of a shaped width, not a number this fixture
 states.

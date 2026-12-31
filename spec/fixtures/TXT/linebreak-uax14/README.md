@@ -9,9 +9,8 @@ tailoring of the annex's §8.2 Example 7, over the shapes a spreadsheet actually
 §12 owns — the dictionary languages — is a compat-report entry made by the consumer at the point of
 use, and none of the seven cells here carries such a script.
 
-**Open items** — FS-06 OPEN-16, which is about neither half of this fixture directly: §12 is
-conformant to UAX #14, this directory proves that, and whether Excel agrees is a separate question
-for the oracle rig. No constant here is provisional.
+**Open items** — none. §12 is conformant to UAX #14 and this directory proves that. Excel divides the text of
+a cell by a rule of its own (FS-03 §8.5 step 2). No constant here is provisional.
 
 ## What is in here
 
@@ -69,8 +68,7 @@ from the same generator.
 That is the only claim about Excel this directory makes, and it is deliberately a narrow one. FS-06
 §12 is a classification, not a rendering: the units in the table above say where a line **may** fall,
 and where Excel actually puts one is a different question that needs a column narrow enough to force
-a wrap and a printed page to read the answer off. That is FS-06 OPEN-16 and the oracle rig's job, not
-this fixture's — so `input.xlsx` states no column width, and nothing here is evidence about Excel's
+a wrap and a printed page to read the answer off. For a cell the answer is in FS-03 §8.5 — so `input.xlsx` states no column width, and nothing here is evidence about Excel's
 wrapping.
 
 ## Ordering with FS-03
