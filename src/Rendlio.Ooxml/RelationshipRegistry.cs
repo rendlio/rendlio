@@ -136,8 +136,8 @@ public static class RelationshipRegistry
             PartReadMode.Detected,
             PartRequirement.Optional),
 
-        // The one: a legacy drawing is not opened either, but its relationships name the pictures by
-        // which embedded objects and controls show themselves (§2.1, MediaParts).
+        // The one: a legacy drawing's relationships name the pictures by which embedded objects and
+        // controls show themselves (§2.1, MediaParts), and those of headers and footers (§4.12).
         Office("vmlDrawing", PartRole.VmlDrawing, PartReadMode.Recorded, PartRequirement.Optional),
         Office("oleObject", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),
         Office("control", PartRole.EmbeddedObject, PartReadMode.Detected, PartRequirement.Optional),

@@ -210,9 +210,11 @@ public sealed class DetectOnlyPartsTests
     }
 
     [Theory]
-    [InlineData("legacyDrawing", 1)]
-    [InlineData("legacyDrawingHF", 0)]
-    public void A_vml_drawing_without_comments_is_never_called_a_comment(string element, int occurrences)
+    [InlineData("legacyDrawing", "../drawings/vmlDrawing1.vml", "xl/drawings/vmlDrawing1.vml")]
+    [InlineData("legacyDrawing", "", "xl/worksheets/sheet1.xml#rIdV")]
+    [InlineData("legacyDrawingHF", "../drawings/vmlDrawing1.vml", null)]
+    [InlineData("legacyDrawingHF", "", null)]
+    public void A_vml_drawing_without_comments_is_never_called_a_comment(string element, string target, string? reportedAt)
     {
         // §2.2: what a VML part holds is known only from the element that names it. Without comments beside it
         // the shapes are form controls or the like, which are not drawn; and those of a header are §4.12's.
@@ -220,16 +222,17 @@ public sealed class DetectOnlyPartsTests
         [
             .. Parts([]).Where(static part => part.Name != "xl/worksheets/sheet1.xml"),
             ("xl/worksheets/sheet1.xml", TestPackage.Worksheet($"""<sheetData/><{element} r:id="rIdV"/>""")),
-            ("xl/worksheets/_rels/sheet1.xml.rels", TestPackage.Rels(Rel.Office("rIdV", "vmlDrawing", "../drawings/vmlDrawing1.vml"))),
+            ("xl/worksheets/_rels/sheet1.xml.rels", TestPackage.Rels(Rel.Office("rIdV", "vmlDrawing", target))),
             ("xl/drawings/vmlDrawing1.vml", Stub("xml")),
         ]));
 
         run.Has(ParseWarnings.CommentsPresent).ShouldBeFalse();
-        run.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint).Sum(static entry => entry.Count).ShouldBe(occurrences);
-        if (occurrences > 0)
+        run.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint).Sum(static entry => entry.Count)
+            .ShouldBe(reportedAt is null ? 0 : 1);
+        if (reportedAt is not null)
         {
             FeatureEntry entry = run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped);
-            entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("xl/drawings/vmlDrawing1.vml");
+            entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(reportedAt);
             entry.Detail.ShouldStartWith("A legacy VML drawing is present on a sheet without comments");
         }
     }

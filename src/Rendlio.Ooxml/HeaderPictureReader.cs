@@ -75,16 +75,13 @@ internal static class HeaderPictureReader
 
         try
         {
-            // The graph never follows a VML part (§2.2), so its relationships are read here.
-            IReadOnlyList<OpcRelationship> relationships =
-                OpcPartGraph.ReadRelationships(package, governor, report, part.Name, PartRequirement.Optional);
             return PartReader.Read(
                 package,
                 governor,
                 report,
                 part,
                 PartRequirement.Optional,
-                reader => Parse(reader, id => Resolve(package, part.Name, relationships, id)),
+                reader => Parse(reader, id => Resolve(graph.Related(part.Name, id))),
                 applyMarkupCompatibility: false) ?? Unreadable();
         }
         catch (InvalidContainerException refused) when (refused.Fault.Code == ParseWarnings.MalformedRequiredPart)
@@ -298,25 +295,12 @@ internal static class HeaderPictureReader
 
     private static bool IsTrue(string? value) => value is "t" or "true" or "1" or "T" or "True";
 
-    private static (PictureSource Source, string? PartName) Resolve(
-        GuardedPackage package,
-        string source,
-        IReadOnlyList<OpcRelationship> relationships,
-        string id)
+    private static (PictureSource Source, string? PartName) Resolve(GraphPart? image) => image switch
     {
-        foreach (OpcRelationship relationship in relationships)
-        {
-            if (relationship.Id == id)
-            {
-                return relationship.External ? (PictureSource.Linked, null)
-                    : OpcRelationships.TryResolveTarget(source, relationship.Target, out string? target)
-                        && package.TryGetPart(target, out OpcPart? part) ? (PictureSource.Embedded, part.Name)
-                    : (PictureSource.Dangling, null);
-            }
-        }
-
-        return (PictureSource.Dangling, null);
-    }
+        { External: true } => (PictureSource.Linked, null),
+        { Part: { } part } => (PictureSource.Embedded, part.Name),
+        _ => (PictureSource.Dangling, null),
+    };
 
     private static IReadOnlyList<HeaderFooterPicture> Unreadable() =>
         [.. Places.Select(static place => new HeaderFooterPicture(place, 0.0, 0.0, PictureSource.Dangling, null))];

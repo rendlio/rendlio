@@ -65,9 +65,9 @@ public sealed record GraphPart(
 /// <para>Parts whose role is detect-only (§2.2) are recorded and never followed: their read
 /// mode is <see cref="PartReadMode.Detected"/> and the walk does not open a
 /// <c>.rels</c> part for them, so "never followed" is a property of the graph rather than a rule
-/// each reader has to observe. A legacy drawing is the exception: it is not opened, but its
-/// relationships are read, for the pictures of embedded objects (<see cref="MediaParts"/>). The
-/// warnings those parts carry (W1010–W1013, W1021, W1026) are
+/// each reader has to observe. A legacy drawing is the exception: its relationships are read, for
+/// the pictures of embedded objects (<see cref="MediaParts"/>) and for those of headers and footers
+/// (<see cref="HeaderPictureReader"/>). The warnings those parts carry (W1010–W1013, W1021, W1026) are
 /// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
 /// type's own warnings are W1003, W1004, W1005, W1006, W1008 and W1009.</para>
 /// </remarks>
@@ -358,14 +358,7 @@ public sealed class OpcPartGraph
             applyMarkupCompatibility: false) ?? ContentTypeMap.Empty;
     }
 
-    /// <summary>Reads the relationships a part declares.</summary>
-    /// <param name="package">The container.</param>
-    /// <param name="governor">The run's governor.</param>
-    /// <param name="report">The run accumulator.</param>
-    /// <param name="source">The part, or the empty string for the package.</param>
-    /// <param name="requirement">Whether a malformed relationship part ends the run (§1.4).</param>
-    /// <returns>The relationships; none when the part declares none or they were skipped as malformed.</returns>
-    internal static IReadOnlyList<OpcRelationship> ReadRelationships(
+    private static IReadOnlyList<OpcRelationship> ReadRelationships(
         GuardedPackage package,
         ResourceGovernor governor,
         ReportBuilder report,
