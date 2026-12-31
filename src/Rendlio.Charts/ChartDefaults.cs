@@ -355,7 +355,8 @@ internal static class ChartDefaults
 
     /// <summary>
     /// §7: what Excel takes for the theme of a workbook that has none — its own Office theme of 2023: these
-    /// accents, Aptos Narrow, and a first line of 1 pt (measured, FS-05 §7).
+    /// accents, Aptos Narrow, and a first line of 1 pt (measured, FS-05 §7). A workbook that was read brings it
+    /// along (FS-01 §6.7.3); this is for a caller of the renderer that passes no theme.
     /// </summary>
     internal static ResolvedTheme ExcelTheme { get; } = new(
         [

@@ -251,9 +251,9 @@ internal static class HeaderFooterTokenizer
         string family = comma < 0 ? spec : spec[..comma];
         string style = comma < 0 ? string.Empty : spec[(comma + 1)..];
 
-        // "-" means the default family (rule 3); an empty or blank family is read the same way,
-        // because a request with no family is not one FS-06 §1 accepts (OPEN-37).
-        string? resolvedFamily = string.IsNullOrWhiteSpace(family) || family == "-" ? null : family;
+        // An empty or blank family is the default one, because a request with no family is not one
+        // FS-06 §1 accepts (OPEN-37). "-" and "+" stand for the theme's and are resolved after this.
+        string? resolvedFamily = string.IsNullOrWhiteSpace(family) ? null : family;
         (bool bold, bool italic) = Style(style.Trim());
 
         state.Add(new HeaderFooterFontToken(resolvedFamily, bold, italic));

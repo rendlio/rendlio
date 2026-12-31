@@ -93,8 +93,9 @@ internal sealed record HeaderFooterLineBreakToken : HeaderFooterToken
 
 /// <summary>§11.1 rule 3: <c>&amp;"Family,Style"</c>.</summary>
 /// <param name="Family">
-/// The family as the string spells it, or <see langword="null"/> for <c>-</c> — "default family" —
-/// which §11.4 (OPEN-13) resolves to the Normal style's font.
+/// The family as the string spells it, or <see langword="null"/> for an empty one, which is the default
+/// family, the grid font's (§11.4). <c>-</c> and <c>+</c> stand for the theme's two typefaces until
+/// <see cref="HeaderFooterResolution"/> has resolved them.
 /// </param>
 /// <param name="Bold">Whether the style is <c>Bold</c> or <c>Bold Italic</c>.</param>
 /// <param name="Italic">Whether the style is <c>Italic</c> or <c>Bold Italic</c>.</param>

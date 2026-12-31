@@ -120,7 +120,8 @@ internal static class ThemeRun
         {
             using GuardedPackage package = open(governor);
             var graph = OpcPartGraph.Build(package, governor, builder);
-            theme = ThemeReader.Read(package, graph, governor, builder);
+            int? version = WorkbookReader.ReadWithParts(package, graph, governor, builder).DefaultThemeVersion;
+            theme = ThemeReader.Read(package, graph, governor, builder, version);
         }
         catch (ContainerGuardException exception)
         {

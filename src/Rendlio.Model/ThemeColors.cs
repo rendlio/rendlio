@@ -103,15 +103,14 @@ public sealed record FormatScheme(
 }
 
 /// <summary>
-/// What <c>xl/theme/theme1.xml</c> contributes to the model: the twelve resolved
+/// The workbook's theme, from <c>xl/theme/theme1.xml</c> or one of Excel's own (§6.7.3): the twelve resolved
 /// <c>a:clrScheme</c> slots, the <c>a:fontScheme</c> major/minor latin typefaces and the
 /// <c>a:fmtScheme</c> style matrix (FS-01 §6.7.2, §6.4; FS-19 §4).
 /// </summary>
 /// <remarks>
 /// <para>A slot is <see langword="null"/> when the theme declares nothing for it, or declares it
-/// in a form §6.7.2 gives no rule for. There is <b>no default colour scheme</b>: §6.7.2 names
-/// none, so inventing one would be guessing at Excel's built-in theme. A colour that references
-/// an absent slot therefore falls to §6.7's rule 5 — the context default — which is what
+/// in a form §6.7.2 gives no rule for. A colour that references
+/// an absent slot falls to §6.7's rule 5 — the context default — which is what
 /// <see cref="ColorResolver"/> does, and reports.</para>
 /// <para>A class rather than a record: the type is a lookup table, and a record's generated
 /// equality over an <see cref="ImmutableArray{T}"/> field would compare array references while

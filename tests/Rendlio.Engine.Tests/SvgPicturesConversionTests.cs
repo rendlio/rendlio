@@ -238,7 +238,8 @@ public sealed partial class SvgPicturesConversionTests
                 new MediaPart("xl/media/image1.png", "png", "image/png", ImageGuardFixtures.Png(1, 1)),
                 new MediaPart("xl/media/image2.svg", "svg", "image/svg+xml", svg),
             ],
-            [new PictureFrame("Huge Icon", MediaPart.EmbedId(0)) { SvgEmbedId = MediaPart.EmbedId(1) }]));
+            [new PictureFrame("Huge Icon", MediaPart.EmbedId(0)) { SvgEmbedId = MediaPart.EmbedId(1) }],
+            bundledFont: true));
 
         using var run = new Run(path, OutputFormat.Pdf, isPath: true);
 
@@ -271,7 +272,8 @@ public sealed partial class SvgPicturesConversionTests
                 new MediaPart("xl/media/image1.png", "png", "image/png", ImageGuardFixtures.Png(1, 1)),
                 new MediaPart("xl/media/image2.svg", "svg", "image/svg+xml", svg),
             ],
-            [new PictureFrame("Tinted Icon", MediaPart.EmbedId(0)) { SvgEmbedId = MediaPart.EmbedId(1) }]));
+            [new PictureFrame("Tinted Icon", MediaPart.EmbedId(0)) { SvgEmbedId = MediaPart.EmbedId(1) }],
+            bundledFont: true));
 
         using var pdf = new Run(path, OutputFormat.Pdf, isPath: true);
         pdf.Outcome.Failure.ShouldBeNull();

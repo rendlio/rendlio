@@ -6,6 +6,7 @@ using Rendlio.Images.Tests;
 using Rendlio.Ooxml;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
+using Rendlio.Text;
 using SkiaSharp;
 
 namespace Rendlio.Engine.Tests;
@@ -63,10 +64,10 @@ public sealed class RasterTranscodeConversionTests
         report.Features.ShouldNotContain(static entry =>
             entry.Id == Features.F_IMG_Transcode || entry.Id == Features.F_IMG_Picture);
 
-        // The verdict is FS-09 §4's success, which is the exit 0 FS-01 §2.1 gives a lossless
-        // transcode: W4101 is information and moves no run off it.
-        report.Warnings.ShouldNotContain(static warning => warning.Severity >= WarningSeverity.Warn);
-        run.Outcome.ExitCode.ShouldBe(0);
+        // A lossless transcode is worth no exit code (FS-01 §2.1): W4101 is information. What makes this
+        // run a 1 is its font, Excel's own default, which is not bundled (FS-01 §6.4).
+        report.Warnings.Where(static warning => warning.Severity >= WarningSeverity.Warn)
+            .ShouldHaveSingleItem().Code.ShouldBe(TextWarnings.NoMetricCompatibleSubstitute);
     }
 
     [Fact]
@@ -182,7 +183,8 @@ public sealed class RasterTranscodeConversionTests
             MediaPackages.Build(
                 "Grouped",
                 [new MediaPart(Parts[0], "bmp", "image/bmp", bitmap)],
-                [new PictureFrame("Group", MediaPart.EmbedId(0)) { InGroup = true }]));
+                [new PictureFrame("Group", MediaPart.EmbedId(0)) { InGroup = true }],
+                bundledFont: true));
 
         using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: path);
         CompatibilityReport report = run.Report;

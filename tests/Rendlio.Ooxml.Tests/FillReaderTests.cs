@@ -253,11 +253,24 @@ public sealed class FillReaderTests
     }
 
     [Fact]
-    public void A_theme_coloured_fill_in_a_workbook_with_no_theme_takes_W2002()
+    public void A_theme_coloured_fill_in_a_workbook_with_no_theme_takes_the_colour_of_Excels_own()
+    {
+        // §6.7.3, measured: the first accent of the theme of 2023, and nothing to report.
+        StyleRunResult run = Read("""<fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill>""");
+
+        Pattern(run, 0).M1Solid.ShouldBe(Rgba.FromRgb(0x15, 0x60, 0x82));
+        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
+        run.Feature(Features.F_STY_ColorsTheme, FeatureStatus.Rendered).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_fill_in_a_slot_the_theme_does_not_declare_takes_W2002()
     {
         // The other side of the same wiring: §6.7's theme-slot-unavailable arm is W2002 plus the
         // context default, so a fill is never silently painted a colour nothing declared.
-        StyleRunResult run = Read("""<fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill>""");
+        StyleRunResult run = StyleRun.Build(StylePackage.WithTheme(
+            """<fills><fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill></fills>""",
+            """<a:dk1><a:srgbClr val="000000"/></a:dk1>"""));
 
         Pattern(run, 0).M1Solid.ShouldBe(Rgba.Black);
         run.Warning(ParseWarnings.InvalidColour).Message.ShouldBe(

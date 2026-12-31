@@ -66,7 +66,7 @@ internal sealed class SparklineReader
 
     /// <summary>Creates the reader for one sheet.</summary>
     /// <param name="report">The run accumulator.</param>
-    /// <param name="theme">The workbook's theme, or <see langword="null"/> when it holds none.</param>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/> when the caller has none.</param>
     /// <param name="palette">The workbook's legacy palette (FS-01 §6.7.1).</param>
     /// <param name="sheetName">The sheet's name, for the report locations this raises.</param>
     /// <exception cref="ArgumentNullException">Any reference argument but the theme is null.</exception>

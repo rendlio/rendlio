@@ -4,6 +4,7 @@ using Rendlio.Layout;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Engine.Tests;
 
@@ -428,7 +429,7 @@ public sealed class WorkbookInspectionTests
     /// </para>
     /// <para>
     /// <b>The rung is the conversion's.</b> The diagnose is held to the rung the conversion's own
-    /// report reaches, so the two cannot drift apart unnoticed.
+    /// report reaches without its fonts, so the two cannot drift apart unnoticed.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The <c>LAY/name</c> id.</param>
@@ -443,7 +444,13 @@ public sealed class WorkbookInspectionTests
 
         Frames(diagnosed.Report).ShouldBe(Frames(converted.Report), fixture);
 
-        ReportStatus file = converted.Outcome.Status;
+        // A face is asked for by a conversion alone (FS-09 §5), so a rung that only a font has earned is not
+        // the frames'.
+        bool frames = converted.Report.Warnings.Any(static warning =>
+                warning.Severity >= WarningSeverity.Warn && warning.Code != TextWarnings.NoMetricCompatibleSubstitute)
+            || converted.Report.Features.Any(static entry =>
+                entry.Status is FeatureStatus.Unsupported or FeatureStatus.Approximated && !entry.Id.StartsWith("F-TXT-", StringComparison.Ordinal));
+        ReportStatus file = frames ? converted.Outcome.Status : ReportStatus.Success;
         diagnosed.Status.ShouldBe(file, fixture);
         diagnosed.ExitCode.ShouldBe(file.ToExitCode(), fixture);
 

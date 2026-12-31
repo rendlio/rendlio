@@ -90,7 +90,7 @@ public static class ColorReader
     /// which resolves to the context default, §6.5's rule for an omitted <c>fgColor</c>/<c>bgColor</c>.
     /// </param>
     /// <param name="context">Which default applies when the ladder resolves to nothing.</param>
-    /// <param name="theme">The workbook's theme, or <see langword="null"/> when it has no usable theme part.</param>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/> when the caller has none.</param>
     /// <param name="palette">The workbook's legacy palette (<see cref="IndexedPalette.Default"/> when unoverridden).</param>
     /// <param name="report">The run accumulator.</param>
     /// <param name="element">

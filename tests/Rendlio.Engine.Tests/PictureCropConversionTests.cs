@@ -149,7 +149,8 @@ public sealed class PictureCropConversionTests
             [
                 new PictureFrame("Cropped", MediaPart.EmbedId(0)) { Crop = "l=\"31250\" t=\"12500\" r=\"18750\" b=\"37500\"" },
                 new PictureFrame("Turned", MediaPart.EmbedId(0)) { Rotation = 5_400_000 },
-            ]));
+            ],
+            bundledFont: true));
 
         using var pdf = new Run(OutputFormat.Pdf, path);
         pdf.Outcome.ExitCode.ShouldBe(0);

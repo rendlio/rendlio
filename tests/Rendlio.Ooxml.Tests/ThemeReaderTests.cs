@@ -17,18 +17,83 @@ public sealed class ThemeReaderTests
         ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
 
     [Fact]
-    public void A_package_with_no_theme_part_reads_no_theme_and_says_nothing()
+    public void A_package_with_no_theme_part_gets_the_theme_Excel_gives_it_and_says_nothing()
     {
         // §2.1 makes the theme optional, and an optional part that is simply absent is not a
-        // finding. Above all: no default clrScheme is invented (§6.7.2 states none).
+        // finding. §6.7.3: Excel takes its own of 2023.
         ThemeRunResult run = ThemeRun.Build(TestPackage.WithWorkbookRels(
             [Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml")],
             ("xl/worksheets/sheet1.xml", TestPackage.Worksheet())));
 
-        run.Theme.ShouldBeNull();
+        run.Theme.ShouldBeSameAs(OfficeThemes.Default);
         run.Has(ParseWarnings.MalformedOptionalPart).ShouldBeFalse();
         run.Report.Features.ShouldNotContain(entry =>
             string.Equals(entry.Id, Features.F_STY_ColorsTheme, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("123820", "Cambria", "Calibri", 0x1F_497D, 0x4F_81BD, 0x80_0080, 6350)]
+    [InlineData("124226", "Cambria", "Calibri", 0x1F_497D, 0x4F_81BD, 0x80_0080, 9525)]
+    [InlineData("153223", "Calibri Light", "Calibri", 0x44_546A, 0x44_72C4, 0x95_4F72, 6350)]
+    [InlineData("166925", "Calibri Light", "Calibri", 0x44_546A, 0x44_72C4, 0x95_4F72, 6350)]
+    [InlineData("202300", "Aptos Display", "Aptos Narrow", 0x0E_2841, 0x15_6082, 0x96_607D, 12700)]
+    public void A_theme_version_Excel_keeps_a_theme_for_wins_over_the_theme_part(
+        string version, string major, string minor, uint dark2, uint accent1, uint followed, long firstLine)
+    {
+        // §6.7.3, measured: 124226 with a part of other colours and faces prints in the colours and faces of 2007.
+        // One of the two packages holds such a part, the other none, and both read the same.
+        ThemeRunResult over = ThemeRun.Build(Package(Theme(Slot("accent1", Literal(4))), version));
+        ThemeRunResult without = ThemeRun.Build(WithoutPart(version));
+
+        ResolvedTheme theme = over.Theme.ShouldNotBeNull();
+        theme.MajorLatinTypeface.ShouldBe(major);
+        theme.MinorLatinTypeface.ShouldBe(minor);
+        theme.Color(ThemeColorSlot.Dark1).ShouldBe(Rgba.Black);
+        theme.Color(ThemeColorSlot.Light1).ShouldBe(Rgba.White);
+        theme.Color(ThemeColorSlot.Dark2).ShouldBe(Rgba.FromRgb(dark2));
+        theme.Color(ThemeColorSlot.Accent1).ShouldBe(Rgba.FromRgb(accent1));
+        theme.Color(ThemeColorSlot.FollowedHyperlink).ShouldBe(Rgba.FromRgb(followed));
+        theme.Slots.ShouldAllBe(static slot => slot != null);
+
+        FormatScheme styles = theme.FormatScheme.ShouldNotBeNull();
+        styles.LineStyles.Count.ShouldBe(3);
+        styles.LineStyles[0].Width.ShouldBe(firstLine);
+        styles.FillStyles.Count.ShouldBe(3);
+        styles.EffectStyles.Count.ShouldBe(3);
+
+        without.Theme.ShouldBeSameAs(theme);
+        without.Report.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_STY_ColorsTheme, StringComparison.Ordinal));
+        over.Feature(Features.F_STY_ColorsTheme, FeatureStatus.Rendered).Count.ShouldBe(1);
+        over.ExitCode.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("123821")]
+    [InlineData("124227")]
+    [InlineData("125725")]
+    [InlineData("153222")]
+    [InlineData("164011")]
+    [InlineData("166924")]
+    [InlineData("202301")]
+    [InlineData("4294967295")]
+    public void Any_other_theme_version_leaves_the_theme_part_in_force(string version)
+    {
+        // §6.7.3, measured on these numbers: right beside a known one, and what other Excels wrote.
+        ThemeRun.Build(Package(Theme(Slot("accent1", Literal(4))), version)).Theme.ShouldNotBeNull()
+            .Color(ThemeColorSlot.Accent1).ShouldBe(Rgba.FromRgb(0x11_1104u));
+        ThemeRun.Build(WithoutPart(version)).Theme.ShouldBeSameAs(OfficeThemes.Default);
+    }
+
+    [Fact]
+    public void Nothing_in_a_theme_part_that_Excel_passes_over_is_a_finding()
+    {
+        ThemeRunResult run = ThemeRun.Build(Package("<a:theme><a:themeElements></a:theme>", "166925"));
+
+        run.Theme.ShouldNotBeNull().MinorLatinTypeface.ShouldBe("Calibri");
+        run.Has(ParseWarnings.MalformedOptionalPart).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -271,11 +336,11 @@ public sealed class ThemeReaderTests
     [Fact]
     public void A_malformed_theme_part_is_W1005_and_the_conversion_continues()
     {
-        // §1.4's optional path: the part is skipped, the run continues, and no default scheme is
-        // invented in its place.
+        // §1.4's optional path: the part is skipped, the run continues, and the workbook counts as one
+        // without a theme.
         ThemeRunResult run = ThemeRun.Build(Package("<a:theme><a:themeElements></a:theme>"));
 
-        run.Theme.ShouldBeNull();
+        run.Theme.ShouldBeSameAs(OfficeThemes.Default);
         run.Warning(ParseWarnings.MalformedOptionalPart).Message
             .ShouldBe($"Optional part {ThemePart} cannot be read; part skipped.");
         run.ExitCode.ShouldBe(1);
@@ -302,7 +367,7 @@ public sealed class ThemeReaderTests
                 TestPackage.Rels(Rel.Office("rId1", "theme", "../theme/theme1.xml"))),
             (ThemePart, Theme(Slot("accent1", Literal(4))))));
 
-        run.Theme.ShouldBeNull();
+        run.Theme.ShouldBeSameAs(OfficeThemes.Default);
     }
 
     [Fact]
@@ -333,10 +398,10 @@ public sealed class ThemeReaderTests
         var report = new ReportBuilder(GuardedRun.Messages);
         var graph = OpcPartGraph.Build(package, governor, report);
 
-        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(null!, graph, governor, report));
-        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, null!, governor, report));
-        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, graph, null!, report));
-        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, graph, governor, null!));
+        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(null!, graph, governor, report, null));
+        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, null!, governor, report, null));
+        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, graph, null!, report, null));
+        Should.Throw<ArgumentNullException>(() => ThemeReader.Read(package, graph, governor, null!, null));
     }
 
     private static string Literal(int index) =>
@@ -365,7 +430,21 @@ public sealed class ThemeReaderTests
         return xml.ToString();
     }
 
-    private static byte[] Package(string theme) => TestPackage.Of(
+    private static string Properties(string? version) =>
+        version is null ? string.Empty : $"<workbookPr defaultThemeVersion=\"{version}\"/>";
+
+    private static byte[] WithoutPart(string version) => TestPackage.Of(
+        (
+            "[Content_Types].xml",
+            TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType))),
+        ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+        ("xl/workbook.xml", TestPackage.Workbook(properties: Properties(version))),
+        ("xl/_rels/workbook.xml.rels", TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+        ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()));
+
+    private static byte[] Package(string theme, string? version = null) => TestPackage.Of(
         (
             "[Content_Types].xml",
             TestPackage.ContentTypes(
@@ -373,7 +452,7 @@ public sealed class ThemeReaderTests
                 ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
                 ("/" + ThemePart, ThemeContentType))),
         ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
-        ("xl/workbook.xml", TestPackage.Workbook()),
+        ("xl/workbook.xml", TestPackage.Workbook(properties: Properties(version))),
         (
             "xl/_rels/workbook.xml.rels",
             TestPackage.Rels(

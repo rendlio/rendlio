@@ -15,7 +15,14 @@ namespace Rendlio.Ooxml;
 /// OPEN-20's dropped entry makes a different number. Total over the model's sheets: a sheet whose
 /// relationship the package cannot satisfy is W1003 and ends the read.
 /// </param>
-public sealed record WorkbookParts(WorkbookModel Workbook, IReadOnlyDictionary<int, OpcPart> SheetParts);
+public sealed record WorkbookParts(WorkbookModel Workbook, IReadOnlyDictionary<int, OpcPart> SheetParts)
+{
+    /// <summary>
+    /// <c>workbookPr/@defaultThemeVersion</c>, or <see langword="null"/> when the workbook states none: which of
+    /// Excel's own themes it takes (FS-01 §6.7.3). For <see cref="ThemeReader.Read"/>.
+    /// </summary>
+    public int? DefaultThemeVersion { get; init; }
+}
 
 /// <summary>
 /// Reads <c>xl/workbook.xml</c> into the workbook model: the sheet list in workbook order, the
@@ -225,7 +232,10 @@ public static class WorkbookReader
             {
                 ActiveTab = content.ActiveTab,
             },
-            sheetParts);
+            sheetParts)
+        {
+            DefaultThemeVersion = content.DefaultThemeVersion,
+        };
     }
 
     /// <summary>
@@ -240,6 +250,7 @@ public static class WorkbookReader
         // workbookPr/@dateCompatibility.
         bool strict = string.Equals(reader.GetAttribute("conformance"), "strict", StringComparison.Ordinal);
         bool date1904 = false;
+        int? defaultThemeVersion = null;
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
         int activeTab = 0;
@@ -263,6 +274,10 @@ public static class WorkbookReader
                     date1904 = XmlAttributes.ReadBoolean(
                         reader.GetAttribute("date1904"),
                         "workbookPr/@date1904",
+                        report);
+                    defaultThemeVersion = XmlAttributes.ReadIndex(
+                        reader.GetAttribute("defaultThemeVersion"),
+                        "workbookPr/@defaultThemeVersion",
                         report);
                     break;
 
@@ -399,6 +414,7 @@ public static class WorkbookReader
         return new WorkbookContent(
             strict,
             date1904,
+            defaultThemeVersion,
             manualCalculation,
             fullCalcOnLoad,
             activeTab,
@@ -653,6 +669,7 @@ public static class WorkbookReader
     private sealed record WorkbookContent(
         bool Strict,
         bool Date1904,
+        int? DefaultThemeVersion,
         bool ManualCalculation,
         bool FullCalcOnLoad,
         int ActiveTab,

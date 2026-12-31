@@ -9,7 +9,8 @@ selection").
 
 **Expected outcome:** the surviving branches are parsed; **one `F-PARSE-mc-compat` `skipped`
 occurrence**, for the one element with no usable branch; `warnings` is **empty**;
-`result.status = "success"`, **exit 0**.
+`result.status = "success"`, **exit 0**. That is the parse, and a diagnose; a conversion adds W5001 and exits 1,
+because without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled.
 
 It read "**W1029** (info) once … `warnings`, **exit 1**" until **2026-11-27 (RE-1148)**, which
 retired W1029: the warning said what the occurrence says — same fact, same part, and no count or

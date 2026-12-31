@@ -7,17 +7,17 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// FS-03 §11.5: what the codes of a header or footer that lead outside the string stand for, namely a theme
-/// colour and a picture. Asked once for a string of a sheet, so what is said about them is said once.
+/// colour, a theme font and a picture. Asked once for a string of a sheet, so what is said about them is said once.
 /// </summary>
 /// <param name="sources">The run's images, and the governor a picture is decoded under.</param>
-/// <param name="theme">The workbook's theme, or <see langword="null"/> when it holds none.</param>
+/// <param name="theme">The workbook's theme (FS-01 §6.7.3), or <see langword="null"/> when the host has none.</param>
 /// <param name="report">The run accumulator.</param>
 internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedTheme? theme, ReportBuilder report)
 {
     /// <summary>The detail beside an <c>F-LAY-hf</c> <c>approximated</c> occurrence for a theme colour the workbook does not hold.</summary>
     internal const string ThemeColorMissingDetail =
-        "A header or footer states a theme colour (&K04-024) and the workbook holds no theme that has it, so its "
-        + "text is black (FS-03 §11.1 rule 6). Excel takes the colour from its own default theme.";
+        "A header or footer states a theme colour (&K04-024) that the workbook's theme does not have, or states "
+        + "in a form that is not read, so its text is black (FS-03 §11.1 rule 6).";
 
     /// <summary>The detail beside an <c>F-LAY-hf-picture</c> <c>rendered</c> occurrence.</summary>
     internal const string RenderedDetail =
@@ -36,6 +36,10 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
     internal const string LostDetail =
         "FS-03 §11.5: the picture of a header or footer (&G) is not drawn, and its room in the line stays empty.";
 
+    /// <summary>§11.1 rule 3: the family that stands for the theme's body typeface, and the one for its heading typeface.</summary>
+    private const string BodyFamily = "-";
+    private const string HeadingFamily = "+";
+
     private const string Linked = "it is a link to a file outside the workbook";
     private const string Unread = "the workbook does not hold it, or the part that names it cannot be read";
 
@@ -48,8 +52,8 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
     /// <param name="footer">Whether it is the footer.</param>
     /// <param name="tokens">Its tokens, as the tokenizer gave them.</param>
     /// <returns>
-    /// The tokens with every theme colour as a colour, the first <c>&amp;G</c> of a section as its picture and
-    /// every other one gone.
+    /// The tokens with every theme colour as a colour, every theme font by its name, the first <c>&amp;G</c> of a
+    /// section as its picture and every other one gone.
     /// </returns>
     internal TokenizedHeaderFooter Resolve(Sheet sheet, HeaderFooterVariant variant, bool footer, TokenizedHeaderFooter tokens)
     {
@@ -69,6 +73,14 @@ internal sealed class HeaderFooterResolution(PictureSources sources, ResolvedThe
                 {
                     case HeaderFooterThemeColorToken themed:
                         resolved.Add(new HeaderFooterColorToken(Color(themed, where)));
+                        break;
+
+                    case HeaderFooterFontToken { Family: BodyFamily } font:
+                        resolved.Add(font with { Family = theme?.MinorLatinTypeface });
+                        break;
+
+                    case HeaderFooterFontToken { Family: HeadingFamily } font:
+                        resolved.Add(font with { Family = theme?.MajorLatinTypeface });
                         break;
 
                     case HeaderFooterFieldToken { Field: HeaderFooterField.Picture }:

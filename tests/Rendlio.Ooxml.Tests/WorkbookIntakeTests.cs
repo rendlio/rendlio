@@ -110,16 +110,34 @@ public sealed class WorkbookIntakeTests
     public void A_workbook_with_a_style_part_gets_its_own_table_and_not_the_synthetic_one()
     {
         // The floor under the parity check above, which only asks the two forms to agree: a route
-        // that answered StyleTable.Synthetic for every workbook would satisfy it. FS-01 §6.1's
+        // that answered §6.1's defaults for every workbook would satisfy it. FS-01 §6.1's
         // table is what a package with NO styles.xml has, and the Normal face a real one carries is
         // what decides FS-03 §2.1's MDW and through it every column width.
         WorkbookIntake real = Free(CfFixtures.DupUnique);
         WorkbookIntake none = Free(ParseFixtures.WorksheetStream);
 
-        ReferenceEquals(real.Styles, StyleTable.Synthetic).ShouldBeFalse(
-            "CF/dup-unique's package carries xl/styles.xml");
-        ReferenceEquals(none.Styles, StyleTable.Synthetic).ShouldBeTrue(
+        real.Styles.ResolveFont(0).Name.ShouldBe("Calibri", "CF/dup-unique's package carries xl/styles.xml");
+        none.Styles.Fonts.ShouldHaveSingleItem().Name.ShouldBe(
+            "Aptos Narrow",
             "PARSE/worksheet-stream's does not, and §6.1 is what it gets");
+    }
+
+    [Theory]
+    [InlineData("version-2007.xlsx", "Calibri", 0x4F_81BDu)]
+    [InlineData("part.xlsx", "Georgia", 0xC0_0001u)]
+    [InlineData("input.xlsx", "Aptos Narrow", 0x15_6082u)]
+    public void The_theme_is_the_one_the_workbook_states_by_its_version(string workbook, string body, uint accent)
+    {
+        // §6.7.3: the version stands in the workbook part and the theme is another reader's, so the intake is what
+        // brings the two together. The first of these holds a theme part with Georgia too, which its version overrules.
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(Path.Combine(RepoPaths.Fixture("STY/workbook-themes"), workbook), governor);
+
+        WorkbookIntake intake = WorkbookIntakeReader.ReadWithoutReport(package, governor);
+
+        intake.Theme.MinorLatinTypeface.ShouldBe(body);
+        intake.Theme.Color(ThemeColorSlot.Accent1).ShouldBe(Rgba.FromRgb(accent));
+        intake.Styles.ResolveFont(StyleTable.DefaultFontId).Name.ShouldBe(body);
     }
 
     [Fact]

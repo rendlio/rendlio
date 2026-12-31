@@ -74,12 +74,13 @@ public sealed class StyleRecordBoundaryTests
     {
         // The mirror of the case above, and the half a culture-reading implementation would pass
         // silently. "11,5" is a well-formed double in de-DE and "١١" is one in ar-SA;
-        // §6.4 reads neither, so each is W2010 and the record states no size (OPEN-32 (b)).
+        // §6.4 reads neither, so each is W2010 and the record states no size (OPEN-32 (b)), which for the
+        // first font means 11 pt.
         StyleRunResult run = Under(
             culture,
             () => Run(Fonts(FormattableString.Invariant($"""<sz val="{value}"/>"""))));
 
-        run.Table.ResolveFont(0).SizePt.ShouldBeNull();
+        run.Table.ResolveFont(0).SizePt.ShouldBe(11.0);
         run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("font/sz/@val");
     }
 
@@ -99,10 +100,11 @@ public sealed class StyleRecordBoundaryTests
         // §6.4 gives `sz` a size in points, and OPEN-32 (b) reads anything else as stating none
         // rather than as carrying a number the file cannot have meant. All three arms of the guard
         // are here: the parse itself, the finiteness check (NaN and both infinities, which an
-        // overflowing exponent also produces), and the positivity check.
+        // overflowing exponent also produces), and the positivity check. A first font that states no
+        // size has 11 pt.
         StyleRunResult run = Run(Fonts(FormattableString.Invariant($"""<sz val="{value}"/>""")));
 
-        run.Table.ResolveFont(0).SizePt.ShouldBeNull(value);
+        run.Table.ResolveFont(0).SizePt.ShouldBe(11.0, value);
         run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1, value);
         run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("font/sz/@val");
     }
@@ -192,7 +194,9 @@ public sealed class StyleRecordBoundaryTests
         noneFirst.Name.ShouldBe(StatedFace);
 
         // And the ordinary shape of the same rule, which the theme makes visible twice over.
-        FontRecord majorFirst = Font("""<scheme val="major"/><scheme val="minor"/>""", withTheme: true);
+        FontRecord majorFirst = Font(
+            $"""<name val="{StatedFace}"/><scheme val="major"/><scheme val="minor"/>""",
+            withTheme: true);
 
         majorFirst.Scheme.ShouldBe(FontScheme.Major);
         majorFirst.Name.ShouldBe(MajorLatin);

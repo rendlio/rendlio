@@ -11,26 +11,18 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The two fallback arms are the subject. Neither is reachable from a workbook whose Normal record
-/// states a face and a size — which is every workbook a producer writes — so nothing in the fixture
-/// corpus exercises them, and they are exactly the arms whose values would otherwise be free to
-/// drift: FS-01 <b>OPEN-32 (e)</b> records that §6.1's "default font" names neither a typeface nor a
-/// size, and says outright that picking Calibri 11 would be guessing. What ships instead is FS-06 §1
-/// step 6's last resort and FS-06 §5's acceptance anchor, and this file is what holds them to those
-/// two rules rather than to whatever a later edit finds convenient.
-/// </para>
-/// <para>
-/// <see cref="StyleTable.Synthetic"/> is not a contrived input for this: it is FS-01 §6.1's table for
-/// a workbook with no <c>styles.xml</c> at all, whose font slot is <see cref="FontRecord.Default"/> —
-/// no name, no size. A real workbook reaches both arms at once by simply omitting the part.
+/// The two fallback arms are the subject. Neither is reachable from a workbook: the reader gives the
+/// first font a face and a size where the file states none (FS-01 §6.4). They answer for a table that a
+/// host built, such as <see cref="StyleTable.Synthetic"/>, whose font slot is
+/// <see cref="FontRecord.Default"/> — no name, no size. So nothing in the fixture corpus exercises them,
+/// and this file is what holds them to FS-06 §1 step 6's last resort and FS-06 §5's acceptance anchor.
 /// </para>
 /// </remarks>
 public sealed class NormalFontTests
 {
     [Fact]
-    public void A_workbook_with_no_styles_part_asks_for_FS_06_1_step_6s_last_resort()
+    public void A_table_that_states_no_face_asks_for_FS_06_1_step_6s_last_resort()
     {
-        // FS-01 §6.1's synthetic table, which is what a workbook omitting styles.xml is parsed to.
         FontKey key = NormalFont.KeyOf(StyleTable.Synthetic);
 
         key.Family.ShouldBe(NormalFont.FallbackFamily);
@@ -39,14 +31,14 @@ public sealed class NormalFontTests
     }
 
     [Fact]
-    public void A_workbook_with_no_styles_part_asks_for_FS_06_5s_anchor_size()
+    public void A_table_that_states_no_size_asks_for_FS_06_5s_anchor_size()
     {
         NormalFont.SizePtOf(StyleTable.Synthetic).ShouldBe(NormalFont.FallbackSizePt);
 
         // Pinned to the number the two anchors are written at, not merely to "whatever the constant
         // says": FS-06 §5 acceptance is "Calibri/Carlito 11pt must yield 20 px = 15 pt" and FS-03
         // §3.2's sanity check is written at Calibri 11. A different value here would silently move
-        // the default row height of every workbook that states no size.
+        // the default row height of every table that states no size.
         NormalFont.FallbackSizePt.ShouldBe(11.0);
     }
 

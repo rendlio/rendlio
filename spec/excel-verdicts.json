@@ -1643,10 +1643,10 @@
     },
     {
       "path": "spec/fixtures/PARSE/cli-exitcodes-ladder/clean.xlsx",
-      "sha256": "8a9d94119dd04e2f4f6b1fea162d6c69154b890906978069189468b60a64f096",
+      "sha256": "595d49fd23c83d2aa6f9b2a106119e8f17302fc5a3b432698981c238d7135658",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §\"Why three of the inputs are copies\" — byte-for-byte spec/fixtures/PARSE/date-1900-serial60/input.xlsx (same sha256), whose own row carries the probe and the declaration: an ordinary readable workbook of bare numeric serials plus two well-formed t=\"d\" cells, nothing outside the schema, opened by desktop Excel at build 16.0.20326. Copied rather than authored because XLV021 wants an observed verdict and only a probe run against local Excel can write one (spec/fixtures/README.md §4); spec/fixtures/PNG/cli-pages/input.xlsx and spec/fixtures/PARSE/cli-stdin-stdout/input.xlsx sit on the same footing. The ladder uses it twice, and for one property held by two independent halves of the file: every cell in it is a number or a date, which FS-03 §8.8's first precondition excludes outright, and it declares no style part, so nothing on the FS-06 §3 substitution table fires — an unlicensed run records W9001 and nothing else, and its features[] is empty. That makes it the exit-0 row's workbook and the exit-4 row's input. It replaced a copy of spec/fixtures/TXT/metrics-default-row-height/input.xlsx under RE-1039, when FS-03 OPEN-46 made that workbook's three text cells overflowing column A an approximated entry and the exit-0 row stopped being arithmetic on one warning; the README section above records the re-selection. CliExitCodeLadderTests.The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
+      "evidence": "spec/fixtures/PARSE/cli-exitcodes-ladder/README.md §\"Why three of the inputs are copies\" — byte-for-byte spec/fixtures/TXT/metrics-default-row-height/input.xlsx (same sha256), whose own row carries the probe and the declaration: an ordinary six-part workbook of three text cells in Carlito 11 pt, opened by desktop Excel at build 16.0.20326. The ladder uses it for the exit-0 row and as the exit-4 row's input: its one font is bundled, so nothing on the FS-06 §3 substitution table fires and a run's warnings array and features array are empty. CliExitCodeLadderTests.The_inputs_are_the_byte_for_byte_copies_their_ledger_rows_say_they_are compares the two files so that regenerating either one reds a named test rather than letting this hash go stale.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -2431,6 +2431,54 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/theme-tints/README.md §Provenance — a hand-authored package whose theme part was short of the three children ECMA-376 CT_StyleMatrix requires in each a:fmtScheme list; the unpublished oracle-probe record RE-141-fixture-refusals §2 bisects that refusal per list and records the fix.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/first-font.xlsx",
+      "sha256": "c7b921b35d944f41f89743ad8734bdf7402629d5e542ff800ab2822a7c6fc0ba",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- a first font without a name and a size, with marks and a color, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/input.xlsx",
+      "sha256": "4a33681f54fb831ffd755add907ee276f83b0a897e7bfd982d5e345c7c9b343a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- neither a theme nor a version nor a named style, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/no-styles.xlsx",
+      "sha256": "be1a8bdfbaa308d0dba73aa2877e93d1d19849aa3ac589759f696d9120d49941",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- the same without a style part, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/part.xlsx",
+      "sha256": "275453d66672c54dca55b890c480e4d01af4cff1bb68c0ff8133bdf59cdcceea",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- a theme part and a defaultThemeVersion that names no theme of Excel, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/version-2007.xlsx",
+      "sha256": "b9c57442bb12eee0bb874c7abb92a2c47723e2de984a84ea39f9001071a9dc06",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- a theme part and the defaultThemeVersion of Excel 2007, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/STY/workbook-themes/version-2013.xlsx",
+      "sha256": "6d15523b7a228057e4297a0bcabef0e0c20f9b6f6dbd003ec615011452c7cdf3",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/workbook-themes/README.md #Excel verdict -- the defaultThemeVersion of Excel 2013 and no theme part, written part by part by tools/oracle-probe/fs01-themes.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx",

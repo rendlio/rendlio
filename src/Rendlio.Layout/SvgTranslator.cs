@@ -46,7 +46,7 @@ internal static class SvgTranslator
     /// </param>
     /// <param name="limits">The translator's caps — <see cref="SvgLimits.Defaults"/> unless a host has moved them.</param>
     /// <param name="theme">
-    /// The workbook's resolved theme, or <see langword="null"/> when the package has none. Required
+    /// The workbook's resolved theme, or <see langword="null"/> when the caller has none. Required
     /// by §2.1.1's <c>MsftOfcThm_*</c> rule and by nothing else; ADR-020 §C names it in the
     /// translator's own signature ("a pure function from part bytes <em>and a resolved theme</em>").
     /// </param>

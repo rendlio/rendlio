@@ -203,8 +203,9 @@ public sealed class GanttParityTests
         using var package = GuardedPackage.Open(bytes, governor);
 
         var graph = OpcPartGraph.Build(package, governor, report);
-        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, report);
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+        WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
+        WorkbookModel workbook = read.Workbook;
+        ResolvedTheme theme = ThemeReader.Read(package, graph, governor, report, read.DefaultThemeVersion);
 
         var strings = new RichTextReader(report, theme, IndexedPalette.Default);
         IReadOnlyList<RichText> shared = SharedStringReader.Read(package, graph, governor, report, strings);

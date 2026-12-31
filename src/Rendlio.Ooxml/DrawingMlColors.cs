@@ -189,7 +189,7 @@ public static class DrawingMlColors
     /// hardened (FS-12 §4) — nothing here creates a reader (RENDLIO005).
     /// </param>
     /// <param name="theme">
-    /// The workbook's resolved theme, or <see langword="null"/> when the package holds none — in
+    /// The workbook's resolved theme, or <see langword="null"/> when the caller has none — in
     /// which case an <c>a:schemeClr</c> resolves to nothing and the caller applies its own context
     /// default (FS-01 §6.7 rule 5).
     /// </param>

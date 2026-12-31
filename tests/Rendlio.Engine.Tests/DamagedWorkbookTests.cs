@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using Rendlio.Text;
 
 namespace Rendlio.Engine.Tests;
 
@@ -33,7 +34,8 @@ public sealed class DamagedWorkbookTests
         run.Report.PageCount.ShouldBe(1);
         run.Report.Result.ExitCode.ShouldBe(1);
         run.Report.Warnings
-            .Where(static warning => warning.Severity != WarningSeverity.Info)
+            .Where(static warning => warning.Severity != WarningSeverity.Info
+                && warning.Code != TextWarnings.NoMetricCompatibleSubstitute)
             .ShouldHaveSingleItem()
             .Code.ShouldBe(SecurityWarnings.DamagedPart);
 
@@ -266,7 +268,7 @@ public sealed class DamagedWorkbookTests
                 $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{types}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="{types}/extended-properties" Target="docProps/app.xml"/></Relationships>"""),
             ZipEntrySpec.Text(
                 "xl/workbook.xml",
-                $"""<workbook xmlns="{main}" xmlns:r="{OrdinaryRelationships}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
+                $"""<workbook xmlns="{main}" xmlns:r="{OrdinaryRelationships}"><workbookPr defaultThemeVersion="166925"/><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
             ZipEntrySpec.Text(
                 "xl/_rels/workbook.xml.rels",
                 $"""<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" Type="{types}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""") with

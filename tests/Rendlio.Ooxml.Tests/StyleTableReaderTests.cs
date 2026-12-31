@@ -48,10 +48,18 @@ public sealed class StyleTableReaderTests
     {
         // §6.1: "Missing styles.xml → synthetic defaults". Silently — a file that declares no
         // styles renders every cell in the default format faithfully, so there is nothing to say.
+        // The font is the body typeface of the theme Excel gives such a workbook (§6.7.3), in 11 pt.
         StyleRunResult run = StyleRun.Build(StylePackage.WithoutStyles());
 
         run.Fault.ShouldBeNull();
-        run.Table.ShouldBeSameAs(StyleTable.Synthetic);
+        run.Table.CellFormats.ShouldBe(StyleTable.Synthetic.CellFormats);
+        run.Table.Fonts.ShouldHaveSingleItem().ShouldBe(FontRecord.Default with
+        {
+            Name = "Aptos Narrow",
+            SizePt = 11.0,
+            Color = Rgba.Black,
+            Scheme = FontScheme.Minor,
+        });
         run.Warnings.ShouldBeEmpty();
         run.HasFeature(Features.F_STY_XfResolution, FeatureStatus.Rendered).ShouldBeFalse();
         run.HasFeature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).ShouldBeFalse();
@@ -948,7 +956,7 @@ public sealed class StyleTableReaderTests
     {
         StyleRunResult run = StyleRun.Build(StylePackage.With($"""<fonts><font><sz val="{value}"/></font></fonts>"""));
 
-        run.Table.Fonts.ShouldHaveSingleItem().SizePt.ShouldBeNull();
+        run.Table.Fonts.ShouldHaveSingleItem().SizePt.ShouldBe(11.0, "as if the first font stated none");
         run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
     }
 
@@ -1365,13 +1373,10 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
-    public void A_scheme_in_a_workbook_with_no_theme_leaves_the_typeface_alone()
+    public void A_scheme_in_a_workbook_with_no_theme_takes_the_typeface_of_the_theme_Excel_gives_it()
     {
-        // §6.4 says a `scheme` value "replaces the typeface", and a workbook with no theme part
-        // offers nothing to replace it with. The record's own `name` stands and the scheme is still
-        // recorded, so reporting and the text module's fallback both know a theme face was asked
-        // for — OPEN-24 (d)'s reading for the same element on an `rPr`, and OPEN-32 here. Silent:
-        // §6.4 gives the case no code, and StylePackage builds no theme part.
+        // §6.4 and §6.7.3, measured: a font of the scheme `major` that names another typeface prints in Aptos
+        // Display when the workbook holds no theme. StylePackage builds no theme part.
         string body =
             """<fonts count="1"><font><name val="Stated"/><scheme val="major"/></font></fonts>"""
             + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
@@ -1382,7 +1387,8 @@ public sealed class StyleTableReaderTests
 
         run.Table.ResolveFont(0).ShouldBe(FontRecord.Default with
         {
-            Name = "Stated",
+            Name = "Aptos Display",
+            SizePt = 11.0,
             Scheme = FontScheme.Major,
         });
         run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
@@ -1390,16 +1396,47 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
-    public void A_part_that_declares_no_fonts_or_borders_has_no_records_to_resolve()
+    public void What_the_first_font_leaves_out_is_the_themes_body_typeface_and_11_points()
     {
-        // §6.1's synthetic xf 0 stands in for an absent `cellXfs`, but nothing stands in for an
-        // absent `fonts` or `borders`: the part declared no record, so there is none, and an id
-        // that addresses nothing is signalled rather than silently defaulted (FS-01 OPEN-32).
-        StyleTable table = StyleRun.Build(StylePackage.With(StylePackage.CellFormats(1))).Table;
+        // §6.4, measured. Without a name the first font is the body typeface whichever scheme it states, and a
+        // later font that leaves something out states nothing for it: the first is what it falls back to.
+        const string Slots = """<a:accent1><a:srgbClr val="4472C4"/></a:accent1>""";
+        const string Rest = """<font/><font><scheme val="major"/></font><font><sz val="14"/></font></fonts>""";
 
-        table.Fonts.ShouldBeEmpty();
+        static IReadOnlyList<FontRecord> Fonts(string first) =>
+            StyleRun.Build(StylePackage.WithTheme("<fonts>" + first + Rest, Slots)).Table.Fonts;
+
+        IReadOnlyList<FontRecord> empty = Fonts("<font/>");
+        empty[0].ShouldBe(FontRecord.Default with { Name = "Calibri", SizePt = 11.0 });
+        empty[1].ShouldBe(FontRecord.Default);
+        empty[2].ShouldBe(FontRecord.Default with { Name = "Cambria", Scheme = FontScheme.Major });
+        empty[3].ShouldBe(FontRecord.Default with { SizePt = 14.0 });
+
+        Fonts("""<font><sz val="14"/><scheme val="major"/></font>""")[0].ShouldBe(
+            FontRecord.Default with { Name = "Calibri", SizePt = 14.0, Scheme = FontScheme.Major });
+        Fonts("""<font><name val="Arial"/></font>""")[0]
+            .ShouldBe(FontRecord.Default with { Name = "Arial", SizePt = 11.0 });
+    }
+
+    [Fact]
+    public void A_part_that_declares_no_fonts_has_the_themes_and_one_without_borders_has_none()
+    {
+        // §6.4: Excel gives the workbook a first font, in the first text colour of its theme. Nothing stands in
+        // for an absent `borders`: the part declared no record, so there is none, and an id that addresses
+        // nothing is signalled rather than silently defaulted (FS-01 OPEN-32).
+        StyleTable table = StyleRun.Build(StylePackage.WithTheme(
+            StylePackage.CellFormats(1),
+            """<a:dk1><a:srgbClr val="101010"/></a:dk1>""")).Table;
+
+        table.Fonts.ShouldHaveSingleItem().ShouldBe(FontRecord.Default with
+        {
+            Name = "Calibri",
+            SizePt = 11.0,
+            Color = Rgba.FromRgb(0x10_1010u),
+            Scheme = FontScheme.Minor,
+        });
         table.Borders.ShouldBeEmpty();
-        table.TryResolveFont(0, out FontRecord font).ShouldBeFalse();
+        table.TryResolveFont(1, out FontRecord font).ShouldBeFalse();
         font.ShouldBe(FontRecord.Default);
         table.TryResolveBorder(0, out BorderRecord border).ShouldBeFalse();
         border.ShouldBe(BorderRecord.None);

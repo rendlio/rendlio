@@ -159,12 +159,17 @@ internal static class MediaPackages
     /// <param name="sheetName">The one sheet's name.</param>
     /// <param name="parts">The media parts, in the order the drawing's relationships number them.</param>
     /// <param name="frames">The anchored pictures, in document order.</param>
+    /// <param name="bundledFont">
+    /// Whether the workbook has a style part, whose font is one the engine bundles, so that a conversion has
+    /// nothing to say about fonts. Without one Excel's own default font is asked for (FS-01 §6.4).
+    /// </param>
     /// <returns>The container's bytes.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     internal static byte[] Build(
         string sheetName,
         IReadOnlyList<MediaPart> parts,
-        IReadOnlyList<PictureFrame> frames)
+        IReadOnlyList<PictureFrame> frames,
+        bool bundledFont = false)
     {
         ArgumentNullException.ThrowIfNull(sheetName);
         ArgumentNullException.ThrowIfNull(parts);
@@ -172,15 +177,20 @@ internal static class MediaPackages
 
         var entries = new List<ZipEntrySpec>
         {
-            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(parts)),
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(parts, bundledFont)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(sheetName)),
-            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(bundledFont)),
             ZipEntrySpec.Text(WorksheetPart, Worksheet()),
             ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", WorksheetRels()),
             ZipEntrySpec.Text(DrawingPart, Drawing(frames)),
             ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", DrawingRels(parts, frames)),
         };
+
+        if (bundledFont)
+        {
+            entries.Add(ZipEntrySpec.Text("xl/styles.xml", Styles()));
+        }
 
         foreach (MediaPart part in parts.Where(static part => part.Committed))
         {
@@ -190,7 +200,7 @@ internal static class MediaPackages
         return ZipBuilder.BuildStored(entries);
     }
 
-    private static string ContentTypes(IReadOnlyList<MediaPart> parts)
+    private static string ContentTypes(IReadOnlyList<MediaPart> parts, bool bundledFont)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -219,6 +229,12 @@ internal static class MediaPackages
         xml.Append(
             CultureInfo.InvariantCulture,
             $"""<Override PartName="/{DrawingPart}" ContentType="{DrawingContentType}"/>""");
+        if (bundledFont)
+        {
+            xml.Append(
+                """<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""");
+        }
+
         xml.Append("</Types>");
         return xml.ToString();
     }
@@ -231,9 +247,13 @@ internal static class MediaPackages
         CultureInfo.InvariantCulture,
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{SpreadsheetMlNamespace}" xmlns:r="{RelationshipsNamespace}"><sheets><sheet name="{sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
 
-    private static string WorkbookRels() => string.Create(
+    private static string Styles() => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{RelationshipsNamespace}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{SpreadsheetMlNamespace}"><fonts count="1"><font><sz val="11"/><name val="Carlito"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>""");
+
+    private static string WorkbookRels(bool bundledFont) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{RelationshipsNamespace}/worksheet" Target="worksheets/sheet1.xml"/>{(bundledFont ? $"<Relationship Id=\"rId2\" Type=\"{RelationshipsNamespace}/styles\" Target=\"styles.xml\"/>" : string.Empty)}</Relationships>""");
 
     /// <summary>
     /// The smallest worksheet that can carry a drawing. The one <c>sheetView</c> is there because

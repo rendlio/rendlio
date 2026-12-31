@@ -779,7 +779,7 @@ public sealed class HeaderFooterComposerTests
     [Fact]
     public void The_default_font_is_the_Normal_face_at_its_size_in_black()
     {
-        // §11.4 (OPEN-13): "Default font when no &"…"/&nn appears: the Normal style font at its size".
+        // §11.4: a text without a code before it is in the workbook's first font, which here states no colour.
         (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&Lx"));
 
         IrTextOp op = Text(result.Ir.Pages[0])[0];
@@ -790,8 +790,55 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
+    public void A_header_starts_from_the_marks_and_the_colour_of_the_first_font()
+    {
+        // §11.4, measured: the first font's bold, italic, line through, line under and colour are the header's
+        // until a code flips them. `&U` takes a double line away, `&"Arial,Regular"` the bold and the italic
+        // alone, and an `&K` too near the end of the string goes back to black and not to the font's colour.
+        var red = Rgba.FromRgb(0xC0_0000u);
+        var styles = StyleTable.WithoutStyles(FontRecord.Default with
+        {
+            Bold = true,
+            Italic = true,
+            Strike = true,
+            Underline = UnderlineKind.Double,
+            Color = red,
+        });
+        (LayoutResult result, CompatibilityReport _) = Layout(
+            [Sheet("&Lplain&C&B&S&Uflipped&R&\"Arial,Regular\"named&K12")],
+            LayoutEngineRun.Options,
+            styles);
+
+        List<IrOp> ops = [.. result.Ir.Pages[0].OutsideTheBodyClip()];
+        IrTextOp[] texts = [.. ops.OfType<IrTextOp>()];
+        texts.Select(op => (op.Unicode, result.Ir.Fonts[op.FontId].Weight, result.Ir.Fonts[op.FontId].Italic, op.Rgba)).ShouldBe(
+        [
+            ("plain", 700, true, red.Value),
+            ("flipped", 400, true, red.Value),
+            ("named", 400, false, red.Value),
+            ("12", 400, false, Rgba.Black.Value),
+        ]);
+
+        // Two lines under a text and one through it, but for the one whose codes took them away.
+        texts.Select(text => ops.Skip(ops.IndexOf(text) + 1).TakeWhile(static op => op is IrFillRectOp).Count()).ShouldBe([3, 0, 3, 3]);
+    }
+
+    [Fact]
+    public void A_header_under_a_raised_first_font_is_raised_until_X_flips_it()
+    {
+        // §11.4, measured.
+        IrTextOp[] ops = Text(Layout(
+            [Sheet("&Lraised&X normal")],
+            LayoutEngineRun.Options,
+            StyleTable.WithoutStyles(FontRecord.Default with { VertAlign = VertAlignKind.Superscript })));
+
+        ops.Select(static op => op.SizePt).ShouldBe([NormalSize * 2.0 / 3.0, NormalSize], tolerance: 1e-9);
+    }
+
+    [Fact]
     public void A_dash_family_returns_to_the_default_family()
     {
+        // Without a theme; with one it is the theme's (HeaderFooterResolutionTests).
         (LayoutResult result, CompatibilityReport _) = Layout(Sheet("&L&\"Cambria,Regular\"serif&\"-,Regular\"sans"));
 
         IrTextOp[] ops = Text(result.Ir.Pages[0]);

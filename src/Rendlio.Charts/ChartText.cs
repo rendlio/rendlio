@@ -44,11 +44,9 @@ internal sealed class ChartText
     /// The family §7 gives every chart text: the theme's minor latin typeface.
     /// </summary>
     /// <remarks>
-    /// <b>A workbook with no theme is FS-05 <c>OPEN-32</c>.</b> §7 names the theme's face and states
-    /// no fallback for a package that declares none. Implemented as the reading FS-01 OPEN-24 and
-    /// <c>Rendlio.Layout.NormalFont.FallbackFamily</c> already take for the same shape — there is
-    /// nothing to substitute, so FS-06 §1's own last-resort family is what the request carries, and
-    /// the resolver's ladder answers it the way it answers any family the machine does not have.
+    /// A workbook always has a theme (FS-01 §6.7.3), but a theme can state no face, and a caller can hand none
+    /// over. There is nothing to substitute then, so FS-06 §1's own last-resort family is what the request
+    /// carries, as <c>Rendlio.Layout.NormalFont.FallbackFamily</c> does.
     /// </remarks>
     internal string Family =>
         _context.Theme?.MinorLatinTypeface is { } typeface && !string.IsNullOrWhiteSpace(typeface)

@@ -131,7 +131,7 @@ public static class DrawingReader
     /// — or <see langword="null"/> when the sheet anchors none.
     /// </param>
     /// <param name="theme">
-    /// The workbook's theme, or <see langword="null"/> when it has no usable theme part. It
+    /// The workbook's theme, or <see langword="null"/> when the caller has none. It
     /// supplies three things FS-19 resolves at read time: the <c>a:schemeClr</c> slots (§4), the
     /// <c>a:fmtScheme</c> a style reference resolves into (§4, §5), and the <c>+mn-lt</c>/
     /// <c>+mj-lt</c> faces (§7.3). A workbook without one still parses — every reference resolves

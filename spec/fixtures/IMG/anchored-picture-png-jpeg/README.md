@@ -84,8 +84,7 @@ negative asset in `Rendlio.Engine.Tests`, where both back-ends now refuse them.
 
 So "both are real images rather than stubs" is a decoder's claim and not this README's:
 `AnchoredPicturesConversionTests` reads the committed JPEG part with `Rendlio.Ir.JpegDecoder` and
-with Skia's decoder, and converts the package through both back-ends at exit 0, each decoding both
-payloads. Excel opening the package proves neither — see below.
+with Skia's decoder, and converts the package through both back-ends, each decoding both payloads. Excel opening the package proves neither — see below.
 
 ## Excel verdict
 
@@ -120,8 +119,9 @@ and the same rung over this package and every other that anchors a picture.
 `tests/Rendlio.Engine.Tests/AnchoredPicturesConversionTests` holds the pictures themselves, through
 both back-ends:
 
-- A PDF and a PNG conversion each exit **0**, with no warning and nothing `unsupported` or
-  `approximated`.
+- A PDF and a PNG conversion each say nothing but W5001 and its two `F-TXT-*` entries, and exit **1** for it:
+  without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled.
+  Nothing is said about a picture.
 - The PDF's `DCTDecode` stream is `xl/media/image2.jpg` byte for byte (FS-07 §6 row 1), and that
   part decodes to one sample of 128 through `Rendlio.Ir.JpegDecoder` and through Skia's decoder.
 - The PNG page is `(128, 128, 128)` at the centre of the `Logo JPEG` frame, located from the

@@ -33,7 +33,7 @@ namespace Rendlio.Layout;
 /// </para>
 /// </remarks>
 /// <param name="Styles">The workbook's style table (FS-01 §6), for §4.2(b), FS-04 §3's <c>@dxfId</c>s and §11.2's FS-02 palette.</param>
-/// <param name="NormalFace">The Normal style's font as FS-06 §1 resolved it, for §2.1 and §11.4's default font (OPEN-13).</param>
+/// <param name="NormalFace">The workbook's first font as FS-06 §1 resolved it, for §2.1 and §11.4's default font.</param>
 /// <param name="NormalSizePt">The Normal font record's size, in points.</param>
 /// <param name="Fonts">
 /// The conversion's FS-06 §1 resolver — the one <paramref name="NormalFace"/> was resolved through,
@@ -266,7 +266,7 @@ public sealed class LayoutEngine : ILayoutEngine
         ArgumentNullException.ThrowIfNull(inputs.EngineVersion);
         ArgumentNullException.ThrowIfNull(inputs.SourceSha256);
 
-        // §11.4's default font is this family (OPEN-13), and FS-06 §1 refuses a request with no
+        // §11.4's default font is this family, and FS-06 §1 refuses a request with no
         // family — so a blank one here would surface as an ArgumentException inside the shaper on
         // the first page with a header, naming neither the input nor the rule.
         if (string.IsNullOrWhiteSpace(inputs.NormalFace.Requested.Family))

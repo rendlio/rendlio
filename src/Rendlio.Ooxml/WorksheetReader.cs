@@ -92,7 +92,7 @@ public static class WorksheetReader
     /// </param>
     /// <param name="theme">
     /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when
-    /// the package holds none. Needed because the sheet's conditional formatting carries
+    /// the caller has none. Needed because the sheet's conditional formatting carries
     /// <c>color</c> elements, and FS-04 §1 requires them resolved to sRGB before its module runs
     /// — which is FS-01 §6.7's ladder, whose <c>@theme</c> rung this is.
     /// </param>

@@ -26,11 +26,8 @@ namespace Rendlio.Charts;
 /// linearisation, and had Excel linearised, accent2's <c>r = 1</c> would not be <c>#994010</c>.
 /// </para>
 /// <para>
-/// <b>A workbook with no theme is FS-05 <c>OPEN-32</c>.</b> §7 names the accents and FS-05 states no
-/// fallback for a package that declares no theme part — <c>spec/fixtures/CHT/detect-families</c> is
-/// one, and FS-01 §6.7 rule 5 answers only for a <em>colour</em> that references a slot, not for a
-/// rule whose whole input is the scheme. The documented fallback, implemented here: the cycle keeps
-/// its shape and loses its accents, so every <c>k</c> resolves to §7's own text colour
+/// <b>Without a theme, which a workbook never is (FS-01 §6.7.3), the cycle has no accents.</b> A caller can hand
+/// none over, and a theme can lack one. The cycle keeps its shape then, and every such <c>k</c> is §7's own text colour
 /// sRGB(89, 89, 89) and the <c>r</c> variants still separate three bands of it. The chart draws,
 /// deterministically, in grey; <see cref="ChartRenderer"/> reports <c>F-CHT-series-colors</c>
 /// <c>approximated</c> for it rather than leaving the deviation silent (FS-00 §7). Nothing is

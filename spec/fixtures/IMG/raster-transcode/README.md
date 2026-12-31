@@ -167,7 +167,8 @@ says about it:
   (bmp → png).` and its two siblings.
 - One `F-IMG-transcode` occurrence per raster, status `rendered` (§2.1 calls the re-encode lossless),
   count 3. FS-09 §3 keeps `rendered` out of a conversion's report, so a `diagnose` is where it is
-  read; the run is **exit 0** either way, since an `info` warning moves no verdict.
+  read. An `info` warning moves no verdict: what makes a conversion exit 1 is the font of a workbook without
+  a style part, Aptos Narrow, which is not bundled (W5001, FS-01 §6.4).
 - **No W4103**: the graph stage retired its raster row, and none of the three decoders refuses
   these bytes.
 - The three PNG payloads, which FS-08 §3 requires because the IR admits only `jpeg` and `png` —
@@ -183,9 +184,9 @@ says about it:
 
 **The golden, and the grid it is laid out on.** `expected.ir.json` is a deterministic product
 conversion's canonical IR (FS-01's Fixtures preamble, FS-08 §6), written by
-`ImgGoldenTests`' opt-in. The package states no styles part, so the grid font of FS-03 §2.1 is FS-01
-OPEN-32 (e)'s fallback — FS-06 §1 step 6's last-resort family at 11 pt — whose default column is printed
-52.08 pt wide (FS-03 §2.3) and whose rows are 14.52 pt high (§3.2). The three anchors sit at
+`ImgGoldenTests`' opt-in. The package states no styles part, so the grid font of FS-03 §2.1 is the one
+Excel gives such a workbook, Aptos Narrow at 11 pt (FS-01 §6.4), whose default column is printed 52.08 pt wide
+(FS-03 §2.3) and whose rows are 15.24 pt high (§3.2). The three anchors sit at
 columns A, C and E of row 1, each 72 pt square, so on a US Letter page with Normal margins
 (content block at `(50.4, 54)`) the three `image` ops are:
 

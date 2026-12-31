@@ -18,7 +18,7 @@ namespace Rendlio.Engine;
 /// just the names <c>xl/workbook.xml</c> declares.
 /// </param>
 /// <param name="Styles">
-/// The workbook's style table (FS-01 §6), or <see cref="StyleTable.Synthetic"/> for a package with
+/// The workbook's style table (FS-01 §6), or §6.1's defaults for a package with
 /// no style part. Carried beside the model rather than inside it because the implemented
 /// <see cref="WorkbookModel"/> does not yet hold it: FS-01 §4.1 lists <c>Styles</c> and
 /// <c>Theme</c> on the model and both are absent until the styles front lands them — the model's
@@ -27,7 +27,7 @@ namespace Rendlio.Engine;
 /// styles front lands it is redundant with <c>WorkbookModel.Styles</c>.
 /// </param>
 /// <param name="Theme">
-/// The resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package holds none. §4.1
+/// The resolved theme (FS-01 §6.7.2, §6.7.3): the package's, or one of Excel's own. §4.1
 /// lists it on the model too, and it is off the model for the same reason and until the same
 /// front lands. This is the same value <paramref name="Styles"/> was read against, so a consumer
 /// resolving a <c>@theme</c> slot itself resolves it the way the styles did.
@@ -59,7 +59,7 @@ namespace Rendlio.Engine;
 public sealed record LoadedWorkbook(
     WorkbookModel Workbook,
     StyleTable Styles,
-    ResolvedTheme? Theme,
+    ResolvedTheme Theme,
     IReadOnlyDictionary<string, ChartSpace> Charts,
     FormulaReport Formulas,
     string WorkbookPart,

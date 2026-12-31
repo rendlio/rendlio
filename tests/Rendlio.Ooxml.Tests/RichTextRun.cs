@@ -146,7 +146,7 @@ internal static class RichTextRun
         {
             using GuardedPackage package = open(governor);
             var graph = OpcPartGraph.Build(package, governor, builder);
-            ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+            ResolvedTheme theme = ThemeReader.Read(package, graph, governor, builder, defaultThemeVersion: null);
             var reader = new RichTextReader(builder, theme, IndexedPalette.Default);
             strings = SharedStringReader.Read(package, graph, governor, builder, reader);
         }

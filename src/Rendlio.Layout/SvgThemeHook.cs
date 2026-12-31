@@ -124,7 +124,7 @@ internal static class SvgThemeHook
 
     /// <summary>Classifies and, where the rule can, resolves one class name.</summary>
     /// <param name="className">One <c>class</c> token.</param>
-    /// <param name="theme">The workbook theme, or <see langword="null"/> when the package has none.</param>
+    /// <param name="theme">The workbook theme, or <see langword="null"/> when the caller has none.</param>
     /// <returns>What the name is, and the colour when there is one.</returns>
     internal static SvgThemeHookResult Resolve(string className, ResolvedTheme? theme)
     {
@@ -165,9 +165,8 @@ internal static class SvgThemeHook
         Rgba? declared = theme?.Color(slot.Value);
         if (declared is null)
         {
-            // The slot is one the table lists and the theme has nothing usable for it — a package
-            // with no theme part, or one whose scheme declares the slot in a form FS-01 §6.7.2 gives
-            // no rule for. Nothing measured this, and the picture then paints the file's own value
+            // The slot is one the table lists and the theme has nothing usable for it — its scheme
+            // declares the slot in a form FS-01 §6.7.2 gives no rule for, or the caller has no theme. Nothing measured this, and the picture then paints the file's own value
             // where Excel would paint the theme's, so it takes the same graded fall-through as an
             // unresolved transform rather than the silent one an unknown SLOT was measured to take.
             return new SvgThemeHookResult(SvgThemeHookOutcome.UnresolvedTransform, Rgba.Black, stroke);

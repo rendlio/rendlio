@@ -475,7 +475,7 @@ internal abstract record FillDraft
     /// <summary>
     /// Resolves the record's colours through §6.7 and records what painting it at M1 costs.
     /// </summary>
-    /// <param name="theme">The workbook's theme, or <see langword="null"/> when it has none usable.</param>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/> when the caller has none.</param>
     /// <param name="palette">The workbook's legacy palette, override already applied (§6.7.1).</param>
     /// <param name="report">The run accumulator; W2003 and W2004 land here.</param>
     /// <param name="location">Where the record was.</param>

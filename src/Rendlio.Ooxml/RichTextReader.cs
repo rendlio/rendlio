@@ -73,7 +73,7 @@ public sealed class RichTextReader
     /// <summary>Creates the reader for one workbook.</summary>
     /// <param name="report">The run accumulator; W2009, W2010 and the colour codes land here.</param>
     /// <param name="theme">
-    /// The workbook's theme, or <see langword="null"/> when it has no usable theme part. Supplies
+    /// The workbook's theme, or <see langword="null"/> when the caller has none. Supplies
     /// both the <c>@theme</c> colour slots (§6.7.2) and the <c>scheme</c> typefaces (§6.4).
     /// </param>
     /// <param name="palette">
@@ -437,9 +437,8 @@ public sealed class RichTextReader
         }
 
         // §6.4: "a `scheme` value replaces the typeface with the theme `fontScheme` major/minor
-        // latin typeface at model build". When the workbook declares no theme, or its theme names
-        // no face for the slot, there is nothing to replace it with and the run's own rFont stands
-        // (FS-01 OPEN-24).
+        // latin typeface at model build". When the theme names no face for the slot, there is
+        // nothing to replace it with and the run's own rFont stands, as in Excel.
         if (scheme is FontScheme selected)
         {
             fontName = (selected == FontScheme.Major ? _theme?.MajorLatinTypeface : _theme?.MinorLatinTypeface)

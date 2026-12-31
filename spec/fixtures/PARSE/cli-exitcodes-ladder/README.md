@@ -23,7 +23,7 @@ pin a code nothing is specified to produce.
 
 | exit | status | input | trigger | state |
 |---|---|---|---|---|
-| 0 | `success` | `clean.xlsx` — numeric cells, no style part | none | live |
+| 0 | `success` | `clean.xlsx` — three texts in Carlito, a font this engine bundles | none | live |
 | 1 | `warnings` | `calibri.xlsx` — styles requesting Calibri | W5002 metric substitution | **pending** — W5002 is `info` and sits under FS-09 §4's floor, and the run records no `approximated` entry, so this input now exits **0**; the row needs an input that earns the 1 |
 | 2 | `unsupported-content` | `charts.xlsx` — eight ChartML parts on one sheet | charts are M1S: detected → `unsupported` | live |
 | 3 | `invalid-input` | `input.xlsx` | not a workbook (W1001) | live |
@@ -47,7 +47,7 @@ committed and already probed, and each carries its source's verdict, hash and Ex
 
 | file | copied from | what this ladder reads off it |
 |---|---|---|
-| `clean.xlsx` | `spec/fixtures/PARSE/date-1900-serial60/input.xlsx` | it declares **no style part**, so nothing on FS-06 §3's substitution table fires, and every cell in it is a **number or a date**, which FS-03 §8.8's first precondition excludes outright — so a run's `warnings` array is empty and so is its `features` array. Seven numeric cells, one page |
+| `clean.xlsx` | `spec/fixtures/TXT/metrics-default-row-height/input.xlsx` | its one font is **Carlito**, which is bundled, so nothing on FS-06 §3's substitution table fires — a run's `warnings` array is empty and so is its `features` array. Three text cells, one page |
 | `calibri.xlsx` | `spec/fixtures/LAY/pagination-basic/input.xlsx` | its styles name **Calibri**, so FS-06 §3 records W5002 at severity `info`. Seven columns over an A4 portrait sheet, two pages |
 | `charts.xlsx` | `spec/fixtures/CHT/detect-families/input.xlsx` | **eight ChartML parts** whose union is the whole `F-CHT` registry, and five text cells beside them so the sheet still paginates. Only that fixture's `input.xlsx` is copied — its `dialect.xlsx` and `malformed.xlsx` are refused by design and would give this row a parse fault where it wants a chart |
 
@@ -64,21 +64,11 @@ touched.
 report: a candidate carrying an entry its row does not want would have had to be authored and
 probed instead.
 
-**`clean.xlsx` has been re-selected once, by that same procedure.** It was a copy of
-`spec/fixtures/TXT/metrics-default-row-height/input.xlsx`, chosen because that workbook's Normal
-style names Carlito directly. FS-03 (RE-1039) gave those bytes for a time an `F-LAY-spill`
-`approximated` entry — its three text cells are wider than column A, column A is the last column
-FS-03 §4.2's trimming keeps, and §8.10 clips them at an edge that section derived — which is an
-entry row 0 does not want: FS-09 §4 reads "any `warn`/`error` warning **or** any approximated" —
-the floor RE-1148 added applies to the first disjunct only, and an `approximated` entry is the
-second — so the row would
-have kept its exit code and lost the property it exists to demonstrate. The replacement was chosen
-by converting **every** workbook `spec/excel-verdicts.json` records as `opens` and keeping those
-whose report had no warning of its own, an empty `features` array, no substitution and no missing font: six
-of 145 qualified, and this is the one-page, `input.xlsx`-shaped one whose cleanliness is
-*structural* rather than current — no style part and no text cell, so neither FS-06 §3's table nor
-FS-03 §8's text rules can reach it. Row 0 is the only place the bottom rung of FS-09 §4's ladder is
-measured, which is why it was worth a swap rather than a pin edit. `clean.xlsx` came back with no warning of its own, `calibri.xlsx` `[W5002]`
+**What `clean.xlsx` must be.** Its first font has to be one the engine bundles, by its own name. A workbook without a
+style part does not serve: Excel gives it Aptos Narrow (FS-01 §6.4), which is not bundled, so a run says W5001 and
+exits 1. Of the committed workbooks, all converted on 2026-12-31, these bytes alone exit 0 with an empty `warnings` array
+(`PDF/workbook-to-pdf` and `PDF/workbook-to-pdfa` are copies of them too). Row 0 is the only place the bottom rung of FS-09 §4's ladder is
+measured. When the three were chosen, `clean.xlsx` came back with no warning of its own, `calibri.xlsx` `[W5002]`
 with two `approximated` font entries and no `unsupported` one, `charts.xlsx` with twenty-two
 `unsupported` `F-CHT-*` entries and eight W4021 sentences. Those are the values the rows assert,
 except `charts.xlsx`'s, which have moved since: RE-1244's clustered bar families and RE-1163's pie

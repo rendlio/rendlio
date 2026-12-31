@@ -289,8 +289,9 @@ internal static class CfRun
         using var package = GuardedPackage.Open(bytes, governor);
 
         var graph = OpcPartGraph.Build(package, governor, builder);
-        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+        WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, builder);
+        WorkbookModel workbook = read.Workbook;
+        ResolvedTheme theme = ThemeReader.Read(package, graph, governor, builder, read.DefaultThemeVersion);
         StyleTable styles = StyleTableReader.Read(package, graph, governor, builder, theme);
 
         var strings = new RichTextReader(builder, theme, IndexedPalette.Default);

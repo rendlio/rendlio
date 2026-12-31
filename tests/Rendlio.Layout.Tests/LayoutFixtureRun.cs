@@ -134,7 +134,7 @@ internal static class LayoutFixtureRun
             // The style table is read beside the workbook because FS-03 §4.2(b) and §6 consume it and
             // WorkbookModel does not carry one (FS-01 §4.1 lists the member and the model omits it
             // until the styles front lands it). The same two calls CfRun makes, in the same order.
-            theme = ThemeReader.Read(package, graph, governor, parse);
+            theme = ThemeReader.Read(package, graph, governor, parse, read.DefaultThemeVersion);
             styles = StyleTableReader.Read(package, graph, governor, parse, theme);
 
             // workbook.xml names the sheets; the print markup lives in each worksheet part, so the

@@ -37,7 +37,7 @@ printed output: a name that was never going to print has no visual impact, so it
 "ignored for print", and about `Dynamic` that is not merely noisy but false — nothing was ignored,
 the name was never for print, and the sheet paginates exactly as the file asks. So `Dynamic` records
 its `F-PARSE-defined-names` `skipped` occurrence and **says nothing at all**, this fixture's
-`warnings` array is **empty**, and the run **exits 0**. It read "W1023, exit 1" until that change.
+`warnings` array is **empty**, and the parse **exits 0**. It read "W1023, exit 1" until that change.
 
 The `unsupported`/exit-2 branch — W1023 on a **print built-in** that fails the grammar, which is
 `_xlnm.Print_Area` or `_xlnm.Print_Titles`, the *two* shapes the code still fires on — is asserted
@@ -84,7 +84,7 @@ set is **OPEN-19**.
 5. `$B$2:D10` parses as `B2:D10` — `$` markers are accepted and discarded.
 6. `Dynamic` raises **no warning**, is recorded on the model with `Areas` empty and its text
    intact, and carries a `skipped` occurrence of `F-PARSE-defined-names` whose `objectId` is the
-   name — which is where the record went when W1023 was scoped. The run's `warnings` array is
+   name — which is where the record went when W1023 was scoped. The parse's `warnings` array is
    empty, it exits **0**, and no occurrence is `unsupported`.
 7. `_xlnm._FilterDatabase` is recorded with its area and contributes to neither the print area
    nor the titles of the sheet it is scoped to.

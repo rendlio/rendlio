@@ -478,7 +478,7 @@ public sealed class WorkbookLoadingTests
     }
 
     /// <summary>
-    /// The two calls <c>LayoutFixtureRun.Parse</c> makes to build the table the LAY goldens are
+    /// The calls <c>LayoutFixtureRun.Parse</c> makes to build the table the LAY goldens are
     /// resolved against, in its order: theme first, then styles against it.
     /// </summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
@@ -490,7 +490,8 @@ public sealed class WorkbookLoadingTests
 
         var report = new ReportBuilder(EngineWarnings.Messages);
         var graph = OpcPartGraph.Build(package, governor, report);
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+        int? version = WorkbookReader.ReadWithParts(package, graph, governor, report).DefaultThemeVersion;
+        ResolvedTheme theme = ThemeReader.Read(package, graph, governor, report, version);
 
         return StyleTableReader.Read(package, graph, governor, report, theme);
     }

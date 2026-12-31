@@ -304,7 +304,7 @@ internal sealed partial class ChartPlanBuilder
         _frame = frame;
         _location = location;
 
-        // Excel gives a workbook that declares no theme its own, so nothing below has to ask.
+        // A workbook that was read has a theme (FS-01 §6.7.3). A caller that passes none gets the same.
         ResolvedTheme theme = context.Theme ?? ChartDefaults.ExcelTheme;
         _context = context with { Theme = theme };
         _style = new ChartStyleLook(_chart, theme);

@@ -69,8 +69,8 @@ public enum ColorDeviations
     UnreadableThemeIndex = 1 << 2,
 
     /// <summary>
-    /// <c>@theme</c> names a slot the workbook cannot supply — there is no theme part, or the theme
-    /// declares nothing usable for that slot — so §6.7 rule 5's context default was substituted
+    /// <c>@theme</c> names a slot the workbook cannot supply — its theme declares nothing usable for that
+    /// slot, or the caller passed none — so §6.7 rule 5's context default was substituted
     /// (<b>W2002</b>, FS-01 OPEN-21).
     /// </summary>
     ThemeSlotUnavailable = 1 << 3,
@@ -158,7 +158,7 @@ public static class ColorResolver
     /// <param name="attributes">The element's attributes, or <see cref="ColorAttributes.None"/> when it is absent.</param>
     /// <param name="context">Which default applies when the ladder resolves to nothing.</param>
     /// <param name="theme">
-    /// The workbook's theme, or <see langword="null"/> when the package has no usable theme part.
+    /// The workbook's theme (FS-01 §6.7.3), or <see langword="null"/> when the caller has none.
     /// </param>
     /// <param name="palette">
     /// The workbook's legacy palette — <see cref="IndexedPalette.Default"/> when <c>styles.xml</c>
@@ -218,11 +218,10 @@ public static class ColorResolver
                     deviations | ColorDeviations.UnreadableThemeIndex);
             }
 
-            // A theme-referencing colour in a workbook with no theme part resolves via the
-            // precedence ladder's "context default" rule (FS-01 §6.7 rule 5). §6.7.2 states no
-            // default clrScheme, so there is nothing for rule 3 to resolve to and the ladder's
-            // last rung is what remains. The same holds for a theme that parsed but declares
-            // nothing usable for this slot.
+            // A colour naming a slot for which the theme declares nothing usable resolves via the
+            // precedence ladder's "context default" rule (FS-01 §6.7 rule 5): there is nothing for
+            // rule 3 to resolve to and the ladder's last rung is what remains. The same holds for a
+            // caller without a theme; a workbook that was read always has one (§6.7.3).
             if (theme?.Color(slot) is not Rgba slotColor)
             {
                 return new ResolvedColor(

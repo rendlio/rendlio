@@ -130,19 +130,30 @@ public sealed class StyleTable
     /// names font 0, fill 0 and border 0, and a table declaring zero slots would make its own
     /// synthetic default out of range. Each fills that slot with the record §6.1's wording
     /// describes — <see cref="FontRecord.Default"/> for "default font", <see cref="Fill.None"/>
-    /// for "no fill", <see cref="BorderRecord.None"/> for "no border".
+    /// for "no fill", <see cref="BorderRecord.None"/> for "no border". A workbook that was read has
+    /// the font its theme gives in that slot: <see cref="WithoutStyles"/>.
     /// </remarks>
-    public static StyleTable Synthetic { get; } = new(
-        cellFormats: [CellFormat.Default],
-        namedFormats: [],
-        namedStyles: [],
-        numberFormats: ImmutableDictionary<int, string>.Empty,
-        fonts: [FontRecord.Default],
-        fills: [Fill.None],
-        borders: [BorderRecord.None],
-        differentialFormats: [],
-        tableStyleCount: 0,
-        IndexedPalette.Default);
+    public static StyleTable Synthetic { get; } = WithoutStyles(FontRecord.Default);
+
+    /// <summary>The table of <see cref="Synthetic"/> with a default font that is known.</summary>
+    /// <param name="defaultFont">The font of every cell and of the grid.</param>
+    /// <returns>The table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="defaultFont"/> is <see langword="null"/>.</exception>
+    public static StyleTable WithoutStyles(FontRecord defaultFont)
+    {
+        ArgumentNullException.ThrowIfNull(defaultFont);
+        return new StyleTable(
+            cellFormats: [CellFormat.Default],
+            namedFormats: [],
+            namedStyles: [],
+            numberFormats: ImmutableDictionary<int, string>.Empty,
+            fonts: [defaultFont],
+            fills: [Fill.None],
+            borders: [BorderRecord.None],
+            differentialFormats: [],
+            tableStyleCount: 0,
+            IndexedPalette.Default);
+    }
 
     /// <summary><c>cellXfs</c>, in document order. A cell's <c>@s</c> indexes this table (§6.2).</summary>
     public IReadOnlyList<CellFormat> CellFormats => _cellFormats;

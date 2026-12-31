@@ -5,17 +5,15 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// Reads <c>xl/theme/theme1.xml</c> into a <see cref="ResolvedTheme"/>: the twelve
-/// <c>a:clrScheme</c> slots, the <c>a:fontScheme</c> major/minor latin typefaces and the
-/// <c>a:fmtScheme</c> style matrix (FS-01 §6.7.2, §6.4; FS-19 §4).
+/// Gives the workbook its <see cref="ResolvedTheme"/>, out of <c>xl/theme/theme1.xml</c> or out of Excel's own
+/// (FS-01 §6.7.3): the twelve <c>a:clrScheme</c> slots, the <c>a:fontScheme</c> major/minor latin typefaces and
+/// the <c>a:fmtScheme</c> style matrix (§6.7.2, §6.4; FS-19 §4).
 /// </summary>
 /// <remarks>
-/// <para>The theme part is <b>optional</b> (§2.1). Absent, this reader returns
-/// <see langword="null"/> and says nothing: an optional part that is not there is not a finding.
-/// Present but malformed, <see cref="PartReader"/>'s optional path raises <b>W1005</b> and the
-/// conversion continues, again with <see langword="null"/>. Either way <b>no default colour scheme
-/// is invented</b> — §6.7.2 states none, so a themed colour then falls to §6.7 rule 5's context
-/// default, which <see cref="ColorResolver"/> does and reports.</para>
+/// <para>The theme part is <b>optional</b> (§2.1), and a workbook always has a theme (§6.7.3): the one Excel
+/// keeps for its <c>defaultThemeVersion</c>, also where the package holds a part; else the part's; else the one
+/// Excel gives to a workbook without. An absent part is not a finding. One that is malformed is <b>W1005</b>, by
+/// <see cref="PartReader"/>'s optional path, and counts as absent.</para>
 /// <para>Only what §6.7.2, §6.4 and FS-19 §4 name is read. A slot is one <c>a:srgbClr/@val</c> or
 /// one <c>a:sysClr</c>; a slot holding any other DrawingML colour form — <c>a:scrgbClr</c>,
 /// <c>a:hslClr</c>, <c>a:prstClr</c>, <c>a:schemeClr</c> — is left unset, and a DrawingML child
@@ -40,32 +38,49 @@ public static class ThemeReader
     private const string SystemColorElement = "sysClr";
 
     /// <summary>
-    /// Reads the workbook's theme part.
+    /// Reads the workbook's theme.
     /// </summary>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
     /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
     /// <param name="governor">The run's governor.</param>
     /// <param name="report">The run accumulator; W1005 and W2002 land here.</param>
-    /// <returns>
-    /// The theme, or <see langword="null"/> when the package holds no theme part the workbook
-    /// points at, or the part was malformed and skipped.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <param name="defaultThemeVersion">
+    /// <see cref="WorkbookParts.DefaultThemeVersion"/>, or <see langword="null"/> when the workbook states none.
+    /// </param>
+    /// <returns>The theme.</returns>
+    /// <exception cref="ArgumentNullException">Any argument other than the version is null.</exception>
     /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
-    public static ResolvedTheme? Read(
+    public static ResolvedTheme Read(
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
-        ReportBuilder report)
+        ReportBuilder report,
+        int? defaultThemeVersion)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(governor);
         ArgumentNullException.ThrowIfNull(report);
 
-        if (FindTheme(graph) is not OpcPart part)
+        OpcPart? found = FindTheme(graph);
+        if (OfficeThemes.OfVersion(defaultThemeVersion) is ResolvedTheme own)
         {
-            return null;
+            // Excel does not look into the part of such a workbook, so nothing in it is a finding. That the
+            // workbook has a theme still is, under the part's name as below.
+            if (found is not null)
+            {
+                report.Add(
+                    Features.F_STY_ColorsTheme,
+                    FeatureStatus.Rendered,
+                    ReportLocation.ForObject(null, found.Name));
+            }
+
+            return own;
+        }
+
+        if (found is not OpcPart part)
+        {
+            return OfficeThemes.Default;
         }
 
         ThemeContent? content = PartReader.Read(
@@ -78,7 +93,7 @@ public static class ThemeReader
 
         if (content is null)
         {
-            return null;
+            return OfficeThemes.Default;
         }
 
         // The theme parsed, so §6.7.2's slot table and §6.4's scheme typefaces are available.
@@ -95,6 +110,15 @@ public static class ThemeReader
             content.UnknownSystemColors > 0 ? ColorReader.ThemeColorSubstituted : null);
 
         return content.Theme;
+    }
+
+    /// <summary>Reads one of Excel's own themes, which is written like a part and is in no package.</summary>
+    /// <param name="xml">The theme, from <see cref="OfficeThemes"/>.</param>
+    /// <returns>It.</returns>
+    internal static ResolvedTheme ReadOwn(string xml)
+    {
+        using XmlReader reader = GuardedXml.CreateOwnReader(xml);
+        return ParseTheme(reader, new ReportBuilder(IntakeMessages.Messages), ThemeElementsElement).Theme;
     }
 
     /// <summary>

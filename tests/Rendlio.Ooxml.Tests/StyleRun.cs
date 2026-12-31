@@ -122,10 +122,9 @@ internal static class StyleRun
                 // The theme first, unconditionally, the order the engine runs them in: §6.4's
                 // `scheme` element and the §6.7.2 `@theme` colours a font, border side or fill may
                 // name all resolve against it while the style part is read, so a run that skipped
-                // it would read every scheme font and themed colour as a workbook with no theme.
-                // A package with no theme part yields null, which is the argument every other
-                // style test passes without saying so.
-                theme = ThemeReader.Read(package, graph, governor, builder);
+                // it would read every scheme font and themed colour as nothing at all. No package
+                // of these tests states a theme version; ThemeReaderTests has those that do.
+                theme = ThemeReader.Read(package, graph, governor, builder, defaultThemeVersion: null);
                 styles = StyleTableReader.Read(package, graph, governor, builder, theme);
             }
             catch (ContainerGuardException exception)

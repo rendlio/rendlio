@@ -44,7 +44,7 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`: `The_damaged_part_fixture_is_named_and_not_refused`,
   one W8015 at the worksheet, exit 1, and the part read to its end.
 - `tests/Rendlio.Engine.Tests/DamagedWorkbookTests.cs`: the whole conversion writes its page and ends
-  with exit 1, and the same workbook with the byte put right ends with exit 0. Its neighbour changes
+  with exit 1, and a diagnose of the same workbook with the byte put right with exit 0. Its neighbour changes
   every byte of a small workbook in turn: none of the changes that reaches a part ends as a success.
 - `tests/Rendlio.Ooxml.Tests/DamagedPartTests.cs`: the rule itself, for parts that are read and parts
   that are not.

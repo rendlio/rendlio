@@ -143,8 +143,9 @@ internal static class GuardedParseBattery
         MediaParts.Report(graph, builder);
         ChartParts.Report(package, graph, governor, builder);
 
-        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+        WorkbookParts loaded = WorkbookReader.ReadWithParts(package, graph, governor, builder);
+        WorkbookModel workbook = loaded.Workbook;
+        ResolvedTheme theme = ThemeReader.Read(package, graph, governor, builder, loaded.DefaultThemeVersion);
 
         var budget = UsedRangeBudget.For(limits);
         List<OpcPart> parts = [.. graph.OfRole(PartRole.Worksheet)

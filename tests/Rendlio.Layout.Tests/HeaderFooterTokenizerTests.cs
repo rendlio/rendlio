@@ -50,12 +50,13 @@ public sealed class HeaderFooterTokenizerTests
     [InlineData("&\"Cambria,Regular\"", "Cambria", false, false)]
     [InlineData("&\"Cambria,Condensed\"", "Cambria", false, false)]
     [InlineData("&\"Cambria\"", "Cambria", false, false)]
-    [InlineData("&\"-,Bold\"", null, true, false)]
+    [InlineData("&\"-,Bold\"", "-", true, false)]
+    [InlineData("&\"+,Italic\"", "+", false, true)]
     [InlineData("&\",Bold\"", null, true, false)]
     public void A_quoted_family_and_style_is_a_font_change(string text, string? family, bool bold, bool italic)
     {
-        // Rule 3: Style ∈ {Regular, Bold, Italic, Bold Italic}, unknown → Regular, "-" = default
-        // family. A missing style is an unknown one (OPEN-37), and so is a case difference not:
+        // Rule 3: Style ∈ {Regular, Bold, Italic, Bold Italic}, unknown → Regular; "-" and "+" are the
+        // theme's, which HeaderFooterResolution puts a name to. A missing style is an unknown one (OPEN-37), and so is a case difference not:
         // the four names are matched without regard to case, like every code letter.
         Tokenize(text).Center.ShouldBe([new HeaderFooterFontToken(family, bold, italic)]);
     }

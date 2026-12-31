@@ -65,6 +65,11 @@ public static class GuardedXml
             partName);
     }
 
+    /// <summary>Opens a text of the engine's own, one that is in no package: no run's limits apply to it.</summary>
+    /// <param name="xml">The text, a constant of this assembly.</param>
+    /// <returns>The reader, by the settings every part is read with.</returns>
+    internal static XmlReader CreateOwnReader(string xml) => XmlReader.Create(new StringReader(xml), CreateSettings());
+
     /// <summary>
     /// The text of the element a reader stands on, held to the string cap of FS-12 §4 item 3, leaving the
     /// reader on the element's end tag.

@@ -42,6 +42,9 @@ namespace Rendlio.Ooxml;
 /// </remarks>
 public static class StyleTableReader
 {
+    /// <summary>§6.4: the size of a workbook's first font that states none, in points.</summary>
+    private const double DefaultFontSizePt = 11.0;
+
     private const string NumberFormatsElement = "numFmts";
     private const string NumberFormatElement = "numFmt";
     private const string FontsElement = "fonts";
@@ -136,11 +139,11 @@ public static class StyleTableReader
     /// </param>
     /// <param name="report">The run accumulator; W2001, W2002, W2005, W2007 and W2010 land here.</param>
     /// <param name="theme">
-    /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when
-    /// the package holds none. Supplies both the <c>@theme</c> colour slots a font, border or fill
-    /// colour may name (§6.7.2) and the <c>fontScheme</c> latin typefaces a <c>scheme</c> element
-    /// selects (§6.4). Passing none sends such a colour down §6.7's theme-slot-unavailable arm,
-    /// which is <b>W2002</b> and the context default.
+    /// The workbook's theme, from <see cref="ThemeReader.Read"/>. Supplies the <c>@theme</c> colour
+    /// slots a font, border or fill colour may name (§6.7.2), the <c>fontScheme</c> latin typefaces a
+    /// <c>scheme</c> element selects, and the typeface of a first font that states none (§6.4).
+    /// Passing <see langword="null"/> sends such a colour down §6.7's theme-slot-unavailable arm,
+    /// which is <b>W2002</b> and the context default, and leaves the typefaces as the file has them.
     /// </param>
     /// <param name="regional">
     /// The run's <c>--regional-profile</c> composition (FS-02 §16.4), or <see langword="null"/> for
@@ -148,8 +151,8 @@ public static class StyleTableReader
     /// composition — are decided from it.
     /// </param>
     /// <returns>
-    /// The style table, or <see cref="StyleTable.Synthetic"/> when the workbook points at no style
-    /// part (FS-01 §6.1).
+    /// The style table, or <see cref="StyleTable.WithoutStyles"/> in the theme's body typeface when the
+    /// workbook points at no style part (FS-01 §6.1).
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument other than the theme is null.</exception>
     /// <exception cref="InvalidContainerException">The part is malformed: W1004, exit 3 (§1.4).</exception>
@@ -174,7 +177,7 @@ public static class StyleTableReader
         {
             // §6.1: "Missing styles.xml → synthetic defaults". Nothing is reported — an optional
             // part that is not there is not a finding, and every cell still renders as written.
-            return StyleTable.Synthetic;
+            return StyleTable.WithoutStyles(DefaultFont(theme));
         }
 
         var pass = new StylesPass(report, governor, part.Name, theme);
@@ -191,6 +194,18 @@ public static class StyleTableReader
 
         return pass.Complete(regional);
     }
+
+    /// <summary>
+    /// §6.4: the first font of a workbook that states none — the theme's body typeface in 11 pt and in the theme's
+    /// first text colour, which is what Excel gives it.
+    /// </summary>
+    private static FontRecord DefaultFont(ResolvedTheme? theme) => FontRecord.Default with
+    {
+        Name = theme?.MinorLatinTypeface,
+        SizePt = DefaultFontSizePt,
+        Color = theme?.Color(ThemeColorSlot.Dark1),
+        Scheme = FontScheme.Minor,
+    };
 
     /// <summary>
     /// The style part the <em>workbook</em> points at, the way <see cref="ThemeReader"/> finds the
@@ -588,18 +603,28 @@ public static class StyleTableReader
         /// applied here for the same reason. It is a rule about the records a cell is drawn from;
         /// a differential font that states a scheme and no <c>name</c> must not come back holding
         /// one (FS-01 OPEN-33). East-asian and complex-script faces stay the text module's at M5,
-        /// and a workbook with no theme, or a theme naming no face for the slot, leaves the
-        /// record's own <c>name</c> standing (FS-01 OPEN-32).</para>
+        /// and a theme naming no face for the slot leaves the record's own <c>name</c> standing, as
+        /// in Excel.</para>
         /// </remarks>
         private List<FontRecord> ResolveFonts(IndexedPalette palette)
         {
+            if (_fonts.Count == 0)
+            {
+                return [DefaultFont(theme)];
+            }
+
             var fonts = new List<FontRecord>(_fonts.Count);
             for (int index = 0; index < _fonts.Count; index++)
             {
                 FontDraft draft = _fonts[index];
+
+                // The first font is what every other one falls back to, so what it leaves out is filled in
+                // here. Without a name it is the body typeface, whichever scheme it states (measured).
+                bool first = index == StyleTable.DefaultFontId;
+                bool unnamed = first && string.IsNullOrWhiteSpace(draft.Name);
                 fonts.Add(new FontRecord(
-                    SchemeTypeface(draft) ?? draft.Name,
-                    draft.SizePt,
+                    (unnamed ? theme?.MinorLatinTypeface : SchemeTypeface(draft)) ?? draft.Name,
+                    draft.SizePt ?? (first ? DefaultFontSizePt : null),
                     draft.Bold ?? FontRecord.Default.Bold,
                     draft.Italic ?? FontRecord.Default.Italic,
                     draft.Underline ?? FontRecord.Default.Underline,

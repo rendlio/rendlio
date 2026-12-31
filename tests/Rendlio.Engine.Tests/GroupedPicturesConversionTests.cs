@@ -129,7 +129,8 @@ public sealed class GroupedPicturesConversionTests
                     new MediaPart("xl/media/image1.png", "png", "image/png", Png(8, 4)),
                     new MediaPart("xl/media/image2.png", "png", "image/png", Png(2, 1)),
                 ],
-                [frame, new PictureFrame("Beside", MediaPart.EmbedId(1))]));
+                [frame, new PictureFrame("Beside", MediaPart.EmbedId(1))],
+                bundledFont: true));
 
             using var run = new Run(OutputFormat.Pdf, path);
             run.Outcome.Failure.ShouldBeNull();
@@ -232,7 +233,8 @@ public sealed class GroupedPicturesConversionTests
         File.WriteAllBytes(path, MediaPackages.Build(
             "Grouped",
             [part ?? new MediaPart("xl/media/image1.png", "png", "image/png", Png(8, 4))],
-            [frame]));
+            [frame],
+            bundledFont: true));
         return path;
     }
 

@@ -90,8 +90,8 @@ public static class ChartReader
     /// <c>F-PARSE-mc-compat</c> occurrence for content it skipped.
     /// </param>
     /// <param name="theme">
-    /// The workbook's resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package
-    /// holds none. Required rather than optional: an <c>a:schemeClr</c> that cannot reach it
+    /// The workbook's resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the caller
+    /// has none. Required rather than optional: an <c>a:schemeClr</c> that cannot reach it
     /// resolves to nothing, so a caller that read the theme and did not pass it would silently
     /// lose every themed chart colour. It is why FS-01 §3.1's read runs <em>before</em> this
     /// stage in <c>Rendlio.Engine.WorkbookLoading</c>.

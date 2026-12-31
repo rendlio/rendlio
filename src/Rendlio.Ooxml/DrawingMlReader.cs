@@ -145,7 +145,7 @@ internal sealed class DrawingMlReader
     private const string ValueAttribute = "val";
 
     /// <summary>
-    /// The theme's minor latin face, <see langword="null"/> when the workbook has no usable theme.
+    /// The theme's minor latin face, <see langword="null"/> when the caller has no theme.
     /// </summary>
     private readonly string? _minorLatin;
 
@@ -172,7 +172,7 @@ internal sealed class DrawingMlReader
     /// <param name="report">The run accumulator; W2002 and W2010 land here.</param>
     /// <param name="where">Where those entries point — the part being read.</param>
     /// <param name="theme">
-    /// The workbook's theme, or <see langword="null"/> when it has no usable theme part. Supplies
+    /// The workbook's theme, or <see langword="null"/> when the caller has none. Supplies
     /// the <c>a:schemeClr</c> slots (FS-01 §6.7.2) and the <c>+mn-lt</c>/<c>+mj-lt</c> faces
     /// (FS-19 §7.3).
     /// </param>

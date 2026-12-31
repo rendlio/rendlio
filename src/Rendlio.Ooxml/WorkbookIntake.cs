@@ -14,15 +14,15 @@ namespace Rendlio.Ooxml;
 /// <c>xl/workbook.xml</c> declares.
 /// </param>
 /// <param name="Styles">
-/// The workbook's style table (FS-01 §6), or <see cref="StyleTable.Synthetic"/> for a package with
+/// The workbook's style table (FS-01 §6), or §6.1's defaults for a package with
 /// no style part. Beside the model rather than on it because the implemented
 /// <see cref="WorkbookModel"/> does not carry it — <c>Rendlio.Engine.LoadedWorkbook.Styles</c>
 /// says why, and this member is temporary for the same reason and until the same front lands.
 /// </param>
 /// <param name="Theme">
-/// The resolved theme (FS-01 §6.7.2), or <see langword="null"/> when the package holds none. This
-/// is the value <paramref name="Styles"/> was read against, so a consumer resolving a
-/// <c>@theme</c> slot itself resolves it the way the styles did.
+/// The resolved theme (FS-01 §6.7.2, §6.7.3): the package's, or one of Excel's own. This is the value
+/// <paramref name="Styles"/> was read against, so a consumer resolving a <c>@theme</c> slot itself
+/// resolves it the way the styles did.
 /// </param>
 /// <param name="WorkbookPart">
 /// The workbook part's name, for a caller that has to name a location (FS-09 §2). Never empty: a
@@ -36,7 +36,7 @@ namespace Rendlio.Ooxml;
 public sealed record WorkbookIntake(
     WorkbookModel Workbook,
     StyleTable Styles,
-    ResolvedTheme? Theme,
+    ResolvedTheme Theme,
     string WorkbookPart,
     IReadOnlyDictionary<int, string> Chartsheets);
 
@@ -128,7 +128,7 @@ public static class WorkbookIntakeReader
         WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, report);
         string workbookPart = graph.Workbook?.Part?.Name ?? WorkbookPartFallback;
 
-        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, report);
+        ResolvedTheme theme = ThemeReader.Read(package, graph, governor, report, read.DefaultThemeVersion);
         StyleTable styles = StyleTableReader.Read(package, graph, governor, report, theme, regional);
 
         // One rich-text reader for the whole workbook: W2009 is once per workbook, and the

@@ -152,6 +152,30 @@ public sealed class HeaderFooterResolutionTests : IDisposable
         entry.Locations.ShouldBe([AtSheet]);
     }
 
+    [Theory]
+    [InlineData("Georgia", "Verdana")]
+    [InlineData(null, null)]
+    public void A_dash_is_the_themes_body_typeface_and_a_plus_its_heading_typeface(string? body, string? heading)
+    {
+        // Rule 3, measured: beside a first font of Arial the text after `-` prints in the theme's Georgia. A theme
+        // without typefaces leaves the default family, which is the first font's.
+        ReportBuilder report = LayoutReport.Builder();
+        var theme = new ResolvedTheme(new Rgba?[ResolvedTheme.SlotCount], heading, body);
+        TokenizedHeaderFooter tokens = new HeaderFooterResolution(Sources(Media()), theme, report).Resolve(
+            TestSheets.Of(),
+            HeaderFooterVariant.Odd,
+            footer: false,
+            HeaderFooterTokenizer.Tokenize("&\"-,Bold\"&\"+,Italic\"&\"Arial,Regular\"", report, AtSheet));
+
+        tokens.Center.ShouldBe(
+        [
+            new HeaderFooterFontToken(body, Bold: true, Italic: false),
+            new HeaderFooterFontToken(heading, Bold: false, Italic: true),
+            new HeaderFooterFontToken("Arial", Bold: false, Italic: false),
+        ]);
+        LayoutReport.Seal(report).Features.ShouldBeEmpty();
+    }
+
     private static HeaderFooterPicture Picture(string place) => new(place, 60.0, 30.0, PictureSource.Embedded, Part);
 
     private static IReadOnlyDictionary<string, MediaImage> Media() => PictureFramePainterTests.Media(Part);

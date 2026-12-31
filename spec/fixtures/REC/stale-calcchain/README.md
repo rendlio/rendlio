@@ -65,7 +65,8 @@ What `input-foreign-sheet.xlsx` is for is narrower, and it holds — see below.
   location model for a part-level finding).
 - No W1009 for the chain and no warning for its presence: FS-01 §2.2 gives `calcChain` the
   warning "none", and §2.3 reads its content without changing that.
-- **Exit 0**, status `success` — W6002 is the run's only entry, it is `info`, and FS-09 §4's
+- **Exit 0** of the parse and of a diagnose, status `success` (a conversion adds W5001 and exits 1:
+  without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled) — W6002 is the only entry, it is `info`, and FS-09 §4's
   ladder has a floor at `warn` (FS-11 **OPEN-8**, re-read by RE-1148; it read exit 1 before that).
   `input-consistent.xlsx` and `input-absent.xlsx` raise nothing and exit 0 as well, so the exit
   code is no longer the signal that the chain check fired — **the W6002 entry itself is**, and

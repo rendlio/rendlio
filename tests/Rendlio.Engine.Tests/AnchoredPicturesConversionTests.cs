@@ -6,6 +6,7 @@ using Rendlio.Images.Tests;
 using Rendlio.Layout;
 using Rendlio.Render.Pdf.Tests;
 using Rendlio.Report;
+using Rendlio.Text;
 using SkiaSharp;
 
 namespace Rendlio.Engine.Tests;
@@ -364,7 +365,7 @@ public sealed class AnchoredPicturesConversionTests
     /// diagnose's rung; this holds both conversions to the picture.
     /// </remarks>
     [Fact]
-    public void The_pass_through_fixture_draws_its_JPEG_on_both_back_ends_at_exit_0()
+    public void The_pass_through_fixture_draws_its_JPEG_on_both_back_ends_and_reports_nothing_but_its_font()
     {
         string input = Path.Combine(RepoPaths.Fixture(PassThroughFixture), "input.xlsx");
         byte[] part = Part(input, "xl/media/image2.jpg");
@@ -407,10 +408,15 @@ public sealed class AnchoredPicturesConversionTests
         static void HasNothingToReport(Run run)
         {
             run.Outcome.Failure.ShouldBeNull();
-            run.Outcome.ExitCode.ShouldBe(0);
-            run.Outcome.Report.Warnings.ShouldNotContain(static warning => warning.Severity >= WarningSeverity.Warn);
-            run.Outcome.Report.Features.ShouldNotContain(static entry =>
-                entry.Status == FeatureStatus.Unsupported || entry.Status == FeatureStatus.Approximated);
+
+            // The workbook has no style part, so its font is Excel's own default, which is not bundled (FS-01 §6.4).
+            run.Outcome.ExitCode.ShouldBe(1);
+            run.Outcome.Report.Warnings.Where(static warning => warning.Severity >= WarningSeverity.Warn)
+                .ShouldHaveSingleItem().Code.ShouldBe(TextWarnings.NoMetricCompatibleSubstitute);
+            run.Outcome.Report.Features.Where(static entry =>
+                    entry.Status == FeatureStatus.Unsupported || entry.Status == FeatureStatus.Approximated)
+                .Select(static entry => entry.Id)
+                .ShouldBe([Features.F_TXT_MetricSubst, Features.F_TXT_Resolution]);
         }
     }
 

@@ -49,20 +49,11 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Layout.Tests --filter FullyQu
 and re-probe `spec/excel-verdicts.json` afterwards.
 
 **No Excel ground truth is claimed for the expansions and none is needed:** §11.1 and §11.2 state
-every rule the table above applies. One thing on this page is FS-03's **provisional** reading, with an open
-row and a rig task:
-
-### OPEN-13 — the default header/footer font
+every rule the table above applies.
 
 The runs no `&"…"`/`&nn` governs — ` `, `B`, `I`, the whole center and right header, the whole footer
-— are in **the Normal style's font at its size** (Calibri 11 → Carlito 11 here), which §11.4 states
-as provisional. The rig task FS-03's row names: author workbooks whose Normal font is Arial 10,
-Times New Roman 12, Aptos 11 and Calibri 11 (and a bold variant), each with a bare `&P` header, print
-each from desktop Excel to PDF, and measure the glyph size and family of the `1` on page 1. If the
-size or family does not follow the Normal font, `HeaderFooterComposer`'s default (its
-`_defaultFamily`/`_defaultSizePt`, read from `LayoutInputs.NormalFace`/`NormalSizePt`) is the one
-arm that moves, and §11.4's bullet and the OPEN-13 row are amended by that discovery PR — not by
-this fixture's.
+— are in **the first font of the workbook** (Calibri 11 → Carlito 11 here), which §11.4 has from Excel
+and `STY/workbook-themes` holds.
 
 ## Excel verdict
 

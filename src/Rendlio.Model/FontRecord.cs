@@ -75,11 +75,9 @@ public sealed record FontRecord(
     /// synthetic defaults: no typeface, no size, no colour, every toggle off.
     /// </summary>
     /// <remarks>
-    /// <b>No typeface and no size are invented.</b> §6.1 gives a workbook with no
-    /// <c>styles.xml</c> "xf 0 = General/default font/no fill/no border" and names neither a face
-    /// nor a size for that default font; picking one would be guessing at Excel's built-in
-    /// workbook font, which CONTRIBUTING.md's first hard rule forbids. What a font request with no face
-    /// resolves to physically is <c>Rendlio.Text</c>'s question, under its own W5xxx codes (§6.4).
+    /// <b>What a workbook's first font does not state is filled in where it is read</b> (§6.4): the body
+    /// typeface of its theme and 11 pt. So the record of a workbook that was read is this one only for a
+    /// font of its table after the first.
     /// </remarks>
     public static FontRecord Default { get; } = new(
         Name: null,

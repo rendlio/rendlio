@@ -530,13 +530,13 @@ public sealed class StyleRecordFixtureTests
         // all, which is the path that produces them.
         StyleTable table = StyleRun.Build(StylePackage.WithoutStyles()).Table;
 
-        table.Fonts.ShouldHaveSingleItem().ShouldBe(FontRecord.Default);
+        // The "default font" is the body typeface of the workbook's theme in 11 pt (§6.4).
+        table.Fonts.ShouldHaveSingleItem().Name.ShouldBe("Aptos Narrow");
+        table.ResolveFont(0).SizePt.ShouldBe(11.0);
         table.Borders.ShouldHaveSingleItem().ShouldBe(BorderRecord.None);
-        table.ResolveFont(0).ShouldBe(FontRecord.Default);
         table.ResolveBorder(0).ShouldBe(BorderRecord.None);
 
-        // "Default font" names no typeface and no size: §6.1 states neither, and inventing one
-        // would be guessing at Excel's built-in workbook font.
+        // The record itself still names neither: it is what a later font that states nothing holds.
         FontRecord.Default.Name.ShouldBeNull();
         FontRecord.Default.SizePt.ShouldBeNull();
         BorderRecord.None.IsDrawn.ShouldBeFalse();

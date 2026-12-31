@@ -17,10 +17,10 @@ namespace Rendlio.Layout;
 /// <see cref="CellFonts.NonBlank"/> and <see cref="CellFonts.Size"/>, and this type calls them.
 /// </para>
 /// <para>
-/// <b>The two fallbacks are FS-01 OPEN-32 (e)'s documented ones.</b> The family falls to
+/// <b>The two fallbacks are for a table that no workbook was read into.</b> The reader gives the first font a
+/// face and a size where the file leaves them out (FS-01 §6.4). In a table that states neither, the family falls to
 /// <see cref="FallbackFamily"/>, FS-06 §1 step 6's own end of the resolution chain, and the size to
-/// <see cref="FallbackSizePt"/>, the size of Excel's own default font. Neither arm is reachable from a workbook whose
-/// first font states a face and a size, which is every workbook a producer writes.
+/// <see cref="FallbackSizePt"/>, the size of Excel's own default font.
 /// </para>
 /// <para>
 /// Pure: a function of the style table alone. No clock, no culture, no randomness (FS-00 §3 R4).

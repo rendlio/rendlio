@@ -152,7 +152,7 @@ internal sealed class ConditionalFormattingReader
     /// <summary>Creates the reader for one sheet.</summary>
     /// <param name="report">The run accumulator.</param>
     /// <param name="theme">
-    /// The workbook's theme, or <see langword="null"/> when the package holds none — the
+    /// The workbook's theme, or <see langword="null"/> when the caller has none — the
     /// <c>@theme</c> half of FS-01 §6.7's ladder.
     /// </param>
     /// <param name="palette">The workbook's legacy palette (FS-01 §6.7.1).</param>

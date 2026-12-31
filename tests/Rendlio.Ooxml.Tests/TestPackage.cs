@@ -349,9 +349,10 @@ internal static class TestPackage
 
     /// <summary>A minimal workbook part in a given main namespace.</summary>
     /// <param name="mainNamespace">The root element's namespace; transitional by default.</param>
+    /// <param name="properties">What stands before the sheets, such as a <c>workbookPr</c>.</param>
     /// <returns>The part's content.</returns>
-    internal static string Workbook(string? mainNamespace = null) =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{mainNamespace ?? Main}" xmlns:r="{RelationshipsPrefix}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
+    internal static string Workbook(string? mainNamespace = null, string properties = "") =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{mainNamespace ?? Main}" xmlns:r="{RelationshipsPrefix}">{properties}<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
 
     /// <summary>A minimal worksheet part.</summary>
     /// <param name="content">What stands in it; <c>r:</c> is the relationships namespace.</param>

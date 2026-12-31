@@ -82,10 +82,9 @@ internal sealed class HeaderFooterSheetState
 /// divide at another word at another scale.
 /// </para>
 /// <para>
-/// <b>Fonts.</b> The default font, where a string sets none, is the Normal style's family at its size
-/// — §11.4's provisional rule, FS-03 <b>OPEN-13</b> — read from where the seam put it,
-/// <c>LayoutInputs.NormalFace</c> and <c>NormalSizePt</c>, family and size only: the toggles start
-/// clear and the default colour is FS-01 §6.7's text default, black. <c>scaleWithDoc</c> multiplies
+/// <b>Fonts.</b> The default font, where a string sets none, is the workbook's first font (§11.4): its
+/// family and size from where the seam put them, <c>LayoutInputs.NormalFace</c> and
+/// <c>NormalSizePt</c>, its colour and its marks from the style table. <c>scaleWithDoc</c> multiplies
 /// every size by <c>s/100</c>; clear, the sizes are the string's own. The shaping is FS-06
 /// §6's through the run's <see cref="TextShaper"/>, decorations FS-06 §8's through
 /// <see cref="TextDecorator"/>, and super/subscript FS-06 §7's through the run's
@@ -101,7 +100,7 @@ internal sealed class HeaderFooterSheetState
 /// </remarks>
 internal sealed class HeaderFooterComposer
 {
-    /// <summary>§11.4's default text colour where no <c>&amp;K</c> appears: FS-01 §6.7's text default.</summary>
+    /// <summary>§11.1 rule 6: the colour an <c>&amp;K</c> too near the end of the string goes back to, whatever the first font's.</summary>
     internal static Rgba DefaultColor => Rgba.Black;
 
     /// <summary>§11.4: how far the span stands off both edges of the paper under <c>alignWithMargins=0</c>.</summary>
@@ -128,6 +127,7 @@ internal sealed class HeaderFooterComposer
     private readonly PrintedGrid _grid;
     private readonly Action _checkpoint;
     private readonly ReportBuilder _report;
+    private readonly FontRecord _defaultFont;
     private readonly string _defaultFamily;
     private readonly double _defaultSizePt;
 
@@ -162,6 +162,7 @@ internal sealed class HeaderFooterComposer
         _grid = PrintedGrid.For(inputs.NormalFace, inputs.NormalSizePt);
         _checkpoint = () => inputs.Governor?.Checkpoint(PipelineStage.Layout);
         _report = report;
+        _defaultFont = inputs.Styles.ResolveFont(StyleTable.DefaultFontId);
         _defaultFamily = inputs.NormalFace.Requested.Family;
         _defaultSizePt = inputs.NormalSizePt;
     }
@@ -335,7 +336,7 @@ internal sealed class HeaderFooterComposer
     /// </summary>
     private List<HeaderFooterLine> Lines(IReadOnlyList<HeaderFooterToken> stream, HeaderFooterPage page, out HeaderFooterRunStyle end)
     {
-        var state = new RunState(_defaultFamily, _defaultSizePt);
+        var state = new RunState(_defaultFont, _defaultFamily, _defaultSizePt);
         List<HeaderFooterLine> lines = [];
         var line = new HeaderFooterLine(state.Style());
 
@@ -501,20 +502,28 @@ internal sealed class HeaderFooterComposer
     /// <summary>One shaped line, and the width it is aligned by.</summary>
     private sealed record PlacedLine(IReadOnlyList<PlacedPiece> Pieces, double AlignedPt);
 
-    /// <summary>§11.1's run state for one section: the bits its tokens set and flip.</summary>
-    private sealed class RunState(string defaultFamily, double defaultSizePt)
+    /// <summary>
+    /// §11.1's run state for one section: the bits its tokens set and flip, from those of the workbook's first
+    /// font (§11.4).
+    /// </summary>
+    private sealed class RunState(FontRecord defaultFont, string defaultFamily, double defaultSizePt)
     {
         private string? _family;
-        private bool _bold;
-        private bool _italic;
-        private bool _underline;
-        private bool _doubleUnderline;
-        private bool _strike;
-        private VertAlignKind _vertAlign;
+        private bool _bold = defaultFont.Bold;
+        private bool _italic = defaultFont.Italic;
+        private bool _strike = defaultFont.Strike;
+        private VertAlignKind _vertAlign = defaultFont.VertAlign;
+
+        private UnderlineKind _underline = defaultFont.Underline switch
+        {
+            UnderlineKind.None => UnderlineKind.None,
+            UnderlineKind.Double or UnderlineKind.DoubleAccounting => UnderlineKind.Double,
+            _ => UnderlineKind.Single,
+        };
 
         internal int? SizePt { get; set; }
 
-        internal Rgba Color { get; set; } = DefaultColor;
+        internal Rgba Color { get; set; } = defaultFont.Color ?? DefaultColor;
 
         internal void Font(HeaderFooterFontToken font)
         {
@@ -534,10 +543,13 @@ internal sealed class HeaderFooterComposer
                     _italic = !_italic;
                     break;
                 case HeaderFooterToggle.Underline:
-                    _underline = !_underline;
+                    // Measured: under a double line too, `&U` takes the line away.
+                    _underline = _underline == UnderlineKind.None ? UnderlineKind.Single : UnderlineKind.None;
                     break;
                 case HeaderFooterToggle.DoubleUnderline:
-                    _doubleUnderline = !_doubleUnderline;
+                    // After `&U` it is a state §11.1 does not word; the double line is drawn, since it is the
+                    // one that includes the other (OPEN-37).
+                    _underline = _underline == UnderlineKind.Double ? UnderlineKind.None : UnderlineKind.Double;
                     break;
                 case HeaderFooterToggle.Strikethrough:
                     _strike = !_strike;
@@ -560,10 +572,7 @@ internal sealed class HeaderFooterComposer
             SizePt ?? defaultSizePt,
             Color.Value,
             _vertAlign,
-
-            // Both underline toggles on at once is a state §11.1 does not word; the double rule is
-            // drawn, since it is the one that includes the other (OPEN-37).
-            _doubleUnderline ? UnderlineKind.Double : _underline ? UnderlineKind.Single : UnderlineKind.None,
+            _underline,
             _strike);
     }
 }

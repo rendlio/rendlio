@@ -210,13 +210,14 @@ internal static class WorksheetRun
                 DetectOnlyParts.Report(graph, builder);
                 MediaParts.Report(graph, builder);
 
-                workbook = WorkbookReader.Read(package, graph, governor, builder);
+                WorkbookParts read = WorkbookReader.ReadWithParts(package, graph, governor, builder);
+                workbook = read.Workbook;
 
                 // Read once for the workbook, not once per sheet: FS-04 §1 needs the sheet's CF
                 // colours resolved through FS-01 §6.7's ladder, whose @theme rung is this, and a
                 // per-sheet read would duplicate the part's own W1005/W2002 entries. The palette
                 // stays IndexedPalette.Default until the styles front lands `indexedColors`.
-                ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+                ResolvedTheme theme = ThemeReader.Read(package, graph, governor, builder, read.DefaultThemeVersion);
 
                 // One reader for the workbook and one table for every sheet: §5's W2009 is once
                 // per workbook, and §5's "references are shared" is what keeps a million cells of

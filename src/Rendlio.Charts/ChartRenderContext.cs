@@ -22,10 +22,8 @@ namespace Rendlio.Charts;
 /// <c>ChartFramePainterTests.The_painter_shapes_through_the_conversions_own_resolver</c> is the pin.
 /// </para>
 /// <para>
-/// <b><see cref="Theme"/> is nullable because a workbook may declare no theme part</b> (FS-01
-/// §6.7 rule 5, and <c>spec/fixtures/CHT/detect-families</c> is a package with none). What §4 and §7
-/// then paint is FS-05 <b>OPEN-32</b>; <see cref="SeriesPalette"/> and <see cref="ChartRenderer"/>
-/// carry the documented fallback.
+/// <b><see cref="Theme"/> is nullable for a caller that has none.</b> A workbook that was read always has one
+/// (FS-01 §6.7.3); <see cref="SeriesPalette"/> and <see cref="ChartRenderer"/> carry the fallback.
 /// </para>
 /// <para>
 /// <b><see cref="Report"/> is written from the plan and never from the paint</b> (FS-00 §3 R2). A
@@ -35,7 +33,7 @@ namespace Rendlio.Charts;
 /// </remarks>
 /// <param name="Fonts">The conversion's font resolver (FS-06 §1).</param>
 /// <param name="Shaper">The conversion's shaper — the same one the sheet's cells shape through.</param>
-/// <param name="Theme">The workbook's resolved theme, or <see langword="null"/> when it declares none.</param>
+/// <param name="Theme">The workbook's resolved theme, or <see langword="null"/> when the caller has none.</param>
 /// <param name="NumberFormats">FS-02's engine, for §5's axis labels.</param>
 /// <param name="Culture">The run's culture (FS-02 §1), for the same.</param>
 /// <param name="Date1904">The workbook's epoch (FS-02 §9), for the same.</param>
