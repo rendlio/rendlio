@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Rendlio.Engine;
@@ -17,6 +18,10 @@ namespace Rendlio.Recalc.Native.Tests;
 /// </remarks>
 public sealed partial class ConversionTests
 {
+    /// <summary>One cell of the chart, in points: what two rectangles differ by that are one cell apart in size.</summary>
+    private const double CellWidthPt = 52.08;
+    private const double CellHeightPt = 15.24;
+
     [Fact]
     public void A_converted_Gantt_chart_has_its_four_formula_rules_evaluated()
     {
@@ -34,7 +39,8 @@ public sealed partial class ConversionTests
     /// <summary>
     /// What a person looks for in the PDF: the today line, the weekends, the bars and the rule over two
     /// areas. The numbers are the cells that Excel computed TRUE in the workbook's helper block, the
-    /// earlier rule first, as the fixture's README has them.
+    /// earlier rule first, as the fixture's README has them. Neighbours of one colour are one rectangle, so
+    /// what is counted is the cells that a rectangle covers.
     /// </summary>
     [Theory]
     [InlineData("1.0000 0.0000 0.0000", 12, "the today line")]
@@ -59,7 +65,7 @@ public sealed partial class ConversionTests
                 }
                 else if (current == colour)
                 {
-                    filled++;
+                    filled += Cells(match.Groups["width"], CellWidthPt) * Cells(match.Groups["height"], CellHeightPt);
                 }
             }
         }
@@ -103,7 +109,11 @@ public sealed partial class ConversionTests
         TheEngine(report, prepared: 4, refused: 1);
     }
 
-    [GeneratedRegex(@"(?<colour>\S+ \S+ \S+) rg\s|\sre f\s")]
+    /// <summary>How many cells lie along one side of a rectangle, which is a little longer than they are.</summary>
+    private static int Cells(Group side, double cellPt) =>
+        (int)Math.Round(double.Parse(side.Value, CultureInfo.InvariantCulture) / cellPt);
+
+    [GeneratedRegex(@"(?<colour>\S+ \S+ \S+) rg\s|(?<width>\S+) (?<height>\S+) re f\s")]
     private static partial Regex ColourOrRectangle();
 
     private static void TheEngine(CompatibilityReport report, int prepared, int refused)
