@@ -72,7 +72,7 @@ What does not work yet, or is not built:
   A font of your own that has the letters helps: 1.0.2 uses it only where the workbook names it; after
   1.0.2 it is found in the folder you give with `--fonts-dir`, or on your computer with
   `--use-system-fonts`, whatever the workbook names, and font collections (`.ttc`) are read. The report
-  names the font that was used, or the letters that no font has;
+  names the font that was used, or the cells with letters that no font has;
 - row numbers and column letters are left out where a sheet asks to print them; the report names it;
 - **of the charts, 1.0.2 draws only flat column, bar and line charts.** The current source draws pie,
   area and scatter charts too, and a 3-D pie as a flat one. Any other kind, such as a doughnut, a radar

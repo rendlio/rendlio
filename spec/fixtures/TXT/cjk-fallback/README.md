@@ -5,7 +5,8 @@ font of the user's, whatever its name; and §1's font collections.
 
 **Feature ids** `F-TXT-cjk`.
 
-**Warning codes** `W5010` (warn) with the folder; `W5006` and `W5004` (warn) without it.
+**Warning codes** `W5010` (warn) with the folder, and beside it `W5006` and `W5004` (warn) for the one
+character no font has; without the folder those two for every cell with such letters.
 
 An ordinary list: every cell is in Calibri, which has no Chinese, Japanese or Korean letter, and the workbook
 names no font that has. `TXT/cjk-detect` is the other case, a workbook that names the font itself.
