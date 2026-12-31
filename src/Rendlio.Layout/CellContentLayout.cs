@@ -2832,6 +2832,7 @@ internal sealed class CellContentLayout
         private readonly List<StyledRun?> _feeds;
         private readonly CellAdvances _advances;
         private readonly double _sizePt;
+        private List<CellLine>? _written;
 
         private Pieces(
             List<List<Piece>> lines,
@@ -2889,8 +2890,8 @@ internal sealed class CellContentLayout
         /// <summary>How many lines §8.5 divided the display into — never fewer than one.</summary>
         internal int LineCount => _lines.Count;
 
-        /// <summary>What each line is written in, in order.</summary>
-        internal List<CellLine> Lines() =>
+        /// <summary>What each line is written in, in order. Built once: it is asked for line by line.</summary>
+        internal List<CellLine> Lines() => _written ??=
         [
             .. _lines.Select((line, index) => new CellLine(
                 [.. line.Where(static piece => piece.Segment >= 0).SelectMany(piece => Segments[piece.Segment])],
