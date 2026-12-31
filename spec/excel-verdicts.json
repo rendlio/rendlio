@@ -1314,14 +1314,6 @@
       "excelBuild": "16.0.20625"
     },
     {
-      "path": "spec/fixtures/NUM/color-numbers/input.xlsx",
-      "sha256": "782f082a73ce57b41da376f0e5c5528264b5f92f350f5155c62332462d99fcbb",
-      "verdict": "opens",
-      "unsafeToProbe": false,
-      "evidence": "spec/fixtures/NUM/color-numbers/README.md §\"Excel verdict\" — an ordinary readable workbook: the 56 numbered colours, and a colour in one section of several, over numbers, texts, booleans and an error. Nothing in it is meant to be refused.",
-      "excelBuild": "16.0.20625"
-    },
-    {
       "path": "spec/fixtures/NUM/colors/input.xlsx",
       "sha256": "e75c17b5e9a19fc01e52dfae82b91b968e904b3010dd53e43f29441531c121be",
       "verdict": "opens",
@@ -2215,6 +2207,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/numfmt-builtin-ids/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.3 numFmt id plumbing; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/numfmt-colors/input.xlsx",
+      "sha256": "782f082a73ce57b41da376f0e5c5528264b5f92f350f5155c62332462d99fcbb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/numfmt-colors/README.md §\"Excel verdict\" — an ordinary readable workbook: the 56 numbered colours, and a colour in one section of several, over numbers, texts, booleans and an error. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/STY/pattern-fills-all/input.xlsx",

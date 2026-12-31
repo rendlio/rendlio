@@ -1,4 +1,4 @@
-# NUM/color-numbers
+# STY/numfmt-colors
 
 **Exercises:** FS-02 §14: `[Color1]` to `[Color56]` under the default palette, and whose colour a cell takes
 when a code has several sections.

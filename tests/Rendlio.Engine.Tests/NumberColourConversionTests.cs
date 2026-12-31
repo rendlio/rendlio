@@ -5,7 +5,7 @@ using Rendlio.Ir;
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// The colours a number format gives, on the page (FS-02 §14): <c>NUM/color-numbers</c> under the default
+/// The colours a number format gives, on the page (FS-02 §14): <c>STY/numfmt-colors</c> under the default
 /// palette and <c>NUM/colors</c> under a palette of its own.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace Rendlio.Engine.Tests;
 /// </remarks>
 public sealed class NumberColourConversionTests
 {
-    private const string Numbered = "NUM/color-numbers";
+    private const string Numbered = "STY/numfmt-colors";
     private const string OwnPalette = "NUM/colors";
 
     /// <summary>The colour of the cells' font, which a format without a colour leaves alone.</summary>
