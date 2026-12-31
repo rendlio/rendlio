@@ -281,6 +281,40 @@ public sealed class CellSpillTests
     }
 
     [Fact]
+    public void A_run_of_hidden_columns_gone_over_at_once_changes_no_answer()
+    {
+        // Every choice of hidden columns beside the third of six, every page and range, and a text of every length.
+        Row row = TestSheets.PlainRow(1, TestSheets.Text("C1", "a text"), TestSheets.Text("F1", "stops it"));
+        foreach (int mask in Enumerable.Range(0, 64).Where(static mask => (mask & 0b100) == 0))
+        {
+            var plain = new SheetGrid(
+                [.. Enumerable.Range(1, 6).Select(index => (mask >> (index - 1) & 1) == 1
+                    ? new ColMetric(index, 0.0, Hidden: true)
+                    : new ColMetric(index, WidthPt, Hidden: false))],
+                [new RowMetric(1, 15.0, Hidden: false, AutoGrown: false)],
+                WidthPt,
+                15.0,
+                MdwPx: 7);
+            SheetGrid grid = plain with { Shown = new ShownColumns(column => CellContentLayout.ColumnWidth(plain, column)) };
+            for (int first = 1; first <= 3; first++)
+            {
+                for (int last = 3; last <= 6; last++)
+                {
+                    for (int end = last; end <= 6; end++)
+                    {
+                        for (double over = 0.0; over < 4.0 * WidthPt; over += WidthPt / 2.0)
+                        {
+                            CellSite one = Site(row, 3, last, first, grid: plain, trimmed: new PageBand(1, end));
+                            CellSpill.Extend(one with { Grid = grid }, Both, over, over)
+                                .ShouldBe(CellSpill.Extend(one, Both, over, over), $"{mask:b6}, page {first} to {last}, range to {end}, {over} pt");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Arguments_are_guarded()
     {
         Should.Throw<ArgumentNullException>(() => CellSpill.Applies(null!, ValueClass.Text, merged: false, hasValue: true));

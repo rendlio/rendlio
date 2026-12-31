@@ -616,7 +616,9 @@ internal sealed class PageContent : IDisposable
         // From the cell to the band, given up as soon as the text cannot be as long as that.
         double longestPt = LongestPt(text, format);
         double betweenPt = 0.0;
-        for (int column = cell.Ref.Col1 - step; column != edge; column -= step)
+        for (int column = CellContentLayout.NextShown(grid, cell.Ref.Col1 - step, -step);
+            (edge - column) * step < 0;
+            column = CellContentLayout.NextShown(grid, column - step, -step))
         {
             betweenPt += CellContentLayout.ColumnWidth(grid, column);
             if (betweenPt > longestPt)
@@ -721,12 +723,14 @@ internal sealed class PageContent : IDisposable
     {
         int last = area.To.Col1;
         double leftOfLast = 0.0;
-        for (int column = cell.Ref.Col1; column < last; column++)
+        for (int column = cell.Ref.Col1; column < last; column = CellContentLayout.NextShown(grid, column + 1, step: 1))
         {
             leftOfLast += CellContentLayout.ColumnWidth(grid, column);
         }
 
-        for (int column = cell.Ref.Col1 + 1; column <= last; column++)
+        for (int column = CellContentLayout.NextShown(grid, cell.Ref.Col1 + 1, step: 1);
+            column <= last;
+            column = CellContentLayout.NextShown(grid, column + 1, step: 1))
         {
             if (merges.Covering(row.Index1, column) is not null
                 || (CenterContinuousRuns.CellAt(row, column) is { Value: not CellValue.Blank } && CellContentLayout.ColumnWidth(grid, column) > 0.0))

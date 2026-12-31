@@ -62,6 +62,7 @@ pub mod shape;
 pub mod wire;
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::os::raw::{c_int, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::AtomicU64;
@@ -601,6 +602,33 @@ pub unsafe extern "C" fn rendlio_recalc_v1_load_workbook(
     })
 }
 
+/// How many rows the engine keeps together in one piece of a column (`chunk_rows` of its sheets).
+const PIECE: u32 = 32 * 1024;
+
+/// Readies a sheet for values at these places, and says for how many cells the engine keeps something.
+///
+/// It makes a new column as high as the sheet is by then, and every column higher with each further row.
+/// One stray letter in the last cell takes a byte for each of 17,179,869,184 cells, and one at the end of
+/// a row of a long list takes minutes. In a sheet of more than one piece of rows it keeps only the pieces
+/// with a value in them. Where those are less, the sheet is given its last row before its first value.
+fn ready(wb: &mut Workbook, sheet: &str, places: &[(u32, u32)]) -> u64 {
+    let last = places.iter().map(|&(row, _)| row).max().unwrap_or(1);
+    let high = |piece: u32| u64::from(PIECE.min(last.saturating_sub(piece * PIECE)));
+    let pieces: HashSet<(u32, u32)> =
+        places.iter().map(|&(row, col)| (row.saturating_sub(1) / PIECE, col)).collect();
+    let first = pieces.iter().filter(|&&(piece, _)| piece == 0);
+    let wide = first.clone().map(|&(_, col)| col).max().unwrap_or(1);
+    let whole = u64::from(wide) * high(0);
+    let parts = first.count() as u64 * u64::from(PIECE);
+    if parts < whole {
+        for row in [1, last.max(PIECE + 1)] {
+            wb.set_value(sheet, row, 1, LiteralValue::Empty).ok();
+        }
+    }
+    let below = pieces.iter().filter(|&&(piece, _)| piece > 0);
+    whole.min(parts) + below.map(|&(piece, _)| high(piece)).sum::<u64>()
+}
+
 fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     let mut r = wire::Reader::new(blob);
     r.expect_magic(wire::MAGIC_WORKBOOK)?;
@@ -643,6 +671,7 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
     let sheet_count = r.u32()? as usize;
     let mut sheet_names = Vec::new();
     let mut held = Vec::new();
+    let mut room = 0u64;
     for _ in 0..sheet_count {
         let name = r.string()?;
         wb.add_sheet(&name).ok();
@@ -658,10 +687,21 @@ fn load_workbook(e: &Engine, blob: &[u8]) -> Result<WorkbookHandle, ShimError> {
         }
         let pool_len = r.u32()? as usize;
         let pool = r.bytes(pool_len)?;
+        let mut places = Vec::with_capacity(n);
+        for _ in 0..n {
+            places.push((r.u32()?, r.u32()?));
+        }
+        // Asked before the engine keeps any of it, and over all sheets: ten thousand values far from each other
+        // are a file of 30 KB.
+        room += ready(&mut wb, &name, &places);
+        if room > evaluate::WIDEST {
+            return Err(ShimError {
+                code: ERR_LIMIT,
+                message: format!("the values of {name} lie too far apart to be read"),
+            });
+        }
         let mut filled = Vec::with_capacity(n);
-        for i in 0..n {
-            let row = r.u32()?;
-            let col = r.u32()?;
+        for (i, &(row, col)) in places.iter().enumerate() {
             let text = || -> Result<&str, ShimError> {
                 let (a, z) = (offs[i], offs[i + 1]);
                 if z < a || z > pool.len() {

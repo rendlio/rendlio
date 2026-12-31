@@ -61,7 +61,7 @@ internal sealed class TextReach : ITextReach
     private Sheet? _sheet;
     private MergeIndex _merges = MergeIndex.Empty;
     private SheetColumnWidths? _columns;
-    private int _lastShown;
+    private ShownColumns? _shown;
     private bool _listedRowsKeepTheDefault;
 
     /// <summary>Binds the seam to one conversion's inputs, culture and date system.</summary>
@@ -158,21 +158,17 @@ internal sealed class TextReach : ITextReach
     {
         int last = own;
         double left = reachPx - WidthPx(own);
-        for (int column = own + 1; left > 0.0 && column <= _lastShown; column++)
+        for (int column = _shown!.From(own + 1, step: 1);
+            left > 0.0 && column <= CellRef.MaxColumn;
+            column = _shown.From(column + 1, step: 1))
         {
-            int width = WidthPx(column);
-            if (width == 0)
-            {
-                continue;
-            }
-
             if (_merges.Covering(row.Index1, column) is not null)
             {
                 break;
             }
 
             last = column;
-            left -= width;
+            left -= WidthPx(column);
         }
 
         return last;
@@ -224,11 +220,7 @@ internal sealed class TextReach : ITextReach
             _merges = new MergeIndex(sheet.Merges);
             _columns = new SheetColumnWidths(sheet, _printed);
             _listedRowsKeepTheDefault = RowAutoHeight.ListedRowsKeepTheDefault(sheet);
-            _lastShown = CellRef.MaxColumn;
-            while (_lastShown > 1 && WidthPx(_lastShown) == 0)
-            {
-                _lastShown--;
-            }
+            _shown = new ShownColumns(column => WidthPx(column));
         }
     }
 }

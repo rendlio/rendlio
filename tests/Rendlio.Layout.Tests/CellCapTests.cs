@@ -7,7 +7,7 @@ using static Rendlio.Layout.Tests.TestSheets;
 namespace Rendlio.Layout.Tests;
 
 /// <summary>
-/// FS-12 §5's cell cap (<c>RENDLIO_MAX_CELLS</c>, W8108) over what the pages draw: <c>SEC/cells-cap</c> holds two
+/// FS-12 §5's cell cap (<c>RENDLIO_MAX_CELLS</c>, W8108) over the cells of the pages: <c>SEC/cells-cap</c> holds two
 /// cells and asks for 60,014,592 on its pages, and is refused before one of them exists.
 /// </summary>
 /// <remarks>The cells a file states are the parse's to count: <c>WorksheetReaderTests</c>.</remarks>
@@ -77,23 +77,43 @@ public sealed class CellCapTests
     }
 
     [Fact]
-    public void A_repeated_title_row_is_counted_on_every_page_that_repeats_it_and_a_hidden_row_on_none()
+    public void A_repeated_title_row_is_counted_on_every_page_that_repeats_it()
     {
-        // Three pages of a column of 135 rows, whose first row stands on all three; then two rows are hidden.
-        Sheet sheet = Rows("First", 0, 135);
+        // Three pages of a column of 135 rows, whose first row stands on all three.
         WorkbookModel titled = Model(
-            [Name(DefinedName.PrintTitles, NameAreaKind.RowRange, Range("A1", "XFD1"))], sheet);
-        WorkbookModel hidden = Model(
-            [],
-            sheet with { Rows = [sheet.Rows[0], HiddenRow(2), HiddenRow(3), sheet.Rows[^1]] });
+            [Name(DefinedName.PrintTitles, NameAreaKind.RowRange, Range("A1", "XFD1"))], Rows("First", 0, 135));
 
         Pages(titled, 137).ShouldBe(3);
         Should.Throw<ResourceLimitException>(() => Pages(titled, 136));
-        Pages(hidden, 133).ShouldBe(3);
-        Should.Throw<ResourceLimitException>(() => Pages(hidden, 132));
     }
 
-    /// <summary>The pages of a workbook under a cap on the cells they draw.</summary>
+    [Fact]
+    public void A_cell_is_counted_while_its_row_or_its_column_is_shown_and_not_when_both_are_hidden()
+    {
+        // A1:J7 with columns D to I and rows 3 to 5 hidden: four rows of ten cells, and four columns in the three
+        // hidden rows.
+        Sheet sheet = Of(
+            [
+                PlainRow(1, TestSheets.Text("A1", "x")),
+                HiddenRow(3),
+                HiddenRow(4),
+                HiddenRow(5),
+                PlainRow(7, TestSheets.Text("J7", "x")),
+            ],
+            columns: [HiddenColumns(4, 9)],
+            name: "First") with
+        {
+            Format = FifteenPointRows,
+        };
+        WorkbookModel workbook = Model(
+            [Name(DefinedName.PrintArea, NameAreaKind.Rectangle, Range("A1", "J7"))], sheet);
+
+        Pages(workbook, (4 * 10) + (4 * 3)).ShouldBe(1);
+        Should.Throw<ResourceLimitException>(() => Pages(workbook, 51)).Message
+            .ShouldBe("W8108: Cells on the pages total 52; limit is 51 (RENDLIO_MAX_CELLS)");
+    }
+
+    /// <summary>The pages of a workbook under a cap on their cells.</summary>
     private static int Pages(WorkbookModel workbook, long cap)
     {
         var builder = new ReportBuilder(LayoutEngineRun.Messages);

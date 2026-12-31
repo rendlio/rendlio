@@ -6,7 +6,7 @@ namespace Rendlio.Layout;
 /// <summary>
 /// The workbook-total page budget of FS-12 §5 (<c>RENDLIO_MAX_PAGES</c>, W8113), spent by FS-03
 /// §6.3's pagination: one print area's <c>strips × bands</c> at a time, before the area's pages exist. It also
-/// counts the cells those pages draw, against <c>RENDLIO_MAX_CELLS</c> (W8108).
+/// counts the cells of those pages, against <c>RENDLIO_MAX_CELLS</c> (W8108).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,7 +48,7 @@ namespace Rendlio.Layout;
 /// them, and a column that is formatted as a whole paints every one: ten million filled cells on 12 pages take
 /// 1.9 GB of memory for a file of 2 KB. No other limit sees them, because nobody states them: the parse counts
 /// the cells of the file, and an empty one is none. So <see cref="CommitCells"/> is charged as well, with the
-/// cells that have width and height, before the first of an area's pages is built.
+/// cells that have width or height, before the first of an area's pages is built.
 /// </para>
 /// <para>
 /// <b>Not graceful.</b> FS-04 §8's caps skip the remaining rules and let the conversion continue;
@@ -75,7 +75,7 @@ internal sealed class PageBudget
     /// <summary>Creates a budget.</summary>
     /// <param name="limit">The cap, normally <see cref="ResourceLimits.MaxPages"/> from the run's registry.</param>
     /// <param name="cellLimit">
-    /// The cap on the cells the pages draw, normally <see cref="ResourceLimits.MaxUsedRangeCells"/>; none unless
+    /// The cap on the cells of the pages, normally <see cref="ResourceLimits.MaxUsedRangeCells"/>; none unless
     /// it is given.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A limit is negative.</exception>
@@ -128,10 +128,10 @@ internal sealed class PageBudget
     }
 
     /// <summary>
-    /// Adds the cells one print area's pages draw to the workbook total, testing it on the way in — called with
+    /// Adds the cells of one print area's pages to the workbook total, testing it on the way in — called with
     /// <see cref="Cells"/> before the first of those pages is built.
     /// </summary>
-    /// <param name="cells">The cells, each once for every page that draws it.</param>
+    /// <param name="cells">The cells, each once for every page it is on.</param>
     /// <param name="area">The area, for the report.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cells"/> is negative.</exception>
     /// <exception cref="ResourceLimitException">
@@ -153,21 +153,28 @@ internal sealed class PageBudget
     }
 
     /// <summary>
-    /// The cells one area's pages draw: on every page its shown rows times its shown columns, title bands
-    /// included (<see cref="PaginationAxis.Drawn"/>).
+    /// The cells of one area's pages: on every page those of its shown rows and those of its shown columns, title
+    /// bands included (<see cref="PaginationAxis.OnPages"/>).
     /// </summary>
-    /// <param name="columns">The shown columns, summed over the strips.</param>
-    /// <param name="rows">The shown rows, summed over the bands.</param>
+    /// <remarks>
+    /// A cell in a hidden column of a shown row draws nothing, but it is gone over with its row, and where the
+    /// gridlines are printed the line beside it is drawn: four hundred thousand rows with all columns hidden between
+    /// the first and the last are a file of 2 KB, and took all memory. One that is hidden both ways costs nothing.
+    /// </remarks>
+    /// <param name="columns">The shown columns and all columns, summed over the strips.</param>
+    /// <param name="rows">The shown rows and all rows, summed over the bands.</param>
     /// <returns>
-    /// The product, at most <see cref="long.MaxValue"/>: titles of a million rows on each of a million pages are
+    /// The number, at most <see cref="long.MaxValue"/>: titles of a million rows on each of a million pages are
     /// more than a <see cref="long"/> holds, and a number that wrapped would pass the cap.
     /// </returns>
-    /// <exception cref="ArgumentOutOfRangeException">Either count is negative.</exception>
-    internal static long Cells(long columns, long rows)
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative, or more are shown than there are.</exception>
+    internal static long Cells((long Shown, long All) columns, (long Shown, long All) rows)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(columns);
-        ArgumentOutOfRangeException.ThrowIfNegative(rows);
-        return Saturated((Int128)columns * rows);
+        ArgumentOutOfRangeException.ThrowIfNegative(columns.Shown, nameof(columns));
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns.All, columns.Shown, nameof(columns));
+        ArgumentOutOfRangeException.ThrowIfNegative(rows.Shown, nameof(rows));
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows.All, rows.Shown, nameof(rows));
+        return Saturated(((Int128)columns.All * rows.Shown) + ((Int128)columns.Shown * (rows.All - rows.Shown)));
     }
 
     private static long Saturated(Int128 cells) => cells > long.MaxValue ? long.MaxValue : (long)cells;

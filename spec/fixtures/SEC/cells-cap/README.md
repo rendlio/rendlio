@@ -1,7 +1,7 @@
 # SEC/cells-cap
 
 **Exercises:** FS-12 §5 — the cell cap (`RENDLIO_MAX_CELLS`, default 50,000,000), in its second total: the
-cells the pages draw. Threat **T9** (huge used range: dimension spoofing, 1M-row sheets).
+cells of the pages. Threat **T9** (huge used range: dimension spoofing, 1M-row sheets).
 
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 

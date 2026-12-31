@@ -173,7 +173,7 @@ internal static class SheetPaginator
     /// FS-12 §5's page budget for the run (<c>RENDLIO_MAX_PAGES</c>), charged with each area's page
     /// count before that area's pages are built. One instance per workbook, because the cap is a
     /// workbook total — <see cref="LayoutEngine"/> creates it once per <see cref="ILayoutEngine.Layout"/>. The
-    /// cells those pages draw (<c>RENDLIO_MAX_CELLS</c>) are charged to it as well.
+    /// cells of those pages (<c>RENDLIO_MAX_CELLS</c>) are charged to it as well.
     /// </param>
     /// <param name="gridBudget">
     /// FS-12 §5's grid budget for the run (<c>RENDLIO_MAX_GRID_ENTRIES</c>), charged with the rows and
@@ -202,7 +202,7 @@ internal static class SheetPaginator
     /// <exception cref="ResourceLimitException">
     /// The print areas' grids pass FS-12 §5's grid cap — W8114, thrown before any grid of this sheet
     /// exists — or the workbook's page count passes its page cap — W8113, thrown before any page of the
-    /// breaching area exists — or those pages draw more cells than its cell cap allows — W8108, at the same
+    /// breaching area exists — or those pages have more cells than its cell cap allows — W8108, at the same
     /// moment. All <c>resource-limit</c>, exit 4.
     /// </exception>
     internal static SheetPages Paginate(
@@ -344,11 +344,15 @@ internal static class SheetPaginator
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
                     gridRange);
-            SheetGrid grid = (fullSize with
+            SheetGrid placed = (fullSize with
             {
                 WidthBeside = column => beside.Value.At(column).WidthPt,
                 BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
             }).AtScale(setup.ScalePercent);
+            SheetGrid grid = placed with
+            {
+                Shown = new ShownColumns(column => CellContentLayout.ColumnWidth(placed, column)),
+            };
             var columns = PaginationAxis.Columns(grid, area, titles.Columns);
             var rows = PaginationAxis.Rows(grid, area, titles.Rows);
 
@@ -403,9 +407,9 @@ internal static class SheetPaginator
             long pageCount = PageBudget.Pages(strips.Count, bands.Count);
             pageBudget.Commit(pageCount - (floors?[index] ?? 0L), place);
 
-            // And the cells those pages draw, on the same terms: a file can ask for few pages and for many
+            // And the cells of those pages, on the same terms: a file can ask for few pages and for many
             // million cells on them (FS-12 §2 T9).
-            pageBudget.CommitCells(PageBudget.Cells(columns.Drawn(strips), rows.Drawn(bands)), place);
+            pageBudget.CommitCells(PageBudget.Cells(columns.OnPages(strips), rows.OnPages(bands)), place);
 
             report.Add(Features.F_LAY_Pagination, FeatureStatus.Rendered, place);
             areas.Add(new AreaPages(

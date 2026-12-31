@@ -264,29 +264,35 @@ internal sealed class PaginationAxis
     }
 
     /// <summary>
-    /// How many entries of the axis its pages draw: those with an extent, and before them the repeated title
-    /// entries on every page that begins after the titles. A hidden one is not drawn and not counted.
+    /// How many entries of the axis are on its pages: those of each band, and before them the repeated title entries
+    /// on every page that begins after the titles.
     /// </summary>
     /// <param name="bands">The bands <see cref="Split"/> cut.</param>
-    /// <returns>The sum over the bands.</returns>
+    /// <returns>The sum over the bands: of the entries with an extent, and of all, the hidden ones among them.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="bands"/> is <see langword="null"/>.</exception>
-    internal long Drawn(IReadOnlyList<PageBand> bands)
+    internal (long Shown, long All) OnPages(IReadOnlyList<PageBand> bands)
     {
         ArgumentNullException.ThrowIfNull(bands);
 
         long titles = _titles.LongCount(static extent => extent > 0.0);
-        long drawn = 0;
+        long shown = 0;
+        long all = 0;
         foreach (PageBand band in bands)
         {
             for (int index = band.First; index <= band.Last; index++)
             {
-                drawn += _extents[index - _first] > 0.0 ? 1 : 0;
+                shown += _extents[index - _first] > 0.0 ? 1 : 0;
             }
 
-            drawn += RepeatsTitles(band.First) ? titles : 0;
+            all += band.Count;
+            if (RepeatsTitles(band.First))
+            {
+                shown += titles;
+                all += _titles.Length;
+            }
         }
 
-        return drawn;
+        return (shown, all);
     }
 
     /// <summary>The sum of a band's extents in sheet-space points — a strip's width or a band's height.</summary>

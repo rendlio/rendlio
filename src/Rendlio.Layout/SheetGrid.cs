@@ -110,6 +110,12 @@ public sealed record SheetGrid(
     /// </summary>
     internal Func<int, double>? BaselineOf { get; init; }
 
+    /// <summary>
+    /// The next shown column on either side of another, for the texts that run on over hidden ones;
+    /// <see langword="null"/> where no page is placed on the grid.
+    /// </summary>
+    internal ShownColumns? Shown { get; init; }
+
     /// <summary>The grid of a page printed at a scale (§5.3): every column and row a whole number of printer pixels there.</summary>
     /// <param name="scalePercent">The scale.</param>
     /// <returns>This grid at 100 %, else one whose widths and heights are the scaled page's, in points at 100 %.</returns>
@@ -120,5 +126,6 @@ public sealed record SheetGrid(
             Cols = [.. Cols.Select(column => column with { WidthPt = PrintedGrid.AtScale(column.WidthPt, scalePercent) })],
             Rows = [.. Rows.Select(row => row with { HeightPt = PrintedGrid.AtScale(row.HeightPt, scalePercent) })],
             WidthBeside = WidthBeside is Func<int, double> width ? column => PrintedGrid.AtScale(width(column), scalePercent) : null,
+            Shown = null,
         };
 }

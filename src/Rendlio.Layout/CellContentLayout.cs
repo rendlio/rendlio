@@ -2662,6 +2662,9 @@ internal sealed class CellContentLayout
         return at >= 0 && at < grid.Cols.Count ? grid.Cols[at].WidthPt : grid.WidthBeside?.Invoke(column) ?? 0.0;
     }
 
+    /// <summary>The column a walk over a row goes on with: the first shown one from this on, where the grid knows it.</summary>
+    internal static int NextShown(SheetGrid grid, int column, int step) => grid.Shown?.From(column, step) ?? column;
+
     private static bool HasFill(IReadOnlyList<OutSegment> segments)
     {
         foreach (OutSegment segment in segments)

@@ -121,9 +121,13 @@ public sealed class PageBudgetTests
     public void A_number_of_cells_past_a_long_is_refused_and_does_not_wrap()
     {
         // 2^34 pages, each with title bands of 2^34 cells: the product wraps to nothing in 64 bits.
-        long many = PageBudget.Cells(1L << 34, 1L << 34);
+        long many = PageBudget.Cells((1L << 34, 1L << 34), (1L << 34, 1L << 34));
         many.ShouldBe(long.MaxValue);
-        PageBudget.Cells(3, 5).ShouldBe(15);
+        PageBudget.Cells((3, 3), (5, 5)).ShouldBe(15);
+
+        // Of ten columns and seven rows, three and five shown: five whole rows, and the three columns in the others.
+        PageBudget.Cells((3, 10), (5, 7)).ShouldBe((5 * 10) + (3 * 2));
+        PageBudget.Cells((0, 10), (0, 7)).ShouldBe(0);
 
         // And so does a sum, under a cap set as high as it goes.
         var budget = new PageBudget(1, long.MaxValue);
@@ -187,8 +191,10 @@ public sealed class PageBudgetTests
         Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Pages(1, -1));
         Should.Throw<ArgumentOutOfRangeException>(() => new PageBudget(10, -1));
         Should.Throw<ArgumentOutOfRangeException>(() => new PageBudget(10).CommitCells(-1));
-        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells(-1, 1));
-        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells(1, -1));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells((-1, 1), (1, 1)));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells((2, 1), (1, 1)));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells((1, 1), (-1, 1)));
+        Should.Throw<ArgumentOutOfRangeException>(() => PageBudget.Cells((1, 1), (2, 1)));
         Should.Throw<ArgumentNullException>(() => PageBudget.For(null!));
     }
 }

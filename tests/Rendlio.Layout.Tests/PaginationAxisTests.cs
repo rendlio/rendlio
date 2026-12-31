@@ -223,27 +223,27 @@ public sealed class PaginationAxisTests
     }
 
     [Fact]
-    public void What_the_pages_draw_is_every_shown_entry_and_the_titles_again_on_each_page_behind_them()
+    public void What_is_on_the_pages_is_every_entry_and_the_titles_again_on_each_page_behind_them()
     {
         // Columns 1 and 2 are the titles and 2 is hidden; 4 is hidden too. Of 40 pt each, two fit a strip. Strip 1
-        // holds 1 to 3 and draws two, strips 2 and 3 draw one each and title column 1 before it.
+        // holds 1 to 3 and shows two, strips 2 and 3 show one each and title column 1 before it.
         var titled = PaginationAxis.Of([40.0, 0.0, 40.0, 0.0, 40.0, 40.0], first: 1, titles: new PageBand(1, 2));
         IReadOnlyList<PageBand> strips = titled.Split(100.0, 100, NoBreaks, oversize: null);
 
         strips.Count.ShouldBe(3);
-        titled.Drawn(strips).ShouldBe(2 + (1 + 1) + (1 + 1));
+        titled.OnPages(strips).ShouldBe((2 + (1 + 1) + (1 + 1), 6 + 2 + 2));
 
         // Without titles each shown entry once, however many pages there are.
         var plain = PaginationAxis.Of([40.0, 0.0, 40.0, 0.0, 40.0, 40.0], first: 1);
-        plain.Drawn(plain.Split(100.0, 100, NoBreaks, oversize: null)).ShouldBe(4);
-        plain.Drawn(plain.Split(40.0, 100, NoBreaks, oversize: null)).ShouldBe(4);
+        plain.OnPages(plain.Split(100.0, 100, NoBreaks, oversize: null)).ShouldBe((4, 6));
+        plain.OnPages(plain.Split(40.0, 100, NoBreaks, oversize: null)).ShouldBe((4, 6));
 
-        // Titles that stand before the area are drawn on every page of it.
+        // Titles that stand before the area are on every page of it.
         var before = PaginationAxis.Of(
             [40.0, 40.0], first: 5, titles: new PageBand(1, 3), titleExtents: [25.0, 0.0, 15.0]);
-        before.Drawn(before.Split(100.0, 100, NoBreaks, oversize: null)).ShouldBe(2 * (1 + 2));
+        before.OnPages(before.Split(100.0, 100, NoBreaks, oversize: null)).ShouldBe((2 * (1 + 2), 2 * (1 + 3)));
 
-        Should.Throw<ArgumentNullException>(() => plain.Drawn(null!));
+        Should.Throw<ArgumentNullException>(() => plain.OnPages(null!));
     }
 
     [Fact]

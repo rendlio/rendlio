@@ -45,7 +45,7 @@ pub const LEAST: u64 = MOST / 100;
 
 /// How many cells the engine goes over for one question, the empty ones among them. It keeps something
 /// for each, and a file says a sheet of 17,179,869,184 cells with a single one in its last row and column.
-const WIDEST: u64 = 50_000_000;
+pub const WIDEST: u64 = 50_000_000;
 
 /// A value that is handed to a function or to an operator,
 const HANDED: u64 = 3;

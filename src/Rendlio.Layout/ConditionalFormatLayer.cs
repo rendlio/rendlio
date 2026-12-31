@@ -73,11 +73,19 @@ internal sealed class ConditionalFormatLayer
         // Every range the page shows part of, at the first of its cells the page has.
         var ranges = frame.Merges.ToDictionary(
             static placement => new CellRef(placement.FirstDrawnRow, placement.FirstDrawnColumn));
+        int[] shownColumns =
+        [
+            .. Entries(frame.Columns).Where(c => frame.Columns.TryLocate(c, out _, out double w, out _) && w > 0.0),
+        ];
+        ILookup<int, int> first = ranges.Keys.ToLookup(static cell => cell.Row1, static cell => cell.Col1);
+
         foreach (int row in Entries(frame.Rows))
         {
             bool shown = frame.Rows.TryLocate(row, out double y, out double height, out _) && height > 0.0;
+            IEnumerable<int> columns = !first.Contains(row) ? shown ? shownColumns : []
+                : shown ? shownColumns.Union(first[row]).Order() : first[row].Order();
 
-            foreach (int column in Entries(frame.Columns))
+            foreach (int column in columns)
             {
                 var cell = new CellRef(row, column);
                 if (_merges.Covering(row, column) is not null)

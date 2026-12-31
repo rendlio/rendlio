@@ -268,6 +268,9 @@ internal static class CellSpill
             double columnWidth = CellContentLayout.ColumnWidth(site.Grid, column);
             if (columnWidth <= 0.0)
             {
+                // The whole run of them at once, but for the one behind the page's edge: there the text may have ended.
+                int lastHidden = CellContentLayout.NextShown(site.Grid, column + step, step) - step;
+                column = (page - column) * step >= 0 && (lastHidden - page) * step > 0 ? page : lastHidden;
                 continue;
             }
 

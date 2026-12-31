@@ -1499,3 +1499,70 @@ fn a_cell_level_error_is_a_value_rather_than_a_fault() {
     assert_eq!(numbers_of(&out, 1), vec![wire::ERR_DIV0]);
     unsafe { rendlio_recalc_v1_free(&mut out) };
 }
+
+/// What [`ready`] says is what the engine keeps, and one stray value does not make it keep the rows and
+/// columns before it.
+#[test]
+fn a_stray_value_takes_a_piece_of_rows_and_not_the_sheet() {
+    let beside = |rows: u32, stray: (u32, u32)| {
+        let list = (1..=rows).flat_map(|row| (1..=3).map(move |col| (row, col)));
+        let mut places: Vec<(u32, u32)> = list.chain([stray]).collect();
+        places.sort_unstable();
+        places
+    };
+    let piece = u64::from(PIECE);
+    for (what, places, most) in [
+        ("at the end of a row of a list", beside(5_000, (4_000, 16_384)), 4 * piece),
+        ("below a short list", beside(50, (1_048_576, 16_384)), 4 * piece),
+        ("beside a list, an ordinary sheet", beside(5_000, (4_000, 4)), 4 * 5_000),
+        ("alone in the last cell", vec![(1_048_576, 16_384)], piece),
+    ] {
+        let mut wb = Workbook::new_with_config(WorkbookConfig::interactive());
+        wb.add_sheet("S").unwrap();
+        let said = ready(&mut wb, "S", &places);
+        assert!(said <= most, "{what}: {said} cells");
+        for &(row, col) in &places {
+            wb.set_value("S", row, col, LiteralValue::Boolean(true)).unwrap();
+        }
+        let sheet = wb.engine().sheet_store().sheet("S").unwrap();
+        let pieces =
+            sheet.columns.iter().flat_map(|c| c.chunks.iter().chain(c.sparse_chunks.values()));
+        let kept: usize = pieces.map(|piece| piece.type_tag.len()).sum();
+        // The two more are where the sheet was given its first and its last row.
+        assert!(kept as u64 <= said + 2 * piece, "{what}: {kept} cells kept, {said} said");
+    }
+}
+
+/// Values too far from each other are refused before the engine keeps a piece of rows for each, and all
+/// sheets count together.
+#[test]
+fn values_too_far_apart_are_refused_and_not_kept() {
+    let far = |values: u32| -> Vec<u8> {
+        let at = |i| (1 + i / 50 * PIECE, 1 + i % 50, 1.0);
+        numeric_workbook(&(0..values).map(at).collect::<Vec<_>>(), wire::DATE_SYSTEM_1900)
+    };
+    let twice = |one: &[u8]| -> Vec<u8> {
+        // The magic and the date system, how many sheets, the sheet, no defined names.
+        let sheet = &one[9..one.len() - 4];
+        [&one[..5], &2u32.to_le_bytes(), sheet, sheet, &0u32.to_le_bytes()].concat()
+    };
+    let o = options();
+    let mut engine: *mut c_void = core::ptr::null_mut();
+    unsafe {
+        assert_eq!(rendlio_recalc_v1_create(o.as_ptr(), o.len(), &mut engine), OK);
+        for (blob, expected) in
+            [(far(400), OK), (far(1_600), ERR_LIMIT), (far(850), OK), (twice(&far(850)), ERR_LIMIT)]
+        {
+            let mut wb: *mut c_void = core::ptr::null_mut();
+            let status =
+                rendlio_recalc_v1_load_workbook(engine, blob.as_ptr(), blob.len(), &mut wb);
+            assert_eq!(status, expected, "{} bytes: {}", blob.len(), last_error(engine));
+            if expected == OK {
+                rendlio_recalc_v1_destroy_wb(wb);
+            } else {
+                assert!(last_error(engine).contains("too far apart"), "{}", last_error(engine));
+            }
+        }
+        rendlio_recalc_v1_destroy(engine);
+    }
+}
