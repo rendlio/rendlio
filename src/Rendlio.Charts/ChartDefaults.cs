@@ -141,9 +141,6 @@ internal static class ChartDefaults
     /// <summary>§5.2: from how many days for each of them it writes years.</summary>
     internal const double HalfYearALabel = 182.5;
 
-    /// <summary>§5.2: how much of a step a line of a level date may be long.</summary>
-    internal const double LevelDateLine = 0.96;
-
     /// <summary>§5.2: how many halves of its slot a slanted label may use beside the plot.</summary>
     internal const double SlantedHalfSlot = 1.085;
 

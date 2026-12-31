@@ -453,12 +453,12 @@ A plot area whose chart-type children (§1) name more than one pair of `c:axId` 
 
 ### 5.2 Date axis (c:dateAx)
 
-`c:dateAx` over categories that are dates is a **time scale**. Measured on 30 and 31 December 2026 at build 16.0.20625 on some six hundred and sixty axes, beside the three charts of `CHT/date-axis`: over one day to 55 years, in some fifty formats and four faces, under columns, lines and areas and beside horizontal bars.
+`c:dateAx` over categories that are dates is a **time scale**. Measured on 30 and 31 December 2026 at build 16.0.20625 on some thirteen hundred axes, beside the three charts of `CHT/date-axis`: over one day to 55 years, in some fifty formats and four faces, under columns, lines and areas and beside horizontal bars, and at twelve turns the file states.
 
 - **One slot a unit**, from the first date to the last, whether a point stands there or not; the plot and the slots are §3's. The unit is `c:baseTimeUnit` — `days`, `months`, `years`; without it, the widest that keeps the two nearest dates apart: days where they are less than 28 days apart, months below 365, and else years. A month is one slot whatever its length.
 - **A point stands in the slot of its date**, two of one date in the same slot. **Points are joined in the order of their dates**, whatever order the cells have. A category that is no date is no point.
 - `c:min` and `c:max` are dates and end the axis.
-- **How far apart the labels are.** `c:majorUnit` with `c:majorTimeUnit` where they are stated. Otherwise it follows from how many labels there is room for, `F(x) = ⌊axis / x⌋`, the axis taken as long as it is before slanted labels cost it anything. What an axis of `N` days writes follows from `w`, the widest word — what stands between two blanks — of the labels a whole year of dates has:
+- **How far apart the labels are.** `c:majorUnit` with `c:majorTimeUnit` where they are stated. Otherwise it follows from how many labels there is room for, `F(x) = ⌊axis / x⌋`, the axis taken as long as it is before slanted labels cost it anything. What an axis of `N` days writes follows from `w`, the widest word — what stands between two blanks — of the label **one date** would have: a Tuesday, 31 December, whatever dates the axis has:
 
   | N | labels every |
   |---|---|
@@ -466,10 +466,20 @@ A plot area whose chart-type children (§1) name more than one pair of `c:axId` 
   | less than 182.5 × F(w) | month, second month, third … |
   | more | year, second year … |
 
-  and in its row it takes the least step that leaves no more than `F(1.2 × line)` labels — `F(1.2 × width)` where the first label is narrower than a line, as `d` is —, a month counting 30.4 days. An axis of months or of years takes a whole number of its own unit in the same way. So `d-mmm` in 10 pt of Calibri over 368 pt is written every seventh day for 160 days, and once a month for 180. Where the file has the labels at a turn that is no quarter, the first label's whole width stands in place of the word and of the line; beside horizontal bars the axis is the plot's height, and a line for each word of a label takes the place of `w`.
+  and in its row it takes the least step that leaves no more than `F(1.2 × line)` labels — `F(1.2 × width)` where the first label is narrower than a line, as `d` is —, a month counting 30.4 days. An axis of months or of years takes a whole number of its own unit in the same way. So `d-mmm` in 10 pt of Calibri over 368 pt is written every seventh day for 170 days, and once a month for 180. Beside horizontal bars the axis is the plot's height, and a line for each word of a label takes the place of `w`.
+
+  **Where the file states the turn `θ`** — to the left or to the right is the same —, other widths take the place of `w` and of what 1.2 is taken of:
+
+  | turn | in place of `w` | a label needs 1.2 × |
+  |---|---|---|
+  | 0° | `w` | the widest word of the first label |
+  | ±90° | a line for each of its words | a line — or as many as one day, month or year alone would have room for, up to one for each word |
+  | another | `whole width × cos θ + line × sin θ` | the less of `line / sin θ` and `first word × cos θ + line × sin θ` |
+
+  `line / sin θ` is asked as the slanted labels of the next paragraph ask it, the other by the number of labels. So on end, in that Calibri, `d mmm` is written every second day over thirteen to fifteen days, where a day has room for two lines and not for 1.2 × two, and every day over sixteen to eighteen; months and years go the same way.
 
   **The steps go from the axis's own first date**: the tenth of a month is followed by the tenth of the next. Marks and gridlines stand where the labels do.
-- **How they are set.** A turn the file states is kept. Else they are **level** where there are no more of them than `F(1.2 × the widest word of the first one)`, and each wraps by itself at its blanks and after a hyphen, a line being at most 0.96 of a step long: a hundred days in `d mmm yyyy` read `1 Jan` over `2024`, and further on `29` over `Jan` over `2024`. Else they stand at **−45°** where there are no more of them than `F(1.2/√2 × (the first one's first word + line))`, or where each has 1.2 × √2 lines along the axis, which is asked in two ways. A stated step has it where there are no more labels than `F(1.2 × √2 × line)`. Any other step, of `k` days, months or years, is asked in that unit, the axis being as long as all of them it has from its first date on: it has the room where `k − 1` of them are so long, or where `k` are and `k − 1` or more of them are left from the last label on. So `d-mmm` in that Calibri, a week apart, is slanted over 105 and 106 days, on end over 107 to 110, slanted over 111 and 112, and on end over 113 to 116. Else **on end**.
+- **How they are set.** A turn the file states is kept. Else they are **level** where there are no more of them than `F(1.2 × the widest word of the first one)`, and each wraps by itself at its blanks and after a hyphen, a line being at most as long as the axis divided by the number of labels, which is less than a step where the last one stands for fewer days than the others: a hundred days in `d mmm yyyy` read `1 Jan` over `2024`, and further on `29` over `Jan` over `2024`. Else they stand at **−45°** where there are no more of them than `F(1.2/√2 × (the first one's first word + line))`, or where each has 1.2 × √2 lines along the axis — `line / sin θ` —, which is asked in two ways. A stated step has it where there are no more labels than `F(1.2 × √2 × line)`. Any other step, of `k` days, months or years, is asked in that unit, the axis being as long as all of them it has from its first date on: it has the room where `k − 1` of them are so long, or where `k` are and `k − 1` or more of them are left from the last label on. So `d-mmm` in that Calibri, a week apart, is slanted over 105 and 106 days, on end over 107 to 110, slanted over 111 and 112, and on end over 113 to 116. Else **on end**.
 - Slanted ones are kept inside the chart as §5's are; level ones are cut by its edge, but where the points stand on the marks the plot keeps half of the last one beside it.
 - **What the report says.** `F-CHT-date-axis` is `approximated` where there are more labels than `F(the widest word of any)`: Excel wraps none then and prints them over each other, `May` being wider than `Jan`; they are wrapped here, so that they can be read.
 - **Labels** are formatted from `c:numFmt`, or from the cells where it is linked to them or absent, through FS-02 in the workbook's date system.

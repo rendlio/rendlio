@@ -15,6 +15,9 @@ internal readonly record struct DateStep(int Count, TimeUnit Unit);
 /// </remarks>
 internal sealed class DateAxis
 {
+    /// <summary>31 December 2024.</summary>
+    private const double TuesdayDecember31 = 45_657.0;
+
     /// <summary>The first serial that is no date any more: 1 January 10000.</summary>
     private const double EndOfDates = 2_958_466.0;
 
@@ -36,6 +39,15 @@ internal sealed class DateAxis
 
     /// <summary>What one slot is.</summary>
     internal TimeUnit Unit { get; }
+
+    /// <summary>The axis's first date.</summary>
+    internal double FirstDay => _firstDay;
+
+    /// <summary>
+    /// The date by whose label Excel decides between days, months and years: a Tuesday, 31 December, whatever year the axis
+    /// is in (measured, FS-05 §5.2). Which year's it is is not known, and makes no digit wider.
+    /// </summary>
+    internal double Sample => TuesdayDecember31 - (_date1904 ? Epoch1904 : 0);
 
     /// <summary>The number of the first slot's day, month or year.</summary>
     internal int First { get; }
@@ -103,23 +115,38 @@ internal sealed class DateAxis
     }
 
     /// <summary>
-    /// The step the axis takes by itself: the least that leaves no more labels than there is room for (measured, FS-05
-    /// §5.2). An axis of days writes days — each, every second, or whole weeks of them — while it has fewer than fifteen
-    /// for each of its labels that would fit level, months while it has fewer than half a year, and else years.
+    /// The unit the axis writes by itself (measured, FS-05 §5.2). An axis of days writes days while it has fewer than
+    /// fifteen for each of its labels that would fit, months while it has fewer than half a year, and else years.
     /// </summary>
+    /// <param name="labels">How many labels would fit, by the label of <see cref="Sample"/>.</param>
+    internal TimeUnit UnitFor(int labels) => Unit != TimeUnit.Days ? Unit
+        : Count < ChartDefaults.DaysALabel * labels ? TimeUnit.Days
+        : Count < ChartDefaults.HalfYearALabel * labels ? TimeUnit.Months
+        : TimeUnit.Years;
+
+    /// <summary>
+    /// The least step of a unit that leaves no more labels than there is room for: of days one, two, or whole weeks.
+    /// </summary>
+    /// <param name="unit">The unit.</param>
     /// <param name="labels">How many labels the axis has room for.</param>
-    /// <param name="words">How many it would have room for level, by the widest word of any.</param>
-    internal DateStep StepFor(int labels, int words)
+    internal DateStep StepFor(TimeUnit unit, int labels)
     {
-        double needed = (double)Count / labels;
-        return Unit switch
+        double needed = Count / (labels * Slots(new DateStep(1, unit)));
+        return new DateStep(unit == TimeUnit.Days && needed > 2.0 ? 7 * Whole(needed / 7.0) : Whole(needed), unit);
+    }
+
+    /// <summary>How many of a unit the axis has, from its first date on.</summary>
+    /// <param name="unit">The unit, no finer than the axis's own.</param>
+    internal int CountOf(TimeUnit unit) => unit == Unit ? Count : Marks(new DateStep(1, unit), Count - 1).Count();
+
+    /// <summary>The steps an axis takes by itself in that step's unit, the finest first, up to that one.</summary>
+    /// <param name="step">The step.</param>
+    internal IEnumerable<DateStep> Finer(DateStep step)
+    {
+        for (int count = 1; count < step.Count; count = Unit == TimeUnit.Days && step.Unit == TimeUnit.Days && count > 1 ? (count / 7 * 7) + 7 : count + 1)
         {
-            TimeUnit.Days when Count < ChartDefaults.DaysALabel * words =>
-                new DateStep(needed <= 2.0 ? Whole(needed) : 7 * Whole(needed / 7.0), TimeUnit.Days),
-            TimeUnit.Days when Count < ChartDefaults.HalfYearALabel * words => new DateStep(Whole(needed / DaysAMonth), TimeUnit.Months),
-            TimeUnit.Days => new DateStep(Whole(needed / DaysAYear), TimeUnit.Years),
-            _ => new DateStep(Whole(needed), Unit),
-        };
+            yield return step with { Count = count };
+        }
     }
 
     /// <summary>The step a file states, held to whole units no finer than the axis's own.</summary>

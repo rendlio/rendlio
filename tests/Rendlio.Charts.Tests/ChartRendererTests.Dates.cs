@@ -95,7 +95,7 @@ public sealed partial class ChartRendererTests
     {
         DateAxis axis = DateAxis.Of(Axes()[0], [January2024, January2024 + 1, January2024 + days - 1], [], date1904: false).ShouldNotBeNull();
 
-        axis.StepFor(labels, words).ShouldBe(new DateStep(count, unit));
+        axis.StepFor(axis.UnitFor(words), labels).ShouldBe(new DateStep(count, unit));
     }
 
     /// <summary>Labels go on from the axis's own first date: the tenth of a month is followed by the tenth of the next.</summary>
@@ -114,7 +114,8 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// What Excel wrote under a line over so many days in Calibri of 10 pt: how many marks the axis has, and at what turn
-    /// its dates stand (31 December 2026, build 16.0.20625). Shorter dates go on by weeks for longer.
+    /// its dates stand (31 December 2026, build 16.0.20625). Shorter dates go on by weeks for longer, and what counts is one
+    /// date for every axis, a Tuesday at the end of December: `31-May` and `Wednesday` are wider and settle nothing.
     /// </summary>
     [Theory]
     [InlineData(126, "dd/mm/yy", 19, -90.0)]
@@ -122,8 +123,14 @@ public sealed partial class ChartRendererTests
     [InlineData(140, "dd/mm/yy", 5, 0.0)]
     [InlineData(147, "dd/mm/yy", 5, 0.0)]
     [InlineData(160, "d\\-mmm", 23, -90.0)]
+    [InlineData(170, "d\\-mmm", 25, -90.0)]
     [InlineData(180, "d\\-mmm", 6, 0.0)]
     [InlineData(190, "d\\-mmm", 7, 0.0)]
+    [InlineData(142, "dddd", 21, -90.0)]
+    [InlineData(165, "dddd", 6, 0.0)]
+    [InlineData(162, "d mmm", 24, -45.0)]
+    [InlineData(175, "d mmm", 26, -45.0)]
+    [InlineData(176, "d mmm", 13, 0.0)]
     public void Dates_are_as_far_apart_as_Excel_has_them(int days, string code, int marks, double turn)
     {
         IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, DatedChart(days, code));
@@ -270,6 +277,25 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// A line of a level date is as long as the axis divided by the number of its labels: over 176 days the thirteenth has
+    /// eight days left, so there are 28.3 pt for "12 Feb" and not the 29.3 pt of a fortnight for "11 Mar" (what Excel wrote
+    /// in Calibri of 10 pt on 31 December 2026, build 16.0.20625).
+    /// </summary>
+    [Theory]
+    [InlineData(176, "d mmm", null, "1 Jan|15 Jan|29 Jan|12 Feb|26 Feb|11|25|8 Apr|22 Apr|6 May|20|3 Jun|17 Jun")]
+    [InlineData(14, "d mmm yyyy", 0.0, "1 Jan|2 Jan|3 Jan|4 Jan|5 Jan|6 Jan|7 Jan|8 Jan|9 Jan|10 Jan|11 Jan|12 Jan|13 Jan|14 Jan")]
+    public void Level_dates_share_the_axis_between_them(int days, string code, double? turn, string firstLines)
+    {
+        ChartSpace chart = DatedChart(days, code);
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, turn is { } stated ? Turned(chart, stated) : chart);
+
+        IrRect plot = PlotOf(ops);
+        IrTextOp[] under = [.. ops.OfType<IrTextOp>().Where(op => op.YBaselinePt > plot.Y + plot.H + 5.0)];
+        double first = under.Min(static op => op.YBaselinePt);
+        string.Join('|', under.Where(op => op.YBaselinePt < first + 1.0).OrderBy(static op => op.XPt).Select(static op => op.Unicode)).ShouldBe(firstLines);
+    }
+
+    /// <summary>
     /// Where the first date's words fit a step and another's do not — "May" is wider than "Jan" — Excel prints the dates
     /// over each other. They are set over lines, and the report says so.
     /// </summary>
@@ -284,26 +310,115 @@ public sealed partial class ChartRendererTests
         report.Features.Single(static entry => entry.Id == Features.F_CHT_DateAxis).Detail.ShouldNotBeNull().ShouldContain("over each other");
     }
 
-    /// <summary>A turn the file states is kept, and the step follows from what a label needs at it: Excel's for 120 days.</summary>
+    /// <summary>
+    /// A turn the file states is kept, and how far apart the dates stand follows from what one needs at it: what Excel wrote
+    /// under a line over so many days in Calibri of 10 pt (31 December 2026, build 16.0.20625). Level it is the widest word
+    /// of a date, slanted its line or its first word's box, and on end a line — or one for each of its words, where a day or a
+    /// month alone would have room for two or three: over fifteen days in two words every second has a date, over sixteen
+    /// each one.
+    /// </summary>
     [Theory]
-    [InlineData(-90.0, 18)]
-    [InlineData(-45.0, 9)]
-    [InlineData(0.0, 9)]
-    public void A_stated_turn_settles_the_step(double turn, int marks)
+    [InlineData(120, "d\\-mmm", -90.0, 18)]
+    [InlineData(150, "d\\-mmm", -90.0, 22)]
+    [InlineData(175, "d\\-mmm", -90.0, 26)]
+    [InlineData(200, "d\\-mmm", -90.0, 15)]
+    [InlineData(440, "d\\-mmm", -90.0, 21)]
+    [InlineData(455, "d\\-mmm", -90.0, 15)]
+    [InlineData(470, "d\\-mmm", -90.0, 16)]
+    [InlineData(104, "d\\-mmm", -45.0, 15)]
+    [InlineData(107, "d\\-mmm", -45.0, 8)]
+    [InlineData(111, "d\\-mmm", -45.0, 16)]
+    [InlineData(113, "d\\-mmm", -45.0, 9)]
+    [InlineData(118, "d\\-mmm", -45.0, 17)]
+    [InlineData(120, "d\\-mmm", -45.0, 9)]
+    [InlineData(120, "d\\-mmm", 0.0, 9)]
+    [InlineData(13, "d mmm", -90.0, 7)]
+    [InlineData(15, "d mmm", -90.0, 8)]
+    [InlineData(16, "d mmm", -90.0, 17)]
+    [InlineData(360, "d mmm", -90.0, 12)]
+    [InlineData(380, "d mmm", -90.0, 7)]
+    [InlineData(440, "d mmm", -90.0, 8)]
+    [InlineData(460, "d mmm", -90.0, 16)]
+    [InlineData(500, "d mmm", -90.0, 17)]
+    [InlineData(170, "d mmm", -45.0, 25)]
+    [InlineData(180, "d mmm", -45.0, 13)]
+    [InlineData(200, "d mmm", -45.0, 7)]
+    [InlineData(8, "d mmm yyyy", -90.0, 9)]
+    [InlineData(9, "d mmm yyyy", -90.0, 5)]
+    [InlineData(11, "d mmm yyyy", -90.0, 12)]
+    [InlineData(13, "d mmm yyyy", -90.0, 7)]
+    [InlineData(16, "d mmm yyyy", -90.0, 17)]
+    [InlineData(240, "d mmm yyyy", -90.0, 8)]
+    [InlineData(270, "d mmm yyyy", -90.0, 5)]
+    [InlineData(330, "d mmm yyyy", -90.0, 11)]
+    [InlineData(390, "d mmm yyyy", -90.0, 7)]
+    [InlineData(14, "d mmm yyyy", 0.0, 15)]
+    [InlineData(16, "d mmm yyyy", 0.0, 9)]
+    [InlineData(100, "d mmm yyyy", 0.0, 15)]
+    [InlineData(120, "d mmm yyyy", 0.0, 9)]
+    [InlineData(55, "d", 0.0, 56)]
+    [InlineData(75, "d", 0.0, 38)]
+    public void A_stated_turn_settles_the_step(int days, string code, double turn, int marks)
     {
-        ChartSpace chart = DatedChart(120, "d\\-mmm");
-        chart = chart with
-        {
-            PlotArea = chart.PlotArea with
-            {
-                Axes = [chart.PlotArea.Axes[0] with { TxPr = new TextProps(null, null, null, null, null, turn, false, false) }, chart.PlotArea.Axes[1]],
-            },
-        };
-
-        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, chart);
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, Turned(DatedChart(days, code), turn));
 
         Marks(ops, PlotOf(ops)).ShouldBe(marks);
         TurnUnder(ops, PlotOf(ops)).ShouldBe(turn);
+        Status(Report(), Features.F_CHT_DateAxis).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>At any other turn the lines stand as much closer as it is steeper, either way round; and a single digit is as narrow as its box.</summary>
+    [Theory]
+    [InlineData(130, "d\\-mmm", -60.0, 19)]
+    [InlineData(135, "d\\-mmm", -60.0, 10)]
+    [InlineData(140, "d\\-mmm", -60.0, 21)]
+    [InlineData(140, "d\\-mmm", 60.0, 21)]
+    [InlineData(35, "d", -45.0, 18)]
+    [InlineData(45, "d", -45.0, 23)]
+    [InlineData(55, "d", -45.0, 8)]
+    public void A_steeper_turn_takes_more_dates(int days, string code, double turn, int marks)
+    {
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, Turned(DatedChart(days, code), turn));
+
+        Marks(ops, PlotOf(ops)).ShouldBe(marks);
+    }
+
+    /// <summary>The same where every slot is a month or a year: thirteen months in two words, and nine years in three, are written every second.</summary>
+    [Theory]
+    [InlineData(12, 1, "mmm yy", -90.0, 13)]
+    [InlineData(13, 1, "mmm yy", -90.0, 7)]
+    [InlineData(15, 1, "mmm yy", -90.0, 8)]
+    [InlineData(16, 1, "mmm yy", -90.0, 17)]
+    [InlineData(8, 12, "d mmm yyyy", -90.0, 9)]
+    [InlineData(9, 12, "d mmm yyyy", -90.0, 5)]
+    [InlineData(11, 12, "d mmm yyyy", -90.0, 12)]
+    [InlineData(13, 12, "d mmm yyyy", -90.0, 7)]
+    [InlineData(16, 12, "d mmm yyyy", -90.0, 17)]
+    [InlineData(16, 12, "yyyy", -45.0, 17)]
+    [InlineData(18, 12, "yyyy", -45.0, 10)]
+    public void Months_and_years_at_a_stated_turn_stand_as_Excel_has_them(int count, int months, string code, double turn, int marks)
+    {
+        var first = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        int[] days = [.. Enumerable.Range(0, count).Select(at => (first.AddMonths(at * months) - new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days)];
+        ChartSpace chart = DatedChart(days, [.. days.Select(static _ => 10.0)], code);
+
+        IReadOnlyList<IrOp> ops = PaintIn(405.1, 261.4, Turned(chart, turn));
+
+        Marks(ops, PlotOf(ops)).ShouldBe(marks);
+        TurnUnder(ops, PlotOf(ops)).ShouldBe(turn);
+    }
+
+    /// <summary>The date that settles days, months or years is the same day in a workbook of 1904.</summary>
+    [Fact]
+    public void One_date_settles_the_unit_in_either_calendar()
+    {
+        double[] days = [January2024, January2024 + 1];
+        double sample = DateAxis.Of(Axes()[0], days, [], date1904: false).ShouldNotBeNull().Sample;
+
+        DateTime.FromOADate(sample).ShouldSatisfyAllConditions(
+            static day => day.DayOfWeek.ShouldBe(DayOfWeek.Tuesday),
+            static day => (day.Month, day.Day).ShouldBe((12, 31)));
+        DateAxis.Of(Axes()[0], days, [], date1904: true).ShouldNotBeNull().Sample.ShouldBe(sample - 1462.0);
     }
 
     /// <summary>
@@ -433,6 +548,15 @@ public sealed partial class ChartRendererTests
         double[] ys = [.. turned[0].Path.Where(static seg => seg.Cmd != 'Z').Select(static seg => seg.Args[^1])];
         return xs.Max() - xs.Min() < 0.7 * (ys.Max() - ys.Min()) ? -90.0 : -45.0;
     }
+
+    /// <summary>The chart with the labels under it at a turn that the file states.</summary>
+    private static ChartSpace Turned(ChartSpace chart, double turn) => chart with
+    {
+        PlotArea = chart.PlotArea with
+        {
+            Axes = [chart.PlotArea.Axes[0] with { TxPr = new TextProps(null, null, null, null, null, turn, false, false) }, chart.PlotArea.Axes[1]],
+        },
+    };
 
     /// <summary>A line over so many days on end.</summary>
     private static ChartSpace DatedChart(int days, string code) =>

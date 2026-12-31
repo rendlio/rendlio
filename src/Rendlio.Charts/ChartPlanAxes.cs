@@ -689,7 +689,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>
     /// §5.2 for a date axis: which dates it writes, and how. Both follow from how many labels have room beside each other:
     /// the step is the least that leaves no more than that, and then the labels are level where so many of the first one's
-    /// words fit, over as many lines as that takes, else slanted or on end (measured on some six hundred and sixty axes).
+    /// words fit, over as many lines as that takes, else slanted or on end (measured on some thirteen hundred axes).
     /// </summary>
     /// <param name="axis">The axis.</param>
     /// <param name="text">Its labels' look.</param>
@@ -703,7 +703,7 @@ internal sealed partial class ChartPlanBuilder
         double length = pitch * (slots.Boundaries - 1);
         string? code = axis.NumberFormat is { SourceLinked: false, FormatCode: { Length: > 0 } own } ? own : _dateFormat;
         double? turned = text.RotationDeg is { } rotation && Math.Abs(rotation) <= 90.0 ? rotation : null;
-        string first = Written(0).FirstOrDefault() ?? string.Empty;
+        string first = FormatNumber(dates.FirstDay, code);
 
         DateStep step;
         double? stated = axis.MajorUnit is { } unit && double.IsFinite(unit) && unit > 0.0 ? unit : null;
@@ -713,17 +713,31 @@ internal sealed partial class ChartPlanBuilder
         }
         else
         {
-            // What one label needs along the axis: a line where it stands on end or beside the plot, or its own width where
-            // that is less or where the file has it at another turn. The widest word is looked for in a whole year of
-            // dates, where every month has its name; beside the plot a label counts a line a word.
-            double whole = _text.Measure(first, text.Font, text.SizePt);
-            double needs = slots.Transposed ? line
-                : turned is null || Math.Abs(turned.Value) == 90.0 ? Math.Min(line, whole)
-                : whole;
-            double word = slots.Transposed ? line * first.Split(' ').Length
-                : turned is not null ? whole
-                : Written(DaysAYear).Select(Word).DefaultIfEmpty(0.0).Max();
-            step = dates.StepFor(Fit(ChartDefaults.DateLabelRoom * needs), Fit(word));
+            // Days, months or years go by one date's label for every axis, and how many of them a label stands for by the first
+            // one's (measured). On end and beside the plot a label counts a line a word for the first; for the second it
+            // counts one, or on end as many as one day, month or year alone has room for.
+            string sample = FormatNumber(dates.Sample, code);
+            double onEnd = line * Words(sample).Length;
+            TimeUnit kind = dates.UnitFor(Fit(slots.Transposed ? onEnd : turned switch
+            {
+                null or 0.0 => Word(sample),
+                -90.0 or 90.0 => onEnd,
+                { } turn => Across(turn, Measure(sample)),
+            }));
+            int count = dates.CountOf(kind);
+            double needs = slots.Transposed ? line : turned switch
+            {
+                null => Math.Min(line, Measure(first)),
+                0.0 => Word(first),
+                -90.0 or 90.0 => Math.Clamp(line * Math.Floor(length / count / line), line, onEnd),
+                { } turn => Across(turn, Measure(Words(first)[0])),
+            };
+            step = dates.StepFor(kind, Fit(ChartDefaults.DateLabelRoom * needs));
+            if (!slots.Transposed && turned is { } slant && Math.Abs(slant) is > 0.0 and < 90.0)
+            {
+                // A slanted label needs no more than its line does, whatever its length.
+                step = dates.Finer(step).Where(finer => HasLines(finer, count, slant)).Append(step).First();
+            }
         }
 
         double wide = dates.Slots(step) * pitch;
@@ -731,7 +745,6 @@ internal sealed partial class ChartPlanBuilder
         {
             // Two marks nearer than a point are one.
             step = step with { Count = (int)Math.Min(1_000_000.0, Math.Ceiling(step.Count / wide)) };
-            wide = dates.Slots(step) * pitch;
         }
 
         (int Slot, string? Label)[] marks =
@@ -753,15 +766,30 @@ internal sealed partial class ChartPlanBuilder
         // How many of that length there is room for, side by side.
         int Fit(double each) => (int)Math.Clamp(Math.Floor(length / Math.Max(each, LabelSlack)), 1.0, 1_000_000.0);
 
-        IEnumerable<string> Written(int last) => dates.Marks(new DateStep(1, dates.Unit), last).Select(mark => FormatNumber(mark.Serial, code));
+        // What a label takes of the axis at a turn, its box standing upright.
+        double Across(double degrees, double width) => (width * ChartMath.Cos(degrees)) + (line * Math.Abs(ChartMath.Sin(degrees)));
 
-        double Word(string label) => label.Split(' ').Max(one => _text.Measure(one, text.Font, text.SizePt));
+        // Whether slanted labels at that step stand clear of each other's lines. Excel asks it in the step's own unit: one day
+        // less than it has to have the room, or one month or year, or the step itself where the last one is whole but for one.
+        bool HasLines(DateStep each, int units, double degrees)
+        {
+            int last = units - ((units - 1) / each.Count * each.Count);
+            double needs = ChartDefaults.DateLabelRoom * line / Math.Abs(ChartMath.Sin(degrees));
+            return needs * units <= (last >= each.Count - 1 ? each.Count : each.Count - 1.0) * length;
+        }
 
-        // Every label over lines of its own. Where there is no room for so many of the widest word, Excel sets none of
-        // them over lines, and prints them over each other.
+        static string[] Words(string label) => label.Split(' ');
+
+        double Word(string label) => Words(label).Max(Measure);
+
+        double Measure(string label) => _text.Measure(label, text.Font, text.SizePt);
+
+        // Every label over lines of its own, each as long as the axis divided by the number of labels: less than a step where
+        // the last one stands for fewer days than the others. Where there is no room for so many of the widest word, Excel
+        // sets none of them over lines, and prints them over each other.
         LabelFit? Level()
         {
-            double room = ChartDefaults.LevelDateLine * wide;
+            double room = length / Math.Max(1, labels.Length);
             int lines = slots.Transposed ? 1 : labels.Select(label => Over(label).Count).DefaultIfEmpty(1).Max();
             if (turned is null && lines * line > ChartDefaults.CategoryLabelShare * body.H && lines > 1)
             {
@@ -778,27 +806,13 @@ internal sealed partial class ChartPlanBuilder
             IReadOnlyList<string> Over(string label) => _text.Wrap(label, text.Font, text.SizePt, room + LabelSlack);
         }
 
-        // At 45° a label takes its first word and a line, or a line alone, across the slant. By the line a step the file
-        // states is asked by how many labels it makes. Any other is asked in its own unit: one day less than it has to have
-        // the room, or one month or year, or the step itself where the last one is whole but for one.
-        bool Slanted()
-        {
-            double across = ChartDefaults.DateLabelRoom / ChartDefaults.SlantedLineFactor;
-            double needs = across * 2.0 * line;
-            if (labels.Length <= Fit(across * (_text.Measure(first.Split(' ')[0], text.Font, text.SizePt) + line)))
-            {
-                return true;
-            }
-
-            if (stated is not null)
-            {
-                return labels.Length <= Fit(needs);
-            }
-
-            int units = dates.Unit == step.Unit ? dates.Count : dates.Marks(step with { Count = 1 }, dates.Count - 1).Count();
-            int last = units - ((labels.Length - 1) * step.Count);
-            return needs * units <= (last >= step.Count - 1 ? step.Count : step.Count - 1) * length;
-        }
+        // At 45° the labels have their first word's box each, or their lines. A step the file states is asked for the lines by
+        // how many labels it makes.
+        bool Slanted() =>
+            labels.Length <= Fit(ChartDefaults.DateLabelRoom * Across(45.0, Measure(Words(first)[0])))
+            || (stated is null
+                ? HasLines(step, dates.CountOf(step.Unit), 45.0)
+                : labels.Length <= Fit(ChartDefaults.DateLabelRoom * ChartDefaults.SlantedLineFactor * line));
     }
 
     /// <summary>One label's lines, each with its width: as many as its axis's labels are set over, or one that is cut to its room.</summary>
@@ -808,9 +822,6 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The number format of a date axis's own cells, or <see langword="null"/> for General.</summary>
     private string? _dateFormat;
-
-    /// <summary>After how many days from an axis's first every month and every day has been written once.</summary>
-    private const int DaysAYear = 365;
 
     /// <summary>The detail dates carry that are set over lines where Excel prints them over each other.</summary>
     private const string DatesWrappedDetail =
