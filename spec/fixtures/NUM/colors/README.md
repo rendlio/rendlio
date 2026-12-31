@@ -1,8 +1,7 @@
 # NUM/colors
 
 **Exercises:** FS-02 §14 — the eight named colour modifiers' fixed sRGB, `[ColorN]`'s resolution to
-entry `N − 1` of the 56-entry legacy palette `Compile` is handed, and the case-insensitivity §14
-states for both spellings.
+index `N + 7` of the workbook's palette, and the case-insensitivity §14 states for both spellings.
 
 **Registered under:** `F-NUM-color` (FS-02).
 
@@ -14,32 +13,32 @@ own palette**.
 | cell | value | format code | expected | colour | why it is here |
 |---|---|---|---|---|---|
 | `A1` | `255` | `[Blue]0" units"` | `255 units` | `#0000FFFF` | §18 **row 42** |
-| `A2` | `7` | `[Color3]0` | `7` | `#0A0202FF` | `N − 1`: `[Color3]` is palette **index 2** |
-| `A3` | `7` | `[color3]0` | `7` | `#0A0202FF` | §14's case-insensitivity, on the `[ColorN]` spelling |
+| `A2` | `7` | `[Color3]0` | `7` | `#0A0A0AFF` | `N + 7`: `[Color3]` is palette **index 10** |
+| `A3` | `7` | `[color3]0` | `7` | `#0A0A0AFF` | §14's case-insensitivity, on the `[ColorN]` spelling |
 | `A4` | `7` | `[rED]0` | `7` | `#FF0000FF` | §14's case-insensitivity, on a name — and a named colour ignores the palette override |
-| `A5` | `7` | `[Color1]0` | `7` | `#0A0000FF` | the bottom of §14's `1…56` |
-| `A6` | `7` | `[Color56]0` | `7` | `#0A3737FF` | the top of it — the index that makes `Compile`'s 56-entry contract load-bearing |
+| `A5` | `7` | `[Color1]0` | `7` | `#0A0808FF` | the bottom of §14's `1…56`: **index 8** |
+| `A6` | `7` | `[Color56]0` | `7` | `#333333FF` | the top of it: **index 63**, which the workbook's 56 entries do not reach, so the default stays |
 
 **The palette is a workbook override, and every entry spells its own index.** `xl/styles.xml`
 declares `colors/indexedColors` with 56 `rgbColor` entries, index `i` being `FF0A`*ii**ii* for *ii* =
-`i` in two hex digits — so index 0 is `FF0A0000`, index 2 is `FF0A0202`, index 55 is `FF0A3737`.
-`expected-strings.json`'s top-level `palette` is the same list as FS-01 §6.7.1 resolves it (opaque,
-`#RRGGBBAA`), and `ExpectedStringsFixtureTests` cross-checks the two through the real
+`i` in two hex digits — so index 0 is `FF0A0000`, index 10 is `FF0A0A0A`, index 55 is `FF0A3737`.
+`expected-strings.json`'s top-level `palette` is what FS-01 §6.7.1 hands over of it (opaque,
+`#RRGGBBAA`): indices 8–55 of that list and the defaults 56–63, and `ExpectedStringsFixtureTests` cross-checks the two through the real
 `IndexedPalette.WithOverride`, so the JSON cannot drift from the bytes.
 
 Two reasons for a synthetic palette rather than the §6.7.1 default:
 
-- **It makes the off-by-one readable.** `[Color3] → #0A0202FF` carries the index in the value, so
-  `A2` states `N − 1` rather than asserting a colour a reader has to look up. Against the default
-  palette the same assertion reads `[Color3] → #FF0000FF`, which is also `[Red]` — true, but it says
-  nothing to anyone who has not memorised the table.
+- **It makes the index readable.** `[Color3] → #0A0A0AFF` carries the index in the value, so
+  `A2` states `N + 7` rather than asserting a colour a reader has to look up. Against the default
+  palette the same assertion reads `[Color3] → #FF0000FF`, which is also `[Red]` and also index 2: the
+  default palette repeats its first eight colours, and there `N − 1` looks right up to `[Color8]`.
 - **It proves the palette *parameter* is what is consulted.** FS-02 §1 hands `Compile` the resolved
   56 precisely so `[ColorN]` needs no workbook model, and FS-01 §6.7.1 is where the override is
   applied. An engine carrying an internal copy of the default table would pass every assertion here
   against a default palette and fail all four `[ColorN]` cells against this one.
 
 `A4` is the control for that second reason: `[rED]` is one of §14's eight fixed values, so it must
-come out `#FF0000FF` even though palette index 2 has been moved to `#0A0202FF`. Named colours are a
+come out `#FF0000FF` even though palette indices 2 and 10 have been moved. Named colours are a
 table in §14, not palette entries.
 
 **Two boundaries §14 draws are deliberately *not* in this workbook.** `[ColorN]` with `N` outside
@@ -60,34 +59,24 @@ not open.
 
 ## Ground truth
 
-**FS-02 §18 row 42, which is normative and Excel-verified, plus §14's own table and prose.**
+**Excel 16.0.20625 printed this workbook on 2026-12-30: the six cells have the six colours above.** Row 42
+is FS-02 §18's, which is normative; the rest is §14's own table and prose.
 `NumberFormatCompilerTests.The_eight_named_colours_are_the_ones_S14s_table_prints` reads §14's colour
 table out of `docs/FS/FS-02-number-formats.md` and checks every row through
 `Compile("[Name]0").Sections[0].Color` — the compiler's own answer rather than the `NamedColors`
 table behind it — so the FS document is the oracle for all eight values and this README does not
-become a second copy that can drift. The `N − 1` rule, the 1–56 range and the case-insensitivity
+become a second copy that can drift. The `N + 7` rule, the 1–56 range and the case-insensitivity
 are §14's sentences verbatim.
 
 The palette values themselves are an **input**, not an expectation: they are whatever this workbook
 declares, and FS-01 §6.7.1 is the section that says a declared `indexedColors` replaces the palette
 from index 0 upward.
 
-## Deferrals recorded
+## The page
 
-Two tiers of this fixture are not run yet, and both are named here so their absence is a record
-rather than a gap:
-
-- **The end-to-end tier — reading the code *and the palette* out of `input.xlsx`.** The cases carry a
-  `cell` binding and the workbook carries the override for exactly this, but the chain that resolves
-  `cellXfs/@numFmtId` → `numFmt/@formatCode` and `colors/indexedColors` → `Compile`'s palette
-  argument is FS-01 §6.3/§6.7.1's, and no call site joins it to this engine until FS-03 wires layout.
-  Until then `ExpectedStringsFixtureTests` states the code and the palette in JSON and cross-checks
-  both against the generator, which is double entry rather than an oracle.
-- **The IR-level assertion — `TextRun.rgba = ColorOverride ?? fontColor`.** §14 gives the override to
-  `FormatResult.ColorOverride` and FS-08 gives the write to layout, so the assertion that a coloured
-  cell reaches the IR coloured belongs to FS-03's call site. What this fixture pins is the value
-  handed over, which is the half FS-02 owns. FS-02's own fixture table calls this "TextRun.rgba
-  override in IR" for that reason.
+`tests/Rendlio.Engine.Tests/NumberColourConversionTests.cs` converts the workbook and compares the colours on
+the page with Excel's: there the code and the palette come out of `input.xlsx`. The other tests state both
+in JSON and check them against the generator.
 
 ## Provenance
 

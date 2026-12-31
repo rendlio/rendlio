@@ -1474,9 +1474,9 @@ internal sealed partial class ChartPlanBuilder
     /// <b>Three of FS-02's answers have no place on an axis, and FS-05 states none of them.</b> A
     /// <c>*</c> fill repeats a character to the width of a <em>cell</em>, a <c>_</c> skip advances by
     /// one character's width to keep a column of parentheses aligned, and a section's colour
-    /// override is a cell's foreground. An axis label has no cell, no column and — per §7 — its own
-    /// colour. Implemented: the literal text segments are the label, the two spacing segments
-    /// contribute nothing, and the colour override is not applied; the occurrence is reported
+    /// override is a cell's foreground. An axis label has no cell and no column. Implemented: the
+    /// literal text segments are the label, the two spacing segments contribute nothing, and the
+    /// colour override is not applied, though Excel does apply it; the occurrence is reported
     /// <c>approximated</c> on <c>F-CHT-axis-numfmt</c> where a format code asks for one. FS-05
     /// <c>OPEN-32</c> carries the question.
     /// </remarks>
@@ -1535,8 +1535,8 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The detail <see cref="FormatNumber"/>'s dropped-segment arm carries.</summary>
     private const string AxisFormatDetail =
         "This axis's number format asks for a cell-width fill, an alignment skip or a section "
-        + "colour, none of which an axis label has (FS-05 §5, OPEN-32); the label carries the "
-        + "format's literal text at FS-05 §7's colour.";
+        + "colour, and none of them is drawn on an axis label (FS-05 §5, OPEN-32): the label carries "
+        + "the format's literal text at FS-05 §7's colour, where Excel gives it the section's.";
 
     // --------------------------------------------------------------- §4 step 1 ---
 

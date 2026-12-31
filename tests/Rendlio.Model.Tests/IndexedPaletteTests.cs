@@ -173,22 +173,22 @@ public sealed class IndexedPaletteTests
         Should.Throw<ArgumentNullException>(static () => IndexedPalette.WithOverride(null!));
 
     [Fact]
-    public void The_FS_02_hand_off_is_the_first_fifty_six_entries()
+    public void The_FS_02_hand_off_is_the_last_fifty_six_entries()
     {
-        // "FS-01 passes the resolved 56-entry legacy palette (indices 0-55, including any
-        // indexedColors override) to Compile(...)" — FS-02 §1, §14's [ColorN] range.
+        // Excel's [Color1] is index 8 and [Color56] index 63 (FS-02 §14, measured).
         IndexedPalette.LegacyHandoffSize.ShouldBe(56);
-        IndexedPalette.Default.Legacy.Count.ShouldBe(56);
-        IndexedPalette.Default.Legacy.ShouldBe(IndexedPalette.Default.Table.Take(56));
+        IndexedPalette.Default.Legacy.ShouldBe(IndexedPalette.Default.Table.Skip(8));
+        IndexedPalette.Default.Legacy[10 - 1].ShouldBe(Rgba.FromRgb(0x00_8000u), "[Color10]");
     }
 
     [Fact]
     public void The_FS_02_hand_off_carries_the_override()
     {
-        var palette = IndexedPalette.WithOverride([Rgba.FromRgb(0x10_2030u)]);
+        IndexedPalette palette = OverrideUpTo(8);
 
-        palette.Legacy[0].ShouldBe(Rgba.FromRgb(0x10_2030u));
-        palette.Legacy[8].ShouldBe(Rgba.Black);
+        palette.Legacy[0].ShouldBe(palette.Table[8]);
+        palette.Legacy[0].ShouldBe(Rgba.FromRgb(0x10_2008u));
+        palette.Legacy[1].ShouldBe(IndexedPalette.Default.Table[9]);
     }
 
     [Fact]
@@ -196,11 +196,15 @@ public sealed class IndexedPaletteTests
     {
         // Rendlio.NumberFormats is a leaf and must never reference Rendlio.Model, so the list that
         // crosses the seam is FS-00 §6's bare uint. Same values, no model type.
-        var palette = IndexedPalette.WithOverride([Rgba.FromRgb(0x10_2030u)]);
+        IndexedPalette palette = OverrideUpTo(8);
 
         palette.LegacyValues.ShouldBe(palette.Legacy.Select(static color => color.Value));
-        palette.LegacyValues[0].ShouldBe(0x1020_30FFu);
+        palette.LegacyValues[0].ShouldBe(0x1020_08FFu);
     }
+
+    /// <summary>A palette whose entries 0 to <paramref name="last"/> are the workbook's own: <c>1020ii</c>.</summary>
+    private static IndexedPalette OverrideUpTo(int last) => IndexedPalette.WithOverride(
+        [.. Enumerable.Range(0, last + 1).Select(static index => Rgba.FromRgb(0x10_2000u + (uint)index))]);
 
     [Fact]
     public void The_default_palette_is_one_shared_instance()

@@ -1051,7 +1051,7 @@ are **OPEN-21**, which records the reading implemented for each and the code it 
 
 Index 64 = system foreground → `FF000000` (as fill bgColor: opaque white `FFFFFFFF`); index 65 = system background → `FFFFFFFF`.
 
-At the FS-02 hand-off, FS-01 passes the resolved 56-entry legacy palette (indices 0–55, including any `indexedColors` override) to `Compile(formatCode, culture, date1904, palette)` so `[ColorN]` modifiers resolve without `Rendlio.NumberFormats` referencing the workbook model (FS-02 §1/§14).
+At the FS-02 hand-off, FS-01 passes the resolved 56-entry legacy palette (indices 8–63, including any `indexedColors` override; no `[ColorN]` names 0–7) to `Compile(formatCode, culture, date1904, palette)` so `[ColorN]` modifiers resolve without `Rendlio.NumberFormats` referencing the workbook model (FS-02 §1/§14).
 
 #### 6.7.2 Theme colours
 

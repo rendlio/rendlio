@@ -30,7 +30,7 @@ public interface INumberFormatEngine
     /// changes what an elapsed section may render (§10.5 rule 4).
     /// </param>
     /// <param name="palette">
-    /// The resolved 56-entry legacy indexed palette (indices 0–55, including any workbook
+    /// The resolved 56-entry legacy indexed palette (indices 8–63, including any workbook
     /// <c>indexedColors</c> override), which FS-01 §6.7.1 supplies at hand-off so <c>[ColorN]</c>
     /// resolves (§14) while this module stays model-free.
     /// </param>

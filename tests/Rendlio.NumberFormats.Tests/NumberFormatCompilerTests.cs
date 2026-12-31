@@ -460,13 +460,18 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <param name="index">The <c>[ColorN]</c> index.</param>
+    /// <param name="excel">The colour Excel prints under the default palette (measured).</param>
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(17)]
-    [InlineData(56)]
-    public void ColorN_resolves_to_entry_N_minus_one_of_the_palette_passed_to_Compile(int index)
+    [InlineData(1, 0x000000FFu)]
+    [InlineData(2, 0xFFFFFFFFu)]
+    [InlineData(8, 0x00FFFFFFu)]
+    [InlineData(9, 0x800000FFu)]
+    [InlineData(10, 0x008000FFu)]
+    [InlineData(13, 0x800080FFu)]
+    [InlineData(46, 0xFF6600FFu)]
+    [InlineData(50, 0x339966FFu)]
+    [InlineData(56, 0x333333FFu)]
+    public void ColorN_is_entry_N_minus_one_of_the_56_passed_to_Compile_and_Excels_colour_N(int index, uint excel)
     {
         string code = "[Color" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]0";
 
@@ -474,6 +479,7 @@ public sealed class NumberFormatCompilerTests
 
         compiled.Diagnostics.ShouldBeEmpty(code);
         compiled.Sections[0].Color.ShouldBe(Palette[index - 1], code);
+        compiled.Sections[0].Color.ShouldBe(excel, code);
     }
 
     [Theory]

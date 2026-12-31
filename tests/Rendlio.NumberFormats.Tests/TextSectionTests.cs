@@ -28,8 +28,7 @@ public sealed class TextSectionTests
     [Fact]
     public void A_text_value_with_no_text_section_renders_verbatim_and_takes_no_colour()
     {
-        // §12 rule 1. No section is selected, so §14 — "the selected section's colour lands in
-        // FormatResult.ColorOverride" — has nothing to put there, even though the code names one.
+        // §12 rule 1, and §14: a section that is not General alone keeps its colour to its numbers.
         FormatResult result = Render("[Red]0.00", CellValue.ForText("abc"));
 
         result.Segments.ShouldBe([new OutText("abc")]);
@@ -37,6 +36,40 @@ public sealed class TextSectionTests
         result.ColorOverride.ShouldBeNull();
         result.NumericHashEligible.ShouldBeFalse();
         result.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <param name="code">A code without a text section.</param>
+    /// <param name="coloured">Whether Excel prints a text and a boolean under it in the first section's colour.</param>
+    [Theory]
+    [InlineData("[Red]General", true)]
+    [InlineData("[Red]", true)]
+    [InlineData("[Red]General;[Blue]-0;0", true)]
+    [InlineData("[Red][>5]General;[Blue]0", true)]
+    [InlineData("0;[Red]General", false)]
+    [InlineData("[Red]0;-0;General", false)]
+    [InlineData("[Red]General\" x\"", false)]
+    [InlineData("[Red]\"x \"General", false)]
+    [InlineData("[Red]\"lit\"", false)]
+    [InlineData("[Red][$-409]General", false)]
+    public void Without_a_text_section_only_a_plain_General_gives_its_colour_to_words(string code, bool coloured)
+    {
+        // §14, measured in Excel 16.0.20625 on 2026-12-30.
+        uint? expected = coloured ? 0xFF0000FFu : null;
+
+        Render(code, CellValue.ForText("abc")).ColorOverride.ShouldBe(expected);
+        Render(code, CellValue.ForBoolean(true)).ColorOverride.ShouldBe(expected);
+        Render(code, CellValue.ForError(ExcelError.NA)).ColorOverride.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("[Red]@")]
+    [InlineData("[Red]\"x \"@")]
+    public void A_number_under_a_text_section_alone_takes_no_colour(string code)
+    {
+        // §14, measured on the same day: 5 under `[Red]@` is in the font's colour, `abc` is red.
+        Render(code, CellValue.ForNumber(5)).ColorOverride.ShouldBeNull();
+        Render(code, CellValue.ForText("abc")).ColorOverride.ShouldBe(0xFF0000FFu);
+        Render(code, CellValue.ForBoolean(true)).ColorOverride.ShouldBe(0xFF0000FFu);
     }
 
     [Fact]

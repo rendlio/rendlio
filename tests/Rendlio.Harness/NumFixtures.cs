@@ -115,8 +115,8 @@ internal static partial class NumFixtures
     internal const int CacheDeterminismCodeCount = 10_001;
 
     /// <summary>
-    /// How many palette entries <see cref="ColorsPaletteOverride"/> declares — the indices 0–55 a
-    /// <c>[ColorN]</c> modifier can name (FS-02 §14, FS-01 §6.7.1's hand-off).
+    /// How many palette entries <see cref="ColorsPaletteOverride"/> declares, from index 0 on. A
+    /// <c>[ColorN]</c> names the indices 8–63 (FS-02 §14), so the last eight keep their defaults.
     /// </summary>
     /// <remarks>
     /// Spelled here rather than referenced from <c>IndexedPalette.LegacyHandoffSize</c> or
@@ -921,19 +921,18 @@ internal static partial class NumFixtures
 
     /// <summary>
     /// The <c>colors/indexedColors/rgbColor/@rgb</c> entries <see cref="Colors"/>'s styles part
-    /// declares, in file order — one per index 0–55, which is the range a <c>[ColorN]</c> modifier
-    /// can name (FS-02 §14).
+    /// declares, in file order — one per index 0–55.
     /// </summary>
     /// <remarks>
     /// <para><b>Every entry is synthetic and spells its own index.</b> Index <c>i</c> is
     /// <c>FF0A<i>ii</i><i>ii</i></c> for <c>ii</c> = <c>i</c> in two hex digits, so
-    /// <c>[Color3]</c> resolving to <c>0A0202FF</c> reads the off-by-one off the value itself. The
+    /// <c>[Color3]</c> resolving to <c>0A0A0AFF</c> reads its index 10 off the value itself. The
     /// alternative — a mostly-default list with one entry moved — would put fifty-five transcribed
     /// copies of FS-01 §6.7.1's palette in this file, and a transcription that can drift from the
     /// hand-off is exactly what the fixture driver's own palette avoids.</para>
     /// <para>Fifty-six entries, not sixty-four: §6.7.1's override replaces the palette from index 0
-    /// upward and a missing tail keeps the defaults, so the list covers exactly the range FS-02 can
-    /// address and stops. A partial list is a shape desktop Excel loads —
+    /// upward and a missing tail keeps the defaults, which <c>[Color56]</c>, index 63, shows here. A
+    /// partial list is a shape desktop Excel loads —
     /// <c>spec/fixtures/STY/indexed-palette/input-override.xlsx</c> carries eight entries and
     /// opens.</para>
     /// </remarks>

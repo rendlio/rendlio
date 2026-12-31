@@ -32,11 +32,13 @@ public sealed class IndexedPalette
     public const int MaxIndex = SystemBackgroundIndex;
 
     /// <summary>
-    /// How many entries FS-02 §1's <c>Compile(formatCode, culture, date1904, palette)</c> takes —
-    /// the legacy palette's indices 0–55, which is the range a <c>[ColorN]</c> format modifier can
-    /// name (FS-02 §14).
+    /// How many entries FS-02 §1's <c>Compile(formatCode, culture, date1904, palette)</c> takes:
+    /// one for each <c>[ColorN]</c> a number format can name (FS-02 §14).
     /// </summary>
     public const int LegacyHandoffSize = 56;
+
+    /// <summary>The palette index <c>[Color1]</c> names. No <c>[ColorN]</c> names one below it (FS-02 §14).</summary>
+    private const int LegacyHandoffStart = TableSize - LegacyHandoffSize;
 
     // FS-01 §6.7.1's default palette, verbatim, index 0 upward. The duplication of 0-7 at 8-15 is
     // in the format, not a transcription slip: the legacy palette's first sixteen entries are two
@@ -66,8 +68,8 @@ public sealed class IndexedPalette
         // workbook's palette is fixed when styles.xml is read, and returning an ImmutableArray
         // through IReadOnlyList boxes it on every access.
         _tableView = table;
-        _legacy = ImmutableArray.Create(table, 0, LegacyHandoffSize);
-        _legacyValues = ImmutableArray.CreateRange(table, 0, LegacyHandoffSize, static color => color.Value);
+        _legacy = ImmutableArray.Create(table, LegacyHandoffStart, LegacyHandoffSize);
+        _legacyValues = ImmutableArray.CreateRange(table, LegacyHandoffStart, LegacyHandoffSize, static color => color.Value);
     }
 
     /// <summary>The §6.7.1 default palette — the value for a workbook declaring no <c>indexedColors</c>.</summary>
@@ -77,8 +79,8 @@ public sealed class IndexedPalette
     public IReadOnlyList<Rgba> Table => _tableView;
 
     /// <summary>
-    /// The 56-entry legacy palette FS-01 §6.7.1 hands to FS-02: indices 0–55, including any
-    /// <c>indexedColors</c> override.
+    /// The 56-entry legacy palette FS-01 §6.7.1 hands to FS-02: indices 8–63, including any
+    /// <c>indexedColors</c> override, so that <c>[ColorN]</c> is entry <c>N − 1</c> of this list.
     /// </summary>
     /// <remarks>
     /// FS-02 §1's <c>Compile</c> declares its parameter as <c>IReadOnlyList&lt;uint&gt;</c> in

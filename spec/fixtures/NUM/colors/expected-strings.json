@@ -2,14 +2,6 @@
   "engineCulture": "en-US",
   "date1904": false,
   "palette": [
-    "#0A0000FF",
-    "#0A0101FF",
-    "#0A0202FF",
-    "#0A0303FF",
-    "#0A0404FF",
-    "#0A0505FF",
-    "#0A0606FF",
-    "#0A0707FF",
     "#0A0808FF",
     "#0A0909FF",
     "#0A0A0AFF",
@@ -57,7 +49,15 @@
     "#0A3434FF",
     "#0A3535FF",
     "#0A3636FF",
-    "#0A3737FF"
+    "#0A3737FF",
+    "#003366FF",
+    "#339966FF",
+    "#003300FF",
+    "#333300FF",
+    "#993300FF",
+    "#993366FF",
+    "#333399FF",
+    "#333333FF"
   ],
   "cases": [
     {
@@ -94,7 +94,7 @@
             "text": "7"
           }
         ],
-        "colorOverride": "#0A0202FF",
+        "colorOverride": "#0A0A0AFF",
         "warnings": []
       }
     },
@@ -112,7 +112,7 @@
             "text": "7"
           }
         ],
-        "colorOverride": "#0A0202FF",
+        "colorOverride": "#0A0A0AFF",
         "warnings": []
       }
     },
@@ -148,7 +148,7 @@
             "text": "7"
           }
         ],
-        "colorOverride": "#0A0000FF",
+        "colorOverride": "#0A0808FF",
         "warnings": []
       }
     },
@@ -166,7 +166,7 @@
             "text": "7"
           }
         ],
-        "colorOverride": "#0A3737FF",
+        "colorOverride": "#333333FF",
         "warnings": []
       }
     }

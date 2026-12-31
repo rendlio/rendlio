@@ -104,7 +104,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
             CellValueKind.Boolean => FormatBoolean(value, format),
 
-            CellValueKind.Error => Bypass(ErrorText(value), ValueClass.Error),
+            CellValueKind.Error => Bypass(ErrorText(value), ValueClass.Error, color: null),
 
             CellValueKind.Text => FormatText(value, format),
 
@@ -126,7 +126,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         string word = value.Boolean ? TrueLiteral : FalseLiteral;
         if (format.TextSectionIndex == CompiledFormat.NoTextSection)
         {
-            return Bypass(word, ValueClass.Boolean);
+            return Bypass(word, ValueClass.Boolean, PlainGeneralColor(format));
         }
 
         FormatSection section = format.Sections[format.TextSectionIndex];
@@ -180,10 +180,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         if (format.TextSectionIndex == CompiledFormat.NoTextSection)
         {
             // §12 rule 1: no text section, so the text is emitted verbatim — its own characters and
-            // nothing else. No section is selected, so §14 has no colour to put in the result.
+            // nothing else.
             return new FormatResult(
                 Run(text),
-                ColorOverride: null,
+                PlainGeneralColor(format),
                 ValueClass.Text,
                 NumericHashEligible: false,
                 Diagnostics: []);
@@ -219,11 +219,12 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         if (EverySectionIsText(format))
         {
             // §12 rule 4: a code of text sections alone prints a number as General, without the
-            // literals the text section writes: 5 under `"Qty: "@` is `5`.
+            // literals the text section writes: 5 under `"Qty: "@` is `5`. Nor does it take that
+            // section's colour (§14).
             FormatSection text = format.Sections[format.TextSectionIndex];
             return new FormatResult(
                 Run((value.Number < 0 ? "-" : string.Empty) + GeneralString.Render(magnitude, text.Culture)),
-                text.Color,
+                ColorOverride: null,
                 ValueClass.Text,
                 // Excel shortens it like any General number, and hashes it when that does not help.
                 // Layout does not ask for that here yet (OPEN-6), and a hash alone would hide the number.
@@ -335,11 +336,19 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             ]);
 
     /// <summary>
-    /// A boolean or an error that bypasses the format code (§13): no section is selected, so there is
-    /// no colour. Excel fills a column too narrow for one with <c>#</c>, as for a number (§17 rule 1).
+    /// A boolean or an error that bypasses the format code (§13). Excel fills a column too narrow for
+    /// one with <c>#</c>, as for a number (§17 rule 1).
     /// </summary>
-    private static FormatResult Bypass(string word, ValueClass valueClass) =>
-        new(Run(word), ColorOverride: null, valueClass, NumericHashEligible: true, Diagnostics: []);
+    private static FormatResult Bypass(string word, ValueClass valueClass, uint? color) =>
+        new(Run(word), color, valueClass, NumericHashEligible: true, Diagnostics: []);
+
+    /// <summary>
+    /// §14: the colour of a text or a boolean under a code without a text section. It is the first
+    /// section's when that section is <c>General</c> and nothing else, not even a locale, and
+    /// otherwise none.
+    /// </summary>
+    private static uint? PlainGeneralColor(CompiledFormat format) =>
+        format.Sections[0] is { Tokens: [GeneralToken], NamesLocale: false } first ? first.Color : null;
 
     /// <summary>
     /// One glyph run, or none at all for the empty string — §18's canonical form has no empty

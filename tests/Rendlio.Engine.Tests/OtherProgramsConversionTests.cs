@@ -510,7 +510,8 @@ public sealed class OtherProgramsConversionTests
             + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
     }
 
-    private static byte[] Package(string rows, string styles, string behindTheRows = "")
+    /// <summary>A workbook of one sheet, its rows and its styles as given.</summary>
+    internal static byte[] Package(string rows, string styles, string behindTheRows = "")
     {
         const string Head = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
         const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

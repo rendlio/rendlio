@@ -83,7 +83,7 @@ public sealed partial class Fs01ColorTableTests
     public void The_legacy_hand_off_is_the_fifty_six_entries_the_FS_names()
     {
         IndexedPalette.Default.Legacy.Count.ShouldBe(56);
-        IndexedPalette.Default.Legacy.ShouldBe(IndexedPalette.Default.Table.Take(56));
+        IndexedPalette.Default.Legacy.ShouldBe(IndexedPalette.Default.Table.Skip(8));
     }
 
     [Theory]

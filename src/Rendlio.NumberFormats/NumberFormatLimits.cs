@@ -63,8 +63,8 @@ public static class NumberFormatLimits
 
     /// <summary>
     /// How many entries the legacy indexed palette handed to
-    /// <see cref="INumberFormatEngine.Compile"/> holds — indices 0–55, the range a
-    /// <c>[ColorN]</c> modifier can name (§14). FS-01 §6.7.1 publishes exactly this many.
+    /// <see cref="INumberFormatEngine.Compile"/> holds — indices 8–63, one for each
+    /// <c>[ColorN]</c> a format can name (§14). FS-01 §6.7.1 publishes exactly this many.
     /// </summary>
     public const int LegacyPaletteSize = 56;
 

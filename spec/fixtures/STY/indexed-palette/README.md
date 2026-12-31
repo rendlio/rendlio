@@ -62,8 +62,9 @@ the FS document is the oracle and this README does not become a third copy that 
 2. Index 64 is `FF000000` as a text/border colour and `FFFFFFFF` as a fill `bgColor`; index 65 is
    `FFFFFFFF` in both contexts.
 3. The override replaces indices 0–7 and leaves 8–63 at their defaults, index 8 explicitly.
-4. The override reaches the FS-02 §1 hand-off: the 56-entry legacy palette `Compile(formatCode,
-   culture, date1904, palette)` takes carries entry 0 as `102030` while entry 8 stays `000000`.
+4. The override moves no `[ColorN]` of a number format: these name the indices 8–63 (FS-02 §14), so
+   the 56 entries FS-02 §1's `Compile` takes stay the default ones. `NUM/colors` has a palette that
+   reaches them.
 5. `input.xlsx` declares every index the README tabulates, the out-of-range one, and both
    `bgColor` cases on a `lightGray` pattern.
 6. `input-override.xlsx` differs from `input.xlsx` only by the `colors` element, and that element
@@ -97,7 +98,7 @@ Assertions 1–6 all run. 1–4 still run at the **resolver** level — they cal
 end-to-end half now runs beside them:
 `StyleFixtureTests.The_override_reaches_the_palette_through_the_real_styles_parse` reads
 `colors/indexedColors` out of the committed bytes with the real `StyleTableReader` and asserts the
-resulting `StyleTable.Palette`, index 8 included, plus the FS-02 §1 hand-off;
+resulting `StyleTable.Palette`, index 8 included, and that the FS-02 §1 hand-off begins there;
 `The_palette_fixture_without_the_colors_element_parses_to_the_default_palette` is the control that
 makes the difference attributable to that element and nothing else.
 

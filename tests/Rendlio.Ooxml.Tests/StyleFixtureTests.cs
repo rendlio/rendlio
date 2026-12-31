@@ -247,20 +247,11 @@ public sealed class StyleFixtureTests
     }
 
     [Fact]
-    public void The_override_reaches_the_FS_02_hand_off()
+    public void An_override_of_the_first_eight_entries_moves_no_numbered_colour()
     {
-        // FS-01 §6.7.1's last paragraph: the 56-entry legacy palette FS-02 §1's Compile takes
-        // carries the override, so a [ColorN] modifier resolves against the workbook's palette
-        // rather than the default one.
-        IndexedPalette palette = FixtureOverride();
-
-        palette.Legacy.Count.ShouldBe(IndexedPalette.LegacyHandoffSize);
-        palette.LegacyValues.Count.ShouldBe(IndexedPalette.LegacyHandoffSize);
-        Rgba.TryParseArgb(StyleFixtures.PaletteOverride[0], out Rgba first).ShouldBeTrue();
-        palette.Legacy[0].ShouldBe(first);
-        palette.LegacyValues[0].ShouldBe(first.Value);
-        palette.Legacy[StyleFixtures.PaletteOverride.Count].ShouldBe(
-            IndexedPalette.Default.Table[StyleFixtures.PaletteOverride.Count]);
+        // FS-01 §6.7.1's last paragraph: [Color1] is index 8, so the fixture's own 0-7 stay out of what
+        // FS-02 §1's Compile takes. NUM/colors is the workbook whose own palette reaches further.
+        FixtureOverride().Legacy.ShouldBe(IndexedPalette.Default.Legacy);
     }
 
     [Fact]
@@ -288,11 +279,8 @@ public sealed class StyleFixtureTests
             .ShouldBe(IndexedPalette.Default.Table[StyleFixtures.PaletteOverride.Count]);
         parsed.Table[8].ShouldBe(IndexedPalette.Default.Table[8]);
 
-        // And the FS-02 §1 hand-off carries it, out of the real parse this time.
-        Rgba.TryParseArgb(StyleFixtures.PaletteOverride[0], out Rgba first).ShouldBeTrue();
-        parsed.LegacyValues.Count.ShouldBe(IndexedPalette.LegacyHandoffSize);
-        parsed.LegacyValues[0].ShouldBe(first.Value);
-        parsed.LegacyValues[8].ShouldBe(IndexedPalette.Default.Table[8].Value);
+        // And the FS-02 §1 hand-off begins behind it, out of the real parse this time.
+        parsed.LegacyValues.ShouldBe(IndexedPalette.Default.LegacyValues);
     }
 
     [Fact]
