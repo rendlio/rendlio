@@ -364,6 +364,8 @@ Upright glyphs stacked top-to-bottom. Algorithm: split the text into grapheme cl
 
 Among those it leaves upright are `- — － ： ； ， ・ “ ” ＜ ＞`. A sign that is not among the 360 is not measured, and a stack is not reported for it.
 
+**A text box or shape whose text is stacked** (FS-19 §7.5) is reported by the same list. Measured on 31 December 2026 with the same Excel, the 71 signs in text boxes in Calibri, Arial and MS Gothic: there Excel turns 44 of them. The 22 small kana and `｢｣ｰ` stay upright, and `、。` stand further right and are not turned. So a shape that has none of the list but those is reported too, although Excel turns nothing in it.
+
 ## 10. CJK
 
 No CJK font is bundled (Noto Sans CJK is ~35 MB per weight; bundling would triple package size). Behaviour by milestone:
