@@ -346,8 +346,9 @@ public sealed class AnchorGeometryTests
             : TwoCell(new DrawingAnchorCell(2, into, 3, 0), new DrawingAnchorCell(2, into, 6, 0)));
         frame = showsALine ? WithALine(frame) : frame;
 
-        AnchorGeometry.Block(frame, Metrics())?.Cells.ShouldBe(TestSheets.Range("B3", to!));
-        (AnchorGeometry.Block(frame, Metrics()) is null).ShouldBe(to is null);
+        CellRange? cells = AnchorGeometry.Block(frame, Metrics())?.Cells;
+
+        cells.ShouldBe(to is null ? null : TestSheets.Range("B3", to));
     }
 
     /// <summary>A point in a cell takes that cell, and one on a corner none.</summary>
@@ -356,7 +357,8 @@ public sealed class AnchorGeometryTests
     {
         var inside = new DrawingAnchorCell(4, 100_000, 4, 100_000);
 
-        AnchorGeometry.Block(AnchoredFrames.On(TwoCell(inside, inside)), Metrics())?.Cells.ShouldBe(TestSheets.Range("D4", "D4"));
+        AnchorGeometry.Block(AnchoredFrames.On(TwoCell(inside, inside)), Metrics())
+            .ShouldNotBeNull().Cells.ShouldBe(TestSheets.Range("D4", "D4"));
         AnchorGeometry.Block(AnchoredFrames.On(TwoCell(Cell(4, 4), Cell(4, 4))), Metrics()).ShouldBeNull();
 
         // Offsets as wide and as high as the cell on the display are its far corner, whatever its size on paper.
