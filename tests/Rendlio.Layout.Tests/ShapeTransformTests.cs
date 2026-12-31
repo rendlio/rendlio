@@ -184,13 +184,20 @@ public sealed class ShapeTransformTests
     }
 
     [Fact]
-    public void A_degenerate_child_space_is_refused_rather_than_divided_by()
+    public void A_child_space_without_a_side_keeps_its_members_size_along_it()
     {
-        // FS-19 §9.1: "A chExt of zero on either axis makes the mapping undefined; the group and
-        // its members are not drawn and the frame records skipped with W4211."
-        EngineTransform.TryChildSpace(new IrRect(0.0, 0.0, 0.0, 100.0), new IrRect(0.0, 0.0, 10.0, 10.0), out _)
-            .ShouldBeFalse();
-        EngineTransform.TryChildSpace(new IrRect(0.0, 0.0, 100.0, 0.0), new IrRect(0.0, 0.0, 10.0, 10.0), out _)
+        // A group of level lines states chExt cy="0". Excel prints it, one EMU for one along that side
+        // (FS-19 §9.1), where the formula would divide by nought.
+        EngineTransform.TryChildSpace(
+            new IrRect(1000.0, 127_000.0, 254_000.0, 0.0),
+            new IrRect(10.0, 20.0, 40.0, 0.0),
+            out EngineTransform map).ShouldBeTrue();
+
+        map.Apply(1000.0, 127_000.0).ShouldBe((10.0, 20.0));
+        map.Apply(1000.0 + 127_000.0, 127_000.0 + 25_400.0).ShouldBe((30.0, 22.0));
+
+        // A child space no number divides is still refused.
+        EngineTransform.TryChildSpace(new IrRect(0.0, 0.0, double.NaN, 100.0), new IrRect(0.0, 0.0, 10.0, 10.0), out _)
             .ShouldBeFalse();
     }
 

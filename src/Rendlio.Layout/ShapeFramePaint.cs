@@ -94,9 +94,12 @@ internal sealed record ShapeStrokeOp(
 /// </remarks>
 internal sealed record ShapeTextOp(IReadOnlyList<IrOp> Ops, ShapeTextClip? Clip) : ShapePaintOp;
 
-/// <summary>A picture standing in the group, between the shapes it was written between (FS-19 §9.2).</summary>
-/// <param name="Picture">The picture arm's own plan, in sheet points like everything else here.</param>
-internal sealed record ShapePictureOp(IChartFramePlan Picture) : ShapePaintOp;
+/// <summary>
+/// A picture or a chart standing in the group, between the shapes it was written between (FS-19 §9.2).
+/// </summary>
+/// <param name="Picture">Its own arm's plan, in sheet points like everything else here.</param>
+/// <param name="Box">The rectangle it covers, in sheet points.</param>
+internal sealed record ShapePictureOp(IChartFramePlan Picture, IrRect Box) : ShapePaintOp;
 
 /// <summary>
 /// FS-19 §10.1's half of one drawn frame: what it paints, in sheet points, emitted once per page
@@ -143,6 +146,90 @@ internal sealed class ShapeFramePlan : IChartFramePlan
     /// counted once.
     /// </remarks>
     internal int OutlinedRuns { get; }
+
+    /// <summary>
+    /// The rectangle this frame's ink reaches, in sheet points: its outlines with half the width of
+    /// their lines, its text and its pictures, or <see langword="null"/> where that has no extent.
+    /// </summary>
+    /// <remarks>
+    /// It says which pages hold a part of the frame (FS-19 §10.1). Excel prints a line, a turned corner
+    /// or a text that leaves the frame's rectangle on the page it runs onto, and a line without height
+    /// has nothing but this.
+    /// </remarks>
+    internal IrRect? Ink => _ink ??= Reach();
+
+    private IrRect? _ink;
+
+    private IrRect? Reach()
+    {
+        double left = double.PositiveInfinity;
+        double top = double.PositiveInfinity;
+        double right = double.NegativeInfinity;
+        double bottom = double.NegativeInfinity;
+
+        void Add(IrRect rect, double by = 0.0)
+        {
+            left = Math.Min(left, rect.X - by);
+            top = Math.Min(top, rect.Y - by);
+            right = Math.Max(right, rect.X + rect.W + by);
+            bottom = Math.Max(bottom, rect.Y + rect.H + by);
+        }
+
+        foreach (ShapePaintOp op in _ops)
+        {
+            switch (op)
+            {
+                case ShapeFillOp fill when PathBounds.TryMeasure(fill.Segments, out IrRect filled):
+                    Add(filled);
+                    break;
+
+                case ShapeStrokeOp stroke when PathBounds.TryMeasure(stroke.Segments, out IrRect line):
+                    // §5.2's largest head is five widths long and as broad, and half of it lies beyond
+                    // the end it sits on.
+                    Add(line, stroke.Ends && (stroke.Style.Head ?? stroke.Style.Tail) is not null
+                        ? 2.5 * ArrowheadGeometry.BasePt(stroke.Style.WidthPt)
+                        : stroke.Style.WidthPt / 2.0);
+                    break;
+
+                case ShapeTextOp { Clip: { } clip }:
+                    Add(clip.Rect);
+                    break;
+
+                case ShapeTextOp text:
+                    foreach (IrOp drawn in text.Ops)
+                    {
+                        if (Bounds(drawn) is IrRect glyphs)
+                        {
+                            Add(glyphs);
+                        }
+                    }
+
+                    break;
+
+                case ShapePictureOp picture:
+                    Add(picture.Box);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return right > left && bottom > top ? new IrRect(left, top, right - left, bottom - top) : null;
+    }
+
+    private static IrRect? Bounds(IrOp op) => op switch
+    {
+        // The size above the baseline and a third of it below: every face's letters are inside that.
+        IrTextOp text => new IrRect(
+            text.XPt,
+            text.YBaselinePt - text.SizePt,
+            text.Glyphs.Sum(static glyph => glyph.AdvPt),
+            text.SizePt * 4.0 / 3.0),
+        IrFillRectOp rect => rect.Rect,
+        IrFillPathOp path => PathBounds.TryMeasure([.. path.Path], out IrRect bounds) ? bounds : null,
+        _ => null,
+    };
 
     /// <inheritdoc/>
     public IReadOnlyList<IrOp> Paint(FrameTransform transform, IrRect clip)

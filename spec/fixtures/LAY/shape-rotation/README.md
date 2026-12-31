@@ -42,8 +42,8 @@ other four shape fixtures state, because the column count is this fixture's subj
 
 ## The frames
 
-Nine, in document order. Each rectangle names the cells the frame **covers** (FS-03 OPEN-49's
-half-open reading).
+Nine, in document order. Each rectangle names the cells the frame **covers**, which are
+those before the `xdr:to` the file states at offset 0.
 
 | # | name | anchor | preset | `a:xfrm` | body | FS-19 |
 |---|---|---|---|---|---|---|
@@ -99,8 +99,8 @@ box 166.68 × 72.48 pt, and that of a box a quarter turn exchanges (79.68 × 181
 |---|---|---|---|---|---|
 | 5 | `Text Rot90` | 90°, the shape's | the body rect, 65.28 pt | one `fillPath`; first glyph at (217.4064, 180.7200) on page 1, reading down | `rendered` |
 | 6 | `Text Rot270` | 270°, the shape's | the body rect, 65.28 pt | one `fillPath`; first glyph at (245.5536, 246.0000) on page 1, reading up | `rendered` |
-| 7 | `Body Rot90` | 90°, the body's own `@rot` | the rect turned a quarter about its centre, 72.48 pt (OPEN-48) — so the line stays inside the box it is turned in | one `fillPath`; first glyph at (93.0864, 177.1200) on page 2, reading down | `rendered` |
-| 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the rect as it stands on the page, 173.88 pt (OPEN-48) | **`text`**: baseline at **191.1936** on page 2 — 54 + 159.36 − 32.64 + 10.4736 — from x = 114.36 | `rendered` |
+| 7 | `Body Rot90` | 90°, the body's own `@rot` | the body rect, 166.68 pt, which turns with the text (OPEN-48) — so the line begins above the shape | one `fillPath` per page; first glyph at (528.8664, 130.0200) on page 1, reading down; the frame lies across the cut, so page 2 draws the same ink 482.88 pt to the left | `rendered` |
+| 8 | `Upright Rotated` | 0°: `@upright` cancels the shape's 90° | the shape's box as it stands on the page, with its insets, 166.68 pt (§7.5) | **`text`**: baseline at **187.5936** on page 2 — 54 + 119.52 + 3.6 + 10.4736 — from x = 117.96 | `rendered` |
 | 9 | `Across The Break` | 20°, the shape's | the body rect, 770.28 pt | one `fillPath` per page it reaches; first glyph at (89.6394, 176.9419) on page 1, reading along (cos 20°, sin 20°); page 2 draws the same ink 482.88 pt to the left | `rendered` |
 
 **W4208 says 4**, once for the sheet: the four turned bodies' four runs. `Across The Break` is drawn
@@ -134,8 +134,8 @@ bytes against the generator on every run.
 | FS-19 **OPEN-2** | `Arrow FlipH Rot90` is the composition-order case, and the two controls beside it are what make it one. **Resolved for multiples of 90° on 2026-12-03** (the unpublished oracle-probe record FS-19-open-rows §3.10): flip, then rotate — a shape of exactly this markup prints pointing up. A flip composed with any other angle is still open. |
 | FS-19 **OPEN-3** | `Text Rot90`'s body is drawn unmirrored under a rotation; the flip-with-text arm has no frame of its own here, and the row says so. **Resolved 2026-12-03** on an authored probe (the unpublished oracle-probe record FS-19-open-rows §3.10): no measured text matrix is a reflection, and a `flipV` body is turned 180° rather than mirrored. |
 | FS-19 **OPEN-19** | `Across The Break` is the frame the page-edge clip is asked of, on the column-strip half of the question. **Resolved 2026-12-03** (the unpublished oracle-probe record FS-19-open-rows §3.15): the clip is the content block, and a straddling frame is drawn on both pages rather than assigned to one. |
-| FS-19 **OPEN-42** | `Upright Rotated` states `@upright` in a turned shape with neither a body `@rot` nor a `@vert`, the case the standard and every reading agree on; `@upright` beside `@vert` has no frame here. |
-| FS-19 **OPEN-48** | `Body Rot90` and `Upright Rotated` are the two bodies whose text stands a quarter turn from their rect, so their lines are laid out across the rect's height — which keeps the first inside its box and wraps the second across the box as it stands on the page. |
+| FS-19 **OPEN-42** | `Upright Rotated` states `@upright` in a turned shape with neither a body `@rot` nor a `@vert`, the case the standard and every reading agree on; `@upright` beside `@vert` has its frame in Excel's answer (FS-19 §7.5) and none here. |
+| FS-19 **OPEN-48** | `Body Rot90` and `Upright Rotated` are the two bodies whose text stands a quarter turn from their shape: the first takes its box along when it turns, and runs out of the shape, and the second is laid out in the shape's box as it stands on the page. |
 | FS-19 **OPEN-17** / **OPEN-18** | not reachable: this sheet states no print titles and no `_xlnm.Print_Area`. Both were measured on 2026-12-03 against probe workbooks that state them (the unpublished oracle-probe record FS-19-open-rows §3.14, §3.16), and OPEN-17's reading moved — a frame over a repeated band repeats on every page, clipped to the band. Neither has a committed fixture still. |
 
 ## Excel verdict
@@ -151,7 +151,7 @@ subject with it — this is the one fixture in the tree where a silent rewrite o
 would leave the FS row unpinned and every test still green.
 
 **That verdict is a load observation and nothing more — no Excel page count or rendering is stated
-anywhere in this directory.** The "two pages" below is *this engine's*, derived from `A1:M16` and US
+anywhere in this directory.** The "two pages" below is *this engine's*, derived from `A1:M23` and US
 Letter portrait, and is an assertion about FS-03 §6.3 rather than about Excel.
 
 ## Assertions
@@ -179,7 +179,7 @@ portrait, holding FS-03 §12's layer 1 (the page fill), the body clip frame, lay
 cell, and layer 7's nine frames with their five bodies — four of them `fillPath` outlines and
 `Upright Rotated`'s a `text` op, as the table above derives.
 
-The printed rectangle is **`A1:M16`** — thirteen columns of 60.36 pt is 784.68 pt, wider than a US
+The printed rectangle is **`A1:M23`** — thirteen columns of 60.36 pt is 784.68 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and the second page exists
 because of `Across The Break`'s anchor.
 

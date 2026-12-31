@@ -1149,7 +1149,7 @@ public sealed class WorkbookProbeReaderTests
     {
         // The other half of the same census, and the half that decides whether the refusal is
         // narrow or wide: FS-13 OPEN-26 opened on what the probe does with a wrapped DRAWING. By name
-        // and not by count, because the ones below are not the same evidence. Neither answers the
+        // and not by count, because the ones below are not the same evidence. None answers the
         // row: each wrapper has an mc:Fallback, so §2.3 RESOLVES it, and the row is about the drop.
         //
         // LAY/shapes-basic was written by a generator. It holds one anchor twice, in an
@@ -1157,6 +1157,9 @@ public sealed class WorkbookProbeReaderTests
         // form-control recognition row records Excel writing a form control in. Its own suite
         // (Rendlio.Layout.Tests.ShapeFixtureTests) asserts the frame arrives once, from the
         // Fallback, by name. It says nothing about what a producer writes.
+        //
+        // LAY/slicer-flagged was written by a generator too, in the form Excel gives a slicer: the
+        // slicer in the mc:Choice, and in the mc:Fallback a text box for programs that know none.
         //
         // CHT/chartex is a desktop-Excel SAVE. Excel wraps each chartEx graphic frame in an
         // mc:Choice Requires="cx1" (.../office/drawing/2015/9/8/chartex) with an mc:Fallback holding
@@ -1173,6 +1176,7 @@ public sealed class WorkbookProbeReaderTests
             [
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
             ],
             "The drawing parts that carry an mc:AlternateContent are not the ones this test names. "
                 + "A new one belongs on the list, with its reason. FS-13 OPEN-26 has its "

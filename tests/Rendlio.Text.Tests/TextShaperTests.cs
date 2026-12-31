@@ -57,6 +57,29 @@ public sealed class TextShaperTests
         op.Glyphs[3].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceFiLigature));
     }
 
+    /// <summary>
+    /// A run that states its own kerning, as a shape's does (FS-19 §7.3): the pair is kerned or not, and the
+    /// letters stay letters either way.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_run_that_states_its_kerning_is_kerned_as_it_says_and_joined_by_no_ligature(bool kerned)
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        IrTextOp op = run.Shape(ShapedRuns.Of(TextFixtures.ShapedText) with { Kerned = kerned }).Ops.ShouldHaveSingleItem();
+        op.Glyphs.Select(glyph => glyph.Gid).ShouldBe(
+        [
+            CarlitoTables.CapitalA,
+            CarlitoTables.CapitalV,
+            CarlitoTables.Space,
+            CarlitoTables.SmallF,
+            CarlitoTables.SmallI,
+        ]);
+        op.Glyphs[0].AdvPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceA + (kerned ? CarlitoTables.KernAV : 0)));
+    }
+
     [Fact]
     public void An_emitted_op_carries_the_run_style_and_line_relative_coordinates()
     {

@@ -29,7 +29,7 @@ namespace Rendlio.Engine.Tests;
 /// </para>
 /// <para>
 /// <b>Only the frame's own fills are drawn.</b> They are the page's <c>fillPath</c> ops lying inside
-/// the frame, whose rectangle is read off the committed golden's 32 strips. The rest of the page —
+/// the frame, whose rectangle is read off the committed golden's 64 strips. The rest of the page —
 /// the other frames and the cells — is left
 /// out, so nothing but the bands can put a pixel in the walk, and the selection is held to the count
 /// W4202 reports.
@@ -62,6 +62,9 @@ public sealed class BandedGradientConversionTests
 
     /// <summary>The frame's shading as the fixture states it.</summary>
     private const string FixtureShading = "<a:lin ang=\"5400000\" scaled=\"0\"/>";
+
+    /// <summary>The frame's outline as the fixture states it, up to its fill.</summary>
+    private const string FixtureOutline = "name=\"Gradient Rect\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst=\"rect\">";
 
     [Theory]
     [InlineData("centre", 96)]
@@ -107,7 +110,7 @@ public sealed class BandedGradientConversionTests
         // number W4202 states.
         string banded = run.Report.Warnings.Single(static warning => warning.Code == ShapeWarnings.GradientBanded).Message;
         banded.ShouldBe(string.Create(CultureInfo.InvariantCulture, $"Gradient fill banded into {bands.Length} strips"));
-        bands.Length.ShouldBeGreaterThanOrEqualTo(31);
+        bands.Length.ShouldBeGreaterThanOrEqualTo(63);
 
         using SKSurface surface = PngRasteriser.RasterisePage(first with { Ops = [.. bands] }, dpi);
         using SKPixmap pixels = surface.PeekPixels().ShouldNotBeNull();
@@ -136,6 +139,50 @@ public sealed class BandedGradientConversionTests
     }
 
     /// <summary>
+    /// A callout whose gradient closes on a corner: its tail lies past the gradient's rectangle and is the
+    /// outermost ring's, while every other ring ends at that edge. In one colour from end to end, the page
+    /// shows nowhere down a column through the tail, however the edge falls among the pixels.
+    /// </summary>
+    [Theory]
+    [InlineData(96)]
+    [InlineData(131)]
+    [InlineData(150)]
+    [InlineData(211)]
+    [InlineData(300)]
+    public void No_page_shows_where_a_callouts_tail_leaves_the_gradients_rectangle(int dpi)
+    {
+        const string stops =
+            "<a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"4472C4\"/></a:gs>"
+            + "<a:gs pos=\"100000\"><a:srgbClr val=\"4472C4\"/></a:gs></a:gsLst>";
+
+        using var scratch = new OutputDirectory();
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: Restated(
+            scratch.FullPath,
+            stops,
+            "<a:path path=\"rect\"><a:fillToRect l=\"100000\" t=\"100000\"/></a:path>",
+            "wedgeRectCallout"));
+
+        IrPage first = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName))).Pages[0];
+        IrFillPathOp[] bands = [.. first.Ops.OfType<IrFillPathOp>().Where(static fill => fill.Rgba == 0x4472C4FFu)];
+        (double left, double top, double right, double bottom) = Frame;
+        bands.Max(static fill => Extent(fill).Bottom).ShouldBe(bottom + ((bottom - top) / 8.0), 0.01, "the tail's tip");
+
+        using SKSurface surface = PngRasteriser.RasterisePage(first with { Ops = [.. bands] }, dpi);
+        using SKPixmap pixels = surface.PeekPixels().ShouldNotBeNull();
+
+        // The tail's base runs from a sixth to five twelfths of the width, and its tip is at 29 %.
+        double scale = dpi / 72.0;
+        int column = (int)Math.Floor((left + ((right - left) * 0.29)) * scale);
+        int from = (int)Math.Ceiling(top * scale) + 1;
+        int to = (int)Math.Floor((bottom + ((bottom - top) / 16.0)) * scale);
+
+        Enumerable.Range(from, to - from)
+            .Select(row => pixels.GetPixelColor(column, row).ToString())
+            .Distinct()
+            .ShouldBe(["#ff4472c4"]);
+    }
+
+    /// <summary>
     /// The frame's rectangle, as (left, top, right, bottom) in points: the extent of the committed
     /// golden's strips — polygons with no curve sharing one horizontal extent, the largest such set
     /// on page 1, as <c>BandedGradientRasterTests</c> finds them.
@@ -155,15 +202,15 @@ public sealed class BandedGradientConversionTests
                 .MaxBy(static group => group.Count())!,
         ];
 
-        strips.Length.ShouldBe(32, $"{Fixture}'s golden: the gradient's 32 strips");
+        strips.Length.ShouldBe(64, $"{Fixture}'s golden: the gradient's 64 strips");
         return (strips.Min(static s => s.Left), strips.Min(static s => s.Top), strips.Max(static s => s.Right), strips.Max(static s => s.Bottom));
     }
 
     /// <summary>
-    /// The fixture's workbook with the gradient frame's stops and shading replaced, written into
+    /// The fixture's workbook with the gradient frame's stops, shading and outline replaced, written into
     /// <paramref name="directory"/>; every other part is copied as it is.
     /// </summary>
-    private static string Restated(string directory, string stops, string shading)
+    private static string Restated(string directory, string stops, string shading, string preset = "rect")
     {
         string path = Path.Combine(directory, "restated.xlsx");
 
@@ -188,11 +235,13 @@ public sealed class BandedGradientConversionTests
             // The rewrite only means something if it lands on the one gradient the sheet states.
             Occurrences(drawing, FixtureStops).ShouldBe(1, $"{DrawingPart} of {Fixture}: the gradient's stops");
             Occurrences(drawing, FixtureShading).ShouldBe(1, $"{DrawingPart} of {Fixture}: the gradient's a:lin");
+            Occurrences(drawing, FixtureOutline).ShouldBe(1, $"{DrawingPart} of {Fixture}: the gradient's outline");
 
             using var rewritten = new StreamWriter(writing, new UTF8Encoding(false));
             rewritten.Write(drawing
                 .Replace(FixtureStops, stops, StringComparison.Ordinal)
-                .Replace(FixtureShading, shading, StringComparison.Ordinal));
+                .Replace(FixtureShading, shading, StringComparison.Ordinal)
+                .Replace(FixtureOutline, FixtureOutline.Replace("\"rect\"", $"\"{preset}\"", StringComparison.Ordinal), StringComparison.Ordinal));
         }
 
         return path;

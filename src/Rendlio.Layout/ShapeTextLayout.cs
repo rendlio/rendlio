@@ -144,27 +144,39 @@ internal sealed class ShapeTextLayout
         TextBody body = site.Body;
         BodyProperties properties = body.Properties;
         TextVertical vertical = ShapeTextRules.VerticalOf(properties);
-        var style = new RunStyle(_fonts.Normal.Key.Family, site.FontColour, ShapeTextRules.FontScale(properties.Autofit));
+        var style = new RunStyle(
+            body.Typeface ?? _fonts.Normal.Key.Family,
+            _fonts.Normal.Key.Family,
+            site.FontColour,
+            ShapeTextRules.FontScale(properties.Autofit));
 
-        IrRect bodyRect = BodyRect(site.TextRect, properties);
+        // An upright body is laid out in the box as it stands on the page, with its insets where they stand
+        // there: a shape lying across has its sides exchanged (OPEN-42, measured).
+        bool upright = properties.Upright == true;
+        IrRect textRect = upright && TurnedBox.LiesAcross(site.Chain.Angle) ? TurnedBox.Exchanged(site.TextRect) : site.TextRect;
+        IrRect bodyRect = BodyRect(textRect, properties);
         double centreX = bodyRect.X + (bodyRect.W / 2.0);
         double centreY = bodyRect.Y + (bodyRect.H / 2.0);
 
         long net = ShapeTextRules.NetAngle(properties, site.Chain);
-        bool exactClip = ShapeTextRules.ClipsExactly(net, site.Chain);
+        bool exactClip = ShapeTextRules.ClipsExactly(properties, net, site.Chain);
 
-        // OPEN-48: the body is laid out in its rect as the text's own frame sees it — the sides
-        // exchanged where the two are a quarter turn apart — and the turn below stands the block up
-        // in the rect.
-        IrRect box = ShapeTextRules.TurnsLayoutBox(net, site.Chain)
-            ? new IrRect(centreX - (bodyRect.H / 2.0), centreY - (bodyRect.W / 2.0), bodyRect.H, bodyRect.W)
+        // OPEN-48: lines that @vert turns by a quarter run along the rect's height, so it is laid out with
+        // its sides exchanged and the turn below stands the block up in it. The body's own @rot turns the
+        // rect with the text, and out of the shape.
+        IrRect box = ShapeTextRules.VerticalTurn(vertical) % TextOrientation.HalfTurn == TextOrientation.QuarterTurn
+            ? TurnedBox.Exchanged(bodyRect)
             : bodyRect;
 
         List<IrOp> laid = vertical == TextVertical.WordArtVertical
             ? Stack(body, box, style, site.Location)
             : Lines(body, box, style, LineSpaceReduction(properties.Autofit), site.Location);
 
-        (double dx, double dy) = Offset(site.Place, centreX, centreY);
+        // Where the shape's transform takes the rect: about its own centre, or about the text rectangle's for
+        // an upright body, whose insets the turn leaves where they are.
+        (double dx, double dy) = upright
+            ? Offset(site.Place, textRect.X + (textRect.W / 2.0), textRect.Y + (textRect.H / 2.0))
+            : Offset(site.Place, centreX, centreY);
 
         IReadOnlyList<IrOp> ops;
         int outlined = 0;
@@ -185,7 +197,7 @@ internal sealed class ShapeTextLayout
 
         ShapeTextClip? clip = exactClip && ShapeTextRules.AsksForClip(properties)
             ? new ShapeTextClip(
-                Landed(bodyRect, site.Place),
+                upright ? bodyRect with { X = bodyRect.X + dx, Y = bodyRect.Y + dy } : Landed(bodyRect, site.Place),
                 properties.HorizontalOverflow == TextOverflow.Clip,
                 properties.VerticalOverflow is TextOverflow.Clip or TextOverflow.Ellipsis)
             : null;
@@ -206,9 +218,11 @@ internal sealed class ShapeTextLayout
     private static IrRect BodyRect(IrRect textRect, BodyProperties properties)
     {
         double left = (properties.LeftInset ?? DefaultSideInsetEmu) / EmuPerPoint;
-        double top = (properties.TopInset ?? DefaultEndInsetEmu) / EmuPerPoint;
         double right = (properties.RightInset ?? DefaultSideInsetEmu) / EmuPerPoint;
-        double bottom = (properties.BottomInset ?? DefaultEndInsetEmu) / EmuPerPoint;
+
+        // A frame without height has no insets to give: Excel begins its text on the line (§10.1).
+        double top = textRect.H <= 0.0 ? 0.0 : (properties.TopInset ?? DefaultEndInsetEmu) / EmuPerPoint;
+        double bottom = textRect.H <= 0.0 ? 0.0 : (properties.BottomInset ?? DefaultEndInsetEmu) / EmuPerPoint;
 
         return new IrRect(
             textRect.X + left,
@@ -301,6 +315,9 @@ internal sealed class ShapeTextLayout
         List<LaidBullet> laidBullets = [];
         double y = 0.0;
 
+        // How much the last line's own height reaches further below its baseline than its letters do.
+        double slack = 0.0;
+
         // ECMA-376 §21.1.2.1.1: @spcFirstLastPara "should only effect the before paragraph spacing of
         // the first paragraph and the after paragraph spacing of the last paragraph", and "if this
         // attribute is omitted, then a value of 0, or false is implied" — so a body's edges carry
@@ -335,7 +352,10 @@ internal sealed class ShapeTextLayout
 
             // FS-03 §8.5 step 2 over the body: the line is filled from the margin to the right
             // margin, and the first line's own offset is what is already on it.
-            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure) : null;
+            // The line ends as a cell's does in Excel, which is measured for a shape too (§7.2): spaces at its
+            // end weigh nothing, it is divided at a space or behind a hyphen, and a word longer than a whole
+            // line is cut.
+            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Cell: true) : null;
             var share = new LineShare(firstStartPt - marginPt, 0.0);
 
             List<PendingLine> pending = [];
@@ -353,7 +373,7 @@ internal sealed class ShapeTextLayout
                 {
                     LineFont font = Font(
                         divided[line],
-                        Empty(paragraph, hard[segment], line == divided.Count - 1, segment == hard.Count - 1, style));
+                        Empty(paragraph, hard[segment], sources, line, segment == hard.Count - 1, style));
 
                     pending.Add(new PendingLine(
                         divided[line],
@@ -364,7 +384,7 @@ internal sealed class ShapeTextLayout
             }
 
             // §7.2: "a:spcBef and a:spcAft add before and after the paragraph" — in points as
-            // stated, or (OPEN-44) as a percentage of the line height of the line they sit beside —
+            // stated, or as a percentage of the line height of the line they sit beside —
             // except at the body's edges, which @spcFirstLastPara governs.
             if (at > 0 || spacesEdges)
             {
@@ -373,7 +393,8 @@ internal sealed class ShapeTextLayout
 
             foreach (PendingLine line in pending)
             {
-                (double pitch, double ascent) = Band(line.Font, paragraphProperties?.LineSpacing, reduction, location);
+                (double pitch, double ascent, double descent) = Band(line.Font, paragraphProperties?.LineSpacing, reduction, location);
+                slack = Math.Max(0.0, pitch - ascent - descent);
 
                 if (line.First && bullet is not null)
                 {
@@ -399,8 +420,10 @@ internal sealed class ShapeTextLayout
 
         // §7.2's @anchor places the block — the paragraphs, their spacing and every line — in the
         // box's height. A block taller than the box overflows by default (§7.4), and the anchor's
-        // arithmetic says where: under `b` its top is above the box, under `ctr` it overruns both.
-        double blockTop = ContentGeometry.BlockTop(Vertical(properties.Anchor), box.Y, box.H, y);
+        // arithmetic says where: under `b` its top is above the box, under `ctr` it overruns both. The
+        // block ends with the letters of its last line: what a wide line spacing adds below them is not
+        // counted (§7.6, measured).
+        double blockTop = ContentGeometry.BlockTop(Vertical(properties.Anchor), box.Y, box.H, y - slack);
 
         List<IReadOnlyList<StyledRun>> shapedSegments = [.. segments];
         foreach (LaidBullet laidBullet in laidBullets)
@@ -413,20 +436,25 @@ internal sealed class ShapeTextLayout
         ShapedCell shaped = _shaper.ShapeCell(shapedSegments, location);
 
         double[] starts = new double[lines.Count];
+        double[] widths = new double[lines.Count];
         for (int at = 0; at < lines.Count; at++)
         {
+            // The spaces at the end of a line hang over: they move neither a centred line nor a right one.
+            widths[at] = segments[at].Count > 0 && segments[at][^1].Text.EndsWith(' ')
+                ? WithoutLastSpaces(segments[at]) is { Count: > 0 } words ? measure(words) : 0.0
+                : shaped.Lines[at].AdvancePt;
             starts[at] = ContentGeometry.HorizontalStart(
                 Edge(lines[at].Alignment),
                 lines[at].LeftPt,
                 lines[at].RightPt - lines[at].LeftPt,
-                shaped.Lines[at].AdvancePt,
+                widths[at],
                 indentPt: 0.0);
         }
 
         // §7.2: "@anchorCtr centres it horizontally on the block's own extent rather than on the
         // rect's" — the lines keep their alignment against one another, and the block they make is
         // what is centred.
-        double shift = properties.AnchorCenter == true ? CentringShift(box, starts, shaped) : 0.0;
+        double shift = properties.AnchorCenter == true ? CentringShift(box, starts, widths) : 0.0;
 
         IReadOnlyList<IReadOnlyList<IrOp>>? painted = null;
         if (decorations.Any(static list => list.Any(static decoration => decoration.Draws)))
@@ -469,18 +497,37 @@ internal sealed class ShapeTextLayout
         return ops;
     }
 
+    /// <summary>A line without the spaces it ends with; empty where it holds nothing else.</summary>
+    private static List<StyledRun> WithoutLastSpaces(IReadOnlyList<StyledRun> line)
+    {
+        List<StyledRun> kept = [.. line];
+        while (kept.Count > 0)
+        {
+            string text = kept[^1].Text.TrimEnd(' ');
+            if (text.Length > 0)
+            {
+                kept[^1] = kept[^1] with { Text = text };
+                break;
+            }
+
+            kept.RemoveAt(kept.Count - 1);
+        }
+
+        return kept;
+    }
+
     /// <summary>
     /// How far <c>@anchorCtr</c> moves every line: the block's own horizontal extent, centred in the
     /// box.
     /// </summary>
-    private static double CentringShift(IrRect box, double[] starts, ShapedCell shaped)
+    private static double CentringShift(IrRect box, double[] starts, double[] widths)
     {
         double left = double.PositiveInfinity;
         double right = double.NegativeInfinity;
         for (int at = 0; at < starts.Length; at++)
         {
             left = Math.Min(left, starts[at]);
-            right = Math.Max(right, starts[at] + shaped.Lines[at].AdvancePt);
+            right = Math.Max(right, starts[at] + widths[at]);
         }
 
         return double.IsInfinity(left) ? 0.0 : box.X + ((box.W - (right - left)) / 2.0) - left;
@@ -628,10 +675,12 @@ internal sealed class ShapeTextLayout
     private static LineFont Empty(
         TextParagraph paragraph,
         HardSegment segment,
-        bool lastOfSegment,
+        List<List<int>> sources,
+        int line,
         bool lastSegment,
         RunStyle style)
     {
+        bool lastOfSegment = line == sources.Count - 1;
         if (lastOfSegment && lastSegment)
         {
             return style.FontOf(paragraph.EndProperties);
@@ -642,7 +691,9 @@ internal sealed class ShapeTextLayout
             return style.FontOf(segment.BreakProperties);
         }
 
-        return new LineFont(segment.Runs[0].Font, segment.Runs[0].SizePt);
+        // Between two line feeds of one a:t: the run that the line before it ended in.
+        int from = sources.Take(line).LastOrDefault(static runs => runs.Count > 0)?[^1] ?? 0;
+        return new LineFont(segment.Runs[from].Font, segment.Runs[from].SizePt);
     }
 
     /// <summary>FS-06 §5's <c>lineHeightPt</c> of one line's font.</summary>
@@ -650,47 +701,34 @@ internal sealed class ShapeTextLayout
         Metrics(font, location).LineHeightPt(font.SizePt);
 
     /// <summary>
-    /// One line's pitch and where its baseline sits below the line's top — FS-19 §7.2's "Line pitch is
-    /// FS-06 §5's <c>lineHeightPt(sizePt)</c> multiplied by <c>a:lnSpc</c>", per line (OPEN-15).
+    /// One line's band (FS-19 §7.6): how far the next line is below it, where its baseline lies in it, and
+    /// how far its letters reach below the baseline.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The line box is scaled whole.</b> A line takes <c>f × (Ascent + Descent + LineGap) × size</c>
-    /// and its baseline sits <c>f × Ascent × size</c> below its top, <c>f</c> the line's own factor: the
-    /// percentage over 100 %, or the absolute <c>a:spcPts</c> over the line's height. At 100 % this is
-    /// FS-03 §8.3's "first line's baseline = block top + ascent" and a pitch of one line height, and
-    /// at any factor a paragraph of one size gets exactly the pitch §7.2 measured. Where sizes mix, the
-    /// gap into a line is the line above's scaled descent and line gap plus this line's scaled ascent
-    /// — the per-line arithmetic OPEN-15 leaves open, written down as the reading implemented.
-    /// </para>
-    /// <para>
-    /// <b><c>@lnSpcReduction</c> comes off the percentage and off nothing else</b> — §7.4's "applied as
-    /// stated", and ECMA-376 §21.1.2.1.3 states both halves: the reduction "is applied by subtracting
-    /// it from the original line spacing value", and it "applies only to paragraphs with percentage
-    /// line spacing". So 150 % under a 20 % reduction is 130 %, the absent 100 % is 80 %, and an
-    /// <c>a:spcPts</c> pitch is the points it states. A factor below zero is a pitch no line box has
-    /// and is held at zero.
+    /// <b>Measured</b> on Arial, Calibri and Segoe UI at 9 to 24 pt, at 80 % to 200 % and at 8 to 50 pt.
+    /// The font's line gap lies above its letters. A spacing below the font's own height takes all it saves
+    /// from above the baseline; one above it puts the baseline three quarters down the band, and so does
+    /// one so tight that the first rule would lift the baseline higher than that.
     /// </para>
     /// </remarks>
-    private (double Pitch, double Ascent) Band(LineFont font, TextSpacing? spacing, double reduction, ReportLocation location)
+    private (double Pitch, double Ascent, double Descent) Band(LineFont font, TextSpacing? spacing, double reduction, ReportLocation location)
     {
         FontMetrics metrics = Metrics(font, location);
-        double lineHeight = metrics.LineHeightPt(font.SizePt);
-        double ascent = metrics.Ascent * font.SizePt;
+        double natural = metrics.LineHeightPt(font.SizePt);
+        double descent = metrics.Descent * font.SizePt;
 
-        if (spacing is { Unit: TextSpacingUnit.Points } points)
-        {
-            double pitch = Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint);
-            return (pitch, lineHeight > 0.0 ? pitch * ascent / lineHeight : 0.0);
-        }
+        double pitch = spacing is { Unit: TextSpacingUnit.Points } points
+            ? Math.Max(0.0, points.Value / ShapeTextRules.HundredthsPerPoint)
+            : Math.Max(0.0, ((spacing?.Value ?? ShapeTextRules.PercentScale) - reduction) / ShapeTextRules.PercentScale) * natural;
 
-        double factor = Math.Max(0.0, ((spacing?.Value ?? ShapeTextRules.PercentScale) - reduction) / ShapeTextRules.PercentScale);
-        return (factor * lineHeight, factor * ascent);
+        double ascent = Math.Max(natural - descent - Math.Max(0.0, natural - pitch), 0.75 * pitch);
+        return (pitch, ascent, descent);
     }
 
     /// <summary>
     /// <c>a:spcBef</c> or <c>a:spcAft</c> in points: <c>a:spcPts</c> as stated, or <c>a:spcPct</c> of
-    /// the adjacent line's height — FS-19 <b>OPEN-44</b>'s reading of a percentage §7.2 gives no base.
+    /// the height the adjacent line has at 100 %, whatever its own spacing (§7.6, measured).
     /// </summary>
     private static double Spacing(TextSpacing? spacing, double lineHeightPt) => spacing switch
     {
@@ -753,10 +791,11 @@ internal sealed class ShapeTextLayout
     /// <summary>
     /// §7.3's run properties as FS-06 shapes them: the face, the size, the colour and the shift.
     /// </summary>
-    /// <param name="NormalFamily">The workbook's <c>Normal</c> font family — OPEN-41's face for a run that names none.</param>
+    /// <param name="Family">The face of a run that names none: the theme's (FS-19 §7.3).</param>
+    /// <param name="NormalFamily">The workbook's <c>Normal</c> font family — OPEN-41's face for a run that names a slot without a latin face.</param>
     /// <param name="FontColour">The frame's <c>a:fontRef</c> colour, §7.3's second rung.</param>
     /// <param name="FontScale">§7.4's <c>@fontScale</c>, as a factor.</param>
-    private readonly record struct RunStyle(string NormalFamily, ShapeColor? FontColour, double FontScale)
+    private readonly record struct RunStyle(string Family, string NormalFamily, ShapeColor? FontColour, double FontScale)
     {
         /// <summary>
         /// §7.3's face: <c>a:latin/@typeface</c> — <c>+mn-lt</c>/<c>+mj-lt</c> already resolved by
@@ -771,9 +810,9 @@ internal sealed class ShapeTextLayout
         /// FS-06 §1's resolution of it reports itself.
         /// </remarks>
         internal FontKey Key(TextRunProperties? properties) => new(
-            properties?.Typeface is { } face && !string.IsNullOrWhiteSpace(face) && !IsSchemeSlot(face)
-                ? face
-                : NormalFamily,
+            properties?.Typeface is not { } face || string.IsNullOrWhiteSpace(face)
+                ? Family
+                : IsSchemeSlot(face) ? NormalFamily : face,
             properties?.Bold ?? false,
             properties?.Italic ?? false);
 
@@ -781,7 +820,9 @@ internal sealed class ShapeTextLayout
         /// §7.3's size: <c>@sz</c> in hundredths, absent 1100 (OPEN-14) — <see cref="ShapeTextRules.SizePt"/> —
         /// times <c>@fontScale</c>.
         /// </summary>
-        internal double SizePt(TextRunProperties? properties) => ShapeTextRules.SizePt(properties) * FontScale;
+        internal double SizePt(TextRunProperties? properties) => FontScale == 1.0
+            ? ShapeTextRules.SizePt(properties)
+            : Math.Max(1.0, Math.Round(ShapeTextRules.SizePt(properties) * FontScale, MidpointRounding.AwayFromZero));
 
         /// <summary>One run for FS-06 §6.</summary>
         /// <param name="text">Its characters.</param>
@@ -802,7 +843,10 @@ internal sealed class ShapeTextLayout
             ShapeTextRules.DrawsNoInk(properties)
                 ? NoInk
                 : (ShapeTextRules.Colour(properties, FontColour)?.Color ?? Rgba.Black).Value,
-            shifts ? Shift(properties?.Baseline) : VertAlignKind.Baseline);
+            shifts ? Shift(properties?.Baseline) : VertAlignKind.Baseline)
+        {
+            Kerned = ShapeTextRules.Kerned(properties, SizePt(properties)),
+        };
 
         /// <summary>The font a line's pitch reads from a run property element that draws nothing.</summary>
         internal LineFont FontOf(TextRunProperties? properties) => new(Key(properties), SizePt(properties));

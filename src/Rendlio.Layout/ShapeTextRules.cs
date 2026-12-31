@@ -116,7 +116,7 @@ internal enum ShapeTextRule
     /// <summary>§7.2: <c>@algn</c> <c>just</c> or <c>dist</c>, drawn left.</summary>
     Justified,
 
-    /// <summary>§7.3: a bullet character or number, drawn approximately.</summary>
+    /// <summary>§7.3: a bullet with a font, a colour or a size of its own, drawn in the run's.</summary>
     Bullet,
 
     /// <summary>§7.3: an <c>a:buAutoNum</c> this module does not number — OPEN-46.</summary>
@@ -141,8 +141,8 @@ internal enum ShapeTextRule
     RunPaint,
 
     /// <summary>
-    /// §7.3: a run's capitals, letter spacing, height normalization, kerning threshold or
-    /// right-to-left flag — OPEN-52.
+    /// §7.3: a run's capitals, letter spacing, height normalization or right-to-left flag —
+    /// OPEN-52.
     /// </summary>
     RunTypography,
 
@@ -308,36 +308,6 @@ internal static class ShapeTextRules
     };
 
     /// <summary>
-    /// Whether a body's lines are laid out across its rect's height rather than its width: the rect
-    /// as the text's own frame sees it is turned a quarter turn — FS-19 <b>OPEN-48</b>'s reading.
-    /// </summary>
-    /// <param name="netAngle">The text's net turn on the page (<see cref="NetAngle"/>).</param>
-    /// <param name="chain">The turn the frame chain gives the body rect itself.</param>
-    /// <returns>
-    /// True when the two differ by an odd number of quarter turns, so the layout box is the body rect
-    /// with its sides exchanged.
-    /// </returns>
-    /// <remarks>
-    /// <para>
-    /// <b>One rule for the three ways §7.5 turns a body against its own rect.</b> The rect turns with
-    /// the frame chain and the text turns by <see cref="NetAngle"/>, and the two part company in
-    /// exactly three ways: <c>@vert</c>'s quarter turns, <c>a:bodyPr/@rot</c>, and <c>@upright</c>
-    /// cancelling the chain's turn with the body's own. Wherever they differ by a quarter turn the
-    /// lines are laid out along the rect's other side, so a vertical body's lines run down its
-    /// height, a body turned 90° by its own <c>@rot</c> stays inside the box it is turned in, and an
-    /// upright body in a shape turned 90° wraps across the box as it stands on the page rather than
-    /// across the one it was drawn in. Where they agree — every shape whose body nothing turns apart
-    /// from the shape — the rect is the rect, and the body turns with the box.
-    /// </para>
-    /// <para>
-    /// A difference that is not a multiple of a quarter turn leaves no side of the rect level in the
-    /// text's frame, and the rect is then taken as it stands; OPEN-48 states that arm too.
-    /// </para>
-    /// </remarks>
-    internal static bool TurnsLayoutBox(long netAngle, TextOrientation chain) =>
-        TextOrientation.Normalised(chain.Angle - netAngle) % TextOrientation.HalfTurn == TextOrientation.QuarterTurn;
-
-    /// <summary>
     /// The body's net turn on the page: FS-19 §7.5's "<c>a:bodyPr/@rot</c> adds to the shape's
     /// rotation; <c>@upright="1"</c> cancels it", with <c>@vert</c>'s quarter turns added.
     /// </summary>
@@ -354,9 +324,8 @@ internal static class ShapeTextRules
     /// to it".
     /// </para>
     /// <para>
-    /// <b><c>@vert</c>'s quarter turns still apply beside it</b>, and that half is FS-19
-    /// <b>OPEN-42</b>'s reading: <c>@vert</c> is not a transform but an arrangement of the text, and the
-    /// standard states nothing for the two together.
+    /// <b><c>@vert</c>'s quarter turns still apply beside it</b>, as measured (FS-19 §7.5): it is not a
+    /// transform but an arrangement of the text.
     /// </para>
     /// </remarks>
     internal static long NetAngle(BodyProperties properties, TextOrientation chain) =>
@@ -368,17 +337,19 @@ internal static class ShapeTextRules
     /// Whether §7.4's <c>clipRect</c> can be given to this body: it is not turned on the page, and its
     /// rect lands axis-aligned there with its own axes.
     /// </summary>
+    /// <param name="properties">The body's properties.</param>
     /// <param name="netAngle">The body's net turn (<see cref="NetAngle"/>).</param>
     /// <param name="chain">The frame chain's orientation.</param>
     /// <returns>True when a clip on the body rect is a <c>clipRect</c> on the page.</returns>
     /// <remarks>
     /// <c>@vertOverflow</c> clips the body along its own block direction, and a <c>clipRect</c> is
-    /// axis-aligned (FS-08 §3.1) — so the clip is exact only where the text is level and the frame
-    /// chain turns its rect by a multiple of 180°, which leaves the rect's height on the page's
-    /// height. Everywhere else §7.4's "a rotated body is <c>approximated</c> instead" applies.
+    /// axis-aligned (FS-08 §3.1) — so the clip is exact only where the text is level and its rect stands
+    /// on the page: an upright body's always does, and another's where the frame chain turns it by a
+    /// multiple of 180°, which leaves the rect's height on the page's height. Everywhere else §7.4's "a
+    /// rotated body is <c>approximated</c> instead" applies.
     /// </remarks>
-    internal static bool ClipsExactly(long netAngle, TextOrientation chain) =>
-        netAngle == 0 && chain.Angle % TextOrientation.HalfTurn == 0;
+    internal static bool ClipsExactly(BodyProperties properties, long netAngle, TextOrientation chain) =>
+        netAngle == 0 && (properties.Upright == true || chain.Angle % TextOrientation.HalfTurn == 0);
 
     /// <summary>Whether the body asks §7.4 for a clip on either axis.</summary>
     /// <param name="properties">The body's properties.</param>
@@ -462,10 +433,7 @@ internal static class ShapeTextRules
         return approximated || string.Equals(token, "sngStrike", StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Every paragraph's bullet, numbered across the body — §7.3's "<c>a:buAutoNum</c>'s numbering
-    /// restarts per body".
-    /// </summary>
+    /// <summary>Every paragraph's bullet, its number counted as Excel counts it (FS-19 §7.3).</summary>
     /// <param name="body">The body.</param>
     /// <returns>One entry per paragraph: its bullet, or <see langword="null"/> where it draws none.</returns>
     /// <remarks>
@@ -475,13 +443,11 @@ internal static class ShapeTextRules
     /// <c>@char</c> draw nothing.
     /// </para>
     /// <para>
-    /// <b>The counter is one per body</b>: the <em>k</em>-th numbered paragraph that draws text is
-    /// numbered <c>@startAt + k</c>, an absent <c>@startAt</c> reading as 1 (the model's own remarks
-    /// on <see cref="TextBullet.AutoNumber"/>). ECMA-376 §21.1.2.4.1 numbers by paragraph level as
-    /// well — its own example numbers three paragraphs at levels 0, 1 and 0 as 1, 1, 2 — and the model
-    /// reads no <c>a:pPr/@lvl</c>, so every paragraph counts here as one level: the standard's own
-    /// sequence wherever a body's numbered paragraphs share a level, and FS-19 <b>OPEN-46</b>'s reading
-    /// where they do not, which every bullet's <c>approximated</c> already reports.
+    /// <b>One count per level, measured.</b> A paragraph goes on counting where the last one of its level
+    /// stopped if that one is numbered by the same scheme from the same <c>@startAt</c>, and begins anew
+    /// otherwise: after another scheme, another start, a bullet character, or no bullet at all. What stands
+    /// at a deeper level in between does not matter, and a paragraph ends every count deeper than its own.
+    /// An empty paragraph ends its level's count too, unless it carries the same number itself.
     /// </para>
     /// </remarks>
     internal static IReadOnlyList<ParagraphBullet?> Bullets(TextBody body)
@@ -489,13 +455,36 @@ internal static class ShapeTextRules
         ArgumentNullException.ThrowIfNull(body);
 
         var bullets = new ParagraphBullet?[body.Paragraphs.Count];
-        int numbered = 0;
+        Dictionary<int, (TextBullet.AutoNumber Number, int Counted)> counts = [];
         for (int at = 0; at < bullets.Length; at++)
         {
             TextParagraph paragraph = body.Paragraphs[at];
+            int level = paragraph.Properties?.Level ?? 0;
+            var number = paragraph.Properties?.Bullet as TextBullet.AutoNumber;
+
+            foreach (int deeper in counts.Keys.Where(key => key > level).ToList())
+            {
+                counts.Remove(deeper);
+            }
+
+            int counted = 0;
+            if (number is null)
+            {
+                counts.Remove(level);
+            }
+            else if (counts.TryGetValue(level, out (TextBullet.AutoNumber Number, int Counted) last) && last.Number == number)
+            {
+                counted = last.Counted;
+            }
+
             if (!paragraph.Runs.Any(HasCharacters))
             {
                 continue;
+            }
+
+            if (number is not null)
+            {
+                counts[level] = (number, counted + 1);
             }
 
             bullets[at] = paragraph.Properties?.Bullet switch
@@ -503,8 +492,8 @@ internal static class ShapeTextRules
                 TextBullet.Character { Glyph: { Length: > 0 } glyph } => new ParagraphBullet(glyph),
                 // Summed wide and held at int's top: a @startAt the reader admitted near it would
                 // otherwise wrap negative, and past MaxNumber the answer is "no number" either way.
-                TextBullet.AutoNumber number => new ParagraphBullet(
-                    Numeral(number.Scheme, (int)Math.Min((long)(number.StartAt ?? 1) + numbered++, int.MaxValue))),
+                TextBullet.AutoNumber => new ParagraphBullet(
+                    Numeral(number!.Scheme, (int)Math.Min((long)(number.StartAt ?? 1) + counted, int.MaxValue))),
                 _ => null,
             };
         }
@@ -629,7 +618,6 @@ internal static class ShapeTextRules
 
         BodyProperties properties = body.Properties;
         IReadOnlyList<ParagraphBullet?> bullets = Bullets(body);
-        double fontScale = FontScale(properties.Autofit);
 
         // FS-19's scope table: a warp other than textNoShape, and the body's 3-D, are WordArt text
         // effects §7 does not apply.
@@ -673,9 +661,13 @@ internal static class ShapeTextRules
                 yield return ShapeTextRule.LayoutProperty;
             }
 
-            if (bullets[at] is ParagraphBullet bullet)
+            if (bullets[at] is { Text: null })
             {
-                yield return bullet.Text is null ? ShapeTextRule.BulletUnnumbered : ShapeTextRule.Bullet;
+                yield return ShapeTextRule.BulletUnnumbered;
+            }
+            else if (bullets[at] is not null && paragraph.Properties!.BulletHasOwnLook)
+            {
+                yield return ShapeTextRule.Bullet;
             }
 
             foreach (TextRun run in paragraph.Runs)
@@ -703,7 +695,7 @@ internal static class ShapeTextRules
                     yield return ShapeTextRule.RunPaint;
                 }
 
-                if (runProperties is not null && TypesetsUnread(runProperties, fontScale))
+                if (runProperties is not null && TypesetsUnread(runProperties))
                 {
                     yield return ShapeTextRule.RunTypography;
                 }
@@ -761,23 +753,25 @@ internal static class ShapeTextRules
 
     /// <summary>
     /// Whether a run states typography this module does not set — FS-19 OPEN-52: <c>@cap</c>
-    /// <c>small</c> or <c>all</c>, an <c>@spc</c> other than 0, <c>@normalizeH</c>, a <c>@kern</c>
-    /// threshold above the run's own size, or <c>a:rtl</c>, which ECMA-376 §21.1.2.2.8 draws in the
+    /// <c>small</c> or <c>all</c>, an <c>@spc</c> other than 0, <c>@normalizeH</c>, or
+    /// <c>a:rtl</c>, which ECMA-376 §21.1.2.2.8 draws in the
     /// <c>a:cs</c> face with its neutral characters turned right to left.
     /// </summary>
     /// <param name="run">The run's properties.</param>
-    /// <param name="fontScale">§7.4's <c>@fontScale</c>, so the threshold is compared with the size drawn.</param>
-    /// <remarks>
-    /// The threshold is "the minimum font size at which character kerning occurs" (ECMA-376
-    /// §21.1.2.3.9), and FS-06 §6 step 5 kerns every run — the reading an omitted <c>@kern</c> takes —
-    /// so a run below its own threshold is kerned where the file asks for none.
-    /// </remarks>
-    private static bool TypesetsUnread(TextRunProperties run, double fontScale) =>
+    private static bool TypesetsUnread(TextRunProperties run) =>
         run.Capitals is "small" or "all"
         || (run.CharacterSpacing is { } spacing && spacing != 0)
         || run.NormalizeHeight == true
-        || (run.KerningThreshold is { } kern && kern / HundredthsPerPoint > SizePt(run) * fontScale)
         || run.RightToLeft == true;
+
+    /// <summary>
+    /// Whether a run's pairs of letters are kerned (§7.3): a <c>@kern</c> above 0 kerns text of its size and
+    /// larger; without one, or at 0, no pair is.
+    /// </summary>
+    /// <param name="run">The run's properties.</param>
+    /// <param name="sizePt">The size the run is drawn at, <c>@fontScale</c> included.</param>
+    internal static bool Kerned(TextRunProperties? run, double sizePt) =>
+        run?.KerningThreshold is > 0 and var kern && kern / HundredthsPerPoint <= sizePt;
 
     /// <summary>
     /// Whether a <c>wordArtVert</c> body's runs state anything the one-font stack cannot carry —
@@ -868,10 +862,8 @@ internal static class ShapeTextRules
             "§7.2: a paragraph's @algn is just or dist, which is drawn left — the disposition FS-03 "
             + "§8.2 gives justify and distributed at M1, reached for the same reason.",
         ShapeTextRule.Bullet =>
-            "§7.3: a:buChar or a:buAutoNum is drawn in the paragraph's first run's font at @marL + "
-            + "@indent, with the first line's text after it; the bullet's own font, size and colour "
-            + "elements, the paragraph's tab stops and its @lvl are not read, so an autonumber counts "
-            + "the body's numbered paragraphs as one level (OPEN-46).",
+            "§7.3: a bullet states a font, a colour or a size of its own and is drawn in the font, the "
+            + "colour and the size of the paragraph's first run (OPEN-46).",
         ShapeTextRule.BulletUnnumbered =>
             "§7.3: an a:buAutoNum's @type is outside the arabic, alphabetic and roman schemes this "
             + "module numbers, or its number is outside the scheme's range, so no number is drawn for "
@@ -897,11 +889,11 @@ internal static class ShapeTextRules
             + "or an a:hlinkClick, whose colour the standard leaves to the application, so the run is "
             + "drawn in §7.3's colour ladder alone (OPEN-52).",
         ShapeTextRule.RunTypography =>
-            "§7.3: a run's @cap, @spc or @normalizeH, a @kern threshold above its size, or its "
-            + "right-to-left a:rtl, is not applied, so its characters are drawn as stored, in the "
-            + "a:latin face at its own spacing, with FS-06 §6's kerning and direction (OPEN-52).",
+            "§7.3: a run's @cap, @spc or @normalizeH, or its right-to-left a:rtl, is not applied, so its "
+            + "characters are drawn as stored, in the a:latin face at its own spacing and in FS-06 §6's "
+            + "direction (OPEN-52).",
         ShapeTextRule.ColorTransform =>
-            "§7.3: a run's colour carries a child transform FS-01 §6.7.2 gives no formula for, so the "
+            "§7.3: a run's colour carries a child transform with no value or no rule (FS-01 §6.7.2), so the "
             + "colour is the one the remaining transforms produced.",
         _ => RenderedDetail,
     };
@@ -928,10 +920,10 @@ internal static class ShapeTextRules
         ShapeTextRule.RunPaint =>
             "a run's fill, text outline, highlight or underline style not drawn, or its hyperlink drawn as plain text; the run takes §7.3's colour ladder (FS-19 OPEN-52)",
         ShapeTextRule.RunTypography =>
-            "a run's @cap, @spc, @normalizeH, @kern threshold or a:rtl not applied (FS-19 OPEN-52)",
+            "a run's @cap, @spc, @normalizeH or a:rtl not applied (FS-19 OPEN-52)",
         ShapeTextRule.Justified => "@algn just or dist drawn left (FS-19 §7.2)",
         ShapeTextRule.Bullet =>
-            "a bullet drawn in the paragraph's first run's font at @marL + @indent; its own font, size, colour, tab stops and @lvl are not read (FS-19 §7.3, OPEN-46)",
+            "a bullet's own font, colour or size not applied; it is drawn like the paragraph's first run (FS-19 §7.3, OPEN-46)",
         ShapeTextRule.BulletUnnumbered =>
             "an a:buAutoNum scheme or number this module does not write; no number drawn (FS-19 OPEN-46)",
         ShapeTextRule.Ellipsis => "@vertOverflow=\"ellipsis\" clipped with no ellipsis glyph (FS-19 §7.4)",

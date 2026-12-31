@@ -85,6 +85,7 @@ public sealed partial class Fs01StatusPolicyTests
         // **F-IMG-picture left it with RE-1248** on exactly that rule: layer 7's picture arm
         // records every picture, at the band FS-03 §14.1 gives it.
         (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
+        (Features.F_LAY_Slicer, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a slicer or a timeline is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),
         (Features.F_PARSE_DefinedNames, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.6: a name that is not a literal reference union is unsupported when it is a print name (it would change printed output) and skipped otherwise"),
         (Features.F_PARSE_MergedCells, [FeatureStatus.Rendered, FeatureStatus.Approximated, FeatureStatus.Skipped], "§4.7: a dropped overlap still renders its cells (approximated); a @ref naming no rectangle contributes nothing"),

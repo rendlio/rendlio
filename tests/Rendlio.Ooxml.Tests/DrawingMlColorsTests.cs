@@ -7,7 +7,7 @@ namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
 /// <see cref="DrawingMlColors"/> — FS-01 §6.7's DrawingML ladder: the three colour choices §6.7.2
-/// gives a reading, the three it does not, the four transforms it gives formulas for, and the two
+/// gives a reading, the three it reads as literal colours, the four transforms it gives formulas for, and the two
 /// it names without one.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>accent1 = 4472C4</c> under <c>lumMod 60000</c> + <c>lumOff 40000</c> is the Office 2013+
 /// theme's "Blue, Accent 1, Lighter 40%", <c>8FAADC</c> — a colour a reader can check against a
 /// palette rather than against the helper that produced it. The tint and shade rows are computed
-/// from §6.7.2's own formula by hand (<c>255·0.5^(1/2.2) = 186</c>), for the same reason: an
+/// from §6.7.2's own formula by hand (half of linear light is <c>255·0.7354 = 188</c>), for the same reason: an
 /// assertion that re-ran <see cref="DrawingMlColorTransforms"/> would pass however wrong the
 /// transform was.</para>
 /// <para><b>The unapplied-transform flag is the point of half of these rows.</b> §6.7 names
@@ -145,23 +145,33 @@ public sealed class DrawingMlColorsTests
     {
         // The flag is a claim about where the base colour came from, so transforming it does not
         // make the result any more the colour the file asked for. 000000 under tint 50000 is the
-        // BABABA the arithmetic above pins.
+        // BCBCBC the arithmetic above pins.
         DrawingMlColor color = Read("""<a:sysClr val="menuBar"><a:tint val="50000"/></a:sysClr>""");
 
-        color.Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+        color.Color.ShouldBe(Rgba.FromRgb(0xBC_BCBCu));
         color.SubstitutedSystemColor.ShouldBeTrue();
     }
 
+    /// <summary>
+    /// The three choices that name a colour outright: a preset's web colour, shares of linear light and a
+    /// hue with its saturation and its luminance — each as Excel paints it (FS-01 §6.7.2).
+    /// </summary>
     [Theory]
-    [InlineData("""<a:prstClr val="red"/>""")]
-    [InlineData("""<a:scrgbClr r="100000" g="0" b="0"/>""")]
-    [InlineData("""<a:hslClr hue="0" sat="100000" lum="50000"/>""")]
-    public void The_three_choices_section_6_7_2_does_not_name_state_no_colour(string markup)
-    {
-        // FS-01 OPEN-21 (f) records exactly this disposition for the same three forms inside a
-        // theme slot — left unset rather than guessed at — and OPEN-41 (c) carries it outside one.
+    [InlineData("""<a:prstClr val="red"/>""", 0xFF_0000)]
+    [InlineData("""<a:prstClr val="dkSeaGreen"/>""", 0x8F_BC8F)]
+    [InlineData("""<a:scrgbClr r="100000" g="50000" b="0"/>""", 0xFF_BC00)]
+    [InlineData("""<a:hslClr hue="7200000" sat="100000" lum="50000"/>""", 0x00_FF00)]
+    public void A_literal_colour_is_the_colour_it_names(string markup, int rgb) =>
+        Read(markup).Color.ShouldBe(Rgba.FromRgb((uint)rgb));
+
+    /// <summary>A name outside <c>ST_PresetColorVal</c>, and a choice that states no numbers, name no colour.</summary>
+    [Theory]
+    [InlineData("""<a:prstClr val="notAColour"/>""")]
+    [InlineData("<a:prstClr/>")]
+    [InlineData("""<a:scrgbClr r="100000" g="0"/>""")]
+    [InlineData("""<a:hslClr sat="100000" lum="50000"/>""")]
+    public void A_literal_colour_that_names_nothing_states_no_colour(string markup) =>
         Read(markup).ShouldBe(DrawingMlColor.None);
-    }
 
     [Fact]
     public void A_luminance_pair_is_the_single_formula_section_6_7_2_writes()
@@ -179,13 +189,13 @@ public sealed class DrawingMlColorsTests
     [Fact]
     public void Tint_and_shade_meet_in_the_middle_of_linearised_light()
     {
-        // §6.7.2: lin = (c/255)^2.2, tint lin' = lin·t + (1 − t), shade lin' = lin·s, re-encode
-        // c' = 255·lin'^(1/2.2). At t = s = 0.5 both land on 255·0.5^(1/2.2) = 186.08 → 186 = BA.
+        // §6.7.2: into linear light by the sRGB curve, tint lin' = lin·t + (1 − t), shade lin' = lin·s, and
+        // back by the same curve. At t = s = 0.5 both land on 255·(1.055·0.5^(1/2.4) − 0.055) = 187.5 → BC.
         Read("""<a:srgbClr val="000000"><a:tint val="50000"/></a:srgbClr>""")
-            .Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+            .Color.ShouldBe(Rgba.FromRgb(0xBC_BCBCu));
 
         Read("""<a:srgbClr val="FFFFFF"><a:shade val="50000"/></a:srgbClr>""")
-            .Color.ShouldBe(Rgba.FromRgb(0xBA_BABAu));
+            .Color.ShouldBe(Rgba.FromRgb(0xBC_BCBCu));
     }
 
     [Theory]
@@ -234,7 +244,7 @@ public sealed class DrawingMlColorsTests
     {
         // A caller reading the flag on an absent colour would be reading a claim about a colour
         // that is not there.
-        Read("""<a:prstClr val="red"><a:alpha val="50000"/></a:prstClr>""").ShouldBe(DrawingMlColor.None);
+        Read("""<a:prstClr val="none"><a:alpha val="50000"/></a:prstClr>""").ShouldBe(DrawingMlColor.None);
     }
 
     [Fact]
@@ -248,11 +258,10 @@ public sealed class DrawingMlColorsTests
         ReadFirst("""<a:solidFill><a:srgbClr val="00FF00"/><a:srgbClr val="0000FF"/></a:solidFill>""")
             .Color.ShouldBe(Rgba.FromRgb(0x00_FF00u));
 
-        // The first colour ELEMENT, not the first that resolves: an a:prstClr IS this wrapper's
-        // colour choice and it is the one §6.7.2 gives no reading for (OPEN-41 (c)). Reading past
-        // it would make which colour a wrapper states depend on which of them this module can
-        // resolve — and would contradict the "first in document order" contract above.
-        ReadFirst("""<a:solidFill><a:prstClr val="red"/><a:srgbClr val="FF0000"/></a:solidFill>""")
+        // The first colour ELEMENT, not the first that resolves: a name outside the type IS this
+        // wrapper's colour choice. Reading past it would make which colour a wrapper states depend on
+        // which of them this module can resolve.
+        ReadFirst("""<a:solidFill><a:prstClr val="none"/><a:srgbClr val="FF0000"/></a:solidFill>""")
             .ShouldBe(DrawingMlColor.None);
     }
 

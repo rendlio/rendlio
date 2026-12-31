@@ -135,8 +135,9 @@ internal sealed class ShapingFont : IDisposable
     /// The language tag a spec pins for this run, or <see langword="null"/> to leave the buffer
     /// without one. Never the host's.
     /// </param>
+    /// <param name="kerned">What the run states of its kerning (<see cref="StyledRun.Kerned"/>).</param>
     /// <returns>The shaped glyphs, in visual order, with their positions in design units.</returns>
-    internal ShapedGlyphs Shape(string text, Script script, Language? language = null)
+    internal ShapedGlyphs Shape(string text, Script script, Language? language = null, bool? kerned = null)
     {
         using var buffer = new HbBuffer
         {
@@ -151,7 +152,7 @@ internal sealed class ShapingFont : IDisposable
         }
 
         buffer.AddUtf16(text);
-        _font.Shape(buffer, ShapingFeatures.Fs06Section65);
+        _font.Shape(buffer, ShapingFeatures.Of(kerned));
 
         GlyphInfo[] infos = buffer.GlyphInfos;
         GlyphPosition[] positions = buffer.GlyphPositions;

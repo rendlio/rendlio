@@ -53,18 +53,19 @@ value. `xl/drawings/drawing1.xml` anchors seven pictures, in this document order
 | g | `Cropped PNG` | `twoCellAnchor` | `col=3 row=9` → `col=5 row=11`, `a:srcRect l="25000"` | (181.08, 179.28, 120.72, 39.84) | `D10:E11` | `image1.png` | drawn cropped (RE-1298) |
 
 `xdr:col`/`xdr:row` are 0-based in the markup and 1-based in the model; a `twoCellAnchor` whose
-`xdr:to` states offset 0 stops where that column and row begin (FS-03 **OPEN-49**'s half-open
-reading). Each picture's own `xdr:spPr/a:xfrm` states the box the anchor has on screen, as Excel's writer
+`xdr:to` states offset 0 stops where that column and row begin. Each picture's own `xdr:spPr/a:xfrm`
+states the box the anchor has on screen, as Excel's writer
 leaves it; §14 reads the anchor and never that box.
 
-**The printed rectangle is `A1:F11`.** FS-03 §4.2's union of `A1`, the filled `B2:C3` and every
-non-hidden frame's cells; the hidden frame extends nothing (**OPEN-50**, measured) and the
+**The printed rectangle is `A1:G13`.** FS-03 §4.2's union of `A1`, the filled `B2:C3` and every
+non-hidden frame's cells, the one it ends at among them: column G is where frames b and e end, and row 13
+is where the corners of the turned frame f reach; the hidden frame extends nothing (**OPEN-50**, measured) and the
 unprinted one sits inside the union either way, so the answer does not turn on whether
-`@fPrintsWithSheet` reaches §4.2(e). Six columns (362.16 pt) and eleven rows (219.12 pt) are one page.
+`@fPrintsWithSheet` reaches §4.2(e). Seven columns (422.52 pt) and thirteen rows (258.96 pt) are one page.
 
 **Page 1.** Each drawn frame's page rectangle is `(50.4 + x, 54 + y, w, h)` at scale 1, and each sits
 in a `save`/`clipRect`/`restore` of its own whose rectangle is the page's content block ∩ the body —
-`(50.4, 54, 362.16, 219.12)` for all five, because the block is the same for every frame of one region and
+`(50.4, 54, 422.52, 258.96)` for all five, because the block is the same for every frame of one region and
 never the frame's own rectangle (FS-03 §12 item 7):
 
 | # | `image` op | `imageId` | why that id |
@@ -89,12 +90,12 @@ draws before layer 7, and its top-right pixel is transparent — so the top-righ
 — FS-03 §6.2's "last row of page 1 is row 10". `xl/drawings/drawing2.xml` anchors one picture,
 `Split PNG`: `twoCellAnchor` from `col=1 row=8` to `col=3 row=12`, so `frameRect` is
 **(60.36, 159.36, 120.72, 79.68)**, cells `B9:C12` — rows 9 and 10 above the break, 11 and 12 below it. The
-printed rectangle is `A1:C12` (181.08 × 239.04 pt), cut by the break into two pages.
+printed rectangle is `A1:D13` (241.44 × 258.96 pt), the cell the frame ends at among it, cut by the break into two pages.
 
 | page | slice | content block ∩ body (the clip) | `image` op | what the clip leaves |
 |---|---|---|---|---|
-| 2 | `A1:C10` | (50.4, 54, 181.08, 199.2) | (110.76, **213.36**, 120.72, 79.68), `imageId` 2 | the top half, sheet y 159.36–199.2 |
-| 3 | `A11:C12` | (50.4, 54, 181.08, 39.84) | (110.76, **14.16**, 120.72, 79.68), `imageId` 2 | the bottom half, sheet y 199.2–239.04 |
+| 2 | `A1:D10` | (50.4, 54, 241.44, 199.2) | (110.76, **213.36**, 120.72, 79.68), `imageId` 2 | the top half, sheet y 159.36–199.2 |
+| 3 | `A11:D13` | (50.4, 54, 241.44, 59.76) | (110.76, **14.16**, 120.72, 79.68), `imageId` 2 | the bottom half, sheet y 199.2–239.04 |
 
 The two ops carry the **same rectangle relative to the sheet** — page 3's slice starts at sheet
 y 199.2, so the frame's y 159.36 lands at `54 + (159.36 − 199.2) = 14.16` — and two clips; neither is rescaled to

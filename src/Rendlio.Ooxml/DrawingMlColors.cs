@@ -97,13 +97,13 @@ public static class DrawingMlColors
     /// <summary><c>a:sysClr</c> — §6.7.2's pinned system-colour table.</summary>
     public const string SystemColorElement = "sysClr";
 
-    /// <summary><c>a:prstClr</c> — a preset colour name, which §6.7.2 does not tabulate.</summary>
+    /// <summary><c>a:prstClr</c> — a preset colour name (<c>ST_PresetColorVal</c>).</summary>
     public const string PresetColorElement = "prstClr";
 
-    /// <summary><c>a:scrgbClr</c> — linear-light percentages, which §6.7.2 does not name.</summary>
+    /// <summary><c>a:scrgbClr</c> — three shares of linear light.</summary>
     public const string ScrgbColorElement = "scrgbClr";
 
-    /// <summary><c>a:hslClr</c> — HSL components, which §6.7.2 does not name.</summary>
+    /// <summary><c>a:hslClr</c> — a hue, a saturation and a luminance.</summary>
     public const string HslColorElement = "hslClr";
 
     private const string ValueAttribute = "val";
@@ -291,10 +291,6 @@ public static class DrawingMlColors
 
         return reader.LocalName switch
         {
-            // Six hex digits. Anything else states no colour — the reading §6.7.2 takes for a
-            // theme slot's own a:srgbClr, and OPEN-21's "the colour named nothing".
-            SrgbColorElement => (Rgba.TryParseRgb(value, out Rgba literal) ? literal : null, false),
-
             // A slot the theme leaves unset resolves to nothing, which is §6.7 rule 5's context
             // default at the caller rather than a guess here.
             SchemeColorElement => (SlotFor(value) is { } slot ? theme?.Color(slot) : null, false),
@@ -310,12 +306,61 @@ public static class DrawingMlColors
                 ? (system, false)
                 : (system, true),
 
-            // a:prstClr, a:scrgbClr, a:hslClr — none of them named by §6.7.2, and no substitution
-            // named for them either, which is the difference between this arm and the one above.
-            // Left unset rather than guessed at, the disposition OPEN-21 (f) already records for
-            // the same three forms inside a theme slot. FS-01 OPEN-41 (c).
-            _ => (null, false),
+            _ => (Literal(reader), false),
         };
+    }
+
+    /// <summary>
+    /// The colour an element states by itself, whatever the theme is: <c>a:srgbClr</c>,
+    /// <c>a:scrgbClr</c>, <c>a:hslClr</c> or <c>a:prstClr</c>, before its transforms.
+    /// </summary>
+    /// <param name="reader">A reader positioned on the element.</param>
+    /// <returns>The colour, or <see langword="null"/> for a value outside the element's own type.</returns>
+    /// <remarks>
+    /// Read out of Excel's own PDF (FS-01 §6.7.2): shares of light go through the sRGB curve, and the
+    /// 187 preset names are the web's colours, with <c>dk</c>, <c>lt</c> and <c>med</c> short for
+    /// <c>dark</c>, <c>light</c> and <c>medium</c>.
+    /// </remarks>
+    internal static Rgba? Literal(XmlReader reader)
+    {
+        string value = reader.GetAttribute(ValueAttribute) ?? string.Empty;
+        return reader.LocalName switch
+        {
+            SrgbColorElement => Rgba.TryParseRgb(value, out Rgba literal) ? literal : null,
+            ScrgbColorElement => Percentage(reader.GetAttribute("r")) is { } red
+                && Percentage(reader.GetAttribute("g")) is { } green
+                && Percentage(reader.GetAttribute("b")) is { } blue
+                    ? DrawingMlColorTransforms.FromLinearLight(red, green, blue)
+                    : null,
+            HslColorElement => Percentage(reader.GetAttribute("hue")) is { } hue
+                && Percentage(reader.GetAttribute("sat")) is { } saturation
+                && Percentage(reader.GetAttribute("lum")) is { } luminance
+                    ? DrawingMlColorTransforms.FromHsl(hue, saturation, luminance)
+                    : null,
+            PresetColorElement => Preset(value),
+            _ => null,
+        };
+    }
+
+    private static Rgba? Preset(string name)
+    {
+        string whole = name.Replace("rey", "ray", StringComparison.Ordinal);
+        foreach ((string shortened, string full) in (ReadOnlySpan<(string, string)>)[("dk", "dark"), ("lt", "light"), ("med", "medium")])
+        {
+            if (whole.Length > shortened.Length
+                && whole.StartsWith(shortened, StringComparison.Ordinal)
+                && char.IsAsciiLetterUpper(whole[shortened.Length]))
+            {
+                whole = string.Concat(full, whole.AsSpan(shortened.Length));
+                break;
+            }
+        }
+
+        // The framework's named colours are the web's; the names of the desktop's parts are its own.
+        var known = System.Drawing.Color.FromName(whole);
+        return known is { IsKnownColor: true, IsSystemColor: false, A: byte.MaxValue }
+            ? Rgba.FromRgb(known.R, known.G, known.B)
+            : null;
     }
 
     /// <summary>

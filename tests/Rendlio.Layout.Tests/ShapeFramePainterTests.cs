@@ -300,17 +300,11 @@ public sealed class ShapeFramePainterTests
     }
 
     /// <summary>
-    /// FS-19 §5: a dash array computed at <c>@w="0"</c> is all zeros, and is emitted as no array.
+    /// FS-19 §5: a line of no width is Excel's thinnest one, and a dash is measured in the width the file
+    /// states, so there is none.
     /// </summary>
-    /// <remarks>
-    /// <c>ST_LineWidth</c> admits <c>0</c> and §5's first row resolves it to 0 pt, so this is a
-    /// schema-valid file rather than the refused one above — and the array it produces is a pattern
-    /// with no period, which <c>IrValidator</c> admits (every entry is non-negative) and no renderer
-    /// can step through. W4206 is still raised, because the dash preset was still reduced to §5.1's
-    /// measured array; what changes is only what reaches the op.
-    /// </remarks>
     [Fact]
-    public void A_dash_preset_at_zero_width_is_emitted_as_no_dash()
+    public void A_line_of_no_width_is_a_hairline_without_a_dash()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         ShapeFramePlan? plan = Plan(
@@ -318,15 +312,51 @@ public sealed class ShapeFramePainterTests
             report);
 
         IrStrokePathOp stroke = Painted(plan).OfType<IrStrokePathOp>().ShouldHaveSingleItem();
-        stroke.WidthPt.ShouldBe(0.0);
-        stroke.Dash.ShouldBeNull("every entry of §5.1's array is a multiple of the width");
+        stroke.WidthPt.ShouldBe(0.14);
+        stroke.Dash.ShouldBeNull();
 
-        LayoutReport.Seal(report)
-            .Warnings
-            .ShouldHaveSingleItem()
-            .Code
-            .ShouldBe(ShapeWarnings.DashPhaseNotDerived);
+        LayoutReport.Seal(report).Warnings.ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// FS-19 §5.1: every preset the schema lists is drawn with Excel's own array, and a round or a square cap
+    /// gives half a width at both ends of a dash back, so the pattern keeps its length.
+    /// </summary>
+    [Theory]
+    [InlineData("dash", LineCap.Flat, new[] { 8.0, 6.0 })]
+    [InlineData("dash", LineCap.Round, new[] { 6.0, 8.0 })]
+    [InlineData("sysDot", LineCap.Square, new[] { 0.0, 4.0 })]
+    [InlineData("lgDashDot", LineCap.Round, new[] { 14.0, 8.0, 0.0, 8.0 })]
+    public void A_cap_is_taken_out_of_the_dash_it_ends(string preset, LineCap cap, double[] expected)
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ModelShapeLine line = Line(widthEmu: 2 * 12_700, dash: new LineDash.Preset(preset)) with { Cap = cap };
+
+        IrStrokePathOp stroke = Painted(Plan(LineFrame(line), report)).OfType<IrStrokePathOp>().ShouldHaveSingleItem();
+
+        stroke.Dash.ShouldNotBeNull().ShouldBe(expected);
+        LayoutReport.Seal(report).Warnings.ShouldBeEmpty("Excel's own arrays, phase and caps are no approximation");
+    }
+
+    /// <summary>A preset that the schema does not list has no array: a continuous stroke, and W4206 says so.</summary>
+    [Fact]
+    public void A_dash_preset_the_schema_does_not_list_is_drawn_continuous_and_reported()
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        ShapeFramePlan? plan = Plan(LineFrame(Line(widthEmu: 12_700, dash: new LineDash.Preset("wavy"))), report);
+
+        Painted(plan).OfType<IrStrokePathOp>().ShouldHaveSingleItem().Dash.ShouldBeNull();
+        LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.DashPresetUnknown);
+    }
+
+    /// <summary>FS-19 §5: a line that states no join is joined round, whatever its cap.</summary>
+    [Fact]
+    public void A_line_that_states_no_join_is_joined_round() =>
+        Painted(Plan(LineFrame(Line(widthEmu: 12_700, dash: null)), new ReportBuilder(LayoutStageMessages.Messages)))
+            .OfType<IrStrokePathOp>()
+            .ShouldHaveSingleItem()
+            .Join
+            .ShouldBe(IrLineJoin.Round);
 
     /// <summary>
     /// FS-19 §4's <c>a:grpFill</c> row through §9.1's chain: a member inheriting its fill from a

@@ -107,6 +107,7 @@ internal sealed class DrawingMlReader
     private const string SpacingPercentElement = "spcPct";
     private const string SpacingPointsElement = "spcPts";
     private const string BulletNoneElement = "buNone";
+    private const string BulletFontElement = "buFont";
     private const string BulletCharElement = "buChar";
     private const string BulletAutoNumberElement = "buAutoNum";
     private const string RunElement = "r";
@@ -116,6 +117,8 @@ internal sealed class DrawingMlReader
     private const string EndParagraphPropertiesElement = "endParaRPr";
     private const string TextElement = "t";
     private const string LatinElement = "latin";
+    private const string ListStyleElement = "lstStyle";
+    private const string DefaultRunPropertiesElement = "defRPr";
     private const string PresetTextWarpElement = "prstTxWarp";
     private const string EffectDagElement = "effectDag";
     private const string HighlightElement = "highlight";
@@ -162,6 +165,9 @@ internal sealed class DrawingMlReader
     private readonly ReportLocation _where;
     private readonly Func<string, string?> _resolve;
 
+    /// <summary>Whether this reads a theme's style matrix, whose <c>phClr</c> a reference fills later.</summary>
+    private readonly bool _styleMatrix;
+
     /// <summary>Creates a reader for one drawing part.</summary>
     /// <param name="report">The run accumulator; W2002 and W2010 land here.</param>
     /// <param name="where">Where those entries point — the part being read.</param>
@@ -201,6 +207,7 @@ internal sealed class DrawingMlReader
         _where = where;
         _slot = slot;
         _resolve = static _ => null;
+        _styleMatrix = true;
     }
 
     /// <summary>A reader for a theme part's style matrix.</summary>
@@ -373,9 +380,8 @@ internal sealed class DrawingMlReader
         NoFillElement => Consume(reader, ShapeFill.Nothing),
         GroupFillElement => Consume(reader, ShapeFill.FromGroup),
         // The null goes through. ReadColorContainer returns one exactly when the colour element
-        // named nothing this module can resolve and raised its own W2002 saying so, and FS-19
-        // OPEN-26 states what that must mean downstream — "drawn with no fill". Substituting a
-        // colour here would make that row unimplementable: the record would be indistinguishable
+        // named nothing this module can resolve and raised its own W2002 saying so: the shape is
+        // drawn with no fill. Substituting a colour here would make the record indistinguishable
         // from the one a file stating that colour outright produces.
         SolidFillElement => new ShapeFill.Solid(ReadColorContainer(reader)),
         GradientFillElement => ReadGradientFill(reader),
@@ -597,6 +603,28 @@ internal sealed class DrawingMlReader
             : null;
     }
 
+    /// <summary>
+    /// A line of a shape's own over the one its style brings: whatever the <c>a:ln</c> does not state is
+    /// the style's, attribute by attribute and element by element (FS-19 §5).
+    /// </summary>
+    /// <param name="stated">The shape's own <c>a:ln</c>, or null.</param>
+    /// <param name="styled">What <see cref="ResolveLine"/> gave, or null.</param>
+    /// <returns>The line, or null where there is neither.</returns>
+    internal static ShapeLine? InheritLine(ShapeLine? stated, ShapeLine? styled) =>
+        stated is null || styled is null
+            ? stated ?? styled
+            : new ShapeLine(
+                stated.Width ?? styled.Width,
+                stated.Cap ?? styled.Cap,
+                stated.Compound ?? styled.Compound,
+                stated.Alignment ?? styled.Alignment,
+                stated.Dash ?? styled.Dash,
+                stated.Join ?? styled.Join,
+                stated.Join is null ? styled.MiterLimit : stated.MiterLimit,
+                stated.Head ?? styled.Head,
+                stated.Tail ?? styled.Tail,
+                stated.Fill ?? styled.Fill);
+
     /// <summary>The effect flags an <c>a:effectRef</c> resolves to (FS-19 §6).</summary>
     /// <param name="reference">The reference, or null.</param>
     /// <param name="scheme">The theme's style matrix, or null.</param>
@@ -619,10 +647,16 @@ internal sealed class DrawingMlReader
     /// <summary>Reads one <c>xdr:txBody</c>, leaving the reader on its end tag (FS-19 §7).</summary>
     /// <param name="reader">A reader positioned on the element.</param>
     /// <returns>The body. Its paragraph list is empty when the element declares none.</returns>
+    /// <remarks>
+    /// <b>The list style is spent here</b>, as the style matrix is: a paragraph and a run arrive with
+    /// what <c>a:lstStyle</c> and the paragraph's own <c>a:defRPr</c> give them, so nothing downstream
+    /// reads a level but the count of a list (FS-19 §7.3).
+    /// </remarks>
     internal TextBody ReadTextBody(XmlReader reader)
     {
         BodyProperties properties = BodyProperties.Default;
         List<TextParagraph> paragraphs = [];
+        var levels = new ParagraphStyle?[Levels];
         bool bodyTaken = false;
 
         XmlSubtree.Children(reader, () =>
@@ -639,8 +673,12 @@ internal sealed class DrawingMlReader
                     properties = ReadBodyProperties(reader);
                     return true;
 
+                case ListStyleElement:
+                    ReadListStyle(reader, levels);
+                    return true;
+
                 case ParagraphElement:
-                    paragraphs.Add(ReadParagraph(reader));
+                    paragraphs.Add(ReadParagraph(reader, levels));
                     return true;
 
                 default:
@@ -650,6 +688,17 @@ internal sealed class DrawingMlReader
 
         return new TextBody(properties, paragraphs);
     }
+
+    /// <summary>
+    /// A body whose runs that name no face take the theme's: the major latin where the shape's
+    /// <c>a:fontRef</c> says so, and the minor one everywhere else, also without a reference
+    /// (FS-19 §7.3).
+    /// </summary>
+    /// <param name="body">The body, or null.</param>
+    /// <param name="font">The shape's <c>a:fontRef</c>, or null.</param>
+    /// <returns>The body.</returns>
+    internal TextBody? WithFace(TextBody? body, FontReference? font) =>
+        body is null ? null : body with { Typeface = font?.Index == FontCollectionIndex.Major ? _majorLatin : _minorLatin };
 
     /// <summary>Reads one <c>a:stCxn</c> or <c>a:endCxn</c> (FS-19 §8).</summary>
     /// <param name="reader">A reader positioned on the element.</param>
@@ -709,6 +758,15 @@ internal sealed class DrawingMlReader
         return color;
     }
 
+    /// <summary>The levels of a list style, <c>a:lvl1pPr</c> to <c>a:lvl9pPr</c>.</summary>
+    private const int Levels = 9;
+
+    /// <summary>How far each level sets a paragraph in that nothing else gives a margin: half an inch, in EMU.</summary>
+    private const long LevelMarginEmu = 457_200;
+
+    /// <summary>What one <c>a:pPr</c> or one level of an <c>a:lstStyle</c> states: the paragraph's half and its runs'.</summary>
+    private sealed record ParagraphStyle(ParagraphProperties Paragraph, TextRunProperties? Run);
+
     /// <summary>The <c>@idx</c> above which FS-19 §4's table indexes <c>a:bgFillStyleLst</c>.</summary>
     private const int BackgroundFillIndexBase = 1001;
 
@@ -733,16 +791,10 @@ internal sealed class DrawingMlReader
     /// (FS-19 §4).
     /// </summary>
     /// <remarks>
-    /// <para>Four of the six forms resolve. <c>a:srgbClr</c> is six hex digits; <c>a:sysClr</c>
-    /// goes through §6.7.2's pinned table; <c>a:schemeClr</c> names a colour-scheme slot, or is the
-    /// <c>phClr</c> placeholder FS-19 §4 substitutes into.</para>
-    /// <para><b>Two do not, and neither is approximated</b> (FS-19 <b>OPEN-26</b>).
-    /// <c>a:scrgbClr</c> states three linear-light percentages and <c>a:hslClr</c> three HSL
-    /// components, and neither FS-19 nor FS-01 §6.7.2 states the transfer curve or the conversion
-    /// for them. <c>a:prstClr</c> is a third: its <c>ST_PresetColorVal</c> → sRGB table is the
-    /// standard's, and this tree has no copy of the standard to transcribe it from (FS-19
-    /// <b>OPEN-21</b>). All three take <b>W2002</b> — §6.7 rule 2's code for a colour that names
-    /// nothing — and contribute no colour, rather than a guessed one.</para>
+    /// The names and the values are <see cref="DrawingMlColors"/>', so a shape and a chart read one
+    /// colour alike. What is this reader's own is <c>phClr</c>: in a theme's style matrix it is the
+    /// placeholder FS-19 §4 substitutes into, and in a frame's own markup, where nothing is left to
+    /// substitute, Excel paints the theme's <c>dk1</c>.
     /// </remarks>
     private ShapeColor? ReadColor(XmlReader reader)
     {
@@ -755,10 +807,6 @@ internal sealed class DrawingMlReader
         Rgba? resolved;
         switch (element)
         {
-            case SrgbColorElement:
-                resolved = Rgba.TryParseRgb(value ?? string.Empty, out Rgba literal) ? literal : null;
-                break;
-
             case SystemColorElement:
                 // @val decides; @lastClr is ignored even when present and disagreeing, and an
                 // unknown name is black + W2002 — FS-01 §6.7.2, OPEN-6 resolved.
@@ -776,24 +824,28 @@ internal sealed class DrawingMlReader
             case SchemeColorElement:
                 if (string.Equals(value, ShapeColor.PlaceholderValue, StringComparison.Ordinal))
                 {
-                    return ShapeColor.Placeholder(ReadColorTransforms(reader));
+                    if (_styleMatrix)
+                    {
+                        return ShapeColor.Placeholder(ReadColorTransforms(reader));
+                    }
+
+                    value = "dk1";
                 }
 
-                resolved = value is null ? null : SchemeSlot(value) is { } slot ? _slot(slot) : null;
+                resolved = value is not null && DrawingMlColors.SlotFor(value) is { } slot ? _slot(slot) : null;
                 break;
 
             default:
-                resolved = null;
+                resolved = DrawingMlColors.Literal(reader);
                 break;
         }
 
         IReadOnlyList<ColorTransform> transforms = ReadColorTransforms(reader);
         if (resolved is not { } color)
         {
-            // The element named nothing this module can resolve: an unparseable @val, a scheme
-            // name outside a:clrScheme's twelve, a slot the theme declares nothing for, or one of
-            // the three forms the remarks above name. W2002 is §6.7 rule 2's code for exactly that
-            // sentence, and the caller contributes no colour.
+            // The element named nothing this module can resolve: a value outside its own type, a
+            // scheme name outside ST_SchemeColorVal, or a slot the theme declares nothing for. W2002 is
+            // §6.7 rule 2's code for exactly that sentence, and the caller contributes no colour.
             InvalidColor(path);
             return null;
         }
@@ -806,10 +858,9 @@ internal sealed class DrawingMlReader
     /// reader on its end tag.
     /// </summary>
     /// <remarks>
-    /// Every transform the group admits is collected, not only the five FS-01 §6.7.2 gives a
-    /// formula: <see cref="ShapeColor"/> applies the five and records the rest on
-    /// <see cref="ShapeColor.DroppedTransforms"/>, so the front that spends the colour can report
-    /// the deviation at the moment it paints (FS-00 §3 R2).
+    /// Every child is collected: <see cref="ShapeColor"/> applies what FS-01 §6.7.2 has a formula for
+    /// and records the rest on <see cref="ShapeColor.DroppedTransforms"/>, so the front that spends
+    /// the colour can report the deviation at the moment it paints (FS-00 §3 R2).
     /// </remarks>
     private List<ColorTransform> ReadColorTransforms(XmlReader reader)
     {
@@ -831,40 +882,6 @@ internal sealed class DrawingMlReader
 
         return transforms ?? [];
     }
-
-    /// <summary>
-    /// An <c>a:schemeClr/@val</c> as an <c>a:clrScheme</c> slot — the <b>name-identity</b> mapping
-    /// (FS-19 <b>OPEN-25</b>).
-    /// </summary>
-    /// <remarks>
-    /// <para>FS-19 §4 sends a scheme colour "through FS-01 §6.7.2's theme table", and §6.7.2's
-    /// table is the SpreadsheetML <c>@theme</c> <em>index</em> table — it states no mapping for
-    /// <c>ST_SchemeColorVal</c>'s names at all. So the twelve names that are also
-    /// <c>a:clrScheme</c> element names resolve to the slot they name, and
-    /// <c>bg1</c>/<c>tx1</c>/<c>bg2</c>/<c>tx2</c> — whose whole question is whether they are the
-    /// dk/lt swap — resolve to nothing, take <b>W2002</b>, and are <b>OPEN-25</b>'s row.</para>
-    /// <para>The alternative reading is not baseless and the row says so: FS-01 §6.7.2's
-    /// <c>MsftOfcThm_*</c> rule maps <c>Background1</c>→<c>lt1</c> and <c>Text1</c>→<c>dk1</c> for
-    /// the same four concepts. It is not implemented here because that rule is stated over a CSS
-    /// class name in a VML fallback, not over <c>ST_SchemeColorVal</c>, and CONTRIBUTING.md's answer to
-    /// an unstated rule is the documented fallback plus the row rather than the inference.</para>
-    /// </remarks>
-    private static ThemeColorSlot? SchemeSlot(string value) => value switch
-    {
-        "dk1" => ThemeColorSlot.Dark1,
-        "lt1" => ThemeColorSlot.Light1,
-        "dk2" => ThemeColorSlot.Dark2,
-        "lt2" => ThemeColorSlot.Light2,
-        "accent1" => ThemeColorSlot.Accent1,
-        "accent2" => ThemeColorSlot.Accent2,
-        "accent3" => ThemeColorSlot.Accent3,
-        "accent4" => ThemeColorSlot.Accent4,
-        "accent5" => ThemeColorSlot.Accent5,
-        "accent6" => ThemeColorSlot.Accent6,
-        "hlink" => ThemeColorSlot.Hyperlink,
-        "folHlink" => ThemeColorSlot.FollowedHyperlink,
-        _ => null,
-    };
 
     private static ShapeGeometry.Preset ReadPresetGeometry(XmlReader reader)
     {
@@ -1237,10 +1254,17 @@ internal sealed class DrawingMlReader
         return new LineDash.Custom(stops);
     }
 
-    private LineEnd ReadLineEnd(XmlReader reader, string element) => new(
-        LineEndKind(reader.GetAttribute("type"), element),
-        LineEndScale(reader.GetAttribute("w"), element, "w"),
-        LineEndScale(reader.GetAttribute("len"), element, "len"));
+    /// <summary>
+    /// One line end, or null for an element without <c>@type</c>: Excel writes an empty one on every line
+    /// of an old workbook, and it leaves the style's end where it is (FS-19 §5).
+    /// </summary>
+    private LineEnd? ReadLineEnd(XmlReader reader, string element) =>
+        reader.GetAttribute("type") is not { } type
+            ? null
+            : new LineEnd(
+                LineEndKind(type, element),
+                LineEndScale(reader.GetAttribute("w"), element, "w"),
+                LineEndScale(reader.GetAttribute("len"), element, "len"));
 
     private StyleReference ReadStyleReference(XmlReader reader, string element)
     {
@@ -1251,6 +1275,13 @@ internal sealed class DrawingMlReader
             string.Concat(element, "/@idx"),
             _report,
             _where) ?? 0;
+
+        if (index == 0)
+        {
+            // It addresses no style, so its colour is never spent and whether it names one is no fact
+            // about the page. Excel writes such a reference on every text box it inserts.
+            return new StyleReference(index, Consume<ShapeColor?>(reader, null));
+        }
 
         return new StyleReference(index, ReadColorContainer(reader));
     }
@@ -1521,9 +1552,113 @@ internal sealed class DrawingMlReader
         };
     }
 
-    private TextParagraph ReadParagraph(XmlReader reader)
+    private void ReadListStyle(XmlReader reader, ParagraphStyle?[] levels) =>
+        XmlSubtree.Children(reader, () =>
+        {
+            // a:defPPr is the one other child, and Excel gives nothing by it (FS-19 §7.3).
+            if (!IsDrawingMl(reader)
+                || reader.LocalName is not ['l', 'v', 'l', >= '1' and <= '9' and var digit, 'p', 'P', 'r'])
+            {
+                return false;
+            }
+
+            levels[digit - '1'] ??= ReadParagraphStyle(reader);
+            return true;
+        });
+
+    /// <summary>
+    /// One paragraph with what its level of the list style gives it: the paragraph's own properties
+    /// first, then the level's, and a margin of half an inch per level where neither states one.
+    /// </summary>
+    private static TextParagraph Inherited(
+        ParagraphStyle? own,
+        ParagraphStyle?[] levels,
+        List<TextRun> runs,
+        TextRunProperties? end)
     {
-        ParagraphProperties? properties = null;
+        ParagraphProperties stated = own?.Paragraph ?? ParagraphProperties.Inherited;
+        ParagraphStyle? level = levels[stated.Level];
+        ParagraphProperties paragraph = level is null ? stated : Inherit(stated, level.Paragraph);
+        if (paragraph.Level > 0 && paragraph.MarginLeft is null)
+        {
+            paragraph = paragraph with { MarginLeft = paragraph.Level * LevelMarginEmu };
+        }
+
+        TextRunProperties? run = Inherit(own?.Run, level?.Run);
+
+        // An a:pPr that stated nothing at all collapses to null, so "the paragraph carries
+        // properties" means the file said something — the device RichTextReader uses for an rPr.
+        return new TextParagraph(
+            paragraph == ParagraphProperties.Inherited ? null : paragraph,
+            run is null ? runs : [.. runs.Select(each => WithProperties(each, Inherit(each.RunProperties, run)))],
+            Inherit(end, run));
+    }
+
+    private static TextRun WithProperties(TextRun run, TextRunProperties? properties) => run switch
+    {
+        TextRun.Text text => text with { Properties = properties },
+        TextRun.Field field => field with { Properties = properties },
+        TextRun.Break line => line with { Properties = properties },
+        _ => run,
+    };
+
+    private static ParagraphProperties Inherit(ParagraphProperties own, ParagraphProperties from) => new(
+        own.Alignment ?? from.Alignment,
+        own.MarginLeft ?? from.MarginLeft,
+        own.Indent ?? from.Indent,
+        own.LineSpacing ?? from.LineSpacing,
+        own.SpaceBefore ?? from.SpaceBefore,
+        own.SpaceAfter ?? from.SpaceAfter,
+        own.Bullet ?? from.Bullet)
+    {
+        Level = own.Level,
+        BulletHasOwnLook = own.BulletHasOwnLook || (own.Bullet is null && from.BulletHasOwnLook),
+        MarginRight = own.MarginRight ?? from.MarginRight,
+        FontAlignment = own.FontAlignment ?? from.FontAlignment,
+        RightToLeft = own.RightToLeft ?? from.RightToLeft,
+        EastAsianLineBreak = own.EastAsianLineBreak ?? from.EastAsianLineBreak,
+        HangingPunctuation = own.HangingPunctuation ?? from.HangingPunctuation,
+    };
+
+    private static TextRunProperties? Inherit(TextRunProperties? own, TextRunProperties? from)
+    {
+        if (own is null || from is null)
+        {
+            return own ?? from;
+        }
+
+        // A fill is one property, whichever of its elements states it: a run with a gradient of its own
+        // does not take the list style's colour as well.
+        TextRunProperties fill = own.Color is not null || own.NonSolidFill is not null ? own : from;
+        TextRunProperties face = own.Typeface is not null ? own : from;
+        return new TextRunProperties(
+            own.SizeHundredths ?? from.SizeHundredths,
+            own.Bold ?? from.Bold,
+            own.Italic ?? from.Italic,
+            own.Underline ?? from.Underline,
+            own.Strike ?? from.Strike,
+            own.Baseline ?? from.Baseline,
+            fill.Color,
+            face.Typeface,
+            face.TypefaceScheme)
+        {
+            NonSolidFill = fill.NonSolidFill,
+            HasOutline = own.HasOutline || from.HasOutline,
+            HasEffects = own.HasEffects || from.HasEffects,
+            HasHighlight = own.HasHighlight || from.HasHighlight,
+            HasUnderlineStyle = own.HasUnderlineStyle || from.HasUnderlineStyle,
+            Capitals = own.Capitals ?? from.Capitals,
+            CharacterSpacing = own.CharacterSpacing ?? from.CharacterSpacing,
+            KerningThreshold = own.KerningThreshold ?? from.KerningThreshold,
+            NormalizeHeight = own.NormalizeHeight ?? from.NormalizeHeight,
+            RightToLeft = own.RightToLeft ?? from.RightToLeft,
+            HasHyperlink = own.HasHyperlink || from.HasHyperlink,
+        };
+    }
+
+    private TextParagraph ReadParagraph(XmlReader reader, ParagraphStyle?[] levels)
+    {
+        ParagraphStyle? properties = null;
         List<TextRun> runs = [];
         TextRunProperties? endProperties = null;
 
@@ -1537,7 +1672,7 @@ internal sealed class DrawingMlReader
             switch (reader.LocalName)
             {
                 case ParagraphPropertiesElement when properties is null:
-                    properties = ReadParagraphProperties(reader);
+                    properties = ReadParagraphStyle(reader);
                     return true;
 
                 case RunElement:
@@ -1561,16 +1696,18 @@ internal sealed class DrawingMlReader
             }
         });
 
-        // An a:pPr that stated nothing at all collapses to null, so "the paragraph carries
-        // properties" means the file said something — the device RichTextReader uses for an rPr.
-        return new TextParagraph(
-            properties == ParagraphProperties.Inherited ? null : properties,
-            runs,
-            endProperties);
+        return Inherited(properties, levels, runs, endProperties);
     }
 
-    private ParagraphProperties ReadParagraphProperties(XmlReader reader)
+    /// <summary>An <c>a:pPr</c> or one level of an <c>a:lstStyle</c>: one type, <c>CT_TextParagraphProperties</c>.</summary>
+    private ParagraphStyle ReadParagraphStyle(XmlReader reader)
     {
+        int? level = Percent(reader, "lvl", "pPr/@lvl");
+        if (level is < 0 or >= Levels)
+        {
+            level = OutOfSet<int?>(reader.GetAttribute("lvl")!, "pPr/@lvl", null);
+        }
+
         TextAlignment? alignment = reader.GetAttribute("algn") switch
         {
             "l" => TextAlignment.Left,
@@ -1603,6 +1740,8 @@ internal sealed class DrawingMlReader
         TextSpacing? before = null;
         TextSpacing? after = null;
         TextBullet? bullet = null;
+        bool ownLook = false;
+        TextRunProperties? run = null;
 
         XmlSubtree.Children(reader, () =>
         {
@@ -1643,22 +1782,38 @@ internal sealed class DrawingMlReader
                             _where));
                     return false;
 
+                case DefaultRunPropertiesElement:
+                    run ??= ReadRunProperties(reader);
+                    return true;
+
+                // A theme face is what the numbers of a list Excel wrote ask for, and it prints them in the
+                // run's own all the same (FS-19 §7.3).
+                case BulletFontElement:
+                    ownLook |= reader.GetAttribute("typeface") is { Length: > 0 } face && face[0] != '+';
+                    return false;
+
+                case "buClr" or "buSzPct" or "buSzPts":
+                    ownLook = true;
+                    return false;
+
                 default:
-                    // a:buFont, a:buClr, a:buSzPct, a:tabLst, a:defRPr among them: §7.2 and §7.3
-                    // state the bullet's font as "the paragraph's first run's", so a bullet font
-                    // element has no member to land in.
+                    // a:tabLst among them: a tab is drawn as a space (FS-06 OPEN-6).
                     return false;
             }
         });
 
-        return new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet)
+        var paragraph = new ParagraphProperties(alignment, marginLeft, indent, lineSpacing, before, after, bullet)
         {
+            Level = level ?? 0,
+            BulletHasOwnLook = ownLook,
             MarginRight = marginRight,
             FontAlignment = fontAlignment,
             RightToLeft = rightToLeft,
             EastAsianLineBreak = eastAsianBreak,
             HangingPunctuation = hangingPunctuation,
         };
+
+        return new ParagraphStyle(paragraph, run);
     }
 
     private TextSpacing? ReadSpacing(XmlReader reader, string element)
@@ -2023,9 +2178,9 @@ internal sealed class DrawingMlReader
         _ => OutOfSet(value, "path/@fill", PathFillMode.Normal),
     };
 
-    private LineEndType LineEndKind(string? value, string element) => value switch
+    private LineEndType LineEndKind(string value, string element) => value switch
     {
-        "none" or null => LineEndType.None,
+        "none" => LineEndType.None,
         "triangle" => LineEndType.Triangle,
         "stealth" => LineEndType.Stealth,
         "diamond" => LineEndType.Diamond,

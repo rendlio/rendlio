@@ -261,13 +261,14 @@ public sealed class ShapeFrameTextReportTests
     /// <summary>
     /// §9.1 and §9.3 from the body's side: a frame whose only body sits in a group or a member the
     /// walk does not draw records one <c>F-LAY-textbox</c> saying so — at the group's own
-    /// <c>unsupported</c> where the frame's group states no child space (OPEN-37), and
-    /// <c>skipped</c> where that child space is degenerate, where only a nested group's is, and where
-    /// the member holding the body states no box.
+    /// <c>unsupported</c> where the frame's group states no child space (OPEN-37), and <c>skipped</c> where
+    /// the member holding the body states no box, also beside a member that is unsupported for a reason of
+    /// its own.
     /// </summary>
     /// <remarks>
-    /// The last row is the control: the same body in a group that draws it is graded by its own rule.
-    /// No row raises a W4209, because no rule of §7 was evaluated for a body that was not laid out.
+    /// The last two rows are the controls: the same body in a group that draws it, one with a child space
+    /// without a height among them (§9.1), is graded by its own rule. No other row raises a W4209, because no
+    /// rule of §7 was evaluated for a body that was not laid out.
     /// </remarks>
     [Fact]
     public void A_body_the_group_walk_does_not_reach_takes_the_grade_of_what_was_not_drawn()
@@ -275,13 +276,15 @@ public sealed class ShapeFrameTextReportTests
         ModelShapeTransform flat = OwnChildSpace() with { ChildExtent = new EmuVector(WidthEmu, 0) };
         GroupMember boxless = Member("Boxless", Justified);
         boxless = boxless with { Content = boxless.Content.ShouldBeOfType<ShapeContent>() with { Transform = null } };
+        GroupMember cube = Member("Cube", text: null);
+        cube = cube with { Content = cube.Content.ShouldBeOfType<ShapeContent>() with { Geometry = new ShapeGeometry.Preset("cube", []) } };
 
         (DrawingFrame Frame, FeatureStatus Grade, string Detail)[] rows =
         [
             (GroupOver(Unturned(), Member("Text", Justified)), FeatureStatus.Unsupported, ShapeTextRules.UnreachedDetail),
-            (GroupOver(flat, Member("Text", Justified)), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
-            (Group(Nested("Inner", flat, Member("Text", Justified))), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
             (Group(boxless), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (Group(boxless, cube), FeatureStatus.Skipped, ShapeTextRules.UnreachedDetail),
+            (GroupOver(flat, Member("Text", Justified)), FeatureStatus.Approximated, ShapeTextRules.Sentence(ShapeTextRule.Justified)),
             (Group(Member("Text", Justified)), FeatureStatus.Approximated, ShapeTextRules.Sentence(ShapeTextRule.Justified)),
         ];
 

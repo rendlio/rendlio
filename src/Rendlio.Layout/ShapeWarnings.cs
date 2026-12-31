@@ -103,8 +103,8 @@ public static class ShapeWarnings
     /// <summary>§6: <c>a:effectLst</c>, <c>a:scene3d</c>, <c>a:sp3d</c>; not drawn.</summary>
     public const string EffectsNotRendered = "W4205";
 
-    /// <summary>§5.1: an <c>a:prstDash</c> drawn with its measured array; phase and cap are the residual.</summary>
-    public const string DashPhaseNotDerived = "W4206";
+    /// <summary>§5.1: an <c>a:prstDash/@val</c> that is none of the eleven the schema lists.</summary>
+    public const string DashPresetUnknown = "W4206";
 
     /// <summary>§5.2: an arrowhead approximation the section names in the detail.</summary>
     /// <remarks>
@@ -180,9 +180,9 @@ public static class ShapeWarnings
             "Shape effects and 3-D not rendered",
             ShapeWarningCadence.PerFrame),
         new(
-            DashPhaseNotDerived,
+            DashPresetUnknown,
             WarningSeverity.Info,
-            "Dash preset '{0}' drawn with its measured array; phase and cap not re-derived",
+            "Dash preset '{0}' is not a known one; line drawn continuous",
             ShapeWarningCadence.PerFrame),
         new(
             ArrowheadApproximated,

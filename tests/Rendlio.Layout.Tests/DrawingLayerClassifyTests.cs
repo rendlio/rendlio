@@ -119,12 +119,12 @@ public sealed class DrawingLayerClassifyTests
     /// Every committed workbook whose drawing part states an <c>xdr:sp</c>, an <c>xdr:cxnSp</c> or an
     /// <c>xdr:grpSp</c>, counted over <c>spec/fixtures</c> when this theory was written: the five
     /// FS-19 names; the flagging pair whose shapes were the pre-render emitter's until RE-1162 phase
-    /// 4a; <c>LAY/drawing-extent</c>'s two autoshapes (and its two pictures); and
-    /// <c>CHT/chartex</c>, whose two ChartEx frames reach the model as their <c>mc:Fallback</c> — a
-    /// rectangle each. Then every committed workbook anchoring an <c>xdr:pic</c>, which RE-1248 made
+    /// 4a; <c>LAY/shape-rules</c>; and <c>LAY/drawing-extent</c>'s two autoshapes (and its two pictures). Then every committed
+    /// workbook anchoring an <c>xdr:pic</c>, which RE-1248 made
     /// a kind layer 7 grades: the IMG fixtures — RE-1298's Excel-authored <c>IMG/picture-crop</c>
     /// among them — and <c>SEC/image-100mp</c>. A frame that is anything else is no row:
-    /// <c>LAY/smartart-flagged</c>'s graphic frame, for one, is graded by no arm of the
+    /// <c>LAY/smartart-flagged</c>'s graphic frame, for one, and the two of <c>CHT/chartex</c>, whose
+    /// notice for programs that know no such chart is not drawn, are graded by no arm of the
     /// classification.
     /// </remarks>
     public static TheoryData<string> Fixtures =>
@@ -137,7 +137,7 @@ public sealed class DrawingLayerClassifyTests
         LayoutFixtures.DrawingExtent,
         "LAY/shapes-flagged",
         "LAY/form-control-flagged",
-        "CHT/chartex",
+        "LAY/shape-rules",
         "IMG/anchored-picture-png-jpeg",
         "IMG/anchored-pictures",
         "IMG/dangling-blip",
@@ -259,42 +259,41 @@ public sealed class DrawingLayerClassifyTests
     }
 
     /// <summary>
-    /// An anchor whose markup collapses its rectangle is skipped with no warning, as the layer skips
-    /// it.
+    /// An anchor without a width or without a height is how Excel stores a line, so the frame is graded by
+    /// what it draws; one without either is a point, which prints nothing, and is skipped with no warning.
     /// </summary>
-    /// <param name="anchor">An anchor with no area on one axis under every grid.</param>
+    /// <param name="anchor">An anchor with no area on one axis, or on both, under every grid.</param>
+    /// <param name="status">The grade.</param>
     [Theory]
     [MemberData(nameof(Collapsed))]
-    public void A_frame_whose_markup_collapses_its_rectangle_is_skipped_without_a_warning(DrawingAnchor anchor)
+    public void A_frame_without_a_width_or_a_height_is_graded_and_a_point_is_skipped(DrawingAnchor anchor, FeatureStatus status)
     {
-        CompatibilityReport report = Classified(Shape(anchor, SquareRefusing(), Xfrm(Square)));
+        CompatibilityReport report = Classified(Shape(anchor, RectGeometry, Xfrm(Square)));
 
-        FeatureEntry skipped = report.Features.ShouldHaveSingleItem();
-        skipped.Id.ShouldBe(Features.F_LAY_Shape);
-        skipped.Status.ShouldBe(FeatureStatus.Skipped);
-        skipped.Detail.ShouldNotBeNull().ShouldContain("no area");
+        FeatureEntry graded = report.Features.ShouldHaveSingleItem();
+        graded.Id.ShouldBe(Features.F_LAY_Shape);
+        graded.Status.ShouldBe(status);
+        if (status == FeatureStatus.Skipped)
+        {
+            graded.Detail.ShouldNotBeNull().ShouldContain("is a point");
+        }
 
         report.Warnings.ShouldBeEmpty();
     }
 
-    /// <summary>The rows for <see cref="A_frame_whose_markup_collapses_its_rectangle_is_skipped_without_a_warning"/>.</summary>
-    public static TheoryData<DrawingAnchor> Collapsed =>
-    [
-        new DrawingAnchor(
-            DrawingAnchorKind.TwoCell,
-            new DrawingAnchorCell(3, 9_525, 2, 0),
-            new DrawingAnchorCell(3, 9_525, 6, 0),
-            null,
-            null),
-        new DrawingAnchor(
-            DrawingAnchorKind.TwoCell,
-            new DrawingAnchorCell(2, 0, 4, 19_050),
-            new DrawingAnchorCell(7, 0, 4, 19_050),
-            null,
-            null),
-        Stating(DrawingAnchorKind.OneCell, new EmuVector(0, 1_270_000)),
-        Stating(DrawingAnchorKind.Absolute, new EmuVector(1_270_000, 0)),
-    ];
+    /// <summary>The rows for <see cref="A_frame_without_a_width_or_a_height_is_graded_and_a_point_is_skipped"/>.</summary>
+    public static TheoryData<DrawingAnchor, FeatureStatus> Collapsed => new()
+    {
+        { TwoCell(new(3, 9_525, 2, 0), new(3, 9_525, 6, 0)), FeatureStatus.Rendered },
+        { TwoCell(new(2, 0, 4, 19_050), new(7, 0, 4, 19_050)), FeatureStatus.Rendered },
+        { Stating(DrawingAnchorKind.OneCell, new EmuVector(0, 1_270_000)), FeatureStatus.Rendered },
+        { Stating(DrawingAnchorKind.Absolute, new EmuVector(1_270_000, 0)), FeatureStatus.Rendered },
+        { TwoCell(new(2, 0, 4, 19_050), new(2, 0, 4, 19_050)), FeatureStatus.Skipped },
+        { Stating(DrawingAnchorKind.Absolute, new EmuVector(0, 0)), FeatureStatus.Skipped },
+    };
+
+    private static DrawingAnchor TwoCell(DrawingAnchorCell from, DrawingAnchorCell to) =>
+        new(DrawingAnchorKind.TwoCell, from, to, null, null);
 
     /// <summary>
     /// A hidden frame is skipped before its anchor is read, which is the order the layer takes too.

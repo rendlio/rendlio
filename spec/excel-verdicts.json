@@ -834,6 +834,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/grouped-chart/input.xlsx",
+      "sha256": "0539276aabd22161f26492d81f8778c5f386ba310800602e4805853fbc7357a7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/grouped-chart/README.md §Excel verdict — written by tools/oracle-probe/fs19-shapes.py spec: one sheet of four groups, a chart and a rectangle in each. Probed with the probe verb and Excel opened it; its own PDF export of these bytes is what the README compares with ours.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/halign-fill/input.xlsx",
       "sha256": "f19bd4dce1600fdf8d3f0469055ea27b383f0f67367f08117c1d220fdfc547e6",
       "verdict": "opens",
@@ -1146,6 +1154,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/shape-rules/input.xlsx",
+      "sha256": "a0e52cb16d06816723d2b4593af05ffbd165736950bde02e101236bb67f9ca24",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/shape-rules/README.md §Excel verdict — written by tools/oracle-probe/fs19-shapes.py spec: four sheets, one shape for each rule of FS-19 that was read out of Excel. Probed with the probe verb and Excel opened it; its own PDF export of these bytes is what the README compares with ours.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/shapes-basic/input.xlsx",
       "sha256": "223114878ba5c9b70db235c0473dd9342eeee90815690e2cec0dd0e2ff8657e4",
       "verdict": "opens",
@@ -1176,6 +1192,14 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/shrink-to-fit/README.md §\"Excel verdict\" — the FS-03 §8.7 / OPEN-4 workbook: a 7-part package with no theme, two worksheets, whose only unusual content is three `col/@width`s solved for exact pixel widths (4.25, 2.875, 1.375 → 30, 20, 10 px) and four `xf`s stating `shrinkToFit=\"1\"`. Both are ordinary schema values — `shrinkToFit` is a `CT_CellAlignment` attribute and a width is a double — so nothing in it is meant to be refused. The styles part is shared with LAY/wrap-greedy and LAY/wrap-hard-lf and now carries their alignment rows too, which are ordinary `CT_CellAlignment` values as well. Re-probed with the probe verb on these committed bytes; Excel opened it without a repair prompt.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/slicer-flagged/input.xlsx",
+      "sha256": "389beef2c8f9ab0df6ec3ac9e3478df387d1d68da511e41debe9ee3480ebb072",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/slicer-flagged/README.md §Excel verdict — written by tools/oracle-probe/fs19-shapes.py spec: a table and its slicer, the slicer parts in the form Excel gives them. Probed with the probe verb and Excel opened it, and its PDF export of these bytes has the slicer with its four buttons.",
+      "excelBuild": "16.0.20625"
     },
     {
       "path": "spec/fixtures/LAY/smartart-flagged/input.xlsx",

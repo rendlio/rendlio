@@ -207,6 +207,38 @@ public sealed record GroupMember(
     public bool Linked { get; init; }
 
     /// <summary>
+    /// For a chart member, the <c>xdr:xfrm</c> its frame states: the box it has in the group's child
+    /// space (FS-19 §9.3), or <see langword="null"/> when it states none. A shape's, a picture's and a
+    /// group's are in <see cref="Content"/>.
+    /// </summary>
+    public ShapeTransform? Transform { get; init; }
+
+    /// <summary>
+    /// A chart member as the frame FS-05 draws, standing on its group's anchor — as
+    /// <see cref="AsPicture"/> does for a picture.
+    /// </summary>
+    /// <param name="group">The anchored group the member stands in, at whatever depth.</param>
+    /// <returns>The frame, or <see langword="null"/> when the member is no chart.</returns>
+    public DrawingFrame? AsChart(DrawingFrame group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+
+        return Graphic != GraphicFrameContent.Chart
+            ? null
+            : new DrawingFrame(
+                Kind,
+                Graphic,
+                group.Anchor,
+                Name ?? group.Name,
+                Hidden,
+                ChartPartName,
+                ImagePartName: null,
+                Source,
+                Content: null,
+                group.PrintsWithSheet);
+    }
+
+    /// <summary>
     /// A picture member as the frame FS-03 §14.1 and FS-01 §2.1 speak of, standing on its group's
     /// anchor: the one shape every stage that opens, grades or draws a picture takes.
     /// </summary>

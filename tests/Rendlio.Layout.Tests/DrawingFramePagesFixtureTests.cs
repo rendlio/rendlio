@@ -253,7 +253,7 @@ public sealed class DrawingFramePagesFixtureTests
     /// without sharing a graphics state with it.
     /// </para>
     /// <para>
-    /// This page's block is the columns and the thirty-four rows its slice
+    /// This page's block is the five columns and the thirty-four rows its slice
     /// carries, which is inside the body on both axes — so the intersection is the block itself and
     /// every frame on the page opens the same rectangle.
     /// </para>
@@ -294,10 +294,10 @@ public sealed class DrawingFramePagesFixtureTests
     }
 
     /// <summary>
-    /// <c>Straddle</c>'s first page's content block: four columns of 60.36 pt and thirty-four rows
+    /// <c>Straddle</c>'s first page's content block: five columns of 60.36 pt and thirty-four rows
     /// of 19.92 pt, from §5.4's body origin. Inside the 511.2 × 684 pt body on both axes.
     /// </summary>
-    private static IrRect Block { get; } = new(50.4, 54.0, 241.44, 677.28);
+    private static IrRect Block { get; } = new(50.4, 54.0, 301.8, 677.28);
 
     /// <summary>
     /// Layer 7 is painted after layer 6, and its frames are in the drawing part's document order.

@@ -474,7 +474,7 @@ public sealed class WorkbookInspectionTests
         "LAY/drawing-extent",
         "LAY/shapes-flagged",
         "LAY/form-control-flagged",
-        "CHT/chartex",
+        "LAY/shape-rules",
     ];
 
     /// <summary>

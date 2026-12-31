@@ -84,7 +84,7 @@ C# shape of the op table (`Rendlio.Ir`): a **closed** hierarchy — `abstract re
 
 ### 3.2 What the IR does NOT have (by design)
 
-No transforms/rotation matrices (rotated cell text is pre-positioned glyph-by-glyph via `dxPt/dyPt`, or a rotated run is emitted as per-glyph placement — see FS-03 §rotation; charts pre-flatten). No transparency groups, no blend modes (flat alpha in `rgba` only). No gradients in 1.0 — gradient fills are producer-side banded into ≤32 `fillRect`/`fillPath` strips (FS-01 gradients are M4; the banding rule lives there). No layers/tags (PDF/UA is out of scope per URS).
+No transforms/rotation matrices (rotated cell text is pre-positioned glyph-by-glyph via `dxPt/dyPt`, or a rotated run is emitted as per-glyph placement — see FS-03 §rotation; charts pre-flatten). No transparency groups, no blend modes (flat alpha in `rgba` only). No gradients in 1.0 — gradient fills are producer-side banded into `fillRect`/`fillPath` strips: a shape's into at most 64 (FS-19 §4), a cell's into at most 32 (FS-01 gradients are M4; the banding rule lives there). No layers/tags (PDF/UA is out of scope per URS).
 
 ### 3.3 Links
 

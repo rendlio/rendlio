@@ -45,13 +45,13 @@ public sealed class DefaultPaperFixtureTests
     [Theory]
     [InlineData(DefaultPaper.Letter, 4)]
     [InlineData(DefaultPaper.Legal, 2)]
-    [InlineData(DefaultPaper.A4, 2)]
-    [InlineData(DefaultPaper.A3, 1)]
+    [InlineData(DefaultPaper.A4, 4)]
+    [InlineData(DefaultPaper.A3, 2)]
     [InlineData(DefaultPaper.A5, 6)]
     public void The_pages_break_where_the_default_paper_ends(DefaultPaper paper, int pages)
     {
-        // LAY/textbox-rich names no paper and prints twelve columns of 56.25 pt over thirty-six rows of 20 pt:
-        // 675 x 720 pt. Less the margins, Letter holds 511.2 x 684 pt, Legal 511.2 x 900, A4 494.5 x 733.9,
+        // LAY/textbox-rich names no paper and prints thirteen columns of 60.36 pt over thirty-seven rows of 19.92 pt:
+        // 784.68 x 737.04 pt. Less the margins, Letter holds 511.2 x 684 pt, Legal 511.2 x 900, A4 494.5 x 733.9,
         // A3 741.1 x 1082.6 and A5 318.7 x 487.3.
         LayoutEngineRunResult run = LayoutEngineRun.Layout("LAY/textbox-rich", On(paper));
 

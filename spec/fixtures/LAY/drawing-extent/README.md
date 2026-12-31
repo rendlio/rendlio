@@ -25,12 +25,12 @@ One sheet, `Frames`. Its whole subject is one difference:
 | §4.2(e) answered by | print rectangle | pages |
 |---|---|---|
 | `NoDrawingFacets` — the fixed point, before any drawing part is opened | **`A1:D5`** | 1 |
-| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A1:M17`** | 2 |
+| `DrawingAnchorBounds` — FS-03 §14 over the sheet's frames | **`A1:N17`** | 2 |
 
 That A/B *is* the assertion. §4.2(e) is not a rectangle a reader can derive from `sheetData` — it is
 whatever §14 resolves the anchors to — so the claim worth making is that swapping the seam, and
 nothing else, moves the answer. The committed `expected.ir.json` is the **wired** arm, so the page
-count is in the golden too: `A1:M17` is 13 columns of 60.36 pt = 784.68 pt, wider than a US Letter
+count is in the golden too: `A1:N17` is 14 columns of 60.36 pt = 845.04 pt, wider than a US Letter
 portrait body, so §6.3 cuts it into two column strips. A run that dropped clause (e) would emit one
 page.
 
@@ -62,15 +62,15 @@ measurement wearing an anchor's clothes. With the grid stated, `colX(n) = (n −
 ## The frames
 
 `xl/drawings/drawing1.xml` carries one anchor of each kind §14 names, plus a hidden one. Each of the
-three visible frames owns at least one edge of the block they cover together, `A2:M17`, so no two of
+three visible frames owns at least one edge of the block they cover together, `A2:N17`, so no two of
 them can cover for each other:
 
 | # | anchor | markup | `frameRect` (pt) | cells | owns |
 |---|---|---|---|---|---|
-| 1 | `xdr:twoCellAnchor` | from `col=10 row=7`, to `col=13 row=11`, all four offsets `0` | x ∈ [603.6, 784.68), y ∈ [139.44, 219.12) | **K8:M11** | the right edge (column M) |
-| 2 | `xdr:oneCellAnchor` | from `col=9 row=1`, `ext cx="1428750" cy="762000"` (112.5 × 60 pt) | x ∈ [543.24, 655.74), y ∈ [19.92, 79.92) | **J2:K5** | the top edge (row 2) |
-| 3 | `xdr:absoluteAnchor` | `pos x="0" y="3556000"`, `ext cx="714375" cy="508000"` (0, 280 pt; 56.25 × 40 pt) | x ∈ [0, 56.25), y ∈ [280, 320) | **A15:A17** | the left edge (column A) and the bottom edge (row 17, by a point) |
-| 4 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=29`, to `col=30 row=39` | x ∈ [1509, 1810.8), y ∈ [577.68, 776.88) | **Z30:AD39** | nothing — see *Hidden frames* |
+| 1 | `xdr:twoCellAnchor` | from `col=10 row=7`, to `col=13 row=11`, all four offsets `0` | x ∈ [603.6, 784.68], y ∈ [139.44, 219.12] | **K8:N12** | the right edge (column N) |
+| 2 | `xdr:oneCellAnchor` | from `col=9 row=1`, `ext cx="1428750" cy="762000"` (112.5 × 60 pt) | x ∈ [543.24, 655.74], y ∈ [19.92, 79.92] | **J2:K5** | the top edge (row 2) |
+| 3 | `xdr:absoluteAnchor` | `pos x="0" y="3556000"`, `ext cx="714375" cy="508000"` (0, 280 pt; 56.25 × 40 pt) | x ∈ [0, 56.25], y ∈ [280, 320] | **A15:A17** | the left edge (column A) and the bottom edge (row 17, by a point) |
+| 4 | `xdr:twoCellAnchor`, `cNvPr/@hidden="1"` | from `col=25 row=29`, to `col=30 row=39` | x ∈ [1509, 1810.8], y ∈ [577.68, 776.88] | **Z30:AE40** | nothing — see *Hidden frames* |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based in the model, which is the `+ 1` the
 table's second and fourth columns differ by.
@@ -79,20 +79,16 @@ Frame 3 is the one no shortcut could place: an absolute anchor names no cell at 
 to `A15:A17` is through §14's cumulative offsets. Frame 2 is the one that needs a *size* resolved
 against those offsets rather than a second cell reference.
 
-### The boundary — FS-03 OPEN-49
+### The boundary
 
 Frame 1's `xdr:to` names `col=13` (column **N**, 1-based 14) and `row=11` (row **12**) with both
-offsets `0`, and the frame covers **M11** and not N12. That is the half-open reading: a cell spans
-`[left, left + width)`, so a rectangle that stops exactly where column N begins does not reach it.
-It is not a corner case — Excel writes every `twoCellAnchor` this way, naming the column *after* the
-last one covered — and the closed reading would widen every anchored picture in every workbook by
-one column and one row. §4.2(e) says "intersects" and states nothing about a zero-area overlap, so
-FS-03's Open-decisions table carries the row, the alternative reading, and the probe that would
-settle the degenerate half of it.
+offsets `0`, so its rectangle stops exactly where column N and row 12 begin. **It counts for both**:
+Excel prints the cell a frame ends at (FS-03 §4.2, measured 2026-12-30 with the grid printed beside a
+shape, a picture and a chart anchored this way).
 
 ### Hidden frames — FS-03 OPEN-50
 
-Frame 4 is anchored at `Z30:AD39`, which is seventeen columns and twenty-two rows past the answer.
+Frame 4 is anchored at `Z30:AE40`, which is seventeen columns and twenty-three rows past the answer.
 It is **read** — `DrawingReader` returns four frames and the fourth's `Hidden` is set — and it
 contributes nothing, which is what makes the exclusion a decision rather than a reader that dropped
 an anchor it did not understand. §14 states no rule for `cNvPr/@hidden`; the row records the reading
@@ -138,8 +134,8 @@ element from one that read the wrong one.
 
 **No Excel ground truth is claimed for the assertions and none is needed** for the rectangles above:
 §14 states the arithmetic outright and every assertion is that arithmetic applied to this package's
-own anchors. The places the FS is silent that these rectangles turn on are OPEN-49 and OPEN-50, and
-both are recorded as rows rather than asserted as Excel behaviour. (§14's other two silences are
+own anchors. That a rectangle is closed at its far edge and that a hidden frame counts for nothing are
+Excel's (FS-03 §4.2, OPEN-50). (§14's other two silences are
 recorded too and neither is reachable from this package: OPEN-51 because nothing here grows a row,
 and OPEN-52 because every column of this sheet has width and every row has height.) What desktop Excel does with the bytes is recorded
 separately in [`spec/excel-verdicts.json`](../../../excel-verdicts.json).
@@ -154,20 +150,19 @@ two `xdr:pic` elements sharing one media part are exactly the shapes a repair wo
 repaired package would take §4.2(e)'s whole subject with it.
 
 **That verdict is a load observation and nothing more — no Excel page count is stated anywhere in
-this directory.** The "pages" column above is *this engine's*, derived from `A1:M17` and US Letter
+this directory.** The "pages" column above is *this engine's*, derived from `A1:N17` and US Letter
 portrait, and is an assertion about FS-03 §6.3 rather than about Excel. **The oracle export is still
 pending:** a printed-page baseline is FS-13 §2's pinned rig, and the probe above ran on a dev
 workstation, which FS-13 OPEN-2 already records is not a rig pin. When that export lands it states
 Excel's page count here, and it can only confirm or move §6.3 — the rectangles themselves come from
-§14's arithmetic over this package's own anchors, and the silences they turn on are OPEN-49 and
-OPEN-50.
+§14's arithmetic over this package's own anchors.
 
 ## Assertions
 
 `tests/Rendlio.Layout.Tests/DrawingExtentFixtureTests.cs`:
 
 1. **The A/B.** The same parsed sheet, styles and report through `PrintRegions.For` twice: with
-   `NoDrawingFacets` the one rectangle is `A1:D5`, with `DrawingAnchorBounds` it is `A1:M17`, and
+   `NoDrawingFacets` the one rectangle is `A1:D5`, with `DrawingAnchorBounds` it is `A1:N17`, and
    both are `PrintRegionSource.UsedRange`. The difference is asserted as a difference, so a fixture
    edit that moved both arms together cannot leave it green.
 2. **The model A/B.** The same sheet with `Drawings` emptied, through the *wired* seam, is trimmed
@@ -176,13 +171,13 @@ OPEN-50.
 3. `DrawingAnchorBounds.AnchoredBlocks` alone gives the blocks of the three visible frames — (e)'s
    contribution on its own, before §4.2 unions it with anything.
 4. **Each anchor kind on its own**, through `AnchorGeometry.Rect` and `AnchorGeometry.Cells`:
-   `K8:M11`, `J2:K5`, `A15:A17`. The union cannot see a frame that resolved wrongly as long as
+   `K8:N12`, `J2:K5`, `A15:A17`. The union cannot see a frame that resolved wrongly as long as
    another covers the same edge, so each is taken separately.
-5. The hidden frame is read, is the fourth of four, and would have contributed `Z30:AD39`.
+5. The hidden frame is read, is the fourth of four, and would have contributed `Z30:AE40`.
 6. Both pictures' `a:blip/@r:embed` resolves to `xl/media/image1.png` through the **drawing part's**
    own relationships, and the two shapes resolve to nothing; no frame of this fixture holds a chart.
 7. The wired run records `F-LAY-used-range` `rendered` once, located at the rectangle it actually
-   produced (`A1:M17`) rather than at the one the control arm would have given.
+   produced (`A1:N17`) rather than at the one the control arm would have given.
 8. Two independent parses produce the same rectangle (FS-03 §1, FS-00 §3 R4).
 
 `tests/Rendlio.Layout.Tests/AnchorGeometryTests.cs` carries §14's arithmetic underneath it — the

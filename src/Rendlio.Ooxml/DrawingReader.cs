@@ -526,6 +526,16 @@ public static class DrawingReader
         // deeply nested group still observes cancellation on the way down.
         tally.Element(frame);
 
+        if (frame == DrawingFrameKind.Shape && reader is AlternateContentReader { DeclinedGraphic: { } graphic })
+        {
+            // The text box Excel writes for older programs in the place of a slicer, a timeline or a
+            // newer kind of chart. Excel prints the graphic and never the notice, so the frame is the
+            // graphic's: nothing is drawn for it, and the report names it (FS-03 §14).
+            XmlSubtree.Skip(reader);
+            return new FrameContent(new GroupMember(
+                DrawingFrameKind.GraphicFrame, Graphic(graphic.Uri), graphic.Name, graphic.Hidden, null, null, null, PictureSource.None));
+        }
+
         return frame switch
         {
             DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme)),
@@ -594,7 +604,7 @@ public static class DrawingReader
             GraphicFrameContent.None,
             name,
             hidden,
-            new ShapeContent(geometry, transform, fill, line, effects, style, text),
+            new ShapeContent(geometry, transform, fill, line, effects, style, drawingMl.WithFace(text, style?.Font)),
             null,
             null,
             PictureSource.None)
@@ -929,11 +939,9 @@ public static class DrawingReader
     /// its <c>xdr:style</c> reference resolves to, with <c>phClr</c> substituted.
     /// </summary>
     /// <remarks>
-    /// <para><b>Resolution happens only where the frame stated nothing.</b> §4's table gives the
-    /// style matrix the <em>absent</em> row and §5's gives <c>lnRef</c> the "with no <c>a:ln</c>"
-    /// row, so a stated <c>a:ln</c> that carries no fill of its own is <b>not</b> merged with the
-    /// reference's line: neither section states that merge, and the model keeps both halves — the
-    /// stated line and, on <c>StyleReferences</c>, the reference it did not spend.</para>
+    /// <para><b>A fill is taken whole and a line piece by piece.</b> A shape that states a fill of its
+    /// own keeps nothing of the style's, while an <c>a:ln</c> inherits every attribute and element it
+    /// leaves out, its colour among them (<see cref="DrawingMlReader.InheritLine"/>).</para>
     /// <para><b>Effects are the union</b>, because §6 counts an <c>a:effectLst</c> on the shape and
     /// an <c>effectRef</c> resolving to a non-empty entry as the same one deviation: a frame with
     /// both loses its effects once.</para>
@@ -955,7 +963,7 @@ public static class DrawingReader
 
         return (
             fill ?? DrawingMlReader.ResolveFill(style.Fill, scheme),
-            line ?? DrawingMlReader.ResolveLine(style.Line, scheme),
+            DrawingMlReader.InheritLine(line, DrawingMlReader.ResolveLine(style.Line, scheme)),
             new ShapeEffects(
                 effects.HasEffectList || referenced.HasEffectList,
                 effects.HasScene3D || referenced.HasScene3D,
@@ -1003,6 +1011,7 @@ public static class DrawingReader
         PictureSource source = PictureSource.None;
         bool linked = false;
         int? properties = null;
+        ShapeTransform? box = null;
 
         PictureFacts? facts = frame == DrawingFrameKind.Picture
             ? new PictureFacts(reader.Depth, drawingMl, places: !anchored)
@@ -1047,6 +1056,16 @@ public static class DrawingReader
                     "cNvPr/@hidden",
                     report,
                     where);
+                continue;
+            }
+
+            if (graphic != GraphicFrameContent.None
+                && box is null
+                && IsDrawing(reader)
+                && string.Equals(reader.LocalName, TransformElement, StringComparison.Ordinal))
+            {
+                // xdr:xfrm: a graphic frame states its box in the drawing's own namespace.
+                box = drawingMl.ReadTransform(reader);
                 continue;
             }
 
@@ -1117,7 +1136,11 @@ public static class DrawingReader
                     svg?.PartName);
 
             return new FrameContent(
-                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source) { Linked = linked },
+                new GroupMember(frame, graphic, name, hidden, grouped, chart, image, source)
+                {
+                    Transform = box,
+                    Linked = linked,
+                },
                 facts?.Transform,
                 facts?.Crop,
                 facts?.Tiled ?? false,
@@ -1861,6 +1884,8 @@ public static class DrawingReader
     {
         OoxmlNamespaces.Chart => GraphicFrameContent.Chart,
         OoxmlNamespaces.DiagramDrawing => GraphicFrameContent.SmartArt,
+        "http://schemas.microsoft.com/office/drawing/2010/slicer"
+            or "http://schemas.microsoft.com/office/drawing/2012/timeslicer" => GraphicFrameContent.Slicer,
         _ => GraphicFrameContent.Other,
     };
 

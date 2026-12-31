@@ -12,13 +12,12 @@ namespace Rendlio.Layout.Tests;
 /// <para>
 /// <b>The clamp and the collapse are different facts and the arithmetic cannot tell them apart.</b>
 /// <see cref="AnchorGeometry.Cells"/> documents two rules that agree on every ordinary sheet and
-/// disagree here. The first is half-open coverage: "a cell spans <c>[left, left + width)</c>" and "a
-/// zero-area overlap is not one", from which a zero-width column and a zero-height row are covered
-/// by nothing at all. The second is the clamp: "a frame hanging past it covers the last column and
+/// disagree here. The first is that a hidden column or row has no place for a frame to stand in, so a
+/// zero-width column and a zero-height row are covered by nothing at all. The second is the clamp: "a frame hanging past it covers the last column and
 /// row and nothing beyond", written for a frame genuinely off the sheet. A sheet whose axis has
 /// little or no extent puts an ordinary frame past the end of that axis <em>at the origin</em>, and
 /// the clamp answers first — so a picture at the sheet's top-left is reported as covering XFD, or
-/// row 1 048 576, which the half-open rule says it covers zero of.
+/// row 1 048 576, where it is not.
 /// </para>
 /// <para>
 /// <b>Both shapes are what the reader really produces.</b> A single
@@ -37,7 +36,7 @@ namespace Rendlio.Layout.Tests;
 /// that has height, and an axis with no extent at all is covered by nothing" — and these three
 /// still pin none of it: a contribution of <see langword="null"/>, of the first cell, or of the
 /// last cell that has any extent all pass, so they survive that row being answered the other way.
-/// What fails is only the reading that cannot be right under the module's own half-open sentence —
+/// What fails is only the reading that cannot be right —
 /// that a frame at the sheet origin begins at the <em>last</em> addressable index.
 /// </para>
 /// <para>

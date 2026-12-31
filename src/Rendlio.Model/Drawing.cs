@@ -96,6 +96,12 @@ public enum GraphicFrameContent
     /// <summary>A SmartArt diagram.</summary>
     SmartArt,
 
+    /// <summary>
+    /// A slicer or a timeline: the buttons that filter a table or a pivot table. The file holds it in an
+    /// <c>mc:Choice</c> beside a text box for programs that know neither.
+    /// </summary>
+    Slicer,
+
     /// <summary>A table, an OLE object, or any other <c>@uri</c> — including an absent one.</summary>
     Other,
 }

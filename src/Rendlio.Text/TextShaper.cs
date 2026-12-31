@@ -902,7 +902,7 @@ public sealed class TextShaper : IDisposable
                 bool cjkSpan = CjkScripts.Includes(script.Script);
                 bool spanUncovered = false;
 
-                foreach (FontRun fontRun in ItemizeFonts(text, script, run.Font, primary, location, report))
+                foreach (FontRun fontRun in ItemizeFonts(text, script, run, primary, location, report))
                 {
                     if (fontRun.Glyphs.Count == 0)
                     {
@@ -1025,13 +1025,13 @@ public sealed class TextShaper : IDisposable
     private List<FontRun> ItemizeFonts(
         string text,
         ScriptSpan script,
-        FontKey requested,
+        StyledRun run,
         ResolvedFont primary,
         ReportLocation location,
         bool report)
     {
         string spanText = text.Substring(script.Start, script.Length);
-        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script);
+        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script, kerned: run.Kerned);
         List<ShapedCluster> clusters = ClustersOf(shaped, spanText);
 
         List<CoverageRange> ranges = CoverageRanges(shaped, clusters, spanText);
@@ -1049,7 +1049,7 @@ public sealed class TextShaper : IDisposable
             if (range.Uncovered)
             {
                 List<int> starts = ClusterStarts(clusters, range, ref cluster);
-                AddFallbacks(parts, spanText, starts, requested, location, report);
+                AddFallbacks(parts, spanText, starts, run.Font, location, report);
             }
             else
             {
@@ -1076,7 +1076,7 @@ public sealed class TextShaper : IDisposable
             }
 
             string runText = spanText[start..end];
-            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script)));
+            runs.Add(new FontRun(runText, font, FontFor(font).Shape(runText, script.Script, kerned: run.Kerned)));
             start = end;
         }
 

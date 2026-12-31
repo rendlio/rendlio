@@ -322,7 +322,7 @@ public sealed record TextRunProperties(
 
     /// <summary>
     /// <c>@kern</c> — the smallest size, in hundredths of a point, at which the run is kerned — or
-    /// <see langword="null"/>, which ECMA-376 §21.1.2.3.9 reads as kerning at every size (FS-19 OPEN-52).
+    /// <see langword="null"/>, which kerns nothing, and neither does 0 (FS-19 §7.3).
     /// </summary>
     public int? KerningThreshold { get; init; }
 
@@ -426,6 +426,20 @@ public sealed record ParagraphProperties(
 {
     /// <summary>The all-null record — an <c>a:pPr</c> that stated nothing at all.</summary>
     public static ParagraphProperties Inherited { get; } = new(null, null, null, null, null, null, null);
+
+    /// <summary>
+    /// The paragraph's level, 0 to 8: <c>a:pPr/@lvl</c>, or 0 where it states none. What the level
+    /// brings — a list style's properties, a margin — is in the other members already; the level itself
+    /// is what a list counts by (FS-19 §7.3).
+    /// </summary>
+    public int Level { get; init; }
+
+    /// <summary>
+    /// Whether the bullet states a font, a colour or a size of its own — <c>a:buFont</c> with a face that is
+    /// not the theme's, <c>a:buClr</c>, <c>a:buSzPct</c> or <c>a:buSzPts</c> — which FS-19 §7.3 draws in
+    /// the paragraph's first run's instead.
+    /// </summary>
+    public bool BulletHasOwnLook { get; init; }
 
     /// <summary>
     /// <c>@marR</c> in EMU, or <see langword="null"/> — ECMA-376 §21.1.2.2.7's right margin, additive
@@ -583,12 +597,19 @@ public sealed record BodyProperties(
 /// </remarks>
 public sealed record TextBody(BodyProperties Properties, IReadOnlyList<TextParagraph> Paragraphs)
 {
+    /// <summary>
+    /// The face of a run that names none: the theme's major or minor latin face, whichever the shape's
+    /// <c>a:fontRef</c> asks for (FS-19 §7.3), or <see langword="null"/> where the theme declares none.
+    /// </summary>
+    public string? Typeface { get; init; }
+
     /// <inheritdoc/>
     public bool Equals(TextBody? other) =>
         other is not null
         && Properties == other.Properties
+        && string.Equals(Typeface, other.Typeface, StringComparison.Ordinal)
         && ModelSequence.Equal(Paragraphs, other.Paragraphs);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Properties, ModelSequence.Hash(Paragraphs));
+    public override int GetHashCode() => HashCode.Combine(Properties, Typeface, ModelSequence.Hash(Paragraphs));
 }

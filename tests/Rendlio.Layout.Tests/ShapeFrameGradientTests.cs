@@ -38,29 +38,29 @@ public sealed class ShapeFrameGradientTests
     ];
 
     [Fact]
-    public void A_two_stop_linear_gradient_is_32_fills_with_W4202_counting_them_and_an_approximated_frame()
+    public void A_two_stop_linear_gradient_is_64_fills_with_W4202_counting_them_and_an_approximated_frame()
     {
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         IReadOnlyList<IrOp> ops = Painted(Plan(ShapeFrame(Linear(5400000)), report));
 
         IrFillPathOp[] fills = [.. ops.OfType<IrFillPathOp>()];
-        fills.Length.ShouldBe(32, "§4: ≤ 32 strips, and a rectangle reaches every one");
+        fills.Length.ShouldBe(64, "§4: ≤ 64 strips, and a rectangle reaches every one");
 
         // 90°: horizontal strips from the top, white first (§20.1.8.41's (cos x, sin x) points
         // down the page at 90°), each the band centre's interpolation.
-        fills[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 32.0).Value);
-        fills[^1].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 31.5 / 32.0).Value);
+        fills[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 64.0).Value);
+        fills[^1].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 63.5 / 64.0).Value);
         Top(fills[0]).ShouldBe(0.0, 1e-9);
-        Top(fills[1]).ShouldBe(50.0 / 32.0, 1e-9);
+        Top(fills[1]).ShouldBe(50.0 / 64.0, 1e-9);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
         FeatureEntry shape = sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
-        shape.Detail.ShouldNotBeNull().ShouldContain("32 bands");
+        shape.Detail.ShouldNotBeNull().ShouldContain("64 bands");
         shape.Detail.ShouldContain("0.05 pt");
 
         ReportWarning w4202 = sealed_.Warnings.ShouldHaveSingleItem();
         w4202.Code.ShouldBe(ShapeWarnings.GradientBanded);
-        w4202.Message.ShouldBe("Gradient fill banded into 32 strips");
+        w4202.Message.ShouldBe("Gradient fill banded into 64 strips");
     }
 
     [Fact]
@@ -72,13 +72,13 @@ public sealed class ShapeFrameGradientTests
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         IReadOnlyList<IrOp> ops = Painted(Plan(ShapeFrame(Linear(1800000), preset: "donut"), report));
 
-        // Fewer than 32: the colour band spans the box's corners (§20.1.8.33's "the entire bounding
-        // box of the shape"), and at 30° an inscribed ellipse stops short of the first three bands
-        // and the last three. What is emitted is what W4202 counts.
+        // Fewer than 64: the colour band spans the box's corners (§20.1.8.33's "the entire bounding
+        // box of the shape"), and at 30° an inscribed ellipse stops short of the first six bands
+        // and the last six. What is emitted is what W4202 counts.
         int drawn = ops.OfType<IrFillPathOp>().Count();
-        drawn.ShouldBe(26);
+        drawn.ShouldBe(52);
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Gradient fill banded into 26 strips");
+            .ShouldBe("Gradient fill banded into 52 strips");
 
         IrProbe.Validate(ops).ShouldBeEmpty();
     }
@@ -172,15 +172,15 @@ public sealed class ShapeFrameGradientTests
         IrFillPathOp[] turned = Fills(Turned(rotWithShape: true), square);
         IrFillPathOp[] upright = Fills(Turned(rotWithShape: false), square);
 
-        turned.Length.ShouldBe(32);
-        upright.Length.ShouldBe(32);
+        turned.Length.ShouldBe(64);
+        upright.Length.ShouldBe(64);
 
-        for (int k = 0; k < 32; k++)
+        for (int k = 0; k < 64; k++)
         {
-            Height(turned[k]).ShouldBe(Strips(k) * 50.0 / 32.0, 1e-9, $"a turned band runs across the sheet, band {k}");
+            Height(turned[k]).ShouldBe(Strips(k) * 50.0 / 64.0, 1e-9, $"a turned band runs across the sheet, band {k}");
             Width(turned[k]).ShouldBe(50.0, 1e-9);
 
-            Width(upright[k]).ShouldBe(Strips(k) * 50.0 / 32.0, 1e-9, $"an upright band runs down it, band {k}");
+            Width(upright[k]).ShouldBe(Strips(k) * 50.0 / 64.0, 1e-9, $"an upright band runs down it, band {k}");
             Height(upright[k]).ShouldBe(50.0, 1e-9);
         }
 
@@ -202,10 +202,10 @@ public sealed class ShapeFrameGradientTests
             ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("rect", focus), true, null)),
             rectReport));
 
-        // A point focus has no area of its own, so 31 rings reach the page.
-        rect.OfType<IrFillPathOp>().Count().ShouldBe(31);
+        // A point focus has no area of its own, so 63 rings reach the page.
+        rect.OfType<IrFillPathOp>().Count().ShouldBe(63);
         LayoutReport.Seal(rectReport).Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("32 bands");
+            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("64 bands");
 
         var circleReport = new ReportBuilder(LayoutStageMessages.Messages);
         IReadOnlyList<IrOp> circle = Painted(Plan(
@@ -238,10 +238,10 @@ public sealed class ShapeFrameGradientTests
 
         // The left half is outside the tile and takes the first band's colour: the first band shows
         // over the box's left half and the tile's first strip, up to where the second band begins,
-        // and the 31 after it are the tile's strips.
+        // and the 63 after it are the tile's strips.
         IrFillPathOp[] fills = [.. ops.OfType<IrFillPathOp>()];
         Left(fills[0]).ShouldBe(0.0, 1e-9);
-        Left(fills[1]).ShouldBe(50.0 + (50.0 / 32.0), 1e-9);
+        Left(fills[1]).ShouldBe(50.0 + (50.0 / 64.0), 1e-9);
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public sealed class ShapeFrameGradientTests
             text.Layout,
             TestPictures.None));
 
-        ops.OfType<IrFillPathOp>().Count().ShouldBe(32);
+        ops.OfType<IrFillPathOp>().Count().ShouldBe(64);
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
     }
 
@@ -322,9 +322,8 @@ public sealed class ShapeFrameGradientTests
     [Fact]
     public void A_gradient_line_is_stroked_in_the_one_colour_its_stops_take_at_the_midpoint()
     {
-        // OPEN-40: §5 states no gradient row and a strokePath has one rgba, so the line takes FS-01
-        // §6.5's M1 rule — black to white is 127.5 per channel there, 128 rounded half away from
-        // zero — and W4215 names the reading.
+        // OPEN-40: a strokePath has one rgba, so the line takes the colour in the middle of the gradient —
+        // half of the light, for black to white — and W4215 names the reading.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         ModelShapeFill gradient = new ModelShapeFill.Gradient(
             [new GradientStopEntry(0, ShapeColor.Of(Rgba.Black)), new GradientStopEntry(100000, ShapeColor.Of(Rgba.White))],
@@ -336,7 +335,7 @@ public sealed class ShapeFrameGradientTests
             ShapeFrame(fill: ModelShapeFill.Nothing, line: new ModelShapeLine(12700, null, null, null, null, null, null, null, null, gradient)),
             report));
 
-        ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Rgba.ShouldBe(0x808080FFu);
+        ops.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Rgba.ShouldBe(0xBABABAFFu);
 
         CompatibilityReport sealed_ = LayoutReport.Seal(report);
         sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
@@ -394,10 +393,10 @@ public sealed class ShapeFrameGradientTests
                 transform: Rotated(rotation)),
             square);
 
-        bands.Length.ShouldBe(32);
-        bands[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 32.0).Value, "band 0 is the first stop's end");
+        bands.Length.ShouldBe(64);
+        bands[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 64.0).Value, "band 0 is the first stop's end");
 
-        const double strip = 50.0 / 32.0;
+        const double strip = 50.0 / 64.0;
         switch (edge)
         {
             case "top":
@@ -446,19 +445,19 @@ public sealed class ShapeFrameGradientTests
                 report)).OfType<IrFillPathOp>(),
         ];
 
-        bands.Length.ShouldBe(32);
-        bands[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 32.0).Value);
+        bands.Length.ShouldBe(64);
+        bands[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 0.5 / 64.0).Value);
 
         bool mirrored = rotWithShape;
         if (flipH)
         {
             (mirrored ? Right(bands[0]) : Left(bands[0])).ShouldBe(mirrored ? 100.0 : 0.0, 1e-9);
-            (mirrored ? Right(bands[1]) : Left(bands[1])).ShouldBe(mirrored ? 100.0 - (100.0 / 32.0) : 100.0 / 32.0, 1e-9);
+            (mirrored ? Right(bands[1]) : Left(bands[1])).ShouldBe(mirrored ? 100.0 - (100.0 / 64.0) : 100.0 / 64.0, 1e-9);
         }
         else
         {
             (mirrored ? Bottom(bands[0]) : Top(bands[0])).ShouldBe(mirrored ? 50.0 : 0.0, 1e-9);
-            (mirrored ? Bottom(bands[1]) : Top(bands[1])).ShouldBe(mirrored ? 50.0 - (50.0 / 32.0) : 50.0 / 32.0, 1e-9);
+            (mirrored ? Bottom(bands[1]) : Top(bands[1])).ShouldBe(mirrored ? 50.0 - (50.0 / 64.0) : 50.0 / 64.0, 1e-9);
         }
 
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Code.ShouldBe(ShapeWarnings.GradientBanded);
@@ -470,34 +469,34 @@ public sealed class ShapeFrameGradientTests
         // FS-19 §4: "two paths stay two ops, because §2.1's shading modes can give them two colours",
         // and W4202 carries "the number of bands that reached the outline". Path A covers the left
         // three quarters of a 100 × 50 box and path B, `darken`, the right three: under a 0°
-        // gradient A reaches bands 0–23 and B bands 8–31, so 48 fills — A's in band order, then B's
-        // — and W4202 says 32, the bands either reached, which is neither path's 24 nor the 48 ops.
+        // gradient A reaches bands 0–47 and B bands 16–63, so 96 fills — A's in band order, then B's
+        // — and W4202 says 64, the bands either reached, which is neither path's 48 nor the 96 ops.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         IrFillPathOp[] fills =
         [
             .. Painted(Plan(ShapeFrame(Linear(0), geometry: Overlapping()), report)).OfType<IrFillPathOp>(),
         ];
 
-        fills.Length.ShouldBe(48);
+        fills.Length.ShouldBe(96);
 
-        for (int k = 0; k < 24; k++)
+        for (int k = 0; k < 48; k++)
         {
-            fills[k].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), (k + 0.5) / 32.0).Value, $"path A, band {k}");
-            Left(fills[k]).ShouldBe(k * 100.0 / 32.0, 1e-9, $"path A, band {k}");
+            fills[k].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), (k + 0.5) / 64.0).Value, $"path A, band {k}");
+            Left(fills[k]).ShouldBe(k * 100.0 / 64.0, 1e-9, $"path A, band {k}");
         }
 
-        for (int k = 8; k < 32; k++)
+        for (int k = 16; k < 64; k++)
         {
-            IrFillPathOp fill = fills[24 + k - 8];
-            Rgba band = GradientBands.ColourAt(Stops(), (k + 0.5) / 32.0);
+            IrFillPathOp fill = fills[48 + k - 16];
+            Rgba band = GradientBands.ColourAt(Stops(), (k + 0.5) / 64.0);
 
             fill.Rgba.ShouldBe(ShapeStyleTables.Shaded(band, GeometryPathFill.Darken).Value, $"path B, band {k}");
             fill.Rgba.ShouldNotBe(band.Value, $"path B, band {k} is darkened");
-            Left(fill).ShouldBe(k * 100.0 / 32.0, 1e-9, $"path B, band {k}");
+            Left(fill).ShouldBe(k * 100.0 / 64.0, 1e-9, $"path B, band {k}");
         }
 
         LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem().Message
-            .ShouldBe("Gradient fill banded into 32 strips");
+            .ShouldBe("Gradient fill banded into 64 strips");
     }
 
     [Fact]
@@ -537,39 +536,33 @@ public sealed class ShapeFrameGradientTests
                 .OfType<IrFillPathOp>(),
         ];
 
-        bands.Length.ShouldBe(32);
-        for (int k = 0; k < 32; k++)
+        bands.Length.ShouldBe(64);
+        for (int k = 0; k < 64; k++)
         {
-            bands[k].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), (k + 0.5) / 32.0).Value, $"band {k}");
-            Left(bands[k]).ShouldBe(k * 100.0 / 32.0, 1e-9, $"band {k}");
-            Width(bands[k]).ShouldBe(Strips(k) * 100.0 / 32.0, 1e-9, $"band {k}");
+            bands[k].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), (k + 0.5) / 64.0).Value, $"band {k}");
+            Left(bands[k]).ShouldBe(k * 100.0 / 64.0, 1e-9, $"band {k}");
+            Width(bands[k]).ShouldBe(Strips(k) * 100.0 / 64.0, 1e-9, $"band {k}");
             Height(bands[k]).ShouldBe(50.0, 1e-9, $"band {k}");
         }
     }
 
     [Fact]
-    public void An_a_path_gradient_with_no_fillToRect_is_one_band_the_whole_box_in_the_first_stops_colour()
+    public void An_a_path_gradient_with_no_fillToRect_closes_on_the_middle_of_the_box()
     {
-        // OPEN-39 (h): an absent a:fillToRect is four zero insets, CT_RelativeRect's defaults, which
-        // by §20.1.8.31's own sentence makes the whole box the centre shade. So one band is drawn —
-        // the box, in the colour at position 0 — the 31 rings have no area, and W4202 says 1.
-        var report = new ReportBuilder(LayoutStageMessages.Messages);
-        IrFillPathOp only = Painted(Plan(
-                ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("rect", null), true, null)),
-                report))
-            .OfType<IrFillPathOp>()
-            .ShouldHaveSingleItem();
+        // OPEN-39 (h): Excel paints an absent a:fillToRect as the box's own middle point, which is what four
+        // insets of a half state.
+        uint[] absent = Colours(null);
+        absent.Length.ShouldBe(63, "a point has no band of its own");
+        absent.ShouldBe(Colours(new GradientRectangle(50000, 50000, 50000, 50000)));
 
-        only.Rgba.ShouldBe(0xFFFFFFFFu, "the first stop");
-        Left(only).ShouldBe(0.0, 1e-9);
-        Top(only).ShouldBe(0.0, 1e-9);
-        Width(only).ShouldBe(100.0, 1e-9);
-        Height(only).ShouldBe(50.0, 1e-9);
-
-        CompatibilityReport sealed_ = LayoutReport.Seal(report);
-        sealed_.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 1 strips");
-        sealed_.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
-            .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldNotContain("is not rect");
+        static uint[] Colours(GradientRectangle? focus) =>
+        [
+            .. Painted(Plan(
+                    ShapeFrame(new ModelShapeFill.Gradient(TwoStops, new GradientShading.Path("rect", focus), true, null)),
+                    Report()))
+                .OfType<IrFillPathOp>()
+                .Select(static fill => fill.Rgba),
+        ];
     }
 
     [Theory]
@@ -613,7 +606,7 @@ public sealed class ShapeFrameGradientTests
     {
         // OPEN-39 (e)'s other two arms. A tile outset by a quarter on every side contains the box,
         // needs no copy, and costs nothing: the colour band runs over the tile's 150 pt, so the
-        // box's 100 pt reach bands 5 to 26 — 22 of them. A tile whose left and right insets meet
+        // box's 100 pt reach bands 10 to 53 — 44 of them. A tile whose left and right insets meet
         // has no area, is replaced by the box, and the detail says so.
         var outsetReport = new ReportBuilder(LayoutStageMessages.Messages);
         IrFillPathOp[] outset =
@@ -625,13 +618,13 @@ public sealed class ShapeFrameGradientTests
                 .OfType<IrFillPathOp>(),
         ];
 
-        outset.Length.ShouldBe(22);
-        outset[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 5.5 / 32.0).Value, "band 5 is the first the box reaches");
+        outset.Length.ShouldBe(44);
+        outset[0].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 10.5 / 64.0).Value, "band 10 is the first the box reaches");
         Left(outset[0]).ShouldBe(0.0, 1e-9);
-        outset[^1].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 26.5 / 32.0).Value, "band 26 is the last");
+        outset[^1].Rgba.ShouldBe(GradientBands.ColourAt(Stops(), 53.5 / 64.0).Value, "band 53 is the last");
 
         CompatibilityReport outsetSealed = LayoutReport.Seal(outsetReport);
-        outsetSealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 22 strips");
+        outsetSealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 44 strips");
         outsetSealed.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldNotContain("a:tileRect");
 
@@ -645,11 +638,11 @@ public sealed class ShapeFrameGradientTests
                 .OfType<IrFillPathOp>(),
         ];
 
-        empty.Length.ShouldBe(32, "the box, banded whole");
-        Left(empty[1]).ShouldBe(100.0 / 32.0, 1e-9);
+        empty.Length.ShouldBe(64, "the box, banded whole");
+        Left(empty[1]).ShouldBe(100.0 / 64.0, 1e-9);
 
         CompatibilityReport emptySealed = LayoutReport.Seal(emptyReport);
-        emptySealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 32 strips");
+        emptySealed.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 64 strips");
         emptySealed.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated)
             .ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("a:tileRect");
     }
@@ -672,7 +665,7 @@ public sealed class ShapeFrameGradientTests
         int lastFill = Array.FindLastIndex(painted, static op => op is IrFillPathOp);
         int stroke = Array.FindIndex(painted, static op => op is IrStrokePathOp);
 
-        painted.OfType<IrFillPathOp>().Count().ShouldBe(32);
+        painted.OfType<IrFillPathOp>().Count().ShouldBe(64);
         stroke.ShouldBeGreaterThan(lastFill, "every band before the stroke");
         painted.OfType<IrStrokePathOp>().ShouldHaveSingleItem().Path.ShouldContain(static segment => segment.Cmd == 'C');
         painted.OfType<IrFillPathOp>()
@@ -681,16 +674,16 @@ public sealed class ShapeFrameGradientTests
     }
 
     [Theory]
-    [InlineData("rect", "donut", 32)]
-    [InlineData("donut", "rect", 26)]
+    [InlineData("rect", "donut", 64)]
+    [InlineData("donut", "rect", 52)]
     public void A_group_whose_two_members_band_different_counts_raises_one_W4202_with_the_first_members(
         string first,
         string second,
         int reported)
     {
         // FS-19's Warning-codes table: W4202 is "per frame", and "where two firings differ in their
-        // arguments the first is the one reported". At 30° a rect reaches all 32 bands of its box and
-        // a donut 26 (see A_page_of_bands_passes_IrValidator), so a group holding both is one W4202
+        // arguments the first is the one reported". At 30° a rect reaches all 64 bands of its box and
+        // a donut 52 (see A_page_of_bands_passes_IrValidator), so a group holding both is one W4202
         // whose count is whichever member came first — and both members are still drawn.
         var report = new ReportBuilder(LayoutStageMessages.Messages);
         using var text = ShapeTextStage.Create(report);
@@ -723,7 +716,7 @@ public sealed class ShapeFrameGradientTests
             text.Layout,
             TestPictures.None));
 
-        ops.OfType<IrFillPathOp>().Count().ShouldBe(32 + 26);
+        ops.OfType<IrFillPathOp>().Count().ShouldBe(64 + 52);
 
         ReportWarning w4202 = LayoutReport.Seal(report).Warnings.ShouldHaveSingleItem();
         w4202.Code.ShouldBe(ShapeWarnings.GradientBanded);
@@ -749,9 +742,9 @@ public sealed class ShapeFrameGradientTests
 
     [Theory]
     [MemberData(nameof(ShapeOutlineTests.Tier1Presets), MemberType = typeof(ShapeOutlineTests))]
-    public void Every_tier_1_preset_turned_and_banded_either_way_paints_valid_IR_within_32_ops_a_path(string preset)
+    public void Every_tier_1_preset_turned_and_banded_either_way_paints_valid_IR_within_64_ops_a_path(string preset)
     {
-        // FS-08 §7's gate at emit time, and FS-19 §4's "≤ 32 ops per path", over the whole of §2.2's
+        // FS-08 §7's gate at emit time, and FS-19 §4's "≤ 64 ops per path", over the whole of §2.2's
         // table: each preset turned 30° and banded by an a:lin at 30°, a scaled one at 45° and an
         // a:path toward an off-centre focus, with @rotWithShape set (bands in the shape's own box,
         // carried by the turn) and clear (bands on the sheet over the turned box's bounds).
@@ -809,9 +802,9 @@ public sealed class ShapeFrameGradientTests
         // FS-09 §5 and FS-19 §11: a diagnose grades a two-cell frame in its own a:xfrm/a:ext — the
         // extent it was authored at — where a conversion bands it over FS-03 §14's frameRect, and
         // W4202's count is then the one number the two verbs can disagree on, never whether W4202
-        // is raised or the grade. A donut authored at 100 × 50 under a 30° gradient reaches 26 bands
+        // is raised or the grade. A donut authored at 100 × 50 under a 30° gradient reaches 52 bands
         // of that box (A_page_of_bands_passes_IrValidator); laid into a square frameRect, the circle
-        // it becomes spans the square's colour band from 18.3 to 118.3 of 136.6, bands 4 to 27: 24.
+        // it becomes spans the square's colour band from 18.3 to 118.3 of 136.6, bands 8 to 55: 48.
         DrawingFrame frame = new(
             DrawingFrameKind.Shape,
             GraphicFrameContent.None,
@@ -841,14 +834,14 @@ public sealed class ShapeFrameGradientTests
             .Paint(new FrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 100.0, 100.0))
             .OfType<IrFillPathOp>()
             .Count()
-            .ShouldBe(24, "what the conversion draws is what its W4202 counts");
+            .ShouldBe(48, "what the conversion draws is what its W4202 counts");
 
         CompatibilityReport graded = LayoutReport.Seal(diagnosed);
-        graded.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 26 strips");
+        graded.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 52 strips");
         graded.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
 
         CompatibilityReport painted = LayoutReport.Seal(converted);
-        painted.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 24 strips");
+        painted.Warnings.ShouldHaveSingleItem().Message.ShouldBe("Gradient fill banded into 48 strips");
         painted.Feature(Features.F_LAY_Shape, FeatureStatus.Approximated).ShouldNotBeNull();
     }
 
@@ -962,7 +955,7 @@ public sealed class ShapeFrameGradientTests
     /// How many strips band <paramref name="band"/>'s op covers out of 32: its own and, where there
     /// is one, the next band's (<see cref="GradientBand.Painted"/>, every stop here being opaque).
     /// </summary>
-    private static int Strips(int band) => Math.Min(2, 32 - band);
+    private static int Strips(int band) => Math.Min(2, 64 - band);
 
     /// <summary>The smallest <c>y</c> a fill's path reaches.</summary>
     private static double Top(IrFillPathOp fill) => Coordinates(fill, 1).Min();

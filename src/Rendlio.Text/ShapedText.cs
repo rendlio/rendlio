@@ -43,7 +43,15 @@ public sealed record StyledRun(
     FontKey Font,
     double SizePt,
     uint Rgba,
-    VertAlignKind VertAlign = VertAlignKind.Baseline);
+    VertAlignKind VertAlign = VertAlignKind.Baseline)
+{
+    /// <summary>
+    /// Whether the letters stand each at its own advance, joined by no ligature: <see langword="true"/>
+    /// with the font's pairs kerned, <see langword="false"/> without. <see langword="null"/>, a cell's,
+    /// leaves the run to FS-06 §6 step 5's features; the text of a shape states it (FS-19 §7.3).
+    /// </summary>
+    public bool? Kerned { get; init; }
+}
 
 /// <summary>
 /// One cluster of a shaped run: the characters HarfBuzz treated as inseparable, and the glyphs it

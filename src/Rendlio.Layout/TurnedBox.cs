@@ -70,6 +70,23 @@ internal static class TurnedBox
             rotation);
     }
 
+    /// <summary>The rectangle on the sheet that a turned frame reaches, corner to corner.</summary>
+    /// <param name="anchored">FS-03 §14's <c>frameRect</c>.</param>
+    /// <param name="rotation">The frame's own <c>@rot</c>.</param>
+    /// <returns>The bounds of its box after the turn; at a quarter turn the anchor's rectangle again.</returns>
+    internal static IrRect Bounds(IrRect anchored, double rotation)
+    {
+        IrRect box = Unturned(anchored, rotation);
+        double cos = Math.Abs(DegreeTrig.Cos(rotation));
+        double sin = Math.Abs(DegreeTrig.Sin(rotation));
+        double width = (box.W * cos) + (box.H * sin);
+        double height = (box.W * sin) + (box.H * cos);
+
+        return rotation == 0.0
+            ? anchored
+            : new IrRect(box.X + ((box.W - width) / 2.0), box.Y + ((box.H - height) / 2.0), width, height);
+    }
+
     /// <summary>The unturned box of a frame whose anchor covers <paramref name="anchored"/>.</summary>
     /// <param name="anchored">FS-03 §14's <c>frameRect</c>.</param>
     /// <param name="rotation">The frame's own <c>@rot</c>.</param>

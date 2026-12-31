@@ -36,6 +36,7 @@ public sealed class DrawingFramesTests
     public static TheoryData<DrawingFrameKind, GraphicFrameContent, string> ReportedKinds => new()
     {
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt, Features.F_LAY_Smartart },
+        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Slicer, Features.F_LAY_Slicer },
     };
 
     /// <summary>Every kind the pass is silent about, and the section that owns each silence.</summary>

@@ -35,13 +35,8 @@ namespace Rendlio.Engine;
 /// text in a leaf library that owns no FS section. So the block is partitioned between two tables
 /// and composed here, which is exactly what <see cref="WarningMessageTable.Combine"/> makes safe:
 /// it throws rather than picking a winner, so a row claimed on both sides fails at this line.
-/// FS-05's <see cref="ChartWarnings"/> joined the expression with the §12 detection stage, and
-/// nineteen of its twenty-one rows are still unraised for the reason the next sentence gives.
-/// <b>One of FS-07's five rows is raised</b> — W7005, by FS-07 §11's image row — <b>and none of
-/// FS-19's sixteen</b>, RE-1228 having written that module and its fixtures and rendering nothing.
-/// The other four and all sixteen are composed in anyway: the alternative is a table that first
-/// appears in the change that first warns, which is the one ordering that cannot be tested before
-/// it matters.
+/// A row may stand here before anything raises it: the alternative is a table that first appears in the
+/// change that first warns, which is the one ordering that cannot be tested before it matters.
 /// <b>A module that gains a table joins this expression in the same change</b> —
 /// <see cref="WarningMessageTable.Combine"/> throws on a duplicate code, so two modules claiming
 /// one code fails the build's own tests rather than resolving silently, and a module left out of it

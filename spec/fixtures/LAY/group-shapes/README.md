@@ -37,8 +37,8 @@ columns by four rows — 2143125 × 1016000 EMU — so the child-space arithmeti
 
 ## The frames
 
-Five, in document order. Each rectangle names the cells the frame **covers** (FS-03 OPEN-49's
-half-open reading).
+Five, in document order. Each rectangle names the cells the frame **covers**, which are
+those before the `xdr:to` the file states at offset 0.
 
 | # | name | anchor | `grpSpPr/a:xfrm` | members | FS-19 |
 |---|---|---|---|---|---|
@@ -144,10 +144,10 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
-portrait. Eleven columns of 60.36 pt is 663.96 pt, wider than the portrait body, so FS-03 §6.3 cuts
+portrait. Twelve columns of 60.36 pt is 724.32 pt, wider than the portrait body, so FS-03 §6.3 cuts
 the sheet into two column strips.
 
-The printed rectangle is **`A1:K11`**, and every edge of it bar row 1 belongs to a group's anchor —
+The printed rectangle is **`A1:L12`**, and every edge of it bar row 1 belongs to a group's anchor —
 not to a member, because a member has no anchor.
 
 **Every member is drawn inside its group's box**, mapped through §9.1's child space: `Scaled Group`'s

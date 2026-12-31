@@ -61,9 +61,9 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(1);
 
-        // The printed rectangle is A1:F8 — the cell and the three frames' cells, the last of which ends
-        // half a point into row 8 — and every frame is clipped to it.
-        IrRect block = Rounded(new IrRect(BodyLeftPt, BodyTopPt, 6 * ColumnPt, 8 * RowPt));
+        // The printed rectangle is A1:G8 — the cell and the three frames' cells, the one each ends at among
+        // them (FS-03 §4.2) — and every frame is clipped to it.
+        IrRect block = Rounded(new IrRect(BodyLeftPt, BodyTopPt, 7 * ColumnPt, 8 * RowPt));
 
         Drawn(laid, page: 0).ShouldBe(
         [
@@ -136,17 +136,17 @@ public sealed class DrawingLayerPictureTests
 
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
-        // The frame covers B33:C36 (OPEN-49: it stops where column D and row 37 begin), so the
-        // printed rectangle is A1:C40 — three columns.
+        // The frame counts for B33:D37 (it ends where column D and row 37 begin), so the printed rectangle
+        // is A1:D40 — four columns.
         (IrRect Clip, IrImageOp Op) first = Drawn(laid, page: 0).ShouldHaveSingleItem();
         (IrRect Clip, IrImageOp Op) second = Drawn(laid, page: 1).ShouldHaveSingleItem();
 
         first.Op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + (32 * RowPt), 2 * ColumnPt, 4 * RowPt))));
-        first.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
+        first.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 34 * RowPt)));
 
         // Page 2's slice starts with row 35, so the frame's two first rows land above the body.
         second.Op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - (2 * RowPt), 2 * ColumnPt, 4 * RowPt))));
-        second.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
+        second.Clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 6 * RowPt)));
 
         laid.Result.Ir.Images.ShouldHaveSingleItem();
         laid.Report.Feature(Features.F_IMG_Picture, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
@@ -172,7 +172,7 @@ public sealed class DrawingLayerPictureTests
         var logo = new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt, 112.5, 40.0)));
 
         // Page 1 shows rows 1–34 in its body, the band's rows among them. The printed rectangle is
-        // A1:C60, three columns wide.
+        // A1:C60, three columns wide: the picture states its own 112.5 pt and ends inside column C.
         Drawn(laid, page: 0).ShouldBe([(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)), logo)]);
 
         // Page 2 repeats rows 1–2 above its body, and the picture is drawn there, cut to the band.
@@ -202,12 +202,12 @@ public sealed class DrawingLayerPictureTests
         laid.Result.Ir.Pages.Count.ShouldBe(2);
 
         (IrRect clip, IrImageOp op) = Drawn(laid, page: 0).ShouldHaveSingleItem();
-        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
+        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 34 * RowPt)));
         op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt + (32 * RowPt), 2 * ColumnPt, 4 * RowPt))));
 
         // Page 2's slice starts at sheet y 677.28: the rectangle moves up by it and does not shrink.
         (clip, op) = Drawn(laid, page: 1).ShouldHaveSingleItem();
-        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
+        clip.ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 6 * RowPt)));
         op.ShouldBe(new IrImageOp(0, Rounded(new IrRect(BodyLeftPt + ColumnPt, BodyTopPt - (2 * RowPt), 2 * ColumnPt, 4 * RowPt))));
 
         // One payload for the two pages, and only the half that shows.

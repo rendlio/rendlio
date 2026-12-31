@@ -361,6 +361,14 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// <inheritdoc/>
     TextCap ITextCapped.Cap => TextCap.Of(_inner);
 
+    /// <summary>
+    /// While the reader is inside an <c>mc:Fallback</c>: the <c>a:graphicData/@uri</c> of the graphic
+    /// that the declined <c>mc:Choice</c> holds in its place, that graphic's own name and whether it is
+    /// hidden; otherwise <see langword="null"/>. Excel's fallback for a slicer is a text box that says what a slicer is,
+    /// so whoever reads the fallback has to know what it stands for (FS-03 §14).
+    /// </summary>
+    internal (string Uri, string? Name, bool Hidden)? DeclinedGraphic { get; private set; }
+
     public override XmlNodeType NodeType => _inner.NodeType;
 
     public override string LocalName => _inner.LocalName;
@@ -429,6 +437,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                 && _inner.NodeType == XmlNodeType.EndElement
                 && _inner.Depth == _branchDepths.Peek())
             {
+                DeclinedGraphic = null;
                 int wrapperDepth = _branchDepths.Pop() - 1;
                 DrainTo(wrapperDepth);
                 continue;
@@ -485,6 +494,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
         List<string> required = [];
         List<string> unresolved = [];
         bool fullyStated = true;
+        DeclinedGraphic = null;
 
         if (_inner.IsEmptyElement)
         {
@@ -534,7 +544,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             // end tag.
             if (!_inner.IsEmptyElement)
             {
-                DrainTo(_inner.Depth);
+                Decline(_inner.Depth);
             }
         }
 
@@ -632,6 +642,36 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
             _inner.NamespaceURI,
             OoxmlNamespaces.MarkupCompatibility,
             StringComparison.Ordinal);
+
+    /// <summary>
+    /// Consumes a branch that is not taken, and keeps the one thing that a later branch does not say:
+    /// which graphic it would have put in its place.
+    /// </summary>
+    private void Decline(int depth)
+    {
+        string? name = null;
+        bool hidden = false;
+        while (_inner.Read() && !(_inner.NodeType == XmlNodeType.EndElement && _inner.Depth == depth))
+        {
+            if (_inner.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            if (string.Equals(_inner.LocalName, "cNvPr", StringComparison.Ordinal)
+                && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.SpreadsheetDrawing, StringComparison.Ordinal))
+            {
+                name ??= _inner.GetAttribute("name");
+                hidden |= _inner.GetAttribute("hidden") is "1" or "true";
+            }
+            else if (string.Equals(_inner.LocalName, "graphicData", StringComparison.Ordinal)
+                && string.Equals(_inner.NamespaceURI, OoxmlNamespaces.DrawingMl, StringComparison.Ordinal)
+                && _inner.GetAttribute("uri") is { } uri)
+            {
+                DeclinedGraphic ??= (uri, name, hidden);
+            }
+        }
+    }
 
     /// <summary>Reads forward until the end tag at <paramref name="depth"/> has been consumed.</summary>
     private void DrainTo(int depth)

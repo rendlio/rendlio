@@ -103,6 +103,11 @@ internal abstract record GradientBandLayout
 /// <b>OPEN-29 (g)</b>). At least one, every position in <c>[0, 1]</c>.
 /// </param>
 /// <param name="Layout">How the bands are laid out.</param>
+/// <remarks>
+/// <b>Two opaque stops, at the two ends of the band, are a gradient of their own</b> (FS-19 §4): Excel
+/// writes the colours between them as a bell in linear light, and those of every other gradient as straight
+/// lines from stop to stop.
+/// </remarks>
 internal sealed record BandedGradient(ImmutableArray<GradientBandStop> Stops, GradientBandLayout Layout);
 
 /// <summary>
@@ -133,7 +138,7 @@ internal readonly record struct GradientBand(
 
 /// <summary>
 /// FS-19 §4's banding helper, written once for both of its consumers: a gradient turned into at most
-/// 32 bands of flat colour, each clipped to a target outline producer-side, because the IR has no
+/// 64 bands of flat colour, each clipped to a target outline producer-side, because the IR has no
 /// gradient (FS-08 §3.2) and its only clip is an axis-aligned <c>clipRect</c> (FS-08 §3.1).
 /// </summary>
 /// <remarks>
@@ -152,11 +157,9 @@ internal readonly record struct GradientBand(
 /// <c>@ang</c>: "let its value be x measured clockwise. Then ( -sin x, cos x ) is a vector parallel
 /// to the line of constant color in the gradient fill." The colour therefore changes along
 /// <c>(cos x, sin x)</c>, which with the page's <c>+y</c> pointing down (FS-00 §6) points right at 0°
-/// and down at 90°: 0° bands are vertical strips and 90° bands horizontal ones. <c>@scaled</c> is the
-/// same section's: "the gradient vector ( cos x , sin x ) is scaled by the width (w) and height (h) of
-/// the fill region, so that the vector becomes ( w cos x, h sin x ) (before normalization)", and the
-/// strips stay perpendicular to that vector — the section restates no line of constant colour for
-/// the scaled case, which FS-19 <b>OPEN-39 (a)</b> records. The colour band runs between the two
+/// and down at 90°: 0° bands are vertical strips and 90° bands horizontal ones. <c>@scaled</c> stretches
+/// the whole field with the rectangle, so that at 45° the line of constant colour is the rectangle's own
+/// diagonal: read out of Excel's PDF (FS-19 §4). The colour band runs between the two
 /// lines of constant colour through the rectangle's extreme corners, which is §20.1.8.33's "a
 /// gradient fill encompasses the entire bounding box of the shape", and is cut into
 /// <c>count</c> equal widths.
@@ -190,9 +193,11 @@ internal readonly record struct GradientBand(
 /// over ink, exactly so wherever a band is at least as wide along the gradient as a pixel. The overlap
 /// stops at one band because the outline's own antialiased edge is composited once per band painted
 /// along it: at most twice at any point this way, where bands each painted on to the end of the
-/// gradient would be up to 32 times and would turn a curved outline's edge into a staircase. A band
+/// gradient would be up to 64 times and would turn a curved outline's edge into a staircase. A band
 /// followed by a translucent one is not painted under it, because it would show through; those two
-/// still abut. The partition stays in <see cref="GradientBand.Polygons"/>, which is what a band's
+/// still abut. Where a ring ends at the gradient's rectangle and an opaque outermost band has ink beyond
+/// it — a callout's tail under a corner's focus — the ring is painted <see cref="Seam"/> further, and the
+/// outermost band, painted last, covers that. The partition stays in <see cref="GradientBand.Polygons"/>, which is what a band's
 /// presence and its area are read from.
 /// </para>
 /// <para>
@@ -210,10 +215,18 @@ internal readonly record struct GradientBand(
 internal static class GradientBands
 {
     /// <summary>
-    /// The most bands a gradient is ever cut into: FS-08 §3.2's "≤ 32" and FS-01 §6.5's "32 equal
-    /// bands".
+    /// The most bands a gradient is ever cut into. The count is chosen, not Excel's, which writes a smooth
+    /// shading: at 64 a band of a shape 100 pt high is two pixels at 96 dots per inch, and the committed
+    /// gradient's likeness to Excel's page goes from 0.960 with 32 to 0.974 (128 gives 0.976).
     /// </summary>
-    internal const int MaxCount = 32;
+    internal const int MaxCount = 64;
+
+    /// <summary>
+    /// How far a ring is painted past the gradient's own rectangle, under the outermost band: 0.75 pt, a
+    /// pixel at 96 dots per inch, so that no pixel holds the edge of both. It is no more than that because
+    /// the outline's own antialiased edge is composited once per ring along it.
+    /// </summary>
+    private const double Seam = 0.75;
 
     /// <summary>Cuts a gradient into bands and clips the target to each.</summary>
     /// <param name="gradient">The gradient.</param>
@@ -289,7 +302,7 @@ internal static class GradientBands
             bool covered = k + 1 < count && colours[k + 1].A == byte.MaxValue;
             ImmutableArray<ImmutableArray<(double X, double Y)>> painted = shows.IsEmpty || !covered
                 ? shows
-                : Clipped(target, cut.Between(k, k + 2));
+                : Clipped(target, cut.Between(k, k + 2, seam: colours[count - 1].A == byte.MaxValue));
 
             bands.Add(new GradientBand(shows, painted, colours[k]));
         }
@@ -361,6 +374,11 @@ internal static class GradientBands
     /// <summary>The colour at one position, over stops already in <see cref="Ordered"/>'s order.</summary>
     private static Rgba Sample(GradientBandStop[] stops, double position)
     {
+        if (stops is [{ Position: 0.0, Color.IsOpaque: true } first, { Position: 1.0, Color.IsOpaque: true } last])
+        {
+            return DrawingMlColorTransforms.Bell(first.Color, last.Color, position);
+        }
+
         if (position <= stops[0].Position)
         {
             return stops[0].Color;
@@ -518,7 +536,13 @@ internal static class GradientBands
         /// The region from band <paramref name="from"/>'s first boundary to band
         /// <paramref name="to"/>'s — the bands <paramref name="from"/> to <paramref name="to"/> − 1.
         /// </summary>
-        internal abstract ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to);
+        /// <param name="from">The first band of the region.</param>
+        /// <param name="to">The band after its last.</param>
+        /// <param name="seam">
+        /// Whether a boundary that lies on the gradient's rectangle is moved out by <see cref="Seam"/>.
+        /// </param>
+        /// <returns>The region.</returns>
+        internal abstract ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to, bool seam = false);
     }
 
     /// <summary>
@@ -551,11 +575,13 @@ internal static class GradientBands
 
             if (linear.Scaled)
             {
-                // "(w cos x, h sin x) (before normalization)". A rectangle with no extent on the axis
-                // the vector needs has no scaled vector to give; the unscaled one is kept, and the
-                // rectangle's zero extent then leaves every band empty below, which is what it bounds.
-                double sx = rectangle.W * cos;
-                double sy = rectangle.H * sin;
+                // Measured: the whole field is stretched with the rectangle, so it is the line of constant
+                // colour that becomes (−w sin x, h cos x), and the vector stands at right angles to it. A
+                // rectangle with no extent on the axis the vector needs has no scaled vector to give; the
+                // unscaled one is kept, and the rectangle's zero extent then leaves every band empty below,
+                // which is what it bounds.
+                double sx = rectangle.H * cos;
+                double sy = rectangle.W * sin;
                 if (sx != 0.0 || sy != 0.0)
                 {
                     _dx = sx;
@@ -595,7 +621,7 @@ internal static class GradientBands
 
         internal override double Position(int band) => (band + 0.5) / _count;
 
-        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to)
+        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to, bool seam = false)
         {
             if (_boundaries is null)
             {
@@ -634,6 +660,8 @@ internal static class GradientBands
         /// </summary>
         private readonly Box[] _nested;
 
+        private readonly Box _rectangle;
+
         internal RingCut(GradientBandLayout.Concentric concentric, IrRect rectangle, int count)
         {
             _count = count;
@@ -642,6 +670,7 @@ internal static class GradientBands
             _nested = new Box[rings];
 
             var outer = Box.Of(rectangle);
+            _rectangle = outer;
 
             // §20.1.8.31: the focus is "specified relative to the fill tile rectangle". An edge that is
             // not a finite number states no focus; the rectangle's own centre point is taken, which is
@@ -667,13 +696,13 @@ internal static class GradientBands
         internal override double Position(int band) =>
             _count == 1 ? 0.5 : band == 0 ? 0.0 : (band - 0.5) / (_count - 1);
 
-        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to)
+        internal override ImmutableArray<ImmutableArray<HalfPlane>> Between(int from, int to, bool seam = false)
         {
             // The focus band has no first boundary, and a region reaching past the outermost ring is
             // everything outside its inner rectangle — the rectangle's own margin and, past it,
             // whatever ink the target has beyond the rectangle.
             Box? inside = from == 0 ? null : _nested[from - 1];
-            Box? around = to >= _count ? null : _nested[to - 1];
+            Box? around = to >= _count ? null : seam ? _nested[to - 1].Past(_rectangle, Seam) : _nested[to - 1];
 
             return (inside, around) switch
             {
@@ -713,6 +742,13 @@ internal static class GradientBands
             Math.Max(Top, outer.Top),
             Math.Min(Right, outer.Right),
             Math.Min(Bottom, outer.Bottom));
+
+        /// <summary>This rectangle, each edge that lies on <paramref name="outer"/>'s moved out by <paramref name="by"/>.</summary>
+        internal Box Past(Box outer, double by) => new(
+            Left == outer.Left ? Left - by : Left,
+            Top == outer.Top ? Top - by : Top,
+            Right == outer.Right ? Right + by : Right,
+            Bottom == outer.Bottom ? Bottom + by : Bottom);
 
         /// <summary>The four half-planes the rectangle is the intersection of.</summary>
         internal ImmutableArray<HalfPlane> Planes() =>

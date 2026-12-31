@@ -144,41 +144,29 @@ public sealed class ShapeTextRulesTests
         long net = ShapeTextRules.NetAngle(vert270, chain);
 
         net.ShouldBe(0L);
-        ShapeTextRules.ClipsExactly(net, chain).ShouldBeFalse(
+        ShapeTextRules.ClipsExactly(vert270, net, chain).ShouldBeFalse(
             "the body is level but its rect is not: the chain turns it a quarter, so its height is "
             + "the page's width and no clipRect on it is the body's own");
     }
 
     /// <summary>
-    /// OPEN-48's layout box: the body rect's sides are exchanged exactly where the text and the rect
-    /// it sits in are a quarter turn apart.
-    /// </summary>
-    [Theory]
-    [InlineData(Quarter, 0L, true)]
-    [InlineData(3 * Quarter, 0L, true)]
-    [InlineData(Quarter, Quarter, false)]
-    [InlineData(0L, Quarter, true)]
-    [InlineData(0L, Half, false)]
-    [InlineData(Half, 0L, false)]
-    [InlineData(Quarter / 2, 0L, false)]
-    public void The_layout_box_turns_where_the_text_and_its_rect_are_a_quarter_apart(
-        long net,
-        long chain,
-        bool turns) =>
-        ShapeTextRules.TurnsLayoutBox(net, new TextOrientation(chain, Mirrored: false)).ShouldBe(turns);
-
-    /// <summary>
     /// §7.4's <c>clipRect</c> is given only where the text is level and the rect lands with its own
-    /// axes — a whole or a half turn of the chain.
+    /// axes — a whole or a half turn of the chain, or an upright body, whose rect the chain does not turn.
     /// </summary>
     [Theory]
-    [InlineData(0L, 0L, true)]
-    [InlineData(0L, Half, true)]
-    [InlineData(0L, Quarter, false)]
-    [InlineData(Quarter, 0L, false)]
-    [InlineData(Quarter, Quarter, false)]
-    public void Only_a_level_body_in_an_axis_aligned_rect_clips_exactly(long net, long chain, bool exact) =>
-        ShapeTextRules.ClipsExactly(net, new TextOrientation(chain, Mirrored: false)).ShouldBe(exact);
+    [InlineData(0L, 0L, false, true)]
+    [InlineData(0L, Half, false, true)]
+    [InlineData(0L, Quarter, false, false)]
+    [InlineData(Quarter, 0L, false, false)]
+    [InlineData(Quarter, Quarter, false, false)]
+    [InlineData(0L, Quarter, true, true)]
+    [InlineData(Quarter, Quarter, true, false)]
+    public void Only_a_level_body_in_a_rect_that_stands_on_the_page_clips_exactly(long net, long chain, bool upright, bool exact) =>
+        ShapeTextRules.ClipsExactly(
+                BodyProperties.Default with { Upright = upright },
+                net,
+                new TextOrientation(chain, Mirrored: false))
+            .ShouldBe(exact);
 
     [Theory]
     [InlineData(TextOverflow.Clip, null, true)]
@@ -232,6 +220,27 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
+    /// Each level counts for itself (ECMA-376 §21.1.2.4.1, and Excel): a deeper list does not interrupt the
+    /// one around it, a paragraph further out ends every list deeper than itself, and another scheme or start
+    /// begins a list of its own.
+    /// </summary>
+    [Fact]
+    public void Each_level_of_a_list_counts_for_itself()
+    {
+        static ParagraphProperties At(int level, string scheme = "arabicPeriod", int? start = null) =>
+            ParagraphProperties.Inherited with { Level = level, Bullet = new TextBullet.AutoNumber(scheme, start) };
+
+        Texts(At(0), At(1), At(0)).ShouldBe(["1.", "1.", "2."], "the standard's own example");
+        Texts(At(0), At(1), At(1), At(2), At(1), At(0), At(1)).ShouldBe(["1.", "1.", "2.", "1.", "3.", "2.", "1."]);
+        Texts(At(0), At(0, "alphaLcParenR"), At(0)).ShouldBe(["1.", "a)", "1."]);
+        Texts(At(0, start: 4), At(0, start: 4), At(0, start: 7)).ShouldBe(["4.", "5.", "7."]);
+
+        static IEnumerable<string?> Texts(params ParagraphProperties[] paragraphs) =>
+            ShapeTextRules.Bullets(Body([.. paragraphs.Select(static at => Paragraph(at, Run("x")))]))
+                .Select(static bullet => bullet?.Text);
+    }
+
+    /// <summary>
     /// <c>@u</c> on FS-06 §8's table: <c>sng</c> and <c>dbl</c> are its own, every other
     /// <c>ST_TextUnderlineType</c> token is its single rule and approximated (OPEN-45), and a token
     /// outside the type draws nothing.
@@ -276,12 +285,12 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
-    /// §7.3's numbering restarts per body, and within one the k-th numbered paragraph that draws
-    /// text is <c>@startAt + k</c> — OPEN-46's reading of the count, which an empty paragraph and a
-    /// character bullet neither advance nor break.
+    /// §7.3's numbering, as Excel counts it: per level, on from paragraph to paragraph as long as the list
+    /// goes on. An empty paragraph that carries the same number neither draws nor counts; a paragraph with
+    /// another bullet, or none, ends the list, and the next one begins at its own <c>@startAt</c>.
     /// </summary>
     [Fact]
-    public void A_bodys_autonumber_counts_its_numbered_paragraphs_that_draw_text()
+    public void A_bodys_autonumber_counts_on_until_another_bullet_ends_the_list()
     {
         ParagraphProperties numbered = ParagraphProperties.Inherited with
         {
@@ -293,14 +302,15 @@ public sealed class ShapeTextRulesTests
         TextBody body = Body(
             Paragraph(numbered, Run("one")),
             Paragraph(numbered, new TextRun.Break(null)),
-            Paragraph(dotted, Run("between")),
             Paragraph(numbered, Run("two")),
+            Paragraph(dotted, Run("between")),
+            Paragraph(numbered, Run("one again")),
             Paragraph(ParagraphProperties.Inherited with { Bullet = TextBullet.Nothing }, Run("none")),
             Paragraph(ParagraphProperties.Inherited with { Bullet = new TextBullet.Character(null) }, Run("no char")),
-            Paragraph(numbered, Run("three")));
+            Paragraph(numbered, Run("and again")));
 
         ShapeTextRules.Bullets(body).Select(static bullet => bullet?.Text)
-            .ShouldBe(["1.", null, "•", "2.", null, null, "3."]);
+            .ShouldBe(["1.", null, "2.", "•", "1.", null, null, "1."]);
 
         // @startAt is where the count begins, and it begins again in the next body.
         TextBody started = Body(
@@ -386,8 +396,10 @@ public sealed class ShapeTextRulesTests
         Rules(Body(Paragraph(Aligned(TextAlignment.Distributed), Run("x")))).ShouldBe([ShapeTextRule.Justified]);
         Rules(Body(Paragraph(Aligned(TextAlignment.Right), Run("x")))).ShouldBeEmpty();
 
-        Rules(Body(Paragraph(Bulleted(new TextBullet.Character("•")), Run("x")))).ShouldBe([ShapeTextRule.Bullet]);
-        Rules(Body(Paragraph(Bulleted(new TextBullet.AutoNumber("arabicPeriod", null)), Run("x"))))
+        Rules(Body(Paragraph(Bulleted(new TextBullet.Character("•")), Run("x"))))
+            .ShouldBeEmpty("a bullet in its paragraph's own font, colour and size is Excel's");
+        Rules(Body(Paragraph(Bulleted(new TextBullet.AutoNumber("arabicPeriod", null)), Run("x")))).ShouldBeEmpty();
+        Rules(Body(Paragraph(Bulleted(new TextBullet.Character("•")) with { BulletHasOwnLook = true }, Run("x"))))
             .ShouldBe([ShapeTextRule.Bullet]);
         Rules(Body(Paragraph(Bulleted(new TextBullet.AutoNumber("circleNumDbPlain", null)), Run("x"))))
             .ShouldBe([ShapeTextRule.BulletUnnumbered]);
@@ -481,12 +493,10 @@ public sealed class ShapeTextRulesTests
     }
 
     /// <summary>
-    /// OPEN-52's typography: <c>@cap</c>, <c>@spc</c>, <c>@normalizeH</c>, a <c>@kern</c> threshold
-    /// above the run's size — compared with the size §7.4's <c>@fontScale</c> leaves it at — and
-    /// <c>a:rtl</c>.
+    /// OPEN-52's typography: <c>@cap</c>, <c>@spc</c>, <c>@normalizeH</c> and <c>a:rtl</c>.
     /// </summary>
     [Fact]
-    public void Run_typography_fires_on_caps_spacing_heights_and_a_kerning_threshold_above_the_size()
+    public void Run_typography_fires_on_caps_spacing_heights_and_right_to_left_runs()
     {
         foreach (string capitals in new[] { "small", "all" })
         {
@@ -506,27 +516,25 @@ public sealed class ShapeTextRulesTests
             .ShouldBe([ShapeTextRule.RunTypography]);
         Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { NormalizeHeight = false })))).ShouldBeEmpty();
 
-        // An absent @sz is 11 pt: a 12 pt threshold is above it and a 14 pt run is above the threshold.
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { KerningThreshold = 1200 }))))
-            .ShouldBe([ShapeTextRule.RunTypography]);
-        Rules(Body(Paragraph(null, Run("x", Properties(size: 1400) with { KerningThreshold = 1200 })))).ShouldBeEmpty();
-        Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { KerningThreshold = 0 })))).ShouldBeEmpty();
-
-        // @fontScale draws a 12 pt run at 6 pt, below a 10 pt threshold it was above.
-        TextRunProperties twelve = Properties(size: 1200) with { KerningThreshold = 1000 };
-        BodyProperties halved = BodyProperties.Default with
-        {
-            Autofit = new TextAutofit(TextAutofitKind.Normal, FontScale: 50000, LineSpaceReduction: null),
-        };
-
-        Rules(Body(Paragraph(null, Run("x", twelve)))).ShouldBeEmpty();
-        Rules(Body(halved, Paragraph(null, Run("x", twelve)))).ShouldBe([ShapeTextRule.RunTypography]);
-
         // a:rtl's @val is false where omitted, so only a run it turns right to left fires.
         Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { RightToLeft = true }))))
             .ShouldBe([ShapeTextRule.RunTypography]);
         Rules(Body(Paragraph(null, Run("x", TextRunProperties.Inherited with { RightToLeft = false })))).ShouldBeEmpty();
     }
+
+    /// <summary>
+    /// §7.3's <c>@kern</c>, as measured: text of that size and larger is kerned, the size taken as drawn;
+    /// without one, or at 0, no pair is.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 24.0, false)]
+    [InlineData(0, 24.0, false)]
+    [InlineData(1, 10.0, true)]
+    [InlineData(1100, 10.0, false)]
+    [InlineData(1200, 12.0, true)]
+    [InlineData(1200, 11.0, false)]
+    public void Kern_names_the_smallest_size_whose_pairs_are_kerned(int? threshold, double size, bool kerned) =>
+        ShapeTextRules.Kerned(TextRunProperties.Inherited with { KerningThreshold = threshold }, size).ShouldBe(kerned);
 
     /// <summary>
     /// OPEN-53: columns, the standard's "simplistic" line spacing, a font alignment off the common

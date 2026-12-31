@@ -48,13 +48,13 @@ its golden**. The OPEN-51 reading it depends on is therefore not *separated* her
 ## Sheet `Straddle` — the page break
 
 No print area, so §4.2 trims: cell content gives `A1:B3`, clause (e) adds the two visible frames, and
-the rectangle is **`A1:D37`**.
+the rectangle is **`A1:E38`**.
 
 §6.3 over that rectangle:
 
-- **columns** 1–4 = 241.44 pt ≤ 510.36 → **one strip**;
-- **rows** 1–37 = 737.04 pt > 683.16 → band 1 is rows 1–34 (677.28 pt) and band 2 is rows 35–37 → **two
-  bands**.
+- **columns** 1–5 = 301.8 pt ≤ 510.36 → **one strip**;
+- **rows** 1–38 = 756.96 pt > 683.16 → band 1 is rows 1–34 (677.28 pt) and band 2 is rows 35–38 (79.68 pt) →
+  **two bands**.
 
 So the horizontal break falls at sheet y = **677.28**, and it is one §6.3 put there rather than one the
 file asked for — there is no `rowBreaks` element in this package.
@@ -86,11 +86,11 @@ the frame's own rectangle (FS-19 §10.1). Neither page of this sheet repeats a t
 page opens exactly one region whose block **is** its body slice — the two readings give the same
 rectangle in every row below — and `bodyOrigin` is the block origin `(50.4, 54)` with `s/100` at 1.
 
-**Page 1** — slice rows 1–34, columns 1–4. `sliceOrigin = (0, 0)`; the slice is 241.44 × 677.28 pt at
+**Page 1** — slice rows 1–34, columns 1–5. `sliceOrigin = (0, 0)`; the slice is 301.8 × 677.28 pt at
 `(50.4, 54)`. Frame 1 is mapped to `(171.12, 631.68, 120.72, 159.36)` and cut by the slice's end to
 **`(171.12, 631.68, 120.72, 99.6)`**; frame 2 lies wholly inside at **`(50.4, 94, 56.25, 40)`**.
 
-**Page 2** — slice rows 35–37, columns 1–4. `sliceOrigin = (0, 677.28)`; the slice is 59.76 pt high. Frame 1
+**Page 2** — slice rows 35–38, columns 1–5. `sliceOrigin = (0, 677.28)`; the slice is 79.68 pt high. Frame 1
 is mapped to `(171.12, −45.6, 120.72, 159.36)` and cut by the slice's start to
 **`(171.12, 54, 120.72, 59.76)`**; frame 2 does not reach the page.
 
@@ -134,13 +134,13 @@ answer about where it landed.
 Frame 3 carries `cNvPr/@hidden="1"` and is **neither planned nor painted**. It is deliberately a
 *chart* frame — the one kind the painter at this seam does claim — so what the assertion shows is the
 hidden test rather than the switch falling through to its default arm. It is also anchored at
-`Z60:AE70`, **twenty-two columns and twenty-three rows** past the answer — `Z` is column 26 against
-`D`'s 4, and row 60 is 23 past row 37.
+`Z60:AE70`, **twenty-one columns and twenty-two rows** past the answer — `Z` is column 26 against
+`E`'s 5, and row 60 is 22 past row 38.
 
 If OPEN-50's reading inverted, the sheet would not lose a rectangle by a column. Clause (e) would
-take the range out to the cells that frame covers — `A1:AD69`, because its offsets are zero and so
-its `to` anchor is a boundary rather than a covered cell, the same reading frame 1 gets above — and
-§6.3 over `A1:AD69` is **four column strips** (30 columns at eight a strip) and **three row bands** (69 rows at 34 a band: 34 + 34 + 1) against
+take the range out to the cells that frame counts for — `A1:AE70`, the one its `to` anchor names among
+them, as for frame 1 above — and §6.3 over `A1:AE70` is **four column strips** (31 columns at eight a strip)
+and **three row bands** (70 rows at 34 a band: 34 + 34 + 2) against
 today's one strip and two bands. The page count would say so before any rectangle was compared.
 
 ## Base versus grown row heights — FS-03 ~~OPEN-51~~

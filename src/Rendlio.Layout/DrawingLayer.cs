@@ -196,6 +196,7 @@ public sealed class DrawingLayer
         // FS-01 §2.1.1's translations for this sheet: each SVG part once per frame size, however
         // many pictures of that size embed it (SvgPictureTranslations' remarks).
         var pictures = new PictureSources(images, new SvgPictureTranslations(theme, governor, SvgLimits.Defaults), governor);
+        GroupedCharts? charts = chartPainter is null ? null : new GroupedCharts(sheet.Sheet, chartPainter);
 
         foreach (DrawingFrame frame in sheet.Sheet.Drawings)
         {
@@ -217,15 +218,15 @@ public sealed class DrawingLayer
                 sheet.Sheet, normalFace, normalSizePt, GrownHeights(sheet), sheet.Setup?.ScalePercent ?? 100);
 
             // §14's three bullets. A null rect is an anchor that does not state the elements its own
-            // kind is defined by, and §14 defines no rectangle for one; a rect with no area on
-            // either axis intersects no page (OPEN-49's reading, which §14 states for the section).
+            // kind is defined by, and §14 defines no rectangle for one; a point, and a frame over
+            // hidden rows or columns alone, reaches no page (FS-19 §10.1).
             if (AnchorGeometry.Rect(frame.Anchor, metrics) is not IrRect stated)
             {
                 Skip(sheet.Sheet, frame, report, ShapeFrameSkip.NoRectangle);
                 continue;
             }
 
-            if (stated is not { W: > 0.0, H: > 0.0 } rect)
+            if (!Covers(frame, stated is { W: > 0.0 }, stated is { H: > 0.0 }))
             {
                 Skip(sheet.Sheet, frame, report, ShapeFrameSkip.NoArea);
                 continue;
@@ -239,14 +240,14 @@ public sealed class DrawingLayer
             IChartFramePlan? plan = frame switch
             {
                 { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } =>
-                    chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, rect, where)),
+                    chartPainter?.Plan(new ChartFramePlanRequest(sheet.Sheet, frame, stated, where)),
 
                 // FS-19 §2–§7 and §11: the autoshape, the text box, the connector and the group, all
                 // four through one painter because §8 says a connector's geometry, fill, line and
                 // transform are §2–§5's unchanged, §9 says a group's members are shapes, and §7's
                 // body is the same body whichever of the two `xdr:sp` kinds holds it.
                 { Kind: DrawingFrameKind.Shape or DrawingFrameKind.TextBox or DrawingFrameKind.Connector or DrawingFrameKind.GroupShape } =>
-                    ShapeFramePainter.Plan(frame, rect, where, report, text, pictures),
+                    ShapeFramePainter.Plan(frame, stated, where, report, text, pictures, charts),
 
                 // FS-03 §14.1 and FS-01 §2.1: an xdr:pic is one image op over this rectangle, or over
                 // the part of it an outset crop leaves; one that does not print, has no usable bytes
@@ -254,7 +255,7 @@ public sealed class DrawingLayer
                 // §2.1.1's: its paths, or its PNG fallback blip (RE-1254). The arm's own remarks
                 // carry the grades.
                 { Kind: DrawingFrameKind.Picture } =>
-                    PictureFramePainter.Plan(frame, rect, where, pictures, report),
+                    PictureFramePainter.Plan(frame, stated, where, pictures, report),
 
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
@@ -270,9 +271,19 @@ public sealed class DrawingLayer
                 continue;
             }
 
+            IrRect rect = stated;
             if (plan is ShapeFramePlan shapes)
             {
                 outlined += shapes.OutlinedRuns;
+
+                // FS-19 §10.1: a shape is on every page its ink reaches, not only on those its rectangle
+                // does.
+                if (shapes.Ink is not IrRect ink)
+                {
+                    continue;
+                }
+
+                rect = ink;
             }
 
             if (Pagination(sheet, metrics, rect, where, report))
@@ -346,7 +357,7 @@ public sealed class DrawingLayer
     /// graded and are recorded instead, for the same three reasons: a hidden one (§10.2), an anchor
     /// that states no rectangle (W4211) and a rectangle with no area. The first two are facts about
     /// the markup and come out exactly as a conversion's. The third is decided from the markup alone
-    /// (<see cref="AnchorGeometry.StatesNoArea"/>), so a two-cell anchor whose span only the grid
+    /// (<see cref="AnchorGeometry.FlatSides"/>), so a two-cell anchor whose span only the grid
     /// collapses is graded here where a conversion skips it — FS-09 §5's narrowing. Every other frame
     /// is graded by <see cref="ShapeFramePainter.Grade"/> or <see cref="PictureFramePainter.Grade"/>,
     /// each of which writes what its own <c>Plan</c> writes. §10.1's three codes are not raised: they
@@ -392,7 +403,8 @@ public sealed class DrawingLayer
                 continue;
             }
 
-            if (AnchorGeometry.StatesNoArea(frame.Anchor))
+            (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
+            if (!Covers(frame, !flatWidth, !flatHeight))
             {
                 Skip(sheet, frame, report, ShapeFrameSkip.NoArea);
                 continue;
@@ -408,6 +420,25 @@ public sealed class DrawingLayer
                 ShapeFramePainter.Grade(frame, where, pictures.Sources, report);
             }
         }
+    }
+
+    /// <summary>Whether a frame whose rectangle may have no width or no height is one to draw.</summary>
+    /// <remarks>
+    /// FS-19 §10.1, measured: a shape, a connector or a group with one side of nought by its own anchor has
+    /// an outline, and Excel prints it. A point has none, nothing prints over hidden rows or columns alone,
+    /// and a picture or a chart needs both sides.
+    /// </remarks>
+    private static bool Covers(DrawingFrame frame, bool hasWidth, bool hasHeight)
+    {
+        if (hasWidth && hasHeight)
+        {
+            return true;
+        }
+
+        (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
+        return ShapeFramePainter.Draws(frame.Kind)
+            && hasWidth != hasHeight
+            && (hasWidth ? flatHeight : flatWidth);
     }
 
     /// <summary>Whether any painter this run composed draws frames of this frame's kind.</summary>
@@ -454,10 +485,11 @@ public sealed class DrawingLayer
     /// frame, so the structure is the cadence. The painter needs one because it walks a subtree.
     /// </para>
     /// <para>
-    /// <b>W4214 is raised for a frame the print area cuts and not for one it contains.</b> §10.1's
-    /// row is about a frame "hanging past an explicit <c>Print_Area</c>"; a sheet whose region came
-    /// from the used range (<see cref="PrintRegionSource.UsedRange"/>) states no area to hang past,
-    /// and one wholly outside every area is not emitted at all, which is the row's own second half.
+    /// <b>W4214 is raised for a frame the printed range cuts and not for one it contains.</b> An explicit
+    /// <c>Print_Area</c> cuts whatever hangs past it, in Excel too. A sheet without one is printed as far as
+    /// its frames reach (FS-03 §4.2), so what is cut there is a text that overflows its shape, for which
+    /// Excel prints more rows (FS-03 OPEN-49): the far edges alone say so, since nothing is printed left of
+    /// column A or above row 1. A frame wholly outside every area is not emitted at all.
     /// </para>
     /// </remarks>
     private static bool Pagination(
@@ -471,11 +503,14 @@ public sealed class DrawingLayer
         bool band = false;
         bool inside = false;
         bool reached = false;
+        bool stated = sheet.Regions.Source == PrintRegionSource.PrintArea;
 
         foreach (AreaPages area in sheet.Areas)
         {
             IrRect areaRect = Bounds(metrics, area.Columns.First, area.Columns.Last, area.Rows.First, area.Rows.Last);
-            inside |= Contains(areaRect, rect);
+            inside |= stated
+                ? Contains(areaRect, rect)
+                : rect.X + rect.W <= areaRect.X + areaRect.W && rect.Y + rect.H <= areaRect.Y + areaRect.H;
             reached |= Intersect(rect, areaRect) is not null;
 
             foreach (PagePlacement placement in area.Pages)
@@ -502,7 +537,7 @@ public sealed class DrawingLayer
                 where);
         }
 
-        if (reached && !inside && sheet.Regions.Source == PrintRegionSource.PrintArea)
+        if (reached && !inside)
         {
             report.Warn(
                 ShapeWarnings.FramePastPrintArea,
@@ -516,9 +551,8 @@ public sealed class DrawingLayer
 
     /// <summary>A span of an area's columns and rows as a sheet-space rectangle.</summary>
     /// <remarks>
-    /// The far edges are the first column and row <em>after</em> the span, which is the half-open
-    /// reading §14 states for a frame's own edges (FS-03 OPEN-49) and the one
-    /// <see cref="Page"/>'s slice rectangle takes. An index of zero is a band an area does not
+    /// The far edges are where the first column and row <em>after</em> the span begin, as
+    /// <see cref="Page"/>'s slice rectangle has them. An index of zero is a band an area does not
     /// repeat — <see cref="PaginationAxis.LastTitleIndex"/> is zero where there is none — and the
     /// rectangle then has no extent, which intersects nothing.
     /// </remarks>
@@ -646,9 +680,9 @@ public sealed class DrawingLayer
 
         foreach (PlannedFrame frame in _frames)
         {
-            // §10.1: a frame is drawn on every page whose slice its frameRect overlaps. A zero-area
-            // overlap is not an overlap (FS-03 OPEN-49's half-open reading applied to the page),
-            // which is what keeps a frame ending exactly on a break off the page it ends at.
+            // §10.1: a frame is drawn on every page whose slice it overlaps, a shape by its ink. A zero-area
+            // overlap is not an overlap, which is what keeps a frame ending exactly on a break off the page
+            // it ends at.
             if (Intersect(region.Transform.Map(frame.SheetRect), region.Rect) is null)
             {
                 continue;
@@ -673,8 +707,7 @@ public sealed class DrawingLayer
     /// occupies.
     /// </summary>
     /// <remarks>
-    /// The rectangle's far edges are the first column and row AFTER the span, which is the half-open
-    /// reading §14 states for a frame's own edges (FS-03 OPEN-49); its extents are read off the same
+    /// The rectangle's far edges are where the first column and row AFTER the span begin; its extents are read off the same
     /// prefix sums the transform is composed from, so "the frame's rect ∩ the region" is one
     /// comparison in one coordinate system.
     /// </remarks>
@@ -752,9 +785,8 @@ public sealed class DrawingLayer
     /// Two page rectangles' overlap, or <see langword="null"/> when they do not overlap by any area.
     /// </summary>
     /// <remarks>
-    /// A zero-width or zero-height overlap is not an intersection — the same half-open reading
-    /// <see cref="AnchorGeometry.Cells"/> takes for §4.2(e) under FS-03 <b>OPEN-49</b>, and the one
-    /// that keeps a frame ending exactly on a page break off the page it ends at.
+    /// A zero-width or zero-height overlap is not an intersection, which keeps a frame ending exactly on a
+    /// page break off the page it ends at. (The printed range is closed there: <see cref="AnchorGeometry.Cells"/>.)
     /// </remarks>
     private static IrRect? Intersect(IrRect first, IrRect second) =>
         Overlap(first.X, first.W, second.X, second.W, out double x, out double width)
@@ -796,7 +828,10 @@ public sealed class DrawingLayer
     }
 
     /// <summary>One frame a painter undertook to draw: §14's rectangle, and the plan for it.</summary>
-    /// <param name="SheetRect">§14's <c>frameRect</c> in sheet points, at the paginated grid's heights.</param>
+    /// <param name="SheetRect">
+    /// What decides which pages hold it, in sheet points at the paginated grid's heights: §14's
+    /// <c>frameRect</c>, and for a shape the rectangle its ink reaches.
+    /// </param>
     /// <param name="Plan">The painter's plan, asked once for the sheet and painted once per page.</param>
     private sealed record PlannedFrame(IrRect SheetRect, IChartFramePlan Plan);
 }

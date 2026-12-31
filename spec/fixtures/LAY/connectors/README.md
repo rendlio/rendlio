@@ -43,8 +43,8 @@ layer 7 is the page fill, the body clip and one cell of text.
 ## The frames
 
 Seven bands of six, each frame two columns wide and two rows tall, in document order. Each rectangle
-names the cells the frame **covers**; FS-03 OPEN-49's half-open reading means an `xdr:to` of
-`col=2 colOff=0` (column C) stops at column B.
+names the cells the frame **covers**: an `xdr:to` of `col=2 colOff=0` (column C) ends at column B's far
+edge.
 
 ### The twenty line shapes — `xdr:sp`, preset `line`, `a:noFill`
 
@@ -156,16 +156,17 @@ and that two runs serialize alike.
 ## Expectation at this milestone
 
 **`expected.ir.json` is here**, and it is the current engine's output: **two pages**, US Letter
-portrait. Twelve columns of 60.36 pt is 724.32 pt, wider than the portrait body, so FS-03 §6.3 cuts the
+portrait. Thirteen columns of 60.36 pt is 784.68 pt, wider than the portrait body, so FS-03 §6.3 cuts the
 sheet into two column strips.
 
-The printed rectangle is **`A1:L21`**, and every edge of it bar row 1 belongs to a frame.
+The printed rectangle is **`A1:M22`**, and every edge of it bar row 1 belongs to a frame.
 
 **Every one of the forty-two frames is drawn**: one `strokePath` per shaft at `@w / 12700`, §5.1's
 measured array on each of the eleven dash presets, §5.2's line ends at `k(sm, med, lg) = (2, 3, 5)`
 times `max(w, 2 pt)` — so at this sheet's 1.5 pt the clamp binds and a `sm` head is 4 pt long — and
-the closed heads as `fillPath` in the line's colour with the shaft inset behind them. The three
-frames the column break cuts are drawn on both pages, each clipped to that page's own content block.
+the closed heads as `fillPath` in the line's colour with the shaft inset behind them. The fourteen
+frames that end or begin on the column break are drawn on both pages, half the width of the line on each,
+clipped to that page's own content block.
 `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` reads the arrays and the head lengths off
 this golden.
 

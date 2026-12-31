@@ -295,18 +295,16 @@ public sealed class ShapeFrameTextPlanTests
     }
 
     /// <summary>
-    /// §7.5's <c>@upright</c> in a shape turned a half: the text is level, so §7.4's clip is exact,
-    /// and both land where the shape's transform puts the body rect — here with the insets made
-    /// unequal, so the half turn moves the rect and a clip left where the rect was drawn would miss
-    /// the text.
+    /// §7.5's <c>@upright</c> in a shape turned a half: the text is level and its insets stay where they
+    /// stand on the page, as measured, so §7.4's clip is exact and neither moves — here with the insets made
+    /// unequal, so a clip turned with the shape would miss the text.
     /// </summary>
     /// <remarks>
-    /// <c>tIns</c> 0 and <c>bIns</c> 20 pt put the body rect at (7.2, 0, 85.6, 30) in the box. The half
-    /// turn about the box's centre, (50, 25), lands it at (7.2, 20, 85.6, 30), so the clip binds y 20
-    /// to 50 and the line's baseline is one ascent below 20.
+    /// <c>tIns</c> 0 and <c>bIns</c> 20 pt put the body rect at (7.2, 0, 85.6, 30) in the box, so the clip
+    /// binds y 0 to 30 and the line's baseline is one ascent below 0.
     /// </remarks>
     [Fact]
-    public void An_upright_body_in_a_half_turned_shape_is_clipped_where_its_rect_lands()
+    public void An_upright_body_in_a_half_turned_shape_keeps_its_insets_and_its_clip()
     {
         TextBody body = Body(
             BodyProperties.Default with
@@ -325,10 +323,10 @@ public sealed class ShapeFrameTextPlanTests
         IrRect clip = painted[1].ShouldBeOfType<IrClipRectOp>().Rect;
         IrTextOp text = painted[2].ShouldBeOfType<IrTextOp>();
 
-        clip.Y.ShouldBe(20.0, Tolerance);
+        clip.Y.ShouldBe(0.0, Tolerance);
         clip.H.ShouldBe(30.0, Tolerance);
         text.XPt.ShouldBe(7.2, Tolerance);
-        text.YBaselinePt.ShouldBe(20.0 + Ascent11, Tolerance);
+        text.YBaselinePt.ShouldBe(Ascent11, Tolerance);
 
         LayoutReport.Seal(report).Feature(Features.F_LAY_Textbox, FeatureStatus.Rendered).ShouldNotBeNull();
     }

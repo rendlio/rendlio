@@ -15,7 +15,9 @@ namespace Rendlio.Layout;
 /// band keeps of it is a degenerate sliver at most, which <see cref="PolygonClip"/> drops. A pair
 /// of half-planes stated as one another's negation — <c>(A, B, C)</c> and <c>(−A, −B, −C)</c> —
 /// evaluates every point to exactly opposite values, because IEEE-754 rounds a negated operation
-/// to the negated result, so two bands built that way cut a shared edge at one crossing.
+/// to the negated result, so two bands built that way cut an edge that crosses only their shared line at
+/// one crossing. An edge that crosses the band's other line as well has been cut there before, and its
+/// second crossing may differ from the neighbour's in the last bits.
 /// </remarks>
 internal readonly record struct HalfPlane(double A, double B, double C)
 {

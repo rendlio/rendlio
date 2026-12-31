@@ -44,8 +44,8 @@ namespace Rendlio.Layout;
 /// <see cref="GradientBands.MaxCount"/> bands of flat colour by <see cref="GradientBands"/> — the
 /// helper FS-01 §6.5's M4 cell gradients share — and each band is one <c>fillPath</c> carrying every
 /// run of that path clipped to what the band is painted over, itself and an opaque band after it, so
-/// a band keeps the path's own nonzero reading (OPEN-32), no page shows between two bands, and a
-/// gradient costs at most 32 ops per path. W4202 carries how many bands reached the page. A
+/// a band keeps the path's own nonzero reading (OPEN-32), no page shows between two opaque bands, and a
+/// gradient costs at most 64 ops per path. W4202 carries how many bands reached the outline. A
 /// gradient <em>line</em> has no region to band and is stroked in one colour (§5, OPEN-40).
 /// </para>
 /// <para>
@@ -57,6 +57,9 @@ internal sealed class ShapeFramePainter
 {
     /// <summary>§5's default width where an <c>a:ln</c> states no <c>@w</c>: 9525 EMU, measured.</summary>
     private const double DefaultLineWidthEmu = 9525.0;
+
+    /// <summary>What Excel draws a line of <c>w="0"</c> at: 0.14 pt (§5, measured).</summary>
+    private const double HairlinePt = 0.14;
 
     /// <summary>FS-00 §6's EMU per point.</summary>
     private const double EmuPerPoint = 12700.0;
@@ -111,6 +114,9 @@ internal sealed class ShapeFramePainter
     /// </summary>
     private readonly PictureSources? _pictures;
 
+    /// <summary>Who draws the charts standing in a group, or <see langword="null"/> where nobody does.</summary>
+    private readonly GroupedCharts? _charts;
+
     /// <summary>
     /// Whether the box the walk was given has the frame's own proportions: always for a conversion, and
     /// for a diagnose wherever the markup states an extent (FS-09 §5).
@@ -123,8 +129,10 @@ internal sealed class ShapeFramePainter
         ReportLocation where,
         ShapeTextLayout? text,
         PictureSources? pictures,
-        bool extentKnown)
+        bool extentKnown,
+        GroupedCharts? charts = null)
     {
+        _charts = charts;
         _report = report;
         _frame = frame;
         _where = where;
@@ -183,6 +191,10 @@ internal sealed class ShapeFramePainter
     /// FS-06 entries are the run's.
     /// </param>
     /// <param name="pictures">Where the pictures standing in a group get their payloads (FS-03 §14.1).</param>
+    /// <param name="charts">
+    /// Who draws the charts standing in a group, or <see langword="null"/> when the run composed no chart
+    /// painter: such a chart is then left to FS-05 §12's sentence, as an anchored one is.
+    /// </param>
     /// <returns>
     /// The plan, or <see langword="null"/> when the frame paints nothing at all — a
     /// <c>@fPrintsWithSheet="0"</c> frame, a group whose child space is degenerate or absent, a
@@ -197,7 +209,8 @@ internal sealed class ShapeFramePainter
         ReportLocation where,
         ReportBuilder report,
         ShapeTextLayout text,
-        PictureSources pictures)
+        PictureSources pictures,
+        GroupedCharts? charts = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentNullException.ThrowIfNull(where);
@@ -205,7 +218,7 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(pictures);
 
-        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true);
+        var painter = new ShapeFramePainter(report, frame, where, text, pictures, extentKnown: true, charts);
         return painter.Run(TurnedBox.Unturned(rect, Rotation(frame)));
     }
 
@@ -264,7 +277,15 @@ internal sealed class ShapeFramePainter
         ArgumentNullException.ThrowIfNull(report);
 
         IrRect? stated = StatedBox(frame);
-        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null).Run(stated ?? UnstatedBox);
+        IrRect box = stated ?? UnstatedBox;
+        (bool flatWidth, bool flatHeight) = AnchorGeometry.FlatSides(frame.Anchor);
+        if (flatWidth || flatHeight)
+        {
+            // The anchor of a line has no height, or no width, under any grid.
+            box = new IrRect(0.0, 0.0, flatWidth ? 0.0 : box.W, flatHeight ? 0.0 : box.H);
+        }
+
+        _ = new ShapeFramePainter(report, frame, where, text: null, pictures, stated is not null).Run(box);
     }
 
     /// <summary>
@@ -339,7 +360,7 @@ internal sealed class ShapeFramePainter
     }
 
     /// <summary>The <c>@rot</c> of a frame's own transform, or 0 when it states none.</summary>
-    private static double Rotation(DrawingFrame frame) => frame.Content switch
+    internal static double Rotation(DrawingFrame frame) => frame.Content switch
     {
         ShapeContent shape => shape.Transform?.Rotation,
         ConnectorContent connector => connector.Transform?.Rotation,
@@ -434,9 +455,8 @@ internal sealed class ShapeFramePainter
         + "there is no place on the sheet to draw it and nothing is drawn.";
 
     private const string NoAreaDetail =
-        "§10.1: the frame's rectangle has no area on one axis — a collapsed row or column, or an "
-        + "extent of zero — so it covers no part of any page and nothing is drawn (FS-03 OPEN-49, "
-        + "FS-19 OPEN-34).";
+        "§10.1: the frame's rectangle is a point, or lies over nothing but hidden rows or columns, so "
+        + "nothing is drawn. Excel prints nothing for it either.";
 
     private const string UnprintedDetail =
         "§10.2: the frame carries xdr:clientData/@fPrintsWithSheet=\"0\", so the standard says it "
@@ -530,9 +550,10 @@ internal sealed class ShapeFramePainter
         {
             // Every body of this frame is in a member or a group the walk did not draw (§9.1, §9.3),
             // and that member's or group's own occurrence says why. The body takes the group's grade
-            // where the group itself was not drawn, and `skipped` where only a member was not.
+            // where the group itself was not drawn, and `skipped` where only a member was not — also
+            // beside another member that is unsupported for a reason of its own.
             EmitText(
-                _status is FeatureStatus.Skipped or FeatureStatus.Unsupported ? _status : FeatureStatus.Skipped,
+                _rule == Rule.NoChildSpace ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
                 ShapeTextRules.UnreachedDetail);
         }
 
@@ -590,10 +611,12 @@ internal sealed class ShapeFramePainter
             _ => null,
         };
 
+        // §10.1: a frame without height or width has an outline and nothing inside it.
+        bool flat = box.W <= 0.0 || box.H <= 0.0;
         bool outlined = Outline(geometry, box, adjusts, out ImmutableArray<ShapeSubpath> local, where);
         if (outlined)
         {
-            Paths(PathTransform.Apply(local, place), local, box, place, fill, line, inheritedFill, where);
+            Paths(PathTransform.Apply(local, place), local, box, place, flat ? null : fill, line, inheritedFill, where);
         }
 
         // §7, on top of the shape — and drawn whether or not the outline was: §2.1's tier-2 preset
@@ -692,13 +715,19 @@ internal sealed class ShapeFramePainter
         _textReached = true;
 
         long net = ShapeTextRules.NetAngle(body.Properties, turn);
-        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(net, turn), fontColour))
+        foreach (ShapeTextRule rule in ShapeTextRules.Rules(body, ShapeTextRules.ClipsExactly(body.Properties, net, turn), fontColour))
         {
             NoteText(rule, where);
         }
 
         if (_text is not ShapeTextLayout layout)
         {
+            return;
+        }
+
+        if (textRect.W <= 0.0 && body.Properties.Wrap != TextWrap.None)
+        {
+            // Measured: a body wrapped into a frame without width prints nothing (§10.1).
             return;
         }
 
@@ -789,13 +818,12 @@ internal sealed class ShapeFramePainter
 
         if (!ShapeTransform.TryChildSpace(child, box, out ShapeTransform toGroup))
         {
-            // §9.1: "A `chExt` of zero on either axis makes the mapping undefined; the group and
-            // its members are not drawn and the frame records `skipped` with W4211." One that takes the
-            // members farther away than anything on a page can be is no more a mapping than that.
+            // §9.1: a mapping without a finite scale is none, and one that takes the members farther
+            // away than anything on a page can be is no more a mapping than that.
             Note(Rule.DegenerateGroup, FeatureStatus.Skipped);
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "its a:chExt has no extent on one axis or takes its members out of reach of any page, so §9.1's child-space mapping is undefined"],
+                [where.ObjectId ?? string.Empty, "its a:chExt gives §9.1's child-space mapping no finite scale or takes its members out of reach of any page"],
                 where);
             return;
         }
@@ -856,13 +884,19 @@ internal sealed class ShapeFramePainter
             return;
         }
 
+        if (member.AsChart(_frame) is { } chart)
+        {
+            Chart(chart, member.Transform, turned, toGroup, where);
+            return;
+        }
+
         if (member.Content is null)
         {
-            // A chart, a diagram, an embedded object or ink: FS-19's scope table gives each to another
+            // A diagram, a slicer, an embedded object or ink: FS-19's scope table gives each to another
             // module, and none of them reaches inside a group.
             Warn(
                 ShapeWarnings.FrameSkipped,
-                [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture nor a group, and no other kind is drawn there"],
+                [where.ObjectId ?? string.Empty, "it is a member of a group and neither a shape, a connector, a picture, a chart nor a group, and no other kind is drawn there"],
                 where);
             Emit(FeatureStatus.Unsupported, where, UndrawnMemberDetail);
             return;
@@ -969,7 +1003,46 @@ internal sealed class ShapeFramePainter
         if (PictureFramePainter.PlanIn(
             picture, PictureBox.Of(box, transform, turned), _extentKnown, where, sources, _report) is { } plan)
         {
-            _ops.Add(new ShapePictureOp(plan));
+            _ops.Add(new ShapePictureOp(plan, Bounds(new IrRect(0.0, 0.0, box.W, box.H), PictureBox.Of(box, transform, turned).Place)));
+        }
+    }
+
+    /// <summary>
+    /// One chart standing in the group (§9.3): laid out in the box §9.1 maps it to, and moved to where the
+    /// turns and mirrors around it take that box's centre.
+    /// </summary>
+    /// <remarks>
+    /// <b>The chart itself is never turned or mirrored</b>, by a group or by its own <c>xdr:xfrm</c>.
+    /// Measured at 45°, 60°, 90°, 120°, 180°, 270° and 30°, under both mirrors and in a mirrored group
+    /// inside a group: its box keeps its width and its height, and only its centre moves. What it reports is
+    /// its own, under its own name; a chart nobody drew keeps FS-05 §12's sentence.
+    /// </remarks>
+    private void Chart(
+        DrawingFrame chart,
+        ModelShapeTransform? transform,
+        ShapeTransform turned,
+        ShapeTransform toGroup,
+        ReportLocation where)
+    {
+        if (transform is not { Offset: { } offset, Extent: { } extent })
+        {
+            Warn(
+                ShapeWarnings.FrameSkipped,
+                [where.ObjectId ?? string.Empty, "it states no xdr:xfrm/a:off and a:ext, so §9.1 gives it no box in the group's child space"],
+                where);
+            Emit(FeatureStatus.Skipped, where, NoMemberBoxDetail);
+            return;
+        }
+
+        IrRect box = Bounds(new IrRect(offset.XEmu, offset.YEmu, extent.XEmu, extent.YEmu), toGroup);
+        (double x, double y) = turned.Apply(box.X + (box.W / 2.0), box.Y + (box.H / 2.0));
+        IrRect placed = box with { X = x - (box.W / 2.0), Y = y - (box.H / 2.0) };
+
+        if (placed.W > 0.0
+            && placed.H > 0.0
+            && _charts?.Painter.Plan(new ChartFramePlanRequest(_charts.Sheet, chart, placed, where)) is { } plan)
+        {
+            _ops.Add(new ShapePictureOp(plan, placed));
         }
     }
 
@@ -978,7 +1051,7 @@ internal sealed class ShapeFramePainter
         + "OPEN-50's reading from a top-level frame to a nested one.";
 
     private const string UndrawnMemberDetail =
-        "§9: a member of the group is a chart, a diagram, an embedded object or ink, and layer 7 draws "
+        "§9: a member of the group is a diagram, a slicer, an embedded object or ink, and layer 7 draws "
         + "none of these inside a group, so nothing is drawn for it.";
 
     private const string NoMemberBoxDetail =
@@ -1319,7 +1392,7 @@ internal sealed class ShapeFramePainter
     /// <remarks>
     /// FS-19 <b>OPEN-39 (i)</b>. A stop whose colour names nothing — a <c>phClr</c> no reference
     /// filled, or a colour the reader could not resolve and reported with W2002 — contributes no
-    /// colour, OPEN-26's disposition for every colour element, rather than a black nobody wrote; and
+    /// colour, as every colour element that names nothing does, rather than a black nobody wrote; and
     /// a <c>@pos</c> outside <c>ST_PositiveFixedPercentage</c>'s 0–100000 names no point on the band
     /// and is dropped, FS-01 <b>OPEN-29 (e)</b>'s reading for a cell stop. <see cref="Colour"/>
     /// records what each colour cost on the way.
@@ -1374,7 +1447,9 @@ internal sealed class ShapeFramePainter
                     Note(Rule.GradientContour, FeatureStatus.Approximated);
                 }
 
-                return new GradientBandLayout.Concentric(Insets(path.FillToRect));
+                // Measured: without an a:fillToRect the first colour sits in the middle (OPEN-39 (h)).
+                return new GradientBandLayout.Concentric(
+                    path.FillToRect is null ? new GradientInsets(0.5, 0.5, 0.5, 0.5) : Insets(path.FillToRect));
 
             default:
                 return new GradientBandLayout.Linear(0.0, Scaled: false);
@@ -1416,8 +1491,8 @@ internal sealed class ShapeFramePainter
 
     /// <summary>
     /// An <c>a:fillToRect</c> or <c>a:tileRect</c> as fractions — or no inset at all where the
-    /// element is absent (FS-19 <b>OPEN-39 (h)</b>), which is <c>CT_RelativeRect</c>'s own default
-    /// for each of its four attributes.
+    /// element is absent, which is <c>CT_RelativeRect</c>'s own default for each of its four
+    /// attributes.
     /// </summary>
     private static GradientInsets Insets(GradientRectangle? rectangle)
     {
@@ -1511,9 +1586,8 @@ internal sealed class ShapeFramePainter
     /// <summary>§5's table: the stroke an <c>a:ln</c> states, or null for no stroke.</summary>
     private ShapeStrokeStyle? Stroke(ShapeLine? line, ReportLocation where)
     {
-        // §5's fourth row: "`a:ln` absent and `lnRef/@idx` 0 or absent - no line", and its fifth:
-        // "`a:noFill` inside `a:ln`, or an `a:ln` with no fill child at all - no stroke, whatever
-        // `@w` says". Both are measured and both are this branch.
+        // §5: what an `a:ln` leaves out is the style's, and the reader has put the two together. So a line
+        // without a fill here has none in either, and it draws no stroke whatever its width.
         if (line is null || line.Fill is null or ShapeFill.NoFill)
         {
             return null;
@@ -1552,8 +1626,8 @@ internal sealed class ShapeFramePainter
 
         return new ShapeStrokeStyle(
             rgba,
-            widthPt,
-            Dash(line.Dash, widthPt, where),
+            widthPt == 0.0 ? HairlinePt : widthPt,
+            Dash(line.Dash, line.Cap, widthPt, where),
             Cap(line.Cap),
             Join(line.Join),
             End(line.Head),
@@ -1570,19 +1644,19 @@ internal sealed class ShapeFramePainter
     /// gap of zero hides nothing, so this is a representability guard and not a deviation — §5's
     /// prose carries it.
     /// </remarks>
-    private ImmutableArray<double> Dash(LineDash? dash, double widthPt, ReportLocation where)
+    private ImmutableArray<double> Dash(LineDash? dash, LineCap? cap, double widthPt, ReportLocation where)
     {
         ImmutableArray<double> stated = Stated(dash, widthPt, where);
-
-        foreach (double entry in stated)
+        if (!stated.Any(static entry => entry > 0.0))
         {
-            if (entry > 0.0)
-            {
-                return stated;
-            }
+            return [];
         }
 
-        return [];
+        // §5.1: a round or a square cap adds half a width at both ends of every dash, and Excel takes it
+        // out of the dash again, so that the pattern keeps its length.
+        return cap is LineCap.Round or LineCap.Square
+            ? [.. stated.Select((entry, at) => at % 2 == 0 ? Math.Max(0.0, entry - widthPt) : entry + widthPt)]
+            : stated;
     }
 
     /// <summary>§5.1's array as the file states it, before <see cref="Dash"/>'s zero guard.</summary>
@@ -1591,26 +1665,14 @@ internal sealed class ShapeFramePainter
         switch (dash)
         {
             case LineDash.Preset preset when ShapeStyleTables.TryDash(preset.Value, out ImmutableArray<double> multiples):
-                if (multiples.IsEmpty)
-                {
-                    // §5.1's own row for `solid`: "no dash - the stroke is continuous, and no `d`
-                    // is emitted". That is exactly what is drawn, so nothing is approximated and
-                    // W4206 is not raised: its template says the stroke was "drawn with its
-                    // measured array", and a template naming an array for a preset whose measured
-                    // array is empty is the false sentence FS-19's Warning-codes section forbids.
-                    return [];
-                }
-
-                Note(Rule.DashPreset, FeatureStatus.Approximated);
-                Warn(ShapeWarnings.DashPhaseNotDerived, [preset.Value], where);
+                // §5.1: the arrays, the phase and the caps are all Excel's, so nothing is approximated.
                 return Multiplied(multiples, widthPt);
 
             case LineDash.Preset other:
-                // A `@val` outside `ST_PresetLineDashVal`. §5.1 measured the eleven the type admits
-                // and states no array for a twelfth, so the stroke is continuous and the code says
-                // the preset was not drawn from an array.
+                // A `@val` outside `ST_PresetLineDashVal`: §5.1 states no array for a twelfth, so the
+                // stroke is continuous and the code says so.
                 Note(Rule.DashPreset, FeatureStatus.Approximated);
-                Warn(ShapeWarnings.DashPhaseNotDerived, [other.Value], where);
+                Warn(ShapeWarnings.DashPresetUnknown, [other.Value], where);
                 return [];
 
             case LineDash.Custom custom:
@@ -1783,13 +1845,12 @@ internal sealed class ShapeFramePainter
 
     private static IrLineJoin Join(LineJoinKind? join) => join switch
     {
-        LineJoinKind.Round => IrLineJoin.Round,
+        // Its `@lim` is read and dropped (§5 rule 1).
+        LineJoinKind.Miter => IrLineJoin.Miter,
         LineJoinKind.Bevel => IrLineJoin.Bevel,
 
-        // `a:miter`, and the absent case. §5 maps the three elements and states nothing for a line
-        // that names none of them; what is emitted then is the op's own default, which FS-08 §3.1
-        // makes `miter`. Its `@lim` is read and dropped either way (§5 rule 1).
-        _ => IrLineJoin.Miter,
+        // `a:round`, and a line that names no join, whose corners Excel rounds.
+        _ => IrLineJoin.Round,
     };
 
     /// <summary>§3's flip and rotation for one shape, composed onto the chain it sits in.</summary>
@@ -2124,8 +2185,8 @@ internal sealed class ShapeFramePainter
             "§2.3 rule 7: a guide of this shape's geometry could not be evaluated, so the whole "
             + "outline is dropped rather than half of it; W4210 names the rule that refused.",
         Rule.DegenerateGroup =>
-            "§9.1: the group's a:chExt has no extent on one axis, so the child-space mapping is "
-            + "undefined and neither the group nor its members are drawn.",
+            "§9.1: the group's a:chExt gives the child-space mapping no finite scale or takes its members "
+            + "out of reach of any page, so neither the group nor its members are drawn.",
         Rule.NoChildSpace =>
             "§9.1: the group does not state both a:chOff and a:chExt, and §9.1 states its members' "
             + "mapping over those two together, so no member of it is placed and none is drawn "
@@ -2140,12 +2201,12 @@ internal sealed class ShapeFramePainter
             + "(OPEN-39).",
         Rule.GradientContour =>
             "§4: an a:path gradient whose @path is not rect is banded on rect's concentric rectangles "
-            + "toward its a:fillToRect, because ECMA-376 names a circular or a shape-following path "
-            + "and states no geometry for either (OPEN-39).",
+            + "toward its a:fillToRect, where Excel paints circles round the middle or follows the "
+            + "outline (OPEN-39).",
         Rule.GradientTile =>
-            "§4: the a:tileRect is laid once and not repeated across the shape's box, which ECMA-376 "
-            + "tiles it over with an @flip this front does not read; the box beyond the tile takes the "
-            + "end bands' colours, and a tile with no area is replaced by the box (OPEN-39).",
+            "§4: the a:tileRect is laid once and not repeated across the shape's box, where Excel puts "
+            + "mirrored copies beside it; the box beyond the tile takes the end bands' colours, and a "
+            + "tile with no area is replaced by the box (OPEN-39).",
         Rule.Gradient => GradientSentence,
         Rule.Pattern =>
             "§4.1: a:pattFill is blended flat at its measured coverage — out = fg×c + bg×(1−c) per "
@@ -2158,14 +2219,13 @@ internal sealed class ShapeFramePainter
             + "the dash is dropped and the stroke is drawn continuous at its stated width (OPEN-38).",
         Rule.LineGradient =>
             "§5: a:gradFill inside a:ln is drawn as one solid colour — FS-01 §6.5's M1 rule, the "
-            + "stops interpolated at position 0.5 — because §5 states no rule for a gradient line "
-            + "(OPEN-40).",
+            + "stops interpolated at position 0.5 — because an IR stroke has one colour (OPEN-40).",
         Rule.Arrowhead =>
             "§5.2: the line end is drawn from §5.3's outline table; W4207 carries which of the two "
             + "arms this frame reached.",
         Rule.DashPreset =>
-            "§5.1: a:prstDash is drawn with its measured array, and the dash phase and the cap "
-            + "interaction the array leaves open are not re-derived.",
+            "§5.1: the a:prstDash/@val is none of the eleven the schema lists, so the stroke is drawn "
+            + "continuous.",
         Rule.CompoundLine =>
             "§5: @cmpd other than sng, or @algn=\"in\", is drawn as one centred stroke at the "
             + "stated width.",
@@ -2180,8 +2240,8 @@ internal sealed class ShapeFramePainter
             + "a:fillRef / a:lnRef that brought the template in stated no colour of its own. The "
             + "element names no colour and nothing is painted for it.",
         Rule.ColorTransform =>
-            "§4: a colour of this frame carries a child transform FS-01 §6.7.2 gives no formula "
-            + "for, so the colour is the one the remaining transforms produced.",
+            "§4: a colour of this frame carries a child transform with no value or no rule (FS-01 "
+            + "§6.7.2), so the colour is the one the remaining transforms produced.",
         Rule.Adjust =>
             "§2.3 rule 2: an a:avLst entry states a formula rather than a literal, so the preset's "
             + "own default adjust value is drawn.",
@@ -2334,3 +2394,8 @@ internal enum ShapeFrameSkip
     /// <summary>The rectangle has no area on one axis, so it covers no part of any page.</summary>
     NoArea,
 }
+
+/// <summary>What the charts standing in a sheet's groups are drawn with (FS-19 §9.3).</summary>
+/// <param name="Sheet">The sheet.</param>
+/// <param name="Painter">The run's chart painter, the one an anchored chart goes to.</param>
+internal sealed record GroupedCharts(Sheet Sheet, IChartFramePainter Painter);

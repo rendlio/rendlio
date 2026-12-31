@@ -120,91 +120,73 @@ internal static class AnchorGeometry
     }
 
     /// <summary>
-    /// Whether an anchor's own markup leaves its rectangle no area on one axis, whatever the grid
-    /// is.
+    /// Which sides of an anchor's rectangle its own markup makes nought, whatever the grid is: an
+    /// <c>xdr:ext</c> of zero, or two corners in one column at one offset, or in one row at one offset.
     /// </summary>
     /// <param name="anchor">An anchor <see cref="StatesRectangle"/> accepts.</param>
-    /// <returns>
-    /// <see langword="true"/> for an <c>xdr:ext</c> of zero on either axis, and for a two-cell
-    /// anchor whose two corners name one column at one offset, or one row at one offset — the shapes
-    /// in which <see cref="Rect"/>'s rectangle has no width or no height under every grid.
-    /// </returns>
+    /// <returns>Whether it states no width, and whether it states no height.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <b>The half of "no area" the markup alone decides.</b> The other half is two corners in
-    /// different cells whose span the grid collapses — a hidden row or a zero-width column between
-    /// them, or an offset that reaches exactly the next cell's edge — and only
-    /// <see cref="SheetAxisMetrics"/> can see it. A run that measures no grid therefore treats such a
-    /// frame as one with area, which is FS-09 §5's stated narrowing and not this method's oversight.
+    /// <b>This is how Excel stores a level or an upright line</b>, and it prints the line (FS-19 §10.1). A
+    /// rectangle whose rows or columns are all hidden is another thing: only the grid sees that one, and
+    /// Excel prints nothing for it.
     /// </remarks>
-    internal static bool StatesNoArea(DrawingAnchor anchor)
+    internal static (bool Width, bool Height) FlatSides(DrawingAnchor anchor)
     {
         ArgumentNullException.ThrowIfNull(anchor);
 
         return anchor switch
         {
             { Kind: DrawingAnchorKind.TwoCell, From: { } from, To: { } to } =>
-                (from.Col1 == to.Col1 && from.ColOffsetEmu == to.ColOffsetEmu)
-                || (from.Row1 == to.Row1 && from.RowOffsetEmu == to.RowOffsetEmu),
+                (from.Col1 == to.Col1 && from.ColOffsetEmu == to.ColOffsetEmu,
+                    from.Row1 == to.Row1 && from.RowOffsetEmu == to.RowOffsetEmu),
             { Kind: DrawingAnchorKind.OneCell or DrawingAnchorKind.Absolute, Extent: { } extent } =>
-                extent.XEmu == 0 || extent.YEmu == 0,
-            _ => false,
+                (extent.XEmu == 0, extent.YEmu == 0),
+            _ => (false, false),
         };
     }
 
     /// <summary>
-    /// The cells a <see cref="Rect"/> covers — what FS-03 §4.2(e)'s "a drawing anchor rectangle
-    /// intersects it" is asked of.
+    /// The cells a frame counts for — what FS-03 §4.2(e)'s "a drawing anchor rectangle intersects it" is
+    /// asked of.
     /// </summary>
-    /// <param name="rect">A rectangle in sheet space, from <see cref="Rect"/>.</param>
+    /// <param name="rect">A rectangle in sheet space: <see cref="Rect"/>'s, or its turned bounds.</param>
     /// <param name="metrics">The sheet's cumulative column and row offsets.</param>
     /// <returns>
-    /// The rectangle of cells, clamped to the addressable sheet, or <see langword="null"/> when it
-    /// intersects none — because the frame has no area on one of the two axes, or because the
-    /// sheet has no column of any width or no row of any height for it to overlap.
+    /// The rectangle of cells, clamped to the addressable sheet, or <see langword="null"/> for a point, and
+    /// on a sheet that has no column of any width or no row of any height for it to stand in.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="metrics"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <para>
-    /// <b>Half-open, on both axes — FS-03 OPEN-49.</b> A cell spans
-    /// <c>[left, left + width)</c>, so a frame whose right edge falls exactly on a column's left
-    /// edge does not cover that column. That is the reading every <c>xdr:twoCellAnchor</c> Excel
-    /// writes depends on: a picture ending at <c>xdr:to</c> column 6 with <c>colOff="0"</c> covers
-    /// columns up to 5 and not 6, because its rectangle stops where column 6 begins. §4.2(e) says
-    /// "intersects", and a zero-area overlap is not one — the rule and the arithmetic agree, but
-    /// §4.2 states neither, so the row records it.
-    /// </para>
-    /// <para>
-    /// <b>A frame with no area contributes nothing</b>, by the same sentence: a rectangle of zero
-    /// width or zero height intersects no cell at all. That covers both a degenerate
-    /// <c>xdr:ext</c> and a <c>xdr:twoCellAnchor</c> whose two corners coincide.
+    /// <b>Closed at the far edge, and measured (FS-03 §4.2).</b> A frame that ends exactly where a
+    /// column begins counts that column too: a two-cell anchor's <c>xdr:to</c> cell is printed whatever its
+    /// offset is, and Excel takes the same cell for a frame that gets there by its size. A level line has a
+    /// row and an upright one a column, so each of them extends the printed sheet, whether or not it paints
+    /// anything; a point does not.
     /// </para>
     /// <para>
     /// <b>Clamped, not dropped, past the sheet's edges — and clamped to the outermost column and
     /// row that have any extent (FS-03 OPEN-52).</b> §4.1 clamps a rectangle to XFD / 1 048 576 and
-    /// this is the same answer for almost the same reason: the grid ends there, so a frame hanging
-    /// past it covers the last column and row and nothing beyond — except that the last column and
-    /// row of a sheet may have no extent of their own, and the paragraph above says a frame covers
-    /// nothing of those. So the clamp names the last column with width and the last row with
-    /// height, which on any sheet whose grid reaches its far edge is XFD and 1 048 576 and nothing
-    /// else. The distinction is not academic: one <c>&lt;col min="1" max="16384" hidden="1"/&gt;</c>
-    /// or one <c>sheetFormatPr/@zeroHeight</c> puts an <em>ordinary</em> frame past the end of an
-    /// axis at the sheet origin, and the clamp would then answer with the last addressable index
-    /// for a picture in the corner.
+    /// this is the same answer: the grid ends there, so a frame hanging past it covers the last column and
+    /// row and nothing beyond. The last column and row of a sheet may have no extent of their own, so the
+    /// clamp names the last column with width and the last row with height, which on any sheet whose grid
+    /// reaches its far edge is XFD and 1 048 576 and nothing else. The distinction is not academic: one
+    /// <c>&lt;col min="1" max="16384" hidden="1"/&gt;</c> or one <c>sheetFormatPr/@zeroHeight</c> puts an
+    /// <em>ordinary</em> frame past the end of an axis at the sheet origin, and the clamp would then answer
+    /// with the last addressable index for a picture in the corner.
     /// </para>
     /// <para>
-    /// <b>An axis with no extent at all is covered by nothing</b>, by the same sentence again: if
-    /// every column is hidden there is no column the frame overlaps by more than zero points, so
-    /// it intersects no cell and contributes no rectangle. The frame is still read, still on the
-    /// model, and still there for a renderer; what it does not do is extend a printed extent
-    /// through cells that have no extent to print.
+    /// <b>An axis with no extent at all is covered by nothing</b>: if every column is hidden there is no
+    /// column to print, so the frame extends no printed extent. It is still read, still on the model, and
+    /// still there for a renderer.
     /// </para>
     /// </remarks>
     internal static CellRange? Cells(IrRect rect, SheetAxisMetrics metrics)
     {
         ArgumentNullException.ThrowIfNull(metrics);
 
-        if (rect.W <= 0.0 || rect.H <= 0.0 || !double.IsFinite(rect.W) || !double.IsFinite(rect.H))
+        if ((rect.W <= 0.0 && rect.H <= 0.0) || !double.IsFinite(rect.W) || !double.IsFinite(rect.H))
         {
             return null;
         }
@@ -217,14 +199,33 @@ internal static class AnchorGeometry
             return null;
         }
 
-        // The last covered cell is the one holding the point just inside the far edge. Asking for
-        // the edge itself would take the neighbour whenever the edge lands exactly on a boundary,
-        // which is the half-open rule stated as arithmetic. The step is far below a pixel and far above
-        // what adding up a thousand rows loses.
-        int lastColumn = Math.Max(firstColumn, metrics.ColumnAt(rect.X + rect.W - Hairline));
-        int lastRow = Math.Max(firstRow, metrics.RowAt(rect.Y + rect.H - Hairline));
+        // The cell that holds the far edge itself. The step is far below a pixel and far above what adding
+        // up a thousand rows loses, so a frame that ends on a boundary is past it and not short of it.
+        int lastColumn = Math.Max(firstColumn, metrics.ColumnAt(rect.X + rect.W + Hairline));
+        int lastRow = Math.Max(firstRow, metrics.RowAt(rect.Y + rect.H + Hairline));
 
         return new CellRange(new CellRef(firstRow, firstColumn), new CellRef(lastRow, lastColumn));
+    }
+
+    /// <summary>The cells one frame counts for (<see cref="Cells"/>), its turn included.</summary>
+    /// <param name="frame">The frame.</param>
+    /// <param name="metrics">The sheet's cumulative column and row offsets.</param>
+    /// <returns>
+    /// The cells, or <see langword="null"/> for a frame that is a point or lies over nothing but hidden rows
+    /// or columns: Excel does not print it (FS-19 §10.1), and the sheet ends where it would without it.
+    /// </returns>
+    /// <remarks>A turned frame counts for the cells its corners reach, not for its anchor's (measured).</remarks>
+    internal static CellRange? CellsOf(DrawingFrame frame, SheetAxisMetrics metrics)
+    {
+        if (Rect(frame.Anchor, metrics) is not { } rect)
+        {
+            return null;
+        }
+
+        (bool flatWidth, bool flatHeight) = FlatSides(frame.Anchor);
+        return (rect.W <= 0.0 && !flatWidth) || (rect.H <= 0.0 && !flatHeight)
+            ? null
+            : Cells(TurnedBox.Bounds(rect, ShapeFramePainter.Rotation(frame)), metrics);
     }
 
     /// <summary>§14's <c>pt = emu / 12700.0</c>.</summary>
@@ -344,8 +345,7 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
             }
 
             metrics ??= SheetAxisMetrics.For(sheet, _normalFace, normalSizePt);
-            if (AnchorGeometry.Rect(frame.Anchor, metrics) is { } rect
-                && AnchorGeometry.Cells(rect, metrics) is { } cells)
+            if (AnchorGeometry.CellsOf(frame, metrics) is { } cells)
             {
                 blocks.Add(cells);
             }

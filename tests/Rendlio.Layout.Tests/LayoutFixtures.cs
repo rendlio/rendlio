@@ -568,15 +568,15 @@ internal static class LayoutFixtures
 
     /// <summary>
     /// §4.2's answer for <see cref="DrawingExtent"/> with clause (e) answered by
-    /// <see cref="DrawingAnchorBounds"/>: <c>A1:M17</c>.
+    /// <see cref="DrawingAnchorBounds"/>: <c>A1:N17</c>.
     /// </summary>
     /// <remarks>
-    /// Both far edges are a frame's, and two different ones: the two-cell anchor owns column M, and the
-    /// absolute anchor owns row 17, into which it reaches by a point. The data block sits strictly inside, so neither edge can be produced
-    /// by (a).
+    /// Both far edges are a frame's, and two different ones: the two-cell anchor owns column N, and the
+    /// absolute anchor owns row 17, into which it reaches by a point. The data block sits strictly inside, so neither edge can
+    /// be produced by (a).
     /// </remarks>
     internal static CellRange DrawingExtentExpected { get; } =
-        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 17, Col1: 13));
+        new(new CellRef(Row1: 1, Col1: 1), new CellRef(Row1: 17, Col1: 14));
 
     /// <summary>The sheet a fixture declares.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
@@ -856,8 +856,8 @@ internal static class LayoutFixtures
         Drawings:
         [
             // §14 bullet 2 — twoCellAnchor. from K8, to N12 with both offsets zero, so the
-            // rectangle stops where column N and row 12 begin: it covers K8:M11. That last step is
-            // the half-open reading FS-03 OPEN-49 records, and the one this frame is here to hold.
+            // rectangle stops where column N and row 12 begin, and counts for both: K8:N12. That last step
+            // is Excel's (FS-03 §4.2), and the one this frame is here to hold.
             new DrawingFrame(
                 DrawingFrameKind.Picture,
                 GraphicFrameContent.None,

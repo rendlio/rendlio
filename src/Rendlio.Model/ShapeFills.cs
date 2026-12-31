@@ -102,12 +102,10 @@ public abstract record ShapeFill
     /// <param name="Color">
     /// The colour, resolved; <c>a:alpha</c> is already in <see cref="Rgba.A"/>. <b>Nullable, and
     /// the null is load-bearing</b>: it means the element was <em>there</em> and its colour named
-    /// nothing this module can resolve — an <c>a:scrgbClr</c>, an <c>a:hslClr</c> or an
-    /// <c>a:prstClr</c> (FS-19 <b>OPEN-26</b>), an <c>a:schemeClr</c> whose <c>@val</c> names no
-    /// slot (<b>OPEN-25</b>) or one the theme leaves unset, or a malformed <c>a:srgbClr/@val</c>.
-    /// Each of those took its own <b>W2002</b> as it was read and contributed no colour, and
-    /// OPEN-26 states the consequence outright: "a shape whose only fill is one of them is drawn
-    /// with no fill". A substituted black would be the one answer no document states, and would be
+    /// nothing this module can resolve — an <c>a:schemeClr</c> whose <c>@val</c> names no slot or one
+    /// the theme leaves unset, a preset name outside <c>ST_PresetColorVal</c>, or a value outside its
+    /// own type. Each of those took its own <b>W2002</b> as it was read and contributed no colour, so a
+    /// shape whose only fill is one of them is drawn with no fill. A substituted black would be the one answer no document states, and would be
     /// byte-identical to the record a file spelling <c>&lt;a:srgbClr val="000000"/&gt;</c> produces
     /// — so the painter could not tell them apart and FS-19's own row would be unimplementable.
     /// </param>
@@ -125,7 +123,7 @@ public abstract record ShapeFill
     /// <param name="Shading">
     /// <c>a:lin</c> or <c>a:path</c>, or <see langword="null"/> when the fill states neither.
     /// </param>
-    /// <param name="RotateWithShape"><c>@rotWithShape</c>; the schema default is <see langword="true"/>.</param>
+    /// <param name="RotateWithShape"><c>@rotWithShape</c>. An absent one is <see langword="true"/>, as measured (FS-19 OPEN-39 (b)); the schema states no default.</param>
     /// <param name="TileRect"><c>a:tileRect</c>, or null when the fill states none.</param>
     /// <remarks>
     /// The stops keep document order because that is what the file states; §4's banding interpolates

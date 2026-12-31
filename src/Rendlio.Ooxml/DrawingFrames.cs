@@ -76,6 +76,11 @@ public static class DrawingFrames
         + "FS-03 §12 paints no SmartArt diagram at this milestone, so the area it occupies is left "
         + "as the sheet beneath it renders.";
 
+    private const string SlicerDetail =
+        "A slicer or a timeline is present and is not drawn (FS-03 §14): its buttons are absent from the "
+        + "page, and so is the text box that the file holds in its place for programs that know "
+        + "neither. The table or the pivot table it filters is printed as it is filtered.";
+
     private const string FormControlDetail =
         "A native form control — a button, a check box, a list box — is present and is not drawn "
         + "(FS-03 §14). FS-01 §2.4 records the control's properties part and never opens it, and "
@@ -203,6 +208,10 @@ public static class DrawingFrames
                 report.Add(Features.F_LAY_Smartart, status, where, Detail(frame));
                 break;
 
+            case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.Slicer:
+                report.Add(Features.F_LAY_Slicer, status, where, Detail(frame));
+                break;
+
             case DrawingFrameKind.GraphicFrame:
             case DrawingFrameKind.ContentPart:
             case DrawingFrameKind.Unknown:
@@ -225,7 +234,7 @@ public static class DrawingFrames
         // this is called only where its result is spent. Their strings went with the rows — a
         // picture's three byte-source wordings to Rendlio.Layout.PictureFramePainter, which chooses
         // between them off the same DrawingFrame.Source.
-        _ => SmartArtDetail,
+        _ => frame.Graphic == GraphicFrameContent.Slicer ? SlicerDetail : SmartArtDetail,
     };
 
     /// <summary>

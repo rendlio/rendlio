@@ -123,13 +123,15 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
     /// <param name="groupBox"><c>a:off</c>/<c>a:ext</c> — the group's box in its parent's space.</param>
     /// <param name="transform">The mapping, or <see cref="Identity"/> on a degenerate child space.</param>
     /// <returns>
-    /// <see langword="false"/> when either <c>chExt</c> side is zero, which FS-19 §9.1 makes the
-    /// group and its members <c>skipped</c> with W4211 rather than a division by zero, and when the
-    /// mapping takes a member farther than <see cref="PageReach.FarthestPt"/>.
+    /// <see langword="false"/> when the scale of either side is not a finite number, and when the
+    /// mapping takes a member farther than <see cref="PageReach.FarthestPt"/>: FS-19 §9.1 makes the
+    /// group and its members <c>skipped</c> with W4211.
     /// </returns>
     /// <remarks>
     /// FS-19 §9.1's two lines, verbatim:
-    /// <c>x_group = off.x + (x_child − chOff.x) × (ext.cx / chExt.cx)</c> and the same in y.
+    /// <c>x_group = off.x + (x_child − chOff.x) × (ext.cx / chExt.cx)</c> and the same in y. Along a
+    /// <c>chExt</c> side of nought the members keep their own size, one EMU for one: that is how Excel
+    /// prints a group of level lines.
     /// </remarks>
     internal static bool TryChildSpace(
         IrRect childOffset,
@@ -138,13 +140,8 @@ internal readonly record struct ShapeTransform(double A, double B, double C, dou
     {
         transform = Identity;
 
-        if (childOffset.W == 0.0 || childOffset.H == 0.0)
-        {
-            return false;
-        }
-
-        double sx = groupBox.W / childOffset.W;
-        double sy = groupBox.H / childOffset.H;
+        double sx = childOffset.W == 0.0 ? 1.0 / AnchorGeometry.EmuPerPoint : groupBox.W / childOffset.W;
+        double sy = childOffset.H == 0.0 ? 1.0 / AnchorGeometry.EmuPerPoint : groupBox.H / childOffset.H;
 
         ShapeTransform mapped = new(
             sx,

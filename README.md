@@ -61,6 +61,7 @@ What does not work yet, or is not built:
   number formats that a rule sets. Still left out are the icon sets of stars, triangles and boxes, rules
   that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
   own. The report names each;
+- slicers and timelines are not drawn, and the report of the current source names each;
 - EMF and WMF pictures are not drawn; their place stays empty, and the report names them. The same goes
   for embedded objects and ActiveX controls, which nearly always show themselves by such a picture, and
   for check boxes, buttons and the other form controls;

@@ -236,73 +236,87 @@ public sealed class AnchorGeometryTests
     ];
 
     /// <summary>
-    /// The half of "no area" the markup decides, checked against the rectangle a grid with every
-    /// column and row open gives the same anchor.
+    /// Which sides the markup itself makes nought — how a level or an upright line is stored — and which only
+    /// look that way: one column at two offsets, two columns at one offset, and a stated size with area.
     /// </summary>
-    /// <remarks>
-    /// On this grid nothing collapses, so a rectangle has no area exactly when the markup says so —
-    /// which is what makes each row a claim about <see cref="AnchorGeometry.StatesNoArea"/> and not
-    /// about the grid. The four collapsed rows are the shapes the method names; the three that keep
-    /// their area are the near misses — one column at two offsets, two columns at one offset, and a
-    /// stated size with area.
-    /// </remarks>
     /// <param name="anchor">The anchor.</param>
-    /// <param name="collapsed">Whether its rectangle has no area on one axis.</param>
+    /// <param name="width">Whether it states no width.</param>
+    /// <param name="height">Whether it states no height.</param>
     [Theory]
-    [MemberData(nameof(Collapsing))]
-    public void A_rectangle_the_markup_collapses_is_named_without_a_grid(DrawingAnchor anchor, bool collapsed)
+    [MemberData(nameof(Flat))]
+    public void A_side_the_markup_makes_nought_is_named_without_a_grid(DrawingAnchor anchor, bool width, bool height)
     {
         IrRect rect = Rect(anchor);
-        (rect.W == 0.0 || rect.H == 0.0).ShouldBe(collapsed, "the grid here collapses nothing");
+        (rect.W == 0.0, rect.H == 0.0).ShouldBe((width, height), "the grid here collapses nothing");
 
-        AnchorGeometry.StatesNoArea(anchor).ShouldBe(collapsed);
+        AnchorGeometry.FlatSides(anchor).ShouldBe((width, height));
     }
 
-    /// <summary>The rows for <see cref="A_rectangle_the_markup_collapses_is_named_without_a_grid"/>.</summary>
-    public static TheoryData<DrawingAnchor, bool> Collapsing => new()
+    /// <summary>The rows for <see cref="A_side_the_markup_makes_nought_is_named_without_a_grid"/>.</summary>
+    public static TheoryData<DrawingAnchor, bool, bool> Flat => new()
     {
-        { TwoCell(new DrawingAnchorCell(3, 9_525, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), true },
-        { TwoCell(new DrawingAnchorCell(2, 0, 4, 19_050), new DrawingAnchorCell(7, 0, 4, 19_050)), true },
-        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(0, 254_000)), true },
-        { new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0, 0), new EmuVector(254_000, 0)), true },
-        { TwoCell(new DrawingAnchorCell(3, 0, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), false },
-        { TwoCell(Cell(3, 2), Cell(4, 6)), false },
-        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(254_000, 127_000)), false },
+        { TwoCell(new DrawingAnchorCell(3, 9_525, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), true, false },
+        { TwoCell(new DrawingAnchorCell(2, 0, 4, 19_050), new DrawingAnchorCell(7, 0, 4, 19_050)), false, true },
+        { TwoCell(Cell(3, 2), Cell(3, 2)), true, true },
+        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(0, 254_000)), true, false },
+        { new DrawingAnchor(DrawingAnchorKind.Absolute, null, null, new EmuVector(0, 0), new EmuVector(254_000, 0)), false, true },
+        { TwoCell(new DrawingAnchorCell(3, 0, 2, 0), new DrawingAnchorCell(3, 9_525, 6, 0)), false, false },
+        { TwoCell(Cell(3, 2), Cell(4, 6)), false, false },
+        { new DrawingAnchor(DrawingAnchorKind.OneCell, Cell(2, 2), null, null, new EmuVector(254_000, 127_000)), false, false },
     };
 
     /// <summary>
-    /// The half the markup does not decide: two corners in different columns whose span the grid
-    /// hides has no width, and only the grid can say so.
+    /// A frame over nothing but a hidden column has no width either, but its markup states one: Excel prints
+    /// nothing for it, and it counts for no cell.
     /// </summary>
-    /// <remarks>
-    /// This is FS-09 §5's stated narrowing, pinned from the side that causes it: a diagnose measures
-    /// no grid, so it grades this frame where a conversion skips it. Asserted, so that a change that
-    /// started answering it from the markup — and so started guessing at a grid — has to move this.
-    /// </remarks>
     [Fact]
-    public void A_span_only_the_grid_collapses_is_not_named_without_a_grid()
+    public void A_frame_over_hidden_columns_alone_is_no_level_line_and_counts_for_no_cell()
     {
         DrawingAnchor anchor = TwoCell(Cell(3, 2), Cell(4, 6));
+        SheetAxisMetrics hidden = Metrics(hiddenColumn: 3);
 
-        AnchorGeometry.Rect(anchor, Metrics(hiddenColumn: 3)).ShouldNotBeNull().W.ShouldBe(0.0);
-        AnchorGeometry.StatesNoArea(anchor).ShouldBeFalse();
+        AnchorGeometry.Rect(anchor, hidden).ShouldNotBeNull().W.ShouldBe(0.0);
+        AnchorGeometry.FlatSides(anchor).ShouldBe((false, false));
+        AnchorGeometry.CellsOf(Frame(anchor), hidden).ShouldBeNull();
+        AnchorGeometry.CellsOf(Frame(anchor), Metrics()).ShouldBe(TestSheets.Range("C2", "D6"));
     }
 
     /// <summary>
-    /// §4.2(e)'s half-open reading — FS-03 OPEN-49 — on both axes and in both directions.
+    /// A turned frame counts for the cells its corners reach: a wide one that stands on its short side
+    /// reaches further down and less far across (measured, FS-03 §4.2).
     /// </summary>
+    [Fact]
+    public void A_turned_frame_counts_for_the_cells_its_corners_reach()
+    {
+        DrawingAnchor anchor = TwoCell(Cell(2, 10), Cell(4, 11));
+        DrawingFrame turned = Frame(anchor) with { Transform = new PictureTransform(45 * 60_000, false, false) };
+
+        CellRange level = AnchorGeometry.CellsOf(Frame(anchor), Metrics()).ShouldNotBeNull();
+        CellRange cells = AnchorGeometry.CellsOf(turned, Metrics()).ShouldNotBeNull();
+
+        level.ShouldBe(TestSheets.Range("B10", "D11"));
+
+        // Two columns by one row at 45°: its corners lie half of both sides' share above and below the middle.
+        double reach = ((2 * ColumnPt) + RowPt) * Math.Sqrt(0.5) / 2.0;
+        cells.From.Row1.ShouldBe(Metrics().RowAt((9.5 * RowPt) - reach));
+        cells.To.Row1.ShouldBe(Metrics().RowAt((9.5 * RowPt) + reach));
+        cells.To.Row1.ShouldBeGreaterThan(level.To.Row1);
+    }
+
+    /// <summary>§4.2(e): the cells a rectangle counts for, closed at both ends, as measured.</summary>
     /// <remarks>
-    /// Rows 1 and 2 are the pair the rule turns on: a rectangle ending exactly on column 3's left
-    /// edge covers columns 1–2, and the same rectangle one ulp wider reaches column 3. Row 3 is
-    /// the start edge, which is closed: a rectangle beginning exactly on a boundary covers the
-    /// column that begins there.
+    /// The first two rows are the pair the rule turns on: a rectangle that ends exactly on column 3's left
+    /// edge counts column 3, and one a hair narrower does not. The two flat rows are a level and an upright
+    /// line, which stand in a row and in a column.
     /// </remarks>
     [Theory]
-    [InlineData(0.0, 0.0, 2 * ColumnPt, 2 * RowPt, "A1", "B2")]
-    [InlineData(0.0, 0.0, 2.0001 * ColumnPt, 2.0001 * RowPt, "A1", "C3")]
-    [InlineData(ColumnPt, RowPt, ColumnPt, RowPt, "B2", "B2")]
+    [InlineData(0.0, 0.0, 2 * ColumnPt, 2 * RowPt, "A1", "C3")]
+    [InlineData(0.0, 0.0, 1.9999 * ColumnPt, 1.9999 * RowPt, "A1", "B2")]
+    [InlineData(ColumnPt, RowPt, ColumnPt / 2, RowPt / 2, "B2", "B2")]
     [InlineData(-100.0, -100.0, 50.0, 50.0, "A1", "A1")]
-    public void A_rectangle_covers_the_cells_it_overlaps_with_area(
+    [InlineData(0.0, 2.5 * RowPt, 1.5 * ColumnPt, 0.0, "A3", "B3")]
+    [InlineData(1.5 * ColumnPt, 0.0, 0.0, 1.5 * RowPt, "B1", "B2")]
+    public void A_rectangle_counts_for_the_cells_it_reaches(
         double x,
         double y,
         double width,
@@ -312,14 +326,12 @@ public sealed class AnchorGeometryTests
         AnchorGeometry.Cells(new IrRect(x, y, width, height), Metrics())
             .ShouldBe(TestSheets.Range(from, to));
 
-    /// <summary>A rectangle with no area on either axis intersects nothing (OPEN-49).</summary>
+    /// <summary>A point counts for no cell, and neither does a rectangle with no finite size.</summary>
     [Theory]
-    [InlineData(0.0, 10.0)]
-    [InlineData(10.0, 0.0)]
-    [InlineData(-1.0, 10.0)]
+    [InlineData(0.0, 0.0)]
     [InlineData(double.NaN, 10.0)]
     [InlineData(10.0, double.PositiveInfinity)]
-    public void A_rectangle_with_no_area_covers_nothing(double width, double height) =>
+    public void A_point_counts_for_no_cell(double width, double height) =>
         AnchorGeometry.Cells(new IrRect(0.0, 0.0, width, height), Metrics()).ShouldBeNull();
 
     /// <summary>
@@ -357,7 +369,7 @@ public sealed class AnchorGeometryTests
         metrics.ColumnOffsetPt(3).ShouldBe(ColumnPt, 1e-9);
         metrics.ColumnAt(ColumnPt).ShouldBe(3);
 
-        AnchorGeometry.Cells(new IrRect(0.0, 0.0, 2 * ColumnPt, RowPt), metrics)
+        AnchorGeometry.Cells(new IrRect(0.0, 0.0, 1.5 * ColumnPt, RowPt / 2), metrics)
             .ShouldBe(TestSheets.Range("A1", "C1"));
     }
 
@@ -401,11 +413,23 @@ public sealed class AnchorGeometryTests
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Rect(anchor, null!));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.Cells(new IrRect(0, 0, 1, 1), null!));
         Should.Throw<ArgumentNullException>(() => AnchorGeometry.StatesRectangle(null!));
-        Should.Throw<ArgumentNullException>(() => AnchorGeometry.StatesNoArea(null!));
+        Should.Throw<ArgumentNullException>(() => AnchorGeometry.FlatSides(null!));
         Should.Throw<ArgumentNullException>(() => SheetAxisMetrics.For(null!, LayoutEngineRun.NormalFace, 11.0));
         Should.Throw<ArgumentNullException>(() => SheetAxisMetrics.For(Sheet(), null!, 11.0));
         Should.Throw<ArgumentNullException>(() => new DrawingAnchorBounds(null!, 11.0));
     }
+
+    private static DrawingFrame Frame(DrawingAnchor anchor) => new(
+        DrawingFrameKind.Picture,
+        GraphicFrameContent.None,
+        anchor,
+        "Frame",
+        Hidden: false,
+        ChartPartName: null,
+        ImagePartName: null,
+        PictureSource.None,
+        Content: null,
+        PrintsWithSheet: true);
 
     private static DrawingAnchorCell Cell(int column, int row) => new(column, 0, row, 0);
 

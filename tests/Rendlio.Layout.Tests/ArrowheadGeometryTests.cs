@@ -399,7 +399,7 @@ public sealed class ArrowheadGeometryTests
     /// <summary>
     /// A head placed at a line's end — <see cref="Arrowhead.OverhangPt"/> applied first, then
     /// <see cref="ArrowheadGeometry.TryFrameFor"/>'s transform — which is the composition
-    /// <see cref="Arrowhead.OverhangPt"/>'s own remarks describe and the one RE-1162 phase 4b makes.
+    /// <see cref="Arrowhead.OverhangPt"/>'s own remarks describe and the one the painter makes.
     /// </summary>
     /// <remarks>
     /// Every part is measured alone above: <see cref="ArrowheadGeometry.Build"/>'s outline has its

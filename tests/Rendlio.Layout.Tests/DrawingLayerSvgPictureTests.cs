@@ -126,8 +126,8 @@ public sealed class DrawingLayerSvgPictureTests
         IReadOnlyList<IrOp> first = Frames(laid.Result.Ir.Pages[0]).ShouldHaveSingleItem();
         IReadOnlyList<IrOp> second = Frames(laid.Result.Ir.Pages[1]).ShouldHaveSingleItem();
 
-        Rounded(first[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 34 * RowPt)));
-        Rounded(second[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 3 * ColumnPt, 6 * RowPt)));
+        Rounded(first[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 34 * RowPt)));
+        Rounded(second[1].ShouldBeOfType<IrClipRectOp>().Rect).ShouldBe(Rounded(new IrRect(BodyLeftPt, BodyTopPt, 4 * ColumnPt, 6 * RowPt)));
 
         // Page 2's slice starts at sheet y 677.28, so everything the frame draws lands 677.28 pt higher —
         // every coordinate of the clip and the path, and nothing else about them.

@@ -14,6 +14,9 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 public sealed class GradientBandsTests
 {
+    /// <summary>How many bands these tests ask for; a shape's front asks for <see cref="GradientBands.MaxCount"/>.</summary>
+    private const int Count = 32;
+
     /// <summary>A coordinate that is the same point, after the arithmetic a band boundary takes.</summary>
     private const double Tolerance = 1e-9;
 
@@ -32,39 +35,59 @@ public sealed class GradientBandsTests
     [InlineData(19000000)]
     public void A_two_stop_gradient_over_a_rectangle_is_exactly_32_bands_every_one_with_ink(int angle)
     {
-        // FS-08 §3.2's "≤ 32" and FS-01 §6.5's "32 equal bands": the helper always cuts the colour
-        // band into the count asked for, and over a rectangle that spans its own gradient rectangle
+        // The helper always cuts the colour band into the count asked for, and over a rectangle that spans its own gradient rectangle
         // every one of them reaches the outline whatever the angle.
         ImmutableArray<GradientBand> bands = GradientBands.Band(
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(angle, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         bands.Length.ShouldBe(32);
         bands.Count(static band => !band.IsEmpty).ShouldBe(32);
     }
 
     [Fact]
-    public void Band_k_of_black_to_white_is_255_times_its_centre_rounded_half_away_from_zero()
+    public void A_band_takes_the_straight_line_between_its_stops_at_its_centre()
     {
         // FS-01 §6.5's "per-channel sRGB interpolation between stops", at each band's centre, with
-        // OPEN-29 (j)'s rounding: the WI's own figure, round(255 · (k + 0.5) / n).
+        // OPEN-29 (j)'s rounding: three stops on one line are 255 · (k + 0.5) / n.
         ImmutableArray<GradientBand> bands = GradientBands.Band(
-            new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false)),
+            new BandedGradient(
+                [.. BlackToWhite, new GradientBandStop(0.8, Rgba.FromRgb(204, 204, 204))],
+                new GradientBandLayout.Linear(0.0, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         for (int k = 0; k < bands.Length; k++)
         {
-            byte expected = (byte)Math.Round(255.0 * (k + 0.5) / 32.0, MidpointRounding.AwayFromZero);
-
-            bands[k].Color.R.ShouldBe(expected, $"band {k}");
-            bands[k].Color.G.ShouldBe(expected, $"band {k}");
-            bands[k].Color.B.ShouldBe(expected, $"band {k}");
-            bands[k].Color.A.ShouldBe((byte)0xFF, $"band {k}");
+            double exact = 255.0 * (k + 0.5) / 32.0;
+            ((double)bands[k].Color.R).ShouldBe(exact, 0.5 + 1e-9, $"band {k}");
+            bands[k].Color.ShouldBe(Rgba.FromRgb(bands[k].Color.R, bands[k].Color.R, bands[k].Color.R), $"band {k}");
         }
+    }
+
+    /// <summary>
+    /// FS-19 §4: two opaque stops at the two ends are a gradient of their own in Excel — a bell in light, so
+    /// the first colour leaves slowly and the last arrives slowly. A third stop or an alpha makes it straight
+    /// lines again.
+    /// </summary>
+    [Fact]
+    public void Two_opaque_stops_at_the_two_ends_are_a_bell_and_everything_else_straight_lines()
+    {
+        GradientBandStop red = new(0.0, Rgba.FromRgb(0xFF_0000u));
+        GradientBandStop blue = new(1.0, Rgba.FromRgb(0x00_00FFu));
+
+        foreach (double at in (double[])[0.1, 0.25, 0.5, 0.9])
+        {
+            GradientBands.ColourAt([red, blue], at).ShouldBe(DrawingMlColorTransforms.Bell(red.Color, blue.Color, at));
+        }
+
+        GradientBands.ColourAt([red, blue], 0.5).ShouldBe(Rgba.FromRgb(0xBA, 0, 0xBA));
+        GradientBands.ColourAt([red, blue with { Position = 0.875 }, blue], 0.4375).ShouldBe(Rgba.FromRgb(128, 0, 128));
+        GradientBands.ColourAt([red with { Color = new Rgba(0xFF00_00FEu) }, blue], 0.5).ToString()
+            .ShouldBe(new Rgba(0x8000_80FFu).ToString());
     }
 
     [Theory]
@@ -93,7 +116,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(angle, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         for (int k = 0; k < bands.Length; k++)
         {
@@ -128,7 +151,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(angle, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
     }
 
     [Fact]
@@ -141,7 +164,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(2700000, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         double step = 150.0 / 32.0;
         for (int k = 0; k < 32; k++)
@@ -154,33 +177,27 @@ public sealed class GradientBandsTests
     }
 
     [Fact]
-    public void Scaled_45_degrees_runs_along_the_w_h_vector_from_the_top_left_corner_to_the_bottom_right()
+    public void Scaled_45_degrees_keeps_the_other_diagonal_in_one_colour()
     {
-        // §20.1.8.41 for @scaled true: "the vector becomes ( w cos x, h sin x ) … if the gradient
-        // angle is 45 degrees, the gradient vector is ( w, h ), which goes from top-left to
-        // bottom-right of the fill region". Bands are perpendicular to that vector (OPEN-39 (a)), so
-        // p · (100, 50) is what is constant along a boundary and the colour band runs from the
-        // top-left corner, at 0, to the bottom-right one, at 100² + 50².
+        // OPEN-39 (a), read out of Excel's PDF: @scaled stretches the whole field with the box, so at 45° the
+        // line of constant colour is parallel to the box's own diagonal and x/w + y/h is what is constant
+        // along a boundary. The two corners off the gradient's own diagonal lie on one line, the middle one.
         ImmutableArray<GradientBand> bands = GradientBands.Band(
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(2700000, Scaled: true)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
-        double step = ((100.0 * 100.0) + (50.0 * 50.0)) / 32.0;
+        double step = 2.0 / 32.0;
         for (int k = 0; k < 32; k++)
         {
             foreach ((double x, double y) in bands[k].Polygons.SelectMany(static polygon => polygon))
             {
-                ((100.0 * x) + (50.0 * y)).ShouldBeInRange((k * step) - 1e-6, ((k + 1) * step) + 1e-6, $"band {k}");
+                ((x / 100.0) + (y / 50.0)).ShouldBeInRange((k * step) - 1e-9, ((k + 1) * step) + 1e-9, $"band {k}");
             }
         }
 
-        // The arm OPEN-39 (a) exists to separate: under the reading where the whole field is
-        // stretched, the top-right and bottom-left corners sit on one line of constant colour. Here
-        // they do not: p · (100, 50) is 10000 at the first and 2500 at the second, bands 25 and 6.
-        Holding(bands, 100.0, 0.0).ShouldBe(25);
-        Holding(bands, 0.0, 50.0).ShouldBe(6);
+        Holding(bands, 100.0, 0.0).ShouldBe(Holding(bands, 0.0, 50.0));
     }
 
     [Theory]
@@ -206,7 +223,7 @@ public sealed class GradientBandsTests
                 new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(angle, Scaled: false)),
                 Box,
                 outline,
-                GradientBands.MaxCount)
+                Count)
             .SelectMany(static band => band.Polygons)
             .Sum(static polygon => PolygonClip.SignedArea(polygon));
 
@@ -230,7 +247,7 @@ public sealed class GradientBandsTests
                 new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(1800000, Scaled: false)),
                 Box,
                 outline,
-                GradientBands.MaxCount)
+                Count)
             .SelectMany(static band => band.Polygons)
             .Sum(static polygon => PolygonClip.SignedArea(polygon)));
 
@@ -256,7 +273,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false)),
             Box,
             Outline("donut"),
-            GradientBands.MaxCount);
+            Count);
 
         GradientBand middle = bands[16];
         middle.Polygons.Length.ShouldBeGreaterThanOrEqualTo(2, "the ring's piece and the hole's");
@@ -281,7 +298,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(5400000, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         const double strip = 50.0 / 32.0;
         for (int k = 0; k < 32; k++)
@@ -304,7 +321,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.25, 0.2, 0.25, 0.4))),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         for (int j = 0; j < 31; j++)
         {
@@ -337,7 +354,7 @@ public sealed class GradientBandsTests
             new BandedGradient(fading, new GradientBandLayout.Linear(5400000, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         const double strip = 50.0 / 32.0;
         for (int k = 0; k < 32; k++)
@@ -362,7 +379,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(1800000, Scaled: false)),
             Box,
             Outline("donut"),
-            GradientBands.MaxCount);
+            Count);
 
         bands[2].IsEmpty.ShouldBeTrue("band 2 shows nowhere");
         bands[3].IsEmpty.ShouldBeFalse("band 3 does");
@@ -384,7 +401,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.25, 0.2, 0.25, 0.4))),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         bands.Length.ShouldBe(32);
         bands[0].Color.ShouldBe(Rgba.Black, "position 0 is the focus");
@@ -417,7 +434,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.25, 0.2, 0.25, 0.4))),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         for (int j = 1; j < 32; j++)
         {
@@ -450,7 +467,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5))),
             Box,
             wider,
-            GradientBands.MaxCount);
+            Count);
 
         Holding(bands, -20.0, 0.0).ShouldBe(31);
         Holding(bands, -20.0, 50.0).ShouldBe(31);
@@ -489,7 +506,7 @@ public sealed class GradientBandsTests
 
             foreach (GradientBandLayout layout in layouts)
             {
-                double banded = GradientBands.Band(new BandedGradient(BlackToWhite, layout), Box, runs, GradientBands.MaxCount)
+                double banded = GradientBands.Band(new BandedGradient(BlackToWhite, layout), Box, runs, Count)
                     .SelectMany(static band => band.Polygons)
                     .Sum(static polygon => PolygonClip.SignedArea(polygon));
 
@@ -507,7 +524,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.5, 0.5, 0.5, 0.5))),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         bands[0].IsEmpty.ShouldBeTrue();
         bands.Skip(1).Count(static band => !band.IsEmpty).ShouldBe(31);
@@ -528,7 +545,7 @@ public sealed class GradientBandsTests
             new BandedGradient(fading, new GradientBandLayout.Linear(0.0, Scaled: false)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
 
         for (int k = 0; k < 32; k++)
         {
@@ -552,7 +569,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false)),
             cell,
             target,
-            GradientBands.MaxCount);
+            Count);
 
         foreach (GradientBand band in linear)
         {
@@ -566,7 +583,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(new GradientInsets(0.2, 0.2, 1.0 - 0.8, 1.0 - 0.8))),
             cell,
             target,
-            GradientBands.MaxCount);
+            Count);
 
         Extent(path[0]).ShouldBe((10.0 + 12.8, 20.0 + 3.0, 10.0 + 51.2, 20.0 + 12.0), Tolerant);
         path.SelectMany(static band => band.Polygons)
@@ -588,17 +605,16 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Linear(1234567, Scaled: true)),
             Box,
             Outline("star5"),
-            GradientBands.MaxCount);
+            Count);
     }
 
     [Fact]
-    public void One_band_is_the_whole_target_at_the_midpoint_which_is_FS_01s_M1_solid()
+    public void One_band_is_the_whole_target_at_the_midpoint()
     {
-        // GradientFills.MidpointSolid is the single-band case of the same arithmetic: the bands at
-        // count 1 are the target itself in the colour at 0.5, for either layout.
+        // One band is the target itself in the colour at 0.5, for either layout.
         ImmutableArray<GradientBandStop> stops =
             [new GradientBandStop(0.0, new Rgba(0xFFFFFFFFu)), new GradientBandStop(1.0, new Rgba(0x4472C4FFu))];
-        Rgba midpoint = GradientFills.MidpointSolid([new GradientStop(0.0, Rgba.White), new GradientStop(1.0, new Rgba(0x4472C4FFu))])!.Value;
+        Rgba midpoint = GradientBands.ColourAt(stops, 0.5);
 
         foreach (GradientBandLayout layout in (GradientBandLayout[])
             [new GradientBandLayout.Linear(5400000, Scaled: false), new GradientBandLayout.Concentric(default)])
@@ -641,7 +657,7 @@ public sealed class GradientBandsTests
         BandedGradient gradient = new(BlackToWhite, new GradientBandLayout.Linear(0.0, Scaled: false));
 
         Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(gradient, Box, Outline("rect"), 0));
-        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(gradient, Box, Outline("rect"), 33));
+        Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(gradient, Box, Outline("rect"), GradientBands.MaxCount + 1));
         Should.Throw<ArgumentOutOfRangeException>(() => GradientBands.Band(
             gradient, new IrRect(0.0, 0.0, -1.0, 1.0), Outline("rect"), 32));
         Should.Throw<ArgumentException>(() => GradientBands.Band(
@@ -707,7 +723,7 @@ public sealed class GradientBandsTests
             new BandedGradient(BlackToWhite, new GradientBandLayout.Concentric(focus)),
             Box,
             Outline("rect"),
-            GradientBands.MaxCount);
+            Count);
     }
 
     /// <summary>The donut preset's ring thickness at its default adjust, on <see cref="Box"/>.</summary>

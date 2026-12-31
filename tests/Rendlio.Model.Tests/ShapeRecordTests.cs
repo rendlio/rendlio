@@ -176,37 +176,24 @@ public sealed class ShapeRecordTests
     }
 
     /// <summary>
-    /// A transform FS-01 §6.7.2 gives no formula is recorded rather than approximated
-    /// (FS-00 §10; FS-19 §4).
+    /// A transform with no value, or one no rule is known for, is recorded rather than approximated
+    /// (FS-00 §10; FS-01 §6.7.2).
     /// </summary>
     [Fact]
-    public void A_transform_with_no_formula_is_recorded_and_not_applied()
+    public void A_transform_with_no_rule_is_recorded_and_not_applied()
     {
         var colour = ShapeColor.Resolved(
             Rgba.FromRgb(0x44_72C4u),
-            [new ColorTransform("satMod", 160_000), new ColorTransform("gray", null)]);
+            [new ColorTransform("satMod", null), new ColorTransform("glow", 50_000)]);
 
         colour.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
-        colour.DroppedTransforms.ShouldBe(["satMod", "gray"]);
+        colour.DroppedTransforms.ShouldBe(["satMod", "glow"]);
     }
 
     /// <summary>
-    /// Several transforms on one colour compose in <b>document order</b> — FS-19 <b>OPEN-24</b>'s
-    /// implemented reading, and the one case in which it is observable.
+    /// Several transforms on one colour compose in <b>document order</b>, as measured (FS-01 §6.7.2), and
+    /// what one leaves over is not rounded away before the next.
     /// </summary>
-    /// <remarks>
-    /// <para>OPEN-24 states the fallback as "document order … implemented in
-    /// <c>Rendlio.Model.ShapeColor</c>" and names this case itself: "the orders differ for any
-    /// colour carrying both a tint and a shade". The two neighbouring rows assert the two
-    /// <em>exceptions</em> — the luminance pair and the alpha channel — and both of those say order
-    /// does <b>not</b> matter, so without this row the only order-relevant case is unpinned and a
-    /// refactor that grouped the switch by element kind would change the rendered colour of every
-    /// shape whose fill states two RGB transforms while the whole suite stayed green. Stock theme
-    /// fill styles routinely state two on one <c>phClr</c>.</para>
-    /// <para>Both halves matter: that the two orders <em>differ</em> is what makes the claim
-    /// falsifiable at all, and that the first equals <c>Shade(Tint(source))</c> is what says
-    /// <em>which</em> order was taken.</para>
-    /// </remarks>
     [Fact]
     public void Several_transforms_compose_in_document_order()
     {
@@ -221,37 +208,31 @@ public sealed class ShapeRecordTests
 
         tintFirst.Color.ShouldNotBe(shadeFirst.Color);
 
-        tintFirst.Color.ShouldBe(
-            DrawingMlColorTransforms.Shade(DrawingMlColorTransforms.Tint(source, 40_000), 60_000));
-        shadeFirst.Color.ShouldBe(
-            DrawingMlColorTransforms.Tint(DrawingMlColorTransforms.Shade(source, 60_000), 40_000));
+        // Excel's own two: 60 % of the way to white and then 60 % of that light, and the other way round.
+        tintFirst.Color.ShouldBe(Rgba.FromRgb(0xA5_AABAu));
+        shadeFirst.Color.ShouldBe(Rgba.FromRgb(0xCE_D1DEu));
 
         tintFirst.DroppedTransforms.ShouldBeEmpty();
         shadeFirst.DroppedTransforms.ShouldBeEmpty();
     }
 
     /// <summary>
-    /// A <c>lumMod</c>/<c>lumOff</c> pair is one formula applied once, at the position of whichever
-    /// of the two the file wrote first (FS-01 §6.7.2).
+    /// <c>lumMod</c> and <c>lumOff</c> are two steps like any other pair (FS-01 §6.7.2): the file's usual
+    /// order is the palette's "Lighter 40 %", and the other way round Excel paints another colour.
     /// </summary>
     [Fact]
-    public void The_luminance_pair_is_applied_once_as_one_formula()
+    public void The_luminance_pair_is_two_steps()
     {
         var source = Rgba.FromRgb(0x44_72C4u);
+
         var pair = ShapeColor.Resolved(
             source,
             [new ColorTransform("lumMod", 60_000), new ColorTransform("lumOff", 40_000)]);
-
-        pair.Color.ShouldBe(DrawingMlColorTransforms.LuminanceModulation(source, 60_000, 40_000));
+        pair.Color.ShouldBe(Rgba.FromRgb(0x8F_AADCu));
         pair.DroppedTransforms.ShouldBeEmpty();
 
-        // Written the other way round it is the same colour: the pair is read out before the walk,
-        // so the order the two elements appear in cannot change the answer.
-        var reversed = ShapeColor.Resolved(
-            source,
-            [new ColorTransform("lumOff", 40_000), new ColorTransform("lumMod", 60_000)]);
-
-        reversed.Color.ShouldBe(pair.Color);
+        ShapeColor.Resolved(source, [new ColorTransform("lumOff", 40_000), new ColorTransform("lumMod", 60_000)])
+            .Color.ShouldBe(Rgba.FromRgb(0x51_7CC8u));
     }
 
     /// <summary>
@@ -259,16 +240,10 @@ public sealed class ShapeRecordTests
     /// applied silently — the same answer a <c>a:tint</c> in that state gets.
     /// </summary>
     /// <remarks>
-    /// <para>The pair's formula tolerates a null on either side — <c>mod</c> defaults to 1 and
-    /// <c>off</c> to 0 — so the colour is identical either way and this is a claim about the
-    /// <em>trace</em>, not the colour. It matters because <see cref="ShapeColor.DroppedTransforms"/>
-    /// is what the painter spends to say a transform the file asked for was not applied
-    /// (FS-00 §3 R2), and the two spellings reach the reader differently: an unreadable
-    /// <c>@val</c> raises W2010 on the way in, while an absent one raises nothing at all — so
-    /// without this arm a <c>&lt;a:lumMod/&gt;</c> would leave no trace anywhere.</para>
-    /// <para>The second row is the one that would regress quietly: a null <c>lumMod</c> beside a
-    /// stated <c>lumOff</c> must record the first and still apply the second, rather than letting
-    /// the null spend the pair.</para>
+    /// <see cref="ShapeColor.DroppedTransforms"/> is what the painter spends to say a transform the file
+    /// asked for was not applied (FS-00 §3 R2). An unreadable <c>@val</c> raises W2010 on the way in, while
+    /// an absent one raises nothing at all, so without this arm a <c>&lt;a:lumMod/&gt;</c> would leave no
+    /// trace anywhere. A stated <c>lumOff</c> beside it is still applied.
     /// </remarks>
     [Fact]
     public void A_luminance_transform_with_no_value_is_recorded_rather_than_applied_silently()

@@ -60,11 +60,11 @@ word on one line, at §7.1's 7.2 pt left inset.
 |---|---|---|---|---|---|---|---|---|
 | 1 | `Rect Solid` | two-cell `A2:C5` | `rect` | `a:solidFill` 4472C4 | 12700 EMU, 1F3864 | `Rect` | §2, §4, §7 | drawn, body on top: one line, first baseline 73.92 + 3.6 + 10.4736 = **87.9936** on page 1; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
 | 2 | `RoundRect Adjusted` | two-cell `D2:F5` | `roundRect`, `adj` 30000 | solid ED7D31 | 9525 EMU | — | §2.3 rule 2 | drawn at the stated adjust; `rendered` |
-| 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | stroke only, dash `[6 4.5]` = §5.1's `[4w 3w]`; `approximated` + **W4206** |
+| 3 | `Ellipse Dashed` | two-cell `G2:I5` | `ellipse` | `a:noFill` | 19050 EMU, `prstDash="dash"` | — | §4, §5 | stroke only, dash `[6 4.5]` = §5.1's `[4w 3w]`; `rendered`. The column cut goes through it, so it is on both pages |
 | 4 | `Triangle` | two-cell `J2:L5` | `triangle` | solid 70AD47 | `a:noFill` inside `a:ln` | — | §5 | fill only — §5's "no stroke, whatever `@w` says"; `rendered` |
 | 5 | `RightArrow Adjusted` | two-cell `M2:O5` | `rightArrow`, `adj1` 40000 + `adj2` 60000 | solid FFC000 | — | — | §2.3 rule 2 | drawn at both adjusts; `rendered` |
 | 6 | `Star5` | **one-cell** at `A7`, `ext` 2143125 × 1016000 — `A7:C10` | `star5` | solid FF0000 | — | — | FS-03 §14 bullet 1 | drawn; `rendered`. The one outline here that does not touch all four edges of its box |
-| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 32 horizontal strips, 2.49 pt each, `FCFDFE` at the top to `4774C5` at the bottom — each the stops at its band's centre, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 32 strips. Phase 4a drew it as one interim `A2B9E2` solid |
+| 7 | `Gradient Rect` | two-cell `D7:F10` | `rect` | `a:gradFill`, two stops `FFFFFF` → `4472C4`, `a:lin/@ang="5400000"` | — | — | §4's banding | **banded**: 64 horizontal strips, 1.245 pt each, from white at the top to `4472C4` at the bottom — each the colour of the two stops at its band's centre, on §4's bell, and each strip's `fillPath` reaching over the strip below it, which the next band then covers (§4: no page between two bands); `approximated` + **W4202** at 64 strips. Phase 4a drew it as one interim `A2B9E2` solid |
 | 8 | `Pattern Rect` | two-cell `G7:I10` | `rect` | `a:pattFill prst="pct50"` | — | — | §4's `pctN` arm | blended flat at §4.1's measured 32/64 → `808080`; `approximated` + **W4203** |
 | 9 | `Alpha Rect` | **absolute** `pos` (6429375, 1524000), `ext` 2143125 × 1016000 — `J7:L10` | `rect` | solid 4472C4 with `a:alpha val="50000"` | — | — | FS-03 §14 bullet 3, §4 | drawn `4472C480` — the alpha is the rgba's own byte; `rendered` |
 | 10 | `Styled Only` | two-cell `M7:O10` | `rect` | **no fill element at all** | **no `a:ln` at all** | `Styled` | §4's style matrix, §7.3's colour ladder | drawn from `fillStyleLst[2]` and `lnStyleLst[1]` at 0.5 pt, both at the reference's `accent1` (this theme's `windowText`, black); its body is white — the run states no colour, so §7.3's second rung, `fontRef idx="minor"`'s `lt1`, is the one that draws — one line, first baseline 173.92 + 3.6 + 10.4736 = **187.5936** on page 2; `F-LAY-shape` and `F-LAY-textbox` `rendered` |
@@ -76,7 +76,7 @@ word on one line, at §7.1's 7.2 pt left inset.
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based above, which is the `+ 1` the reader
 undoes. The two-cell rectangles are named by the cells they **cover**, not by the `xdr:to` the file
-states: FS-03 OPEN-49's half-open reading means an `xdr:to` of `col=3 colOff=0` (column D, 1-based 4) stops at column C.
+states: an `xdr:to` of `col=3 colOff=0` (column D, 1-based 4) ends at column C's far edge.
 
 ## Three constructs worth reading in the bytes
 
@@ -137,10 +137,9 @@ resolution and FS-03 §14's arithmetic are one claim rather than three.
 | row | what it is the probe for |
 |---|---|
 | FS-19 **OPEN-9** | `Styled Only` states `lnRef idx="2"`, so the `idx="0"` arm — "no `a:ln` and no line style" — is stated by FS-19 and pinned by nothing here. **Resolved 2026-12-03** on an authored probe rather than on this package: both arms draw no line (the unpublished oracle-probe record FS-19-open-rows §3.2). This fixture still pins no occurrence of either. |
-| FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's 32-strip banding is asserted over — `ShapeRenderFixtureTests` reads the strips, their rectangles and their colours off the run — and the frame the row's rig task would score at 32 strips against 64. |
+| FS-19 **OPEN-7** | `Gradient Rect` is the frame §4's banding is asserted over — `ShapeRenderFixtureTests` reads the 64 strips, their rectangles and their colours off the run — and the one that was scored against Excel's page with 32, 64 and 128 of them. |
 | FS-19 **OPEN-39** | `Gradient Rect` reaches none of the row's nine readings — two stops, an unscaled 90° `a:lin`, `rotWithShape="1"`, no tile — which is what makes it the control the row's probes are read against. |
 | FS-19 **OPEN-8** | `Pattern Rect` states `pct50`. **The reason this row gave is now wrong**: FS-19 §4 no longer treats a `pctN` preset as exact at `N/100`, because all fifty-four coverages were measured on 2026-12-03 (the unpublished oracle-probe record FS-19-open-rows §3.5) and only `pct25` and `pct50` are at their nominal value. `pct50` is 32/64, so this frame's coverage is unchanged at 0.5 — by measurement now, not by arithmetic on its name. |
-| FS-03 **OPEN-49** | every two-cell rectangle above is named half-open, the same reading `LAY/drawing-extent` pins. |
 | FS-03 **OPEN-50** | `Hidden Rect` is read, is the twelfth of fifteen, and extends nothing. |
 | FS-03 **OPEN-52** | not reachable: every column of this sheet has width and every row has height. |
 
@@ -196,9 +195,10 @@ holding FS-03 §12's layer 1 (the page fill), the body clip frame, layer 6's fou
 **layer 7's thirteen drawn frames** — twelve outlines, and three text bodies on top of them, one of
 them on a frame whose outline is not drawn.
 
-The printed rectangle is **`A1:O15`** — fifteen columns of 60.36 pt is 905.4 pt, wider than a US
+The printed rectangle is **`A1:P16`** — sixteen columns of 60.36 pt is 965.76 pt, wider than a US
 Letter portrait body, so FS-03 §6.3 cuts it into two column strips — and every edge of it bar row 1
-belongs to a frame. Seven frames land on the first strip and six on the second, at the rectangles the
+belongs to a frame. Seven frames land on the first strip and eight on the second, `Ellipse Dashed` and
+`Pattern Rect` on both because the cut goes through them, at the rectangles the
 table above states; `tests/Rendlio.Layout.Tests/ShapeRenderFixtureTests.cs` derives each of those
 rectangles from the anchor and the stated grid and compares it to this golden.
 
@@ -208,7 +208,7 @@ rectangles from the anchor and the stated grid and compares it to this golden.
 interim solid replaced by 32 rectangles of five segments each, every one but the last two strips
 tall because it is drawn over the next band too. No other LAY golden moved.
 
-**RE-1162 phase 6 (RE-1251) regenerates it** when the last rendering phase is in.
+**RE-1899 regenerated it** with Excel's own colours between the two stops, in 64 strips.
 
 No row is grown by FS-03 §3.2 (no `F-LAY-row-auto` occurrence), so FS-03 **OPEN-3** cannot
 re-baseline it.

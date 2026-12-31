@@ -137,7 +137,7 @@ internal sealed class SheetAxisMetrics
 
     /// <summary>
     /// The first column whose own extent reaches past <paramref name="offsetPt"/> — the column a
-    /// point at that offset lands in, under the half-open reading FS-03 <b>OPEN-49</b> records.
+    /// point at that offset lands in, and the later one for a point on the edge between two.
     /// </summary>
     /// <param name="offsetPt">A distance from the sheet's left edge, in points.</param>
     /// <returns>

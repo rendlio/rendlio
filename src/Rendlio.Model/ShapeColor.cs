@@ -39,25 +39,15 @@ public readonly record struct ColorTransform(string Element, int? Value);
 /// a colour that is not a placeholder: its transforms are already in <paramref name="Color"/>.
 /// </param>
 /// <param name="DroppedTransforms">
-/// The local names of the transform elements this colour carried and FS-01 §6.7.2 gives no formula
-/// for — <c>a:satMod</c> and every transform outside the helper's five — in document order, with
-/// duplicates kept. <b>Nothing is approximated for them</b> (FS-00 §10): the colour is the one the
-/// remaining transforms produced, and the painter that spends this colour is the stage that records
+/// The local names of the transform elements this colour carried that
+/// <see cref="DrawingMlColorTransforms.Apply"/> did not apply, in document order, with duplicates
+/// kept. <b>Nothing is approximated for them</b> (FS-00 §10): the colour is the one the remaining
+/// transforms produced, and the painter that spends this colour is the stage that records
 /// <c>approximated</c>, because the reader paints nothing and a deviation is reported at the moment
 /// of decision (FS-00 §3 R2).
 /// </param>
 /// <remarks>
-/// <para><b>Composition order is document order, and that is a reading rather than a quotation.</b>
-/// FS-01 §6.7.2's last paragraph gives each transform's formula and no order for composing several,
-/// and the orders differ for any colour carrying both a <c>tint</c> and a <c>shade</c>. Document
-/// order is implemented because it is the one order the file itself states — FS-19 <b>OPEN-24</b>
-/// records it with the probe that would settle it. <c>lumMod</c> and <c>lumOff</c> are the one
-/// exception and are not an ordering decision: §6.7.2 states them as a single formula
-/// (<c>L' = L·mod + off</c>), so the pair is applied once, at the position of whichever of the two
-/// the file wrote first.</para>
-/// <para><b>Alpha is a channel, not a step.</b> <c>a:alpha</c> sets
-/// <see cref="Rgba.A"/> and the other transforms operate on the three colour channels, so where the
-/// element sits among them cannot change the answer and the alpha is stamped on at the end.</para>
+/// The transforms compose in document order, which is Excel's (FS-01 §6.7.2).
 /// </remarks>
 public sealed record ShapeColor(
     Rgba Color,
@@ -67,13 +57,6 @@ public sealed record ShapeColor(
 {
     /// <summary><c>a:schemeClr/@val</c>'s placeholder token (FS-19 §4).</summary>
     public const string PlaceholderValue = "phClr";
-
-    /// <summary>The five transform elements FS-01 §6.7.2 gives a formula for.</summary>
-    private const string Tint = "tint";
-    private const string Shade = "shade";
-    private const string LuminanceModulation = "lumMod";
-    private const string LuminanceOffset = "lumOff";
-    private const string Alpha = "alpha";
 
     /// <summary>A colour the file stated outright, carrying no transform at all.</summary>
     /// <param name="color">The resolved colour.</param>
@@ -90,7 +73,7 @@ public sealed record ShapeColor(
     public static ShapeColor Resolved(Rgba color, IReadOnlyList<ColorTransform> transforms)
     {
         ArgumentNullException.ThrowIfNull(transforms);
-        (Rgba transformed, IReadOnlyList<string> dropped) = Apply(color, transforms);
+        (Rgba transformed, IReadOnlyList<string> dropped) = DrawingMlColorTransforms.Apply(color, transforms);
         return new ShapeColor(transformed, IsPlaceholder: false, [], dropped);
     }
 
@@ -128,7 +111,7 @@ public sealed record ShapeColor(
             return this;
         }
 
-        (Rgba transformed, IReadOnlyList<string> dropped) = Apply(supplied.Color, PendingTransforms);
+        (Rgba transformed, IReadOnlyList<string> dropped) = DrawingMlColorTransforms.Apply(supplied.Color, PendingTransforms);
 
         // The reference's own dropped transforms first: they were stated on the colour that is
         // being substituted IN, so they precede the template's in the order a reader would meet
@@ -155,104 +138,8 @@ public sealed record ShapeColor(
         ModelSequence.Hash(PendingTransforms),
         ModelSequence.Hash(DroppedTransforms));
 
-    /// <summary>
-    /// FS-01 §6.7.2's helper over a transform list: the four RGB transforms in document order, the
-    /// alpha stamped on at the end, and the names of everything else collected.
-    /// </summary>
-    private static (Rgba Color, IReadOnlyList<string> Dropped) Apply(
-        Rgba color,
-        IReadOnlyList<ColorTransform> transforms)
-    {
-        if (transforms.Count == 0)
-        {
-            return (color, []);
-        }
-
-        // The pair is read out first because §6.7.2 states it as one formula: applying lumMod and
-        // lumOff as two independent steps is a different colour, and the section gives no such
-        // step.
-        int? modulation = Value(transforms, LuminanceModulation);
-        int? offset = Value(transforms, LuminanceOffset);
-        bool luminanceApplied = false;
-
-        Rgba result = color;
-        byte alpha = color.A;
-        List<string>? dropped = null;
-
-        foreach (ColorTransform transform in transforms)
-        {
-            switch (transform.Element)
-            {
-                case Tint when IsFixedPercentage(transform.Value):
-                    result = DrawingMlColorTransforms.Tint(result, transform.Value!.Value);
-                    break;
-
-                case Shade when IsFixedPercentage(transform.Value):
-                    result = DrawingMlColorTransforms.Shade(result, transform.Value!.Value);
-                    break;
-
-                // A luminance element states no factor this helper can apply when its own @val is
-                // absent or unreadable, exactly as a tint's does — and it is recorded for the same
-                // reason. The pair's formula tolerates a null on either side (mod defaults to 1,
-                // off to 0), so the COLOUR is right either way; what would otherwise be lost is the
-                // trace, and DroppedTransforms is what the painter spends to say a transform the
-                // file asked for was not applied (FS-00 §3 R2). The chart-side reader of these same
-                // elements records its equivalent, so recording here is also what stops two readers
-                // of one element disagreeing.
-                case LuminanceModulation or LuminanceOffset when transform.Value is null:
-                    (dropped ??= []).Add(transform.Element);
-                    break;
-
-                case LuminanceModulation or LuminanceOffset when !luminanceApplied:
-                    luminanceApplied = true;
-                    result = DrawingMlColorTransforms.LuminanceModulation(result, modulation, offset);
-                    break;
-
-                // The second of the pair, already spent by the first.
-                case LuminanceModulation or LuminanceOffset:
-                    break;
-
-                case Alpha when IsFixedPercentage(transform.Value):
-                    alpha = Channel(transform.Value!.Value);
-                    break;
-
-                default:
-                    // Includes a tint, shade or alpha whose @val is absent or outside
-                    // ST_PositiveFixedPercentage: the element states no factor this helper can
-                    // apply, so it is dropped with the transforms that have no formula at all.
-                    (dropped ??= []).Add(transform.Element);
-                    break;
-            }
-        }
-
-        return (new Rgba((result.Value & 0xFFFF_FF00u) | alpha), dropped ?? (IReadOnlyList<string>)[]);
-    }
-
-    /// <summary>The names <see cref="Apply"/> would drop, without applying anything.</summary>
+    /// <summary>The names that substituting the placeholder would drop, before there is a colour to substitute.</summary>
+    /// <remarks>Over a colour with a hue, because a grey drops two transforms that a colour does not.</remarks>
     private static IReadOnlyList<string> Dropped(IReadOnlyList<ColorTransform> transforms) =>
-        Apply(Rgba.Black, transforms).Dropped;
-
-    private static int? Value(IReadOnlyList<ColorTransform> transforms, string element)
-    {
-        foreach (ColorTransform transform in transforms)
-        {
-            if (string.Equals(transform.Element, element, StringComparison.Ordinal))
-            {
-                return transform.Value;
-            }
-        }
-
-        return null;
-    }
-
-    private static bool IsFixedPercentage(int? value) =>
-        value is >= 0 and <= DrawingMlColorTransforms.PercentageScale;
-
-    /// <summary>
-    /// <c>a:alpha/@val</c> as the alpha byte: <c>255 · val / 100000</c>, rounded half away from
-    /// zero — FS-01 §6.7.2 step 4's rounding, which is the only one this document states.
-    /// </summary>
-    private static byte Channel(int value) => (byte)Math.Round(
-        255.0 * value / DrawingMlColorTransforms.PercentageScale,
-        MidpointRounding.AwayFromZero);
+        DrawingMlColorTransforms.Apply(new Rgba(0x4472_C4FFu), transforms).NotApplied;
 }

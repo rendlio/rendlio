@@ -65,10 +65,10 @@ public sealed class DrawingLayerMetricsTests
         paintedTopPt.ShouldBeGreaterThan(baseTopPt);
 
         // §4.2(e)'s own answer is untouched, and it is a concrete range rather than a re-derivation:
-        // at the base heights the frame spans sheet y ∈ [14.52, 34.52), which is rows 2 and 3.
+        // at the base heights the frame spans sheet y ∈ [14.52, 34.52], rows 2 and 3.
         new DrawingAnchorBounds(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt)
             .AnchoredBlocks(sheet)
-            .ShouldBe([new CellRange(new CellRef(2, 1), new CellRef(3, 1))]);
+            .ShouldBe([new CellRange(new CellRef(2, 1), new CellRef(3, 2))]);
     }
 
     /// <summary>
@@ -138,7 +138,7 @@ public sealed class DrawingLayerMetricsTests
     /// <remarks>
     /// §14 defines no rectangle for a <c>oneCellAnchor</c> with no <c>xdr:ext</c> — substituting a
     /// zero would put the frame at the sheet origin, a position the file never gave it — and a
-    /// rectangle with no area on an axis overlaps no page by any area (OPEN-49's reading). Neither
+    /// chart whose rectangle has no area overlaps no page by any area. Neither
     /// reaches the painter, so a painter never has to decide what such a frame means.
     /// </remarks>
     [Fact]

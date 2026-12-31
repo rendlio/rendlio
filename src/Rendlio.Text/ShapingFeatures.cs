@@ -74,6 +74,27 @@ internal static class ShapingFeatures
         new(Tag.Parse(SmallCapitals), Off),
     ];
 
+    /// <summary>The features of a run that states its own kerning (<see cref="StyledRun.Kerned"/>).</summary>
+    /// <param name="kerned">What the run states.</param>
+    /// <returns><see cref="Fs06Section65"/> for a run that states nothing.</returns>
+    internal static Feature[] Of(bool? kerned) => kerned switch
+    {
+        null => Fs06Section65,
+        true => PairsAlone,
+        false => Neither,
+    };
+
+    private static readonly Feature[] PairsAlone = Unjoined(On);
+
+    private static readonly Feature[] Neither = Unjoined(Off);
+
+    private static Feature[] Unjoined(uint kerning) =>
+    [
+        new(Tag.Parse(Kerning), kerning),
+        new(Tag.Parse(StandardLigatures), Off),
+        .. Fs06Section65[2..],
+    ];
+
     /// <summary>
     /// The set as (tag, value) pairs — the shape an assertion can state FS-06 §6.5 in without
     /// reaching for HarfBuzz's own types.

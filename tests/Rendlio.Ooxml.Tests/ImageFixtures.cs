@@ -688,7 +688,7 @@ internal static partial class ImageFixtures
 
     /// <summary>
     /// A <c>twoCellAnchor</c>'s opening and both corners, every offset zero — so the frame stops
-    /// where the <c>xdr:to</c> column and row begin (FS-03 OPEN-49's half-open reading).
+    /// where the <c>xdr:to</c> column and row begin.
     /// </summary>
     private static string TwoCell(int fromCol, int fromRow, int toCol, int toRow) => string.Create(
         CultureInfo.InvariantCulture,

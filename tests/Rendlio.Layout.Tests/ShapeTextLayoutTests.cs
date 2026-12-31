@@ -123,8 +123,8 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
-    /// §7.4's <c>@fontScale</c> "applied as stated": every run's size times the factor, an absent
-    /// <c>@sz</c>'s 11 pt included.
+    /// §7.4's <c>@fontScale</c>: every run's size times the factor, an absent <c>@sz</c>'s 11 pt included, in
+    /// whole points as Excel sets it.
     /// </summary>
     [Fact]
     public void FontScale_25000_quarters_every_run_including_one_that_states_no_size()
@@ -139,13 +139,12 @@ public sealed class ShapeTextLayoutTests
             Paragraph(null, Run("big", Properties(size: 2000))),
             Paragraph(null, Run("plain"))));
 
-        laid.Ops.OfType<IrTextOp>().Select(static op => op.SizePt).ShouldBe([5.0, 2.75]);
+        laid.Ops.OfType<IrTextOp>().Select(static op => op.SizePt).ShouldBe([5.0, 3.0]);
     }
 
     /// <summary>
-    /// §7.4's <c>@lnSpcReduction</c> on a body of one line: it comes off the line's own 100 %, so the
-    /// band and the baseline in it shrink by the same fraction (OPEN-15's reading) — and the line is
-    /// still drawn.
+    /// §7.4's <c>@lnSpcReduction</c> on a body of one line: it comes off the line's own 100 %, and the
+    /// baseline of so tight a line lies three quarters down its band (§7.6) — and the line is still drawn.
     /// </summary>
     [Fact]
     public void LnSpcReduction_on_a_single_line_shrinks_its_band_and_drops_nothing()
@@ -157,7 +156,7 @@ public sealed class ShapeTextLayoutTests
 
         IrTextOp text = Lay(Body(reduced, Paragraph(null, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
 
-        text.YBaselinePt.ShouldBe(TopInset + (0.8 * Ascent * 11.0), Tolerance);
+        text.YBaselinePt.ShouldBe(TopInset + (0.75 * 0.8 * LineHeight11), Tolerance);
         text.SizePt.ShouldBe(11.0, "lnSpcReduction is a pitch and not a size");
 
         // The control: two lines, whose gap is the whole reduced pitch.
@@ -186,9 +185,35 @@ public sealed class ShapeTextLayoutTests
 
         (texts[1].YBaselinePt - texts[0].YBaselinePt).ShouldBe(18.0, Tolerance);
 
-        // The baseline sits as far into the 18 pt band as an ascent sits into a line height, and the
-        // reduction moves that no more than it moves the band.
-        texts[0].YBaselinePt.ShouldBe(TopInset + (18.0 * Ascent * 11.0 / LineHeight11), Tolerance);
+        // The baseline sits three quarters down the 18 pt band, and the reduction moves that no more than it
+        // moves the band.
+        texts[0].YBaselinePt.ShouldBe(TopInset + (0.75 * 18.0), Tolerance);
+    }
+
+    /// <summary>
+    /// §7.6: where the baseline of a line lies in its band, over a face whose ascent, descent and line gap are
+    /// known — above it all that a spacing below the font's own saves, and three quarters of the band where the
+    /// spacing is wider, or so tight that the letters would stand higher than that.
+    /// </summary>
+    [Theory]
+    [InlineData(100_000, 0.0)]
+    [InlineData(95_000, 0.05)]
+    [InlineData(150_000, double.NaN)]
+    [InlineData(50_000, double.NaN)]
+    public void The_baseline_lies_where_excel_puts_it_in_a_band(int percent, double saved)
+    {
+        ParagraphProperties spaced = ParagraphProperties.Inherited with
+        {
+            LineSpacing = new TextSpacing(TextSpacingUnit.Percent, percent),
+        };
+
+        IrTextOp[] texts = [.. Lay(Body(Paragraph(spaced, Run("one")), Paragraph(spaced, Run("two")))).Ops.OfType<IrTextOp>()];
+
+        double pitch = percent / 100_000.0 * LineHeight11;
+        (texts[1].YBaselinePt - texts[0].YBaselinePt).ShouldBe(pitch, Tolerance);
+        texts[0].YBaselinePt.ShouldBe(
+            TopInset + (double.IsNaN(saved) ? 0.75 * pitch : (Ascent * 11.0) - (saved * LineHeight11)),
+            Tolerance);
     }
 
     /// <summary>
@@ -339,9 +364,9 @@ public sealed class ShapeTextLayoutTests
         IrTextOp inset = Lay(Body(Paragraph(right with { MarginRight = 254000 }, Run("Text")))).Ops.OfType<IrTextOp>().ShouldHaveSingleItem();
         (inset.XPt + Advance(inset)).ShouldBe(LeftInset + 85.6 - 20.0, Tolerance);
 
-        // The fill: with 80 of the body's 85.6 pt given to the margin, each word takes a line of its
+        // The fill: with 60 of the body's 85.6 pt given to the margin, each word takes a line of its
         // own — and without it the two share one.
-        ParagraphProperties narrow = ParagraphProperties.Inherited with { MarginRight = 1016000 };
+        ParagraphProperties narrow = ParagraphProperties.Inherited with { MarginRight = 762000 };
         Lay(Body(Paragraph(null, Run("one two")))).Ops.OfType<IrTextOp>()
             .Select(static op => op.YBaselinePt).Distinct().Count().ShouldBe(1);
         Lay(Body(Paragraph(narrow, Run("one two")))).Ops.OfType<IrTextOp>()
