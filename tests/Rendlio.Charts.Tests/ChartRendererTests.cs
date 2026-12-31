@@ -763,6 +763,50 @@ public sealed partial class ChartRendererTests : IDisposable
         Explosion: null,
         Decorations: []);
 
+    /// <summary>
+    /// <c>F-CHT-axis-numfmt</c> says what an axis label lost and nothing else (FS-05 §5, <c>OPEN-32</c>):
+    /// a fill or a skip on both axes, and a section's colour where Excel prints one, which is on a value
+    /// axis (measured). The columns go from 5 to 30 or, turned over, from -30 to -5.
+    /// </summary>
+    /// <param name="categories">The format of the categories, which are numbers here.</param>
+    /// <param name="values">The value axis's own format.</param>
+    /// <param name="turned">Whether the columns hang down.</param>
+    /// <param name="labels">Where the value axis has its labels.</param>
+    /// <param name="lost">Whether a label lost something.</param>
+    [Theory]
+    [InlineData("0", "0", false, TickLabelPosition.NextTo, false)]
+    [InlineData("[Color10]0", "0", false, TickLabelPosition.NextTo, false)]
+    [InlineData("0_)", "0", false, TickLabelPosition.NextTo, true)]
+    [InlineData("0", "0_)", false, TickLabelPosition.NextTo, true)]
+    [InlineData("0", "0;[Red]-0", true, TickLabelPosition.NextTo, true)]
+    [InlineData("0", "0;[Red]-0", false, TickLabelPosition.NextTo, false)]
+    [InlineData("0", "0_);[Red]-0", true, TickLabelPosition.None, false)]
+    public void An_axis_reports_what_its_labels_lost_of_their_format(
+        string categories,
+        string values,
+        bool turned,
+        TickLabelPosition labels,
+        bool lost)
+    {
+        ChartPlot plot = ColumnPlot();
+        double sign = turned ? -1.0 : 1.0;
+        ChartSeries[] series =
+        [
+            .. plot.Series.Select((one, at) => Series(at, one.Name!, [.. one.Values!.Points.Select(point => sign * point.Number!.Value)]) with
+            {
+                Categories = new DataRef(
+                    true, true, false, 3, categories, [.. Enumerable.Range(0, 3).Select(static slot => new CachePoint(slot, slot + 1.0, null, null))]),
+            }),
+        ];
+
+        Plan(Chart(
+            plot with { Series = series },
+            [Axes()[0], Axes()[1] with { NumberFormat = new NumberFormat(values, SourceLinked: false), TickLabelPosition = labels }]))
+            .ShouldNotBeNull();
+
+        Status(Report(), Features.F_CHT_AxisNumfmt).ShouldBe(lost ? FeatureStatus.Approximated : FeatureStatus.Rendered);
+    }
+
     private static IReadOnlyList<ChartAxis> Axes() =>
     [
         new(

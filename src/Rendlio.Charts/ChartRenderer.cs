@@ -389,7 +389,7 @@ internal sealed partial class ChartPlanBuilder
 
         ChartAxes axes = ResolveAxes(group);
         IReadOnlyList<PlotSeries> plots = ReadSeries(group);
-        CategoryLabels categories = ReadCategories(group);
+        CategoryLabels categories = ReadCategories(group, axes.Category);
 
         // §4 steps 1–3 first: how many labels the value axis has room for depends on what the title and
         // the legend leave.
@@ -1286,11 +1286,17 @@ internal sealed partial class ChartPlanBuilder
     /// §2's category labels, formatted through FS-02 where the cache holds numbers — over every
     /// planned plot's series, because the plots of a combo share one category axis.
     /// </summary>
-    private CategoryLabels ReadCategories(PlotGroup group) =>
+    private CategoryLabels ReadCategories(PlotGroup group, ChartAxis? axis) =>
         CategoryLabels.Of(
             [.. group.Members.SelectMany(static member => member.Plot.Series)],
             group.CategoryCount,
-            FormatNumber);
+            (value, formatCode) =>
+            {
+                // A category's label has no colour of its format in Excel either.
+                string text = FormatText(value, formatCode, out bool dropped, out _);
+                RecordAxisLabel(axis, dropped, uncoloured: false);
+                return text;
+            });
 
     // ----------------------------------------------------------------- scale ---
 
@@ -1388,7 +1394,8 @@ internal sealed partial class ChartPlanBuilder
         string[] labels = new string[scale.TickCount];
         for (int index = 0; index < labels.Length; index++)
         {
-            labels[index] = FormatNumber(scale.Tick(index) / divisor, code);
+            labels[index] = FormatText(scale.Tick(index) / divisor, code, out bool dropped, out bool coloured);
+            RecordAxisLabel(axis, dropped, coloured);
         }
 
         return labels;
@@ -1468,42 +1475,39 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>
-    /// One number as an axis or category label: FS-02's engine, text segments only.
+    /// What an axis label lost of its number format, reported <c>approximated</c> on
+    /// <c>F-CHT-axis-numfmt</c>: the fill and the skip, for which an axis has no cell and no column, and
+    /// the section's colour, which Excel prints on a value axis. An axis without labels lost nothing.
+    /// FS-05 <c>OPEN-32</c> carries the question.
     /// </summary>
-    /// <remarks>
-    /// <b>Three of FS-02's answers have no place on an axis, and FS-05 states none of them.</b> A
-    /// <c>*</c> fill repeats a character to the width of a <em>cell</em>, a <c>_</c> skip advances by
-    /// one character's width to keep a column of parentheses aligned, and a section's colour
-    /// override is a cell's foreground. An axis label has no cell and no column. Implemented: the
-    /// literal text segments are the label, the two spacing segments contribute nothing, and the
-    /// colour override is not applied, though Excel does apply it; the occurrence is reported
-    /// <c>approximated</c> on <c>F-CHT-axis-numfmt</c> where a format code asks for one. FS-05
-    /// <c>OPEN-32</c> carries the question.
-    /// </remarks>
-    private string FormatNumber(double value, string? formatCode)
+    private void RecordAxisLabel(ChartAxis? axis, bool dropped, bool uncoloured)
     {
-        string text = FormatText(value, formatCode, out bool lossy);
-        if (lossy)
+        if (!LabelsShown(axis))
+        {
+            return;
+        }
+
+        if (dropped)
         {
             Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisFormatDetail);
         }
 
-        return text;
+        if (uncoloured)
+        {
+            Record(ChartConstruct.AxisNumberFormat, FeatureStatus.Approximated, AxisColourDetail);
+        }
     }
 
     /// <summary>
-    /// One number through FS-02's engine, keeping the literal text segments — the half of
-    /// <see cref="FormatNumber"/> that does not know what the label is for.
+    /// One number as a chart's label: FS-02's engine, the literal text segments only. What is left out
+    /// is the caller's to report, who knows whose label it is.
     /// </summary>
     /// <param name="value">The number.</param>
     /// <param name="formatCode">The format code, or <see langword="null"/> for General.</param>
-    /// <param name="lossy">
-    /// Whether the format asked for a fill, a skip or a section colour, none of which a chart label
-    /// has — see <see cref="FormatNumber"/>'s remarks. The caller decides which construct owes the
-    /// entry, because a pie's category label is not an axis label.
-    /// </param>
+    /// <param name="dropped">Whether the format asked for a <c>*</c> fill or a <c>_</c> skip.</param>
+    /// <param name="coloured">Whether the number's section has a colour (FS-02 §14).</param>
     /// <returns>The label.</returns>
-    private string FormatText(double value, string? formatCode, out bool lossy)
+    private string FormatText(double value, string? formatCode, out bool dropped, out bool coloured)
     {
         CompiledFormat compiled = _context.NumberFormats.Compile(
             formatCode ?? BuiltInFormatCodes.General,
@@ -1514,7 +1518,7 @@ internal sealed partial class ChartPlanBuilder
         FormatResult result = _context.NumberFormats.Format(NumberFormats.CellValue.ForNumber(value), compiled);
 
         var text = new System.Text.StringBuilder();
-        bool dropped = false;
+        dropped = false;
         foreach (OutSegment segment in result.Segments)
         {
             switch (segment)
@@ -1528,15 +1532,19 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
-        lossy = dropped || result.ColorOverride is not null;
+        coloured = result.ColorOverride is not null;
         return text.ToString();
     }
 
-    /// <summary>The detail <see cref="FormatNumber"/>'s dropped-segment arm carries.</summary>
+    /// <summary>The detail of a label without its format's fill or skip.</summary>
     private const string AxisFormatDetail =
-        "This axis's number format asks for a cell-width fill, an alignment skip or a section "
-        + "colour, and none of them is drawn on an axis label (FS-05 §5, OPEN-32): the label carries "
-        + "the format's literal text at FS-05 §7's colour, where Excel gives it the section's.";
+        "This axis's number format asks for a cell-width fill or an alignment skip, and neither is "
+        + "drawn on an axis label (FS-05 §5, OPEN-32): the label carries the format's literal text.";
+
+    /// <summary>The detail of a value axis's label without its section's colour.</summary>
+    private const string AxisColourDetail =
+        "This value axis's number format gives some of its labels a colour, as [Red] does, and Excel "
+        + "prints them in it; here they have the axis's own text colour (FS-05 §5, OPEN-32).";
 
     // --------------------------------------------------------------- §4 step 1 ---
 

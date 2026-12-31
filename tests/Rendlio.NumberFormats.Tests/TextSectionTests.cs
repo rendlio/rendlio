@@ -51,14 +51,22 @@ public sealed class TextSectionTests
     [InlineData("[Red]\"x \"General", false)]
     [InlineData("[Red]\"lit\"", false)]
     [InlineData("[Red][$-409]General", false)]
+    [InlineData("[Red][$-400]General", false)]
+    [InlineData("[Red]\"\"General", false)]
+    [InlineData("[Red]B1General", false)]
+    [InlineData("[Red]B2General", false)]
+    [InlineData("[Red][DBNum1]General", true)]
     public void Without_a_text_section_only_a_plain_General_gives_its_colour_to_words(string code, bool coloured)
     {
-        // §14, measured in Excel 16.0.20625 on 2026-12-30.
+        // §14, measured in Excel 16.0.20625 on 2026-12-30 and 31. Not through Render: B2 is reported.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
         uint? expected = coloured ? 0xFF0000FFu : null;
 
-        Render(code, CellValue.ForText("abc")).ColorOverride.ShouldBe(expected);
-        Render(code, CellValue.ForBoolean(true)).ColorOverride.ShouldBe(expected);
-        Render(code, CellValue.ForError(ExcelError.NA)).ColorOverride.ShouldBeNull();
+        compiled.Sections[0].Color.ShouldBe(code.StartsWith("[Red]", StringComparison.Ordinal) ? 0xFF0000FFu : null, code);
+        engine.Format(CellValue.ForText("abc"), compiled).ColorOverride.ShouldBe(expected);
+        engine.Format(CellValue.ForBoolean(true), compiled).ColorOverride.ShouldBe(expected);
+        engine.Format(CellValue.ForError(ExcelError.NA), compiled).ColorOverride.ShouldBeNull();
     }
 
     [Theory]

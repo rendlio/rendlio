@@ -101,6 +101,9 @@ internal static class NumberFormatCompiler
             {
                 Digits = scans[index].Digits,
                 NamesLocale = scans[index].Culture is not null,
+                IsPlainGeneral = build.Tokens is [GeneralToken]
+                    && !scans[index].Quoted
+                    && !scans[index].WritesLocaleOrCalendar,
             };
         }
 

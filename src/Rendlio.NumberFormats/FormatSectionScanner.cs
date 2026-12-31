@@ -118,6 +118,12 @@ internal sealed class SectionScan
     /// <summary>Whether the section writes a quoted literal, an empty one included.</summary>
     internal bool Quoted { get; set; }
 
+    /// <summary>
+    /// Whether the section writes a <c>[$…]</c>, whatever it names, or a calendar, <c>B1</c> or
+    /// <c>B2</c>. Neither has to leave a token behind.
+    /// </summary>
+    internal bool WritesLocaleOrCalendar { get; set; }
+
     /// <summary>The system format the section asks for (§15 rule 2), or null.</summary>
     internal SystemFormat? System { get; set; }
 }
@@ -506,6 +512,7 @@ internal static class FormatSectionScanner
     /// <param name="engineCulture">The engine culture.</param>
     private static void ScanLocale(string content, SectionScan scan, CultureSpec engineCulture)
     {
+        scan.WritesLocaleOrCalendar = true;
         int separator = content.IndexOf('-', 1);
         string currency = separator < 0 ? content[1..] : content[1..separator];
         if (currency.Length > 0)
@@ -724,6 +731,7 @@ internal static class FormatSectionScanner
         if (current is 'B' or 'b' && index + 1 < section.Length && section[index + 1] is '1' or '2')
         {
             // B1 is the Gregorian calendar, which is what is printed; B2 the Hijri one.
+            scan.WritesLocaleOrCalendar = true;
             if (section[index + 1] == '2')
             {
                 Drop(scan, DiagnosticKind.ThaiCalendarModifier, section[index..(index + 2)]);

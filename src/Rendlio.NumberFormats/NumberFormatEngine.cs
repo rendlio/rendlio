@@ -344,11 +344,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
     /// <summary>
     /// §14: the colour of a text or a boolean under a code without a text section. It is the first
-    /// section's when that section is <c>General</c> and nothing else, not even a locale, and
-    /// otherwise none.
+    /// section's when that section is <c>General</c> and nothing else, and otherwise none.
     /// </summary>
     private static uint? PlainGeneralColor(CompiledFormat format) =>
-        format.Sections[0] is { Tokens: [GeneralToken], NamesLocale: false } first ? first.Color : null;
+        format.Sections[0] is { IsPlainGeneral: true } first ? first.Color : null;
 
     /// <summary>
     /// One glyph run, or none at all for the empty string — §18's canonical form has no empty

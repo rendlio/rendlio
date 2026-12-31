@@ -156,6 +156,12 @@ public sealed record FormatSection(
     /// designators and not the letters (§10.4).
     /// </summary>
     internal bool NamesLocale { get; init; }
+
+    /// <summary>
+    /// Whether the section writes <c>General</c>, or nothing at all, beside its colour and its condition.
+    /// A <c>[$…]</c>, a quote, a <c>B1</c> and a <c>B2</c> count as more, also where they print nothing (§14).
+    /// </summary>
+    internal bool IsPlainGeneral { get; init; }
 }
 
 /// <summary>

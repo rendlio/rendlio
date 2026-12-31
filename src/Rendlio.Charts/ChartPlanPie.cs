@@ -375,8 +375,8 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>A numeric category through FS-02, reported against the legend that shows it.</summary>
     private string FormatPointLabel(double value, string? formatCode)
     {
-        string text = FormatText(value, formatCode, out bool lossy);
-        if (lossy)
+        string text = FormatText(value, formatCode, out bool dropped, out bool coloured);
+        if (dropped || coloured)
         {
             Record(ChartConstruct.Legend, FeatureStatus.Approximated, PieLabelFormatDetail);
         }
