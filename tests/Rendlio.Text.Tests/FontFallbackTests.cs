@@ -156,6 +156,35 @@ public sealed class FontFallbackTests
     }
 
     [Fact]
+    public void A_stacked_cell_of_a_repeated_title_row_is_counted_once()
+    {
+        using ShaperRun run = Fixture();
+        ReportLocation[] cells = [ReportLocation.ForCell("Sheet1", "A1"), ReportLocation.ForCell("Sheet1", "B1")];
+
+        // Two stacked headings, on the first page and again on the next one.
+        foreach (CellOccasion occasion in (ReadOnlySpan<CellOccasion>)[CellOccasion.First, CellOccasion.Repeat])
+        {
+            foreach (ReportLocation cell in cells)
+            {
+                ShapedVerticalText stack = run.Shaper.ShapeVertical(
+                    "中文",
+                    new FontKey(TextFixtures.CalibriFamily, Bold: false, Italic: false),
+                    ShapedRuns.SizePt,
+                    ShapedRuns.Rgba,
+                    ShapedRuns.StackOrigin,
+                    cell,
+                    occasion);
+                stack.Ops.Select(op => run.Resolver.GetFace(op.FontId).UsedFamily)
+                    .ShouldBe([TextFixtures.EastOne.Family, TextFixtures.EastOne.Family]);
+            }
+        }
+
+        FeatureEntry hops = run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
+        hops.Locations.ShouldBe(cells);
+        hops.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void A_bundled_family_that_has_the_letters_goes_before_the_folder()
     {
         // U+0301 is in Caladea and in the folder. It was Caladea's before there was a folder.
@@ -163,6 +192,18 @@ public sealed class FontFallbackTests
         var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
 
         run.Fallback(new FontKey(ShapedRuns.BundledFamily, Bold: false, Italic: false), 0x0301).UsedFamily.ShouldBe("Caladea");
+    }
+
+    [Fact]
+    public void A_bundled_family_goes_before_the_folder_in_a_part_of_a_text_too()
+    {
+        // No bundled family has both, so the text is divided. The folder's font has both, and gets the one that
+        // was a box before there was a folder; after it, it keeps the other one as well.
+        using TempFontDirectory directory = TempFontDirectory.Create().With("face.ttf", Font("MS Gothic", "☺一丁丂七丄丅丆万中"));
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        Drawn(run, "☺中").ShouldBe([("Liberation Sans", "☺"), ("MS Gothic", "中")]);
+        Drawn(run, "中☺").ShouldBe([("MS Gothic", "中☺")]);
     }
 
     [Fact]
@@ -196,6 +237,41 @@ public sealed class FontFallbackTests
         using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
 
         Drawn(run, "中").ShouldBe([("Omega CJK", "中")]);
+    }
+
+    [Fact]
+    public void A_font_that_says_nothing_of_its_kind_is_of_the_kind_its_name_has()
+    {
+        // Neither font in use fills in its OS/2 class or its PANOSE. Garamond is on FS-06 §1 step 5b's list of
+        // serif families, and the other is on no list.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With("a.ttf", Font("Garamond", TextFixtures.DefaultCoverage))
+            .With("b.ttf", Font("Rendlio Unheard Of", TextFixtures.DefaultCoverage))
+            .With("c.ttf", Font("MS Gothic", Han))
+            .With("d.ttf", Font("MS Mincho", Han));
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        Drawn(run, "1中", "Garamond").ShouldBe([("Garamond", "1"), ("MS Mincho", "中")]);
+        Drawn(run, "1中", "Rendlio Unheard Of").ShouldBe([("Rendlio Unheard Of", "1"), ("MS Gothic", "中")]);
+    }
+
+    [Fact]
+    public void A_letter_whose_glyph_the_font_does_not_have_is_looked_for_in_the_next_one()
+    {
+        // The first font's cmap sends 中 to glyph 500, and it has eleven.
+        byte[] cmap = SyntheticSfnt.Cmap((
+            SyntheticSfnt.WindowsPlatform,
+            SyntheticSfnt.WindowsBmpEncoding,
+            SyntheticSfnt.SegmentedSubtable(('一', '一', 1), ('中', '中', 500))));
+        byte[] past = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Tables(Font("MS Gothic", Han)).Select(table => table.Tag == "cmap" ? ("cmap", cmap) : table)]);
+        using TempFontDirectory directory = TempFontDirectory.Create().With("a.ttf", past).With("b.ttf", Font("Yu Gothic", Han));
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        Drawn(run, "一").ShouldBe([("MS Gothic", "一")]);
+        Drawn(run, "中").ShouldBe([("Yu Gothic", "中")]);
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
     }
 
     [Fact]
@@ -268,6 +344,19 @@ public sealed class FontFallbackTests
         Drawn(run, "文").ShouldBe([("Yu Gothic", "文")]);
         run.Warnings(TextWarnings.EmbeddingRestricted).ShouldHaveSingleItem().Message
             .ShouldBe("Font 'MS Gothic' forbids embedding (fsType); not used.");
+    }
+
+    [Fact]
+    public void A_family_is_judged_by_a_face_that_may_be_embedded()
+    {
+        // The first file of the family may not be embedded and has other letters. The second may, and has these.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With("a.ttf", Font("MS Gothic", "0123456789", fsType: 0x0002))
+            .With("b.ttf", Font("MS Gothic", Han))
+            .With("c.ttf", Font("Yu Gothic", Han));
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        Drawn(run, "中").ShouldBe([("MS Gothic", "中")]);
     }
 
     [Fact]

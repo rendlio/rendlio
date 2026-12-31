@@ -67,6 +67,9 @@ public sealed class CellRecordPageWalkTests
     /// <summary>The <c>cellXfs</c> index of the one right-aligned format these models use.</summary>
     private const int RightXf = 2;
 
+    /// <summary>The <c>cellXfs</c> index of the one wrapped format these models use.</summary>
+    private const int WrappedXf = 3;
+
     /// <summary>The merged anchor the seam rows lay out twice.</summary>
     private const string Anchor = "B3";
 
@@ -447,6 +450,43 @@ public sealed class CellRecordPageWalkTests
     }
 
     [Fact]
+    public void A_letter_from_another_font_is_counted_where_it_is_drawn_and_not_where_a_row_is_measured()
+    {
+        // Two wrapped headings in a row that states no height, so §3.2 lays both out to measure the row before
+        // the page does; and the row is a title, so the second page draws them again. Carlito has no Hebrew
+        // letter and Liberation Sans has, so each of the three passes takes the letter from there. FS-06 §6.4
+        // counts the cell once, where it is drawn first.
+        const string Heading = "heading over two lines: א";
+        Sheet sheet = TestSheets.Of(
+            [
+                TestSheets.PlainRow(1, TestSheets.Text("A1", Heading, WrappedXf), TestSheets.Text("B1", Heading, WrappedXf)),
+                Row(2, TestSheets.Text("A2", "body")),
+                Row(3, TestSheets.Text("A3", "body")),
+                Row(4, TestSheets.Text("A4", "body")),
+            ],
+            columns: Columns(2)) with
+        {
+            Print = Breaks(rowsAfter: 3),
+        };
+        ReportBuilder fonts = new(LayoutEngineRun.Messages);
+
+        Run run = LayWithFonts([sheet], fonts, TitleRows(first: 1, last: 1));
+
+        // The premises: the row grew to lines §8.5 broke, and both headings are on both pages.
+        run.Pages.ShouldBe(2);
+        foreach (int page in (ReadOnlySpan<int>)[0, 1])
+        {
+            run.Texts(page).Count(static op => op.Unicode.Contains('א', StringComparison.Ordinal)).ShouldBe(2);
+            run.Texts(page).Select(static op => op.YBaselinePt).Distinct().Count().ShouldBeGreaterThan(3 - page);
+        }
+
+        FeatureEntry hops = LayoutReport.Seal(fonts)
+            .Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
+        hops.Locations.Select(static location => location.Ref).ShouldBe(["A1", "B1"]);
+        hops.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void The_pass_reaches_the_accumulator_only_for_the_record_whose_cadence_is_not_the_cell()
     {
         // The rows above assert the cadence of the records that exist. This one asserts it of the
@@ -653,14 +693,21 @@ public sealed class CellRecordPageWalkTests
     /// that the substitution FS-06 §3 makes for the Calibri these models declare does not land in the
     /// report a §8 assertion reads.
     /// </remarks>
-    private static Run Lay(IReadOnlyList<Sheet> sheets, params DefinedName[] names)
+    private static Run Lay(IReadOnlyList<Sheet> sheets, params DefinedName[] names) => LayWithFonts(sheets, fonts: null, names);
+
+    /// <summary>The same, with the FS-06 stage's own builder in the caller's hand.</summary>
+    /// <param name="sheets">The sheets, in workbook order.</param>
+    /// <param name="fonts">What the FS-06 stage reports into, or <see langword="null"/> where no row reads it.</param>
+    /// <param name="names">The workbook's defined names.</param>
+    /// <returns>The run.</returns>
+    private static Run LayWithFonts(IReadOnlyList<Sheet> sheets, ReportBuilder? fonts, params DefinedName[] names)
     {
         ReportBuilder builder = LayoutReport.Builder();
         var model = new WorkbookModel(DateSystem.Date1900, sheets, names, DocProps: null, WorkbookDetections.None);
 
-        using var text = TextStage.Create();
+        using var text = TextStage.Create(fonts);
         LayoutResult result = new LayoutEngine(new LayoutInputs(
-            TestSheets.Styles([TestSheets.Xf(), Justified(), RightAligned()]),
+            TestSheets.Styles([TestSheets.Xf(), Justified(), RightAligned(), Wrapped()]),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             text.Fonts,
