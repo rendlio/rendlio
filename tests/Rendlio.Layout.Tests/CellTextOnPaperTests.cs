@@ -337,6 +337,60 @@ public sealed class CellTextOnPaperTests
             Print(60, width, 20, new Spec("A1", 1234.567, Plain with { Horizontal = HorizontalAlignment.Left, Indent = 1 }, Code: "@")), shown, left);
 
     [Theory]
+    [InlineData(1234.567, 6, 1, "1235", 79)]
+    [InlineData(1234.567, 6.75, 1, "######", 25)]
+    [InlineData(1234.567, 7.5, 1, "1234.6", 79)]
+    [InlineData(1234.567, 8.25, 1, "#######", 36)]
+    [InlineData(1234.567, 9.75, 1, "1234.567", 79)]
+    [InlineData(-0.5, 4.5, 1, "###", 40)]
+    [InlineData(-0.5, 5.25, 1, "-0.5", 79)]
+    [InlineData(1234567890123, 9, 1, "########", 31)]
+    [InlineData(1234567890123, 10.5, 1, "1.235E+12", 79)]
+    [InlineData(1234.567, 10.5, -2, "##########", 20)]
+    [InlineData(1234.567, 11.25, -2, "1234.567", 34)]
+    [InlineData(-0.5, 5.25, -2, "####", 35)]
+    public void A_number_beside_an_indent_is_shortened_as_without_it_and_has_to_fit_with_it(
+        double value, double width, int indent, string shown, int left)
+    {
+        // Below zero the indent is on the right.
+        CellAlignment indented = Plain with
+        {
+            Horizontal = indent > 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+            Indent = Math.Abs(indent),
+        };
+
+        ShouldShow(Print(100, width, 20, new Spec("A1", value, indented)), shown, left);
+    }
+
+    [Fact]
+    public void A_number_shortened_to_the_characters_its_column_holds_has_to_fit_it_in_its_own_face()
+    {
+        // Five characters have room, but an E and a plus in bold Arial are wider than a digit.
+        FontRecord bold = Font("Arial", 11) with { Bold = true };
+
+        ShouldShow(Print(100, 6.1, 22, new Spec("A1", 1234567890123, Font: bold)), "#####", 19);
+        Print(100, 7.4, 22, new Spec("A1", 1234567890123, Font: bold)).Text.ShouldBe("1E+12");
+    }
+
+    [Theory]
+    [InlineData(2026, "0", 3.7, "2026", 171)]
+    [InlineData(1234.567, null, 3, "1234.567", 39)]
+    [InlineData(1234.567, null, 5.3, "1234.567", 201)]
+    [InlineData(45000, "yyyy-mm-dd", 3.7, "2023-03-15", 49)]
+    [InlineData(45000, "yyyy-mm-dd", 5.3, "2023-03-15", 161)]
+    [InlineData(1234567.891, "#,##0.00", 3.7, "1,234,567.89", 19)]
+    [InlineData(1234567890123, null, 3.7, "1.2346E+12", 43)]
+    public void A_number_centred_across_columns_has_the_room_of_all_of_them(double value, string? code, double width, string shown, int left)
+    {
+        CellAlignment across = Plain with { Horizontal = HorizontalAlignment.CenterContinuous };
+
+        ShouldShow(
+            Print(100, width, 20, new Spec("A1", value, across, Code: code), new Spec("B1", null, across), new Spec("C1", null, across)),
+            shown,
+            left);
+    }
+
+    [Theory]
     [InlineData(0, new[] { 9 }, new[] { 30 })]
     [InlineData(1, new[] { 6, 3 }, new[] { 99, 168 })]
     [InlineData(2, new[] { 4, 4, 1 }, new[] { 145, 145, 214 })]
