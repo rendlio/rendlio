@@ -122,6 +122,36 @@ public sealed class RowAutoSeamContractTests
     }
 
     /// <summary>
+    /// A row is made for the lines the page draws (FS-03 §8.5 step 2): a line ends behind a hyphen, between two digits
+    /// too, and not behind a dash.
+    /// </summary>
+    /// <param name="text">What the wrapped cell holds; its column has room for nine digits and a sign.</param>
+    /// <param name="lines">Its lines.</param>
+    [Theory]
+    [InlineData("0000 1111-2222 3333", 2)]
+    [InlineData("0000 1111\u20132222 3333", 3)]
+    public void A_wrapped_row_has_the_height_of_the_lines_that_are_drawn(string text, int lines)
+    {
+        LayoutFixtureRunResult parse = Parse();
+        using var stage = TextStage.Create();
+        using var cells = new AutoHeightCells(
+            LayoutEngineRun.Inputs(parse, [], stage),
+            LayoutEngineRun.Options.Culture,
+            parse.Workbook.DateSystem,
+            new ReportBuilder(LayoutEngineRun.Messages));
+        CellSite plain = Site(parse);
+        CellSite wrapped = plain with
+        {
+            WidthPt = 60.0,
+            Cell = plain.Cell with { Value = TestSheets.Text("A1", text).Value },
+            Format = plain.Format with { Alignment = CellAlignment.Default with { WrapText = true } },
+        };
+
+        // 34 pixels are a line of Calibri 11.
+        cells.Of(wrapped).ShouldNotBeNull().HeightPx.ShouldBe(lines * 34);
+    }
+
+    /// <summary>
     /// A font that nobody measured is read out of its own file, for a row as for a column: here a copy of Carlito under
     /// another name in a folder of the user's. A name no file has gets Arial's lines.
     /// </summary>

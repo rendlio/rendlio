@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Text;
 
@@ -276,6 +277,46 @@ public sealed class CellLinesTests
     {
         // Three characters of room are left on the line the piece begins on.
         CellLines.OpensItsOwnLine([Run(text)], Fill(8.0) with { Cell = true }, new LineShare(5.0, 0.0)).ShouldBe(opens);
+    }
+
+    [Fact]
+    public void A_word_of_a_cell_that_goes_over_two_runs_is_not_divided_between_them()
+    {
+        // "문장은" begins in one font and ends in another: one word, which goes to the next line whole.
+        List<List<StyledRun>> lines =
+            CellLines.Lines([Run("한국어 문"), Other("장은 단어")], Fill(6.0) with { Cell = true }, LineShare.None);
+
+        Texts(lines).ShouldBe([["한국어 "], ["문", "장은 단어"]]);
+        lines[1][0].Font.ShouldBe(Calibri);
+        lines[1][1].Font.ShouldBe(Cambria);
+
+        // Longer than a line it is cut where the line is full, here inside the second run, and not where the runs meet.
+        Texts(CellLines.Lines([Run("한국 대한"), Other("민국헌법")], Fill(4.0) with { Cell = true }, LineShare.None))
+            .ShouldBe([["한국 "], ["대한", "민국"], ["헌법"]]);
+    }
+
+    [Theory]
+    [InlineData("\U00020000\U00020001\U00020002\U00020003\U00020004")]
+    [InlineData("ab\U0001F600\U0001F600-\U0001F600cd")]
+    [InlineData("e\u0301e\u0301e\u0301e\u0301")]
+    public void A_word_of_a_cell_is_cut_between_two_characters_and_never_inside_one(string text)
+    {
+        // Ideographs and pictures of two code units each, and letters with a mark of their own, in every width up to the
+        // whole text: half of a pair would print as a box, and a lost one not at all.
+        int[] starts = StringInfo.ParseCombiningCharacters(text);
+        for (int width = 1; width <= text.Length; width++)
+        {
+            List<List<StyledRun>> lines = CellLines.Lines([Run(text)], Fill(width) with { Cell = true }, LineShare.None);
+
+            string.Concat(lines.Select(Drawn)).ShouldBe(text);
+            int at = 0;
+            foreach (List<StyledRun> line in lines)
+            {
+                starts.ShouldContain(at, $"width {width}");
+                Drawn(line).ShouldNotBeEmpty($"width {width}");
+                at += Drawn(line).Length;
+            }
+        }
     }
 
     [Fact]
