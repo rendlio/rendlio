@@ -13,6 +13,7 @@ public sealed class AlternateContentTests
     private const string Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Unknown = "http://example.invalid/not-understood";
+    private const string SheetDrawing = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
 
     /// <summary>What one pass through the filter saw.</summary>
     private sealed record Filtered(
@@ -222,7 +223,53 @@ public sealed class AlternateContentTests
 
         filtered.Text.ShouldBeEmpty();
         filtered.Elements.ShouldBe(["root@0"]);
-        filtered.Skips.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// The content of an <c>mc:Choice</c> that is not understood is as lost behind an empty
+    /// <c>mc:Fallback</c> as without one, and an empty <c>mc:Choice</c> that wins loses nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("""<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback/>""", 1)]
+    [InlineData("""<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback></mc:Fallback>""", 1)]
+    [InlineData("""<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback> <!-- none --> </mc:Fallback>""", 1)]
+    [InlineData("""<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback><b/></mc:Fallback>""", 0)]
+    [InlineData("""<mc:Choice Requires="un"><a>choice</a></mc:Choice>""", 1)]
+    [InlineData("""<mc:Choice Requires="x14ac"/><mc:Fallback/>""", 0)]
+    [InlineData("""<mc:Choice Requires="x14ac"></mc:Choice><mc:Fallback/>""", 0)]
+    public void An_empty_fallback_loses_the_content_as_a_missing_one_does(string branches, int skips) =>
+        Run(Wrap(branches)).Skips.ShouldBe(skips);
+
+    [Fact]
+    public void An_empty_fallback_inside_a_fallback_is_one_loss()
+    {
+        const string Inner =
+            """<mc:AlternateContent><mc:Choice Requires="un"><a/></mc:Choice><mc:Fallback></mc:Fallback></mc:AlternateContent>""";
+
+        Filtered filtered = Run(Wrap($"""<mc:Choice Requires="un"><a/></mc:Choice><mc:Fallback>{Inner}</mc:Fallback>"""));
+
+        filtered.Elements.ShouldBe(["root@0"]);
+        filtered.Skips.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// In the drawing of a sheet a loss is one that a newer Excel shows on the page; in any other part, or
+    /// where the content asks for what is not Microsoft's, nobody can say so.
+    /// </summary>
+    [Theory]
+    [InlineData(SheetDrawing, "ink", "<mc:Fallback/>", FeatureStatus.Unsupported)]
+    [InlineData(SheetDrawing, "ink", "<mc:Fallback></mc:Fallback>", FeatureStatus.Unsupported)]
+    [InlineData(SheetDrawing, "ink", "", FeatureStatus.Unsupported)]
+    [InlineData(SheetDrawing, "x14ac ink", "", FeatureStatus.Unsupported)]
+    [InlineData(SheetDrawing, "un", "<mc:Fallback/>", FeatureStatus.Skipped)]
+    [InlineData(SheetDrawing, "ink un", "", FeatureStatus.Skipped)]
+    [InlineData(SheetDrawing, "ink nowhere", "", FeatureStatus.Skipped)]
+    [InlineData(Main, "ink", "", FeatureStatus.Skipped)]
+    public void What_a_drawing_loses_is_missing_from_the_page(string root, string requires, string fallback, FeatureStatus status)
+    {
+        string part = $"""<root xmlns="{root}" xmlns:mc="{Mc}" xmlns:x14ac="{OoxmlNamespaces.SpreadsheetMlAc}" xmlns:un="{Unknown}" xmlns:ink="http://schemas.microsoft.com/office/drawing/2016/ink"><mc:AlternateContent><mc:Choice Requires="{requires}"><a/></mc:Choice>{fallback}</mc:AlternateContent></root>""";
+
+        Run(part).Features.ShouldHaveSingleItem().Status.ShouldBe(status);
     }
 
     [Fact]

@@ -71,7 +71,7 @@ word on one line, at §7.1's 7.2 pt left inset.
 | 11 | `Cube Tier Two` | two-cell `A12:C15` | **`cube`** — outside §2.2's table | solid A5A5A5 | — | `Tier 2` | §2.1, §7 | outline **not drawn**; `F-LAY-shape` `unsupported` **and** `F-LAY-shape-geometry-other` `unsupported` + **W4201**. Its body still draws, in the box §7.1 gives a preset with no text rectangle: one line, first baseline 273.92 + 3.6 + 10.4736 = **287.1936** on page 1; `F-LAY-textbox` `rendered` |
 | 12 | `Hidden Rect` | two-cell `D12:F15`, `cNvPr/@hidden="1"` | `rect` | solid 000000 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`skipped`** |
 | 13 | `Unprinted Rect` | two-cell `G12:I15`, `clientData/@fPrintsWithSheet="0"` | `rect` | solid 7030A0 | — | — | §10.2 | **not drawn**; `F-LAY-shape` **`rendered`** with a `detail` — the standard says it does not print |
-| 14 | `Alternate Rect` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Fallback branch; `rendered` |
+| 14 | `Alternate Rect (a14)` | two-cell `J12:L15`, inside an `mc:AlternateContent` | `rect` | solid 00B0F0 | — | — | §1 | drawn, from the Choice branch; `rendered` |
 | 15 | `Shadowed Rect` | two-cell `M12:O15`, `a:effectLst/a:outerShdw` | `rect` | solid FFFFFF | 9525 EMU, 808080 | — | §6 | fill and line drawn, shadow not; `approximated` + **W4205** |
 
 `xdr:col` and `xdr:row` are 0-based in the markup and 1-based above, which is the `+ 1` the reader
@@ -89,15 +89,15 @@ each carrying an `a:schemeClr`. FS-19 §4's table resolves `fillRef` 3 to
 counts 685 `xdr:style` blocks against 983 shapes and connectors, so this is the *main* path and not a
 fallback — which is why the fixture carries a frame that has nothing else.
 
-### `Alternate Rect` — the wrapper FS-01 §2.3 resolves
+### `Alternate Rect (a14)` — the wrapper FS-01 §2.3 resolves
 
-Written twice, in an `mc:Choice Requires="a14"` and an `mc:Fallback`. `a14` — Office 2010 DrawingML
-— is outside `OoxmlNamespaces.Understood`, so the Choice is unsatisfiable and the engine reads the
-Fallback. **The two branches carry different `cNvPr/@name` values** (`Alternate Rect (a14)` and
+Written twice, in an `mc:Choice Requires="a14"` and an `mc:Fallback`. Excel draws the Choice, and so
+does the engine: `a14` — Office 2010 DrawingML — is one of `OoxmlNamespaces.Understood`. **The two branches carry different `cNvPr/@name` values** (`Alternate Rect (a14)` and
 `Alternate Rect`) and the Choice branch carries an `a14:compatExt`, so which branch was taken is
-visible in the answer rather than only in the frame count: a reader that took the Choice gives the
-first name, and one that read past the wrapper gives both frames. This is how Excel writes a
-form control's shape in the common form (FS-03 **OPEN-53**), met here in a fixture that is not a form control.
+visible in the answer rather than only in the frame count: a reader that took the Fallback gives the
+second name, and one that read past the wrapper gives both frames. Excel writes the stand-in of a form
+control so in the common form (FS-03 **OPEN-53**); this one names a shape that no legacy drawing holds, and
+is a shape like any other (FS-03 §14.3).
 
 ### `Cube Tier Two` — the tier-2 occurrence
 
@@ -171,7 +171,7 @@ say, and FS-19's Open-decisions table names the probe for each rule that turns o
 2. Each frame's kind, `cNvPr/@name` and `@hidden` flag, in document order.
 3. Each frame's anchor kind and corners, including the one-cell `ext` and the absolute `pos`.
 4. **One frame of each anchor kind**, so FS-03 §14's three bullets are each reached by a real frame.
-5. The `mc:AlternateContent` frame is the **Fallback**, by name.
+5. The `mc:AlternateContent` frame is the **Choice**, by name.
 6. `Hidden Rect` is the only frame of this part whose `@hidden` is set.
 7. Only the kinds layer 7 leaves undrawn are flagged before the render, which for this fixture is
    none: every frame here is an `xdr:sp` and FS-19 §11 moved all of them to the layer.

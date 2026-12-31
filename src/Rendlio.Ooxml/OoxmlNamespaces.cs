@@ -38,10 +38,8 @@ public static class OoxmlNamespaces
     /// lives, inside the <c>extLst/ext</c> whose <c>@uri</c> the section names.
     /// </summary>
     /// <remarks>
-    /// Deliberately <em>not</em> in <see cref="Understood"/>, for the reason
-    /// <see cref="DrawingMl"/> gives: that set is §2.3's closed list of namespaces that qualify an
-    /// <c>mc:Choice</c>, and a namespace Rendlio reads inside an <c>ext</c> still does not
-    /// qualify one.
+    /// Understood: an <c>oleObject</c> and a <c>control</c> state what they show inside a Choice that
+    /// requires it, and their Fallback leaves that out (§4.13).
     /// </remarks>
     public const string SpreadsheetMlX14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 
@@ -86,12 +84,6 @@ public static class OoxmlNamespaces
     public const string DiagramDrawing = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
     /// <summary>
-    /// VML, the older drawing language that notes, header pictures and form controls are kept in.
-    /// Excel names it in the <c>mc:Choice</c> branches of a strict workbook (§2.3).
-    /// </summary>
-    internal const string Vml = "urn:schemas-microsoft-com:vml";
-
-    /// <summary>
     /// Office 2016's SVG drawing namespace — the <c>asvg:</c> of the <c>asvg:svgBlip</c> an
     /// Office-written SVG picture carries inside its <c>a:blip</c>'s extension list, beside the PNG
     /// fallback the blip itself embeds (FS-01 §2.1.1's file shape).
@@ -105,6 +97,27 @@ public static class OoxmlNamespaces
 
     /// <summary>The OPC package relationships namespace, used by <c>_rels/*.rels</c> parts.</summary>
     public const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    /// <summary>
+    /// The <c>a14</c> extension of DrawingML. Understood, because Excel takes every Choice that requires it:
+    /// the stand-ins of embedded objects and controls (§4.13), and formulas in a text.
+    /// </summary>
+    public const string DrawingMl2010 = "http://schemas.microsoft.com/office/drawing/2010/main";
+
+    /// <summary>Office Math, the markup of a formula in a text (FS-19 §7.3).</summary>
+    public const string OfficeMath = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+    /// <summary>
+    /// VML, the markup of a sheet's legacy drawing (§4.13): notes, header pictures, controls and embedded
+    /// objects. Excel names it in the <c>mc:Choice</c> branches of a strict workbook (§2.3).
+    /// </summary>
+    public const string Vml = "urn:schemas-microsoft-com:vml";
+
+    /// <summary>What Office adds to VML: <c>o:spid</c>, <c>o:relid</c>.</summary>
+    public const string VmlOffice = "urn:schemas-microsoft-com:office:office";
+
+    /// <summary>What Excel adds to VML: <c>x:ClientData</c>.</summary>
+    public const string VmlExcel = "urn:schemas-microsoft-com:office:excel";
 
     /// <summary>The OPC content-types namespace, used by <c>[Content_Types].xml</c>.</summary>
     public const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -125,6 +138,8 @@ public static class OoxmlNamespaces
         MarkupCompatibility,
         SpreadsheetMlAc,
         SpreadsheetMlRevision,
+        SpreadsheetMlX14,
+        DrawingMl2010,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>What every namespace of the strict format begins with (ISO/IEC 29500-1).</summary>
@@ -142,6 +157,7 @@ public static class OoxmlNamespaces
         [StrictPrefix + "drawingml/spreadsheetDrawing"] = SpreadsheetDrawing,
         [StrictPrefix + "drawingml/chart"] = Chart,
         [StrictPrefix + "drawingml/diagram"] = DiagramDrawing,
+        [StrictPrefix + "officeDocument/math"] = OfficeMath,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, string> StrictNames =

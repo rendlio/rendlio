@@ -1183,7 +1183,9 @@ public sealed class WorkbookProbeReaderTests
         // mc:Choice Requires="a14" and in an mc:Fallback, because that is the shape FS-03 §14's
         // form-control recognition row records Excel writing a form control in. Its own suite
         // (Rendlio.Layout.Tests.ShapeFixtureTests) asserts the frame arrives once, from the
-        // Fallback, by name. It says nothing about what a producer writes.
+        // Choice, by name. It says nothing about what a producer writes, and neither does
+        // IMG/embedded-objects, which a test writes: stand-ins of embedded objects and formulas, whose
+        // Choice asks for a14 too, with an mc:Fallback beside each.
         //
         // LAY/slicer-flagged was written by a generator too, in the form Excel gives a slicer: the
         // slicer in the mc:Choice, and in the mc:Fallback a text box for programs that know none.
@@ -1207,6 +1209,7 @@ public sealed class WorkbookProbeReaderTests
         census.WrappedDrawingParts.ShouldBe(
             [
                 "spec/fixtures/CHT/chartex/input.xlsx :: xl/drawings/drawing1.xml",
+                "spec/fixtures/IMG/embedded-objects/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/shapes-basic/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/LAY/slicer-flagged/input.xlsx :: xl/drawings/drawing1.xml",
                 "spec/fixtures/PARSE/strict-form/common.xlsx :: xl/drawings/drawing1.xml",
@@ -1725,7 +1728,10 @@ public sealed class WorkbookProbeReaderTests
     /// Whether to write the wrapper in the shape FS-01 §2.3 resolves to <em>nothing</em> — a
     /// rejected <c>mc:Choice</c> and no <c>mc:Fallback</c>, the W1029 case.
     /// </param>
-    /// <param name="branch">Content written into both branches, or empty for two empty ones.</param>
+    /// <param name="branch">
+    /// Content written into both branches, or an element no reader knows: an empty <c>mc:Fallback</c>
+    /// loses the content as a missing one does.
+    /// </param>
     /// <returns>The part's text, wrapped or unchanged.</returns>
     /// <remarks>
     /// <para><c>@Requires="un"</c> names a prefix bound to a namespace that is not in
@@ -1745,6 +1751,7 @@ public sealed class WorkbookProbeReaderTests
         bool dropped,
         string branch = "")
     {
+        branch = branch.Length == 0 ? "<un:nothing/>" : branch;
         if (!string.Equals(part, mceIn, StringComparison.Ordinal))
         {
             return content;

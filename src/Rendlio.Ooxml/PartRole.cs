@@ -82,8 +82,9 @@ public enum PartRole
 
     /// <summary>
     /// A legacy VML drawing carrying note shapes, and the pictures of embedded objects and controls
-    /// (§2.2) — W1013 — or those of headers and footers (§4.12). Its relationships are read; the part
-    /// itself only for a header (<see cref="HeaderPictureReader"/>).
+    /// (§2.2) — W1013 — or those of headers and footers (§4.12). Its relationships are read, and the part
+    /// itself for a header (<see cref="HeaderPictureReader"/>) and for the objects and controls
+    /// (<see cref="LegacyDrawingReader"/>).
     /// </summary>
     VmlDrawing,
 

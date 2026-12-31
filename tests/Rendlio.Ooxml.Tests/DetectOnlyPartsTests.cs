@@ -113,15 +113,15 @@ public sealed class DetectOnlyPartsTests
     };
 
     [Fact]
-    public void An_embedded_document_is_an_embedded_object_and_the_data_of_a_chart_is_none()
+    public void The_part_of_an_object_on_a_sheet_and_the_data_of_a_chart_are_no_entry_by_themselves()
     {
-        const string Embedded = "xl/embeddings/Microsoft_Word_Document1.docx";
+        // FS-03 §14.3 reports the object, where it is drawn. A part that no oleObject names is not shown
+        // in Excel either.
         WorksheetRunResult onASheet = WorksheetRun.Build(TestPackage.WithWorksheetBody(
             "<sheetData/>",
             [Rel.Office("rId1", "package", "../embeddings/Microsoft_Word_Document1.docx")],
-            (Embedded, "x")));
-        onASheet.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported)
-            .Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(Embedded);
+            ("xl/embeddings/Microsoft_Word_Document1.docx", "x")));
+        onASheet.Features.ShouldNotContain(static entry => entry.Id == Features.F_PARSE_EmbeddedObjects);
         onASheet.Count(ParseWarnings.UnknownPart).ShouldBe(0);
 
         WorksheetRunResult onAChart = WorksheetRun.Build(TestPackage.WithWorksheetBody(
@@ -134,6 +134,19 @@ public sealed class DetectOnlyPartsTests
             ("xl/embeddings/data.xlsx", "x")));
         onAChart.Features.ShouldNotContain(static entry => entry.Id == Features.F_PARSE_EmbeddedObjects);
         onAChart.Count(ParseWarnings.UnknownPart).ShouldBe(0);
+    }
+
+    /// <summary>
+    /// A legacy drawing holds the shapes of notes, of objects and of form controls: only beside a part with
+    /// notes does it say that the sheet has any.
+    /// </summary>
+    [Fact]
+    public void A_legacy_drawing_without_notes_beside_it_is_not_reported_as_notes()
+    {
+        WorksheetRunResult run = Read(Office("vmlDrawing"), "xl/drawings/vmlDrawing1.vml");
+
+        run.Warnings.ShouldBeEmpty();
+        run.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_CommentsPrint);
     }
 
     [Theory]
@@ -210,14 +223,14 @@ public sealed class DetectOnlyPartsTests
     }
 
     [Theory]
-    [InlineData("legacyDrawing", "../drawings/vmlDrawing1.vml", "xl/drawings/vmlDrawing1.vml")]
-    [InlineData("legacyDrawing", "", "xl/worksheets/sheet1.xml#rIdV")]
-    [InlineData("legacyDrawingHF", "../drawings/vmlDrawing1.vml", null)]
-    [InlineData("legacyDrawingHF", "", null)]
-    public void A_vml_drawing_without_comments_is_never_called_a_comment(string element, string target, string? reportedAt)
+    [InlineData("legacyDrawing", "../drawings/vmlDrawing1.vml")]
+    [InlineData("legacyDrawing", "")]
+    [InlineData("legacyDrawingHF", "../drawings/vmlDrawing1.vml")]
+    [InlineData("legacyDrawingHF", "")]
+    public void A_vml_drawing_without_comments_is_never_called_a_comment(string element, string target)
     {
         // §2.2: what a VML part holds is known only from the element that names it. Without comments beside it
-        // the shapes are form controls or the like, which are not drawn; and those of a header are §4.12's.
+        // the shapes are those of objects and form controls, which are §4.13's, or of a header, which are §4.12's.
         WorksheetRunResult run = WorksheetRun.Build(TestPackage.Of(
         [
             .. Parts([]).Where(static part => part.Name != "xl/worksheets/sheet1.xml"),
@@ -227,14 +240,7 @@ public sealed class DetectOnlyPartsTests
         ]));
 
         run.Has(ParseWarnings.CommentsPresent).ShouldBeFalse();
-        run.Features.Where(static entry => entry.Id == Features.F_LAY_CommentsPrint).Sum(static entry => entry.Count)
-            .ShouldBe(reportedAt is null ? 0 : 1);
-        if (reportedAt is not null)
-        {
-            FeatureEntry entry = run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped);
-            entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe(reportedAt);
-            entry.Detail.ShouldStartWith("A legacy VML drawing is present on a sheet without comments");
-        }
+        run.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_CommentsPrint);
     }
 
     [Fact]

@@ -69,7 +69,7 @@ declares it *informative*.
 | a slicer or a timeline (an `mc:Choice` over slicer `graphicData`) | M1S | FS-03 §14's frame pass; the text box beside it in the file is not drawn | `F-LAY-slicer` (FS-03) |
 | WordArt text effects (`a:prstTxWarp` other than `textNoShape`, a run's `a:effectLst` or `a:effectDag`, a text body's own `a:scene3d` or `a:sp3d`) | OUT of this module | §7's `approximated` covers the frame (§7.6); no warp, effect or 3-D is applied | not registered here |
 | 3-D (`a:scene3d`, `a:sp3d`) and `a:effectLst` | OUT of this module | §6: not drawn, `approximated` | not registered here |
-| `xdr:contentPart` — an ISF/ink part | OUT of this module | FS-03 §14's "no `F-LAY-*` row and does not get one here" | not registered here |
+| `xdr:contentPart` — an ISF/ink part | OUT of this module | not drawn; FS-03 §14 reports it | `F-LAY-shape`, `unsupported` |
 | a picture *frame* — the anchor → rectangle maths | — | FS-03 §14 | FS-03 |
 
 **Two of the four constructs in the last block were never observed.** the unpublished corpus-intake record shape-census
@@ -94,9 +94,10 @@ section fixes which elements this module reads and where the reading happens; it
   drawn on one: FS-03 §4.3 prints the chart and reports a shape beside it `unsupported`, so this
   module's painter is never handed a chartsheet's frame.
 - **`mc:AlternateContent` is resolved before this module sees anything** (FS-01 §2.3): the first
-  satisfiable `mc:Choice`, else the `mc:Fallback`, else a drop that records W1029. `a14`
-  (Office 2010 DrawingML) is outside `OoxmlNamespaces.Understood`, so a form control's `mc:Choice`
-  is never taken and the frame this module meets is the Fallback's. `LAY/shapes-basic` carries one.
+  satisfiable `mc:Choice`, else the `mc:Fallback`, else a drop that is reported. `a14`
+  (Office 2010 DrawingML) is understood, because Excel draws that branch: a formula (§7.3), a picture
+  taken with the camera, and the stand-in of an embedded object or a form control, which FS-03 §14.3
+  takes out again. `LAY/shapes-basic` carries one that stands for nothing and is drawn as a shape.
 - **A frame's identity** is `xdr:cNvPr/@id`, `@name` and `@hidden`, read at the frame's own depth.
   The `@name` is FS-09 §2's `objectId` for every occurrence this module records (§11).
 - **What decides a frame's kind** is the anchor's content element, and for `xdr:sp` the single
@@ -1058,6 +1059,13 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   paragraph that carries the same number draws none, counts for nothing and interrupts nothing. What stands
   at a deeper level in between does not matter, and a paragraph ends every count deeper than its own. So
   §21.1.2.4.1's own example, levels 0, 1 and 0, prints 1, 1, 2.
+- **A formula** (`a14:m`, OMML inside) is drawn as **one line of text**: `approximated`, **W4209**. A
+  fraction is written with a slash and what is more than one word or number stands in brackets, exponents
+  and indices are raised and lowered, a root has its sign, a matrix its rows one behind the other, and the
+  letters of Unicode's mathematical block are the ordinary ones. Excel sets it in two dimensions in
+  Cambria Math, and what it prints is this formula, never the picture or the text of the `mc:Fallback`
+  (measured on Excel 16.0.20625, 30 December 2026). A formula in a line stands in the line; an
+  `m:oMathPara` that has the paragraph for itself stands in the middle, or where its `m:jc` says.
 
 ### 7.4 Autofit and overflow
 

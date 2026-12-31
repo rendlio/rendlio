@@ -251,11 +251,18 @@ internal static class AnchorGeometry
     internal static double Points(long emu) => emu / EmuPerPoint;
 
     /// <summary>
-    /// One cell-relative corner: the cell's own offset plus the offset into it, on both axes.
+    /// One cell-relative corner: the cell's own offset plus the offset into it, on both axes. An offset
+    /// that is longer than the column is wide, or the row high, ends where they end (§14).
     /// </summary>
-    private static (double X, double Y) Corner(DrawingAnchorCell cell, SheetAxisMetrics metrics) => (
-        metrics.ColumnOffsetPt(cell.Col1) + Points(cell.ColOffsetEmu),
-        metrics.RowOffsetPt(cell.Row1) + Points(cell.RowOffsetEmu));
+    private static (double X, double Y) Corner(DrawingAnchorCell cell, SheetAxisMetrics metrics)
+    {
+        // A cell behind the last one begins, and ends, where the sheet ends.
+        double right = metrics.ColumnOffsetPt(Math.Min(cell.Col1, CellRef.MaxColumn) + 1);
+        double bottom = metrics.RowOffsetPt(Math.Min(cell.Row1, CellRef.MaxRow) + 1);
+        return (
+            Math.Min(metrics.ColumnOffsetPt(cell.Col1) + Points(cell.ColOffsetEmu), right),
+            Math.Min(metrics.RowOffsetPt(cell.Row1) + Points(cell.RowOffsetEmu), bottom));
+    }
 
     /// <summary>
     /// The rectangle with its corners ordered, so a negative extent — a <c>xdr:to</c> above or

@@ -101,6 +101,9 @@ internal readonly record struct TextOrientation(long Angle, bool Mirrored)
 /// </remarks>
 internal enum ShapeTextRule
 {
+    /// <summary>§7.3: a mathematical formula, drawn as one line.</summary>
+    Formula,
+
     /// <summary>§7.1: an <c>a:rect</c> that cannot be evaluated or lies out of reach; the whole box is used.</summary>
     BodyRectangle,
 
@@ -705,6 +708,11 @@ internal static class ShapeTextRules
                     yield return ShapeTextRule.Decoration;
                 }
 
+                if (run is TextRun.Text { Formula: true })
+                {
+                    yield return ShapeTextRule.Formula;
+                }
+
                 if (runProperties?.HasEffects == true)
                 {
                     yield return ShapeTextRule.TextEffects;
@@ -807,6 +815,9 @@ internal static class ShapeTextRules
     /// <returns>The sentence.</returns>
     internal static string Sentence(ShapeTextRule rule) => rule switch
     {
+        ShapeTextRule.Formula =>
+            "§7.3: a mathematical formula is drawn as one line of text, its fractions with a slash and its "
+            + "exponents raised, where Excel sets it in two dimensions and in Cambria Math.",
         ShapeTextRule.BodyRectangle =>
             "§7.1: the shape's text rectangle (a:rect) cannot be evaluated or lies out of reach of any page, "
             + "so the text is laid out in the whole box of the shape, which is the standard's default.",
@@ -880,6 +891,8 @@ internal static class ShapeTextRules
     /// </remarks>
     internal static string? Reading(ShapeTextRule rule) => rule switch
     {
+        ShapeTextRule.Formula =>
+            "a mathematical formula drawn as one line of text (FS-19 §7.3)",
         ShapeTextRule.BodyRectangle =>
             "the text rectangle (a:rect) cannot be evaluated or lies out of reach of any page; the whole box of the shape is used (FS-19 §7.1)",
         ShapeTextRule.TextEffects =>

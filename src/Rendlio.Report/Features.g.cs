@@ -407,7 +407,7 @@ public static class Features
     /// <summary>structure-only diagnose mode (FS-09, milestone M1).</summary>
     public const string F_PARSE_Diagnose = "F-PARSE-diagnose";
 
-    /// <summary>embedded OLE objects (cached image render) (FS-01, milestone M4).</summary>
+    /// <summary>embedded objects, ActiveX controls and pictures of the legacy drawing, by the picture the workbook keeps of them (FS-01, milestone M1).</summary>
     public const string F_PARSE_EmbeddedObjects = "F-PARSE-embedded-objects";
 
     /// <summary>OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input (FS-01, milestone M1).</summary>
@@ -1058,7 +1058,7 @@ public static class Features
         new(F_PARSE_DateSystems, "M1"),
         new(F_PARSE_DefinedNames, "M1"),
         new(F_PARSE_Diagnose, "M1"),
-        new(F_PARSE_EmbeddedObjects, "M4"),
+        new(F_PARSE_EmbeddedObjects, "M1"),
         new(F_PARSE_EncryptedDetect, "M1"),
         new(F_PARSE_ExternalLinksDetect, "M1"),
         new(F_PARSE_ExternalLinksRefresh, "OUT"),

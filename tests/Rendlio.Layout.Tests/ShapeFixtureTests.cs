@@ -143,17 +143,16 @@ public sealed class ShapeFixtureTests
     }
 
     /// <summary>
-    /// The <c>mc:AlternateContent</c> shape arrives once, and it is the <c>mc:Fallback</c> branch.
+    /// The <c>mc:AlternateContent</c> shape arrives once, and it is the <c>mc:Choice</c> branch.
     /// </summary>
     /// <remarks>
-    /// The Choice requires <c>a14</c> — Office 2010 DrawingML — which is outside
-    /// <c>OoxmlNamespaces.Understood</c>, so FS-01 §2.3 rejects it. The two branches carry different
-    /// <c>cNvPr/@name</c> values, so which one was taken is visible in the answer and not only in
-    /// the count: a reader that took the Choice would give <c>Alternate Rect (a14)</c>, and one that
-    /// read past the wrapper entirely would give both.
+    /// The Choice requires <c>a14</c> — Office 2010 DrawingML — which FS-01 §2.3 understands, and Excel
+    /// prints it. The two branches carry different <c>cNvPr/@name</c> values, so which one was taken is
+    /// visible in the answer and not only in the count: a reader that took the Fallback would give
+    /// <c>Alternate Rect</c>, and one that read past the wrapper entirely would give both.
     /// </remarks>
     [Fact]
-    public void The_alternate_content_shape_arrives_as_one_frame_from_the_fallback()
+    public void The_alternate_content_shape_arrives_as_one_frame_from_the_choice()
     {
         IReadOnlyList<DrawingFrame> frames =
             Frames(ShapeFixtures.ShapesBasic, ShapeCatalogue.BasicSheetName);
@@ -162,8 +161,8 @@ public sealed class ShapeFixtureTests
             && frame.Name.StartsWith("Alternate Rect", StringComparison.Ordinal))
             .ShouldBe(1);
 
-        frames.Select(static frame => frame.Name).ShouldContain("Alternate Rect");
-        frames.Select(static frame => frame.Name).ShouldNotContain("Alternate Rect (a14)");
+        frames.Select(static frame => frame.Name).ShouldContain("Alternate Rect (a14)");
+        frames.Select(static frame => frame.Name).ShouldNotContain("Alternate Rect");
     }
 
     /// <summary>

@@ -407,9 +407,9 @@ internal sealed record ShapeText(
 /// <param name="EndConnection"><c>a:endCxn</c> as <c>(id, idx)</c>.</param>
 /// <param name="AlternateContent">
 /// Write the whole anchor twice inside an <c>mc:AlternateContent</c>: an <c>mc:Choice
-/// Requires="a14"</c> carrying an <c>a14:</c> extension, and an <c>mc:Fallback</c> carrying the
-/// frame as declared. <c>a14</c> is outside <c>OoxmlNamespaces.Understood</c>, so FS-01 §2.3 takes
-/// the Fallback and the frame arrives once.
+/// Requires="a14"</c> carrying the frame as declared and an <c>a14:</c> extension, and an
+/// <c>mc:Fallback</c> carrying it under a name without <c> (a14)</c>. FS-01 §2.3 understands
+/// <c>a14</c> and takes the Choice, as Excel does, and the frame arrives once.
 /// </param>
 internal sealed record ShapeFrame(
     ShapeFrameElement Element,

@@ -137,11 +137,6 @@ public static class DrawingReader
     /// <c>+mj-lt</c> faces (§7.3). A workbook without one still parses — every reference resolves
     /// to nothing, and nothing throws.
     /// </param>
-    /// <param name="legacyObjects">
-    /// The <c>@shapeId</c> of the controls and embedded objects the sheet lists, or <see langword="null"/>
-    /// for none. A shape of the drawing with such an id is the object's double and is not read as a
-    /// frame (FS-01 §2.3).
-    /// </param>
     /// <returns>
     /// The frames in document order, or an empty list when the sheet anchors no drawing, when the
     /// relationship is dangling or external, or when the part was malformed and skipped (W1005 —
@@ -164,8 +159,7 @@ public static class DrawingReader
         ReportBuilder report,
         string sheetName,
         GraphPart? drawing,
-        ResolvedTheme? theme = null,
-        IReadOnlySet<uint>? legacyObjects = null)
+        ResolvedTheme? theme = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -173,6 +167,23 @@ public static class DrawingReader
         ArgumentNullException.ThrowIfNull(report);
         ArgumentException.ThrowIfNullOrEmpty(sheetName);
 
+        return Frames(ReadAnchored(package, graph, governor, report, sheetName, drawing, theme, listed: null));
+    }
+
+    /// <summary>
+    /// <see cref="Read"/>, with what each frame has to do with the sheet's legacy drawing: asked with the
+    /// legacy shapes of what the sheet lists (<see cref="SheetObjects.Listed"/>).
+    /// </summary>
+    internal static IReadOnlyList<AnchoredFrame> ReadAnchored(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        string sheetName,
+        GraphPart? drawing,
+        ResolvedTheme? theme,
+        IReadOnlySet<string>? listed)
+    {
         if (drawing?.Part is not { } part)
         {
             return [];
@@ -203,7 +214,7 @@ public static class DrawingReader
                 governor,
                 id => graph.Related(source, id)?.Part?.Name,
                 theme,
-                legacyObjects))
+                listed))
             ?? [];
     }
 
@@ -232,11 +243,8 @@ public static class DrawingReader
     /// returning <see langword="null"/> for a dangling or external one.
     /// </param>
     /// <param name="theme">The workbook's theme, or null; see <see cref="Read"/>.</param>
-    /// <param name="legacyObjects">The ids of the sheet's controls and embedded objects, or null; see <see cref="Read"/>.</param>
     /// <returns>The frames, in document order; none when the part's root is not <c>xdr:wsDr</c>.</returns>
-    /// <exception cref="ArgumentNullException">
-    /// Any argument other than <paramref name="theme"/> and <paramref name="legacyObjects"/> is null.
-    /// </exception>
+    /// <exception cref="ArgumentNullException">Any argument other than <paramref name="theme"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="sheetName"/> is empty.</exception>
     /// <exception cref="System.Xml.XmlException">The part is not well-formed.</exception>
     /// <exception cref="ResourceLimitException">
@@ -251,12 +259,17 @@ public static class DrawingReader
         string sheetName,
         ResourceGovernor governor,
         Func<string, string?> resolve,
-        ResolvedTheme? theme = null,
-        IReadOnlySet<uint>? legacyObjects = null) =>
-        ParseDrawing(reader, report, where, sheetName, governor, resolve, theme, legacyObjects) ?? [];
+        ResolvedTheme? theme = null) =>
+        Frames(ParseDrawing(reader, report, where, sheetName, governor, resolve, theme, listed: null) ?? []);
 
-    /// <summary><see cref="Parse"/>, with <see langword="null"/> for a part that is no drawing at all.</summary>
-    private static List<DrawingFrame>? ParseDrawing(
+    private static List<DrawingFrame> Frames(IReadOnlyList<AnchoredFrame> anchored) =>
+        [.. anchored.Select(static one => one.Frame)];
+
+    /// <summary>
+    /// <see cref="Parse"/> with the stand-ins, and with <see langword="null"/> for a part that is no drawing
+    /// at all.
+    /// </summary>
+    private static List<AnchoredFrame>? ParseDrawing(
         XmlReader reader,
         ReportBuilder report,
         ReportLocation where,
@@ -264,7 +277,7 @@ public static class DrawingReader
         ResourceGovernor governor,
         Func<string, string?> resolve,
         ResolvedTheme? theme,
-        IReadOnlySet<uint>? legacyObjects)
+        IReadOnlySet<string>? listed)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
@@ -278,10 +291,10 @@ public static class DrawingReader
         // SHAPE counter beside it is FS-19 §12's addition, on the same cadence and for the same
         // reason one level down — a cadence inside an existing budget, not a budget.
         var checkpoints = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
-        var tally = new Tally(governor, sheetName, legacyObjects);
+        var tally = new Tally(governor, sheetName);
         var drawingMl = new DrawingMlReader(report, where, theme, resolve);
 
-        List<DrawingFrame> frames = [];
+        List<AnchoredFrame> frames = [];
         int rootDepth = -1;
 
         while (reader.Read())
@@ -339,18 +352,16 @@ public static class DrawingReader
             }
 
             checkpoints.Advance();
-            if (ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally) is { } read)
-            {
-                frames.Add(read);
-            }
+            var legacy = new LegacyLink(listed);
+            DrawingFrame frame = ReadAnchor(reader, kind, report, where, resolve, drawingMl, theme, tally, legacy);
+            frames.Add(new AnchoredFrame(frame, legacy.StandsFor, legacy.Twin));
         }
 
         return frames;
     }
 
     /// <summary>
-    /// Reads one anchor element whole, leaving the reader on its end tag. The anchor of a legacy
-    /// object's double gives <see langword="null"/>.
+    /// Reads one anchor element whole, leaving the reader on its end tag.
     /// </summary>
     /// <remarks>
     /// The children are matched at the anchor's own child depth. <c>xdr:from</c>, <c>xdr:to</c>,
@@ -360,7 +371,7 @@ public static class DrawingReader
     /// makes a group one frame rather than several: <c>xdr:grpSp</c> is the content element, and
     /// the first <c>xdr:cNvPr</c> inside it is the group's own.
     /// </remarks>
-    private static DrawingFrame? ReadAnchor(
+    private static DrawingFrame ReadAnchor(
         XmlReader reader,
         DrawingAnchorKind kind,
         ReportBuilder report,
@@ -368,7 +379,8 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        Tally tally)
+        Tally tally,
+        LegacyLink legacy)
     {
         DrawingAnchorCell? from = null;
         DrawingAnchorCell? to = null;
@@ -390,7 +402,6 @@ public static class DrawingReader
         PictureConstructs? constructs = null;
         PictureSource svgSource = PictureSource.None;
         string? svgPart = null;
-        bool legacyDouble = false;
 
         if (!reader.IsEmptyElement)
         {
@@ -464,6 +475,7 @@ public static class DrawingReader
                                     drawingMl,
                                     theme,
                                     tally,
+                                    legacy,
                                     anchored: true);
 
                                 // FS-03 §14's table splits `xdr:sp` on `cNvSpPr/@txBox` and on
@@ -486,7 +498,6 @@ public static class DrawingReader
                                 constructs = read.Constructs;
                                 svgSource = read.SvgSource;
                                 svgPart = read.SvgPartName;
-                                legacyDouble = tally.IsDouble(read);
                                 continue;
                             }
 
@@ -499,11 +510,6 @@ public static class DrawingReader
 
                 XmlSubtree.Skip(reader);
             }
-        }
-
-        if (legacyDouble)
-        {
-            return null;
         }
 
         return new DrawingFrame(
@@ -550,6 +556,7 @@ public static class DrawingReader
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
         Tally tally,
+        LegacyLink legacy,
         bool anchored)
     {
         // FS-19 §12: one checkpoint per SHAPE, taken as the shape is entered, so a part that is one
@@ -569,27 +576,27 @@ public static class DrawingReader
 
         return frame switch
         {
-            DrawingFrameKind.Shape => ReadShape(reader, report, where, drawingMl, theme),
+            DrawingFrameKind.Shape => new FrameContent(ReadShape(reader, report, where, drawingMl, theme, legacy)),
             DrawingFrameKind.Connector => new FrameContent(ReadConnector(reader, report, where, drawingMl, theme)),
             DrawingFrameKind.GroupShape =>
-                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally)),
-            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, anchored),
+                new FrameContent(ReadGroup(reader, report, where, resolve, drawingMl, theme, tally, legacy)),
+            _ => ReadOpaqueContent(reader, frame, report, where, resolve, drawingMl, legacy, anchored),
         };
     }
 
     /// <summary>Reads one <c>xdr:sp</c> (FS-19 §2–§7), leaving the reader on its end tag.</summary>
-    private static FrameContent ReadShape(
+    private static GroupMember ReadShape(
         XmlReader reader,
         ReportBuilder report,
         ReportLocation where,
         DrawingMlReader drawingMl,
-        ResolvedTheme? theme)
+        ResolvedTheme? theme,
+        LegacyLink legacy)
     {
         string? name = null;
         bool hidden = false;
         bool linked = false;
         bool textBox = false;
-        uint? id = null;
         ShapeGeometry? geometry = null;
         ShapeTransform? transform = null;
         ShapeFill? fill = null;
@@ -608,7 +615,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualShapePropertiesElement:
-                    (name, hidden, linked, textBox, _, _, id) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, textBox, _, _) = ReadNonVisual(reader, report, where, drawingMl, legacy);
                     return true;
 
                 case ShapePropertiesElement:
@@ -631,7 +638,7 @@ public static class DrawingReader
 
         (fill, line, effects) = ApplyStyleMatrix(fill, line, effects, style, theme);
 
-        var member = new GroupMember(
+        return new GroupMember(
             textBox ? DrawingFrameKind.TextBox : DrawingFrameKind.Shape,
             GraphicFrameContent.None,
             name,
@@ -643,8 +650,6 @@ public static class DrawingReader
         {
             Linked = linked,
         };
-
-        return new FrameContent(member) { ShapeId = id };
     }
 
     /// <summary>Reads one <c>xdr:cxnSp</c> (FS-19 §8), leaving the reader on its end tag.</summary>
@@ -677,7 +682,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualConnectorPropertiesElement:
-                    (name, hidden, linked, _, start, end, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, start, end) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case ShapePropertiesElement:
@@ -724,7 +729,8 @@ public static class DrawingReader
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
         ResolvedTheme? theme,
-        Tally tally)
+        Tally tally,
+        LegacyLink group)
     {
         string? name = null;
         bool hidden = false;
@@ -744,7 +750,7 @@ public static class DrawingReader
             switch (reader.LocalName)
             {
                 case NonVisualGroupPropertiesElement:
-                    (name, hidden, linked, _, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
+                    (name, hidden, linked, _, _, _) = ReadNonVisual(reader, report, where, drawingMl);
                     return true;
 
                 case GroupShapePropertiesElement:
@@ -757,7 +763,8 @@ public static class DrawingReader
                 case GroupShapeElement:
                 case GraphicFrameElement:
                 case ContentPartElement:
-                    FrameContent read = ReadFrameContent(
+                    var legacy = new LegacyLink(group.Listed);
+                    GroupMember member = ReadFrameContent(
                         reader,
                         Content(reader.LocalName),
                         report,
@@ -766,10 +773,14 @@ public static class DrawingReader
                         drawingMl,
                         theme,
                         tally,
-                        anchored: false);
-                    if (!tally.IsDouble(read))
+                        legacy,
+                        anchored: false).Member;
+
+                    // A hidden stand-in shows nothing by itself, and the shape it stands for lies in a group of
+                    // the legacy drawing, which places it (FS-01 §4.13). A strict workbook does not say hidden.
+                    if (legacy.StandsFor is null || !(member.Hidden || legacy.IsListed))
                     {
-                        members.Add(read.Member);
+                        members.Add(member);
                     }
 
                     return true;
@@ -810,19 +821,18 @@ public static class DrawingReader
         bool Linked,
         bool TextBox,
         ShapeConnection? Start,
-        ShapeConnection? End,
-        uint? Id)
+        ShapeConnection? End)
         ReadNonVisual(
             XmlReader reader,
             ReportBuilder report,
             ReportLocation where,
-            DrawingMlReader drawingMl)
+            DrawingMlReader drawingMl,
+            LegacyLink? legacy = null)
     {
         string? name = null;
         bool hidden = false;
         bool linked = false;
         bool textBox = false;
-        uint? id = null;
         ShapeConnection? start = null;
         ShapeConnection? end = null;
 
@@ -837,7 +847,7 @@ public static class DrawingReader
             {
                 case NonVisualPropertiesElement:
                     name ??= reader.GetAttribute(NameAttribute);
-                    id ??= ShapeId(reader.GetAttribute("id"));
+                    legacy?.ReadId(reader);
                     hidden = XmlAttributes.ReadBoolean(
                         reader.GetAttribute(HiddenAttribute),
                         "cNvPr/@hidden",
@@ -846,7 +856,7 @@ public static class DrawingReader
                     XmlSubtree.Children(reader, () =>
                     {
                         linked |= IsLink(reader);
-                        return false;
+                        return legacy?.ReadStandIn(reader) ?? false;
                     });
                     return true;
 
@@ -867,16 +877,8 @@ public static class DrawingReader
             }
         });
 
-        return (name, hidden, linked, textBox, start, end, id);
+        return (name, hidden, linked, textBox, start, end);
     }
-
-    /// <summary>
-    /// The number a shape goes by, from a drawing's <c>cNvPr/@id</c> or the <c>@shapeId</c> of a sheet's
-    /// control or embedded object; <see langword="null"/> for a text that is none.
-    /// </summary>
-    /// <param name="text">The attribute, or <see langword="null"/> when there is none.</param>
-    internal static uint? ShapeId(string? text) =>
-        uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) ? id : null;
 
     /// <summary>
     /// Whether the element makes its frame a link (FS-03 §15.3): an <c>a:hlinkClick</c> that names a
@@ -1049,6 +1051,7 @@ public static class DrawingReader
         ReportLocation where,
         Func<string, string?> resolve,
         DrawingMlReader drawingMl,
+        LegacyLink legacy,
         bool anchored)
     {
         GraphicFrameContent graphic = frame == DrawingFrameKind.GraphicFrame
@@ -1089,6 +1092,7 @@ public static class DrawingReader
             }
 
             facts?.Visit(reader);
+            legacy.VisitPicture(reader);
 
             // Before the DrawingML filter below: asvg:svgBlip is in Office's own SVG namespace, not
             // in DrawingML's, and the filter would drop it on the floor.
@@ -1222,11 +1226,7 @@ public static class DrawingReader
         bool Tiled = false,
         PictureConstructs? Constructs = null,
         PictureSource SvgSource = PictureSource.None,
-        string? SvgPartName = null)
-    {
-        /// <summary>The id of a shape, by which a sheet's control or embedded object names its double.</summary>
-        public uint? ShapeId { get; init; }
-    }
+        string? SvgPartName = null);
 
     /// <summary>
     /// FS-01 §2.1.1's file shape, read off one anchored picture's own <c>a:blip</c> as the flat walk
@@ -1350,7 +1350,6 @@ public static class DrawingReader
     /// </summary>
     /// <param name="governor">The run's governor.</param>
     /// <param name="sheetName">The sheet, which W8105 names.</param>
-    /// <param name="legacyObjects">The ids of the sheet's controls and embedded objects, or null.</param>
     /// <remarks>
     /// <para>
     /// <b>Every <c>xdr:pic</c> counts, at whatever depth of whatever group.</b> The cap bounds decodes,
@@ -1363,20 +1362,10 @@ public static class DrawingReader
     /// part declaring a million pictures is refused after a thousand and one.
     /// </para>
     /// </remarks>
-    private sealed class Tally(ResourceGovernor governor, string sheetName, IReadOnlySet<uint>? legacyObjects)
+    private sealed class Tally(ResourceGovernor governor, string sheetName)
     {
         private readonly CheckpointCounter _elements = CheckpointCounter.PerEntry(governor, PipelineStage.Parse);
         private int _pictures;
-
-        /// <summary>
-        /// Whether what was read is the double of a control or an embedded object the sheet lists. The
-        /// object itself is found through its own part and named in the report (FS-01 §2.4). A common
-        /// workbook keeps the double in an <c>mc:Choice</c> that is not taken (§2.3), a strict one writes
-        /// it among the other shapes; drawn, it would be a control's label without the control.
-        /// </summary>
-        /// <param name="read">The content.</param>
-        internal bool IsDouble(FrameContent read) =>
-            read.ShapeId is { } id && legacyObjects is not null && legacyObjects.Contains(id);
 
         /// <summary>Counts one content element, before its subtree is read.</summary>
         /// <param name="kind">What it is.</param>
@@ -1826,7 +1815,7 @@ public static class DrawingReader
     /// saturates there rather than wrapping to a negative one, which is a value
     /// <see cref="DrawingAnchorCell"/>'s own contract excludes.</para>
     /// </remarks>
-    private static DrawingAnchorCell ReadDrawingAnchorCell(
+    internal static DrawingAnchorCell ReadDrawingAnchorCell(
         XmlReader reader,
         string parent,
         ReportBuilder report,

@@ -626,6 +626,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/embedded-objects/input.xlsx",
+      "sha256": "21ecb941836e0d46c7b01944c7a3c3a4e71ed03ab3b12c82a413c438d6118cef",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/embedded-objects/README.md §\"Excel verdict\" — an ordinary readable workbook: 23 embedded objects, controls and pictures with their shapes in a legacy drawing, and a second sheet with stand-ins among shapes and a formula in a text box. The objects are one embedded workbook with one empty sheet. Nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/IMG/grouped-pictures/input.xlsx",
       "sha256": "0930517c5c3233276eaf7077d3c2b3f799b7353b8927e6f8f6ea5997baa45c83",
       "verdict": "opens",

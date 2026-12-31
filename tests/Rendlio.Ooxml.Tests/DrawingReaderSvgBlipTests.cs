@@ -166,11 +166,11 @@ public sealed class DrawingReaderSvgBlipTests
 
     /// <summary>
     /// FS-01 §2.3's markup compatibility is resolved before this reader sees an element, at any
-    /// depth: an SVG picture whose anchor Office wrapped in an <c>mc:Choice Requires="a14"</c> is read
-    /// from its <c>mc:Fallback</c>, SVG and all.
+    /// depth: an SVG picture whose anchor stands in an <c>mc:Choice Requires="aink"</c> is read from its
+    /// <c>mc:Fallback</c>, SVG and all.
     /// </summary>
     /// <remarks>
-    /// <c>a14</c> is outside §2.3's understood set, so the Choice is skipped. The Choice's picture is
+    /// <c>aink</c> is outside §2.3's understood set, so the Choice is skipped. The Choice's picture is
     /// anchored a column to the right of the Fallback's and names a different SVG, so which branch was
     /// read is in the answer rather than only in the frame count.
     /// </remarks>
@@ -181,8 +181,8 @@ public sealed class DrawingReaderSvgBlipTests
         string fallback = AnchorAt(column0: 1, PictureElement(ExcelBlip("rId1", SvgBlip("rId3")), string.Empty));
 
         IReadOnlyList<DrawingFrame> frames = Read(
-            $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}" xmlns:mc="{Mc}" xmlns:a14="{A14}" xmlns:asvg="{Asvg}">"""
-            + $"""<mc:AlternateContent><mc:Choice Requires="a14">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"""
+            $"""<xdr:wsDr xmlns:xdr="{Xdr}" xmlns:a="{A}" xmlns:r="{R}" xmlns:mc="{Mc}" xmlns:a14="{A14}" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:asvg="{Asvg}">"""
+            + $"""<mc:AlternateContent><mc:Choice Requires="aink">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"""
             + "</xdr:wsDr>");
 
         DrawingFrame frame = frames.ShouldHaveSingleItem();

@@ -37,6 +37,10 @@ public sealed class DrawingFramesTests
     {
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.SmartArt, Features.F_LAY_Smartart },
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Slicer, Features.F_LAY_Slicer },
+
+        // FS-03 §14: an @uri nothing names, and a drawing by hand.
+        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Other, Features.F_LAY_Shape },
+        { DrawingFrameKind.ContentPart, GraphicFrameContent.None, Features.F_LAY_Shape },
     };
 
     /// <summary>Every kind the pass is silent about, and the section that owns each silence.</summary>
@@ -63,11 +67,10 @@ public sealed class DrawingFramesTests
         // double every construct's count.
         { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Chart },
 
-        // FS-03 §14: a table, an OLE object or a @uri nothing names; an ISF/ink part; and an
-        // anchor whose content child the reader does not recognise. None has an F-LAY-* row, and
-        // RE-1228 is the front that decides them.
-        { DrawingFrameKind.GraphicFrame, GraphicFrameContent.Other },
-        { DrawingFrameKind.ContentPart, GraphicFrameContent.None },
+        // FS-03 §14.3's: layer 7 records an object when it draws it.
+        { DrawingFrameKind.EmbeddedObject, GraphicFrameContent.None },
+
+        // An anchor whose content child the schema does not know holds nothing that Excel draws.
         { DrawingFrameKind.Unknown, GraphicFrameContent.None },
     };
 
@@ -336,6 +339,28 @@ public sealed class DrawingFramesTests
             .Distinct(StringComparer.Ordinal)
             .Count()
             .ShouldBe(2);
+    }
+
+    /// <summary>
+    /// The shapes of the legacy drawing are the controls, and the <c>ctrlProp</c> parts of the same sheet are
+    /// not counted beside them.
+    /// </summary>
+    [Fact]
+    public void A_control_with_a_shape_in_the_legacy_drawing_is_counted_once()
+    {
+        OpcPartGraph graph = GraphRun.Build(ControlPackage()).Graph.ShouldNotBeNull();
+        var report = new ReportBuilder(GuardedRun.Messages);
+
+        DrawingFrames.ReportFormControls(
+            graph,
+            "xl/worksheets/sheet1.xml",
+            "Sheet1",
+            [new LegacyForm("_x0000_s1025", Printed: true), new LegacyForm("_x0000_s1026", Printed: false)],
+            report);
+
+        report.Build(GuardedRun.Envelope([], TerminalCondition.None)).Features
+            .Select(static entry => (entry.Id, entry.Status, entry.Count))
+            .ShouldBe([(Features.F_LAY_FormControl, FeatureStatus.Skipped, 1), (Features.F_LAY_FormControl, FeatureStatus.Unsupported, 1)], ignoreOrder: true);
     }
 
     [Fact]

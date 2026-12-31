@@ -1,0 +1,472 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using Rendlio.Ir;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// <c>spec/fixtures/IMG/embedded-objects</c>, converted whole: what a page shows of an embedded object, of a
+/// control and of a picture in the legacy drawing, and what the report says of each (FS-03 §14.3).
+/// </summary>
+/// <remarks>
+/// The tables say what this program does. What Excel 16.0.20625 prints of the same workbook is in the
+/// fixture's README. The workbook is written from the tables, only when <c>RENDLIO_WRITE_FIXTURES=1</c>.
+/// </remarks>
+public sealed class EmbeddedObjectsConversionTests
+{
+    private const string Fixture = "IMG/embedded-objects";
+
+    private const string Filled = """filled="t" fillcolor="#ffcccc" stroked="t" strokecolor="blue" strokeweight="3pt" """;
+
+    /// <summary>The place of an object is two columns wide and four rows high, three side by side.</summary>
+    private const int Across = 3;
+
+    /// <summary>
+    /// Sheet <c>Objects</c>, one a place. The shape's id is <c>_x0000_s</c> and 1025 plus the row.
+    /// </summary>
+    private static readonly Row[] Rows =
+    [
+        new("picture", "rendered") { Picture = "64x32" },
+        new("picture in a box", "rendered", Fill: "#ffccccff", Line: "3 #0000ffff") { Attributes = Filled, Picture = "64x32" },
+        new("cropped", "rendered") { Crop = """cropleft=".25" cropright="16384f" cropbottom="50%" """, Picture = "32x16" },
+
+        // What the worksheet says of the picture and the place counts before the legacy drawing.
+        new("picture and place of the sheet", "rendered") { Elsewhere = true, Properties = """ r:id="rId7" """, Picture = "2x2" },
+        new("box alone", "rendered", Fill: "#ffffe1ff", Line: "1.5 #00ff00ff")
+        {
+            Attributes = """filled="t" fillcolor="infoBackground [80]" stroked="t" strokecolor="#0f0" strokeweight="2px" """,
+        },
+        new("window colours", "rendered", Fill: "#ffffffff", Line: "0.75 #000000ff")
+        {
+            Attributes = """filled="t" fillcolor="window [65]" stroked="t" strokecolor="windowText [64]" """,
+        },
+
+        // The type of a control forbids a fill and a line.
+        new("type without a box", "rendered") { Type = 201, Attributes = Filled, Picture = "64x32" },
+        new("gradient and dashes", "approximated", Fill: "#ffccccff", Line: "3 #0000ffff")
+        {
+            Attributes = Filled,
+            Inner = """<v:fill color2="blue" type="gradient"/><v:stroke dashstyle="dash"/>""",
+        },
+        new("half transparent", "rendered", Fill: "#ffcccc80", Line: "3 #0000ffff") { Attributes = Filled, Inner = """<v:fill opacity=".5"/>""" },
+
+        // An offset longer than its column is wide ends with the column.
+        new("offsets too long", "rendered", Fill: "#ffccccff", Line: "3 #0000ffff") { Attributes = Filled, Offsets = (500, 300), Narrow = true },
+        new("not printed, by the sheet", "skipped") { Attributes = Filled, Properties = """ print="0" r:id="rId7" """ },
+        new("not printed, by the shape", "skipped") { Attributes = Filled, Client = "<x:PrintObject>False</x:PrintObject>" },
+        new("printed, by the sheet", "rendered") { Properties = """ r:id="rId7" """, Client = "<x:PrintObject>False</x:PrintObject>", Picture = "2x2" },
+
+        // Where the worksheet names no picture, the rest of what it says does not count.
+        new("no picture of the sheet", "rendered") { Properties = """ print="0" """, Picture = "64x32" },
+        new("hidden", "skipped") { Attributes = Filled, Style = ";visibility:hidden" },
+        new("shape without a type", "skipped") { Type = 0, Attributes = Filled },
+        new("object without a shape", "skipped") { Shaped = false },
+        new("picture without an object", "rendered") { Object = false, Picture = "64x32" },
+        new("metafile in a box", "unsupported", Fill: "#ffccccff", Line: "3 #0000ffff") { Attributes = Filled, Media = "rId3" },
+        new("metafile", "unsupported") { Media = "rId3" },
+        new("in a group", "unsupported") { Attributes = Filled, Grouped = true, Lost = true },
+        new("button", "skipped") { Object = false, Kind = "Button", Client = "<x:PrintObject>False</x:PrintObject>" },
+        new("check box", "unsupported") { Object = false, Kind = "Checkbox", Type = 201, Attributes = """filled="t" """, Lost = true },
+    ];
+
+    private static string InputPath => ImgGoldenTests.InputPath(Fixture);
+
+    /// <summary>Column and row of a place, both from nought: the top left cell of the object.</summary>
+    private static (int Column, int Row) Place(int at) => (1 + (3 * (at % Across)), 2 + (6 * (at / Across)));
+
+    [Fact]
+    public void Rewrites_the_workbook_only_when_asked()
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("RENDLIO_WRITE_FIXTURES"), "1", StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(RepoPaths.Fixture(Fixture));
+            File.WriteAllBytes(InputPath, Workbook());
+        }
+
+        File.ReadAllBytes(InputPath).ShouldBe(Workbook(), "the committed bytes are the generator's");
+    }
+
+    /// <summary>Every object at its place: its fill, its picture over it, and its line on top.</summary>
+    [Fact]
+    public void An_object_is_its_fill_its_picture_and_its_line()
+    {
+        (IrPage page, _) = Convert(0);
+        for (int at = 0; at < Rows.Length; at++)
+        {
+            Row row = Rows[at];
+            IrOp[] here = [.. page.Ops.Where(op => Box(op) is { } box && Holds(Area(at), box))];
+
+            string[] expected =
+            [
+                .. row.Fill is { } fill && !row.Lost ? [$"fill {fill}"] : Array.Empty<string>(),
+                .. row.Picture is { } picture ? [$"picture {picture}"] : Array.Empty<string>(),
+                .. row.Line is { } line && !row.Lost ? [$"line {line}"] : Array.Empty<string>(),
+            ];
+            here.Select(op => Describe(op, _ir!)).ShouldBe(expected, row.Name);
+
+            // Excel's place, to three quarters of a point. The line runs along the edge, half of it outside.
+            foreach (IrRect box in here.Select(static op => Box(op)!.Value))
+            {
+                IrRect place = Area(at);
+                double left = row.Narrow ? place.X + ColumnPt : place.X;
+                double top = row.Narrow ? place.Y + RowPt : place.Y;
+                box.X.ShouldBe(left, 0.75, row.Name);
+                box.Y.ShouldBe(top, 0.75, row.Name);
+                (box.X + box.W).ShouldBe(place.X + place.W, 0.75, row.Name);
+                (box.Y + box.H).ShouldBe(place.Y + place.H, 0.75, row.Name);
+            }
+        }
+    }
+
+    /// <remarks>Asked of a <c>diagnose</c>, which counts what is drawn as well.</remarks>
+    [Fact]
+    public void Every_object_has_one_entry_that_says_what_became_of_it()
+    {
+        CompatibilityReport report = Diagnose();
+        for (int at = 0; at < Rows.Length; at++)
+        {
+            string id = Rows[at].Kind == "Pict" ? Features.F_PARSE_EmbeddedObjects : Features.F_LAY_FormControl;
+            Statuses(report, id, "Objects", Id(1025, at)).ShouldBe([Rows[at].Status], Rows[at].Name);
+        }
+
+        string[] lost = [.. Named(report, "W1021").Order(StringComparer.Ordinal)];
+        lost.ShouldBe([Id(1025, 18), Id(1025, 19), Id(1025, 20)]);
+        report.Warnings.Single(static warning => warning.Code == "W3023").Message
+            .ShouldContain("v:fill/@type, v:stroke/@dashstyle");
+        report.Result.ExitCode.ShouldBe(2);
+    }
+
+    /// <summary>
+    /// An object whose picture the worksheet names is painted where its stand-in is among the shapes of the
+    /// drawing part; any other is on top, by its <c>z-index</c>. A stand-in for nothing is a shape like any
+    /// other.
+    /// </summary>
+    [Fact]
+    public void An_object_is_painted_where_its_stand_in_stands_among_the_shapes()
+    {
+        (IrPage page, CompatibilityReport report) = Convert(1);
+
+        page.Ops.Select(op => Describe(op, _ir!)).Where(static text => text.StartsWith("fill #", StringComparison.Ordinal) && text != "fill #ffffffff")
+            .ShouldBe(["fill #111111ff", "fill #00ff00ff", "fill #222222ff", "fill #555555ff", "fill #ff00ffff", "fill #ffff00ff", "fill #00ffffff"]);
+        Statuses(Diagnose(), Features.F_PARSE_EmbeddedObjects, "Order", "Object 1").ShouldBe(["rendered"]);
+        report.Features.SelectMany(static entry => entry.Locations).ShouldNotContain(static location => location.ObjectId == "Object 2");
+        Statuses(report, Features.F_LAY_Shape, "Order", "Hidden stand-in").ShouldBe(["skipped"]);
+    }
+
+    /// <summary>
+    /// A formula is one line: the fraction with a slash, the exponent raised, in brackets what is more than
+    /// a word, and the letters the plain ones.
+    /// </summary>
+    [Fact]
+    public void A_formula_of_a_text_box_is_one_line_of_text()
+    {
+        (IrPage page, CompatibilityReport report) = Convert(1);
+
+        string text = string.Concat(page.Ops.OfType<IrTextOp>().Select(static op => op.Unicode));
+        text.ShouldContain("before ex=1+x/(n+1) after");
+        Statuses(report, Features.F_LAY_Textbox, "Order", "Formula").ShouldBe(["approximated"]);
+    }
+
+    /// <summary>What a <c>diagnose</c> says of the objects, without a page, is what a conversion says.</summary>
+    [Fact]
+    public void A_diagnose_says_the_same()
+    {
+        (_, CompatibilityReport converted) = Convert(0);
+
+        Entries(Diagnose()).ShouldBe(Entries(converted));
+
+        static string[] Entries(CompatibilityReport report) =>
+        [
+            .. report.Features
+                .Where(static entry => entry.Status != FeatureStatus.Rendered && entry.Id is Features.F_PARSE_EmbeddedObjects or Features.F_LAY_FormControl or Features.F_IMG_Metafile)
+                .Select(static entry => $"{entry.Id} {entry.Status} {entry.Count}"),
+        ];
+    }
+
+    private static CompatibilityReport Diagnose() => ConversionEngine.Convert(
+        ConversionRun.Request(InputPath, ConversionRun.Options()) with { Mode = ReportMode.Diagnose },
+        WorkbookInspection.ForFile(InputPath, RecalcEngineSources.None),
+        static _ => { }).Report;
+
+    private DocumentIr? _ir;
+
+    private (IrPage Page, CompatibilityReport Report) Convert(int sheet)
+    {
+        using ConversionRunResult run = ConversionRun.Run(emitIr: true, path: InputPath);
+        _ir = IrJson.ReadUtf8(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)));
+        _ir.Pages.Count.ShouldBe(2);
+        return (_ir.Pages[sheet], run.Report);
+    }
+
+    private static string Id(int first, int at) => "_x0000_s" + (first + at).ToString(CultureInfo.InvariantCulture);
+
+    private static string[] Statuses(CompatibilityReport report, string id, string sheet, string name) =>
+    [
+        .. report.Features
+            .Where(entry => entry.Id == id && entry.Locations.Any(location => location.Sheet == sheet && location.ObjectId == name))
+            .Select(static entry => entry.Status.ToString().ToLowerInvariant()),
+    ];
+
+    private static IEnumerable<string> Named(CompatibilityReport report, string code) => report.Warnings
+        .Where(warning => warning.Code == code)
+        .Select(static warning => warning.Location?.ObjectId ?? string.Empty);
+
+    /// <summary>
+    /// Where Excel prints a place, out of its PDF. The margins are half an inch; two columns of width 8 are
+    /// 90.3 pt wide there and four rows of 15 pt 58.1 pt high.
+    /// </summary>
+    private static IrRect Area(int at)
+    {
+        (int column, int row) = Place(at);
+        return new IrRect(36.0 + (ColumnPt * column), 36.0 + (RowPt * row), 2.0 * ColumnPt, 4.0 * RowPt);
+    }
+
+    private const double ColumnPt = 90.3 / 2.0;
+    private const double RowPt = 58.1 / 4.0;
+
+    private static bool Holds(IrRect place, IrRect box) =>
+        box.X > place.X - 5.0 && box.Y > place.Y - 5.0
+        && box.X + box.W < place.X + place.W + 5.0 && box.Y + box.H < place.Y + place.H + 5.0;
+
+    private static IrRect? Box(IrOp op) => op switch
+    {
+        IrFillRectOp fill => fill.Rect,
+        IrImageOp image => image.Rect,
+        IrStrokePathOp { Path: [{ Args: [double left, double top] }, _, { Args: [double right, double bottom] }, ..] } =>
+            new IrRect(left, top, right - left, bottom - top),
+        _ => null,
+    };
+
+    private static string Describe(IrOp op, DocumentIr document) => op switch
+    {
+        IrFillRectOp fill => "fill " + new Rgba(fill.Rgba),
+        IrFillPathOp path => "fill " + new Rgba(path.Rgba),
+        IrImageOp image => "picture " + Size(document.Images.Single(one => one.Id == image.ImageId).Bytes),
+        IrStrokePathOp line => string.Create(CultureInfo.InvariantCulture, $"line {line.WidthPt:0.##} {new Rgba(line.Rgba)}"),
+        _ => op.GetType().Name,
+    };
+
+    private static string Size(byte[] image)
+    {
+        ImageHeader.TryRead(image, out ImageHeader header).ShouldBeTrue();
+        return string.Create(CultureInfo.InvariantCulture, $"{header.Width}x{header.Height}");
+    }
+
+    /// <summary>One object: how the workbook states it, and what is drawn and said of it.</summary>
+    /// <param name="Name">What the cell above it says.</param>
+    /// <param name="Status">Its status in the report.</param>
+    /// <param name="Fill">The colour of its fill.</param>
+    /// <param name="Line">The width and the colour of its line.</param>
+    private sealed record Row(string Name, string Status, string? Fill = null, string? Line = null)
+    {
+        internal string? Picture { get; init; }
+
+        internal string Attributes { get; init; } = string.Empty;
+
+        internal string Inner { get; init; } = string.Empty;
+
+        internal string Crop { get; init; } = string.Empty;
+
+        internal string Client { get; init; } = string.Empty;
+
+        internal string Style { get; init; } = string.Empty;
+
+        internal string Kind { get; init; } = "Pict";
+
+        internal int Type { get; init; } = 75;
+
+        /// <summary>The picture's relationship in the legacy drawing, where it is not the picture of 64 × 32.</summary>
+        internal string? Media { get; init; }
+
+        /// <summary>The attributes of an <c>objectPr</c>; none for an object as Excel 2007 writes it.</summary>
+        internal string? Properties { get; init; }
+
+        internal (int X, int Y) Offsets { get; init; }
+
+        internal bool Narrow { get; init; }
+
+        internal bool Elsewhere { get; init; }
+
+        internal bool Grouped { get; init; }
+
+        internal bool Object { get; init; } = true;
+
+        internal bool Shaped { get; init; } = true;
+
+        /// <summary>Whether nothing at all is drawn of what the row states.</summary>
+        internal bool Lost { get; init; }
+    }
+
+    private static byte[] Workbook()
+    {
+        const string Head = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
+        const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const string Office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string Package = "http://schemas.openxmlformats.org/package/2006/";
+        const string Spreadsheet = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+        const string Markup = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        const string Anchors = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        const string Drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        const string Drawing2010 = "http://schemas.microsoft.com/office/drawing/2010/main";
+        const string Math = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+        const string Styles = $"""{Head}<styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""";
+
+        // The object itself: a workbook with one empty sheet.
+        byte[] inner = Package1(
+            $"""<sheet name="Sheet1" sheetId="1" r:id="rId1"/>""",
+            Relation("rId1", "worksheet", "worksheets/sheet1.xml"),
+            string.Empty,
+            [ZipEntrySpec.Text("xl/worksheets/sheet1.xml", $"""{Head}<worksheet xmlns="{Main}"><sheetData/></worksheet>""")]);
+
+        string embedded = Relation("rId4", "package", "../embeddings/Microsoft_Excel_Worksheet.xlsx");
+        return Package1(
+            """<sheet name="Objects" sheetId="1" r:id="rId1"/><sheet name="Order" sheetId="2" r:id="rId2"/>""",
+            Relation("rId1", "worksheet", "worksheets/sheet1.xml") + Relation("rId2", "worksheet", "worksheets/sheet2.xml"),
+            $"""<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Default Extension="xlsx" ContentType="{Spreadsheet}sheet"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""",
+            [
+                Sheet(1, Objects()),
+                Relations("worksheets/_rels/sheet1.xml.rels", Relation("rId3", "vmlDrawing", "../drawings/vmlDrawing1.vml") + embedded + Relation("rId7", "image", "../media/image2.png")),
+                ZipEntrySpec.Text("xl/drawings/vmlDrawing1.vml", Legacy(string.Concat(Enumerable.Range(0, Rows.Length).Where(static at => Rows[at].Shaped).Select(Shape)))),
+                Relations("drawings/_rels/vmlDrawing1.vml.rels", Relation("rId1", "image", "../media/image1.png") + Relation("rId3", "image", "../media/image3.emf")),
+                Sheet(2, Order()),
+                Relations("worksheets/_rels/sheet2.xml.rels", Relation("rId2", "drawing", "../drawings/drawing1.xml") + Relation("rId3", "vmlDrawing", "../drawings/vmlDrawing2.vml") + embedded + Relation("rId7", "image", "../media/image2.png")),
+                ZipEntrySpec.Text("xl/drawings/drawing1.xml", Shapes()),
+                ZipEntrySpec.Text("xl/drawings/vmlDrawing2.vml", Legacy(
+                    Painted(2049, "lime", (2, 3), 1) + Painted(2050, "aqua", (6, 7), 9) + Painted(2051, "yellow", (5, 6), 5) + Painted(2052, "fuchsia", (4, 5), 3))),
+                new ZipEntrySpec("xl/embeddings/Microsoft_Excel_Worksheet.xlsx", inner),
+                new ZipEntrySpec("xl/media/image1.png", Media("IMG/picture-crop", "image1.png")),
+                new ZipEntrySpec("xl/media/image2.png", Media("IMG/anchored-pictures", "image1.png")),
+                new ZipEntrySpec("xl/media/image3.emf", Media("IMG/vector-metafile", "image1.emf")),
+            ]);
+
+        static byte[] Package1(string sheets, string relationships, string types, ZipEntrySpec[] parts) => ZipBuilder.BuildStored(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", $"""{Head}<Types xmlns="{Package}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{Spreadsheet}sheet.main+xml"/>{string.Concat(parts.Where(static part => part.Name.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)).Select(static part => $"""<Override PartName="/{part.Name}" ContentType="{Spreadsheet}worksheet+xml"/>"""))}<Override PartName="/xl/styles.xml" ContentType="{Spreadsheet}styles+xml"/>{types}</Types>"""),
+            ZipEntrySpec.Text("_rels/.rels", $"""{Head}<Relationships xmlns="{Package}relationships">{Relation("rId1", "officeDocument", "xl/workbook.xml")}</Relationships>"""),
+            ZipEntrySpec.Text("xl/workbook.xml", $"""{Head}<workbook xmlns="{Main}" xmlns:r="{Office}"><sheets>{sheets}</sheets></workbook>"""),
+            Relations("_rels/workbook.xml.rels", relationships + Relation("rId9", "styles", "styles.xml")),
+            ZipEntrySpec.Text("xl/styles.xml", Styles),
+            .. parts,
+        ]);
+
+        static string Relation(string id, string type, string target) =>
+            $"""<Relationship Id="{id}" Type="{Office}/{type}" Target="{target}"/>""";
+
+        static ZipEntrySpec Relations(string name, string relationships) => ZipEntrySpec.Text(
+            "xl/" + name, $"""{Head}<Relationships xmlns="{Package}relationships">{relationships}</Relationships>""");
+
+        static byte[] Media(string fixture, string name)
+        {
+            using ZipArchive archive = ZipFile.OpenRead(ImgGoldenTests.InputPath(fixture));
+            using Stream part = archive.GetEntry("xl/media/" + name).ShouldNotBeNull().Open();
+            using var bytes = new MemoryStream();
+            part.CopyTo(bytes);
+            return bytes.ToArray();
+        }
+
+        static ZipEntrySpec Sheet(int number, string body) => ZipEntrySpec.Text(
+            Invariant($"xl/worksheets/sheet{number}.xml"),
+            $"""{Head}<worksheet xmlns="{Main}" xmlns:r="{Office}" xmlns:mc="{Markup}" xmlns:xdr="{Anchors}"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="10" width="8" customWidth="1"/></cols>{body}</worksheet>""");
+
+        static string Page(string drawing) =>
+            $"""<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9"/>{drawing}<legacyDrawing r:id="rId3"/>""";
+
+        static string Objects()
+        {
+            var cells = new StringBuilder();
+            var objects = new StringBuilder();
+            for (int at = 0; at < Rows.Length; at++)
+            {
+                (int column, int row) = Place(at);
+                if (at % Across == 0)
+                {
+                    cells.Append(Invariant($"""<row r="{row}">"""));
+                }
+
+                cells.Append(Invariant($"""<c r="{(char)('A' + column)}{row}" t="inlineStr"><is><t>{Rows[at].Name}</t></is></c>"""));
+                if (at % Across == Across - 1 || at == Rows.Length - 1)
+                {
+                    cells.Append("</row>");
+                }
+
+                if (Rows[at].Object)
+                {
+                    objects.Append(Object(1025 + at, Rows[at].Properties, Place(at)));
+                }
+            }
+
+            return $"<sheetData>{cells}</sheetData>{Page(string.Empty)}<oleObjects>{objects}</oleObjects>";
+        }
+
+        // As Excel writes it since 2010; its fallback is what Excel 2007 wrote.
+        static string Object(int id, string? properties, (int Column, int Row) place, int height = 4)
+        {
+            string plain = Invariant($"""<oleObject progId="Excel.Sheet.12" shapeId="{id}" r:id="rId4"/>""");
+            return properties is null
+                ? plain
+                : Invariant($"""<mc:AlternateContent><mc:Choice Requires="x14" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><oleObject progId="Excel.Sheet.12" shapeId="{id}" r:id="rId4"><objectPr defaultSize="0"{properties.TrimEnd()}><anchor moveWithCells="1"><from><xdr:col>{place.Column}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{place.Row}</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>{place.Column + 2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{place.Row + height}</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></objectPr></oleObject></mc:Choice><mc:Fallback>{plain}</mc:Fallback></mc:AlternateContent>""");
+        }
+
+        static string Shape(int at)
+        {
+            Row one = Rows[at];
+            (int column, int row) = one.Elsewhere ? (0, 0) : Place(at);
+            string type = one.Type == 0 ? string.Empty : Invariant($" type=\"#_x0000_t{one.Type}\"");
+            string image = one.Picture is null && one.Media is null
+                ? string.Empty
+                : $"""<v:imagedata o:relid="{one.Media ?? "rId1"}" o:title="" {one.Crop}/>""";
+            string shape = Invariant($"""<v:shape id="{Id(1025, at)}"{type} style='position:absolute;width:10pt;height:10pt;z-index:{at + 1}{one.Style}' {one.Attributes}>{one.Inner}{image}<x:ClientData ObjectType="{one.Kind}"><x:SizeWithCells/><x:Anchor>{column}, {one.Offsets.X}, {row}, {one.Offsets.Y}, {column + 2}, 0, {row + 4}, 0</x:Anchor>{one.Client}{(one.Kind == "Pict" ? "<x:CF>Pict</x:CF><x:AutoPict/>" : string.Empty)}</x:ClientData></v:shape>""");
+            return one.Grouped
+                ? Invariant($"""<v:group id="_x0000_s1100" style='position:absolute;margin-left:90pt;margin-top:570pt;width:90pt;height:60pt;z-index:{at + 1}' coordorigin="1,1" coordsize="100,100">{shape}<x:ClientData ObjectType="Group"><x:Anchor>{column}, 0, {row}, 0, {column + 2}, 0, {row + 4}, 0</x:Anchor></x:ClientData></v:group>""")
+                : shape;
+        }
+
+        static string Painted(int id, string colour, (int From, int To) place, int order) => Invariant(
+            $"""<v:shape id="_x0000_s{id}" type="#_x0000_t75" style='position:absolute;width:10pt;height:10pt;z-index:{order}' filled="t" fillcolor="{colour}"><x:ClientData ObjectType="Pict"><x:SizeWithCells/><x:Anchor>{place.From}, 0, {place.From}, 0, {place.To + 1}, 0, {place.To + 2}, 0</x:Anchor><x:CF>Pict</x:CF><x:AutoPict/></x:ClientData></v:shape>""");
+
+        static string Legacy(string shapes) =>
+            $"""<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f"><v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/><v:f eqn="sum @0 1 0"/><v:f eqn="sum 0 0 @1"/><v:f eqn="prod @2 1 2"/><v:f eqn="prod @3 21600 pixelWidth"/><v:f eqn="prod @3 21600 pixelHeight"/><v:f eqn="sum @0 0 1"/><v:f eqn="prod @6 1 2"/><v:f eqn="prod @7 21600 pixelWidth"/><v:f eqn="sum @8 21600 0"/><v:f eqn="prod @7 21600 pixelHeight"/><v:f eqn="sum @10 21600 0"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path shadowok="f" o:extrusionok="f" strokeok="f" fillok="f" o:connecttype="rect"/><o:lock v:ext="edit" shapetype="t"/></v:shapetype>{shapes}</xml>""";
+
+        static string Order() =>
+            $"""<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>one over the other</t></is></c></row></sheetData>{Page("""<drawing r:id="rId2"/>""")}<oleObjects>{Object(2049, """ r:id="rId7" """, (2, 2), height: 3)}{Object(2052, null, default)}</oleObjects>""";
+
+        // The stand-ins of two objects lie between two shapes. Two more stand for a shape that is not there.
+        static string Shapes() =>
+            $"""{Head}<xdr:wsDr xmlns:xdr="{Anchors}" xmlns:a="{Drawing}">"""
+            + Rectangle(2, "Below", "111111", (1, 2))
+            + Choice(Rectangle(2049, "Object 1", "FFFFFF", (2, 3), hidden: true, standsFor: "_x0000_s2049"))
+            + Choice(Rectangle(2052, "Object 2", "FFFFFF", (4, 4), hidden: true, standsFor: "_x0000_s2052"))
+            + Rectangle(3, "Above", "222222", (3, 4))
+            + Choice(Rectangle(4, "Stand-in for nothing", "555555", (1, 12), standsFor: "_x0000_s3000"))
+            + Choice(Rectangle(5, "Hidden stand-in", "666666", (1, 16), hidden: true, standsFor: "_x0000_s3001"))
+            + Choice(Rectangle(6, "Formula", "FFFFFF", (1, 20), text: Formula(), wide: true))
+            + "</xdr:wsDr>";
+
+        static string Choice(string anchor) =>
+            $"""<mc:AlternateContent xmlns:mc="{Markup}"><mc:Choice xmlns:a14="{Drawing2010}" Requires="a14">{anchor}</mc:Choice><mc:Fallback/></mc:AlternateContent>""";
+
+        static string Rectangle(int id, string name, string colour, (int Column, int Row) at, bool hidden = false, string? standsFor = null, string text = "", bool wide = false)
+        {
+            string extension = standsFor is null
+                ? string.Empty
+                : $$"""<a:extLst><a:ext uri="{63B3BB69-23CF-44E3-9099-C40C66FF867C}"><a14:compatExt spid="{{standsFor}}"/></a:ext></a:extLst>""";
+            return Invariant($"""<xdr:twoCellAnchor><xdr:from><xdr:col>{at.Column}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{at.Column + (wide ? 5 : 2)}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{at.Row + 3}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="{id}" name="{name}"{(hidden ? " hidden=\"1\"" : string.Empty)}>{extension}</xdr:cNvPr><xdr:cNvSpPr{(text.Length > 0 ? " txBox=\"1\"" : string.Empty)}/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill></xdr:spPr>{text}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>""");
+        }
+
+        // e to the power of x, equals one plus x over n plus one; the letters as Excel writes them.
+        static string Formula()
+        {
+            const string Properties = """<a:rPr lang="en-US" sz="1100" i="1"><a:latin typeface="Cambria Math"/></a:rPr>""";
+            string fraction = $"<m:f><m:num>{Letters("\U0001D465")}</m:num><m:den>{Letters("\U0001D45B+1")}</m:den></m:f>";
+            return $"""<xdr:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1100"/><a:t>before </a:t></a:r><a14:m><m:oMath xmlns:m="{Math}"><m:sSup><m:e>{Letters("\U0001D452")}</m:e><m:sup>{Letters("\U0001D465")}</m:sup></m:sSup>{Letters("=1+")}{fraction}</m:oMath></a14:m><a:r><a:rPr lang="en-US" sz="1100"/><a:t> after</a:t></a:r></a:p></xdr:txBody>""";
+
+            static string Letters(string text) => $"<m:r>{Properties}<m:t>{text}</m:t></m:r>";
+        }
+
+        static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+    }
+}

@@ -54,6 +54,31 @@ public static class PartReader
         PartRequirement requirement,
         Func<XmlReader, T?> parse,
         bool applyMarkupCompatibility = true)
+        where T : class =>
+        ReadRepaired(package, governor, report, part, requirement, parse, applyMarkupCompatibility, repair: null);
+
+    /// <summary>The same read of a part whose bytes are corrected before they are parsed.</summary>
+    /// <param name="package">The container.</param>
+    /// <param name="governor">The run's governor.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="part">The part.</param>
+    /// <param name="requirement">What a failure means.</param>
+    /// <param name="parse">Reads the part.</param>
+    /// <param name="applyMarkupCompatibility">Whether <c>mc:AlternateContent</c> is resolved.</param>
+    /// <param name="repair">
+    /// Given the bytes, returns those to parse: the same stream, or another one, and then the first is its
+    /// to close. <see langword="null"/> for none.
+    /// </param>
+    /// <returns>What <paramref name="parse"/> returned, or <see langword="null"/> for a part that was skipped.</returns>
+    internal static T? ReadRepaired<T>(
+        GuardedPackage package,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        OpcPart part,
+        PartRequirement requirement,
+        Func<XmlReader, T?> parse,
+        bool applyMarkupCompatibility,
+        Func<MemoryStream, MemoryStream>? repair)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(package);
@@ -62,7 +87,8 @@ public static class PartReader
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(parse);
 
-        using MemoryStream bytes = package.OpenPart(part, report);
+        MemoryStream opened = package.OpenPart(part, report);
+        using MemoryStream bytes = repair is null ? opened : repair(opened);
 
         string? declared = XmlPrologue.ReadDeclaredEncoding(bytes);
         if (!XmlPrologue.IsHonoured(declared))

@@ -1,7 +1,7 @@
 # LAY/form-control-flagged
 
-**Exercises:** FS-03 §14's `F-LAY-form-control` — a native form control, which Excel prints by
-default and this engine does not draw — and FS-03 **OPEN-53**'s rule for its shape.
+**Exercises:** FS-03 §14's `F-LAY-form-control` — a native form control, which this engine
+does not draw — and FS-03 **OPEN-53**'s rule for its shape.
 
 **Registered under:** `F-LAY-form-control` (FS-03 §14).
 
@@ -13,10 +13,11 @@ invisible to the registry, and a workbook of buttons converted at exit 0 with no
 page.
 
 The control is counted off the thing the package states outright: its `ctrlProp` relationship, one part per
-control. Its `xdr:sp` stands in the drawing like any other shape, and until RE-1954 it was read as one too: one
-button, two occurrences. What tells it from the others is the id: it is the shape whose `cNvPr/@id` is the
-control's `@shapeId`, in every workbook Excel saved for the measurement behind **OPEN-53** (31 December 2026). So
-there is one occurrence now.
+control. A workbook that Excel saved has the control's own shape in its legacy drawing, and there that shape is
+counted; this one has no legacy drawing. Its `xdr:sp` stands in the drawing like any other shape, and until RE-1954
+it was read as one too: one button, two occurrences. What tells it from the others is the id: it is the shape whose
+`cNvPr/@id` is the control's `@shapeId`, in every workbook Excel saved for the measurement behind **OPEN-53**
+(31 December 2026). So there is one occurrence now.
 
 ## The package
 
@@ -53,7 +54,8 @@ read back over COM: the sheet is `Controls`, it carries **one shape**, and Excel
 `msoFormControl` (8) rather than `msoAutoShape`. That is the observation that matters most in this
 directory — it settles that the three parts really do compose into a form control as far as Excel is
 concerned, so `F-LAY-form-control` is being asserted about a real control and not about a rectangle
-with a `ctrlProp` next to it.
+with a `ctrlProp` next to it. Excel prints no page for it (16.0.20625, 31 December 2026): it is a button, and
+Excel sets a button not to print.
 
 ## Assertions
 
@@ -72,9 +74,9 @@ with a `ctrlProp` next to it.
 
 A conversion of these bytes answers **exit 3**: the sheet holds the control and nothing else, the control is not
 drawn, and a workbook without printable content is refused by FS-10 §2's pre-flight (`invalid-input`). Excel
-prints one page with the button. The same button saved by Excel in either form of the format is answered the
-same way. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` states the difference between the two verbs.
+has no page for it either. The same button saved by Excel in either form of the format is answered the same
+way, by both. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` states the difference between the two verbs.
 
 ## Expectation at this milestone
 
-`F-LAY-form-control` is **M1S**: the honest entry is what it promises.
+`F-LAY-form-control` is **M1S**: the honest entry is what it promises. It moves when a form control is drawn.

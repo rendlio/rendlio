@@ -1686,9 +1686,16 @@ internal sealed class DrawingMlReader
         ParagraphStyle? properties = null;
         List<TextRun> runs = [];
         TextRunProperties? endProperties = null;
+        TextAlignment? formula = null;
 
         XmlSubtree.Children(reader, () =>
         {
+            if (MathText.Is(reader))
+            {
+                formula = MathText.Read(reader, ReadRunProperties, runs);
+                return true;
+            }
+
             if (!IsDrawingMl(reader))
             {
                 return false;
@@ -1722,7 +1729,14 @@ internal sealed class DrawingMlReader
             }
         });
 
-        return Inherited(properties, levels, runs, endProperties);
+        // A formula that has the line for itself stands where it says, and not where the paragraph does.
+        TextParagraph paragraph = Inherited(properties, levels, runs, endProperties);
+        return formula is not null && runs.TrueForAll(static run => run is TextRun.Text { Formula: true })
+            ? paragraph with
+            {
+                Properties = (paragraph.Properties ?? ParagraphProperties.Inherited) with { Alignment = formula },
+            }
+            : paragraph;
     }
 
     /// <summary>An <c>a:pPr</c> or one level of an <c>a:lstStyle</c>: one type, <c>CT_TextParagraphProperties</c>.</summary>

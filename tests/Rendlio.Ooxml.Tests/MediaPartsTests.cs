@@ -446,12 +446,10 @@ public sealed class MediaPartsTests
     [Fact]
     public void A_raster_an_embedded_object_shows_itself_by_is_not_called_a_metafile()
     {
-        // The object's own entry says that it is not drawn.
         WorksheetRunResult result = Run(WithLegacyDrawing("oleObject", "xl/media/image1.png"));
 
         result.Features.ShouldNotContain(static entry =>
             entry.Id == Features.F_IMG_Metafile || entry.Id == Features.F_IMG_Transcode);
-        result.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -476,8 +474,7 @@ public sealed class MediaPartsTests
     [InlineData("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>""", 0)]
     public void A_legacy_drawing_whose_relationships_do_not_read_costs_a_warning_and_no_page(string rels, int warned)
     {
-        // The list is read for the metafiles alone, so a broken one loses those entries and never the
-        // conversion, nor the entry of the object itself.
+        // The list leads to the pictures of the objects, so a broken one loses those and never the conversion.
         WorksheetRunResult result = Run(TestPackage.WithWorksheetBody(
             """<sheetData/><legacyDrawing r:id="rId1"/>""",
             [
@@ -490,7 +487,6 @@ public sealed class MediaPartsTests
 
         result.Count(ParseWarnings.MalformedOptionalPart).ShouldBe(warned);
         result.Count(ParseWarnings.MetafileNotRendered).ShouldBe(0);
-        result.Feature(Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported).Count.ShouldBe(1);
     }
 
     [Fact]

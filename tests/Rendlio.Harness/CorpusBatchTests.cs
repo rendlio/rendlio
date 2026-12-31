@@ -154,6 +154,10 @@ public sealed class CorpusBatchTests
             + "F-CHT-column-clustered, F-CHT-axis-category and F-CHT-axis-value — this entry's whole "
             + "surface — from M1S to M1. Its workbook is a clustered column chart on bare axes and "
             + "nothing else, so there is no fourth tag left beyond the release.",
+        ["PUB-0349"] =
+            "RE-1913 draws an embedded object by the picture the workbook keeps of it, which took "
+            + "F-PARSE-embedded-objects, this entry's only tag, from M4 to M1. No shape shows the object of its "
+            + "workbook, so Excel prints nothing for it and the report says the same.",
         ["PUB-0353"] =
             "RE-1253 landed FS-01 §2.1's raster transcode — a BMP, GIF or TIFF decoded by the "
             + "first-party decoders and re-encoded as PNG — which took F-IMG-transcode, this entry's "

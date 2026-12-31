@@ -193,21 +193,13 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void The_legacy_drawing_of_a_sheet_without_comments_is_reported_once_and_not_as_comments()
+    public void A_legacy_drawing_by_itself_is_not_reported_as_notes()
     {
-        // §2.2: W1013 says that comments are present, and this sheet has none; its VML part is something
-        // else that is not drawn.
+        // The part holds no note, and the sheet has no part with notes.
         WorksheetRunResult run = Run();
 
         run.Count(ParseWarnings.CommentsPresent).ShouldBe(0);
-
-        // Located on the part, which is where §2.2 puts the detection — not on the sheet, which
-        // is where the r:id was read.
-        run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped)
-            .Locations
-            .ShouldHaveSingleItem()
-            .ObjectId
-            .ShouldBe(ParseFixtures.WorksheetStreamLegacyDrawingPart);
+        run.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_CommentsPrint);
     }
 
     [Fact]

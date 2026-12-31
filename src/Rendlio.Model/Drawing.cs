@@ -79,6 +79,12 @@ public enum DrawingFrameKind
 
     /// <summary><c>xdr:contentPart</c> — an ISF/ink content part.</summary>
     ContentPart,
+
+    /// <summary>
+    /// An embedded object, an ActiveX control or a picture of the sheet's legacy drawing: a box with a
+    /// fill and a line, <see cref="DrawingFrame.Box"/>, and a picture on it (FS-03 §14.3).
+    /// </summary>
+    EmbeddedObject,
 }
 
 /// <summary>
@@ -365,6 +371,12 @@ public sealed record DrawingAnchor(
     EmuVector? Position,
     EmuVector? Extent);
 
+/// <summary>The fill and the line of a shape of the legacy drawing (FS-01 §4.13).</summary>
+/// <param name="Fill">The fill, or <see langword="null"/> for none.</param>
+/// <param name="Line">The colour of the line, or <see langword="null"/> for none.</param>
+/// <param name="LineWidthPt">How wide the line is, in points.</param>
+public sealed record LegacyBox(Rgba? Fill, Rgba? Line, double LineWidthPt);
+
 /// <summary>
 /// One anchored frame of a sheet's DrawingML part (<c>xl/drawings/drawingN.xml</c>), read for
 /// FS-03 §4.2(e) and §14.
@@ -500,4 +512,10 @@ public sealed record DrawingFrame(
     /// a link (FS-03 §15.3). Of a group, the group's own; a member has <see cref="GroupMember.Linked"/>.
     /// </summary>
     public bool Linked { get; init; }
+
+    /// <summary>
+    /// The fill and the line of an <see cref="DrawingFrameKind.EmbeddedObject"/>, or
+    /// <see langword="null"/> when it has neither. A frame of any other kind has none.
+    /// </summary>
+    public LegacyBox? Box { get; init; }
 }

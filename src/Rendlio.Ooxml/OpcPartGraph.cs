@@ -143,6 +143,33 @@ public sealed class OpcPartGraph
     }
 
     /// <summary>
+    /// <see cref="Related"/> for a part that is asked about many of its relationships: they are looked
+    /// through once, at the first question.
+    /// </summary>
+    /// <param name="source">The part, or <see langword="null"/> for none, which has no relationship.</param>
+    /// <returns>The relationship of an id, or <see langword="null"/>.</returns>
+    internal Func<string, GraphPart?> RelatedTo(string? source)
+    {
+        Dictionary<string, GraphPart>? related = null;
+        return id =>
+        {
+            if (related is null)
+            {
+                related = new Dictionary<string, GraphPart>(StringComparer.Ordinal);
+                foreach (GraphPart part in source is null ? [] : _parts)
+                {
+                    if (OpcPartName.Comparer.Equals(part.Source, source))
+                    {
+                        related.TryAdd(part.RelationshipId, part);
+                    }
+                }
+            }
+
+            return related.GetValueOrDefault(id);
+        };
+    }
+
+    /// <summary>
     /// Walks the package and builds the graph.
     /// </summary>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>

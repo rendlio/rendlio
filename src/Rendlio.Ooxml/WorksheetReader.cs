@@ -55,8 +55,8 @@ public static class WorksheetReader
     private const string DrawingElement = "drawing";
     private const string LegacyDrawingElement = "legacyDrawing";
     private const string HeaderPicturesElement = "legacyDrawingHF";
+    private const string OleObjectsElement = "oleObjects";
     private const string ControlsElement = "controls";
-    private const string EmbeddedObjectsElement = "oleObjects";
     private const string SheetProtectionElement = "sheetProtection";
     private const string AutoFilterElement = "autoFilter";
     private const string DataValidationsElement = "dataValidations";
@@ -239,12 +239,9 @@ public static class WorksheetReader
         // FS-03 §14's F-LAY-form-control. Here rather than in DrawingFrames.Report because this is
         // the one stage holding both halves of the location: the graph knows which worksheet PART
         // declared each ctrlProp relationship, and only this method knows which sheet NAME that
-        // part is. See DrawingFrames.ReportFormControls for why a control is counted off the part
-        // graph rather than off the frames.
-        DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, report);
-
-        // §4.9: which of a sheet's VML parts is which is only known now.
-        DetectOnlyParts.ReportLegacyDrawing(graph, content.LegacyDrawing, report);
+        // part is. See DrawingFrames.ReportFormControls for where a control is counted.
+        LegacyDrawing? legacy = LegacyDrawingReader.Read(package, governor, report, sheet.Name, content.LegacyDrawing);
+        DrawingFrames.ReportFormControls(graph, part.Name, sheet.Name, legacy?.Forms ?? [], report);
 
         // §3's `drawing` r:id, followed. The relationship was resolved by the pass against the
         // graph; opening what it points at is this line, and it happens AFTER the worksheet part is
@@ -254,21 +251,27 @@ public static class WorksheetReader
         //
         // The frames land on the sheet because FS-03 §4.2(e) is stated over them and FS-03 §14
         // resolves them: a rectangle that extends the printed extent is a fact about the sheet, not
-        // about the relationship. The `legacyDrawing` r:id stays where it was — VML is a different
-        // grammar with no xdr: anchor to read, and §4.9 already flags the part it reaches.
+        // about the relationship. The embedded objects come out of the legacy drawing and stand among
+        // them (§4.13).
         return content with
         {
             Sheet = content.Sheet with
             {
-                Drawings = DrawingReader.Read(
-                    package,
-                    graph,
-                    governor,
-                    report,
-                    sheet.Name,
-                    content.Drawing,
-                    theme,
-                    pass.LegacyObjects),
+                Drawings = SheetObjects.Place(
+                    DrawingReader.ReadAnchored(
+                        package,
+                        graph,
+                        governor,
+                        report,
+                        sheet.Name,
+                        content.Drawing,
+                        theme,
+                        SheetObjects.Listed(pass.Objects, pass.Forms)),
+                    pass.Objects,
+                    pass.Forms,
+                    legacy,
+                    graph.RelatedTo(part.Name),
+                    graph.RelatedTo(content.LegacyDrawing?.Part?.Name)),
                 Tables = TableReader.Read(package, graph, governor, report, part.Name, pass.TableRelationshipIds),
                 PivotTables = PivotTableReader.Read(package, graph, governor, report, part.Name),
                 HeaderPictures = HeaderPictureReader.Read(
@@ -315,7 +318,6 @@ public static class WorksheetReader
         // are FS-01's own.
         private readonly DetectOnlyContent _detections = new(report, sheetName);
         private readonly List<LinkFormula> _linkFormulas = [];
-        private readonly HashSet<uint> _legacyObjects = [];
 
         // The HYPERLINK formulas that were filled into other cells, by the @si those cells have (§4.8).
         private readonly Dictionary<string, LinkFormula> _sharedLinkFormulas = new(StringComparer.Ordinal);
@@ -335,6 +337,9 @@ public static class WorksheetReader
 
         /// <summary><c>legacyDrawingHF/@r:id</c>: the pictures of the headers and footers (§4.12).</summary>
         internal string? HeaderPicturesRelationshipId { get; private set; }
+
+        // The relationships of this sheet that lead to a form control, asked for when a `control` is read.
+        private HashSet<string>? _forms;
 
         // False for a part whose first element is no `worksheet`: nothing of it is read (§1.4).
         private bool _isWorksheet = true;
@@ -366,12 +371,6 @@ public static class WorksheetReader
         private int _maxRow;
         private int _minColumn;
         private int _maxColumn;
-
-        /// <summary>
-        /// The <c>@shapeId</c> of every control and embedded object the sheet lists: the shapes of its
-        /// drawing that are their doubles (§2.3).
-        /// </summary>
-        internal IReadOnlySet<uint> LegacyObjects => _legacyObjects;
 
         /// <summary>The <c>tablePart/@r:id</c> values of the sheet.</summary>
         internal IReadOnlyList<string> TableRelationshipIds => _detections.TableRelationshipIds;
@@ -416,6 +415,12 @@ public static class WorksheetReader
             governor.Checkpoint(PipelineStage.Parse);
             return this;
         }
+
+        /// <summary>The embedded objects and ActiveX controls the part names (§4.13).</summary>
+        internal List<SheetObject> Objects { get; } = [];
+
+        /// <summary>The ids of the shapes of its form controls, which its <c>controls</c> lists too.</summary>
+        internal List<string> Forms { get; } = [];
 
         /// <summary>Assembles what the pass found, and spends the sheet's used range.</summary>
         internal WorksheetContent Complete(Sheet sheet)
@@ -638,6 +643,12 @@ public static class WorksheetReader
         {
             switch (reader.LocalName)
             {
+                // §4.13: what the embedded objects and ActiveX controls of the sheet show, and where.
+                case OleObjectsElement:
+                case ControlsElement:
+                    SheetObjects.Read(reader, Objects, Forms, IsForm, governor, report, ReportLocation.ForSheet(sheetName));
+                    break;
+
                 // §3: "tabColor ignored; pageSetUpPr/@fitToPage stored for print module". Walked
                 // into, not consumed, because @fitToPage is a grandchild of this element.
                 case SheetPropertiesElement:
@@ -723,19 +734,6 @@ public static class WorksheetReader
                 case HeaderPicturesElement:
                     HeaderPicturesRelationshipId = RelationshipId(reader);
                     XmlSubtree.Skip(reader);
-                    break;
-
-                // §2.3 — read for the ids alone. What the objects are, and that they are not drawn, is
-                // said from their own parts (§2.4).
-                case ControlsElement:
-                case EmbeddedObjectsElement:
-                    XmlChildren.Each(reader, _ =>
-                    {
-                        if (DrawingReader.ShapeId(reader.GetAttribute("shapeId")) is { } id)
-                        {
-                            _legacyObjects.Add(id);
-                        }
-                    });
                     break;
 
                 // §3's sheet-background row, "picture (detected)". The @r:id is deliberately NOT
@@ -833,6 +831,16 @@ public static class WorksheetReader
 
         /// <summary>Whether the element being read sits inside the named depth-1 element.</summary>
         private bool Inside(string parent) => string.Equals(_openChild, parent, StringComparison.Ordinal);
+
+        private bool IsForm(string? relationshipId)
+        {
+            _forms ??= new HashSet<string>(
+                graph.OfRole(PartRole.FormControl)
+                    .Where(part => OpcPartName.Comparer.Equals(part.Source, partName))
+                    .Select(static part => part.RelationshipId),
+                StringComparer.Ordinal);
+            return relationshipId is not null && _forms.Contains(relationshipId);
+        }
 
         private static string? RelationshipId(XmlReader reader) =>
             reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);

@@ -445,14 +445,13 @@ internal static class ShapeFixtures
         {
             if (frame.AlternateContent)
             {
-                // Both branches carry the whole anchor, which is how Excel writes a form control's
-                // shape (FS-03 OPEN-53) and the only shape FS-01 §2.3's resolver can be exercised
-                // by from a drawing part. `a14` is outside OoxmlNamespaces.Understood, so the
-                // Choice is unsatisfiable and the Fallback is what a reader sees — one frame.
+                // Both branches carry the whole anchor, as Excel writes the stand-in of a form
+                // control. The extension names a shape of a legacy drawing that the sheet does not
+                // have, and so the Choice is a shape like any other (FS-03 §14.3): one frame.
                 xml.Append("""<mc:AlternateContent><mc:Choice Requires="a14">""");
-                Anchor(xml, frame with { Name = frame.Name + " (a14)" }, id, compatExt: true);
+                Anchor(xml, frame, id, compatExt: true);
                 xml.Append("""</mc:Choice><mc:Fallback>""");
-                Anchor(xml, frame, id + 1, compatExt: false);
+                Anchor(xml, frame with { Name = frame.Name.Replace(" (a14)", string.Empty, StringComparison.Ordinal) }, id + 1, compatExt: false);
                 xml.Append("""</mc:Fallback></mc:AlternateContent>""");
                 id += 2;
                 continue;

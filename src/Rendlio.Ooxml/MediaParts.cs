@@ -112,7 +112,7 @@ public static class MediaParts
 {
     private const string MetafileDetail =
         "An EMF/WMF vector metafile is present, as a picture or as what an embedded object or a control "
-        + "shows, and nothing is drawn in its anchor rectangle (FS-01 §2.1). Vector metafile rendering "
+        + "shows, and it is not drawn (FS-01 §2.1). Vector metafile rendering "
         + "is out of scope permanently, so this is the final reading rather than a milestone gap.";
 
     private const string UnrecognisedDetail =

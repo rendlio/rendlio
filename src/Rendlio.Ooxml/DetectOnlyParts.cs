@@ -76,10 +76,6 @@ public static class DetectOnlyParts
         + "(FS-01 §2.2). Whether comments print at all is FS-03's rule, driven by "
         + "pageSetup/@cellComments; at this milestone nothing is drawn for them.";
 
-    private const string LegacyDrawingDetail =
-        "A legacy VML drawing is present on a sheet without comments (FS-01 §4.9): older form controls, or "
-        + "note shapes whose notes are gone. It is not read, and nothing is drawn for it.";
-
     private const string TablesDetail =
         "A table (listObject) part is present and its style banding is not applied (FS-01 §2.2, "
         + "OPEN-8). Cell values, and any direct formatting the cells carry, render normally; the "
@@ -116,20 +112,26 @@ public static class DetectOnlyParts
 
         // The workbook embedded in a chart that came from another program is the data the chart was made
         // of. It stands nowhere on the sheet, so nothing of it is missing from a page.
-        HashSet<string> charts = new(
-            graph.OfRole(PartRole.Chart).Select(static part => part.Target),
+        // One that a worksheet names is FS-03 §14.3's to report: whether anything of it is missing from a
+        // page is known where it is drawn.
+        HashSet<string> elsewhere = new(
+            graph.OfRole(PartRole.Chart).Concat(graph.OfRole(PartRole.Worksheet)).Select(static part => part.Target),
             OpcPartName.Comparer);
 
-        // A VML part beside a comments part holds the shapes of its notes. One without holds something
-        // else, and what is known once the sheet is read (ReportLegacyDrawing, HeaderPictureReader).
-        HashSet<string> commented = new(
+        // A legacy drawing holds the shapes of notes, of objects and of form controls, and the pictures of a
+        // header. Only beside a part with notes does it say that there are any.
+        HashSet<string> noted = new(
             graph.OfRole(PartRole.Comments).Select(static part => part.Source),
             OpcPartName.Comparer);
 
         foreach (GraphPart part in graph.Parts)
         {
-            if ((part.Role == PartRole.EmbeddedObject && charts.Contains(part.Source))
-                || (part.Role == PartRole.VmlDrawing && !commented.Contains(part.Source)))
+            if (part.Role == PartRole.VmlDrawing && !noted.Contains(part.Source))
+            {
+                continue;
+            }
+
+            if (part.Role == PartRole.EmbeddedObject && elsewhere.Contains(part.Source))
             {
                 continue;
             }
@@ -138,26 +140,6 @@ public static class DetectOnlyParts
             {
                 Detect(part, report, said);
             }
-        }
-    }
-
-    /// <summary>
-    /// Reports the VML part a sheet's <c>legacyDrawing</c> names, where the sheet has no comments whose shapes it
-    /// could hold (§4.9).
-    /// </summary>
-    /// <param name="graph">The part graph.</param>
-    /// <param name="legacyDrawing">What the sheet's <c>legacyDrawing</c> leads to, or <see langword="null"/>.</param>
-    /// <param name="report">The run accumulator.</param>
-    internal static void ReportLegacyDrawing(OpcPartGraph graph, GraphPart? legacyDrawing, ReportBuilder report)
-    {
-        if (legacyDrawing is { Role: PartRole.VmlDrawing }
-            && !graph.OfRole(PartRole.Comments).Any(part => OpcPartName.Comparer.Equals(part.Source, legacyDrawing.Source)))
-        {
-            report.Add(
-                Features.F_LAY_CommentsPrint,
-                FeatureStatus.Skipped,
-                Where(legacyDrawing),
-                LegacyDrawingDetail);
         }
     }
 

@@ -191,6 +191,39 @@ public sealed class AnchorGeometryCollapsedAxisTests
     }
 
     /// <summary>
+    /// FS-03 §14: an offset ends where its column or its row does, whichever corner states it, and in a hidden
+    /// one it is nothing.
+    /// </summary>
+    /// <param name="column">The column of both corners' cell, from 1.</param>
+    /// <param name="offset">The offset both corners state on both axes, in points.</param>
+    /// <param name="x">How much of it counts across, in points; -1 for the whole width of the column.</param>
+    [Theory]
+    [InlineData(1, 5.0, 5.0)]
+    [InlineData(1, 5_000.0, -1.0)]
+    [InlineData(4, 5.0, 0.0)]
+    [InlineData(CellRef.MaxColumn, 5_000.0, -1.0)]
+    [InlineData(int.MaxValue, 5_000.0, -1.0)]
+    public void An_offset_ends_at_the_end_of_its_cell(int column, double offset, double x)
+    {
+        // Columns A to C have a width, D is hidden. Row 3 is as high as any.
+        SheetAxisMetrics metrics = Metrics(TestSheets.Of(
+            rows: [],
+            columns: [new ColumnSpan(4, 4, 12.0, Hidden: true, CustomWidth: true, StyleXf: null, OutlineLevel: 0)]));
+        int addressed = Math.Min(column, CellRef.MaxColumn);
+        double width = metrics.ColumnOffsetPt(addressed + 1) - metrics.ColumnOffsetPt(addressed);
+        double height = metrics.RowOffsetPt(4) - metrics.RowOffsetPt(3);
+        var stated = new DrawingAnchorCell(column, (long)(offset * 12_700.0), 3, (long)(offset * 12_700.0));
+        var start = new DrawingAnchorCell(1, 0, 1, 0);
+
+        IrRect rect = AnchorGeometry.Rect(
+            new DrawingAnchor(DrawingAnchorKind.TwoCell, start, stated, Position: null, Extent: null),
+            metrics).ShouldNotBeNull();
+
+        rect.W.ShouldBe(metrics.ColumnOffsetPt(addressed) + (x < 0.0 ? width : x), 1e-6);
+        rect.H.ShouldBe(metrics.RowOffsetPt(3) + Math.Min(offset, height), 1e-6);
+    }
+
+    /// <summary>
     /// FS-03 OPEN-52's far clamp on the row axis: a frame hanging off the bottom of a
     /// <c>zeroHeight</c> sheet stops at the last row that has height.
     /// </summary>

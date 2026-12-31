@@ -84,10 +84,16 @@ public static class DrawingFrames
 
     private const string FormControlDetail =
         "A native form control — a button, a check box, a list box — is present and is not drawn "
-        + "(FS-03 §14). FS-01 §2.4 records the control's properties part and never opens it, and "
-        + "layer 7 of FS-03 §12 paints no form control at this milestone, so the control is absent from "
-        + "the page. Excel prints a form control by default, so this is a visible loss rather than "
-        + "a screen-only one.";
+        + "(FS-03 §14): layer 7 of FS-03 §12 paints no form control at this milestone. Excel prints it, so "
+        + "this is a visible loss rather than a screen-only one.";
+
+    private const string AbsentFormControlDetail =
+        "A native form control — a button, a check box, a list box — is present and set not to print, as "
+        + "Excel sets every button, or it is hidden (FS-03 §14). A faithful absence.";
+
+    private const string OtherDetail =
+        "A frame is present whose content is neither a picture, a shape, a chart, a diagram nor a "
+        + "slicer, such as a drawing by hand, and nothing is drawn in its place (FS-03 §14).";
 
     private const string HiddenDetail =
         "The frame carries xdr:cNvPr/@hidden, so Excel does not show it and FS-03 OPEN-50 gives it "
@@ -135,11 +141,12 @@ public static class DrawingFrames
     /// <param name="report">The run accumulator.</param>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <remarks>
-    /// <para><b>Why a form control is counted off the part graph and not off the frames.</b> The
-    /// package states it outright there: the <c>ctrlProp</c> relationship FS-01 §2.4 hands to this
-    /// layer by name, one part per control. The <c>xdr:sp</c> that stands in the drawing for the
-    /// control is none of the sheet's frames (<see cref="DrawingReader"/> leaves it out by the id the
-    /// sheet's <c>controls</c> name, FS-03 OPEN-53).</para>
+    /// <para><b>Off the legacy drawing first.</b> Excel writes a shape for every control there, and it says
+    /// whether the control prints: a workbook of Excel 2007 has no <c>ctrlProp</c> part at all, and a button
+    /// is set not to print. For a sheet whose legacy drawing holds no control, or could not be read, the
+    /// <c>ctrlProp</c> parts are counted that FS-01 §2.4 hands to this layer, one part per control. The
+    /// <c>xdr:sp</c> that stands in the drawing part for the control is none of the sheet's frames
+    /// (<see cref="SheetObjects.Place"/> leaves it out, FS-03 OPEN-53).</para>
     /// <para><b>Called from the worksheet reader</b> rather than from <see cref="Report"/>, because
     /// this is the one stage that holds both halves of the location at once: the graph knows which
     /// worksheet <em>part</em> declared the relationship, and only the reader knows which sheet
@@ -151,6 +158,20 @@ public static class DrawingFrames
         OpcPartGraph graph,
         string worksheetPart,
         string sheetName,
+        ReportBuilder report) =>
+        ReportFormControls(graph, worksheetPart, sheetName, forms: [], report);
+
+    /// <summary>The same report for a sheet whose legacy drawing was read.</summary>
+    /// <param name="graph">The part graph.</param>
+    /// <param name="worksheetPart">The part name of the sheet.</param>
+    /// <param name="sheetName">That sheet's name.</param>
+    /// <param name="forms">The form controls of its legacy drawing.</param>
+    /// <param name="report">The run accumulator.</param>
+    internal static void ReportFormControls(
+        OpcPartGraph graph,
+        string worksheetPart,
+        string sheetName,
+        IReadOnlyList<LegacyForm> forms,
         ReportBuilder report)
     {
         ArgumentNullException.ThrowIfNull(graph);
@@ -158,7 +179,20 @@ public static class DrawingFrames
         ArgumentException.ThrowIfNullOrEmpty(sheetName);
         ArgumentNullException.ThrowIfNull(report);
 
-        foreach (GraphPart part in graph.OfRole(PartRole.FormControl))
+        foreach (LegacyForm form in forms)
+        {
+            var where = new ReportLocation(sheetName, null, form.Id);
+            if (form.Printed)
+            {
+                report.Add(Features.F_LAY_FormControl, FeatureStatus.Unsupported, where, FormControlDetail);
+            }
+            else
+            {
+                report.Add(Features.F_LAY_FormControl, FeatureStatus.Skipped, where, AbsentFormControlDetail);
+            }
+        }
+
+        foreach (GraphPart part in forms.Count > 0 ? [] : graph.OfRole(PartRole.FormControl))
         {
             if (!OpcPartName.Comparer.Equals(part.Source, worksheetPart))
             {
@@ -192,6 +226,7 @@ public static class DrawingFrames
             case DrawingFrameKind.Connector:
             case DrawingFrameKind.GroupShape:
             case DrawingFrameKind.Picture:
+            case DrawingFrameKind.EmbeddedObject:
                 // FS-19 §11: "a frame kind layer 7 draws is reported by the layer at the moment of
                 // drawing; the pre-render emitter reports only the kinds it does not yet draw, and
                 // stops reporting a kind when its rendering child lands." RE-1162 phase 4a is that
@@ -214,17 +249,18 @@ public static class DrawingFrames
                 report.Add(Features.F_LAY_Slicer, status, where, Detail(frame));
                 break;
 
-            case DrawingFrameKind.GraphicFrame:
+            case DrawingFrameKind.GraphicFrame when frame.Graphic == GraphicFrameContent.Other:
             case DrawingFrameKind.ContentPart:
+                report.Add(Features.F_LAY_Shape, status, where, frame.Hidden ? HiddenDetail : OtherDetail);
+                break;
+
+            case DrawingFrameKind.GraphicFrame:
             case DrawingFrameKind.Unknown:
             default:
                 // Named rather than left to an unwritten default, so the silence is on the record
                 // as FS-03 §14's decision and not as one this switch forgot: a chart frame is
-                // FS-05 §12's and is already reported there; a table, an OLE object, an unknown
-                // @uri, an ISF/ink content part and an anchor whose content child this reader does
-                // not recognise have no F-LAY-* row, and §14 names RE-1228 as the front that
-                // decides them. Minting one here by implication is exactly what FS-00 §15 rule 2
-                // forbids. See this type's remarks.
+                // FS-05 §12's and is already reported there, and an anchor with no content child, or
+                // with one the schema does not know, holds nothing that Excel draws.
                 break;
         }
     }
@@ -265,7 +301,7 @@ public static class DrawingFrames
 
         return frame switch
         {
-            { Kind: DrawingFrameKind.Picture } => [frame],
+            { Kind: DrawingFrameKind.Picture or DrawingFrameKind.EmbeddedObject } => [frame],
             { Content: GroupContent group } => Members(group, frame, frame.Hidden),
             _ => [],
         };

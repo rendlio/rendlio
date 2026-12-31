@@ -164,7 +164,21 @@ public static class AlternateContent
         // wrapper is is not known until its end tag — plus the record itself per W1029. Worth it:
         // the alternative is a filter that gathers on one side and not the other, which is a
         // second code path through the branch selection — the thing this type exists to not have.
-        return new AlternateContentReader(inner, _ => ReportSkipped(report, partName));
+        AlternateContentReader? reader = null;
+        reader = new AlternateContentReader(
+            inner,
+            skipped =>
+            {
+                if (reader!.InDrawing && IsExcels(skipped))
+                {
+                    ReportLost(report, partName);
+                }
+                else
+                {
+                    ReportSkipped(report, partName);
+                }
+            });
+        return reader;
     }
 
     internal static AlternateContentReader Create(XmlReader inner, Action onSkipped)
@@ -233,7 +247,7 @@ public static class AlternateContent
 
     /// <summary>
     /// The record FS-01 §2.3 asks for when an element has neither an understood
-    /// <c>mc:Choice</c> nor an <c>mc:Fallback</c>.
+    /// <c>mc:Choice</c> nor an <c>mc:Fallback</c> with something in it.
     /// </summary>
     private static void ReportSkipped(ReportBuilder report, string partName)
     {
@@ -256,14 +270,39 @@ public static class AlternateContent
             Features.F_PARSE_McCompat,
             FeatureStatus.Skipped,
             ReportLocation.ForObject(null, partName),
-            "AlternateContent element had no understood mc:Choice and no mc:Fallback; the "
-                + "content inside it is not read.");
+            "An mc:AlternateContent element had no mc:Choice that is understood here, and its mc:Fallback is "
+                + "missing or empty; the content inside it is not read.");
     }
+
+    /// <summary>
+    /// Whether what a skipped element asked for is Microsoft's own, and so something Excel may know. It
+    /// passes over the same element of anybody else, as this reader does.
+    /// </summary>
+    private static bool IsExcels(SkippedAlternateContent skipped) =>
+        skipped.RequiredNamespaces.Count > 0
+        && skipped.RequirementsFullyStated
+        && skipped.UnresolvedPrefixes.Count == 0
+        && skipped.RequiredNamespaces.All(static name =>
+            name.StartsWith("http://schemas.microsoft.com/", StringComparison.Ordinal)
+            || OoxmlNamespaces.Understood.Contains(name));
+
+    /// <summary>
+    /// The same in a drawing part, where the content is a shape, a drawing by hand or a newer kind of chart,
+    /// and its absence is seen on the page.
+    /// </summary>
+    private static void ReportLost(ReportBuilder report, string partName) =>
+        report.Add(
+            Features.F_PARSE_McCompat,
+            FeatureStatus.Unsupported,
+            ReportLocation.ForObject(null, partName),
+            "A drawing holds something in an mc:AlternateContent element whose mc:Choice asks for more than is "
+                + "understood here, and whose mc:Fallback is missing or empty. An Excel that knows it draws it, "
+                + "and it is missing from this page.");
 }
 
 /// <summary>
 /// What an <c>mc:AlternateContent</c> element that FS-01 §2.3 skipped — no understood
-/// <c>mc:Choice</c>, no <c>mc:Fallback</c> — asked for, as the filter read it.
+/// <c>mc:Choice</c>, and an <c>mc:Fallback</c> that is missing or empty — asked for, as the filter read it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -337,12 +376,6 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     private readonly XmlReader _inner;
 
     /// <summary>
-    /// Whether the part's root element is SpreadsheetML, a sheet's for one and not a drawing's:
-    /// what <see cref="RequiresVmlAlone"/> asks. <see langword="null"/> before the root is read.
-    /// </summary>
-    private bool? _spreadsheet;
-
-    /// <summary>
     /// What the filter does about an element it could not resolve. A delegate rather than a
     /// <see cref="ReportBuilder"/> so the read loop is the same code behind all three factories —
     /// a caller with no compat report changes what is recorded, never how the branch is chosen,
@@ -350,6 +383,15 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// rather than making the loop build less.
     /// </summary>
     private readonly Action<SkippedAlternateContent> _onSkipped;
+
+    /// <summary>
+    /// What is reported if the <c>mc:Fallback</c> just entered ends before it has held an element:
+    /// <c>&lt;mc:Fallback&gt;&lt;/mc:Fallback&gt;</c> loses the content as <c>&lt;mc:Fallback/&gt;</c> does.
+    /// </summary>
+    private SkippedAlternateContent? _unlessFilled;
+
+    /// <summary>The namespace of the part's root element; <see langword="null"/> before it is read.</summary>
+    private string? _root;
 
     internal AlternateContentReader(XmlReader inner, Action<SkippedAlternateContent> onSkipped)
     {
@@ -369,6 +411,12 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
     /// the only use is suppression: widening it can never turn silence into a warning.
     /// </remarks>
     internal IReadOnlyCollection<string> IgnorableNamespaces => _ignorable;
+
+    /// <summary>Whether the part is the drawing of a sheet, by its root element.</summary>
+    internal bool InDrawing => string.Equals(_root, OoxmlNamespaces.SpreadsheetDrawing, StringComparison.Ordinal);
+
+    /// <summary>Whether the root is SpreadsheetML, a sheet's for one: what <see cref="RequiresVmlAlone"/> asks.</summary>
+    private bool InSpreadsheet => string.Equals(_root, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal);
 
     /// <inheritdoc/>
     TextCap ITextCapped.Cap => TextCap.Of(_inner);
@@ -439,7 +487,8 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
             if (_inner.NodeType == XmlNodeType.Element)
             {
-                _spreadsheet ??= string.Equals(NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal);
+                _root ??= NamespaceURI;
+                _unlessFilled = null;
                 CaptureIgnorable();
 
                 if (IsMarkupCompatibility(AlternateContent.AlternateContentElement))
@@ -456,6 +505,12 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
                 && _inner.Depth == _branches.Peek().Depth)
             {
                 int wrapperDepth = _branches.Pop().Depth - 1;
+                if (_unlessFilled is { } empty)
+                {
+                    _unlessFilled = null;
+                    _onSkipped(empty);
+                }
+
                 DrainTo(wrapperDepth);
                 continue;
             }
@@ -541,15 +596,26 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
             if (IsWinningBranch())
             {
+                // An empty mc:Fallback gives nothing for the content of the mc:Choice that lost, which is
+                // then as lost as without one. An empty mc:Choice that won says there is nothing.
+                SkippedAlternateContent? lost = IsMarkupCompatibility(AlternateContent.FallbackElement)
+                    ? Skipped(required, unresolved, fullyStated)
+                    : null;
                 if (_inner.IsEmptyElement)
                 {
                     // An empty winner contributes no content, but it is still the winner: the
                     // remaining branches must not be processed in its place.
+                    if (lost is not null)
+                    {
+                        _onSkipped(lost);
+                    }
+
                     DrainTo(wrapperDepth);
                     return;
                 }
 
                 _branches.Push((_inner.Depth, IsMarkupCompatibility(AlternateContent.FallbackElement) ? declined : null));
+                _unlessFilled = lost;
                 return;
             }
 
@@ -668,7 +734,7 @@ internal sealed class AlternateContentReader : XmlReader, ITextCapped
 
         string? requires = _inner.GetAttribute(AlternateContent.RequiresAttribute);
         return AlternateContent.RequiresAreUnderstood(requires, LookupNamespace)
-            || (RequiresVmlAlone() && (_inner.IsEmptyElement || _spreadsheet == true));
+            || (RequiresVmlAlone() && (_inner.IsEmptyElement || InSpreadsheet));
     }
 
     /// <summary>

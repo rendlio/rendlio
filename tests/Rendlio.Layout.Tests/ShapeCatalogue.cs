@@ -272,7 +272,7 @@ internal static class ShapeCatalogue
 
             new ShapeFrame(
                 ShapeFrameElement.Shape,
-                "Alternate Rect",
+                "Alternate Rect (a14)",
                 At(13),
                 Preset: "rect",
                 Fill: ShapeFill.Solid("00B0F0"),

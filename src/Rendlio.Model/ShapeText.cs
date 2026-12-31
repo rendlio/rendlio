@@ -376,7 +376,14 @@ public abstract record TextRun
     /// nothing in the height of a line, whatever its properties state (FS-19 OPEN-50).
     /// </param>
     /// <param name="Properties">The run's <c>a:rPr</c>, or null.</param>
-    public sealed record Text(string Characters, TextRunProperties? Properties) : TextRun;
+    public sealed record Text(string Characters, TextRunProperties? Properties) : TextRun
+    {
+        /// <summary>
+        /// Whether the run is part of a mathematical formula, which Excel sets in two dimensions and this is
+        /// one line of (FS-19 §7.3).
+        /// </summary>
+        public bool Formula { get; init; }
+    }
 
     /// <summary><c>a:fld</c> — a field, drawn from its cached text and never evaluated (ADR-002).</summary>
     /// <param name="FieldType">

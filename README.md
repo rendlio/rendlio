@@ -62,9 +62,12 @@ What does not work yet, or is not built:
   that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
   own. The report names each;
 - slicers and timelines are not drawn, and the report of the current source names each;
-- EMF and WMF pictures are not drawn; their place stays empty, and the report names them. The same goes
-  for embedded objects and ActiveX controls, which nearly always show themselves by such a picture, and
-  for check boxes, buttons and the other form controls;
+- EMF and WMF pictures are not drawn; their place stays empty, and the report names them. Embedded
+  objects and ActiveX controls nearly always show themselves by such a picture: the current source
+  prints the box around it and the ones with another kind of picture, 1.0.2 none of them. Check boxes
+  and the other form controls that Excel prints are left out, and the report names them too;
+- a mathematical formula in a shape prints as one line of text, with a slash for the fraction bar
+  (after 1.0.2), and the report names it;
 - **1.0.2 prints no page for a chart sheet,** which is a sheet that holds nothing but a chart. The current
   source prints it, with the chart in the size Excel stored; a shape beside the chart is left out, and the
   report names it;

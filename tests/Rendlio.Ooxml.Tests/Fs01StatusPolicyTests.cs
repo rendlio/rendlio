@@ -55,7 +55,7 @@ public sealed partial class Fs01StatusPolicyTests
         (Features.F_PARSE_RichValues, [FeatureStatus.Unsupported], "§4.3: a picture in a cell or a linked record is not drawn; the cell prints the value saved beside it"),
         (Features.F_IMG_Metafile, [FeatureStatus.Unsupported], "§7 names metafiles; §2.1: nothing is drawn in their anchor rectangle, and the registry row is OUT — the final reading rather than a milestone gap"),
         (Features.F_IMG_Transcode, [FeatureStatus.Unsupported], "§2.1's media table, the arm this front still records: a declared format §2.1 names no arm for is decoded by no stage and is absent from the printed output, which is §7's second band (OPEN-38). The raster arm's `rendered` and `approximated` readings are the images module's since RE-1253 — it opens the part, so it grades it — and this front's sources record neither"),
-        (Features.F_LAY_FormControl, [FeatureStatus.Unsupported], "FS-03 §14: a native form control is not drawn and Excel prints one by default, so the page loses something a reader can see — §7's second band. No `skipped` arm: the control is counted off its `ctrlProp` part (FS-01 §2.4), and §2.4 forbids opening that part, so nothing here can know whether its shape carries @hidden (FS-03 OPEN-53)"),
+        (Features.F_LAY_FormControl, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a native form control is not drawn, so the page loses one that Excel prints; one that its shape in the legacy drawing sets not to print, as Excel sets every button, is missing in Excel too"),
 
         // ---- §7 band 3: rendered inexactly → approximated ----
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
@@ -83,6 +83,7 @@ public sealed partial class Fs01StatusPolicyTests
         // this policy has nothing to say about them.
         // **F-IMG-picture left it with RE-1248** on exactly that rule: layer 7's picture arm
         // records every picture, at the band FS-03 §14.1 gives it.
+        (Features.F_LAY_Shape, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a frame that is neither picture, shape, chart nor diagram is not drawn; a hidden one would not have printed"),
         (Features.F_LAY_Smartart, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a SmartArt frame is not drawn; a hidden one would not have printed"),
         (Features.F_LAY_Slicer, [FeatureStatus.Skipped, FeatureStatus.Unsupported], "FS-03 §14: a slicer or a timeline is not drawn; a hidden one would not have printed"),
         (Features.F_PARSE_Workbook, [FeatureStatus.Rendered, FeatureStatus.Skipped, FeatureStatus.Unsupported], "§4.1 read as written; §4.9's dialog/macro sheets take the same selected/unselected split as a chartsheet"),

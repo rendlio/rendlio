@@ -1244,7 +1244,7 @@ public sealed class ShapeReaderTests
     {
         const string mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         ReadResult read = Read(Root(Anchor(
-            $"""<mc:AlternateContent xmlns:mc="{mc}"><mc:Choice Requires="a14" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">"""
+            $"""<mc:AlternateContent xmlns:mc="{mc}"><mc:Choice Requires="next" xmlns:next="http://schemas.microsoft.com/office/drawing/2099/main">"""
             + Shape("Newer") + "</mc:Choice><mc:Fallback>" + Shape("Older") + "</mc:Fallback></mc:AlternateContent>")));
 
         read.Frames.ShouldHaveSingleItem().Name.ShouldBe("Older");

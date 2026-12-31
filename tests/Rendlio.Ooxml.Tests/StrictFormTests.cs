@@ -291,8 +291,8 @@ public sealed class StrictFormTests
     }
 
     /// <summary>
-    /// A strict drawing has a shape beside every control and embedded object, by the id the sheet gives the
-    /// object: Excel draws the object and not the shape.
+    /// A strict drawing has a shape for every control and embedded object, by the id the sheet gives the
+    /// object, and mostly without another mark: Excel draws the object where the shape is, and not the shape.
     /// </summary>
     [Fact]
     public void The_double_of_a_control_or_an_embedded_object_is_no_shape_of_its_own()
@@ -306,17 +306,33 @@ public sealed class StrictFormTests
         byte[] container = TestPackage.WithWorksheetBody(
             """
             <sheetData/><drawing r:id="rId1"/>
-            <oleObjects><oleObject progId="Package" shapeId="1026"/></oleObjects>
-            <controls><control shapeId="1025" name="Tick"/><control shapeId=" 1027 " name="In a group"/><control shapeId="none"/><control/></controls>
+            <legacyDrawing r:id="rId2"/>
+            <oleObjects><oleObject progId="Package" shapeId="1026"><objectPr r:id="rId3"/></oleObject></oleObjects>
+            <controls><control shapeId="1025" r:id="rId4" name="Tick"/><control shapeId=" 1027 " r:id="rId4" name="In a group"/></controls>
             """,
-            [Rel.Office("rId1", "drawing", "../drawings/drawing1.xml")],
+            [
+                Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"),
+                Rel.Office("rId2", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
+                Rel.Office("rId3", "image", "../media/image1.png"),
+                Rel.Office("rId4", "ctrlProp", "../ctrlProps/ctrlProp1.xml"),
+            ],
+            ("xl/media/image1.png", "a picture"),
+            ("xl/ctrlProps/ctrlProp1.xml", "<formControlPr/>"),
+            (
+                "xl/drawings/vmlDrawing1.vml",
+                """
+                <xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel"><v:shapetype id="t"/>
+                <v:shape id="_x0000_s1026" type="#t"><x:ClientData ObjectType="Pict"/></v:shape></xml>
+                """),
             (
                 "xl/drawings/drawing1.xml",
                 Drawing(Shape(2, "Box") + Shape(1025, "Tick") + Shape(1026, "Object") + Shape(1028, "Late") + Shape(null, "No id") + group)));
 
         IReadOnlyList<DrawingFrame> frames = WorksheetRun.Build(container).Only.Sheet.Drawings;
 
-        frames.Select(static frame => frame.Name).ShouldBe(["Box", "Late", "No id", "Group"]);
+        frames.Select(static frame => frame.Name).ShouldBe(["Box", "Object", "Late", "No id", "Group"]);
+        frames[1].Kind.ShouldBe(DrawingFrameKind.EmbeddedObject);
+        frames[1].ImagePartName.ShouldBe("xl/media/image1.png");
         frames[^1].Content.ShouldBeOfType<GroupContent>().Members.Select(static member => member.Name).ShouldBe(["Member"]);
     }
 

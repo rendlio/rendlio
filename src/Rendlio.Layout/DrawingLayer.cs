@@ -257,6 +257,10 @@ public sealed class DrawingLayer
                 { Kind: DrawingFrameKind.Picture } =>
                     PictureFramePainter.Plan(frame, stated, where, pictures, report),
 
+                // §14.3: an embedded object, a control or a picture of the legacy drawing.
+                { Kind: DrawingFrameKind.EmbeddedObject } =>
+                    EmbeddedObjectPainter.Plan(frame, stated, where, pictures, report),
+
                 // Every other kind: no painter at this milestone. A null plan means "nothing
                 // painted; the §12 detection sentence stands" — RE-1157's report pass is what says
                 // so to the reader, and adding an entry here would double its count.
@@ -393,7 +397,7 @@ public sealed class DrawingLayer
 
         foreach (DrawingFrame frame in sheet.Drawings)
         {
-            if (!ShapeFramePainter.Draws(frame.Kind) && !PictureFramePainter.Draws(frame.Kind))
+            if (!Drawn(frame, chartPainter: null))
             {
                 continue;
             }
@@ -421,6 +425,10 @@ public sealed class DrawingLayer
             if (PictureFramePainter.Draws(frame.Kind))
             {
                 PictureFramePainter.Grade(frame, where, pictures.Sources, report);
+            }
+            else if (EmbeddedObjectPainter.Draws(frame.Kind))
+            {
+                EmbeddedObjectPainter.Grade(frame, where, pictures.Sources, report);
             }
             else
             {
@@ -457,7 +465,9 @@ public sealed class DrawingLayer
     private static bool Drawn(DrawingFrame frame, IChartFramePainter? chartPainter) => frame switch
     {
         { Kind: DrawingFrameKind.GraphicFrame, Graphic: GraphicFrameContent.Chart } => chartPainter is not null,
-        _ => ShapeFramePainter.Draws(frame.Kind) || PictureFramePainter.Draws(frame.Kind),
+        _ => ShapeFramePainter.Draws(frame.Kind)
+            || PictureFramePainter.Draws(frame.Kind)
+            || EmbeddedObjectPainter.Draws(frame.Kind),
     };
 
     /// <summary>
@@ -473,6 +483,10 @@ public sealed class DrawingLayer
         else if (PictureFramePainter.Draws(frame.Kind))
         {
             PictureFramePainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
+        }
+        else if (EmbeddedObjectPainter.Draws(frame.Kind))
+        {
+            EmbeddedObjectPainter.Skip(frame, DrawingFrames.Locate(sheet, frame), report, reason);
         }
     }
 

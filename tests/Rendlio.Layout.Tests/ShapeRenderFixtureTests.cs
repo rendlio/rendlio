@@ -105,7 +105,7 @@ public sealed class ShapeRenderFixtureTests
             new Expect("Alpha Rect", new IrRect(BodyLeftPt + 506.25, BodyTopPt + 120.0, 168.75, 80.0), 1, 0),
             new Expect("Styled Only", Rect(13, 7, 15, 10), 1, 1, Texts: 1),
             new Expect("Cube Tier Two", Rect(1, 12, 3, 15), 0, 0, Texts: 1),
-            new Expect("Alternate Rect", Rect(10, 12, 12, 15), 1, 0),
+            new Expect("Alternate Rect (a14)", Rect(10, 12, 12, 15), 1, 0),
             new Expect("Shadowed Rect", Rect(13, 12, 15, 15), 1, 1));
     }
 
