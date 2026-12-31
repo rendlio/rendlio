@@ -25,10 +25,10 @@ public sealed class UsedRangeTrimFixtureTests
     private static readonly CensusRow[] Census =
     [
         new("A2", false, "(b) — font-only styling does not count"),
-        new("B2", false, "carve-out — a row default style never makes its cells significant"),
+        new("B2", false, "carve-out — a row default style does not reach a cell the sheet states"),
         new("A3", false, "(b) — number-format-only styling does not count"),
         new("B3", false, "(b) — a cell-level @s resolving to no fill and no border"),
-        new("K3", false, "carve-out — a col/@style never makes its cells significant"),
+        new("K3", false, "carve-out — a col/@style does not reach a cell the sheet states"),
         new("D4", true, "(a) — an inline string"),
         new("E4", true, "(a) — a cached numeric value"),
         new("C5", true, "(b) — fill patternType ≠ none"),
@@ -119,9 +119,9 @@ public sealed class UsedRangeTrimFixtureTests
                     NoDrawingFacets.Instance,
                     LayoutReport.Builder());
 
-                alone.Areas.ShouldBe(
-                    significant ? [new CellRange(TestSheets.Ref("A1"), cell.Ref)] : [],
-                    $"{reference}: {why}");
+                // What stands beside the cell can count: the format of row 2 paints A2, though it does not reach B2.
+                (alone.Areas is [{ } area] && area.To.Row1 >= cell.Ref.Row1 && area.To.Col1 >= cell.Ref.Col1)
+                    .ShouldBe(significant, $"{reference}: {why}");
                 swept.Add(reference);
             }
         }

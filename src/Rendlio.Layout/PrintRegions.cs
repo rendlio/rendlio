@@ -514,11 +514,14 @@ internal static class PrintRegions
             ends.Add(new RegionEnd(block.Cells.To.Row1, block.Cells.To.Col1, block.EndsAtCorner));
         }
 
-        // (g) The rows that are formatted as a whole and stand close below what was found so far.
-        if (bounds is { } found && LastFormattedRow(sheet, styles, found.To.Row1) is { } formatted)
+        // (g) What is painted because its whole row or its whole column is.
+        if (new WholeFormats(sheet, styles, shown).Reach(bounds?.To.Row1) is { Rows: > 0 } whole)
         {
-            Extend(ref bounds, formatted);
-            ends.Add(new RegionEnd(formatted.To.Row1, formatted.To.Col1));
+            foreach (RegionEnd end in whole.Ends)
+            {
+                Extend(ref bounds, new CellRange(new CellRef(1, 1), new CellRef(whole.Rows, end.Column)));
+                ends.Add(end with { Row = Math.Min(end.Row, whole.Rows) });
+            }
         }
 
         return bounds is { } used
@@ -531,7 +534,7 @@ internal static class PrintRegions
         HasShownRow(sheet, block) && shown[block.From.Col1] <= block.To.Col1;
 
     /// <summary>Whether a row the file states has height: not hidden, and not stated to be 0 pt high.</summary>
-    private static bool IsShown(Row row, bool zeroHeight) =>
+    internal static bool IsShown(Row row, bool zeroHeight) =>
         !SheetGridBuilder.RowIsHidden(row, zeroHeight) && row is not { CustomHeight: true, HeightPt: <= 0.0 };
 
     /// <summary>For every column of the sheet the first one at or after it that has width, by 1-based number.</summary>
@@ -630,32 +633,6 @@ internal static class PrintRegions
         }
     }
 
-    /// <summary>§4.2 (g): the last row with a fill or a border of its own in the block of 16 rows the range ends in.</summary>
-    /// <remarks>
-    /// Excel keeps its rows in blocks of 16, and a formatted row counts where its block has something in it: under a
-    /// value in row 1 it prints such rows down to 16, under one in row 20 down to 32, and a row 40 alone not at all.
-    /// Such a row adds no column.
-    /// </remarks>
-    private static CellRange? LastFormattedRow(Sheet sheet, StyleTable styles, int lastRow)
-    {
-        const int rowsPerBlock = 16;
-        int blockEnd = (((lastRow - 1) / rowsPerBlock) + 1) * rowsPerBlock;
-        CellRange? last = null;
-        for (int cursor = FirstAtOrAfter(sheet.Rows, lastRow + 1, static row => row.Index1);
-            cursor < sheet.Rows.Count && sheet.Rows[cursor].Index1 <= blockEnd;
-            cursor++)
-        {
-            Row row = sheet.Rows[cursor];
-            if (row.CustomFormat && IsShown(row, sheet.Format.ZeroHeight) && Paints(row.StyleXf, styles))
-            {
-                var first = new CellRef(row.Index1, 1);
-                last = new CellRange(first, first);
-            }
-        }
-
-        return last;
-    }
-
     /// <summary>The blocks that count as a whole while a part of them is shown: §4.2 (c) and (e).</summary>
     /// <remarks>
     /// A merged range counts though nothing stands in it (measured). One whose first row is hidden still shows its
@@ -709,7 +686,7 @@ internal static class PrintRegions
     }
 
     /// <summary>Whether a format has a fill or a border: a diagonal line is one too (measured).</summary>
-    private static bool Paints(int xf, StyleTable styles)
+    internal static bool Paints(int xf, StyleTable styles)
     {
         CellFormat format = styles.Resolve(xf);
         return StatesAFill(styles, format.FillId) || styles.ResolveBorder(format.BorderId).IsDrawn;

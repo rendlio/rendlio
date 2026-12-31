@@ -87,7 +87,8 @@ public sealed record SheetFormat(
 /// <param name="Max">Last column in the span, 1-based and inclusive.</param>
 /// <param name="WidthChars">
 /// <c>@width</c> in characters of the Normal font's maximum digit width, or
-/// <see langword="null"/> when the element states none (FS-03 §2 owns the conversion to points).
+/// <see langword="null"/> when the element states none, which is a width of 0 to Excel (FS-03 §2 owns the conversion to
+/// points).
 /// </param>
 /// <param name="Hidden"><c>@hidden</c>: the span is not displayed and prints nothing.</param>
 /// <param name="CustomWidth"><c>@customWidth</c>: the width was set by the user, not derived.</param>

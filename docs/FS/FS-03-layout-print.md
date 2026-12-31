@@ -68,9 +68,9 @@ Both are display pixels and are printed as in §2.2. Worked example (Calibri 11)
 For each column index c (1-based), in this order:
 
 1. Find the innermost `cols/col` entry with `@min ≤ c ≤ @max` (last one in document order wins if writers overlap ranges).
-2. `@hidden="1"` or `@width="0"` → width **0 pt** (F-LAY-col-hidden).
-3. Else `@width` present → `pt(@width)` of §2.2 (the `@customWidth`/`@bestFit` flags are UI metadata and change nothing).
-4. Else → default column width (§2.3).
+2. `@hidden="1"`, `@width="0"` or no `@width` at all → width **0 pt** (F-LAY-col-hidden). The last was measured 2026-12-31 with five spans, bare and with `@customWidth`, `@bestFit`, `@outlineLevel` and `@style`: 0 in every one.
+3. Else → `pt(@width)` of §2.2 (the `@customWidth`/`@bestFit` flags are UI metadata and change nothing).
+4. No entry → default column width (§2.3).
 5. Clamp stored widths to [0, 255] character units before conversion.
 
 Outline collapse needs no logic: when Excel collapses a group it writes `hidden="1"` on the member columns themselves; `@collapsed` marks only the summary column and hides nothing. We honor `@hidden` only. The same rule applies to rows.
@@ -157,11 +157,12 @@ turned    text  = min(text * cos, row / tan) + em * sin    // upwards; turned do
 ```
 
    With 31 widths about the edge of a column, left-aligned and centred, the column that is touched is Excel's in every case. `text` is what §8.8 prints of it, its first 1,024 characters, and `indent` is §8.4's. A turned text ends where its row ends: `row` is the height somebody set, or 409.5 pt for a row that is fitted. Of 81 workbooks about the edge of a column, 10 to 75 degrees, the column is Excel's in 77; in the other four the row is within 1 pt of the height at which one more column is touched, or within 6 pt at 75 degrees. A turned text is counted whole: 3,000 characters turned by one degree take 37 pages across in Excel, though 1,024 of them are printed (measured, RE-1890);
-g. its row has a fill or a border as a whole (`row/@s` with `customFormat`) and stands in the same block of 16 rows — 1 to 16, 17 to 32 — as the last row the clauses above count. Such a row adds no column. Below a value in row 1 Excel prints filled rows down to row 16, below one in row 20 down to 32, and a filled row 40 alone not at all (measured, RE-1890).
+g. a row with a fill or a border as a whole (`row/@s` with `customFormat`), or a column with one (`col/@style`), paints there. Excel keeps its rows in blocks of 16 — 1 to 16, 17 to 32 — and looks at every row the sheet states, a bare `<row r="12"/>` too, as far as the last column in which that block states a cell, be it one without a value and a format, or one of a merged range. A cell the sheet states has its own format and not the row's or the column's, and a row with a `customFormat` that paints nothing hides the column's.
+   **The columns that are found so count wherever the row stands; the rows only in the block of the last row the clauses above count.** Beside values in `A1:D2` and a filled row 1, an empty cell `H7` takes the print to column H, and an empty cell `H30`, of another block, does not. A filled row 12 prints to row 12; a filled row 40 adds no row, but with an empty cell `Z40` it takes the print of rows 1 and 2 to column Y, four pages across. Beside a filled column B an empty cell `A10` prints to row 10. In a sheet in which nothing else counts, filled rows of the first block print and filled columns do not (measured 2026-12-31 on 72 sheets, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages; 70 of them print the same here).
 
 h. it lies in a table (`tableParts`), in the whole range of it, whether anything stands in the cell or not and whether the table's style paints it or not (measured 2026-12-30, the same record).
 
-A column's own format (`col/@style`) makes no cell significant, and neither does a row's beyond (g).
+The format of a whole row or column makes nothing significant beyond (g).
 
 **What a conditional-formatting rule paints makes no cell significant.** Excel prints a rule's fill, bar, icon or scale up to the end of the block and does not go on for it: a rule that fills a range larger than the values, and a colour scale over one, both printed the block of the values (sheets `LeadRule` and `LeadScale`; resolves OPEN-23). An empty cell with a fill of its **own** does extend the block, by (b) (sheet `LeadFill`).
 
@@ -182,7 +183,7 @@ A column's own format (`col/@style`) makes no cell significant, and neither does
 
 **A text is cut at the end of the automatic range only where it is drawn wider than Excel counts it**, as with another font in the place of the one the workbook names. Then the walk of §8.8 ran out of columns at the range's own edge with text left over, and the cell records one `F-LAY-spill` **`approximated`** occurrence (FS-00 §3 R2). No warning code accompanies it — §16's table has no row for a clipped overflow and FS-00 §15 rule 2 bans inventing one. A text stopped by a neighbour that holds a value, by an explicit §4.1 print area or by the grid's own bound is cut there in Excel too and records nothing, and one that runs over the edge of a page goes on on the next (§8.8, which says when that is recorded).
 
-**Not yet as in Excel**: a text that is both turned and wrapped (Excel spreads its lines over several columns); and a sheet that holds nothing but a form control, for which Excel prints no page and we print one.
+**Not yet as in Excel**: a text that is both turned and wrapped (Excel spreads its lines over several columns); a sheet that holds nothing but a form control, for which Excel prints no page and we print one; a filled row that names more columns in `row/@spans` than its block has cells, which Excel paints that far; and the row behind one with an `@outlineLevel`, which Excel takes for a stated one, both by (g).
 
 ### 4.3 Sheets and chartsheets
 

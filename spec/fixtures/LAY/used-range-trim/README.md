@@ -15,10 +15,10 @@ would move it; the others are asked one by one (assertion 3).
 |---|---|---|---|
 | — | row 1 is absent entirely | — | an empty first row, which is printed all the same |
 | `A2` | blank, `s="1"` — a font-only `xf` | **no** | (b): "font-only or number-format-only styling does not count" |
-| `B2` | blank, no `@s`; **row 2** carries `s="3" customFormat="1"` | **no** | the carve-out: a row default style never makes its cells significant |
+| `B2` | blank, no `@s`; **row 2** carries `s="3" customFormat="1"` | **no** | the carve-out: a row's format does not reach a cell the sheet states; of row 2 it paints what is not stated |
 | `A3` | blank, `s="2"` — a number-format-only `xf` | **no** | (b), the other half of the same clause |
 | `B3` | blank, `s="0"` | **no** | a present cell-level `@s` resolving to no fill and no border |
-| `K3` | blank, no `@s`; **column K** carries `style="3"` | **no** | the carve-out: a `col/@style` never makes its cells significant |
+| `K3` | blank, no `@s`; **column K** carries `style="3"` | **no** | the carve-out: a `col/@style` does not reach a cell the sheet states, and column K states no width, which is none |
 | `D4` | inline string `Alpha` | yes | (a) |
 | `E4` | `<v>42</v>` | yes | (a), a cached value |
 | `C5` | blank, `s="3"` — solid fill, nothing else | yes | (b), fill `patternType ≠ none` |

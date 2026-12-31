@@ -17,6 +17,7 @@ high, so a page holds 8 columns and 44 rows. The groups:
     heads...              row numbers and column letters
     rest                  pairs of the above
     low                   rows lower than their text, and empty cells in a large font, turned and merged
+    filled, filled-...    rows and columns filled as a whole, beside cells that have a format and nothing else
     input...              the workbooks of spec/fixtures/LAY/printed-pages and LAY/print-headings, chosen from the groups above
 
 The packages are written byte by byte with the helpers of fs03-printed-grid.py. `read` needs PyMuPDF.
@@ -562,6 +563,58 @@ def heads(font=("Calibri", 11)):
     }
 
 
+def filled():
+    """A row with a fill of its own, and a cell that has a format and nothing else further to the right."""
+    top = {"%s%d" % (c, r): (r, 1) if r == 1 else r for r in (1, 2) for c in "ABCD"}
+    fill = {1: ' s="1" customFormat="1"'}
+
+    def of(empty=None, rows=fill, **more):
+        return Case({**top, **(empty or {})}, options=GRID, rows=rows, **more)
+
+    right = {"H7": (None, 10)}
+    return {
+        "format": of(right), "format-no-row": of(right, rows={}), "spans": of(rows={1: ' spans="1:8" s="1" customFormat="1"'}),
+        "plain": of({"H7": (None, 0)}), "font": of({"H7": (None, 5)}), "number": of({"H7": (None, 6)}), "two": of({"F5": (None, 10), "H7": (None, 10)}),
+        "in-row": of({"H1": (None, 10)}), "in-row-only": of({"H1": (None, 10)}, rows={}), "below": of({"H30": (None, 10)}),
+        "fill-3": of(right, rows={3: fill[1]}), "fill-12": of(right, rows={12: fill[1]}), "fill-40": of(right, rows={40: fill[1]}),
+        "fill-40-in": of({"H40": (None, 10)}, rows={40: fill[1]}), "border": of(right, rows={1: ' s="3" customFormat="1"'}),
+        "white": of(right, rows={1: ' s="2" customFormat="1"'}), "no-custom": of(right, rows={1: ' s="1"'}), "format-row": of(right, rows={1: ' s="10" customFormat="1"'}),
+        "hidden-row": of(right, rows={**fill, 7: ' hidden="1"'}), "hidden-column": of(right, cols='<col min="8" max="8" width="9" hidden="1"/>'),
+        "hidden-fill": of(right, rows={3: fill[1] + ' hidden="1"'}), "column": of(cols='<col min="5" max="16384" width="9" style="10"/>'),
+        "far": of({"Z7": (None, 10)}), "far-no-row": of({"Z7": (None, 10)}, rows={}), "far-below": of({"Z60": (None, 10)}),
+        "column-fill": of(right, rows={}, cols='<col min="7" max="7" width="9" style="1"/>'), "column-fill-only": of(rows={}, cols='<col min="7" max="7" width="9" style="1"/>'),
+        "merged-row44": of(rows={44: fill[1]}, merges=["A38:B40"]), "merged-row44-c39": of({"C39": (None, 10)}, rows={44: fill[1]}, merges=["A38:B40"]),
+        "drawn-row44": of(rows={44: fill[1]}, drawing=anchored("two", 38, 1, (40, 3))), "drawn-row44-c39": of({"C39": (None, 10)}, rows={44: fill[1]}, drawing=anchored("two", 38, 1, (40, 3))),
+        "bare": of({"H7": "<c />"}), "bare-in-row": of({"F1": "<c />", "H1": "<c />"}), "format-far-row": of({"C90": (None, 10)}, rows={}, cols='<col min="2" max="2" width="9" style="1"/>'),
+    }
+
+
+def filled_columns():
+    """The same with a column that has a fill of its own: B between the values, G and Z behind them."""
+    def of(column, cells, rows=None, to=0, values=2, style=1, more=""):
+        top = {"%s%d" % (c, r): r for r in range(1, values + 1) for c in "ABCD"}
+        cols = '<col min="%d" max="%d" width="9" style="%d"/>' % (column, to or column, style)
+        return Case({**top, **{ref: (None, look) for ref, look in cells.items()}}, options=GRID, rows=rows, cols=cols + more)
+
+    tall = {12: ' ht="20" customHeight="1"'}
+    return {
+        "b-a10": of(2, {"A10": 10}), "b-c7": of(2, {"C7": 10}), "b-b7": of(2, {"B7": 10}), "b-b7-c9": of(2, {"B7": 10, "C9": 10}), "b-a20": of(2, {"A20": 10}),
+        "b-row12": of(2, {}, tall), "b-row12-a9": of(2, {"A9": 10}, tall), "g-h20": of(7, {"H20": 10}), "g-h7-row12": of(7, {"H7": 10}, tall),
+        "all": of(1, {}, to=16384), "all-h7": of(1, {"H7": 10}, to=16384), "all-white-h7": of(1, {"H7": 10}, to=16384, style=2), "all-a9": of(1, {"A9": 10}, to=16384),
+        "all-a9-b9": of(1, {"A9": 10, "B9": 10}, to=16384), "g-row7": of(7, {"H7": 10}, {7: ' s="10" customFormat="1"'}), "g-g7": of(7, {"G7": 10, "H7": 10}),
+        "g-hidden7": of(7, {"H7": 10}, {7: ' hidden="1"'}), "g-border": of(7, {"H7": 10}, style=3), "b-20-a30": of(2, {"A30": 10}, values=20), "g-20-h30": of(7, {"H30": 10}, values=20),
+        "z-aa7": of(26, {"AA7": 10}), "z-aa40": of(26, {"AA40": 10}), "row40-z40": of(7, {"Z40": 10}, {40: ' s="1" customFormat="1"'}, style=0),
+        "row12-m12": of(7, {"M12": 10}, {12: ' s="1" customFormat="1"'}, style=0), "row40-z40-a50": of(7, {"Z40": 10, "A50": 1}, {40: ' s="1" customFormat="1"'}, style=0),
+        "row-bare": of(2, {}, {12: ""}), "row-spans": of(2, {}, {12: ' spans="1:4"'}), "row-fitted": of(2, {}, {12: ' ht="20"'}),
+        "row-level": of(2, {}, {12: ' outlineLevel="1"'}), "row-format": of(2, {}, {12: ' s="10" customFormat="1"'}), "row-style": of(2, {}, {12: ' s="10"'}),
+        "none": of(7, {"H7": 10}, values=0), "none-row": of(7, {"H7": 10}, {1: ' s="1" customFormat="1"'}, style=0, values=0), "none-all": of(1, {"A9": 10}, to=16384, values=0),
+        "none-both": of(7, {"H7": 10}, {3: ' s="1" customFormat="1"'}, values=0), "none-row20": of(7, {"H20": 10}, {20: ' s="1" customFormat="1"'}, style=0, values=0),
+        **{"no-width-" + name: Case({"A1": 1, "D1": 4}, options=GRID, cols='<col min="2" max="2"%s/>' % text)
+           for name, text in (("bare", ""), ("custom", ' customWidth="1"'), ("best", ' bestFit="1"'), ("level", ' outlineLevel="1"'), ("style", ' style="1"'))},
+        "g-a1-h7": of(7, {"H7": 10, "A60": 1}), "b-a70-a75": of(2, {"A70": 1, "A75": 10}),
+    }
+
+
 def heads_filter():
     """Row numbers of a sheet with a filter: which of them are blue. The header stands in row 2, the filter ends in row 6."""
     cells = {"%s%d" % (c, r): r for r in range(2, 9) for c in "ABC"}
@@ -631,7 +684,7 @@ INPUTS = {
 FONTS = {"heads": ("Calibri", 11), "heads-arial": ("Arial", 10), "heads-aptos": ("Aptos Narrow", 11), "heads-large": ("Times New Roman", 16),
          "heads-bold": ("Calibri", 11, "b"), "heads-tahoma": ("Tahoma", 8)}
 GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "fit-mixed": fit_mixed,
-          "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low, "heads-filter": heads_filter,
+          "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low, "heads-filter": heads_filter, "filled": filled, "filled-columns": filled_columns,
           **{"fit-%d" % p: (lambda p=p: fit_pages(p)) for p in (2, 3, 4, 5, 7)}, **{"fit-rows-%d" % p: (lambda p=p: fit_rows(p)) for p in (1, 2, 3, 4)},
           **{name: heads for name in FONTS}, **INPUTS}
 

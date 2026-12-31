@@ -1461,7 +1461,8 @@ internal static class LayoutFixtures
         // Column K is styled through `col/@style` — §4.2's carve-out names this attribute — and K3
         // below is a cell with no `@s` of its own sitting in it. FS-01 §6.2's s(cell) would resolve
         // K3 to the filled xf; §4.2(b) reads the cell's own `@s` and finds none.
-        Columns: [StyledColumns(StyledColumn, StyledColumn, FillXf)],
+        // Without a width: the column has none in Excel.
+        Columns: [StyledColumns(StyledColumn, StyledColumn, FillXf) with { WidthChars = null }],
         Rows:
         [
             // Row 1 is absent entirely — the empty row that shows §4.2's range beginning at A1

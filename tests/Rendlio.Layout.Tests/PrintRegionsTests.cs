@@ -171,11 +171,11 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
-    public void A_row_default_style_never_makes_its_cells_significant()
+    public void A_row_default_style_does_not_reach_a_cell_the_sheet_states()
     {
-        // §4.2's normative carve-out, and the paired control: the same painting xf, once as the
-        // row's `@s` with `@customFormat="1"` and once as the cell's own.
-        Box(Of([StyledRow(2, FillXf, Blank("B2", style: null))])).ShouldBeNull();
+        // The same painting xf, once as the row's `@s` with `@customFormat="1"` and once as the cell's own: Excel
+        // shows no fill in a cell that is stated without a style (measured), so the row paints up to the one before.
+        Box(Of([StyledRow(2, FillXf, Blank("B2", style: null))])).ShouldBe(Range("A1", "A2"));
         Box(Of([StyledRow(2, FillXf, Blank("B2", FillXf))])).ShouldBe(Range("A1", "B2"));
     }
 
@@ -196,6 +196,114 @@ public sealed class PrintRegionsTests
         // A font is no reason for it, and a row that is hidden is not printed.
         Box(Of([PlainRow(1, TestSheets.Text("A1", "x")), StyledRow(6, FontOnlyXf), StyledRow(7, FillXf) with { Hidden = true }]))
             .ShouldBe(Range("A1", "A1"));
+    }
+
+    /// <summary>
+    /// §4.2(g): what Excel prints of the values <c>A1:D2</c>, or as many rows as the fourth number says, beside empty
+    /// cells with a format that paints nothing and rows and columns that are filled as a whole. Of a row, <c>f</c> says
+    /// that it is filled, <c>p</c> that it has a format that paints nothing, <c>h</c> that it is hidden, and nothing that
+    /// the sheet states it and no more.
+    /// </summary>
+    [Theory]
+    [InlineData("H7", "", "", 2, "D2")]
+    [InlineData("H7", "1f", "", 2, "H2")]
+    [InlineData("H7", "1p", "", 2, "D2")]
+    [InlineData("H1", "1f", "", 2, "G2")]
+    [InlineData("H30", "1f", "", 2, "D2")]
+    [InlineData("H7", "1f 7h", "", 2, "H2")]
+    [InlineData("H7", "3fh", "", 2, "D2")]
+    [InlineData("Z7", "1f", "", 2, "Z2")]
+    [InlineData("H7", "12f", "", 2, "H12")]
+    [InlineData("M12", "12f", "", 2, "L12")]
+    [InlineData("H7", "40f", "", 2, "D2")]
+    [InlineData("H40", "40f", "", 2, "G2")]
+    [InlineData("Z40", "40f", "", 2, "Y2")]
+    [InlineData("A10", "", "B", 2, "D10")]
+    [InlineData("B7", "", "B", 2, "D2")]
+    [InlineData("B7 C9", "", "B", 2, "D9")]
+    [InlineData("A20", "", "B", 2, "D2")]
+    [InlineData("A30", "", "B", 20, "D30")]
+    [InlineData("", "12", "B", 2, "D12")]
+    [InlineData("", "12p", "B", 2, "D2")]
+    [InlineData("H7", "12", "G", 2, "G12")]
+    [InlineData("H20", "", "G", 2, "G2")]
+    [InlineData("H7", "7p", "G", 2, "G2")]
+    [InlineData("H7", "7h", "G", 2, "G2")]
+    [InlineData("AA40", "", "Z", 2, "Z2")]
+    [InlineData("", "", "A:XFD", 2, "D2")]
+    [InlineData("H7", "", "A:XFD", 2, "H7")]
+    [InlineData("A9 B9", "", "A:XFD", 2, "D9")]
+    [InlineData("H7", "", "G", 0, null)]
+    [InlineData("A9", "", "A:XFD", 0, null)]
+    [InlineData("H7", "1f", "", 0, "H1")]
+    [InlineData("H7", "3f", "G", 0, "H3")]
+    [InlineData("H20", "20f", "", 0, null)]
+    public void Whole_rows_and_columns_count_as_far_as_their_block_of_16_rows_states_cells(
+        string empty, string rows, string columns, int values, string? last)
+    {
+        SortedDictionary<int, Row> stated = [];
+        for (int row = 1; row <= values; row++)
+        {
+            stated[row] = PlainRow(row, [.. "ABCD".Select(column => Number($"{column}{row}", row))]);
+        }
+
+        foreach (string word in rows.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int row = int.Parse(word.TrimEnd('f', 'p', 'h'), CultureInfo.InvariantCulture);
+            Row plain = stated.GetValueOrDefault(row) ?? PlainRow(row);
+            stated[row] = plain with
+            {
+                Hidden = word.EndsWith('h'),
+                CustomFormat = word.Contains('f', StringComparison.Ordinal) || word.Contains('p', StringComparison.Ordinal),
+                StyleXf = word.Contains('f', StringComparison.Ordinal) ? FillXf : FontOnlyXf,
+            };
+        }
+
+        foreach (string cell in empty.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Cell blank = Blank(cell, NumberFormatOnlyXf);
+            Row row = stated.GetValueOrDefault(blank.Ref.Row1) ?? PlainRow(blank.Ref.Row1);
+            Cell[] inRow = [.. row.Cells.Where(other => other.Ref.Col1 != blank.Ref.Col1), blank];
+            stated[blank.Ref.Row1] = row with { Cells = inRow };
+        }
+
+        CellRange?[] filled = [.. columns.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static span => (CellRange?)Range(span.Split(':')[0] + "1", span.Split(':')[^1] + "1"))];
+
+        Box(Of([.. stated.Values], columns: [.. filled.Select(static span => StyledColumns(span!.Value.From.Col1, span.Value.To.Col1, FillXf))]))
+            .ShouldBe(last is null ? null : Range("A1", last));
+    }
+
+    [Fact]
+    public void A_column_that_states_no_width_has_none()
+    {
+        // Measured with five spans, one of them with a style: width 0 in every one.
+        ColumnSpan none = StyledColumns(7, 7, FillXf) with { WidthChars = null };
+
+        Box(Of([PlainRow(1, Number("D1", 1)), PlainRow(7, Blank("H7", NumberFormatOnlyXf))], columns: [none])).ShouldBe(Range("A1", "D1"));
+        Box(Of([PlainRow(1, Number("D1", 1), Number("G1", 2))], columns: [none])).ShouldBe(Range("A1", "D1"));
+    }
+
+    [Fact]
+    public void A_merged_range_is_a_cell_to_a_filled_row_below_it_and_no_cell_is_none()
+    {
+        // Excel: the merged range A38:B40 and a filled row 44 print to row 44, a drawing down to row 40 in its place to row 40.
+        Row[] rows = [PlainRow(1, Number("D1", 1)), StyledRow(44, FillXf)];
+
+        Box(Of(rows, merges: [Range("A38", "B40")])).ShouldBe(Range("A1", "D44"));
+        Box(Of([PlainRow(1, Number("D1", 1)), StyledRow(12, FillXf)], merges: [Range("A38", "B40")])).ShouldBe(Range("A1", "D40"));
+    }
+
+    [Fact]
+    public void A_filled_row_below_the_range_keeps_the_page_of_its_last_column()
+    {
+        // Row 40 is filled up to Y and the range ends in row 2: Excel prints the four pages across that reach Y.
+        Sheet sheet = Of([PlainRow(2, Number("D2", 1)), StyledRow(40, FillXf, Blank("Z40", NumberFormatOnlyXf))]);
+
+        SheetPrintRegions regions = Run(sheet, LayoutReport.Builder());
+
+        regions.Areas.ShouldBe([Range("A1", "Y2")]);
+        regions.Ends.ShouldBe([new RegionEnd(2, 4), new RegionEnd(2, 25)]);
     }
 
     [Fact]
@@ -502,9 +610,9 @@ public sealed class PrintRegionsTests
 
         SheetPrintRegions regions = Run(sheet, LayoutReport.Builder());
 
-        // Row 49 is in the next block of 16 rows, and a filled row adds no column.
+        // Row 49 is in the next block of 16 rows. The fill goes as far as the block states a cell, to C.
         regions.Areas.ShouldBe([Range("A1", "C48")]);
-        regions.Ends.ShouldBe([new RegionEnd(41, 3), new RegionEnd(48, 1)]);
+        regions.Ends.ShouldBe([new RegionEnd(41, 3), .. Enumerable.Range(42, 7).Select(static row => new RegionEnd(row, 3))]);
     }
 
     [Fact]

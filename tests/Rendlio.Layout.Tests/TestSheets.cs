@@ -193,7 +193,7 @@ internal static class TestSheets
     internal static ColumnSpan StyledColumns(int min, int max, int styleXf) => new(
         min,
         max,
-        WidthChars: null,
+        WidthChars: 9.0,
         Hidden: false,
         CustomWidth: false,
         styleXf,

@@ -216,9 +216,12 @@ internal static class SheetGridBuilder
     /// print range was kept for and a column a page slice was cut from cannot disagree.
     /// </remarks>
     /// <param name="span">The <c>cols/col</c> entry §2.4 step 1 chose, or <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> when the file states <c>@hidden</c> or a width of zero.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the file states <c>@hidden</c>, a width of zero, or a span without a width: Excel gives
+    /// such a column none (measured).
+    /// </returns>
     internal static bool ColumnIsHidden(ColumnSpan? span) =>
-        span is { Hidden: true } or { WidthChars: 0.0 };
+        span is { Hidden: true } or { WidthChars: null or 0.0 };
 
     /// <summary>§3.1's two hidden rules for one row of a range — <c>@hidden</c>, and the
     /// <c>zeroHeight</c> bullet for a row the file does not state at all.</summary>
