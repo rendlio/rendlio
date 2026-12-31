@@ -73,10 +73,10 @@ public sealed class WorkbookToPngFixtureTests
     /// </remarks>
     private static readonly (string Name, string Sha256)[] Pinned =
     [
-        ("input-1.png", "76f7a80c6b8dc699012be507333f5f44cb1fc44194b837c0ebe6e644aa73d85a"),
-        ("input-2.png", "b48e3c6b7c919544e1f56df328047f348dd019f1b026178637d919749398e169"),
-        ("input-3.png", "fcb0a8984cd3d3c18fe97c677a508b12c0bcd29af59cbb64008c77c0ff5f7190"),
-        ("input-4.png", "7a1b41d9727da1b2709947033387c4daf036e10b2b81c09c50b1692a9ec81a35"),
+        ("input-1.png", "4055fb01a3a4feb4397d487b158d164e1889aedb2a1e73e480a534d4010aa329"),
+        ("input-2.png", "c2cdb9c862a349825a4efd8a89b23c9ed1fc98bc7b454405b17bb005cdae7442"),
+        ("input-3.png", "bbc82e4bc5eb165688e2bc78f942f0db1ab8aec3f7d9ebe150786d3199bde72d"),
+        ("input-4.png", "aa0008098457cb71b63232816620126efe8d66c904c2744d10705a94f6ad6097"),
     ];
 
     [Fact]
@@ -417,12 +417,12 @@ public sealed class WorkbookToPngFixtureTests
         Pinned.Select(page => HeaderOf(run.Bytes(page.Name))).ShouldBe(
             [(1123, 794), (816, 1056), (794, 1123), (816, 1056)]);
 
-        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([11_318, 12_161, 12_646, 10_373]);
+        Pinned.Select(page => run.Bytes(page.Name).Length).ShouldBe([11_280, 11_997, 12_840, 10_390]);
         File.ReadAllBytes(run.Output.PathTo(IrName)).Length.ShouldBe(
-            45_733,
+            48_869,
             "the README's emitted-IR size.");
 
-        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([7, 7, 7, 7]);
+        ir.Pages.Select(static page => page.Ops.Count).ShouldBe([16, 16, 16, 16]);
         ir.Pages.SelectMany(static page => page.Ops).OfType<IrTextOp>().Count().ShouldBe(
             12,
             "three inline-string cells per sheet, one text op each.");

@@ -10,7 +10,7 @@ workbook** — `PDF/a2b-verapdf` and `PDF/a2b-notdef-tofu` state a hand-authored
 assert what the emitter writes, and neither has an `input.xlsx` to show that a *workbook* reaches the
 profile at all.
 
-**Expected outcome:** one PDF/A-2b file of **13 414 bytes**, one page, `result.status = "success"`
+**Expected outcome:** one PDF/A-2b file of **13 581 bytes**, one page, `result.status = "success"`
 with no warning and no entry in the report, and `pages.count = 1`.
 
 ## Why this fixture exists
@@ -57,14 +57,14 @@ or by the named test in the right-hand column; none is a transcription that noth
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | **not a mistake** — see below |
-| file size | 13 414 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
-| the same workbook as PDF 1.7 | 13 225 bytes | `PDF/workbook-to-pdf`'s own pinned size |
+| file size | 13 581 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| the same workbook as PDF 1.7 | 13 392 bytes | `PDF/workbook-to-pdf`'s own pinned size |
 | **what the profile costs this document** | **+189 bytes** | one `rdf:Description` in the XMP packet, and nothing on the page |
 | XMP packet | 1 287 characters | FS-07 §9's packet, spliced in by `PdfBytes.ReplaceMetadataPacket` |
 | `pdfaid:part` / `pdfaid:conformance` | `2` / `B` | FS-07 §7 row 1, ISO 19005-2 §6.6.4 |
 | `/OutputIntents` | one element, `GTS_PDFA1`, `sRGB IEC61966-2.1` | FS-07 §7 row 3 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
-| ops on the page | 7 | identical to the PDF 1.7 arm — the profile changes no op on this document |
+| ops on the page | 16 | identical to the PDF 1.7 arm — the profile changes no op on this document |
 | fonts | 1 — Carlito, embedded, `TAG+Carlito` | FS-07 §7 row 4 |
 | warnings | none | |
 | feature entries | none | as under the other profile |
@@ -92,7 +92,7 @@ those rows was being satisfied only when asked for, and that is the failure this
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = 977604f7138ca5f5a9859d4f24f1601a664ab6dc4887bdb7628fa4564e02f516
+sha256(out.pdf) = 115d91d98d570139359a05e246b0223cee8c9537ef7bdf4886ce2cd9df0fbb81
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** — `PDF/workbook-to-pdf`'s

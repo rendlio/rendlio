@@ -188,7 +188,7 @@ as one frame, `mc:AlternateContent`, a malformed coordinate, and the two relatio
 
 `tests/Rendlio.Engine.Tests/DrawingExtentConversionTests.cs` carries the same claim through
 `ConversionEngine.Convert` instead of through the layout stage: two pages off the protocol's own
-report, the two text ops at the golden's `173.1` and `285.2448`, and — as the control — this
+report, the two text ops at the golden's `173.52` and `284.76`, and — as the control — this
 package with its drawing removed at one page with the same text in the same place. It is a second arm and not a duplicate. The assertions above close over a Normal face the
 layout suite calibrates for itself; a conversion closes over the FS-06 §1 resolver's face and
 `NormalFont.SizePtOf` of these styles, and §14 resolves every anchor against grid metrics built

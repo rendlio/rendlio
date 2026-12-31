@@ -65,10 +65,10 @@ The run is `--format png --dpi 96 --deterministic`, with the default `--png-patt
 
 | page | sheet | page size (pt) | raster at 96 dpi | file | bytes |
 |---|---|---|---|---|---|
-| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 11 318 |
-| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 12 161 |
-| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 12 646 |
-| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 10 373 |
+| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 11 280 |
+| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 11 997 |
+| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 12 840 |
+| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 10 390 |
 
 Pages 2 and 4 are the same size and are **not** the same file: `UnknownCode` and `Default` carry
 different cell text, so their digests differ. That is the pair that would hide a rasteriser drawing
@@ -77,7 +77,7 @@ one page four times.
 | fact | value | where it comes from |
 |---|---|---|
 | files written | 4, named by FS-07 §10.4's default pattern | one per printed page; `{stem}` is `input` |
-| ops per page | 7, 7, 7, 7 | FS-03 §12's layers: the page-background `fillRect` and the body clip frame and three `text` runs (§8), none of them cut |
+| ops per page | 16, 16, 16, 16 | FS-03 §12's layers: the page-background `fillRect`, the body clip frame, and three `text` runs (§8), each in a clip frame of its own that cuts nothing, as Excel writes it too (§8.10) |
 | text ops | 12 — three per page | one per inline-string cell |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`; the package names a family this build metric-substitutes, which is the `W5002` below |
 | warnings | `W3001`, `W5002` | the unknown paper code (FS-03 §5.1), the font substitution (FS-06 §1) |
@@ -100,10 +100,10 @@ two lists are what say so.
 ### The per-page digests
 
 ```
-input-1.png  76f7a80c6b8dc699012be507333f5f44cb1fc44194b837c0ebe6e644aa73d85a
-input-2.png  b48e3c6b7c919544e1f56df328047f348dd019f1b026178637d919749398e169
-input-3.png  fcb0a8984cd3d3c18fe97c677a508b12c0bcd29af59cbb64008c77c0ff5f7190
-input-4.png  7a1b41d9727da1b2709947033387c4daf036e10b2b81c09c50b1692a9ec81a35
+input-1.png  4055fb01a3a4feb4397d487b158d164e1889aedb2a1e73e480a534d4010aa329
+input-2.png  c2cdb9c862a349825a4efd8a89b23c9ed1fc98bc7b454405b17bb005cdae7442
+input-3.png  bbc82e4bc5eb165688e2bc78f942f0db1ab8aec3f7d9ebe150786d3199bde72d
+input-4.png  aa0008098457cb71b63232816620126efe8d66c904c2744d10705a94f6ad6097
 ```
 
 **One table, asserted by the Windows run and by the Ubuntu run** — `PNG/text-placement`'s pattern,

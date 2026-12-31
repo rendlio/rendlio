@@ -814,7 +814,9 @@ public sealed class SheetExportFixtureTests
         using var workbook = new ScratchWorkbook(SheetExportFixtures.BuildWithSheets(sheets));
         using var directory = new PageDirectory(Prefix);
 
-        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Success);
+        // Every sheet holds its own name as a text, and the tab in the last one is reported: Excel prints the
+        // box of a missing character there, and here nothing is printed (FS-03 §8.5).
+        SplitFile(workbook.Path, directory, report: null).ExitCode.ShouldBe(Warnings);
 
         directory.Names().ShouldBe(
         [

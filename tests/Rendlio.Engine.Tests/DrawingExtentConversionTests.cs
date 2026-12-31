@@ -81,7 +81,7 @@ public sealed class DrawingExtentConversionTests
 
         Text(EmittedIr(run), 0)
             .Select(static text => (text.Unicode, text.XPt))
-            .ShouldBe([("Alpha", 173.1), ("7", 285.2448)]);
+            .ShouldBe([("Alpha", 173.52), ("7", 284.76)]);
     }
 
     /// <summary>

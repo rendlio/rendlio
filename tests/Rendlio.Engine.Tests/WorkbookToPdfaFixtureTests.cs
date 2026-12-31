@@ -67,7 +67,7 @@ public sealed class WorkbookToPdfaFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfaSha256 =
-        "977604f7138ca5f5a9859d4f24f1601a664ab6dc4887bdb7628fa4564e02f516";
+        "115d91d98d570139359a05e246b0223cee8c9537ef7bdf4886ce2cd9df0fbb81";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfaSha256"/> and the byte counts below were
@@ -92,13 +92,13 @@ public sealed class WorkbookToPdfaFixtureTests
     private const string Header = "%PDF-1.7";
 
     /// <summary>The produced PDF/A-2b document's size, at <see cref="MeasuredEngineVersion"/>.</summary>
-    private const int PdfaByteCount = 13_414;
+    private const int PdfaByteCount = 13_581;
 
     /// <summary>
     /// The PDF 1.7 emission of the same workbook, which is <c>PDF/workbook-to-pdf</c>'s own pinned
     /// size — repeated here because the difference between the two is what this fixture publishes.
     /// </summary>
-    private const int Pdf17ByteCount = 13_225;
+    private const int Pdf17ByteCount = 13_392;
 
     /// <summary>This fixture's committed workbook.</summary>
     private static string InputPath => Path.Combine(RepoPaths.Fixture(Fixture), "input.xlsx");
@@ -466,7 +466,7 @@ public sealed class WorkbookToPdfaFixtureTests
         run.Pdf.Length.ShouldBe(Pdf17ByteCount);
         Convert.ToHexString(SHA256.HashData(run.Pdf)).ToLowerInvariant()
             .ShouldBe(
-                "ea2ce0da2358979e2858476ad782f9ce3cdd895b6dd55fdd02a6d7916da4de07",
+                "c6c0b078065acf5554e62cd9d8bc30c7297307ffecb1f90ed50b88d18451cc3f",
                 "PDF/workbook-to-pdf's pinned digest, over the same bytes: the two fixtures' inputs "
                 + "are one file and `--format pdf` is unchanged by this fixture's existence.");
     }
@@ -568,7 +568,7 @@ public sealed class WorkbookToPdfaFixtureTests
         IrPage page = ir.Pages.ShouldHaveSingleItem();
         page.WidthPt.ShouldBe(612.0);
         page.HeightPt.ShouldBe(792.0);
-        page.Ops.Count.ShouldBe(7, "the README's op count for the page.");
+        page.Ops.Count.ShouldBe(16, "the README's op count for the page.");
         ir.Fonts.ShouldHaveSingleItem().Family.ShouldBe("Carlito");
 
         PdfMetadata.Packet(pdfa.Pdf).Length.ShouldBe(1_287, "the README's XMP packet size.");
