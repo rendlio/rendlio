@@ -651,7 +651,8 @@ every one is printed (measured 2026-12-31 with 720 charts on eight sheets). So e
   constant zero is a line across the plot's middle and no columns at all.
 
 **One shared end can take in zero.** It does where all of this is so (measured 2026-12-31 with some 1,200
-charts in 45 workbooks; sheets `SpEnd` and `SpEndAway`):
+charts in 45 workbooks, sheets `SpEnd` and `SpEndAway` among them, and with 226 charts in 38 more whose sheets
+stand in random order):
 
 - one end alone is `group`, and blank cells count as zero (`@displayEmptyCellsAs="zero"`, which is also the
   default of a group that does not say);
