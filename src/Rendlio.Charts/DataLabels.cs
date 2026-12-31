@@ -4,7 +4,7 @@ namespace Rendlio.Charts;
 /// A <c>c:dLbls</c> of a plot or a series, or the <c>c:dLbl</c> of one point (FS-05 §4.8).
 /// </summary>
 /// <remarks>
-/// <para><b>The flags are kept verbatim, and none of §4.8's defaults is applied.</b> Which place a family's
+/// <para><b>The flags are kept verbatim, and none of §4.9's defaults is applied.</b> Which place a family's
 /// labels have when the file names none, and what a point's own label takes from its series, is the
 /// renderer's (<c>ChartPlanLabels.cs</c>); what the model owes is what the file said.</para>
 /// <para><b><see cref="Deleted"/> is the one that changes what the element <em>is</em>.</b> Excel
@@ -90,7 +90,7 @@ public sealed record DataLabels(
     /// and an entry for it would be a deviation on every ordinary chart.
     /// </remarks>
     internal bool Requested => !Deleted
-        && (Shows || Points.Any(static point => point.Labels.Requested));
+        && (Shows || Runs is not null || Points.Any(static point => point.Labels.Requested));
 
     /// <summary>Whether the element's own flags show something, whatever single points say.</summary>
     internal bool Shows => ShowRange

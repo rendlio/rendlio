@@ -24,8 +24,9 @@ public sealed partial class ChartRendererTests
     {
         ChartTitle title = StyledTitle("title") with { OverlayUnstated = true };
         ChartAxis axis = Axes()[0] with { DeletedUnstated = true, MajorTickMark = null, MinorTickMark = null, Title = title };
-        ChartSeries series = Series(0, "only", [1.0]) with { Smooth = null };
-        ChartPlot plot = LinePlot(series) with { VaryColors = null };
+        DataLabels labels = new(false, null, null, null, null, null, null, null, null, null, null);
+        ChartSeries series = Series(0, "only", [1.0]) with { Smooth = null, Labels = labels };
+        ChartPlot plot = LinePlot(series) with { VaryColors = null, Labels = labels with { Deleted = true } };
         ChartSpace unstated = Chart(plot, [axis]) with
         {
             LastEditedByExcel2007 = excel2007,
@@ -47,6 +48,11 @@ public sealed partial class ChartRendererTests
         complete.PlotArea.Plots[0].VaryColors.ShouldBe(!excel2007);
         complete.PlotArea.Plots[0].Series[0].Smooth.ShouldBe(!excel2007);
         complete.PlotArea.Plots[0].Series[0].InvertIfNegative.ShouldBe(!excel2007);
+        DataLabels shown = complete.PlotArea.Plots[0].Series[0].Labels!;
+        new[] { shown.ShowValue, shown.ShowCategoryName, shown.ShowSeriesName, shown.ShowLegendKey, shown.ShowPercent, shown.ShowBubbleSize }
+            .ShouldAllBe(flag => flag == !excel2007);
+        shown.ShowLeaderLines.ShouldBeNull("a line's are asked for in an extension");
+        complete.PlotArea.Plots[0].Labels!.Requested.ShouldBeFalse("they are deleted");
 
         // A pie varies whoever wrote it, and nothing stated is changed.
         ChartUnstated.Complete(unstated with { PlotArea = unstated.PlotArea with { Plots = [PiePlot(series) with { VaryColors = null }] } })

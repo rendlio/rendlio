@@ -19,6 +19,103 @@ public sealed partial class ChartRendererTests
     // -------------------------------------------------------------------- what it says ---
 
     /// <summary>
+    /// A flag that a part leaves out is on, but in a workbook that Excel 2007 saved last (measured on thirty-one parts): a
+    /// program that writes <c>c:showVal</c> alone gets every other part of the label with it, the key of the legend too.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false, false, "Alpha, North, 30", true)]
+    [InlineData(false, true, false, false, "Alpha, North, 30", true)]
+    [InlineData(false, false, true, false, "Alpha, North, 30, 40%", true)]
+    [InlineData(false, false, false, true, "Alpha, North, 30", true)]
+    [InlineData(false, false, true, true, "Alpha, North, 30, 40%", true)]
+    [InlineData(true, false, false, false, "30", false)]
+    [InlineData(true, true, false, false, null, false)]
+    [InlineData(true, false, true, false, "30", false)]
+    [InlineData(true, false, false, true, "30", false)]
+    public void A_flag_that_is_left_out_is_on(bool excel2007, bool empty, bool pie, bool onThePlot, string? expected, bool key)
+    {
+        DataLabels labels = new(false, null, empty ? null : true, null, null, null, null, null, null, null, null) { Fill = Boxed.Fill };
+        ChartSeries series = Named(["North", "South"], [30.0, 45.0]) with { Name = "Alpha", Labels = onThePlot ? null : labels };
+        ChartPlot plot = (pie ? PiePlot(series) : ColumnPlot() with { Series = [series] }) with { Labels = onThePlot ? labels : null };
+        ChartSpace chart = pie ? Chart(plot) : Chart(plot, Axes());
+
+        IReadOnlyList<IrOp> ops = PaintIn(480.0, 300.0, chart with { LastEditedByExcel2007 = excel2007 });
+
+        // A box to each label, and the key a square beside it.
+        ops.OfType<IrFillRectOp>().Count(static op => op.Rgba == BoxColour).ShouldBe(expected is null ? 0 : 2);
+        ops.OfType<IrFillRectOp>().Count(static op => Math.Abs(op.Rect.W - 5.5) < 1e-9).ShouldBe(key ? 2 : 0);
+        if (expected is not null)
+        {
+            string.Join(' ', ops.OfType<IrTextOp>().Select(static op => op.Unicode)).ShouldContain(expected);
+        }
+    }
+
+    /// <summary>
+    /// A point's own label without a flag shows everything too, and beside its own words the key; for Excel 2007 one that has
+    /// no words either is not there, and the point has the label of the others.
+    /// </summary>
+    [Theory]
+    [InlineData(false, null, "Alpha, North, 31", 1, true)]
+    [InlineData(true, null, "31", 0, false)]
+    [InlineData(false, "Own words", "Own words", 1, true)]
+    [InlineData(true, "Own words", "Own words", 0, true)]
+    public void A_points_label_without_flags_is_everything_or_nothing(bool excel2007, string? words, string expected, int keys, bool moved)
+    {
+        DataLabels own = new(false, null, null, null, null, null, null, null, null, null, null)
+        {
+            Runs = words is null ? null : [new ChartTextRun(words, null)],
+            Layout = new ManualLayout(null, 0.1, -0.1, null, null, null, null, null, null),
+        };
+        ChartSeries series = Named(["North", "South"], [31.0, 45.0]) with { Name = "Alpha", Labels = Off with { ShowValue = true, Points = [new PointLabel(0, own)] } };
+        IReadOnlyList<IrOp> Drawn(ChartSeries one)
+        {
+            using var fresh = new ChartRendererTests();
+            return fresh.PaintIn(480.0, 300.0, Chart(ColumnPlot() with { Series = [one] }, Axes()) with { LastEditedByExcel2007 = excel2007 });
+        }
+
+        IReadOnlyList<IrOp> ops = Drawn(series);
+
+        double plain = Text(Drawn(series with { Labels = Off with { ShowValue = true } }), "31").YBaselinePt;
+        (Math.Abs(Text(ops, expected).YBaselinePt - plain) > 1.0).ShouldBe(moved);
+        ops.OfType<IrFillRectOp>().Count(static op => Math.Abs(op.Rect.W - 5.5) < 1e-9).ShouldBe(keys);
+    }
+
+    /// <summary>A point's own words are printed whatever its flags say, on a series without another label too (measured).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Own_words_need_no_flag(bool excel2007)
+    {
+        ChartSeries series = Named(["North", "South"], [30.0, 45.0]) with
+        {
+            Labels = Off with { Points = [new PointLabel(0, Off with { Runs = [new ChartTextRun("Own words", null)] })] },
+        };
+
+        IReadOnlyList<IrOp> ops = PaintIn(480.0, 300.0, Chart(ColumnPlot() with { Series = [series] }, Axes()) with { LastEditedByExcel2007 = excel2007 });
+
+        Text(ops, "Own words");
+    }
+
+    /// <summary>A pie's lines to labels that are moved away are drawn where the part does not say, but for Excel 2007.</summary>
+    [Theory]
+    [InlineData(false, null, true)]
+    [InlineData(true, null, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, true)]
+    public void A_pies_leader_lines_that_are_left_out_are_drawn(bool excel2007, bool? stated, bool drawn)
+    {
+        DataLabels moved = Off with { ShowValue = true, Layout = new ManualLayout(null, 0.2, -0.15, null, null, null, null, null, null) };
+        ChartSeries series = Named(["North", "South"], [30.0, 45.0]) with
+        {
+            Labels = Off with { ShowValue = true, ShowLeaderLines = stated, Points = [new PointLabel(0, moved)] },
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(PiePlot(series)) with { LastEditedByExcel2007 = excel2007 });
+
+        ops.OfType<IrStrokePathOp>().Any(static op => op.Path.Count == 3).ShouldBe(drawn);
+    }
+
+    /// <summary>
     /// Beside a percentage the label's own format is the percentage's alone: the value keeps its cell's. Without one the
     /// format is the value's.
     /// </summary>

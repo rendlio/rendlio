@@ -7,7 +7,7 @@ namespace Rendlio.Charts;
 /// <remarks>
 /// The schema's own defaults are not what is drawn. Excel goes by the workbook: a chart in one that
 /// Excel 2007 saved last (<c>fileVersion/@lastEdited="4"</c>) is drawn as Excel 2007 meant it, and a chart
-/// in any other by the values below — measured one element at a time on eighteen hand-written parts.
+/// in any other by the values below — measured one element at a time on hand-written parts.
 /// </remarks>
 internal static class ChartUnstated
 {
@@ -45,14 +45,46 @@ internal static class ChartUnstated
     private static ChartPlot Complete(ChartPlot plot, bool excel2007) => plot with
     {
         // A pie varies whoever wrote it, and an area never does (§7): neither asks.
-        VaryColors = plot.VaryColors ?? (plot.Element is "pieChart" or "pie3DChart" ? null : !excel2007),
+        VaryColors = plot.VaryColors ?? (IsPie(plot) ? null : !excel2007),
+        Labels = Complete(plot.Labels, excel2007, IsPie(plot)),
         Series =
         [
             .. plot.Series.Select(one => one with
             {
                 InvertIfNegative = one.InvertIfNegative ?? !excel2007,
                 Smooth = plot.Element is "lineChart" or "scatterChart" ? one.Smooth ?? plot.Smooth ?? !excel2007 : one.Smooth,
+                Labels = Complete(one.Labels, excel2007, IsPie(plot)),
             }),
         ],
     };
+
+    private static bool IsPie(ChartPlot plot) => plot.Element is "pieChart" or "pie3DChart";
+
+    /// <summary>
+    /// The labels with every flag stated, those of single points too. A <c>c:dLbl</c> that states neither a flag nor a text
+    /// of its own is not there for Excel 2007: its point has the label of the others.
+    /// </summary>
+    private static DataLabels? Complete(DataLabels? labels, bool excel2007, bool pie) => labels is null or { Deleted: true } ? labels : labels with
+    {
+        ShowLegendKey = labels.ShowLegendKey ?? !excel2007,
+        ShowValue = labels.ShowValue ?? !excel2007,
+        ShowCategoryName = labels.ShowCategoryName ?? !excel2007,
+        ShowSeriesName = labels.ShowSeriesName ?? !excel2007,
+        ShowPercent = labels.ShowPercent ?? !excel2007,
+        ShowBubbleSize = labels.ShowBubbleSize ?? !excel2007,
+
+        // Another family's are asked for in an extension, whose element says what it says.
+        ShowLeaderLines = pie ? labels.ShowLeaderLines ?? !excel2007 : labels.ShowLeaderLines,
+        Points =
+        [
+            .. labels.Points
+                .Where(point => !excel2007 || Speaks(point.Labels))
+                .Select(point => point with { Labels = Complete(point.Labels, excel2007, pie)! }),
+        ],
+    };
+
+    private static bool Speaks(DataLabels own) => own.Deleted
+        || own.ShowRange
+        || own.Runs is not null
+        || (own.ShowLegendKey ?? own.ShowValue ?? own.ShowCategoryName ?? own.ShowSeriesName ?? own.ShowPercent ?? own.ShowBubbleSize) is not null;
 }
