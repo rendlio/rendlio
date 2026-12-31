@@ -254,8 +254,10 @@ public sealed class HeaderFooterComposerTests
 
         ops.Length.ShouldBe(2);
         ops[0].SizePt.ShouldBe(NormalSize / 2.0);
-        (Advance(ops[0].Unicode.TrimEnd()) / 2.0).ShouldBeLessThanOrEqualTo(Right - Left);
         ops[1].YBaselinePt.ShouldBe(ops[0].YBaselinePt + (Line / 2.0), tolerance: 1e-9);
+
+        // On the paper a word and its blank are 115 pixels wide, so the 4,260 between the margins hold 37 of them.
+        ops[0].Unicode.Trim().Split(' ').Length.ShouldBe(37);
     }
 
     [Theory]

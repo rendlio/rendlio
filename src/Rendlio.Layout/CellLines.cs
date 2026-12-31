@@ -124,10 +124,10 @@ internal static class CellLines
     internal const string HardBreakText = "\n";
 
     /// <summary>
-    /// What stands for a line feed that ends no line, in a cell that does not wrap: a control character, which
-    /// draws nothing (FS-06 §6 step 1) and kerns the letters beside it as the line feed does (step 5).
+    /// What stays in a run where a tab, or a line feed that ends no line, is cut out of it: a control character, which
+    /// draws nothing (FS-06 §6 step 1) and kerns the letters beside it as those two do (step 5).
     /// </summary>
-    internal const string UnbrokenFeedText = "\v";
+    internal const string KerningMarkText = "\v";
 
     /// <summary>
     /// Divides one stretch of styled runs at its hard breaks (§8.5 step 1).

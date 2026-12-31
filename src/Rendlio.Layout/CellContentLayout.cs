@@ -1132,7 +1132,6 @@ internal sealed class CellContentLayout
             // One that has room on the line counts.
             double hyphen = wraps && lineWidth > innerWidth - indentPt + LayoutConstants.Eps ? pieces.HangingHyphen(shaped, line) : 0.0;
             lineWidth -= hyphen;
-            hyphenHangs |= hyphen > 0.0;
             widestLinePt = Math.Max(widestLinePt, lineWidth);
             double baseline = upright ? lineTop + reaches[line].UpPt : ContentGeometry.Baseline(lineTop, metrics, sizePt);
             lineTop += upright ? reaches[line].HeightPt : lineHeight;

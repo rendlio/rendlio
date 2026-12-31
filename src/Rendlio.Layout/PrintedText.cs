@@ -50,7 +50,10 @@ internal sealed class PrintedText(TextShaper shaper, CellFonts fonts, ExcelTextW
     /// <param name="runs">The runs.</param>
     /// <param name="sources">The index in <paramref name="runs"/> each run comes from.</param>
     /// <returns>The runs; <paramref name="runs"/> where there is no tab.</returns>
-    /// <remarks>It is written as a blank, so that the words stand apart in the text of the PDF, as in Excel's.</remarks>
+    /// <remarks>
+    /// It is written as a blank, so that the words stand apart in the text of the PDF, as in Excel's. What stands beside it
+    /// in the same run is kerned by it all the same (<see cref="CellLines.KerningMarkText"/>).
+    /// </remarks>
     internal static IReadOnlyList<StyledRun> TabsApart(IReadOnlyList<StyledRun> runs, out IReadOnlyList<int> sources)
     {
         if (!runs.Any(static run => run.Text.Contains(CellLines.Tab, StringComparison.Ordinal)))
@@ -73,7 +76,13 @@ internal sealed class PrintedText(TextShaper shaper, CellFonts fonts, ExcelTextW
                     end++;
                 }
 
-                apart.Add(runs[run] with { Text = text[start..end] });
+                string part = text[start..end];
+                if (!tab)
+                {
+                    part = (start > 0 ? CellLines.KerningMarkText : "") + part + (end < text.Length ? CellLines.KerningMarkText : "");
+                }
+
+                apart.Add(runs[run] with { Text = part });
                 from.Add(run);
                 start = end;
             }
@@ -100,7 +109,14 @@ internal sealed class PrintedText(TextShaper shaper, CellFonts fonts, ExcelTextW
     }
 
     private ShapedLine Fitted(IReadOnlyList<StyledRun> runs, ShapedLine line, double before) =>
-        line.WithWordWidths((run, face, word) => WordPt(runs[run], face, word), before);
+        line.WithWordWidths((run, face, word) => WordPt(runs[run], face, word), before, run => GoesOn(runs, run));
+
+    /// <summary>Whether a run and the one behind it were one until a tab was cut out of it (<see cref="TabsApart"/>).</summary>
+    private static bool GoesOn(IReadOnlyList<StyledRun> runs, int run) =>
+        run + 1 < runs.Count
+        && (runs[run].Text is [CellLines.Tab, ..]
+            ? runs[run + 1].Text.StartsWith(CellLines.KerningMarkText, StringComparison.Ordinal)
+            : runs[run + 1].Text is [CellLines.Tab, ..] && runs[run].Text.EndsWith(CellLines.KerningMarkText, StringComparison.Ordinal));
 
     private double? WordPt(StyledRun run, int face, string word)
     {

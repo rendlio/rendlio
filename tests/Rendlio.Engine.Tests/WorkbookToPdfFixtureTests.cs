@@ -52,7 +52,7 @@ public sealed class WorkbookToPdfFixtureTests
     /// whole of the difference.
     /// </remarks>
     private const string DeterministicPdfSha256 =
-        "c6c0b078065acf5554e62cd9d8bc30c7297307ffecb1f90ed50b88d18451cc3f";
+        "fa8fe0a48ee1b5a01620bdb22dd8399b2dbd7bc9ea26b1cfae039d420d6cbc19";
 
     /// <summary>
     /// The engine version <see cref="DeterministicPdfSha256"/> was measured at, and the one thing
@@ -376,9 +376,9 @@ public sealed class WorkbookToPdfFixtureTests
         using ConversionRunResult run = ConversionRun.Run(emitIr: true);
         DocumentIr ir = EmittedIr(run);
 
-        run.Pdf.Length.ShouldBe(13_392, "the README's file size.");
+        run.Pdf.Length.ShouldBe(13_255, "the README's file size.");
         File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)).Length.ShouldBe(
-            14_842,
+            14_975,
             "the README's emitted-IR size.");
 
         IrPage page = ir.Pages.ShouldHaveSingleItem();

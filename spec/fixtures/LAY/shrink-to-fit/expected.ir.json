@@ -97,13 +97,13 @@
             },
             {
               "gid": 124,
-              "advPt": 0.922,
+              "advPt": 0.9355,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 1.478,
+              "advPt": 1.4645,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -114,14 +114,20 @@
               "dyPt": 0
             },
             {
-              "gid": 67,
-              "advPt": 1.4672,
+              "gid": 61,
+              "advPt": 0.8421,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 0.6339,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 0.9328,
+              "advPt": 0.924,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -223,13 +229,13 @@
             },
             {
               "gid": 124,
-              "advPt": 0.5532,
+              "advPt": 0.5613,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 0.8868,
+              "advPt": 0.8787,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -240,14 +246,20 @@
               "dyPt": 0
             },
             {
-              "gid": 67,
-              "advPt": 0.8803,
+              "gid": 61,
+              "advPt": 0.5052,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 0.3804,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 0.5597,
+              "advPt": 0.5544,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -361,13 +373,13 @@
             },
             {
               "gid": 124,
-              "advPt": 0.3189,
+              "advPt": 0.3238,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 0.5211,
+              "advPt": 0.5162,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -378,14 +390,20 @@
               "dyPt": 0
             },
             {
-              "gid": 67,
-              "advPt": 0.5172,
+              "gid": 61,
+              "advPt": 0.2953,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 0.2196,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 0.3228,
+              "advPt": 0.3251,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -581,37 +599,37 @@
             },
             {
               "gid": 1140,
-              "advPt": 2.2949,
+              "advPt": 2.281,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.2764,
+              "advPt": 5.2625,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 109,
-              "advPt": 5.2568,
+              "advPt": 5.243,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 93,
-              "advPt": 4.6263,
+              "advPt": 4.6124,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 59,
-              "advPt": 4.9782,
+              "advPt": 4.9644,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 117,
-              "advPt": 3.4875,
+              "advPt": 3.4736,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -623,37 +641,37 @@
             },
             {
               "gid": 118,
-              "advPt": 3.908,
+              "advPt": 3.8941,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 59,
-              "advPt": 4.9735,
+              "advPt": 4.9597,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 49,
-              "advPt": 4.1426,
+              "advPt": 4.1288,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.2717,
+              "advPt": 5.2578,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 109,
-              "advPt": 5.2521,
+              "advPt": 5.2383,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 55,
-              "advPt": 5.2521,
+              "advPt": 5.2383,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -785,19 +803,19 @@
             },
             {
               "gid": 61,
-              "advPt": 3.2201,
+              "advPt": 3.3633,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 45,
-              "advPt": 5.347,
+              "advPt": 5.2754,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 117,
-              "advPt": 3.9129,
+              "advPt": 3.8413,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -887,19 +905,19 @@
             },
             {
               "gid": 45,
-              "advPt": 5.3546,
+              "advPt": 5.2866,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 109,
-              "advPt": 5.6608,
+              "advPt": 5.7968,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 139,
-              "advPt": 5.0646,
+              "advPt": 4.9966,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -911,37 +929,37 @@
             },
             {
               "gid": 49,
-              "advPt": 4.6016,
+              "advPt": 4.6777,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.8423,
+              "advPt": 5.8271,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 1140,
-              "advPt": 2.5659,
+              "advPt": 2.5507,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 134,
-              "advPt": 5.8208,
+              "advPt": 5.8056,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 108,
-              "advPt": 8.8286,
+              "advPt": 8.8134,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 109,
-              "advPt": 5.8208,
+              "advPt": 5.8056,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -1013,49 +1031,49 @@
           "glyphs": [
             {
               "gid": 137,
-              "advPt": 7.8189,
+              "advPt": 7.9082,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.8584,
+              "advPt": 5.8457,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 117,
-              "advPt": 3.8926,
+              "advPt": 3.8799,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 104,
-              "advPt": 5.0581,
+              "advPt": 5.0454,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 48,
-              "advPt": 5.8369,
+              "advPt": 5.8242,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.8584,
+              "advPt": 5.8457,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.8584,
+              "advPt": 5.8457,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 104,
-              "advPt": 5.0581,
+              "advPt": 5.0454,
               "dxPt": 0,
               "dyPt": 0
             }

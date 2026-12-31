@@ -55,43 +55,49 @@
           "glyphs": [
             {
               "gid": 33,
-              "advPt": 5.8594,
+              "advPt": 6.0031,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.9131,
+              "advPt": 5.8313,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 124,
-              "advPt": 3.6626,
+              "advPt": 3.7151,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 45,
-              "advPt": 5.2793,
+              "advPt": 5.2995,
               "dxPt": 0,
               "dyPt": 0
             },
             {
-              "gid": 2210,
-              "advPt": 6.2408,
+              "gid": 124,
+              "advPt": 3.7151,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 98,
+              "advPt": 2.5549,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 111,
-              "advPt": 5.9131,
+              "advPt": 5.8313,
               "dxPt": 0,
               "dyPt": 0
             },
             {
               "gid": 109,
-              "advPt": 5.8916,
+              "advPt": 5.8098,
               "dxPt": 0,
               "dyPt": 0
             }

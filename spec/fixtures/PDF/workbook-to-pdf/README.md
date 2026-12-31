@@ -12,7 +12,7 @@ that drive the emitter from a hand-authored display list (`PDF/min-text`, `PDF/c
 `PDF/deterministic-double-run`); what none of them can show is that a **workbook** reaches them, and
 that is this one's subject.
 
-**Expected outcome:** one PDF 1.7 file of **13 392 bytes**, one page, `result.status = "success"`
+**Expected outcome:** one PDF 1.7 file of **13 255 bytes**, one page, `result.status = "success"`
 with no warning and no entry in the report, and `pages.count = 1`.
 
 ## Intent
@@ -59,7 +59,7 @@ none of them, which is the difference between a digest and an assertion, and is 
 | fact | value | where it comes from |
 |---|---|---|
 | PDF header | `%PDF-1.7` | FS-07 §7's `Pdf17` profile |
-| file size | 13 392 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
+| file size | 13 255 bytes | well under FS-07 §12's 52 428 800, so no W7001 |
 | pages | 1 | one worksheet, one print area, US Letter at 612 × 792 pt |
 | ops on the page | 16 | FS-03 §12's layers: `fillRect` (1), the body clip frame, and three `text` runs (§8), each in a clip frame of its own (§8.10) |
 | fonts | 1 — Carlito, weight 400, upright | FS-08 §3's `fonts[]`, in first-use order |
@@ -81,7 +81,7 @@ printed whole. `WorkbookToPdfFixtureTests` asserts all of it.
 ### The deterministic digest
 
 ```
-sha256(out.pdf) = c6c0b078065acf5554e62cd9d8bc30c7297307ffecb1f90ed50b88d18451cc3f
+sha256(out.pdf) = fa8fe0a48ee1b5a01620bdb22dd8399b2dbd7bc9ea26b1cfae039d420d6cbc19
 ```
 
 **One constant, asserted by the Windows run and by the Ubuntu run** —

@@ -961,10 +961,16 @@ public sealed class TextShaper : IDisposable
         double unitsPerEm = FontFor(fontRun.Font).UnitsPerEm;
         double sizePt = placement.EffectiveSizePt;
 
+        double[]? pairs = fontRun.Plain is { } before && before.Count == shaped.Count ? new double[shaped.Count] : null;
+
         List<IrGlyph> glyphs = new(shaped.Count);
         for (int index = 0; index < shaped.Count; index++)
         {
             GlyphPosition position = shaped.Positions[index];
+            if (pairs is not null)
+            {
+                pairs[index] = (position.XAdvance - fontRun.Plain!.Value.Positions[index].XAdvance) / unitsPerEm * sizePt;
+            }
 
             // FS-06 §6.6's formula, written in its own order: hb_advance / upem × sizePt, and the
             // offsets likewise. Folding the two factors into one scale is not the same arithmetic —
@@ -1001,7 +1007,7 @@ public sealed class TextShaper : IDisposable
             fontRun.Text,
             glyphs);
 
-        return new ShapedRun(runIndex, fontRun.Font, op, ClustersOf(shaped, fontRun.Text));
+        return new ShapedRun(runIndex, fontRun.Font, op, ClustersOf(shaped, fontRun.Text), pairs);
     }
 
     /// <summary>
@@ -1150,7 +1156,8 @@ public sealed class TextShaper : IDisposable
                 {
                     if (ShapingFeatures.KernedOf(script) is not null)
                     {
-                        runs[index] = runs[index] with { Glyphs = Kerned(runs[index], script, offset, ends) };
+                        FontRun run = runs[index];
+                        runs[index] = run with { Glyphs = Kerned(run, script, offset, ends), Plain = run.Glyphs };
                     }
                 }
             }
@@ -1548,7 +1555,8 @@ public sealed class TextShaper : IDisposable
     /// <param name="Text">The stretch's own text — what IR <c>text.unicode</c> carries.</param>
     /// <param name="Font">The face it was shaped with.</param>
     /// <param name="Glyphs">What that face made of it.</param>
-    private readonly record struct FontRun(string Text, ResolvedFont Font, ShapedGlyphs Glyphs);
+    /// <param name="Plain">The same before a sign kerned it (FS-06 §6 step 5); <see langword="null"/> where none did.</param>
+    private readonly record struct FontRun(string Text, ResolvedFont Font, ShapedGlyphs Glyphs, ShapedGlyphs? Plain = null);
 
     /// <summary>
     /// One maximal stretch of a shaped span whose clusters agree about whether the font drew them

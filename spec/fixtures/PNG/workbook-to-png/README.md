@@ -65,10 +65,10 @@ The run is `--format png --dpi 96 --deterministic`, with the default `--png-patt
 
 | page | sheet | page size (pt) | raster at 96 dpi | file | bytes |
 |---|---|---|---|---|---|
-| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 11 280 |
-| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 11 947 |
-| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 12 820 |
-| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 10 357 |
+| 1 | `A4Landscape` | 841.8898 × 595.2756 | 1123 × 794 | `input-1.png` | 11 183 |
+| 2 | `UnknownCode` | 612 × 792 | 816 × 1056 | `input-2.png` | 11 970 |
+| 3 | `ExplicitDimensions` | 595.2756 × 841.8898 | 794 × 1123 | `input-3.png` | 12 705 |
+| 4 | `Default` | 612 × 792 | 816 × 1056 | `input-4.png` | 10 217 |
 
 Pages 2 and 4 are the same size and are **not** the same file: `UnknownCode` and `Default` carry
 different cell text, so their digests differ. That is the pair that would hide a rasteriser drawing
@@ -100,10 +100,10 @@ two lists are what say so.
 ### The per-page digests
 
 ```
-input-1.png  4055fb01a3a4feb4397d487b158d164e1889aedb2a1e73e480a534d4010aa329
-input-2.png  d610b0cc2827518b5430d33925103c6fd4c79bd9bb39a42d13b13085a51f3725
-input-3.png  d601e48dacb2e45de6a4d39f61ed5cebd1ddf265ee4966af286a5514b71ac32f
-input-4.png  7b845c73b691f1f032a3773d8b0178d49b41c12e416001f6f1882c20c35e27ce
+input-1.png  0cd4968173a93955929d9815a0b9a6ee286a0f4e9c0f0ba85d3e33c79933a7e0
+input-2.png  4b82bc8e8f3db18f5efccacee4c206c89302e75fd0df7005b43c1ed5c78f745c
+input-3.png  238f03368c4ae0e990f32907b207c25a4643d6f3f7b064e9aed9294454a4a08c
+input-4.png  dc9df546610d89be2513d8c56c3af893d063532a0fc09d340fafeeeb320f44d2
 ```
 
 **One table, asserted by the Windows run and by the Ubuntu run** — `PNG/text-placement`'s pattern,

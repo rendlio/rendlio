@@ -101,9 +101,9 @@ public sealed class CellContentLinesTests
         hung.Texts.ShouldBe([full + "-", "mm"]);
         (hung.Rights[0] - hung.Ops[0].Glyphs[^1].AdvPt).ShouldBe(hung.Rights[1], tolerance: 1e-9);
 
-        // It is seen as far as the cell goes, and no further.
+        // It is seen as far as Excel draws in a cell, four printer pixels before its edge, and no further.
         IrRect clip = hung.Content.Clip.ShouldNotBeNull();
-        (clip.X + clip.W).ShouldBe(WidthPt, tolerance: 1e-9);
+        (clip.X + clip.W).ShouldBe(WidthPt - CellContentLayout.ClipInsetPt, tolerance: 1e-9);
 
         // With room for it, it is a letter like any other.
         Laid held = Lay(TestSheets.Text("A1", full[2..] + "-mm"), Aligned(HorizontalAlignment.Right));
@@ -193,33 +193,85 @@ public sealed class CellContentLinesTests
 
     /// <summary>
     /// FS-06 §6.5 at the cell: a line feed that ends no line kerns the text it stands in, one that ends a line
-    /// kerns nothing, and any other sign kerns the line it is on.
+    /// kerns nothing, and any other sign kerns the line it is on. It is the whole word that is narrower.
     /// </summary>
     [Fact]
     public void What_kerns_a_cell_kerns_the_line_it_stands_on()
     {
-        double plain = FirstAdvances("AVx", Xf()).ShouldHaveSingleItem();
-        double kerned = FirstAdvances("AVx\nx", Xf()).ShouldHaveSingleItem();
-        kerned.ShouldBeLessThan(plain);
+        const double Tolerance = 1e-9;
+        double plain = WordsOf("AVx", Xf()).ShouldHaveSingleItem();
+        double kerned = WordsOf("AVx\nx", Xf()).ShouldHaveSingleItem();
+        kerned.ShouldBeLessThan(plain - 0.3);
 
-        FirstAdvances("AVx\nAVx", Wrapped()).ShouldBe([plain, plain]);
-        FirstAdvances("AVx\u2192\nAVx", Wrapped()).ShouldBe([kerned, plain]);
+        WordsOf("AVx\nAVx", Wrapped()).ShouldBe([plain, plain], Tolerance);
+        WordsOf("AVx →\nAVx", Wrapped()).ShouldBe([kerned, plain], Tolerance);
+        WordsOf("AVx\tx", Xf()).ShouldBe([kerned], Tolerance);
 
         // An alignment that wraps by itself wraps here too.
         CellFormat distributed = Xf() with
         {
             Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Distributed },
         };
-        FirstAdvances("AVx\nAVx", distributed).ShouldBe([plain, plain]);
+        WordsOf("AVx\nAVx", distributed).ShouldBe([plain, plain], Tolerance);
 
         // It is the run the line feed stands in that is kerned, though the two look alike.
-        Advances(TestSheets.RichCell("A1", "AVx", "AVx\nx"), Xf()).ShouldBe([plain, kerned]);
-        Advances(TestSheets.RichCell("A1", "AVx\nx", "AVx"), Xf()).ShouldBe([kerned, plain]);
+        Words(TestSheets.RichCell("A1", "AVx", "AVx\nx"), Xf()).ShouldBe([plain, kerned], Tolerance);
+        Words(TestSheets.RichCell("A1", "AVx\nx", "AVx"), Xf()).ShouldBe([kerned, plain], Tolerance);
 
-        static double[] FirstAdvances(string text, CellFormat format) => Advances(TestSheets.Text("A1", text), format);
+        static double[] WordsOf(string text, CellFormat format) => Words(TestSheets.Text("A1", text), format);
 
-        static double[] Advances(Cell cell, CellFormat format) =>
-            [.. Lay(cell, format).Ops.Select(static op => op.Glyphs[0].AdvPt)];
+        static double[] Words(Cell cell, CellFormat format) =>
+            [.. Lay(cell, format).Ops.Where(static op => op.Unicode.StartsWith("AVx", StringComparison.Ordinal))
+                .Select(static op => op.Glyphs.Take(3).Sum(static glyph => glyph.AdvPt))];
+    }
+
+    /// <summary>FS-06 §6.5: Excel fills a line by the plain widths, so a sign that takes no room moves no word to another line.</summary>
+    [Fact]
+    public void A_line_is_filled_before_a_sign_kerns_it()
+    {
+        const string Mark = "\u000B";
+        string first = "AVAVAVAV";
+        while (Lines(first + " x") == 1)
+        {
+            first = "i" + first;
+        }
+
+        // Kerned, the first line has room for the last word: the pairs take more than the one i that was too many.
+        (Width(first) - Width(first + Mark)).ShouldBeGreaterThan(Width("i"));
+        Lines(first + " x" + Mark).ShouldBe(2);
+
+        static int Lines(string text) => Lay(TestSheets.Text("A1", text), Wrapped()).Content.LineCount;
+
+        static double Width(string text) => Lay(TestSheets.Text("A1", text), Xf()).Widths.Sum();
+    }
+
+    /// <summary>FS-06 §6.5: a sign moves the letters of its run together, and neither the text in its cell nor the run behind it.</summary>
+    [Fact]
+    public void A_sign_moves_no_text_in_its_cell()
+    {
+        const double Tolerance = 1e-9;
+        const string Text = "AVAVAV";
+        const string Kerned = Text + "\u000B";
+
+        // Measured: a right-aligned text, a centred one and the next run begin where the plain widths put them.
+        foreach (HorizontalAlignment edge in (HorizontalAlignment[])[HorizontalAlignment.Left, HorizontalAlignment.Center, HorizontalAlignment.Right])
+        {
+            CellFormat format = Xf() with { Alignment = CellAlignment.Default with { Horizontal = edge } };
+            Laid plain = Lay(TestSheets.Text("A1", Text), format);
+            Laid kerned = Lay(TestSheets.Text("A1", Kerned), format);
+
+            kerned.Lefts[0].ShouldBe(plain.Lefts[0], Tolerance);
+            kerned.Rights[0].ShouldBeLessThan(plain.Rights[0] - 1.0);
+        }
+
+        Behind(new RichRun(Kerned, null), new RichRun("x", null)).ShouldBe(Behind(new RichRun(Text, null), new RichRun("x", null)), Tolerance);
+
+        // Behind a line feed in the same run the text goes on at once.
+        Laid fed = Lay(TestSheets.Text("A1", Text + "\nx"), Xf());
+        fed.Texts[^1].ShouldBe("x");
+        fed.Lefts[^1].ShouldBe(fed.Rights[0], Tolerance);
+
+        static double Behind(params RichRun[] runs) => Lay(Rich(runs), Xf()).Lefts[^1];
     }
 
     [Theory]

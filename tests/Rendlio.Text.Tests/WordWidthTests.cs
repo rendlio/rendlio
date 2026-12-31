@@ -83,6 +83,28 @@ public sealed class WordWidthTests
         Should.Throw<ArgumentOutOfRangeException>(() => RunPlacement.Of((VertAlignKind)99, 11.0));
     }
 
+    /// <summary>FS-06 §6.5: the letters beside a sign stand nearer together, and nothing else moves.</summary>
+    [Fact]
+    public void The_pairs_beside_a_sign_make_a_word_narrower_and_not_its_line()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        double plain = run.ShapeText("AVA x").AdvancePt;
+        ShapedLine line = run.ShapeText("AVA x\u000B");
+        double pairs = plain - line.AdvancePt;
+        pairs.ShouldBeGreaterThan(0.5);
+
+        ShapedLine asked = line.WithWordWidths(static (_, _, word) => word == "AVA" ? 30.0 : 5.0, before: 0.0);
+        Drawn(asked).ShouldBe(40.0 - pairs, Tolerance);
+        asked.AdvancePt.ShouldBe(40.0, Tolerance);
+
+        // A word nobody asks a width for is drawn as it is.
+        ShapedLine own = line.WithWordWidths(static (_, _, _) => null, before: 0.0);
+        Drawn(own).ShouldBe(line.AdvancePt, Tolerance);
+        own.AdvancePt.ShouldBe(plain, Tolerance);
+
+        static double Drawn(ShapedLine line) => line.Ops.Sum(static op => op.Glyphs.Sum(static glyph => glyph.AdvPt));
+    }
+
     [Theory]
     [InlineData(0.3, -3.3)]
     [InlineData(-0.25, 2.75)]

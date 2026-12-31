@@ -90,12 +90,14 @@ internal sealed class ShapedRun
         int styledRunIndex,
         ResolvedFont font,
         IrTextOp op,
-        IReadOnlyList<ShapedCluster> clusters)
+        IReadOnlyList<ShapedCluster> clusters,
+        IReadOnlyList<double>? pairsPt)
     {
         StyledRunIndex = styledRunIndex;
         Font = font;
         Op = op;
         Clusters = clusters;
+        PairsPt = pairsPt;
     }
 
     /// <summary>Which of the segment's styled runs this came from.</summary>
@@ -114,6 +116,12 @@ internal sealed class ShapedRun
 
     /// <summary>The cluster map, in text order.</summary>
     internal IReadOnlyList<ShapedCluster> Clusters { get; }
+
+    /// <summary>
+    /// What the kerning beside a sign (FS-06 §6 step 5) added to the advance of each glyph of <see cref="Op"/>, in points and
+    /// mostly below zero; <see langword="null"/> where no sign kerns.
+    /// </summary>
+    internal IReadOnlyList<double>? PairsPt { get; }
 }
 
 /// <summary>
@@ -282,10 +290,18 @@ public sealed class ShapedLine
     /// asked for stays free beside it, and this is the part of it in front of the word: 0 for text that is set against the
     /// left, 1 against the right, a half in the middle.
     /// </param>
+    /// <param name="goesOn">
+    /// Whether Excel draws the styled run of an index and the one behind it as one, so that the second follows the drawn letters
+    /// of the first; <see langword="null"/>: it draws each by itself.
+    /// </param>
     /// <returns>The line; this one where nothing changes, and for text that is read from the right.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="widthPt"/> is <see langword="null"/>.</exception>
-    /// <remarks>Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's.</remarks>
-    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt, double before)
+    /// <remarks>
+    /// Excel counts the advance of a character in whole pixels of the printer, so its words are not as wide as the font's. The pairs
+    /// beside a sign (FS-06 §6 step 5) make a word narrower than that, and nothing else: the run behind it, and the end of the
+    /// line, stand where they would without them (measured).
+    /// </remarks>
+    public ShapedLine WithWordWidths(Func<int, int, string, double?> widthPt, double before, Func<int, bool>? goesOn = null)
     {
         ArgumentNullException.ThrowIfNull(widthPt);
         if (ContainsRightToLeft || Runs.Count == 0)
@@ -323,14 +339,17 @@ public sealed class ShapedLine
                 int start = run.Clusters[first].TextStart;
                 int firstGlyph = run.Clusters[first].FirstGlyph;
                 int endGlyph = last.FirstGlyph + last.GlyphCount;
-                if (widthPt(run.StyledRunIndex, run.Font.IrFontId, run.Text[start..(last.TextStart + last.TextLength)]) is double asked)
+                double own = 0.0;
+                double pairs = 0.0;
+                for (int glyph = firstGlyph; glyph < endGlyph; glyph++)
                 {
-                    double own = 0.0;
-                    for (int glyph = firstGlyph; glyph < endGlyph; glyph++)
-                    {
-                        own += glyphs[index][glyph].AdvPt;
-                    }
+                    own += glyphs[index][glyph].AdvPt;
+                    pairs += run.PairsPt?[glyph] ?? 0.0;
+                }
 
+                double? wanted = widthPt(run.StyledRunIndex, run.Font.IrFontId, run.Text[start..(last.TextStart + last.TextLength)]) + pairs;
+                if (wanted is double asked)
+                {
                     double each = (asked - own) / (next - first);
                     double drawn = space ? each : Math.Min(each, WidestLetterGap * run.Op.SizePt);
                     lackPt += (each - drawn) * (next - first);
@@ -357,15 +376,23 @@ public sealed class ShapedLine
         var runs = new List<ShapedRun>(Runs.Count);
         double[] advances = new double[RunAdvancesPt.Count];
         double pen = 0.0;
+        double pairsPt = 0.0;
         for (int index = 0; index < Runs.Count; index++)
         {
             ShapedRun run = Runs[index];
             IrTextOp op = run.Op with { XPt = pen + leads[index], Glyphs = glyphs[index] };
             double advance = leads[index] + glyphs[index].Sum(static glyph => glyph.AdvPt);
+            pairsPt += run.PairsPt?.Sum() ?? 0.0;
+            if (index + 1 == Runs.Count || (Runs[index + 1].StyledRunIndex != run.StyledRunIndex && goesOn?.Invoke(run.StyledRunIndex) != true))
+            {
+                advance -= pairsPt;
+                pairsPt = 0.0;
+            }
+
             advances[run.StyledRunIndex] += advance;
             pen += advance;
             ops.Add(op);
-            runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters));
+            runs.Add(new ShapedRun(run.StyledRunIndex, run.Font, op, run.Clusters, run.PairsPt));
         }
 
         return new ShapedLine(ops, advances, RunPlacements, pen, MissingGlyphCount, ContainsRightToLeft, runs);
