@@ -45,11 +45,15 @@ public sealed class PrintedPagesFixtureTests
     }
 
     /// <summary>The last gridline across and down that stands on the paper, in printer pixels.</summary>
+    /// <remarks>
+    /// The outline of the block lies on it, and is there also where the last cells are filled and their gridlines are not
+    /// (sheet <c>table</c>, whose style fills the whole table; Excel leaves the end of each line outside the block).
+    /// </remarks>
     private static string Edges(IrPage page)
     {
-        IrLineOp[] thin = [.. page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt == LayoutConstants.GridlineWidthPt)];
-        return Last(thin.Where(static line => line.X1 == line.X2).Select(static line => line.X1), page.WidthPt)
-            + " " + Last(thin.Where(static line => line.Y1 == line.Y2).Select(static line => line.Y1), page.HeightPt);
+        IrLineOp[] grid = [.. page.Ops.OfType<IrLineOp>().Where(static line => line.WidthPt is LayoutConstants.GridlineWidthPt or LayoutConstants.BlockOutlineWidthPt)];
+        return Last(grid.Where(static line => line.X1 == line.X2).Select(static line => line.X1), page.WidthPt)
+            + " " + Last(grid.Where(static line => line.Y1 == line.Y2).Select(static line => line.Y1), page.HeightPt);
     }
 
     private static int Last(IEnumerable<double> points, double paper) =>
