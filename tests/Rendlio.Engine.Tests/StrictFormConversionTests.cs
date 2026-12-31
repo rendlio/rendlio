@@ -139,6 +139,42 @@ public sealed class StrictFormConversionTests
     public void Percentages_with_a_sign_give_the_pages_of_the_same_ones_in_thousandths(string fixture) =>
         SamePages(fixture, WithPercentSigns);
 
+    /// <summary>FS-02 §10.1 rule 8 beside a chart: the axis of the workbook's one chart, from 0 to 14, as dates.</summary>
+    [Fact]
+    public void The_axis_of_a_chart_has_the_calendar_of_its_workbook()
+    {
+        using var directory = new OutputDirectory();
+        Labels(Input(Form), "strict.xlsx").ShouldBe(["30 Dec 1899", "1 Jan 1900", "13 Jan 1900"]);
+        Labels(CommonForm, "common.xlsx").ShouldBe(["0 Jan 1900", "2 Jan 1900", "14 Jan 1900"]);
+
+        // The first, the second and the last.
+        string[] Labels(string from, string name)
+        {
+            string path = directory.PathTo(name);
+            Rewrite(from, path, static part =>
+            {
+                XElement[] formats = [.. part.Descendants().Where(static one => one.Name.LocalName == "numFmt" && one.Parent?.Name.LocalName == "valAx")];
+                foreach (XElement format in formats)
+                {
+                    format.SetAttributeValue("formatCode", "d mmm yyyy");
+                    format.SetAttributeValue("sourceLinked", "0");
+                }
+
+                return formats.Length;
+            }).ShouldBe(1);
+
+            string[] labels =
+            [
+                .. Read(path).Ir.Pages.ShouldHaveSingleItem().Ops.OfType<IrTextOp>()
+                    .Where(static op => op.SizePt < 10 && op.Unicode.Split(' ') is [_, _, "1899" or "1900"])
+                    .OrderByDescending(static op => op.YBaselinePt)
+                    .Select(static op => op.Unicode),
+            ];
+            labels.Length.ShouldBe(8);
+            return [labels[0], labels[1], labels[^1]];
+        }
+    }
+
     /// <summary>A part with every name of the common form in the strict one's spelling.</summary>
     private static int InStrictNames(XDocument part)
     {
@@ -209,29 +245,7 @@ public sealed class StrictFormConversionTests
     {
         using var directory = new OutputDirectory();
         string path = directory.PathTo("input.xlsx");
-        int changed = 0;
-
-        using (ZipArchive source = ZipFile.OpenRead(Input(fixture)))
-        using (ZipArchive target = ZipFile.Open(path, ZipArchiveMode.Create))
-        {
-            foreach (ZipArchiveEntry entry in source.Entries)
-            {
-                using Stream reading = entry.Open();
-                using Stream writing = target.CreateEntry(entry.FullName).Open();
-                if (!entry.FullName.EndsWith(".xml", StringComparison.Ordinal)
-                    && !entry.FullName.EndsWith(".rels", StringComparison.Ordinal))
-                {
-                    reading.CopyTo(writing);
-                    continue;
-                }
-
-                var part = XDocument.Load(reading, LoadOptions.PreserveWhitespace);
-                changed += rewrite(part);
-                part.Save(writing, SaveOptions.DisableFormatting);
-            }
-        }
-
-        changed.ShouldBePositive("a workbook that was not rewritten compares nothing");
+        Rewrite(Input(fixture), path, rewrite).ShouldBePositive("a workbook that was not rewritten compares nothing");
 
         (DocumentIr before, string[] codes, string[] features) = Read(Input(fixture));
         (DocumentIr after, string[] codesAfter, string[] featuresAfter) = Read(path);
@@ -241,6 +255,31 @@ public sealed class StrictFormConversionTests
             .ShouldBeTrue($"{fixture}: the pages differ");
         codesAfter.ShouldBe(codes);
         featuresAfter.ShouldBe(features);
+    }
+
+    /// <summary>Copies a workbook with its parts changed, and says in how many places.</summary>
+    private static int Rewrite(string from, string to, Func<XDocument, int> rewrite)
+    {
+        int changed = 0;
+        using ZipArchive source = ZipFile.OpenRead(from);
+        using ZipArchive target = ZipFile.Open(to, ZipArchiveMode.Create);
+        foreach (ZipArchiveEntry entry in source.Entries)
+        {
+            using Stream reading = entry.Open();
+            using Stream writing = target.CreateEntry(entry.FullName).Open();
+            if (!entry.FullName.EndsWith(".xml", StringComparison.Ordinal)
+                && !entry.FullName.EndsWith(".rels", StringComparison.Ordinal))
+            {
+                reading.CopyTo(writing);
+                continue;
+            }
+
+            var part = XDocument.Load(reading, LoadOptions.PreserveWhitespace);
+            changed += rewrite(part);
+            part.Save(writing, SaveOptions.DisableFormatting);
+        }
+
+        return changed;
     }
 
     /// <summary>

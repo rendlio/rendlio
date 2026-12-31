@@ -774,6 +774,7 @@ public sealed class ChartReaderTests
     [Theory]
     [InlineData("""<a:ln cap="flat"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="lgDashDot"/></a:ln>""", "8 3 1 3", true, true, false, false)]
     [InlineData("""<a:ln cap="rnd"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash><a:ds d="500000" sp="150000"/></a:custDash></a:ln>""", "5 1.5", false, false, false, false)]
+    [InlineData("""<a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash><a:ds d="500%" sp="150%"/></a:custDash></a:ln>""", "5 1.5", false, false, false, false)]
     [InlineData("""<a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash><a:ds d="-1" sp="150000"/></a:custDash><a:headEnd type="none"/></a:ln>""", "", false, false, false, false)]
     [InlineData("""<a:ln w="9525"><a:prstDash val="solid"/><a:tailEnd type="arrow"/></a:ln>""", "", false, false, true, true)]
     [InlineData("""<a:ln w="9525" cmpd="dbl"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="wavy"/></a:ln>""", "", false, false, false, true)]
@@ -791,6 +792,8 @@ public sealed class ChartReaderTests
     /// <summary>What a run says about a look that is not drawn, and a title about its turn.</summary>
     [Theory]
     [InlineData("""<a:bodyPr rot="-60000000" vert="horz"/>""", """u="none" strike="noStrike" baseline="0" cap="none" spc="0" """, null, false)]
+    [InlineData("""<a:bodyPr/>""", """u="none" baseline="0%" """, null, false)]
+    [InlineData("""<a:bodyPr/>""", """u="none" baseline="30%" """, null, true)]
     [InlineData("""<a:bodyPr rot="-2700000"/>""", """u="sng" """, -45.0, true)]
     [InlineData("""<a:bodyPr rot="0" vert="vert270"/>""", """spc="300" """, -90.0, true)]
     [InlineData("""<a:bodyPr vert="wordArtVert"/>""", """cap="all" """, double.NaN, true)]
