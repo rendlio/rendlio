@@ -22,8 +22,8 @@ What the figures are measured against is Excel's printed page. On 2026-12-29 `CF
 exported from Excel (build 16.0.20625), the colour of each glyph's rim and body was read from that page,
 and the figures were given its proportions, so that a workbook's icons say the same on both pages
 (FS-04 Open 15, resolved). Excel writes three sets in the x14 half of a rule alone — `3Triangles`,
-`3Stars`, `5Boxes`. They were not on that page: `3Triangles` takes the colours of the measured sets, and
-the stars and boxes keep the figures they had.
+`3Stars`, `5Boxes`. They were not on that page; on 2026-12-31 their colours and proportions were read the
+same way from Excel's export of rules that have them (`CF/icon-sets-newer`).
 
 ## Document shape
 
@@ -72,7 +72,7 @@ cell's vertical alignment) and belong to the engine, not to this asset.
 Fill rule is **nonzero** for every layer, and is not a field. The artwork is layered
 painter's-algorithm rather than winding-rule: no glyph relies on a subpath punching a hole through
 another one, so the two rules cannot disagree about any path here. A glyph that reads as "empty"
-(`star-empty`, `bars-0`, `quarter-0`, `boxes-0`) is drawn in the light tone rather than as an
+(`star-empty`, `bars-0`, `quarter-0`, `boxes-0`) has a white or a gray body rather than being an
 unfilled outline — `fillPath` has no stroke, and the cell background is whatever the workbook and
 the other CF rules made it, so an outline would be a hole onto an unknown colour.
 
@@ -86,16 +86,16 @@ reconsidered. A pair is a glyph's body and its rim.
 | red | `#d65532ff` | `#9e381cff` | the "bad" end of every signal set |
 | cross red | `#d86344ff` | `#ac4226ff` | `cross-red` |
 | light red | `#edb2a3ff` | `#b9877aff` | `circle-lightred`, the third step of `4RedToBlack` |
-| yellow | `#eac282ff` | `#a4802bff` | the middle of every signal set |
+| yellow | `#eac282ff` | `#a4802bff` | the middle of every signal set; the stars, and the half of one, that are on |
 | exclamation yellow | `#edc87eff` | `#a4802bff` | `exclaim-yellow` |
 | green | `#68a490ff` | `#326f5bff` | the "good" end of every signal set |
 | tick green | `#76a797ff` | `#38705dff` | `check-green` |
-| blue | `#4a7db1ff` | `#335f8cff` | the bars of the rating sets that are on |
-| gray | `#b3b3b3ff` | `#727272ff` | the bars that are off; boxes and stars that are off; flag poles (the rim) |
+| blue | `#4a7db1ff` | `#335f8cff` | the bars and the boxes that are on |
+| gray | `#b3b3b3ff` | `#727272ff` | the bars and the boxes that are off; flag poles and stars that are off (the rim) |
 | gray disc | `#b1b1b1ff` | `#7b7b7bff` | `circle-gray` |
 | gray arrow | `#808080ff` | `#646262ff` | the whole `*Gray` arrow family |
-| black | `#505050ff` | `#303030ff` | `circle-black`, the housings of `light-*`, the quarters, boxes and stars that are on |
-| white | `#ffffffff` | | the symbol inside a circled glyph, the open part of a quarter |
+| black | `#505050ff` | `#303030ff` | `circle-black`, the housings of `light-*`, the quarters |
+| white | `#ffffffff` | | the symbol inside a circled glyph, the open part of a quarter, a star that is off |
 
 Every layer is opaque. A translucent glyph would blend with whatever the cell fill under it happens
 to be — including a colour-scale fill the same rule pass just computed — so its colour would depend
@@ -119,8 +119,12 @@ the 24 × 24 grid.
 - **Bars** are four rimmed bars in a staircase that share their edges; the ones that are off are drawn
   first, so that a shared edge is the blue one's.
 - **Quarters** are a black disc with a white one inside it and a black sector from twelve o'clock.
-- **Boxes and stars** are the earlier figures: a 2 × 2 grid filled in reading order, and a five-pointed
-  star whose left half is painted over.
+- **Boxes** are four rimmed squares with cut corners that overlap by a rim. They fill from the lower left to
+  the lower right, the upper left and the upper right; the ones that are off are drawn first.
+- **Stars** have five points, the upper two arms level. Half a star is the empty one with the left half of the
+  full one over it.
+- **Triangles** are 22 wide and 14 high with their tips and corners cut, and the **dash** is a rimmed bar of
+  22 by 8.
 
 ## Looking at it
 

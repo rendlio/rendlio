@@ -25,12 +25,13 @@ internal static class SparklineProbe
     /// <summary>The plot box the §9 suites measure in — <c>SparklineFixtureTests</c>'.</summary>
     internal static IrRect Box { get; } = new(0d, 0d, 100d, 50d);
 
-    /// <summary>The three fixtures that draw, plus the one whose groups are mostly refused.</summary>
+    /// <summary>The four fixtures that draw, plus the one with the refusals.</summary>
     internal static IReadOnlyList<string> Fixtures { get; } =
     [
         CfFixtureNames.SparklineLine,
         CfFixtureNames.SparklineColumn,
         CfFixtureNames.SparklineWinLoss,
+        CfFixtureNames.SparklineAxes,
         CfFixtureNames.SparklineUnsupported,
     ];
 
@@ -63,9 +64,24 @@ internal static class SparklineProbe
         [
             .. SparklineLayer
                 .Plan(run.Sheet, [run.Sheet], run.Builder)
-                .Select(cell => (cell.Host.ToA1(), SparklinePlot.Build(cell.Group, cell.Values, Box))),
+                .Select(cell => (cell.Host.ToA1(), Build(cell, Box))),
         ];
     }
+
+    /// <summary>What a planned sparkline draws in a rectangle.</summary>
+    internal static IReadOnlyList<IrOp> Build(SparklineCell cell, IrRect rect) =>
+        SparklinePlot.Build(cell.Group, cell.Series, cell.Scale, rect);
+
+    /// <summary>What a sparkline over these values draws, null for an empty cell, on an axis of its own.</summary>
+    internal static IReadOnlyList<IrOp> Build(SparklineGroup group, IReadOnlyList<double?> values, IrRect rect)
+    {
+        var series = SparklineSeries.InOrder(group, [.. values.Select(static value => new SparklineValue(value))]);
+        return SparklinePlot.Build(group, series, SparklineScale.Of(group, series.Extent, shared: null), rect);
+    }
+
+    /// <summary>The values a planned sparkline has, null where nothing is drawn.</summary>
+    internal static IReadOnlyList<double?> Values(SparklineCell cell) =>
+        [.. cell.Series.Points.Select(static point => point.Value)];
 
     /// <summary>A group of <paramref name="type"/> with every mark off — only §9.4's geometry left.</summary>
     /// <param name="type">What the group draws.</param>
@@ -81,7 +97,6 @@ internal static class SparklineProbe
         ShowLast: false,
         ShowNegative: false,
         DisplayXAxis: false,
-        StatesUnreadOptions: false,
         SparklineColors.None with { Series = Rgba.FromRgb(0x37, 0x60, 0x92) },
         [new Sparkline(new CellRef(1, 8), null, new CellRange(new CellRef(1, 1), new CellRef(1, 6)), "A1:F1")]);
 }

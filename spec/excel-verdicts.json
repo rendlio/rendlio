@@ -162,6 +162,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/CF/icon-sets-newer/input.xlsx",
+      "sha256": "8d18e4139b24532679bf655b084591f5dfc9726b76afa913d8d18281f1b1e184",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/icon-sets-newer/README.md §\"Excel verdict\" — the icon rules of the x14 half: stars, triangles, boxes, and sets put together from icons of others, beside four classic rules. Excel opened the committed bytes and printed their page without a repair prompt.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/CF/open-1-mixed-type-ordering/input.xlsx",
       "sha256": "4504904ee634dcc83446e1b5d6d4ec4e88b12d8bfa6339cbd36f66e2140c2d9b",
       "verdict": "opens",
@@ -255,6 +263,14 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §3 and spec/fixtures/CF/priority-stop/README.md §\"Excel verdict\" — leave-one-out over every construct in the package isolates one cause in both directions: the cfRule/@dxfId=99 that addresses no dxfs record. Correcting the index opens the file and removing the dxfs table opens it too, while removing the merged region, the tied priority, the dataBar/iconSet/colorScale rules, the expression rule, the error cell and the inline strings each leave the refusal standing. That index is FS-04 §3 step 6's own subject (W2504), so the refusal is declared rather than corrected.",
+      "excelBuild": "16.0.20625"
+    },
+    {
+      "path": "spec/fixtures/CF/sparkline-axes/input.xlsx",
+      "sha256": "5e966781e979da29dfa0e4038928a121bdea0e2af9f1779887b9ec436e30ff4c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/CF/sparkline-axes/README.md §\"Excel verdict\" — sparkline groups with shared and stated axis ends, dates and right to left. Excel opened the committed bytes and printed their page without a repair prompt.",
       "excelBuild": "16.0.20625"
     },
     {

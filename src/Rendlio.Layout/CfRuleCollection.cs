@@ -143,6 +143,11 @@ internal static class CfRuleCollection
         + "anchors a formula at the top-left cell of its ranges (FS-01 §4.2 drops a range "
         + "token it cannot read); the rule is not applied";
 
+    /// <summary>FS-09 §3 detail for a custom icon that does not exist.</summary>
+    internal const string UnknownCustomIconDetail =
+        "a custom icon of an icon set names a set or a place in it that does not exist (FS-04 §5.10); the icon "
+        + "the rule's own set has at that place is drawn";
+
     /// <summary>FS-09 §3 detail for a pivot-table conditional-formatting block.</summary>
     internal const string PivotDetail =
         "pivot-table conditional formatting (conditionalFormatting/@pivot) is out of scope until M6 "
@@ -244,6 +249,21 @@ internal static class CfRuleCollection
             collected.AddRange(block.Rules);
         }
 
+        // §1: an icon set of the newer part that states a priority is a rule of its own, whatever its id.
+        // Behind the classic ones, which is where the sort leaves it when two priorities are the same.
+        var own = new List<CfRule>();
+        foreach (CfRuleExtension extension in sheet.ConditionalFormattingExtensions.Where(IsRule))
+        {
+            if (extension.Pivot)
+            {
+                ReportPivotRule(CfRanges.Locate(sheet.Name, extension.Ranges), report);
+            }
+            else if (extension.Ranges.Count > 0)
+            {
+                own.Add(RuleOf(extension));
+            }
+        }
+
         // FS-04 §1's twin merge, between collection and the sort: it rewrites a rule's DataBar and
         // never changes which rules there are, so running it before step 2 costs the sort nothing
         // and keeps §5.9 reading one merged spec.
@@ -252,10 +272,11 @@ internal static class CfRuleCollection
 
             // A twin of a rule in a pivot block is skipped with that rule, which W2513 has said. Handing
             // it to the merge would draw W2514's "no classic rule states this id" about a file in
-            // which one does.
-            skipped.Count == 0
-                ? sheet.ConditionalFormattingExtensions
-                : [.. sheet.ConditionalFormattingExtensions.Where(twin => twin.Id is null || !skipped.Contains(twin.Id))],
+            // which one does. And a rule of its own is nobody's twin.
+            [
+                .. sheet.ConditionalFormattingExtensions
+                    .Where(twin => !IsRule(twin) && (twin.Id is null || !skipped.Contains(twin.Id))),
+            ],
             sheet.Name,
             report);
 
@@ -266,6 +287,7 @@ internal static class CfRuleCollection
         List<CfCompiledRule> sorted =
         [
             .. merged
+                .Concat(own)
                 .OrderBy(static rule => rule.Priority)
                 .Select(rule => Compile(rule.Withheld ? rule : CfRuleFormula.Read(rule), styles, sheet, report, domain)),
         ];
@@ -467,10 +489,44 @@ internal static class CfRuleCollection
         ReportLocation location = CfRanges.Locate(sheetName, block.Ranges);
         foreach (CfRule _ in block.Rules)
         {
-            CfWarnings.Warn(report, CfWarnings.PivotUnsupported, [], location);
-            report.Add(Features.F_CF_Pivot, FeatureStatus.Unsupported, location, PivotDetail);
+            ReportPivotRule(location, report);
         }
     }
+
+    private static void ReportPivotRule(ReportLocation location, ReportBuilder report)
+    {
+        CfWarnings.Warn(report, CfWarnings.PivotUnsupported, [], location);
+        report.Add(Features.F_CF_Pivot, FeatureStatus.Unsupported, location, PivotDetail);
+    }
+
+    /// <summary>
+    /// Whether an <c>x14:cfRule</c> is a rule of its own that is applied: an icon set with a priority, and
+    /// with nothing beside its set that §1 does not read.
+    /// </summary>
+    private static bool IsRule(CfRuleExtension extension) =>
+        extension is { Priority: not null, IconSet: not null, UnreadContent: CfUnreadX14Content.None };
+
+    /// <summary>The rule such an element states, in the shape a classic one has.</summary>
+    private static CfRule RuleOf(CfRuleExtension extension) => new(
+        extension.Priority.GetValueOrDefault(),
+        CfRuleType.IconSet,
+        extension.StopIfTrue,
+        DxfId: null,
+        extension.Ranges,
+        Operator: null,
+        Text: null,
+        TimePeriod: null,
+        Rank: null,
+        Percent: false,
+        Bottom: false,
+        AboveAverage: true,
+        EqualAverage: false,
+        StdDev: null,
+        Operands: [],
+        ColorScale: null,
+        DataBar: null,
+        extension.IconSet,
+        TwinId: null);
 
     /// <summary>
     /// FS-04 §4's value objects: every <c>formula</c> cfvo resolved through the external engine, and
@@ -865,10 +921,8 @@ internal static class CfRuleCollection
     /// owes the report one entry, and a rule whose range covers no rendered cell is still reported.</para>
     /// <para><b>An unknown name is <c>rendered</c> too</b>, because the traffic lights in its place are
     /// Excel's own (<see cref="CfIconSelection"/>); W2508 says whose choice they are.</para>
-    /// <para><b>The <c>rendered</c> entry stands beside W2507's, it does not replace it.</b> An
-    /// <c>x14:cfIcon</c> twin leaves the rule rendering from its built-in <c>@iconSet</c> — the
-    /// merge says so — so such a rule is <c>rendered</c> against <c>F-CF-icon-set</c> here and
-    /// <c>approximated</c> against <c>F-CF-icon-custom</c> there.</para>
+    /// <para><b>A custom set is counted a second time,</b> against <c>F-CF-icon-custom</c>. It is
+    /// <c>approximated</c> there, with W2507, when one of the icons it names does not exist.</para>
     /// <para><b>A rule with no <c>iconSet</c> child answers nothing.</b> FS-04 §1 has the parse drop a
     /// child it cannot read, so there is no set to look up.</para>
     /// </remarks>
@@ -880,12 +934,25 @@ internal static class CfRuleCollection
         }
 
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-        if (!CfIconSelection.Knows(icons.SetName))
+        if (!CfIconSelection.Knows(icons))
         {
             CfWarnings.Warn(report, CfWarnings.UnknownIconSet, [icons.SetName], location);
         }
 
         report.Add(Features.F_CF_IconSet, FeatureStatus.Rendered, location);
+        if (icons.CustomIcons is null)
+        {
+            return;
+        }
+
+        if (CfIconSelection.KnowsCustomIcons(icons))
+        {
+            report.Add(Features.F_CF_IconCustom, FeatureStatus.Rendered, location);
+            return;
+        }
+
+        CfWarnings.Warn(report, CfWarnings.UnknownCustomIcon, [icons.SetName], location);
+        report.Add(Features.F_CF_IconCustom, FeatureStatus.Approximated, location, UnknownCustomIconDetail);
     }
 
     /// <summary>

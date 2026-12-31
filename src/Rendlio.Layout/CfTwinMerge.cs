@@ -60,18 +60,20 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// <summary>FS-09 §3 detail for a rule refused over x14 content §1 does not read.</summary>
     internal const string UnreadContentDetail =
         "the rule's x14 twin carries content FS-04 §1's read list does not name, so the rule is not "
-        + "applied (§1 routes any other x14-only rule content to W2507/W2501)";
+        + "applied (§1 routes any other x14-only rule content to W2501)";
 
-    /// <summary>FS-09 §3 detail for a custom icon list on a matched iconSet twin.</summary>
-    internal const string CustomIconDetail =
-        "x14 per-position custom icons are M4 (FS-04 §5.10); the rule is drawn with the icons of its "
-        + "built-in @iconSet";
+    /// <summary>FS-09 §3 detail for a rule that only the newer part of the file holds and that is not applied.</summary>
+    internal const string OwnRuleDetail =
+        "the rule stands only in the newer part of the file (x14:cfRule with a priority of its own). Of those "
+        + "only an icon set with no other content is applied (FS-04 §1)";
 
     /// <summary>What W2501's <c>{formula}</c> hole opens with on §1's x14-content path — see <see cref="Subject"/>.</summary>
     internal const string UnreadContentSubject = "x14:cfRule content";
 
     /// <summary><see cref="Select"/>'s answer when the sheet's budget is spent.</summary>
     private const int Spent = -2;
+
+    private const CfUnreadX14Content IconContent = CfUnreadX14Content.IconSet | CfUnreadX14Content.CfIconList;
 
     private readonly Func<long, bool> _mayLookUp;
 
@@ -251,6 +253,12 @@ public sealed class CfTwinMerge : ICfTwinMerge
         string sheetName,
         ReportBuilder report)
     {
+        // Measured: a twin of an icon set that states no priority changes nothing, whichever icons it names.
+        if (rule.IconSet is not null && (twin.UnreadContent & ~IconContent) == CfUnreadX14Content.None)
+        {
+            return rule;
+        }
+
         if (twin.UnreadContent != CfUnreadX14Content.None)
         {
             return Refuse(rule, twin.UnreadContent, sheetName, report);
@@ -334,11 +342,7 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// §1's content routing for a <b>matched</b> twin holding more than §1's read list names.
     /// </summary>
     /// <remarks>
-    /// <para>Two destinations. An <c>x14:iconSet</c> or an <c>x14:cfIcon</c> beside a classic
-    /// <c>iconSet</c> is §5.10's case — "x14 per-position custom icons (<c>x14:cfIcon</c>) → M4; at
-    /// M1 the built-in <c>@iconSet</c> set is used, status approximated, W2507" — so the rule keeps
-    /// rendering and W2507 names the set it renders from. Everything else takes W2501, the code §1
-    /// and §4 route refused x14 rule content to, and the rule is not applied.</para>
+    /// <para>W2501, the code §1 and §4 route refused x14 rule content to, and the rule is not applied.</para>
     /// <para><b>Not applied, in the sense §5 gives the phrase</b> for the other rule it uses it of:
     /// an <c>expression</c> rule "stays in the sheet's sorted list and never matches, so it can
     /// neither claim a facet nor stopIfTrue-truncate a cell's candidates". A pre-pass cannot stop a
@@ -356,14 +360,6 @@ public sealed class CfTwinMerge : ICfTwinMerge
         ReportBuilder report)
     {
         ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
-
-        const CfUnreadX14Content iconContent = CfUnreadX14Content.IconSet | CfUnreadX14Content.CfIconList;
-        if (rule.IconSet is IconSetSpec icons && (unread & ~iconContent) == CfUnreadX14Content.None)
-        {
-            CfWarnings.Warn(report, CfWarnings.CustomIconsUnsupported, [icons.SetName], location);
-            report.Add(Features.F_CF_IconCustom, FeatureStatus.Approximated, location, CustomIconDetail);
-            return rule;
-        }
 
         CfWarnings.Warn(report, CfWarnings.OperandNotLiteralOrCellRef, [Subject(unread)], location);
         CfFeatures.Report(report, rule.Type, FeatureStatus.Unsupported, location, UnreadContentDetail);
@@ -406,24 +402,25 @@ public sealed class CfTwinMerge : ICfTwinMerge
     /// recorded for the failed match.
     /// </summary>
     /// <remarks>
-    /// W2501 and never W2507, even for a twin whose own <c>@type</c> is <c>iconSet</c>: W2507's
-    /// whole message is "built-in set {name} used", and an unmatchable twin selects no classic rule
-    /// — there is no set it renders from and no rule that renders. Naming one would be a statement
-    /// about the file that is not true. No feature occurrence either: the classic rules of the
-    /// block render from their own attributes and their own sections record their statuses, and an
-    /// x14 rule that merged onto nothing changed no feature's status.
+    /// The classic rules of the block render from their own attributes and record their own statuses, so a
+    /// twin that merged onto nothing owes no feature an entry. One that states a priority is no twin: Excel
+    /// applies it as a rule of its own, and the page lacks what it would have shown.
     /// </remarks>
     private static void ReportUnmatchedContent(CfRuleExtension twin, string sheetName, ReportBuilder report)
     {
-        if (twin.UnreadContent == CfUnreadX14Content.None)
+        ReportLocation location = CfRanges.Locate(sheetName, twin.Ranges);
+        if (twin is { Priority: not null, Type: CfRuleType type })
         {
-            return;
+            CfFeatures.Report(report, type, FeatureStatus.Unsupported, location, OwnRuleDetail);
         }
 
-        CfWarnings.Warn(
-            report,
-            CfWarnings.OperandNotLiteralOrCellRef,
-            [Subject(twin.UnreadContent)],
-            CfRanges.Locate(sheetName, twin.Ranges));
+        if (twin.UnreadContent != CfUnreadX14Content.None)
+        {
+            CfWarnings.Warn(
+                report,
+                CfWarnings.OperandNotLiteralOrCellRef,
+                [Subject(twin.UnreadContent)],
+                location);
+        }
     }
 }

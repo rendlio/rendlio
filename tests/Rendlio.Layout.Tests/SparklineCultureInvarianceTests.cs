@@ -59,7 +59,7 @@ public sealed class SparklineCultureInvarianceTests
             SparklineGroup first = CfRun.Of(CfFixtureNames.SparklineLine).Sheet.SparklineGroups[0];
             first.LineWeightPt.ShouldBe(1.75);
 
-            IReadOnlyList<IrOp> ops = SparklinePlot.Build(
+            IReadOnlyList<IrOp> ops = SparklineProbe.Build(
                 first,
                 [1d, 2d, 3d],
                 SparklineProbe.Box);
@@ -74,9 +74,9 @@ public sealed class SparklineCultureInvarianceTests
     public void The_option_families_are_read_the_same_under_any_culture(string culture)
     {
         // §9.1's text-valued attributes, which a casing or comparison done under the ambient culture
-        // would move: `@type` (`column`, `stacked`), `@displayEmptyCellsAs` (`gap`, `span`) and the
-        // `@minAxisType`/`@maxAxisType` family that decides `StatesUnreadOptions`. tr-TR is the arm
-        // that can break them, and each of those words carries an `i`, an `a` or both.
+        // would move: `@type` (`column`, `stacked`), `@displayEmptyCellsAs` (`gap`, `span`),
+        // `@minAxisType` and `@maxAxisType` (`individual`, `custom`), and the two numbers beside them.
+        // tr-TR is the arm that can break the words, each with an `i`, an `a` or both.
         string invariant = Options();
         InCulture(culture, () => Options().ShouldBe(invariant));
     }
@@ -116,7 +116,7 @@ public sealed class SparklineCultureInvarianceTests
             {
                 text.Append(CultureInfo.InvariantCulture, $"{fixture} {group.Type} {group.EmptyCells} ");
                 text.Append(CultureInfo.InvariantCulture, $"w={group.LineWeightPt:R} ");
-                text.Append(CultureInfo.InvariantCulture, $"unread={group.StatesUnreadOptions} ");
+                text.Append(CultureInfo.InvariantCulture, $"{group.MinAxis} {group.ManualMin:R} {group.MaxAxis} {group.ManualMax:R} ");
                 text.Append(CultureInfo.InvariantCulture, $"marks={group.HasPointMarks} axis={group.DisplayXAxis}\n");
             }
         }

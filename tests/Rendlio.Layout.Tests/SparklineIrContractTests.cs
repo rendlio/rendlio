@@ -29,12 +29,13 @@ public sealed class SparklineIrContractTests
     [InlineData(CfFixtureNames.SparklineLine)]
     [InlineData(CfFixtureNames.SparklineColumn)]
     [InlineData(CfFixtureNames.SparklineWinLoss)]
+    [InlineData(CfFixtureNames.SparklineAxes)]
     [InlineData(CfFixtureNames.SparklineUnsupported)]
     public void Every_op_a_committed_fixture_draws_satisfies_the_ir_validator(string fixture)
     {
-        // FS-08 §7's gate, over the real workbooks rather than over a hand-built group: the four
+        // FS-08 §7's gate, over the real workbooks rather than over a hand-built group: the five
         // fixtures between them carry all three types, both sign cases, the exact zero, the gap and
-        // span arms, the marker ladder and the axis.
+        // span arms, the marker ladder and every kind of axis.
         IReadOnlyList<(string Host, IReadOnlyList<IrOp> Ops)> drawn = SparklineProbe.Drawn(fixture);
         drawn.ShouldNotBeEmpty();
 
@@ -124,7 +125,7 @@ public sealed class SparklineIrContractTests
 
         foreach (SparklineType type in Enum.GetValues<SparklineType>())
         {
-            IReadOnlyList<IrOp> ops = SparklinePlot.Build(
+            IReadOnlyList<IrOp> ops = SparklineProbe.Build(
                 SparklineProbe.Group(type),
                 [1d, -2d, 3d, 0d, 5d, 4d],
                 box);
@@ -144,7 +145,7 @@ public sealed class SparklineIrContractTests
         foreach (double weight in new[] { 0d, -3d, double.NaN, double.PositiveInfinity, 1584.1, 1e39, 1e300 })
         {
             SparklineGroup group = SparklineProbe.Group(SparklineType.Line) with { LineWeightPt = weight };
-            IReadOnlyList<IrOp> ops = SparklinePlot.Build(group, [1d, 2d, 3d], SparklineProbe.Box);
+            IReadOnlyList<IrOp> ops = SparklineProbe.Build(group, [1d, 2d, 3d], SparklineProbe.Box);
 
             IrProbe.Validate(ops).ShouldBeEmpty($"lineWeight={weight}");
             ops.OfType<IrStrokePathOp>().Single().WidthPt
@@ -189,7 +190,7 @@ public sealed class SparklineIrContractTests
         {
             Should.Throw<ArgumentOutOfRangeException>(() => SparklineBox.PlotArea(bad));
             Should.Throw<ArgumentOutOfRangeException>(
-                () => SparklinePlot.Build(SparklineProbe.Group(SparklineType.Line), [1d, 2d], bad));
+                () => SparklineProbe.Build(SparklineProbe.Group(SparklineType.Line), [1d, 2d], bad));
         }
     }
 
@@ -208,7 +209,7 @@ public sealed class SparklineIrContractTests
         // computed, or the guard above becomes an exception on an ordinary workbook.
         foreach (SparklineType type in Enum.GetValues<SparklineType>())
         {
-            SparklinePlot.Build(SparklineProbe.Group(type), [], SparklineProbe.Box).ShouldBeEmpty();
+            SparklineProbe.Build(SparklineProbe.Group(type), [], SparklineProbe.Box).ShouldBeEmpty();
         }
     }
 
@@ -219,11 +220,15 @@ public sealed class SparklineIrContractTests
         Sheet sheet = CfRun.Of(CfFixtureNames.SparklineLine).Sheet;
         Sparkline sparkline = sheet.SparklineGroups[0].Sparklines[0];
 
-        Should.Throw<ArgumentNullException>(() => SparklinePlot.Build(null!, [1d], SparklineProbe.Box));
-        Should.Throw<ArgumentNullException>(() => SparklinePlot.Build(group, null!, SparklineProbe.Box));
-        Should.Throw<ArgumentNullException>(() => SparklineValues.Of(null!, sheet, [sheet]));
-        Should.Throw<ArgumentNullException>(() => SparklineValues.Of(sparkline, null!, [sheet]));
-        Should.Throw<ArgumentNullException>(() => SparklineValues.Of(sparkline, sheet, null!));
+        var series = SparklineSeries.InOrder(group, [new SparklineValue(1d)]);
+        var values = new SparklineValues(sheet, [sheet]);
+
+        Should.Throw<ArgumentNullException>(() => SparklinePlot.Build(null!, series, null, SparklineProbe.Box));
+        Should.Throw<ArgumentNullException>(() => SparklinePlot.Build(group, null!, null, SparklineProbe.Box));
+        Should.Throw<ArgumentNullException>(() => new SparklineValues(null!, [sheet]));
+        Should.Throw<ArgumentNullException>(() => new SparklineValues(sheet, null!));
+        Should.Throw<ArgumentNullException>(() => values.Of(null!, sparkline, out _));
+        Should.Throw<ArgumentNullException>(() => values.Of(group, null!, out _));
     }
 
     /// <summary>Asserts a coordinate is within <paramref name="slack"/> of a closed interval.</summary>

@@ -40,15 +40,22 @@ internal sealed class CfSheetValues
     /// <returns>The value.</returns>
     internal CellValue At(CellRef cell)
     {
-        int at = BinarySearch(_rows.Count, index => _rows[index].Index1.CompareTo(cell.Row1));
-        if (at < 0)
+        if (RowAt(cell.Row1) is not Row row)
         {
             return CellValue.Blank.Instance;
         }
 
-        IReadOnlyList<Cell> cells = _rows[at].Cells;
+        IReadOnlyList<Cell> cells = row.Cells;
         int column = BinarySearch(cells.Count, index => cells[index].Ref.Col1.CompareTo(cell.Col1));
         return column < 0 ? CellValue.Blank.Instance : cells[column].Value;
+    }
+
+    /// <summary>The row the sheet states at an index, or null for one it does not.</summary>
+    /// <param name="row1">The row, counted from 1.</param>
+    internal Row? RowAt(int row1)
+    {
+        int at = BinarySearch(_rows.Count, index => _rows[index].Index1.CompareTo(row1));
+        return at < 0 ? null : _rows[at];
     }
 
     /// <summary>Index of the entry <paramref name="compare"/> reports as equal, or −1.</summary>

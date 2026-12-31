@@ -45,9 +45,9 @@ FS-04 §1 names, so a single forward read has to get all of them right at once.
 | block 4 `colorScale` `cfvo type="formula"` | §4: `@val="42"` resolves to a number and states no formula; `@val="A1+1"` does not resolve, and since RE-1177 its text reaches `Cfvo.Formula` verbatim instead of being dropped. The null `Val` is still what FS-04 keys W2501 on — what changed is that the text §4 has to hand the engine is now in the model beside it |
 | sheet `extLst`, sparkline `ext` | a uri FS-04 §1 does not name: left alone, no carrier entry. The uri is the decoy's whole job; the `x14:sparklineGroup` inside it is there because an empty `x14:sparklineGroups` is refused by Excel (§Provenance), and its `xm:sqref` is `D1`, outside every `sqref` on the sheet |
 | sheet `extLst`, CF `ext` twin 1 | §1's whole x14 read list — `@minLength="0"`, `@maxLength` **omitted**, `@border`, `@gradient`, `@direction`, `@negativeBarColorSameAsPositive`, `@negativeBarBorderColorSameAsPositive`, `@axisPosition`, three child colours, `autoMin`/`autoMax` |
-| sheet `extLst`, CF `ext` twin 2 | an `x14:iconSet` with `x14:cfIcon` and an `xm:f` cfvo — an element §1 does not read, **named** for FS-04's W2507/W2501 since RE-1177: `CfUnreadX14Content.IconSet`, and not `CfIconList` or `Other`, because Open 14's branch is "an enum, not the subtree" and the walk never descends into the `x14:iconSet` to meet the two things inside it |
+| sheet `extLst`, CF `ext` twin 2 | an `x14:iconSet` with an `xm:f` cfvo and an `x14:cfIcon`, in a rule that states no `@priority` and a set that does not say `@custom`: read into the model whole, and neither a rule of its own nor a custom set (§1, §5.10) |
 | `xm:sqref` after the rules | the range half of §1's twin key, and it arrives **after** the rules it scopes |
-| twin 2 `xm:sqref="E1:E5"` | no classic block addresses `E1:E5`, so no classic rule carries this twin's `@id` — the shape §1's unmatchable-twin case (W2514) is read against. Its content is outside §1's read list as well, so §1's order-of-checks clause has it draw both reports — W2514 for the failed match, W2507/W2501 for the content. The parse only records both facts; the match itself is FS-04's |
+| twin 2 `xm:sqref="E1:E5"` | no classic block addresses `E1:E5`, so no classic rule carries this twin's `@id` — the shape §1's unmatchable-twin case (W2514) is read against. The parse only records it; the match itself is FS-04's |
 
 ### The contamination case, which is the point of the fixture
 
@@ -78,8 +78,7 @@ merge intact.
 
 **And the merge itself is now asserted against this workbook**, from
 `tests/Rendlio.Layout.Tests/CfTwinMergeTests.cs`: twin 1 merges onto the `C1:C10` rule (0 / 90 / 1,
-border, solid, RTL, middle axis) and twin 2 draws W2514 for the failed match and W2501 for its
-content. The fixture stays registered under `F-PARSE-worksheet` — it is still FS-01's parse fixture,
+border, solid, RTL, middle axis) and twin 2 draws W2514 for the failed match. The fixture stays registered under `F-PARSE-worksheet` — it is still FS-01's parse fixture,
 the golden-level pinning of §5.9's bars belongs to `CF/data-bar-x14`, and REG005 credits a fixture
 for being referenced by a test wherever that test lives.
 

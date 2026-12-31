@@ -288,6 +288,8 @@ internal static partial class CfFixtures
         SparklineColumn,
         SparklineWinLoss,
         SparklineUnsupported,
+        SparklineAxes,
+        IconSetsNewer,
     ];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
@@ -353,6 +355,10 @@ internal static partial class CfFixtures
         // FS-04 §9's four, built by the partial half of this type in CfFixtures.Sparklines.cs.
         SparklineLine or SparklineColumn or SparklineWinLoss or SparklineUnsupported =>
             BuildSparkline(fixture),
+
+        // FS-04 §9.4's axes and §5.10's newer icon sets, each in a file of its own.
+        SparklineAxes => BuildSparklineAxes(),
+        IconSetsNewer => BuildIconSetsNewer(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
@@ -3053,7 +3059,7 @@ internal static partial class CfFixtures
     /// <para>Rows 21–29 are one shape each: the <c>@gte</c> boundary set and clear over a value
     /// equal to a threshold, <c>@reverse</c>, <c>@showValue</c> clear and set, a row of the value
     /// classes §5.10 gives no icon, the unknown name of W2508, a cfvo count the set does not have, and
-    /// the <c>x14:cfIcon</c> twin whose classic half still renders (W2507).</para>
+    /// the <c>x14:iconSet</c> twin without a priority, which changes nothing.</para>
     /// </remarks>
     private static readonly IconRule[] IconRules =
     [
@@ -3124,9 +3130,9 @@ internal static partial class CfFixtures
     /// <c>dxfs</c> record that <c>cf-blocks-parse-refusal.md</c> §4.2 measured desktop Excel
     /// refusing a package for missing.</para>
     /// <para>The last row's <c>extLst</c> carries §1's classic twin key, and the sheet's own
-    /// <c>extLst</c> the x14 half: an <c>x14:cfRule</c> holding an <c>x14:cfIcon</c>, which §1's
-    /// read list does not name. That is the whole of what the row is for — the rule keeps
-    /// rendering from its classic <c>@iconSet</c> and the report says so (W2507).</para>
+    /// <c>extLst</c> the x14 half: an <c>x14:cfRule</c> without a priority that names an icon of its
+    /// own. That is the whole of what the row is for: as in Excel, the rule keeps its classic icons
+    /// (§1), and there is nothing to report.</para>
     /// </remarks>
     private static byte[] BuildIconSetsAll()
     {
@@ -3237,13 +3243,10 @@ internal static partial class CfFixtures
     /// <remarks>
     /// <para>The <c>x14:cfIcon</c> is the fixture's subject and the <c>x14:cfvo</c> beside it is
     /// what makes the element well-formed — <c>CT_ConditionalFormattingIconSet</c> requires its
-    /// value objects before the icons. Neither is on §1's read list, so the twin merges (its id and
-    /// <c>xm:sqref</c> both agree with the classic rule) and then routes its unread content to
-    /// §5.10's W2507 rather than to §4's W2501.</para>
+    /// value objects before the icons. The rule states no <c>@priority</c>, so §1 makes it no rule of
+    /// its own, and nothing is taken from it.</para>
     /// <para><c>iconId="0"</c> against a different set's name is the shape a real custom list has:
-    /// a position of the classic set replaced by a glyph borrowed from another one. Rendlio renders
-    /// none of it — the classic <c>@iconSet</c> is what draws — and the report says which set it
-    /// used.</para>
+    /// a position of the classic set replaced by a glyph borrowed from another one.</para>
     /// </remarks>
     private static string IconCustomExtensionList() => string.Create(
         CultureInfo.InvariantCulture,

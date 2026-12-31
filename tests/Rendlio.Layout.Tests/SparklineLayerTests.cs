@@ -6,7 +6,7 @@ namespace Rendlio.Layout.Tests;
 
 /// <summary>
 /// FS-04 §9.6 — what a sheet's sparklines contribute to the compat report, and which of them are
-/// drawn — asserted against <c>spec/fixtures/CF/sparkline-unsupported</c> and its three siblings.
+/// drawn — asserted against <c>spec/fixtures/CF/sparkline-unsupported</c> and its siblings.
 /// </summary>
 public sealed class SparklineLayerTests
 {
@@ -54,26 +54,17 @@ public sealed class SparklineLayerTests
     [Fact]
     public void The_refusals_are_unsupported_and_the_sparkline_beside_them_is_still_drawn()
     {
-        // §9.6's two unsupported causes over CF/sparkline-unsupported's five groups, and the control
-        // that makes the refusals per-sparkline rather than per-sheet.
+        // §9.6's two unsupported causes among CF/sparkline-unsupported's five groups: H2 names a defined
+        // name and H3 a sheet the workbook does not hold. The refusals are per sparkline, not per sheet.
         IReadOnlyList<FeatureEntry> entries = Report(CfFixtureNames.SparklineUnsupported);
 
-        FeatureEntry drawn = entries.Single(static entry =>
-            entry.Id == Features.F_CF_SparklineLine && entry.Status == FeatureStatus.Approximated);
-        drawn.Count.ShouldBe(1);
-        drawn.Locations.ShouldHaveSingleItem().Ref.ShouldBe("H1");
+        Hosts(Features.F_CF_SparklineLine, FeatureStatus.Approximated).ShouldBe(["H1", "H4"]);
+        Hosts(Features.F_CF_SparklineLine, FeatureStatus.Unsupported).ShouldBe(["H2", "H3"]);
+        Hosts(Features.F_CF_SparklineColumn, FeatureStatus.Approximated).ShouldBe(["H5"]);
+        entries.Count.ShouldBe(3);
 
-        // H2 (a defined name), H3 (a sheet the workbook does not hold) and H4 (@rightToLeft) are all
-        // line groups; H5 is the column group that states three unread options at once.
-        FeatureEntry refusedLines = entries.Single(static entry =>
-            entry.Id == Features.F_CF_SparklineLine && entry.Status == FeatureStatus.Unsupported);
-        refusedLines.Count.ShouldBe(3);
-        refusedLines.Locations.Select(static location => location.Ref).ShouldBe(["H2", "H3", "H4"]);
-
-        FeatureEntry refusedColumn = entries.Single(static entry =>
-            entry.Id == Features.F_CF_SparklineColumn && entry.Status == FeatureStatus.Unsupported);
-        refusedColumn.Count.ShouldBe(1);
-        refusedColumn.Locations.ShouldHaveSingleItem().Ref.ShouldBe("H5");
+        IEnumerable<string?> Hosts(string id, FeatureStatus status) =>
+            entries.Single(entry => entry.Id == id && entry.Status == status).Locations.Select(static location => location.Ref);
     }
 
     [Fact]
@@ -83,34 +74,7 @@ public sealed class SparklineLayerTests
         // paint site. SparklineCell's own remarks turn on this — a paint site holding one never
         // re-decides whether to draw it.
         IReadOnlyList<SparklineCell> plan = Plan(CfFixtureNames.SparklineUnsupported);
-        plan.ShouldHaveSingleItem().Host.ToA1().ShouldBe("H1");
-    }
-
-    [Fact]
-    public void An_unread_option_is_reported_before_the_range_is_even_resolved()
-    {
-        // The order §9.6's implementation states, asserted where it is visible. A group that states
-        // an unread option is refused whatever its xm:f resolves to, so a group with BOTH faults
-        // must report the option and not the range — reporting the range would name a cause the
-        // reader could fix without changing the outcome.
-        //
-        // On its own sheet, deliberately. FS-09 keeps the FIRST non-null detail per (feature,
-        // status) aggregate, so on CF/sparkline-unsupported — where three line sparklines are
-        // refused for two different causes — the aggregate's detail is whichever the walk reached
-        // first, and no assertion over it could tell the two orders apart.
-        Sheet sheet = SheetWith(
-            CfSheet.OfNumbers(("A1", 1d)),
-            Line(new Sparkline(new CellRef(1, 8), null, null, "SparkRange")) with
-            {
-                StatesUnreadOptions = true,
-            });
-
-        var builder = new ReportBuilder(CfRun.Messages);
-        SparklineLayer.Plan(sheet, [sheet], builder).ShouldBeEmpty();
-
-        FeatureEntry refused = Sparklines(CfRun.Seal(builder)).ShouldHaveSingleItem();
-        refused.Status.ShouldBe(FeatureStatus.Unsupported);
-        refused.Detail.ShouldBe(SparklineLayer.UnreadOptionsDetail);
+        plan.Select(static cell => cell.Host.ToA1()).ShouldBe(["H1", "H4", "H5"]);
     }
 
     [Fact]
@@ -146,8 +110,7 @@ public sealed class SparklineLayerTests
                 ShowLast: false,
                 ShowNegative: false,
                 DisplayXAxis: false,
-                StatesUnreadOptions: false,
-                SparklineColors.None,
+                        SparklineColors.None,
                 [new Sparkline(new CellRef(1, 8), null, Range(1, 1, 1, 6), "A1:F1")]));
 
         var builder = new ReportBuilder(CfRun.Messages);
@@ -157,7 +120,7 @@ public sealed class SparklineLayerTests
         entry.Status.ShouldBe(FeatureStatus.Approximated);
         entry.Count.ShouldBe(1);
 
-        SparklinePlot.Build(cell.Group, cell.Values, new IrRect(0d, 0d, 100d, 50d)).ShouldBeEmpty();
+        SparklineProbe.Build(cell, new IrRect(0d, 0d, 100d, 50d)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -169,31 +132,25 @@ public sealed class SparklineLayerTests
             CfSheet.OfNumbers(("A1", 10d), ("B1", 20d), ("C1", 30d)),
             Line(new Sparkline(new CellRef(1, 8), null, Range(1, 1, 1, 3), "A1:C1")));
 
-        SparklineLayer.Plan(sheet, [sheet], new ReportBuilder(CfRun.Messages))
-            .ShouldHaveSingleItem()
-            .Values
-            .ShouldBe([10d, 20d, 30d]);
+        SparklineProbe.Values(Only(sheet)).ShouldBe([10d, 20d, 30d]);
     }
 
     [Fact]
-    public void Only_a_number_contributes_a_point_and_every_other_value_class_is_empty()
+    public void A_cell_without_a_number_is_zero_or_one_and_an_empty_one_or_na_is_no_value()
     {
-        // §9.3's classification, which is deliberately not a coercion: a boolean read as 1 or a
-        // numeric string read as its digits would be this module inventing one the section does not
-        // state. The nulls here are what @displayEmptyCellsAs then decides the meaning of.
+        // §9.3, measured: every text is zero, one of digits too, and every error but #N/A.
         Sheet source = CfSheet.Of(
             ("A1", new CellValue.Number(7d)),
             ("B1", new CellValue.Text(RichText.Plain("12"))),
             ("C1", new CellValue.Boolean(true)),
             ("D1", new CellValue.Error(CellError.Div0)),
-            ("F1", new CellValue.Number(-2d)));
+            ("E1", new CellValue.Boolean(false)),
+            ("F1", new CellValue.Error(CellError.NA)),
+            ("H1", new CellValue.Number(-2d)));
 
-        Sheet sheet = SheetWith(source, Line(new Sparkline(new CellRef(1, 8), null, Range(1, 1, 1, 6), "A1:F1")));
+        Sheet sheet = SheetWith(source, Line(new Sparkline(new CellRef(1, 9), null, Range(1, 1, 1, 8), "A1:H1")));
 
-        SparklineLayer.Plan(sheet, [sheet], new ReportBuilder(CfRun.Messages))
-            .ShouldHaveSingleItem()
-            .Values
-            .ShouldBe([7d, null, null, null, null, -2d]);
+        SparklineProbe.Values(Only(sheet)).ShouldBe([7d, 0d, 1d, 0d, 0d, null, null, -2d]);
     }
 
     [Fact]
@@ -216,10 +173,7 @@ public sealed class SparklineLayerTests
         // And a sheet by that name in the workbook makes the same sparkline drawable, which is what
         // proves the refusal is the lookup's and not the parse's.
         Sheet named = CfSheet.OfNumbers(("A1", 5d)) with { Name = "Absent" };
-        SparklineLayer.Plan(sheet, [sheet, named], new ReportBuilder(CfRun.Messages))
-            .ShouldHaveSingleItem()
-            .Values
-            .ShouldBe([5d, null, null, null, null, null]);
+        SparklineProbe.Values(Only(sheet, named)).ShouldBe([5d, null, null, null, null, null]);
     }
 
     [Fact]
@@ -251,7 +205,7 @@ public sealed class SparklineLayerTests
         IReadOnlyList<SparklineCell> drawn = SparklineLayer.Plan(sheet, [sheet], builder);
 
         drawn.Select(static cell => cell.Host.Row1).ShouldBe([1, 2, 4]);
-        drawn.Sum(static cell => cell.Values.Count).ShouldBe(1_000_020);
+        drawn.Sum(static cell => cell.Series.Points.Count).ShouldBe(1_000_020);
         FeatureEntry refused = Sparklines(CfRun.Seal(builder)).Single(static entry => entry.Status == FeatureStatus.Unsupported);
         refused.Detail.ShouldBe(SparklineLayer.TooManyCellsDetail);
         refused.Count.ShouldBe(1);
@@ -268,7 +222,7 @@ public sealed class SparklineLayerTests
         // and would do it while every assertion above this one still passed, since every one of
         // them drives Plan.
         //
-        // Measured over all four committed fixtures rather than one, because the two statuses and
+        // Measured over all the committed fixtures rather than one, because the two statuses and
         // the three ids are what a re-grading could move and no single fixture carries them all.
         foreach (string fixture in All)
         {
@@ -326,7 +280,12 @@ public sealed class SparklineLayerTests
     }
 
     private static IReadOnlyList<string> Drawable =>
-        [CfFixtureNames.SparklineLine, CfFixtureNames.SparklineColumn, CfFixtureNames.SparklineWinLoss];
+    [
+        CfFixtureNames.SparklineLine,
+        CfFixtureNames.SparklineColumn,
+        CfFixtureNames.SparklineWinLoss,
+        CfFixtureNames.SparklineAxes,
+    ];
 
     private static IReadOnlyList<string> All => [.. Drawable, CfFixtureNames.SparklineUnsupported];
 
@@ -341,7 +300,6 @@ public sealed class SparklineLayerTests
         ShowLast: false,
         ShowNegative: false,
         DisplayXAxis: false,
-        StatesUnreadOptions: false,
         SparklineColors.None,
         sparklines);
 
@@ -350,6 +308,9 @@ public sealed class SparklineLayerTests
 
     private static CellRange Range(int fromRow, int fromColumn, int toRow, int toColumn) =>
         new(new CellRef(fromRow, fromColumn), new CellRef(toRow, toColumn));
+
+    private static SparklineCell Only(Sheet sheet, params Sheet[] others) =>
+        SparklineLayer.Plan(sheet, [sheet, .. others], new ReportBuilder(CfRun.Messages)).ShouldHaveSingleItem();
 
     private static IReadOnlyList<SparklineCell> Plan(string fixture)
     {

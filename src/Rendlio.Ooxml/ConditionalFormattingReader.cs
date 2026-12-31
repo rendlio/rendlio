@@ -286,6 +286,11 @@ internal sealed class ConditionalFormattingReader
     {
         var pending = new List<CfRuleExtension>();
         List<CellRange> ranges = [];
+        bool pivot = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("pivot"),
+            "x14:conditionalFormatting/@pivot",
+            _report,
+            location);
 
         Children(reader, () =>
         {
@@ -306,7 +311,13 @@ internal sealed class ConditionalFormattingReader
 
         foreach (CfRuleExtension entry in pending)
         {
-            _extensions.Add(entry with { Ranges = ranges });
+            _extensions.Add(entry with { Ranges = ranges, Pivot = pivot });
+        }
+
+        if (ranges.Count == 0 && pending.Any(static entry => entry.Priority is not null))
+        {
+            // Rules of their own, as in ReadBlock. A twin without its cells keeps the classic rule's.
+            Dropped(location);
         }
     }
 
@@ -315,18 +326,34 @@ internal sealed class ConditionalFormattingReader
     {
         string? id = reader.GetAttribute("id");
         CfRuleType? type = RuleTypeOf(reader.GetAttribute("type"), "x14:cfRule/@type", location);
+        // Measured: zero and a negative priority count here, where Excel does not ask for a positive one.
+        string? stated = reader.GetAttribute("priority");
+        int? priority = int.TryParse(stated, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number)
+            ? number
+            : XmlAttributes.ReadIndex(stated, "x14:cfRule/@priority", _report, location);
+        bool stopIfTrue = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("stopIfTrue"),
+            "x14:cfRule/@stopIfTrue",
+            _report,
+            location);
 
         CfDataBarExtension? bar = null;
+        IconSetSpec? icons = null;
         CfUnreadX14Content unread = CfUnreadX14Content.None;
         Children(reader, () =>
         {
+            if (type == CfRuleType.IconSet && Named(reader, OoxmlNamespaces.SpreadsheetMlX14, IconSetElement))
+            {
+                icons = ReadExtensionIconSet(reader, location);
+                return true;
+            }
+
             if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, DataBarElement))
             {
-                // §1 reads exactly one x14 child. "Any other x14-only rule content" — an
-                // x14:iconSet, an x14:colorScale, an x14:cfIcon list — is named for FS-04's
-                // W2507/W2501 and nothing is emitted here. Named at the level this walk reaches
-                // and no deeper: Open 14's branch is an enum over the element, "not the subtree",
-                // so an x14:iconSet is that and its own children are never looked at.
+                // "Any other x14-only rule content" — an x14:colorScale, an x14:dxf, an x14:iconSet in
+                // a rule of another type — is named for FS-04's W2501 and nothing is emitted here. Named
+                // at the level this walk reaches and no deeper: Open 14's branch is an enum over the
+                // element, "not the subtree".
                 unread |= UnreadKindOf(reader);
                 return false;
             }
@@ -345,7 +372,70 @@ internal sealed class ConditionalFormattingReader
         // declines is the pair, whole, and that is Open 13's occurrence, raised where the decision
         // is (CfTwinMerge.Apply). The entry comes back with Open 13's answer, at the merge and not
         // here: this front cannot see whether the twin matches a rule at all.
-        return new CfRuleExtension(id, type, [], bar, unread);
+        return new CfRuleExtension(id, type, [], bar, unread)
+        {
+            Priority = priority,
+            StopIfTrue = stopIfTrue,
+            IconSet = icons,
+        };
+    }
+
+    /// <summary>One <c>x14:iconSet</c> (FS-04 §1, §5.10).</summary>
+    /// <remarks>
+    /// Its thresholds are the text of an <c>xm:f</c>, a bare number among them for every type but
+    /// <c>formula</c>. A <c>num</c> that names a cell instead is what a <c>formula</c> is, and takes its way.
+    /// </remarks>
+    private IconSetSpec ReadExtensionIconSet(XmlReader reader, ReportLocation location)
+    {
+        const string path = "x14:iconSet";
+
+        string setName = reader.GetAttribute(IconSetAttribute) ?? DefaultIconSet;
+        bool showValue = XmlAttributes.ReadBoolean(
+            reader.GetAttribute("showValue"),
+            path + "/@showValue",
+            _report,
+            location,
+            fallback: true);
+        bool reverse = XmlAttributes.ReadBoolean(reader.GetAttribute("reverse"), path + "/@reverse", _report, location);
+        bool custom = XmlAttributes.ReadBoolean(reader.GetAttribute("custom"), path + "/@custom", _report, location);
+
+        var cfvos = new List<Cfvo>();
+        var customIcons = new List<CfCustomIcon>();
+        CfUnreadX14Content ignored = CfUnreadX14Content.None;
+        bool discarded = false;
+        Children(reader, () =>
+        {
+            if (Named(reader, OoxmlNamespaces.SpreadsheetMlX14, ValueObjectElement))
+            {
+                Cfvo cfvo = ReadValueObject(
+                    reader,
+                    path + "/x14:cfvo",
+                    location,
+                    extension: true,
+                    ref ignored,
+                    ref discarded);
+                cfvos.Add(cfvo.Formula is string text && NumberOf(text) is double number
+                    ? cfvo with { Val = number, Formula = null }
+                    : cfvo is { Type: CfvoType.Num, Formula: not null } ? cfvo with { Type = CfvoType.Formula } : cfvo);
+                return true;
+            }
+
+            if (Named(reader, OoxmlNamespaces.SpreadsheetMlX14, CustomIconElement))
+            {
+                customIcons.Add(new CfCustomIcon(
+                    reader.GetAttribute(IconSetAttribute) ?? string.Empty,
+                    XmlAttributes.ReadIndex(reader.GetAttribute("iconId"), path + "/x14:cfIcon/@iconId", _report, location)));
+            }
+
+            return false;
+        });
+
+        // Measured: the icons count only in a set that says it is a custom one.
+        return new IconSetSpec(setName, cfvos, showValue, reverse)
+        {
+            Newer = true,
+            CustomIcons = custom ? customIcons : null,
+        };
     }
 
     /// <summary>

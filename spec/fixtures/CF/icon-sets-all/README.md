@@ -66,7 +66,7 @@ which the walk never reads because its `i == 0` clause answers true on its own.
 | 26 | `3Symbols` | the value classes §5.10 gives no icon |
 | 27 | `7Bogus` | an unknown set name — the traffic lights, and **W2508** |
 | 28 | `4Rating` | three cfvos against four icons |
-| 29 | `3Symbols2` | an `x14:cfIcon` twin — **W2507**, `F-CF-icon-custom` approximated, classic set still rendered |
+| 29 | `3Symbols2` | an `x14:iconSet` twin without a priority: it changes nothing |
 
 ### Rows 21 and 22 — the `gte` boundary
 
@@ -107,19 +107,17 @@ Three value objects against `4Rating`'s four icons. The position without one is 
 the scale: one bar for the 0 in `A28`, four for every other cell. That is Excel's page for these bytes
 (FS-04 §5.10).
 
-### Row 29 — the custom-icon twin
+### Row 29 — a twin that states no priority
 
 The classic rule carries `extLst/ext[@uri="{B025F937-…}"]/x14:id`, and the sheet's own `extLst`
 holds the x14 half: an `x14:cfRule` of the same id and `xm:sqref`, whose `x14:iconSet` states an
-`x14:cfIcon`. Neither the icon list nor the `xm:f` cfvo beside it is on FS-04 §1's read list, so §1's
-merge matches the twin and routes its unread content to §5.10 — **W2507**, `F-CF-icon-custom`
-`approximated` — while the rule keeps rendering from its classic `@iconSet`. The flag changes what
-the report says, not what is drawn: `A29..E29` draw `3Symbols2` at `0, 0, 1, 2, 2`.
+`x14:cfIcon`. It has no `@priority`, so it is no rule of its own, and Excel takes nothing from the twin of an
+icon set (FS-04 §1): `A29..E29` draw `3Symbols2` at `0, 0, 1, 2, 2`, on Excel's page and here. The rules that
+do state one are in `CF/icon-sets-newer`.
 
 ## Ground truth
 
-FS-04 §5.10, W2507's and W2508's rows in the Warning-codes table, and the `F-CF-icon-set` and
-`F-CF-icon-custom` registry entries. The glyphs are `spec/icons/cf-icons.json`, whose `README.md` says how
+FS-04 §5.10, W2508's row in the Warning-codes table, and the `F-CF-icon-set` registry entry. The glyphs are `spec/icons/cf-icons.json`, whose `README.md` says how
 they were made. Targeted assertions in `tests/Rendlio.Layout.Tests/IconSetsAllFixtureTests.cs`; the
 semantics on their own in `CfIconSelectionTests` and the box in `CfIconBoxTests`.
 
@@ -160,8 +158,7 @@ it.
 - `C26`, `D26` and `E26` render no icon; `A26` and `B26` do.
 - **W2508** (info) fires four times, for rows 18, 19, 20 and 27, each with the name the file states.
 - Nothing is raised for row 28.
-- **W2507** fires once, at `Icons!A29:E29`, naming `3Symbols2`; `F-CF-icon-custom` is recorded
-  `approximated`, count 1; and row 29 still draws `3Symbols2`.
+- Nothing is raised for row 29, which draws `3Symbols2`, and `F-CF-icon-custom` has no entry.
 - `F-CF-icon-set` is recorded `rendered`, count **29**, with no detail.
 
 ## Against Excel's page

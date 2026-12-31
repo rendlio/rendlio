@@ -28,10 +28,16 @@ internal static class CfFixtureNames
     internal const string SparklineWinLoss = "CF/sparkline-winloss";
 
     /// <summary>
-    /// FS-04 §9.6's <c>unsupported</c> fixture — four refusals and one ordinary sparkline beside
+    /// FS-04 §9.6's <c>unsupported</c> fixture — two refusals and three drawn sparklines beside
     /// them as the control.
     /// </summary>
     internal const string SparklineUnsupported = "CF/sparkline-unsupported";
+
+    /// <summary>FS-04 §9.4's axes: shared and stated ends, dates, right to left, hidden cells.</summary>
+    internal const string SparklineAxes = "CF/sparkline-axes";
+
+    /// <summary>FS-04 §5.10's icon rules of the x14 half: stars, triangles, boxes, sets put together.</summary>
+    internal const string IconSetsNewer = "CF/icon-sets-newer";
 
     /// <summary>
     /// FS-04 §5.9 — the classic path's geometry: 10/90 bars, a negative bar, the minimum value's

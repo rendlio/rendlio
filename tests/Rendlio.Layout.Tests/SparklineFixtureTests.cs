@@ -309,8 +309,8 @@ public sealed class SparklineFixtureTests
         SparklineCell fifth = cells.Single(static cell => cell.Host.ToA1() == "H5");
 
         fourth.Group.ShouldBeSameAs(fifth.Group);
-        fourth.Values.ShouldBe([5d, 15d, 10d, 20d, 12d, 25d]);
-        fifth.Values.ShouldBe([25d, 12d, 20d, 10d, 15d, 5d]);
+        SparklineProbe.Values(fourth).ShouldBe([5d, 15d, 10d, 20d, 12d, 25d]);
+        SparklineProbe.Values(fifth).ShouldBe([25d, 12d, 20d, 10d, 15d, 5d]);
 
         IReadOnlyList<double> up = [.. Ops(fourth).OfType<IrStrokePathOp>().Single().Path.Select(static s => s.Args[1])];
         IReadOnlyList<double> down = [.. Ops(fifth).OfType<IrStrokePathOp>().Single().Path.Select(static s => s.Args[1])];
@@ -342,7 +342,7 @@ public sealed class SparklineFixtureTests
     }
 
     private static IReadOnlyList<IrOp> Ops(SparklineCell cell) =>
-        SparklinePlot.Build(cell.Group, cell.Values, Box);
+        SparklineProbe.Build(cell, Box);
 
     private static IReadOnlyList<SparklineCell> Plan(string fixture)
     {

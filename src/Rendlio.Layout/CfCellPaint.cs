@@ -120,6 +120,10 @@ internal static class CfCellPaint
         double fontSizePt)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        if (plan.IconId == CfIconSelection.NoIcon)
+        {
+            return [];
+        }
 
         IrRect box = CfIconBox.Of(cell, alignment, !plan.Icons.ShowValue, fontSizePt);
         IrRect shown = CfIconBox.Shown(cell);

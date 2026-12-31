@@ -53,6 +53,27 @@ public enum SparklineEmptyCells
 }
 
 /// <summary>
+/// Where one end of a sparkline's value axis comes from — FS-04 §9.1's <c>@minAxisType</c> and
+/// <c>@maxAxisType</c>, each end by itself.
+/// </summary>
+public enum SparklineAxisEnd
+{
+    /// <summary>The sparkline's own lowest or highest value. The default.</summary>
+    Individual,
+
+    /// <summary>The lowest or highest value of all sparklines of the group.</summary>
+    Group,
+
+    /// <summary>The number the group states in <c>@manualMin</c> or <c>@manualMax</c>.</summary>
+    Custom,
+}
+
+/// <summary>The cells a group's date axis takes its dates from — FS-04 §9.1's <c>xm:f</c> of the group.</summary>
+/// <param name="SheetName">The sheet, or <see langword="null"/> for the sparklines' own.</param>
+/// <param name="Source">The range, or <see langword="null"/> when the reference is outside §9.1's grammar.</param>
+public sealed record SparklineDates(string? SheetName, CellRange? Source);
+
+/// <summary>
 /// The eight <c>x14:sparklineGroup</c> colour children (FS-04 §9.1), resolved to sRGB by FS-01 §6
 /// before this record is built.
 /// </summary>
@@ -120,9 +141,8 @@ public sealed record Sparkline(
 /// </summary>
 /// <remarks>
 /// <para><b>A group, not a sparkline, is the unit.</b> §9.1's attributes and colours are stated once
-/// per group and apply to each of its <see cref="Sparklines"/>, which is also what makes a group the
-/// unit an axis would be resolved over if §9.4 resolved one across sparklines (it does not — see
-/// <see cref="StatesUnreadOptions"/> and FS-04 Open 35).</para>
+/// per group and apply to each of its <see cref="Sparklines"/>, and an axis the group shares is
+/// resolved over all of them (§9.4).</para>
 /// <para><b>Absence is never ambiguous here.</b> Excel writes an attribute only when it is on, so
 /// every <c>bool</c> below is <see langword="false"/> for an absent attribute and the two scalars
 /// carry §9.1's measured defaults
@@ -141,15 +161,6 @@ public sealed record Sparkline(
 /// <param name="ShowLast"><c>@last</c>: the last point is marked.</param>
 /// <param name="ShowNegative"><c>@negative</c>: points below zero take <see cref="SparklineColors.Negative"/>.</param>
 /// <param name="DisplayXAxis"><c>@displayXAxis</c>: a horizontal axis line is drawn at the baseline (§9.4).</param>
-/// <param name="StatesUnreadOptions">
-/// The group states at least one of the four attribute families FS-04 §9.1 does <b>not</b> read —
-/// a <c>@minAxisType</c>/<c>@maxAxisType</c> other than <c>individual</c>,
-/// <c>@manualMin</c>/<c>@manualMax</c>, <c>@dateAxis</c>, or <c>@rightToLeft</c> (Opens 35–37).
-/// One flag rather than the four values, deliberately: §9.6 makes every one of them the same
-/// outcome — the sparkline is <c>unsupported</c> and not drawn against an axis or a direction the
-/// file states and the marks ignore — and FS-09 keeps one detail per (feature, status) aggregate,
-/// so a per-family value could not reach the report anyway.
-/// </param>
 /// <param name="Colors">The eight colour children, as far as the group states them.</param>
 /// <param name="Sparklines">The group's sparklines, in document order.</param>
 public sealed record SparklineGroup(
@@ -163,10 +174,33 @@ public sealed record SparklineGroup(
     bool ShowLast,
     bool ShowNegative,
     bool DisplayXAxis,
-    bool StatesUnreadOptions,
     SparklineColors Colors,
     IReadOnlyList<Sparkline> Sparklines)
 {
+    /// <summary><c>@minAxisType</c>: where the lower end of the axis comes from.</summary>
+    public SparklineAxisEnd MinAxis { get; init; }
+
+    /// <summary><c>@maxAxisType</c>: where the upper end comes from.</summary>
+    public SparklineAxisEnd MaxAxis { get; init; }
+
+    /// <summary><c>@manualMin</c>, which counts only under <see cref="SparklineAxisEnd.Custom"/>.</summary>
+    public double? ManualMin { get; init; }
+
+    /// <summary><c>@manualMax</c>, which counts only under <see cref="SparklineAxisEnd.Custom"/>.</summary>
+    public double? ManualMax { get; init; }
+
+    /// <summary><c>@dateAxis</c>: the points stand at their dates, not one beside the other (§9.4).</summary>
+    public bool DateAxis { get; init; }
+
+    /// <summary>The group's <c>xm:f</c>, which counts only under <see cref="DateAxis"/>; null when absent.</summary>
+    public SparklineDates? Dates { get; init; }
+
+    /// <summary><c>@rightToLeft</c>: the first point stands at the right.</summary>
+    public bool RightToLeft { get; init; }
+
+    /// <summary><c>@displayHidden</c>: values in hidden rows and columns are points as well (§9.3).</summary>
+    public bool DisplayHidden { get; init; }
+
     /// <summary>FS-04 §9.1's default for <c>@lineWeight</c>, in points.</summary>
     /// <remarks>
     /// Measured, not assumed: the probe stripped the attribute out of a saved part, re-opened it in

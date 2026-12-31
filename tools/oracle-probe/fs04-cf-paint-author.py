@@ -31,6 +31,7 @@ class Sheet:
     def __init__(self, name):
         self.name, self.cells, self.widths, self.heights = name, {}, {}, {}
         self.cf, self.x14, self.spark, self.merges, self.grid, self.prio, self.zoom = [], [], [], [], False, 0, 100
+        self.hidden = set()  # rows
         sheets.append(self)
 
     def put(self, r, c, v=None, s=0):
@@ -78,15 +79,28 @@ class Sheet:
             ''.join('<cfvo type="%s"%s/>' % (t, '' if v is None else ' val="%s"' % v) for t, v, _ in stops),
             ''.join('<color rgb="%s"/>' % c for _, _, c in stops)), 'type="colorScale"')
 
-    def sparkgroup(self, attrs, items, colours=None):
+    def sparkgroup(self, attrs, items, colours=None, dates=None):
         c = dict(Series="FF376092", Negative="FFD00000", Axis="FF000000", Markers="FFD00000",
                  First="FFD00000", Last="FFD00000", High="FFD00000", Low="FFD00000")
         c.update(colours or {})
         c = {k: v for k, v in c.items() if v}
-        self.spark.append('<x14:sparklineGroup %s>%s<x14:sparklines>%s</x14:sparklines></x14:sparklineGroup>' % (
+        here = lambda f: f if '!' in f else '%s!%s' % (self.name, f)
+        self.spark.append('<x14:sparklineGroup %s>%s%s<x14:sparklines>%s</x14:sparklines></x14:sparklineGroup>' % (
             attrs, ''.join('<x14:color%s rgb="%s"/>' % kv for kv in c.items()),
-            ''.join('<x14:sparkline><xm:f>%s!%s</xm:f><xm:sqref>%s</xm:sqref></x14:sparkline>' % (self.name, f, h)
-                    for f, h in items)))
+            '' if dates is None else '<xm:f>%s</xm:f>' % here(dates),
+            ''.join('<x14:sparkline><xm:f>%s</xm:f><xm:sqref>%s</xm:sqref></x14:sparkline>' % (here(f), h) for f, h in items)))
+
+    def newer(self, sqref, name, steps=3, attrs='', icons=(), prio=None):
+        """An icon rule of the x14 half alone; prio 0 states none."""
+        self.prio += 1
+        if isinstance(steps, int):
+            steps = [('percent', 100 * i // steps, '') for i in range(steps)]
+        self.x14.append(
+            '<x14:conditionalFormatting %s><x14:cfRule type="iconSet"%s id="{7D2E4B10-9C57-4A83-B1F0-0E5A%04X%04X}">'
+            '<x14:iconSet iconSet="%s"%s>%s%s</x14:iconSet></x14:cfRule><xm:sqref>%s</xm:sqref></x14:conditionalFormatting>' % (
+                XM, '' if prio == 0 else ' priority="%d"' % (prio or self.prio), sheets.index(self), self.prio, name, attrs,
+                ''.join('<x14:cfvo type="%s"%s><xm:f>%s</xm:f></x14:cfvo>' % (t, x, v) for t, v, x in steps),
+                ''.join('<x14:cfIcon iconSet="%s" iconId="%d"/>' % i for i in icons), sqref))
 
     def cell(self, r, c, v, s):
         ref = col(c) + str(r)
@@ -110,7 +124,8 @@ class Sheet:
         o.append('<sheetData>')
         for r in sorted({k[0] for k in self.cells} | set(self.heights)):
             h = self.heights.get(r)
-            o.append('<row r="%d"%s>' % (r, '' if h is None else ' ht="%s" customHeight="1"' % h))
+            o.append('<row r="%d"%s%s>' % (r, '' if h is None else ' ht="%s" customHeight="1"' % h,
+                                           ' hidden="1"' if r in self.hidden else ''))
             o += [self.cell(r, c, v, s) for (rr, c), (v, s) in sorted(self.cells.items(), key=lambda kv: kv[0]) if rr == r]
             o.append('</row>')
         o.append('</sheetData>')
@@ -857,6 +872,185 @@ for c, (a, b) in enumerate([('~10', '~10'), ('~a', 'a'), ('a~', 'a~'), ('a~', 'a
     s.put(2, c, b)
     s.put(3, c, 'q')
     s.rule('%s1:%s3' % (col(c), col(c)), '', 'type="duplicateValues" dxfId="1"')
+
+
+class Charts:
+    """A sheet of small charts, a case to a row: the data in A:F, the chart in G, its name in I, and the
+    dates of a case, if it has any, in the row below."""
+
+    def __init__(self, name):
+        self.s, self.r = Sheet(name), 0
+        for c in range(1, 7):
+            self.s.widths[c] = 6
+        self.s.widths[7] = self.s.widths[8] = 40
+
+    def row(self, values, height=60):
+        self.r += 1
+        self.s.heights[self.r] = height
+        for c, v in enumerate(values, 1):
+            if v is not None:
+                self.s.put(self.r, c, v)
+        if height > 15:
+            self.s.put(self.r, 7, None, 1)
+        return 'A%d:F%d' % (self.r, self.r)
+
+    def case(self, name, attrs, rows, dates=None):
+        """dates: a list of them, or a range as text."""
+        items = [(self.row(values), 'G%d' % self.r) for values in rows]
+        self.s.put(self.r, 9, name)
+        if isinstance(dates, list):
+            dates = self.row(dates, 15)
+        self.s.sparkgroup(attrs, items, dict(RUNGS, Series='FF376092'), dates)
+
+
+LINE, COLUMN, STACKED = 'type="line" markers="1"' + AXIS, 'type="column"' + AXIS, 'type="stacked" negative="1"' + AXIS
+FIVES, SEVENS, ZEROS = [5] * 6, [7] * 6, [0] * 6
+FALLING = [-v for v in LOW]
+
+
+def ends(low=None, high=None):
+    return ''.join(' %sAxisType="custom" manual%s="%s"' % (k.lower(), k, v) for k, v in (('Min', low), ('Max', high)) if v is not None)
+
+
+# Open 35: one axis for a group, whole and one end alone.
+SHARED = ' minAxisType="group" maxAxisType="group"'
+b = Charts('SpGroup')
+for kind in (COLUMN, LINE):
+    b.case('shared', kind + SHARED, [LOW, HIGH])
+    b.case('shared, one below zero', kind + SHARED, [MIXED, LOW])
+    b.case('shared, both below zero', kind + SHARED, [FALLING, [v - 40 for v in FALLING]])
+    b.case('lower end', kind + ' minAxisType="group"', [LOW, HIGH])
+    b.case('upper end', kind + ' maxAxisType="group"', [LOW, HIGH])
+    b.case('all one number', kind + SHARED, [FIVES, SEVENS])
+    b.case('one without values', kind + SHARED, [LOW, [None] * 6])
+b.case('win and loss', STACKED + SHARED, [MIXED, LOW])
+
+# Open 35: stated ends, with values inside, at, below and above them, and ends that are one number or crossed.
+b = Charts('SpCustom')
+for kind in (COLUMN, LINE):
+    for low, high, values in ((0, 200, LOW), (0, None, LOW), (None, 100, LOW), (30, 200, LOW), (0, 35, LOW), (25, 45, LOW), (-50, 100, LOW),
+                              (None, 0, FALLING), (-80, -5, FALLING), (100, 200, LOW), (20, 100, MIXED), (-100, -5, MIXED), (60, 10, LOW),
+                              (200, None, LOW), (None, 5, LOW), (0, None, FIVES), (5, None, FIVES), (None, 5, FIVES), (5, 5, FIVES),
+                              (None, 10, FIVES), (0, None, ZEROS), (None, 0, ZEROS), (0, 0, ZEROS), (0, None, [-5, -4, -3, -2, -1, 0]),
+                              (None, 0, [5, 4, 3, 2, 1, 0]), (0, 0, LOW)):
+        b.case('%s to %s' % (low, high), kind + ends(low, high), [values])
+b.case('type without a number', COLUMN + ' minAxisType="custom"', [LOW])
+b.case('numbers without the type', COLUMN + ' manualMin="-50" manualMax="200"', [LOW])
+b.case('win and loss', STACKED + ends(0, 200), [MIXED])
+
+# Open 37: from right to left, with a gap, with dates.
+b = Charts('SpRight')
+FIRST_LAST = ' first="1" last="1" rightToLeft="1"'
+SPREAD = [46000 + d for d in (0, 1, 2, 5, 9, 10)]
+b.case('columns', COLUMN + FIRST_LAST, [LOW])
+b.case('line', LINE + FIRST_LAST, [[10, 20, None, 40, 50, 60]])
+b.case('win and loss', STACKED + FIRST_LAST, [MIXED])
+b.case('columns at dates', COLUMN + FIRST_LAST + ' dateAxis="1"', [LOW], SPREAD)
+b.case('line at dates', LINE + FIRST_LAST + ' dateAxis="1"', [LOW], SPREAD)
+
+# Open 36: the unit of a date axis, what a point without a date, twice at a date or out of order does.
+b = Charts('SpDate')
+DATED = ' dateAxis="1" first="1" last="1"'
+JAN = 45658  # 1 January 2025
+days = lambda *d: [None if v is None else v if isinstance(v, (str, tuple)) else JAN + v for v in d]
+for name, dates in [('days', days(0, 1, 2, 5, 9, 10)), ('weeks', days(0, 7, 14, 21, 28, 35)), ('27 days', days(0, 27, 54, 81, 108, 135)),
+                    ('28 days', days(0, 28, 56, 84, 112, 140)), ('first of months', days(0, 31, 59, 90, 120, 151)),
+                    ('last of months', days(30, 58, 89, 119, 150, 180)), ('one pair a day apart', days(0, 31, 59, 90, 120, 121)),
+                    ('quarters', days(0, 90, 181, 273, 365, 455)), ('364 days', days(0, 364, 728, 1092, 1456, 1820)),
+                    ('years', days(0, 365, 730, 1095, 1461, 1826)), ('years and a gap', days(0, 365, 730, 1095, 1461, 3287)),
+                    ('hours', days(0, .1, .2, .3, .4, .5)), ('28 days with hours', days(.75, 28.75, 59, 90, 120, 151)),
+                    ('28 days less an hour', days(.75, 28.7, 59.9, 90.9, 121, 151.9)), ('out of order', days(5, 0, 3, 1, 9, 7)),
+                    ('twice at a date', days(0, 0, 1, 1, 2, 2)), ('all at one', days(3, 3, 3, 3, 3, 3)), ('one without', days(0, 1, None, 3, 4, 5)),
+                    ('one a text', days(0, 1, 'text', 3, 4, 5)), ('one TRUE', days(0, 1, ('b', 1), 3, 4, 5)),
+                    ('one #N/A', days(0, 1, ('e', '#N/A'), 3, 4, 5)), ('none', [None] * 6), ('one alone', days(0, None, None, None, None, None)),
+                    ('serials from 0', [0, 31, 60, 91, 121, 152]), ('below 0', [-61, -31, 0, 31, 60, 91]),
+                    ('last day of 9999', [JAN, JAN + 1, 2958465, None, None, None])]:
+    b.case(name, COLUMN + DATED, [[30, 20, 60, 40, 50, 10]], dates)
+b.case('line', LINE + DATED, [[30, 20, 60, 40, 50, 10]], days(0, 1, 2, 5, 9, 10))
+b.case('line, no value at both ends', LINE + DATED, [[None, 20, 10, 40, 30, None]], days(0, 1, 2, 5, 9, 10))
+b.case('no range of dates', COLUMN + DATED, [LOW])
+b.case('a range without the flag', COLUMN, [LOW], days(0, 1, 2, 5, 9, 10))
+b.case('shared axis, the 600 without a date', COLUMN + DATED + SHARED, [LOW, [1, 2, 3, 4, 5, 600]], days(0, 1, 2, 3, 4, None))
+
+# What a cell without a number counts for, and the first and the last point when they have no value.
+b = Charts('SpKinds')
+for name, v in [('text', 'abc'), ('empty text', '<is><t></t></is>'), ('digits', '55'), ('TRUE', ('b', 1)), ('FALSE', ('b', 0)), ('#N/A', ('e', '#N/A')),
+                ('#DIV/0!', ('e', '#DIV/0!')), ('blank', None)]:
+    for kind in ('type="line" markers="1" low="1"', 'type="column" low="1"', 'type="stacked" low="1"'):
+        for empty in (GAP, ' displayEmptyCellsAs="span"', ''):
+            b.case(name, kind + empty, [[20, 30, v, 40, 50, 60]])
+b.case('#N/A below zero', 'type="line" markers="1" high="1" low="1"', [[-20, -30, ('e', '#N/A'), -40, -50, -60]])
+b.case('no value at both ends', LINE + ' first="1" last="1"', [[None, 20, 10, 40, 30, None]])
+b.case('highest over a hundred times the lowest', 'type="column"' + AXIS, [[1, 20, 50, 80, 110, 150]])
+b.case('markers on columns', 'type="column" markers="1" high="1"' + GAP, [LOW])
+
+# Hidden rows: of the data, of the dates alone, of the data alone, and of a chart that shares its axis.
+hidden, shown = Sheet('SpRows'), Sheet('SpRowsShown')
+for r, (v, d) in enumerate(zip(LOW, SPREAD), 1):
+    for s in (hidden, shown):
+        s.put(r, 1, v)
+        s.put(r, 2, d)
+hidden.hidden = {3}
+b = Charts('SpHide')
+for name, attrs, items, dates in [
+        ('data', COLUMN, ['SpRows!A1:A6'], None), ('data, shown all the same', COLUMN + ' displayHidden="1"', ['SpRows!A1:A6'], None),
+        ('data and dates', COLUMN + DATED, ['SpRows!A1:A6'], 'SpRows!B1:B6'),
+        ('data alone', COLUMN + DATED, ['SpRows!A1:A6'], 'SpRowsShown!B1:B6'),
+        ('dates alone', COLUMN + DATED, ['SpRowsShown!A1:A6'], 'SpRows!B1:B6')]:
+    b.row([])
+    b.s.put(b.r, 9, name)
+    b.s.sparkgroup(attrs, [(f, 'G%d' % b.r) for f in items], dict(RUNGS, Series='FF376092'), dates)
+b = Charts('SpHideOne')
+b.case('its second chart in a hidden row', COLUMN + SHARED, [LOW, HIGH])
+b.row([])
+b.s.put(b.r, 9, 'the same, with values that are shown')
+b.row([])
+b.s.sparkgroup(COLUMN + SHARED, [('SpRowsShown!A1:A6', 'G3'), ('SpRowsShown!B1:B6', 'G4')], dict(RUNGS, Series='FF376092'))
+b.s.hidden = {2, 4}
+
+# Icon rules of the x14 half, over eight values: the three sets it alone has, sets put together, flags, thresholds.
+EIGHT = [0, 10, 25, 40, 55, 70, 85, 100]
+
+
+def eight(s, r, name, values=EIGHT):
+    s.heights[r] = 18
+    s.put(r, 9, name)
+    for c, v in enumerate(values, 1):
+        s.widths[c] = 9
+        s.put(r, c, v)
+    return 'A%d:H%d' % (r, r)
+
+
+MIX, OWN_SET = [('3Flags', 2), ('NoIcons', 0), ('3Triangles', 0)], ' custom="1"'
+STEPS = lambda *t: [('percent', 0, '')] + list(t)
+s = Sheet('NewerIcons')
+for r, (name, how) in enumerate([
+        ('3Stars', {}), ('3Triangles', {}), ('5Boxes', dict(steps=5)), ('5Boxes', dict(steps=5, attrs=' showValue="0" reverse="1"')),
+        ('3TrafficLights1', dict(attrs=OWN_SET, icons=MIX)), ('3TrafficLights1', dict(attrs=OWN_SET + ' showValue="0"', icons=MIX)),
+        ('5Arrows', dict(steps=5, attrs=OWN_SET, icons=[('5Quarters', 0), ('3Stars', 1), ('4RedToBlack', 3), ('5Boxes', 4), ('3Signs', 0)])),
+        ('3TrafficLights1', dict(attrs=OWN_SET + ' reverse="1"', icons=[('3Flags', 0), ('3Stars', 1), ('3Triangles', 2)])),
+        ('3Arrows', dict(attrs=OWN_SET + ' reverse="1"', icons=[('3Flags', 0)])), ('3Stars', dict(attrs=OWN_SET)),
+        ('3TrafficLights1', dict(attrs=OWN_SET, icons=MIX + [('3Stars', 2)])), ('3Arrows', dict(icons=MIX)), ('NoIcons', {}),
+        ('5Boxes', {}), ('3Stars', dict(steps=STEPS(('num', 40, ' gte="0"'), ('num', 70, ' gte="0"')))),
+        ('3Stars', dict(steps=STEPS(('percentile', 50, ''), ('percentile', 90, '')))),
+        ('3Stars', dict(steps=STEPS(('formula', '$C$1', ''), ('formula', '$C$1*3', '')))),
+        ('3Stars', dict(steps=STEPS(('num', '$C$1', ''), ('num', '$G$1', '')))), ('3Stars', dict(prio=0))], 1):
+    s.newer(eight(s, r, name + ' ' + str(how).replace('<', '')), name, **how)
+s.newer(eight(s, 20, 'every kind of cell', [0, 'text', None, ('b', 1), ('e', '#N/A'), 50, '100', 100]), '3Stars')
+
+# Which of two icon rules has a cell: by priority, by half, by place; and a set whose places are all empty.
+s = Sheet('IconOrder')
+for r, (name, newer, classic) in enumerate([('x14 first', 1, 2), ('classic first', 4, 3), ('one priority', 5, 5)], 1):
+    q = eight(s, r, name)
+    s.newer(q, '3Stars', prio=newer)
+    s.prio = classic - 1
+    s.icons(q, '3Arrows')
+q = eight(s, 4, 'x14 with an empty place first')
+s.newer(q, '3TrafficLights1', attrs=OWN_SET, icons=MIX, prio=6)
+s.icons(q, '3Arrows')
+q = eight(s, 5, 'two of x14, one priority')
+s.newer(q, '3Stars', prio=20)
+s.newer(q, '5Boxes', 5, prio=20)
 
 
 def styles():

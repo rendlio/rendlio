@@ -147,73 +147,70 @@ public sealed class SparklineReaderTests
     }
 
     [Fact]
-    public void The_four_unread_option_families_are_collapsed_to_one_flag()
+    public void A_groups_axis_and_its_direction_are_read()
     {
-        // §9.2: one bit and not four values, because §9.6 gives every one of them the same outcome.
-        IReadOnlyList<SparklineGroup> groups = Groups(CfFixtures.SparklineUnsupported);
-        groups[3].StatesUnreadOptions.ShouldBeTrue();   // @rightToLeft
-        groups[4].StatesUnreadOptions.ShouldBeTrue();   // @dateAxis + @minAxisType + @manualMin
+        IReadOnlyList<SparklineGroup> groups = Groups(CfFixtures.SparklineAxes);
 
-        // And an ordinary group does not set it — the flag has to be able to be false, or §9.6 would
-        // refuse every sparkline in the tree.
-        groups[0].StatesUnreadOptions.ShouldBeFalse();
-        Groups(CfFixtures.SparklineLine).ShouldAllBe(group => !group.StatesUnreadOptions);
-        Groups(CfFixtures.SparklineColumn).ShouldAllBe(group => !group.StatesUnreadOptions);
+        (groups[0].MinAxis, groups[0].MaxAxis).ShouldBe((SparklineAxisEnd.Group, SparklineAxisEnd.Group));
+        (groups[1].MinAxis, groups[1].MaxAxis).ShouldBe((SparklineAxisEnd.Individual, SparklineAxisEnd.Group));
+        (groups[2].MinAxis, groups[2].MaxAxis).ShouldBe((SparklineAxisEnd.Custom, SparklineAxisEnd.Custom));
+        (groups[2].ManualMin, groups[2].ManualMax).ShouldBe((0d, 100d));
+        groups[8].MaxAxis.ShouldBe(SparklineAxisEnd.Custom);
+        groups[8].ManualMax.ShouldBeNull();
+
+        groups[4].RightToLeft.ShouldBeTrue();
+        groups[^1].DisplayHidden.ShouldBeTrue();
+
+        // Dates: a flag without a range, and a range with it.
+        (groups[7].DateAxis, groups[7].Dates).ShouldBe((true, null));
+        groups[10].DateAxis.ShouldBeTrue();
+        groups[10].Dates.ShouldBe(new SparklineDates("Axes", Range(3, 1, 3, 6)));
+    }
+
+    [Fact]
+    public void A_group_that_states_none_of_it_has_an_axis_of_its_own_from_left_to_right()
+    {
+        foreach (SparklineGroup group in Groups(CfFixtures.SparklineLine))
+        {
+            (group.MinAxis, group.MaxAxis).ShouldBe((SparklineAxisEnd.Individual, SparklineAxisEnd.Individual));
+            (group.ManualMin, group.ManualMax).ShouldBe((null, null));
+            (group.DateAxis, group.RightToLeft, group.DisplayHidden).ShouldBe((false, false, false));
+            group.Dates.ShouldBeNull();
+        }
     }
 
     [Theory]
-    [InlineData("rightToLeft")]
-    [InlineData("dateAxis")]
-    public void An_unread_flag_stated_in_a_spelling_xsd_boolean_does_not_admit_refuses_the_group(string attribute)
+    [InlineData("rightToLeft=\"yes\"")]
+    [InlineData("dateAxis=\"yes\"")]
+    [InlineData("displayHidden=\"yes\"")]
+    [InlineData("minAxisType=\"foo\"")]
+    [InlineData("maxAxisType=\"Group\"")]
+    public void An_option_with_a_value_nobody_knows_is_not_stated_and_is_told(string attribute)
     {
-        // §9.1: "a value this reader cannot read counts as stated". `yes` is not one of xsd:boolean's
-        // four spellings, and the engine cannot tell whether it asks for the behaviour §9.1 does not
-        // implement — so the group is unread, and §9.6 refuses it rather than drawing a sparkline
-        // against a direction or an axis the file states and the geometry ignores.
-        WorksheetRunResult run = WorksheetRun.Build(Synthetic($""" {attribute}="yes" """.TrimEnd()));
+        // Measured: Excel opens these, and draws the group as if the attribute were not there.
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic(" " + attribute));
 
-        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeTrue();
-
-        // And it is W2010 on top, the same entry every other out-of-set attribute in this reader
-        // raises (FS-01 OPEN-19) — a refusal with no warning would leave the reader guessing which
-        // of the group's attributes the engine could not read.
-        run.Report.Warnings
-            .ShouldHaveSingleItem()
-            .Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+        SparklineGroup group = run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem();
+        (group.DateAxis, group.RightToLeft, group.DisplayHidden).ShouldBe((false, false, false));
+        (group.MinAxis, group.MaxAxis).ShouldBe((SparklineAxisEnd.Individual, SparklineAxisEnd.Individual));
+        run.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.UnknownEnumValue);
     }
 
     [Theory]
-    [InlineData("rightToLeft", "0")]
-    [InlineData("rightToLeft", "false")]
-    [InlineData("dateAxis", "0")]
-    [InlineData("dateAxis", "false")]
-    public void An_unread_flag_stated_off_costs_the_group_nothing(string attribute, string value)
+    [InlineData("-12.5", -12.5, 0)]
+    [InlineData("1e300", 1e300, 0)]
+    [InlineData("abc", 0d, 1)]
+    [InlineData("INF", 0d, 1)]
+    [InlineData("NaN", 0d, 1)]
+    [InlineData("1e400", 0d, 1)]
+    public void An_end_that_is_no_number_is_zero_and_is_told(string value, double expected, int warnings)
     {
-        // The other half of the same sentence, and the one that keeps the rule from being "any
-        // mention refuses": a file that writes the attribute out as OFF has asked for nothing this
-        // module does not do, so the group is drawn and nothing is reported about it.
-        WorksheetRunResult run = WorksheetRun.Build(Synthetic($""" {attribute}="{value}" """.TrimEnd()));
+        // Measured, but for the last one, over which Excel does not open the workbook.
+        WorksheetRunResult run = WorksheetRun.Build(Synthetic($" maxAxisType=\"custom\" manualMax=\"{value}\""));
 
-        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeFalse();
-        run.Report.Warnings.ShouldBeEmpty();
-    }
-
-    [Theory]
-    [InlineData("""manualMin="5" rightToLeft="yes" """)]
-    [InlineData("""minAxisType="group" dateAxis="yes" """)]
-    public void A_malformed_flag_is_still_reported_when_another_attribute_already_refuses(string attributes)
-    {
-        // The group is unread twice over, and the W2010 belongs to the reader either way: a refusal
-        // says only that the group was not drawn, and the warning is the one entry naming the value
-        // this reader could not read. Both rows state the OTHER refusal first, which is what would
-        // short-circuit past the malformed one — so the warning here is what says the two flags are
-        // read before the chain and not inside it.
-        WorksheetRunResult run = WorksheetRun.Build(Synthetic(" " + attributes.TrimEnd()));
-
-        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().StatesUnreadOptions.ShouldBeTrue();
-        run.Report.Warnings
-            .ShouldHaveSingleItem()
-            .Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+        run.Only.Sheet.SparklineGroups.ShouldHaveSingleItem().ManualMax.ShouldBe(expected);
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(warnings);
+        run.Report.Warnings.Count.ShouldBe(warnings);
     }
 
     [Theory]
@@ -286,6 +283,7 @@ public sealed class SparklineReaderTests
         CfFixtures.SparklineLine,
         CfFixtures.SparklineColumn,
         CfFixtures.SparklineWinLoss,
+        CfFixtures.SparklineAxes,
         CfFixtures.SparklineUnsupported,
     ];
 

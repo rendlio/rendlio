@@ -74,8 +74,8 @@ public static class CfWarnings
     /// <summary>A gradient data bar, drawn in strips of one colour each (§5.9).</summary>
     public const string GradientBarBanded = "W2506";
 
-    /// <summary>An <c>x14:cfIcon</c> custom icon list, drawn with the icons of the rule's built-in set (§5.10).</summary>
-    public const string CustomIconsUnsupported = "W2507";
+    /// <summary>An <c>x14:cfIcon</c> that names no icon; the rule's own set gives the one in its place (§5.10).</summary>
+    public const string UnknownCustomIcon = "W2507";
 
     /// <summary>An <c>@iconSet</c> Excel does not know, which has its default set, as in Excel (§5.10).</summary>
     public const string UnknownIconSet = "W2508";
@@ -117,9 +117,9 @@ public static class CfWarnings
             WarningSeverity.Info,
             "Data bar gradient drawn in up to 64 strips of one colour each"),
         new(
-            CustomIconsUnsupported,
+            UnknownCustomIcon,
             WarningSeverity.Warn,
-            "Custom icon entries not supported; built-in set {0} used"),
+            "Custom icon entry names no icon; the one of the set {0} used in its place"),
         new(UnknownIconSet, WarningSeverity.Info, "Unknown icon set '{0}'; drawn as 3TrafficLights1, as in Excel"),
         new(WholeColumnRange, WarningSeverity.Info, "Whole-column CF range evaluated over rendered cells only"),
         new(DxfFacetNotApplicable, WarningSeverity.Info, "dxf facet '{0}' of a conditional format not drawn"),

@@ -381,20 +381,20 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
-    public void x14_content_FS_04_1_does_not_read_is_named_rather_than_guessed()
+    public void An_icon_set_of_the_newer_part_is_read_as_the_file_states_it()
     {
-        // §1: "Any other x14-only rule content → see W2507/W2501". The second twin is an
-        // x14:iconSet, which §1's read list does not name, so the carrier says *which* element it
-        // met and models none of it — Open 14's branch, "an enum, not the subtree". The subtree is
-        // exactly what makes the naming visible here: the x14:cfIcon and the xm:f cfvo inside that
-        // iconSet are never reached, so the answer is IconSet and not CfIconList or Other, and a
-        // reader that descended into it would say so. The first twin is the control: everything in
-        // it is on the list, so nothing is named.
-        Extensions()[0].UnreadContent.ShouldBe(CfUnreadX14Content.None);
-
+        // §1: twin 2 is an x14:iconSet with one threshold in an xm:f and one x14:cfIcon, in a rule that
+        // states no priority. The set does not say it is a custom one, so its icons do not count.
         CfRuleExtension icons = Extensions()[1];
-        icons.UnreadContent.ShouldBe(CfUnreadX14Content.IconSet);
+
+        icons.Priority.ShouldBeNull();
+        icons.UnreadContent.ShouldBe(CfUnreadX14Content.None);
         icons.DataBar.ShouldBeNull();
+        IconSetSpec set = icons.IconSet.ShouldNotBeNull();
+        (set.SetName, set.Newer, set.ShowValue, set.Reverse).ShouldBe(("3Triangles", true, true, false));
+        set.Cfvos.ShouldHaveSingleItem().Val.ShouldBe(0d);
+        set.CustomIcons.ShouldBeNull();
+        Extensions()[0].IconSet.ShouldBeNull();
     }
 
     [Fact]

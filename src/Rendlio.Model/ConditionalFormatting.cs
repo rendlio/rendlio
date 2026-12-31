@@ -425,7 +425,25 @@ public sealed record DataBarSpec(
 /// <c>@percent</c> is deliberately absent: §1 says it is "ignored — cfvo types are
 /// authoritative".
 /// </remarks>
-public sealed record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool ShowValue, bool Reverse);
+public sealed record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool ShowValue, bool Reverse)
+{
+    /// <summary>
+    /// Whether the set stands in an <c>x14:iconSet</c>, which has more names than the classic element:
+    /// stars, triangles and boxes (§5.10).
+    /// </summary>
+    public bool Newer { get; init; }
+
+    /// <summary>
+    /// The <c>x14:cfIcon</c>s of an <c>x14:iconSet</c> with <c>@custom</c>, one for each position from the
+    /// lowest up, or <see langword="null"/> for a set that is drawn as it is named.
+    /// </summary>
+    public IReadOnlyList<CfCustomIcon>? CustomIcons { get; init; }
+}
+
+/// <summary>One <c>x14:cfIcon</c>: an icon taken out of a named set (FS-04 §5.10).</summary>
+/// <param name="SetName"><c>@iconSet</c>; <c>NoIcons</c> stands for no icon at all.</param>
+/// <param name="IconId"><c>@iconId</c>, counted from 0 at the set's lowest, or null when it is no number.</param>
+public sealed record CfCustomIcon(string SetName, int? IconId);
 
 /// <summary>
 /// One <c>cfRule</c> (FS-04 §1, §2), as written — no priority sort, no <c>stopIfTrue</c>
@@ -597,7 +615,7 @@ public sealed record CfDataBarExtension(
 
 /// <summary>
 /// Which content of an <c>x14:cfRule</c> subtree FS-04 §1's x14 read list does not name — the
-/// subject FS-04's W2507/W2501 report, named rather than counted (FS-04 Open 14).
+/// subject FS-04's W2501 reports, named rather than counted (FS-04 Open 14).
 /// </summary>
 /// <remarks>
 /// <para><b>The element, never the subtree.</b> Open 14's branch is "widen
@@ -607,11 +625,9 @@ public sealed record CfDataBarExtension(
 /// modelled from inside it. A flags enum and not a plain one because a rule may hold more than one
 /// such element, and an OR is order-free where "the first one seen" would make the report depend
 /// on document order.</para>
-/// <para><b>Why <see cref="CfIconList"/> is narrow.</b> §5.10's shape is
-/// <c>x14:iconSet</c>/<c>x14:cfIcon</c>, and an <c>x14:iconSet</c> is not descended into — so that
-/// shape arrives as <see cref="IconSet"/>. This member is the <c>x14:cfIcon</c> a producer writes
-/// as a direct child of <c>x14:cfRule</c>; separating the two is what keeps the enum a statement
-/// about what was seen rather than about what was inferred.</para>
+/// <para><b>Why <see cref="CfIconList"/> is narrow.</b> An <c>x14:cfIcon</c> belongs into an
+/// <c>x14:iconSet</c>, where it is read (§5.10). This member is one written as a direct child of
+/// <c>x14:cfRule</c>.</para>
 /// </remarks>
 [Flags]
 public enum CfUnreadX14Content
@@ -619,7 +635,7 @@ public enum CfUnreadX14Content
     /// <summary>Everything the subtree holds is on §1's read list.</summary>
     None = 0,
 
-    /// <summary>An <c>x14:iconSet</c> child of the <c>x14:cfRule</c> — §5.10's W2507 case.</summary>
+    /// <summary>An <c>x14:iconSet</c> child of an <c>x14:cfRule</c> of another type than <c>iconSet</c>.</summary>
     IconSet = 1,
 
     /// <summary>An <c>x14:colorScale</c> child of the <c>x14:cfRule</c>.</summary>
@@ -659,13 +675,13 @@ public enum CfUnreadX14Content
 /// <param name="UnreadContent">
 /// Which content §1's read list does not name the <c>x14:cfRule</c> subtree was found to hold, or
 /// <see cref="CfUnreadX14Content.None"/> when it holds none. §1 sends "any other x14-only rule
-/// content" to FS-04's W2507/W2501, so the fact is detected here and reported there — and it is
+/// content" to FS-04's W2501, so the fact is detected here and reported there — and it is
 /// an enum rather than a boolean so that the report can name the element (FS-04 Open 14 (b)).
 /// An <c>x14:cfvo</c> carrying an <c>xm:f</c> is <em>not</em> among them since RE-1177: §1 puts
 /// that text on the read list and it reaches <see cref="Cfvo.Formula"/>.
 /// </param>
 /// <remarks>
-/// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override — "when a twin exists,
+/// <b>Never merged onto the classic rule</b> here. FS-04 §1 owns the override — "when a twin exists,
 /// the x14 attributes it <em>states</em> override the classic ones … an attribute the x14 element
 /// omits overrides nothing" — and a merge performed at parse would consume the one distinction
 /// that rule needs: which values the x14 element actually stated. <see cref="Id"/> is likewise
@@ -680,4 +696,20 @@ public sealed record CfRuleExtension(
     CfRuleType? Type,
     IReadOnlyList<CellRange> Ranges,
     CfDataBarExtension? DataBar,
-    CfUnreadX14Content UnreadContent);
+    CfUnreadX14Content UnreadContent)
+{
+    /// <summary>
+    /// <c>@priority</c> when it is a positive number. A rule that states one stands by itself, beside the
+    /// classic ones; one that states none only adds to the classic rule of its id (§1, measured).
+    /// </summary>
+    public int? Priority { get; init; }
+
+    /// <summary><c>@stopIfTrue</c>.</summary>
+    public bool StopIfTrue { get; init; }
+
+    /// <summary>The <c>x14:iconSet</c> child of a rule of that type (§5.10).</summary>
+    public IconSetSpec? IconSet { get; init; }
+
+    /// <summary><c>@pivot</c> of the <c>x14:conditionalFormatting</c> the rule stands in.</summary>
+    public bool Pivot { get; init; }
+}

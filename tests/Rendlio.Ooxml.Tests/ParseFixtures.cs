@@ -1215,10 +1215,9 @@ internal static class ParseFixtures
     /// eighteen round-trip the enum in one read. Block 4 (<c>H1:H5</c>) states the attributes the
     /// other blocks leave defaulted, and adds the two <c>formula</c> cfvos §4 splits by whether
     /// <c>@val</c> is a bare numeric literal.</para>
-    /// <para>The <c>extLst</c> holds two x14 entries, so the carrier's unread-content flag is
-    /// pinned both ways: a <c>x14:dataBar</c> whose every listed attribute and colour §1 reads,
-    /// and an <c>x14:iconSet</c> with a <c>x14:cfIcon</c>, which §1 does not read at all and
-    /// which FS-04's W2507 is for.</para>
+    /// <para>The <c>extLst</c> holds two x14 entries: a <c>x14:dataBar</c> with every listed attribute
+    /// and colour, and an <c>x14:iconSet</c> with a <c>x14:cfIcon</c>, in a rule without a priority and
+    /// a set that does not say it is a custom one.</para>
     /// </remarks>
     private static byte[] BuildConditionalFormatting()
     {

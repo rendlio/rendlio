@@ -314,11 +314,10 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
-    public void A_matched_twin_carrying_unread_content_on_an_iconSet_rule_still_renders()
+    public void A_twin_of_an_icon_set_without_a_priority_changes_nothing_and_says_nothing()
     {
-        // §5.10's stated M1 semantics: "x14 per-position custom icons (x14:cfIcon) → M4; at M1 the
-        // built-in @iconSet set is used, status approximated, W2507". So the rule is untouched and
-        // the warning names the set it renders from.
+        // Measured (build 16.0.20625): stars, or a set put together from others, on the twin of 3Arrows
+        // leave the arrows, so the page is Excel's and there is nothing to tell.
         CfRule rule = Rule(CfRuleType.IconSet, 1, TwinId, Ranges("C1:C10"), icons: Icons());
         var report = new ReportBuilder(CfWarnings.Messages);
 
@@ -327,11 +326,28 @@ public sealed class CfTwinMergeTests
             .ShouldBe([rule]);
 
         CompatibilityReport built = CfRun.Seal(report);
-        ReportWarning warning = built.Warnings.ShouldHaveSingleItem();
-        warning.Code.ShouldBe(CfWarnings.CustomIconsUnsupported);
-        warning.Message.ShouldContain("3TrafficLights1", Case.Sensitive);
+        built.Warnings.ShouldBeEmpty();
+        built.Features.ShouldBeEmpty();
+    }
 
-        Feature(built, Features.F_CF_IconCustom).Status.ShouldBe(FeatureStatus.Approximated);
+    [Fact]
+    public void A_rule_of_another_type_that_only_the_newer_part_holds_is_told_as_missing()
+    {
+        // It has a priority, so Excel applies it by itself: §1 reads icon sets there and nothing else.
+        var report = new ReportBuilder(CfWarnings.Messages);
+        CfRuleExtension own = new(
+            TwinId, CfRuleType.Expression, Ranges("C1:C10"), DataBar: null, UnreadContent: CfUnreadX14Content.None)
+        {
+            Priority = 4,
+        };
+
+        CfTwinMerge.Instance.Merge([], [own], "Sheet1", report).ShouldBeEmpty();
+
+        FeatureEntry missing = CfRun.Seal(report).Features.ShouldHaveSingleItem();
+        missing.Id.ShouldBe(Features.F_CF_Expression);
+        missing.Status.ShouldBe(FeatureStatus.Unsupported);
+        missing.Detail.ShouldBe(CfTwinMerge.OwnRuleDetail);
+        missing.Locations.ShouldHaveSingleItem().Ref.ShouldBe("C1:C10");
     }
 
     [Fact]
@@ -381,7 +397,7 @@ public sealed class CfTwinMergeTests
     {
         // §1's order-of-checks clause: "the match is tested first and independently of what the
         // twin holds, so an x14:cfRule that is both unmatchable and outside this section's read
-        // list draws W2514 for the failed match AND W2507/W2501 for the content. Both,
+        // list draws W2514 for the failed match AND W2501 for the content. Both,
         // deliberately."
         var report = new ReportBuilder(CfWarnings.Messages);
 
@@ -481,7 +497,7 @@ public sealed class CfTwinMergeTests
     {
         // End to end, through the real FS-01 front over committed bytes: PARSE/cf-blocks-parse
         // carries a classic dataBar on C1:C10 keyed to a twin that agrees on both halves, and a
-        // second twin on E1:E5 that no classic rule keys and whose content §1 does not read.
+        // second twin on E1:E5 that no classic rule keys: an icon set, which states no priority.
         CfRunResult run = CfRun.Of(BlocksFixture);
 
         DataBarSpec merged = run.Rules
@@ -507,23 +523,19 @@ public sealed class CfTwinMergeTests
         merged.NegativeFill.ShouldBeNull();
         merged.NegativeBorderColor.ShouldBe(Rgba.FromRgb(0xFF0000u));
 
-        // The unmatchable twin and both of its reports. W2501 is pinned just below, by subject
-        // rather than by a bare count, because three separate paths raise it on this workbook.
+        // The unmatchable twin and its report. All of its content is read, so W2501 is not its.
         run.Count(CfWarnings.UnmatchableTwin).ShouldBe(1);
         run.Warning(CfWarnings.UnmatchableTwin).Message.ShouldContain(
             "no classic rule states this id",
             Case.Sensitive);
         run.Warning(CfWarnings.UnmatchableTwin).Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
 
-        // W2501 is raised twice on this workbook and only one of them is the merge's. The other is
-        // §4's: the H1:H5 colour scale states `val="A1+1"`, a threshold carrying a relative
-        // reference, which Open 44 refuses BEFORE the engine is asked and which therefore keeps
-        // this code at every milestone. This fixture's nine `cellIs` rules also include a function
-        // call and a sheet-qualified reference — both CfOperandKind.Expression — and those two no
-        // longer draw W2501 at all: §5.1 evaluates a computed operand, and a preflight that refuses
-        // one raises W2502 with the cause named. Asserted by subject and location rather than by
-        // count alone: a merge that started raising a second W2501 of its own would still be caught
-        // here, which a bare 2 would let through.
+        // W2501 is raised once on this workbook, by §4: the H1:H5 colour scale states `val="A1+1"`, a
+        // threshold carrying a relative reference, which Open 44 refuses BEFORE the engine is asked and
+        // which therefore keeps this code at every milestone. This fixture's nine `cellIs` rules also
+        // include a function call and a sheet-qualified reference — both CfOperandKind.Expression — and
+        // those two no longer draw W2501 at all: §5.1 evaluates a computed operand, and a preflight that
+        // refuses one raises W2502 with the cause named.
         IReadOnlyList<ReportWarning> operands =
         [
             .. run.Warnings.Where(static warning => string.Equals(
@@ -532,19 +544,13 @@ public sealed class CfTwinMergeTests
                 StringComparison.Ordinal)),
         ];
 
-        operands.Count.ShouldBe(2);
+        ReportWarning cfvo = operands.ShouldHaveSingleItem();
+        cfvo.Message.ShouldContain("cfvo 2 (formula)", Case.Sensitive);
+        cfvo.Location.ShouldNotBeNull().Ref.ShouldBe("H1:H5");
 
         // And the two that moved are where they went, so "no longer W2501" is not the same sentence
         // as "no longer reported". One W2502 per refused rule, each naming its own operand.
         run.Count(CfWarnings.ExpressionNeedsRecalc).ShouldBe(2);
-
-        ReportWarning twin = operands.Single(static warning =>
-            warning.Message.Contains(CfTwinMerge.UnreadContentSubject, StringComparison.Ordinal));
-        twin.Location.ShouldNotBeNull().Ref.ShouldBe("E1:E5");
-
-        ReportWarning cfvo = operands.Single(static warning =>
-            warning.Message.Contains("cfvo 2 (formula)", StringComparison.Ordinal));
-        cfvo.Location.ShouldNotBeNull().Ref.ShouldBe("H1:H5");
     }
 
     [Fact]
@@ -557,8 +563,7 @@ public sealed class CfTwinMergeTests
 
         run.Sheet.ConditionalFormattingExtensions.Count.ShouldBe(2);
         run.Sheet.ConditionalFormattingExtensions[0].DataBar.ShouldNotBeNull().MinLength.ShouldBe(0);
-        run.Sheet.ConditionalFormattingExtensions[1].UnreadContent
-            .ShouldBe(CfUnreadX14Content.IconSet);
+        run.Sheet.ConditionalFormattingExtensions[1].IconSet.ShouldNotBeNull().SetName.ShouldBe("3Triangles");
     }
 
     /// <summary>Every warning the builder recorded, in the order the report publishes them.</summary>

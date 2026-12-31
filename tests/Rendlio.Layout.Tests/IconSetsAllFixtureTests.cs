@@ -235,21 +235,14 @@ public sealed class IconSetsAllFixtureTests
     }
 
     [Fact]
-    public void The_custom_icon_twin_is_approximated_and_its_classic_set_still_renders()
+    public void A_twin_that_states_no_priority_leaves_the_classic_set_and_says_nothing()
     {
-        // §5.10: "x14 per-position custom icons (`x14:cfIcon`) → M4; at M1 the built-in `@iconSet`
-        // set is used, status approximated, W2507". Both halves, because they are what the row is
-        // for: FS-04 §1's merge reports the custom list, and §5.10 draws the classic set anyway —
-        // the flag changes the report, not the picture.
+        // Row 29's twin names an icon of another set, in a set that does not say it is a custom one and in
+        // a rule without a priority. Excel draws the classic set, so there is nothing to tell.
         CfRunResult run = Run();
 
-        ReportWarning warning = run.Warning(CfWarnings.CustomIconsUnsupported);
-        warning.Message.ShouldBe("Custom icon entries not supported; built-in set 3Symbols2 used");
-        warning.Location?.Ref.ShouldBe("A29:E29");
-
-        FeatureEntry custom = run.Feature(Features.F_CF_IconCustom, FeatureStatus.Approximated);
-        custom.Count.ShouldBe(1);
-
+        run.Warnings.ShouldAllBe(static warning => warning.Location!.Ref != "A29:E29");
+        run.Features.ShouldAllBe(static entry => entry.Id != Features.F_CF_IconCustom);
         Columns.Select(column => Icon(run, column + "29").IconId).ShouldBe(
             ["cross-red", "cross-red", "exclaim-yellow", "check-green", "check-green"]);
     }

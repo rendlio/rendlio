@@ -120,6 +120,8 @@ public sealed class StrictFormConversionTests
     /// <param name="fixture">The workbook.</param>
     [Theory]
     [InlineData("CF/data-bar-x14")]
+    [InlineData("CF/icon-sets-newer")]
+    [InlineData("CF/sparkline-axes")]
     [InlineData("CHT/chartsheet-chart")]
     [InlineData("CHT/title-legend-text")]
     [InlineData("IMG/embedded-objects")]

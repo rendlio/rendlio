@@ -30,7 +30,7 @@ public sealed class CfIconSelectionTests
     [InlineData("3Stars", false)]
     [InlineData("5Boxes", false)]
     public void A_classic_rule_knows_the_seventeen_classic_names(string set, bool known) =>
-        CfIconSelection.Knows(set).ShouldBe(known);
+        CfIconSelection.Knows(Spec(set)).ShouldBe(known);
 
     /// <summary>
     /// Excel's own answers: sheet <c>IconCount</c> of <c>tools/oracle-probe/fs04-cf-paint-author.py</c>,
@@ -218,6 +218,7 @@ public sealed class CfIconSelectionTests
     public void Every_argument_is_guarded()
     {
         Should.Throw<ArgumentNullException>(() => CfIconSelection.Knows(null!));
+        Should.Throw<ArgumentNullException>(() => CfIconSelection.KnowsCustomIcons(null!));
         Should.Throw<ArgumentNullException>(() => CfIconSelection.Glyph(null!));
         Should.Throw<ArgumentNullException>(
             () => CfIconSelection.Select(null!, ZeroToHundred, 1));

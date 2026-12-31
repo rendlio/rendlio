@@ -4,8 +4,8 @@ using Rendlio.Report;
 namespace Rendlio.Layout;
 
 /// <summary>
-/// One sparkline that will be drawn: its host cell, the options it inherits from its group, and the
-/// points FS-04 §9.3 read for it.
+/// One sparkline that will be drawn: its host cell, the options it inherits from its group, the
+/// points FS-04 §9.3 read for it, and the axis §9.4 gives them.
 /// </summary>
 /// <remarks>
 /// Only a <em>drawable</em> sparkline reaches this record. <see cref="SparklineLayer"/> has already
@@ -14,11 +14,13 @@ namespace Rendlio.Layout;
 /// </remarks>
 /// <param name="Host">The cell the sparkline is drawn in (§9.1's <c>xm:sqref</c>).</param>
 /// <param name="Group">The group whose attributes and colours it shares.</param>
-/// <param name="Values">Its points in reading order, null for an empty one (§9.3).</param>
+/// <param name="Series">Its points, each in its slot (§9.3, §9.4).</param>
+/// <param name="Scale">Its value axis, or null for one that draws nothing.</param>
 internal sealed record SparklineCell(
     CellRef Host,
     SparklineGroup Group,
-    IReadOnlyList<double?> Values);
+    SparklineSeries Series,
+    SparklineScale? Scale);
 
 /// <summary>
 /// FS-04 §9.6: what a sheet's sparkline groups contribute to the report, and which of them are
@@ -59,8 +61,8 @@ public static class SparklineLayer
 
     /// <summary>The detail §9.6 gives a sparkline whose values are too far apart to be subtracted.</summary>
     internal const string SpanOverflowDetail =
-        "Sparkline not drawn: its lowest and its highest value are further apart than a number can hold, "
-        + "so no mark can be placed (FS-04 §9.4).";
+        "Sparkline not drawn: the two ends of its axis are further apart than a number can hold, so no mark "
+        + "can be placed (FS-04 §9.4).";
 
     /// <summary>The detail §9.6 gives a sparkline whose <c>xm:f</c> does not resolve.</summary>
     internal const string UnresolvedRangeDetail =
@@ -85,12 +87,20 @@ public static class SparklineLayer
         "Sparkline not drawn: with its data range the sparklines of the sheet name more than 1,048,576 "
         + "cells, which is as many as one column has (FS-04 §9.7).";
 
-    /// <summary>The detail §9.6 gives a sparkline whose group states an option this milestone does not read.</summary>
-    internal const string UnreadOptionsDetail =
-        "Sparkline not drawn: its group states an axis or direction option FS-04 §9.1 does not read "
-        + "— a @minAxisType/@maxAxisType other than individual, @manualMin/@manualMax, @dateAxis, "
-        + "or @rightToLeft (FS-04 Opens 35–37). Drawing it would place marks against an axis or a "
-        + "direction the file states and the geometry ignores.";
+    /// <summary>The detail §9.6 gives a sparkline whose dates are not one row or one column of this workbook.</summary>
+    internal const string UnresolvedDatesDetail =
+        "Sparkline not drawn: its points stand at dates, and the range of the dates is not one row or one "
+        + "column of a sheet in this workbook (FS-04 §9.1).";
+
+    /// <summary>The detail §9.6 gives a sparkline with a date past the calendar.</summary>
+    internal const string DateRangeDetail =
+        "Sparkline not drawn: its points stand at dates, and one of them is before the year 1 or after the "
+        + "year 9999 (FS-04 §9.4).";
+
+    /// <summary>The detail §9.6 gives a sparkline whose shared axis is not known.</summary>
+    internal const string SharedAxisDetail =
+        "Sparkline not drawn: the sparklines of its group share one axis, and the values of another one of "
+        + "them could not be read, so where the axis ends is not known (FS-04 §9.4).";
 
     /// <summary>
     /// FS-09 §5's diagnose reading of <see cref="Plan"/>: report one sheet's sparklines, and keep
@@ -98,8 +108,7 @@ public static class SparklineLayer
     /// </summary>
     /// <param name="sheet">The sheet whose <see cref="Sheet.SparklineGroups"/> are walked.</param>
     /// <param name="sheets">
-    /// The workbook's sheets, for a qualified <c>xm:f</c>'s target — see
-    /// <see cref="SparklineValues.Of"/> on why a list and not a <c>WorkbookModel</c>.
+    /// The workbook's sheets, for a qualified <c>xm:f</c>'s target.
     /// </param>
     /// <param name="report">The run accumulator; §9.6's occurrences land here.</param>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
@@ -120,8 +129,7 @@ public static class SparklineLayer
     /// </summary>
     /// <param name="sheet">The sheet whose <see cref="Sheet.SparklineGroups"/> are walked.</param>
     /// <param name="sheets">
-    /// The workbook's sheets, for a qualified <c>xm:f</c>'s target — see
-    /// <see cref="SparklineValues.Of"/> on why a list and not a <c>WorkbookModel</c>.
+    /// The workbook's sheets, for a qualified <c>xm:f</c>'s target.
     /// </param>
     /// <param name="report">The run accumulator; §9.6's occurrences land here.</param>
     /// <returns>The drawable sparklines, in the document order their groups were read in.</returns>
@@ -136,52 +144,48 @@ public static class SparklineLayer
         ArgumentNullException.ThrowIfNull(report);
 
         var drawn = new List<SparklineCell>();
-        long read = 0;
+        var lookup = new SparklineValues(sheet, sheets);
+        long cells = 0;
         foreach (SparklineGroup group in sheet.SparklineGroups)
         {
+            var points = new List<(Sparkline Sparkline, SparklineSeries Series)>();
+            bool sharesAxis = group.Type != SparklineType.Stacked
+                && (group.MinAxis == SparklineAxisEnd.Group || group.MaxAxis == SparklineAxisEnd.Group);
+            bool axisKnown = true;
             foreach (Sparkline sparkline in group.Sparklines)
             {
-                var location = ReportLocation.ForCell(sheet.Name, sparkline.Host.ToA1());
-
-                // The group's unread options are tested before the range, because they refuse the
-                // sparkline whatever its range resolves to — and reporting the range instead would
-                // name a cause the reader could fix without changing the outcome.
-                if (group.StatesUnreadOptions)
+                SparklineSeries? series = null;
+                string? refusal = Refusal(sparkline, ref cells);
+                if (refusal is null)
                 {
-                    Report(report, group.Type, FeatureStatus.Unsupported, location, UnreadOptionsDetail);
+                    series = lookup.Of(group, sparkline, out refusal);
+                }
+
+                if (series is null)
+                {
+                    Report(refusal ?? UnresolvedRangeDetail, sparkline);
+
+                    // Measured: a sparkline whose reference is broken adds nothing to the axis the others share.
+                    axisKnown &= sparkline.Formula.Contains("#REF!", StringComparison.Ordinal);
                     continue;
                 }
 
-                // Before a cell of the range is read: a whole column costs the file twelve characters.
-                if (sparkline.Source is CellRange source)
+                points.Add((sparkline, series));
+            }
+
+            (double, double)? shared = sharesAxis ? Extent(points) : null;
+            foreach ((Sparkline sparkline, SparklineSeries series) in points)
+            {
+                if (sharesAxis && !axisKnown)
                 {
-                    long rows = 1L + source.To.Row1 - source.From.Row1;
-                    long columns = 1L + source.To.Col1 - source.From.Col1;
-                    if (rows > 1 && columns > 1)
-                    {
-                        Report(report, group.Type, FeatureStatus.Unsupported, location, BlockRangeDetail);
-                        continue;
-                    }
-
-                    if (read + (rows * columns) > MaxCells)
-                    {
-                        Report(report, group.Type, FeatureStatus.Unsupported, location, TooManyCellsDetail);
-                        continue;
-                    }
-
-                    read += rows * columns;
-                }
-
-                IReadOnlyList<double?>? values = SparklineValues.Of(sparkline, sheet, sheets);
-                if (values is null)
-                {
-                    Report(report, group.Type, FeatureStatus.Unsupported, location, UnresolvedRangeDetail);
+                    Report(SharedAxisDetail, sparkline);
                     continue;
                 }
 
-                if (!SparklinePlot.Fits(group, values))
+                var scale = SparklineScale.Of(group, series.Extent, shared);
+                if (scale is { IsFinite: false })
                 {
-                    Report(report, group.Type, FeatureStatus.Unsupported, location, SpanOverflowDetail);
+                    Report(SpanOverflowDetail, sparkline);
                     continue;
                 }
 
@@ -189,12 +193,68 @@ public static class SparklineLayer
                 // reported". It is approximated and counted, like any other drawn one — the reader
                 // learns the file states a sparkline and the page shows none, which is the fact the
                 // report owes them. SparklinePlot returns no ops for it.
-                Report(report, group.Type, FeatureStatus.Approximated, location, ApproximatedDetail);
-                drawn.Add(new SparklineCell(sparkline.Host, group, values));
+                SparklineLayer.Report(
+                    report,
+                    group.Type,
+                    FeatureStatus.Approximated,
+                    ReportLocation.ForCell(sheet.Name, sparkline.Host.ToA1()),
+                    ApproximatedDetail);
+                drawn.Add(new SparklineCell(sparkline.Host, group, series, scale));
             }
+
+            void Report(string detail, Sparkline sparkline) => SparklineLayer.Report(
+                report,
+                group.Type,
+                FeatureStatus.Unsupported,
+                ReportLocation.ForCell(sheet.Name, sparkline.Host.ToA1()),
+                detail);
         }
 
         return drawn;
+    }
+
+    /// <summary>What §9.6 refuses before a cell of the range is read, or null.</summary>
+    /// <param name="sparkline">The sparkline.</param>
+    /// <param name="cells">How many cells the sheet's sparklines have named so far.</param>
+    /// <remarks>A whole column costs the file twelve characters, so the cells are counted before one is read.</remarks>
+    private static string? Refusal(Sparkline sparkline, ref long cells)
+    {
+        if (sparkline.Source is not CellRange source)
+        {
+            return UnresolvedRangeDetail;
+        }
+
+        long rows = 1L + source.To.Row1 - source.From.Row1;
+        long columns = 1L + source.To.Col1 - source.From.Col1;
+        if (rows > 1 && columns > 1)
+        {
+            return BlockRangeDetail;
+        }
+
+        if (cells + (rows * columns) > MaxCells)
+        {
+            return TooManyCellsDetail;
+        }
+
+        cells += rows * columns;
+        return null;
+    }
+
+    /// <summary>The lowest and the highest value of all sparklines of a group, or null when none has one.</summary>
+    private static (double Low, double High)? Extent(IEnumerable<(Sparkline Sparkline, SparklineSeries Series)> points)
+    {
+        (double Low, double High)? all = null;
+        foreach ((_, SparklineSeries series) in points)
+        {
+            if (series.Extent is (double low, double high))
+            {
+                all = all is (double lowest, double highest)
+                    ? (Math.Min(lowest, low), Math.Max(highest, high))
+                    : (low, high);
+            }
+        }
+
+        return all;
     }
 
     /// <summary>Records one occurrence against the feature §9.6's table gives a group's type.</summary>

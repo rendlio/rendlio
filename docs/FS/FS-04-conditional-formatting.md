@@ -4,7 +4,7 @@ Purpose: Defines how Rendlio parses, evaluates and renders SpreadsheetML conditi
 
 ## Scope
 
-**State of the build.** What the M1 column lists is on the page, in PDF and in PNG, in the current source. Release 1.0.2 draws none of it. The measurements marked "build 16.0.20625" below were taken on 2026-12-29 on one computer with English settings, from Excel's own PDF export of the workbook that `tools/oracle-probe/fs04-cf-paint-author.py` writes. The sheets of that workbook are named where a sentence rests on one.
+**State of the build.** What the M1 column lists is on the page, in PDF and in PNG, in the current source. Release 1.0.2 draws none of it. The measurements marked "build 16.0.20625" below were taken on 2026-12-29, those of §5.10's x14 half and of §9.4's shared and stated axes, dates and direction on 2026-12-31, on one computer with English settings, from Excel's own PDF export of the workbook that `tools/oracle-probe/fs04-cf-paint-author.py` writes. The sheets of that workbook are named where a sentence rests on one.
 
 | Capability | M1 | M4 | M5 | OUT |
 |---|---|---|---|---|
@@ -14,15 +14,16 @@ Purpose: Defines how Rendlio parses, evaluates and renders SpreadsheetML conditi
 | containsBlanks / notContainsBlanks / containsErrors / notContainsErrors | In | — | — | — |
 | duplicateValues / uniqueValues, top10 (rank/percent/bottom), aboveAverage (all variants) | In | — | — | — |
 | colorScale (2- and 3-colour), dataBar (classic + x14 attrs), iconSet (built-in sets) | In | — | — | — |
+| Icon rules of the x14 half alone: `3Stars`, `3Triangles`, `5Boxes`, and sets put together from icons of others (`x14:cfIcon`) | In | — | — | — |
 | timePeriod (always status=approximated) | In | — | — | — |
 | expression rules | In — evaluated through the external engine (FS-11 §2.7), per cell over the cached values (§5.11) | — | — | — |
 | formula-typed cfvo that is not a numeric literal | In — evaluated through the external engine (FS-11 §2.7), once per rule (§4) | — | — | — |
 | x14 formula thresholds (`x14:cfvo/xm:f`) | In — the text is read, and no bar takes a threshold from it, as in Excel (§1) | — | — | — |
 | defined names an evaluated CF expression references | In — resolved and evaluated by the engine (FS-11 §3.2 step 3) | — | — | — |
-| x14 custom icons (x14:cfIcon), x14 iconSet/databar rules beyond attribute twins and their cfvo formulas | Detect → approximated/unsupported | In | — | — |
+| Any other rule that stands in the x14 half alone, with a priority of its own | Detect → unsupported | In | — | — |
 | Pivot-table conditional formatting (@pivot=1) | Detect → unsupported | — | — | M6 |
 | Sparklines (line, column, win/loss) drawn from cached values (§9) | In (approximated) | — | — | — |
-| Sparkline axis options: `@minAxisType`/`@maxAxisType` beyond `individual`, `@manualMin`/`@manualMax`, `@dateAxis`, `@rightToLeft` | Detect → unsupported | — | In | — |
+| Sparkline axis options: a shared or a stated axis, dates, right to left (§9.4) | In (approximated) | — | — | — |
 | RTL data-bar direction=context resolved from sheet RTL | LTR assumed | — | In | — |
 
 Every "external engine" row above is **per rule**, and that is the one place this module parts company with FS-11 §1's all-or-nothing constraint — which is stated for `--recalculate=strict-v1` (FS-11 §3) and not for formatting evaluation. A rule whose formula the engine cannot evaluate is refused, reported and skipped; every other rule on the sheet still runs, and no cell value is ever recalculated (FS-11 §2.7). Which rules are refused, and why, is §5.11's preflight — and, for a rule the preflight passed and FS-11 §2.7 (g) case 2's engine fault then ended, §5.11's "Refusal after collection"; the code is **W2502** for both and the cadence is once per rule.
@@ -35,7 +36,12 @@ Every "external engine" row above is **per rule**, and that is the one place thi
 - `cfRule` attributes: `@type` (ST_CfType, all 18 values listed in §5), `@dxfId` (index into `xl/styles.xml//dxfs`), `@priority` (required, positive int, unique per sheet; duplicates broken by document order), `@stopIfTrue` (default 0), `@operator`, `@text`, `@timePeriod`, `@rank`, `@percent`, `@bottom`, `@aboveAverage` (default 1), `@equalAverage` (default 0), `@stdDev`.
 - `cfRule` children: `<formula>` (0–3), `<colorScale>` (2–3 `<cfvo>` + equal count `<color>`), `<dataBar>` (`@minLength` default 10, `@maxLength` default 90, `@showValue` default 1; 2 `<cfvo>` + 1 `<color>`), `<iconSet>` (`@iconSet` default `3TrafficLights1`, `@showValue` default 1, `@reverse` default 0, `@percent` ignored — cfvo types are authoritative; n `<cfvo>`).
 - `<cfvo>`: `@type` in {min, max, num, percent, percentile, formula}, `@val`, `@gte` (default 1, meaningful only for iconSet thresholds).
-- x14 extension: `<extLst>/<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}">/<x14:conditionalFormattings>`. At M1 Rendlio reads from x14 only: `x14:dataBar` attributes `@minLength` (default 0), `@maxLength` (default 100), `@border`, `@gradient` (default 1), `@direction` (leftToRight | rightToLeft | context, default context), `@negativeBarColorSameAsPositive` (default 0), `@negativeBarBorderColorSameAsPositive` (default 1), `@axisPosition` (automatic | middle | none, default automatic), child colours `x14:borderColor`, `x14:negativeFillColor`, `x14:negativeBorderColor`, `x14:axisColor`, cfvo types `autoMin`/`autoMax`, and the **text of an `x14:cfvo`'s `xm:f` child**, kept verbatim on §2's `Cfvo.Formula`. An `x14:cfRule` whose only content outside this list was an `xm:f` therefore carries no unread content — it is read now, and the element it sits on is one this section names. Any other x14-only rule content → W2507 for the icons of a rule that is an `iconSet` (§5.10), and W2501 with the names of the elements for everything else.
+- x14 extension: `<extLst>/<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}">/<x14:conditionalFormattings>`. At M1 Rendlio reads from x14 only: `x14:dataBar` attributes `@minLength` (default 0), `@maxLength` (default 100), `@border`, `@gradient` (default 1), `@direction` (leftToRight | rightToLeft | context, default context), `@negativeBarColorSameAsPositive` (default 0), `@negativeBarBorderColorSameAsPositive` (default 1), `@axisPosition` (automatic | middle | none, default automatic), child colours `x14:borderColor`, `x14:negativeFillColor`, `x14:negativeBorderColor`, `x14:axisColor`, cfvo types `autoMin`/`autoMax`, the **text of an `x14:cfvo`'s `xm:f` child**, kept verbatim on §2's `Cfvo.Formula`, and the **`x14:iconSet`** of a rule of that type with the rule's `@priority` and `@stopIfTrue` (below). An `x14:cfRule` whose only content outside this list was an `xm:f` therefore carries no unread content — it is read now, and the element it sits on is one this section names. Any other x14-only rule content → W2501 with the names of the elements.
+- **An icon set of the x14 half.** Excel writes one there, and nothing in the classic half, when a set or an icon in it is one the classic element does not have. `x14:iconSet` has the classic element's attributes and `@custom` (default 0), its `x14:cfvo` children state their value in `xm:f`, and with `@custom="1"` up to one `x14:cfIcon` per position follows: `@iconSet` names a set or `NoIcons`, `@iconId` the icon in it, counted from 0. Measured (Excel 16.0.20625, sheets `NewerIcons` and `IconOrder`):
+  - **With a `@priority` it is a rule of its own,** whatever its `@id` says and whether or not a classic rule has the same one. It takes its place among the classic rules by that number, which may be zero or below; of two with one priority the classic one is first, then the order in the file.
+  - **Without one it is none.** A twin of a classic `iconSet` changes nothing about that rule, whatever set, thresholds or icons it states, and nothing is reported for it. One that belongs to no classic rule draws nothing, and W2514 says that nothing took it.
+  - The text of a `num` threshold that is no number is worked out as a formula (§4's `formula`).
+  - Excel writes rules of other types there too, one that looks at another sheet for example. Such a rule with a `@priority` is not applied here, and counted `unsupported` under its type's feature.
 - **Classic `dataBar` defaults for the five x14-only attributes.** The five attributes above exist only on `x14:dataBar`, yet §2's `DataBarSpec` declares all five non-nullable, so a classic `dataBar` with **no x14 twin** needs a value for each. These are the values, measured on the oracle rig — not the x14 defaults, two of which Excel does not apply here:
 
   | attribute | classic default (no x14 twin) | x14 default, for contrast |
@@ -57,7 +63,7 @@ Every "external engine" row above is **per rule**, and that is the one place thi
   - **Colours are taken by position and not by name.** Excel gives the colours the twin states, in the order of the schema — border, negative fill, negative border, axis — to the members the flags ask for, in the same order: the border when `@border` is set, the negative fill unless it is the positive one, the negative border when there is a border and it is not the positive one, the axis unless `@axisPosition` is `none`. A member that is left without a colour is **white**. A file that states exactly what its flags ask for, as Excel's do, reads the same by name. (Resolves Open 11.)
   - `@showValue` is the classic element's.
 - **One value object, two carriers.** A classic `cfvo` states its value in `@val` and an `x14:cfvo` states it in `xm:f`; neither element carries the other's in its own schema, so an element stating **both** states one threshold twice, and this section gives no precedence — **Open 45**, and a reachable one, because §2's `Cfvo` now holds `Val` and `Formula` side by side and one reader path reads both elements. Documented fallback: each element's own carrier wins — `@val` on a `cfvo`, `xm:f` on an `x14:cfvo` — and the rule counts one `approximated` occurrence naming that row, because a value the file stated was discarded. **Scope: the value object the rule renders from.** §5 reads a rule's `<colorScale>`, `<dataBar>` or `<iconSet>` child by the rule's `@type`, and a producer may hang any of the three on any rule; a cfvo in a child §5 does not read for this rule discarded one reading of a threshold nothing took, and `approximated` is "rendered inexactly" (FS-09 §3). An `x14:cfvo` is outside the scope for the same reason: no bar takes a value from one.
-- Unmatchable twin. An `x14:cfRule` with no `@id`, or whose `@id` selects no classic rule or more than one, is not merged: W2514, and the block's classic rules render from their own attributes. The converse is not an error and reports nothing — a classic rule whose `TwinId` names no `x14:cfRule` (a producer may keep the ext after the x14 half is deleted) simply has no twin. The match is tested first and independently of what the twin holds, so an `x14:cfRule` that is both unmatchable and outside this section's read list draws W2514 for the failed match **and** W2507/W2501 for the content. Both, deliberately: they are two separate facts about the element, and suppressing either would leave the report silent about one of them.
+- Unmatchable twin. An `x14:cfRule` that is no rule of its own, with no `@id`, or whose `@id` selects no classic rule or more than one, is not merged: W2514, and the block's classic rules render from their own attributes. The converse is not an error and reports nothing — a classic rule whose `TwinId` names no `x14:cfRule` (a producer may keep the ext after the x14 half is deleted) simply has no twin. The match is tested first and independently of what the twin holds, so an `x14:cfRule` that is both unmatchable and outside this section's read list draws W2514 for the failed match **and** W2501 for the content. Both, deliberately: they are two separate facts about the element, and suppressing either would leave the report silent about one of them.
 - All `<color>` elements (`@rgb`, `@theme`+`@tint`, `@indexed`, `@auto`) are resolved to sRGB RGBA by Rendlio.Model per FS-01 before this module runs.
 
 ## 2. Data structures
@@ -82,7 +88,12 @@ record DataBarSpec(Cfvo Min, Cfvo Max, Rgba Fill, int MinLength, int MaxLength, 
     bool Gradient, bool Border, Rgba? BorderColor, Rgba? NegativeFill, Rgba? NegativeBorderColor,
     Rgba? AxisColor, DataBarDirection Direction, DataBarAxisPosition AxisPosition,
     bool NegativeSameAsPositive, bool NegativeBorderSameAsPositive);
-record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool ShowValue, bool Reverse);
+record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool ShowValue, bool Reverse)
+{
+    bool Newer { get; init; }                                  // read off an x14:iconSet
+    IReadOnlyList<CfCustomIcon>? CustomIcons { get; init; }    // null unless @custom is set
+}
+record CfCustomIcon(string SetName, int? IconId);
 ```
 
 **`CfOperand`'s two absoluteness flags, and the FS-01 reconciliation they cost.** They are `false` on every kind but `Reference`, where they are the `$` markers of the operand's `cellref` production as the file wrote them: `ColAbsolute` for the `$` before the column letters, `RowAbsolute` for the one before the row digits. §5.1 shifts the parts *without* a marker and holds the parts *with* one fixed, so absoluteness is exactly what decides whether an operand reference moves — and a record that cannot hold it makes §5.1 unimplementable rather than merely under-specified. This is the same genus as Open 10 and is settled the same way: not an Excel-behaviour question, so no probe, because §5.1 already states the semantics. **FS-01 §4.2 was amended in the same change**, because its "`$` markers are accepted and discarded (absoluteness is irrelevant to cached rendering)" was a live normative sentence this one falsifies. Its replacement states the discriminator rather than an exception: a reference that names a *fixed area* — a cell address, a merge, a hyperlink target, a CF `@sqref` range — discards the markers because a fixed area does not move, and a reference that is *shifted* keeps them. At M1 §5.1's operand is the only shifted reference in the engine. Filed as an FS-00-governed reconciliation across two modules, not a unilateral FS-04 edit.
@@ -93,7 +104,7 @@ Cached cell values (from FS-01 parse of `<c>/<v>`): `CellValue = Number(double) 
 
 ## 3. Rule collection, priority, stopIfTrue
 
-1. Collect every `cfRule` from all `conditionalFormatting` blocks of the sheet into one list; attach each rule's range union.
+1. Collect every `cfRule` from all `conditionalFormatting` blocks of the sheet into one list, and behind them the icon sets of the x14 half that are rules of their own (§1); attach each rule's range union.
 2. Sort ascending by `Priority` (LOWER number wins), ties by document order.
 3. For a cell C, the candidate list is the sorted rules whose range union contains C.
 4. Evaluate candidates in order. When a rule matches and has `stopIfTrue=1`, evaluation for C stops after that rule (no later rule may match or claim facets). `stopIfTrue` on colorScale/dataBar/iconSet rules is ignored (ECMA-376 forbids it there).
@@ -318,7 +329,13 @@ Semantics: the set has n icons; the first cfvo is by convention `percent 0` and 
 - Fewer: a position without a cfvo is one the value takes when it is **above zero**, whatever the rule's scale. A `4Rating` with three cfvos has one bar for a value of 0, and four for a value of 1.
 - A classic `@iconSet` with a name the classic element does not have: `3TrafficLights1`, with W2508. The three x14 names of the table are among them; Excel writes those in the x14 half alone.
 
-x14 per-position custom icons (`x14:cfIcon`) → M4; at M1 the built-in `@iconSet` set is used, status approximated, W2507.
+**A set of the x14 half** knows the three x14 names of the table, and `NoIcons`, which has the icons of `3Arrows`. Everything above holds for it: the thresholds, the surplus and the missing ones, `reverse`, an unknown name with W2508. **With `@custom="1"`** each `x14:cfIcon` gives the icon of its position, from the lowest up (sheet `NewerIcons`):
+
+- The set named in `@iconSet` still says how many positions there are. A position without an `x14:cfIcon` has the set's own icon, and a surplus one has no effect.
+- `NoIcons` draws nothing. The rule has the cell all the same: no later icon rule draws in it, a left-aligned text beside it still starts further right, and `showValue="0"` still hides the value.
+- `reverse` turns nothing over, neither the icons named nor the set's own in their place. Excel writes the icons in the order they are to stand in.
+- An `x14:cfIcon` that names no icon has the set's own in its place, W2507, and the rule is counted `approximated` under `F-CF-icon-custom`. Excel does not open a workbook with one. Every other custom set is `rendered` there.
+- An `x14:cfIcon` in a set that is not custom has no effect.
 
 **The glyph's box** is a square whose side is the cell's **font size + 1 pt**: 12 pt at the default 11 pt font, 7 at 6 pt, 37 at 36 pt. (Seven sizes measured. Open 7's 12 pt was a reading at one of them.) It is not compressed: neither a low row nor a narrow column changes it.
 
@@ -436,7 +453,7 @@ applies to it.
 
 Every attribute, element and default below was read off desktop Excel's own writer
 (`tools/oracle-probe/fs04-sparklines.ps1`, build 16.0.20326), and every geometric rule off its export
-(`tools/oracle-probe/fs04-cf-paint-author.py`, build 16.0.20625, sheets `Sp1` to `SpColour`). Nothing
+(`tools/oracle-probe/fs04-cf-paint-author.py`, build 16.0.20625, the sheets whose names begin with `Sp`). Nothing
 here is inferred from the schema alone.
 
 ### 9.1 Source model (ECMA-376 / x14 mapping)
@@ -447,27 +464,24 @@ here is inferred from the schema alone.
 - `x14:sparklineGroup` attributes, all optional. An absent attribute is the default; Excel writes an
   attribute only when it is on, so absence is never ambiguous:
 
-  | attribute | type | default | read at M1 |
+  | attribute | type | default | used in |
   |---|---|---|---|
-  | `@type` | `line` \| `column` \| `stacked` | **`line`** | yes — §9.4 branches on it |
-  | `@lineWeight` | double, pt | **0.75** (measured, probe §5) | yes — line stroke width |
-  | `@displayEmptyCellsAs` | `gap` \| `zero` \| `span` | **`zero`** (measured, probe §5) | yes — §9.3 |
-  | `@markers` | bool | 0 | yes |
-  | `@high` `@low` `@first` `@last` `@negative` | bool | 0 | yes |
-  | `@displayXAxis` | bool | 0 | yes |
-  | `@minAxisType` `@maxAxisType` | `individual` \| `group` \| `custom` | `individual` | **no — Open 35** |
-  | `@manualMin` `@manualMax` | double | — | **no — Open 35** |
-  | `@dateAxis` | bool | 0 | **no — Open 36** |
-  | `@rightToLeft` | bool | 0 | **no — Open 37** |
+  | `@type` | `line` \| `column` \| `stacked` | **`line`** | §9.4 |
+  | `@lineWeight` | double, pt | **0.75** (measured, probe §5) | §9.5 |
+  | `@displayEmptyCellsAs` | `gap` \| `zero` \| `span` | **`zero`** (measured, probe §5) | §9.3 |
+  | `@markers` | bool | 0 | §9.5 |
+  | `@high` `@low` `@first` `@last` `@negative` | bool | 0 | §9.5 |
+  | `@displayXAxis` | bool | 0 | §9.4 |
+  | `@displayHidden` | bool | 0 | §9.3 |
+  | `@minAxisType` `@maxAxisType` | `individual` \| `group` \| `custom` | `individual` | §9.4 |
+  | `@manualMin` `@manualMax` | double | — | §9.4, each only beside its type `custom` |
+  | `@dateAxis` | bool | 0 | §9.4, with the dates of the group's `xm:f` |
+  | `@rightToLeft` | bool | 0 | §9.4 |
 
-  **A "no" row refuses the group when the file states it, and a value this reader cannot read
-  counts as stated.** `@minAxisType`/`@maxAxisType` are unread under any spelling but `individual`,
-  malformed included; `@dateAxis` and `@rightToLeft` refuse the group when set, and equally when
-  their value is none of `xsd:boolean`'s four spellings — which is W2010 (FS-01 OPEN-19) and then
-  §9.6's `unsupported`. The engine cannot tell whether a value it does not understand asks for the
-  behaviour it does not implement, and drawing on that guess is the one outcome Opens 35–37's
-  fallbacks exist to prevent. A flag stated **off** costs nothing and an **absent** attribute is not
-  a statement at all; both leave the group drawable.
+  **A value that cannot be read is told with W2010 (FS-01 OPEN-19) and read as Excel reads it:** an axis type
+  of no known spelling is `individual`, a flag that is none of `xsd:boolean`'s four spellings is off, and a
+  stated end that is no number is 0 (measured: `foo`, `Group`, the empty text, `yes`, `abc`, `INF`, `NaN`).
+  Excel does not open a workbook with an end past what a double holds; such a one is 0 here too.
 
   `@displayEmptyCellsAs`'s default is `zero` and not `gap`, and that is **measured on both sides**
   (probe §5): `zero` is the one value Excel's own writer omits, and an absent attribute is what its
@@ -492,9 +506,11 @@ here is inferred from the schema alone.
   Anything else — a function, a defined name, an expression — is **not** a range this module
   resolves: the sparkline is counted `unsupported` (§9.6) with a detail naming this sentence, and no
   warning code, because inventing one for it is banned and §9.6's occurrence carries it.
+- **`xm:f` as a child of the group itself is the range of the dates,** in the same grammar. It has a meaning
+  only beside `@dateAxis`.
 - **The rectangle is one row or one column.** Excel does not open a workbook whose sparkline states a
-  block of several of both (measured, build 16.0.20625), and draws one of a whole column. A block is
-  `unsupported`.
+  block of several of both, for its data or for its dates (measured, build 16.0.20625), and draws one of a
+  whole column. A block is `unsupported`.
 - **An external-workbook reference is refused by §9.3 and not by the grammar**, and saying otherwise
   would be a false sentence about the parser this section reuses. FS-01 §4.6's `unquoted-name` admits
   every character but the three its own grammar spends (OPEN-18 records the consequence), so
@@ -512,9 +528,20 @@ here is inferred from the schema alone.
 record SparklineGroup(SparklineType Type, double LineWeightPt, SparklineEmptyCells EmptyCells,
     bool ShowMarkers, bool ShowHigh, bool ShowLow, bool ShowFirst, bool ShowLast, bool ShowNegative,
     bool DisplayXAxis,
-    bool StatesUnreadOptions,                 // §9.1's four unread families, collapsed — see below
     SparklineColors Colors,
-    IReadOnlyList<Sparkline> Sparklines);
+    IReadOnlyList<Sparkline> Sparklines)
+{
+    SparklineAxisEnd MinAxis { get; init; }   // Individual | Group | Custom
+    SparklineAxisEnd MaxAxis { get; init; }
+    double? ManualMin { get; init; }          // null when the file states none
+    double? ManualMax { get; init; }
+    bool DateAxis { get; init; }
+    SparklineDates? Dates { get; init; }      // the group's own xm:f
+    bool RightToLeft { get; init; }
+    bool DisplayHidden { get; init; }
+}
+
+record SparklineDates(string? SheetName, CellRange? Source);   // null Source: not §9.1's grammar
 
 record SparklineColors(Rgba? Series, Rgba? Negative, Rgba? Axis, Rgba? Markers,
     Rgba? First, Rgba? Last, Rgba? High, Rgba? Low);
@@ -528,16 +555,26 @@ drawn"; they are a record of their own so that the group's own shape stays reada
 quote what it refused, and `Source` is null exactly when §9.1's grammar refused it. `SheetName` is
 null for an unqualified reference, which means the sparkline's own sheet.
 
-**`StatesUnreadOptions` is one bit and not four values, deliberately.** §9.6 gives every one of
-§9.1's four unread families the same outcome — the sparkline is `unsupported` and not drawn — and
-FS-09 keeps one detail per (feature, status) aggregate, so a per-family value could not reach a
-reader even if the record carried it. What the reader gets instead is the detail §9.6 states, which
-names all four.
-
 ### 9.3 Values
 
-The sparkline's values are the **cached** values of `Source`, left to right or top to bottom. Only `Number` contributes a point; `Text`, `Boolean` and `Error` are **empty** for
-this section's purposes, as is `Blank`. FS-11 off mode: no formula is evaluated, here or anywhere.
+The sparkline's values are the **cached** values of `Source`, left to right or top to bottom. FS-11 off
+mode: no formula is evaluated, here or anywhere. What a cell counts for (sheet `SpKinds`):
+
+| cell | value |
+|---|---|
+| a number | itself |
+| `TRUE` | 1 |
+| `FALSE`, a text of any kind, an error other than `#N/A` | 0 |
+| `#N/A` | none: no mark, and a line joins its neighbours over it, whatever `@displayEmptyCellsAs` says |
+| blank | as `@displayEmptyCellsAs` says |
+
+Where `@displayEmptyCellsAs` is `zero`, an `#N/A` still puts a zero among the values that the highest and
+the lowest point are looked for in (§9.5), though not on the axis.
+
+**A cell in a hidden row or column is no point at all**: the sparkline has one slot less. With
+`@displayHidden` it is a point like any other. Under a date axis a hidden cell on either side of the pair,
+the value's or the date's, leaves the point out (sheet `SpHide`). The cells of a hidden sheet are not hidden
+in this sense.
 
 `@displayEmptyCellsAs` decides what an empty value does:
 
@@ -555,7 +592,7 @@ an empty range — `Sheet9!A1:F1` in a workbook with eight sheets names cells th
 an empty sparkline for a reference nothing in the file supports. Sheet names are compared ordinally,
 which is what FS-01 §4.1 leaves a name as.
 
-A group whose every value is empty draws nothing and is still reported (§9.6) — the file states a
+A sparkline whose every value is empty draws nothing and is still reported (§9.6) — the file states a
 sparkline and the engine produced no marks for it, which is a fact the report owes its reader.
 
 ### 9.4 Geometry
@@ -568,7 +605,7 @@ so its edges are sharper than Excel's.
 **The plot area** is the host cell's rectangle on the page — the union of a merged range — less
 **0.46 pt** at the left, **1.34** at the right, **1.32** at the top and **2.08** at the bottom (Open 38,
 resolved). A print scale makes the cell smaller and not these four. Let `W` and `H` be its width and
-height and `n` the number of points, empty ones included: a gap occupies its slot.
+height and `n` the number of slots: one to a point, empty ones included, or what a date axis gives.
 
 **Horizontal.** `slot = W / n`; point `i` owns `[i×slot, (i+1)×slot)` measured from the plot area's
 left edge.
@@ -576,9 +613,31 @@ left edge.
 - `line`: vertex `i` sits at the slot's **centre**, `x_i = (i + 0.5) × slot`.
 - `column` and `stacked`: the mark is `slot / 1.4` wide, centred in its slot — a 40 % gap width.
 
+**From right to left** (`@rightToLeft`): point `i` has slot `n − 1 − i`, and nothing else changes. The first
+point is still the first of the data (Open 37, resolved: sheet `SpRight`).
+
+**At dates** (`@dateAxis`): the first value stands at the first date of the group's range, the second at the
+second, and so on to the end of the shorter of the two (Open 36, resolved: sheet `SpDate`).
+
+- A date is a number. **A value beside anything else, a blank or a text, is no point**, and takes no part in
+  the axis either.
+- The slots are the **days** from the first date to the last, or the **months**, or the **years**. The
+  smallest distance between two of the dates decides, hours included: from 365 days on it is years, from 28
+  on months, and below that days. Every date stands in the slot of its day, its month or its year, so a slot
+  can be empty, or hold several points, which are drawn over each other.
+- The points are in the order of their dates, and those of one date in the order of the data.
+- The serials are read by the 1900 calendar, in a workbook of the 1904 system too.
+- Without a range, or with no date in it, nothing is drawn, as in Excel.
+- A date before the year 1 or after the year 9999 has no month here: the sparkline is `unsupported` (§9.6).
+
 **Vertical, `line` and `column`.** Both use one axis from `lo` to `hi`: a value is at
 `y(v) = H × (hi − v)/(hi − lo)` below the plot area's top. Let `min` and `max` be the lowest and the
-highest value of the sparkline.
+highest value of the sparkline. With `@minAxisType="group"` `min` is the lowest value of all sparklines of
+the group, and with `@maxAxisType="group"` `max` is the highest: each end by itself, and then as below
+(Open 35, resolved: sheet `SpGroup`). The values count and not the places of the charts: one in a hidden row
+adds the values whose own cells are shown (sheet `SpHideOne`). Of such a group Excel's export at times leaves
+out the last chart that is shown, and prints the same one when another sheet of the workbook is not hidden;
+there is nothing to follow in that, and the chart is drawn.
 
 - *Values of both signs, or a zero among values of one sign*: `lo = min`, `hi = max`.
 - *All values above zero*: `hi = max` and `lo = min − (max − min)/99`, so that the lowest value stands
@@ -587,6 +646,18 @@ highest value of the sparkline.
 - *All values equal* to some `c`: `lo = min(c, 0)`, `hi = max(c, 0)` — a constant positive is
   full-height columns and a line across the plot's top, a constant negative the mirror of both — and a
   constant zero is a line across the plot's middle and no columns at all.
+
+**A stated end** (`custom` with `@manualMin` or `@manualMax`; sheet `SpCustom`) is taken as it stands: it gets
+no 1 %, and the other end is found as above, from the data or from the group.
+
+- Where the lower end is not below the upper one, nothing is drawn. The one exception is an axis from zero to
+  zero, stated at one end or both: it runs from 0 to 1.05 times the highest value where that is above zero;
+  else zero stands at the plot area's bottom when the lower end is stated, and at its top when only the upper
+  one is.
+- `custom` without a number draws nothing. A number without `custom` has no effect.
+- A column is cut where the axis ends, and one whose value lies at or beyond the end it stands on is not
+  drawn. A line runs on out of the plot area and is cut at its edge. A point past an end has no marker; one
+  on the end has.
 
 A `column` runs from the baseline to its value. The baseline is where zero is; without a zero on the
 axis it is the plot area's bottom edge for values above zero and its top edge for values below. **A
@@ -597,12 +668,14 @@ markers are not cut.
 
 **Vertical, `stacked`.** Every mark is exactly `H/2` tall, whatever its magnitude: a positive value
 fills the plot area's upper half, a negative one the lower half, and a zero draws nothing. `stacked`
-reads only each value's **sign**, and `lo`/`hi` never enter it.
+reads only each value's **sign**, and `lo`/`hi` never enter it, shared or stated ones neither.
 
 **The x axis.** `@displayXAxis` draws a horizontal line across the plot area's full width where zero
 is, and **only where zero is on the axis**: with values of both signs, with a zero among values of one
-sign, and with values that are all equal. A `stacked` group has it at half height, always (Open 39,
-resolved). It is **0.96 pt** wide and solid, in `Axis` (§9.5).
+sign, and with values that are all equal, or where a stated or a shared end brings it there. A `stacked`
+group has it at half height, always (Open 39, resolved). It is **0.96 pt** wide and solid, in `Axis` (§9.5).
+The 1 % above can take the axis past zero, where the highest value is more than a hundred times the lowest:
+the line is there then too, a little above the bottom (sheet `SpKinds`).
 
 Values further apart than a double can hold have no axis: nothing is drawn, and the sparkline is
 `unsupported` (§9.6).
@@ -613,17 +686,19 @@ Values further apart than a double can hold have no axis: nothing is drawn, and 
 |---|---|
 | line stroke, column and win/loss fill | `Series` |
 | the x axis | `Axis` |
-| a point that is the lowest, the highest, the last, the first, negative, or marked | `Low`, `High`, `Last`, `First`, `Negative`, `Markers` |
+| a point that is the lowest, the highest, the first, the last, negative, or marked | `Low`, `High`, `First`, `Last`, `Negative`, `Markers` |
 
 **A colour the group does not state is a mark that is not drawn**, but for a line, which is then black
 (sheet `SpColour`). Excel writes all eight colours on every group.
 
-A point that is several of these at once has the first colour of the list **`Low`, `High`, `Last`,
-`First`, `Negative`, `Markers`** whose flag is set. **Ties take every point**: where two points share the
+A point that is several of these at once has the first colour of the list **`Low`, `High`, `First`,
+`Last`, `Negative`, `Markers`** whose flag is set. **Ties take every point**: where two points share the
 minimum, `@low` marks both, and the same for `@high`. Both are measured, on a line and on a column group
 with every flag set and eight different colours (Open 40, resolved: sheet `SpMarks`). The high and the
 low point are the ones equal to the **data's own** maximum and minimum and not to §9.4's `hi` and `lo`,
-so where all values are equal every point is both.
+so where all values are equal every point is both. **The first and the last point** are the ones in the first
+and the last slot: where such a cell gives no value, no other point takes the mark. At dates every point of the
+first day, month or year is a first one.
 
 A `line` group's points are marked when **any** of `@markers`, `@high`, `@low`, `@first` or `@last`
 selects them — `@negative` alone marks none. The mark is a **square standing on its corner**, centred on
@@ -631,7 +706,8 @@ the vertex, whose diagonal goes with `@lineWeight`: 2.88 pt up to a weight of 1,
 and 7.9 at 4.5, on a straight line between two of them and past the last (Open 41, resolved: sheets
 `SpMarks` and `SpWeight`).
 
-For `column` and `stacked` the flags recolour the **mark itself** rather than adding one.
+For `column` and `stacked` the flags recolour the **mark itself** rather than adding one. `@markers` changes
+nothing there (sheet `SpKinds`).
 
 The line is stroked at `@lineWeight` points with round joins and caps; `@lineWeight` ≤ 0, over 1584 or
 non-finite falls back to the 0.75 pt default rather than emitting a degenerate stroke. Excel opens a
@@ -654,18 +730,17 @@ Excel prints a picture at 200 dots per inch, and this is lines and rectangles. T
 within one of those dots.
 
 Status is **`unsupported`**, with the detail naming the sentence that refused it, for a sparkline
-whose `xm:f` is outside §9.1's grammar or a block of cells, for one past §9.7's limit, for one whose
-values are too far apart to be subtracted (§9.4),
-and for one whose group states an attribute this milestone does not read — `@minAxisType`/`@maxAxisType` other than `individual`, `@manualMin`/`@manualMax`,
-`@dateAxis`, or `@rightToLeft`. Those four are a *deliberate* non-read with an Open row each, so the
-occurrence says so rather than the engine drawing a sparkline whose axis or direction the file
-states and the marks ignore.
+whose `xm:f` is outside §9.1's grammar or a block of cells, for one past §9.7's limit, for one whose axis has
+its ends too far apart to be subtracted (§9.4), and at dates for one whose range of dates is not one row or one
+column of a sheet in the workbook, or holds a date past the calendar. Where the sparklines of a group share an
+end of the axis and one of them is refused, that end is not known, and the others are `unsupported` as well; a
+reference that holds `#REF!` adds nothing to it in Excel, and here.
 
 **No W25xx code is raised by this section.** Every code in the table below is a statement about a
 conditional-formatting *rule*, and a sparkline is not one; the three feature rows above carry the
 whole of what the report owes a reader here, which is what FS-00 §7 registers a feature id for. A
-sparkline drawing nothing because every value is empty (§9.3) is still `approximated` and still
-counted — the reader learns the file states a sparkline and the page shows none.
+sparkline drawing nothing because every value is empty (§9.3), or because its axis runs nowhere (§9.4), is
+still `approximated` and still counted — the reader learns the file states a sparkline and the page shows none.
 
 **Both verbs run this pass.** Every status above is decided from the group's attributes and its
 cached values alone, with no rectangle and no page in it, so one sheet earns the same occurrences
@@ -711,7 +786,7 @@ does. §8's caps are about rules and do not extend to this section.
 | F-CF-data-bar | data bars incl. x14 attributes | M1 |
 | F-CF-cfvo-formula | formula-typed cfvo thresholds (external engine) | M1 |
 | F-CF-icon-set | built-in icon sets | M1 |
-| F-CF-icon-custom | x14 custom icon lists | M4 |
+| F-CF-icon-custom | x14 custom icon lists | M1 |
 | F-CF-time-period | timePeriod rules (approximated) | M1 |
 | F-CF-expression | expression rules (external engine) | M1 |
 | F-CF-dxf | dxf facet composition | M1 |
@@ -736,7 +811,7 @@ does. §8's caps are about rules and do not extend to this section.
 | W2504 | error | CF rule references missing dxfId {id}; formatting skipped | dxfId out of range — once per rule (§3 step 6), not once per cell it matches |
 | W2505 | warn | Malformed cfvo ({detail}); rule not applied | once per value object (§4): missing/non-numeric @val, a formula whose result is not a number, or a `percentile` @val outside 0–100 (§4, Open 24) |
 | W2506 | info | Data bar gradient drawn in up to 64 strips of one colour each | `DataBarSpec.Gradient` set, which is every bar that does not state x14 `@gradient="0"` |
-| W2507 | warn | Custom icon entries not supported; built-in set {name} used | x14:cfIcon present |
+| W2507 | warn | Custom icon entry names no icon; the one of the set {name} used in its place | an `x14:cfIcon` of a custom set whose set or place does not exist (§5.10), once per rule |
 | W2508 | info | Unknown icon set '{name}'; drawn as 3TrafficLights1, as in Excel | an `@iconSet` the classic element does not have (§5.10) |
 | W2509 | info | Whole-column CF range evaluated over rendered cells only | sqref covers full rows/columns |
 | W2510 | info | dxf facet '{facet}' of a conditional format not drawn | §6 non-facet content |
@@ -749,7 +824,7 @@ does. §8's caps are about rules and do not extend to this section.
 
 ## Fixtures
 
-**What is on the page is asserted on the page.** `CfPageTests` lays out eleven of these workbooks — the scale, the bars, the icons, the merged formats, the priorities, the texts, the duplicates and the three sparkline kinds — and holds every op of every page against the committed `expected.ir.json`, in three cultures. The table names what else a fixture asserts. How near each comes to Excel's own export, and why one is not nearer, is in each directory's `README.md`.
+**What is on the page is asserted on the page.** `CfPageTests` lays out thirteen of these workbooks — the scale, the bars, the icons, the merged formats, the priorities, the texts, the duplicates and the sparklines — and holds every op of every page against the committed `expected.ir.json`, in three cultures. The table names what else a fixture asserts. How near each comes to Excel's own export, and why one is not nearer, is in each directory's `README.md`.
 
 | fixture id | exercises | key assertions |
 |---|---|---|
@@ -765,7 +840,8 @@ does. §8's caps are about rules and do not extend to this section.
 | CF/data-bar-classic | classic 10/90 bars, negatives, the minimum value's own bar | the ops of the page: every bar from the leading edge, the minimum value's a tenth of the room wide, a negative bar in the positive colour, no axis line, W2506 |
 | CF/data-bar-classic-defaults | §1's classic default column: 4 classic-only bars, **no extLst anywhere** | the five defaults on `DataBarSpec`; 10/90 kept; oracle-probe input (OPEN-9) |
 | CF/data-bar-x14 | automatic/middle/none axis, gradient, border, RTL direction, §1's twin key incl. an `xm:sqref` spelt in two pieces | the ops of the page: axis, bars, strips, outlines; the twin found by its id, whatever cells it names; an unmatchable twin → W2514 and classic attributes |
-| CF/icon-sets-all | all 17 classic sets, gte, reverse, showValue, the three x14 set names on a classic `@iconSet`, an unknown set name, a cfvo count its set does not have, an `x14:cfIcon` twin, and non-numeric cells inside an icon rule's range | the ops of the page; idx selection per cell and the glyph id it names, the first cfvo never resolved, the `gte` boundary both ways over a value equal to a threshold, `reverse` remapping the glyph and not the thresholds, `showValue=0` suppressing the cell's text ops and `showValue=1` not; W2508 four times with the traffic lights drawn; W2507 + `F-CF-icon-custom` approximated on the twin with the built-in set still rendered; `F-CF-icon-set` `rendered` for all 29 rules |
+| CF/icon-sets-all | all 17 classic sets, gte, reverse, showValue, the three x14 set names on a classic `@iconSet`, an unknown set name, a cfvo count its set does not have, an `x14:cfIcon` twin, and non-numeric cells inside an icon rule's range | the ops of the page; idx selection per cell and the glyph id it names, the first cfvo never resolved, the `gte` boundary both ways over a value equal to a threshold, `reverse` remapping the glyph and not the thresholds, `showValue=0` suppressing the cell's text ops and `showValue=1` not; W2508 four times with the traffic lights drawn; the twin, which states no priority, changing nothing and reported nowhere; `F-CF-icon-set` `rendered` for all 29 rules |
+| CF/icon-sets-newer | §5.10's icon rules of the x14 half: the three sets it alone has, sets put together, an empty place, `reverse`, `showValue`, priorities beside classic rules, a rule without one | the ops of the page; the icon of every cell; `F-CF-icon-custom` `rendered` for the custom sets; W2514 for the rule without a priority |
 | CF/time-period | all 10 periods, pinned --reference-date | match windows; W2503 + approximated status |
 | CF/priority-stop | interleaved priorities across blocks incl. a tie, stopIfTrue on a matching and on a non-matching rule, two dataBars / two iconSets / two colorScales over one cell, a stopIfTrue on each visual kind, an unresolvable `@dxfId`, a merged region | §3 step 2's sort and its document-order tie-break; truncation and facet claiming order; step 5's one-per-kind and §3.4's ignored stopIfTrue; step 6's W2504 once per rule with no facet claimed; the anchor cell's value for a merged region |
 | CF/dxf-merge | multi-rule facet composition, numFmt, gradient dxf | facet-by-facet winner; W2510/W2511 |
@@ -784,7 +860,8 @@ does. §8's caps are about rules and do not extend to this section.
 | CF/sparkline-line | §9 line sparklines: markers, high/low/first/last/negative, the x axis, a `gap` and a `span` empty cell, and a group whose two sparklines share its attributes | the ops of the page; the marker colour ladder; the broken polyline under `gap` against the joined one under `span`; the `approximated` occurrences under `F-CF-sparkline-line` |
 | CF/sparkline-column | §9.4's two sign cases: all-positive with `min > 0` (the 1 % under the lowest value), data spanning zero (baseline at zero), and an exact zero drawing nothing | the ops of the page; the zero slot carrying no op |
 | CF/sparkline-winloss | §9.4's `stacked` branch: wins, losses and a zero over one group, with `@negative` recolouring the losses | the ops of the page: every mark exactly `H/2` tall whatever the magnitude, the zero drawing nothing, the losses in their colour |
-| CF/sparkline-unsupported | §9.1's refusals and §9.6's `unsupported` status: an `xm:f` that is a function, one naming a defined name, and a group stating `@rightToLeft`, `@dateAxis` and `@manualMin` | one `unsupported` occurrence per refused sparkline, each detail naming the sentence that refused it; the ordinary sparkline beside them still `approximated` |
+| CF/sparkline-axes | §9.4's axes: shared, shared at one end, stated, stated without a number, from right to left, at dates of days and of years, with a hidden row | the ops of the page; the marks of each chart against Excel's |
+| CF/sparkline-unsupported | §9.1's refusals and §9.6's `unsupported` status: an `xm:f` that names a defined name and one that names a sheet the workbook does not hold; beside them a group from right to left and one with `@dateAxis` and no dates, which draws nothing in Excel either | one `unsupported` occurrence per refused sparkline, with §9.1's detail; the three others `approximated` |
 
 ### Probe inputs
 
@@ -839,7 +916,7 @@ the driver is `tools/oracle-probe/fs04-open-1-8.ps1`.
 | ~~11~~ | ~~What colour has a negative bar's outline when `x14:negativeBorderColor` is absent?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): the colours are taken by position and not by name, and what is left without one is white. §1's twin merge states it, sheet `BarColour`. | Done. |
 | 12 | **The primitive §5.1/§5.2/§5.4 fold through is not Unicode simple case folding on five BMP code points.** §5.1 asks for "ordinal comparison … after Unicode simple case folding (culture-invariant)", §5.2 folds needle and cell text, and §5.4 keys duplicate detection on `caseFold(s)`. The implementation (`Rendlio.Layout.CfTextFold`) compares through `StringComparison.OrdinalIgnoreCase`, which is ordinal comparison after invariant simple *uppercasing* — and five code points fold onto an ordinary letter whose uppercase they do not share, so folding calls the pair equal and this comparison does not: **U+212A** KELVIN SIGN vs `K`/`k`, **U+212B** ANGSTROM SIGN vs `Å`/`å`, **U+1E9E** LATIN CAPITAL LETTER SHARP S vs `ß`, **U+03F4** GREEK CAPITAL THETA SYMBOL vs `Θ`/`θ`, **U+2126** OHM SIGN vs `Ω`/`ω`. That is the complete BMP set, enumerated rather than sampled (`CfTextFoldTests.The_divergence_set_is_exactly_those_five_code_points`), and every case §5.1/§5.2/§5.4 name — the Turkish dotted and dotless i, `ß` against `ss`, Σ/σ/ς — agrees. Documented fallback: ship `OrdinalIgnoreCase` and pin the divergence, rather than a bespoke folding table nothing in this FS states. **Two facts settled while measuring it, and not open:** a materialised fold key is refused, because `ToUpperInvariant` answers differently under ICU and under `InvariantGlobalization` (`"ſ"` → U+0053 vs U+017F on .NET 10.0.11) and would make §5.4's duplicate detection depend on how the host runtime was built, against FS-00 §3 R4 — so §5.4 groups with a comparer; and `OrdinalIgnoreCase` itself is stable across both modes for that code point and every other measured. The set is also **the same on Linux**: the enumerating test runs on both legs, and `tools/linux-gate/linux-gate.ps1 engine` passes it in `mcr.microsoft.com/dotnet/sdk:10.0`, so the five are a property of the comparison rather than of one host's ICU build. | Excel-behaviour probe, not a code question: a workbook with `containsText "K"` (U+212A) over a cell holding `k`, and a `duplicateValues` rule over `ẞ`/`ß`, `Å`(U+212B)/`å`, `Ω`(U+2126)/`ω`. Observe which cells Excel highlights; encode the answer in §5.1 and delete this row. If Excel folds them together, §5.1 needs the CaseFolding.txt `C`+`S` mappings named explicitly and the implementation needs a table; if it does not, `OrdinalIgnoreCase` is the right primitive and §5.1's wording should say so rather than saying "Unicode simple case folding". |
 | ~~13~~ | ~~Do a twin's `x14:cfvo` children replace the classic pair?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): only `autoMin` over a classic `min` and `autoMax` over a classic `max`; any other threshold of the twin has no effect. The lengths behave the same way. §1's twin merge states both, sheets `Twin` and `LenAuto` to `LenNone`. | Done. |
-| ~~14~~ | ~~§1 routes unread x14 content to W2507/W2501, and neither template could carry the case.~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): not a question about Excel. The merge reads which element was not read: `x14:iconSet` and `x14:cfIcon` beside a classic `iconSet` take W2507 and the built-in set is drawn; everything else takes W2501, whose subject names the elements. | Done. |
+| ~~14~~ | ~~§1 routes unread x14 content to W2507/W2501, and neither template could carry the case.~~ **Resolved 2026-12-29**: not a question about Excel. The merge reads which element was not read, and W2501's subject names it. Since 2026-12-31 an `x14:iconSet` is read (§1, §5.10), and W2507 is about an icon that does not exist. | Done. |
 | ~~15~~ | ~~§5.10's glyph shapes and colours are the asset's own, not Excel's.~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): the colours of all glyphs were read from Excel's export of `CF/icon-sets-all` and are the asset's now; the outlines are drawn for this project after the same export. `spec/icons/README.md` says how. | Done. |
 | 16 | **§5.1 does not say what a `cellIs` rule whose operator and operand count do not pair evaluates to.** The section pairs each operator with an arity ("(1 operand)", "(2 operands)") and stops there, and both halves of the pair can be absent from a file this engine has to read: §1 lists `@operator` among `cfRule`'s attributes without calling it required — as it does call `@priority` — and states `<formula>` as a child appearing `0–3` times, tying neither to the other. `PARSE/cf-blocks-parse` block 3 already carries a `cellIs` rule with an `@operator` and **no** operand, so the branch is reachable in the tree today, not hypothetical. Neither the grammar (which is about one operand's *text*) nor W2501 (which quotes the operand that failed it) reaches the case: a `between` stating one well-formed literal has nothing to quote and no operand that failed anything. Documented fallback, stated in §5.1: **the rule is not applied** — no match, no claim, no `stopIfTrue` truncation — and `F-CF-cellis` records one `unsupported` occurrence per such rule. No warning code is invented for it; FS-04's table is extended by docs/FS PR or not at all. **The fallback is symmetric**: a rule stating *more* operands than its operator takes is refused on the same terms as one stating fewer. It would be cheap to read the first N and ignore the rest, and §5 even has an "are IGNORED" sentence for surplus `<formula>` children — but that sentence is scoped "For types other than `cellIs` and `expression`" and so says nothing here, which leaves "first N" an inference on a shape this row exists to say has not been measured. | Oracle probe. Hand-author the bytes: a `cellIs @operator="between"` with one `<formula>`, one with three (the surplus direction, which this row's fallback refuses and which a "first N" reading would paint), a `cellIs` with `@operator="equal"` and no `<formula>`, and a `cellIs` with no `@operator` at all — each over a column of 1…5 with an unmistakable dxf, and each in its own block so one refusal cannot mask another. Observe whether Excel loads the package at all, and for each rule it does load, which cells it highlights: no highlight (the rule is dropped), every cell (a missing operand read as an empty/zero operand), or a repair prompt. Encode the answer in §5.1 and delete this row. Until then the fixture set deliberately carries none of these shapes — a fixture pinning an unmeasured fallback would read as evidence for it. |
 | 17 | **Which dates does §5.4 read as numbers?** A text that writes a date is a duplicate of that day's number in Excel: `1/1/2024` of 45292, with English settings. What writes a date, and which day it writes, depends on the settings of the computer that opens the file. **Documented fallback:** a text that writes a date is a text. The other spellings are measured and in §5.4 — `1.0`, `01`, `1e0`, `50%`, `1,000`, `$1`, `(5)` — with English settings; a grouping or decimal sign of another language is part of this row. | The same matrix on a computer with another regional format, joined to Open 3's run on the FS-13 oracle rig. |
@@ -860,12 +937,12 @@ the driver is `tools/oracle-probe/fs04-open-1-8.ps1`.
 | ~~32~~ | ~~What does an `iconSet` rule draw whose cfvo count is not its set's icon count?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): the set's count stands. A surplus cfvo has no effect, and a position without one is taken above zero. §5.10, sheet `IconCount`. | Done. |
 | 33 | **W2509's cadence is unstated, and its "when" column and its own template disagree.** The Warning-codes table gives the row `when: sqref covers full rows/columns` — a property of the `@sqref` alone, true of a rule before anything is decided about it — while the message it publishes says the range was *"evaluated* over rendered cells only", which presupposes that the rule was evaluated. The two come apart for a rule this module does not apply: §4's two cfvo refusals (W2501, W2505) and §5.10's two (W2508, Open 32) leave a rule matching no cell at all, and §8's caps take a rule out of the run before any cell. Nothing in §7 or §8 says whether such a rule's whole-column `@sqref` still owes the report a W2509. **Documented fallback, implemented in `Rendlio.Layout.CfRuleCollection.ReportWholeColumnRange`: only for a rule the module applies** — raised beside the per-type reporting and after the refusal `continue`, so a rule already recorded `unsupported` gains no second entry describing a walk that did not happen. The other half of the cadence is settled and is not this row's: **once per rule**, the cadence W2503 and W2504 already use, because which rows and columns a `@sqref` covers is a fact about the rule and a range of a million cells owes the report one entry rather than a million. No feature occurrence either way — W2509 is `info` and describes the range a rule was evaluated over, not a deviation in how the printed cells were rendered, and the rule's own type has already recorded what it did with them. Pinned by `CfWholeColumnRangeTests`. | **Not an Excel-behaviour question — no oracle probe.** A specification decision about this module's own report: state the cadence in the Warning-codes table's `when` column, in the words the other rows use for it (W2502's "once per rule, raised when the sheet's rules are collected, so a rule covering no rendered cell is still reported" is the nearest precedent and reads the *other* way — it reports a rule that was not applied). Either wording is defensible; what is not is leaving the code to choose. If the answer is "whatever the sqref says", the call moves above the refusal `continue` in `CollectRules` and `A_rule_the_module_does_not_apply_raises_nothing_which_is_Open_33s_documented_fallback` inverts. Then delete this row. |
 | ~~34~~ | ~~Does `span` behave as `gap` for `column` and `stacked`?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): yes. §9.3, sheet `SpEmpty`. | Done. |
-| 35 | **§9.1 does not read `@minAxisType`/`@maxAxisType` or `@manualMin`/`@manualMax`, and §9.4 resolves `lo`/`hi` from the data itself, consulting no attribute.** That is `individual` — each sparkline's own min and max — and it is the default, so an ordinary group renders correctly; a group stating `group` (one axis across every sparkline in the group) or `custom` (the manual pair) does not. **Documented fallback: the sparkline is `unsupported` (§9.6) rather than drawn against the wrong axis.** The `individual` reading itself is also unconfirmed: every probe cell left the attribute absent, so what a *stated* `individual` does is unmeasured too. **Measured 2026-12-29** (build 16.0.20625, sheet `SpRange`), and not drawn yet: `group` is one axis over the values of all sparklines of the group; `custom` is the stated minimum and maximum, and a line is cut off where it leaves them. | One workbook per axis type at each end, over two sparklines in one group whose data ranges differ in min and max — `group` and `individual` are distinguishable only when they do. Then the same for `custom` against a `@manualMin` inside and outside the data's own span. |
-| 36 | **`@dateAxis` is not read.** It re-spaces the points by a date column rather than evenly, so §9.4's `slot = W/n` is wrong for a group that states it. The attribute also implies a second range the group keeps elsewhere, which §9.1 does not model either. **Documented fallback: `unsupported`.** | Author a group over dates with irregular gaps, export, and measure the slot edges against the even spacing §9.4 predicts; and dump the markup to find where the date range is stated. |
-| 37 | **`@rightToLeft` is not read**, and §9.4 measures every x from the plot area's left edge. This is the same restriction §5.9 states for a data bar's `direction` ("LTR at M1, RTL M5") and is taken for the same reason, but §5.9's is a *milestone* decision and this one is an unmeasured branch: nothing establishes that a right-to-left sparkline is the mirror of a left-to-right one rather than, say, a reversed value order. **Documented fallback: `unsupported`.** **Measured 2026-12-29** (build 16.0.20625, sheet `SpRange`), and not drawn yet: the first point has the last slot, and everything else stays. | Export one group twice, `@rightToLeft` clear and set, over asymmetric data, and compare the two rasters column by column. |
+| ~~35~~ | ~~What do a sparkline group's `group` and `custom` axes do?~~ **Resolved 2026-12-31** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): each end is the group's or the stated number by itself. §9.4, sheets `SpGroup` and `SpCustom`. | Done. |
+| ~~36~~ | ~~How does a sparkline stand at dates?~~ **Resolved 2026-12-31** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): slots of days, months or years by the smallest distance of two dates. §9.4, sheet `SpDate`. | Done. |
+| ~~37~~ | ~~Is a sparkline from right to left the mirror of one from left to right?~~ **Resolved 2026-12-31** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): its slots are, and nothing else. §9.4, sheet `SpRight`. | Done. |
 | ~~38~~ | ~~What is §9.4's plot area inside the host cell?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): the cell less 0.46, 1.34, 1.32 and 2.08 pt at the left, right, top and bottom, at four cell sizes. §9.4, sheets `Sp1` to `Sp4`. | Done. |
 | ~~39~~ | ~~Where is a sparkline's x axis?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): where zero is, and it is not drawn where zero is not on the axis. §9.4, sheets `SpAxis` and `SpZero`. | Done. |
-| ~~40~~ | ~~Which colour has a point that is several marks at once, and which points do ties mark?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): `Low`, `High`, `Last`, `First`, `Negative`, `Markers`, and every point that ties. §9.5, sheet `SpMarks`. | Done. |
+| ~~40~~ | ~~Which colour has a point that is several marks at once, and which points do ties mark?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): `Low`, `High`, `First`, `Last`, `Negative`, `Markers`, and every point that ties. §9.5, sheets `SpMarks` and `SpDate`; the last holds a point that is the first and the last, measured 2026-12-31. | Done. |
 | ~~41~~ | ~~What shape has a sparkline's marker?~~ **Resolved 2026-12-29** (Excel 16.0.20625, `tools/oracle-probe/fs04-cf-paint-author.py`): a square on its corner, whose size goes with the line's weight. §9.5, sheets `SpMarks` and `SpWeight`. | Done. |
 | ~~42~~ | ~~§5.1 and §5.11 both anchor at "the top-left cell of the FIRST range in `@sqref`", and a multi-area `@sqref` turns that description into a choice.~~ **Resolved** (Excel 16.0.20625, 2026-12-29): neither of the two readings. The anchor is the top-left cell of the rectangle around all the ranges, for a formula and for a `cellIs` operand alike: under `T10:T12 T3:T5` it is `T3`, and under `AE5:AF6 AD8:AD9` it is `AD5`, which the rule does not cover. | Done — the sheet `Areas` of `spec/fixtures/REC/format-eval-rules`, and `spec/fixtures/CF/cellis-cellref` blocks 8 and 9 |
 | ~~43~~ | ~~§5.11 reads four result classes with nothing measured behind any of them.~~ **Resolved** (Excel 16.0.20625, 2026-12-29): a number that is not zero matches, and so does the text `TRUE`; any other text, an empty result and an error do not. | Done — `spec/fixtures/REC/format-eval-rules`, the rules `$E1`, `"TRUE"`, `"abc"`, `NA()` and their neighbours |

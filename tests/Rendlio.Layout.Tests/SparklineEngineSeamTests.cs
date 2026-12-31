@@ -40,13 +40,13 @@ public sealed class SparklineEngineSeamTests
     [Fact]
     public void A_refused_sparkline_reaches_the_report_of_a_real_run_too()
     {
-        // §9.6's `unsupported` half. CF/sparkline-unsupported states four refusals and one ordinary
-        // sparkline beside them, so this also says the engine does not stop at the first refusal —
-        // and the ordinary one says a refusal does not take the sheet's other sparklines with it.
+        // §9.6's `unsupported` half. CF/sparkline-unsupported states two refusals between three
+        // other sparklines, so this also says the engine does not stop at the first refusal — and that a
+        // refusal does not take the sheet's other sparklines with it.
         IReadOnlyList<FeatureEntry> entries = Sparklines(CfFixtureNames.SparklineUnsupported);
 
-        Count(entries, FeatureStatus.Unsupported).ShouldBe(4);
-        Count(entries, FeatureStatus.Approximated).ShouldBe(1);
+        Count(entries, FeatureStatus.Unsupported).ShouldBe(2);
+        Count(entries, FeatureStatus.Approximated).ShouldBe(3);
         entries.ShouldAllBe(entry =>
             entry.Status == FeatureStatus.Unsupported || entry.Status == FeatureStatus.Approximated);
     }

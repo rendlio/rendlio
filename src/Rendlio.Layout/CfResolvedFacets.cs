@@ -60,13 +60,13 @@ public sealed record CfDataBarPlan(
 /// </param>
 /// <param name="IconId">
 /// The glyph, as an id of FS-04 §5.10's table and of <c>spec/icons/cf-icons.json</c> — the set's
-/// <see cref="Index"/>th icon, or its <c>n−1−idx</c>th when the rule states <c>@reverse</c>.
+/// <see cref="Index"/>th icon, or its <c>n−1−idx</c>th when the rule states <c>@reverse</c> — or
+/// <c>none</c> where a custom set shows nothing. The cell has the rule all the same: the text keeps the
+/// icon's distance, and no rule below gives it another icon (measured).
 /// </param>
 /// <remarks>
 /// <para><b>What to paint, not where or how big.</b> The size follows the cell's font and the place its
 /// rectangle and its alignment, none of which a rule knows (<see cref="CfIconBox"/>).</para>
-/// <para><b>W2507 leaves no mark here.</b> FS-04 §1's twin merge reports the <c>x14:cfIcon</c> list and
-/// the rule renders from its built-in <c>@iconSet</c> unchanged.</para>
 /// </remarks>
 public sealed record CfIconPlan(
     CfRule Rule,

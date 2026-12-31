@@ -113,7 +113,7 @@ public sealed class SparklineFlatDataTests
         };
 
         IReadOnlyList<IrFillPathOp> markers =
-            [.. SparklinePlot.Build(group, Values(42d), Box).OfType<IrFillPathOp>()];
+            [.. SparklineProbe.Build(group, Values(42d), Box).OfType<IrFillPathOp>()];
 
         markers.Count.ShouldBe(6);
         markers.ShouldAllBe(marker => marker.Rgba == Rgba.FromRgb(0x44, 0x55, 0x66).Value);
@@ -133,12 +133,11 @@ public sealed class SparklineFlatDataTests
         ShowLast: false,
         ShowNegative: false,
         DisplayXAxis: false,
-        StatesUnreadOptions: false,
         SparklineColors.None with { Series = Rgba.FromRgb(0x37, 0x60, 0x92) },
         [new Sparkline(new CellRef(1, 8), null, new CellRange(new CellRef(1, 1), new CellRef(1, 6)), "A1:F1")]);
 
     private static IReadOnlyList<IrOp> Ops(SparklineType type, double value) =>
-        SparklinePlot.Build(Group(type), Values(value), Box);
+        SparklineProbe.Build(Group(type), Values(value), Box);
 
     private static IReadOnlyList<IrFillRectOp> Marks(SparklineType type, double value) =>
         [.. Ops(type, value).OfType<IrFillRectOp>()];

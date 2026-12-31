@@ -58,9 +58,8 @@ What does not work yet, or is not built:
 
 - **1.0.2 does not draw conditional formatting or sparklines.** The current source draws them: colour
   scales, data bars, icon sets, line, column and win/loss sparklines, and the fills, fonts, borders and
-  number formats that a rule sets. Still left out are the icon sets of stars, triangles and boxes, rules
-  that look at another sheet, rules of a pivot table, and sparklines with an axis or a direction of their
-  own. The report names each;
+  number formats that a rule sets. Still left out are rules that look at another sheet, unless they are
+  icon sets, and rules of a pivot table. The report names each;
 - **1.0.2 prints the cells of a table without the table's style.** The current source prints them with it, Excel's
   own styles and those of the workbook: the heading, the stripes, the total row, the lines and the bold. The style
   of a pivot table is still left out, and the report names each;

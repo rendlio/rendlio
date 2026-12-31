@@ -42,8 +42,8 @@ public sealed class WorkbookInspectionTests
     private const string DetectedCf = "CF/expression-detect";
 
     /// <summary>
-    /// A workbook whose only unsupported constructs are FS-04 §9 sparklines — three refusals and a
-    /// drawn control, and not a <c>cfRule</c> among them. Its README has the five groups.
+    /// A workbook whose only unsupported constructs are FS-04 §9 sparklines — two refusals and three
+    /// drawn ones, and not a <c>cfRule</c> among them. Its README has the five groups.
     /// </summary>
     private const string RefusedSparklines = "CF/sparkline-unsupported";
 

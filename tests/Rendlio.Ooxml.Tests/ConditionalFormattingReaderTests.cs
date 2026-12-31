@@ -914,9 +914,8 @@ public sealed class ConditionalFormattingReaderTests
 
     [Theory]
 
-    // §5.10's W2507 case, and the one FS-04 Open 14 (a) says the routing must stop inferring from
-    // the matched classic rule's type.
-    [InlineData("""<x14:iconSet iconSet="3Symbols"><x14:cfIcon iconSet="3Flags" iconId="0"/></x14:iconSet>""", CfUnreadX14Content.IconSet)]
+    // An icon set is read in a rule of that type, and named in any other.
+    [InlineData("""<x14:iconSet iconSet="3Symbols"><x14:cfIcon iconSet="3Flags" iconId="0"/></x14:iconSet>""", CfUnreadX14Content.IconSet, "dataBar")]
     [InlineData("""<x14:colorScale><x14:cfvo type="min"/><x14:cfvo type="max"/></x14:colorScale>""", CfUnreadX14Content.ColorScale)]
 
     // A cfIcon the producer hung on the rule itself rather than inside an iconSet. Its own member,
@@ -928,7 +927,8 @@ public sealed class ConditionalFormattingReaderTests
     [InlineData("""<xm:sqref>Z9</xm:sqref>""", CfUnreadX14Content.Other)]
     public void An_unread_x14_cfRule_child_is_named_by_the_element_the_reader_met(
         string child,
-        CfUnreadX14Content expected)
+        CfUnreadX14Content expected,
+        string type = "iconSet")
     {
         // Open 14's branch: "widen CfRuleExtension to name the unread element (an enum, not the
         // subtree — FS-01 §3 owns the read list and this must not become a second parse of x14)".
@@ -938,10 +938,82 @@ public sealed class ConditionalFormattingReaderTests
             ConditionalFormattingReader.X14ConditionalFormattingUri,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" id="{Z}">{{child}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="{{type}}" id="{Z}">{{child}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")));
 
         Extensions(run).ShouldHaveSingleItem().UnreadContent.ShouldBe(expected);
     }
+
+    [Fact]
+    public void An_icon_set_of_the_newer_part_keeps_its_priority_its_thresholds_and_its_icons()
+    {
+        CfRuleExtension rule = NewerIcons(
+            """priority="7" stopIfTrue="1" """,
+            """iconSet="4Rating" custom="1" showValue="0" reverse="1" """,
+            """<x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="num" gte="0"><xm:f>12.5</xm:f></x14:cfvo>"""
+            + """<x14:cfvo type="num"><xm:f>$C$1</xm:f></x14:cfvo><x14:cfvo type="formula"><xm:f>$C$1*2</xm:f></x14:cfvo>"""
+            + """<x14:cfIcon iconSet="3Flags" iconId="2"/><x14:cfIcon iconSet="NoIcons" iconId="0"/>""");
+
+        (rule.Priority, rule.StopIfTrue, rule.UnreadContent).ShouldBe((7, true, CfUnreadX14Content.None));
+        IconSetSpec set = rule.IconSet.ShouldNotBeNull();
+        (set.SetName, set.ShowValue, set.Reverse, set.Newer).ShouldBe(("4Rating", false, true, true));
+        set.CustomIcons.ShouldBe([new CfCustomIcon("3Flags", 2), new CfCustomIcon("NoIcons", 0)]);
+
+        // A number is a number, and a num that names a cell is worked out as a formula is (measured).
+        set.Cfvos.Select(static cfvo => (cfvo.Type, cfvo.Val, cfvo.Gte, cfvo.Formula)).ShouldBe(
+        [
+            (CfvoType.Percent, 0d, true, null),
+            (CfvoType.Num, 12.5, false, null),
+            (CfvoType.Formula, null, true, "$C$1"),
+            (CfvoType.Formula, null, true, "$C$1*2"),
+        ]);
+    }
+
+    [Theory]
+    [InlineData("priority=\"0\"", 0)]
+    [InlineData("priority=\"-3\"", -3)]
+    [InlineData("priority=\"abc\"", null)]
+    [InlineData("", null)]
+    public void A_newer_rule_may_have_any_whole_priority_and_without_one_it_is_none(string attribute, int? priority) =>
+        NewerIcons(attribute, "iconSet=\"3Stars\"", string.Empty).Priority.ShouldBe(priority);
+
+    [Fact]
+    public void Icons_named_by_a_set_that_does_not_say_it_is_custom_do_not_count()
+    {
+        const string icon = """<x14:cfIcon iconSet="3Flags" iconId="0"/>""";
+
+        NewerIcons("priority=\"1\"", "iconSet=\"3Stars\"", icon).IconSet.ShouldNotBeNull().CustomIcons.ShouldBeNull();
+        NewerIcons("priority=\"1\"", "iconSet=\"3Stars\" custom=\"1\"", icon).IconSet.ShouldNotBeNull()
+            .CustomIcons.ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_block_of_the_newer_part_says_whether_it_is_a_pivot_tables()
+    {
+        static string Block(string pivot) =>
+            $"""<x14:conditionalFormatting{pivot}><x14:cfRule type="iconSet" priority="1"><x14:iconSet iconSet="3Stars"/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting>""";
+
+        Extensions(Run(Ext(
+                ConditionalFormattingReader.X14ConditionalFormattingUri,
+                $"<x14:conditionalFormattings>{Block(" pivot=\"1\"")}{Block(string.Empty)}</x14:conditionalFormattings>")))
+            .Select(static rule => rule.Pivot).ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public void A_newer_rule_in_a_block_without_cells_is_told_as_dropped()
+    {
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" priority="1"><x14:iconSet iconSet="3Stars"/></x14:cfRule></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        run.Report.Features.Single(static entry => entry.Status == FeatureStatus.Unsupported).Detail
+            .ShouldBe(ConditionalFormattingReader.RuleDroppedDetail);
+    }
+
+    /// <summary>One <c>x14:iconSet</c> rule over <c>A1:A2</c>, as the reader hands it on.</summary>
+    private static CfRuleExtension NewerIcons(string rule, string set, string children) => Extensions(Run(Ext(
+        ConditionalFormattingReader.X14ConditionalFormattingUri,
+        $"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" {rule}><x14:iconSet {set}>{children}</x14:iconSet></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""")))
+        .ShouldHaveSingleItem();
 
     [Fact]
     public void Two_unread_x14_elements_are_both_named_whatever_order_they_are_written_in()
@@ -956,7 +1028,7 @@ public sealed class ConditionalFormattingReaderTests
             ConditionalFormattingReader.X14ConditionalFormattingUri,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="iconSet" id="{Z}">{{children}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""))))
+                $$"""<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}">{{children}}</x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""))))
             .ShouldHaveSingleItem().UnreadContent;
 
         Read(icons + scale).ShouldBe(CfUnreadX14Content.IconSet | CfUnreadX14Content.ColorScale);
@@ -1095,9 +1167,9 @@ public sealed class ConditionalFormattingReaderTests
     [Fact]
     public void An_x14_rule_carrying_no_dataBar_is_still_handed_on_with_its_key()
     {
-        // §1's read list has one x14 element on it, so an x14 rule holding anything else models
-        // nothing — but dropping the entry would take the twin key with it, and FS-04's W2507 is
-        // precisely the report that such a rule was seen and not read.
+        // §1 reads a dataBar and an iconSet, so an x14 rule holding anything else models nothing —
+        // but dropping the entry would take the twin key with it, and with it the report that such a
+        // rule was seen and not read.
         WorksheetRunResult run = Run(Ext(
             ConditionalFormattingReader.X14ConditionalFormattingUri,
             """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" id="{Z}"><xm:f>A1&gt;0</xm:f></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));

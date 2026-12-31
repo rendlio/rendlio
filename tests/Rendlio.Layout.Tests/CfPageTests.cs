@@ -35,6 +35,8 @@ public sealed class CfPageTests
         CfFixtureNames.SparklineLine,
         CfFixtureNames.SparklineColumn,
         CfFixtureNames.SparklineWinLoss,
+        CfFixtureNames.SparklineAxes,
+        CfFixtureNames.IconSetsNewer,
     ];
 
     [Theory]

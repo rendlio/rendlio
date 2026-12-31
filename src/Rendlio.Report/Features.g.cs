@@ -50,7 +50,7 @@ public static class Features
     /// <summary>expression rules (external engine) (FS-04, milestone M1).</summary>
     public const string F_CF_Expression = "F-CF-expression";
 
-    /// <summary>x14 custom icon lists (FS-04, milestone M4).</summary>
+    /// <summary>x14 custom icon lists (FS-04, milestone M1).</summary>
     public const string F_CF_IconCustom = "F-CF-icon-custom";
 
     /// <summary>built-in icon sets (FS-04, milestone M1).</summary>
@@ -939,7 +939,7 @@ public static class Features
         new(F_CF_Dxf, "M1"),
         new(F_CF_Errors, "M1"),
         new(F_CF_Expression, "M1"),
-        new(F_CF_IconCustom, "M4"),
+        new(F_CF_IconCustom, "M1"),
         new(F_CF_IconSet, "M1"),
         new(F_CF_Pivot, "M6"),
         new(F_CF_SparklineColumn, "M1"),

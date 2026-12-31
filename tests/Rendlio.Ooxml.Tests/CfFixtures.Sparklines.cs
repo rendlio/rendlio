@@ -204,7 +204,7 @@ internal static partial class CfFixtures
 
     private static SparkGroup[] UnsupportedGroups(string sheet) =>
     [
-        // §9.6's control: an ordinary sparkline in the same sheet as the four refusals, so a test
+        // §9.6's control: an ordinary sparkline in the same sheet as the two refusals, so a test
         // that asserts "unsupported" can also assert the neighbour is still approximated.
         new(string.Empty, string.Empty, (sheet + "!A1:F1", SparklineHostColumn + "1")),
 
@@ -224,7 +224,8 @@ internal static partial class CfFixtures
         // one from the one above: the text IS a reference, and it resolves to nothing.
         new(string.Empty, string.Empty, ("Absent!A1:F1", SparklineHostColumn + "3")),
 
-        // §9.1's four unread families, two of them at once on the last group.
+        // §9.4's axis options, which refuse nothing: from right to left, and dates without a range of them,
+        // for which Excel draws nothing.
         new(""" rightToLeft="1" """.TrimEnd(), string.Empty, (sheet + "!A1:F1", SparklineHostColumn + "4")),
         new(
             """ type="column" dateAxis="1" minAxisType="custom" manualMin="0" """.TrimEnd(),

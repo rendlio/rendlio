@@ -150,7 +150,7 @@ internal sealed class ConditionalFormatLayer
 
         if (_sparklines.TryGetValue(cell, out SparklineCell? sparkline))
         {
-            ops.AddRange(SparklinePlot.Build(sparkline.Group, sparkline.Values, rect)
+            ops.AddRange(SparklinePlot.Build(sparkline.Group, sparkline.Series, sparkline.Scale, rect)
                 .Select(op => PageContent.Place(op, page.OriginXPt, page.OriginYPt, page.ScaleFactor)));
         }
     }
