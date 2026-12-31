@@ -38,6 +38,7 @@ namespace Rendlio.Layout;
 /// <param name="Advances">
 /// The design advances of U+0020..U+007E in 1/2048 em; empty for a font that is measured from its own file.
 /// </param>
+/// <param name="Printer">How far the printer's advances are from rounding those; <see langword="null"/> where they are not.</param>
 internal sealed record ExcelFont(
     double Digit,
     double Ascent,
@@ -49,7 +50,8 @@ internal sealed record ExcelFont(
     ImmutableArray<int> Digits,
     ImmutableArray<int> PrintedDigits,
     FrozenDictionary<double, string> Text,
-    ImmutableArray<int> Advances)
+    ImmutableArray<int> Advances,
+    PrinterAdvances? Printer)
 {
     private const char FirstCharacter = ' ';
 
@@ -69,7 +71,21 @@ internal sealed record ExcelFont(
     /// <summary>The same width in whole printer pixels.</summary>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>The width; at least 1.</returns>
-    internal int PrintedDigitPx(double sizePt) => DigitPx(sizePt, PrintedGrid.PrinterDpi, PrintedDigits);
+    internal int PrintedDigitPx(double sizePt)
+    {
+        if (Printer is null)
+        {
+            return DigitPx(sizePt, PrintedGrid.PrinterDpi, PrintedDigits);
+        }
+
+        int widest = 1;
+        for (int digit = '0'; digit <= '9'; digit++)
+        {
+            widest = Math.Max(widest, PrintedAdvancePx(digit, sizePt)!.Value);
+        }
+
+        return widest;
+    }
 
     // The em is a whole number of pixels first, as CreateFont takes it.
     private int DigitPx(double sizePt, int dpi, ImmutableArray<int> hinted)
@@ -95,13 +111,21 @@ internal sealed record ExcelFont(
     /// <param name="codePoint">The character.</param>
     /// <param name="sizePt">The font size in points.</param>
     /// <returns>The advance in whole printer pixels, or <see langword="null"/> for a character the table does not hold.</returns>
-    /// <remarks>At this resolution a font's own width tables say what rounding says, but for a pixel here and there.</remarks>
+    /// <remarks>
+    /// The design value rounded to a pixel, unless the font brings widths of its own (<see cref="Printer"/>): in Times New
+    /// Roman every fourth character is off by one or more at 5 to 10 pt, and a line of it at 8 pt 1 % shorter.
+    /// </remarks>
     internal int? PrintedAdvancePx(int codePoint, double sizePt)
     {
         int at = codePoint - FirstCharacter;
-        return at < 0 || at >= Advances.Length
-            ? null
-            : Round(Advances[at] * EmPx(sizePt, PrintedGrid.PrinterDpi) / ExcelFonts.DesignUnits);
+        if (at < 0 || at >= Advances.Length)
+        {
+            return null;
+        }
+
+        int em = EmPx(sizePt, PrintedGrid.PrinterDpi);
+        int wider = Printer?.WiderPx ?? 0;
+        return Round((Advances[at] - wider) * em / ExcelFonts.DesignUnits) + wider + (Printer?.OffPx(at, em) ?? 0);
     }
 
     /// <summary>One line of this font on the display.</summary>
@@ -294,7 +318,7 @@ internal static class ExcelFonts
         }
 
         WindowsFontMetrics own = FontMeasurement.ReadWindowsMetrics(face);
-        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, []);
+        return new ExcelFont(own.MaxDigitAdvance, own.Ascent, own.Descent, own.ExternalLeading, [], [], [], [], [], NoText, [], Printer: null);
     }
 
     /// <summary>The name the table has a family under: an East Asian Windows gives some of them another one.</summary>
@@ -369,6 +393,13 @@ internal static class ExcelFonts
             {
                 printedSizes = Sizes(line["printed ".Length..]);
             }
+            else if (line.StartsWith("printer;", StringComparison.Ordinal))
+            {
+                // The last part may hold a semicolon: it is a character too.
+                string[] cells = line.Split(';', 5);
+                Style style = StyleOf(cells[1], cells[2]);
+                fonts[style] = fonts[style] with { Printer = new PrinterAdvances(Whole(cells[3]), cells[4]) };
+            }
             else
             {
                 string[] cells = line.Split(';');
@@ -413,7 +444,8 @@ internal static class ExcelFonts
                     Pixels(cells[9], lineSizes.Length),
                     Pixels(cells[10], lineSizes.Length),
                     NoText,
-                    []);
+                    [],
+                    Printer: null);
                 foreach (string style in cells[1].Split(' '))
                 {
                     fonts.Add(StyleOf(cells[0], style), font);

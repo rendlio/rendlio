@@ -10,9 +10,9 @@ namespace Rendlio.Layout;
 /// <remarks>
 /// <para>
 /// Excel decides on the printer, in whole pixels: the column without a margin that follows the cell's own
-/// font, against the advance of each character rounded to a pixel, and the indent. Read off numbers in
-/// columns one display pixel apart, in seven fonts, upright and at 60 % scale: at full size not one of 9,000
-/// numbers falls on the other side, and scaled the edge is within one pixel.
+/// font, against the advance of each character there (<see cref="ExcelFont.PrintedAdvancePx"/>), and the indent.
+/// Read off numbers in columns one display pixel apart, in seven fonts: at full size not one of 9,000 falls on
+/// the other side, and on pages of 79, 66, 45 and 25 % 89 of 31,920 do, all in Calibri 11 at 66 %.
 /// </para>
 /// <para>
 /// An italic number needs more, for the overhang of its last character. Excel's share of the em differs a little by

@@ -42,7 +42,7 @@ internal sealed class NoTextReach : ITextReach
 /// <remarks>
 /// <para>
 /// Excel prints every column such a text touches, though nothing stands in it. It counts on the printer: the
-/// advance of each character rounded to a pixel, against the printed columns, with a quarter of a digit before a
+/// advance of each character there in whole pixels, against the printed columns, with a quarter of a digit before a
 /// left-aligned text. The text runs over the columns §8.8 lets it run over: past one without width, and up to a
 /// merged range. A turned one ends where its row ends. All of it measured (FS-03 §4.2).
 /// </para>

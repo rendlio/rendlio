@@ -124,6 +124,63 @@ public sealed class ExcelFontsTests
 
     [Theory]
 
+    // Printer pixels from the first letter of the text to the end of its last, in Excel's own PDF.
+    [InlineData("Times New Roman", "", 8.0, "Advertisement", 392)]
+    [InlineData("Times New Roman", "", 9.0, "Advertisement", 439)]
+    [InlineData("Times New Roman", "", 6.0, "Advertisement", 289)]
+    [InlineData("Times New Roman", "", 8.0, "(;~|)", 111)]
+    [InlineData("Times New Roman", "b", 7.2, "Advertisement", 374)]
+    [InlineData("Arial", "", 6.0, "Advertisement", 320)]
+    [InlineData("Arial", "b", 8.0, "Advertisement", 461)]
+    [InlineData("Verdana", "", 10.0, "Advertisement", 607)]
+    [InlineData("Calibri", "", 11.0, "Advertisement", 554)]
+
+    // A family without a bold face: Windows thickens the letters, and each is a pixel wider.
+    [InlineData("Microsoft Sans Serif", "b", 8.0, "Advertisement", 441)]
+    [InlineData("Calibri Light", "b", 11.0, "Advertisement", 551)]
+    public void A_text_is_as_wide_on_the_printer_as_Excel_prints_it(string family, string style, double sizePt, string text, int excelPx)
+    {
+        ExcelFont font = ExcelFonts.Of(new FontKey(family, Bold: style == "b", Italic: false));
+
+        text.Sum(letter => font.PrintedAdvancePx(letter, sizePt)!.Value).ShouldBe(excelPx);
+    }
+
+    [Theory]
+
+    // The step from digit to digit in Excel's own PDF, on pages of 79, 45 and 25 %.
+    [InlineData("Times New Roman", "", 9.48, 40)]
+    [InlineData("Times New Roman", "", 3.0, 12)]
+    [InlineData("Arial", "", 4.5, 21)]
+    [InlineData("Microsoft Sans Serif", "b", 7.9, 38)]
+    [InlineData("Microsoft Sans Serif", "b", 2.5, 13)]
+    public void A_digit_is_as_wide_on_the_printer_as_Excel_prints_it(string family, string style, double sizePt, int excelPx) =>
+        ExcelFonts.Of(new FontKey(family, Bold: style == "b", Italic: false)).PrintedDigitPx(sizePt).ShouldBe(excelPx);
+
+    [Fact]
+    public void Every_face_of_the_table_has_printed_widths_near_its_design_at_every_size()
+    {
+        // The farthest is the ~ of Microsoft Sans Serif, 10 pixels off at an em of 40.
+        foreach (string family in ExcelFonts.Families)
+        {
+            foreach ((bool bold, bool italic) in (ReadOnlySpan<(bool, bool)>)[(false, false), (true, false), (false, true), (true, true)])
+            {
+                ExcelFont font = ExcelFonts.Of(new FontKey(family, bold, italic));
+                foreach (double sizePt in (double[])[0.5, 1.0, 3.0, 6.0, 8.0, 11.0, 24.0, 30.4, 30.6, 409.0])
+                {
+                    int em = ExcelFont.EmPx(sizePt, PrintedGrid.PrinterDpi);
+                    for (int letter = ' '; letter < ' ' + font.Advances.Length; letter++)
+                    {
+                        double design = font.Advances[letter - ' '] * em / 2048.0;
+                        Math.Abs(font.PrintedAdvancePx(letter, sizePt)!.Value - design)
+                            .ShouldBeLessThan(11.0, $"{family} {(char)letter} at {sizePt} pt");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+
     // Column in display pixels, and what is left of it for text: without the padding, and without one pixel
     // more for every four characters it holds, at least two.
     [InlineData(78, 67)]

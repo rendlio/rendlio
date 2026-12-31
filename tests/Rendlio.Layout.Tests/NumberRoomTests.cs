@@ -161,6 +161,26 @@ public sealed class NumberRoomTests
         Room(textPx + marginPx).Holds(number, PrintedGrid.PrinterPixelPt, NoAdvance).ShouldBeFalse();
     }
 
+    [Theory]
+
+    // The narrowest column, in printer pixels, that shows the number on a page of this scale; one pixel less is ####.
+    [InlineData("Times New Roman", 12.0, "", 0.45, "1234567", 177)]
+    [InlineData("Times New Roman", 12.0, "", 0.25, "1234567", 94)]
+    [InlineData("Times New Roman", 12.0, "", 0.25, "1234567m", 114)]
+    [InlineData("Arial", 10.0, "", 0.25, "1234567m", 110)]
+    [InlineData("Georgia", 9.0, "", 0.45, "1234567m", 172)]
+    [InlineData("Microsoft Sans Serif", 10.0, "b", 0.25, "1234567", 103)]
+    [InlineData("Microsoft Sans Serif", 10.0, "b", 0.25, "1234567m", 121)]
+    public void A_number_on_a_scaled_page_fits_the_column_it_fits_in_Excel(
+        string family, double sizePt, string style, double scale, string number, int narrowestPx)
+    {
+        NumberRoom Room(int px) => NumberRoom.Of(
+            ExcelFonts.Of(new FontKey(family, Bold: style == "b", Italic: false)), italic: false, sizePt, px * PrintedGrid.PrinterPixelPt / scale, scale);
+
+        Room(narrowestPx).Holds([new OutText(number)], 0.0, NoAdvance).ShouldBeTrue();
+        Room(narrowestPx - 1).Holds([new OutText(number)], 0.0, NoAdvance).ShouldBeFalse();
+    }
+
     [Fact]
     public void A_character_the_table_does_not_hold_counts_as_wide_as_it_is_drawn()
     {

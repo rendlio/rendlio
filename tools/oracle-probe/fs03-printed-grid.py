@@ -13,6 +13,8 @@ with a width a FILE states, and an Excel-authored file only ever states widths E
     python fs03-printed-grid.py hash <dir>                   # which columns show a number, which print ####
     python fs03-printed-grid.py scales <dir>                 # the scale Excel fitted each sheet of fit-*.xlsx to
     python fs03-printed-grid.py table <dir>                  # writes spec/fonts/excel-line-metrics.txt
+    python fs03-printed-grid.py printer                      # writes the printer's advances in it anew, without a <dir>
+    python fs03-printed-grid.py advances <dir>               # each letter Excel printed in advances.pdf against that rule
 
 Every sheet prints its gridlines, so a column edge is a painted line. Excel paints each of them on the
 600-dpi grid of the PDF printer, and `read` prints the distances in that unit: 1 device pixel is
@@ -296,6 +298,7 @@ def author(directory, groups):
         write_wrap(directory)
     if want("hash"):
         write_hash(directory)
+        write_hash_scaled(directory)
         write_hash_shapes(directory)
         write_hash_short(directory)
         write_hash_general(directory)
@@ -315,6 +318,8 @@ def author(directory, groups):
         write_lines(directory)
     if want("version"):
         write_versions(directory)
+    if want("advances"):
+        write_advances(directory)
 
 
 WRAP = '<alignment wrapText="1"/>'
@@ -491,6 +496,7 @@ HASH_TAILS = ["", "i", "l", ".", "-", ",", "8", "m", "W", "%", "$", "(", ")", "/
 HASH_FORMATS = ['0"%s"' % tail if tail else "0" for tail in HASH_TAILS] + [
     "#,##0.00", "#,##0.00_);(#,##0.00)", '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)', '"$"#,##0', "yyyy-mm-dd",
     "0.00E+00", "0.0%", "_W0"]
+HASH_VALUES = [1234567] * len(HASH_TAILS) + [12345.67, 1234.56, 1234.56, 123456, 44927, 12345, 1.2345, 123456]
 HASH_SHEETS = [("General", 0, "", {}), ("Left", 0, 'horizontal="left"', {}), ("Centre", 0, 'horizontal="center"', {}),
                ("Indent", 0, 'horizontal="right" indent="1"', {}), ("Wrap", 0, 'wrapText="1"', {}),
                ("Big", 1, "", {}), ("Scaled", 0, "", {"scale": 60})]
@@ -507,11 +513,27 @@ def write_hash(directory):
             widths = [(px * 256 // grid + 1) / 256 for px in range(first, first + 3 * digit)]
             xfs = [(0, "")] + [(font, "<alignment %s/>" % alignment if alignment else "", 0, 0, n + 1)
                                for n in range(len(HASH_FORMATS))]
-            values = [1234567] * len(HASH_TAILS) + [12345.67, 1234.56, 1234.56, 123456, 44927, 12345, 1.2345, 123456]
             write_book(directory, "hash-%d-%s" % (i, name.lower()), [
                 Sheet(name, stated(widths), {r + 1: ({}, {c + 1: (v, r + 1) for c in range(len(widths))})
-                                             for r, v in enumerate(values)}, {"defaultRowHeight": 15}, setup)],
+                                             for r, v in enumerate(HASH_VALUES)}, {"defaultRowHeight": 15}, setup)],
                 styles_xml(fonts, cell_xfs=xfs, formats=HASH_FORMATS))
+
+
+HASH_SCALED = [("Calibri", 11), ("Times New Roman", 12), ("Arial", 10), ("Verdana", 10), ("Century Gothic", 10),
+               ("Microsoft Sans Serif", 10, "b"), ("Georgia", 9)]
+
+
+def write_hash_scaled(directory):
+    """The numbers of `hash` on pages of four scales, at which a font's own widths differ from rounding."""
+    xfs = [(0, "")] + [(1, "", 0, 0, n + 1) for n in range(len(HASH_FORMATS))]
+    for i, font in enumerate(HASH_SCALED):
+        digit = gdi_metrics(font[0], pixels(font[1], DISPLAY), (font + ("",))[2])[0]
+        grid = gdi_metrics("Calibri", pixels(11, DISPLAY))[0]
+        widths = [(px * 256 // grid + 1) / 256 for px in range(7 * digit, 10 * digit)]
+        write_book(directory, "hash-scaled-%d" % i, [
+            Sheet("S%d" % scale, stated(widths), {r + 1: ({}, {c + 1: (v, r + 1) for c in range(len(widths))})
+                                                  for r, v in enumerate(HASH_VALUES)}, {"defaultRowHeight": 15}, {"scale": scale})
+            for scale in (79, 66, 45, 25)], styles_xml([("Calibri", 11), font], cell_xfs=xfs, formats=HASH_FORMATS))
 
 
 HASH_SHAPES = ['horizontal="fill"', 'horizontal="centerContinuous"', 'textRotation="90"', 'textRotation="45"',
@@ -1091,6 +1113,84 @@ def text_differences(family, slope, size):
     return "".join(chr(ord("M") + d) for d in differences)
 
 
+PRINTER_EMS = range(8, 255)  # up to 30 pt at 600 dpi; beyond, rounding is right but for a pixel or two in one letter of forty
+PRINTER_FAMILIES = [*TEXT_FAMILIES, "Calibri Light"]
+
+
+def printer_advances(families):
+    """Where the printer's advances are not the design value rounded to a pixel, one line a face.
+
+    Windows thickens a family without a bold face by a pixel at every size, 2048 among them, and Excel counts it: that
+    is `wider`. Then, for each em in pixels that has any, pairs of a character and how far it still is from rounding,
+    the letters as in text_differences.
+    """
+    out = ["# printer;family;style;wider px;each em in px, a blank, and pairs of a character and how far its advance on"
+           " the printer is from rounding and wider; a tab between two ems"]
+    for family in families:
+        for slope in ("", "b", "i", "bi"):
+            design = character_widths(family, 2048, slope)
+            if gdi_metrics(family, 2048, slope)[4].lower() != family.lower():
+                continue
+            widths = {em: character_widths(family, em, slope) for em in PRINTER_EMS}
+            wider = int(sum(w - rounded(d * em / 2048) for em, row in widths.items() for w, d in zip(row, design))
+                        > len(widths) * len(design) / 2)
+            off = {em: [w - wider - rounded((d - wider) * em / 2048) for w, d in zip(row, design)]
+                   for em, row in widths.items() if family in PRINTER_FAMILIES}
+            text = chr(9).join("%d %s" % (em, "".join(chr(0x20 + at) + chr(ord("M") + d) for at, d in enumerate(row) if d))
+                               for em, row in off.items() if any(row))
+            if text or wider:
+                out.append("printer;%s;%s;%d;%s" % (family, slope or "r", wider, text))
+    return out
+
+
+ADVANCE_FACES = [("Arial", s) for s in ("", "b", "i", "bi")] + [("Times New Roman", s) for s in ("", "b", "i", "bi")] + [
+    ("Verdana", ""), ("Century Gothic", ""), ("Bookman Old Style", ""), ("Bookman Old Style", "i"), ("Georgia", ""),
+    ("Comic Sans MS", ""), ("Palatino Linotype", ""), ("Microsoft Sans Serif", ""), ("Microsoft Sans Serif", "b"),
+    ("Franklin Gothic Medium", "b"), ("Century", "b"), ("Calibri Light", "b"), ("Segoe UI Light", "b"), ("Calibri", ""),
+    ("Segoe UI", ""), ("Tahoma", "b"), ("Symbol", "b"), ("MS PGothic", "b"), ("Courier New", "b"), ("Lucida Sans", "")]
+ADVANCE_SCALES = [100, 90, 85, 75, 66, 50, 45, 33]
+ADVANCE_ROWS = [(family, size, slope, "".join(chr(c) + "n" for c in range(first, min(first + 32, 0x7F))))
+                for size in (8, 10, 11, 12) for family, slope in ADVANCE_FACES for first in (0x21, 0x41, 0x61)]
+
+
+def write_advances(directory):
+    """Every character of U+0021..U+007E with an n behind it, one row a third of them, at eight scales of the page."""
+    fonts = [("Calibri", 11), ("Courier New", 6)] + [row[:3] for row in ADVANCE_ROWS[::3]]
+    rows = {i + 1: ({}, {1: (i + 1, 1), 2: (row[3], 2 + i // 3)}) for i, row in enumerate(ADVANCE_ROWS)}
+    write_book(directory, "advances", [
+        Sheet("S%d" % scale, stated([4, 95]), rows, {"defaultRowHeight": 15}, {"scale": scale, "orientation": "landscape"}, 0.3)
+        for scale in ADVANCE_SCALES], styles_xml(fonts, cell_xfs=[(i, "") for i in range(len(fonts))]))
+
+
+def read_advances(directory):
+    """Per face: how many of Excel's advances are the design value rounded to a pixel, and how many are Windows' own."""
+    import pymupdf
+    counts = {}
+    with pymupdf.open(os.path.join(directory, "advances.pdf")) as document:
+        for page in document:
+            spans = [span for block in page.get_text("rawdict")["blocks"] for line in block.get("lines", []) for span in line["spans"]]
+            numbers = {span["origin"][1]: int(text) for span in spans
+                       for text in ["".join(c["c"] for c in span["chars"]).strip()] if text.isdigit() and "Courier" in span["font"]}
+            for span in spans:
+                row = min(numbers, key=lambda y: abs(y - span["origin"][1]), default=None)
+                if row is None or abs(row - span["origin"][1]) > 4 or len(span["chars"]) < 4:
+                    continue
+                family, _, slope, _ = ADVANCE_ROWS[numbers[row] - 1]
+                em = round(span["size"] / 0.12)
+                design, own = character_widths(family, 2048, slope), character_widths(family, em, slope)
+                count = counts.setdefault((family, slope), [0, 0, 0])
+                for char, following in zip(span["chars"], span["chars"][1:]):
+                    at = ord(char["c"]) - 0x20
+                    if 0 < at < 95:  # a blank carries what the exporter's own rounding left over
+                        advance = (following["origin"][0] - char["origin"][0]) / 0.12
+                        count[0] += 1
+                        count[1] += abs(advance - rounded(design[at] * em / 2048)) < 0.6
+                        count[2] += abs(advance - own[at]) < 0.6
+    for (family, slope), count in counts.items():
+        print("%-24s %-2s %5d letters, %5d as rounding has them, %5d as Windows has them" % (family, slope, *count))
+    print("all %d, %d, %d" % tuple(map(sum, zip(*counts.values()))))
+
+
 def pixels(size, dpi):
     return int(float(size) * dpi / 72 + 0.5)
 
@@ -1321,7 +1421,22 @@ def table(directory):
                 line = text_differences(family, slope, size)
                 if len(line) - line.count("M") > 3 or set(line[0x61 - 0x20:0x7B - 0x20]) != {"M"}:
                     out.append("text;%s;%s;%g;%s" % (family, slope or "r", size, line))
-    return out
+    return out + printer_advances(sorted({k[0] for k in lines}, key=str.lower))
+
+
+def write_table(lines):
+    target = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="") as f:
+        f.write(LF.join(lines) + LF)
+
+
+def kept_table():
+    """The table without its last part, which `printer` writes anew from the fonts alone."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts", "excel-line-metrics.txt"),
+              encoding="utf-8") as f:
+        lines = f.read().split(LF)[:-1]
+    return lines[:next((i for i, line in enumerate(lines) if line.startswith("# printer;")), len(lines))]
 
 
 if __name__ == "__main__":
@@ -1340,10 +1455,11 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         read_hash(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "table":
-        target = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "spec", "fonts",
-                              "excel-line-metrics.txt")
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "w", encoding="utf-8", newline="") as f:
-            f.write(LF.join(table(sys.argv[2])) + LF)
+        write_table(table(sys.argv[2]))
+    elif len(sys.argv) == 2 and sys.argv[1] == "printer":
+        kept = kept_table()
+        write_table(kept + printer_advances(sorted({line.split(";")[1] for line in kept if line.startswith("advances;")}, key=str.lower)))
+    elif len(sys.argv) == 3 and sys.argv[1] == "advances":
+        read_advances(sys.argv[2])
     else:
         sys.exit(__doc__)

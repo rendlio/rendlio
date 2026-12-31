@@ -185,6 +185,22 @@ public sealed class HeaderFooterComposerTests
         ops[3].YBaselinePt.ShouldBe(Band + Inset + Ascent, tolerance: 1e-9);
     }
 
+    [Theory]
+
+    // Between the margins, in printer pixels, and the words of the first line in Excel's own print of the header.
+    [InlineData(3245, 7)]
+    [InlineData(3265, 8)]
+    public void A_header_divides_at_the_word_it_divides_at_in_Excel_where_the_font_has_widths_of_its_own(int spanPx, int words)
+    {
+        // Eight words of 392 pixels in Times New Roman 8 and seven blanks of 17 are 3,255; the design widths make 3,295.
+        string header = "&L&\"Times New Roman,Regular\"&8" + string.Join(' ', Enumerable.Repeat("Advertisement", 8));
+        double margin = (612.0 - (spanPx * Px)) / 2.0;
+        Sheet sheet = Sheet(header);
+        sheet = sheet with { Print = sheet.Print! with { PageMargins = new PageMargins(margin / 72.0, margin / 72.0, 1.0, 0.75, 0.3, 0.3) } };
+
+        Text(Layout(sheet))[0].Unicode.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length.ShouldBe(words);
+    }
+
     [Fact]
     public void Blanks_at_a_lines_end_count_for_its_place_only_where_the_text_goes_on_in_the_next_line()
     {
