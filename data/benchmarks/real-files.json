@@ -2,83 +2,83 @@
   "day": "2026-12-31",
   "engine": "1.0.2",
   "excel": "16.0.20625",
-  "state": "00634b78c1faf69c879049d459a7e29bb8623f02",
+  "state": "af6d6e79250e11375c7fa4d554c44dd69411c9e7",
   "together": {
     "workbooks": 56,
-    "likeness": 91.7,
-    "alike": 24,
+    "likeness": 93.5,
+    "alike": 28,
     "samePages": 56,
     "allWords": 34,
     "pages": 11351,
-    "pagesAlike": 10469,
-    "pagesClose": 616,
-    "pagesDifferent": 266,
+    "pagesAlike": 10834,
+    "pagesClose": 445,
+    "pagesDifferent": 72,
     "pagesMissing": 0,
     "pagesExtra": 0
   },
   "groups": {
     "ours": {
       "workbooks": 15,
-      "likeness": 91.2,
-      "alike": 7,
+      "likeness": 94.5,
+      "alike": 9,
       "samePages": 15,
       "allWords": 11,
       "pages": 87,
-      "pagesAlike": 68,
-      "pagesClose": 18,
-      "pagesDifferent": 1,
+      "pagesAlike": 79,
+      "pagesClose": 8,
+      "pagesDifferent": 0,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "corpus": {
       "workbooks": 41,
-      "likeness": 91.9,
-      "alike": 17,
+      "likeness": 93.2,
+      "alike": 19,
       "samePages": 41,
       "allWords": 23,
       "pages": 11264,
-      "pagesAlike": 10401,
-      "pagesClose": 598,
-      "pagesDifferent": 265,
+      "pagesAlike": 10755,
+      "pagesClose": 437,
+      "pagesDifferent": 72,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "hard": {
       "workbooks": 21,
-      "likeness": 78.4,
+      "likeness": 82,
       "alike": 1,
       "samePages": 17,
       "allWords": 2,
       "pages": 360,
-      "pagesAlike": 112,
-      "pagesClose": 174,
-      "pagesDifferent": 70,
+      "pagesAlike": 136,
+      "pagesClose": 165,
+      "pagesDifferent": 55,
       "pagesMissing": 3,
       "pagesExtra": 1
     },
     "templates": {
       "workbooks": 7,
-      "likeness": 72.4,
-      "alike": 2,
+      "likeness": 79.1,
+      "alike": 4,
       "samePages": 7,
       "allWords": 6,
       "pages": 16,
-      "pagesAlike": 8,
-      "pagesClose": 4,
+      "pagesAlike": 10,
+      "pagesClose": 2,
       "pagesDifferent": 4,
       "pagesMissing": 0,
       "pagesExtra": 0
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 69.8,
-      "alike": 3,
+      "likeness": 81,
+      "alike": 10,
       "samePages": 30,
       "allWords": 16,
       "pages": 263,
-      "pagesAlike": 94,
-      "pagesClose": 111,
-      "pagesDifferent": 47,
+      "pagesAlike": 120,
+      "pagesClose": 98,
+      "pagesDifferent": 34,
       "pagesMissing": 8,
       "pagesExtra": 3
     },
@@ -99,15 +99,13 @@
     {
       "id": "invoice",
       "title": "invoice",
-      "likeness": 85.5,
+      "likeness": 98.1,
       "excelPages": 1,
       "ourPages": 1,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The table of positions has no header band, no stripes and no borders (seen at 42.8, look again)",
-      "area": "table and pivot styles",
       "pages": {
-        "Invoice": "85.5"
+        "Invoice": "98.1"
       }
     },
     {
@@ -198,7 +196,7 @@
     {
       "id": "sales-report",
       "title": "sales-report",
-      "likeness": 75.6,
+      "likeness": 93.8,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 4,
@@ -207,7 +205,7 @@
       "area": "charts",
       "pages": {
         "Report": "92.1",
-        "Data": "74.3 74.5 74.7 74.7 75.0 74.6 74.3 65.9",
+        "Data": "98.6 98.6 98.6 98.6 98.6 98.6 98.6 98.8",
         "Pivot": "73.7 77.5"
       }
     },
@@ -229,15 +227,13 @@
     {
       "id": "stock-list",
       "title": "stock-list",
-      "likeness": 79.9,
+      "likeness": 97.5,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The table has no header band, no stripes and no borders (seen at 48.5, look again)",
-      "area": "table and pivot styles",
       "pages": {
-        "Stock": "71.5 70.5",
+        "Stock": "97.4 97.4",
         "By place": "97.8"
       }
     },
@@ -675,7 +671,7 @@
     {
       "id": "PUB-0176",
       "title": "ConditionalFormattingSamples",
-      "likeness": 87.7,
+      "likeness": 89.1,
       "excelPages": 36,
       "ourPages": 36,
       "wordsMissing": 21,
@@ -687,14 +683,14 @@
         "Products1": "88.2",
         "Products2": "96.8",
         "Book tour": "93.1",
-        "Grades": "86.5 87.8",
+        "Grades": "94.8 87.8",
         "Customers1": "98.9 90.3",
         "Quarters": "96.0 95.3 96.5 93.3 91.5 87.3",
-        "Bike rating": "68.6 92.2",
-        "FY months": "88.8 77.0",
-        "Regional sales": "89.4 63.1",
-        "Regional sales2": "90.1 63.1",
-        "Regional sales3": "89.6 63.1",
+        "Bike rating": "93.8 92.2",
+        "FY months": "93.5 77.0",
+        "Regional sales": "94.7 63.1",
+        "Regional sales2": "94.3 63.1",
+        "Regional sales3": "94.6 63.1",
         "Mountains": "93.6 87.4",
         "Category sales": "95.5",
         "Banded rows": "75.1 90.1",
@@ -706,31 +702,29 @@
     {
       "id": "PUB-0181",
       "title": "DataTableCities",
-      "likeness": 89.3,
+      "likeness": 97.2,
       "excelPages": 4,
       "ourPages": 4,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The scatter chart is missing (seen at 43.6, look again)",
-      "area": "charts",
       "pages": {
         "Formula": "98.9",
-        "Table": "82.5 82.8",
+        "Table": "98.4 98.5",
         "PivotTable": "92.9"
       }
     },
     {
       "id": "PUB-0188",
       "title": "ExcelPivotTableSample",
-      "likeness": 75.3,
+      "likeness": 83.1,
       "excelPages": 3,
       "ourPages": 3,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The table has no header band and no stripes (seen at 54.5, look again)",
+      "first": "The pivot tables have no bands and no bold totals (seen at 79.9, look again)",
       "area": "table and pivot styles",
       "pages": {
-        "Tabelle1": "75.7",
+        "Tabelle1": "99.0",
         "Tabelle2": "73.9",
         "Tabelle3": "76.4"
       }
@@ -782,15 +776,15 @@
     {
       "id": "PUB-0208",
       "title": "LIBRE_OFFICE-128382-0",
-      "likeness": 85.1,
+      "likeness": 85.7,
       "excelPages": 5,
       "ourPages": 5,
       "wordsMissing": 52,
       "wordsExtra": 41,
-      "first": "The table has no stripes (seen at 37.6, look again)",
-      "area": "table and pivot styles",
+      "first": "The second chart and the equation are missing, and the text of the turned cell is cut off (seen at 80.0, look again)",
+      "area": "charts",
       "pages": {
-        "Basic features": "83.2 77.1",
+        "Basic features": "85.5 77.7",
         "Advanced features": "90.2 91.8 83.2"
       }
     },
@@ -839,19 +833,17 @@
     {
       "id": "PUB-0225",
       "title": "StructuredRefs-lots-with-lookups",
-      "likeness": 66.5,
+      "likeness": 98.6,
       "excelPages": 281,
       "ourPages": 281,
       "wordsMissing": 0,
       "wordsExtra": 0,
-      "first": "The columns are too narrow, and the page fitted to them is larger (seen at 33.9, look again)",
-      "area": "column widths and row heights",
       "pages": {
         "Profile": "93.6",
         "List": "95.0 94.6",
-        "Query": "70.7 72.7 71.1 68.5 69.9 71.0 71.7 71.5 71.7 71.5 71.7 71.5 71.7 70.9 72.8 71.5 69.3 69.5 69.7 69.5 66.9 66.5 67.0 67.3 68.6 66.1 64.6 66.6 68.8 70.8 71.1 70.8 69.8 77.1 75.3 70.9 71.4 72.7 73.3 73.2 71.8 69.7 70.1 71.0 70.1 76.3 74.3 73.1 75.1 77.6 70.4 64.4 64.7 71.5 72.6 71.5 70.7 75.5 75.7 75.5 75.5 74.8 77.6 77.0 72.9 67.8 65.6 65.3 65.6 65.3 65.6 65.3 65.6 65.3 64.8 65.9 69.7 69.7 75.3 71.6 71.7 54.7 55.6 56.7 57.0 56.8 57.6 57.8 57.4 57.6 57.1 56.3 55.4 55.2 56.7 56.6 58.5 58.2 57.5 57.5 56.5 58.2 59.4 59.4 58.5 59.4 58.7 58.4 58.8 58.7 59.5 59.3 57.6 59.7 59.8 59.7 59.5 59.0 59.2 59.2 58.3 59.2 59.5 58.6 58.6 58.8 59.7 59.5 59.1 60.0 59.2 59.9 59.6 58.7 59.4 59.1 58.1 59.5 60.1 59.8 59.0 58.3 59.8 59.8 58.3 59.7 59.7 59.7 59.4 59.5 59.2 58.9 57.7 57.7 57.1 59.4 57.8 59.9 58.6 59.7 59.7 57.5 67.4 61.6 66.1 64.6 64.5 64.5 66.9 62.1 61.0 59.5 57.3 55.1 53.7 63.5 63.8 72.8 71.7 67.1 63.2 57.5 58.8 67.4 64.2 61.3 65.6 63.4 63.6 61.8 62.3 66.8 62.6 55.6 66.2 66.0 63.9 64.3 58.9 58.6 63.5 58.4 61.2 55.9 57.6 59.2 62.2 68.1 61.9 66.3 69.9 67.4 68.3 68.4 59.0 61.8 56.0 57.8 60.5 69.1 65.4 61.4 56.3 61.2 65.8 57.1 66.9 68.5 68.8 64.6 62.8 58.7 59.4 56.5 55.0 53.2 62.2 55.2 65.3 58.5 66.3 64.3 58.7",
+        "Query": "98.8 98.8 98.7 98.8 98.7 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.8 98.9 98.8 98.8 98.6 98.7 98.6 98.7 98.7 98.8 98.6 98.7 98.6 98.8 98.7 98.8 98.7 98.8 98.7 98.8 98.6 98.8 98.7 98.7 98.6 98.8 98.6 98.7 98.6 98.7 98.6 98.8 98.7 98.9 98.7 98.8 98.8 98.9 98.7 98.8 98.7 98.9 98.8 98.9 98.7 98.9 98.8 98.9 98.8 98.9 98.8 98.8 98.7 98.8 98.6 98.7 98.6 98.7 98.6 98.7 98.6 98.7 98.6 98.8 98.7 98.8 98.8 98.7 98.6 98.5 98.6 98.4 98.6 98.3 98.5 98.3 98.5 98.5 98.6 98.4 98.5 98.4 98.6 98.4 98.6 98.4 98.5 98.4 98.5 98.4 98.6 98.5 98.6 98.5 98.6 98.4 98.5 98.4 98.6 98.5 98.6 98.5 98.6 98.5 98.6 98.5 98.6 98.4 98.5 98.4 98.5 98.4 98.6 98.4 98.6 98.4 98.5 98.4 98.5 98.4 98.5 98.5 98.5 98.4 98.5 98.4 98.5 98.4 98.5 98.4 98.5 98.4 98.5 98.4 98.5 98.3 98.4 98.3 98.4 98.3 98.4 98.3 98.5 98.3 98.4 98.3 98.5 98.3 98.5 98.2 98.4 98.6 98.4 98.5 98.4 98.6 98.4 98.6 98.5 98.6 98.5 98.7 98.7 98.5 98.5 98.4 98.3 98.4 98.4 98.7 98.7 98.5 98.5 98.7 98.4 98.6 98.5 98.6 98.6 98.5 98.5 98.8 98.5 98.6 98.5 98.6 98.5 98.7 98.5 98.7 98.6 98.8 98.7 98.7 98.6 98.4 98.5 98.6 98.4 98.5 98.5 98.4 98.6 98.6 98.6 98.8 98.6 98.4 98.4 98.6 98.6 98.7 98.4 98.8 98.4 98.5 98.4 98.5 98.5 98.6 98.6 98.7 98.7 98.9 98.5 98.6 98.4 98.7 98.5 98.6 98.6",
         "dropdowns": "99.3 99.4",
-        "query2": "81.9 82.9 83.2 82.9 83.3 83.0 83.5 83.4 83.2 83.2 83.2 83.4 83.2 83.0 83.4 83.1 79.0 79.4 79.9 79.6 80.5 79.9 80.6 80.3 80.8 80.5 81.0 80.6 81.2 80.8 81.1 80.0 79.9"
+        "query2": "98.8 98.8 98.9 98.8 98.8 98.8 98.9 98.8 98.9 98.8 98.8 98.9 98.9 98.8 98.8 98.8 98.6 98.6 98.6 98.6 98.7 98.6 98.6 98.6 98.6 98.6 98.7 98.6 98.7 98.6 98.7 98.6 98.4"
       }
     },
     {
@@ -960,16 +952,16 @@
     {
       "id": "PUB-0279",
       "title": "dataValidationTableRange",
-      "likeness": 94,
+      "likeness": 99.7,
       "excelPages": 270,
       "ourPages": 270,
       "wordsMissing": 40,
       "wordsExtra": 40,
-      "first": "The table has no header band, no stripes and no borders (seen at 79.4, look again)",
-      "area": "table and pivot styles",
+      "first": "The print goes on for 66 empty pages behind the last one that Excel prints (seen at 79.1, look again)",
+      "area": "page breaks and page setup",
       "pages": {
-        "County Ranking": "76.8",
-        "xdropdown": "78.0 77.6 77.6 77.2 78.5 77.2 77.4 75.3 75.4 75.4 75.6 74.0 74.6 74.6 75.4 75.2 74.5 73.0 74.4 74.7 76.2 76.9 77.4 78.3 78.3 78.8 77.9 78.2 78.7 78.8 78.5 76.1 76.8 77.3 77.2 77.4 79.2 78.5 78.3 80.4 81.1 79.3 73.2 74.4 77.8 77.1 79.4 80.3 79.7 80.8 80.9 78.8 78.4 75.5 73.5 73.6 73.9 74.2 73.5 77.3 78.8 79.1 79.4 80.2 78.7 78.5 76.1 79.3 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 88.2 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 78.9 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 99.3"
+        "County Ranking": "96.9",
+        "xdropdown": "99.0 99.0 98.9 99.0 98.9 98.9 98.9 98.9 98.8 98.9 98.8 98.9 98.8 98.9 98.8 98.9 98.8 98.9 98.8 98.9 98.8 98.9 98.7 98.9 98.8 98.8 98.6 98.8 98.8 98.8 98.7 98.8 98.7 98.8 98.8 98.9 98.7 98.7 98.7 98.8 98.7 98.8 98.6 98.7 98.7 98.8 98.7 98.8 98.9 99.0 98.9 99.0 98.9 99.0 98.8 98.9 98.8 98.9 98.7 98.9 98.7 98.8 98.8 99.0 98.9 98.9 98.8 98.7 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 99.1 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 99.4 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 100.0 99.3"
       }
     },
     {
@@ -1038,7 +1030,7 @@
     {
       "id": "edge-annual-report",
       "title": "edge-annual-report",
-      "likeness": 78.2,
+      "likeness": 80.9,
       "excelPages": 29,
       "ourPages": 28,
       "wordsMissing": 198,
@@ -1064,7 +1056,7 @@
         "Notes": "86.8 80.2",
         "Risks": "95.5",
         "Five years": "57.0",
-        "Ledger": "60.5 56.3",
+        "Ledger": "97.6 97.5",
         "Signatures": "73.0"
       }
     },
@@ -1135,7 +1127,7 @@
     {
       "id": "edge-dashboard",
       "title": "edge-dashboard",
-      "likeness": 64.9,
+      "likeness": 93.4,
       "excelPages": 14,
       "ourPages": 14,
       "wordsMissing": 56,
@@ -1144,13 +1136,13 @@
       "pages": {
         "Control room": "80.6",
         "Pivot": "44.3",
-        "Trips": "71.9 72.7 71.3 72.4 72.0 61.1 61.2 61.4 61.4 63.0 59.9 55.4"
+        "Trips": "98.8 98.8 98.8 98.7 98.8 98.5 98.5 98.4 98.5 98.4 98.5 97.3"
       }
     },
     {
       "id": "edge-ferry-sales",
       "title": "edge-ferry-sales",
-      "likeness": 61.5,
+      "likeness": 68.9,
       "excelPages": 30,
       "ourPages": 30,
       "wordsMissing": 102,
@@ -1164,24 +1156,24 @@
         "Months": "65.3",
         "Own style": "56.9",
         "Chart data": "80.6",
-        "Tickets": "78.6 78.6 78.4 78.8 78.3 78.1 78.1 78.8 78.1 77.7 77.3"
+        "Tickets": "98.1 98.8 98.1 98.8 98.1 98.8 98.1 98.8 98.1 98.8 98.1"
       }
     },
     {
       "id": "edge-inventory",
       "title": "edge-inventory",
-      "likeness": 60,
+      "likeness": 79.5,
       "excelPages": 7,
       "ourPages": 6,
       "wordsMissing": 101,
-      "wordsExtra": 27,
+      "wordsExtra": 29,
       "first": "sheet 'Stock', page 1: from 'spars' on, words stand 4 pt too far left",
       "pages": {
-        "Stock": "74.2",
-        "Shelves": "57.3",
-        "Work": "54.7 -",
-        "Form": "79.0",
-        "Lists": "77.3 77.5"
+        "Stock": "94.8",
+        "Shelves": "92.1",
+        "Work": "87.0 -",
+        "Form": "86.6",
+        "Lists": "98.1 97.8"
       }
     },
     {
@@ -1293,7 +1285,7 @@
     {
       "id": "edge-program-laboratory",
       "title": "edge-program-laboratory",
-      "likeness": 92.2,
+      "likeness": 92.3,
       "excelPages": 11,
       "ourPages": 11,
       "wordsMissing": 612,
@@ -1301,7 +1293,7 @@
       "first": "sheet 'Protocol', page 1: '200' is missing",
       "pages": {
         "Protocol": "74.6",
-        "Readings": "87.9 89.3 88.7 89.7",
+        "Readings": "88.2 89.5 88.9 89.9",
         "Colours": "96.4 97.4",
         "Signs": "96.5 99.0",
         "Numbers": "97.5 97.6"
@@ -1310,14 +1302,14 @@
     {
       "id": "edge-risk-register",
       "title": "edge-risk-register",
-      "likeness": 80.2,
+      "likeness": 91.1,
       "excelPages": 5,
       "ourPages": 5,
-      "wordsMissing": 6,
-      "wordsExtra": 16,
+      "wordsMissing": 5,
+      "wordsExtra": 15,
       "first": "sheet 'Register', page 1: from '24' on, words stand 4 pt too far left",
       "pages": {
-        "Register": "70.4 68.8 68.1",
+        "Register": "86.0 83.9 91.5",
         "Load": "97.4",
         "Signs": "96.5"
       }
@@ -1371,7 +1363,7 @@
     {
       "id": "edge-waterworks-year",
       "title": "edge-waterworks-year",
-      "likeness": 74.1,
+      "likeness": 82.4,
       "excelPages": 8,
       "ourPages": 8,
       "wordsMissing": 178,
@@ -1380,7 +1372,7 @@
       "pages": {
         "Report": "62.3 66.3 74.8 76.0",
         "Year's figures": "95.1 97.1",
-        "Levels": "66.0 55.1"
+        "Levels": "90.3 96.9"
       }
     },
     {
