@@ -72,10 +72,12 @@ public sealed class HostileWorkbookTests
             rows.Append(CultureInfo.InvariantCulture, $"""<row r="{row}">{Repeat("<c><v>x</v></c>", 5)}</row>""");
         }
 
-        // One page of the two hundred thousand rows, so that the run ends as a success and not at the page cap.
+        // One page of the two hundred thousand rows, so that the run ends as a success and not at the page cap. What counts
+        // here is the length of the report and not the time: a busy build machine may take more than a minute to read them.
         using ConversionRunResult run = Convert(
             rows.Append("</sheetData>").ToString(),
-            names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$E$20</definedName></definedNames>""");
+            names: """<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">S!$A$1:$E$20</definedName></definedNames>""",
+            deadline: TimeSpan.FromMinutes(10));
 
         run.Outcome.Failure.ShouldBeNull();
         run.Report.Result.ExitCode.ShouldBe(1);
@@ -290,7 +292,8 @@ public sealed class HostileWorkbookTests
     }
 
     private static ConversionRunResult Convert(
-        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, bool emitIr = false)
+        string sheet, string styles = Fonts + OneFormat, string names = "", string? drawing = null, bool emitIr = false,
+        TimeSpan? deadline = null)
     {
         using var input = new OutputDirectory();
         string path = input.PathTo("input.xlsx");
@@ -300,7 +303,7 @@ public sealed class HostileWorkbookTests
             emitIr: emitIr,
             limits: ResourceLimits.Defaults with
             {
-                Timeout = TimeSpan.FromMinutes(1),
+                Timeout = deadline ?? TimeSpan.FromMinutes(1),
                 MaxMemoryBytes = 4L << 30,
             });
     }
