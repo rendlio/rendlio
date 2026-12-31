@@ -90,13 +90,12 @@ $XlOpenXMLWorkbook = 51
 $SvgBlipNamespace = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
 $SvgBlipExtUri = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
 
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 function New-Excel {
-    $script:PreexistingExcel = @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty Id)
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -117,12 +116,7 @@ function Remove-Excel {
     # Only a process this driver started may be reaped, and only if it is still an EXCEL. Same
     # asymmetry as fs04-sparklines.ps1: leaking one hidden Excel is an annoyance, killing the
     # operator's open spreadsheet is not.
-    foreach ($process in @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue)) {
-        if ($script:PreexistingExcel -notcontains $process.Id) {
-            try { $process | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue } catch { }
-            try { $process | Stop-Process -Force -ErrorAction SilentlyContinue } catch { }
-        }
-    }
+    Stop-OwnExcel -Patience 15000
 }
 
 function Get-Sha256 {

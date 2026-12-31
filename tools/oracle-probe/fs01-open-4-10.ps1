@@ -86,22 +86,12 @@ $XlTypePDF = 0
 $XlQualityStandard = 0
 $XlOpenXMLWorkbook = 51
 
-# PIDs of every EXCEL.EXE that was already running when New-Excel last ran. Anything outside this
-# set is this driver's own and may be force-killed; anything inside it is the operator's and must
-# not be touched.
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 function New-Excel {
-    $script:PreexistingExcel = @(
-        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-            'Those processes will NOT be killed, but close them and re-run if the numbers matter — ' +
-            'the FS-13 §2.2 settings are pinned per Application instance.')
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -127,9 +117,7 @@ function Stop-Excel([object] $excel) {
     # Quit() has to go. Scoped to the processes this driver created: killing every EXCEL.EXE would
     # take the operator's unsaved workbooks with it, force-closed with no prompt and no recovery
     # dialog — and re-running this probe is invited by the record's §9.
-    Get-Process EXCEL -ErrorAction SilentlyContinue |
-        Where-Object { $_.Id -notin $script:PreexistingExcel } |
-        Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-OwnExcel
 }
 
 # Reads one part out of a package Excel may still hold open (SaveAs keeps the lock).

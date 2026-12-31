@@ -97,17 +97,16 @@ $XlTypePDF = 0
 $XlQualityStandard = 0
 $XlOpenXMLWorkbook = 51
 
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 # ---------------------------------------------------------------------------------------------
 # Excel lifecycle
 # ---------------------------------------------------------------------------------------------
 
 function New-Excel {
-    $script:PreexistingExcel = @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty Id)
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -130,12 +129,7 @@ function Remove-Excel {
     # Only a process this driver started may be reaped, and only if it is still an EXCEL. Quit()
     # leaves an orphan on this box every time; a blanket Stop-Process would take the operator's own
     # open spreadsheet with it.
-    foreach ($process in @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue)) {
-        if ($script:PreexistingExcel -notcontains $process.Id) {
-            try { $process | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue } catch { }
-            try { $process | Stop-Process -Force -ErrorAction SilentlyContinue } catch { }
-        }
-    }
+    Stop-OwnExcel -Patience 15000
 }
 
 function New-SingleSheetWorkbook {

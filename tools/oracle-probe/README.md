@@ -346,7 +346,12 @@ from a remembered constant table.
   on the Windows clipboard, not the result of the preceding `CopyPicture`, so a non-blank export is
   not attributable to the range it is named after — measured on OPEN-9, two consecutive attempts on
   *different* ranges produced byte-identical images. It also succeeded once in 21 attempts. Use it
-  for a convenience render if you like; do not let a record cite it.
+  for a convenience render if you like; do not let a record cite it. With another Excel at work on the
+  same computer the picture can be that one's: all of them share one clipboard.
+- **End your own Excel, by its number, and no other.** Dot-source `own-excel.ps1`: `Set-OwnExcel` right behind
+  the `New-Object`, `Stop-OwnExcel` behind `Quit()`. Neither the name nor "it was not there before" says whose an
+  Excel is: whoever works on this computer may open a workbook while a driver runs, and it would be closed with
+  whatever is not saved. `tests/Rendlio.Harness/OwnExcelOnlyTests.cs` holds every script in `tools/` to it.
 - **Delete last run's artefacts before writing this run's**, so a stale file from a luckier run
   cannot be mistaken for current evidence.
 - **Record the build and channel, not just the version.** No oracle VM exists yet, so no run here

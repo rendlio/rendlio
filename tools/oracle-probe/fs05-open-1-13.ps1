@@ -103,7 +103,8 @@ $XlFreeFloating = 3
 # numbers this driver compares are equal when they agree to within one such step.
 $Quantum = 72.0 / 600.0
 
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 $script:Invariant = [Globalization.CultureInfo]::InvariantCulture
 
 # ---------------------------------------------------------------------------------------------
@@ -111,17 +112,8 @@ $script:Invariant = [Globalization.CultureInfo]::InvariantCulture
 # ---------------------------------------------------------------------------------------------
 
 function New-Excel {
-    $script:PreexistingExcel = @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty Id)
-    if ($script:PreexistingExcel.Count -gt 0) {
-        # Parenthesised whole, and every other concatenated format string here likewise: `-f` binds
-        # TIGHTER than `+`, so `('a {0} ' + 'b.' -f $x)` formats the second fragment alone, discards
-        # the argument and prints `{0}` literally. Measured in a bare pwsh, three ways.
-        Write-Warning (('EXCEL was already running (PIDs {0}). FS-13 §2.2 settings are pinned per ' +
-                'Application instance, so a pre-existing one is a hazard to these readings.') -f ($script:PreexistingExcel -join ','))
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -141,12 +133,7 @@ function Remove-Excel {
 
     # Only a process this driver started may be reaped, and only if it is still an EXCEL: leaking a
     # hidden Excel is an annoyance, killing the operator's own open workbook is not.
-    foreach ($process in @(Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue)) {
-        if ($script:PreexistingExcel -notcontains $process.Id) {
-            try { $process | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue } catch { }
-            try { $process | Stop-Process -Force -ErrorAction SilentlyContinue } catch { }
-        }
-    }
+    Stop-OwnExcel -Patience 15000
 }
 
 function New-Book {
@@ -536,6 +523,9 @@ function Assert-Unscaled {
     }
     $pens = @($rows | ForEach-Object { $_.Border } | Select-Object -Unique)
     if ($pens.Count -ne 1) {
+        # Parenthesised whole, and every other concatenated format string here likewise: `-f` binds
+        # TIGHTER than `+`, so `('a {0} ' + 'b.' -f $x)` formats the second fragment alone, discards
+        # the argument and prints `{0}` literally. Measured in a bare pwsh, three ways.
         throw (("the chart-area pens are not one set across the pages measured -- {0}. A page was " +
                 'rescaled; nothing measured on it is a constant.') -f ($pens -join ' | '))
     }

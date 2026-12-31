@@ -54,14 +54,11 @@ if (-not $Report) { $Report = Join-Path $repoRoot 'artifacts/corpus-mirror/excel
 $MsoAutomationSecurityForceDisable = 3
 $XlNormalLoad = 0
 
-$script:PreexistingExcel = @(
-    Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-if ($script:PreexistingExcel.Count -gt 0) {
-    Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-        'Those processes will NOT be killed; close them and re-run if the readings matter.')
-}
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 $excel = New-Object -ComObject Excel.Application
+Set-OwnExcel $excel
 $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
 $excel.DisplayAlerts = $false
 $excel.AskToUpdateLinks = $false
@@ -130,9 +127,7 @@ finally {
 
     # A leaked EXCEL.EXE holds a handle on the worktree and blocks the next run there. Scoped to the
     # processes this driver created, so the operator's own unsaved workbooks are never touched.
-    Get-Process EXCEL -ErrorAction SilentlyContinue |
-        Where-Object { $_.Id -notin $script:PreexistingExcel } |
-        Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-OwnExcel
 }
 
 $document = [ordered]@{

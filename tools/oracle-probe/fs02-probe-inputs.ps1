@@ -68,23 +68,12 @@ $WriterTest = 'FullyQualifiedName~NumProbeInputTests.Writes_the_probe_inputs_onl
 $MsoAutomationSecurityForceDisable = 3
 $XlNormalLoad = 0
 
-# PIDs of every EXCEL.EXE that was already running when New-Excel last ran. Anything outside this
-# set is this driver's own and may be force-killed; anything inside it is the operator's and must
-# not be touched. Same rule as fs04-open-1-8.ps1, and for the same reason: this script is meant to
-# be re-run, and a blanket sweep force-closes somebody's unsaved workbook with no recovery dialog.
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 function New-Excel {
-    $script:PreexistingExcel = @(
-        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-            'Those processes will NOT be killed, but close them and re-run if the verdicts matter — ' +
-            'the FS-13 §2.2 settings are pinned per Application instance.')
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -113,17 +102,7 @@ function Stop-Excel([object] $workbook, [object] $excel) {
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Start-Sleep -Milliseconds 400
 
-    $ours = @(Get-Process EXCEL -ErrorAction SilentlyContinue |
-            Where-Object { $_.Id -notin $script:PreexistingExcel })
-    $ours | Stop-Process -Force -ErrorAction SilentlyContinue
-
-    # WAIT for them rather than trusting the kill: `open` starts one instance per input, back to
-    # back, and a dying instance the next New-Excel snapshots as PRE-EXISTING is un-killable for
-    # the rest of the run — the one leak this driver must not have, because a surviving EXCEL.EXE
-    # holds a handle on the worktree.
-    foreach ($process in $ours) {
-        try { $process.WaitForExit(15000) | Out-Null } catch { Write-Verbose "wait: $_" }
-    }
+    Stop-OwnExcel
 }
 
 # The four-part file version of the EXCEL.EXE this instance runs from — the build the record

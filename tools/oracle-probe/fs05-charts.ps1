@@ -207,21 +207,14 @@ $FrameTop = 36.0
 $FrameWidth = 360.0
 $FrameHeight = 240.0
 
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 
 # --- Excel apartment -----------------------------------------------------------------------------
 
 function New-Excel {
-    $script:PreexistingExcel = @(
-        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-            'Those processes will NOT be killed, but close them and re-run if the numbers matter — ' +
-            'the FS-13 §2.2 settings are pinned per Application instance.')
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -250,16 +243,7 @@ function Stop-Excel([object] $excel) {
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Start-Sleep -Milliseconds 400
 
-    $ours = @(Get-Process EXCEL -ErrorAction SilentlyContinue |
-            Where-Object { $_.Id -notin $script:PreexistingExcel })
-    $ours | Stop-Process -Force -ErrorAction SilentlyContinue
-
-    # WAIT for them rather than trusting the kill: a killed process lingers for a moment, and a
-    # later phase's New-Excel would snapshot a dying instance as PRE-EXISTING, which makes it
-    # un-killable for the rest of the run. A surviving EXCEL.EXE holds a handle on the worktree.
-    foreach ($process in $ours) {
-        try { $process.WaitForExit(15000) | Out-Null } catch { Write-Verbose "wait: $_" }
-    }
+    Stop-OwnExcel
 }
 
 # Value2 rejects a PSObject-wrapped value with a cast error that names neither the cell nor the

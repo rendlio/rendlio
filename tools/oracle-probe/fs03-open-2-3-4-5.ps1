@@ -111,20 +111,13 @@ $RowAutoCells = @(
 # is that `Quit()` does not end the process and a surviving EXCEL.EXE holds a handle on the tree.
 # ---------------------------------------------------------------------------------------------
 
-$script:PreexistingExcel = @()
+# Which Excel is this driver's own, and how it is ended: by its number, never one that somebody opened meanwhile.
+. (Join-Path $PSScriptRoot 'own-excel.ps1')
 $script:MapPaperSizeWas = $null
 
 function New-Excel {
-    $script:PreexistingExcel = @(
-        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    if ($script:PreexistingExcel.Count -gt 0) {
-        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
-            'Those processes will NOT be killed, but close them and re-run if the numbers matter — ' +
-            'the FS-13 §2.2 settings and MapPaperSize are pinned per Application instance.')
-    }
-
     $excel = New-Object -ComObject Excel.Application
+    Set-OwnExcel $excel
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
     $excel.AskToUpdateLinks = $false
@@ -145,12 +138,7 @@ function Stop-Excel([object] $excel) {
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Start-Sleep -Milliseconds 400
 
-    $ours = @(Get-Process EXCEL -ErrorAction SilentlyContinue |
-            Where-Object { $_.Id -notin $script:PreexistingExcel })
-    $ours | Stop-Process -Force -ErrorAction SilentlyContinue
-    foreach ($process in $ours) {
-        try { $process.WaitForExit(15000) | Out-Null } catch { Write-Verbose "wait: $_" }
-    }
+    Stop-OwnExcel
 }
 
 function Open-Probe([object] $excel, [string] $path, [bool] $readOnly = $true) {
