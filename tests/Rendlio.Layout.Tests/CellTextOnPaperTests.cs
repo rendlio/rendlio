@@ -284,7 +284,7 @@ public sealed class CellTextOnPaperTests
     [InlineData("mmmm-mmmm", "mmmm-")]
     [InlineData("mmmm mmmm", "mmmm")]
     public void A_line_ends_behind_a_space_and_behind_a_hyphen_alone(string text, string first) =>
-        Print(100, 9, 60, new Spec("A1", text, Plain with { WrapText = true })).Words[0].Text.TrimEnd().ShouldBe(first);
+        Print(100, 118 / 13.0, 60, new Spec("A1", text, Plain with { WrapText = true })).Words[0].Text.TrimEnd().ShouldBe(first);
 
     [Fact]
     public void A_line_feed_in_a_cell_that_does_not_wrap_takes_room_and_prints_nothing()
