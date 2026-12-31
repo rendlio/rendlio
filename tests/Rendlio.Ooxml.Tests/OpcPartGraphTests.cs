@@ -684,7 +684,7 @@ public sealed class OpcPartGraphTests
 
         ReportWarning warning = result.Warning(ParseWarnings.MalformedOptionalPart);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Malformed XML in optional part xl/_rels/sheet.xml.rels; part skipped.");
+        warning.Message.ShouldBe("Optional part xl/_rels/sheet.xml.rels cannot be read; part skipped.");
 
         // The sheet itself survived the loss of its relationships.
         result.Graph.ShouldNotBeNull().OfRole(PartRole.Worksheet).ShouldHaveSingleItem();

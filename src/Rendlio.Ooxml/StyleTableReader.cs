@@ -178,7 +178,11 @@ public static class StyleTableReader
         }
 
         var pass = new StylesPass(report, governor, part.Name, theme);
-        _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, pass.Run)
+        _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, reader =>
+            {
+                PartRoot.Require(reader, part.Name, PartRoot.Styles);
+                return pass.Run(reader);
+            })
 
             // Unreachable: PartReader returns null only for an *optional* part it skipped (§1.4),
             // and §1.4 lists styles among the required ones — a malformed styles part is W1004 and

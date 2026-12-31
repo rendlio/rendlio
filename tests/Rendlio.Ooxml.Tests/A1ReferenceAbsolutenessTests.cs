@@ -18,6 +18,8 @@ public sealed class A1ReferenceAbsolutenessTests
     [InlineData("$B7", true, false)]
     [InlineData("B$7", false, true)]
     [InlineData("$B$7", true, true)]
+    [InlineData("b7", false, false)]
+    [InlineData("$b$7", true, true)]
     public void A_cell_token_reports_a_marker_per_part(string token, bool column, bool row)
     {
         A1Reference.TryParse(token, out int columnIndex, out int rowIndex, out bool columnAbs, out bool rowAbs)

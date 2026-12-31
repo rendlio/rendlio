@@ -87,7 +87,11 @@ public static class SharedStringReader
                 report,
                 part,
                 PartRequirement.RequiredWhenReferenced,
-                reader => ParseTable(reader, strings, checkpoints, max))
+                reader =>
+                {
+                    PartRoot.Require(reader, part.Name, PartRoot.SharedStrings);
+                    return ParseTable(reader, strings, checkpoints, max);
+                })
 
             // Unreachable: PartReader returns null only for an *optional* part it skipped (§1.4),
             // and a required-when-referenced part that is being read is not one.

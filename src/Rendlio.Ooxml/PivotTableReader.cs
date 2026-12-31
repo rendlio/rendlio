@@ -46,11 +46,12 @@ internal static class PivotTableReader
             {
                 _ = PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader =>
                 {
-                    if (Parse(reader, report, part.Name) is { } pivot)
+                    if (Parse(reader, report, part.Name) is not { } pivot)
                     {
-                        pivots.Add(pivot);
+                        return null;
                     }
 
+                    pivots.Add(pivot);
                     return pivots;
                 });
             }

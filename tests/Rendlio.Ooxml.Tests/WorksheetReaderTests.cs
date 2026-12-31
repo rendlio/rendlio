@@ -1437,7 +1437,7 @@ public sealed class WorksheetReaderTests
             (
                 "xl/_rels/workbook.xml.rels",
                 TestPackage.Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
-            ("xl/worksheets/sheet1.xml", """<?xml version="1.0"?><worksheet><sheetData>"""));
+            ("xl/worksheets/sheet1.xml", """<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"""));
 
         WorksheetRunResult run = WorksheetRun.Build(container);
 

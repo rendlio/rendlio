@@ -43,7 +43,6 @@ public static class WorkbookReader
     private const string WorkbookViewElement = "workbookView";
     private const string SheetElement = "sheet";
     private const string DefinedNameElement = "definedName";
-    private const string WorkbookElement = "workbook";
 
     /// <summary>
     /// Reads the workbook part.
@@ -116,11 +115,22 @@ public static class WorkbookReader
                 report,
                 part,
                 PartRequirement.Required,
-                reader => ParseWorkbook(reader, maxSheets, report))
+                reader =>
+                {
+                    PartRoot.Require(reader, part.Name, PartRoot.Workbook);
+                    return ParseWorkbook(reader, maxSheets, report);
+                })
 
             // Unreachable: PartReader returns null only for an *optional* part it skipped (§1.4),
             // and the workbook part is required — a malformed one is W1004 and ends the run first.
             ?? throw new InvalidOperationException("The workbook part yielded no content.");
+
+        // Excel refuses a workbook without a sheet. Without this check the run went on to "no sheet
+        // has printable content", and a diagnosis called the workbook read.
+        if (content.DeclaredSheetCount == 0)
+        {
+            throw PartRoot.Refused(part.Name, "it names no sheet");
+        }
 
         if (content.DeclaredSheetCount > maxSheets)
         {
@@ -174,7 +184,10 @@ public static class WorkbookReader
     /// </summary>
     private static WorkbookContent ParseWorkbook(XmlReader reader, int maxSheets, ReportBuilder report)
     {
-        bool strict = false;
+        // The reader stands on the root. §4.4: Excel takes the calendar of a strict workbook from this
+        // attribute and from nothing else, not the namespace the part is in and not
+        // workbookPr/@dateCompatibility.
+        bool strict = string.Equals(reader.GetAttribute("conformance"), "strict", StringComparison.Ordinal);
         bool date1904 = false;
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
@@ -195,16 +208,6 @@ public static class WorkbookReader
 
             switch (reader.LocalName)
             {
-                case WorkbookElement when reader.Depth == 0:
-                    // §4.4: Excel takes the calendar of a strict workbook from this attribute and from
-                    // nothing else, not the namespace the part is in and not
-                    // workbookPr/@dateCompatibility.
-                    strict = string.Equals(
-                        reader.GetAttribute("conformance"),
-                        "strict",
-                        StringComparison.Ordinal);
-                    break;
-
                 case WorkbookPropertiesElement:
                     date1904 = XmlAttributes.ReadBoolean(
                         reader.GetAttribute("date1904"),

@@ -277,7 +277,7 @@ public sealed class ThemeReaderTests
 
         run.Theme.ShouldBeNull();
         run.Warning(ParseWarnings.MalformedOptionalPart).Message
-            .ShouldBe($"Malformed XML in optional part {ThemePart}; part skipped.");
+            .ShouldBe($"Optional part {ThemePart} cannot be read; part skipped.");
         run.ExitCode.ShouldBe(1);
     }
 

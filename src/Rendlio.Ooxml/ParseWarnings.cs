@@ -281,7 +281,7 @@ public static class ParseWarnings
         new(OleCompoundFile, "Input is an OLE compound file: {0}."),
         new(RequiredPartMissing, "Required part missing or unreadable: {0}."),
         new(MalformedRequiredPart, "Malformed XML in required part {0}: {1}."),
-        new(MalformedOptionalPart, "Malformed XML in optional part {0}; part skipped."),
+        new(MalformedOptionalPart, "Optional part {0} cannot be read; part skipped."),
         new(BinaryWorkbookRefused, "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
         new(StrictNamespace, "Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry."),
         new(UnknownPart, "Unknown part ignored: {0}."),

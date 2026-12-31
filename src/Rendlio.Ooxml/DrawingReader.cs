@@ -195,7 +195,7 @@ public static class DrawingReader
             report,
             part,
             PartRequirement.Optional,
-            reader => Parse(
+            reader => ParseDrawing(
                 reader,
                 report,
                 where,
@@ -233,7 +233,7 @@ public static class DrawingReader
     /// </param>
     /// <param name="theme">The workbook's theme, or null; see <see cref="Read"/>.</param>
     /// <param name="legacyObjects">The ids of the sheet's controls and embedded objects, or null; see <see cref="Read"/>.</param>
-    /// <returns>The frames, in document order.</returns>
+    /// <returns>The frames, in document order; none when the part's root is not <c>xdr:wsDr</c>.</returns>
     /// <exception cref="ArgumentNullException">
     /// Any argument other than <paramref name="theme"/> and <paramref name="legacyObjects"/> is null.
     /// </exception>
@@ -252,7 +252,19 @@ public static class DrawingReader
         ResourceGovernor governor,
         Func<string, string?> resolve,
         ResolvedTheme? theme = null,
-        IReadOnlySet<uint>? legacyObjects = null)
+        IReadOnlySet<uint>? legacyObjects = null) =>
+        ParseDrawing(reader, report, where, sheetName, governor, resolve, theme, legacyObjects) ?? [];
+
+    /// <summary><see cref="Parse"/>, with <see langword="null"/> for a part that is no drawing at all.</summary>
+    private static List<DrawingFrame>? ParseDrawing(
+        XmlReader reader,
+        ReportBuilder report,
+        ReportLocation where,
+        string sheetName,
+        ResourceGovernor governor,
+        Func<string, string?> resolve,
+        ResolvedTheme? theme,
+        IReadOnlySet<uint>? legacyObjects)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(report);
@@ -282,17 +294,13 @@ public static class DrawingReader
             if (rootDepth < 0)
             {
                 // The document element, stepped INTO rather than over — its children are the
-                // anchors. Anything else at this point is markup outside the part's own root, and
-                // is consumed whole: a part whose root is not xdr:wsDr anchors nothing.
-                if (IsDrawing(reader) && string.Equals(reader.LocalName, RootElement, StringComparison.Ordinal))
+                // anchors. A part whose root is another one anchors nothing.
+                if (!IsDrawing(reader) || !string.Equals(reader.LocalName, RootElement, StringComparison.Ordinal))
                 {
-                    rootDepth = reader.Depth;
-                }
-                else
-                {
-                    XmlSubtree.Skip(reader);
+                    return null;
                 }
 
+                rootDepth = reader.Depth;
                 continue;
             }
 

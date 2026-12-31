@@ -336,6 +336,8 @@ public static class WorksheetReader
         /// <summary><c>legacyDrawingHF/@r:id</c>: the pictures of the headers and footers (§4.12).</summary>
         internal string? HeaderPicturesRelationshipId { get; private set; }
 
+        // False for a part whose first element is no `worksheet`: nothing of it is read (§1.4).
+        private bool _isWorksheet = true;
 
         // §3's "accepted and normalised by a stable sort, and emit W1030 once per affected sheet".
         private bool _orderDisturbed;
@@ -379,7 +381,8 @@ public static class WorksheetReader
         /// <returns>This pass, so <see cref="PartReader"/>'s reference-type constraint is met.</returns>
         internal WorksheetPass Run(XmlReader reader)
         {
-            while (reader.Read())
+            _isWorksheet = PartRoot.MoveToWorksheet(reader);
+            while (_isWorksheet && reader.Read())
             {
                 if (reader.NodeType != XmlNodeType.Element)
                 {
@@ -483,7 +486,15 @@ public static class WorksheetReader
             // in at their own drop sites (see Supersede). A sheet read as written is `rendered`,
             // which FS-09 §3 shows only in diagnose mode — and a sheet that had a declaration
             // superseded is not that, so it gets no `rendered` entry even when its order was fine.
-            if (_orderDisturbed)
+            if (!_isWorksheet)
+            {
+                report.Add(
+                    Features.F_PARSE_Worksheet,
+                    FeatureStatus.Unsupported,
+                    ReportLocation.ForSheet(sheetName),
+                    NotAWorksheetDetail);
+            }
+            else if (_orderDisturbed)
             {
                 report.Add(
                     Features.F_PARSE_Worksheet,
@@ -1397,6 +1408,11 @@ public static class WorksheetReader
             + "reference, was skipped — including the remainder of a row whose implicit "
             + "\"previous cell + 1\" counter ran past column 16 384. No workbook can address any "
             + "of it, so nothing that would have printed is lost. Locations name each occurrence.";
+
+        /// <summary>The words for a sheet whose part is no worksheet (§1.4).</summary>
+        private const string NotAWorksheetDetail =
+            "The part of this sheet is not a worksheet: its first element is another one. Nothing of the sheet is read or "
+            + "printed. Excel shows such a sheet empty.";
 
         /// <summary>
         /// The one wording for every <c>approximated</c> occurrence: content the file states that

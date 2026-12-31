@@ -416,10 +416,11 @@ public sealed class OpcPartGraph
         OpcPart workbook)
     {
         // The root element's namespace and nothing else. The sheet list, the date system and
-        // the rest of workbook.xml belong to the workbook model (§4), not to the part graph.
-        // Markup Compatibility is deliberately not applied: a root element cannot sit inside an
-        // mc:AlternateContent, and that filter gives every reader the common name of a namespace,
-        // where the name as it is written is the question here.
+        // the rest of workbook.xml belong to the workbook model (§4), not to the part graph, and
+        // WorkbookReader refuses a root that is no workbook at all. Markup Compatibility is
+        // deliberately not applied: a root element cannot sit inside an mc:AlternateContent, and that
+        // filter gives every reader the common name of a namespace, where the name as it is written is
+        // the question here.
         string? rootNamespace = PartReader.Read(
             package,
             governor,

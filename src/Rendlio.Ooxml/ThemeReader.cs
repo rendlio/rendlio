@@ -120,7 +120,7 @@ public static class ThemeReader
     /// and line styles, and again in every <c>a:extraClrSchemeLst</c> entry — so matching the name
     /// alone would read a gradient stop as a colour-scheme slot.
     /// </summary>
-    private static ThemeContent ParseTheme(XmlReader reader, ReportBuilder report, string partName)
+    private static ThemeContent? ParseTheme(XmlReader reader, ReportBuilder report, string partName)
     {
         var slots = new Rgba?[ResolvedTheme.SlotCount];
         string? majorLatin = null;
@@ -180,6 +180,13 @@ public static class ThemeReader
                 default:
                     break;
             }
+        }
+
+        // A part without an a:themeElements holds no scheme: it is no theme, and saying nothing would
+        // leave every theme colour of the workbook changed without a word.
+        if (themeElementsDepth < 0)
+        {
+            return null;
         }
 
         return new ThemeContent(

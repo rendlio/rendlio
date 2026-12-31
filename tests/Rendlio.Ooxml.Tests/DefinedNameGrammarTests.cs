@@ -54,6 +54,10 @@ public sealed class DefinedNameGrammarTests
         // rejected outright.
         { "'Ab'''!$A$1", "Ab'", NameAreaKind.Rectangle, 1, 1, 1, 1 },
 
+        // Column letters in either case (§4.2): Excel prints such an area.
+        { "Sheet1!$a$1", "Sheet1", NameAreaKind.Rectangle, 1, 1, 1, 1 },
+        { "Sheet1!$xFd$1", "Sheet1", NameAreaKind.Rectangle, 1, 16384, 1, 16384 },
+
         // The same production taken to its floor: a sheet whose whole name is one apostrophe.
         { "''''!$A$1", "'", NameAreaKind.Rectangle, 1, 1, 1, 1 },
     };
@@ -97,10 +101,6 @@ public sealed class DefinedNameGrammarTests
         // is that it is refused rather than wrapped — the digits are accumulated by hand precisely
         // so a hostile file cannot overflow its way back inside the range.
         "Sheet1!$A$99999999999999999999",
-
-        // Column letters are uppercase, as §4.2 writes them (FS-01 OPEN-18).
-        "Sheet1!$a$1",
-        "Sheet1!$xfd$1",
 
         // The area has no whitespace production.
         "Sheet1! $A$1",

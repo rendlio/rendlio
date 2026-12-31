@@ -28,7 +28,8 @@ public static class PartReader
     /// <param name="parse">
     /// Reads the part. It is handed a reader already hardened (FS-12 §4) and, when
     /// <paramref name="applyMarkupCompatibility"/> is set, already resolving
-    /// <c>mc:AlternateContent</c> (§2.3).
+    /// <c>mc:AlternateContent</c> (§2.3). <see langword="null"/> says that the part is not what its
+    /// relationship calls it, which is handled as a part that could not be read.
     /// </param>
     /// <param name="applyMarkupCompatibility">
     /// Whether to wrap the reader in the §2.3 filter. True for SpreadsheetML parts; false for
@@ -51,7 +52,7 @@ public static class PartReader
         ReportBuilder report,
         OpcPart part,
         PartRequirement requirement,
-        Func<XmlReader, T> parse,
+        Func<XmlReader, T?> parse,
         bool applyMarkupCompatibility = true)
         where T : class
     {
@@ -94,7 +95,8 @@ public static class PartReader
 
             using (reader)
             {
-                return parse(reader);
+                return parse(reader)
+                    ?? Fail<T>(report, part, requirement, "its first element is not the one of such a part");
             }
         }
         catch (XmlException exception)

@@ -33,7 +33,7 @@ public sealed partial class ParseWarningsTests
         ("W1002", "Input is an OLE compound file: {0}."),
         ("W1003", "Required part missing or unreadable: {0}."),
         ("W1004", "Malformed XML in required part {0}: {1}."),
-        ("W1005", "Malformed XML in optional part {0}; part skipped."),
+        ("W1005", "Optional part {0} cannot be read; part skipped."),
         ("W1006", "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
         ("W1008", "Strict Open XML workbook; not supported — save as Excel Workbook (.xlsx) and retry."),
         ("W1009", "Unknown part ignored: {0}."),

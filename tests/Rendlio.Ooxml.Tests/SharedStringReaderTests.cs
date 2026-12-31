@@ -153,7 +153,7 @@ public sealed class SharedStringReaderTests
     {
         // FS-01 §2.1 makes the table required-when-referenced, and PartReader treats that as fatal
         // for a part it is actually reading: the workbook's own relationship to it is the reference.
-        byte[] container = Package("""<?xml version="1.0" encoding="UTF-8"?><sst><si><t>unclosed""");
+        byte[] container = Package("""<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>unclosed""");
 
         RichTextRunResult result = RichTextRun.Build(container);
 

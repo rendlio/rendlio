@@ -57,7 +57,7 @@ public sealed class PartReaderTests
         ReportWarning warning = outcome.Warnings.ShouldHaveSingleItem();
         warning.Code.ShouldBe(ParseWarnings.MalformedOptionalPart);
         warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Message.ShouldBe("Malformed XML in optional part xl/part.xml; part skipped.");
+        warning.Message.ShouldBe("Optional part xl/part.xml cannot be read; part skipped.");
     }
 
     [Theory]

@@ -44,10 +44,8 @@ internal enum A1TokenKind
 /// opinion. What is shared here is only the token grammar, which §4.2 states once and every
 /// reader of an A1 string needs, plus the two-corner rectangle that grammar composes into —
 /// <c>hyperlink/@ref</c> (§4.8) and <c>mergeCell/@ref</c> (§4.7) are the same production.</para>
-/// <para>Column letters are matched <b>uppercase only</b>, as §4.2 writes them ("column letters
-/// L1..Ln (A–Z, at most 3) … with value(A)=1"). Admitting lowercase would widen the grammar the
-/// FS states, and the cost of not admitting it is a reported refusal (W1023 for a defined name)
-/// rather than a silent misread — see FS-01 OPEN-18.</para>
+/// <para>Column letters are matched in either case (§4.2). Excel writes capitals; other programs do not
+/// always, and Excel reads <c>a1</c> as <c>A1</c> wherever a reference stands.</para>
 /// </remarks>
 internal static class A1Reference
 {
@@ -146,7 +144,7 @@ internal static class A1Reference
         bool dollarBeforeLetters = Consume(token, ref index, '$');
 
         int letters = index;
-        while (index < token.Length && token[index] is >= 'A' and <= 'Z')
+        while (index < token.Length && char.IsAsciiLetter(token[index]))
         {
             index++;
         }
@@ -287,7 +285,7 @@ internal static class A1Reference
 
         for (int index = start; index < start + length; index++)
         {
-            column = (column * 26) + (token[index] - 'A' + 1);
+            column = (column * 26) + ((token[index] & ~0x20) - 'A' + 1);
         }
 
         if (column <= CellRef.MaxColumn)

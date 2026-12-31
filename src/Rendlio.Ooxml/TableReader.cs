@@ -57,11 +57,12 @@ internal static class TableReader
             {
                 _ = PartReader.Read(package, governor, report, part, PartRequirement.Optional, reader =>
                 {
-                    if (Parse(reader, report, part.Name) is { } table)
+                    if (Parse(reader, report, part.Name) is not { } table)
                     {
-                        tables.Add(table);
+                        return null;
                     }
 
+                    tables.Add(table);
                     return tables;
                 });
             }
