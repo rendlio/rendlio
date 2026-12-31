@@ -46,6 +46,7 @@ internal static class FitScale
     /// <param name="rows">The row axis of each print area, parallel to <paramref name="columns"/>.</param>
     /// <param name="heightPt">What §6.3 may fill of the printable height at 100 %, in points.</param>
     /// <param name="fitToHeight"><c>@fitToHeight</c>, on the same terms.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
     /// <returns>The scale and the pages at it.</returns>
     /// <remarks>
     /// The targets hold for <b>each</b> print area and not for all of them together, and every page of the sheet
@@ -60,7 +61,8 @@ internal static class FitScale
         int fitToWidth,
         IReadOnlyList<PaginationAxis> rows,
         double heightPt,
-        int fitToHeight)
+        int fitToHeight,
+        PrintHeadings? headings = null)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
@@ -75,12 +77,12 @@ internal static class FitScale
         int scale = MaxScalePercent;
         for (int area = 0; area < columns.Count; area++)
         {
-            scale = Math.Min(scale, Search(columns[area], widthPt, fitToWidth));
-            scale = Math.Min(scale, Search(rows[area], heightPt, fitToHeight));
+            scale = Math.Min(scale, Search(columns[area], widthPt, fitToWidth, headings?.WidthPx(MaxScalePercent) ?? 0));
+            scale = Math.Min(scale, Search(rows[area], heightPt, fitToHeight, headings?.HeightPx(MaxScalePercent) ?? 0));
         }
 
-        long strips = Most(columns, widthPt, scale);
-        long bands = Most(rows, heightPt, scale);
+        long strips = Most(columns, PageGeometry.Beside(widthPt, headings?.WidthPx(scale)), scale);
+        long bands = Most(rows, PageGeometry.Beside(heightPt, headings?.HeightPx(scale)), scale);
         bool met = scale > MinScalePercent || (Meets(strips, fitToWidth) && Meets(bands, fitToHeight));
         return new FitScaleResult(scale, strips, bands, met);
     }
@@ -89,10 +91,11 @@ internal static class FitScale
     /// <param name="axis">The axis.</param>
     /// <param name="pagePt">What §6.3 may fill of the page at 100 %, in points.</param>
     /// <param name="target">The pages the file asks for, or <see cref="Unconstrained"/>.</param>
+    /// <param name="headingPx">What the printed row numbers or column letters take at 100 %, in printer pixels.</param>
     /// <returns>A scale in [10, 100].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="axis"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pagePt"/> is not finite.</exception>
-    internal static int Search(PaginationAxis axis, double pagePt, int target)
+    internal static int Search(PaginationAxis axis, double pagePt, int target, int headingPx = 0)
     {
         ArgumentNullException.ThrowIfNull(axis);
         if (!double.IsFinite(pagePt))
@@ -118,14 +121,16 @@ internal static class FitScale
 
             // A page before the last counts as full whatever stands on it. The last one counts as what it holds,
             // which is more than a page where a single column is wider than that.
-            double taken = (pages.Full * room) + pages.OnLast;
+            // The headings stand on every page, but here Excel counts them once, as one more column or row.
+            double heading = PrintedGrid.ScaledPx(headingPx, scale);
+            double taken = (pages.Full * room) + pages.OnLast + heading;
             if (taken <= (target * room) + LayoutConstants.Eps || scale <= MinScalePercent)
             {
                 return scale;
             }
 
             double waste = pages.Full == 0 ? room - pages.OnLast : room - (pages.OnFull / pages.Full);
-            double sheet = pages.OnFull + pages.OnLast + (target * band) + ((target - 1.0) * waste);
+            double sheet = pages.OnFull + pages.OnLast + heading + (target * band) + ((target - 1.0) * waste);
             scale = Next(scale, 100.0 * target * page / sheet);
         }
     }
@@ -221,6 +226,7 @@ internal static class FitScale
     /// <param name="printableWidthPt">§5.4's printable width at scale 1, in points.</param>
     /// <param name="rows">The area's row axis.</param>
     /// <param name="printableHeightPt">§5.4's printable height at scale 1, in points.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
     /// <returns>The floor, at least 1.</returns>
     /// <exception cref="ArgumentNullException">Either axis is <see langword="null"/>.</exception>
     /// <remarks>
@@ -259,25 +265,35 @@ internal static class FitScale
         PaginationAxis columns,
         double printableWidthPt,
         PaginationAxis rows,
-        double printableHeightPt)
+        double printableHeightPt,
+        PrintHeadings? headings = null)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
-        return PageBudget.Pages(AxisFloor(columns, printableWidthPt), AxisFloor(rows, printableHeightPt));
+        return PageBudget.Pages(
+            AxisFloor(columns, printableWidthPt, headings?.WidthPx(MaxScalePercent)),
+            AxisFloor(rows, printableHeightPt, headings?.HeightPx(MaxScalePercent)));
     }
 
     /// <summary>The fewest strips or bands one axis is cut into at any scale in [10, 100].</summary>
     /// <param name="axis">The axis.</param>
     /// <param name="printablePt">The printable extent at scale 1, in points.</param>
+    /// <param name="headingPx">What the headings take of it at 100 %; <see langword="null"/> without them.</param>
     /// <returns>The minimum of <see cref="PaginationAxis.Count"/> over the range; at least 1.</returns>
-    private static int AxisFloor(PaginationAxis axis, double printablePt)
+    private static int AxisFloor(PaginationAxis axis, double printablePt, int? headingPx)
     {
-        if (IsMonotone([axis], printablePt))
+        // Headings only take room, so a page without them is the smallest count here too.
+        if (IsMonotone([axis], PageGeometry.Beside(printablePt, headingPx)))
         {
             // Non-decreasing in the scale throughout the range, so the smallest scale carries the
             // smallest count and one pass settles it — the case every axis without titles is in,
             // FS-12 §2 T17's included.
             return axis.Count(printablePt, MinScalePercent);
+        }
+
+        if (headingPx is not null)
+        {
+            return 1;
         }
 
         // Otherwise the count can fall as the scale rises, so the minimum is found by asking every

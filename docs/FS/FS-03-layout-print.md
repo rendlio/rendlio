@@ -11,9 +11,9 @@ Defines exactly how a resolved workbook model becomes a sequence of fixed-size p
 
 | Milestone | In scope in this module |
 |---|---|
-| M1 | Column width model (MDW), row height model incl. auto-height, hidden rows/cols, outline-collapse effects, print areas & used-range trimming, chartsheets as one page (§4.3), paper sizes, orientation, scale 10–400, fit-to-width/height, margins, print titles, manual breaks, automatic pagination, page order, centering, printed gridlines, all horizontal/vertical alignments except justify/distributed, indent (provisional constant, OPEN-2), wrap, rotation 1–180 & 255, shrink-to-fit, spill, merged-cell layout, border conflict resolution & painting, headers/footers with field codes incl. differentFirst/differentOddEven, `pageSetup/@errors`, per-page assembly order |
+| M1 | Column width model (MDW), row height model incl. auto-height, hidden rows/cols, outline-collapse effects, print areas & used-range trimming, chartsheets as one page (§4.3), paper sizes, orientation, scale 10–400, fit-to-width/height, margins, print titles, manual breaks, automatic pagination, page order, centering, printed gridlines, row numbers and column letters (`printOptions/@headings`), all horizontal/vertical alignments except justify/distributed, indent (provisional constant, OPEN-2), wrap, rotation 1–180 & 255, shrink-to-fit, spill, merged-cell layout, border conflict resolution & painting, headers/footers with field codes incl. differentFirst/differentOddEven, `pageSetup/@errors`, per-page assembly order |
 | M1S | Placement/z-order slot for images & charts (geometry in FS-05) |
-| M4 | Row/column headings band (`printOptions/@headings`), justify & distributed alignment (h+v), header/footer pictures (`&G`), `&Z` path field |
+| M4 | Justify & distributed alignment (h+v), header/footer pictures (`&G`), `&Z` path field |
 | M5 | `blackAndWhite`, `draft` print options; CJK/RTL interactions hardened (shaping itself is FS-06) |
 | M6 | Printing cell comments/notes (`pageSetup/@cellComments` ≠ `none`) — feature `F-LAY-comments-print`; until then detected & reported (W3016) |
 | OUT | VML print artefacts |
@@ -212,7 +212,7 @@ All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, 
 
 **A chartsheet's setup (§4.3) is read from `xl/chartsheets/sheetN.xml`, and its schema gives it less to say.** `CT_Chartsheet` carries `pageMargins`, `pageSetup` and `headerFooter`, and no `printOptions`, no breaks and no `pageSetUpPr`. Its `pageSetup` (`CT_CsPageSetup`) has the paper, the orientation, the first page number, `@blackAndWhite` and `@draft`, and none of `@scale`, `@fitToWidth`, `@fitToHeight`, `@pageOrder`, `@errors` and `@cellComments` (ECMA-376 5th edition, Part 4's `sml.xsd`). So §5.1, §5.2, §5.4, §5.5's `@blackAndWhite`/`@draft` row and §11 apply as written, the scale is 100 % with no `F-LAY-scale` occurrence, and §6.5's centering and §7's gridlines and headings have no input. What the schema does not give a chartsheet is not read even when a producer writes it.
 
-**Both verbs resolve this section, and that is FS-09 §5's decision rather than this one's.** `rendlio sheets diagnose` runs §5's resolution, §7's `@headings` flag and §11.1's tokenizer over every `headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even pair under `@differentOddEven`, the first pair under `@differentFirst` — because each of their refusals — `@cellComments ≠ none`, `@headings="1"`, a `&Z`, a picture of a header that cannot be drawn (§11.5) — is a fact about the file and none of them needs a page. It stops there: **no print region, no pagination, no titles**, so §4.2's `W3021` and every §6 entry are a conversion's alone, each being a statement about pages, and a sheet §4.3 gives no page setup (a dialog or a macro sheet) is not resolved from either verb. A chartsheet's is resolved by both — the paragraph above says how little of it there is. Which selectable string a page then takes is §11.3's reading of the page, which a diagnose does not ask, so it reads a string a conversion of the same sheet may never tokenise — the odd pair of a one-page sheet under `@differentFirst`, say — and FS-09 §5 states that among the places the two verbs part. The practical consequence for anything written below: a refusal added here that reads only the markup is raised by both verbs from the day it lands, and one that reads a rectangle is not — `DiagnoseConvertRungTests` is what says which of the two it turned out to be.
+**Both verbs resolve this section, and that is FS-09 §5's decision rather than this one's.** `rendlio sheets diagnose` runs §5's resolution and §11.1's tokenizer over every `headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even pair under `@differentOddEven`, the first pair under `@differentFirst` — because each of their refusals — `@cellComments ≠ none`, a `&Z`, a picture of a header that cannot be drawn (§11.5) — is a fact about the file and none of them needs a page. It stops there: **no print region, no pagination, no titles**, so §4.2's `W3021` and every §6 entry are a conversion's alone, each being a statement about pages, and a sheet §4.3 gives no page setup (a dialog or a macro sheet) is not resolved from either verb. A chartsheet's is resolved by both — the paragraph above says how little of it there is. Which selectable string a page then takes is §11.3's reading of the page, which a diagnose does not ask, so it reads a string a conversion of the same sheet may never tokenise — the odd pair of a one-page sheet under `@differentFirst`, say — and FS-09 §5 states that among the places the two verbs part. The practical consequence for anything written below: a refusal added here that reads only the markup is raised by both verbs from the day it lands, and one that reads a rectangle is not — `DiagnoseConvertRungTests` is what says which of the two it turned out to be.
 
 ### 5.1 Paper size
 
@@ -317,7 +317,7 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | `pageSetup/@horizontalDpi`, `@verticalDpi`, `@copies`, `@useprinterDefaults` | no PDF semantics; PNG dpi comes from FS-10 options; ignored silently | — |
 | `printOptions/@horizontalCentered`, `@verticalCentered` | §6.5 | M1 |
 | `printOptions/@gridLines`, `@gridLinesSet` | §7 (print iff `gridLines="1"`; `gridLinesSet` is legacy and ignored) | M1 |
-| `printOptions/@headings` | §7, M4; until then `W3007`, feature `unsupported` | M4 |
+| `printOptions/@headings` | §7 | M1 |
 
 Four silences in §5.1–§5.5 that this table and its neighbours do not settle are recorded as **OPEN-16** (explicit paper dimensions that are half-stated or unreadable), **OPEN-17** (an enumerated print attribute outside its declared set), **OPEN-18** (a `pageMargins` present with only some of its six attributes) and **OPEN-19** (the feature status `@blackAndWhite`/`@draft` records). Each names the fallback that ships meanwhile; none is an inferred Excel behaviour.
 
@@ -392,7 +392,23 @@ Measured 2026-12-30, Excel 16.0.20625, the unpublished oracle-probe record FS-03
 - Suppression: an edge is not drawn as a gridline where (a) a border (any style ≠ none, incl. CF borders) paints that edge, or (b) either adjacent cell of the **sheet** has an effective fill, on this page or not (measured 2026-12-30, sheets `GridColumn` and `GridRow`), and a cell of a merged range has its first cell's (§8.9); edges adjacent to hidden rows/cols with zero extent don't exist. (c) A vertical line that a text runs over is left out in that row, on every page the text reaches, also where one page ends and the next begins: from four pixels of the printer (0.48 pt) before the text arrives at it (2026-12-31, at 9, 11 and 12 pt, texts set to the left, to the right and in the middle). At the edge of the text's own cell Excel leaves the line out from the same distance on (2026-12-31, Calibri 11, five scales from 50 to 200 %); here it goes only where the text comes nearer than two pixels to it (§8.10). Under a text centred across several cells (§8.2) every line between two of them is left out, however short the text is, on each page that shows the text's own cell (measured, RE-1890, RE-1940; sheets `TextOver` and `GridColumn`).
 - **Where the repeated titles meet the page's own cells** two edges of the sheet lie on one line, the one after the last title and the one before the first cell. The line is there when either of them has one and the first cell has no fill of its own, and it lies **over** the fills: a dark heading over a plain cell has it at its edge (measured 2026-12-30, Excel 16.0.20625, `tools/oracle-probe/fs03-borders.py`, sheets `GridColumn` and `GridRow`; `LAY/page-windows` holds them).
 
-**Headings** (`printOptions/@headings="1"`): row numbers and column letters in a band left of / above the body. **M4.** Until then: feature `F-LAY-headings` reported `unsupported`, `W3007`, exit code path 2 per FS-10.
+**Headings** (`printOptions/@headings="1"`): row numbers in a band to the left of the cells and column letters in one above them, on every page, whether the gridlines print or not.
+
+- **Size.** Both bands are measured in the font of the Normal style (§2.1) at the size it has on the page, `size × s/100` rounded to a twentieth of a point, in whole printer pixels. With `d` the widest digit of the font at that size:
+
+  ```
+  width  of the numbers = d * Max(3, digits) + 2 * (Ceiling(d / 4) + 4)     // digits of the last row that prints, over all print areas
+  height of the letters = one line of the font, as an empty printed row has (§3.1)
+  ```
+
+  In Calibri 11 that is 173 by 121 pixels at 100 %, 220 wide from row 1000 on, and 106 by 75 at 60 %. The bands do not shrink with the page as a column does.
+- **Room.** They stand on every page and take their size from the width and the height of §6.3 and of §6.6. They belong to the content block, so §6.5 centers them with it, and the cells and drawings begin behind them. In §5.3 they count otherwise: once in all, as one more column of 173 pixels at 100 % and one more row of 121, whatever the number of pages, and they are left out where the pages are filled.
+- **Lines**, as heavy as the outline above and black: round everything that prints, between the headings and the cells from edge to edge, and between every two letters and every two numbers, those within their band alone.
+- **Text**: the Normal font, black; the numbers of the rows a filter chooses among are blue (`#0000FF`): all rows of `autoFilter/@ref` but the first, of the sheet's own filter and of a table's, while a `filterColumn` of it states a criterion. A filter that only shows its buttons or only sorts colours none (17 sheets). A heading stands in the middle of its cell, half a line (0.48 pt) to the right. The letters stand half a line and the descent of the font above the lower edge, the numbers where a cell of that row aligned to the bottom has its text. One that is larger than its cell is cut half a line inside it.
+- A hidden column or row has no heading, a page that repeats titles (§6.1) repeats theirs, and a sheet with nothing to print has no page for them.
+- On a sheet that is read from the right (`sheetView/@rightToLeft`) the numbers stand to the right of the cells, and the text 1.2 pt (ten printer pixels) to the left of the middle.
+
+Measured 2026-12-30 and 2026-12-31, Excel 16.0.20625, the unpublished oracle-probe record FS-03-pages: at 60, 100 and 150 % in Calibri, Calibri bold, Arial, Aptos Narrow, Times New Roman and Tahoma, in Calibri at 43 more scales (at 78 % alone Excel's digit is a pixel wider than its width in the font rounds to, and the band five), and on 68 sheets that are fitted to pages, every one at Excel's scale. A sheet with `@draft` prints its letters alone in Excel; here it prints both, as `@draft` is ignored (§5.5, `W3018`). The warning `W3007`, which stood for headings that did not print, is no longer raised.
 
 ## 8. Cell content layout
 
@@ -1118,7 +1134,7 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | F-LAY-page-order | downThenOver / overThenDown | M1 |
 | F-LAY-centering | Horizontal/vertical centering | M1 |
 | F-LAY-gridlines | Printed gridlines | M1 |
-| F-LAY-headings | Printed row/col headings | M4 |
+| F-LAY-headings | Printed row/col headings | M1 |
 | F-LAY-halign | general/left/center/right alignment | M1 |
 | F-LAY-halign-fill | Fill alignment | M1 |
 | F-LAY-halign-cc | Center-continuous alignment | M1 |
@@ -1160,7 +1176,6 @@ All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule
 | W3004 | info | `Row {row} ({pt} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)` | §6.6 |
 | W3005 | info | `Manual page breaks ignored (fit-to-page active)` | §5.3 step 3 |
 | W3006 | warn | `Print area '{ref}' is no plain range of this sheet and was not used; used range substituted` | §4.1 |
-| W3007 | warn | `Row/column headings printing not supported until M4` | §7 |
 | W3008 | warn | `Header/footer picture (&G) not rendered: {reason}` | §11.5 |
 | W3009 | info | `alignWithMargins=false treated as true (OPEN-6)` | **no longer emitted since 2026-12-30** (RE-1939): §11.4 has the rule. Allocated, not reused |
 | W3010 | warn | `Alignment '{align}' approximated as '{fallback}' until M4` | §8.2/§8.3 |
@@ -1196,6 +1211,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | printed-grid *(assertions)* | §2, §3, §6.3, §7 | five workbooks, one per grid font — Calibri 11, Arial 10 and 11, Aptos 11, Times New Roman 12 — each with six sheets: stated widths, default columns three ways, stated heights, and rows Excel fits. `excel.json` holds every gridline of every page of Excel's own export, in printer pixels, and the assertion is that every column and row edge here is the same pixel |
 | page-windows *(assertions)* | §7, §9.3, §12 layers 2, 3 and 5 | one workbook of twenty-one sheets: what a page shows at its ends, what it repeats of its titles, which cells of one colour are one area, which lines a text takes away, and what a text at a slant opens. `excel.json` holds every rectangle Excel paints on the 75 pages, and the assertion is that both pages show the same colours along every one of them |
 | printed-pages *(assertions)* | §3.2, §4.1, §4.2, §5.3, §6.3, §6.4, §6.6, §8.3 | six workbooks of 100 sheets: pages at the end of a sheet, columns wider and rows higher than the page, sheets fitted to three pages and more, drawings that end on an edge, rows too low for their text, print areas that are formulas. `excel.json` holds the last gridline across and down of every page Excel printed, and every sheet here has those pages |
+| print-headings *(assertions)* | §7, §5.3, §6.3, §6.5, §6.6 | 29 sheets that print their row numbers and column letters, at three scales, over several pages, fitted, centered, with titles, hidden rows and columns and print areas, and read from the right. `excel.json` holds the heavy lines of every page Excel printed and which letters and numbers stand on it, and every page here has the same |
 | col-default-base | §2.3 absence path | no defaultColWidth → 120 display px → 52.08 pt columns |
 | col-default-explicit | §2.3 presence path | defaultColWidth 10 → px(10) of §2.2, without the padding and without the multiple of 8 |
 | col-hidden-outline | §2.4, collapse | hidden + collapsed-group cols are 0 pt; pagination unaffected |
@@ -1226,7 +1242,7 @@ All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `
 | oversize-column | §6.3 step 4, §6.6 | a column of 859.44 pt on A4 portrait → a strip of its own, as wide as the page, and W3003 once |
 | page-order | §6.4 | same grid emitted in both orders; page sequence differs as specified |
 | centering | §6.5 | hCentered block x-offset = (printableW − blockW)/2 |
-| gridlines-print | §7 | line ops only inside the used range, from `A1`; none where borders/fills sit; color = constant |
+| gridlines-print | §7 | line ops only inside the used range, from `A1`; none where borders/fills sit; color = constant; one sheet with headings and without gridlines |
 | number-room *(assertions)* | §8.1 | numbers under ten codes, eight alignments and six fonts, in columns a few pixels narrower and wider than they need, at 100 % and 60 %, in columns of a few pixels and in merged ranges. `excel.json` holds what Excel's own print shows in every cell, and the assertion is that every cell here shows the same |
 | hash-hinting-budget *(assertions)* | §8.1 | the Excel-authored bytes of `CHT/date-axis`: three sheets whose date column Excel fitted to its six dates (`bestFit="1"`). All eighteen print |
 | halign-general | §8.2 | text left, number right, bool/error centered (uses FS-02 classification) |

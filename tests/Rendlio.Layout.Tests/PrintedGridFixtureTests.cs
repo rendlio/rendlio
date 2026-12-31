@@ -55,10 +55,13 @@ public sealed class PrintedGridFixtureTests
     }
 
     /// <summary>Lays a workbook out over its own grid font, resolved as a conversion resolves it.</summary>
-    internal static LayoutResult Lay(byte[] container)
+    /// <param name="container">The workbook.</param>
+    /// <param name="into">Where to report, for a test that reads it.</param>
+    /// <param name="change">What to change in the first sheet before it is laid out.</param>
+    internal static LayoutResult Lay(byte[] container, ReportBuilder? into = null, Func<Sheet, Sheet>? change = null)
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(container);
-        var report = new ReportBuilder(LayoutEngineRun.Messages);
+        ReportBuilder report = into ?? new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
         LayoutInputs inputs = LayoutEngineRun.Inputs(parse, container, text) with
         {
@@ -66,7 +69,13 @@ public sealed class PrintedGridFixtureTests
             NormalSizePt = NormalFont.SizePtOf(parse.Styles),
         };
 
-        return new LayoutEngine(inputs).Layout(Intake(container), LayoutEngineRun.Options, report);
+        WorkbookModel workbook = Intake(container);
+        if (change is not null)
+        {
+            workbook = workbook with { Sheets = [change(workbook.Sheets[0]), .. workbook.Sheets.Skip(1)] };
+        }
+
+        return new LayoutEngine(inputs).Layout(workbook, LayoutEngineRun.Options, report);
     }
 
     /// <summary>The workbook as the engine reads it, with the print areas that are formulas worked out.</summary>

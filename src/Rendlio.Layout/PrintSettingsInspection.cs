@@ -5,16 +5,16 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// FS-09 §5's print-settings pass: FS-03 §5's classification for one sheet — the
-/// <c>pageSetup</c> / <c>printOptions</c> dispositions, §7's headings flag and §11.1's tokenizer over
+/// <c>pageSetup</c> / <c>printOptions</c> dispositions and §11.1's tokenizer over
 /// every <c>headerFooter</c> string §11.3 can select — with no geometry and no page.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Why a diagnose owes these at all</b> (RE-1458, FS-09 §5, FS-09 OPEN-6). FS-09 §4 defines exit 2
-/// as "this file contains content Rendlio Sheets would not fully render", and four registered ids
+/// as "this file contains content Rendlio Sheets would not fully render", and three registered ids
 /// were reachable only from a conversion although not one of them needs a page:
 /// <c>F-LAY-comments-print</c> from <c>pageSetup/@cellComments ≠ none</c>,
-/// <c>F-LAY-headings</c> from <c>printOptions/@headings</c>, and <c>F-LAY-hf-path</c> /
+/// and <c>F-LAY-hf-path</c> /
 /// <c>F-LAY-hf-picture</c> from a <c>&amp;Z</c> or <c>&amp;G</c> in a header or footer string. Each is
 /// an attribute or a character a producer wrote into the worksheet part, so a workbook whose only
 /// unsupported construct is one of them exited 2 from <c>convert</c> and 0 from <c>diagnose</c> —
@@ -25,9 +25,8 @@ namespace Rendlio.Layout;
 /// <para>
 /// <b>What it runs, and that it is the conversion's own call.</b> <see cref="PageSetupResolver"/>
 /// resolves §5 exactly as <c>SheetPaginator</c> resolves it and raises the same entries on the way —
-/// §5.1's paper, §5.4's margins, §5.5's two disposition rows, §10's background — and
-/// <see cref="PrintHeadings"/> is handed the result, which is what a conversion does with it in
-/// <c>LayoutEngine</c>'s first pass, for a worksheet that prints no page as much as for one that
+/// §5.1's paper, §5.4's margins, §5.5's two disposition rows, §10's background —
+/// for a worksheet that prints no page as much as for one that
 /// prints many. What it does <b>not</b> run is everything that needs a page: no print region, no
 /// pagination, no titles — so §4.2's <c>W3021</c> and every §6 entry stay a conversion's, as they
 /// must, since each is a statement about pages.
@@ -77,7 +76,7 @@ public static class PrintSettingsInspection
     /// </summary>
     /// <param name="sheet">The sheet, whose <see cref="Sheet.Print"/> is read.</param>
     /// <param name="pictures">The run's picture inspection: what a header's <c>&amp;G</c> is read from (§11.5).</param>
-    /// <param name="report">The run accumulator; FS-03 §5, §7 and §11's entries land here.</param>
+    /// <param name="report">The run accumulator; FS-03 §5 and §11's entries land here.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <remarks>
     /// The resolved setup is discarded by the member itself: it is the input to a pagination this
@@ -98,10 +97,6 @@ public static class PrintSettingsInspection
         }
 
         ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report);
-
-        // §7's headings half, over the resolved flag — the call LayoutEngine makes for a sheet whose
-        // setup resolved, whether or not that sheet went on to print a page.
-        PrintHeadings.Report(sheet, setup, report);
 
         var location = ReportLocation.ForSheet(sheet.Name);
         HeaderFooterSpec hf = setup.Hf;

@@ -180,8 +180,7 @@ internal sealed class GridlineLayer
     /// there was no page for the request to be honoured on.
     /// </para>
     /// <para>
-    /// <b>No warning code, and none invented.</b> §7 defines no W3xxx row for gridlines — its one
-    /// code, <c>W3007</c>, belongs to the headings half (<see cref="PrintHeadings"/>) — and adding
+    /// <b>No warning code, and none invented.</b> §7 defines no W3xxx row, and adding
     /// one would be an FS change rather than an implementation choice, which is <b>OPEN-17</b>'s
     /// disposition.
     /// </para>
@@ -359,7 +358,7 @@ internal sealed class GridlinePage : IEdgeWinners
     }
 
     /// <summary>Four strokes round a rectangle, each half a stroke longer than its edge so that the corners close.</summary>
-    private static IrOp[] Frame(double x, double y, double width, double height)
+    internal static IrOp[] Frame(double x, double y, double width, double height)
     {
         const double half = LayoutConstants.BlockOutlineWidthPt / 2.0;
         double right = x + width;
@@ -373,7 +372,8 @@ internal sealed class GridlinePage : IEdgeWinners
         ];
     }
 
-    private static IrLineOp Heavy(double x1, double y1, double x2, double y2) =>
+    /// <summary>One line as heavy as the outline.</summary>
+    internal static IrLineOp Heavy(double x1, double y1, double x2, double y2) =>
         Stroke(x1, y1, x2, y2) with { WidthPt = LayoutConstants.BlockOutlineWidthPt };
 
     /// <summary>

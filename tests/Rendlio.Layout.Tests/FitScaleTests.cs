@@ -109,6 +109,20 @@ public sealed class FitScaleTests
         { 5, 140, [30, 59, 85, 100] }, { 5, 160, [26, 52, 75, 98] }, { 5, 180, [24, 46, 68, 88] }, { 5, 200, [21, 42, 61, 80] },
     };
 
+    /// <summary>
+    /// Sheets that print their row numbers and column letters: pages, the columns or rows of the first sheet, how many
+    /// more each further one has, whether it is rows, and the scales.
+    /// </summary>
+    public static TheoryData<int, int, int, bool, int[]> ExcelWithHeadings { get; } = new()
+    {
+        { 1, 9, 2, false, [95, 78, 66, 58, 51, 46, 41] },
+        { 2, 17, 2, false, [98, 88, 80, 74, 68, 63, 59] },
+        { 3, 25, 2, false, [98, 92, 86, 81, 76, 72, 68] },
+        { 1, 45, 9, true, [97, 81, 69, 60, 54, 49, 44] },
+        { 2, 89, 9, true, [98, 88, 82, 75, 70, 65, 61] },
+        { 3, 133, 9, true, [98, 92, 87, 82, 78, 73, 70] },
+    };
+
     // Letter less the margins, and less what §6.3 leaves of it.
     private const double LetterWidthPt = 468.0 - LayoutConstants.PageReservePt;
     private const double LetterHeightPt = 648.0 - LayoutConstants.PageReservePt;
@@ -122,6 +136,36 @@ public sealed class FitScaleTests
         {
             FitScale.Search(Px(Enumerable.Repeat(434, first + at)), LetterWidthPt, pages).ShouldBe(scales[at], $"{first + at} columns");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ExcelWithHeadings))]
+    public void Headings_count_as_one_more_column_or_row(int pages, int first, int step, bool rows, int[] scales)
+    {
+        ArgumentNullException.ThrowIfNull(scales);
+        PrintHeadings headings = PrintHeadingsTests.Of("Calibri", 11.0, lastRow: 200);
+        PaginationAxis one = Px([434]);
+        for (int at = 0; at < scales.Length; at++)
+        {
+            PaginationAxis axis = Px(Enumerable.Repeat(rows ? 121 : 434, first + (step * at)));
+            FitScaleResult fit = rows
+                ? FitScale.Resolve([one], LetterWidthPt, 0, [axis], LetterHeightPt, pages, headings)
+                : FitScale.Resolve([axis], LetterWidthPt, pages, [one], LetterHeightPt, 0, headings);
+            fit.ScalePercent.ShouldBe(scales[at], $"{first + (step * at)} of them");
+        }
+    }
+
+    /// <summary>
+    /// The headings take their room on every page all the same, so a sheet can print on one page more than it asks for:
+    /// 21 columns on two pages print on three in Excel.
+    /// </summary>
+    [Fact]
+    public void Headings_can_take_one_page_more_than_the_sheet_is_fitted_to()
+    {
+        PaginationAxis columns = Px(Enumerable.Repeat(434, 21));
+
+        FitScale.Resolve([columns], LetterWidthPt, 2, [Px([121])], LetterHeightPt, 0, PrintHeadingsTests.Of("Calibri", 11.0, lastRow: 3))
+            .ShouldBe(new FitScaleResult(80, 3, 1, true));
     }
 
     [Theory]

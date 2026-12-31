@@ -23,10 +23,10 @@ namespace Rendlio.Layout;
 /// </remarks>
 /// <param name="Slice">The page's slice of the sheet.</param>
 /// <param name="ScaleFactor">§5.3's <c>s/100</c>, by which every sheet-space coordinate on this page is multiplied.</param>
-/// <param name="BlockWidthPt">The content block's width on the page, in points, after scaling.</param>
-/// <param name="BlockHeightPt">The content block's height on the page, in points, after scaling.</param>
-/// <param name="OriginXPt">The page x of the block's top-left corner, in points.</param>
-/// <param name="OriginYPt">The page y of the block's top-left corner, in points.</param>
+/// <param name="BlockWidthPt">The content block's width on the page, in points, after scaling, row numbers included.</param>
+/// <param name="BlockHeightPt">The content block's height on the page, in points, after scaling, column letters included.</param>
+/// <param name="OriginXPt">The page x of the top-left corner of the block's cells, in points.</param>
+/// <param name="OriginYPt">The page y of the top-left corner of the block's cells, in points.</param>
 internal sealed record PagePlacement(
     PageSlice Slice,
     double ScaleFactor,
@@ -35,6 +35,21 @@ internal sealed record PagePlacement(
     double OriginXPt,
     double OriginYPt)
 {
+    /// <summary>How wide the printed row numbers beside the cells are, in points on the page; 0 without them.</summary>
+    internal double NumbersWidthPt { get; init; }
+
+    /// <summary>How high the printed column letters above the cells are, in points on the page; 0 without them.</summary>
+    internal double LettersHeightPt { get; init; }
+
+    /// <summary>Whether the row numbers stand to the right of the cells, as on a sheet that is read from the right.</summary>
+    internal bool NumbersAtRight { get; init; }
+
+    /// <summary>The page x of the left edge of all that is printed, row numbers included.</summary>
+    internal double BlockXPt => OriginXPt - (NumbersAtRight ? 0.0 : NumbersWidthPt);
+
+    /// <summary>The page y of its upper edge, column letters included.</summary>
+    internal double BlockYPt => OriginYPt - LettersHeightPt;
+
     /// <summary>
     /// The same page for its drawings: Excel sets the cells <see cref="LayoutConstants.BlockInsetPt"/> in
     /// from the margin and anchors a picture or a shape to the margin itself.
@@ -135,8 +150,8 @@ internal static class PageGeometry
             return body;
         }
 
-        (double x, double width) = Along(body.X, body.W, setup.PaperWPt, page.OriginXPt, page.BlockWidthPt > BudgetWidthPt(setup) + LayoutConstants.Eps);
-        (double y, double height) = Along(body.Y, body.H, setup.PaperHPt, page.OriginYPt, page.BlockHeightPt > BudgetHeightPt(setup) + LayoutConstants.Eps);
+        (double x, double width) = Along(body.X, body.W, setup.PaperWPt, page.BlockXPt, page.BlockWidthPt > BudgetWidthPt(setup) + LayoutConstants.Eps);
+        (double y, double height) = Along(body.Y, body.H, setup.PaperHPt, page.BlockYPt, page.BlockHeightPt > BudgetHeightPt(setup) + LayoutConstants.Eps);
         return new IrRect(x, y, width, height);
 
         static (double From, double Length) Along(double margin, double printable, double paper, double origin, bool isLarger)
@@ -146,15 +161,26 @@ internal static class PageGeometry
         }
     }
 
-    /// <summary>§6.6: the widest a column can be on a page printed at a scale: exactly the printable width.</summary>
+    /// <summary>What the headings (§7) leave of a length on the page.</summary>
+    /// <param name="lengthPt">The length, in points.</param>
+    /// <param name="headingPx">What they take of it, in printer pixels; <see langword="null"/> without them.</param>
+    /// <returns>The rest, floored at zero.</returns>
+    internal static double Beside(double lengthPt, int? headingPx) =>
+        headingPx is { } taken ? Math.Max(0.0, lengthPt - (taken * PrintedGrid.PrinterPixelPt)) : lengthPt;
+
+    /// <summary>
+    /// §6.6: the widest a column can be on a page printed at a scale: exactly the printable width, less that of the
+    /// printed row numbers.
+    /// </summary>
     /// <param name="setup">The resolved page setup, with its final scale.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
     /// <returns>
     /// The width in points at 100 %, a whole number of printer pixels on the page; no limit on a sheet that is fitted
     /// to a number of pages, whose columns keep their width and run over the margin (measured).
     /// </returns>
-    internal static double WidestColumnPt(ResolvedPageSetup setup) => setup.FitToWidth is not null
+    internal static double WidestColumnPt(ResolvedPageSetup setup, PrintHeadings? headings = null) => setup.FitToWidth is not null
         ? double.PositiveInfinity
-        : Math.Floor((PrintableWidthPt(setup) / PrintedGrid.PrinterPixelPt) + LayoutConstants.Eps)
+        : Math.Floor((Beside(PrintableWidthPt(setup), headings?.WidthPx(setup.ScalePercent)) / PrintedGrid.PrinterPixelPt) + LayoutConstants.Eps)
             * PrintedGrid.PrinterPixelPt / (setup.ScalePercent / 100.0);
 
     /// <summary>§6.5 for one page: the block's size at final scale and where it is anchored.</summary>
@@ -165,6 +191,8 @@ internal static class PageGeometry
     /// <see cref="PageSlice.TitleCols"/> is set, plus the strip's.
     /// </param>
     /// <param name="blockHeightSheetPt">The block's height in sheet space, on the same terms.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
+    /// <param name="numbersAtRight">Whether the sheet is read from the right, where the row numbers stand then.</param>
     /// <returns>The placement.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="slice"/> or <paramref name="setup"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A block extent is negative or not finite.</exception>
@@ -172,7 +200,9 @@ internal static class PageGeometry
         PageSlice slice,
         ResolvedPageSetup setup,
         double blockWidthSheetPt,
-        double blockHeightSheetPt)
+        double blockHeightSheetPt,
+        PrintHeadings? headings = null,
+        bool numbersAtRight = false)
     {
         ArgumentNullException.ThrowIfNull(slice);
         ArgumentNullException.ThrowIfNull(setup);
@@ -180,8 +210,10 @@ internal static class PageGeometry
         Length(blockHeightSheetPt, nameof(blockHeightSheetPt));
 
         double factor = setup.ScalePercent / 100.0;
-        double width = blockWidthSheetPt * factor;
-        double height = blockHeightSheetPt * factor;
+        double numbers = (headings?.WidthPx(setup.ScalePercent) ?? 0) * PrintedGrid.PrinterPixelPt;
+        double letters = (headings?.HeightPx(setup.ScalePercent) ?? 0) * PrintedGrid.PrinterPixelPt;
+        double width = (blockWidthSheetPt * factor) + numbers;
+        double height = (blockHeightSheetPt * factor) + letters;
 
         // Centered inside [left, pageW − right]: the translation is half of what the body has to spare, or lacks.
         const double extra = LayoutConstants.CentredBlockExtraPt;
@@ -193,8 +225,13 @@ internal static class PageGeometry
             factor,
             width,
             height,
-            setup.Margins.Left + dx + LayoutConstants.BlockInsetPt,
-            setup.Margins.Top + dy + LayoutConstants.BlockInsetPt);
+            setup.Margins.Left + dx + LayoutConstants.BlockInsetPt + (numbersAtRight ? 0.0 : numbers),
+            setup.Margins.Top + dy + LayoutConstants.BlockInsetPt + letters)
+        {
+            NumbersWidthPt = numbers,
+            LettersHeightPt = letters,
+            NumbersAtRight = numbersAtRight,
+        };
     }
 
     private static void Length(double value, string name)

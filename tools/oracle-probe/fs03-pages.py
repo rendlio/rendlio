@@ -4,6 +4,7 @@
     pwsh -File fs03-printed-grid.ps1 -Directory <dir> -MaxRows 1   # Excel's PDF and the pages of each sheet
     python fs03-pages.py read <dir> [<group> ...]        # per case: its pages, and what each of them holds
     python fs03-pages.py answers <dir>                   # Excel's answers for LAY/printed-pages
+    python fs03-pages.py headings <dir>                  # and for LAY/print-headings, whose workbook is input-headings
 
 Letter paper, all margins one inch, Calibri 11: a default column is 434 printer pixels wide and a default row 121
 high, so a page holds 8 columns and 44 rows. The groups:
@@ -16,7 +17,7 @@ high, so a page holds 8 columns and 44 rows. The groups:
     heads...              row numbers and column letters
     rest                  pairs of the above
     low                   rows lower than their text, and empty cells in a large font, turned and merged
-    input...              the workbooks of spec/fixtures/LAY/printed-pages, chosen from the groups above
+    input...              the workbooks of spec/fixtures/LAY/printed-pages and LAY/print-headings, chosen from the groups above
 
 The packages are written byte by byte with the helpers of fs03-printed-grid.py. `read` needs PyMuPDF.
 Dev-time tooling: no gate depends on it.
@@ -112,7 +113,7 @@ class Case:
     """One sheet. `cells` maps a reference to a text, a number, (value, style) or raw markup beginning with `<c`."""
 
     def __init__(self, cells=None, cols="", rows=None, merges=(), options="", setup="", fit=None, view="", pr="", after="",
-                 breaks="", header="", drawing="", area=None, titles=None, table=None, plain=False, ext="", names=(), local=(), inside="", margins=1, fmt=""):
+                 breaks="", header="", drawing="", area=None, titles=None, table=None, plain=False, ext="", names=(), local=(), inside="", margins=1, fmt="", attributes="", filter=""):
         self.__dict__.update(locals())
         del self.__dict__["self"]
         self.cells = cells or {}
@@ -143,7 +144,7 @@ class Case:
         fit = '<pageSetUpPr fitToPage="1"/>' if self.fit else ""
         pages = ' fitToWidth="%d" fitToHeight="%d"' % self.fit if self.fit else ""
         return "".join([
-            HEAD, '<worksheet xmlns="%s" xmlns:r="%s">' % (MAIN, REL), "<sheetPr>%s%s</sheetPr>" % (self.pr, fit),
+            HEAD, '<worksheet xmlns="%s" xmlns:r="%s">' % (MAIN, REL), "<sheetPr%s>%s%s</sheetPr>" % (self.attributes, self.pr, fit),
             '<sheetViews><sheetView%s workbookViewId="0">%s</sheetView></sheetViews>' % (self.view, self.inside), self.fmt,
             "<cols>%s</cols>" % self.cols if self.cols else "", "<sheetData>", "".join(lines), "</sheetData>",
             "<mergeCells>%s</mergeCells>" % "".join('<mergeCell ref="%s"/>' % m for m in self.merges) if self.merges else "",
@@ -561,6 +562,30 @@ def heads(font=("Calibri", 11)):
     }
 
 
+def heads_filter():
+    """Row numbers of a sheet with a filter: which of them are blue. The header stands in row 2, the filter ends in row 6."""
+    cells = {"%s%d" % (c, r): r for r in range(2, 9) for c in "ABC"}
+    on = '<filterColumn colId="0"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn>'
+    mode, gone = ' filterMode="1"', {3: ' hidden="1"'}
+
+    def of(inside=on, rows=gone, attributes=mode, ref="A2:C6", **more):
+        after = '<autoFilter ref="%s">%s</autoFilter>' % (ref, inside) if ref else ""
+        return Case(cells, options=NUMBERS, rows=rows, after=after, attributes=attributes, **more)
+
+    def table(ref, inside=on, **more):
+        head = {"A2": "h", "B2": "i"}
+        return Case({**cells, **head}, options=NUMBERS, rows=gone, table=ref, filter='<autoFilter ref="%s">%s</autoFilter>' % (ref, inside), **more)
+
+    return {
+        "table": table("A2:B6"), "table-buttons": table("A2:B6", ""), "table-mode": table("A2:B6", attributes=mode),
+        "on": of(), "buttons": of("", None, ""), "no-mode": of(attributes=""), "mode-only": of("", gone), "mode-no-filter": of(ref=None),
+        "none-hidden": of(rows=None), "none-hidden-no-mode": of(rows=None, attributes=""), "sorted": of('<sortState ref="A3:C6"><sortCondition ref="A3:A6"/></sortState>', None, ""),
+        "button-hidden": of('<filterColumn colId="0" hiddenButton="1"/>', None, ""), "two": of(on + on.replace('"0"', '"1"', 1)), "one-row": of(ref="A2:C2"),
+        "date": of('<filterColumn colId="0"><filters blank="1"><filter val="4"/></filters></filterColumn>'),
+        "in-title": of(titles="$2:$3"), "right-to-left": of(view=' rightToLeft="1"'),
+    }
+
+
 def chosen(names, *groups, **more):
     """Cases of the groups by name, all with gridlines: where they end is what is read."""
     cases = {name: case for group in groups for name, case in group().items()}
@@ -606,7 +631,7 @@ INPUTS = {
 FONTS = {"heads": ("Calibri", 11), "heads-arial": ("Arial", 10), "heads-aptos": ("Aptos Narrow", 11), "heads-large": ("Times New Roman", 16),
          "heads-bold": ("Calibri", 11, "b"), "heads-tahoma": ("Tahoma", 8)}
 GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "fit-mixed": fit_mixed,
-          "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low,
+          "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low, "heads-filter": heads_filter,
           **{"fit-%d" % p: (lambda p=p: fit_pages(p)) for p in (2, 3, 4, 5, 7)}, **{"fit-rows-%d" % p: (lambda p=p: fit_rows(p)) for p in (1, 2, 3, 4)},
           **{name: heads for name in FONTS}, **INPUTS}
 
@@ -635,8 +660,8 @@ def author(directory, groups):
             if case.table:
                 links.append('<Relationship Id="rId2" Type="%s/table" Target="../tables/table%d.xml"/>' % (REL, number))
                 parts["xl/tables/table%d.xml" % number] = HEAD + (
-                    '<table xmlns="%s" id="%d" name="Table_%d" displayName="Table_%d" ref="%s" totalsRowShown="0"><tableColumns count="2"><tableColumn id="1" name="h"/>'
-                    '<tableColumn id="2" name="i"/></tableColumns>%s</table>') % (MAIN, number, number, number, case.table, "" if case.plain else '<tableStyleInfo name="Bands" showRowStripes="1"/>')
+                    '<table xmlns="%s" id="%d" name="Table_%d" displayName="Table_%d" ref="%s" totalsRowShown="0">%s<tableColumns count="2"><tableColumn id="1" name="h"/>'
+                    '<tableColumn id="2" name="i"/></tableColumns>%s</table>') % (MAIN, number, number, number, case.table, case.filter, "" if case.plain else '<tableStyleInfo name="Bands" showRowStripes="1"/>')
                 types.append("tables/table%d.xml:spreadsheetml.table" % number)
             if links:
                 parts["xl/worksheets/_rels/sheet%d.xml.rels" % number] = HEAD + '<Relationships xmlns="%s/relationships">%s</Relationships>' % (PKG, "".join(links))
@@ -700,8 +725,53 @@ def answers(directory, _):
     print('{"build":"%s","unitPt":0.12,"workbooks":{%s}}' % (told["build"], ("," + chr(10)).join(lines)))
 
 
+def runs(numbers):
+    """1 2 3 9 as 1-3 9."""
+    out = []
+    for n in numbers:
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return " ".join("%d" % a if a == b else "%d-%d" % (a, b) for a, b in out)
+
+
+def heading_answers(directory, _):
+    """What Excel printed of LAY/print-headings: the heavy lines of every page, its letters and numbers, and where the first of each stands."""
+    import pymupdf
+    with open(os.path.join(directory, "input-headings.json"), encoding="utf-8-sig") as file:
+        told = json.load(file)
+    pixel, sheets, at = 600 / 72, [], 0
+    with pymupdf.open(os.path.join(directory, "input-headings.pdf")) as document:
+        for sheet in told["sheets"]:
+            pages = []
+            for page in range(at, at + sheet["pages"]):
+                page = document[page]
+                # Excel draws every heavy line as a box of eight pixels, and a long one in pieces.
+                boxes = [i[1] for d in page.get_drawings() if "f" in d["type"] for i in d["items"] if i[0] == "re"]
+                boxes = [[round(v * pixel) for v in (b.x0, b.y0, b.x1, b.y1)] for b in boxes]
+                x = sorted({(b[0] + b[2]) // 2 for b in boxes if 7 <= b[2] - b[0] <= 9 < b[3] - b[1]})
+                y = sorted({(b[1] + b[3]) // 2 for b in boxes if 7 <= b[3] - b[1] <= 9 < b[2] - b[0]})
+                chars = [(round(c["origin"][0] * pixel), round(c["origin"][1] * pixel), c["c"]) for b in page.get_text("rawdict")["blocks"]
+                         for l in b.get("lines", ()) for s in l["spans"] for c in s["chars"] if c["c"].strip()]
+                right = sheet["name"].startswith("right-to-left")
+                letters, numbers = {}, {}
+                for cx, cy, char in sorted(chars) if x else ():
+                    column, row = sum(e <= cx for e in x), sum(e <= cy for e in y)
+                    if row == 1:
+                        letters.setdefault(column, [(cx, cy), ""])[1] += char
+                    elif column == (len(x) - 1 if right else 1):
+                        numbers.setdefault(row, [(cx, cy), ""])[1] += char
+                of = lambda text: sum((ord(c) - 64) * 26 ** i for i, c in enumerate(reversed(text)))
+                pages.append({"x": x, "y": y, "columns": runs(sorted(of(t) for _, t in letters.values())), "rows": runs([int(numbers[k][1]) for k in sorted(numbers)]),
+                              "letter": letters[min(letters)][0] if letters else [], "number": numbers[min(numbers)][0] if numbers else []})
+            at += sheet["pages"]
+            sheets.append('"%s":[%s]' % (sheet["name"], ("," + chr(10)).join(json.dumps(p, separators=(",", ":")) for p in pages)))
+    print('{"build":"%s","unitPt":0.12,"sheets":{%s}}' % (told["build"], ("," + chr(10)).join(sheets)))
+
+
 if __name__ == "__main__":
-    verbs = {"author": author, "read": read, "answers": answers}
+    verbs = {"author": author, "read": read, "answers": answers, "headings": heading_answers}
     if len(sys.argv) < 3 or sys.argv[1] not in verbs:
         sys.exit(__doc__)
     sys.exit(verbs[sys.argv[1]](sys.argv[2], sys.argv[3:]))

@@ -316,10 +316,8 @@ public sealed class LayoutEngine : ILayoutEngine
         // reason: a body's glyphs belong in FS-06 §11.1's union and its font ids in the one
         // `fonts[]` this document carries. Per conversion, like layer 6, because nothing in it is a
         // fact about one sheet.
-        var shapeText = new ShapeTextLayout(
-            _inputs.Shaper,
-            new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt),
-            new TextDecorator(report));
+        var fonts = new CellFonts(_inputs.Styles, _inputs.Fonts, _inputs.NormalFace, _inputs.NormalSizePt);
+        var shapeText = new ShapeTextLayout(_inputs.Shaper, fonts, new TextDecorator(report));
 
         // §15's links. After pass 1, because a jump leads to a page and all of them are known now.
         LinkLayer? links = options.Links ? new LinkLayer(model, paginated, report) : null;
@@ -400,6 +398,9 @@ public sealed class LayoutEngine : ILayoutEngine
                 merges.Index,
                 facets);
 
+            // §7's other half. The headings bring the outline of the page with them.
+            HeadingLayer? headings = setup.PrintHeadings ? new HeadingLayer(_inputs, fonts, sheet.Sheet) : null;
+
             // §12's layer 3. Per sheet like the three above, and for the plainest of their reasons:
             // FS-01 §6.2's ladder memoises the covering `cols` span per column, which is the same
             // answer on every page of the sheet. It records nothing — the fills' own feature ids and
@@ -451,7 +452,7 @@ public sealed class LayoutEngine : ILayoutEngine
                         grid.Ops,
                         fills.Page(placement, frame),
                         formats.Page(placement, frame),
-                        [.. grid.SeamOps, .. strokes, .. grid.Outline(placement)],
+                        [.. grid.SeamOps, .. strokes, .. headings?.Page(placement, frame) ?? grid.Outline(placement)],
                         cells,
                         drawn,
                         footer) with
@@ -462,6 +463,11 @@ public sealed class LayoutEngine : ILayoutEngine
             }
 
             gridlines.Report(report);
+            if (headings is not null)
+            {
+                report.Add(Features.F_LAY_Headings, FeatureStatus.Rendered, ReportLocation.ForSheet(sheet.Sheet.Name));
+            }
+
             borders.Report(report);
             merges.Report(report);
 
@@ -680,15 +686,6 @@ public sealed class LayoutEngine : ILayoutEngine
                 printRanges: options.PrintRanges,
                 defaultPaper: options.DefaultPaper,
                 reach: reach);
-
-            // §7's headings half is a sheet-level fact and is flagged before any page of the sheet
-            // exists — including for a worksheet that prints none, which asked all the same, so it is
-            // charged here in pass 1 rather than in the pass that walks pages. A chartsheet's setup
-            // resolves too (§4.3), and carries no printOptions to have asked with, so it flags nothing.
-            if (paginatedSheet.Setup is { } headingsSetup)
-            {
-                PrintHeadings.Report(sheet, headingsSetup, report);
-            }
 
             paginated.Add(new LaidSheet(paginatedSheet, rules, sparklines));
         }

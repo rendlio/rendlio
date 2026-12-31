@@ -89,7 +89,7 @@ public sealed record PageSetup(
 /// <param name="HorizontalCentered"><c>@horizontalCentered</c>. FS-03 §6.5.</param>
 /// <param name="VerticalCentered"><c>@verticalCentered</c>. FS-03 §6.5.</param>
 /// <param name="Gridlines"><c>@gridLines</c>. FS-03 §7: gridlines print iff this is set.</param>
-/// <param name="Headings"><c>@headings</c>. FS-03 §7: M4; until then W3007, feature unsupported.</param>
+/// <param name="Headings"><c>@headings</c>: the row numbers and column letters print beside the cells (FS-03 §7).</param>
 /// <remarks>
 /// <c>@gridLinesSet</c> is deliberately absent: FS-03 §5.5's row for it reads "<c>gridLinesSet</c>
 /// is legacy and ignored", so nothing downstream can consume it and carrying it would invite a

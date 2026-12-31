@@ -557,7 +557,7 @@ public sealed record Sheet(
     IReadOnlyList<DrawingFrame> Drawings);  // §2.1's drawing part, anchors as written — FS-03 §14 resolves them
 // Sheet additionally carries `bool HasView`: whether the part holds a `sheetView` (FS-03 §3.1),
 // `bool ShowZeros`, sheetView/@showZeros of the first view (default true): FS-03 §10,
-// and `IReadOnlyList<SheetTable> Tables` and `IReadOnlyList<SheetPivotTable> PivotTables`: §4.11.
+// `CellRange? Filter`: §4.9, and `IReadOnlyList<SheetTable> Tables` and `IReadOnlyList<SheetPivotTable> PivotTables`: §4.11.
 // DrawingFrame additionally carries `PictureSource Source` beside `ImagePartName` (§2.1): a null
 // part name means three different things and each owes a different sentence. For an anchored
 // picture it also carries what FS-03 §14.1 states over the picture's own content element — the
@@ -775,7 +775,7 @@ Merged-range **count** is checked against `ResourceLimits.MaxMergedRanges` as th
 - **Embedded objects / ActiveX**: drawn by the picture the workbook keeps of them, and reported by FS-03 §14.3 (§4.13).
 - **Workbook/sheet protection**: **W1027** (info), no rendering effect.
 - **Sheet background image** (`picture`): recorded on `SheetDetections.Background`. **Reporting is owned by FS-03 §10** — feature `F-LAY-background`, warning **W3015** (info), status `skipped`, once per sheet — the same split `tableParts` takes with W1026: the flag is this module's, the entry is the module that owns the print question. The element's `@r:id` is **not resolved**: it names an §2.1 `image` part the graph already records, and nothing consumes it, so carrying a target here would put a fact in the model with no reader (**OPEN-22**'s shape). Presence is therefore the whole fact, and an `@r:id` naming no relationship — or none at all — changes nothing about what is reported.
-- **AutoFilter**: ignored silently — filter buttons are screen-only.
+- **AutoFilter**: nothing is reported — filter buttons are screen-only. `Sheet.Filter` and `SheetTable.Filter` keep `@ref` while a `filterColumn` holds a criterion (any child element), for the printed numbers of its rows are blue (FS-03 §7). Of two in one part the first counts, and a `@ref` that names no rectangle is no filter.
 
 **Constructs RE-663's first corpus intake found with no `F-*` id, and why each stays unnamed.** That batch measured every construct the readers of this module meet in 328 admitted real-world workbooks and matched it against the registry. The drawing family became ids — §2.1's `F-IMG-picture` and FS-03 §14's six `F-LAY-*` rows, all RE-784's — and the rows below are the ones deliberately **not** given one, for the reason FS-03 §10 states for a screen-only artefact: FS-00 §7 makes the report a list of deviations, and a construct that changes no mark on the page is not one. Two distinctions the table keeps, because they are what a reader would otherwise have to guess: "no id of its own" is not "no report entry" — three of these rows are reported as themselves (under a wider id, or for protection under **W1027** alone) and two more name the id a *neighbouring* construct is reported under instead, each said per row — and "not read" is not "read and discarded", which is what §3's list means by *ignored*. Counts are of that batch and are frozen with it.
 
@@ -784,7 +784,7 @@ Merged-range **count** is checked against `ResourceLimits.MaxMergedRanges` as th
 | `phoneticPr` with no `rPh` text (71) | This section's phonetic bullet, and the split is deliberate rather than a gap: `F-PARSE-phonetic` (M5) names guide text that is *displayed*, which is the `c/@ph` and `col/@phonetic` flags the bullet keys its escalation on. Settings that no cell displays print nothing, so such a workbook takes the bullet's `skipped` arm under the same id and a second id would grade the absence of a display. |
 | sheet protection (14) | This section's own bullet — **W1027** (info), no rendering effect. The code is the report entry; an id would grade a construct whose whole effect is on editing. |
 | `sortState` / `sortCondition` (6) | Not read: no child §3's document-order list names, and what falls outside that list is consumed whole and ignored (**OPEN-23** (f)). A stored sort is a *specification* and not an ordering — `sheetData` already holds the cells where the sort left them — so no mark on the page depends on it. |
-| `autoFilter` (3) | This section's own bullet: ignored silently, filter buttons being screen-only. What a filter *hides* is not silent — those rows carry `row/@hidden`, which is FS-03 §3.3's and is reported under `F-LAY-row-hidden`. |
+| `autoFilter` (3) | This section's own bullet: nothing is reported, filter buttons being screen-only. What a filter *hides* is not silent — those rows carry `row/@hidden`, which is FS-03 §3.3's and is reported under `F-LAY-row-hidden`. |
 | `ignoredErrors` (3) | Not read (§3's list, **OPEN-23** (f)). It suppresses the in-cell error marker, which is screen-only; the printed-error control is `pageSetup/@errors`, carried by §4.10 and reported under `F-LAY-print-errors`. |
 | XLM macro sheets (2) | Already reported, under a wider id: this section's dialog/macro bullet raises **W1024** and the occurrence takes `F-PARSE-workbook`, the feature that produced the sheet list (**OPEN-26**). `SheetKind.MacroSheet` is the model's word for the kind, not a missing row. |
 | custom sheet views (1) | Not read (§3's list, **OPEN-23** (f)). §4.10 carries the sheet's own `pageSetup`, `printOptions`, `pageMargins` and `headerFooter` and no others, so a stored view contributes nothing to a page. Whether Excel's own printout can differ when such a view is the *active* one is **unmeasured** on the FS-13 §2.4 rig, and is recorded here as unmeasured rather than answered. |
@@ -843,7 +843,7 @@ Three properties hold of every member, and each is a decision:
 | `pageSetup/@cellComments` | `CellComments` (raw string) | FS-03 §5.5 (W3016, M6) |
 | `printOptions/@horizontalCentered`, `@verticalCentered` | `HorizontalCentered`, `VerticalCentered` | FS-03 §6.5 |
 | `printOptions/@gridLines` | `Gridlines` | FS-03 §7 |
-| `printOptions/@headings` | `Headings` | FS-03 §7 (W3007, M4) |
+| `printOptions/@headings` | `Headings` | FS-03 §7 |
 | `pageMargins/@left`, `@right`, `@top`, `@bottom`, `@header`, `@footer` | `PageMargins.*` (raw inches) | FS-03 §5.4 |
 | `headerFooter/@differentFirst`, `@differentOddEven` | `DifferentFirst`, `DifferentOddEven` | FS-03 §11.3 |
 | `headerFooter/@scaleWithDoc`, `@alignWithMargins` | `ScaleWithDoc`, `AlignWithMargins` | FS-03 §11.4 |

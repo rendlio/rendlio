@@ -30,7 +30,14 @@ public sealed record SheetTable(
     CellRange Range,
     bool HeaderRow,
     bool TotalRow,
-    TableStyleInfo? Style);
+    TableStyleInfo? Style)
+{
+    /// <summary>
+    /// The range of the table's filter, its header row included, while a column of it has a criterion;
+    /// <see langword="null"/> otherwise (as <see cref="Sheet.Filter"/>).
+    /// </summary>
+    public CellRange? Filter { get; init; }
+}
 
 /// <summary>
 /// The style a pivot table asks for, and the parts of it the pivot table switches on:

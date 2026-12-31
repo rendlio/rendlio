@@ -103,6 +103,17 @@ public sealed class TableReaderTests
         table.ShouldBe(new SheetTable("T", new CellRange(new CellRef(1, 1), new CellRef(4, 2)), header, total, Medium9));
     }
 
+    [Theory]
+    [InlineData("""<autoFilter ref="A1:B4"/>""", false)]
+    [InlineData("""<autoFilter ref="A1:B4"><filterColumn colId="0"><filters><filter val="4"/></filters></filterColumn></autoFilter>""", true)]
+    public void A_table_has_the_range_of_its_filter_while_that_is_on(string filter, bool on)
+    {
+        SheetTable table = Only(Read(Part(string.Empty, filter + Info)));
+
+        table.Filter.ShouldBe(on ? table.Range : null);
+        table.Style.ShouldBe(Medium9);
+    }
+
     [Fact]
     public void A_table_may_name_no_style()
     {

@@ -266,6 +266,9 @@ internal static class SheetPaginator
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []);
         }
 
+        // §7: the row numbers and column letters take their room on every page, so all of §5.3 and §6 is about the rest.
+        var headings = PrintHeadings.For(setup, regions.Areas, normalFace, normalSizePt);
+
         // §6.1 is resolved only for a sheet that prints: ignoring titles is a pagination decision,
         // and a sheet with no pages has made none.
         var titles = PrintTitles.Resolve(sheet, definedNames, report);
@@ -324,9 +327,12 @@ internal static class SheetPaginator
         if (fitMode)
         {
             (measured, measuredColumns, measuredRows, floors) = Measure(
-                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, trims, report, pageBudget, autoHeight);
-            setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, report, sheetLocation);
+                sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, trims, headings, report, pageBudget, autoHeight);
+            setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, headings, report, sheetLocation);
         }
+
+        int? numbersPx = headings?.WidthPx(setup.ScalePercent);
+        int? lettersPx = headings?.HeightPx(setup.ScalePercent);
 
         List<AreaPages> areas = new(regions.Areas.Count);
         var beside = new Lazy<SheetColumnWidths>(() => new SheetColumnWidths(sheet, PrintedGrid.For(normalFace, normalSizePt)));
@@ -341,12 +347,12 @@ internal static class SheetPaginator
                 ?? autoHeight.Grow(
                     SheetGridBuilder.Build(sheet, gridRange, normalFace, normalSizePt, report),
                     gridRange);
-            double widestColumn = PageGeometry.PrintableWidthPt(setup) / (setup.ScalePercent / 100.0);
+            double widestColumn = PageGeometry.Beside(PageGeometry.PrintableWidthPt(setup), numbersPx) / (setup.ScalePercent / 100.0);
             SheetGrid placed = (fullSize with
             {
                 WidthBeside = column => beside.Value.At(column).WidthPt,
                 BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
-            }).AtScale(setup.ScalePercent, PageGeometry.WidestColumnPt(setup));
+            }).AtScale(setup.ScalePercent, PageGeometry.WidestColumnPt(setup, headings));
             SheetGrid grid = placed with
             {
                 Shown = new ShownColumns(column => CellContentLayout.ColumnWidth(placed, column)),
@@ -368,9 +374,9 @@ internal static class SheetPaginator
 
             // §6.6. The walk names every column and row that has a page of its own because it is too large for the
             // room there; beside repeated titles that is not yet larger than the page.
-            double highestRow = PageGeometry.PrintableHeightPt(setup) / (setup.ScalePercent / 100.0);
+            double highestRow = PageGeometry.Beside(PageGeometry.PrintableHeightPt(setup), lettersPx) / (setup.ScalePercent / 100.0);
             IReadOnlyList<PageBand> strips = columns.Split(
-                printableWidth,
+                PageGeometry.Beside(printableWidth, numbersPx),
                 setup.ScalePercent,
                 columnBreaksAfter,
                 (column, _) =>
@@ -382,7 +388,7 @@ internal static class SheetPaginator
                     }
                 });
             IReadOnlyList<PageBand> bands = rows.Split(
-                printableHeight,
+                PageGeometry.Beside(printableHeight, lettersPx),
                 setup.ScalePercent,
                 rowBreaksAfter,
                 (row, height) =>
@@ -425,7 +431,7 @@ internal static class SheetPaginator
                 rows,
                 strips,
                 bands,
-                Emit(index, setup, columns, rows, strips, bands, (int)pageCount)));
+                Emit(index, setup, columns, rows, strips, bands, (int)pageCount, headings, sheet.RightToLeft)));
         }
 
         // §6.4 and §6.5 are decided per sheet: the order is the sheet's attribute, and centering is
@@ -455,6 +461,7 @@ internal static class SheetPaginator
     /// <param name="pageBudget">FS-12 §5's page budget, charged one area at a time.</param>
     /// <param name="autoHeight">§3.2, applied to each grid before its axes are cut.</param>
     /// <param name="trims">Whether the last pages are left out where they hold nothing (§6.4): then one page is all that is certain.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
     /// <returns>Each area's grid, its two axes, and the floor already committed for it.</returns>
     /// <exception cref="ResourceLimitException">
     /// The floors alone pass FS-12 §5's cap: W8113, exit 4, raised on the area that breached and
@@ -478,6 +485,7 @@ internal static class SheetPaginator
         double printableWidth,
         double printableHeight,
         bool trims,
+        PrintHeadings? headings,
         ReportBuilder report,
         PageBudget pageBudget,
         RowAutoHeight autoHeight)
@@ -497,7 +505,7 @@ internal static class SheetPaginator
             columns[index] = PaginationAxis.Columns(grids[index], area, titles.Columns);
             rows[index] = PaginationAxis.Rows(grids[index], area, titles.Rows);
 
-            floors[index] = trims ? 1L : FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight);
+            floors[index] = trims ? 1L : FitScale.PageFloor(columns[index], printableWidth, rows[index], printableHeight, headings);
             pageBudget.Commit(floors[index], ReportLocation.ForCell(sheet.Name, Describe(area)));
         }
 
@@ -514,6 +522,7 @@ internal static class SheetPaginator
     /// <param name="rows">Every area's row axis, parallel to <paramref name="columns"/>.</param>
     /// <param name="printableWidth">§5.4's printable width at scale 1, in points.</param>
     /// <param name="printableHeight">§5.4's printable height at scale 1, in points.</param>
+    /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
     /// <param name="report">The accumulator.</param>
     /// <param name="location">The sheet, which is the scope of both entries.</param>
     /// <returns>The same setup with <see cref="ResolvedPageSetup.ScalePercent"/> final.</returns>
@@ -524,6 +533,7 @@ internal static class SheetPaginator
         IReadOnlyList<PaginationAxis> rows,
         double printableWidth,
         double printableHeight,
+        PrintHeadings? headings,
         ReportBuilder report,
         ReportLocation location)
     {
@@ -550,7 +560,8 @@ internal static class SheetPaginator
             setup.FitToWidth!.Value,
             rows,
             printableHeight,
-            setup.FitToHeight!.Value);
+            setup.FitToHeight!.Value,
+            headings);
 
         if (fit.TargetMet)
         {
@@ -698,7 +709,9 @@ internal static class SheetPaginator
         PaginationAxis rows,
         IReadOnlyList<PageBand> strips,
         IReadOnlyList<PageBand> bands,
-        int pageCount)
+        int pageCount,
+        PrintHeadings? headings,
+        bool rightToLeft)
     {
         // The block extents once per strip and per band rather than once per page: a page's block
         // is one strip's width and one band's height, and there are strips × bands pages.
@@ -722,7 +735,7 @@ internal static class SheetPaginator
             {
                 for (int i = 0; i < bands.Count && pages.Count < pageCount; i++)
                 {
-                    pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j));
+                    pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j, headings, rightToLeft));
                 }
             }
         }
@@ -733,7 +746,7 @@ internal static class SheetPaginator
             {
                 for (int j = 0; j < strips.Count && pages.Count < pageCount; j++)
                 {
-                    pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j));
+                    pages.Add(Page(areaIndex, setup, columns, rows, strips, bands, stripWidths, bandHeights, i, j, headings, rightToLeft));
                 }
             }
         }
@@ -752,7 +765,9 @@ internal static class SheetPaginator
         double[] stripWidths,
         double[] bandHeights,
         int i,
-        int j)
+        int j,
+        PrintHeadings? headings,
+        bool rightToLeft)
     {
         PageBand strip = strips[j];
         PageBand band = bands[i];
@@ -774,7 +789,9 @@ internal static class SheetPaginator
             slice,
             setup,
             (titleCols ? columns.TitleExtent : 0.0) + stripWidths[j],
-            (titleRows ? rows.TitleExtent : 0.0) + bandHeights[i]);
+            (titleRows ? rows.TitleExtent : 0.0) + bandHeights[i],
+            headings,
+            rightToLeft);
     }
 
     /// <summary>§6.6: a column or a row larger than the page. Excel prints it the same way, so nothing is approximated.</summary>

@@ -42,13 +42,6 @@ namespace Rendlio.Layout.Tests;
 /// shows only when the two differ.
 /// </item>
 /// <item>
-/// <b>The headings flag is a decision <see cref="LayoutEngine"/> takes, not <see cref="PrintHeadings"/>.</b>
-/// <c>PrintHeadingsTests</c> calls the reporter directly, so the branch that decides <em>whether</em>
-/// to call it — §7's "whether or not any page exists", and §4.3's chartsheet, which has no resolved
-/// setup to read the flag from — is asserted by nothing. It is a G1 criterion-2 honest flag, where a
-/// missed occurrence is a run that printed a page short of a band and reported success.
-/// </item>
-/// <item>
 /// <b>§7 writes "incl. CF borders" into rule (a) and nothing of the kind into rule (b)</b>, and the
 /// asymmetry is the whole of <see cref="SheetFills"/>'s "no conditional formatting" paragraph. Item 1
 /// above claims a CF <em>border</em>; nothing claims a CF <em>fill</em>, so nothing distinguishes a
@@ -331,20 +324,9 @@ public sealed class GridlineSeamCoverageTests
             .ShouldBe([0.0, ColumnPt, 2 * ColumnPt, 3 * ColumnPt]);
     }
 
-    /// <summary>
-    /// §7's headings flag is earned by a worksheet that asked and printed nothing, and by no
-    /// chartsheet.
-    /// </summary>
-    /// <remarks>
-    /// Three sheets in one run, because the claim is about which of them the flag reaches. The
-    /// worksheet with no significant cell lays out no page (§4.2) and still asked for the band; the
-    /// chartsheet's setup resolves too, and reads no <c>printOptions</c> — <c>CT_Chartsheet</c> has
-    /// none (§4.3) — so even one a producer gave the attribute has not asked; the printing worksheet is
-    /// the arm that says the run is otherwise working. One occurrence, two locations, and the sheet
-    /// that has no page among them.
-    /// </remarks>
+    /// <summary>§7's headings are reported as drawn for the sheets that print a page, and for no other.</summary>
     [Fact]
-    public void A_worksheet_that_prints_no_page_still_earns_the_headings_flag_and_a_chartsheet_never_does()
+    public void Headings_are_reported_for_the_sheets_that_print()
     {
         Sheet empty = Headings(Of(name: "Empty", index: 0));
         Sheet chart = Headings(Of(kind: SheetKind.Chartsheet, name: "Chart", index: 1));
@@ -359,19 +341,8 @@ public sealed class GridlineSeamCoverageTests
         result.PageMaps.Select(static map => (map.SheetName, map.PageCount))
             .ShouldBe([("Empty", 0), ("Chart", 0), ("Printing", 1)]);
 
-        FeatureEntry headings = report.Feature(Features.F_LAY_Headings, FeatureStatus.Unsupported).ShouldNotBeNull();
-        headings.Count.ShouldBe(2);
-        headings.Locations.ShouldBe([ReportLocation.ForSheet("Empty"), ReportLocation.ForSheet("Printing")]);
-
-        report.Warnings(LayoutWarnings.HeadingsNotSupported).Select(static warning => warning.Location!.Sheet)
-            .ShouldBe(["Empty", "Printing"], ignoreOrder: true);
-
-        // What the pair is for: §7's "exit code path 2 per FS-10", reached by this run's own report
-        // rather than by a builder holding one hand-made occurrence. FS-09 §4 turns it on the
-        // occurrence and not on the warning's severity, which is `warn`.
-        report.Result.ExitCode.ShouldBe(2);
-        report.Warnings(LayoutWarnings.HeadingsNotSupported)
-            .ShouldAllBe(warning => warning.Severity == WarningSeverity.Warn);
+        FeatureEntry headings = report.Feature(Features.F_LAY_Headings, FeatureStatus.Rendered).ShouldNotBeNull();
+        headings.Locations.ShouldBe([ReportLocation.ForSheet("Printing")]);
     }
 
     /// <summary>Repeated title columns have their gridlines like the page's own, as repeated rows do.</summary>

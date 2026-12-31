@@ -70,15 +70,14 @@ public sealed class CliPrintSettingsFormatCodeTests : IDisposable
     public void Dispose() => Directory.Delete(_scratch, recursive: true);
 
     /// <summary>
-    /// The five committed workbooks that answered exit 0 from <c>diagnose</c> and exit 2 from
+    /// Four committed workbooks that answered exit 0 from <c>diagnose</c> and exit 2 from
     /// <c>convert</c> before RE-1458, with the <c>unsupported</c> ids and counts each README's
     /// <c>## Both verbs</c> section states — the same from either verb.
     /// </summary>
     public static TheoryData<string, string[]> Refusals => new()
     {
-        { "LAY/gridlines-print", [Row(Features.F_LAY_Headings, 1)] },
         { "LAY/hf-field-codes", [Row(Features.F_LAY_HfPath, 1)] },
-        { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1), Row(Features.F_LAY_Headings, 1)] },
+        { "PARSE/print-settings", [Row(Features.F_LAY_CommentsPrint, 1)] },
         {
             "NUM/cjk-era-detect",
             [Row(Features.F_NUM_LangModifier, 2)]

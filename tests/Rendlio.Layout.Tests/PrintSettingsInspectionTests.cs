@@ -17,22 +17,18 @@ namespace Rendlio.Layout.Tests;
 /// </remarks>
 public sealed class PrintSettingsInspectionTests
 {
+    /// <summary>The headings print, so there is nothing to refuse.</summary>
     [Fact]
-    public void A_sheet_asking_for_headings_earns_the_pair_a_conversion_earns()
+    public void A_sheet_asking_for_headings_earns_nothing()
     {
         CompatibilityReport built = Classify(Print(options: new PrintOptions(null, null, null, Headings: true)));
 
-        ReportWarning warning = built.Warnings(LayoutWarnings.HeadingsNotSupported).ShouldHaveSingleItem();
-        warning.Location.ShouldBe(ReportLocation.ForSheet("Sheet1"));
-
-        FeatureEntry entry = built.Feature(Features.F_LAY_Headings, FeatureStatus.Unsupported).ShouldNotBeNull();
-        entry.Count.ShouldBe(1);
-        entry.Locations.ShouldBe([ReportLocation.ForSheet("Sheet1")]);
+        built.Warnings.ShouldBeEmpty();
+        built.Features.ShouldNotContain(static entry => entry.Id == Features.F_LAY_Headings);
     }
 
     /// <summary>
-    /// FS-03 §5.5's other refusal, and the one the eight fixtures of RE-1458 shared with the
-    /// headings flag: an attribute, read with no page.
+    /// FS-03 §5.5's refusal: an attribute, read with no page.
     /// </summary>
     [Fact]
     public void A_sheet_asking_to_print_comments_earns_the_pair_a_conversion_earns()

@@ -326,6 +326,7 @@ public static class WorksheetReader
         private bool _rightToLeft;
         private bool _showZeros = true;
         private bool _sawSheetView;
+        private CellRange? _filter;
 
         // Which child of `worksheet` the pass is currently inside, for the grandchild match in
         // DispatchGrandchild. Only the three elements Dispatch walks into can be the answer; the
@@ -521,6 +522,7 @@ public static class WorksheetReader
                 {
                     RightToLeft = _rightToLeft,
                     HasView = _sawSheetView,
+                    Filter = _filter,
                     ShowZeros = _showZeros,
                     Format = _format,
                     Columns = _columns,
@@ -677,13 +679,11 @@ public static class WorksheetReader
                     _detections.ReadSheetProtection(reader);
                     break;
 
-                // §4.9 — "ignored silently: filter buttons are screen-only". One of exactly two
-                // silences FS-01 sanctions (the other is §2.2's calcChain part), and named here
-                // rather than left to the default arm so it reads as the FS's decision rather
-                // than as an element this switch forgot. Consumed whole, because its
-                // `filterColumn` children must never reach the pass as sheet content.
+                // §4.9 — the buttons are for the screen. The rows of a filter that is on have their
+                // printed numbers in blue (FS-03 §7).
                 case AutoFilterElement:
-                    XmlSubtree.Skip(reader);
+                    CellRange? filter = AutoFilterReader.Read(reader);
+                    _filter ??= filter;
                     break;
 
                 // §3: "conditionalFormatting* (parsed into CfRule records, semantics owned by the

@@ -133,9 +133,7 @@ public sealed record MarginsPt(
 /// <c>@gridLinesSet</c> is legacy and ignored.
 /// </param>
 /// <param name="PrintHeadings">
-/// <c>printOptions/@headings</c>. The band is M4 (§7): until then the value is carried so §7 can
-/// report <c>F-LAY-headings</c> <c>unsupported</c> with <c>W3007</c> — a fact that is dropped here is
-/// a warning that cannot be raised.
+/// <c>printOptions/@headings</c>: the row numbers and column letters print beside the cells (§7).
 /// </param>
 /// <param name="Errors">What an error cell prints as (§5.5).</param>
 /// <param name="FirstPageNumber">

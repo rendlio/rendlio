@@ -579,8 +579,7 @@ public sealed class PageSetupResolutionTests
         run.Setup.PrintGridlines.ShouldBeTrue();
         run.Setup.PrintHeadings.ShouldBeTrue();
 
-        // None of them is this child's to report on — §7 raises W3007 for the headings, §6.5 and
-        // §11.3 emit nothing at all — so the resolution itself stays silent.
+        // None of them is this child's to report on, so the resolution itself stays silent.
         run.Warnings.ShouldBeEmpty();
     }
 

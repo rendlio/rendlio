@@ -1098,6 +1098,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/print-headings/input.xlsx",
+      "sha256": "09caa25f9b4fdf11a7f8622d2f444a2d295bb6cdc553a39a76bd8115afc6189e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/print-headings/README.md #Excel verdict -- written part by part by tools/oracle-probe/fs03-pages.py. Observed, not argued: desktop Excel 16.0.20625 opened the committed bytes and exported the PDF that excel.json was read from, 2026-12-31.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/LAY/printed-grid/input-aptos-11.xlsx",
       "sha256": "ac654782768a10cf1f96132e93af7d6fcff4bc931756305426b62c34ccda6705",
       "verdict": "opens",

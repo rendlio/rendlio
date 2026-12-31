@@ -113,7 +113,7 @@ features:
   - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03, fixtures: [LAY/center-continuous] }
   - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03, fixtures: [LAY/halign-fill] }
   - { id: F-LAY-halign-justify,  area: LAY, title: "justify/distributed (horizontal & vertical)",       milestone: M4,  fs: FS-03, fixtures: [LAY/halign-general] }
-  - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M4,  fs: FS-03, fixtures: [LAY/gridlines-print] }
+  - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M1,  fs: FS-03, fixtures: [LAY/print-headings, LAY/gridlines-print] }
   - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03, fixtures: [LAY/hf-align-margins, LAY/hf-field-codes, LAY/hf-letterhead, LAY/hf-variants, LAY/assembly-order] }
   - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03, fixtures: [LAY/hf-field-codes] }
   - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M1,  fs: FS-03, fixtures: [LAY/hf-field-codes, LAY/hf-letterhead] }

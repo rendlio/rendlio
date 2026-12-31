@@ -181,6 +181,9 @@ both POI entries, both already passing at `unsupported` — are in no *O(f)* any
 file carries, shapes, text boxes, connectors, groups and `F-SEC-hyperlink-scheme`. What the artifacts say of
 them was true on the day they were taken. The reading of today's engine is `harness score`, which runs
 `convert` and prints the line `honest flagging`: 93 of 95 files on that day, after 80 of 119 before it.
+**So is the one of 2026-12-31** (RE-1908): printed row numbers and column letters, `F-LAY-headings`, went M4 → M1.
+Its **9 file-tag pairs**, `unsupported` in both artifacts, were true on the day they were taken; `convert` and
+`diagnose` do not report the id as missing any more.
 
 The dates in the table are the dates the *readings* were
 taken; the artifacts on disk are reproducible from this tree today.

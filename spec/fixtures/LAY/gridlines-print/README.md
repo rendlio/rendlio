@@ -1,10 +1,10 @@
 # LAY/gridlines-print
 
 **Exercises:** FS-03 §7 — printed gridlines: which edges are drawn, the two rules that suppress one,
-the zero-extent clause, and the honest flag `printOptions/@headings` earns until M4.
+the zero-extent clause, and a sheet that prints `printOptions/@headings` without them.
 
 **Registered under:** `F-LAY-gridlines` (FS-03 — "printed gridlines", M1) and `F-LAY-headings`
-(FS-03 — "printed row/col headings", M4).
+(FS-03 — "printed row/col headings", M1).
 
 ## Intent
 
@@ -24,7 +24,7 @@ below is a prefix sum a reader can check by hand.
 | `Fills` | `gridLines="1"` | `C3` states a solid `#FFF2CC` fill | **56** gridlines |
 | `Hidden` | `gridLines="1"` | row 4 and column D are hidden **and** filled | **48** gridlines |
 | `Off` | *(no element)* | none | **0** |
-| `Headings` | `headings="1"` | none | **0**, plus `W3007` |
+| `Headings` | `headings="1"` | none | **0** gridlines, and the **14** heavy lines of the headings |
 
 ### `Borders` and `Fills` remove the same four edges by different rules
 
@@ -71,15 +71,12 @@ about the printed page turns on it; the row is filed as a wording decision.
 The `Borders` page shows the layer order the same way: its 56 gridlines (layer 2) all precede its
 four `#C00000` strokes (layer 5), which is FS-03 §12 and FS-08 §5.
 
-### `Headings` is the honest flag, not a band
+### `Headings` prints the headings and no gridline
 
-§7 puts the row-number and column-letter band at **M4**: "until then: feature `F-LAY-headings`
-reported `unsupported`, `W3007`, exit code path 2 per FS-10". The **band** therefore draws nothing at
-all and reserves no space, and the deliverable is the pair of report entries; the sheet's own cells
-still print, so its page is §12's layer 1 and layer 6's 16 `text` ops — one per declared cell — with
-no band around them. `@gridLines` is deliberately absent from that sheet — it carries `headings="1"`
-alone — so layer 2 contributes nothing there and its page carries no `line` op, which keeps the two
-halves of §7 separable.
+§7's row numbers and column letters stand beside the block, `A` to `E` and `1` to `5`, inside the heavy lines Excel
+draws round them. `@gridLines` is deliberately absent from that sheet — it carries `headings="1"` alone — so layer 2
+contributes nothing there, which keeps the two halves of §7 separable. Where Excel sets the headings, over pages, scales
+and fonts, is `LAY/print-headings`' subject.
 
 ### What is deliberately absent
 
@@ -130,10 +127,9 @@ committed bytes, plus the golden below:
    are filled.
 5. `Off` draws none, and records no `F-LAY-gridlines` occurrence — the control arm for every count
    above.
-6. `Headings` draws none, raises exactly one `W3007` located at the sheet, and records
-   `F-LAY-headings` `unsupported`; `Off` raises neither.
+6. `Headings` draws none, but its letters and numbers and their heavy lines, and records `F-LAY-headings` `rendered`.
 7. `F-LAY-gridlines` is `rendered` once for each of the four sheets that state `@gridLines`, and the
-   run raises no other warning.
+   run raises no warning.
 8. Two runs over the same bytes produce byte-identical canonical IR (FS-00 §3 R4).
 
 ## Provenance
@@ -178,13 +174,6 @@ there (FS-03 OPEN-32).
 
 ## Both verbs
 
-`rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported` entry the
-conversion reports — `F-LAY-headings`, count 1, located at the `Headings` sheet. FS-09 §5's
-print-settings classification is what reaches it without a page: `printOptions/@headings` is an
-attribute a producer wrote into the worksheet part, and §7's decision not to draw a band is taken
-from that attribute alone. `W3007` comes with it, at the same sheet.
-
-Before RE-1458 this workbook diagnosed **exit 0** and converted **exit 2**, which is two verdicts for
-one file — the silence FS-00 §7 calls a defect, and the reason FS-09 §4 gives diagnose's exit 2 one
-meaning. `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over this
-workbook and every other committed fixture, so the two rungs cannot part again unannounced.
+`rendlio sheets diagnose` and the conversion answer **exit 0** over these bytes, for every sheet prints as it asks to.
+`tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` drives both verbs over this workbook and every other
+committed fixture.

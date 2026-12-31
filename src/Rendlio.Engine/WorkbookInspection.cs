@@ -77,15 +77,15 @@ namespace Rendlio.Engine;
 /// </para>
 /// <para>
 /// <b>Why print settings and format codes are classified beside them</b> (RE-1458, FS-09 §5,
-/// FS-09 OPEN-6). Nine registered ids were raised only by stage-3/4 code this pipeline never
-/// reached, and eight committed fixtures exited 2 from <c>convert</c> and 0 from <c>diagnose</c> on
-/// that account. <b>Seven of the nine need no page</b>, and the two passes here are what reach them:
+/// FS-09 OPEN-6). Seven registered ids are raised by a conversion in stages this pipeline never
+/// reaches, so a workbook could exit 2 from <c>convert</c> and 0 from <c>diagnose</c>.
+/// <b>Five of the seven need no page</b>, and the two passes here are what reach them:
 /// <see cref="PrintSettingsInspection.Classify"/> for <c>F-LAY-comments-print</c>
-/// (<c>pageSetup/@cellComments</c>), <c>F-LAY-headings</c> (<c>printOptions/@headings</c>) and
+/// (<c>pageSetup/@cellComments</c>) and
 /// <c>F-LAY-hf-path</c> / <c>F-LAY-hf-picture</c> (a <c>&amp;Z</c> or <c>&amp;G</c> in a
 /// <c>headerFooter</c> string), and <see cref="NumberFormatInspection.Classify"/> for
 /// <c>F-NUM-cjk-era</c> and <c>F-NUM-lang-modifier</c> — with <c>F-NUM-locale</c>, which is not one of
-/// the nine, reached by the same compile; the third id of that list, <c>F-NUM-thai-calendar</c>, is printed today. Each is an
+/// the seven, reached by the same compile. Each is an
 /// attribute, a character or a format code a producer wrote into a part, so both passes are the
 /// collection's own argument reaching two more fronts unchanged. Each reads exactly as far as the
 /// markup decides and no further: the header/footer strings §11.3's two attributes make selectable,

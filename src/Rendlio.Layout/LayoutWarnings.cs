@@ -60,9 +60,6 @@ public static class LayoutWarnings
     /// <summary>§4.1: a print area that does not resolve; the used range is substituted.</summary>
     public const string InvalidPrintArea = "W3006";
 
-    /// <summary>§7: printed row/column headings, which are M4.</summary>
-    public const string HeadingsNotSupported = "W3007";
-
     /// <summary>§11.5: a header/footer picture (<c>&amp;G</c>) that cannot be drawn, and why.</summary>
     public const string HeaderFooterPictureNotRendered = "W3008";
 
@@ -138,7 +135,6 @@ public static class LayoutWarnings
             "Row {0} ({1} pt) is higher than the page; what does not fit on its page is not printed (matches Excel)"),
         new(ManualBreaksIgnoredInFitMode, WarningSeverity.Info, "Manual page breaks ignored (fit-to-page active)"),
         new(InvalidPrintArea, WarningSeverity.Warn, "Print area '{0}' is no plain range of this sheet and was not used; used range substituted"),
-        new(HeadingsNotSupported, WarningSeverity.Warn, "Row/column headings printing not supported until M4"),
         new(
             HeaderFooterPictureNotRendered,
             WarningSeverity.Warn,

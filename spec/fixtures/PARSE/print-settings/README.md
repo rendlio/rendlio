@@ -164,11 +164,11 @@ into a `ResolvedPageSetup` and paginates.
 
 ## Both verbs
 
-`rendlio sheets diagnose` over these bytes answers **exit 2** with the same two `unsupported`
-entries the conversion reports — `F-LAY-comments-print` and `F-LAY-headings`, count 1 each, with
-`W3016` and `W3007` beside them. Both are `pageSetup` / `printOptions` attributes, so FS-09 §5's
-print-settings classification resolves them with no geometry and no page: the classification runs
-FS-03 §5's resolution and §7's headings flag and stops there — no print region, no pagination, no
+`rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported`
+entry the conversion reports — `F-LAY-comments-print`, count 1, with
+`W3016` beside it. It is a `pageSetup` attribute, so FS-09 §5's
+print-settings classification resolves it with no geometry and no page: the classification runs
+FS-03 §5's resolution and stops there — no print region, no pagination, no
 titles — because everything past that is a statement about pages.
 
 `F-LAY-comments-print` here is not the same fact as FS-01 §4.9's `skipped` occurrence on that id for

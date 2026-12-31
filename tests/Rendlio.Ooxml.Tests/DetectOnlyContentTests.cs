@@ -127,6 +127,39 @@ public sealed class DetectOnlyContentTests
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
     }
 
+    /// <summary>
+    /// FS-03 §7 prints the numbers of a filter's rows in blue while the filter is on. Excel was asked for each of these
+    /// but the last two, whose reference names no rectangle.
+    /// </summary>
+    [Theory]
+    [InlineData("""<autoFilter ref="A2:C6"/>""", null)]
+    [InlineData("""<autoFilter ref="A2:C6"><filterColumn colId="0" hiddenButton="1"/></autoFilter>""", null)]
+    [InlineData("""<autoFilter ref="A2:C6"><sortState ref="A3:C6"><sortCondition ref="A3:A6"/></sortState></autoFilter>""", null)]
+    [InlineData("""<autoFilter ref="A2:C6"><filterColumn colId="0"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>""", "A2:C6")]
+    [InlineData("""<autoFilter ref="A2:C6"><filterColumn colId="0"/><filterColumn colId="1"><filters blank="1"/></filterColumn></autoFilter>""", "A2:C6")]
+    [InlineData("""<autoFilter><filterColumn colId="0"><filters blank="1"/></filterColumn></autoFilter>""", null)]
+    [InlineData("""<autoFilter ref="A2:C"><filterColumn colId="0"><filters blank="1"/></filterColumn></autoFilter>""", null)]
+    public void A_filter_is_on_when_a_column_of_it_has_a_criterion(string filter, string? range)
+    {
+        // Behind a second one, so that what follows a filter is read whether or not one was found before it.
+        CellRange? read = Read(filter + """<autoFilter ref="A9:C9"/><tableParts count="1"><tablePart r:id="rId9"/></tableParts>""")
+            .Only.Sheet.Filter;
+
+        (read is { } on ? $"{on.From.ToA1()}:{on.To.ToA1()}" : null).ShouldBe(range);
+    }
+
+    [Fact]
+    public void The_first_filter_of_a_sheet_counts_and_a_second_one_is_read_past()
+    {
+        const string On = """<filterColumn colId="0"><filters blank="1"/></filterColumn>""";
+
+        Sheet sheet = Read($"""<autoFilter ref="A2:C6">{On}</autoFilter><autoFilter ref="A9:C12">{On}</autoFilter><tableParts count="1"><tablePart r:id="rId9"/></tableParts>""")
+            .Only.Sheet;
+
+        sheet.Filter.ShouldBe(new CellRange(new CellRef(2, 1), new CellRef(6, 3)));
+        sheet.Detections.Tables.ShouldBeTrue();
+    }
+
     [Fact]
     public void Table_parts_set_the_sheet_flag_without_a_second_W1026()
     {

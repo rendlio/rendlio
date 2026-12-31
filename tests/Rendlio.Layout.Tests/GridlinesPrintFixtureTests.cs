@@ -184,27 +184,17 @@ public sealed class GridlinesPrintFixtureTests
         Locations(Features.F_LAY_Gridlines, FeatureStatus.Rendered).ShouldNotContain(GridlineFixtures.Off);
     }
 
-    /// <summary>§7's headings half: the honest flag, on the one sheet that asks for the band.</summary>
-    /// <remarks>
-    /// The pair is what costs the run exit 2 (FS-09 §4, FS-10 §4), and both halves are asserted
-    /// against the other five sheets: exactly one <c>W3007</c> in the whole run, at this sheet, and
-    /// one <c>unsupported</c> occurrence, at this sheet.
-    /// </remarks>
+    /// <summary>§7's other half, on the one sheet that asks for it: the headings, and no gridline of layer 2.</summary>
     [Fact]
-    public void The_headings_sheet_earns_W3007_and_an_unsupported_occurrence()
+    public void The_headings_sheet_prints_its_letters_and_numbers_without_gridlines()
     {
-        ReportWarning warning = Run.Warning(LayoutWarnings.HeadingsNotSupported);
-        warning.Severity.ShouldBe(WarningSeverity.Warn);
-        warning.Location!.Sheet.ShouldBe(GridlineFixtures.Headings);
-
-        FeatureEntry headings = Run.Feature(Features.F_LAY_Headings, FeatureStatus.Unsupported);
-        headings.Count.ShouldBe(1);
+        FeatureEntry headings = Run.Feature(Features.F_LAY_Headings, FeatureStatus.Rendered);
         headings.Locations.ShouldBe([ReportLocation.ForSheet(GridlineFixtures.Headings)]);
-        headings.Detail.ShouldBe(PrintHeadings.HeadingsDetail);
 
-        // The band is not drawn and no space is reserved for it: the page is §12's layer 1 and an
-        // empty body clip, exactly like the sheet that asked for nothing.
-        Page(GridlineFixtures.Headings).Ops.Count.ShouldBe(Page(GridlineFixtures.Off).Ops.Count);
+        IrPage page = Page(GridlineFixtures.Headings);
+        page.Ops.OfType<IrLineOp>().ShouldAllBe(static line => line.WidthPt == LayoutConstants.BlockOutlineWidthPt);
+        string[] texts = [.. page.Ops.OfType<IrTextOp>().Select(static text => text.Unicode)];
+        texts.Take(11).ShouldBe(["A", "B", "C", "D", "E", "1", "2", "3", "4", "5", "x"]);
     }
 
     /// <summary>One <c>rendered</c> occurrence per sheet that asked, and no other warning in the run.</summary>
@@ -225,9 +215,8 @@ public sealed class GridlinesPrintFixtureTests
         ]);
 
         // Less FS-06 §3's metric substitution, which every LAY fixture's Calibri raises once now
-        // that §8's cell pass resolves fonts: this sheet set owes W3007 and nothing else of its own.
-        Run.WarningsBeyondMetricSubstitution.Select(static warning => warning.Code)
-            .ShouldBe([LayoutWarnings.HeadingsNotSupported]);
+        // that §8's cell pass resolves fonts: this sheet set owes nothing of its own.
+        Run.WarningsBeyondMetricSubstitution.ShouldBeEmpty();
         Run.Result.PageMaps.Select(static map => map.PageCount).ShouldBe([1, 1, 1, 1, 1, 1]);
     }
 

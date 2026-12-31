@@ -375,8 +375,7 @@ internal static class PageSetupResolver
     /// The other §5.5 rows produce nothing here. <c>@firstPageNumber</c>, <c>@useFirstPageNumber</c>,
     /// <c>@pageOrder</c>, the two centering flags, <c>@gridLines</c>, <c>@headings</c> and
     /// <c>@errors</c> are <em>carried</em> into <see cref="ResolvedPageSetup"/> for the children that
-    /// own them, and each of those children raises what its own section states — §7's <c>W3007</c>
-    /// for headings, for instance. Raising it here would report a decision this stage has not made.
+    /// own them, and each of those children raises what its own section states.
     /// </para>
     /// <para>
     /// <c>@horizontalDpi</c>, <c>@verticalDpi</c>, <c>@copies</c> and <c>@usePrinterDefaults</c>

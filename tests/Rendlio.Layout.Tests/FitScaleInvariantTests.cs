@@ -136,9 +136,17 @@ public sealed class FitScaleInvariantTests
                 working++;
             }
 
+            // Headings leave less of every page, so nothing here may promise more pages than they leave.
+            PrintHeadings headings = PrintHeadingsTests.Of("Calibri", 11.0, lastRow: 100_000);
+            long floorWithHeadings = FitScale.PageFloor(columns, width, rows, height, headings);
+
             foreach (int scale in Candidates)
             {
                 long pages = (long)columns.Count(width, scale) * rows.Count(height, scale);
+                floorWithHeadings.ShouldBeLessThanOrEqualTo(
+                    (long)columns.Count(PageGeometry.Beside(width, headings.WidthPx(scale)), scale)
+                        * rows.Count(PageGeometry.Beside(height, headings.HeightPx(scale)), scale),
+                    where);
                 floor.ShouldBeLessThanOrEqualTo(
                     pages,
                     string.Create(CultureInfo.InvariantCulture, $"{where} at s={scale}: floor {floor} over {pages} pages"));

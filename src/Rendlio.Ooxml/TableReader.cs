@@ -17,6 +17,7 @@ internal static class TableReader
 {
     private const string TableElement = "table";
     private const string StyleInfoElement = "tableStyleInfo";
+    private const string AutoFilterElement = "autoFilter";
 
     /// <summary>Reads the tables one worksheet names in its <c>tableParts</c>.</summary>
     /// <param name="package">The container.</param>
@@ -96,6 +97,7 @@ internal static class TableReader
             reader.GetAttribute("totalsRowCount"), "table/@totalsRowCount", report, where) ?? 0;
 
         TableStyleInfo? style = null;
+        CellRange? filter = null;
         XmlChildren.Each(reader, child =>
         {
             if (style is null && string.Equals(child, StyleInfoElement, StringComparison.Ordinal))
@@ -107,9 +109,13 @@ internal static class TableReader
                     Flag("showRowStripes"),
                     Flag("showColumnStripes"));
             }
+            else if (filter is null && string.Equals(child, AutoFilterElement, StringComparison.Ordinal))
+            {
+                filter = AutoFilterReader.Read(reader);
+            }
         });
 
-        return new SheetTable(name, range, header > 0, total > 0, style);
+        return new SheetTable(name, range, header > 0, total > 0, style) { Filter = filter };
 
         bool Flag(string attribute) =>
             XmlAttributes.ReadBoolean(reader.GetAttribute(attribute), "tableStyleInfo/@" + attribute, report, where);

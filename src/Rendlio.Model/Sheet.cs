@@ -254,6 +254,12 @@ public sealed record Sheet(
     /// <summary>The sheet's tables, in the order its <c>tableParts</c> names them (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetTable> Tables { get; init; } = [];
 
+    /// <summary>
+    /// The range of the sheet's own filter (<c>autoFilter/@ref</c>), its header row included, while a column of it has a
+    /// criterion (FS-01 §4.9). <see langword="null"/> without a filter and for one that only shows its buttons.
+    /// </summary>
+    public CellRange? Filter { get; init; }
+
     /// <summary>The sheet's pivot tables (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetPivotTable> PivotTables { get; init; } = [];
 
