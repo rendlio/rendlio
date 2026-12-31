@@ -1444,6 +1444,31 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.3: a run that line feeds divide keeps its underline on each of its lines, below its own letters alone, and the
+    /// runs beside it have none.
+    /// </summary>
+    [Theory]
+    [InlineData(TextWrap.Square)]
+    [InlineData(TextWrap.None)]
+    public void A_run_that_line_feeds_divide_is_underlined_on_each_of_its_lines(TextWrap wrap)
+    {
+        IrOp[] ops = [.. Lay(Body(
+            BodyProperties.Default with { Wrap = wrap },
+            Paragraph(null, Run("ab"), Run("one\n\ntwo", Properties(underline: "sng")), Run("cd\nef")))).Ops];
+        IrTextOp[] texts = [.. ops.OfType<IrTextOp>()];
+        IrFillRectOp[] rules = [.. ops.OfType<IrFillRectOp>()];
+
+        texts.Select(static text => text.Unicode).ShouldBe(["ab", "one", "two", "cd", "ef"]);
+        rules.Length.ShouldBe(2);
+        foreach ((IrFillRectOp rule, IrTextOp text) in rules.Zip([texts[1], texts[2]]))
+        {
+            rule.Rect.X.ShouldBe(text.XPt, Tolerance);
+            rule.Rect.W.ShouldBe(Advance(text), Tolerance);
+            rule.Rect.Y.ShouldBeInRange(text.YBaselinePt, text.YBaselinePt + (Descent * 11.0));
+        }
+    }
+
+    /// <summary>
     /// FS-19 OPEN-50: the empty line two adjacent line feeds inside one <c>a:t</c> leave "takes the
     /// run it was cut from" — so a 24 pt run's empty line is a 24 pt band, not the 11 pt default,
     /// whether the run is its paragraph's only one or an 11 pt run follows it.
