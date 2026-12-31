@@ -180,6 +180,25 @@ public sealed partial class ChartRendererTests : IDisposable
             .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0.0, 0.0, 0.0, 10.0))
             .ShouldBeEmpty();
 
+    /// <summary>
+    /// A chart over a page break is painted on both pages, and each page has only the texts that stand on it: a word
+    /// on a page that does not show it would be found there.
+    /// </summary>
+    [Fact]
+    public void A_page_holds_only_the_texts_of_its_part_of_the_chart()
+    {
+        ChartPlan plan = Plan(Chart(ColumnPlot(), Axes())).ShouldNotBeNull();
+        var unit = new ChartFrameTransform(0.0, 0.0, 1.0);
+
+        string[] Texts(IrRect clip) => [.. plan.Paint(unit, clip).OfType<IrTextOp>().Select(static op => op.Unicode)];
+
+        string[] left = Texts(new IrRect(0.0, 0.0, 150.0, 300.0));
+        string[] right = Texts(new IrRect(250.0, 0.0, 150.0, 300.0));
+        left.ShouldContain("cat0");
+        left.ShouldNotContain("cat2");
+        right.ShouldBe(["cat2"]);
+    }
+
     /// <summary>§4 step 7: the series geometry is wrapped in a clip to the plot rectangle.</summary>
     [Fact]
     public void The_series_geometry_is_clipped_to_the_plot_rectangle()

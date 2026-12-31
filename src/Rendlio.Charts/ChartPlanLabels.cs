@@ -515,8 +515,8 @@ internal sealed partial class ChartPlanBuilder
     private void PaintPieLabels(SeriesLabels labels, List<DrawnSlice> slices, double radius, CategoryLabels categories)
     {
         double[] whole = WholeShares([.. slices.Select(static slice => slice.Share)]);
-        const double Radians = Math.PI / 180.0;
-        bool dense = slices.Count > 360.0 * Radians * radius;
+        const double radians = Math.PI / 180.0;
+        bool dense = slices.Count > 360.0 * radians * radius;
         double last = double.NegativeInfinity;
         for (int at = 0; at < slices.Count; at++)
         {
@@ -527,7 +527,7 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
-            double along = (slice.From + slice.To) / 2.0 * Radians * radius;
+            double along = (slice.From + slice.To) / 2.0 * radians * radius;
             if (dense && along - last < 1.0)
             {
                 ReportLabels(DenseLabelsDetail);

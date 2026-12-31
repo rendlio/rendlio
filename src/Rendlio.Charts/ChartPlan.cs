@@ -83,8 +83,8 @@ public sealed class ChartPlan
     /// <summary>This chart's ops for one page, with every coordinate already in page points.</summary>
     /// <param name="transform">Sheet points → this page's points (FS-03 §5.3).</param>
     /// <param name="clip">
-    /// The page rectangle the host will clip the result to. Used only to skip work: a clip with no
-    /// area holds no part of the frame.
+    /// The page rectangle the host will clip the result to. A clip with no area holds no part of the frame; and a text
+    /// that lies outside it is not there, because it would be found, and read out, on a page that does not show it.
     /// </param>
     /// <returns>The ops, in paint order; empty when this page draws nothing of the chart.</returns>
     public IReadOnlyList<IrOp> Paint(ChartFrameTransform transform, IrRect clip)
@@ -97,10 +97,25 @@ public sealed class ChartPlan
         var ops = new List<IrOp>(_sheetOps.Count);
         foreach (IrOp op in _sheetOps)
         {
-            ops.Add(Place(op, transform));
+            IrOp placed = Place(op, transform);
+            if (placed is not IrTextOp text || Shows(text, clip))
+            {
+                ops.Add(placed);
+            }
         }
 
         return ops;
+    }
+
+    /// <summary>Whether any of a text can be seen inside a rectangle, with a letter's room to spare on every side.</summary>
+    private static bool Shows(IrTextOp text, IrRect clip)
+    {
+        double room = text.SizePt;
+        double width = text.Glyphs.Sum(static glyph => glyph.AdvPt);
+        return text.XPt - room < clip.X + clip.W
+            && text.XPt + width + room > clip.X
+            && text.YBaselinePt - (2.0 * room) < clip.Y + clip.H
+            && text.YBaselinePt + room > clip.Y;
     }
 
     /// <summary>
