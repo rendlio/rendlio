@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-31T10:08:51Z",
+  "generatedAtUtc": "2026-12-31T12:42:01Z",
   "engine": {
     "version": "1.0.2"
   },
@@ -12,7 +12,7 @@
   "run": {
     "date": "2026-12-31",
     "previous": "2026-12-30",
-    "state": "ae2676134d4923764c7d75f5a9ceebde41d11793"
+    "state": "b5e82354359650d09a7b811025381a1fed937bc9"
   },
   "profiles": {
     "ms-fonts": {
@@ -418,7 +418,7 @@
           "id": "PUB-0030",
           "band": "D",
           "acceptable": false,
-          "criticals": 34,
+          "criticals": 32,
           "majors": 0,
           "minors": 3,
           "g1": true,
@@ -1930,7 +1930,7 @@
           "acceptable": false,
           "criticals": 56,
           "majors": 17,
-          "minors": 38,
+          "minors": 37,
           "g1": false,
           "honestFlagging": "pass"
         },

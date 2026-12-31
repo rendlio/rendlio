@@ -3,7 +3,7 @@
   "engine": "1.0.2",
   "excel": "16.0.20625.20254-CC",
   "fontProfile": "ofl-only",
-  "state": "ae2676134d4923764c7d75f5a9ceebde41d11793",
+  "state": "b5e82354359650d09a7b811025381a1fed937bc9",
   "summary": {
     "files": 360,
     "compared": 336,
@@ -413,8 +413,8 @@
       "likeness": 90.5,
       "excelPages": 4,
       "pages": 4,
-      "wordsMissing": 34,
-      "wordsExtra": 8,
+      "wordsMissing": 32,
+      "wordsExtra": 6,
       "band": "D",
       "reasonKind": "page break",
       "reason": "\u00271/2\u0027 is on page 2, Excel prints it on page 1"

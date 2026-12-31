@@ -2,7 +2,7 @@
   "day": "2026-12-31",
   "engine": "1.0.2",
   "excel": "16.0.20625",
-  "state": "ae2676134d4923764c7d75f5a9ceebde41d11793",
+  "state": "b5e82354359650d09a7b811025381a1fed937bc9",
   "together": {
     "workbooks": 56,
     "likeness": 85.4,
@@ -71,13 +71,13 @@
     },
     "gallery": {
       "workbooks": 35,
-      "likeness": 65.8,
+      "likeness": 65.9,
       "alike": 2,
       "samePages": 29,
       "allWords": 17,
       "pages": 272,
-      "pagesAlike": 79,
-      "pagesClose": 116,
+      "pagesAlike": 82,
+      "pagesClose": 113,
       "pagesDifferent": 56,
       "pagesMissing": 9,
       "pagesExtra": 12
@@ -1042,12 +1042,12 @@
       "likeness": 80,
       "excelPages": 10,
       "ourPages": 10,
-      "wordsMissing": 691,
-      "wordsExtra": 534,
+      "wordsMissing": 699,
+      "wordsExtra": 550,
       "first": "sheet 'Welcome', page 1: from 'Port' on, words stand 5 pt too far right",
       "pages": {
         "Welcome": "74.5",
-        "Phrases": "94.7 93.6 80.7 82.6 85.0 87.1",
+        "Phrases": "94.7 93.6 80.7 82.7 85.0 87.4",
         "Signs": "74.2",
         "العربية": "45.3",
         "読み方": "82.1"
@@ -1089,16 +1089,16 @@
     {
       "id": "edge-bank-ledger",
       "title": "edge-bank-ledger",
-      "likeness": 92.4,
+      "likeness": 92.5,
       "excelPages": 8,
       "ourPages": 8,
-      "wordsMissing": 211,
-      "wordsExtra": 225,
+      "wordsMissing": 197,
+      "wordsExtra": 210,
       "first": "sheet 'Balance', page 1: from 'Bank' on, words stand 5 pt too far left",
       "pages": {
-        "Balance": "89.5 94.0",
-        "Annex A": "95.8",
-        "Annex B": "79.7 92.3",
+        "Balance": "89.7 94.0",
+        "Annex A": "96.1",
+        "Annex B": "80.0 92.3",
         "Annex C": "94.0",
         "Postings": "96.9 97.1"
       }
@@ -1160,7 +1160,7 @@
       "wordsExtra": 13,
       "first": "sheet 'Control room', page 1: 'Renewed:' is missing",
       "pages": {
-        "Control room": "79.0",
+        "Control room": "79.3",
         "Pivot": "41.4",
         "Trips": "59.1 59.5 58.8 59.1 59.1 51.9 51.4 51.5 51.9 53.2 50.4 50.7"
       }
@@ -1208,11 +1208,11 @@
       "likeness": 75.9,
       "excelPages": 3,
       "ourPages": 3,
-      "wordsMissing": 17,
-      "wordsExtra": 32,
+      "wordsMissing": 10,
+      "wordsExtra": 25,
       "first": "sheet 'Protocol', page 1: from 'protocol' on, words stand 14 pt too far left",
       "pages": {
-        "Protocol": "62.3",
+        "Protocol": "62.4",
         "Readings": "80.1 85.3"
       }
     },
@@ -1235,8 +1235,8 @@
       "likeness": 88,
       "excelPages": 15,
       "ourPages": 15,
-      "wordsMissing": 29,
-      "wordsExtra": 12,
+      "wordsMissing": 20,
+      "wordsExtra": 3,
       "first": "sheet 'Offer', page 1: from 'repaid' on, words stand 4 pt too far left",
       "pages": {
         "Offer": "57.0",
@@ -1248,7 +1248,7 @@
         "South": "96.1",
         "West": "95.5",
         "Circle": "96.7",
-        "Checks": "95.0",
+        "Checks": "95.6",
         "Checks, dashed": "63.1"
       }
     },
@@ -1262,11 +1262,11 @@
       "wordsExtra": 171,
       "first": "sheet 'Title', page 1: from 'Operating' on, words stand 5 pt too low",
       "pages": {
-        "Title": "74.4 95.4",
-        "Overview": "77.6",
+        "Title": "74.3 95.4",
+        "Overview": "77.5",
         "Plan": "96.5 95.4",
-        "Signs (sampler)": "77.9 -",
-        "Safety": "82.2 93.6",
+        "Signs (sampler)": "78.0 -",
+        "Safety": "82.0 93.6",
         "Pictures": "80.1 81.6",
         "Wiring": "80.1 81.7",
         "Service": "73.6 42.3"

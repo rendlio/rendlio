@@ -1,6 +1,6 @@
 # Page 1 against Excel's page 1
 
-Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `ae2676134d4923764c7d75f5a9ceebde41d11793` ([what that is](schema.md#the-state)).
+Written by `harness score`, never by hand. Rendlio Sheets 1.0.2, fonts `ofl-only`, against the PDFs of Excel 16.0.20625.20254-CC. State of the source: `b5e82354359650d09a7b811025381a1fed937bc9` ([what that is](schema.md#the-state)).
 
 **Alike** goes from 0 to 100: of everything that is on the two sheets, how much is the same in the same place. 100 is Excel's own page, 0 is an empty sheet or a page whose content stands somewhere else. White paper does not count.
 
@@ -67,7 +67,7 @@ Words: missing / too many, over the whole document. A word of page 1 that Excel 
 | PUB-0027 | 95.9 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0028 | 74.8 | 2 | 2 | 0 / 0 | D | from 'Status' on, words stand 6 pt too far right |
 | PUB-0029 | 95.0 | 2 | 2 | 30 / 0 | D | '5' is missing |
-| PUB-0030 | 90.5 | 4 | 4 | 34 / 8 | D | '1/2' is on page 2, Excel prints it on page 1 |
+| PUB-0030 | 90.5 | 4 | 4 | 32 / 6 | D | '1/2' is on page 2, Excel prints it on page 1 |
 | PUB-0031 | 90.8 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0032 | 93.0 | 1 | 1 | 0 / 0 | A | - |
 | PUB-0033 | 92.4 | 1 | 1 | 0 / 0 | A | - |

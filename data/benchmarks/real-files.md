@@ -6,7 +6,7 @@
 
 **The hard ones: 67.0 of 100**, over 21 more workbooks of our own, each made to bring many of Excel's rarer sides together. They are measured in the same way, have this number to themselves and are in no other, so that the first one can be compared with every earlier one.
 
-Measured on 2026-12-31 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `ae2676134d4923764c7d75f5a9ceebde41d11793` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
+Measured on 2026-12-31 with Rendlio Sheets 1.0.2 and Excel 16.0.20625, with the fonts the program brings along and without its formula library, so what a rule with a formula paints is missing here. State of the source: `b5e82354359650d09a7b811025381a1fed937bc9` ([what that is](schema.md#the-state)). How it is measured, and how to repeat it: [`tools/real-workbooks`](../../tools/real-workbooks/README.md).
 
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
@@ -31,12 +31,12 @@ Excel's templates belong to Microsoft, and private workbooks to their owners. Th
 | Workbooks | How many | Likeness | Every page alike | As many pages as Excel, on every sheet | Every number and word there |
 |---|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 7 | 57.8 | 1 | 6 | 5 |
-| Templates from Excel's own gallery | 35 | 65.8 | 2 | 29 | 17 |
+| Templates from Excel's own gallery | 35 | 65.9 | 2 | 29 | 17 |
 
 | Their pages | How many | Alike | Close | Different | Missing | Too many |
 |---|--:|--:|--:|--:|--:|--:|
 | Templates that come with Excel | 26 | 7 | 4 | 5 | 0 | 10 |
-| Templates from Excel's own gallery | 272 | 79 | 116 | 56 | 9 | 12 |
+| Templates from Excel's own gallery | 272 | 82 | 113 | 56 | 9 | 12 |
 
 ## Where the first difference belongs
 
@@ -135,13 +135,13 @@ What a person names first who looks at both pages, counted over the workbooks of
 | `edge-waterworks-year` | 73.1 | 8, 8 | 178, 53 | sheet 'Report', page 1: from '2026' on, words stand 7 pt too far right |
 | `edge-tender` | 75.4 | 70, 69 | 706, 173 | sheet 'Conditions', page 1: from 'Even' on, words stand 6 pt too far right |
 | `edge-machine-manual` | 75.5 | 14, 15 | 22, 171 | sheet 'Title', page 1: from 'Operating' on, words stand 5 pt too low |
-| `edge-lab-protocol-1904` | 75.9 | 3, 3 | 17, 32 | sheet 'Protocol', page 1: from 'protocol' on, words stand 14 pt too far left |
+| `edge-lab-protocol-1904` | 75.9 | 3, 3 | 10, 25 | sheet 'Protocol', page 1: from 'protocol' on, words stand 14 pt too far left |
 | `edge-program-laboratory` | 76.6 | 11, 10 | 624, 462 | sheet 'Protocol', page 1: from '1904/77:' on, words stand 4 pt too far left |
 | `edge-risk-register` | 77.2 | 5, 5 | 6, 16 | sheet 'Register', page 1: from '15' on, words stand 4 pt too far left |
-| `edge-airport-handbook` | 80.0 | 10, 10 | 691, 534 | sheet 'Welcome', page 1: from 'Port' on, words stand 5 pt too far right |
+| `edge-airport-handbook` | 80.0 | 10, 10 | 699, 550 | sheet 'Welcome', page 1: from 'Port' on, words stand 5 pt too far right |
 | `edge-customs-form` | 86.7 | 14, 14 | 9, 585 | sheet 'Declaration', page 1: from 'PQ' on, words stand 5 pt too far right |
-| `edge-loan-and-cover` | 88.0 | 15, 15 | 29, 12 | sheet 'Offer', page 1: from 'repaid' on, words stand 4 pt too far left |
-| `edge-bank-ledger` | 92.4 | 8, 8 | 211, 225 | sheet 'Balance', page 1: from 'Bank' on, words stand 5 pt too far left |
+| `edge-loan-and-cover` | 88.0 | 15, 15 | 20, 3 | sheet 'Offer', page 1: from 'repaid' on, words stand 4 pt too far left |
+| `edge-bank-ledger` | 92.5 | 8, 8 | 197, 210 | sheet 'Balance', page 1: from 'Bank' on, words stand 5 pt too far left |
 | `edge-meter-round` | 94.9 | 48, 48 | 4, 4 | sheet 'Remarks', page 1: from 'had' on, words stand 4 pt too far left |
 
 ## Left out
@@ -568,9 +568,9 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-bank-ledger`**
 
-- Balance: pages 1-2 close (89.5 to 94.0)
-- Annex A: page 1 close (95.8)
-- Annex B: page 1 close (79.7); page 2 alike (92.3)
+- Balance: pages 1-2 close (89.7 to 94.0)
+- Annex A: page 1 close (96.1)
+- Annex B: page 1 close (80.0); page 2 alike (92.3)
 - Annex C: page 1 close (94.0)
 - Postings: pages 1-2 close (96.9 to 97.1)
 
@@ -596,7 +596,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-dashboard`**
 
-- Control room: page 1 close (79.0)
+- Control room: page 1 close (79.3)
 - Pivot: page 1 different (41.4)
 - Trips: pages 1-12 different (50.4 to 59.5)
 
@@ -621,7 +621,7 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 
 **`edge-lab-protocol-1904`**
 
-- Protocol: page 1 different (62.3)
+- Protocol: page 1 different (62.4)
 - Readings: pages 1-2 close (80.1 to 85.3)
 
 **`edge-last-cell`**
@@ -639,16 +639,16 @@ Sheet by sheet, with the likeness of its pages; following pages of one kind are 
 - South: page 1 alike (96.1)
 - West: page 1 alike (95.5)
 - Circle: page 1 alike (96.7)
-- Checks: page 1 close (95.0)
+- Checks: page 1 close (95.6)
 - Checks, dashed: page 1 different (63.1)
 
 **`edge-machine-manual`**
 
-- Title: pages 1-2 close (74.4 to 95.4)
-- Overview: page 1 close (77.6)
+- Title: pages 1-2 close (74.3 to 95.4)
+- Overview: page 1 close (77.5)
 - Plan: page 1 alike (96.5); page 2 close (95.4)
-- Signs (sampler): page 1 close (77.9); page 2 too many
-- Safety: pages 1-2 close (82.2 to 93.6)
+- Signs (sampler): page 1 close (78.0); page 2 too many
+- Safety: pages 1-2 close (82.0 to 93.6)
 - Pictures: pages 1-2 close (80.1 to 81.6)
 - Wiring: pages 1-2 close (80.1 to 81.7)
 - Service: page 1 close (73.6); page 2 different (42.3)
