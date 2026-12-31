@@ -644,7 +644,7 @@ public static class Features
     /// <summary>bundled OFL faces: Carlito, Caladea, Liberation Sans/Serif/Mono, Selawik, Gelasio (FS-06, milestone M1).</summary>
     public const string F_TXT_Bundled = "F-TXT-bundled";
 
-    /// <summary>CJK rendering (user fonts; hardened chain) (FS-06, milestone M5).</summary>
+    /// <summary>CJK rendering with a font of the user's (FS-06, milestone M1).</summary>
     public const string F_TXT_Cjk = "F-TXT-cjk";
 
     /// <summary>deterministic configurable fallback chain (FS-06, milestone M5).</summary>
@@ -1129,7 +1129,7 @@ public static class Features
         new(F_STY_NumfmtTable, "M1"),
         new(F_STY_XfResolution, "M1"),
         new(F_TXT_Bundled, "M1"),
-        new(F_TXT_Cjk, "M5"),
+        new(F_TXT_Cjk, "M1"),
         new(F_TXT_FallbackConfig, "M5"),
         new(F_TXT_FontsDir, "M1"),
         new(F_TXT_Linebreak, "M1"),

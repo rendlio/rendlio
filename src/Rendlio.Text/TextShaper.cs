@@ -1,3 +1,4 @@
+using System.Buffers;
 using HarfBuzzSharp;
 using Rendlio.Ir;
 using Rendlio.Model;
@@ -137,6 +138,26 @@ public sealed class TextShaper : IDisposable
         "No available font covers this CJK text; the characters render as .notdef. Supply a "
         + "covering font with --fonts-dir (e.g. Noto Sans CJK), or allow the fonts of this computer "
         + "with --use-system-fonts.";
+
+    /// <summary>The detail of a stacked cell that has a sign Excel turns (FS-06 §9).</summary>
+    private const string TurnedSignDetail =
+        "Excel turns some signs of stacked text by a quarter, among them round, square and curly brackets, "
+        + "the long vowel mark and most small kana; here they are not turned (FS-06 §9).";
+
+    /// <summary>
+    /// The signs Excel turns by a quarter in stacked text (FS-06 §9): the 71 of the 360 that were measured,
+    /// the same in all seven fonts.
+    /// </summary>
+    private static readonly SearchValues<char> TurnedInAStack = SearchValues.Create(
+        "()<>[]{}"
+        + "\u2010\u2015\u2025\u2026"
+        + "\u2190\u2191\u2192\u2193\u2225"
+        + "\u3001\u3002\u3008\u3009\u300A\u300B\u300C\u300D\u300E\u300F\u3010\u3011"
+        + "\u3013\u3014\u3015\u3016\u3017"
+        + "\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308E"
+        + "\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3\u30E3\u30E5\u30E7\u30EE\u30F5\u30F6\u30FC"
+        + "\uFF08\uFF09\uFF1D\uFF3B\uFF3D\uFF3F\uFF5B\uFF5C\uFF5D\uFF5E"
+        + "\uFF62\uFF63\uFF70\uFFE3");
 
     private readonly object _gate = new();
     private readonly FontResolver _fonts;
@@ -590,7 +611,7 @@ public sealed class TextShaper : IDisposable
                 ReportBidi(rightToLeft, location);
                 Report(missing, vertAligned: false, location);
                 ReportCjk(cjk, location);
-                ReportVerticalStack(ops.Count, location);
+                ReportVerticalStack(ops.Count, filtered, location);
             }
 
             // FS-06 §11.1's union, for the reason ShapeCell records: a stacked cell is drawn text
@@ -769,16 +790,16 @@ public sealed class TextShaper : IDisposable
     }
 
     /// <summary>
-    /// FS-06 §9's report for one vertical cell: <c>F-TXT-vertical</c>, <c>rendered</c>.
+    /// FS-06 §9's report for one vertical cell: <c>F-TXT-vertical</c>, <c>rendered</c>, or
+    /// <c>approximated</c> when it has a sign Excel turns.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <c>rendered</c> and never <c>approximated</c>, for the reason <c>F-TXT-vertalign</c> is: the
-    /// engine does what §9 states, term for term, and the section carries no provisional constant at
-    /// all — so there is no deviation to declare. FS-06's registry lists the feature at M1 with
-    /// status <c>rendered</c>, and FS-09 §3's convert-mode filter drops a faithful entry from a
-    /// conversion report, so a stacked cell costs a reader nothing and <c>--diagnose</c> can still
-    /// say the section ran.
+    /// <c>rendered</c> for a stack that has none of <see cref="TurnedInAStack"/>: FS-09 §3's
+    /// convert-mode filter drops a faithful entry from a conversion report, so such a cell costs a
+    /// reader nothing. <b>A stack that has one is <c>approximated</c></b>, whatever its font: Excel
+    /// turns that sign and §9 does not, and a long vowel mark that is not turned reads as the number
+    /// one. The cell has the one entry or the other, and never both.
     /// </para>
     /// <para>
     /// <b>Only when something was drawn.</b> The occurrence is counted on emitted ops rather than on
@@ -789,13 +810,22 @@ public sealed class TextShaper : IDisposable
     /// </para>
     /// </remarks>
     /// <param name="opCount">How many ops the stack emitted.</param>
+    /// <param name="text">The stacked text, as §6.1 filtered it.</param>
     /// <param name="location">The cell.</param>
-    private void ReportVerticalStack(int opCount, ReportLocation location)
+    private void ReportVerticalStack(int opCount, string text, ReportLocation location)
     {
-        if (opCount > 0)
+        if (opCount == 0)
         {
-            _report.Add(Features.F_TXT_Vertical, FeatureStatus.Rendered, location);
+            return;
         }
+
+        if (text.AsSpan().ContainsAny(TurnedInAStack))
+        {
+            _report.Add(Features.F_TXT_Vertical, FeatureStatus.Approximated, location, TurnedSignDetail);
+            return;
+        }
+
+        _report.Add(Features.F_TXT_Vertical, FeatureStatus.Rendered, location);
     }
 
     /// <summary>

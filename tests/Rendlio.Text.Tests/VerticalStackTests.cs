@@ -331,6 +331,61 @@ public sealed class VerticalStackTests
         run.Report.Warnings.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// FS-06 §9's list, sign by sign, in a stack of three where nothing else is on it. Excel turns each
+    /// of them by a quarter and this engine does not, so the report has to say it for each.
+    /// </summary>
+    [Fact]
+    public void A_stack_with_a_sign_Excel_turns_is_approximated()
+    {
+        const string turned =
+            "()<>[]{}‐―‥…←↑→↓∥、。〈〉《》「」『』【】〓〔〕〖〗ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶー（）＝［］＿｛｜｝～｢｣ｰ￣";
+        turned.Length.ShouldBe(71);
+
+        foreach (char sign in turned)
+        {
+            using var run = new ShaperRun(TestOptions.Default);
+
+            run.ShapeVertical($"a{sign}b");
+
+            FeatureEntry entry = run.Feature(Features.F_TXT_Vertical, FeatureStatus.Approximated)
+                .ShouldNotBeNull($"U+{(int)sign:X4}");
+            entry.Count.ShouldBe(1, $"U+{(int)sign:X4}");
+            entry.Detail.ShouldBe(
+                "Excel turns some signs of stacked text by a quarter, among them round, square and curly brackets, "
+                + "the long vowel mark and most small kana; here they are not turned (FS-06 §9).");
+            run.Feature(Features.F_TXT_Vertical, FeatureStatus.Rendered).ShouldBeNull($"U+{(int)sign:X4}");
+        }
+    }
+
+    /// <summary>
+    /// The neighbours of that list, which Excel leaves upright as this engine does: other dashes, the wide
+    /// colon, comma and point, quotation marks, wide angle brackets, the vertical bar, kana of full size.
+    /// </summary>
+    [Fact]
+    public void A_stack_with_a_sign_Excel_leaves_upright_is_rendered()
+    {
+        foreach (char sign in "-–—－−：；，．・“”‘’＜＞|~〜/=_:;,.あア")
+        {
+            using var run = new ShaperRun(TestOptions.Default);
+
+            run.ShapeVertical($"a{sign}b");
+
+            run.Feature(Features.F_TXT_Vertical, FeatureStatus.Rendered).ShouldNotBeNull($"U+{(int)sign:X4}");
+            run.Feature(Features.F_TXT_Vertical, FeatureStatus.Approximated).ShouldBeNull($"U+{(int)sign:X4}");
+        }
+    }
+
+    [Fact]
+    public void A_line_of_text_with_a_sign_Excel_turns_in_a_stack_says_nothing_about_stacks()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        run.ShapeText("a(b)");
+
+        run.FeatureEntries.ShouldNotContain((Features.F_TXT_Vertical, FeatureStatus.Approximated));
+    }
+
     [Fact]
     public void Missing_glyphs_are_counted_and_warned_once_for_the_whole_stack()
     {

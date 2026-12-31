@@ -346,15 +346,31 @@ Implemented in `Rendlio.Text` as `TextDecorator` over `ShapedLine`, with the tab
 
 ## 9. Vertical text (rotation 255)
 
-Upright glyphs stacked top-to-bottom. Algorithm: split the text into grapheme clusters; shape each cluster in isolation (no cross-cluster ligatures/kerning); vertical pitch = `lineHeightPt(sizePt)` per cluster; each cluster is horizontally centred on the stack axis using its shaped advance width; `yBaselinePt` of cluster *k* = stackTop + Ascent×sizePt + k×pitch. Emitted as one `TextRun` per cluster (or merged runs with per-glyph dx/dy — implementation's choice, IR output must be position-identical). Feature `F-TXT-vertical`, M1, status `rendered`, once per stacked cell at §6's opening cadence — a stack is one cell, and a page that draws it again records nothing.
+Upright glyphs stacked top-to-bottom. Algorithm: split the text into grapheme clusters; shape each cluster in isolation (no cross-cluster ligatures/kerning); vertical pitch = `lineHeightPt(sizePt)` per cluster; each cluster is horizontally centred on the stack axis using its shaped advance width; `yBaselinePt` of cluster *k* = stackTop + Ascent×sizePt + k×pitch. Emitted as one `TextRun` per cluster (or merged runs with per-glyph dx/dy — implementation's choice, IR output must be position-identical). Feature `F-TXT-vertical`, M1, once per stacked cell at §6's opening cadence — a stack is one cell, and a page that draws it again records nothing. Its status is `rendered`, and `approximated` for a stack that has one of the signs below.
 
-## 10. CJK (M5)
+**Excel turns some signs by a quarter, and this engine does not.** So `データセンター` prints with its two `ー` lying, where Excel stands them up. Measured on 30 December 2026 with Excel 16.0.20625: 360 signs and letters in stacked cells, in Calibri, Arial, Times New Roman, MS Gothic, SimSun, Microsoft YaHei and Malgun Gothic. Excel turned these 71, the same in all seven fonts:
+
+```text
+()<>[]{}
+‐―‥…
+←↑→↓∥
+、。〈〉《》「」『』【】
+〓〔〕〖〗
+ぁぃぅぇぉっゃゅょゎ
+ァィゥェォッャュョヮヵヶー
+（）＝［］＿｛｜｝～
+｢｣ｰ￣
+```
+
+Among those it leaves upright are `- — － ： ； ， ・ “ ” ＜ ＞`. A sign that is not among the 360 is not measured, and a stack is not reported for it.
+
+## 10. CJK
 
 No CJK font is bundled (Noto Sans CJK is ~35 MB per weight; bundling would triple package size). Behaviour by milestone:
 
 - **M1–M4:** Han/Hiragana/Katakana/Hangul/Bopomofo script runs are drawn with a font of the user's: one the workbook names (§1 steps 1 and 2), or else whichever has the characters (§6.4). `F-TXT-cjk` is then `rendered`. Runs that no font covers emit W5006 once per sheet and feature `F-TXT-cjk` status `unsupported` once per cell — at §6's opening cadence, so a cell a repeated title band draws on four pages is one occurrence; glyphs render as `.notdef`.
 - **Guidance (documented in user docs from M2):** place Noto Sans CJK (SC/TC/JP/KR as needed, OFL) in a folder and name it with `--fonts-dir`, or pass `--use-system-fonts` on a computer that has such fonts. The workbook need not name the font.
-- **M5:** hardened — deterministic per-script fallback chain configurable via `--fallback-font <script>=<family>` (FS-10), vertical CJK metrics honoured, CI corpus includes CJK workbooks.
+- **M5:** hardened — a fallback chain for each script that the user can set, `--fallback-font <script>=<family>` (FS-10), which is `F-TXT-fallback-config`; vertical CJK metrics honoured, CI corpus includes CJK workbooks.
 
 **Which of the user's fonts is asked first.** A Windows folder has a dozen fonts with Chinese characters, and the first by file name is Malgun Gothic, a Korean one. Excel has an order of its own, and it depends on the font the rest of the text is in:
 
@@ -566,7 +582,7 @@ same characters it would have got without it.
 | F-TXT-strike | Strikethrough | M1 |
 | F-TXT-vertical | Vertical stacked text (rotation 255) | M1 |
 | F-TXT-rtl | UAX#9 bidi + RTL alignment flip | M4 |
-| F-TXT-cjk | CJK rendering (user fonts; hardened chain) | M5 |
+| F-TXT-cjk | CJK rendering with a font of the user's | M1 |
 | F-TXT-fallback-config | Deterministic configurable fallback chain | M5 |
 | F-TXT-linebreak | UAX#14 line-break opportunities for wrapping | M1 |
 | F-TXT-subset | Deterministic glyph subsetting for embedding | M1 |
@@ -605,7 +621,7 @@ same characters it would have got without it.
 | TXT/default-row-height-excel-sweep | §5 derivation vs Excel (OPEN-2) | eight **Excel-authored** workbooks, Normal = Calibri at 8/9/10/11/12/14/18/24 pt, each stating its own `sheetFormatPr/@defaultRowHeight` — the oracle side of §5, not a parse fixture. Every reading is a whole number of device pixels at the authoring display's DPI (`ceilToTwip(N × 72/dpi)`); the eight SHA-256s are pinned in the probe record and asserted against the committed bytes |
 | TXT/vertalign-super-sub | §7 factors | glyph size = 2/3, baseline offsets per §7 in golden IR |
 | TXT/underline-variants | §8 all four kinds + strike | FillRect geometry matches the table formulas exactly, in a canonical golden op list: op order run-then-rules, the double's `+ 2t` gap, the 0.5 pt floor engaged at 5 pt with the strike beside it unfloored, the accounting spans equal to the supplied `CellContentSpan`, §7's reduced size and shifted baseline on a struck superscript, and OPEN-6's trailing space inside `wRun`. Ties to OPEN-5 and OPEN-6; listed under `F-TXT-underline` **and** `F-TXT-strike` |
-| TXT/vertical-255 | §9 stacking | per-cluster yBaseline pitch = lineHeightPt; centred x |
+| TXT/vertical-255 | §9 stacking | per-cluster yBaseline pitch = lineHeightPt; centred x; the signs Excel turns are held by `VerticalStackTests`, without a workbook |
 | TXT/rtl-detect-m1 | M1 bidi detection | W5005 present, F-TXT-rtl unsupported, dir=ltr |
 | TXT/cjk-detect | §10 detection | two sheets, all five scripts: W5006 once per **sheet**, F-TXT-cjk `unsupported` once per **cell** with the §10 detail, gid 0 glyphs, W5004 beside it; with a covering face in fonts-dir: real gids, no W5006, `rendered`. The face is a purpose-built fixture-local stand-in for the Noto guidance — a bundled or vendored CJK font is what §10 rules out |
 | TXT/cjk-fallback | §6.4 and §10 with a font folder, §1's collections | six cells in Calibri, which has none of the letters, and one `.ttc` of three fonts, the first of them without a letter: `客户价格表` is divided after its first character and stays with the second font; Japanese and Korean cells and one Chinese character between Latin text are drawn; the one character no font has is a box and its neighbours are not; `fonts.substitutions[]` and W5010 name the two fonts, `F-TXT-cjk` is `rendered` where all of a cell is drawn; without the folder the same workbook gives gid 0 and W5006 |
