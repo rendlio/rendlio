@@ -44,6 +44,7 @@ public sealed class StrictFormConversionTests
         ("officeDocument/2006/relationships/extended-properties", "officeDocument/relationships/extendedProperties"),
         ("officeDocument/2006/relationships/custom-properties", "officeDocument/relationships/customProperties"),
         ("officeDocument/2006/relationships", "officeDocument/relationships"),
+        ("officeDocument/2006/math", "officeDocument/math"),
         ("drawingml/2006/main", "drawingml/main"),
         ("drawingml/2006/spreadsheetDrawing", "drawingml/spreadsheetDrawing"),
         ("drawingml/2006/chart", "drawingml/chart"),
@@ -113,13 +114,15 @@ public sealed class StrictFormConversionTests
     /// <summary>
     /// The names alone, over workbooks that between them have every part we read: cells and styles, tables,
     /// conditional formats with their extensions, shapes, groups, pictures, charts, a sheet that is only a
-    /// chart, and a slicer, whose name in the report comes from the branch that is not taken.
+    /// chart, a slicer, whose name in the report comes from the branch that is not taken, embedded objects and
+    /// controls, whose shapes stand in a legacy drawing, and formulas in a text box.
     /// </summary>
     /// <param name="fixture">The workbook.</param>
     [Theory]
     [InlineData("CF/data-bar-x14")]
     [InlineData("CHT/chartsheet-chart")]
     [InlineData("CHT/title-legend-text")]
+    [InlineData("IMG/embedded-objects")]
     [InlineData("IMG/grouped-pictures")]
     [InlineData("IMG/svg-icons")]
     [InlineData("LAY/connectors")]

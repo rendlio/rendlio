@@ -60,6 +60,29 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
+    public void A_sheet_that_writes_its_columns_in_small_letters_is_the_same_sheet()
+    {
+        // §4.2: in either case, wherever a reference stands.
+        const string Body =
+            """
+            <dimension ref="B2:AB3"/><sheetData><row r="2"><c r="B2"><v>1</v></c><c r="AB2"><v>2</v></c></row></sheetData>
+            <mergeCells count="1"><mergeCell ref="B2:C3"/></mergeCells>
+            <hyperlinks><hyperlink ref="AB2" location="A1"/></hyperlinks>
+            """;
+        string small = new StringBuilder(Body).Replace("AB", "ab").Replace("B2", "b2").Replace("C3", "c3").ToString();
+
+        Sheet capitals = Run(Body).Only.Sheet;
+        WorksheetRunResult run = Run(small);
+
+        Columns(run, 2).ShouldBe([2, 28]);
+        run.Only.Sheet.Merges.ShouldBe(capitals.Merges);
+        run.Only.Sheet.Merges.ShouldHaveSingleItem();
+        run.Only.Sheet.Hyperlinks.ShouldBe(capitals.Hyperlinks);
+        run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem();
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Dollar_markers_in_a_cell_reference_are_accepted_and_discarded()
     {
         // §4.2: a cell address names a *fixed area*, and a fixed area does not move, so the

@@ -249,6 +249,42 @@ public sealed class EmbeddedObjectsConversionTests
         ];
     }
 
+    /// <summary>
+    /// Two conversions write the same bytes and say the same, also under a culture that writes numbers another
+    /// way or folds an <c>i</c> to another letter: the lengths, parts and colours of a legacy drawing are words
+    /// and numbers in plain text.
+    /// </summary>
+    /// <param name="format">The output format.</param>
+    /// <param name="culture">The second run's culture.</param>
+    [Theory]
+    [InlineData(OutputFormat.Pdf, "")]
+    [InlineData(OutputFormat.PdfA, "de-DE")]
+    [InlineData(OutputFormat.Pdf, "tr-TR")]
+    public void Every_run_writes_the_same_bytes_and_says_the_same(OutputFormat format, string culture)
+    {
+        using ConversionRunResult first = ConversionRun.Run(ConversionRun.Options(format: format), path: InputPath);
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            using ConversionRunResult second = ConversionRun.Run(ConversionRun.Options(format: format), path: InputPath);
+
+            second.Pdf.SequenceEqual(first.Pdf).ShouldBeTrue(culture);
+            Said(second).ShouldBe(Said(first), culture);
+            Said(first).ShouldNotBeEmpty();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        static string[] Said(ConversionRunResult run) =>
+        [
+            .. run.Report.Features.Select(static entry => $"{entry.Id} {entry.Status} {entry.Count} {entry.Detail} {string.Join(' ', entry.Locations)}"),
+            .. run.Report.Warnings.Select(static warning => $"{warning.Code} {warning.Message}"),
+        ];
+    }
+
     private static CompatibilityReport Diagnose() => ConversionEngine.Convert(
         ConversionRun.Request(InputPath, ConversionRun.Options()) with { Mode = ReportMode.Diagnose },
         WorkbookInspection.ForFile(InputPath, RecalcEngineSources.None),
