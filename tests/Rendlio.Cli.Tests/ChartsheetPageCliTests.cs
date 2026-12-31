@@ -178,6 +178,105 @@ public sealed class ChartsheetPageCliTests
             .ShouldContain("W4021");
     }
 
+    [Fact]
+    public void A_chart_of_a_kind_that_is_not_drawn_keeps_its_page_and_is_named()
+    {
+        // FS-03 §4.3: the page prints all the same, with its header and footer and an empty frame, and FS-05
+        // §12 says which chart is missing from it. A surface chart is of a kind that is not drawn yet.
+        using var workbook = new ScratchWorkbook(
+            Edited(File.ReadAllBytes(Input), "xl/charts/chart1.xml", "c:barChart", "c:surfaceChart"));
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(workbook.Path, output, CliGrammar.EmitIrOption, output.IrPath);
+
+        run.ExitCode.ShouldBe(UnsupportedContent, run.Diagnostics);
+        output.ShouldBeADocument();
+
+        JsonNode report = Report(output.ReportPath);
+        Rows(report).ShouldBe([("Data", true, 1), ("Chart", true, 1)]);
+        Feature(report, "F-CHT-other")["status"]!.GetValue<string>().ShouldBe("unsupported");
+        report["warnings"]!.AsArray()
+            .Single(static warning => warning!["code"]!.GetValue<string>() == "W4021")!["message"]!.GetValue<string>()
+            .ShouldContain("surfaceChart");
+
+        JsonNode page = Ir(output.IrPath)["pages"]!.AsArray()[1]!;
+        page["widthPt"]!.GetValue<double>().ShouldBe(792.0);
+        JsonArray ops = page["ops"]!.AsArray();
+        Kinds(ops).ShouldNotContain("fillPath");
+        ops.Where(static op => op!["op"]!.GetValue<string>() == "text")
+            .Select(static op => op!["unicode"]!.GetValue<string>())
+            .ShouldBe(["Chart", "Page 2 of 2"]);
+    }
+
+    [Fact]
+    public void An_object_beside_the_chart_is_named_once_and_alike_by_both_verbs()
+    {
+        // FS-03 §4.3 grades every frame of a chartsheet's drawing, so what grades a worksheet's frames says
+        // nothing of these: no F-LAY-shape and no F-LAY-smartart beside the F-LAY-chartsheet.
+        using var workbook = new ScratchWorkbook(Edited(
+            File.ReadAllBytes(Input),
+            "xl/drawings/drawing2.xml",
+            "</xdr:wsDr>",
+            Shape("Seen", string.Empty) + Shape("Unseen", " hidden=\"1\"") + Diagram("Diagram") + "</xdr:wsDr>"));
+
+        using var output = new DocumentOutput(Prefix);
+        Convert(workbook.Path, output).ExitCode.ShouldBe(UnsupportedContent);
+
+        using var diagnosed = new ReportFile(Prefix);
+        CliRun.Of(["sheets", CliGrammar.Diagnose, workbook.Path, CliGrammar.ReportOption, diagnosed.Path])
+            .ExitCode.ShouldBe(UnsupportedContent);
+
+        foreach (JsonNode report in new[] { Report(output.ReportPath), diagnosed.Read() })
+        {
+            JsonNode[] features = [.. report["features"]!.AsArray().Select(static entry => entry!)];
+            features.Select(static entry => entry["id"]!.GetValue<string>())
+                .Where(static id => id is "F-LAY-shape" or "F-LAY-smartart")
+                .ShouldBeEmpty();
+            features
+                .Where(static entry => entry["id"]!.GetValue<string>() == "F-LAY-chartsheet"
+                    && entry["status"]!.GetValue<string>() != "rendered")
+                .SelectMany(static entry => entry["locations"]!.AsArray(), static (entry, at) => (
+                    Status: entry["status"]!.GetValue<string>(),
+                    Object: at!["objectId"]!.GetValue<string>()))
+                .ShouldBe([("unsupported", "Seen"), ("unsupported", "Diagram"), ("skipped", "Unseen")], ignoreOrder: true);
+        }
+    }
+
+    [Fact]
+    public void A_workbook_of_nothing_but_a_chartsheet_is_a_document_of_one_page()
+    {
+        // No worksheet at all: there is a page, so FS-10 §2's "no sheet has printable content" is not said.
+        using var workbook = new ScratchWorkbook(Edited(
+            File.ReadAllBytes(Input),
+            "xl/workbook.xml",
+            "<sheet name=\"Data\" sheetId=\"1\" r:id=\"rId1\"/>",
+            string.Empty));
+        using var output = new DocumentOutput(Prefix);
+        CliRun run = Convert(workbook.Path, output);
+
+        run.ExitCode.ShouldBe(Warnings, run.Diagnostics);
+        output.ShouldBeADocument();
+        Rows(Report(output.ReportPath)).ShouldBe([("Chart", true, 1)]);
+    }
+
+    [Fact]
+    public void Two_runs_over_the_chartsheet_write_the_same_bytes()
+    {
+        using var first = new DocumentOutput(Prefix);
+        using var second = new DocumentOutput(Prefix);
+        Convert(Input, first, CliGrammar.DeterministicOption).ExitCode.ShouldBe(Warnings);
+        Convert(Input, second, CliGrammar.DeterministicOption).ExitCode.ShouldBe(Warnings);
+
+        File.ReadAllBytes(second.Path).ShouldBe(File.ReadAllBytes(first.Path));
+    }
+
+    /// <summary>A rectangle of 200 by 100 points in the drawing's own space.</summary>
+    private static string Shape(string name, string more) =>
+        $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="{name}"{more}/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>""";
+
+    /// <summary>A SmartArt frame of 200 by 100 points, without the parts it names.</summary>
+    private static string Diagram(string name) =>
+        $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="10" name="{name}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor>""";
+
     private static string Input => SheetExportFixtureRegeneration.FixtureFile(Fixture, "input.xlsx");
 
     private static CliRun Convert(string input, DocumentOutput output, params string[] options) =>
@@ -237,7 +336,14 @@ public sealed class ChartsheetPageCliTests
     /// here and never committed: the committed bytes are the ones desktop Excel was observed opening,
     /// and these are not.
     /// </remarks>
-    private static byte[] WithActiveTab(byte[] package, int activeTab)
+    private static byte[] WithActiveTab(byte[] package, int activeTab) => Edited(
+        package,
+        "xl/workbook.xml",
+        "<sheets>",
+        $"<bookViews><workbookView activeTab=\"{activeTab}\"/></bookViews><sheets>");
+
+    /// <summary>The package with every <paramref name="old"/> of one part replaced; the part must hold one.</summary>
+    private static byte[] Edited(byte[] package, string part, string old, string replacement)
     {
         using var stream = new MemoryStream();
         stream.Write(package);
@@ -245,23 +351,20 @@ public sealed class ChartsheetPageCliTests
 
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
         {
-            ZipArchiveEntry entry = archive.GetEntry("xl/workbook.xml")
-                ?? throw new InvalidOperationException("the fixture has no xl/workbook.xml");
+            ZipArchiveEntry entry = archive.GetEntry(part)
+                ?? throw new InvalidOperationException($"the fixture has no {part}");
 
-            string workbook;
+            string text;
             using (var reader = new StreamReader(entry.Open(), Encoding.UTF8))
             {
-                workbook = reader.ReadToEnd();
+                text = reader.ReadToEnd();
             }
 
-            string edited = workbook.Replace(
-                "<sheets>",
-                $"<bookViews><workbookView activeTab=\"{activeTab}\"/></bookViews><sheets>",
-                StringComparison.Ordinal);
-            edited.ShouldNotBe(workbook, "the fixture's workbook.xml has no <sheets> to splice before");
+            string edited = text.Replace(old, replacement, StringComparison.Ordinal);
+            edited.ShouldNotBe(text, $"the fixture's {part} has nothing to replace");
 
             entry.Delete();
-            ZipArchiveEntry replaced = archive.CreateEntry("xl/workbook.xml");
+            ZipArchiveEntry replaced = archive.CreateEntry(part);
             using var writer = new StreamWriter(replaced.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             writer.Write(edited);
         }

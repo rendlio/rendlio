@@ -285,6 +285,61 @@ public sealed class ChartsheetPageTests
     }
 
     [Fact]
+    public void A_first_page_number_on_a_chartsheet_counts_on_through_the_sheet_behind_it()
+    {
+        // Measured (§4.3): a chartsheet that comes first and states 7 reads "Page 7 of 2", and the worksheet
+        // behind it "Page 8 of 2".
+        HeaderFooter footer = HeaderFooter(string.Empty, "&CPage &P of &N");
+        Sheet chart = Chartsheet("Chart", 0, Frame(0, 0, 300, 200)) with
+        {
+            Print = new PrintSettings(
+                null,
+                PageSetupRun.EmptyPageSetup with { FirstPageNumber = 7, UseFirstPageNumber = true },
+                null,
+                null,
+                footer,
+                [],
+                []),
+        };
+        Sheet data = Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Data", index: 1) with
+        {
+            Print = new PrintSettings(null, null, null, null, footer, [], []),
+        };
+
+        LayoutResult result = Layout(Model(chart, data), new FillClipChartPainter());
+
+        result.Ir.Pages.Select(static page => string.Concat(
+                page.Ops.OfType<IrTextOp>().Select(static op => op.Unicode).Where(static text => text != "x")))
+            .ShouldBe(["Page 7 of 2", "Page 8 of 2"]);
+    }
+
+    [Theory]
+    [InlineData(0, "Odd")]
+    [InlineData(1, "Even")]
+    public void The_even_header_of_a_chartsheet_stands_on_an_even_page_of_the_document(int index, string header)
+    {
+        // Measured (§4.3): under differentOddEven a chartsheet that is page 2 prints its even header.
+        Sheet chart = Chartsheet("Chart", index, Frame(0, 0, 300, 200)) with
+        {
+            Print = new PrintSettings(
+                null,
+                null,
+                null,
+                null,
+                new HeaderFooter(null, true, null, null, "&COdd", null, "&CEven", null, null, null),
+                [],
+                []),
+        };
+        Sheet data = Of([PlainRow(1, TestSheets.Text("A1", "x"))], name: "Data", index: 1 - index);
+
+        LayoutResult result = Layout(
+            index == 0 ? Model(chart, data) : Model(data, chart),
+            new FillClipChartPainter());
+
+        result.Ir.Pages[index].Ops.OfType<IrTextOp>().ShouldHaveSingleItem().Unicode.ShouldBe(header);
+    }
+
+    [Fact]
     public void The_print_titles_of_a_sheet_behind_a_chartsheet_repeat_on_that_sheet()
     {
         // The name's localSheetId counts every sheet of the workbook, the chartsheet too. Excel 16.0.20625
