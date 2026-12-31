@@ -331,6 +331,29 @@ public sealed class ShapeFrameTextPlanTests
         LayoutReport.Seal(report).Feature(Features.F_LAY_Textbox, FeatureStatus.Rendered).ShouldNotBeNull();
     }
 
+    /// <summary>
+    /// §10.1: the ink says which pages hold a frame, and a clip takes from it what it cuts and no more. A text
+    /// that is cut at its sides alone still runs out of the shape below, and one that is cut above and below ends
+    /// at the shape, also where a line's room begins above it.
+    /// </summary>
+    [Fact]
+    public void The_ink_of_a_clipped_text_ends_where_the_clip_cuts()
+    {
+        IrRect Ink(TextOverflow down, TextOverflow across) => Plan(TextBox(Body(
+                BodyProperties.Default with { TopInset = 0, Wrap = TextWrap.None, VerticalOverflow = down, HorizontalOverflow = across },
+                [.. Enumerable.Repeat(Paragraph(null, Run("a line that is wider than its shape")), 5)])))
+            .ShouldNotBeNull().Ink.ShouldNotBeNull();
+
+        IrRect sides = Ink(TextOverflow.Overflow, TextOverflow.Clip);
+        (sides.X + sides.W).ShouldBe(100.0, Tolerance);
+        (sides.Y + sides.H).ShouldBeGreaterThan(60.0);
+
+        IrRect ends = Ink(TextOverflow.Clip, TextOverflow.Overflow);
+        ends.Y.ShouldBe(0.0, Tolerance);
+        (ends.Y + ends.H).ShouldBeLessThanOrEqualTo(50.0);
+        (ends.X + ends.W).ShouldBeGreaterThan(120.0);
+    }
+
     /// <summary>A tier-1 <c>rect</c>.</summary>
     private static ShapeGeometry Rect { get; } = new ShapeGeometry.Preset("rect", []);
 

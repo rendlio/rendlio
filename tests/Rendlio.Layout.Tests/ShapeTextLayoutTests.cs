@@ -655,6 +655,7 @@ public sealed class ShapeTextLayoutTests
         double pitch = 1.5 * LineHeight11;
 
         Kept(2.0 * LineHeight11, null).ShouldBe(2);
+        Kept((2.0 * LineHeight11) - 0.005, null).ShouldBe(2, "Excel allows about a hundredth of a point");
         Kept((2.0 * LineHeight11) - 0.02, null).ShouldBe(1);
         Kept(pitch + (0.75 * pitch) + (Descent * 11.0), wide).ShouldBe(2);
         Kept(pitch + (0.75 * pitch) + (Descent * 11.0) - 0.02, wide).ShouldBe(1);
