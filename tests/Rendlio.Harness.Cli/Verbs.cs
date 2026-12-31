@@ -23,16 +23,10 @@ internal sealed record VerbOption(string Name, OptionArity Arity, bool Required)
 /// <param name="Name">The verb.</param>
 /// <param name="Options">Its options, in the order §7 writes them.</param>
 /// <param name="Effect">§7's "Effect" cell, shortened to one line of usage text.</param>
-/// <param name="Implemented">
-/// Whether this build can carry the verb out. An unimplemented verb still parses and routes — it
-/// exits 2 with a message naming itself — so that the grammar is settled once, here, rather than
-/// grown a verb at a time by whichever change lands next.
-/// </param>
 internal sealed record Verb(
     string Name,
     IReadOnlyList<VerbOption> Options,
-    string Effect,
-    bool Implemented)
+    string Effect)
 {
     /// <summary>
     /// Options of which a command line must give exactly one — FS-13 §7's <c>(a | b)</c>, as data.
@@ -260,34 +254,29 @@ internal static class Verbs
         new(
             ValidateVerb,
             [],
-            "Validate all meta.yaml sidecars and tier rules (FS-13 §1.3).",
-            Implemented: true),
+            "Validate all meta.yaml sidecars and tier rules (FS-13 §1.3)."),
         new(
             IntakeVerb,
             [
                 new(StagingOption, OptionArity.Single, Required: false),
                 new(ReportOption, OptionArity.Single, Required: false),
             ],
-            "Run the intake procedure over a corpus tree, or sweep an operator staging tree (FS-13 §1.5).",
-            Implemented: true),
+            "Run the intake procedure over a corpus tree, or sweep an operator staging tree (FS-13 §1.5)."),
         new(
             CoverageVerb,
             [new(ReportOption, OptionArity.Single, Required: false)],
-            "Feature-tag coverage matrix + gap report (FS-13 §1.7).",
-            Implemented: true),
+            "Feature-tag coverage matrix + gap report (FS-13 §1.7)."),
         new(
             OracleExportVerb,
             [new(BuildOption, OptionArity.Single, Required: false)],
-            "Drive the rig runner for files lacking oracles under the pinned build (FS-13 §2.2).",
-            Implemented: true),
+            "Drive the rig runner for files lacking oracles under the pinned build (FS-13 §2.2)."),
         new(
             RebaselineVerb,
             [
                 new(OldOption, OptionArity.Single, Required: true),
                 new(NewOption, OptionArity.Single, Required: true),
             ],
-            "Oracle-vs-oracle diff + review report (FS-13 §2.4).",
-            Implemented: true),
+            "Oracle-vs-oracle diff + review report (FS-13 §2.4)."),
         new(
             ScoreVerb,
             [
@@ -300,16 +289,14 @@ internal static class Verbs
             ],
             "Steps 1-6 for the given files (FS-13 §3) and the page-1 table (§3.2); --table also writes it to a"
                 + " directory, --against compares with the one an earlier run left in a directory and not with the"
-                + " published one, --no-worse fails only when a file is worse than in the table compared with.",
-            Implemented: true),
+                + " published one, --no-worse fails only when a file is worse than in the table compared with."),
         new(
             PageCountVerb,
             [
                 new(IdsOption, OptionArity.List, Required: false),
                 new(ProfileOption, OptionArity.Single, Required: false),
             ],
-            "Step 3's per-sheet page-count compare, render only, no rasterisation (FS-13 §3).",
-            Implemented: true),
+            "Step 3's per-sheet page-count compare, render only, no rasterisation (FS-13 §3)."),
         new(
             RunVerb,
             [
@@ -317,21 +304,18 @@ internal static class Verbs
                 new(SmokeOption, OptionArity.Flag, Required: false),
             ],
             "Full corpus (--nightly, FS-13 §4.2) or the smoke set (--smoke, §4.1), both profiles,"
-                + " gate evaluation.",
-            Implemented: true)
+                + " gate evaluation.")
         {
             ExactlyOneOf = [NightlyOption, SmokeOption],
         },
         new(
             CompetitorsVerb,
             [new(NameOption, OptionArity.Single, Required: false)],
-            "Competitor runs (FS-13 §6).",
-            Implemented: true),
+            "Competitor runs (FS-13 §6)."),
         new(
             ExportBenchmarksVerb,
             [],
-            "Aggregate to data/benchmarks/ (FS-13 §5).",
-            Implemented: true),
+            "Aggregate to data/benchmarks/ (FS-13 §5)."),
         new(
             BatteryVerb,
             [
@@ -348,8 +332,7 @@ internal static class Verbs
             ],
             "Local fidelity battery over a directory of third-party workbooks (FS-13 §1.8):"
                 + " --plan mints the ledger, --score runs §3 steps 1-6, --aggregate composes the"
-                + " counts.",
-            Implemented: true)
+                + " counts.")
         {
             // The three modes are `run`'s exclusive group one verb over, and for its reason: a line
             // giving none of them has not said which of §1.8's three steps it is, and a line giving
@@ -366,8 +349,7 @@ internal static class Verbs
             ],
             "Render the committed corpus sample under PdfProfile.PdfA2b for tools/verapdf-gate"
                 + " (FS-07 §7); --out defaults to artifacts/pdf-a2b-corpus and --profile to"
-                + " ofl-only.",
-            Implemented: true),
+                + " ofl-only."),
     ];
 
     /// <summary>The verb of that name, or null.</summary>

@@ -331,12 +331,6 @@ public sealed class OracleExportTests
     }
 
     [Fact]
-    public void The_verb_is_implemented_and_routes_to_the_queue()
-    {
-        Verbs.Find("oracle-export")!.Implemented.ShouldBeTrue();
-    }
-
-    [Fact]
     public void The_committed_repo_resolves_its_pin_and_stops_at_the_corpus_it_does_not_have()
     {
         // The one test here that reads the committed configuration, and the message an operator

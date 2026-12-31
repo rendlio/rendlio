@@ -89,10 +89,7 @@ internal static class FuzzTargets
             // because FuzzTarget requires every target to name its own. FS-02 answers hostile input
             // by returning — §5 step 6's W2101 and the substituted General program, §4's 255-unit
             // limit under W2109 — so there is no refusal left for the FS to declare, and every
-            // exception out of Compile or Format is a finding. The set held one entry while the
-            // renderers were landing a section kind at a time (the engine's staged
-            // NotImplementedException); the front's closing work item retired that throw and this
-            // tolerance together.
+            // exception out of Compile or Format is a finding.
             isDeclaredRefusal: static _ => false),
 
         new FuzzTarget(

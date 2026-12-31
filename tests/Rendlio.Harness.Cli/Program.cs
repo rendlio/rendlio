@@ -180,16 +180,6 @@ internal static class Program
             return ExitInfrastructure;
         }
 
-        if (!invocation.Verb.Implemented)
-        {
-            // Parsed and routed, so the grammar of FS-13 §7 is answerable today even where the work
-            // behind a verb is not. Exit 2 rather than a usage error: the command was correct.
-            stderr.WriteLine(
-                "harness " + invocation.Verb.Name + ": not implemented in this build. "
-                    + invocation.Verb.Effect);
-            return ExitInfrastructure;
-        }
-
         // FS-13 §1.6's mode, decided once and before any verb runs: which world this run is in is
         // not a per-verb question, and a verb that resolved it for itself would be a verb that could
         // resolve it differently. A config naming a machine whose store is not there is an
@@ -249,9 +239,9 @@ internal static class Program
             Verbs.PdfaSampleVerb =>
                 PdfaSample(invocation, repoRoot, config.Config, roots, policy, stdout, stderr),
 
-            // Unreachable: the Implemented gate above answers every other verb of the table. Kept
-            // rather than defaulted to one of the three, because a verb that quietly ran a different
-            // verb's work is a worse failure than a run that says it does not know what to do.
+            // Unreachable while every row of the table has its route above. Kept rather than defaulted
+            // to one of them: a verb that quietly ran a different verb's work is a worse failure than
+            // a run that says it does not know what to do.
             _ => Unroutable(invocation.Verb.Name, stderr),
         };
     }
@@ -259,7 +249,7 @@ internal static class Program
     private static int Unroutable(string verb, TextWriter stderr)
     {
         stderr.WriteLine(
-            "harness " + verb + ": FS-13 §7 declares this verb implemented, but this build has no"
+            "harness " + verb + ": FS-13 §7 has this verb, but this build has no"
                 + " route for it. That is a defect in tests/Rendlio.Harness.Cli/Verbs.cs.");
         return ExitInfrastructure;
     }
@@ -1197,7 +1187,7 @@ internal static class Program
         foreach (Verb verb in Verbs.All)
         {
             writer.WriteLine("  " + verb.Usage);
-            writer.WriteLine("      " + verb.Effect + (verb.Implemented ? string.Empty : " NOT IMPLEMENTED."));
+            writer.WriteLine("      " + verb.Effect);
         }
 
         writer.WriteLine();

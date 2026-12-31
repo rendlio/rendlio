@@ -261,12 +261,11 @@ public sealed class SectionSelectionTests
         // Keeping the second `@` in the list would make it 1.3's "first later unconditional
         // section" and render the value through it. 1234.5 is the first entry of `Rendlio.Fuzz`'s
         // five-value battery on purpose: the `NumberFormatParser` target declares no refusal at all
-        // (it declared only the engine's staged NotImplementedException before the FS-02 front's
-        // closing work item retired that), so the InvalidOperationException this shape used to raise
+        // and the InvalidOperationException this shape used to raise
         // was — and would still be — an undeclared escape, a nightly `NumberFormatParse` crash
         // waiting on a corpus seed. The target formats whatever the fuzzer hands it and pins no
         // code of its own; what pins one is its unit test, and this is the code
-        // `NumberFormatParserTargetTests.No_staged_format_path_is_reachable_from_the_engine_any_more`
+        // `NumberFormatParserTargetTests.No_section_kind_throws_out_of_the_engine`
         // carries — because that test formats only 1234.5, at which no sign discriminates the two
         // readings and only a condition routes a value to a text section.
         FormatResult result = Render("[<0]0;@;@", 1234.5);

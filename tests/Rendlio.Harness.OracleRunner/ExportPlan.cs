@@ -192,12 +192,6 @@ internal static class RunnerCommandLine
 /// started: the §2.3 baseline, the queue, and where each export goes.
 /// </summary>
 /// <param name="Baseline">The build and channel these exports are attributed to.</param>
-/// <param name="Tree">
-/// Absolute path of the PUBLIC tier's <c>&lt;oracle&gt;/&lt;build&gt;-&lt;channelCode&gt;/</c>. A
-/// store entry's own destination is <see cref="ExportItem.PdfPath"/>'s and hangs off the store
-/// instead (FS-13 <c>OPEN-16</c>), so this is one of the trees a plan may write into and not
-/// necessarily the only one.
-/// </param>
 /// <param name="BaselineDirectory">
 /// Every tree the queue is written into and no other, named the way a diagnostic names them: the
 /// public one, the store's, or both — whichever the queue is actually bound for. An empty queue
@@ -214,7 +208,6 @@ internal static class RunnerCommandLine
 /// </remarks>
 internal sealed record ExportPlan(
     OracleBaseline Baseline,
-    string Tree,
     string BaselineDirectory,
     int CorpusEntries,
     IReadOnlyList<ExportItem> Queue,
@@ -513,7 +506,6 @@ internal sealed record ExportPlan(
         return new Result(
             new ExportPlan(
                 target,
-                tree,
                 baselineDirectory,
                 backlog.Count,
                 queue,

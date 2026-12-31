@@ -404,23 +404,15 @@ public sealed class CjkEraDetectFixtureTests
         }
 
         // The sweep is only evidence if it swept: an empty Families would make every assertion
-        // above vacuous and the theory would still be green. An equality on both counts rather
-        // than a floor on the second, now that nothing can skip a combination — the floor was
-        // there because a staged renderer used to return early, and the FS-02 front's closing work
-        // item retired the last of those throws.
+        // above vacuous and the theory would still be green. An equality on both counts, because
+        // nothing can skip a combination.
         swept.ShouldBe(Families.Length * 2);
         formatted.ShouldBe(swept * Values.Length);
     }
 
     /// <summary>Formats one swept combination.</summary>
     /// <remarks>
-    /// This used to catch a <see cref="NotImplementedException"/> and return null for it, then
-    /// classify the message and the program's section kinds to establish that the throw really was
-    /// one of the four staged renderers rather than a defect wearing a staged message. Every one of
-    /// those renderers landed and the FS-02 front's closing work item removed the engine's staged
-    /// throw with them, so there is nothing left to classify: no combination can return early any
-    /// more, which is why the sweep's own count is now an equality. A throw here is an escape and
-    /// fails the theory, which is the only outcome the sweep was ever looking for.
+    /// A throw here is an escape and fails the theory: that is the only outcome the sweep looks for.
     /// </remarks>
     /// <param name="engine">The engine.</param>
     /// <param name="compiled">The compiled program.</param>

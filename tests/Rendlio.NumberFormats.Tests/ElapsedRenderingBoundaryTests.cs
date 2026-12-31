@@ -52,13 +52,9 @@ public sealed class ElapsedRenderingBoundaryTests
                         CompiledFormat compiled =
                             engine.Compile(code, CultureSpec.EnUs, date1904, Palette);
 
-                        // Uncaught, deliberately. §8's scientific and §9's fraction renderings were
-                        // the two the FS-02 front had not landed when this sweep was written, and a
-                        // composition reaches one of them whenever the section §6 selects carries
-                        // no elapsed token — `[h];0E+0` on a negative value is the shape. Both have
-                        // landed, and the front's closing work item removed the engine's staged
-                        // throw with them, so a NotImplementedException here is no longer a
-                        // tolerated outcome to classify: it is an escape, and it fails the sweep.
+                        // Uncaught, deliberately: a composition reaches §8's or §9's rendering whenever the
+                        // section §6 selects carries no elapsed token — `[h];0E+0` on a negative value is
+                        // the shape — and a throw out of any of them fails the sweep.
                         FormatResult result = engine.Format(CellValue.ForNumber(value), compiled);
 
                         result.Segments.ShouldNotBeNull(code);

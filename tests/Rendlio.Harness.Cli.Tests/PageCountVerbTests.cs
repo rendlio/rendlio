@@ -270,7 +270,6 @@ public sealed class PageCountVerbTests
         // table rather than from a per-verb branch in the parser.
         Verb verb = Verbs.Find(Verbs.PageCountVerb).ShouldNotBeNull();
 
-        verb.Implemented.ShouldBeTrue();
         verb.Options.Single(option => option.Name == Verbs.ProfileOption).Required.ShouldBeFalse();
         verb.Options.Single(option => option.Name == Verbs.IdsOption).Arity.ShouldBe(OptionArity.List);
         verb.ExactlyOneOf.ShouldBeEmpty();

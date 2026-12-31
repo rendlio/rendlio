@@ -18,14 +18,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// answer is stated as one rule: a number, a date, a boolean and an error are hashed, a text and a
 /// blank are not.</para>
 /// <para><b>What this covers, and what it cannot.</b> It is a drift check over what exists, not a
-/// completeness certificate. Every one of FS-02 §5's eight section kinds renders today:
-/// <see cref="SectionKind.Scientific"/> (§8) and <see cref="SectionKind.Fraction"/> (§9) were the
-/// last two staged, and RE-132 landed them on the base this branch was rebased onto — which also
-/// removed the engine test this paragraph used to cite for the boundary, there being no staged
-/// rendering left for it to pin. So the staged list in
-/// <see cref="The_audit_covers_every_section_kind_that_renders_today"/> is empty and every kind
-/// has a Ledger row. What the audit still cannot do is certify completeness: it reads the sites
-/// this module constructs, and the front's closing work item re-audits the whole ledger.</para>
+/// completeness certificate. Every one of FS-02 §5's eight section kinds renders and has a Ledger row;
+/// what the audit cannot do is certify completeness, because it reads only the sites this module
+/// constructs.</para>
 /// </remarks>
 public sealed class HashEligibilityAuditTests
 {
@@ -180,10 +175,7 @@ public sealed class HashEligibilityAuditTests
             CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
             foreach (CellValue value in SweepValues)
             {
-                // Nothing is skipped any more. This used to swallow a NotImplementedException
-                // and count it as staged, which was the one way the sweep could pass while
-                // asserting almost nothing; §8 and §9 landing removed the last kind that threw, so
-                // a throw here is a failure now and is meant to be.
+                // Nothing is skipped: a combination that throws fails here.
                 FormatResult result = engine.Format(value, compiled);
 
                 result.NumericHashEligible.ShouldBe(
@@ -195,28 +187,16 @@ public sealed class HashEligibilityAuditTests
             }
         }
 
-        // Non-vacuity, and an equality rather than a floor now that the sweep cannot skip a
-        // combination: the count that proves it ran is the whole cross product, and written this
-        // way it stays right as either list grows.
+        // An equality rather than a floor: the sweep ran when it read the whole cross product.
         audited.ShouldBe(SweepCodes.Count * SweepValues.Count);
     }
 
     [Fact]
     public void The_audit_covers_every_section_kind_that_renders_today()
     {
-        // The scope statement, in the code rather than in a commit message. All eight of FS-02
-        // §5's section kinds render and are audited above, so `staged` is empty. Scientific and
-        // Fraction were the last two in it, and RE-132 landed §8 and §9 on the base this branch
-        // was rebased onto — a base after RE-134's §10.5 had moved Elapsed the same way. Each
-        // moved here rather than being deleted from the partition: every kind's representative
-        // code is among SweepCodes, so the sweep above reads its outputs against §17 rule 1's
-        // biconditional, and the Ledger's row pins the class the biconditional alone cannot —
-        // Number satisfies it as well as Date does.
-        //
-        // The empty list stays rather than going with them. It is one half of a partition over
-        // SectionKind, and the assertion below is what a ninth kind added later fails, being in
-        // neither. The front's closing work item re-audits the whole set.
-        SectionKind[] staged = [];
+        // Every kind's representative code is among SweepCodes, so the sweep above reads its outputs
+        // against §17 rule 1's biconditional, and the Ledger's row pins the class the biconditional alone
+        // cannot: Number satisfies it as well as Date does. A ninth kind added later fails here.
         SectionKind[] audited =
         [
             SectionKind.Number,
@@ -229,32 +209,11 @@ public sealed class HashEligibilityAuditTests
             SectionKind.Text,
         ];
 
-        // Every kind FS-02 §5 declares is in exactly one of the two lists, so a ninth kind added
-        // later cannot slip past this audit unnoticed.
-        audited.Concat(staged).Order().ShouldBe(Enum.GetValues<SectionKind>().Order());
-        audited.Intersect(staged).ShouldBeEmpty();
+        audited.Order().ShouldBe(Enum.GetValues<SectionKind>().Order());
 
+        // The list is stated to the engine and not only to a reader: each kind is what its code compiles
+        // to, and it renders.
         var engine = new NumberFormatEngine();
-        foreach (SectionKind kind in staged)
-        {
-            CompiledFormat compiled = engine.Compile(
-                CodeOf(kind),
-                CultureSpec.EnUs,
-                date1904: false,
-                Palette);
-
-            compiled.Sections[0].Kind.ShouldBe(kind);
-            Should.Throw<NotImplementedException>(
-                () => engine.Format(CellValue.ForNumber(1.5), compiled),
-                customMessage: kind.ToString());
-        }
-
-        // The same partition in the other direction, which is the one that was open. `staged` is
-        // held against the engine by the loop above; `audited` was only a list, so a kind moved
-        // here early — in anticipation of §8 or §9, the way Elapsed was moved once §10.5 really
-        // had landed — would make this file's scope note claim coverage the audit does not have.
-        // That is the one thing this child is told not to do, and RE-139's closing re-audit reads
-        // this note, so the list is stated to the engine and not only to a reader.
         foreach (SectionKind kind in audited)
         {
             CompiledFormat compiled = engine.Compile(
@@ -268,23 +227,17 @@ public sealed class HashEligibilityAuditTests
                 () => engine.Format(CellValue.ForNumber(1.5), compiled),
                 customMessage: $"FS-02 §5's {kind} sections are named audited above, so this file "
                     + $"claims their outputs are read against §17 rule 1 — and '{CodeOf(kind)}' is "
-                    + "one of them. A kind whose rendering still throws belongs in `staged`.");
+                    + "one of them.");
         }
     }
 
     [Fact]
     public void Every_section_kind_that_renders_today_has_a_Ledger_row_naming_it()
     {
-        // The other half of the protocol the test above states in words — a kind that leaves the
-        // staged list "gains a Ledger row" — which until now nothing enforced. The omission is not
-        // hypothetical: RE-134 landed §10.5 on the base this branch was rebased onto, Elapsed left
-        // `staged` in one commit and its Ledger row arrived in the next, and only the row pins the
-        // class — the sweep's biconditional is satisfied by class Number just as well.
-        //
-        // Derived from the engine rather than from that test's two lists, so this is a second
-        // opinion on the partition and not a restatement of it: a kind renders when Format does not
-        // throw for its representative code, and it is covered when some Ledger row compiles to a
-        // program carrying a section of that kind.
+        // Only the row pins the class: the sweep's biconditional is satisfied by class Number just as
+        // well. Derived from the engine rather than from the list above, so this is a second opinion on
+        // it: a kind renders when Format does not throw for its representative code, and it is covered when
+        // some Ledger row compiles to a program carrying a section of that kind.
         var engine = new NumberFormatEngine();
 
         HashSet<SectionKind> covered = [];
@@ -307,19 +260,7 @@ public sealed class HashEligibilityAuditTests
 
             compiled.Sections[0].Kind.ShouldBe(kind);
 
-            Exception? thrown = Record.Exception(
-                () => engine.Format(CellValue.ForNumber(1.5), compiled));
-            if (thrown is NotImplementedException)
-            {
-                // Staged, so no row is owed — the test above is what holds that boundary. Stated
-                // one-directionally on purpose: "renders implies a row" is the protocol, and the
-                // converse would red-flag a row whose code merely carries a staged section
-                // somewhere without selecting it. Unreachable since §8 and §9 landed, and kept
-                // for the next kind FS-02 stages rather than deleted: the protocol is the test.
-                continue;
-            }
-
-            thrown.ShouldBeNull(kind.ToString());
+            Should.NotThrow(() => engine.Format(CellValue.ForNumber(1.5), compiled), kind.ToString());
             covered.ShouldContain(
                 kind,
                 customMessage: $"FS-02 §5's {kind} sections render, so the Ledger owes them a row "

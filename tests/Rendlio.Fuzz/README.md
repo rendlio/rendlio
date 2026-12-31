@@ -55,10 +55,7 @@ FS-02 answers hostile input by returning — §5 step 6 records a W2101 and subs
 `General` program, §4's 255-unit limit is the same shape under W2109 — so a seed's hostility shows up
 in `CompiledFormat.Diagnostics`, not in an exception, and `NumberFormatParserTargetTests` is where
 each seed is pinned to the code it reaches. Third, and following from that, it is the one target
-whose declared-refusal set is **empty**: the set held a single entry while the FS-02 front was
-landing one section kind at a time — the engine's staged `NotImplementedException`, matched on its
-message so the bare type stayed a finding — and the front's closing work item retired that throw and
-the tolerance together. One iteration still drives all five of FS-01 §4.3's value kinds against the
+whose declared-refusal set is **empty**. One iteration still drives all five of FS-01 §4.3's value kinds against the
 same compiled program, so format-side coverage is not bought one value kind per input.
 
 **The input of a part target is one part, and what is read is a workbook.** `SmallWorkbook` holds one
@@ -89,7 +86,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 |---|---|
 | `OoxmlPackage`, `PackageParts`, the seven part targets, `ChartXml`, `SvgTranslate` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
 | `TableXml` and `PivotTableXml` | the same, plus `XmlException` — FS-01 §1.4's W1005, which the guarded reader rethrows unwrapped to keep the parse location, and which `PartReader` turns into the code everywhere else |
-| `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. The set held FS-02's staged-path `NotImplementedException` until the front landed its last renderer; `Compile` already threw for no input at all |
+| `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. |
 | `PngDecode`, `BmpDecode`, `GifDecode`, `TiffDecode` | `InvalidDataException`, and nothing else. Each decoder restates every refusal — its own structural rules, the pixel cap and the inflater's — as that one type with the chunk, header, block or tag named, so there is no framework exception left to tolerate beside it |
 | `ImageHeader` | **nothing.** `TryRead`'s contract is that it never throws, because FS-12 §11.2 calls it on unvalidated bytes before any decode |
 

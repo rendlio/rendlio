@@ -21,12 +21,9 @@ namespace Rendlio.Fuzz;
 /// than by throwing. FS-02 §5 step 6 records a W2101 <see cref="FormatDiagnostic"/> and substitutes
 /// the compiled General program on any grammar violation, and §4's 255-unit limit is the same shape
 /// under W2109 — so this target's declared-refusal set is **empty**, and a seed's hostility is read
-/// off <see cref="CompiledFormat.Diagnostics"/> rather than off an exception type. It held one
-/// entry while FS-02's renderers were landing one section kind at a time: a
-/// <see cref="NotImplementedException"/> whose message carried the engine's staged-path marker. The
-/// front's closing work item retired the last of those throws and this tolerance with them, which
-/// is the end state FS-02 §5's "never an exception" contract describes — every exception out of
-/// <c>Compile</c> or <c>Format</c> is now a finding, with nothing in front of it.</para>
+/// off <see cref="CompiledFormat.Diagnostics"/> rather than off an exception type. That is FS-02 §5's
+/// "never an exception" contract: every exception out of <c>Compile</c> or <c>Format</c> is a
+/// finding.</para>
 /// <para><strong>The byte → string decode is part of the target.</strong> AFL delivers bytes;
 /// FS-02 takes a <see cref="string"/>, which in .NET is a sequence of UTF-16 code units with no
 /// well-formedness guarantee. <see cref="Decode"/> is therefore a reinterpretation rather than a
@@ -116,10 +113,8 @@ internal static class NumberFormatParse
         CompiledFormat program = engine.Compile(formatCode, CultureSpec.EnUs, date1904: false, palette);
         Observe(program.Diagnostics);
 
-        // FS-01 §4.3's five value kinds, formatted with nothing caught around them. §8, §9, §10 and
-        // §10.5 were the last staged section kinds; all of them landed, the engine's staged throw
-        // went with the front's closing work item, and the tolerance that used to wrap this loop
-        // went with it. Nothing is lost by removing it: the one throw that WAS ever reachable here
+        // FS-01 §4.3's five value kinds, formatted with nothing caught around them. The one throw that
+        // was ever reachable here
         // — a second text section reaching the dispatch fallback, because only the FIRST left §6's
         // positional list — was `main`'s RE-309, and it escaped as an InvalidOperationException the
         // tolerance never covered anyway. The battery below holds no negative and no zero, so the

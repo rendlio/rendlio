@@ -68,53 +68,6 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void Twelve_verbs_are_implemented_in_this_build()
-    {
-        // Named rather than counted: which twelve is the fact a reader wants, and a count would stay
-        // green while a verb quietly swapped places with another. Asserted rather than derived, so
-        // that flipping `Implemented` is a diff a reviewer sees.
-        //
-        // `competitors` is implemented in the sense the other eleven are — it parses, routes, and
-        // carries FS-13 §6 out to the end. What it will not do while tools/competitors.lock.json
-        // pins nothing is run a competitor, and that refusal is the verb working (FS-13 OPEN-6);
-        // CompetitorVerbTests holds both halves. `run` is the same shape against RUBRIC §12's blank
-        // signatures, through the scoring legs it is made of — RunVerbTests holds both of its — and
-        // `export-benchmarks` is that shape one section over: it carries FS-13 §5 out to the end and
-        // refuses a run tree while §12 is unsigned, which ExportBenchmarksVerbTests holds both
-        // halves of.
-        //
-        // Every row of the table is `Implemented` as of this change, and this row is what says so.
-        // There is no companion list of unimplemented verbs to cross-check it against any more, and
-        // none is needed: FS-13 §7 settles the grammar and lets a verb enter its table "only by an
-        // edit to this table in the change that implements it", so a twelfth verb arrives already
-        // implemented and `Implemented: false` cannot recur without that FS edit. The table itself
-        // is pinned by The_verb_table_is_exactly_the_twelve_verbs_fs13_names above.
-        //
-        // `pdfa-sample` is the twelfth and is the same shape a third way over: it carries FS-07 §7's
-        // corpus half out to the end and refuses a tree that does not hold every id
-        // spec/corpus-sample.json names, which PdfaSampleVerbTests holds both halves of. Its
-        // precondition is the corpus rather than a rule, so it is the one row here whose refusal a
-        // signed rubric and a pinned oracle build would not move.
-        Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name)
-            .ShouldBe(
-                [
-                    "validate",
-                    "intake",
-                    "coverage",
-                    "oracle-export",
-                    "rebaseline",
-                    "score",
-                    "pagecount",
-                    "run",
-                    "competitors",
-                    "export-benchmarks",
-                    "battery",
-                    "pdfa-sample",
-                ],
-                ignoreOrder: false);
-    }
-
-    [Fact]
     public void Help_writes_the_grammar_to_stdout_and_exits_zero()
     {
         ToolRun run = TestCorpus.Run("--help");

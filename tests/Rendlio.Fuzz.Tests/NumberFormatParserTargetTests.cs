@@ -557,12 +557,6 @@ public class NumberFormatParserTargetTests
         // substituted General program, §4's 255-unit limit under W2109 — so every exception out of
         // Compile or Format is a finding with nothing in front of it. The set is not merely unused;
         // it is empty, and those differ. An unused set still absorbs the day something reaches it.
-        //
-        // It held exactly one entry while the renderers were landing a section kind at a time: a
-        // NotImplementedException carrying NumberFormatEngine's staged marker, re-anchored twice as
-        // §8 and then §10.5 landed. The front's closing work item retired the engine's throw and
-        // this tolerance together, so the FIRST case below is the one that changed — it read
-        // ShouldBeTrue until then.
         FuzzTarget target = Target();
 
         target.Declares(new NotImplementedException(
@@ -580,14 +574,11 @@ public class NumberFormatParserTargetTests
     }
 
     [Fact]
-    public void No_staged_format_path_is_reachable_from_the_engine_any_more()
+    public void No_section_kind_throws_out_of_the_engine()
     {
         // This is the premise the empty declared set above rests on: §7, §8, §9, §10, §11, §12 and
         // §13 have all landed, so no section kind makes the engine throw at all — which is what
-        // makes "declare nothing" safe rather than reckless. Two rebases re-anchored this test on a
-        // kind that had not landed yet (§8, then §10.5); the third had nowhere left to move it, and
-        // the front's closing work item retired the tolerance instead. The test outlives it: with
-        // nothing absorbed, an escape here is now a finding rather than a tolerated return.
+        // makes "declare nothing" safe rather than reckless: an escape here is a finding.
         //
         // One single-section code per kind §6 can select, and then `[<0]0;@;@`, which is not one of
         // those and is here for the opposite reason. A text-ONLY code is still left out on purpose
@@ -620,8 +611,8 @@ public class NumberFormatParserTargetTests
             Should.NotThrow(
                 () => engine.Format(CellValue.ForNumber(1234.5), compiled),
                 $"'{code}' throws out of Format. The target declares nothing, so this escapes to "
-                    + "AFL as a crash: either a staged path is reachable again, or §6 selected a "
-                    + "section the dispatch has no arm for — which is RE-309's shape.");
+                    + "AFL as a crash: §6 selected a section the dispatch has no arm for, which is "
+                    + "RE-309's shape.");
         }
     }
 
@@ -631,10 +622,7 @@ public class NumberFormatParserTargetTests
         // One iteration drives all five of FS-01 §4.3's value kinds against the same compiled
         // program, so coverage of the format side is not bought one value kind per input.
         // `literal-c0` compiles to a literal-only section, which renders for all five, so a run
-        // over it reaches every kind and completes. (This test used to explain why a staged-path
-        // catch sat inside the exercise rather than in FuzzTarget's predicate — a throw for one
-        // kind would otherwise have ended the iteration for the rest. Nothing is caught here now;
-        // what survives is the claim that the loop runs to the end.)
+        // over it reaches every kind and completes.
         FuzzTarget target = Target();
         using FileStream input = File.OpenRead(SeedPath("literal-c0.fmt"));
 
