@@ -604,6 +604,37 @@ public sealed partial class RealWorkbooksTests
         }
     }
 
+    /// <summary>
+    /// A store that names a folder of hard workbooks is asked for every one of them. Left out in silence, a page of theirs
+    /// could be worse and nobody would hear of it.
+    /// </summary>
+    [Fact]
+    public void A_store_with_hard_workbooks_has_all_that_the_repository_names()
+    {
+        string folder = Directory.CreateTempSubdirectory("real-workbooks-").FullName;
+        try
+        {
+            var store = new Store(folder, folder);
+            string hard = Path.Combine(folder, "hard");
+
+            File.WriteAllText(Path.Combine(folder, "groups.json"), "{ \"hard\": \"hard\" }");
+            Should.Throw<StoreException>(store.Folders).Message.ShouldContain(hard);
+
+            Directory.CreateDirectory(hard);
+            store.Folders().ShouldBe(new GroupFolders(null, null, null, hard));
+            string refused = Should.Throw<StoreException>(() => Workbooks.Collect(store)).Message;
+            Store.HardSums.ShouldNotBeEmpty();
+            Store.HardSums.Keys.ShouldAllBe(id => refused.Contains(id + " is not there", StringComparison.Ordinal));
+
+            File.WriteAllText(Path.Combine(folder, "groups.json"), "{}");
+            Workbooks.Collect(store).ShouldNotContain(static workbook => workbook.Group == Group.Hard, "a store may be without them");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_number_stays_with_its_workbook_when_another_one_comes()
     {
