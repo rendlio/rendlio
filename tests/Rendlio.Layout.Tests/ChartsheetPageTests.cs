@@ -70,11 +70,11 @@ public sealed class ChartsheetPageTests
     }
 
     [Fact]
-    public void The_page_draws_layers_1_7_and_8_and_nothing_of_the_layers_a_grid_feeds()
+    public void The_page_draws_its_header_its_footer_and_then_the_chart_and_nothing_of_the_layers_a_grid_feeds()
     {
-        // §12 for a chartsheet: the white background, §12's body clip around layer 7's one frame
-        // wrapper, then the header and footer outside it. Layers 2–6 have no input on a sheet with no
-        // cells, so the body clip holds nothing but the frame.
+        // §12 for a chartsheet, measured: the white background, on it the header and then the footer, and
+        // over both §12's body clip around layer 7's one frame wrapper. Layers 2–6 have no input on a sheet
+        // with no cells, so the body clip holds nothing but the frame.
         Sheet chart = Chartsheet("Chart", 0, Frame(0, 0, 300, 200)) with
         {
             Print = new PrintSettings(null, null, null, null, HeaderFooter("&CTop", "&CBottom"), [], []),
@@ -83,22 +83,38 @@ public sealed class ChartsheetPageTests
         LayoutResult result = Layout(Model(chart), new FillClipChartPainter());
         IReadOnlyList<IrOp> ops = result.Ir.Pages.ShouldHaveSingleItem().Ops;
 
+        ops.Select(static op => op.Op).ShouldBe(
+            ["fillRect", "text", "text", "save", "clipRect", "save", "clipRect", "fillRect", "restore", "restore"]);
         ops[0].ShouldBeOfType<IrFillRectOp>().Rect.ShouldBe(new IrRect(0.0, 0.0, 792.0, 612.0));
-        ops[1].ShouldBeOfType<IrSaveOp>();
-        ops[2].ShouldBeOfType<IrClipRectOp>();
-        ops[3].ShouldBeOfType<IrSaveOp>();
-        ops[4].ShouldBeOfType<IrClipRectOp>();
-        ops[5].ShouldBeOfType<IrFillRectOp>().Rgba.ShouldBe(FillClipChartPainter.Rgba);
-        ops[6].ShouldBeOfType<IrRestoreOp>();
-        ops[7].ShouldBeOfType<IrRestoreOp>();
-        ops.Skip(8).OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Top", "Bottom"]);
+        ops.OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Top", "Bottom"]);
+        ops[7].ShouldBeOfType<IrFillRectOp>().Rgba.ShouldBe(FillClipChartPainter.Rgba);
+    }
+
+    [Fact]
+    public void The_pictures_of_a_chartsheets_header_and_footer_are_drawn_under_its_chart()
+    {
+        const string Logo = "xl/media/image1.png";
+        Sheet chart = Chartsheet("Chart", 0, Frame(0, 0, 300, 200)) with
+        {
+            Print = new PrintSettings(null, null, null, null, HeaderFooter("&C&G", "&C&G"), [], []),
+            HeaderPictures =
+                [.. ((string[])["CH", "CF"]).Select(static place => new HeaderFooterPicture(place, 60.0, 30.0, PictureSource.Embedded, Logo))],
+        };
+
+        LayoutResult result = Layout(
+            Model(chart) with { Media = PictureFramePainterTests.Media(Logo) },
+            new FillClipChartPainter());
+
+        IrPage page = result.Ir.Pages.ShouldHaveSingleItem();
+        page.UnderTheBody().Select(static op => op.Op).ShouldBe(["image", "image"]);
+        page.OverTheBody().ShouldBeEmpty();
     }
 
     [Fact]
     public void A_run_with_no_painter_still_prints_the_page_with_its_header_and_footer()
     {
         // The state every LAY golden is in: the frame is decided, nothing composed draws it, and the
-        // page is still the chartsheet's — background, an empty body clip, its header and footer.
+        // page is still the chartsheet's — background, its header and footer, an empty body clip.
         Sheet chart = Chartsheet("Chart", 0, Frame(0, 0, 300, 200)) with
         {
             Print = new PrintSettings(null, null, null, null, HeaderFooter("&CTop", string.Empty), [], []),
@@ -107,9 +123,8 @@ public sealed class ChartsheetPageTests
         LayoutResult result = Layout(Model(chart), painter: null);
         IReadOnlyList<IrOp> ops = result.Ir.Pages.ShouldHaveSingleItem().Ops;
 
-        ops.Take(4).Select(static op => op.GetType()).ShouldBe(
-            [typeof(IrFillRectOp), typeof(IrSaveOp), typeof(IrClipRectOp), typeof(IrRestoreOp)]);
-        ops.Skip(4).OfType<IrTextOp>().Select(static op => op.Unicode).ShouldBe(["Top"]);
+        ops.Select(static op => op.Op).ShouldBe(["fillRect", "text", "save", "clipRect", "restore"]);
+        ops[1].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("Top");
         result.PageMaps.ShouldBe([new SheetPageMap(0, "Chart", Printed: true, PageCount: 1)]);
     }
 

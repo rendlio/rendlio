@@ -561,6 +561,11 @@ public sealed class MediaNormalisationTests
         };
 
         MediaNormalisation.Apply(package, graph, governor, report, workbook).Media.ShouldBeEmpty();
+
+        // The one of its header is drawn, so it is opened.
+        HeaderFooterPicture logo = new("CH", 60.0, 30.0, PictureSource.Embedded, "xl/media/image1.png");
+        workbook = workbook with { Sheets = [.. workbook.Sheets.Select(sheet => sheet with { HeaderPictures = [logo] })] };
+        MediaNormalisation.Apply(package, graph, governor, report, workbook).Media.Keys.ShouldBe(["xl/media/image1.png"]);
     }
 
     private static MediaPart Png(byte[]? bytes = null) =>

@@ -640,7 +640,7 @@ Parse each string with this tokenizer (single pass, case-insensitive on the code
 
 - Logical page numbers run 1..N across the whole print job (all printed sheets, in output order). A sheet with `useFirstPageNumber=1` restarts the counter at its `firstPageNumber` for its first page; subsequent sheets continue from wherever the counter is. `&N` = the **physical** total page count of the document.
 - Which of its sheet's headers a page takes goes by its **place in the whole print**, counted from 1 over the pages of all printed sheets, and never by the number printed on it (measured 2026-12-30, Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`, nine prints of five workbooks). The page in place 1 takes the first header/footer when its sheet states `differentFirst=1`; the first header of any other sheet is on no page. Otherwise `differentOddEven=1` selects the even pair in an even place and the odd pair in an odd one, whatever `firstPageNumber` says; `oddHeader`/`oddFooter` serve all pages when `differentOddEven=0`. Empty string = no header/footer.
-- A sheet that prints nothing takes no place: a hidden one, an empty one, one that is not selected. With `--sheets` the places count over the sheets that print. A chart sheet takes a place in Excel; here it has no page yet (§4.3), so the parity after one differs until it does.
+- A sheet that prints nothing takes no place: a hidden one, an empty one, one that is not selected. With `--sheets` the places count over the sheets that print. A chartsheet's page (§4.3) takes a place like any other.
 
 ### 11.4 Geometry
 

@@ -62,16 +62,16 @@ public sealed class ChartsheetPageCliTests
         page["widthPt"]!.GetValue<double>().ShouldBe(792.0);
         page["heightPt"]!.GetValue<double>().ShouldBe(612.0);
 
-        // §12 for a chartsheet: the background, the body clip, then layer 7's own wrapper — whose clip
-        // is the body too, a chartsheet's page showing no region of a sheet.
+        // §12 for a chartsheet: the background, on it the header and the footer, the body clip, then layer
+        // 7's own wrapper — whose clip is the body too, a chartsheet's page showing no region of a sheet.
         JsonArray ops = page["ops"]!.AsArray();
-        Kinds(ops).Take(5).ShouldBe(["fillRect", "save", "clipRect", "save", "clipRect"]);
-        Rect(ops[2]!).ShouldBe(Body);
+        Kinds(ops).Take(7).ShouldBe(["fillRect", "text", "text", "save", "clipRect", "save", "clipRect"]);
         Rect(ops[4]!).ShouldBe(Body);
+        Rect(ops[6]!).ShouldBe(Body);
 
         // The first op the chart painter emits is the chart area's own fill (FS-05 §4 step 1), and it
         // covers the frame §4.3 places: (36 + 36, 54 + 18) to (72 + 576, 72 + 432).
-        JsonNode area = ops[5]!;
+        JsonNode area = ops[7]!;
         area["op"]!.GetValue<string>().ShouldBe("fillPath");
         (double X, double Y)[] outline = Points(area);
         (outline.Min(static at => at.X), outline.Min(static at => at.Y), outline.Max(static at => at.X), outline.Max(static at => at.Y))

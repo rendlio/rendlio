@@ -69,6 +69,15 @@ public sealed class ChartsheetReaderTests
     }
 
     [Fact]
+    public void The_pictures_of_its_header_and_footer_are_read_as_those_of_a_worksheet()
+    {
+        (Sheet chart, _) = Read("<headerFooter><oddHeader>&amp;C&amp;G</oddHeader></headerFooter><drawing r:id=\"rId1\"/><legacyDrawingHF r:id=\"rId2\"/>");
+
+        chart.HeaderPictures.ShouldHaveSingleItem()
+            .ShouldBe(new HeaderFooterPicture("CH", 60.0, 30.0, PictureSource.Embedded, "xl/media/image1.png"));
+    }
+
+    [Fact]
     public void A_protected_chartsheet_says_so_and_a_background_picture_is_flagged()
     {
         // FS-01 §4.9 and FS-03 §10 state both per sheet, and a chartsheet is a sheet.
@@ -153,7 +162,14 @@ public sealed class ChartsheetReaderTests
         ("xl/workbook.xml", $"""<workbook xmlns="{SpreadsheetMl}" xmlns:r="{Office}"><sheets><sheet name="Chart" sheetId="1" r:id="rId1"/></sheets></workbook>"""),
         ("xl/_rels/workbook.xml.rels", TestPackage.Rels(Rel.Office("rId1", "chartsheet", "chartsheets/sheet1.xml"))),
         (Part, $"""<chartsheet xmlns="{SpreadsheetMl}" xmlns:r="{Office}">{body}</chartsheet>"""),
-        ("xl/chartsheets/_rels/sheet1.xml.rels", TestPackage.Rels(Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"))),
+        ("xl/chartsheets/_rels/sheet1.xml.rels", TestPackage.Rels(
+            Rel.Office("rId1", "drawing", "../drawings/drawing1.xml"),
+            Rel.Office("rId2", "vmlDrawing", "../drawings/vmlDrawing1.vml"))),
+        ("xl/drawings/vmlDrawing1.vml", """
+            <xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><v:shape id="CH" style="width:60pt;height:30pt"><v:imagedata o:relid="rId1"/></v:shape></xml>
+            """),
+        ("xl/drawings/_rels/vmlDrawing1.vml.rels", TestPackage.Rels(Rel.Office("rId1", "image", "../media/image1.png"))),
+        ("xl/media/image1.png", "logo"),
         ("xl/drawings/drawing1.xml", $"""
             <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="8229600" cy="5486400"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="{Office}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>
             """),

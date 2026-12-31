@@ -94,7 +94,7 @@ Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDo
 |---|---|---|
 | `xl/workbook.xml` | `officeDocument` (from package rels) | streamed |
 | `xl/worksheets/sheetN.xml` | `worksheet` | streamed (§3) |
-| `xl/chartsheets/sheetN.xml` | `chartsheet` | streamed (§3) for its three print elements and its `drawing` relationship, which reaches the chart FS-03 §4.3 prints on the chartsheet's page |
+| `xl/chartsheets/sheetN.xml` | `chartsheet` | streamed (§3) for its three print elements, its `drawing` relationship, which reaches the chart FS-03 §4.3 prints on the chartsheet's page, and `legacyDrawingHF` (§4.12) |
 | `xl/sharedStrings.xml` | `sharedStrings` | streamed into string table |
 | `xl/styles.xml` | `styles` | fully parsed |
 | `xl/theme/theme1.xml` | `theme` | fully parsed |
@@ -842,7 +842,7 @@ and stripes are the ones read here. The fixture is `PARSE/tables`.
 
 ### 4.12 Pictures of headers and footers
 
-A worksheet's `legacyDrawingHF/@r:id` names a VML part, and in it each picture of the sheet's headers and footers is a `v:shape`. `Sheet.HeaderPictures` holds them, one `HeaderFooterPicture` for each place; FS-03 §11.5 draws them. Measured 2026-12-30 (Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`):
+The `legacyDrawingHF/@r:id` of a worksheet or a chartsheet names a VML part, and in it each picture of the sheet's headers and footers is a `v:shape`. `Sheet.HeaderPictures` holds them, one `HeaderFooterPicture` for each place; FS-03 §11.5 draws them. Measured 2026-12-30 (Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`):
 
 - **The shape's `@id` is the place**, in any case: `L`, `C` or `R` for the section, `H` or `F` for header or footer, then nothing, `EVEN` or `FIRST`. The first shape of a place counts. Any other shape of the part is none of them.
 - **The size** is `width` and `height` of `@style`, in `pt`, `px` (96 to the inch), `in`, `cm`, `mm` or `pc`; a number alone is in `px`. A side that is not stated is 1000 pixels of the display, 428.57 pt. A side is kept up to 20,000 pt.

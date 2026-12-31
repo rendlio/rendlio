@@ -387,27 +387,12 @@
           "rgba": "#ffffffff"
         },
         {
-          "op": "save"
-        },
-        {
-          "op": "clipRect",
-          "rect": {
-            "x": 36,
-            "y": 54,
-            "w": 720,
-            "h": 504
-          }
-        },
-        {
-          "op": "restore"
-        },
-        {
           "op": "text",
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 383.7834,
-          "yBaselinePt": 32.0736,
+          "xPt": 383.4234,
+          "yBaselinePt": 33.12,
           "dir": "ltr",
           "unicode": "Chart",
           "glyphs": [
@@ -448,8 +433,8 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 371.4783,
-          "yBaselinePt": 587.4459,
+          "xPt": 371.1183,
+          "yBaselinePt": 585.48,
           "dir": "ltr",
           "unicode": "Page 2 of 2",
           "glyphs": [
@@ -520,6 +505,21 @@
               "dyPt": 0
             }
           ]
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 36,
+            "y": 54,
+            "w": 720,
+            "h": 504
+          }
+        },
+        {
+          "op": "restore"
         }
       ]
     }

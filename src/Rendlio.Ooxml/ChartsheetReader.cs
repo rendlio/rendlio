@@ -14,7 +14,7 @@ namespace Rendlio.Ooxml;
 /// <c>sheetPr</c>, <c>sheetViews</c>, <c>sheetProtection</c>, <c>customSheetViews</c>,
 /// <c>pageMargins</c>, <c>pageSetup</c>, <c>headerFooter</c>, <c>drawing</c>, <c>legacyDrawing</c>,
 /// <c>legacyDrawingHF</c>, <c>drawingHF</c>, <c>picture</c>, <c>webPublishItems</c> and <c>extLst</c>.
-/// Five reach the model, each through the reader a worksheet's own element goes through, so a
+/// Six reach the model, each through the reader a worksheet's own element goes through, so a
 /// chartsheet's page setup and a worksheet's are one carrier read one way:
 /// </para>
 /// <list type="bullet">
@@ -25,6 +25,8 @@ namespace Rendlio.Ooxml;
 /// <item><description><c>drawing/@r:id</c> → <see cref="Sheet.Drawings"/>, through
 /// <see cref="DrawingReader"/>, which is kind-agnostic: the frames a chartsheet's drawing anchors are
 /// the frames a worksheet's would be, and FS-03 §4.3 is what decides which of them prints.</description></item>
+/// <item><description><c>legacyDrawingHF/@r:id</c> → <see cref="Sheet.HeaderPictures"/>, through
+/// <see cref="HeaderPictureReader"/>: the pictures of the page's header and footer.</description></item>
 /// <item><description><c>picture</c> → <see cref="SheetDetections.Background"/>, and
 /// <c>sheetProtection</c> → W1027 (info), both through <see cref="DetectOnlyContent"/> exactly as for
 /// a worksheet: FS-03 §10 and FS-01 §4.9 state them per sheet, and a chartsheet is a sheet.</description></item>
@@ -34,9 +36,7 @@ namespace Rendlio.Ooxml;
 /// chartsheet's carries <c>@codeName</c>, <c>@published</c> and <c>tabColor</c>, none of them print
 /// semantics, and no <c>pageSetUpPr</c> — so <see cref="PrintSettings.FitToPage"/> is always null
 /// here), <c>sheetViews</c> and <c>customSheetViews</c> (FS-03 §10's screen-only views),
-/// <c>legacyDrawing</c> / <c>legacyDrawingHF</c> / <c>drawingHF</c> (VML, whose parts the part graph
-/// already records and <see cref="DetectOnlyParts"/> already reports; a header picture is FS-03 §11.2's
-/// <c>&amp;G</c>), <c>webPublishItems</c> and <c>extLst</c>.
+/// <c>legacyDrawing</c> and <c>drawingHF</c>, <c>webPublishItems</c> and <c>extLst</c>.
 /// </para>
 /// <para>
 /// <b>No used range and no row cadence</b>, because there are no cells: the pass is one element deep,
@@ -49,6 +49,7 @@ public static class ChartsheetReader
     private const string SheetProtectionElement = "sheetProtection";
     private const string DrawingElement = "drawing";
     private const string PictureElement = "picture";
+    private const string HeaderPicturesElement = "legacyDrawingHF";
 
     /// <summary>
     /// Reads a chartsheet part into the sheet it belongs to.
@@ -119,6 +120,8 @@ public static class ChartsheetReader
             Print = pass.Print,
             Detections = pass.CompleteDetections(),
             Drawings = DrawingReader.Read(package, graph, governor, report, sheet.Name, drawing, theme),
+            HeaderPictures = HeaderPictureReader.Read(
+                package, graph, governor, report, part.Name, pass.HeaderPicturesRelationshipId),
         };
     }
 
@@ -130,6 +133,9 @@ public static class ChartsheetReader
 
         /// <summary>The <c>drawing/@r:id</c>, or <see langword="null"/> when the part states none.</summary>
         internal string? DrawingRelationshipId { get; private set; }
+
+        /// <summary><c>legacyDrawingHF/@r:id</c>: the pictures of the header and footer (§4.12).</summary>
+        internal string? HeaderPicturesRelationshipId { get; private set; }
 
         /// <summary>The print markup the part stated, or <see langword="null"/> when it stated none.</summary>
         internal PrintSettings? Print => _print.Settings(fitToPage: null);
@@ -196,6 +202,11 @@ public static class ChartsheetReader
 
                 case DrawingElement:
                     DrawingRelationshipId = reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                case HeaderPicturesElement:
+                    HeaderPicturesRelationshipId = reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);
                     XmlSubtree.Skip(reader);
                     break;
 

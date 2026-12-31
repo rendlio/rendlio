@@ -55,7 +55,7 @@ public sealed class ChartsheetPageFixtureTests
         page.WidthPt.ShouldBe(792.0);
         page.HeightPt.ShouldBe(612.0);
         page.Ops[0].ShouldBe(new IrFillRectOp(new IrRect(0.0, 0.0, 792.0, 612.0), Rgba.White.Value));
-        page.Ops[2].ShouldBeOfType<IrClipRectOp>().Rect.ShouldBe(LayoutFixtures.ChartsheetBody);
+        page.Ops.OfType<IrClipRectOp>().First().Rect.ShouldBe(LayoutFixtures.ChartsheetBody);
     }
 
     [Fact]
@@ -87,12 +87,12 @@ public sealed class ChartsheetPageFixtureTests
     public void The_header_and_footer_are_the_chartsheets_own_and_count_its_page()
     {
         // §11 over the chartsheet's own headerFooter: &A is its name, and &P/&N count it as the second
-        // of the document's two pages.
+        // of the document's two pages. §12: both lie under the chart.
         IrPage page = LayoutEngineRun.Layout(Fixture).Result.Ir.Pages[1];
 
-        int restore = page.Ops.ToList().FindIndex(static op => op is IrRestoreOp);
-        page.Ops.Skip(restore + 1).OfType<IrTextOp>().Select(static op => op.Unicode)
+        page.UnderTheBody().OfType<IrTextOp>().Select(static op => op.Unicode)
             .ShouldBe([LayoutFixtures.ChartsheetSheetName, "Page 2 of 2"]);
+        page.OverTheBody().ShouldBeEmpty();
     }
 
     [Fact]
