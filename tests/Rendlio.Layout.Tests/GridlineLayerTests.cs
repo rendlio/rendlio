@@ -291,6 +291,39 @@ public sealed class GridlineLayerTests
         ops.Any(static op => op.Y1 == 2 * RowPt && op.Y2 == 2 * RowPt).ShouldBe(drawn);
     }
 
+    /// <summary>
+    /// The last title, the first row of the page, or both are hidden: the line between the two is there once, and only
+    /// the fill of the first row that shows takes it away (measured 2026-12-31, Excel 16.0.20625, rows 2, 3, 7 and 8
+    /// filled or not in every combination).
+    /// </summary>
+    /// <param name="hidden">The hidden rows, of the titles 1 to 3 and the page from row 7 on.</param>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(3, 7)]
+    public void A_hidden_row_where_the_titles_meet_the_page_leaves_one_line_there(params int[] hidden)
+    {
+        StyleTable styles = Styles([Xf(), Xf(fillId: 1)], fills: Painting);
+        double seam = (hidden.Contains(3) ? 2 : 3) * RowPt;
+        int first = hidden.Contains(7) ? 8 : 7;
+
+        for (int filled = 0; filled < 16; filled++)
+        {
+            int[] rows = [.. ((int[])[2, 3, 7, 8]).Where((_, at) => (filled >> at & 1) == 1)];
+            Sheet sheet = Of([.. rows.Select(static row => PlainRow(row, Blank($"A{row}", 1)))]);
+
+            List<IrLineOp> ops = Draw(
+                sheet,
+                styles,
+                Slice(7, 9, 1, 1, titleRows: true),
+                Grid(9, 1, [.. hidden]),
+                titleRows: new PageBand(1, 3));
+
+            ops.Count(op => op.Y1 == seam && op.Y2 == seam)
+                .ShouldBe(rows.Contains(first) ? 0 : 1, $"filled: {string.Join(", ", rows)}");
+        }
+    }
+
     /// <summary>The report's own gate: one <c>rendered</c> occurrence per sheet that laid out a page.</summary>
     /// <remarks>
     /// Both arms, because the two are one line apart in the layer: a sheet that asked and drew every
