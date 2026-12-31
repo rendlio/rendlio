@@ -399,10 +399,10 @@ public sealed class FontResolverSyntheticStyleTests
         ResolvedFont segoeUi = run.Resolve(TextFixtures.SegoeUiFamily, bold: true, italic: true);
 
         segoeUi.UsedFamily.ShouldBe("Selawik");
-        segoeUi.Synthetic.ShouldBe(SyntheticStyle.Bold | SyntheticStyle.Oblique);
+        segoeUi.Synthetic.ShouldBe(SyntheticStyle.Oblique);
         run.Warnings(TextWarnings.StyleFaceMissing)
             .Select(warning => warning.Message)
-            .ShouldBe(["Style bold italic of 'Selawik' not available; used 'regular'."]);
+            .ShouldBe(["Style bold italic of 'Selawik' not available; used 'bold'."]);
         run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated).ShouldNotBeNull();
     }
 

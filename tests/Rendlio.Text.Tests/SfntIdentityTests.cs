@@ -38,6 +38,23 @@ public sealed class SfntNamesTests
     }
 
     [Fact]
+    public void Windows_lists_a_font_by_its_Windows_records_and_by_any_other_only_without_them()
+    {
+        // Candara Light: "Candara Light" for Windows, "Candara" for a Macintosh.
+        SfntNames light = Read(
+            TextFixtures.MacintoshName(1, "Family"),
+            TextFixtures.WindowsName(1, "Family Light"),
+            TextFixtures.WindowsName(16, "Family"));
+
+        light.Families.ShouldBe(["Family", "Family Light"]);
+        light.WindowsFamilies.ShouldBe(["Family Light"]);
+
+        Read(TextFixtures.MacintoshName(1, "Family")).WindowsFamilies.ShouldBe(["Family"]);
+        Read(TextFixtures.MacintoshName(1, "Family"), TextFixtures.WindowsName(1, " "))
+            .WindowsFamilies.ShouldContain("Family");
+    }
+
+    [Fact]
     public void A_repeated_spelling_is_kept_once()
     {
         SfntNames names = Read(

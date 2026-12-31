@@ -209,6 +209,44 @@ public sealed class SfntCollectionTests
             TextFixtures.WindowsName(16, "Rendlio Gothic")));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void With_the_systems_fonts_a_family_prints_in_its_own_weight_though_the_light_one_comes_first(
+        bool bold,
+        bool italic)
+    {
+        // Segoe UI and Candara: Windows hands out the faces of a family by weight, the light ones first, and
+        // Candara Light is even "Candara" by name ID 1 in its Macintosh record.
+        FakeSystemFontSource platform = new FakeSystemFontSource()
+            .WithBytes("Rendlio Sans#0", Face("Rendlio Sans Light", 300, false, false))
+            .WithBytes("Rendlio Sans#1", Face("Rendlio Sans Light", 300, false, true))
+            .WithBytes("Rendlio Sans#2", Face("Rendlio Sans", 400, false, false))
+            .WithBytes("Rendlio Sans#3", Face("Rendlio Sans", 400, false, true))
+            .WithBytes("Rendlio Sans#4", Face("Rendlio Sans", 700, true, false))
+            .WithBytes("Rendlio Sans#5", Face("Rendlio Sans", 700, true, true));
+        var run = new ResolverRun(TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+
+        ResolvedFont resolved = run.Resolve("Rendlio Sans", bold, italic);
+
+        resolved.Source.ShouldBe(FontSource.System);
+        resolved.FontBytes.ShouldBe(Face("Rendlio Sans", bold ? 700 : 400, bold, italic));
+        run.Resolve("Rendlio Sans Light", false, italic).FontBytes
+            .ShouldBe(Face("Rendlio Sans Light", 300, false, italic));
+        run.Report.Warnings.ShouldBeEmpty();
+
+        static byte[] Face(string name, int weight, bool bold, bool italic) => TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(
+                TextFixtures.MacintoshName(1, "Rendlio Sans"),
+                TextFixtures.WindowsName(1, name),
+                TextFixtures.WindowsName(16, "Rendlio Sans")),
+            fsSelection: (bold ? 0x20 : 0) | (italic ? 0x01 : 0) | (bold || italic ? 0 : 0x40),
+            macStyle: (bold ? 1 : 0) | (italic ? 2 : 0),
+            weightClass: weight);
+    }
+
     [Fact]
     public void A_font_with_names_in_two_languages_answers_to_both_and_is_shown_in_English()
     {

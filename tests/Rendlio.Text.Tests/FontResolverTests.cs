@@ -504,7 +504,7 @@ public sealed class FontResolverTests
         run.Resolve(StyledFamily).Source.ShouldBe(FontSource.UserDir);
         File.Delete(Path.Combine(directory.Path, "Styled-Bold.ttf"));
 
-        // Both fall back to the Regular face of the same family, which is the preference order's
+        // Both fall back to the Regular face of the same family, which is either preference order's
         // answer once Bold cannot be read — so W5009 fires too, and W5007 exactly once.
         run.Resolve(StyledFamily, bold: true).UsedBold.ShouldBeFalse();
         run.Resolve(StyledFamily, bold: true, italic: true).UsedBold.ShouldBeFalse();
@@ -743,6 +743,40 @@ public sealed class FontResolverTests
             $"Style bold of '{TextFixtures.SansFamily}' not available; used 'regular'.",
             $"Style bold of '{TextFixtures.SansFamily.ToUpperInvariant()}' not available; used 'regular'.",
         ], ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("RB", true, false)]
+    [InlineData("RI", false, true)]
+    [InlineData("RBI", true, false)]
+    [InlineData("R", false, false)]
+    public void A_bold_italic_request_takes_the_bold_face_then_the_italic_one_then_the_regular(
+        string shipped,
+        bool usedBold,
+        bool usedItalic)
+    {
+        // Excel's order, printed with the families of this kind that Windows and Office bring: Tahoma has no
+        // italic, Calibri Light no bold, Garamond only no bold italic (FS-06 §1).
+        using var directory = TempFontDirectory.Create();
+        foreach (char style in shipped)
+        {
+            directory.With(new FixtureFace($"Styled-{style}.ttf", StyledFamily, style == 'B', style == 'I', 0));
+        }
+
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily, bold: true, italic: true);
+
+        resolved.UsedBold.ShouldBe(usedBold);
+        resolved.UsedItalic.ShouldBe(usedItalic);
+
+        // What the face lacks is drawn, and nothing it has already.
+        resolved.Synthetic.ShouldBe(
+            (usedBold ? SyntheticStyle.None : SyntheticStyle.Bold)
+            | (usedItalic ? SyntheticStyle.None : SyntheticStyle.Oblique));
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem().Message.ShouldBe(
+            $"Style bold italic of '{StyledFamily}' not available; used "
+            + $"'{TextWarnings.DescribeStyle(usedBold, usedItalic)}'.");
     }
 
     [Fact]

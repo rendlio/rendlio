@@ -179,7 +179,7 @@ public sealed record BundledLicence
 /// <para>
 /// There is deliberately no lookup by family here — no <c>Find(family, bold, italic)</c>. FS-06 §1
 /// states exactly one family-matching rule (OpenType <c>name</c> IDs 16 then 1, Unicode case-fold,
-/// trimmed, with a Regular → Bold → Italic → BoldItalic style-preference fallback that raises
+/// trimmed, with a style-preference fallback for a face the family does not have that raises
 /// W5009), and it applies to all three of steps 1–3 alike. A convenience matcher here would be a
 /// second rule for the bundled third of that, in a type whose job is to hold the assets — and with
 /// Selawik's missing italic that rule now has a case to decide, which makes a second answer to it

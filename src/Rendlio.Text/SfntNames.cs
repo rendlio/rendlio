@@ -16,11 +16,9 @@ namespace Rendlio.Text;
 /// </para>
 /// <para>
 /// <b>Every readable record of an id is kept, not one chosen record.</b> A font may carry the same
-/// name id several times — once per platform, encoding and language — and FS-06 §1 states no rule
-/// for choosing among them (FS-06 OPEN-8). Keeping them all makes the matcher's answer independent
-/// of a preference this front would otherwise have had to invent, and the alternative would be a
-/// second rule sitting where §4's <c>cmap</c> preference had to be written down explicitly for the
-/// same reason. A user sees one of them where nobody asked for the font by a name: in
+/// name id several times — once per platform, encoding and language — and is found by each of them.
+/// Which face goes first when several have the name is asked of the Windows records
+/// (<see cref="WindowsFamilies"/>). A user sees one of them where nobody asked for the font by a name: in
 /// <c>rendlio sheets fonts list</c>, and in the report when a font of theirs draws letters that another
 /// one does not have. That is <see cref="DisplayFamily"/>.
 /// </para>
@@ -55,10 +53,15 @@ internal readonly struct SfntNames
     /// <summary>Bytes in one <c>NameRecord</c>.</summary>
     private const int RecordLength = 12;
 
-    private SfntNames(IReadOnlyList<string> typographicFamilies, IReadOnlyList<string> families, string? displayFamily)
+    private SfntNames(
+        IReadOnlyList<string> typographicFamilies,
+        IReadOnlyList<string> families,
+        IReadOnlyList<string> windowsFamilies,
+        string? displayFamily)
     {
         TypographicFamilies = typographicFamilies;
         Families = families;
+        WindowsFamilies = windowsFamilies;
         DisplayFamily = displayFamily;
     }
 
@@ -67,6 +70,16 @@ internal readonly struct SfntNames
 
     /// <summary>Every readable <c>name</c> ID 1 string, in declaration order, deduplicated.</summary>
     internal IReadOnlyList<string> Families { get; }
+
+    /// <summary>
+    /// The <c>name</c> ID 1 strings Windows lists the font by: those of the Windows platform's records, in
+    /// every language, or <see cref="Families"/> for a font that has none.
+    /// </summary>
+    /// <remarks>
+    /// The records of the other platforms may say something else. Candara Light is "Candara Light" in its
+    /// Windows record and "Candara" in its Macintosh one.
+    /// </remarks>
+    internal IReadOnlyList<string> WindowsFamilies { get; }
 
     /// <summary>
     /// The one name the font is shown under: ID 16 before ID 1, and of several the English one, which a
@@ -101,6 +114,7 @@ internal readonly struct SfntNames
 
         List<string> typographic = [];
         List<string> families = [];
+        List<string> windowsFamilies = [];
         string? typographicEnglish = null;
         string? familyEnglish = null;
 
@@ -136,6 +150,14 @@ internal readonly struct SfntNames
                 target.Add(text);
             }
 
+            if (platform == WindowsPlatform
+                && nameId == FamilyNameId
+                && !string.IsNullOrWhiteSpace(text)
+                && !windowsFamilies.Contains(text, StringComparer.Ordinal))
+            {
+                windowsFamilies.Add(text);
+            }
+
             if (platform != WindowsPlatform
                 || name.ReadUInt16(record + 4) != EnglishLanguage
                 || string.IsNullOrWhiteSpace(text))
@@ -155,7 +177,11 @@ internal readonly struct SfntNames
 
         string? display =
             typographicEnglish ?? FirstReadable(typographic) ?? familyEnglish ?? FirstReadable(families);
-        return new SfntNames(typographic, families, display?.Trim());
+        return new SfntNames(
+            typographic,
+            families,
+            windowsFamilies.Count > 0 ? windowsFamilies : families,
+            display?.Trim());
     }
 
     private static string? FirstReadable(List<string> names) =>

@@ -246,7 +246,8 @@ internal sealed class FontCandidate
     /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
     /// <returns>Whether this face carries that family name.</returns>
     internal bool MatchesFamily(string requestedFamily) =>
-        IsNamed(requestedFamily) || Contains(Names.TypographicFamilies, requestedFamily.Trim());
+        Contains(Names.Families, requestedFamily.Trim())
+        || Contains(Names.TypographicFamilies, requestedFamily.Trim());
 
     /// <summary>
     /// Whether the requested family is this face's <c>name</c> ID 1, the name Windows knows it by.
@@ -254,11 +255,13 @@ internal sealed class FontCandidate
     /// <remarks>
     /// A family of many weights has one ID 16 for all of them and an ID 1 for each: all of Yu Gothic, Yu
     /// Gothic Light and Yu Gothic Medium is "Yu Gothic" by ID 16, and the first file of the folder is the
-    /// light one. Excel prints "Yu Gothic" with the face whose ID 1 that is (measured, FS-06 §1).
+    /// light one. Excel prints "Yu Gothic" with the face whose ID 1 that is (measured, FS-06 §1). Only the
+    /// Windows records count: in its Macintosh record Candara Light has the ID 1 of Candara, and Windows
+    /// lists it before Candara.
     /// </remarks>
     /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
     /// <returns>Whether it is.</returns>
-    internal bool IsNamed(string requestedFamily) => Contains(Names.Families, requestedFamily.Trim());
+    internal bool IsNamed(string requestedFamily) => Contains(Names.WindowsFamilies, requestedFamily.Trim());
 
     /// <summary>Whether the face has a glyph for every one of these characters.</summary>
     /// <param name="codePoints">The characters.</param>

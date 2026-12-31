@@ -91,14 +91,14 @@ public sealed record MetricSubstitutionRow(
 /// <para>
 /// <b>The table names families, never faces.</b> Which face of the substitute family is used is
 /// FS-06 §1's style rule, applied to the substitute exactly as it is applied to any other request:
-/// the exact (bold, italic) face, or the Regular → Bold → Italic → BoldItalic preference order with
+/// the exact (bold, italic) face, or §1's preference order with
 /// W5009 when the family ships no such face. §3 writes "(matching style)" on most rows and names
 /// only the family on the Aptos ones, and applying §1 uniformly is the only reading consistent with
 /// §1 — a row cannot name a face, because §3's "Used" column is a family
 /// and §1 owns the choice within it. With FS-06 §2's twenty-six faces the exact face exists for
 /// every substitute family but one: Selawik ships an upright weight pair and no italic, so an
 /// italic Segoe UI request is the first case in this project where a §3 row reaches §1's
-/// style-preference order — it takes Selawik Regular and reports W5009 and
+/// style-preference order — it takes Selawik's upright face of its weight and reports W5009 and
 /// <c>F-TXT-synthetic-style</c> against "Selawik", beside the Segoe UI → Selawik row in
 /// <c>fonts.substitutions[]</c>.
 /// </para>

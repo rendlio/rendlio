@@ -140,7 +140,7 @@ public sealed class FontResolver
     /// Bounded to the mapping for the reason <see cref="FaithfulResolutionDetail"/> is bounded to
     /// the family, and the case is reachable with the bundled set alone: §2 gives Selawik an upright
     /// weight pair and no italic, so an <em>italic</em> Segoe UI request takes a
-    /// <c>metric-substitute</c> row and is then served by Selawik Regular. The advances that reach
+    /// <c>metric-substitute</c> row and is then served by an upright Selawik. The advances that reach
     /// the page are not the request's, and what moved them was FS-06 §1's style-preference order and
     /// not §3's table.
     /// </remarks>
@@ -178,6 +178,17 @@ public sealed class FontResolver
         (true, false),
         (false, true),
         (true, true),
+    ];
+
+    /// <summary>
+    /// The same for a bold italic request, where Excel keeps what a face can give: the Bold one, slanted,
+    /// before the Italic one, emboldened, and the Regular one last (measured, FS-06 §1).
+    /// </summary>
+    private static readonly (bool Bold, bool Italic)[] BoldItalicPreference =
+    [
+        (true, false),
+        (false, true),
+        (false, false),
     ];
 
     /// <summary>The three file extensions FS-06 §1 step 1 scans for.</summary>
@@ -731,7 +742,7 @@ public sealed class FontResolver
             ? matched.FindAll(static face => !face.Flags.EmbeddingRestricted)
             : matched;
         FontKey key = requested with { Family = name };
-        FontCandidate likely = ChooseStyle(allowed.Count > 0 ? allowed : matched, key, out bool downgraded);
+        FontCandidate likely = ChooseStyle(allowed.Count > 0 ? allowed : matched, key, rules, out bool downgraded);
         chain.Add(new FallbackFamily(key, source, faces, rules, new StepFace(likely, downgraded ? key : null)));
     }
 
@@ -936,7 +947,7 @@ public sealed class FontResolver
         // Step 4 — the FS-06 §3 table, whose substitute is then matched through the bundled set by
         // the same family and style rules as any other request. "The same rules" includes the
         // style-preference order, and §2's bundled set now makes that reachable: Selawik ships an
-        // upright weight pair and no italic, so an italic Segoe UI request takes Selawik Regular
+        // upright weight pair and no italic, so an italic Segoe UI request takes an upright face
         // and reports its W5009 and its F-TXT-synthetic-style entry against the substitute's name
         // and not the requested one — "Style italic of 'Selawik' not available", with the
         // Segoe UI → Selawik row in fonts.substitutions[] beside it.
@@ -949,7 +960,8 @@ public sealed class FontResolver
                 substitution.UsedFamily,
                 key.Bold || substitution.SubstituteAtBold,
                 key.Italic);
-            if (Select(BundledFaces(), substituteKey, location, StepRules.Bundled) is { } substitute)
+            StepRules rules = substitution.SubstituteAtBold ? StepRules.NearestWeight : StepRules.Bundled;
+            if (Select(BundledFaces(), substituteKey, location, rules) is { } substitute)
             {
                 ReportSubstitution(key, substitution.UsedFamily, substitution.Reason, location, missing: false);
 
@@ -1140,7 +1152,7 @@ public sealed class FontResolver
 
         while (matched.Count > 0)
         {
-            FontCandidate chosen = ChooseStyle(matched, key, out bool downgraded);
+            FontCandidate chosen = ChooseStyle(matched, key, rules, out bool downgraded);
 
             if (!Materialise(chosen, rules))
             {
@@ -1200,9 +1212,14 @@ public sealed class FontResolver
     /// </summary>
     /// <param name="matched">The family's faces, in the step's own order. Never empty.</param>
     /// <param name="key">The request.</param>
+    /// <param name="rules">The step's rules, which say whether the bold is the request's own.</param>
     /// <param name="downgraded">Whether the answer is the preference order's rather than exact.</param>
     /// <returns>The face.</returns>
-    private static FontCandidate ChooseStyle(List<FontCandidate> matched, FontKey key, out bool downgraded)
+    private static FontCandidate ChooseStyle(
+        List<FontCandidate> matched,
+        FontKey key,
+        StepRules rules,
+        out bool downgraded)
     {
         downgraded = false;
         if (FirstWithStyle(matched, key.Bold, key.Italic) is { } exact)
@@ -1211,7 +1228,8 @@ public sealed class FontResolver
         }
 
         downgraded = true;
-        foreach ((bool bold, bool italic) in StylePreference)
+        bool boldItalic = key is { Bold: true, Italic: true } && !rules.BoldForNamedWeight;
+        foreach ((bool bold, bool italic) in boldItalic ? BoldItalicPreference : StylePreference)
         {
             if (FirstWithStyle(matched, bold, italic) is { } preferred)
             {
@@ -1219,8 +1237,8 @@ public sealed class FontResolver
             }
         }
 
-        // Unreachable while a face's style is two booleans: the four preferences exhaust them and
-        // `matched` is non-empty. Stated rather than left to fall off the end, so a third style bit
+        // Unreachable while a face's style is two booleans: either order names every style that is not the
+        // exact one and `matched` is non-empty. Stated rather than left to fall off the end, so a third style bit
         // would resolve to a reported downgrade instead of silently to nothing.
         return matched[0];
     }
@@ -1872,7 +1890,16 @@ public sealed class FontResolver
     /// answer.
     /// </param>
     /// <param name="ReportUnreadable">Whether skipping it is a W5007.</param>
-    private readonly record struct StepRules(bool GateEmbedding, bool SkipUnreadable, bool ReportUnreadable)
+    /// <param name="BoldForNamedWeight">
+    /// Whether the bold the step asks for stands for a named weight, and is not the workbook's own. Then a
+    /// family without a BoldItalic face answers an italic with its Regular one, slanted and emboldened, which
+    /// is nearer in width than its Bold one (measured, FS-06 §3).
+    /// </param>
+    private readonly record struct StepRules(
+        bool GateEmbedding,
+        bool SkipUnreadable,
+        bool ReportUnreadable,
+        bool BoldForNamedWeight = false)
     {
         /// <summary>Step 1: gated, and a file it cannot read is W5007 and a skip.</summary>
         internal static StepRules UserDirectory { get; } = new(true, SkipUnreadable: true, ReportUnreadable: true);
@@ -1882,5 +1909,8 @@ public sealed class FontResolver
 
         /// <summary>Step 3: no gate, and nothing to skip — a bundled face that will not read throws.</summary>
         internal static StepRules Bundled { get; } = new(false, SkipUnreadable: false, ReportUnreadable: false);
+
+        /// <summary>Step 4 for §3's rows "at the nearest weight", over the bundled set.</summary>
+        internal static StepRules NearestWeight { get; } = Bundled with { BoldForNamedWeight = true };
     }
 }

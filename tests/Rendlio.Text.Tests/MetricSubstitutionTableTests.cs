@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.RegularExpressions;
+using Rendlio.Ir;
 using Rendlio.Report;
 
 namespace Rendlio.Text.Tests;
@@ -484,10 +485,9 @@ public sealed partial class MetricSubstitutionTableTests
 
         // And the weight moves the request, it does not replace §1's style rule. Asking for the
         // italic of a nearest-weight family asks step 3 for the substitute's BoldItalic face, and
-        // what comes back is whatever §1 says: that face when the family ships it, and otherwise
-        // the preference order's first available — which is Regular, and which therefore drops the
-        // weight floor and the italic together, with W5009 to say so. Liberation Sans ships all
-        // four and Selawik ships two, so both branches are reached by the two rows here.
+        // what comes back is that face when the family ships it, and otherwise its Regular one, which
+        // is slanted and emboldened, with W5009 to say so. Liberation Sans ships all four and Selawik
+        // ships two, so both branches are reached by the two rows here.
         var italicRun = new ResolverRun(TestOptions.Default);
 
         ResolvedFont italic = italicRun.Resolve(requested, bold: false, italic: true);
@@ -505,11 +505,12 @@ public sealed partial class MetricSubstitutionTableTests
             return;
         }
 
-        // FS-06 §1: "Regular → Bold → Italic → BoldItalic (first available)". Regular is first,
-        // so it wins over the Bold this row asked for — the preference order is §1's and a §3
-        // annotation does not reorder it.
+        // FS-06 §3: the bold here is the row's and not the workbook's, so §1's order for a bold italic
+        // request does not apply. Excel's Segoe UI Semibold Italic is about as wide as Selawik Regular,
+        // and Selawik Bold is 7 to 12 % wider.
         italic.UsedBold.ShouldBeFalse(requested);
         italic.UsedItalic.ShouldBeFalse(requested);
+        italic.Synthetic.ShouldBe(SyntheticStyle.Bold | SyntheticStyle.Oblique, requested);
         italicRun.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem(requested);
     }
 

@@ -27,8 +27,8 @@ not to answer first.
 ## Why this pair
 
 Every substitute family FS-06 §3 named before ADR-018 shipped all four styles, so **FS-06 §1's
-style-preference order was unreachable from step 4** — "Regular → Bold → Italic → BoldItalic (first
-available)", its `W5009`, and the `F-TXT-synthetic-style` entry FS-09 §3 owes could only be exercised
+style-preference order was unreachable from step 4** — the face a family without the requested style
+answers with, its `W5009`, and the `F-TXT-synthetic-style` entry FS-09 §3 owes could only be exercised
 through a hand-written face in a unit test. Upstream Selawik is an upright weight family and the two
 faces §2 vendors are its Regular and Bold, so an **italic Segoe UI request reaches that order for
 real**.
@@ -38,10 +38,8 @@ Three things about it are worth reading off this fixture rather than inferring:
 - **The warning names the substitute, not the request.** "Style italic of **'Selawik'** not
   available" — the family was matched and it was *its* face that was missing. A reader told the
   style of "Segoe UI" was unavailable would go looking for a Segoe UI this engine never had.
-- **Regular wins over Bold, even for a Bold Italic request.** The order is the FS's and it is not a
-  nearest-match search, so the Bold Italic cell comes back Regular and loses its weight as well as
-  its slant. That is stated plainly here because it looks like a bug at the call site and is the
-  rule at the spec.
+- **The Bold Italic cell keeps its weight.** It takes Selawik Bold and only the slant is synthesised,
+  as Excel does with a family that has a bold face and no bold italic one (FS-06 §1).
 - **`rendered` and `approximated` stand in one report here, and do not contradict each other.**
   FS-06 §3.1 grades the Segoe UI row `rendered` on the advances Selawik states for the *family*, and
   the italic cells are `F-TXT-synthetic-style` `approximated` because §1's order then took a face
@@ -79,7 +77,7 @@ at `CT_StyleMatrix`'s minimum of three entries.
 |---|---|
 | the workbook asks for both families in all four styles | the fixture's premise: eight cells, two families, four distinct styles |
 | Georgia takes the Gelasio face of the style it asked for | the control arm: four styles, four faces, the digest `Assets/manifest.json` records for each — and **no** W5009, so a downgrade in the other arm is Selawik's |
-| the two italic Segoe UI cells take Selawik Regular and say so | the preference order firing from a §3 row for the first time: both italic cells land on Regular (the Bold Italic one losing its weight too), two `W5009`s naming **Selawik**, and `F-TXT-synthetic-style` `approximated` twice |
+| the two italic Segoe UI cells take Selawik's upright face of their weight and say so | the preference order firing from a §3 row for the first time: the Italic cell lands on Regular and the Bold Italic one on Bold, both slanted, two `W5009`s naming **Selawik**, and `F-TXT-synthetic-style` `approximated` twice |
 | the whole workbook is two substitution rows and two W5002s | the style downgrade is not a substitution: the family was honoured by the row, so the reason stays `metric-substitute`, `fonts.missing[]` stays empty, and the eight cells embed six faces |
 
 ## No golden IR yet

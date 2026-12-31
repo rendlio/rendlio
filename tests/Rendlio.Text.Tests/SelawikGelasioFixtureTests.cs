@@ -11,7 +11,7 @@ namespace Rendlio.Text.Tests;
 /// <remarks>
 /// <para>
 /// Every substitute family §3 named until now shipped all four styles, so §1's style-preference
-/// order — "Regular → Bold → Italic → BoldItalic (first available)", W5009, and the
+/// order — for an italic the Regular face, for a bold italic the Bold one —, W5009, and the
 /// <c>F-TXT-synthetic-style</c> entry FS-09 §3 owes — was unreachable from step 4 and could only be
 /// exercised through a hand-written face. Selawik ships an upright weight pair and no italic
 /// (FS-06 §2, ADR-018), so the italic Segoe UI cells reach it for real, and the report says so
@@ -72,7 +72,7 @@ public sealed class ResolveSelawikGelasioFixtureTests
     }
 
     [Fact]
-    public void The_two_italic_Segoe_UI_cells_take_Selawik_Regular_and_say_so()
+    public void The_two_italic_Segoe_UI_cells_take_Selawiks_upright_face_of_their_weight_and_say_so()
     {
         var run = new ResolverRun(TestOptions.Default);
 
@@ -94,13 +94,13 @@ public sealed class ResolveSelawikGelasioFixtureTests
                 continue;
             }
 
-            // FS-06 §1: "Regular → Bold → Italic → BoldItalic (first available)". Regular is first,
-            // so BOTH italic cells take it — including the BoldItalic one, whose bold is dropped
-            // too. That is the preference order as the FS writes it and not a nearest-match search.
-            resolved.UsedBold.ShouldBeFalse($"Segoe UI italic={requested.Italic} bold={requested.Bold}");
+            // FS-06 §1: an italic takes the Regular face, a bold italic the Bold one, as Excel does with
+            // a family that has no italic. So neither loses its weight, and both are slanted.
+            resolved.UsedBold.ShouldBe(requested.Bold);
             resolved.UsedItalic.ShouldBeFalse();
+            resolved.Synthetic.ShouldBe(SyntheticStyle.Oblique);
             resolved.SourceSha256.ShouldBe(
-                ResolveMetricSubstFixtureTests.BundledSha256(Selawik, bold: false, italic: false));
+                ResolveMetricSubstFixtureTests.BundledSha256(Selawik, requested.Bold, italic: false));
         }
 
         // W5009 once per (family, requested style) pair — two pairs asked for an italic — and the
@@ -113,13 +113,13 @@ public sealed class ResolveSelawikGelasioFixtureTests
         downgrades.Select(static warning => warning.Message).ShouldBe(
         [
             "Style italic of 'Selawik' not available; used 'regular'.",
-            "Style bold italic of 'Selawik' not available; used 'regular'.",
+            "Style bold italic of 'Selawik' not available; used 'bold'.",
         ]);
 
         // And the `F-TXT-synthetic-style` entry FS-09 §3 owes, one per italic Segoe UI cell: FS-06
-        // §14.2 shears the upright Regular both of them were given — and §14.1 emboldens the
-        // bold-italic one as well — so the text IS drawn, with a synthesised slant rather than a
-        // designed italic. That is the documented deviation `approximated` names.
+        // §14.2 shears the upright face each of them was given, so the text IS drawn, with a
+        // synthesised slant rather than a designed italic. That is the documented deviation
+        // `approximated` names.
         run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
             .ShouldNotBeNull().Count.ShouldBe(2);
     }
@@ -158,27 +158,25 @@ public sealed class ResolveSelawikGelasioFixtureTests
             row => row.Reason == FontSubstitutionReason.MetricSubstitute);
 
         // EIGHT faces for eight cells. Gelasio's four are four real faces; Selawik's four are its
-        // Regular, its Bold, and its Regular twice more — once sheared for the italic cell, once
-        // emboldened and sheared for the bold-italic one. FS-06 §1 assigns an id per way a face is
-        // drawn and §14's flags are part of that identity (RE-1150), so the two italic cells no
-        // longer fold onto the Regular the preference order gave them: they carry different ink,
-        // and the flags are a per-font handoff on both FS-07 seams, so one id could not have said
-        // both. It costs this workbook two more fonts[] rows and two more embedded subsets of one
-        // face, which is the honest count of what the page draws.
+        // Regular and its Bold, and each of them once more, sheared for the italic cell of its
+        // weight. FS-06 §1 assigns an id per way a face is drawn and §14's flags are part of that
+        // identity (RE-1150), so the two italic cells do not fold onto the upright ones: they carry
+        // different ink, and the flags are a per-font handoff on both FS-07 seams, so one id could
+        // not have said both.
         run.Resolver.ToIrFonts().Select(static font => (font.Family, font.Weight, font.Italic)).ShouldBe(
         [
             (Selawik, 400, false),
             (Selawik, 700, false),
             (Selawik, 400, false),
-            (Selawik, 400, false),
+            (Selawik, 700, false),
             (Gelasio, 400, false),
             (Gelasio, 700, false),
             (Gelasio, 400, true),
             (Gelasio, 700, true),
         ]);
 
-        // The IR row is (family, weight, italic) and three of those four Selawik rows are the same
-        // three values — what FS-07 draws differently with them rides beside the bytes, on the face
+        // The IR row is (family, weight, italic) and those four Selawik rows are twice the same two
+        // — what FS-07 draws differently with them rides beside the bytes, on the face
         // source both back-ends reach the font through — so the rows are told apart here, where the
         // resolutions are.
         run.Resolver.Faces.Select(static font => font.Synthetic).ShouldBe(
@@ -186,7 +184,7 @@ public sealed class ResolveSelawikGelasioFixtureTests
             SyntheticStyle.None,
             SyntheticStyle.None,
             SyntheticStyle.Oblique,
-            SyntheticStyle.Bold | SyntheticStyle.Oblique,
+            SyntheticStyle.Oblique,
             SyntheticStyle.None,
             SyntheticStyle.None,
             SyntheticStyle.None,
