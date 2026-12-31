@@ -553,14 +553,14 @@
           "fontId": 0,
           "sizePt": 11,
           "rgba": "#000000ff",
-          "xPt": 371.1183,
+          "xPt": 370.9545,
           "yBaselinePt": 585.48,
           "dir": "ltr",
           "unicode": "Page 2 of 2",
           "glyphs": [
             {
               "gid": 30,
-              "advPt": 5.4463,
+              "advPt": 5.6826,
               "dxPt": 0,
               "dyPt": 0
             },
@@ -572,7 +572,7 @@
             },
             {
               "gid": 93,
-              "advPt": 5.0864,
+              "advPt": 5.1777,
               "dxPt": 0,
               "dyPt": 0
             },

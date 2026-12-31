@@ -444,7 +444,7 @@ internal sealed class HeaderFooterComposer
             x += segment.AdvancePt;
         }
 
-        return new PlacedLine(placed, plain || line.Wrapped ? x : x - Trailing());
+        return new PlacedLine(placed, plain ? x : x - Trailing());
 
         // The blanks a line of several ends with stand past the edge it is aligned to.
         double Trailing()

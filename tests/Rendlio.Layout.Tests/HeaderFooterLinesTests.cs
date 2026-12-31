@@ -58,7 +58,6 @@ public sealed class HeaderFooterLinesTests
 
         IReadOnlyList<HeaderFooterLine> lines = Divide(line, 40.0);
 
-        lines.Select(static one => one.Wrapped).ShouldBe([true, false]);
         lines.Select(static one => one.Break).ShouldBe([null, Bold]);
     }
 

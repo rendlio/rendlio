@@ -39,9 +39,6 @@ internal sealed class HeaderFooterLine(HeaderFooterRunStyle styleAtStart)
     /// <summary>The style of the line break the string ends the line with, or <see langword="null"/> when none does.</summary>
     internal HeaderFooterRunStyle? Break { get; set; }
 
-    /// <summary>Whether the text goes on in the next line because this one is full.</summary>
-    internal bool Wrapped { get; init; }
-
     /// <summary>The pieces, in order.</summary>
     internal List<HeaderFooterPiece> Pieces { get; } = [];
 
@@ -185,7 +182,7 @@ internal static class HeaderFooterLines
     private static HeaderFooterLine Slice(HeaderFooterLine line, Position from, Position to, bool wrapped)
     {
         HeaderFooterRunStyle style = from.Piece < line.Pieces.Count ? line.Pieces[from.Piece].Style : line.StyleAtStart;
-        var slice = new HeaderFooterLine(style) { Wrapped = wrapped, Break = wrapped ? null : line.Break };
+        var slice = new HeaderFooterLine(style) { Break = wrapped ? null : line.Break };
         for (int index = from.Piece; index < line.Pieces.Count && index <= to.Piece; index++)
         {
             HeaderFooterPiece piece = line.Pieces[index];

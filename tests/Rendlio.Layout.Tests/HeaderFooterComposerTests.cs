@@ -202,16 +202,15 @@ public sealed class HeaderFooterComposerTests
     }
 
     [Fact]
-    public void Blanks_at_a_lines_end_count_for_its_place_only_where_the_text_goes_on_in_the_next_line()
+    public void Blanks_at_a_lines_end_stand_past_the_margin_it_is_aligned_to()
     {
-        // §11.4. A line that wraps ends with the blank it wrapped after, and that stands at the margin; the
-        // blanks the string itself ends a line with stand past it.
+        // §11.4. The blank a line wraps after, and the ones the string itself ends a line with.
         IrTextOp[] wrapped = Text(Layout(Sheet("&R" + string.Concat(Enumerable.Repeat("wood ", 30)))));
         IrTextOp[] ended = Text(Layout(Sheet("&Rone  \ntwo")));
 
         wrapped.Length.ShouldBe(2);
         wrapped[0].Unicode.ShouldEndWith("wood ");
-        wrapped[0].XPt.ShouldBe(Right - Advance(wrapped[0].Unicode), tolerance: 1e-9);
+        wrapped[0].XPt.ShouldBe(Right - Advance(wrapped[0].Unicode.TrimEnd()), tolerance: 1e-9);
 
         ended[0].Unicode.ShouldBe("one  ");
         ended[0].XPt.ShouldBe(Right - Advance("one"), tolerance: 1e-9);
