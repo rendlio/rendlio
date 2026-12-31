@@ -52,6 +52,7 @@ internal static class FuzzTargets
         XmlPart("ThemeXml", "fuzz-xml-theme", SmallWorkbook.ThemePart),
         XmlPart("CalcChainXml", "fuzz-xml-calcchain", SmallWorkbook.CalcChainPart),
         XmlPart("DrawingXml", "fuzz-xml-drawing", SmallWorkbook.DrawingPart),
+        XmlPart("LegacyDrawingXml", "fuzz-xml-legacy-drawing", SmallWorkbook.LegacyDrawingPart),
 
         new FuzzTarget(
             name: "TableXml",

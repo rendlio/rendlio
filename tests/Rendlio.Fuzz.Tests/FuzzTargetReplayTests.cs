@@ -98,6 +98,8 @@ public class FuzzTargetReplayTests
     [InlineData("ThemeXml", "cf-blocks-parse-theme1.xml")]
     [InlineData("CalcChainXml", "minimal-calcChain.xml")]
     [InlineData("DrawingXml", "extent-drawing1.xml")]
+    [InlineData("LegacyDrawingXml", "embedded-objects-vmlDrawing2.vml")]
+    [InlineData("LegacyDrawingXml", "box-picture-and-controls.vml")]
     [InlineData("TableXml", "tables-table2.xml")]
     [InlineData("PivotTableXml", "tables-pivotTable2.xml")]
     [InlineData("PngDecode", "zorder-1x1-truecolour.png")]
@@ -156,6 +158,7 @@ public class FuzzTargetReplayTests
     [InlineData("ThemeXml", "xl/theme/theme1.xml")]
     [InlineData("CalcChainXml", "xl/calcChain.xml")]
     [InlineData("DrawingXml", "xl/drawings/drawing1.xml")]
+    [InlineData("LegacyDrawingXml", "xl/drawings/vmlDrawing1.vml")]
     public void The_input_of_a_part_target_is_really_read(string targetName, string partName)
     {
         // "completed" is also what a part says that nobody opened. A string over the cap is refused by the
@@ -177,6 +180,8 @@ public class FuzzTargetReplayTests
     [InlineData("xl/calcChain.xml")]
     [InlineData("xl/drawings/drawing1.xml")]
     [InlineData("xl/drawings/_rels/drawing1.xml.rels")]
+    [InlineData("xl/drawings/vmlDrawing1.vml")]
+    [InlineData("xl/drawings/_rels/vmlDrawing1.vml.rels")]
     [InlineData("xl/charts/chart1.xml")]
     [InlineData("xl/tables/table1.xml")]
     [InlineData("xl/pivotTables/pivotTable1.xml")]
@@ -185,7 +190,8 @@ public class FuzzTargetReplayTests
         // One line per part a workbook can hand to a reader. A reader that comes later gets one as well,
         // beside its part in SmallWorkbook.
         SmallWorkbook.Parts.Count(static part => part.Name.EndsWith(".xml", StringComparison.Ordinal)
-            || part.Name.EndsWith(".rels", StringComparison.Ordinal)).ShouldBe(16);
+            || part.Name.EndsWith(".vml", StringComparison.Ordinal)
+            || part.Name.EndsWith(".rels", StringComparison.Ordinal)).ShouldBe(18);
 
         Replay("PackageParts", Listed(static part => part)).ShouldContain("completed");
         Replay("PackageParts", Listed(part => part == partName ? null : part))

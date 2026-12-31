@@ -80,6 +80,8 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `DrawingXml` | `extent-drawing1.xml` | `xl/drawings/drawing1.xml` extracted from `spec/fixtures/LAY/drawing-extent/input.xlsx`, byte-for-byte | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across three namespaces (`xdr:`, `a:`, `r:`) — the anchor shell as a real producer writes it, with two `xdr:pic` carrying `r:embed`, an `xdr:sp` with an empty `txBody`, and a `cNvPr/@hidden` frame |
 | `DrawingXml` | `shapes-drawing1.xml` | Hand-authored (see below) | FS-19 §1's shape half: an `xdr:sp` with `a:xfrm`, a preset geometry and its `a:avLst`, an `a:gradFill` whose stop carries three colour transforms, an `a:ln` with every enumerated attribute and both line ends, an `a:effectLst` and `a:sp3d`, and an `xdr:style`; an `xdr:cxnSp` with `a:stCxn`/`a:endCxn` and an `a:custDash`; and an `xdr:grpSp` nesting a second group over a member carrying `a:grpFill`, a hidden member and an `a:custGeom` with all five path commands |
 | `DrawingXml` | `textbox-drawing1.xml` | Hand-authored (see below) | FS-19 §7's text half: an `a:bodyPr` stating every attribute and an `a:normAutofit`, paragraphs carrying `a:lnSpc`/`a:spcBef`/`a:spcAft` and all three bullet elements, an `a:br`, two `a:fld` (one with cached text and one without), an `a:endParaRPr`, both `+mn-lt`/`+mj-lt` faces — plus the three colour forms FS-19 states no rule for (`a:scrgbClr`, `a:hslClr`, `a:prstClr`) and two values outside their sets (`@w="-1"`, `@cap="slanted"`), so the seed starts on the W2002/W2010 boundary as well as on the clean one |
+| `LegacyDrawingXml` | `embedded-objects-vmlDrawing2.vml` | `xl/drawings/vmlDrawing2.vml` extracted from `spec/fixtures/IMG/embedded-objects/input.xlsx`, byte-for-byte | A clean read of four shapes and the two shape types that Excel writes (FS-01 §4.12) |
+| `LegacyDrawingXml` | `box-picture-and-controls.vml` | Hand-authored (see below) | Every attribute the reader takes, in each of its spellings: a box with a gradient and dashes, a cropped picture, a group, a button with a `<br>` in its text, a note, and types behind their shapes |
 | `ChartXml` | `minimal-chart2.xml` | `spec/fixtures/CHT/detect-families/input.xlsx`, its `xl/charts/chart2.xml` byte-for-byte | FS-05 §12's detection table and §1–§2's model read over a clustered column: a series with both caches, a category axis and a value axis with their ids and crossings, gridlines and an axis number format |
 | `SvgTranslate` | `icon-paths.svg` | Hand-authored (see below) | A clean icon read to EOF: a `<style>` block with two `MsftOfcThm_*` hooks and an `#id` rule, cubics, a smooth-curve shorthand, a relative command and a group transform |
 | `SvgTranslate` | `shapes-transforms.svg` | Hand-authored (see below) | Every basic shape, a rotate-and-skew CTM, a non-default `preserveAspectRatio` and a dash array with an offset — three of FS-01 §2.1.1's `approximated` rows at once |
@@ -335,14 +337,16 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The eleven hand-authored part seeds
+### The twelve hand-authored part seeds
 
 FS-12 §14.2 seeds from `spec/fixtures/**`, and most of the part seeds are taken from there. Three are
 minimal, well-formed skeletons written by hand, one each for `xl/styles.xml`, `xl/sharedStrings.xml` and
 `xl/calcChain.xml`, from the time when no fixture held such a part at the size of a seed. The two of
 `PackageParts` are written by hand because their format is the harness's own: a list of parts, each after a
-line `@@ name` (`tests/Rendlio.Fuzz/README.md`). The other two targets, `DrawingXml` and `SvgTranslate`,
-account for the remaining six seeds and have their own reasons: the two paragraphs below.
+line `@@ name` (`tests/Rendlio.Fuzz/README.md`). The one of `LegacyDrawingXml` gathers under 4 KB what the
+legacy drawing of `IMG/embedded-objects` spreads over 9 KB, one thing a shape. The other two targets,
+`DrawingXml` and `SvgTranslate`, account for the remaining six seeds and have their own reasons: the two
+paragraphs below.
 
 **`DrawingXml`'s two hand-authored seeds are a different case, and the reason is fitness rather
 than supply.** `xl/drawings/drawingN.xml` parts are not scarce in `spec/fixtures/**` and plenty of

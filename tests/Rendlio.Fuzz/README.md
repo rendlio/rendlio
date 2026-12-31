@@ -34,6 +34,7 @@ and what puts the managed stack trace in the triage log.
 | `ThemeXml` | `fuzz-xml-theme` | …whose `xl/theme/theme1.xml` is |
 | `CalcChainXml` | `fuzz-xml-calcchain` | …whose `xl/calcChain.xml` is |
 | `DrawingXml` | `fuzz-xml-drawing` | …whose `xl/drawings/drawing1.xml` is |
+| `LegacyDrawingXml` | `fuzz-xml-legacy-drawing` | …whose `xl/drawings/vmlDrawing1.vml` is |
 | `TableXml` | `fuzz-xml-table` | `TableReader.Parse` over `xl/tables/table1.xml` bytes, behind the same guard and the Markup Compatibility filter |
 | `PivotTableXml` | `fuzz-xml-pivot-table` | `PivotTableReader.Parse` over `xl/pivotTables/pivotTable1.xml` bytes, likewise |
 | `ChartXml` | `fuzz-xml-chart` | `ChartParts.Detect` and `ChartReader.Parse` over `xl/charts/chart1.xml` bytes, both behind the same guard |
@@ -84,7 +85,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 
 | Target | Declared |
 |---|---|
-| `OoxmlPackage`, `PackageParts`, the seven part targets, `ChartXml`, `SvgTranslate` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
+| `OoxmlPackage`, `PackageParts`, the eight part targets, `ChartXml`, `SvgTranslate` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
 | `TableXml` and `PivotTableXml` | the same, plus `XmlException` — FS-01 §1.4's W1005, which the guarded reader rethrows unwrapped to keep the parse location, and which `PartReader` turns into the code everywhere else |
 | `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. |
 | `PngDecode`, `BmpDecode`, `GifDecode`, `TiffDecode` | `InvalidDataException`, and nothing else. Each decoder restates every refusal — its own structural rules, the pixel cap and the inflater's — as that one type with the chunk, header, block or tag named, so there is no framework exception left to tolerate beside it |

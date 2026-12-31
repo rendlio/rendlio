@@ -195,6 +195,10 @@ public class FuzzSeedProvenanceTests
             "DrawingXml/extent-drawing1.xml",
             "spec/fixtures/LAY/drawing-extent/input.xlsx",
             "xl/drawings/drawing1.xml"),
+        new(
+            "LegacyDrawingXml/embedded-objects-vmlDrawing2.vml",
+            "spec/fixtures/IMG/embedded-objects/input.xlsx",
+            "xl/drawings/vmlDrawing2.vml"),
 
         // The three raster media parts of IMG/raster-transcode. Unlike the PNG the two older image
         // corpora share, these ARE parts of a committed package, so FS-12 §14.2's "extracted
@@ -241,6 +245,7 @@ public class FuzzSeedProvenanceTests
         "CalcChainXml/minimal-calcChain.xml",
         "DrawingXml/shapes-drawing1.xml",
         "DrawingXml/textbox-drawing1.xml",
+        "LegacyDrawingXml/box-picture-and-controls.vml",
         "SvgTranslate/icon-paths.svg",
         "SvgTranslate/shapes-transforms.svg",
         "SvgTranslate/use-symbol-clip.svg",
@@ -1026,10 +1031,13 @@ public class FuzzSeedProvenanceTests
         // seed gathers one outcome's whole construct set — asserted, not left here, in
         // No_fixture_svg_part_reaches_what_a_hand_authored_svg_seed_gathers.
         //
+        // The one of LegacyDrawingXml is SIZE: the legacy drawing that has every attribute, in
+        // IMG/embedded-objects, is over the ceiling, and the other one there is a seed.
+        //
         // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
         // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
         // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
-        HandAuthored.Length.ShouldBe(11);
+        HandAuthored.Length.ShouldBe(12);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();

@@ -404,7 +404,7 @@ The **Harness target** column is the name the harness, the `fuzz-nightly.yml` ma
 - `pending` — named and reserved, no entry point yet. It stays in the matrix (see below) and the nightly job skips it with a warning rather than failing.
 - `M1S` — outside the M1 programme entirely; not in the matrix. **No row is in this state today**: `fuzz-xml-chart` was the only one, and it went `live` when FS-05 §1–§2 gave a chart part a parser rather than a stream. The state and the rules written against it stand — the matrix invariant below is stated over the column, not over today's rows.
 
-**The matrix invariant.** `.github/workflows/fuzz-nightly.yml`'s `target:` matrix is exactly the **Harness target** column of the rows whose State is not `M1S` — the twenty M1 targets below, no more and no fewer. It is not "whatever the harness happens to expose": a pending row belongs in the matrix so its absence is visible every night, and an M1S row does not. `tests/Rendlio.Fuzz.Tests` asserts this table against the matrix, the harness registry and the seed directories on every PR.
+**The matrix invariant.** `.github/workflows/fuzz-nightly.yml`'s `target:` matrix is exactly the **Harness target** column of the rows whose State is not `M1S` — the twenty-one M1 targets below, no more and no fewer. It is not "whatever the harness happens to expose": a pending row belongs in the matrix so its absence is visible every night, and an M1S row does not. `tests/Rendlio.Fuzz.Tests` asserts this table against the matrix, the harness registry and the seed directories on every PR.
 
 | Target | Harness target | State | Module under test | Input |
 |---|---|---|---|---|
@@ -417,6 +417,7 @@ The **Harness target** column is the name the harness, the `fuzz-nightly.yml` ma
 | fuzz-xml-theme | `ThemeXml` | live | `xl/theme/themeN.xml` parser (FS-01 §6.7.2) | Part bytes |
 | fuzz-xml-calcchain | `CalcChainXml` | live | `xl/calcChain.xml` parser (FS-11 §2.3) | Part bytes |
 | fuzz-xml-drawing | `DrawingXml` | live | `xl/drawings/drawingN.xml` anchor and shape parser | Part bytes |
+| fuzz-xml-legacy-drawing | `LegacyDrawingXml` | live | `xl/drawings/vmlDrawingN.vml` parser, the shapes of embedded objects and controls (FS-01 §4.12) | Part bytes |
 | fuzz-xml-table | `TableXml` | live | `xl/tables/tableN.xml` parser (FS-01 §4.11) | Part bytes |
 | fuzz-xml-pivot-table | `PivotTableXml` | live | `xl/pivotTables/pivotTableN.xml` parser (FS-01 §4.11) | Part bytes |
 | fuzz-numfmt | `NumberFormatParser` | live | Rendlio.NumberFormats format-string parser | Format code strings |
