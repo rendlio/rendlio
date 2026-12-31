@@ -2585,8 +2585,8 @@ internal sealed class CellContentLayout
         /// <b>And the seam is a place a line may end</b>, because otherwise it could not obey the
         /// section: a piece whose first break-unit is wider than the room its predecessors left has
         /// no prefix that fits at all. So <see cref="CellLines.OpensItsOwnLine"/> is asked first,
-        /// and a piece that does not fit starts the next line instead. <b>No break class and no UAX
-        /// #14 opportunity is derived here</b>: the units stay <see cref="LineBreaker"/>'s, and what
+        /// and a piece that does not fit starts the next line instead. <b>No end of a word is found
+        /// here</b>: the words stay the fill's own (<see cref="CellLines"/>), and what
         /// is decided is whether a boundary FS-02 §1 already drew — with a §17 skip's pen movement
         /// across it, drawing nothing — is a place a line may end. The skip itself does not move: it
         /// belongs to the line it was reached on, which is the rule stated above, and reserving its

@@ -436,8 +436,8 @@ internal sealed class ShapeTextLayout
             // margin, and the first line's own offset is what is already on it.
             // The line ends as a cell's does in Excel, which is measured for a shape too (§7.2): spaces at its
             // end weigh nothing, it is divided at a space or behind a hyphen, and a word longer than a whole
-            // line is cut.
-            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Cell: true) : null;
+            // line is cut. Other than in a cell, it may also end between two Chinese or Japanese characters.
+            LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Shape: true) : null;
             var share = new LineShare(firstStartPt - marginPt, 0.0);
 
             bool divides = false;

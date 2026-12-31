@@ -246,6 +246,21 @@ public sealed class CellLinesTests
     }
 
     [Theory]
+    // Between two Chinese or Japanese characters, not in front of a full stop, and not at a slash or a comma.
+    [InlineData(5, "ab 漢字漢字 cd", "ab 漢字", "漢字 cd")]
+    [InlineData(5, "日本語です。注意", "日本語で", "す。注意")]
+    [InlineData(6, "abcd ef/gh,ij", "abcd ", "ef/gh,", "ij")]
+    // Behind a dash and a soft hyphen too.
+    [InlineData(6, "abcd ef–gh", "abcd ", "ef–gh")]
+    [InlineData(5, "abc–def", "abc–", "def")]
+    public void A_shape_ends_a_line_beside_a_Chinese_or_Japanese_character_too(int width, string text, params string[] expected)
+    {
+        List<List<StyledRun>> lines = CellLines.Lines([Run(text)], Fill(width) with { Shape = true }, LineShare.None);
+
+        lines.Select(Drawn).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData("漢字漢字 ab", true)]
     [InlineData("한국 ab", false)]
     [InlineData("12-34", false)]

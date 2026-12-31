@@ -981,7 +981,8 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
 - **`@wrap="square"`** (or absent): FS-03 §8.5 steps 1–3 over the inset width, through `Rendlio.Text`'s
   `LineBreaker` and `TextShaper`. No break class is derived here, for §8.5's own reason. Measured
   (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Wrapping"): a line ends after a space or
-  a hyphen and not after a slash; the spaces it ends with hang over the edge, count for nothing when the
+  a hyphen and not after a slash, and, other than in a cell, between two Chinese or Japanese characters
+  (2026-12-31); the spaces it ends with hang over the edge, count for nothing when the
   line is centred or set to the right, and carry no underline and no strike; and a word wider than the box is
   divided between two characters, whatever `@latinLnBrk` says.
 - **`@wrap="none"`**: hard breaks only, and **no horizontal clip** — the run is drawn whole and

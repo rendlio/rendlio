@@ -374,6 +374,20 @@ public sealed class ShapeTextLayoutTests
     }
 
     /// <summary>
+    /// §7.2: Excel fills a line of a text box with Chinese up to its end, where in a cell a word that does not fit
+    /// begins on the next line (31 December 2026).
+    /// </summary>
+    [Fact]
+    public void A_line_ends_between_two_Chinese_characters_of_one_word()
+    {
+        IrTextOp[] texts = [.. Lay(Body(Paragraph(null, Run("ab " + string.Concat(Enumerable.Repeat("漢字", 20)))))).Ops.OfType<IrTextOp>()];
+
+        double first = texts.Min(static op => op.YBaselinePt);
+        string.Concat(texts.Where(op => op.YBaselinePt == first).Select(static op => op.Unicode)).ShouldStartWith("ab 漢字");
+        texts.Select(static op => op.YBaselinePt).Distinct().Count().ShouldBeGreaterThan(1);
+    }
+
+    /// <summary>
     /// §7.2's <c>@wrap="none"</c>: hard breaks only, so a run far wider than the rect — wider than any
     /// page — stays one line and overruns the rect rather than being divided.
     /// </summary>
