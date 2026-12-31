@@ -353,10 +353,10 @@ def parts_of(sheets):
 
 
 def write(path, sheets):
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+    with zipfile.ZipFile(path, "w") as target:
         for part, data in parts_of(sheets).items():
             # One date for every part, so that the same sheets are the same file.
-            target.writestr(zipfile.ZipInfo(part, (2000, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+            target.writestr(zipfile.ZipInfo(part, (2000, 1, 1, 0, 0, 0)), data)
 
 
 def author(directory):
