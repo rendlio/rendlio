@@ -1,3 +1,5 @@
+using Rendlio.Model;
+
 namespace Rendlio.Layout.Tests;
 
 /// <summary>FS-03 §5.3: <see cref="FitScale"/> held to the scales Excel prints the same sheets at.</summary>
@@ -196,11 +198,108 @@ public sealed class FitScaleTests
     {
         ArgumentNullException.ThrowIfNull(scales);
         bool columns = titles == 2;
-        PaginationAxis axis = Px(Enumerable.Repeat(columns ? 434 : 121, count), new PageBand(1, titles));
+        int length = columns ? 434 : 121;
+        PaginationAxis axis = Px(Enumerable.Repeat(length, count), new PageBand(1, titles));
         for (int pages = 1; pages <= scales.Length; pages++)
         {
-            FitScale.Search(axis, columns ? LetterWidthPt : LetterHeightPt, pages).ShouldBe(scales[pages - 1], $"{pages} pages");
+            FitScale.Search(axis, columns ? LetterWidthPt : LetterHeightPt, pages, titles: Titles(titles, (length, titles)))
+                .ShouldBe(scales[pages - 1], $"{pages} pages");
         }
+    }
+
+    /// <summary>
+    /// Titles that take most of the page or more, that end where the area ends, or that lie outside it: the columns or
+    /// rows of the area, the last title and what each of them measures, the page, the pages asked for, and Excel's scale.
+    /// </summary>
+    public static TheoryData<int[], int, int[], int, int, int> ExcelByLargeTitles { get; } = new()
+    {
+        // Two repeated columns of 45 characters, then ten of the default width; three on a landscape page.
+        { [2115, 2115, .. Enumerable.Repeat(434, 10)], 2, [2115, 2115], 3893, 1, 30 },
+        { [580, 2812, 2812, .. Enumerable.Repeat(434, 11)], 3, [580, 2812, 2812], 5753, 1, 33 },
+
+        // One column that is wider than the page itself.
+        { [3948, .. Enumerable.Repeat(434, 8)], 1, [3948], 3893, 1, 34 },
+        { [6580, .. Enumerable.Repeat(434, 8)], 1, [6580], 3893, 1, 23 },
+
+        // Two rows of 350 pt over 28 of the default height.
+        { [2906, 2906, .. Enumerable.Repeat(121, 28)], 2, [2906, 2906], 5393, 1, 35 },
+
+        // Titles that fit, but leave no room for a second column: those pages have nothing left and do not count.
+        { [3572, .. Enumerable.Repeat(434, 8)], 1, [3572], 3893, 3, 63 },
+        { [.. Enumerable.Repeat(434, 12)], 2, [434, 434], 3893, 1, 64 },
+
+        // Every column and every row of the area is a title: no page repeats them, and they count all the same.
+        { [434, 434, 434], 3, [434, 434, 434], 3893, 1, 100 },
+        { [.. Enumerable.Repeat(434, 8)], 8, [.. Enumerable.Repeat(434, 8)], 3893, 1, 56 },
+        { [.. Enumerable.Repeat(434, 8)], 8, [.. Enumerable.Repeat(434, 8)], 3893, 2, 74 },
+        { [.. Enumerable.Repeat(434, 12)], 12, [.. Enumerable.Repeat(434, 12)], 3893, 1, 37 },
+
+        // Titles behind the area, and an area that lies inside them.
+        { [.. Enumerable.Repeat(121, 60)], 82, [121, 121, 121], 5393, 1, 70 },
+        { [.. Enumerable.Repeat(434, 6)], 10, [434, 434, 434], 3893, 1, 99 },
+        { [.. Enumerable.Repeat(434, 4)], 6, [.. Enumerable.Repeat(434, 8)], 3893, 1, 74 },
+
+        // On two pages and more: a page that begins before the last title or on it gives up nothing. Behind the area ...
+        { Sizes(17, 434, (3, 1410), (6, 2820), (9, 1880), (13, 940)), 21, [434], 3893, 3, 69 },
+        { Sizes(9, 434, (6, 1880)), 12, [434, 434], 3893, 2, 88 },
+        { Sizes(129, 121, (100, 2491)), 133, [121, 121, 121], 5393, 3, 76 },
+        { Sizes(90, 121, (47, 1661), (75, 3321)), 94, [121, 121, 121], 5393, 3, 86 },
+
+        // ... and in the middle of it.
+        { Sizes(7, 434, (1, 2820), (3, 1880), (4, 940), (7, 1410)), 6, [940, 434, 434], 3893, 3, 70 },
+        { Sizes(17, 434, (13, 1410), (15, 2350)), 15, [2350], 3893, 3, 62 },
+        { Sizes(66, 121, (4, 3321), (56, 2491), (59, 3321)), 60, [121, 3321, 121], 5393, 4, 62 },
+        { Sizes(92, 121, (55, 830), (62, 2491), (77, 1661)), 82, [121, 121], 5393, 3, 97 },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExcelByLargeTitles))]
+    public void Every_title_counts_wherever_it_stands(int[] entries, int last, int[] titles, int page, int pages, int excel)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+        FitScale.Search(Px(entries), page * PrintedGrid.PrinterPixelPt, pages, titles: Titles(last, [.. titles.Select(static title => (title, 1L))]))
+            .ShouldBe(excel);
+    }
+
+    [Fact]
+    public void A_hidden_title_counts_as_nothing()
+    {
+        // One column of 150 characters among default ones, and a hidden one repeated: Excel prints it as without titles.
+        PaginationAxis axis = Px([0, 434, 7068, .. Enumerable.Repeat(434, 17)]);
+
+        FitScale.Search(axis, LetterWidthPt, 3, titles: Titles(1, (0, 1))).ShouldBe(52);
+        FitScale.Search(axis, LetterWidthPt, 3).ShouldBe(52);
+    }
+
+    [Fact]
+    public void A_hidden_column_behind_one_that_is_wider_than_the_page_counts_as_nothing()
+    {
+        FitScale.Search(Px([5000]), LetterWidthPt, 1).ShouldBe(77);
+        FitScale.Search(Px([5000, 0]), LetterWidthPt, 1).ShouldBe(77);
+    }
+
+    [Fact]
+    public void A_million_equal_titles_are_counted_as_one_length()
+    {
+        FitTitles titles = Titles(CellRef.MaxRow, (121, CellRef.MaxRow - 1L), (121, 1L));
+
+        titles.Px(100).ShouldBe(121.0 * CellRef.MaxRow);
+        FitScale.Search(Px([121]), LetterHeightPt, 1, titles: titles).ShouldBe(10);
+    }
+
+    [Theory]
+    [InlineData(2, 4230, true)]
+    [InlineData(1, 4230, false)]
+    [InlineData(2, 3892, true)]
+    [InlineData(2, 3890, false)]
+    [InlineData(0, 4230, false)]
+    public void Titles_as_large_as_the_page_are_told_on_a_sheet_of_two_pages_or_more(int pages, int titles, bool told)
+    {
+        PaginationAxis many = Px(Enumerable.Repeat(434, 12));
+        FitTitles large = Titles(1, (titles, 1));
+
+        FitScale.Resolve([many], LetterWidthPt, pages, [Px([121])], LetterHeightPt, 0, titleColumns: large).TitlesFillThePage.ShouldBe(told);
+        FitScale.Resolve([Px([121])], LetterHeightPt, 0, [many], LetterWidthPt, pages, titleRows: large).TitlesFillThePage.ShouldBe(told);
     }
 
     [Fact]
@@ -365,11 +464,11 @@ public sealed class FitScaleTests
         {
             foreach (double page in (double[])[0.0, 0.5, 101.0, Printable])
             {
-                foreach (PageBand? titles in (PageBand?[])[null, new PageBand(1, 1), new PageBand(1, 2)])
+                foreach (FitTitles? titles in (FitTitles?[])[null, Titles(1, (0, 1)), Titles(2, (434, 1), (50_000, 1)), new FitTitles(9, [(1e300, 1_000_000)])])
                 {
                     for (int pages = 1; pages <= 4; pages++)
                     {
-                        FitScale.Search(PaginationAxis.Of(extents, first: 1, titles: titles), page, pages).ShouldBeInRange(10, 100);
+                        FitScale.Search(PaginationAxis.Of(extents, first: 1), page, pages, titles: titles).ShouldBeInRange(10, 100);
                     }
                 }
             }
@@ -463,6 +562,22 @@ public sealed class FitScaleTests
     }
 
     private static PaginationAxis Axis(IEnumerable<double> extents) => PaginationAxis.Of([.. extents], first: 1);
+
+    /// <summary>So many columns or rows of one length, but for a few of their own; those are named by their 1-based place.</summary>
+    private static int[] Sizes(int count, int length, params (int At, int Px)[] others)
+    {
+        int[] sizes = [.. Enumerable.Repeat(length, count)];
+        foreach ((int at, int px) in others)
+        {
+            sizes[at - 1] = px;
+        }
+
+        return sizes;
+    }
+
+    /// <summary>The titles of a sheet in printer pixels, and how many are of each length.</summary>
+    private static FitTitles Titles(int last, params (int Px, long Count)[] lengths) =>
+        new(last, lengths.Select(static one => (one.Px * PrintedGrid.PrinterPixelPt, one.Count)));
 
     /// <summary>An axis whose entries are stated in printer pixels, as they were read off Excel's pages.</summary>
     private static PaginationAxis Px(IEnumerable<int> pixels, PageBand? titles = null) =>

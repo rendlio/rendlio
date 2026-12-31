@@ -8,16 +8,24 @@ namespace Rendlio.Layout;
 /// Whether the search ended before its floor of 10 %, or both counts are within the targets there.
 /// <see langword="false"/> is W3014.
 /// </param>
-internal sealed record FitScaleResult(int ScalePercent, long ColStrips, long RowBands, bool TargetMet);
+/// <param name="TitlesFillThePage">
+/// Whether no column or row fits beside the titles of an axis that is fitted to two pages or more: how far Excel
+/// shrinks such a sheet is not known (OPEN-65).
+/// </param>
+internal sealed record FitScaleResult(int ScalePercent, long ColStrips, long RowBands, bool TargetMet, bool TitlesFillThePage = false);
 
 /// <summary>FS-03 §5.3: the scale Excel prints a sheet at that is fitted to a number of pages.</summary>
 /// <remarks>
 /// <para>
 /// <b>Excel does not look for the largest scale that fits.</b> It starts at 100 % and, as long as the sheet
-/// takes too many pages, guesses the next scale from what the pages of this one leave free: the paper of the
-/// wanted pages, over the sheet and as much waste per page as the full pages have now. The guess is a whole
-/// percent, and it always goes down. For one page that is the largest scale that fits; from two pages on it is
-/// often a smaller one. Read off 539 sheets fitted to one to seven pages, every one of them at Excel's scale.
+/// takes too much of the wanted pages, guesses the next scale from what the pages of this one leave free: the
+/// paper of the wanted pages, over the sheet and as much waste per page as the full pages have now. The guess is
+/// a whole percent, and it always goes down, so the sheet is often smaller than it would have to be.
+/// </para>
+/// <para>
+/// <b>Repeated titles count once for every wanted page,</b> whether a page repeats them or not, and besides as the
+/// columns or rows they are. What the pages leave free is taken from them as they print: only a page that begins
+/// behind the titles has less room.
 /// </para>
 /// <para>
 /// <b>Everything here is in whole printer pixels,</b> as the page is: a guess that is one pixel off can end at
@@ -47,6 +55,8 @@ internal static class FitScale
     /// <param name="heightPt">What §6.3 may fill of the printable height at 100 %, in points.</param>
     /// <param name="fitToHeight"><c>@fitToHeight</c>, on the same terms.</param>
     /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
+    /// <param name="titleColumns">The repeated columns of the sheet, or <see langword="null"/>.</param>
+    /// <param name="titleRows">Its repeated rows, or <see langword="null"/>.</param>
     /// <returns>The scale and the pages at it.</returns>
     /// <remarks>
     /// The targets hold for <b>each</b> print area and not for all of them together, and every page of the sheet
@@ -62,7 +72,9 @@ internal static class FitScale
         IReadOnlyList<PaginationAxis> rows,
         double heightPt,
         int fitToHeight,
-        PrintHeadings? headings = null)
+        PrintHeadings? headings = null,
+        FitTitles? titleColumns = null,
+        FitTitles? titleRows = null)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
@@ -77,14 +89,15 @@ internal static class FitScale
         int scale = MaxScalePercent;
         for (int area = 0; area < columns.Count; area++)
         {
-            scale = Math.Min(scale, Search(columns[area], widthPt, fitToWidth, headings?.WidthPx(MaxScalePercent) ?? 0));
-            scale = Math.Min(scale, Search(rows[area], heightPt, fitToHeight, headings?.HeightPx(MaxScalePercent) ?? 0));
+            scale = Math.Min(scale, Search(columns[area], widthPt, fitToWidth, headings?.WidthPx(MaxScalePercent) ?? 0, titleColumns));
+            scale = Math.Min(scale, Search(rows[area], heightPt, fitToHeight, headings?.HeightPx(MaxScalePercent) ?? 0, titleRows));
         }
 
         long strips = Most(columns, PageGeometry.Beside(widthPt, headings?.WidthPx(scale)), scale);
         long bands = Most(rows, PageGeometry.Beside(heightPt, headings?.HeightPx(scale)), scale);
         bool met = scale > MinScalePercent || (Meets(strips, fitToWidth) && Meets(bands, fitToHeight));
-        return new FitScaleResult(scale, strips, bands, met);
+        return new FitScaleResult(
+            scale, strips, bands, met, FillThePage(titleColumns, widthPt, fitToWidth) || FillThePage(titleRows, heightPt, fitToHeight));
     }
 
     /// <summary>The scale one axis of one print area ends at.</summary>
@@ -92,10 +105,11 @@ internal static class FitScale
     /// <param name="pagePt">What §6.3 may fill of the page at 100 %, in points.</param>
     /// <param name="target">The pages the file asks for, or <see cref="Unconstrained"/>.</param>
     /// <param name="headingPx">What the printed row numbers or column letters take at 100 %, in printer pixels.</param>
+    /// <param name="titles">The repeated columns or rows of the sheet, or <see langword="null"/>.</param>
     /// <returns>A scale in [10, 100].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="axis"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pagePt"/> is not finite.</exception>
-    internal static int Search(PaginationAxis axis, double pagePt, int target, int headingPx = 0)
+    internal static int Search(PaginationAxis axis, double pagePt, int target, int headingPx = 0, FitTitles? titles = null)
     {
         ArgumentNullException.ThrowIfNull(axis);
         if (!double.IsFinite(pagePt))
@@ -108,32 +122,67 @@ internal static class FitScale
             return MaxScalePercent;
         }
 
+        titles ??= FitTitles.None;
         double page = pagePt / PrintedGrid.PrinterPixelPt;
         int[] entries = axis.EntriesPx();
-        int[] titles = axis.TitlesPx();
         int scale = MaxScalePercent;
         while (true)
         {
-            // Every page gives up the room of the titles here, the first one too, which does not repeat them.
-            double band = titles.Sum(title => (double)PrintedGrid.ScaledPx(title, scale));
-            double room = page - band;
-            Fill pages = FillPages(entries, room - (LayoutConstants.FitReservePt / PrintedGrid.PrinterPixelPt), scale);
-
-            // A page before the last counts as full whatever stands on it. The last one counts as what it holds,
-            // which is more than a page where a single column is wider than that.
-            // The headings stand on every page, but here Excel counts them once, as one more column or row.
-            double heading = PrintedGrid.ScaledPx(headingPx, scale);
-            double taken = (pages.Full * room) + pages.OnLast + heading;
-            if (taken <= (target * room) + LayoutConstants.Eps || scale <= MinScalePercent)
+            double band = titles.Px(scale);
+            (int pages, double sheet, double waste) = FillPages(entries, scale, page, band, titles.Last - axis.First + 1);
+            double taken = sheet + PrintedGrid.ScaledPx(headingPx, scale) + (target * band);
+            if ((pages <= target && taken + ((pages - 1.0) * waste) <= (target * page) + LayoutConstants.Eps) || scale <= MinScalePercent)
             {
                 return scale;
             }
 
-            double waste = pages.Full == 0 ? room - pages.OnLast : room - (pages.OnFull / pages.Full);
-            double sheet = pages.OnFull + pages.OnLast + heading + (target * band) + ((target - 1.0) * waste);
-            scale = Next(scale, 100.0 * target * page / sheet);
+            scale = Next(scale, 100.0 * target * page / (taken + ((target - 1.0) * waste)));
         }
     }
+
+    /// <summary>Fills one page after the other at a scale, as they print. All lengths are printer pixels.</summary>
+    /// <param name="entries">Every column or row at 100 %.</param>
+    /// <param name="scale">The scale.</param>
+    /// <param name="page">The room of a page.</param>
+    /// <param name="band">What the titles take of a page that begins behind them.</param>
+    /// <param name="upToTitles">How many entries stand up to the last title; none where it is not above 0.</param>
+    /// <returns>The pages, the length of all entries, and what the pages before the last leave free on the average.</returns>
+    private static (int Pages, double Sheet, double Waste) FillPages(int[] entries, int scale, double page, double band, int upToTitles)
+    {
+        double reserve = LayoutConstants.FitReservePt / PrintedGrid.PrinterPixelPt;
+        double sheet = 0.0;
+        double left = 0.0;
+        int counted = 0;
+        int pages = 1;
+        double used = 0.0;
+        double room = page;
+        for (int at = 0; at < entries.Length; at++)
+        {
+            double length = PrintedGrid.ScaledPx(entries[at], scale);
+            if (at > 0 && used + length > room - reserve + LayoutConstants.Eps)
+            {
+                // Measured: a page whose one column is wider than its room takes from what the others leave free, but
+                // beside titles it does not count at all.
+                if (band <= 0.0 || used <= room)
+                {
+                    left += room - used;
+                    counted++;
+                }
+
+                pages++;
+                used = 0.0;
+                room = at < upToTitles ? page : page - band;
+            }
+
+            used += length;
+            sheet += length;
+        }
+
+        return (pages, sheet, counted == 0 ? 0.0 : left / counted);
+    }
+
+    private static bool FillThePage(FitTitles? titles, double pagePt, int target) =>
+        target > 1 && titles is not null && titles.Px(MaxScalePercent) * PrintedGrid.PrinterPixelPt >= pagePt - LayoutConstants.FitReservePt;
 
     // The guess is a whole percent of this scale, and then a whole scale again. Where columns wider than several
     // pages leave no sensible guess it is one percent less.
@@ -144,35 +193,6 @@ internal static class FitScale
             ? (int)Math.Max(guess, MinScalePercent)
             : scale - 1;
     }
-
-    private static Fill FillPages(int[] entries, double room, int scale)
-    {
-        int full = 0;
-        double onFull = 0.0;
-        double used = 0.0;
-        bool open = false;
-        foreach (int entry in entries)
-        {
-            double length = PrintedGrid.ScaledPx(entry, scale);
-            if (open && used + length > room + LayoutConstants.Eps)
-            {
-                full++;
-                onFull += used;
-                used = 0.0;
-            }
-
-            used += length;
-            open = true;
-        }
-
-        return new Fill(full, onFull, used);
-    }
-
-    /// <summary>The pages of one axis at one scale.</summary>
-    /// <param name="Full">How many there are before the last.</param>
-    /// <param name="OnFull">What stands on those together, in printer pixels.</param>
-    /// <param name="OnLast">What stands on the last one.</param>
-    private readonly record struct Fill(int Full, double OnFull, double OnLast);
 
     /// <summary>
     /// Whether <see cref="PaginationAxis.Count"/> is non-decreasing in the scale on every one of

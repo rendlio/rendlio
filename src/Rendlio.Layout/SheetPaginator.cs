@@ -152,6 +152,11 @@ internal static class SheetPaginator
         "The fit-to-page target is not reachable at FS-03 §5.3's 10% floor, which the search never "
         + "goes below; the sheet is emitted at 10% on more pages than the file asked for.";
 
+    /// <summary>The detail where the titles of a fitted sheet leave no room beside them (§5.3, OPEN-65).</summary>
+    internal const string TitlesFillThePageDetail =
+        "The repeated columns or rows are as large as the page or larger, and the sheet is fitted to two or more pages: how far "
+        + "Excel shrinks such a sheet is not known, and it often prints smaller there (FS-03 OPEN-65).";
+
     /// <summary>Paginates one sheet (FS-03 §4–§6).</summary>
     /// <param name="sheet">The sheet, as FS-10's selection handed it over.</param>
     /// <param name="definedNames">The workbook's defined names, for §4.1's area and §6.1's titles.</param>
@@ -328,7 +333,9 @@ internal static class SheetPaginator
         {
             (measured, measuredColumns, measuredRows, floors) = Measure(
                 sheet, titles, regions, normalFace, normalSizePt, printableWidth, printableHeight, trims, headings, report, pageBudget, autoHeight);
-            setup = Fit(sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, headings, report, sheetLocation);
+            (FitTitles titleColumns, FitTitles titleRows) = CountedTitles(sheet, titles, setup, normalFace, normalSizePt, autoHeight, gridBudget, report);
+            setup = Fit(
+                sheet, setup, measuredColumns, measuredRows, printableWidth, printableHeight, headings, titleColumns, titleRows, report, sheetLocation);
         }
 
         int? numbersPx = headings?.WidthPx(setup.ScalePercent);
@@ -512,6 +519,49 @@ internal static class SheetPaginator
         return (grids, columns, rows, floors);
     }
 
+    /// <summary>The titles of a fitted sheet, from the sheet itself: they count for the scale wherever they stand.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="titles">§6.1's titles.</param>
+    /// <param name="setup">§5's resolution; an axis without a target asks for nothing.</param>
+    /// <param name="normalFace">The Normal style's resolved font (§2.1).</param>
+    /// <param name="normalSizePt">The Normal font record's size, in points.</param>
+    /// <param name="autoHeight">§3.2, for the rows.</param>
+    /// <param name="gridBudget">FS-12 §5's grid budget, charged with the rows that are measured here.</param>
+    /// <param name="report">The accumulator, read for its messages: no title is recorded for having been measured.</param>
+    /// <returns>The columns and the rows.</returns>
+    private static (FitTitles Columns, FitTitles Rows) CountedTitles(
+        Sheet sheet,
+        PrintTitles titles,
+        ResolvedPageSetup setup,
+        ResolvedFont normalFace,
+        double normalSizePt,
+        RowAutoHeight autoHeight,
+        GridBudget gridBudget,
+        ReportBuilder report)
+    {
+        FitTitles columns = FitTitles.None;
+        FitTitles rows = FitTitles.None;
+        if (titles.Columns is { } across && !IsFree(setup.FitToWidth))
+        {
+            var widths = new SheetColumnWidths(sheet, PrintedGrid.For(normalFace, normalSizePt));
+            columns = new FitTitles(across.Last, Enumerable.Range(across.First, across.Count).Select(column => (widths.At(column).WidthPt, 1L)));
+        }
+
+        if (titles.Rows is { } down && !IsFree(setup.FitToHeight))
+        {
+            // The rows behind the last one that the file lists are all alike: one of them stands for the rest.
+            int listed = sheet.Rows.Count == 0 ? 0 : sheet.Rows[sheet.Rows.Count - 1].Index1;
+            int last = Math.Min(down.Last, Math.Max(down.First, listed + 1));
+            var range = new CellRange(new CellRef(down.First, 1), new CellRef(last, 1));
+            gridBudget.Commit(GridBudget.Entries(range));
+            SheetGrid grid = autoHeight.Grow(
+                SheetGridBuilder.Build(sheet, range, normalFace, normalSizePt, new ReportBuilder(report.Messages)), range, records: false);
+            rows = new FitTitles(down.Last, grid.Rows.Select(row => (row.HeightPt, row.Index == last ? 1L + down.Last - last : 1L)));
+        }
+
+        return (columns, rows);
+    }
+
     /// <summary>
     /// FS-03 §5.3 steps 2–7 for one fit-mode sheet: the two report entries the steps owe, and the
     /// setup narrowed to the scale the search settled on.
@@ -523,6 +573,8 @@ internal static class SheetPaginator
     /// <param name="printableWidth">§5.4's printable width at scale 1, in points.</param>
     /// <param name="printableHeight">§5.4's printable height at scale 1, in points.</param>
     /// <param name="headings">The printed row numbers and column letters, or <see langword="null"/>.</param>
+    /// <param name="titleColumns">The repeated columns, as the search counts them.</param>
+    /// <param name="titleRows">The repeated rows, on the same terms.</param>
     /// <param name="report">The accumulator.</param>
     /// <param name="location">The sheet, which is the scope of both entries.</param>
     /// <returns>The same setup with <see cref="ResolvedPageSetup.ScalePercent"/> final.</returns>
@@ -534,6 +586,8 @@ internal static class SheetPaginator
         double printableWidth,
         double printableHeight,
         PrintHeadings? headings,
+        FitTitles titleColumns,
+        FitTitles titleRows,
         ReportBuilder report,
         ReportLocation location)
     {
@@ -561,9 +615,15 @@ internal static class SheetPaginator
             rows,
             printableHeight,
             setup.FitToHeight!.Value,
-            headings);
+            headings,
+            titleColumns,
+            titleRows);
 
-        if (fit.TargetMet)
+        if (fit is { TargetMet: true, TitlesFillThePage: true })
+        {
+            report.Add(Features.F_LAY_Fit, FeatureStatus.Approximated, location, TitlesFillThePageDetail);
+        }
+        else if (fit.TargetMet)
         {
             report.Add(Features.F_LAY_Fit, FeatureStatus.Rendered, location);
         }

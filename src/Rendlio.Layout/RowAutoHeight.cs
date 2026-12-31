@@ -164,12 +164,13 @@ internal sealed class RowAutoHeight
     /// <summary>Applies the sheet's §3.2 heights to one area's grid.</summary>
     /// <param name="grid">The grid <see cref="SheetGridBuilder.Build"/> produced for the area.</param>
     /// <param name="range">The range it describes; it locates the report entries and bounds no cell that is measured.</param>
+    /// <param name="records">Whether the fitted rows are recorded: not where they are only measured and do not print.</param>
     /// <returns>
     /// The grid with every fitted row's height and <see cref="RowMetric.AutoGrown"/> set where they differ
     /// from §3.1's; the same instance when none does.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="grid"/> is <see langword="null"/>.</exception>
-    internal SheetGrid Grow(SheetGrid grid, CellRange range)
+    internal SheetGrid Grow(SheetGrid grid, CellRange range, bool records = true)
     {
         ArgumentNullException.ThrowIfNull(grid);
 
@@ -212,7 +213,7 @@ internal sealed class RowAutoHeight
             fitted[index] = metric with { HeightPt = heightPt, AutoGrown = true };
 
             // A row the file says nothing about has made no decision to report.
-            if (entry is not null)
+            if (records && entry is not null)
             {
                 _report.Add(Features.F_LAY_RowAuto, FeatureStatus.Rendered, RowAt(range, metric.Index));
             }

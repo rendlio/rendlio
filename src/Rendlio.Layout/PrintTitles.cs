@@ -45,6 +45,11 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
     internal const string InvalidTitlesDetail =
         "The sheet's print titles could not be read; no row or column is repeated on its pages.";
 
+    /// <summary>The detail where the titles are the whole sheet (§6.1).</summary>
+    internal const string EverythingRepeatedDetail =
+        "The sheet repeats every one of its rows or columns. Excel's own PDF of such a sheet has no page at all; here it "
+        + "prints and repeats none of them.";
+
     /// <summary>A sheet that repeats nothing — the result for most sheets.</summary>
     internal static PrintTitles None { get; } = new(Rows: null, Columns: null);
 
@@ -82,8 +87,8 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
             return None;
         }
 
-        PageBand? rows = Band(names.TitleRows, sheet.Name, report, static range => new PageBand(range.From.Row1, range.To.Row1));
-        PageBand? columns = Band(names.TitleColumns, sheet.Name, report, static range => new PageBand(range.From.Col1, range.To.Col1));
+        PageBand? rows = Band(names.TitleRows, sheet.Name, report, static range => new PageBand(range.From.Row1, range.To.Row1), CellRef.MaxRow);
+        PageBand? columns = Band(names.TitleColumns, sheet.Name, report, static range => new PageBand(range.From.Col1, range.To.Col1), CellRef.MaxColumn);
 
         return rows is null && columns is null ? None : new PrintTitles(rows, columns);
     }
@@ -93,7 +98,8 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
         NameArea? area,
         string sheetName,
         ReportBuilder report,
-        Func<CellRange, PageBand> select)
+        Func<CellRange, PageBand> select,
+        int every)
     {
         if (area is null)
         {
@@ -102,12 +108,16 @@ internal sealed record PrintTitles(PageBand? Rows, PageBand? Columns)
 
         // FS-01 §4.6 already clamps a row range to columns 1..16 384 and a column range to rows
         // 1..1 048 576, and orders the corners, so the band's ends are addressable and in order.
-        report.Add(
-            Features.F_LAY_Titles,
-            FeatureStatus.Rendered,
-            ReportLocation.ForCell(sheetName, area.Range.From.ToA1() + ":" + area.Range.To.ToA1()));
+        var location = ReportLocation.ForCell(sheetName, area.Range.From.ToA1() + ":" + area.Range.To.ToA1());
+        PageBand band = select(area.Range);
+        if (band.Count == every)
+        {
+            report.Add(Features.F_LAY_Titles, FeatureStatus.Approximated, location, EverythingRepeatedDetail);
+            return null;
+        }
 
-        return select(area.Range);
+        report.Add(Features.F_LAY_Titles, FeatureStatus.Rendered, location);
+        return band;
     }
 
     /// <summary>The text of the sheet-scoped <c>_xlnm.Print_Titles</c>, for W3012's <c>{ref}</c> hole.</summary>

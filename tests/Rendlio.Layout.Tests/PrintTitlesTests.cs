@@ -100,6 +100,22 @@ public sealed class PrintTitlesTests
         LayoutReport.Seal(builder).Features.ShouldBeEmpty();
     }
 
+    /// <summary>Excel's PDF of a sheet that repeats every row or every column has no page: here it prints without them, and the report says so.</summary>
+    [Fact]
+    public void Titles_that_are_the_whole_sheet_are_not_repeated_and_told()
+    {
+        ReportBuilder builder = LayoutReport.Builder();
+
+        PrintTitles.Resolve(Of(), [Titles(rows: (1, CellRef.MaxRow))], builder).ShouldBe(PrintTitles.None);
+        PrintTitles.Resolve(Of(), [Titles(rows: (1, 2), columns: (1, CellRef.MaxColumn))], builder)
+            .ShouldBe(new PrintTitles(new PageBand(1, 2), Columns: null));
+        PrintTitles.Resolve(Of(), [Titles(rows: (2, CellRef.MaxRow))], LayoutReport.Builder()).Rows.ShouldBe(new PageBand(2, CellRef.MaxRow));
+
+        FeatureEntry entry = LayoutReport.Seal(builder).Feature(Features.F_LAY_Titles, FeatureStatus.Approximated).ShouldNotBeNull();
+        entry.Count.ShouldBe(2);
+        entry.Detail.ShouldBe(PrintTitles.EverythingRepeatedDetail);
+    }
+
     [Fact]
     public void Null_arguments_are_refused()
     {

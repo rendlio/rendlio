@@ -236,6 +236,28 @@ public sealed class GridCapTests
     }
 
     [Fact]
+    public void Titles_that_are_measured_for_the_scale_are_charged_up_to_the_first_row_the_file_does_not_list()
+    {
+        // FS-03 §5.3: titles count wherever they stand. Rows 50 to 1048575 are behind the area, and the file lists
+        // none of them: one stands for all, a grid of one row and one column beside the area's forty and one.
+        Sheet sheet = OneCell("Sheet1", 0, FifteenPointRows);
+        DefinedName[] names = [Rectangle(sheetIndex: 0, "A10", "A49"), TitleRows(sheetIndex: 0, 50, CellRef.MaxRow - 1)];
+        PrintSettings fitted = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { FitToWidth = 0, FitToHeight = 1 }, fitToPage: true);
+
+        var grids = new GridBudget(long.MaxValue);
+        Paginate(sheet with { Print = fitted }, names, LayoutReport.Builder(), grids).Setup!.ScalePercent.ShouldBe(10);
+        grids.Committed.ShouldBe(41L + 2L);
+
+        // The axis is left free, or the sheet is not fitted: nothing is measured.
+        foreach (PrintSettings print in (PrintSettings[])[PageSetupRun.Print(), fitted with { PageSetup = fitted.PageSetup! with { FitToHeight = 0 } }])
+        {
+            var plain = new GridBudget(long.MaxValue);
+            Paginate(sheet with { Print = print }, names, LayoutReport.Builder(), plain).Setup!.ScalePercent.ShouldBe(100);
+            plain.Committed.ShouldBe(41L);
+        }
+    }
+
+    [Fact]
     public void The_cap_decides_whether_the_run_finishes_and_never_what_it_emits()
     {
         // FS-12 §5's override is conversion-refusing, which is what lets it be tunable at all (§5's

@@ -15,6 +15,7 @@ public sealed class PrintedPagesFixtureTests
     [InlineData("input.xlsx")]
     [InlineData("input-wide.xlsx")]
     [InlineData("input-fitted.xlsx")]
+    [InlineData("input-titles.xlsx")]
     [InlineData("input-edge.xlsx")]
     [InlineData("input-low.xlsx")]
     [InlineData("input-formula.xlsx")]

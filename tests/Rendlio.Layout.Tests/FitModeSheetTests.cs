@@ -159,6 +159,52 @@ public sealed class FitModeSheetTests
         run.Report.Feature(Features.F_LAY_Pagination, FeatureStatus.Rendered)!.Count.ShouldBe(2);
     }
 
+    /// <summary>
+    /// Five repeated columns of 116.76 pt are wider than the 511.2 pt of the page: on two pages Excel's scale is not
+    /// known, and the report says so; on one page it is, and with four of them there is room beside the titles.
+    /// </summary>
+    [Theory]
+    [InlineData(2, 5, true)]
+    [InlineData(1, 5, false)]
+    [InlineData(2, 4, false)]
+    public void Titles_that_leave_no_room_beside_them_are_told_on_two_pages_and_more(int pages, int titles, bool told)
+    {
+        var run = Run.Of(
+            Sheet15([PlainRow(1, TestSheets.Text("A1", "x"), TestSheets.Text("L1", "x"))]) with
+            {
+                Columns = [Wide(1, 12)],
+                Print = PageSetupRun.Print(FitTargets(pages, 0), fitToPage: true),
+            },
+            [Titles(columns: (1, titles))]);
+
+        FeatureEntry? unknown = run.Report.Feature(Features.F_LAY_Fit, FeatureStatus.Approximated);
+        unknown?.Detail.ShouldBe(SheetPaginator.TitlesFillThePageDetail);
+        (unknown is not null).ShouldBe(told);
+        (run.Report.Feature(Features.F_LAY_Fit, FeatureStatus.Rendered) is null).ShouldBe(told);
+    }
+
+    /// <summary>Rows 40 to 44 repeat, and the print area ends at row 30: they print on no page and shrink the sheet.</summary>
+    [Fact]
+    public void Titles_behind_the_print_area_shrink_the_sheet_and_are_not_recorded_as_printed()
+    {
+        Row hidden = PlainRow(41) with { Hidden = true };
+        Row high = PlainRow(42) with { HeightPt = 300.0, CustomHeight = true };
+        Sheet sheet = Sheet15([.. Enumerable.Range(1, 30).Select(static row => PlainRow(row, TestSheets.Text($"A{row}", "x"))), hidden, high]) with
+        {
+            Print = PageSetupRun.Print(FitTargets(1, 1), fitToPage: true),
+        };
+
+        // Thirty rows of 14.52 pt fit on the page's 684 pt, and with 43.56 and 300 pt of titles less than 100 % does.
+        Run.Of(sheet, [PrintAreas(("A1", "B30"))]).Pages.Setup!.ScalePercent.ShouldBe(100);
+        var run = Run.Of(sheet, [PrintAreas(("A1", "B30")), Titles(rows: (40, 44))]);
+
+        run.Pages.Setup!.ScalePercent.ShouldBeLessThan(100);
+        run.Area.RowBands.ShouldBe([new PageBand(1, 30)]);
+        run.Area.Grid.Rows[^1].Index.ShouldBe(30);
+        run.Report.Feature(Features.F_LAY_RowHidden, FeatureStatus.Rendered).ShouldBeNull();
+        run.Report.Feature(Features.F_LAY_Fit, FeatureStatus.Rendered).ShouldNotBeNull();
+    }
+
     [Fact]
     public void A_file_that_states_no_target_is_searched_against_step_2s_default_of_one_on_both_axes()
     {
@@ -348,6 +394,17 @@ public sealed class FitModeSheetTests
         LocalSheetId: 0,
         string.Join(',', ranges.Select(static range => "Sheet1!$" + range.From + ":$" + range.To)),
         [.. ranges.Select(static range => new NameArea("Sheet1", NameAreaKind.Rectangle, Range(range.From, range.To)))]);
+
+    /// <summary>A sheet-scoped <c>_xlnm.Print_Titles</c> over rows or columns of <c>Sheet1</c>.</summary>
+    private static DefinedName Titles((int First, int Last)? rows = null, (int First, int Last)? columns = null) => new(
+        DefinedName.PrintTitles,
+        LocalSheetId: 0,
+        "Sheet1!titles",
+        [
+            rows is { } down
+                ? new NameArea("Sheet1", NameAreaKind.RowRange, new CellRange(new CellRef(down.First, 1), new CellRef(down.Last, CellRef.MaxColumn)))
+                : new NameArea("Sheet1", NameAreaKind.ColumnRange, new CellRange(new CellRef(1, columns!.Value.First), new CellRef(CellRef.MaxRow, columns.Value.Last))),
+        ]);
 
     /// <summary>A one-sheet workbook, as <see cref="LayoutEngine"/> takes it.</summary>
     private static WorkbookModel Workbook(Sheet sheet) =>

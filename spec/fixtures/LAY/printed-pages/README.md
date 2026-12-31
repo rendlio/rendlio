@@ -8,13 +8,14 @@ of it, and that every page ends at the same cell and on the same printer pixel.
 
 ## Intent
 
-Six workbooks, each about one question. A sheet is one case, and its name says which.
+Seven workbooks, each about one question. A sheet is one case, and its name says which.
 
 | file | what its sheets ask |
 |---|---|
 | `input.xlsx` | which pages at the end of a sheet are left out: behind a value, a fill, a border, a merged range, a table, a sparkline or a drawing, with a print area, with repeated rows, when the sheet is fitted |
 | `input-wide.xlsx` | a column wider than the page and a row higher than it, at several scales, fitted and not, behind repeated columns, with a print area and wide margins |
 | `input-fitted.xlsx` | the scale of a sheet that is fitted to three pages and more, both ways, with repeated rows and columns, several print areas, hidden columns and columns of many widths |
+| `input-titles.xlsx` | the scale of a fitted sheet whose repeated rows or columns are larger than the page, reach the end of the print area, or lie outside it |
 | `input-edge.xlsx` | drawings that end on the edge of a column or row, one unit before it and one behind it, lines without height, hidden columns |
 | `input-low.xlsx` | rows lower than their text, and the height an empty, a turned and a merged cell asks for |
 | `input-formula.xlsx` | print areas that are formulas |
@@ -31,7 +32,7 @@ between the two.
 
 ## Excel verdict
 
-**Desktop Excel opens all six**: it exported the answers from them. They are written by the script part by part and
+**Desktop Excel opens all seven**: it exported the answers from them. They are written by the script part by part and
 hold no document properties.
 
 ## Assertions

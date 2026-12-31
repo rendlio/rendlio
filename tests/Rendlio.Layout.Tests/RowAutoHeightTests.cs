@@ -181,6 +181,19 @@ public sealed class RowAutoHeightTests
     }
 
     [Fact]
+    public void A_row_that_is_only_measured_is_as_high_and_is_not_recorded()
+    {
+        ReportBuilder report = LayoutReport.Builder();
+        Sheet sheet = Of([Row(1, Blank("A1", LargeXf))]);
+        SheetGrid grid = Grid([new RowMetric(1, Printed.FittedRowHeightPt(20), Hidden: false, AutoGrown: false)]);
+
+        double measured = Pass(sheet, Fonts, report: report).Grow(grid, Range("A1", "A1"), records: false).Rows[0].HeightPt;
+
+        measured.ShouldBe(Pass(sheet, Fonts).Grow(grid, Range("A1", "A1")).Rows[0].HeightPt);
+        LayoutReport.Seal(report).Feature(Features.F_LAY_RowAuto, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Fact]
     public void A_caller_that_measures_nothing_changes_nothing()
     {
         SheetGrid grid = Grid();

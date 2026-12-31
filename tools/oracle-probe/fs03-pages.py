@@ -12,7 +12,10 @@ high, so a page holds 8 columns and 44 rows. The groups:
     blank, blank-...      pages that hold nothing: which are left out, and what counts on a page
     wide                  a column or a row that is larger than the page
     fit-...               sheets fitted to three and more pages (needs no reading by eye: the scale is printed)
+    fit-titles...         repeated rows and columns that are larger than the page, or reach the end of the print area, or lie outside it
+    titles-every-...      every column or every row repeated: Excel's document has no page at all, so each is a workbook of its own
     area, area-more       a print area that is a formula
+    area-iferror          the same with IFERROR in it
     edge, edge-flat       drawings that end exactly on the edge of a column or a row, and drawings without a height or a width
     heads...              row numbers and column letters
     rest                  pairs of the above
@@ -352,6 +355,88 @@ def fit_more():
     return cases
 
 
+def titled(columns, rows, widths=(), heights=(), **more):
+    """A sheet with columns of their own width and rows of their own height; a width of 0 hides the column."""
+    cells = {**{grid.column_letters(c) + "1": c for c in range(1, columns + 1)}, **{"A%d" % r: r for r in range(1, rows + 1)}, **more.pop("cells", {})}
+    cols = "".join('<col min="%d" max="%d" width="%s" %s="1"/>' % (c, c, w or 9, "customWidth" if w else "hidden") for c, w in dict(widths).items())
+    return Case(cells, options=GRID, cols=cols, rows={r: ' ht="%s" customHeight="1"' % h for r, h in dict(heights).items()}, **more)
+
+
+def fit_titles():
+    """Repeated columns and rows that are larger than the page, that reach the end of the area, or that lie outside it."""
+    wide, high = {1: 45, 2: 45}, {1: 350, 2: 350}
+    return {
+        "wide": titled(12, 3, wide, titles="$A:$B", fit=(1, 0)),
+        "high": titled(2, 30, heights=high, titles="$1:$2", fit=(0, 1)),
+        "wide-and-high": titled(12, 30, wide, high, titles="$A:$B,'{0}'!$1:$2", fit=(1, 1)),
+        "landscape": titled(14, 120, {1: 12, 2: 60, 3: 60}, titles="$A:$C,'{0}'!$1:$1", fit=(1, 0), margins=0.7, setup=' orientation="landscape"'),
+        "nearly": titled(9, 3, {1: 76}, titles="$A:$A", fit=(3, 0)),
+        "twelve": titled(12, 3, titles="$A:$B", fit=(1, 0)),
+        "eight-of-eight": titled(8, 60, titles="$A:$H,'{0}'!$1:$2", fit=(1, 0)),
+        "twelve-of-twelve": titled(12, 3, titles="$A:$L", fit=(1, 0)),
+        "rows-of-rows": titled(2, 100, titles="$1:$100", fit=(0, 2)),
+        "rows-behind": titled(4, 90, titles="$80:$82", area="$A$1:$C$60", fit=(1, 1)),
+        "rows-behind-high": titled(4, 90, heights={81: 100}, titles="$80:$84", area="$A$1:$C$60", fit=(1, 1), cells={"D82": (words(24), WRAP)}),
+        "rows-far-behind": titled(2, 60, titles="$1001:$1020", area="$A$1:$B$60", fit=(0, 1)),
+        "columns-behind": titled(12, 30, {9: 40}, titles="$H:$J", area="$A$1:$F$30", fit=(1, 0)),
+        "columns-partly": titled(12, 30, titles="$E:$J", area="$A$1:$F$30", fit=(1, 0)),
+        "area-behind": titled(18, 3, titles="$A:$B", area="$D$1:$R$3", fit=(1, 0)),
+        "two-areas": titled(18, 40, titles="$H:$I", area="$A$1:$F$30,'{0}'!$K$1:$R$30", fit=(1, 0)),
+        "hidden": titled(20, 3, {1: 0, 3: 150}, titles="$A:$A", fit=(3, 0)),
+        "hidden-two": titled(12, 3, {1: 0, 2: 45, 3: 45}, titles="$A:$C", fit=(1, 0)),
+        "far-too-many": titled(2, 60, titles="$1:$1000", fit=(0, 1)),
+    }
+
+
+def fit_titles_near():
+    """One repeated column, a little less wide than the page and a little wider, on two pages and three."""
+    return {"t%s-%d" % (width, pages): titled(9, 3, {1: width}, titles="$A:$A", fit=(pages, 0)) for width in (78, 80, 82, 82.5, 82.7, 83, 84) for pages in (2, 3)}
+
+
+def fit_titles_inside():
+    """Titles in the middle of the area, behind it, before it or across its edge, on two pages and more, between columns and rows of many sizes."""
+    behind = [(14, {3: 60, 13: 50}, 18, 20, 3), (17, {3: 30, 6: 60, 9: 40, 13: 20}, 21, 21, 3), (12, {1: 20, 2: 30, 4: 60, 7: 40}, 16, 18, 3), (8, {5: 50}, 10, 10, 2), (10, {4: 60, 6: 30, 7: 20}, 14, 14, 3), (9, {6: 40}, 11, 12, 2)]
+    middle = [(11, {1: 20, 5: 30, 11: 60}, 9, 10, 3), (7, {1: 60, 3: 40, 4: 20, 7: 30}, 4, 6, 3), (11, {2: 30, 7: 30, 8: 40}, 9, 10, 2), (9, {5: 30, 8: 40}, 8, 8, 3), (14, {1: 20, 4: 60, 5: 50, 10: 30}, 7, 9, 4), (17, {13: 30, 15: 50}, 15, 15, 3)]
+    rows_behind = [(81, {24: 400, 58: 200, 63: 400, 81: 400}, 85, 85, 3), (129, {100: 300}, 131, 133, 3), (119, {119: 200}, 123, 123, 3), (90, {47: 200, 75: 400}, 92, 94, 3)]
+    rows_middle = [(66, {4: 400, 56: 300, 59: 400}, 58, 60, 4), (107, {8: 400, 35: 400, 66: 100}, 21, 22, 3), (89, {11: 400, 49: 400}, 57, 57, 3), (92, {55: 100, 62: 300, 77: 200}, 81, 82, 3)]
+    before = [(5, 18, {8: 50, 12: 30}, 1, 2, 2), (5, 18, {8: 50, 12: 30}, 1, 2, 3), (3, 18, {7: 60, 9: 40}, 1, 4, 2), (3, 18, {7: 60, 9: 40}, 1, 4, 3)]
+    letter = grid.column_letters
+
+    def across(first, n, widths, a, b, pages):
+        return titled(max(n, b), 3, widths, titles="$%s:$%s" % (letter(a), letter(b)), area="$%s$1:$%s$3" % (letter(first), letter(n)), fit=(pages, 0))
+
+    def down(n, heights, a, b, pages):
+        return titled(2, max(n, b), heights=heights, titles="$%d:$%d" % (a, b), area="$A$1:$B$%d" % n, fit=(0, pages))
+
+    return {**{"behind-%d" % n: across(1, *case) for n, case in enumerate(behind, 1)}, **{"middle-%d" % n: across(1, *case) for n, case in enumerate(middle, 1)},
+            **{"before-%d" % n: across(*case) for n, case in enumerate(before, 1)},
+            **{"rows-behind-%d" % n: down(*case) for n, case in enumerate(rows_behind, 1)}, **{"rows-middle-%d" % n: down(*case) for n, case in enumerate(rows_middle, 1)}}
+
+
+def area_iferror():
+    """What `IFERROR` gives, as a print area and as a number."""
+    cells = {"%s%d" % ("ABCD"[c], r): r * 10 + c for r in range(1, 21) for c in range(4)}
+    cells.update({"F%d" % r: r for r in range(1, 5)})  # F5:F9 stays empty
+    cells.update({"G%d" % r: r for r in range(1, 5)})
+    cells.update({"G5": '<c t="e"><v>#N/A</v></c>', "G6": 6, "H1": '<c t="e"><v>#N/A</v></c>'})
+    height = "OFFSET('{0}'!$A$1,0,0,%s,2)"
+    texts = {
+        "area": "IFERROR('{0}'!$A$1:$B$5,'{0}'!$A$1:$B$6)", "twice": "IFERROR(IFERROR('{0}'!$A$1:$B$5,1),2)", "error-then-area": "IFERROR(1/0,'{0}'!$A$1:$B$5)",
+        "error-cell": "IFERROR('{0}'!$H$1,'{0}'!$A$1:$B$5)", "cell": "IFERROR('{0}'!$B$2,'{0}'!$A$1)", "if": "IF(TRUE,IFERROR('{0}'!$A$1:$B$5,1),'{0}'!$A$1:$B$7)",
+        "choose": "CHOOSE(1,IFERROR('{0}'!$A$1:$B$5,1))", "index": "INDEX(IFERROR('{0}'!$A$1:$B$5,1),0,0)", "named": "Kept",
+        "counta": height % "COUNTA(IFERROR('{0}'!$A$1:$A$6,'{0}'!$A$1))", "counta-empty": height % "COUNTA(IFERROR('{0}'!$F$1:$F$9,1))",
+        "count-empty": height % "COUNT(IFERROR('{0}'!$F$1:$F$9,1))", "counta-error": height % "COUNTA(IFERROR('{0}'!$G$1:$G$6,\"\"))",
+        "count-error": height % "COUNT(IFERROR('{0}'!$G$1:$G$6,\"\"))", "sum-error": height % "SUM(IFERROR('{0}'!$G$1:$G$6,1))",
+        "min-empty": height % "MIN(IFERROR('{0}'!$F$1:$F$9,1))+5", "max": height % "MAX(IFERROR('{0}'!$F$1:$F$4,1))", "rows": height % "ROWS(IFERROR('{0}'!$A$1:$B$7,1))",
+        "columns": height % "COLUMNS(IFERROR('{0}'!$A$1:$D$7,1))", "match": height % "MATCH(3,IFERROR('{0}'!$F$1:$F$9,1),0)",
+        "match-error": height % "MATCH(6,IFERROR('{0}'!$G$1:$G$6,1),0)", "number": height % "IFERROR(MATCH(\"x\",'{0}'!$E:$E,0),5)",
+        "empty-text": height % "IF(IFERROR('{0}'!$K$1,1)=\"\",4,9)", "empty-nought": height % "IF(IFERROR('{0}'!$K$1,1)=0,4,9)",
+        "index-number": height % "INDEX(IFERROR('{0}'!$F$1:$F$4,1),3)+1", "cell-number": height % "IFERROR('{0}'!$F$4,1)", "one-line": height % "IFERROR('{0}'!$F$1:$F$4,1)",
+    }
+    names = [("Kept", "IFERROR('named'!$A$1:$B$5,1)")]
+    return {name: Case(cells, options=GRID, area=text, names=names if name == "named" else []) for name, text in texts.items()}
+
+
 def fit_heads():
     """What the band of row numbers takes of the page while the scale is looked for."""
     def table(columns, rows, **more):
@@ -687,7 +772,9 @@ def formulas():
     cells = {"%s%d" % ("ABCD"[c], r): r * 10 + c for r in range(1, 11) for c in range(4)}
     texts = {"counted": "OFFSET('{0}'!$A$1,0,0,COUNTA('{0}'!$A:$A)-3,2)", "indexed": "'{0}'!$A$1:INDEX('{0}'!$C:$C,MATCH(60,'{0}'!$A:$A))",
              "chosen": "IF('{0}'!$A$1=10,'{0}'!$A$1:$B$5,'{0}'!$A$1:$D$9)", "named": "OFFSET(Start,0,0,High,Wide)", "two": "OFFSET('{0}'!$A$1,0,0,4,2),'{0}'!$C$2:$D$9",
-             "other-sheet": "'counted'!$A$1:$B$2", "no-area": "OFFSET('{0}'!$A$1,-1,0)"}
+             "other-sheet": "'counted'!$A$1:$B$2", "no-area": "OFFSET('{0}'!$A$1,-1,0)",
+             "copied": "IFERROR('{0}'!$A$1:$B$5,'{0}'!$A$1:$B$6)", "copied-cell": "IFERROR('{0}'!$B$2,'{0}'!$A$1)", "copied-chosen": "IF(TRUE,IFERROR(OFFSET('{0}'!$A$1,0,0,5,2),1),1)",
+             "copied-number": "OFFSET('{0}'!$A$1,0,0,IFERROR(MATCH(\"x\",'{0}'!$A:$A,0),5),2)", "copied-counted": "OFFSET('{0}'!$A$1,0,0,COUNTA(IFERROR('{0}'!$A$1:$A$6,'{0}'!$A$1)),2)"}
     names = [("Start", "'named'!$B$2"), ("High", "MAX('named'!$A:$A)/20"), ("Wide", "3")]
     return {name: Case(cells, options=GRID, area=text, names=names if name == "named" else []) for name, text in texts.items()}
 
@@ -699,6 +786,7 @@ INPUTS = {
     "input-wide": lambda: chosen("B A last two scale60 scale60-fits scale200 fit1 fit2 fit3x0 fit0x9 fit0x0 fit9x9 fit3x0-two titles titles-near area margins high high-fits", wide),
     "input-fitted": lambda: chosen("both-3x3-30-200 both-3x3-27-190 both-2x3-27-190 titles-3-27 titles-4-33 title-rows-3-160 areas-3-18 hidden-31 wide-2-10 wide-4-20 "
                                    "steps-3 steps-down-3 narrow-3 huge-3 pairs13-4 n25 n33", fit_more, fit_mixed, lambda: fit_pages(3)),
+    "input-titles": fit_titles,
     "input-edge": lambda: chosen("two-on-edge two-before two-full two-column-only two-flat one-on-edge one-less abs-on-edge two-line-across two-line-slanted two-hidden-column "
                                  "two-far two-far-inside", edge),
     "input-low": lambda: chosen("lines merged empty empty-across empty-down value-down row rich lines-88 lines-60 lines-150", low),
@@ -710,7 +798,9 @@ INPUTS = {
 FONTS = {"heads": ("Calibri", 11), "heads-arial": ("Arial", 10), "heads-aptos": ("Aptos Narrow", 11), "heads-large": ("Times New Roman", 16),
          "heads-bold": ("Calibri", 11, "b"), "heads-tahoma": ("Tahoma", 8)}
 GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "edge-flat": edge_flat, "fit-mixed": fit_mixed,
-          "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low, "heads-filter": heads_filter, "filled": filled, "filled-columns": filled_columns,
+          "fit-more": fit_more, "fit-heads": fit_heads, "fit-titles": fit_titles, "fit-titles-near": fit_titles_near, "fit-titles-inside": fit_titles_inside,
+          "titles-every-column": lambda: {"every-column": titled(12, 3, titles="$A:$XFD", fit=(1, 0))}, "titles-every-row": lambda: {"every-row": titled(12, 60, titles="$1:$1048576")},
+          "area-iferror": area_iferror, "rest": rest, "low": low, "heads-filter": heads_filter, "filled": filled, "filled-columns": filled_columns,
           **{"fit-%d" % p: (lambda p=p: fit_pages(p)) for p in (2, 3, 4, 5, 7)}, **{"fit-rows-%d" % p: (lambda p=p: fit_rows(p)) for p in (1, 2, 3, 4)},
           **{name: heads for name in FONTS}, **INPUTS}
 

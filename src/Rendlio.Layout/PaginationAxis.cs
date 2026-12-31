@@ -99,11 +99,7 @@ internal sealed class PaginationAxis
 
     /// <summary>Every column or row of the area in whole printer pixels, hidden ones at 0.</summary>
     /// <returns>A new array.</returns>
-    internal int[] EntriesPx() => Px(_extents);
-
-    /// <summary>The same for the titles the area's later pages repeat; empty where none does.</summary>
-    /// <returns>A new array.</returns>
-    internal int[] TitlesPx() => Px(_titles);
+    internal int[] EntriesPx() => Array.ConvertAll(_extents, Px);
 
     /// <summary>Whether §6.1's titles are repeated on a strip or band that starts at <paramref name="first"/>.</summary>
     /// <param name="first">The band's first column or row.</param>
@@ -371,10 +367,12 @@ internal sealed class PaginationAxis
         return new PaginationAxis(extents, first, band.First, band.Last, repeated);
     }
 
-    /// <summary>One extent as the walk may hold it: finite and non-negative.</summary>
-    private static int[] Px(double[] extents) =>
-        Array.ConvertAll(extents, static extent => (int)Math.Min(Math.Round(extent / PrintedGrid.PrinterPixelPt), int.MaxValue));
+    /// <summary>A length in whole printer pixels.</summary>
+    /// <param name="extent">The length in points.</param>
+    /// <returns>The pixels.</returns>
+    internal static int Px(double extent) => (int)Math.Min(Math.Round(extent / PrintedGrid.PrinterPixelPt), int.MaxValue);
 
+    /// <summary>One extent as the walk may hold it: finite and non-negative.</summary>
     private static double Extent(double value)
     {
         if (!double.IsFinite(value) || value < 0.0)
