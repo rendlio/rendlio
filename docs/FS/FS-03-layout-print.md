@@ -697,7 +697,7 @@ Parse each string with this tokenizer (single pass, case-insensitive on the code
 
 1. `&L`, `&C`, `&R` switch the current section (left/center/right; initial = center — a string with no marker is a center section). Later repeats of a marker append to that section.
 2. `&&` → literal `&`.
-3. `&"Family,Style"` → font change; `Style ∈ {Regular, Bold, Italic, Bold Italic}` (unknown style string → Regular); The family `-` is the **body typeface of the workbook's theme** and `+` its **heading typeface** (FS-01 §6.7.3), also where the first font names another one; a theme with an empty typeface there leaves the first font's. Measured 2026-12-31, Excel 16.0.20625, `tools/oracle-probe/fs01-themes.py`.
+3. `&"Family,Style"` → font change; `Style ∈ {Regular, Bold, Italic, Bold Italic}` (unknown style string → Regular). The family `-` is the **body typeface of the workbook's theme** and `+` its **heading typeface** (FS-01 §6.7.3), also where the first font names another one; a theme with an empty typeface there leaves the first font's. Measured 2026-12-31, Excel 16.0.20625, `tools/oracle-probe/fs01-themes.py`.
 4. `&` followed by 1–3 digits → font size in pt, clamp 1–409.
 5. Toggles (flip state): `&B` bold, `&I` italic, `&U` underline, `&E` double underline, `&S` strikethrough, `&X` superscript, `&Y` subscript (X and Y are mutually exclusive: enabling one disables the other).
 6. `&K` sets the text color (measured 2026-12-30, Excel 16.0.20625, `tools/oracle-probe/fs03-headers.py`):
@@ -901,8 +901,8 @@ to pass, and no output member that is one.
 arguments are FS-01 reader outputs: reading a workbook's `WorkbookModel` goes through
 `WorkbookReader.Read` (and its sheets through `WorksheetReader.Read`, without which `Sheet.Print` is
 null and a probe measures nothing), and its `StyleTable` through `StyleTableReader.Read` — every one
-of those takes a `ReportBuilder`, and `StyleTable.Synthetic` is FS-01 §6.1's table for a workbook with
-no `styles.xml` rather than a route to a real one's styles. So a consumer under the `HrnTableTests`
+of those takes a `ReportBuilder`, and `StyleTable.Synthetic` is FS-01 §6.1's one format in a font that
+states nothing, rather than a route to a workbook's own styles. So a consumer under the `HrnTableTests`
 constraint needs a report-free FS-01 intake as well. **That is FS-01's decision, not this section's**,
 and it is the obstacle a consumer meets first — recorded here so it is met in a specification rather
 than in a red test.

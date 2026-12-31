@@ -1232,7 +1232,9 @@ A transform without a `@val`, with one outside its own type, or of another name 
 2. The theme part. Every other number leads here, also one that lies between two of the table and one that real workbooks state (153222, 164011).
 3. No part → Office 2023, the theme of a new workbook. So text of a `scheme`, and a workbook without styles, is in **Aptos Narrow** there, with rows of 127 printer pixels where Calibri's have 121 (FS-03 §3.2). Whether the workbook names its cell styles, or has a `sheetView`, changes nothing.
 
-`Rendlio.Ooxml.OfficeThemes` holds them as Excel writes them into a workbook it saves; 123820 and 124226 differ in their line and fill styles alone. A part that is malformed is reported with **W1005** and counts as absent. Aptos Narrow and Aptos Display are not bundled: their widths and row heights are Excel's, by table, their letters another font's, and the report says so (FS-06 §1 and §3).
+The same holds for a workbook whose part and first font name a Japanese, Chinese or Korean typeface: under 124226 and 166925 it prints in the table's typefaces, with their rows, and under 153222 or without a number in its own (23 workbooks, measured the same day; this Excel is set to English). One case is not followed: a first font with a `charset/@val` of 128, 129 or 134 that comes out as Aptos Narrow. Excel prints MS PGothic, Gadugi and SimSun in its place, with lower rows; here it has the rows of Aptos Narrow, and W5001 in the report.
+
+`Rendlio.Ooxml.OfficeThemes` holds them as Excel writes them into a workbook it saves; 123820 and 124226 differ in their line and fill styles alone. A part that is malformed is reported with **W1005** and counts as absent; Excel does not open such a workbook unless its number is in the table (measured the same day with an empty part and one that breaks off, without a number and under 124226 and 166925). Aptos Narrow and Aptos Display are not bundled: their widths and row heights are Excel's, by table, their letters another font's, and the report says so (FS-06 §1 and §3).
 
 ### 6.8 Alignment (model contract; semantics in layout)
 

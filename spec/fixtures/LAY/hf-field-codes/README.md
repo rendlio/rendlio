@@ -23,15 +23,19 @@ What the first page of `Codes` prints, section by section, is the whole of §11.
 
 | section | runs | rules |
 |---|---|---|
-| header L | `Serif 14` in Caladea Bold 14 (FS-06 §3's Cambria substitute); ` ` in the default face at 11; `B` bold; `I` italic | rule 3 (`&"Family,Style"`, and `-` for the default family), rule 4 (`&14`, `&11`), rule 5 (`&B`, `&I` flip) |
+| header L | `Serif 14` in Caladea Bold 14 (FS-06 §3's Cambria substitute); ` ` at 11, `B` bold and `I` italic, all three in the typeface of `-` | rule 3 (`&"Family,Style"`, and `-` for the body typeface of the theme), rule 4 (`&14`, `&11`), rule 5 (`&B`, `&I` flip) |
 | header C | `1 of 3 (2/-9)` | `&P`, `&N`, `&P+1`, `&P-10` (digits greedy) |
 | header R | `1/1/2000 00:00:00` | `&D` and `&T` under `--deterministic`: the pinned 2000-01-01 through FS-02's short date (id 14), and 00:00:00 |
 | footer L | `&&literal` then `second line` on a second line | rule 2 (`&&`), rule 9 (LF) |
 | footer C | `U` underlined, `E` double-underlined, `S` struck, `2` superscript, `2` subscript, with spaces between | rule 5's other five toggles; FS-06 §7 for X/Y, FS-06 §8 for the rules drawn |
-| footer R | `red` in `FF0000`, then black `  Qq input.xlsx Codes` | rule 6 (`&KFF0000`, `&K000000`; `&K01+000` is theme color 1 of a workbook without a theme → black, `F-LAY-hf` approximated), rule 8 (`&Q` → `Qq`), `&F` (FS-09 `input.fileName`), `&A`, `&Z` (empty, **W3020**, `F-LAY-hf-path` unsupported), `&G` (nothing, `F-LAY-hf-picture` skipped: the sheet has no picture) |
+| footer R | `red` in `FF0000`, then black `  Qq input.xlsx Codes` | rule 6 (`&KFF0000`, `&K000000`; `&K01+000` is theme color 1 → black), rule 8 (`&Q` → `Qq`), `&F` (FS-09 `input.fileName`), `&A`, `&Z` (empty, **W3020**, `F-LAY-hf-path` unsupported), `&G` (nothing, `F-LAY-hf-picture` skipped: the sheet has no picture) |
 
 Page 2 differs only in the center header — `2 of 3 (3/-8)` — and what the report says is said **once for the sheet**, when its strings are tokenised, not once per page.
 `Second`'s one page prints `Sheet Second page 3 of 3`.
+
+**The two codes that ask for a theme.** The workbook holds none, so a conversion takes Excel's own (FS-01 §6.7.3): `-` is
+Aptos Narrow, which is not bundled (W5001), and theme color 1 is black. The suite below lays the workbook out without
+any theme: there `-` is the first font, and the color is black and `approximated`.
 
 ## Provenance
 
@@ -51,9 +55,9 @@ and re-probe `spec/excel-verdicts.json` afterwards.
 **No Excel ground truth is claimed for the expansions and none is needed:** §11.1 and §11.2 state
 every rule the table above applies.
 
-The runs no `&"…"`/`&nn` governs — ` `, `B`, `I`, the whole center and right header, the whole footer
-— are in **the first font of the workbook** (Calibri 11 → Carlito 11 here), which §11.4 has from Excel
-and `STY/workbook-themes` holds.
+The runs no `&"…"` governs — the whole center and right header and the whole footer — are in **the first
+font of the workbook** (Calibri 11 → Carlito 11 here), which §11.4 has from Excel and `STY/workbook-themes`
+holds.
 
 ## Excel verdict
 
@@ -75,8 +79,8 @@ committed bytes:
    first-use order), colours (`FF0000`, then black), the super/subscript baselines and the four
    decoration rectangles.
 5. W3020 once, at `Codes`, and no other W3xxx; `F-LAY-hf` `rendered` twice, `approximated` once for the
-   theme color; `F-LAY-hf-path` `unsupported` once and `F-LAY-hf-picture` `skipped` once; no
-   `F-LAY-hf-variants`; FS-06's `F-TXT-metric-subst` present in the same report, `rendered` —
+   theme color, which only a layout without a theme says; `F-LAY-hf-path` `unsupported` once and
+   `F-LAY-hf-picture` `skipped` once; no `F-LAY-hf-variants`; FS-06's `F-TXT-metric-subst` present in the same report, `rendered` —
    this workbook's Normal style names Calibri, and FS-06 §3.1 grades that row on the geometry it
    leaves alone, so the entry is visible here only because this suite seals its report in
    `diagnose` mode and a conversion would filter it (FS-09 §3).
@@ -101,8 +105,8 @@ the header's and the footer's on every page, and layer 6's for the five valued c
 ## Both verbs
 
 `rendlio sheets diagnose` over these bytes answers **exit 2** with the same `unsupported` entry the
-conversion reports — `F-LAY-hf-path`, count 1, with `W3020` beside it — and the same `approximated`
-one for the theme color. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
+conversion reports — `F-LAY-hf-path`, count 1, with `W3020` beside it — and neither says anything of
+the theme color. FS-09 §5's print-settings classification runs §11.1's tokenizer over every
 `headerFooter` string §11.3's two attributes make selectable — the odd pair always, the even and
 first pairs only under `@differentOddEven` and `@differentFirst` — which is where the `&Z` is
 found; no page is needed to find a character in a string a producer wrote.

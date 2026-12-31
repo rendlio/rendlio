@@ -46,7 +46,7 @@ line — which is exactly what is drawn. Row 6 changed hands and kept its grade,
 a hidden frame either way. Row 3 stayed with the pre-render pass until **RE-1162 phase 5 moved it
 too**: FS-19 §7 lays the text box's body out, it states one run of plain text in the default insets
 and nothing §7's rules approximate, so the layer writes it `rendered`. A convert-mode report drops
-`rendered` (FS-09 §3), so what this package says out loud now is row 6 alone — the hidden
+`rendered` (FS-09 §3), so what one says of these frames now is row 6 alone — the hidden
 rectangle's `skipped`. **The diagnose's exit code moved from 2 to 0 with it**: the one frame nothing
 draws is hidden, and `skipped` is not a fidelity loss (FS-03 OPEN-50). A `diagnose` reports all six
 at the same grades a conversion earns — §2–§6's since RE-1434 and §7's since phase 5, both without a
@@ -80,7 +80,8 @@ so §14 records it `skipped` rather than `unsupported`: a frame that would not h
 fidelity loss. It is the sixth of six, so a reader that stopped early would lose it, and it is the
 *only* `skipped` entry in the package, so a reader that treated every frame as hidden would put a
 `skipped` row under every id. Since RE-1162 phase 5 the exit code cannot tell that reader from the
-truth — both land on 0 — and the count of `skipped` entries can.
+truth, and the count of `skipped` entries can. A `diagnose` ends at 0 either way, and a conversion at 1: without a
+style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled (W5001).
 
 ## Provenance
 

@@ -126,6 +126,7 @@ Exit **1**, from two warnings: one W1030 (out-of-order rows and cells, normalise
 for the cell; `F-PARSE-merged-cells` is recorded `rendered` for the merge that stands (diagnose mode
 only, FS-09 §3). No `unsupported` occurrence — every cell here is
 a plain number, which is the one `@t` case FS-01 §4.3's typed-value reader has not had to land yet.
+A conversion adds W5001: without a style part the font is Aptos Narrow (FS-01 §6.4), which is not bundled.
 
 `expected.ir.json` is deliberately absent: golden IR arrives with the layout front (FS-08 §6),
 and pinning one now would pin a serializer this fixture is not about.
