@@ -1196,10 +1196,12 @@ of its own outline.
   Measured (2026-12-31, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, book "faces") on 133 names of fonts at
   24 pt, the fonts of FS-03 §2.1's table in every style at 11 pt as well, and on 98 bodies with other fonts in a line or at
   its end, under spacings too: every baseline within 0.2 pt, with the faces that are bundled here and with the system's.
-  Three things are known to differ. `ShapeLines` has the numbers of the regular style, and the bold and the italic of
+  Four things are known to differ. `ShapeLines` has the numbers of the regular style, and the bold and the italic of
   Ebrima, Goudy Old Style, Calisto MT and Bell MT have others, by up to 0.07 em. A run of East Asian letters is as high as
-  its `a:ea` font in Excel, and as its `a:latin` font here. And a run that states a `@baseline` of 30 % stands 30 % of its
-  size higher in Excel, and 33 % here (FS-06 §7).
+  its `a:ea` font in Excel, and as its `a:latin` font here. A letter that the named font does not have counts in Excel in
+  the font that is taken for it, and here in the named one: a line of Arial at 24 pt with a check mark (U+2713) in it is
+  31.9 pt high there and 27.6 pt here (2026-12-31, the same build). And a run that states a `@baseline` of 30 % stands 30 %
+  of its size higher in Excel, and 33 % here (FS-06 §7).
 - **Each line has a band of its own.** With `h` the
   line's height, `d` what it reaches below its baseline and `H` the band's height — `h` times `a:spcPct` less
   `@lnSpcReduction`, or `a:spcPts` as stated — and `c = max(0, d − ¼ h)`, **the baseline lies below the band's top by**
