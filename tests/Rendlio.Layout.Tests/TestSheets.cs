@@ -217,16 +217,18 @@ internal static class TestSheets
     /// <param name="fills"><c>fills</c>, in order.</param>
     /// <param name="borders"><c>borders</c>, in order.</param>
     /// <param name="fonts"><c>fonts</c>, in order.</param>
+    /// <param name="numberFormats"><c>numFmts</c>, by id.</param>
     /// <returns>The table.</returns>
     internal static StyleTable Styles(
         IReadOnlyList<CellFormat> cellFormats,
         IReadOnlyList<Fill>? fills = null,
         IReadOnlyList<BorderRecord>? borders = null,
-        IReadOnlyList<FontRecord>? fonts = null) => new(
+        IReadOnlyList<FontRecord>? fonts = null,
+        IReadOnlyDictionary<int, string>? numberFormats = null) => new(
         cellFormats,
         namedFormats: [CellFormat.Default],
         namedStyles: [new NamedCellStyle("Normal", StyleXfId: 0, BuiltInId: StyleTable.NormalBuiltInId)],
-        numberFormats: new Dictionary<int, string>(),
+        numberFormats ?? new Dictionary<int, string>(),
         fonts ?? [FontRecord.Default],
         fills ?? [Fill.None],
         borders ?? [BorderRecord.None],

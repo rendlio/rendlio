@@ -116,6 +116,11 @@ internal sealed class TextReach : ITextReach
         var location = ReportLocation.ForCell(sheet.Name, cell.Ref.ToA1());
         CellFont font = _fonts.Of(format.FontId);
         CellDisplay display = _display.Display(cell.Value, format, ErrorDisplay.Displayed, location);
+        if (display.NumericHashEligible)
+        {
+            // More characters than a format prints: hashes, and they end with the column (FS-02 §17 rule 1).
+            return own;
+        }
 
         // As much of it as is printed. A turned text is counted whole all the same (measured).
         if (angle == 0 && OneLineText.Of(cell.Value, display) is (CellValue.Text { Value: RichText printed }, CellDisplay shown))

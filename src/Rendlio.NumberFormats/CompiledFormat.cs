@@ -171,6 +171,12 @@ public sealed record FormatSection(
     /// A <c>[$…]</c>, a quote, a <c>B1</c> and a <c>B2</c> count as more, also where they print nothing (§14).
     /// </summary>
     internal bool IsPlainGeneral { get; init; }
+
+    /// <summary>
+    /// Whether the section is written <c>@</c> or <c>General</c> and nothing beside it: no colour, no
+    /// <c>[$…]</c>, no empty quotes. A text it prints is the text itself and no formatted value (§17 rule 1).
+    /// </summary>
+    internal bool IsBareText { get; init; }
 }
 
 /// <summary>

@@ -198,9 +198,9 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             segments,
             section.Color,
             ValueClass.Text,
-            // §17 rule 1: text clips or spills per FS-03. Only one the format adds something to is a formatted value,
-            // and of those Excel prints none that is longer than 255 characters.
-            NumericHashEligible: section.Tokens is not [TextAtToken] && FormatResult.IsTooLong(segments),
+            // §17 rule 1: text clips or spills per FS-03. Only one whose section says more than `@` or `General` is a
+            // formatted value, and of those Excel prints none that is longer than 255 characters.
+            NumericHashEligible: !section.IsBareText && FormatResult.IsTooLong(segments),
             Diagnostics: []);
     }
 

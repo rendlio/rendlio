@@ -879,6 +879,9 @@ internal sealed class CellContentLayout
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, site.WidthPt - iconPt, site.Scale);
             double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
+            // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
+            bool typed = cell.Formula is null;
+            bool one = typed && display.IsGeneralCharacter;
             double takenPt = angle is null ? indentPt : 0.0;
             bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, takenPt, Advance);
             bool centred = false;
@@ -896,29 +899,32 @@ internal sealed class CellContentLayout
                 // Excel counts characters here and not widths: a number whose narrow point would let it fit is
                 // shortened all the same.
                 int characters = room.Characters(number < 0, takenPt, Advance);
-                string? shown = display.IsGeneralCharacter ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
+                bool roomless = room.Characters(negative: false, takenPt, Advance) == 0;
+                string? shown = one ? null : NumberFormatEngine.ShortenGeneral(number, culture, characters);
 
-                // Under the text format a column without room for one digit stays empty, a negative number whose sign takes
-                // all the room is a 0, and one that is shortened to nothing has no sign (measured). With an indent it is
-                // not shortened at all.
-                if (!display.ShowsAtLeastOne)
+                // Under the text format, and for the result of a formula, a column without room for one digit stays empty.
+                // Under the text format a negative number whose sign takes all the room is a 0, and one that is shortened
+                // to nothing has no sign (measured). With an indent it is not shortened at all.
+                if (!(typed && display.ShowsAtLeastOne) && roomless)
                 {
-                    shown = room.Characters(negative: false, takenPt, Advance) == 0 ? null
-                        : (number < 0 && characters == 0) || shown is "-0" ? "0"
-                        : shown;
+                    shown = null;
+                }
+                else if (!display.ShowsAtLeastOne && ((number < 0 && characters == 0) || shown is "-0"))
+                {
+                    shown = "0";
                 }
 
                 segments = shown is null ? segments : [new OutText(shown)];
-                centred = !holds && display.IsGeneralCharacter && angle is null;
-                holds = shown is not null || display.IsGeneralCharacter;
+                centred = !holds && (one || (roomless && shown is not null)) && angle is null;
+                holds = shown is not null || one;
             }
 
             if (!holds)
             {
                 // Without the first # for a leading skip, but not in a cell that wraps; there an indent divides them (measured).
                 segments = stays ? segments
-                    : alignment.WrapText ? room.Hashes([], display.ShowsAtLeastOne, Advance, takenPt)
-                    : room.Hashes(segments, display.ShowsAtLeastOne, Advance);
+                    : alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, takenPt)
+                    : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = angle is null;
             }
             else if (angle is int slant

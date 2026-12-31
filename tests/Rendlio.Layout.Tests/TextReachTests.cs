@@ -120,6 +120,17 @@ public sealed class TextReachTests
         LastColumn(Of([PlainRow(1, Number("A1", 123456789012.0))]), CellAlignment.Default).ShouldBe(1);
     }
 
+    [Theory]
+    [InlineData("@", true)]
+    [InlineData("_-* #,##0.00_-;\\-* #,##0.00_-;_-* \"-\"??_-;_-@_-", false)]
+    public void A_text_that_prints_as_hashes_ends_in_its_column(string code, bool leavesItsColumn)
+    {
+        // Excel 16.0.20625: 300 characters under the accounting format fill their column with # and print no page more.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", string.Concat(Enumerable.Repeat(Long, 10))))]);
+
+        (LastColumn(sheet, CellAlignment.Default, code) > 1).ShouldBe(leavesItsColumn);
+    }
+
     [Fact]
     public void A_text_runs_over_hidden_columns_and_stops_before_a_merged_range()
     {
@@ -139,12 +150,14 @@ public sealed class TextReachTests
         LastColumn(Of([PlainRow(1, TestSheets.Text("A1", Long), Blank("B1", 0))]), over).ShouldBe(3);
     }
 
-    private static int LastColumn(Sheet sheet, CellAlignment alignment)
+    private static int LastColumn(Sheet sheet, CellAlignment alignment, string? code = null)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var stage = TextStage.Create(report);
         var inputs = new LayoutInputs(
-            Styles([Xf() with { Alignment = alignment }]),
+            Styles(
+                [Xf() with { Alignment = alignment, NumberFormatId = code is null ? 0 : 200 }],
+                numberFormats: code is null ? null : new Dictionary<int, string> { [200] = code }),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
             stage.Fonts,

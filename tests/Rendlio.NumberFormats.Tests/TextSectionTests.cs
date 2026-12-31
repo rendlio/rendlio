@@ -83,6 +83,17 @@ public sealed class TextSectionTests
     [InlineData("@_-", 255, true)]
     [InlineData("@@", 127, false)]
     [InlineData("@@", 128, true)]
+
+    // Excel 16.0.20625, 31 December 2026: anything beside a bare @ or General counts, also what prints nothing.
+    [InlineData("0;-0;0;@", 256, false)]
+    [InlineData("0;-0;0;General", 256, false)]
+    [InlineData("[Blue]@", 256, true)]
+    [InlineData("[Blue]@", 255, false)]
+    [InlineData("0;-0;0;[Red]@", 256, true)]
+    [InlineData("[$-409]@", 256, true)]
+    [InlineData("\"\"@", 256, true)]
+    [InlineData("@_)", 256, true)]
+    [InlineData("@* ", 256, true)]
     public void A_text_its_format_makes_longer_than_255_characters_is_hashed(string code, int length, bool hashed)
     {
         // Measured: what the format adds to is a formatted value, and Excel prints none that is longer. A skip counts

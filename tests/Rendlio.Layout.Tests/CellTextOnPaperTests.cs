@@ -297,6 +297,38 @@ public sealed class CellTextOnPaperTests
         ShouldShow(Print(60, width, 20, new Spec("A1", value, Code: "@")), shown, left);
 
     [Theory]
+    [InlineData(1.0 / 3, 1.5, "", 0)]
+    [InlineData(1.0 / 3, 1.69140625, "0", 17)]
+    [InlineData(1.0 / 3, 3, "0", 78)]
+    [InlineData(-1.0 / 3, 1.69140625, "#", 21)]
+    [InlineData(-1.0 / 3, 2.23046875, "-0", 14)]
+    [InlineData(5, 1.5, "", 0)]
+    [InlineData(5, 2.23046875, "5", 42)]
+    [InlineData(12, 2.23046875, "#", 33)]
+    [InlineData(12, 3, "12", 31)]
+    [InlineData(1234567.891, 1.5, "", 0)]
+    [InlineData(1234567.891, 3, "##", 29)]
+    public void The_result_of_a_formula_is_not_printed_where_no_digit_has_room(double value, double width, string shown, int left)
+    {
+        ShouldShow(Print(100, width, 22, new Spec("A1", value, Formula: true)), shown, left);
+
+    }
+
+    [Theory]
+    [InlineData(5, "5")]
+    [InlineData(1.0 / 3, "0")]
+    [InlineData(-1.0 / 3, "#")]
+    [InlineData(1234567.891, "#")]
+    public void A_number_that_was_typed_in_shows_one_sign_in_the_middle_of_the_narrowest_column(double value, string shown)
+    {
+        // Excel's page: the middle of the sign stands four pixels right of that of the column, in columns of 0.3 characters and more.
+        Printed page = Print(100, 0.5, 22, new Spec("A1", value));
+
+        page.Text.ShouldBe(shown);
+        ((page.Words[0].LeftPx + page.Words[0].RightPx) / 2.0).ShouldBe((OnPaper.Column(0.5) / 2.0 / Px) + 4.0, 2.0);
+    }
+
+    [Theory]
     [InlineData(7, "######", 21)]
     [InlineData(10, "#########", 23)]
     [InlineData(11, "1234.567", 74)]
@@ -482,7 +514,7 @@ public sealed class CellTextOnPaperTests
                 null => CellValue.Blank.Instance,
                 object number => new CellValue.Number(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
             };
-            row.Add(new Cell(at, value, formats.Count - 1, Formula: null));
+            row.Add(new Cell(at, value, formats.Count - 1, spec.Formula ? new CellFormula(FormulaKind.Normal, HasCachedValue: true, Text: "1") : null));
         }
 
         Sheet sheet = TestSheets.Of(
@@ -533,7 +565,8 @@ public sealed class CellTextOnPaperTests
         CellAlignment? Alignment = null,
         FontRecord? Font = null,
         string? Code = null,
-        BorderRecord? Border = null);
+        BorderRecord? Border = null,
+        bool Formula = false);
 
     /// <summary>One text op, in pixels from the corner of the printed block.</summary>
     private sealed record Word(string Text, double LeftPx, double RightPx, double BaselinePx, double SizePt, IReadOnlyList<IrGlyph> Glyphs)

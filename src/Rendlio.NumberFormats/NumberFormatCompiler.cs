@@ -106,6 +106,7 @@ internal static class NumberFormatCompiler
                 IsPlainGeneral = build.Tokens is [GeneralToken]
                     && !scans[index].Quoted
                     && !scans[index].WritesLocaleOrCalendar,
+                IsBareText = texts[index] is "@" || texts[index].Equals("General", StringComparison.OrdinalIgnoreCase),
             };
         }
 
