@@ -1,8 +1,8 @@
 # LAY/wrap-dictionary-script
 
 **Exercises:** FS-03 §8.5's **closing paragraph** — "a cell that **needed a soft break** … and whose
-text carries an `SA`-derived character records `F-TXT-linebreak` as `approximated`, with a `detail`
-naming the script". The deviation is FS-06 §12's: UAX #14 gives Thai, Lao, Khmer, Burmese and their
+text carries a character of one of those scripts records `F-TXT-linebreak` as `approximated`, with a
+`detail` naming the script and what Excel does with it". The deviation is FS-06 §12's: UAX #14 gives Thai, Lao, Khmer, Burmese and their
 neighbours class `SA` and leaves their line breaking to a dictionary this engine does not have and
 will not read the host's (FS-00 §3 R4), so LB1's stated default applies and a run of one of them
 offers **no interior break opportunity**. §12 puts the entry at the point of use because a report
