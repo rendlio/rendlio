@@ -753,6 +753,11 @@ internal sealed class ShapeFramePainter
             NoteText(ShapeTextRule.Uncounted, where);
         }
 
+        if (laid.InsideKorean)
+        {
+            NoteText(ShapeTextRule.Korean, where);
+        }
+
         if (laid.Ops.Count > 0)
         {
             _ops.Add(new ShapeTextOp(laid.Ops, laid.Clip));

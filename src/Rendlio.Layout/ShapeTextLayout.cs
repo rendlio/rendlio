@@ -52,11 +52,16 @@ internal readonly record struct ShapeTextClip(IrRect Rect, bool Horizontal, bool
 /// Lines that do not fit are drawn and cut, where Excel may have room for them or leave them out: the face they are
 /// counted in stands in for one that may be lower or narrower (§7.4).
 /// </param>
+/// <param name="InsideKorean">
+/// A line ends between two syllables of Korean, where Excel may end it at a blank: it goes by the language the text
+/// states, which is not read (§7.2, OPEN-53).
+/// </param>
 internal sealed record ShapeTextResult(
     IReadOnlyList<IrOp> Ops,
     ShapeTextClip? Clip,
     int OutlinedRuns,
-    bool Uncounted);
+    bool Uncounted,
+    bool InsideKorean);
 
 /// <summary>
 /// FS-19 §7 for one shape's text body: the body rect, the lines, their pitch and placement, and the
@@ -197,9 +202,10 @@ internal sealed class ShapeTextLayout
         // A text rectangle that has no length along its lines divides none, whatever @wrap says (§7.1, measured).
         bool wraps = properties.Wrap != TextWrap.None && (across ? textRect.H : textRect.W) > 0.0;
         bool uncounted = false;
+        bool insideKorean = false;
         List<IrOp> laid = vertical == TextVertical.WordArtVertical
             ? Stack(body, box, style, site.Location)
-            : Lines(body, box, style, LineSpaceReduction(properties.Autofit), wraps, site.Location, out uncounted);
+            : Lines(body, box, style, LineSpaceReduction(properties.Autofit), wraps, site.Location, out uncounted, out insideKorean);
 
         // Where the shape's transform takes the rect: about its own centre, or about the text rectangle's for
         // an upright body, whose insets the turn leaves where they are.
@@ -245,7 +251,7 @@ internal sealed class ShapeTextLayout
             clip = new ShapeTextClip(cut, level ? ends : lines, level ? lines : ends);
         }
 
-        return new ShapeTextResult(ops, clip, outlined, uncounted);
+        return new ShapeTextResult(ops, clip, outlined, uncounted, insideKorean);
     }
 
     /// <summary>
@@ -365,6 +371,7 @@ internal sealed class ShapeTextLayout
     /// <param name="wraps">Whether a line is divided at the box's width.</param>
     /// <param name="location">Where the shaping's entries go.</param>
     /// <param name="uncounted"><see cref="ShapeTextResult.Uncounted"/>.</param>
+    /// <param name="insideKorean"><see cref="ShapeTextResult.InsideKorean"/>.</param>
     private List<IrOp> Lines(
         TextBody body,
         IrRect box,
@@ -372,7 +379,8 @@ internal sealed class ShapeTextLayout
         double reduction,
         bool wraps,
         ReportLocation location,
-        out bool uncounted)
+        out bool uncounted,
+        out bool insideKorean)
     {
         BodyProperties properties = body.Properties;
         IReadOnlyList<ParagraphBullet?> bullets = ShapeTextRules.Bullets(body);
@@ -394,6 +402,7 @@ internal sealed class ShapeTextLayout
         bool full = false;
         double spare = 0.0;
         uncounted = false;
+        insideKorean = false;
 
         // Where the letters of the line that stays whatever happens end, and where the last band ends, its
         // paragraph's space after included.
@@ -453,6 +462,7 @@ internal sealed class ShapeTextLayout
                     out List<List<int>> sources);
 
                 divides |= wraps && divided.Count > 1;
+                insideKorean |= wraps && EndsInsideKorean(divided);
                 for (int line = 0; line < divided.Count; line++)
                 {
                     LineFont font = Font(
@@ -914,6 +924,23 @@ internal sealed class ShapeTextLayout
         { Unit: TextSpacingUnit.Percent } percent => Math.Max(0.0, percent.Value / ShapeTextRules.PercentScale) * lineHeightPt,
         _ => 0.0,
     };
+
+    /// <summary>Whether one of these lines ends, and the next one begins, with a syllable of Korean (U+AC00 to U+D7A3).</summary>
+    private static bool EndsInsideKorean(List<List<StyledRun>> lines)
+    {
+        static bool Syllable(char character) => character is >= (char)0xAC00 and <= (char)0xD7A3;
+
+        for (int next = 1; next < lines.Count; next++)
+        {
+            if (lines[next - 1] is [.., { Text: [.., var last] }] && lines[next] is [{ Text: [var first, ..] }, ..]
+                && Syllable(last) && Syllable(first))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>In how many lines at least Excel divides a paragraph whose face may be narrower than the one drawn here (§7.4).</summary>
     private static int LeastLines(List<HardSegment> hard, LineFill fill, LineShare share)

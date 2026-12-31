@@ -369,6 +369,27 @@ public sealed class ShapeFrameTextPlanTests
     }
 
     /// <summary>
+    /// §7.2: Excel ends a line of Korean in a text box between two syllables or at the blank, by the language the text
+    /// states. The report says so where a line ends inside a word, and not where it ends at the blank.
+    /// </summary>
+    [Theory]
+    [InlineData("한국어문장은단어사이에공백이있습니다한국어문장은단어사이에공백이있습니다", true)]
+    [InlineData("가 나 다 라 마 바 사 아 자 차 카 타 파 하 가 나 다 라 마 바 사 아 자 차 카 타 파 하", false)]
+    [InlineData("漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字", false)]
+    [InlineData("한국", false)]
+    public void A_line_of_a_shape_that_ends_inside_a_Korean_word_is_approximated(string text, bool reported)
+    {
+        var report = new ReportBuilder(LayoutStageMessages.Messages);
+        Plan(TextBox(Body(Paragraph(null, Run(text)))), report);
+        CompatibilityReport sealedReport = LayoutReport.Seal(report);
+
+        string message = $"Text in '{Where.ObjectId}' approximated: {ShapeTextRules.Reading(ShapeTextRule.Korean)}";
+        sealedReport.Warnings.Count(warning => warning.Message == message).ShouldBe(reported ? 1 : 0);
+        (sealedReport.Feature(Features.F_LAY_Textbox, FeatureStatus.Approximated)?.Detail == ShapeTextRules.Sentence(ShapeTextRule.Korean))
+            .ShouldBe(reported);
+    }
+
+    /// <summary>
     /// §7.4: a text too high for its box, in a face that stands in for a lower one, is drawn whole, and the report says
     /// that the clip cuts it where Excel may not. One that has its room is not named.
     /// </summary>

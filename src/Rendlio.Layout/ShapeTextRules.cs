@@ -130,9 +130,15 @@ internal enum ShapeTextRule
 
     /// <summary>
     /// §7.4: lines that do not fit, in a face that stands in for one that may be lower or narrower, drawn and not left out.
-    /// The one rule a diagnose cannot give: it resolves no face.
+    /// A diagnose cannot give it: it resolves no face.
     /// </summary>
     Uncounted,
+
+    /// <summary>
+    /// §7.2: a line that ends between two syllables of Korean — OPEN-53. A diagnose cannot give it either: it
+    /// divides no text into lines.
+    /// </summary>
+    Korean,
 
     /// <summary>§7.5: <c>eaVert</c>, <c>mongolianVert</c> or <c>wordArtVertRtl</c>, drawn as <c>vert</c>.</summary>
     VerticalScript,
@@ -178,9 +184,10 @@ internal readonly record struct ParagraphBullet(string? Text);
 /// <para>
 /// <b>Everything here reads the model and nothing else.</b> No face is resolved and nothing is
 /// shaped, which is what lets <c>ShapeFramePainter.Grade</c> give a diagnose the same
-/// <c>F-LAY-textbox</c> grade and the same W4209 rows a conversion gives. The one grade it cannot give
-/// is §7.5's <c>unsupported</c> for a face with no outlines, which needs FS-06 §1's resolution; FS-09
-/// §5 states that narrowing.
+/// <c>F-LAY-textbox</c> grade and the same W4209 rows a conversion gives. What it cannot give
+/// is §7.5's <c>unsupported</c> for a face with no outlines, which needs FS-06 §1's resolution (FS-09
+/// §5 states that narrowing), and the two rules that need the lines, <see cref="ShapeTextRule.Uncounted"/>
+/// and <see cref="ShapeTextRule.Korean"/>.
 /// </para>
 /// <para>
 /// Pure: functions of their arguments, no culture, no clock (FS-00 §3 R4).
@@ -832,6 +839,9 @@ internal static class ShapeTextRules
         ShapeTextRule.Uncounted =>
             "§7.4: the face that stands in for the file's may be higher or wider; lines that do not fit into the "
             + "shape here are drawn, because Excel may have room for them.",
+        ShapeTextRule.Korean =>
+            "§7.2: a line ends between two syllables of Korean; where the text states Korean as its language, Excel "
+            + "ends a line at a blank instead, and the stated language is not read (OPEN-53).",
         ShapeTextRule.VerticalScript =>
             "§7.5: @vert is eaVert, mongolianVert or wordArtVertRtl, which is drawn as vert; the "
             + "script-specific arrangement each states is not implemented.",
@@ -890,6 +900,8 @@ internal static class ShapeTextRules
             "letters that reach over the edge of a turned body not cut, because clipRect is axis-aligned (FS-19 §7.4)",
         ShapeTextRule.Uncounted =>
             "the face that stands in for the file's may be higher or wider; lines that do not fit into the shape here are drawn, because Excel may have room for them (FS-19 §7.4)",
+        ShapeTextRule.Korean =>
+            "a line ends between two syllables of Korean, where Excel ends it at a blank if the text states Korean as its language (FS-19 OPEN-53)",
         ShapeTextRule.VerticalScript =>
             "@vert drawn as vert; the script-specific arrangement is not implemented (FS-19 §7.5)",
         ShapeTextRule.Stacked =>
