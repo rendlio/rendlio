@@ -633,7 +633,8 @@ public sealed class DateRenderingTests
     /// <param name="code">A code carrying both a date field and an exponent marker.</param>
     [Theory]
     [InlineData("mmE+dd")]
-    [InlineData("yyyye-mm")]
+    [InlineData("E-mm-dd")]
+    [InlineData("yyyye-mm0")]
     [InlineData("[h]E+mm")]
     public void An_exponent_marker_in_a_date_section_is_rejected(string code)
     {
@@ -642,6 +643,27 @@ public sealed class DateRenderingTests
         compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
         compiled.Diagnostics.ShouldHaveSingleItem().Code
             .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+    }
+
+    /// <summary>
+    /// A small <c>e</c> with a sign behind it is no marker where the section has no digit placeholder: it is
+    /// the year, and the sign prints (§4). Read in Excel 16.0.20625 on 2026-12-31.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="expected">What Excel prints for 15 May 2023.</param>
+    [Theory]
+    [InlineData("[$-411]ge-m-d", "R5-5-15")]
+    [InlineData("[$-411]ggge-mm-dd;@", "令和5-05-15")]
+    [InlineData("[$-404]e-mm-dd", "2023-05-15")]
+    [InlineData("yyyye+mm", "20232023+05")]
+    [InlineData("e-m-d h:mm:ss.00", "2023-5-15 0:00:00.00")]
+    [InlineData("\"0\"e-m", "02023-5")]
+    public void A_small_e_with_a_sign_is_the_year_where_no_digit_placeholder_stands(string code, string expected)
+    {
+        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+        compiled.Diagnostics.ShouldBeEmpty();
+        Displayed.Text(new NumberFormatEngine().Format(CellValue.ForNumber(45_061), compiled).Segments).ShouldBe(expected);
     }
 
     /// <summary>

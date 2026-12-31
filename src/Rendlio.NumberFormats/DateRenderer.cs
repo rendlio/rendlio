@@ -140,7 +140,7 @@ internal static class DateRenderer
                 break;
 
             case DateField.EraYearOrFirst when JapaneseEra.Of(parts).YearOf(parts) == 1:
-                writer.Append(JapaneseEra.FirstYearSign);
+                writer.AppendFirstYear();
                 break;
 
             case DateField.EraYear or DateField.EraYearOrFirst:

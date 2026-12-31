@@ -77,6 +77,8 @@ public sealed class LocaleModifierTests
     [InlineData("[$-1010409]mmmm", "March")]
     [InlineData("[$-0]mmmm", "March")]
     [InlineData("mmmm[$-407]", "März")]
+    [InlineData("[$-zh-Hans-CN]ddd", "周三")]
+    [InlineData("[$-zh-Hans]ddd", "週三")]
     public void The_locale_names_the_months_and_days(string code, string expected)
     {
         Compile(code).Diagnostics.ShouldBeEmpty();
@@ -197,6 +199,14 @@ public sealed class LocaleModifierTests
     [InlineData("[>50000][$-409]d;B2d mmmm yyyy", "9 Jamada El Thaniah 1444")]
     public void A_later_section_takes_what_its_own_tag_asks_for_from_the_first_one(string code, string expected) =>
         Render(code, Serial).Segments.ShouldBe([new OutText(expected)]);
+
+    /// <summary><c>400</c> is the machine's own locale, whichever that is: its years too.</summary>
+    [Theory]
+    [InlineData("ja-JP", "令 05")]
+    [InlineData("zh-TW", " 2023")]
+    [InlineData("zh-CN", " 23")]
+    public void A_year_behind_an_era_is_read_in_the_locale_of_the_machine(string machine, string expected) =>
+        Displayed.Text(RenderIn("[$-400]gg yy", Serial, ExpectedStrings.Culture(machine)).Segments).ShouldBe(expected);
 
     // ---- Rule 2: the two system formats ----
 

@@ -615,10 +615,11 @@ A1 parsing algorithm: column letters `L1..Ln` (A–Z, at most 3) → `col = Σ (
 | 12 | `#FIELD!` |
 | 13, 14 | `#CALC!` |
 | 15, 19 | `#BUSY!`, `#TIMEOUT!` (`Unknown`, with the text as `Literal`) |
-| 11, 18 | `#UNKNOWN!` (the same) |
+| 18, with a `subType` of 1 to 5 beside it | `#PYTHON!` |
+| 11, 17, every other 18 | `#UNKNOWN!` (the same) |
 | every other number, and what is no number | `#VALUE!` |
 
-That error is what the cell shows, whatever it was saved with: another error, a number, a text, or nothing. Read in Excel 16.0.20625 on 2026-12-30, each number from 0 to 40; it refuses a workbook with 7, 17 or 21, one whose `@vm` points at nothing and one whose `rv` has fewer values than its structure; in the last two the engine keeps the saved value. A rich value that is no error — a picture in the cell, a linked record — is not drawn: the saved value prints, and **`F-PARSE-rich-values`** is reported `unsupported`. A part of the three that cannot be read is W1005, and every cell keeps its saved value. `PARSE/rich-value-errors` holds the cells.
+That error is what the cell shows, whatever it was saved with: another error, a number, a text, or nothing. Read in Excel 16.0.20625 on 2026-12-30 and 31, each number from 0 to 40; `subType`, another key of the structure, changes no number but 18. Excel refuses a workbook with 7 or 21, one with a 17 whose `targetValue` does not name an `rv` in front of its own, one whose `@vm` points at nothing and one whose `rv` has fewer values than its structure; in the last two the engine keeps the saved value. A rich value that is no error — a picture in the cell, a linked record — is not drawn: the saved value prints, and **`F-PARSE-rich-values`** is reported `unsupported`. A part of the three that cannot be read is W1005, and every cell keeps its saved value. `PARSE/rich-value-errors` holds the cells.
 
 The attribute `@cm`, which marks a formula as a dynamic one, is not read: the cached `v` is the same. The `@ph` phonetic display flag is routed to §4.9's detect-only channel and is read there, not here: §4.9's "flag set on a rendered cell" **is** this attribute, so `@ph="1"` on a cell that reaches the grid means phonetics are *displayed* — **W1025** escalated to warn, status `unsupported`, exit 2 — while `col/@phonetic` stays info + `skipped`. One reader owns the attribute, so a malformed value warns once.
 
@@ -1307,7 +1308,7 @@ All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malf
 | PARSE/not-a-zip | §1.1 sniffing | exit 3, W1001, result invalid-input |
 | PARSE/encrypted-cfb | EncryptedPackage stream detection | exit 3, W1002 message names password protection |
 | PARSE/legacy-xls-cfb | Workbook stream detection | exit 3, W1002 message names legacy .xls |
-| PARSE/rich-value-errors | §4.3's errors saved as others: a workbook of Excel's own, and one with an error of each number from 0 to 40 | each cell shows what Excel shows (`excel.json`); a linked record keeps `#VALUE!` and is one `F-PARSE-rich-values` occurrence, `unsupported` |
+| PARSE/rich-value-errors | §4.3's errors saved as others: a workbook of Excel's own, and one with an error of each number from 0 to 40 but 7 and 21, and of 18 with its sub types | each cell shows what Excel shows (`excel.json`); a linked record keeps `#VALUE!` and is one `F-PARSE-rich-values` occurrence, `unsupported` |
 | PARSE/xlsb-refusal | §1.1's binary main-part refusal: an OPC package whose `[Content_Types].xml` declares the `.xlsb` main content type | exit 3, result invalid-input, **W1006** — not W1003 — naming the part and the "save as .xlsx" remedy; the refusal fires on the declared content type, so the binary part is never opened |
 | PARSE/zip-bomb-ratio | 1 KB → 4 GB entry | exit 4, FS-12 W8004, aborts before 512 MiB decompressed |
 | PARSE/zip-entry-flood | 10 001 entries | exit 4, FS-12 W8002 |

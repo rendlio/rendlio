@@ -9,7 +9,7 @@ namespace Rendlio.NumberFormats;
 internal sealed record JapaneseEra(string Name, char Letter, int FirstYear, int FirstMonth, int FirstDay)
 {
     /// <summary>What <c>x-gannen</c> prints for the first year of an era.</summary>
-    internal const string FirstYearSign = "元";
+    internal const char FirstYearSign = '元';
 
     // Meiji began in 1868, and the first date Excel has lies in its thirty-third year.
     private static readonly JapaneseEra[] LatestFirst =

@@ -17,14 +17,17 @@ RICH = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"
 RICH_REL = "http://schemas.microsoft.com/office/2017/06/relationships/"
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
-# Excel opens no workbook with one of these three.
+# Excel opens no workbook with 7 or 21, and none with a 17 that names no value standing in front of it.
 REFUSED = (7, 17, 21)
 
-# The number stands first in one structure and second in the other one; the third is no error.
+# The number stands first in one structure and second in the next one; the third is no error. The others have
+# what 18 and 17 need beside their number.
 STRUCTURES = (
     '<s t="_error"><k n="errorType" t="i"/><k n="propagated" t="b"/></s>'
     '<s t="_error"><k n="subType" t="i"/><k n="errorType" t="i"/></s>'
-    '<s t="_entity"><k n="_DisplayString" t="s"/></s>')
+    '<s t="_entity"><k n="_DisplayString" t="s"/></s>'
+    '<s t="_error"><k n="errorType" t="i"/><k n="subType" t="i"/></s>'
+    '<s t="_error"><k n="errorType" t="i"/><k n="targetValue" t="r"/></s>')
 
 
 def cells():
@@ -38,6 +41,10 @@ def cells():
     yield "Saved as TRUE", ' t="b"', "1", (0, (13, 0))
     yield "Saved without a value", "", None, (0, (13, 0))
     yield "No rich value", ' t="e"', "#VALUE!", None
+    for kind in (0, 1, 5, 6):
+        yield "Error 18, sub type %d" % kind, ' t="e"', "#VALUE!", (1, (kind, 18))
+    yield "Error 18, sub type 3 behind it", ' t="e"', "#VALUE!", (3, (18, 3))
+    yield "Error 17, for the record", ' t="e"', "#VALUE!", (4, (17, 0))
     yield "A record", ' t="e"', "#VALUE!", (2, ("A name",))
 
 
@@ -90,7 +97,7 @@ def kinds(path):
                       for i in range(n))
             + '</futureMetadata><valueMetadata count="%d">' % n
             + "".join('<bk><rc t="2" v="%d"/></bk>' % i for i in reversed(range(n))) + "</valueMetadata></metadata>",
-        "xl/richData/rdrichvaluestructure.xml": '<rvStructures xmlns="%s" count="3">%s</rvStructures>' % (RICH, STRUCTURES),
+        "xl/richData/rdrichvaluestructure.xml": '<rvStructures xmlns="%s" count="5">%s</rvStructures>' % (RICH, STRUCTURES),
         "xl/richData/rdrichvalue.xml": '<rvData xmlns="%s" count="%d">' % (RICH, n)
             + "".join('<rv s="%d">%s</rv>' % (s, "".join("<v>%s</v>" % v for v in fields)) for s, fields in reversed(values)) + "</rvData>",
         "xl/worksheets/sheet1.xml": '<worksheet xmlns="%s"><cols><col min="1" max="2" width="24" customWidth="1"/></cols>'

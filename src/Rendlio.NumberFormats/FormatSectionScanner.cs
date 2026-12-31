@@ -26,7 +26,10 @@ internal enum ScanKind
     /// <summary>A <c>%</c>.</summary>
     Percent,
 
-    /// <summary>An <c>E+</c>, <c>E-</c>, <c>e+</c> or <c>e-</c> marker.</summary>
+    /// <summary>
+    /// An <c>E+</c>, <c>E-</c>, <c>e+</c> or <c>e-</c> marker. A small one is left in a section with a digit
+    /// placeholder alone: in every other it is the year and a sign (§4).
+    /// </summary>
     Exponent,
 
     /// <summary>A <c>/</c>.</summary>
@@ -133,8 +136,11 @@ internal sealed class SectionScan
     /// <summary>Whether <c>B2</c> asks for the Muslim calendar, in this section alone (§10.7).</summary>
     internal bool Muslim { get; set; }
 
-    /// <summary>Whether the tag says <c>zh</c> and no country.</summary>
+    /// <summary>Whether the tag says Chinese and neither a country nor the traditional script.</summary>
     internal bool Neutral { get; set; }
+
+    /// <summary>Whether the tag is Taiwan's own, and not only one that takes its names from there.</summary>
+    internal bool Taiwan { get; set; }
 
     /// <summary>Whether the tag asks for 元 in place of an era's first year: <c>x-gannen</c>.</summary>
     internal bool Gannen { get; set; }
@@ -240,8 +246,9 @@ internal static class FormatSectionScanner
     private const int SystemDefaultLocaleId = 0x0800;
     private const int CustomDefaultLocaleId = 0x0C00;
 
-    // `zh` alone takes its names from Taiwan and its numerals from China.
-    private const string NeutralChinese = "zh";
+    // `zh` alone takes its names from Taiwan and its numerals from China; in the traditional script both are Taiwan's.
+    private const string TaiwanTag = "zh-TW";
+    private const int TaiwanLocaleId = 0x0404;
     private const int NeutralChineseLocaleId = 0x0004;
 
     /// <summary>Tokenizes a section.</summary>
@@ -262,6 +269,7 @@ internal static class FormatSectionScanner
         SectionScan? first = null)
     {
         SectionScan scan = Tokenize(section, engineCulture, palette, first);
+        ResolveSignedYears(scan.Items);
         Resolve(scan, engineCulture);
         if (scan.Items.Count == 0 && !scan.Quoted && (scan.Condition is not null || scan.Color is not null))
         {
@@ -279,6 +287,27 @@ internal static class FormatSectionScanner
                 : scan;
     }
 
+    /// <summary>
+    /// An <c>e</c> with a sign behind it is an exponent beside a digit placeholder, and the year with a literal
+    /// behind it in a section without one (§4): <c>[$-411]ge-m-d</c> is a date.
+    /// </summary>
+    private static void ResolveSignedYears(List<ScanItem> items)
+    {
+        if (items.Exists(static item => item.Kind == ScanKind.Digit))
+        {
+            return;
+        }
+
+        for (int index = items.Count - 1; index >= 0; index--)
+        {
+            if (items[index] is { Kind: ScanKind.Exponent, Ch: 'e' } marker)
+            {
+                items[index] = new ScanItem { Kind = ScanKind.EraYear, Text = "e", Length = 1 };
+                items.Insert(index + 1, new ScanItem { Kind = ScanKind.Literal, Text = marker.AlwaysSign ? "+" : "-" });
+            }
+        }
+    }
+
     /// <summary>What a section can only say once it is read whole: its numerals (§4), its calendar and its years (§10.7).</summary>
     private static void Resolve(SectionScan scan, CultureSpec engineCulture)
     {
@@ -289,6 +318,7 @@ internal static class FormatSectionScanner
             scan.Shape = first.Shape;
             scan.CalendarId = first.CalendarId;
             scan.Neutral = first.Neutral;
+            scan.Taiwan = first.Taiwan;
             scan.Gannen = first.Gannen && scan.HasTag;
             scan.System = scan.HasTag ? first.System : null;
         }
@@ -321,18 +351,19 @@ internal static class FormatSectionScanner
         };
         bool eras = calendar == CalendarNames.Japanese
             || (calendar is 0 or DefaultCalendar && tag.StartsWith("ja", StringComparison.Ordinal));
-        ResolveYears(scan, calendar, eras, unmeasured: machine == "ja");
+        bool wholeYears = scan.Taiwan || tag.StartsWith("ja", StringComparison.Ordinal);
+        ResolveYears(scan, calendar, eras, wholeYears, unmeasured: machine == "ja");
         scan.Names = CalendarNames.TryGet(calendar, scan.Culture, engineCulture, out CultureSpec? named) ? named : scan.Culture;
     }
 
     /// <summary>
     /// The years of a section and the names of their eras: <c>g</c> and <c>e</c> are Japan's, and in every other
-    /// calendar <c>g</c> prints nothing and <c>e</c> the year (§4).
+    /// calendar <c>g</c> prints nothing and <c>e</c> the year (§4). A <c>y</c> behind a <c>g</c> is another
+    /// <c>e</c> where the locale is Japan's or Taiwan's, with the two digits of <c>ee</c> in an era (§10.7).
     /// </summary>
-    private static void ResolveYears(SectionScan scan, int calendar, bool eras, bool unmeasured)
+    private static void ResolveYears(SectionScan scan, int calendar, bool eras, bool wholeYears, bool unmeasured)
     {
-        // A first year is 元 behind a name, and stays a number behind a letter and in numerals that count.
-        bool first = scan.Gannen && scan.Numerals is not { Counting: { Field: not CountedField.Digits } };
+        bool behindEra = false;
         bool behindName = false;
         for (int index = 0; index < scan.Items.Count; index++)
         {
@@ -345,14 +376,17 @@ internal static class FormatSectionScanner
                     break;
 
                 case ScanKind.EraName:
-                    behindName = item.Length > 1;
+                    behindEra = true;
+                    behindName |= item.Length > 1;
                     scan.Items[index] = eras ? Date(DateField.EraName, item.Length) : Date(DateField.Year, 0);
                     break;
 
                 case ScanKind.EraYear:
-                    scan.Items[index] = eras
-                        ? Date(first && behindName ? DateField.EraYearOrFirst : DateField.EraYear, item.Length)
-                        : Date(DateField.Year, 4);
+                    scan.Items[index] = YearOfEra(item.Length);
+                    break;
+
+                case ScanKind.Date when item.Field == DateField.Year && behindEra && (eras || wholeYears):
+                    scan.Items[index] = YearOfEra(2);
                     break;
 
                 case ScanKind.Date when item.Field == DateField.Year && calendar == CalendarNames.Japanese:
@@ -371,6 +405,10 @@ internal static class FormatSectionScanner
                     break;
             }
         }
+
+        ScanItem YearOfEra(int digits) => eras
+            ? Date(scan.Gannen && behindName ? DateField.EraYearOrFirst : DateField.EraYear, digits)
+            : Date(DateField.Year, 4);
     }
 
     private static SectionScan Tokenize(
@@ -666,10 +704,15 @@ internal static class FormatSectionScanner
 
         // A tag may be hexadecimal by accident: `de` and `da` are languages, not numbers.
         bool number = IsHex(locale);
-        if ((!number || IsLettersOnly(locale)) && LocaleNames.TryGet(locale, engineCulture, out CultureSpec? named))
+        string known = WithoutScript(locale);
+        if ((!number || IsLettersOnly(locale)) && LocaleNames.TryGet(known, engineCulture, out CultureSpec? named))
         {
             scan.Culture = named;
-            scan.Neutral = locale.Equals(NeutralChinese, StringComparison.OrdinalIgnoreCase);
+            scan.Taiwan = (known + "-x-").StartsWith(TaiwanTag + "-x-", StringComparison.OrdinalIgnoreCase);
+            scan.Neutral = named.Bcp47 == TaiwanTag
+                && !known.StartsWith(TaiwanTag, StringComparison.OrdinalIgnoreCase)
+                && !known.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase)
+                && !known.Equals("zh-CHT", StringComparison.OrdinalIgnoreCase);
             return;
         }
 
@@ -708,11 +751,13 @@ internal static class FormatSectionScanner
         if (localeId is UserDefaultLocaleId or SystemDefaultLocaleId or CustomDefaultLocaleId)
         {
             scan.Culture = engineCulture;
+            scan.Taiwan = engineCulture.Bcp47 == TaiwanTag;
         }
         else if (LocaleNames.TryGet(localeId, engineCulture, out CultureSpec? culture))
         {
             scan.Culture = culture;
             scan.Neutral = localeId == NeutralChineseLocaleId;
+            scan.Taiwan = localeId == TaiwanLocaleId;
         }
         else if (localeId is not (0 or 1 or 2))
         {
@@ -721,6 +766,12 @@ internal static class FormatSectionScanner
             Unknown("0x" + localeId.ToString("X4", CultureInfo.InvariantCulture), scan, engineCulture);
         }
     }
+
+    /// <summary><c>zh-Hans-CN</c> is <c>zh-CN</c>: Chinese with a country and a script reads as with the country alone.</summary>
+    private static string WithoutScript(string tag) =>
+        tag.StartsWith("zh-Hans-", StringComparison.OrdinalIgnoreCase) || tag.StartsWith("zh-Hant-", StringComparison.OrdinalIgnoreCase)
+            ? "zh" + tag["zh-Hans".Length..]
+            : tag;
 
     /// <summary>§15 rule 3: the locale is unknown, the engine culture stands, and that is reported.</summary>
     private static void Unknown(string locale, SectionScan scan, CultureSpec engineCulture) =>

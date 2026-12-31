@@ -444,6 +444,26 @@ def the_list(groups=()):
     for shape in ('1B', '1C', '1D', '1E', '1F', '20', '21', '22', '23', '24', '25', '26', '27', '28'):
         add('cjk', ['[$-%s000409]%s' % (shape, c) for c in ('General', '0.0')], ['0', '5', '10', '12', '100', '1234.567891234', '-15', '1234567', '12345678901', '123456789012', '1E-7'])
         add('cjk', ['[$-%s000409]%s' % (shape, c) for c in ('yyyy-m-d', 'yy/mm/dd', '[h]:mm')], ['0', '45061.75', '45290.99'])
+    # --- an e with a sign behind it: the year, where the section has no digit placeholder
+    add('signed year', ['[$-411]ge-m-d', '[$-411]ge-mm-dd;@', '[$-411]ggge-m-d', '[$-411]gge+m', '[$-411]e-m-d', '[$-411]ee-mm-dd', '[DBNum1][$-411]ge-m-d', '[$-404]e-mm-dd',
+                        '[$-804]e-m-d', '[$-1060401]e-m-d', '[$-30409]e-m', '[$-ja-JP-x-gannen]ggge-m', 'e-mm-dd', 'e+mm', 'yyyye-mm', 'e-', 'e-e+m', 'e--m', 'e-m-d h:mm:ss.00', '"0"e-m',
+                        'e-\\0', 'e-/m', '[h]e-', '0.0;e-m;@', 'e-m;;;@', 'B2e+m'], ['45061.75', '43586', '1234.5'])
+    # --- a y behind a g: the year of the era, and in Taiwan and the other calendars of Japan the whole year
+    add('year behind an era', ['[$-411]ggge"年"(yyyy"年")m"月"d"日"', '[$-411]yyyy"年"(ggge"年")', '[$-411]gggyy', '[$-411]gyyyy.m.d', '[$-411]gg y', '[$-411]gg yy bbbb', '[$-411]gg;yy', '[$-411]gg h:mm yy',
+                               '[$-ja]gg yy', '[$-30409]yy gg yy', '[DBNum1][$-411]ggg yyyy', '[$-ja-JP-x-gannen]ggg yyyy', '[$-ja-JP-x-gannen]g yy', '[$-ja-JP-x-gannen]ggg yy g yy',
+                               '[$-ja-JP-x-gannen]ggg g e', '[DBNum1][$-ja-JP-x-gannen]ggg yy', '[DBNum1][$-ja-JP-x-gannen]ggg ee', '[DBNum2][$-ja-JP-x-gannen]ggg yy', '[DBNum3][$-ja-JP-x-gannen]ggg yy',
+                               '[$-404]ggyy/m/d', '[$-404]yy gg', '[$-404]g y', '[DBNum1][$-404]gg yy', '[$-zh-TW]gg yy', '[$-zh-Hant-TW]gg yy', '[$-20404]gg yy', '[$-60404]gg yy', '[$-70404]gg yyyy', '[$-10411]gg yy',
+                               '[$-60411]gg yy', '[$-70411]gg yyyy', '[$-411,80]gg yy', '[$-C04]gg yy', '[$-804]gg yy', '[$-412]gg yy', '[$-409]gg yy', '[$-41E]gg yy', '[$-70409]gg yy', '[$-60409]gg yy',
+                               '[$-4]gg yy', '[$-zh-Hant]gg yy', 'gg yy', '[>44000][$-404]0;gg yy', '[>44000][$-404]0;[$-409]gg yy', '[>44000]0;[$-404]gg yy', '[>44000][$-411]0;gg yy',
+                               '[>44000][$-411]gg;yy', '[>44000][$-20411]0;gg yy mmmm', '[>44000][$-zh-TW-x-gannen]0;gg yy'], ['45061.75', '43586', '43831', '1234.5'])
+    # --- the two calendars with English names, and Chinese with a script in its tag
+    add('english names', ['[$-20407]d mmmm yyyy dddd', '[$-1020401]d mmmm yyyy dddd', '[$-20411]ddd mmm yy', '[$-20411]mmmmm aaaa h AM/PM', '[DBNum1][$-20804]mmmm d dddd', '[$-de-DE,2]mmmm dddd',
+                          '[$-D0407]d mmmm yyyy dddd', '[$-D0411]ddd mmm yy', '[$-D0411]mmmmm aaaa h AM/PM', '[$-de-DE,D]mmmm dddd', '[$-10407]mmmm dddd'], ['45061.75', '43586'])
+    add('chinese script', ['[%s][$-%s]General' % (n, tag) for n in ('DBNum1', 'DBNum2') for tag in ('zh-Hans', 'zh-Hant', 'zh-Hans-CN', 'zh-Hant-HK', 'zh-CHS', 'zh-CHT')]
+        + ['[$-zh-Hans-CN]ddd', '[$-zh-Hans]ddd'], ['45061.75'])
+    # --- a denominator that the code writes, in the numerals of the section
+    add('written denominator', ['[$-D000000]# ?/4', '[$-2000401]# ??/100', '[DBNum1][$-804]# ?/16', '[DBNum2][$-804]0/4', '[DBNum3][$-411]# ?/16;-# ?/16', '[DBNum1]# ?/4', '[$-D000000]# ?/4"4"'],
+        ['1.25', '-0.5', '2'])
     return list(dict.fromkeys(out))
 
 

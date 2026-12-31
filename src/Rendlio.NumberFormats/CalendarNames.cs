@@ -23,6 +23,9 @@ internal static class CalendarNames
     /// <summary>Our own calendar, with English names in every locale.</summary>
     internal const int English = 0x0D;
 
+    /// <summary>The same by another number, Windows's own for the calendar of the United States.</summary>
+    internal const int American = 0x02;
+
     /// <summary>The Muslim calendar of Saudi Arabia.</summary>
     internal const int UmmAlQura = 0x17;
 
@@ -47,16 +50,18 @@ internal static class CalendarNames
         [NotNullWhen(true)] out CultureSpec? culture)
     {
         culture = null;
-        if (calendar is not (Japanese or Hijri or Thai or English or UmmAlQura))
+        if (calendar is not (Japanese or Hijri or Thai or English or American or UmmAlQura))
         {
             return false;
         }
 
+        bool english = calendar is English or American;
+
         // The names of the Japanese calendar are the English ones too, but for Japan itself.
         FrozenDictionary<(int, string), Row> rows = Rows.Value;
-        Row row = calendar != English && rows.TryGetValue((calendar, locale?.Bcp47 ?? NoLocale), out Row? own)
+        Row row = !english && rows.TryGetValue((calendar, locale?.Bcp47 ?? NoLocale), out Row? own)
             ? own
-            : rows[(calendar == English ? Japanese : calendar, OtherLocale)];
+            : rows[(english ? Japanese : calendar, OtherLocale)];
         culture = (locale ?? engineCulture) with
         {
             MonthNames = row.Months,

@@ -641,7 +641,8 @@ internal static class NumberFormatCompiler
                     break;
 
                 case ScanKind.FixedDenominator:
-                    // §9 rule 2 prints a fixed denominator as written — 0.26 under `# ?/16` is 4/16.
+                    // §9 rule 2 prints a fixed denominator unreduced, 0.26 under `# ?/16` is 4/16, and the renderer in
+                    // the section's numerals.
                     tokens.Add(new LiteralToken(item.Text));
                     break;
 

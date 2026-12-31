@@ -54,6 +54,12 @@
     "B42": "#CALC!",
     "B43": "#CALC!",
     "B44": "#VALUE!",
-    "B45": "A name"
+    "B45": "#UNKNOWN!",
+    "B46": "#PYTHON!",
+    "B47": "#PYTHON!",
+    "B48": "#UNKNOWN!",
+    "B49": "#PYTHON!",
+    "B50": "#UNKNOWN!",
+    "B51": "A name"
   }
 }

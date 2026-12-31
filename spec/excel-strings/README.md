@@ -6,7 +6,7 @@ by `tools/oracle-probe/fs02_number_formats.py store`, never edited by hand.
 
 | File | What it holds |
 |---|---|
-| `number-formats.tsv` | 3,308 format codes, 91 of them in both date systems, and what each prints for a handful of values: 3,399 lines, 24,528 cells. A code with a `*` fill is left out: its length is the column's. 305 more codes were tried and Excel refuses to load them |
+| `number-formats.tsv` | 3,415 format codes, 91 of them in both date systems, and what each prints for a handful of values: 3,506 lines, 24,859 cells. A code with a `*` fill is left out: its length is the column's. 305 more codes were tried and Excel refuses to load them |
 | `narrow-columns.tsv` | 52 values in Calibri 11 at 24 column widths: where Excel shortens a number, and where it prints `#` |
 
 `ExcelStringsTests` asks the engine for every cell of the first file. 473 read differently: 443 say so in the

@@ -155,6 +155,10 @@ internal static class FractionSectionRenderer
                     Write(writer, literal.Text, blank, keepsPlace, value: false);
                     continue;
 
+                case LiteralToken written when geometry.FixedDenominator is not null && index > 0 && section.Tokens[index - 1] is FractionSlashToken:
+                    writer.AppendValue(written.Text);
+                    continue;
+
                 case LiteralToken literal when beforeNumerator && !separated:
                     Write(writer, literal.Text, blank: true, numeratorShape is ['?', ..], value: false);
                     continue;

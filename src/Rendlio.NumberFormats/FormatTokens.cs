@@ -91,7 +91,7 @@ public enum DateField
     /// <summary><c>e</c>/<c>ee</c> — the year of the era, zero-padded at length 2 (§10.7).</summary>
     EraYear,
 
-    /// <summary>The same, with 元 in place of a first year: the tag <c>x-gannen</c> asks for it (§10.7).</summary>
+    /// <summary>The same, with 元, or a single one, for a first year: the tag <c>x-gannen</c> asks for it (§10.7).</summary>
     EraYearOrFirst,
 
     /// <summary>The year of the Thai calendar, 543 more than <see cref="Year"/>, at the same lengths (§10.7).</summary>

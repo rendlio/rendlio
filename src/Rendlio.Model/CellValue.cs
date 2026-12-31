@@ -5,7 +5,7 @@ namespace Rendlio.Model;
 /// <summary>
 /// The error literals a cell can carry (FS-01 §4.3). Fourteen are spelled in the format;
 /// <see cref="Unknown"/> is the fifteenth, for a literal outside the set — it is rendered as its
-/// own text and reported (W1018) rather than discarded.
+/// own text, and reported (W1018) when the cell is saved with it, rather than discarded.
 /// </summary>
 /// <remarks>
 /// The text <see cref="Unknown"/> renders is the file's own, and it travels on
@@ -58,7 +58,8 @@ public enum CellError
 
     /// <summary>
     /// A literal FS-01 §4.3's table does not name. Rendered as its own text — carried on
-    /// <see cref="CellValue.Error.Literal"/> — and reported W1018.
+    /// <see cref="CellValue.Error.Literal"/> — and reported W1018, unless it is one Excel shows for a
+    /// rich value: <c>#BUSY!</c>, <c>#TIMEOUT!</c>, <c>#UNKNOWN!</c>.
     /// </summary>
     Unknown,
 }

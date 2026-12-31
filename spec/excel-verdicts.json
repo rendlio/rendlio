@@ -1699,10 +1699,10 @@
     },
     {
       "path": "spec/fixtures/PARSE/rich-value-errors/kinds.xlsx",
-      "sha256": "b1f6e454efcb0c65048db7ffa7970ee57ac85635bed01cd3435c6b8ffb76ca43",
+      "sha256": "a23da3f15fc59f32ea18150c9bda6d76092ac187569e8c4628a5f9535e625e90",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/rich-value-errors/README.md §\"Excel verdict\" — an error of each number from 0 to 40 but the three Excel refuses, 7, 17 and 21. Observed opening by a tools/fixture-verdicts probe run.",
+      "evidence": "spec/fixtures/PARSE/rich-value-errors/README.md §\"Excel verdict\" — an error of each number from 0 to 40 but 7 and 21, which Excel refuses. Observed opening by a tools/fixture-verdicts probe run.",
       "excelBuild": "16.0.20625"
     },
     {

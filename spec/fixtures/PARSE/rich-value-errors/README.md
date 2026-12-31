@@ -10,10 +10,12 @@
 | file | what it holds |
 |---|---|
 | `input.xlsx` | made by Excel out of formulas: a list with something in its way, a list without a row, a field of something that has none, a function without its values; beside them `#N/A`, `#DIV/0!` and a number, which need no rich value |
-| `kinds.xlsx` | a cell for each error number from 0 to 40 but 7, 17 and 21, with which Excel opens no workbook; five more that are saved as another error, a number, a text, `TRUE` and nothing; a `#VALUE!` without a rich value; and a linked record |
+| `kinds.xlsx` | a cell for each error number from 0 to 40 but 7, 17 and 21; five more that are saved as another error, a number, a text, `TRUE` and nothing; a `#VALUE!` without a rich value; number 18 with a sub type, which makes it `#PYTHON!` from 1 to 5; number 17, whose cell waits for the linked record; and that record |
 
-`kinds.xlsx` lists its values, its metadata and its cells in different orders, and one of its two structures has
-the number in second place, so that a reader that skips a step reads another cell's error.
+With 7 or 21 Excel opens no workbook, nor with a 17 that names no value in front of its own.
+
+`kinds.xlsx` lists its values, its metadata and its cells in different orders, and one of its structures has the
+number in second place, so that a reader that skips a step reads another cell's error.
 
 The linked record is no error: Excel shows `A name`, the page shows the saved `#VALUE!`, and the report says so
 (`F-PARSE-rich-values`, `unsupported`).
@@ -21,7 +23,7 @@ The linked record is no error: Excel shows `A name`, the page shows the saved `#
 ## Ground truth
 
 `excel.json` is what Excel 16.0.20625 with `en-US` settings shows in column B of each, read as `Range.Text` on
-2026-12-30. Both were printed too, and the pages say the same.
+2026-12-31. Both were printed too, and the pages say the same.
 
 ## Provenance
 

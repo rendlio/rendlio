@@ -19,7 +19,7 @@ public sealed class RichValuesTests
     private const string Sheet = "xl/worksheets/sheet1.xml";
 
     /// <summary>The one cell of <c>kinds.xlsx</c> whose rich value is no error.</summary>
-    private const string Record = "B45";
+    private const string Record = "B51";
 
     [Theory]
     [InlineData("input.xlsx")]
@@ -85,6 +85,22 @@ public sealed class RichValuesTests
         read.Cells["B40"].ShouldBe(new CellValue.Error(expected), "the cell is saved as the number 5");
     }
 
+    /// <summary>The sub type makes <c>#PYTHON!</c> of 18 from 1 to 5, wherever the structure has its key.</summary>
+    [Theory]
+    [InlineData("<v>18</v><v>2</v>", true)]
+    [InlineData("<v>18</v><v>4</v>", true)]
+    [InlineData("<v>18</v><v>x</v>", false)]
+    [InlineData("<v>18</v>", false)]
+    [InlineData("<v>11</v><v>3</v>", false)]
+    public void Only_a_sub_type_that_names_it_makes_a_Python_error(string fields, bool python)
+    {
+        Reading read = Read(Changed(Values, "<rv s=\"3\"><v>18</v><v>3</v></rv>", "<rv s=\"3\">" + fields + "</rv>"));
+
+        read.Cells["B49"].ShouldBe(python
+            ? new CellValue.Error(CellError.Python)
+            : new CellValue.Error(CellError.Unknown, "#UNKNOWN!"));
+    }
+
     [Fact]
     public void An_error_without_its_number_leaves_the_saved_value()
     {
@@ -110,10 +126,10 @@ public sealed class RichValuesTests
     [InlineData(Values, "<rv s=\"2\"><v>A name</v></rv>", "<rv s=\"0\"><v><v>8</v></v></rv>", "#SPILL!")]
     [InlineData(Values, "<rv s=\"2\"><v>A name</v></rv>", "<rv s=\"0\"/>", "#VALUE!")]
     [InlineData(Values, "<rv s=\"2\"><v>A name</v></rv>", "<rv s=\"1\"><v>8</v><v>1e3</v></rv>", "#VALUE!")]
-    [InlineData(Sheet, "vm=\"44\"", "vm=\"0\"", "#VALUE!")]
-    [InlineData(Sheet, "vm=\"44\"", "vm=\"45\"", "#VALUE!")]
-    [InlineData(Sheet, "vm=\"44\"", "vm=\"-2147483648\"", "#VALUE!")]
-    [InlineData(Sheet, "vm=\"44\"", "vm=\"\"", "#VALUE!")]
+    [InlineData(Sheet, "vm=\"50\"", "vm=\"0\"", "#VALUE!")]
+    [InlineData(Sheet, "vm=\"50\"", "vm=\"51\"", "#VALUE!")]
+    [InlineData(Sheet, "vm=\"50\"", "vm=\"-2147483648\"", "#VALUE!")]
+    [InlineData(Sheet, "vm=\"50\"", "vm=\"\"", "#VALUE!")]
     public void A_step_that_leads_nowhere_leaves_the_saved_value(string part, string old, string changed, string expected)
     {
         Reading read = Read(Changed(part, old, changed));

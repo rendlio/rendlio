@@ -14,8 +14,8 @@ namespace Rendlio.Ooxml;
 /// The way from a cell to its kind has four steps, and each number is a place in a list: <c>@vm</c>, from 1,
 /// names a block of <c>valueMetadata</c>; its <c>rc/@v</c> a block of the <c>futureMetadata</c> called
 /// <c>XLRICHVALUE</c>; <c>rvb/@i</c> there an <c>rv</c> of the rich-value part; and <c>rv/@s</c> the structure
-/// that says which of its <c>v</c> is the <c>errorType</c>. A number that points at nothing leaves the cell with
-/// the value it was saved with.
+/// that says which of its <c>v</c> is the <c>errorType</c>, and which the <c>subType</c>. A number that points at
+/// nothing leaves the cell with the value it was saved with.
 /// </remarks>
 internal sealed class RichValues
 {
@@ -34,14 +34,15 @@ internal sealed class RichValues
     private const string RichValueType = "XLRICHVALUE";
     private const string ErrorStructure = "_error";
     private const string ErrorTypeKey = "errorType";
+    private const string SubTypeKey = "subType";
 
-    // What a list holds in place of an index or an error's number.
+    // What stands in place of an index or an error's number.
     private const int Nothing = -1;
     private const int NoError = -2;
 
-    private readonly List<int> _cells;
+    private readonly List<ErrorKeys> _cells;
 
-    private RichValues(List<int> cells)
+    private RichValues(List<ErrorKeys> cells)
     {
         _cells = cells;
     }
@@ -76,25 +77,15 @@ internal sealed class RichValues
             return None;
         }
 
-        List<int>? places = Parse(structures, reader => ReadStructures(reader, checkpoints));
-        List<int>? kinds = places is null ? null : Parse(values, reader => ReadValues(reader, places, checkpoints));
-        if (kinds is null)
-        {
-            return None;
-        }
-
-        for (int index = 0; index < cells.Count; index++)
-        {
-            cells[index] = At(kinds, cells[index]);
-        }
-
-        return new RichValues(cells);
+        List<ErrorKeys>? places = Parse(structures, reader => ReadStructures(reader, checkpoints));
+        List<ErrorKeys>? kinds = places is null ? null : Parse(values, reader => ReadValues(reader, places, checkpoints));
+        return kinds is null ? None : new RichValues(cells.ConvertAll(value => At(kinds, value, ErrorKeys.None)));
 
         OpcPart? PartOf(PartRole role) => graph.OfRole(role)
             .FirstOrDefault(part => string.Equals(part.Source, workbook.Name, StringComparison.Ordinal))
             ?.Part;
 
-        List<int>? Parse(OpcPart part, Func<XmlReader, List<int>> parse) =>
+        List<T>? Parse<T>(OpcPart part, Func<XmlReader, List<T>> parse) =>
             PartReader.Read(package, governor, report, part, PartRequirement.Optional, parse);
     }
 
@@ -105,18 +96,18 @@ internal sealed class RichValues
     internal bool TryGet(string? block, out CellValue.Error? error)
     {
         error = null;
-        int kind = block is null ? Nothing : At(_cells, Index(block) - 1);
-        if (kind == Nothing)
+        ErrorKeys kind = block is null ? ErrorKeys.None : At(_cells, Index(block) - 1, ErrorKeys.None);
+        if (kind.Type == Nothing)
         {
             return false;
         }
 
-        error = kind == NoError ? null : ErrorOf(kind);
+        error = kind.Type == NoError ? null : ErrorOf(kind);
         return true;
     }
 
-    /// <summary>The error a number stands for, as measured in Excel 16.0 (FS-01 §4.3).</summary>
-    private static CellValue.Error ErrorOf(int kind) => kind switch
+    /// <summary>The error the two numbers stand for, as measured in Excel 16.0 (FS-01 §4.3).</summary>
+    private static CellValue.Error ErrorOf(ErrorKeys kind) => kind.Type switch
     {
         3 => new(CellError.Ref),
         4 => new(CellError.Name),
@@ -124,7 +115,8 @@ internal sealed class RichValues
         8 => new(CellError.Spill),
         9 => new(CellError.Connect),
         10 => new(CellError.Blocked),
-        11 or 18 => new(CellError.Unknown, "#UNKNOWN!"),
+        18 when kind.SubType is >= 1 and <= 5 => new(CellError.Python),
+        11 or 17 or 18 => new(CellError.Unknown, "#UNKNOWN!"),
         12 => new(CellError.Field),
         13 or 14 => new(CellError.Calc),
         15 => new(CellError.Unknown, "#BUSY!"),
@@ -186,16 +178,16 @@ internal sealed class RichValues
 
         for (int index = 0; index < cells.Count; index++)
         {
-            cells[index] = At(values, cells[index]);
+            cells[index] = At(values, cells[index], Nothing);
         }
 
         return cells;
     }
 
-    /// <summary>For each structure the place of its <c>errorType</c> among the values.</summary>
-    private static List<int> ReadStructures(XmlReader reader, CheckpointCounter checkpoints)
+    /// <summary>For each structure the places of its <c>errorType</c> and <c>subType</c> among the values.</summary>
+    private static List<ErrorKeys> ReadStructures(XmlReader reader, CheckpointCounter checkpoints)
     {
-        var places = new List<int>();
+        var places = new List<ErrorKeys>();
         bool error = false;
         int key = 0;
         while (reader.Read())
@@ -209,16 +201,17 @@ internal sealed class RichValues
             {
                 error = string.Equals(reader.GetAttribute("t"), ErrorStructure, StringComparison.Ordinal);
                 key = 0;
-                places.Add(error ? Nothing : NoError);
+                places.Add(ErrorKeys.None with { Type = error ? Nothing : NoError });
                 checkpoints.Advance();
             }
             else if (error && string.Equals(reader.LocalName, KeyElement, StringComparison.Ordinal))
             {
-                if (string.Equals(reader.GetAttribute("n"), ErrorTypeKey, StringComparison.Ordinal))
+                places[^1] = reader.GetAttribute("n") switch
                 {
-                    places[^1] = key;
-                }
-
+                    ErrorTypeKey => places[^1] with { Type = key },
+                    SubTypeKey => places[^1] with { SubType = key },
+                    _ => places[^1],
+                };
                 key++;
             }
         }
@@ -226,11 +219,11 @@ internal sealed class RichValues
         return places;
     }
 
-    /// <summary>For each rich value the number of its error, or <see cref="NoError"/>.</summary>
-    private static List<int> ReadValues(XmlReader reader, List<int> places, CheckpointCounter checkpoints)
+    /// <summary>For each rich value the numbers of its error, or <see cref="NoError"/>.</summary>
+    private static List<ErrorKeys> ReadValues(XmlReader reader, List<ErrorKeys> places, CheckpointCounter checkpoints)
     {
-        var kinds = new List<int>();
-        int place = Nothing;
+        var kinds = new List<ErrorKeys>();
+        ErrorKeys place = ErrorKeys.None;
         int value = 0;
         while (reader.Read())
         {
@@ -241,17 +234,21 @@ internal sealed class RichValues
 
             if (string.Equals(reader.LocalName, RichValueElement, StringComparison.Ordinal))
             {
-                place = At(places, Index(reader.GetAttribute("s")));
+                place = At(places, Index(reader.GetAttribute("s")), ErrorKeys.None);
                 value = 0;
-                kinds.Add(place == NoError ? NoError : Nothing);
+                kinds.Add(place.Type == NoError ? place : ErrorKeys.None);
                 checkpoints.Advance();
             }
             else if (kinds.Count > 0 && string.Equals(reader.LocalName, ValueElement, StringComparison.Ordinal))
             {
-                if (value == place)
+                if (value == place.Type)
                 {
                     // What is no number is a number that says nothing.
-                    kinds[^1] = Math.Max(Index(XmlText.ReadTrimmed(reader)), 0);
+                    kinds[^1] = kinds[^1] with { Type = Math.Max(Index(XmlText.ReadTrimmed(reader)), 0) };
+                }
+                else if (value == place.SubType)
+                {
+                    kinds[^1] = kinds[^1] with { SubType = Index(XmlText.ReadTrimmed(reader)) };
                 }
 
                 value++;
@@ -264,9 +261,15 @@ internal sealed class RichValues
     private static bool NamesRichValues(XmlReader reader) =>
         string.Equals(reader.GetAttribute("name"), RichValueType, StringComparison.Ordinal);
 
-    private static int At(List<int> list, int index) =>
-        index >= 0 && index < list.Count ? list[index] : Nothing;
+    private static T At<T>(List<T> list, int index, T missing) =>
+        index >= 0 && index < list.Count ? list[index] : missing;
 
     private static int Index(string? text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int index) ? index : Nothing;
+
+    /// <summary>The two numbers that say which error a rich value is, or the places where a structure keeps them.</summary>
+    private readonly record struct ErrorKeys(int Type, int SubType)
+    {
+        internal static ErrorKeys None { get; } = new(Nothing, Nothing);
+    }
 }

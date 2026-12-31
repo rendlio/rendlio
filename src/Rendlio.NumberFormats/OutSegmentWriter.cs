@@ -101,6 +101,19 @@ internal sealed class OutSegmentWriter
         _text.Append(value < 20 && counting is { Field: CountedField.Short, WritesOne: true } ? text[1..] : text);
     }
 
+    /// <summary>Appends the first year of an era where the code asks for 元: a one in numerals that write a field out.</summary>
+    internal void AppendFirstYear()
+    {
+        if (_numerals is { Counting: { Field: not CountedField.Digits } })
+        {
+            AppendValue("1");
+        }
+        else
+        {
+            _text.Append(JapaneseEra.FirstYearSign);
+        }
+    }
+
     /// <summary>Appends the year <c>b</c> and <c>bb</c> print: its third and fourth digit, and with numerals that count both twice.</summary>
     /// <param name="year">The year.</param>
     internal void AppendShortBuddhistYear(int year)
