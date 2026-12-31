@@ -325,10 +325,60 @@ public sealed class AnchorGeometryTests
         AnchoredFrames.Cells(new IrRect(x, y, width, height), Metrics())
             .ShouldBe(TestSheets.Range(from, to));
 
-    /// <summary>A point counts for no cell.</summary>
+    /// <summary>
+    /// A frame without a height or a width takes its cells as any other. One that lies exactly on the edge between two
+    /// rows or columns takes none, unless it shows a line; a unit behind the edge is enough. The answers are Excel's (the
+    /// group <c>edge-flat</c> of <c>fs03-pages.py</c>).
+    /// </summary>
+    [Theory]
+    [InlineData(true, 0, false, null)]
+    [InlineData(true, 1, false, "E3")]
+    [InlineData(true, 0, true, "E3")]
+    [InlineData(true, 100_000, true, "E3")]
+    [InlineData(false, 0, false, null)]
+    [InlineData(false, 1, false, "B6")]
+    [InlineData(false, 0, true, "B6")]
+    [InlineData(false, 100_000, true, "B6")]
+    public void A_frame_without_area_takes_its_cells_unless_it_is_nothing_on_an_edge(bool isLevel, long into, bool showsALine, string? to)
+    {
+        DrawingFrame frame = AnchoredFrames.On(isLevel
+            ? TwoCell(new DrawingAnchorCell(2, 0, 3, into), new DrawingAnchorCell(5, 0, 3, into))
+            : TwoCell(new DrawingAnchorCell(2, into, 3, 0), new DrawingAnchorCell(2, into, 6, 0)));
+        frame = showsALine ? WithALine(frame) : frame;
+
+        AnchorGeometry.Block(frame, Metrics())?.Cells.ShouldBe(TestSheets.Range("B3", to!));
+        (AnchorGeometry.Block(frame, Metrics()) is null).ShouldBe(to is null);
+    }
+
+    /// <summary>A point in a cell takes that cell, and one on a corner none.</summary>
     [Fact]
-    public void A_point_counts_for_no_cell() =>
-        AnchoredFrames.Cells(new IrRect(0.0, 0.0, 0.0, 0.0), Metrics()).ShouldBeNull();
+    public void A_frame_that_is_a_point_takes_the_cell_it_lies_in()
+    {
+        var inside = new DrawingAnchorCell(4, 100_000, 4, 100_000);
+
+        AnchorGeometry.Block(AnchoredFrames.On(TwoCell(inside, inside)), Metrics())?.Cells.ShouldBe(TestSheets.Range("D4", "D4"));
+        AnchorGeometry.Block(AnchoredFrames.On(TwoCell(Cell(4, 4), Cell(4, 4))), Metrics()).ShouldBeNull();
+
+        // Offsets as wide and as high as the cell on the display are its far corner, whatever its size on paper.
+        var end = new DrawingAnchorCell(4, 9_000_000, 4, 9_000_000);
+        AnchorGeometry.Block(AnchoredFrames.On(TwoCell(end, end)), Metrics()).ShouldBeNull();
+    }
+
+    /// <summary>A frame whose columns are all hidden has no width by the grid alone, and takes nothing, with a line or without.</summary>
+    [Fact]
+    public void A_frame_over_hidden_columns_alone_takes_nothing()
+    {
+        DrawingFrame frame = AnchoredFrames.On(TwoCell(Cell(3, 2), Cell(4, 6)));
+
+        AnchorGeometry.Block(frame, Metrics(hiddenColumn: 3)).ShouldBeNull();
+        AnchorGeometry.Block(WithALine(frame), Metrics(hiddenColumn: 3)).ShouldBeNull();
+    }
+
+    private static DrawingFrame WithALine(DrawingFrame frame) => frame with
+    {
+        Content = new ConnectorContent(
+            null, null, null, Model.ShapeLine.Empty with { Fill = new Model.ShapeFill.Solid(null) }, default, null, null, null),
+    };
 
     /// <summary>
     /// A frame hanging past the sheet's own edges is clamped to <c>XFD</c> / 1 048 576, as §4.1

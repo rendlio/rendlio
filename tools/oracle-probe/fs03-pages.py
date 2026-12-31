@@ -13,7 +13,7 @@ high, so a page holds 8 columns and 44 rows. The groups:
     wide                  a column or a row that is larger than the page
     fit-...               sheets fitted to three and more pages (needs no reading by eye: the scale is printed)
     area, area-more       a print area that is a formula
-    edge                  drawings that end exactly on the edge of a column or a row
+    edge, edge-flat       drawings that end exactly on the edge of a column or a row, and drawings without a height or a width
     heads...              row numbers and column letters
     rest                  pairs of the above
     low                   rows lower than their text, and empty cells in a large font, turned and merged
@@ -96,10 +96,16 @@ def anchored(kind, row, column, to=None, size=None, offsets=(0, 0, 0, 0), look="
     fx, fy, tx, ty = offsets
     at = "<xdr:%s><xdr:col>%d</xdr:col><xdr:colOff>%d</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%d</xdr:rowOff></xdr:%s>"
     fill = {"": '<a:solidFill><a:srgbClr val="0050C0"/></a:solidFill><a:ln><a:noFill/></a:ln>',
-            "none": "<a:noFill/><a:ln><a:noFill/></a:ln>"}[look]
+            "none": "<a:noFill/><a:ln><a:noFill/></a:ln>",
+            "line": '<a:noFill/><a:ln w="19050"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>',
+            "style": "", "style-none": "<a:ln><a:noFill/></a:ln>", "style-zero": "", "width": '<a:ln w="19050"/>'}[look]
+    index = {"style": 1, "style-none": 1, "style-zero": 0, "width": 1}.get(look)
+    style = "" if index is None else (
+        '<xdr:style><a:lnRef idx="%d"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef>'
+        '<a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"/></xdr:style>' % index)
     shape = ('<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="2" name="R"%s/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>'
              '<a:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="100000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
-             '%s</xdr:spPr></xdr:sp>' % (' hidden="1"' if hidden else "", fill))
+             '%s</xdr:spPr>%s</xdr:sp>' % (' hidden="1"' if hidden else "", fill, style))
     if kind == "two":
         body = at % ("from", column - 1, fx, row - 1, fy, "from") + at % ("to", to[1] - 1, tx, to[0] - 1, ty, "to")
     elif kind == "one":
@@ -539,6 +545,26 @@ def edge():
     }
 
 
+def edge_flat():
+    """Drawings without a height (`across`, from B3 to E3) or a width (`down`, from B3 to B6): on the edge of the cell, and in it."""
+    column, row = 120 * 914400 // 168, 35 * 914400 // 168
+
+    def drawn(kind, across, look, into):
+        at = (0, into) if across else (into, 0)
+        size = (3 * column, 0) if across else (0, 3 * row)
+        drawing = anchored(kind, 3, 2, (3, 5) if across else (6, 2), size, (*at, *at), "" if look == "fill" else look)
+        return Case({"A1": "a"}, options=GRID, drawing=drawing)
+
+    return {
+        **{"%s-%s-%s-%s" % (kind, side, look, place): drawn(kind, side == "across", look, into)
+           for kind in ("two", "one") for side in ("across", "down") for look in ("fill", "none", "line")
+           for place, into in (("edge", 0), ("unit", 1), ("in", 100000))},
+        **{"line-from-%s" % look: drawn("two", True, look, 0) for look in ("style", "style-none", "style-zero", "width")},
+        "point-edge": Case({"A1": "a"}, options=GRID, drawing=anchored("two", 4, 4, (4, 4))),
+        "point-in": Case({"A1": "a"}, options=GRID, drawing=anchored("two", 4, 4, (4, 4), offsets=(100000,) * 4)),
+    }
+
+
 def heads(font=("Calibri", 11)):
     cells = {"%s%d" % ("ABCD"[c], r): r * (c + 1) for r in range(1, 6) for c in range(4)}
     cells.update({"A2": (7, RED), "B3": (8, HEAVY)})
@@ -683,7 +709,7 @@ INPUTS = {
 
 FONTS = {"heads": ("Calibri", 11), "heads-arial": ("Arial", 10), "heads-aptos": ("Aptos Narrow", 11), "heads-large": ("Times New Roman", 16),
          "heads-bold": ("Calibri", 11, "b"), "heads-tahoma": ("Tahoma", 8)}
-GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "fit-mixed": fit_mixed,
+GROUPS = {"blank": blank, "blank-more": blank_more, "blank-sheet": blank_sheet, "wide": wide, "area": area, "area-more": area_more, "edge": edge, "edge-flat": edge_flat, "fit-mixed": fit_mixed,
           "fit-more": fit_more, "fit-heads": fit_heads, "rest": rest, "low": low, "heads-filter": heads_filter, "filled": filled, "filled-columns": filled_columns,
           **{"fit-%d" % p: (lambda p=p: fit_pages(p)) for p in (2, 3, 4, 5, 7)}, **{"fit-rows-%d" % p: (lambda p=p: fit_rows(p)) for p in (1, 2, 3, 4)},
           **{name: heads for name in FONTS}, **INPUTS}

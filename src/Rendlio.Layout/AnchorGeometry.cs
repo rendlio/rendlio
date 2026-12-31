@@ -175,8 +175,8 @@ internal static class AnchorGeometry
     /// printer pixel, and takes the column that begins there.
     /// </para>
     /// <para>
-    /// <b>A frame without a height or a width takes its cells too</b>, whatever it shows, as a straight connector does;
-    /// a point takes none.
+    /// <b>A frame without a height or a width takes its cells too</b>, whatever it shows, as a straight connector does.
+    /// Only where it lies exactly on the edge between two rows or columns does it take none, unless it shows a line.
     /// </para>
     /// <para>
     /// <b>A turned frame takes the cells its corners reach</b>, not its anchor's (measured).
@@ -198,7 +198,7 @@ internal static class AnchorGeometry
         }
 
         (bool flatWidth, bool flatHeight) = FlatSides(frame.Anchor);
-        if ((rect.W <= 0.0 && !flatWidth) || (rect.H <= 0.0 && !flatHeight) || rect is { W: <= 0.0, H: <= 0.0 })
+        if ((rect.W <= 0.0 && !flatWidth) || (rect.H <= 0.0 && !flatHeight))
         {
             return null;
         }
@@ -215,6 +215,14 @@ internal static class AnchorGeometry
             (right, bottom) = (OnPixel(rect.X + rect.W), OnPixel(rect.Y + rect.H));
         }
 
+        (double x, double y) = frame.Anchor.Kind == DrawingAnchorKind.TwoCell ? (right, bottom) : (rect.X, rect.Y);
+        if (((rect.W <= 0.0 && x - metrics.ColumnOffsetPt(metrics.ColumnAt(x + Hairline)) < Hairline)
+                || (rect.H <= 0.0 && y - metrics.RowOffsetPt(metrics.RowAt(y + Hairline)) < Hairline))
+            && !ShowsALine(frame))
+        {
+            return null;
+        }
+
         int firstColumn = metrics.ColumnAt(rect.X + Hairline);
         int firstRow = metrics.RowAt(rect.Y + Hairline);
         if (firstColumn == 0 || firstRow == 0)
@@ -229,6 +237,13 @@ internal static class AnchorGeometry
             EndsAtCorner: Math.Abs(metrics.ColumnOffsetPt(lastColumn) - right) < Hairline
                 && Math.Abs(metrics.RowOffsetPt(lastRow) - bottom) < Hairline);
     }
+
+    private static bool ShowsALine(DrawingFrame frame) => frame.Content switch
+    {
+        ConnectorContent connector => connector.Line?.Fill is not (null or ShapeFill.NoFill),
+        ShapeContent shape => shape.Line?.Fill is not (null or ShapeFill.NoFill),
+        _ => false,
+    };
 
     private static double OnPixel(double offsetPt) =>
         Math.Floor((offsetPt / PrintedGrid.PrinterPixelPt) + 0.5) * PrintedGrid.PrinterPixelPt;
