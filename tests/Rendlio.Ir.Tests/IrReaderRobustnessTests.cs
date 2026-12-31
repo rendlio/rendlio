@@ -58,18 +58,43 @@ public class IrReaderRobustnessTests
     }
 
     [Fact]
-    public void WriteUtf8_TextWithAnUnpairedSurrogate_Throws()
+    public void WriteUtf8_HalfASurrogatePair_IsWrittenAsItsEscapeAndReadBack()
     {
-        // Documented on WriteUtf8: canonical bytes are UTF-8 with throwOnInvalidBytes, so a lone
-        // surrogate fails rather than being written as U+FFFD and silently changing the text.
-        DocumentIr document = new(
-            IrJson.IrVersion,
-            new IrMeta("0.0.0", IrFixtures.EmptyInputSha256, Deterministic: true, Title: "A\uD800B"),
-            [],
-            [],
-            [new IrPage(200.0, 100.0, [])]);
+        // FS-08 §6.1 rule 3. UTF-8 has no bytes for such a half, and U+FFFD in its place would change
+        // the text without a word. Rows in here and not in a theory: xUnit writes a theory's arguments
+        // into the test's name, and a name goes through UTF-8 as well.
+        (string Text, string Written)[] rows =
+        [
+            ("A\uD800B", "A\\ud800B"),
+            ("\uDFFF", "\\udfff"),
+            ("A\uDBFF", "A\\udbff"),
+            ("\uDE00\uD83D", "\\ude00\\ud83d"),
+            ("\uD83D\U0001F600\uDE00", "\\ud83d\U0001F600\\ude00"),
+            ("\uD800\"\\/\b\f\n\r\t\u0001é", "\\ud800\\\"\\\\/\\b\\f\\n\\r\\t\\u0001é"),
+        ];
 
-        Assert.Throws<EncoderFallbackException>(() => IrJson.WriteUtf8(document));
+        foreach ((string text, string written) in rows)
+        {
+            DocumentIr document = Titled(text);
+
+            byte[] bytes = IrJson.WriteUtf8(document);
+
+            Assert.Contains("\"title\": \"" + written + "\"\n", Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
+            DocumentIr reread = IrJson.ReadUtf8(bytes);
+            Assert.Equal(text, reread.Meta.Title);
+            Assert.Equal(bytes, IrJson.WriteUtf8(reread));
+        }
+    }
+
+    [Fact]
+    public void ReadUtf8_EscapesInAnotherSpelling_AreTheSameText()
+    {
+        // The reader is given what another program wrote: uppercase digits, an escaped slash, and a
+        // whole pair as escapes beside a half.
+        string json = IrJson.Write(Titled("T"))
+            .Replace("\"T\"", "\"\\/\\uD83D\\uDE00\\uD800\\u0041\"", StringComparison.Ordinal);
+
+        Assert.Equal("/\U0001F600\uD800A", IrJson.Read(json).Meta.Title);
     }
 
     [Fact]
@@ -142,6 +167,13 @@ public class IrReaderRobustnessTests
         Assert.Equal(IrValidationErrorCode.EmptyDash, error.Code);
         Assert.Equal("pages[0].ops[0].dash", error.Path);
     }
+
+    private static DocumentIr Titled(string title) => new(
+        IrJson.IrVersion,
+        new IrMeta("0.0.0", IrFixtures.EmptyInputSha256, Deterministic: true, title),
+        [],
+        [],
+        [new IrPage(200.0, 100.0, [])]);
 
     private static string SinglePageWidthJson(string widthLiteral) =>
         """

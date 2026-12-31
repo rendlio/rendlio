@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Rendlio.Ir;
@@ -963,8 +965,75 @@ internal static class IrJsonParser
 
     private static string ReadString(JsonElement element, string path) =>
         element.ValueKind == JsonValueKind.String
-            ? element.GetString()!
+            ? ReadText(element)
             : throw WrongKind(path, element.ValueKind, "a string");
+
+    private static string ReadText(JsonElement element)
+    {
+        try
+        {
+            return element.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            // Why: System.Text.Json refuses a string whose escapes name half a surrogate pair, and
+            // the writer puts such a half there (FS-08 §6.1 rule 3).
+            return Unescape(element.GetRawText());
+        }
+    }
+
+    /// <summary>
+    /// The text of a JSON string the parser has accepted: one UTF-16 code unit for each
+    /// <c>\uXXXX</c>, whether or not its other half follows.
+    /// </summary>
+    /// <param name="raw">The string as the document spells it, its quotes included.</param>
+    private static string Unescape(string raw)
+    {
+        const int hexDigits = 4;
+
+        StringBuilder text = new(raw.Length);
+        for (int index = 1; index < raw.Length - 1; index++)
+        {
+            if (raw[index] != '\\')
+            {
+                text.Append(raw[index]);
+                continue;
+            }
+
+            index++;
+            switch (raw[index])
+            {
+                case 'b':
+                    text.Append('\b');
+                    break;
+                case 'f':
+                    text.Append('\f');
+                    break;
+                case 'n':
+                    text.Append('\n');
+                    break;
+                case 'r':
+                    text.Append('\r');
+                    break;
+                case 't':
+                    text.Append('\t');
+                    break;
+                case 'u':
+                    text.Append((char)ushort.Parse(
+                        raw.AsSpan(index + 1, hexDigits),
+                        NumberStyles.AllowHexSpecifier,
+                        CultureInfo.InvariantCulture));
+                    index += hexDigits;
+                    break;
+                default:
+                    // The quote, the backslash and the slash stand for themselves.
+                    text.Append(raw[index]);
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
 
     private static string? ReadNullableString(JsonElement element, string path) =>
         element.ValueKind == JsonValueKind.Null ? null : ReadString(element, path);

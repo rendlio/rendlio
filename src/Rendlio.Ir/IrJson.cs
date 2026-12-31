@@ -13,7 +13,8 @@ namespace Rendlio.Ir;
 /// emission order; point values rounded half-to-even at <see cref="CanonicalDecimalPlaces"/>
 /// decimals on the binary64 value, with <c>-0</c> normalized to <c>0</c> and the shortest
 /// round-trip digits written <em>positionally</em> — never in exponential notation; colors as
-/// lowercase <c>"#rrggbbaa"</c>; image bytes as base64. Given the same document, two
+/// lowercase <c>"#rrggbbaa"</c>; image bytes as base64; half a surrogate pair, which UTF-8 cannot
+/// hold, as its lowercase escape (<c>\ud800</c>). Given the same document, two
 /// serializations are byte-identical (FS-00 §3 R4), and the rules are stated as algorithms so a
 /// non-.NET port produces the same bytes (FS-08 §6.1, URS ENG-60).
 /// </remarks>
@@ -53,7 +54,6 @@ public static class IrJson
     /// <returns>The canonical bytes — the form golden files store and the harness diffs.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
     /// <exception cref="IrFormatException">A coordinate is not finite, or the document contains an op outside IR 1.0.</exception>
-    /// <exception cref="EncoderFallbackException">Text in the document is not well-formed UTF-16 (an unpaired surrogate).</exception>
     public static byte[] WriteUtf8(DocumentIr document)
     {
         ArgumentNullException.ThrowIfNull(document);

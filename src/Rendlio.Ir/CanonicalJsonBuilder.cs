@@ -202,13 +202,15 @@ internal sealed class CanonicalJsonBuilder
 
     /// <summary>
     /// Escapes only what JSON requires — quote, backslash and C0 controls — matching RFC 8785
-    /// §3.2.2.2 so that non-ASCII text stays readable in golden diffs.
+    /// §3.2.2.2 so that non-ASCII text stays readable in golden diffs. The one addition is half a
+    /// surrogate pair: UTF-8 has no bytes for it, so it is written as its escape (FS-08 §6.1 rule 3).
     /// </summary>
     private void AppendString(string value)
     {
         _sb.Append('"');
-        foreach (char c in value)
+        for (int index = 0; index < value.Length; index++)
         {
+            char c = value[index];
             switch (c)
             {
                 case '"':
@@ -238,9 +240,17 @@ internal sealed class CanonicalJsonBuilder
                         // Only C0 controls reach here, so two hex digits always suffice.
                         _sb.Append("\\u00").Append(((int)c).ToString("x2", CultureInfo.InvariantCulture));
                     }
-                    else
+                    else if (!char.IsSurrogate(c))
                     {
                         _sb.Append(c);
+                    }
+                    else if (char.IsSurrogatePair(value, index))
+                    {
+                        _sb.Append(c).Append(value[++index]);
+                    }
+                    else
+                    {
+                        _sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                     }
 
                     break;
