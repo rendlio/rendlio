@@ -534,7 +534,8 @@ for a cell, whose gradient is small and usually decorative; it is not defensible
 gradient is the shape's whole appearance and whose flat substitute fails RE-1162's SSIM acceptance.
 So this module bands at M1, using FS-01 §6.5's own **M4** construction:
 
-- per-channel sRGB interpolation between the `a:gsLst` stops;
+- per-channel sRGB interpolation between the `a:gsLst` stops, but for two stops at 0 % and 100 %, whose
+  colours are mixed as Excel mixes them (below);
 - bands **perpendicular to `a:lin/@ang`**, taken in the shape's own box;
 - an `a:path` gradient becomes concentric inset bands toward its `fillToRect`;
 - each strip is clipped **producer-side**, by polygon-clipping the shape outline flattened at a
