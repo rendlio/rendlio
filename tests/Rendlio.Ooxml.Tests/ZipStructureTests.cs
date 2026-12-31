@@ -29,7 +29,7 @@ public sealed class ZipStructureTests
     {
         byte[] container = ZipBuilder.Build(
             ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { UseDataDescriptor = true });
-        int recorded = container.AsSpan().IndexOf("PK"u8) + 16;
+        int recorded = container.AsSpan().IndexOf("PK\u0001\u0002"u8) + 16;
         bool[] stated = [crc, compressedSize, uncompressedSize];
         for (int field = 0; field < stated.Length; field++)
         {
@@ -186,21 +186,34 @@ public sealed class ZipStructureTests
     }
 
     [Theory]
-    [InlineData("xl/workbook.xml", new[] { 1, 2, 11 })]
-    [InlineData("xl/märz.xml", new[] { 1, 2 })]
-    public void The_two_headers_may_differ_in_the_bits_that_say_nothing_and_in_no_other(string part, int[] silent)
+    [InlineData("xl/workbook.xml", false, new[] { 1, 2, 11 })]
+    [InlineData("xl/workbook.xml", true, new[] { 1, 2, 11 })]
+    [InlineData("xl/märz.xml", false, new[] { 1, 2 })]
+    public void The_two_headers_may_differ_in_the_bits_that_say_nothing_and_in_no_other(
+        string part,
+        bool inDirectory,
+        int[] silent)
     {
         // In 56957.xlsx of Apache POI's own test files the directory sets bit 11, "the name is
         // UTF-8", for nine parts whose local headers do not. Excel 16.0.20625 opens it, and a
         // workbook whose headers differ in bit 11 or in bits 1 and 2, how hard the data was packed,
         // either way round (measured 2026-12-31). In a name beyond ASCII bit 11 decides which
         // letters the bytes are.
+        //
+        // One header is changed at a time: a check that looks from one side only lets the other pass.
+        // Bits 0, 6 and 13 in the directory mean encryption, refused before any part is opened.
         byte[] sound = ZipBuilder.Build(ZipEntrySpec.Text(part, "<w/>"));
+        int flags = inDirectory ? sound.AsSpan().IndexOf("PK\u0001\u0002"u8) + 8 : 6;
 
         for (int bit = 0; bit < 16; bit++)
         {
+            if (inDirectory && bit is (0 or 6 or 13))
+            {
+                continue;
+            }
+
             byte[] container = [.. sound];
-            container[6 + (bit / 8)] ^= (byte)(1 << (bit % 8));
+            container[flags + (bit / 8)] ^= (byte)(1 << (bit % 8));
 
             using ResourceGovernor governor = GuardedRun.Governor();
             using GuardedPackage package = Open(container, governor);

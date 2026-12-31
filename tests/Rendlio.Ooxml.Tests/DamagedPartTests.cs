@@ -224,7 +224,7 @@ public sealed class DamagedPartTests
     {
         // What EPPlus 4.5.3.3 writes for every part: nothing to name, whether the part is read or not.
         byte[] container = WithDescriptor(Written, signature: true, wideSizes: false);
-        int recorded = container.AsSpan().IndexOf("PK"u8) + 16;
+        int recorded = container.AsSpan().IndexOf("PK\u0001\u0002"u8) + 16;
         container.AsSpan(recorded, 12).CopyTo(container.AsSpan(FirstLocalCrc));
 
         Run(container, "read.xml").ShouldBeEmpty();

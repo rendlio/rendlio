@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -109,27 +110,55 @@ public sealed class DamagedWorkbookTests
             File.WriteAllBytes(input, WithWorkbookPart(workbook, from, to));
             return ConversionRun.Run(emitIr: true, path: input);
         }
-
-        // All of it but "meta", where the checksum of the input stands.
-        static string DisplayList(ConversionRunResult run)
-        {
-            JsonObject ir = JsonNode.Parse(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)))!.AsObject();
-            ir.Remove("meta").ShouldBeTrue();
-            return ir.ToJsonString();
-        }
     }
 
     [Fact]
-    public void No_changed_byte_that_reaches_a_part_ends_as_a_success()
+    public void A_workbook_packed_as_EPPlus_4_packs_it_prints_as_the_ordinary_one_does()
+    {
+        // Every part of what EPPlus 4.5.3.3 writes has a data descriptor behind its data and the same
+        // three values ahead of it.
+        byte[] ordinary = File.ReadAllBytes(
+            Path.Combine(RepoPaths.Fixture("PARSE/plain-excel-exit-0"), "input.xlsx"));
+        using var archive = new ZipArchive(new MemoryStream(ordinary, writable: false));
+        ZipEntrySpec[] streamed =
+        [
+            .. archive.Entries.Select(entry =>
+                new ZipEntrySpec(entry.FullName, ContentOf(ordinary, entry.FullName)) { UseDataDescriptor = true }),
+        ];
+
+        using var folder = new OutputDirectory();
+        string expected = folder.PathTo("ordinary.xlsx");
+        string input = folder.PathTo("input.xlsx");
+        File.WriteAllBytes(expected, ordinary);
+        File.WriteAllBytes(input, WithValuesAhead(ZipBuilder.Build(streamed), streamed.Length));
+
+        using ConversionRunResult before = ConversionRun.Run(emitIr: true, path: expected);
+        using ConversionRunResult after = ConversionRun.Run(emitIr: true, path: input);
+
+        after.Report.Result.ExitCode.ShouldBe(0);
+        after.Report.PageCount.ShouldBe(1);
+        DisplayList(after).ShouldBe(DisplayList(before));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_changed_byte_that_reaches_a_part_ends_as_a_success(bool valuesAhead)
     {
         // Every byte of a small workbook, in the two ways a ZIP is written: with the sizes ahead of
-        // the data, and with a data descriptor behind it. One part is read, compressed; one is read,
-        // stored; one is printed from by nothing; and one has the padding that Excel writes.
+        // the data, and with a data descriptor behind it, whose values stand ahead of the data too
+        // where EPPlus 4 wrote it. One part is read, compressed; one is read, stored; one is printed
+        // from by nothing; and one has the padding that Excel writes.
         //
         // A run may still end with exit 0 where the byte says nothing about the workbook: who made
         // the ZIP entry, its file attributes, the bits left over in a compressed part's last byte.
         // What it may not do is end so while a part holds something else than its author wrote.
         byte[] sound = Workbook(OrdinaryRelationships);
+        if (valuesAhead)
+        {
+            sound = WithValuesAhead(sound, streamedParts: 2);
+        }
+
         ExitCodeOf(sound).ShouldBe(0);
         string written = ContentsOf(sound);
 
@@ -195,6 +224,46 @@ public sealed class DamagedWorkbookTests
             governor => GuardedPackage.Open(new MemoryStream(workbook, writable: false), governor),
             RecalcEngineSources.None),
         static _ => { }).ExitCode;
+
+    /// <summary>The display list of a run: all of it but "meta", where the checksum of the input stands.</summary>
+    private static string DisplayList(ConversionRunResult run)
+    {
+        JsonObject ir = JsonNode.Parse(File.ReadAllBytes(run.Output.PathTo(ConversionRun.IrName)))!.AsObject();
+        ir.Remove("meta").ShouldBeTrue();
+        return ir.ToJsonString();
+    }
+
+    /// <summary>
+    /// The same package, where every part with a data descriptor states its checksum and both sizes in
+    /// its local header as well.
+    /// </summary>
+    /// <param name="workbook">The package.</param>
+    /// <param name="streamedParts">How many parts have a data descriptor.</param>
+    private static byte[] WithValuesAhead(byte[] workbook, int streamedParts)
+    {
+        byte[] stated = [.. workbook];
+        ReadOnlySpan<byte> end = workbook.AsSpan(workbook.AsSpan().LastIndexOf("PK\u0005\u0006"u8));
+        int record = BinaryPrimitives.ReadInt32LittleEndian(end[16..]);
+        int changed = 0;
+        for (int left = BinaryPrimitives.ReadUInt16LittleEndian(end[10..]); left > 0; left--)
+        {
+            ReadOnlySpan<byte> entry = workbook.AsSpan(record);
+            if ((entry[8] & 0x08) != 0)
+            {
+                int local = BinaryPrimitives.ReadInt32LittleEndian(entry[42..]);
+                entry.Slice(16, 12).CopyTo(stated.AsSpan(local + 14));
+                changed++;
+            }
+
+            record += 46
+                + BinaryPrimitives.ReadUInt16LittleEndian(entry[28..])
+                + BinaryPrimitives.ReadUInt16LittleEndian(entry[30..])
+                + BinaryPrimitives.ReadUInt16LittleEndian(entry[32..]);
+        }
+
+        changed.ShouldBe(streamedParts);
+        return stated;
+    }
 
     /// <summary>One part's content, as the platform's own ZIP reader gives it.</summary>
     private static byte[] ContentOf(byte[] workbook, string part)
