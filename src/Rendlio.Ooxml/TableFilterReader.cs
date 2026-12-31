@@ -6,8 +6,8 @@ namespace Rendlio.Ooxml;
 
 /// <summary>Reads what the columns of a table are filtered by, its <c>autoFilter</c> (FS-01 §4.11).</summary>
 /// <remarks>
-/// A slicer of the table shows it (§4.14). Which rows are hidden stands in the rows themselves, so a page without a
-/// slicer takes nothing from here.
+/// A slicer of the table shows it (§4.14), and the printed row numbers show that there is a filter at all. Which rows are
+/// hidden stands in the rows themselves.
 /// </remarks>
 internal static class TableFilterReader
 {
@@ -40,7 +40,6 @@ internal static class TableFilterReader
             {
                 "filters" => Listed(column),
                 "customFilters" when NotBlank() => new TableColumnFilter(column, TableFilterKind.NotBlank, [], [], Blanks: false),
-                "extLst" => null,
                 _ => new TableColumnFilter(column, TableFilterKind.Other, [], [], Blanks: false),
             });
 

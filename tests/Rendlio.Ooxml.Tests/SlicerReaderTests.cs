@@ -338,6 +338,7 @@ public sealed class SlicerReaderTests
         false)]
     [InlineData("""<top10 val="10"/>""", TableFilterKind.Other, "", false)]
     [InlineData("""<colorFilter dxfId="0"/>""", TableFilterKind.Other, "", false)]
+    [InlineData("""<extLst><ext uri="u"/></extLst>""", TableFilterKind.Other, "", false)]
     public void The_filter_of_a_column_is_a_list_or_one_that_is_not_worked_out(
         string content, TableFilterKind kind, string values, bool blanks)
     {

@@ -884,9 +884,10 @@ only the relationship is no table for Excel either. Taken from it:
 
 `@totalsRowShown` and `@insertRow` change none of these.
 
-**What its columns are filtered by** is read for the slicers of the table (§4.14); a page takes nothing else from
-it, because the rows themselves state which of them are hidden. `table/@id` and each `tableColumn/@id` are the numbers
-a slicer names them by. Of each `autoFilter/filterColumn` the first child counts:
+**What its columns are filtered by** is read for the slicers of the table (§4.14); that a column is filtered at all, for
+the printed row numbers too, as for the filter of a sheet (§4.9). Which rows are hidden stands in the rows themselves.
+`table/@id` and each `tableColumn/@id` are the numbers a slicer names them by. Of each `autoFilter/filterColumn` the first
+child counts:
 
 | child | what stays |
 |---|---|
