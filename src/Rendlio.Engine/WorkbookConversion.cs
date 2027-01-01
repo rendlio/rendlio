@@ -341,7 +341,7 @@ public static class WorkbookConversion
                     regional,
                     deferredChartDetail: ChartParts.NotRenderedDetail,
                     calculation: new WorkbookCalculationRequest(
-                        options.EffectiveRecalculate, cfReferenceDate, engineFactory));
+                        options.EffectiveRecalculate, cfReferenceDate, engineFactory, culture));
             }
 
             // After the container handle is closed, so the two reads of one file never overlap, and

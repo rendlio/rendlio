@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Report;
@@ -15,10 +16,15 @@ namespace Rendlio.Engine;
 /// <param name="EngineFactory">
 /// The formula engine, or <see langword="null"/> for the native one beside the assembly.
 /// </param>
+/// <param name="Culture">
+/// What the run writes numbers and dates in, for the texts a chart takes from calculated cells, or
+/// <see langword="null"/> for <c>en-US</c>.
+/// </param>
 public sealed record WorkbookCalculationRequest(
     RecalcMode Mode,
     DateOnly ReferenceDate,
-    Func<IRecalcEngine?>? EngineFactory = null);
+    Func<IRecalcEngine?>? EngineFactory = null,
+    CultureSpec? Culture = null);
 
 /// <summary>
 /// The formulas of a loaded workbook: their saved results, or new ones for all of them (FS-11 §2 and §3).

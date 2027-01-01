@@ -38,7 +38,7 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 /// module is not handed. It is kept for the one run in which the points are out of date: when the
 /// formulas of the workbook were calculated (FS-11 §3.6), the host reads them from the cells again.</para>
 /// <para><b>A multi-level reference keeps its leaf level only</b> (§2's <c>c:multiLvlStrRef</c>
-/// rule, W4009), which is what <see cref="MultiLevel"/> records having happened.</para>
+/// rule), which is what <see cref="MultiLevel"/> records having happened.</para>
 /// </remarks>
 /// <param name="HasCache">
 /// Whether the reference carried a <c>c:numCache</c> or <c>c:strCache</c> at all. <b>False is
@@ -50,8 +50,8 @@ public sealed record CachePoint(int? Idx, double? Number, string? Text, string? 
 /// <see cref="CachePoint.Text"/>; a numeric cache's carry <see cref="CachePoint.Number"/>.
 /// </param>
 /// <param name="MultiLevel">
-/// Whether the reference was a <c>c:multiLvlStrRef</c>, whose leaf level alone is kept (§2,
-/// W4009). The flag is what lets the renderer raise that warning without re-reading the part.
+/// Whether the names have more than one level, as a <c>c:multiLvlStrRef</c> has them, of which the
+/// innermost alone is kept (§2). The flag is what lets the renderer say so without re-reading the part.
 /// </param>
 /// <param name="PtCount">
 /// <c>c:ptCount/@val</c> — how many points the cache declares, which §2 makes the category count

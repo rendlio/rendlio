@@ -1,4 +1,3 @@
-using System.Text;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using Rendlio.Recalc;
@@ -10,8 +9,7 @@ namespace Rendlio.Engine;
 /// The worksheet function <c>TEXT</c>: what a value looks like in a number format, as a text (FS-11 §3.4).
 /// </summary>
 /// <remarks>
-/// It is the writing of the cells (FS-02) without a cell around it. A space stands for the width of a
-/// character that <c>_x</c> leaves out, and nothing for what <c>*x</c> would fill.
+/// It is the writing of the cells (FS-02) without a cell around it, joined as <see cref="CellTexts"/> does.
 /// </remarks>
 internal sealed class TextInFormat
 {
@@ -62,18 +60,7 @@ internal sealed class TextInFormat
             return null;
         }
 
-        var text = new StringBuilder();
-        foreach (OutSegment segment in result.Segments)
-        {
-            text.Append(segment switch
-            {
-                OutText run => run.Text,
-                OutSkip => " ",
-                _ => string.Empty,
-            });
-        }
-
-        return EngineValue.OfText(text.ToString());
+        return EngineValue.OfText(CellTexts.Joined(result));
     }
 
     /// <summary>

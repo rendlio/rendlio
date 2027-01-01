@@ -387,7 +387,7 @@ public static class ChartReader
             LineStyle? line = null;
             TextProps? txPr = null;
             ChartTitle? title = null;
-            bool autoTitleDeleted = false;
+            bool? autoTitleDeleted = null;
             PlotArea plotArea = new(null, [], [], null, null);
             ChartLegend? legend = null;
             DisplayBlanks? blanks = null;
@@ -447,7 +447,7 @@ public static class ChartReader
                 line,
                 txPr,
                 title,
-                autoTitleDeleted,
+                autoTitleDeleted ?? false,
                 plotArea,
                 legend,
                 blanks,
@@ -455,6 +455,7 @@ public static class ChartReader
                 rounded ?? false)
             {
                 RoundedCornersUnstated = !statesRounded,
+                AutoTitleUnstated = autoTitleDeleted is null,
                 Style = style,
                 StatesEffects = _effects,
                 StatesUserShapes = userShapes,
@@ -468,12 +469,12 @@ public static class ChartReader
         /// <summary>Whether a value outside a stated scale keeps its data label (<c>c:showDLblsOverMax</c>).</summary>
         private bool _labelsOverMax = true;
 
-        private (ChartTitle? Title, bool AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks,
+        private (ChartTitle? Title, bool? AutoTitleDeleted, PlotArea Plot, ChartLegend? Legend, DisplayBlanks? Blanks,
             bool VisibleOnly) ReadChart(XmlReader reader)
         {
             bool visibleOnly = true;
             ChartTitle? title = null;
-            bool autoTitleDeleted = false;
+            bool? autoTitleDeleted = null;
             PlotArea plot = new(null, [], [], null, null);
             ChartLegend? legend = null;
             DisplayBlanks? blanks = null;
@@ -1139,12 +1140,15 @@ public static class ChartReader
             return (cache ?? new DataRef(false, numeric, multiLevel, null, null, [])) with { Reference = reference };
         }
 
-        /// <summary>Reads a <c>c:multiLvlStrCache</c>, keeping its first <c>c:lvl</c>.</summary>
+        /// <summary>
+        /// Reads a <c>c:multiLvlStrCache</c>, keeping its first <c>c:lvl</c>. One that has no other is a plain
+        /// list of names.
+        /// </summary>
         private DataRef ReadMultiLevelCache(XmlReader reader)
         {
             int? count = null;
             List<CachePoint> points = [];
-            bool levelTaken = false;
+            int levels = 0;
 
             ChartXml.Children(reader, () =>
             {
@@ -1160,12 +1164,11 @@ public static class ChartReader
                         return false;
 
                     case "lvl":
-                        if (levelTaken)
+                        if (++levels > 1)
                         {
                             return false;
                         }
 
-                        levelTaken = true;
                         ReadPoints(reader, numeric: false, points);
                         return true;
 
@@ -1174,7 +1177,7 @@ public static class ChartReader
                 }
             });
 
-            return new DataRef(true, false, true, count, null, points);
+            return new DataRef(true, false, MultiLevel: levels > 1, count, null, points);
         }
 
         /// <summary>Reads a <c>c:strCache</c>, <c>c:numCache</c>, <c>c:strLit</c> or <c>c:numLit</c>.</summary>

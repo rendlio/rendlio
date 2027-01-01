@@ -382,6 +382,7 @@ internal sealed partial class ChartPlanBuilder
         }
 
         var labels = CategoryLabels.Of([pie.Series], pie.CategoryCount, FormatNumber);
+        ReportLevels(labels, ChartConstruct.Legend);
         return PointItems(labels.Count, slot => labels[slot], inner, pie.Look);
     }
 

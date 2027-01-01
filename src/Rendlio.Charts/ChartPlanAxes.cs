@@ -1171,6 +1171,7 @@ internal sealed partial class ChartPlanBuilder
 
         if (plan.Labelled && categories.Count > 0)
         {
+            ReportLevels(categories, ChartConstruct.AxisCategory);
             double edge = LabelEdge(plotRect, horizontal, plan, lineAt);
             if (horizontal)
             {

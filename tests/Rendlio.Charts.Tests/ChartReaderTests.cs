@@ -644,6 +644,14 @@ public sealed class ChartReaderTests
         categories.HasCache.ShouldBeTrue();
         categories.PtCount.ShouldBe(2);
         categories.Points.Select(static point => point.Text).ShouldBe(["Jan", "Feb"]);
+
+        // Names of a single level have none that is left out.
+        model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:cat><c:multiLvlStrRef><c:multiLvlStrCache>
+            <c:ptCount val="1"/><c:lvl><c:pt idx="0"><c:v>Jan</c:v></c:pt></c:lvl>
+            </c:multiLvlStrCache></c:multiLvlStrRef></c:cat></c:ser></c:barChart></c:plotArea>
+            """));
+        model.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Categories.ShouldNotBeNull().MultiLevel.ShouldBeFalse();
     }
 
     [Fact]
@@ -1073,6 +1081,7 @@ public sealed class ChartReaderTests
             <c:chart><c:title/><c:plotArea><c:catAx><c:axId val="1"/></c:catAx></c:plotArea><c:legend/></c:chart>
             """)).ShouldNotBeNull();
         bare.RoundedCornersUnstated.ShouldBeTrue();
+        bare.AutoTitleUnstated.ShouldBeTrue();
         bare.Title.ShouldNotBeNull().OverlayUnstated.ShouldBeTrue();
         bare.Legend.ShouldNotBeNull().OverlayUnstated.ShouldBeTrue();
         bare.PlotArea.Axes[0].DeletedUnstated.ShouldBeTrue();

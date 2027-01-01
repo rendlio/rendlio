@@ -21,6 +21,7 @@ internal static class ChartUnstated
         return chart with
         {
             RoundedCorners = chart.RoundedCornersUnstated ? !excel2007 : chart.RoundedCorners,
+            AutoTitleDeleted = chart.AutoTitleUnstated ? !excel2007 : chart.AutoTitleDeleted,
             Title = Complete(chart.Title, excel2007),
             Legend = chart.Legend is { OverlayUnstated: true } legend ? legend with { Overlay = !excel2007 } : chart.Legend,
             PlotArea = area with

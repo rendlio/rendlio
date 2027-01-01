@@ -299,7 +299,8 @@ public static class WorkbookLoading
             WorkbookCalculation.Apply(package, graph, governor, report, workbook, calculation);
         if (isCalculated)
         {
-            chartModels = ChartValues.FromCells(chartModels, workbook, intake.Styles, regional, governor);
+            var texts = new CellTexts(workbook, intake.Styles, regional, calculation?.Culture ?? CultureSpec.EnUs);
+            chartModels = ChartValues.FromCells(chartModels, workbook, texts, governor);
         }
 
         // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts

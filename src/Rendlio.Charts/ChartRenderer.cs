@@ -172,6 +172,11 @@ internal sealed partial class ChartPlanBuilder
     private const string UserShapesDetail =
         "This chart has shapes of its own drawn over it (c:userShapes), which are not drawn (FS-05 §4).";
 
+    /// <summary>The detail categories with several levels of names carry, on an axis and in a legend.</summary>
+    private const string OuterLevelsDetail =
+        "The categories of this chart have names in several levels, and only the innermost of them are drawn "
+        + "(FS-05 §2).";
+
     /// <summary>The detail §9's overflow arm carries.</summary>
     private const string LegendClippedDetail =
         "The legend has more entries than the chart has room for, and the ones past it are not drawn "
@@ -391,6 +396,15 @@ internal sealed partial class ChartPlanBuilder
         if (_chart.StatesUserShapes)
         {
             Record(ChartConstruct.Other, FeatureStatus.Approximated, UserShapesDetail);
+        }
+    }
+
+    /// <summary>What a place that names the categories owes where they have more levels than the one drawn (§2).</summary>
+    private void ReportLevels(CategoryLabels categories, ChartConstruct place)
+    {
+        if (categories.HasOuterLevels)
+        {
+            Record(place, FeatureStatus.Approximated, OuterLevelsDetail);
         }
     }
 

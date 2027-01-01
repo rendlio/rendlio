@@ -1,9 +1,13 @@
+using System.Globalization;
 using System.IO.Compression;
+using System.Security;
 using Rendlio.Charts;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using Rendlio.Recalc;
 using Rendlio.Report;
+using CellValue = Rendlio.Model.CellValue;
 
 namespace Rendlio.Engine.Tests;
 
@@ -207,8 +211,112 @@ public sealed class WorkbookCalculationTests
         WorkbookModel workbook = loaded.Workbook with { Sheets = [loaded.Workbook.Sheets[0] with { Tables = [table] }] };
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
 
-        ChartValues.FromCells(loaded.Charts, workbook, loaded.Styles, regional: null, governor)
+        ChartValues.FromCells(loaded.Charts, workbook, new CellTexts(workbook, loaded.Styles, null, CultureSpec.EnUs), governor)
             .Values.Single().PlotArea.Plots[0].Series[0].Values!.PtCount.ShouldBe(points);
+    }
+
+    /// <summary>What Excel 16.0.20625 makes of a cell that names a series or a chart (2026-12-31).</summary>
+    [Theory]
+    [InlineData("><v>46203</v>", @"dd\.mm\.yyyy", "30.06.2026")]
+    [InlineData("><v>0.125</v>", "0.0%", "12.5%")]
+    [InlineData("><v>46023</v>", "mmm yyyy", "Jan 2026")]
+    [InlineData("><v>0.333333333333333</v>", "General", "0.333333333")]
+    [InlineData("><v>123456789012</v>", "General", "1.23457E+11")]
+    [InlineData("><v>-5</v>", "#,##0;[Red](#,##0)", "(5)")]
+    [InlineData("><v>5</v>", "_-* #,##0.00 €_-", " 5.00 € ")]
+    [InlineData("><v>1.5</v>", "# ?/?", "1 1/2")]
+    [InlineData("><v>-3</v>", "yyyy-mm-dd", "#######")]
+    [InlineData("><v>7</v>", ";;;", "")]
+    [InlineData(">", "0.00", "")]
+    [InlineData(""" t="str"><v>x</v>""", "\"pre \"@", "pre x")]
+    [InlineData(""" t="str"><v></v>""", "General", "")]
+    [InlineData(""" t="b"><v>1</v>""", "General", "TRUE")]
+    [InlineData(""" t="e"><v>#DIV/0!</v>""", "General", "#DIV/0!")]
+    public void A_title_and_a_name_are_what_the_cell_shows(string cell, string format, string expected)
+    {
+        string rows = $"""<row r="1"><c r="A1" s="1"{cell}</c></row><row r="2">{Missing}</row>""";
+        string chart = ChartOverB.Replace(
+            "<c:chart>", "<c:chart><c:title><c:tx><c:strRef><c:f>S!$A$1</c:f></c:strRef></c:tx></c:title>", StringComparison.Ordinal);
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows, chart: chart, format: format), RecalcMode.Auto);
+
+        ChartSpace drawn = loaded.Charts.Values.Single();
+        drawn.PlotArea.Plots[0].Series[0].Name.ShouldBe(expected);
+        drawn.Title!.Runs.ShouldHaveSingleItem().Text.ShouldBe(expected);
+    }
+
+    /// <summary>Excel keeps 255 characters of a name, and half a letter would be none.</summary>
+    [Fact]
+    public void A_name_ends_after_255_characters()
+    {
+        string text = new string('y', 254) + "\U0001F600yy";
+        string rows = $"""<row r="1"><c r="A1" t="str"><v>{text}</v></c></row><row r="2">{Missing}</row>""";
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows, chart: ChartOverB), RecalcMode.Auto);
+
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Name.ShouldBe(text[..254]);
+    }
+
+    /// <summary>In the language of the run, as the cell itself is printed.</summary>
+    [Fact]
+    public void The_names_of_a_chart_are_in_the_language_of_the_run()
+    {
+        string rows = $"""<row r="1"><c r="A1" s="1"><v>46082</v></c></row><row r="2">{Missing}</row>""";
+        EngineCultures.TryGet("de-DE", out CultureSpec? german).ShouldBeTrue();
+
+        (LoadedWorkbook loaded, _) = Load(Package(rows, chart: ChartOverB, format: "mmmm"), RecalcMode.Auto, german);
+
+        loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Name.ShouldBe("März");
+    }
+
+    /// <summary>
+    /// What Excel 16.0.20625 writes for categories in several columns and rows (2026-12-31): the direction of
+    /// the values says whether a column or a row is a level, and what is hidden is none.
+    /// </summary>
+    [Theory]
+    [InlineData("S!$A$2:$B$6", "S!$D$2:$D$6", true, "one two four seven")]
+    [InlineData("S!$A$2:$C$3", "S!$D$2:$D$3", true, "i ii")]
+    [InlineData("S!$A$2:$C$3", "S!$A$7:$C$7", true, "A two ii")]
+    [InlineData("S!$A$2:$C$4", "S!$D$2:$D$4", true, "i ii iii")]
+    [InlineData("S!$A$2:$C$4", "S!$A$7:$C$7", true, "B four iii")]
+    [InlineData("S!$A$2:$B$4", "S!$A$7:$B$7", true, "B four")]
+    [InlineData("S!$F$2:$G$6", "S!$D$2:$D$6", false, "A A B ")]
+    [InlineData("S!$G$2:$H$6", "S!$D$2:$D$6", false, "10 20 40 70")]
+    [InlineData("S!$H$2:$I$6", "S!$D$2:$D$6", true, "Jan 2026 Feb 2026 Mar 2026 May 2026")]
+    [InlineData("S!$A$2:$C$2", "S!$A$7:$C$7", false, "A one i")]
+    [InlineData("(S!$A$2:$B$3,S!$A$4:$B$6)", "S!$D$2:$D$6", true, "one two four seven")]
+    public void Categories_in_several_columns_and_rows_are_levels(string categories, string values, bool hasLevels, string names)
+    {
+        // Row 5 and column G are hidden, column E is empty, and column I holds months.
+        string[][] cells =
+        [
+            ["A", "one", "i", "10", "", "A", "one", "10", "46023"],
+            ["A", "two", "ii", "20", "", "A", "two", "20", "46054"],
+            ["B", "four", "iii", "40", "", "B", "four", "40", "46082"],
+            ["C", "six", "iv", "60", "", "C", "six", "60", "46113"],
+            ["", "seven", "v", "70", "", "", "seven", "70", "46143"],
+            ["10", "20", "30"],
+        ];
+        IEnumerable<string> rows = cells.Select((row, r) =>
+            $"""<row r="{r + 2}"{(r == 3 ? " hidden=\"1\"" : "")}>{string.Concat(row.Select((text, c) => CellOf(text, c, r + 2)))}</row>""");
+        string chart = ChartOverB.Replace("S!$A$1:$A$6", categories, StringComparison.Ordinal)
+            .Replace("S!$B$1:$B$6", values, StringComparison.Ordinal);
+
+        (LoadedWorkbook loaded, _) = Load(
+            Package($"""<row r="1"><c r="E1"><f>1</f></c></row>{string.Concat(rows)}""", chart: chart, format: "mmm yyyy", hiddenColumn: 7),
+            RecalcMode.Auto);
+
+        DataRef drawn = loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Categories!;
+        drawn.MultiLevel.ShouldBe(hasLevels);
+        string.Join(' ', Enumerable.Range(0, drawn.PtCount!.Value).Select(at => drawn.Points.SingleOrDefault(one => one.Idx == at))
+            .Select(static one => one?.Text ?? one?.Number?.ToString(CultureInfo.InvariantCulture))).ShouldBe(names);
+
+        static string CellOf(string text, int column, int row)
+        {
+            bool isNumber = double.TryParse(text, CultureInfo.InvariantCulture, out _);
+            string attributes = !isNumber ? " t=\"str\"" : column == 8 ? " s=\"1\"" : string.Empty;
+            return text.Length == 0 ? string.Empty : $"""<c r="{(char)('A' + column)}{row}"{attributes}><v>{text}</v></c>""";
+        }
     }
 
     /// <summary>The cells a pivot chart names hold its grand totals too, which it does not plot.</summary>
@@ -264,7 +372,8 @@ public sealed class WorkbookCalculationTests
     private static IRecalcEngine Fancy() =>
         new CellEngine([new FormulaCall(new FunctionCall("FANCY", []), 1, new SheetCell(0, new CellRef(2, 2)))]);
 
-    private static (LoadedWorkbook Loaded, CompatibilityReport Report) Load(byte[] bytes, RecalcMode mode)
+    private static (LoadedWorkbook Loaded, CompatibilityReport Report) Load(
+        byte[] bytes, RecalcMode mode, CultureSpec? culture = null)
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
         using var package = GuardedPackage.Open(new MemoryStream(bytes), governor);
@@ -273,7 +382,7 @@ public sealed class WorkbookCalculationTests
             package,
             governor,
             report,
-            calculation: new WorkbookCalculationRequest(mode, ConversionRun.ReferenceDate, Calculated));
+            calculation: new WorkbookCalculationRequest(mode, ConversionRun.ReferenceDate, Calculated, culture));
         return (loaded, report.Build(new ReportEnvelope(
             RendlioBuild.Engine, new InputInfo(new string('0', 64), 0, null), [], ReportMode.Convert, 1, loaded.Formulas, Timings.Zero)));
     }
@@ -297,8 +406,12 @@ public sealed class WorkbookCalculationTests
             static _ => { }).Report;
     }
 
-    /// <summary>One sheet as a program writes it. <paramref name="cells"/> is the row 2, or whole rows.</summary>
-    private static byte[] Package(string cells, string properties = "", string? chart = null)
+    /// <summary>
+    /// One sheet as a program writes it. <paramref name="cells"/> is the row 2, or whole rows, and
+    /// <paramref name="format"/> the number format of the cells with <c>s="1"</c>.
+    /// </summary>
+    private static byte[] Package(
+        string cells, string properties = "", string? chart = null, string format = "0%", int hiddenColumn = 0)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -307,6 +420,7 @@ public sealed class WorkbookCalculationTests
         string rows = cells.StartsWith("<row", StringComparison.Ordinal)
             ? cells
             : $"""<row r="1"><c r="A1"><v>42</v></c></row><row r="2">{cells}</row>""";
+        string columns = hiddenColumn == 0 ? string.Empty : $"""<cols><col min="{hiddenColumn}" max="{hiddenColumn}" hidden="1"/></cols>""";
         var parts = new Dictionary<string, string>
         {
             ["[Content_Types].xml"] = $"""
@@ -326,13 +440,14 @@ public sealed class WorkbookCalculationTests
                 <Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>
                 """,
             ["xl/styles.xml"] = $"""
-                <styleSheet xmlns="{main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+                <styleSheet xmlns="{main}"><numFmts count="1"><numFmt numFmtId="164" formatCode="{SecurityElement.Escape(format)}"/></numFmts>
+                <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
                 <fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders>
-                <cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="9" applyNumberFormat="1"/></cellXfs>
+                <cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs>
                 </styleSheet>
                 """,
             ["xl/worksheets/sheet1.xml"] = $"""
-                <worksheet xmlns="{main}" xmlns:r="{office}"><sheetData>{rows}</sheetData>{(chart is null ? string.Empty : """<drawing r:id="rId1"/>""")}</worksheet>
+                <worksheet xmlns="{main}" xmlns:r="{office}">{columns}<sheetData>{rows}</sheetData>{(chart is null ? string.Empty : """<drawing r:id="rId1"/>""")}</worksheet>
                 """,
         };
         if (chart is not null)

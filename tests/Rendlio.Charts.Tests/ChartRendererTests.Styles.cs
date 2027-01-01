@@ -31,6 +31,8 @@ public sealed partial class ChartRendererTests
         {
             LastEditedByExcel2007 = excel2007,
             RoundedCornersUnstated = true,
+            AutoTitleDeleted = false,
+            AutoTitleUnstated = true,
             Title = title,
             Legend = RightLegend() with { OverlayUnstated = true },
         };
@@ -38,6 +40,7 @@ public sealed partial class ChartRendererTests
         ChartSpace complete = ChartUnstated.Complete(unstated);
 
         complete.RoundedCorners.ShouldBe(!excel2007);
+        complete.AutoTitleDeleted.ShouldBe(!excel2007);
         complete.Title!.Overlay.ShouldBe(!excel2007);
         complete.Legend!.Overlay.ShouldBe(!excel2007);
         ChartAxis drawn = complete.PlotArea.Axes[0];
@@ -201,6 +204,30 @@ public sealed partial class ChartRendererTests
         string other = report.Features.Single(static entry => entry.Id == Features.F_CHT_Other).Detail.ShouldNotBeNull();
         other.ShouldContain("c:dTable");
         other.ShouldContain("c:userShapes");
+    }
+
+    /// <summary>
+    /// §2: of names in several levels the innermost is drawn, and the axis or the legend that shows it says so.
+    /// Where neither shows names, nothing is left out.
+    /// </summary>
+    [Fact]
+    public void Levels_of_names_that_are_not_drawn_are_named()
+    {
+        var names = new DataRef(true, false, true, 2, null, [new CachePoint(0, null, "one", null), new CachePoint(1, null, "two", null)]);
+        ChartSeries series = Series(0, "sales", [10.0, 20.0]) with { Categories = names };
+        ChartPlot columns = ColumnPlot() with { Series = [series] };
+
+        Of(Chart(columns, Axes()), Features.F_CHT_AxisCategory).ShouldNotBeNull().ShouldContain("several levels");
+        Of(Chart(PiePlot(series)) with { Legend = RightLegend() }, Features.F_CHT_Legend).ShouldNotBeNull().ShouldContain("several levels");
+        Of(Chart(PiePlot(series)), Features.F_CHT_Legend).ShouldBeNull();
+        Of(Chart(columns, [Axes()[0] with { Deleted = true }, Axes()[1]]), Features.F_CHT_AxisCategory).ShouldBeNull();
+
+        static string? Of(ChartSpace chart, string feature)
+        {
+            using var one = new ChartRendererTests();
+            one.Plan(chart).ShouldNotBeNull();
+            return one.Report().Features.SingleOrDefault(entry => entry.Id == feature)?.Detail;
+        }
     }
 
     /// <summary>

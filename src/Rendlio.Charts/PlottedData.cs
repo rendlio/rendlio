@@ -90,15 +90,19 @@ internal sealed class CategoryLabels
     private readonly Dictionary<int, string> _stated;
     private readonly int _named;
 
-    private CategoryLabels(Dictionary<int, string> stated, int count, int named)
+    private CategoryLabels(Dictionary<int, string> stated, int count, int named, bool hasOuterLevels)
     {
         _stated = stated;
         _named = named;
         Count = count;
+        HasOuterLevels = hasOuterLevels;
     }
 
     /// <summary>A plot with no categories.</summary>
-    internal static CategoryLabels None { get; } = new([], 0, 0);
+    internal static CategoryLabels None { get; } = new([], 0, 0, hasOuterLevels: false);
+
+    /// <summary>Whether these are the innermost of several levels of names, and the others are left out (§2).</summary>
+    internal bool HasOuterLevels { get; }
 
     /// <summary>§2's <c>n</c>.</summary>
     internal int Count { get; }
@@ -111,7 +115,7 @@ internal sealed class CategoryLabels
 
     /// <summary>The same labels on an axis that goes on past the last category, for a scatter's points: nothing is written there (measured).</summary>
     /// <param name="count">How many slots the axis has to have.</param>
-    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named);
+    internal CategoryLabels Extended(int count) => count <= Count ? this : new CategoryLabels(_stated, count, _named, HasOuterLevels);
 
     /// <summary>
     /// §2's category labels: strings from a <c>strCache</c>, numbers formatted per their
@@ -170,7 +174,7 @@ internal sealed class CategoryLabels
             }
         }
 
-        return new CategoryLabels(labels, count, count);
+        return new CategoryLabels(labels, count, count, categories?.MultiLevel == true);
     }
 
     /// <summary>

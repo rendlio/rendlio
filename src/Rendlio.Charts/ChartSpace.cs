@@ -64,8 +64,8 @@ public enum DisplayBlanks
 /// title will be drawn.
 /// </param>
 /// <param name="AutoTitleDeleted">
-/// <c>c:autoTitleDeleted/@val</c>, defaulting to <see langword="false"/> when the element is
-/// absent — which is the schema's own default and the value §4.2's rule is written against.
+/// <c>c:autoTitleDeleted/@val</c>, and <see langword="false"/> when absent, which
+/// <see cref="AutoTitleUnstated"/> then says.
 /// </param>
 /// <param name="PlotArea">The <c>c:plotArea</c>, never null: §1 makes it the chart's content.</param>
 /// <param name="Legend"><c>c:legend</c>, or <see langword="null"/> when the chart declares none.</param>
@@ -100,6 +100,12 @@ public sealed record ChartSpace(
     /// file's word: what Excel then draws depends on <see cref="LastEditedByExcel2007"/> (FS-05 §4.9).
     /// </summary>
     public bool RoundedCornersUnstated { get; init; }
+
+    /// <summary>
+    /// Whether the part states no <c>c:autoTitleDeleted</c>, so that whether the name of its one series stands
+    /// over the chart depends on <see cref="LastEditedByExcel2007"/> (FS-05 §4.9).
+    /// </summary>
+    public bool AutoTitleUnstated { get; init; }
 
     /// <summary>
     /// Whether the workbook's <c>fileVersion/@lastEdited</c> is <c>4</c> — Excel 2007's own mark, and what

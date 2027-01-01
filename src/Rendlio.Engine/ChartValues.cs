@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using Rendlio.Charts;
 using Rendlio.Model;
-using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using ModelValue = Rendlio.Model.CellValue;
 
@@ -16,25 +14,26 @@ namespace Rendlio.Engine;
 /// saved results, and a program that writes a workbook leaves it out as well. So it is made again from the
 /// cells. A reference that is no plain range, a name for one, keeps the copy it has, and so does a chart of
 /// a pivot table: its points are the table's, and nothing calculates those.</para>
-/// <para>What Excel 16.0.20625 writes into the copy (2026-12-30): cells of hidden rows and columns are left out
-/// and the others move up, and so is the total row of a table; an empty cell is a point that is not there;
-/// among values a text and every error but <c>#N/A</c> is 0; categories are numbers where every cell is one, and
-/// texts as they stand in the cells where one is not.</para>
+/// <para>What Excel 16.0.20625 writes into the copy (2026-12-30 and 31): cells of hidden rows and columns are
+/// left out and the others move up, and so is the total row of a table; an empty cell is a point that is not
+/// there; among values a text and every error but <c>#N/A</c> is 0; categories are numbers where every cell is
+/// one, and texts where one is not. Such a text, a title and the name of a series are what the cell shows:
+/// <c>Jan 2026</c>, not <c>46023</c>. Categories in several columns and rows are names of several levels, one
+/// to a column beside values that go down and one to a row beside values that go across. The last of them is
+/// the innermost, which is the one that is drawn (FS-05 §2).</para>
 /// </remarks>
 internal static class ChartValues
 {
     /// <summary>The charts with their points taken from the cells.</summary>
     /// <param name="charts">The charts by the name of their part.</param>
     /// <param name="workbook">The calculated workbook.</param>
-    /// <param name="styles">Its styles, for the formats of the numbers.</param>
-    /// <param name="regional">The run's regional settings, for the formats that take their form from them.</param>
+    /// <param name="texts">What its cells show.</param>
     /// <param name="governor">The run's governor, asked before each reference: one can be a million cells.</param>
     /// <returns>The same charts, those that read nothing from cells unchanged.</returns>
     internal static IReadOnlyDictionary<string, ChartSpace> FromCells(
         IReadOnlyDictionary<string, ChartSpace> charts,
         WorkbookModel workbook,
-        StyleTable styles,
-        RegionalComposition? regional,
+        CellTexts texts,
         ResourceGovernor governor)
     {
         var sheets = new Dictionary<string, SheetCells?>(StringComparer.OrdinalIgnoreCase);
@@ -42,7 +41,7 @@ internal static class ChartValues
             static chart => chart.Key,
             chart => chart.Value.IsOfPivotTable
                 ? chart.Value
-                : new ChartCells(sheets, chart.Value.PlotsVisibleOnly, workbook, styles, regional, governor).Fill(chart.Value),
+                : new ChartCells(sheets, chart.Value.PlotsVisibleOnly, workbook, texts, governor).Fill(chart.Value),
             StringComparer.Ordinal);
     }
 
@@ -78,14 +77,54 @@ internal static class ChartValues
                 : range;
     }
 
+    /// <summary>One range of a reference, without what is hidden.</summary>
+    private sealed class Area
+    {
+        private readonly SheetCells _sheet;
+        private readonly int[] _rows;
+        private readonly int[] _columns;
+        private readonly bool _isBlock;
+
+        internal Area(SheetCells sheet, CellRange range, bool visibleOnly)
+        {
+            _sheet = sheet;
+            _rows = [.. Enumerable.Range(range.From.Row1, (int)RowsOf(range))
+                .Where(row => !visibleOnly || !sheet.IsHiddenRow(row))];
+            _columns = [.. Enumerable.Range(range.From.Col1, (int)ColumnsOf(range))
+                .Where(column => !visibleOnly || !sheet.IsHiddenColumn(column))];
+            _isBlock = RowsOf(range) > 1 && ColumnsOf(range) > 1;
+        }
+
+        internal static long RowsOf(CellRange range) => range.To.Row1 - range.From.Row1 + 1;
+
+        internal static long ColumnsOf(CellRange range) => range.To.Col1 - range.From.Col1 + 1;
+
+        /// <summary>Every cell, row by row.</summary>
+        internal IEnumerable<Cell?> Cells =>
+            _rows.SelectMany(row => _columns.Select(column => _sheet.At(new CellRef(row, column))));
+
+        /// <summary>How many names one category has here: one where the range is a single row or column.</summary>
+        internal int Levels(bool goAcross) => !_isBlock ? 1 : goAcross ? _rows.Length : _columns.Length;
+
+        /// <summary>The last of the levels: a row for categories that go across, and else a column.</summary>
+        internal IEnumerable<Cell?> Innermost(bool goAcross) => goAcross
+            ? _columns.Select(column => _sheet.At(new CellRef(_rows[^1], column)))
+            : _rows.Select(row => _sheet.At(new CellRef(row, _columns[^1])));
+    }
+
     private sealed class ChartCells(
         Dictionary<string, SheetCells?> sheets,
         bool visibleOnly,
         WorkbookModel workbook,
-        StyleTable styles,
-        RegionalComposition? regional,
+        CellTexts texts,
         ResourceGovernor governor)
     {
+        /// <summary>How many characters of a cell are a title or the name of a series.</summary>
+        private const int LongestName = 255;
+
+        /// <summary>And how many are the name of a category.</summary>
+        private const int LongestCategory = 256;
+
         internal ChartSpace Fill(ChartSpace chart) => chart with
         {
             Title = Title(chart.Title),
@@ -98,103 +137,125 @@ internal static class ChartValues
 
         private ChartSeries Series(ChartSeries series) => series with
         {
-            Name = Text(series.NameReference) ?? series.Name,
-            Categories = Points(series.Categories, areCategories: true),
-            Values = Points(series.Values, areCategories: false),
-            XValues = Points(series.XValues, areCategories: true),
-            YValues = Points(series.YValues, areCategories: false),
+            Name = Name(series.NameReference) ?? series.Name,
+            Categories = Categories(series.Categories, series.Values),
+            Values = Values(series.Values),
+            XValues = Categories(series.XValues, series.YValues),
+            YValues = Values(series.YValues),
         };
 
         private ChartTitle? Title(ChartTitle? title) =>
-            title is not null && Text(title.Reference) is { } text
+            title is not null && Name(title.Reference) is { } text
                 ? title with { Runs = [title.Runs is [var run, ..] ? run with { Text = text } : new ChartTextRun(text, null) { HasParagraphDefaults = true }] }
                 : title;
 
-        /// <summary>What stands in the first cell of a reference, for a name or a title.</summary>
-        private string? Text(string? reference) =>
-            TryRead(reference, out IReadOnlyList<NameArea>? areas)
-                && On(areas[0].Sheet)?.At(areas[0].Range.From) is { } cell
-                    ? TextOf(cell.Value)
-                    : null;
+        /// <summary>
+        /// What the first cell of a reference shows, for a name or a title, and nothing but an empty text where
+        /// that is empty. <see langword="null"/> for a reference that is no cell of this workbook.
+        /// </summary>
+        private string? Name(string? reference) =>
+            TryRead(reference, out IReadOnlyList<NameArea>? areas) && On(areas[0].Sheet) is { } sheet
+                ? TextOf(sheet.At(areas[0].Range.From), LongestName)
+                : null;
 
-        private DataRef? Points(DataRef? data, bool areCategories)
+        private DataRef? Values(DataRef? data) =>
+            data is null || Areas(data.Reference) is not { } areas ? data
+                : data.IsNumeric ? Numbers(data, [.. areas.SelectMany(static area => area.Cells)])
+                : Texts(data, [.. areas.SelectMany(static area => area.Cells)], hasLevels: false);
+
+        /// <summary>The categories, whose levels are told apart by the direction of the values beside them.</summary>
+        private DataRef? Categories(DataRef? data, DataRef? values)
         {
-            if (data is null
-                || !TryRead(data.Reference, out IReadOnlyList<NameArea>? areas)
-                || areas.Sum(static area => Count(area.Range)) > CellRef.MaxRow
-                || areas.Any(area => On(area.Sheet) is null))
+            if (data is null || Areas(data.Reference) is not { } areas)
             {
                 return data;
             }
 
-            governor.Checkpoint(PipelineStage.Recalc);
-            bool leavesTotals = visibleOnly && areas.Count == 1;
-            List<Cell?> cells = [];
-            foreach (NameArea area in areas)
-            {
-                SheetCells sheet = On(area.Sheet)!;
-                CellRange range = data.MultiLevel ? Leaves(area.Range) : area.Range;
-                cells.AddRange(Shown(sheet, leavesTotals ? sheet.WithoutTotals(range) : range));
-            }
+            bool goAcross = GoesAcross(values?.Reference) ?? GoesAcross(data.Reference) ?? false;
+            bool hasLevels = areas.Any(area => area.Levels(goAcross) > 1);
+            Cell?[] cells = [.. areas.SelectMany(area => area.Levels(goAcross) > 1 ? area.Innermost(goAcross) : area.Cells)];
+            return !hasLevels && cells.All(static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number)
+                ? Numbers(data, cells)
+                : Texts(data, cells, hasLevels);
+        }
 
-            bool isNumeric = areCategories
-                ? !data.MultiLevel && cells.All(static cell => cell?.Value is null or ModelValue.Blank or ModelValue.Number)
-                : data.IsNumeric;
+        /// <summary>Whether a list goes across the sheet, or <see langword="null"/> where it is as wide as high.</summary>
+        private static bool? GoesAcross(string? reference) =>
+            TryRead(reference, out IReadOnlyList<NameArea>? areas)
+                && Area.ColumnsOf(areas[0].Range) - Area.RowsOf(areas[0].Range) is not 0 and var more
+                    ? more > 0
+                    : null;
 
-            string? format = isNumeric ? FormatOf(cells.Find(static cell => cell is not null)) : null;
+        private DataRef Numbers(DataRef data, Cell?[] cells)
+        {
+            string format = texts.FormatOf(Array.Find(cells, static cell => cell is not null));
             List<CachePoint> points = [];
-            for (int i = 0; i < cells.Count; i++)
+            for (int i = 0; i < cells.Length; i++)
             {
-                if (cells[i] is not { Value: not ModelValue.Blank } cell)
+                if (cells[i] is { Value: not ModelValue.Blank } cell)
                 {
-                    continue;
+                    string own = texts.FormatOf(cell);
+                    points.Add(new CachePoint(i, NumberOf(cell.Value), null, own == format ? null : own));
                 }
-
-                string? own = isNumeric ? FormatOf(cell) : null;
-                points.Add(isNumeric
-                    ? new CachePoint(i, NumberOf(cell.Value), null, own == format ? null : own)
-                    : new CachePoint(i, null, TextOf(cell.Value), null));
             }
 
             return data with
             {
                 HasCache = true,
-                IsNumeric = isNumeric,
-                PtCount = cells.Count,
+                IsNumeric = true,
+                MultiLevel = false,
+                PtCount = cells.Length,
                 FormatCode = format,
                 Points = points,
             };
         }
 
-        private IEnumerable<Cell?> Shown(SheetCells sheet, CellRange range)
+        private DataRef Texts(DataRef data, Cell?[] cells, bool hasLevels)
         {
-            int[] columns = [.. Enumerable.Range(range.From.Col1, range.To.Col1 - range.From.Col1 + 1)
-                .Where(column => !visibleOnly || !sheet.IsHiddenColumn(column))];
-            for (int row = range.From.Row1; row <= range.To.Row1; row++)
+            List<CachePoint> points = [];
+            for (int i = 0; i < cells.Length; i++)
             {
-                if (visibleOnly && sheet.IsHiddenRow(row))
+                if (TextOf(cells[i], LongestCategory) is { Length: > 0 } text)
                 {
-                    continue;
-                }
-
-                foreach (int column in columns)
-                {
-                    yield return sheet.At(new CellRef(row, column));
+                    points.Add(new CachePoint(i, null, text, null));
                 }
             }
+
+            return data with
+            {
+                HasCache = true,
+                IsNumeric = false,
+                MultiLevel = hasLevels,
+                PtCount = cells.Length,
+                FormatCode = null,
+                Points = points,
+            };
         }
 
-        /// <summary>
-        /// Of several levels of categories the one next to the axis is drawn: the last column of a list that
-        /// goes down, and the last row of one that goes across.
-        /// </summary>
-        private static CellRange Leaves(CellRange range) =>
-            range.To.Row1 - range.From.Row1 >= range.To.Col1 - range.From.Col1
-                ? new CellRange(new CellRef(range.From.Row1, range.To.Col1), range.To)
-                : new CellRange(new CellRef(range.To.Row1, range.From.Col1), range.To);
+        /// <summary>The cells of a reference, or <see langword="null"/> for one whose points stay as they are.</summary>
+        private List<Area>? Areas(string? reference)
+        {
+            if (!TryRead(reference, out IReadOnlyList<NameArea>? named)
+                || named.Sum(static area => Area.RowsOf(area.Range) * Area.ColumnsOf(area.Range)) > CellRef.MaxRow)
+            {
+                return null;
+            }
 
-        private static long Count(CellRange range) =>
-            (long)(range.To.Row1 - range.From.Row1 + 1) * (range.To.Col1 - range.From.Col1 + 1);
+            governor.Checkpoint(PipelineStage.Recalc);
+            bool leavesTotals = visibleOnly && named.Count == 1;
+            List<Area> areas = [];
+            foreach (NameArea area in named)
+            {
+                if (On(area.Sheet) is not { } sheet)
+                {
+                    return null;
+                }
+
+                areas.Add(new Area(sheet, leavesTotals ? sheet.WithoutTotals(area.Range) : area.Range, visibleOnly));
+            }
+
+            return areas;
+        }
 
         private static bool TryRead(string? reference, [NotNullWhen(true)] out IReadOnlyList<NameArea>? areas)
         {
@@ -226,21 +287,13 @@ internal static class ChartValues
             _ => 0,
         };
 
-        private static string? TextOf(ModelValue value) => value switch
+        /// <summary>What a cell shows, no more of it than <paramref name="longest"/>, and never half a letter.</summary>
+        private string TextOf(Cell? cell, int longest)
         {
-            ModelValue.Text text => string.Concat(text.Value.Runs.Select(static run => run.Text)),
-            ModelValue.Number number => number.Value.ToString("R", CultureInfo.InvariantCulture),
-            ModelValue.Boolean truth => truth.Value ? "TRUE" : "FALSE",
-            ModelValue.Error error => CellErrorLiterals.Of(error.Value),
-            _ => null,
-        };
-
-        private string FormatOf(Cell? cell)
-        {
-            int id = cell?.XfIndex is { } index && index >= 0 && index < styles.CellFormats.Count
-                ? styles.CellFormats[index].NumberFormatId
-                : 0;
-            return BuiltInFormatCodes.Resolve(styles.NumberFormats, id, regional).Code;
+            string text = cell is null ? string.Empty : texts.Of(cell);
+            return text.Length <= longest
+                ? text
+                : text[..(char.IsHighSurrogate(text[longest - 1]) ? longest - 1 : longest)];
         }
     }
 }
