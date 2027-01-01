@@ -441,7 +441,7 @@ internal sealed class CellContentLayout
     internal const string IndentedFillDetail =
         "This text is indented and too long for its cell, and its number format has a fill ('*') with something behind it. "
         + "Excel prints what stands behind the fill at the end of the cells the text runs over; this release prints it "
-        + "right behind the text (FS-03 §8.1).";
+        + "right behind the text.";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
