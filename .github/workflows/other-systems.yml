@@ -28,9 +28,12 @@ concurrency:
   group: other-systems-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# Locked-mode restore, by this repository's own switch (Directory.Build.props says why).
+# Locked-mode restore, by this repository's own switch (Directory.Build.props says why). And a test host may take five
+# minutes to answer, not ninety seconds, which a busy machine has not always kept: one that dies is still red, by the
+# test gate below.
 env:
   RENDLIO_LOCKED_RESTORE: 'true'
+  VSTEST_CONNECTION_TIMEOUT: '300'
 
 jobs:
   windows:
