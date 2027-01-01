@@ -161,6 +161,7 @@ public sealed class LooksConversionTests
         return sum / ((right - left) * (bottom - top));
     }
 
+    // From its bytes: a file that Skia opens itself is held by every program another test starts in that moment.
     private static SKBitmap Decode(string path) =>
-        SKBitmap.Decode(path) ?? throw new InvalidOperationException("Skia did not decode " + path);
+        SKBitmap.Decode(File.ReadAllBytes(path)) ?? throw new InvalidOperationException("Skia did not decode " + path);
 }
