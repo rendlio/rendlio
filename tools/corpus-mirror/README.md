@@ -81,8 +81,8 @@ milestone is beyond the release under test — must appear in the compat report 
 produced.
 
 **Not measured** — §8's second sentence: in the `ofl-only` profile every substituted font must
-additionally appear in `fonts.substitutions`. This probe runs `diagnose`, which writes no document
-(FS-10 §3), so no run of it says anything about that sentence either way. Nine of the honest-flagging
+additionally appear in `fonts.substitutions`. This probe runs `diagnose` with the bundled fonts alone,
+not under that profile, so no run of it says anything about that sentence either way. Nine of the honest-flagging
 population's workbooks default to Aptos precisely to exercise it, and the POI half holds a tenth
 (`PUB-0265`, measured 2026-09-15 off font id 0 and the theme's minor latin face — the **only** one of
 the 328).
@@ -97,8 +97,8 @@ the 328).
 > convert` has no font-profile selector (FS-10 §2 lists `--fonts-dir` and `--use-system-fonts` and
 > nothing else), and that profile's 32 faces live in no checkout — `spec/font-profiles/ofl-only/fonts.lock.json`
 > locks them, 51 MB, fetched by `tools/font-profiles/fetch.ps1` into a git-ignored `fonts/ofl-only/`
-> (ADR-014). Teaching this probe `convert` is still worth doing and is still the only route to §8's
-> second sentence; it needs a way to select the profile as well as a mode.
+> (ADR-014). Since 1 January 2027 (RE-1479) a `diagnose` names the substituted fonts as a conversion does,
+> so this probe needs no other mode for §8's second sentence, only a way to select the profile.
 
 ```powershell
 dotnet build src/Rendlio.Cli
@@ -144,8 +144,8 @@ flag is byte-equal across the promotion.
 SHA-256-verified mirrors rather than edited, and again **not one pair that stayed changed its
 verdict**. The numerator moved because the tags six files were failing on are the ones that left, and
 the denominator because two files' *O(f)* went empty (`PUB-0147`, `PUB-0352`) — gap-batch-2.md §3.1
-names all eight. A `diagnose`-only probe sees nothing of the rendering that earned the promotion:
-that verb runs no LAYOUT stage, so the charts front's new occurrences reach `convert` and not this
+names all eight. A `diagnose`-only probe saw nothing of the rendering that earned the promotion:
+that verb ran no LAYOUT stage then, so the charts front's new occurrences reached `convert` and not this
 measurement.
 
 **A third promotion, 2026-10-10, by the same mechanism** (RE-1163, FS-05 §3.2's line family with
@@ -185,18 +185,23 @@ them was true on the day they were taken. The reading of today's engine is `harn
 Its **9 file-tag pairs**, `unsupported` in both artifacts, were true on the day they were taken; `convert` and
 `diagnose` do not report the id as missing any more.
 
+**Since 1 January 2027 a `diagnose` is a conversion that writes no document** (RE-1479, FS-09 §5), so this probe
+hears every stage. Run over all 360 entries on that day it reads **55 of 55**, and no tag is absent; both artifacts
+are older than that.
+
 The dates in the table are the dates the *readings* were
 taken; the artifacts on disk are reproducible from this tree today.
 
-The missing render is also why an **absent** tag is two findings, and the report says which. An
+An **absent** tag is two findings, and the report says which. An
 `absence` of `unreferenced` means no front references the id anywhere in `src/`, so nothing detects
 the construct and no stage of any build would report it — a gap against "no silent approximation".
-An `absence` of `unreported` means a front does reference it and `diagnose` did not reach that stage:
-`F-LAY-halign-justify` is the standing example, emitted `approximated` by `Rendlio.Layout`'s
-cell-content pass at LAYOUT. It was `F-LAY-bw-draft` until RE-1458 gave `diagnose` the print-settings
-classification that reports that id (the 2026-10-11 re-take above). The first is about the product, the second about this measurement, and reading
-them as one overstates the product's silence. Both still fail §8, which asks for the entry and does
-not care why it is missing.
+An `absence` of `unreported` means a front does reference it and the run did not report it. In both
+artifacts that is a stage `diagnose` did not run on their day: `F-LAY-halign-justify` is the standing
+example, emitted `approximated` by `Rendlio.Layout`'s cell-content pass at LAYOUT. It was `F-LAY-bw-draft`
+until RE-1458 gave `diagnose` the print-settings classification that reports that id (the 2026-10-11
+re-take above). There the first is about the product, the second about the measurement, and reading
+them as one overstates the product's silence. In a run of today both are about the product, because a
+`diagnose` runs every stage. Both fail §8, which asks for the entry and does not care why it is missing.
 
 **`unreported` is a claim about a stage nobody had run, and RE-1296 ran it.** Driving `convert` over
 every carrier of every always-absent id (`absence-convert-crosscheck.json`) confirms the class on

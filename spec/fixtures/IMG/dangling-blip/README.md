@@ -111,5 +111,5 @@ that row.
 | the committed bytes are what the generator writes | `Rendlio.Ooxml.Tests.ImageFixtureTests` |
 | W4106 fires once, at the right frame, and the sibling is admitted | `Rendlio.Images.Tests.MediaNormalisationTests.A_dangling_embed_is_W4106_at_the_frame_and_its_sibling_is_admitted` |
 | the frame's own occurrence carries the dangling wording | `Rendlio.Layout.Tests.PictureFramePainterTests` |
-| `Logo` is drawn and graded `rendered`, `Missing Logo` `unsupported`, by both verbs alike | `Rendlio.Engine.Tests.WorkbookInspectionTests`, `Rendlio.Layout.Tests.DrawingLayerClassifyTests` |
+| `Missing Logo` is `unsupported`, and `convert` and `diagnose` say the same and end with the same exit code | `Rendlio.Engine.Tests.DiagnoseConvertRungTests`, over every fixture |
 | the package opens in Excel as the ledger says | `spec/excel-verdicts.json`, `tools/fixture-verdicts -- check` |
