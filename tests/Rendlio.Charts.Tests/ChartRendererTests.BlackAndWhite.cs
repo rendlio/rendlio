@@ -251,7 +251,8 @@ public sealed partial class ChartRendererTests
 
     /// <summary>
     /// A chart is no more whole when one of its markers or labels is not, or what is drawn by nothing here: a trendline,
-    /// error bars, drop lines, up and down bars.
+    /// error bars, drop lines, up and down bars. Leader lines, the second colour of negative bars and series lines without
+    /// a shape do not count.
     /// </summary>
     [Theory]
     [InlineData("lineChart", "<c:marker><c:symbol val=\"none\"/></c:marker>", true)]
@@ -277,6 +278,10 @@ public sealed partial class ChartRendererTests
     [InlineData("barChart", "</c:ser><c:serLines>no line</c:serLines><c:ser>look", false)]
     [InlineData("barChart", "</c:ser><c:upDownBars><c:upBars>look</c:upBars><c:downBars>look</c:downBars></c:upDownBars><c:ser>look", true)]
     [InlineData("barChart", "</c:ser><c:upDownBars><c:upBars>look</c:upBars><c:downBars>no fill</c:downBars></c:upDownBars><c:ser>look", false)]
+    [InlineData("barChart", "</c:ser><c:serLines/><c:ser>look", true)]
+    [InlineData("pieChart", "<c:dLbls>look text<c:showVal val=\"1\"/><c:leaderLines>no line</c:leaderLines></c:dLbls>", true)]
+    [InlineData("barChart", "<c:dLbls>look text<c:extLst><c:ext><c15:leaderLines xmlns:c15=\"http://schemas.microsoft.com/office/drawing/2012/chart\">no line</c15:leaderLines></c:ext></c:extLst></c:dLbls>", true)]
+    [InlineData("barChart", "<c:extLst><c:ext><c14:invertSolidFillFmt xmlns:c14=\"http://schemas.microsoft.com/office/drawing/2007/8/2/chart\"><c14:spPr><a:solidFill/></c14:spPr></c14:invertSolidFillFmt></c:ext></c:extLst>", true)]
     public void Whatever_a_chart_states_counts_for_its_look(string element, string content, bool every)
     {
         string series = content
@@ -288,10 +293,10 @@ public sealed partial class ChartRendererTests
         ChartRun.Model(Sliced(element, $"<c:ser><c:idx val=\"0\"/>{WholeLook}{series}</c:ser>")).ShouldNotBeNull().StatesEveryLook.ShouldBe(every);
     }
 
-    /// <summary>The shadow of a trendline that is not drawn is none that the chart owes; one of a series is.</summary>
+    /// <summary>The shadow of a trendline that is not drawn is none that the chart owes; one of a series or a label is.</summary>
     [Theory]
     [InlineData("trendline", false)]
-    [InlineData("dLbls", false)]
+    [InlineData("dLbls", true)]
     [InlineData("marker", true)]
     public void An_effect_counts_where_its_shape_is_drawn(string element, bool states)
     {

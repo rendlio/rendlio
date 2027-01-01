@@ -349,7 +349,7 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Pictures, and SVG ones | grey, as opaque as they were | none |
 | Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
 | Charts (FS-05) | FS-05 §7.1 | none |
-| Form controls and slicers (§14) | printed, slicers in their colours; neither is drawn here | none |
+| Form controls (§14), slicers and timelines (§14.2) | printed, slicers in their colours; form controls are not drawn here | none |
 
 - **Both together** are a draft whose text is black.
 - **A chartsheet** follows `@blackAndWhite` and not `@draft`: its chart prints in draft too.
@@ -1278,7 +1278,7 @@ One `F-LAY-slicer` for each frame, at its cell and under its name:
 | `rendered` | as above |
 | `approximated` | an order or a height that was not measured (**OPEN-68**); a filter of another column that is not worked out, so that a button may have data; a style that the workbook does not have; a gradient behind the slicer or the timeline, drawn in bands; a pattern, drawn as the mixture of its two colours; slicers on sheets that print at different scales, where Excel gives the text of all of them the size that suits the first |
 | `unsupported`, not drawn | the file does not describe it (FS-01 §4.14), or it is one of a data model; its anchor states no rectangle; or a limit |
-| `skipped` | a hidden one, one set not to print, and one over hidden rows or columns alone: Excel prints none of them |
+| `skipped` | a hidden one, one set not to print, one on a sheet in draft quality (§5.5), and one over hidden rows or columns alone: Excel prints none of them |
 
 **The limits** are the workbook's and not one slicer's: 20 columns of a full sheet of rows to look through, 2 097 152
 items, 100 000 buttons and periods on its pages, a text counting as one more for every 32 characters and a gradient as

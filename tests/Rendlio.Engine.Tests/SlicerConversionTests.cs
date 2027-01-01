@@ -218,6 +218,37 @@ public sealed partial class SlicerConversionTests
         detail.ShouldStartWith(said);
     }
 
+    /// <summary>
+    /// On a sheet in black and white Excel prints a slicer in its colours, and on one in draft quality none (FS-03 §5.5,
+    /// measured). A diagnose says of it what a conversion says.
+    /// </summary>
+    [Theory]
+    [InlineData("blackAndWhite", true)]
+    [InlineData("draft", false)]
+    public void A_slicer_keeps_its_colours_in_black_and_white_and_is_on_no_draft(string option, bool prints)
+    {
+        using var directory = new OutputDirectory();
+        string path = Edited(directory, "LAY/slicer-flagged", "xl/worksheets/sheet1.xml", text =>
+            text.Replace("<pageSetup ", $"<pageSetup {option}=\"1\" ", StringComparison.Ordinal));
+        using ConversionRunResult run = Convert(path, out DocumentIr ir, fixture: false);
+        CompatibilityReport asked = ConversionEngine.Convert(
+            ConversionRun.Request(path, ConversionRun.Options()) with { Mode = ReportMode.Diagnose },
+            WorkbookInspection.ForFile(path, RecalcEngineSources.None),
+            static _ => { }).Report;
+
+        ir.Pages.SelectMany(static page => page.Ops).OfType<IrFillRectOp>()
+            .Any(static op => (byte)(op.Rgba >> 24) != (byte)(op.Rgba >> 16))
+            .ShouldBe(prints, "no cell of the sheet has a fill there, so a colour is the slicer's");
+        foreach (CompatibilityReport report in (ReadOnlySpan<CompatibilityReport>)[run.Report, asked])
+        {
+            FeatureEntry[] entries = [.. report.Features.Where(static entry =>
+                entry.Id == Features.F_LAY_Slicer && entry.Status != FeatureStatus.Rendered)];
+            entries.Length.ShouldBe(prints ? 0 : 1);
+            entries.ShouldAllBe(static entry => entry.Status == FeatureStatus.Skipped
+                && entry.Detail != null && entry.Detail.Contains("draft quality", StringComparison.Ordinal));
+        }
+    }
+
     /// <summary>A workbook whose slicer parts are missing or broken still has its cells, and the report says the rest.</summary>
     [Theory]
     [InlineData("xl/slicers/slicer1.xml", "<slicers", "<nothing")]

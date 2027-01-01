@@ -29,7 +29,8 @@ internal sealed class SlicerFrames
         "Excel does not show a hidden slicer or timeline, on the screen or on paper.";
 
     private const string NotPrintedDetail =
-        "The slicer or timeline is set not to print with its sheet, so Excel leaves it off the page.";
+        "The slicer or timeline is set not to print with its sheet, or its sheet prints in draft quality, so Excel "
+        + "leaves it off the page.";
 
     private const string NoRectangleDetail =
         "The anchor of the slicer or timeline does not say where it stands, so it is not drawn.";
