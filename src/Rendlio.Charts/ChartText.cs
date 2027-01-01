@@ -265,6 +265,10 @@ internal sealed class ChartText
     /// <param name="sizePt">The size, in points.</param>
     /// <param name="widthPt">The width to wrap to, in points.</param>
     /// <param name="most">How many lines the caller has use for; the text past them is left.</param>
+    /// <param name="broken">
+    /// How many letters of a word that is longer than a line stand on the first of its lines; what is left of it at last
+    /// shares a line with the words behind it. Without it such a word has a line of its own, and runs over it.
+    /// </param>
     /// <returns>The lines, in order; never empty for a non-empty input.</returns>
     /// <remarks>
     /// <b>FS-03 §8.5's fill, cited rather than re-derived.</b> That section already states what
@@ -273,7 +277,7 @@ internal sealed class ChartText
     /// line of its own rather than being broken mid-word, and a mandatory break ends a line
     /// wherever it falls. A second reading of "wrap" written here would be a second rule.
     /// </remarks>
-    internal IReadOnlyList<string> Wrap(string text, FontKey key, double sizePt, double widthPt, int most = int.MaxValue)
+    internal IReadOnlyList<string> Wrap(string text, FontKey key, double sizePt, double widthPt, int most = int.MaxValue, Func<string, int>? broken = null)
     {
         if (text.Length == 0)
         {
@@ -293,7 +297,7 @@ internal sealed class ChartText
 
             if (lineStart < 0)
             {
-                (lineStart, lineEnd) = (unit.Start, unit.Start + unit.Length);
+                Begin(unit.Start, unit.Start + unit.Length);
             }
             else
             {
@@ -309,11 +313,11 @@ internal sealed class ChartText
                 else
                 {
                     lines.Add(Trimmed(text, lineStart, lineEnd));
-                    (lineStart, lineEnd) = (unit.Start, candidateEnd);
+                    Begin(unit.Start, candidateEnd);
                 }
             }
 
-            if (unit.Mandatory)
+            if (unit.Mandatory && lineStart >= 0)
             {
                 lines.Add(Trimmed(text, lineStart, lineEnd));
                 (lineStart, lineEnd) = (-1, -1);
@@ -326,6 +330,18 @@ internal sealed class ChartText
         }
 
         return lines;
+
+        // A line begins with that unit, or with what is left of it once the lines that it fills by itself are there.
+        void Begin(int start, int end)
+        {
+            (lineStart, lineEnd) = (start, end);
+            while (broken is not null && lineStart >= 0 && lines.Count < most && Trimmed(text, lineStart, end) is { Length: > 0 } rest && MeasureUpTo(rest, key, sizePt, widthPt) > widthPt)
+            {
+                int taken = broken(rest);
+                lines.Add(rest[..taken]);
+                lineStart = taken < rest.Length ? lineStart + taken : -1;
+            }
+        }
     }
 
     /// <summary>

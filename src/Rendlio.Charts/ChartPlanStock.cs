@@ -120,11 +120,7 @@ internal sealed partial class ChartPlanBuilder
         // The bars of one direction. One that ends where it begins is an up bar without a height, of which the outline is left.
         void PaintUpDown(bool up, FillStyle? fill, LineStyle? line, double width)
         {
-            if (_style.IsSimplified && (fill is null || !(up ? bars.UpStatesEffectList : bars.DownStatesEffectList)))
-            {
-                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, StyleSimplifiedDetail);
-            }
-
+            bool plain = _style.IsSimplified && (fill is null || !(up ? bars.UpStatesEffectList : bars.DownStatesEffectList));
             Rgba unstated = up ? _style.UpBar : _style.DownBar;
             Rgba? painted = fill is null ? unstated : AreaFill(fill);
             LineStyle? outline = line switch
@@ -140,6 +136,11 @@ internal sealed partial class ChartPlanBuilder
                 if (all.First is not { } open || all.Last is not { } close || close >= open != up)
                 {
                     continue;
+                }
+
+                if (plain)
+                {
+                    Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, StyleSimplifiedDetail);
                 }
 
                 (double top, double foot) = (Y(Math.Max(open, close)), Y(Math.Min(open, close)));

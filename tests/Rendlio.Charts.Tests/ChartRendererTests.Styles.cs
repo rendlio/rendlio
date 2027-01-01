@@ -304,6 +304,25 @@ public sealed partial class ChartRendererTests
         Report().Features.Any(static entry => entry.Id == Features.F_CHT_SeriesColors && entry.Status == FeatureStatus.Approximated).ShouldBe(named);
     }
 
+    /// <summary>A day that closes higher has an up bar and asks for that one's effects alone, and the other way round.</summary>
+    [Theory]
+    [InlineData(30.0, true, false)]
+    [InlineData(30.0, false, true)]
+    [InlineData(10.0, true, true)]
+    [InlineData(10.0, false, false)]
+    public void A_bar_is_asked_for_the_effects_of_its_own_direction(double close, bool up, bool named)
+    {
+        ChartSeries[] quotes = [Quote(0, "open", [20.0]) with { StatesEffectList = true }, Quote(1, "close", [close]) with { StatesEffectList = true }];
+        ChartPlot plot = Stock(UpDown, quotes) with
+        {
+            UpDownBars = new UpDownBars(150, Solid(0x00FF00), NoEdge, Solid(0x0000FF), NoEdge) { UpStatesEffectList = up, DownStatesEffectList = !up },
+        };
+
+        Plan(Chart(plot, Axes()) with { Style = 26 }).ShouldNotBeNull();
+
+        Report().Features.Any(static entry => entry.Id == Features.F_CHT_SeriesColors && entry.Status == FeatureStatus.Approximated).ShouldBe(named);
+    }
+
     /// <summary>
     /// §2: of names in several levels the innermost is drawn, and the axis or the legend that shows it says so.
     /// Where neither shows names, nothing is left out.

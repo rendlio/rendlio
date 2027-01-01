@@ -534,7 +534,7 @@ internal sealed partial class ChartPlanBuilder
         AxisGroup last = groups[^1];
         if (ReferenceEquals(first, last)
             || (Drawn(first) && Drawn(last))
-            || (!Drawn(first) && !Drawn(last) && OnOneAxis(first, last)))
+            || (!Drawn(first) && !Drawn(last) && OnOneAxis(first, last) && !first.Plots.Transposed))
         {
             foreach (AxisGroup group in groups)
             {

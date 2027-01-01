@@ -450,6 +450,9 @@ internal static class ChartDefaults
     /// </summary>
     internal const double CategoryLabelShare = 0.5;
 
+    /// <summary>In how many slots a name is set that has no room in its own, where others are missing (measured).</summary>
+    internal const double LabelReachSlots = 5.0;
+
     /// <summary>
     /// §4 step 4: labels of half the height that a chart has under its title, and half of this, leave the least its plot
     /// is high: they slide out of a low chart rather than take its plot, in points.

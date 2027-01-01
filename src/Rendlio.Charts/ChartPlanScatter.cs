@@ -110,7 +110,9 @@ internal sealed partial class ChartPlanBuilder
     {
         // §3.5: "Both axes are value axes scaled per §5 including its step-3 include-zero" — the
         // same steps 1–8 bars take, once per axis, over that axis's own values. An axis of the second pair that is
-        // deleted leaves its values to the first pair's, and the other way about (§5.1).
+        // deleted leaves its values to the first pair's, and the other way about (§5.1). Both pairs can name the same x axis:
+        // it is one then, over the values of both, with one line and one row of numbers (measured).
+        bool shared = groups.Count > 1 && groups[0].Axes.X is not null && ReferenceEquals(groups[0].Axes.X, groups[^1].Axes.X);
         foreach (ScatterGroup group in groups)
         {
             group.X = PlanAxis(group.Axes.X, upright: false);
@@ -119,6 +121,11 @@ internal sealed partial class ChartPlanBuilder
 
         Scale(static group => group.Axes.X, static group => group.X, static group => group.Y, horizontal: true, static (group, scale) => group.XScale = scale);
         Scale(static group => group.Axes.Y, static group => group.Y, static group => group.X, horizontal: false, static (group, scale) => group.YScale = scale);
+        if (shared)
+        {
+            groups[^1].X = null;
+        }
+
         foreach (ScatterGroup group in groups)
         {
             // §5's crossing, read both ways: each axis stands where the other's scale has the value it crosses at.
@@ -151,6 +158,11 @@ internal sealed partial class ChartPlanBuilder
             }
         }
 
+        if (shared)
+        {
+            groups[^1].XScale = groups[0].XScale;
+        }
+
         if (plotRect.W <= 0.0 || plotRect.H <= 0.0)
         {
             ReportNoPlotRoom();
@@ -161,7 +173,7 @@ internal sealed partial class ChartPlanBuilder
         PaintPlotFill(plotRect);
         foreach (ScatterGroup group in groups)
         {
-            if (group.Axes.X is not null)
+            if (group.Axes.X is not null && !(shared && ReferenceEquals(group, groups[^1])))
             {
                 PaintValueGridlines(plotRect, horizontalAxis: true, group.Axes.X, group.XScale);
             }
@@ -216,7 +228,8 @@ internal sealed partial class ChartPlanBuilder
         {
             ScatterGroup first = groups[0];
             ScatterGroup last = groups[^1];
-            bool apart = ReferenceEquals(first, last) || (Drawn(first) && Drawn(last));
+            bool apart = ReferenceEquals(first, last)
+                || (!(horizontal && shared) && ((Drawn(first) && Drawn(last)) || (shared && !Drawn(first) && !Drawn(last))));
             ScatterGroup owner = !Drawn(last) || Drawn(first) ? first : last;
             foreach (ScatterGroup group in groups)
             {

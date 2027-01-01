@@ -235,7 +235,8 @@ internal sealed class CategoryLabels
                     continue;
                 }
 
-                if (point.Text is { } text)
+                // Excel keeps no point for a formula that returns nothing; other programs write one without a text.
+                if (point.Text is { Length: > 0 } text)
                 {
                     labels[index] = text;
                 }

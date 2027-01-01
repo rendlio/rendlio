@@ -1017,6 +1017,24 @@ public sealed class ChartReaderTests
         uncached.ShouldNotBeNull().PlotArea.Plots[0].Series[0].Name.ShouldBeNull();
     }
 
+    /// <summary>A category whose cell holds one blank has a name, and the markup around it has none.</summary>
+    [Fact]
+    public void A_blank_is_a_name_and_an_empty_point_is_none()
+    {
+        ChartSpace model = ChartRun.Model(Wrap("""
+            <c:plotArea><c:barChart><c:ser><c:cat><c:strRef><c:f>S!$A$1:$A$3</c:f><c:strCache>
+            <c:ptCount val="3"/>
+            <c:pt idx="0"><c:v>Ann</c:v></c:pt>
+            <c:pt idx="1"><c:v> </c:v></c:pt>
+            <c:pt idx="2"><c:v></c:v></c:pt>
+            </c:strCache></c:strRef></c:cat></c:ser></c:barChart></c:plotArea>
+            """)).ShouldNotBeNull();
+
+        DataRef names = model.PlotArea.Plots[0].Series[0].Categories.ShouldNotBeNull();
+        names.Points.Select(static point => point.Text).ShouldBe(["Ann", " ", string.Empty]);
+        CategoryLabels.Of(model.PlotArea.Plots[0].Series, 3, static (_, _) => string.Empty).Counted(1).ShouldBe((3, 2));
+    }
+
     [Fact]
     public void A_data_point_carries_its_own_fill_and_explosion()
     {
