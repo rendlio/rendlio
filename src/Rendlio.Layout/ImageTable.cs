@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Rendlio.Ir;
@@ -67,6 +68,9 @@ internal sealed class ImageTable
 
     /// <summary>The edited payloads this document's pictures share: one per part and edit.</summary>
     internal PictureEdits Edits { get; }
+
+    /// <summary>What the frames of this document were painted as whose pixels were made here, for the next one like them.</summary>
+    internal Dictionary<FrameLook, ImmutableArray<ShapePaintOp>> Looks { get; } = [];
 
     /// <summary>The entries so far, in id order.</summary>
     internal IReadOnlyList<IrImage> Images => _images;

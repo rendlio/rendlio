@@ -667,10 +667,10 @@
     },
     {
       "path": "spec/fixtures/IMG/picture-looks/input.xlsx",
-      "sha256": "eb7e38c7559ce3686ad33ad397d86bcad38181fd129f358b6f65c6caa2632a28",
+      "sha256": "11a4dd6a46c6e2e0605dfac08944b38d33dc9bd8c2699f82efc4594502a61598",
       "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/IMG/picture-looks/README.md §Excel verdict — ninety-seven pictures and shapes filled with one, turned, cut, framed, tiled and with effects, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
+      "evidence": "spec/fixtures/IMG/picture-looks/README.md §Excel verdict — one hundred and thirteen pictures and shapes filled with one, turned, cut, framed, tiled and with effects, written by tools/oracle-probe/fs19-looks.py. Probed with the probe verb and Excel opened it; its own PDF export is what the page pictures beside the workbook are made of.",
       "excelBuild": "16.0.20625"
     },
     {

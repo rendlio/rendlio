@@ -27,7 +27,8 @@ public sealed class LooksConversionTests
 {
     /// <summary>
     /// Frames that look the same and differ by more than their sheet's bound: a wide blur, whose tail is not quite a
-    /// Gaussian's, and dashes and tiles that begin half a pixel further on. The lid of a can and the tiles of a whole
+    /// Gaussian's, dashes and tiles that begin half a pixel further on, and the shadow and the glow of dashes, which Excel
+    /// does not lay quite where the dashes themselves are. The lid of a can and the tiles of a whole
     /// group stand otherwise in Excel, which FS-19 §4 says.
     /// </summary>
     private static readonly Dictionary<string, double> Wider = new(StringComparer.Ordinal)
@@ -41,6 +42,12 @@ public sealed class LooksConversionTests
         ["Effects/soft and shadow"] = 6.3,
         ["Fills/tiles half as large"] = 5.9,
         ["Fills/tiles moved"] = 5.4,
+        ["Parts/soft and glow"] = 6.3,
+        ["Parts/soft and inner"] = 5.9,
+        ["Parts/round dots and their shadow"] = 5.6,
+        ["Parts/round dots and their glow"] = 13.5,
+        ["Parts/round dashes and their shadow"] = 18.6,
+        ["Parts/square dots of a pattern"] = 7.4,
         ["Shadows/blur 20"] = 3.3,
         ["Shared/group, pattern"] = 15.2,
         ["Shared/shape in can"] = 7.8,
@@ -61,6 +68,7 @@ public sealed class LooksConversionTests
     [InlineData("IMG/picture-looks", "Cut", 3.2)]
     [InlineData("IMG/picture-looks", "Effects", 4.2)]
     [InlineData("IMG/picture-looks", "Fills", 4.5)]
+    [InlineData("IMG/picture-looks", "Parts", 3.6)]
     [InlineData("LAY/shape-looks", "Shadows", 2.0)]
     [InlineData("LAY/shape-looks", "Glows", 5.0)]
     [InlineData("LAY/shape-looks", "Reflections", 3.0)]

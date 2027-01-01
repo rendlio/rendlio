@@ -131,18 +131,13 @@ internal sealed record GeometryPathCommand(GeometryCommand Command, ImmutableArr
 /// <param name="Height"><c>@h</c>, the maximum y, or <c>0</c> when absent.</param>
 /// <param name="Fill"><c>@fill</c>, defaulted to <see cref="GeometryPathFill.Norm"/>.</param>
 /// <param name="Stroke"><c>@stroke</c>, defaulted to <see langword="true"/>.</param>
-/// <param name="ExtrusionOk"><c>@extrusionOk</c>, defaulted to <see langword="false"/>.</param>
+/// <param name="ExtrusionOk"><c>@extrusionOk</c>, defaulted to <see langword="true"/>.</param>
 /// <param name="Commands">The commands, in document order.</param>
 /// <remarks>
-/// <b><c>ExtrusionOk</c> is carried and read by nothing.</b> FS-19 §6 draws no 3-D at all, so the
-/// attribute has no consumer in this engine; it is transcribed because FS-19 §2.1 lists it, and
-/// because the asset is a projection of the attachment rather than of what this module happens to
-/// use. Its default is the one place the standard's prose and its own schema disagree: §20.1.9.15
+/// <b><c>ExtrusionOk</c> says where the line of a picture runs</b> that is cut to the path (FS-03 §14.2); FS-19 §6
+/// draws no 3-D. Its default is the one place the standard's prose and its own schema disagree: §20.1.9.15
 /// says "If this attribute is omitted then a value of 0, or false is assumed" while
-/// <c>CT_Path2D</c> declares <c>default="true"</c>. The prose's is taken, because FS-19 §2.1's own
-/// example shape writes <c>false</c>, and because nothing here reads it either way — the
-/// discrepancy is recorded in <c>docs/adr/021-preset-geometry-transcription.md</c> rather than
-/// resolved, since resolving it would be a decision about a value with no consumer.
+/// <c>CT_Path2D</c> declares <c>default="true"</c>. Excel goes by the schema (measured, FS-03 §14.2).
 /// </remarks>
 internal sealed record GeometryPath(
     int Width,
@@ -527,7 +522,7 @@ internal sealed class PresetGeometryAsset
                 OptionalNonNegativeInt(path, "h", origin, pathWhere),
                 ReadFillMode(path, origin, pathWhere),
                 OptionalBool(path, "stroke", origin, pathWhere, @default: true),
-                OptionalBool(path, "extrusionOk", origin, pathWhere, @default: false),
+                OptionalBool(path, "extrusionOk", origin, pathWhere, @default: true),
                 ReadCommands(path, origin, pathWhere)));
             index++;
         }

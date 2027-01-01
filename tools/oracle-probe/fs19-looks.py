@@ -131,6 +131,13 @@ def path(points, close=True, grid=(100, 100)):
     return custom('<a:path w="%d" h="%d">%s%s</a:path>' % (*grid, steps, "<a:close/>" if close else ""))
 
 
+def run(points, more="", close=True):
+    """One path of several, on a grid of its own."""
+    steps = "".join('<a:%s><a:pt x="%s" y="%s"/></a:%s>' % (word, x, y, word)
+                    for word, (x, y) in zip(["moveTo"] + ["lnTo"] * len(points), points))
+    return '<a:path w="100" h="100"%s>%s%s</a:path>' % (more, steps, "<a:close/>" if close else "")
+
+
 def custom(paths, guides="", rect='<a:rect l="0" t="0" r="r" b="b"/>'):
     return ('<a:custGeom><a:avLst/><a:gdLst>%s</a:gdLst><a:ahLst/><a:cxnLst/>%s<a:pathLst>%s</a:pathLst></a:custGeom>' % (guides, rect, paths))
 
@@ -280,7 +287,27 @@ def picture_looks():
     fill("tiles flipH", tile(), image=4, xfrm=' flipH="1"')
     fill("tiles crop", tile(), image=4, crop='<a:srcRect l="50000"/>')
     fill("shadow", whole, line=NO_LINE + effects(shadow(3, 5)))
-    return [turned, cut, lit, fills]
+
+    # Where the line runs on each path of an outline, what a soft edge does to the other effects, lines of dots, a cut tile.
+    parts = Board("Parts", 4, (118, 88), (80, 50), (30, 26))
+    house, bar = [(0, 40), (50, 0), (100, 40), (100, 100), (0, 100)], [(20, 60), (80, 60)]
+    left, right = [(0, 0), (45, 0), (45, 100), (0, 100)], [(55, 0), (100, 0), (100, 100), (55, 100)]
+    for name in ("can", "cube", "smileyFace", "borderCallout1", "upArrow"):
+        parts.pic(name, geometry=name, look=thick(4))
+    parts.pic("one part extruded", geometry=custom(run(left) + run(right, ' extrusionOk="0"')), look=thick(4))
+    parts.pic("a crease", geometry=custom(run(house, ' stroke="0"') + run(bar, ' fill="none" extrusionOk="0"', close=False)), look=thick(4))
+    parts.pic("a pointer beyond", geometry=custom(run(house) + run([(-15, 50), (60, 50)], ' fill="none"', close=False)), look=thick(4))
+    parts.pic("soft and glow", look=effects(glow(9, 60000), soft(9)))
+    parts.pic("soft and inner", look=effects(inner(8, 6, alpha=50000), soft(8)))
+    parts.pic("soft, a moon and glow", geometry="moon", look=effects(glow(8), soft(5)))
+    # On an outline that begins at its highest corner, as Excel's line about a picture does: the dots stand at the same places.
+    leaning, dots, dashes = custom(run([(0, 0), (100, 12), (92, 100), (8, 88)])), *('<a:prstDash val="%s"/>' % kind for kind in ("sysDot", "sysDash"))
+    parts.pic("round dots and their shadow", geometry=leaning, look=thick(8, more=dots, attributes=' cap="rnd"') + effects(shadow(1, 16)))
+    parts.pic("round dots and their glow", geometry=leaning, look=thick(8, more=dots, attributes=' cap="rnd"') + effects(glow(4)))
+    parts.pic("round dashes and their shadow", geometry=leaning, look=thick(8, more=dashes, attributes=' cap="rnd"') + effects(shadow(1, 16)))
+    parts.pic("square dots of a pattern", geometry=leaning, look=within(8, pattern("lgCheck"), dots, ' cap="sq"'))
+    parts.pic("tiles crop", image=4, crop='<a:srcRect l="12500" r="12500"/>', mode=tile())
+    return [turned, cut, lit, fills, parts]
 
 
 def tile(tx=0, ty=0, sx=100000, sy=100000, flip="none", algn="tl"):

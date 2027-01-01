@@ -1,7 +1,11 @@
+using System.Globalization;
 using Rendlio.Ir;
 using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
+using ModelGeometryPath = Rendlio.Model.GeometryPath;
+using ModelShapeFill = Rendlio.Model.ShapeFill;
+using ModelShapeLine = Rendlio.Model.ShapeLine;
 
 namespace Rendlio.Layout.Tests;
 
@@ -741,6 +745,69 @@ public sealed class PictureFramePainterTests : IDisposable
     }
 
     /// <summary>
+    /// The line about a picture stands outside of a path that may be extruded, as every path may that does not say
+    /// otherwise, and on the edge of one that may not, as a shape's line does.
+    /// </summary>
+    [Fact]
+    public void The_line_about_a_picture_stands_outside_of_the_paths_that_may_be_extruded()
+    {
+        ModelShapeLine line = ModelShapeLine.Empty with { Width = 50_800, Fill = new ModelShapeFill.Solid(ShapeColor.Of(Rgba.Black)) };
+        ShapeFramePlan plan = Planned(
+            new PictureLook(Paths(Box(0, 40), Box(60, 100) with { ExtrusionOk = false })) { Line = line });
+
+        plan.Ops.OfType<ShapeStrokeOp>().Select(Extent).ShouldBe(
+            [(SheetRect.X - 2.0, SheetRect.X + 45.0 + 2.0), (SheetRect.X + 67.5, SheetRect.X + 112.5)]);
+
+        // A preset's paths, too: a rectangle's says nothing, and the edges of a can say that they are not.
+        Extent(Preset("rect")).ShouldBe((SheetRect.X - 2.0, SheetRect.X + SheetRect.W + 2.0));
+        (double left, double right) = Extent(Preset("can"));
+        left.ShouldBe(SheetRect.X, 1e-9);
+        right.ShouldBe(SheetRect.X + SheetRect.W, 1e-9);
+
+        ShapeStrokeOp Preset(string name) =>
+            Planned(new PictureLook(new ShapeGeometry.Preset(name, [])) { Line = line }).Ops.OfType<ShapeStrokeOp>().ShouldHaveSingleItem();
+
+        static (double Left, double Right) Extent(ShapeStrokeOp op)
+        {
+            double[] across = [.. op.Segments.Where(static to => to.Cmd != 'Z').Select(static to => to.Args[^2])];
+            return (across.Min(), across.Max());
+        }
+    }
+
+    /// <summary>A picture is spread over the paths that are filled: a pointer beside them takes nothing of it.</summary>
+    [Fact]
+    public void A_picture_is_spread_over_the_paths_that_are_filled()
+    {
+        ShapeFramePlan plan = Planned(new PictureLook(Paths(
+            Box(0, 100),
+            Box(-100, 50) with { Fill = PathFillMode.None })));
+
+        ShapePictureOp picture = plan.Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+        Column(picture, 1.0).ShouldBeInRange(0, 1);
+        Column(picture, 56.0).ShouldBeInRange(39, 40);
+        Column(picture, 111.5).ShouldBeInRange(78, 79);
+    }
+
+    /// <summary>
+    /// What a crop leaves of a tile is as large as the whole picture: sixty points here for forty columns, and thirty for
+    /// twenty rows.
+    /// </summary>
+    [Fact]
+    public void A_cropped_tile_has_the_size_of_the_whole_picture()
+    {
+        ShapeFramePlan plan = Planned(new PictureLook(Tile: new BlipTile()), new PictureCrop(50_000, 50_000, 0, 0));
+
+        ShapePictureOp picture = plan.Ops.ShouldHaveSingleItem().ShouldBeOfType<ShapePictureOp>();
+        Column(picture, 1.5).ShouldBeInRange(40, 42);
+        Column(picture, 30.0).ShouldBeInRange(59, 61);
+        Column(picture, 58.5).ShouldBeInRange(78, 79);
+        Column(picture, 61.5).ShouldBeInRange(40, 42);
+        Row(picture, 15.0).ShouldBeInRange(29, 31);
+        Row(picture, 29.0).ShouldBeInRange(38, 39);
+        Row(picture, 31.0).ShouldBeInRange(20, 21);
+    }
+
+    /// <summary>
     /// The three cases <see cref="DrawingLayer"/> decides before it asks for a plan, each graded as
     /// itself — with a picture that does not print graded as one whatever its anchor says, and a
     /// hidden one graded as hidden first.
@@ -968,6 +1035,48 @@ public sealed class PictureFramePainterTests : IDisposable
         int at = ((y * image.Width) + x) * 3;
         return (image.Rgb[at], image.Rgb[at + 1]);
     }
+
+    /// <summary>A picture of 80 by 40 pixels, sixty points wide, in the frame and the look given.</summary>
+    private ShapeFramePlan Planned(PictureLook look, PictureCrop? crop = null) => PictureFramePainter.Plan(
+            Picture() with { Constructs = new PictureConstructs([]) { Look = look }, Crop = crop },
+            SheetRect,
+            Where,
+            Sources(new ImageTable(MediaSized(PngPart, 80, 40))),
+            LayoutReport.Builder())
+        .ShouldBeOfType<ShapeFramePlan>();
+
+    /// <summary>Which column of the picture is painted so many points from the frame's left edge.</summary>
+    private static int Column(ShapePictureOp picture, double fromLeft)
+    {
+        DecodedImage image = Decoded(((PictureFramePlan)picture.Picture).Image.Bytes.ToArray());
+        return Pixel(image, (int)((SheetRect.X + fromLeft - picture.Box.X) * image.Width / picture.Box.W), image.Height / 2).Column;
+    }
+
+    /// <summary>Which row of it so many points from the frame's upper edge.</summary>
+    private static int Row(ShapePictureOp picture, double fromTop)
+    {
+        DecodedImage image = Decoded(((PictureFramePlan)picture.Picture).Image.Bytes.ToArray());
+        return Pixel(image, 0, (int)((SheetRect.Y + fromTop - picture.Box.Y) * image.Height / picture.Box.H)).Row;
+    }
+
+    private static ShapeGeometry.Custom Paths(params ModelGeometryPath[] paths) => new([], [], null, paths);
+
+    /// <summary>A rectangle from the top to the bottom of the frame, between two hundredths of its width.</summary>
+    private static ModelGeometryPath Box(int left, int right) => new(
+        100,
+        100,
+        PathFillMode.Normal,
+        Stroke: true,
+        ExtrusionOk: true,
+        [
+            new PathCommand(PathCommandKind.MoveTo, "moveTo", [Number(left), "0"]),
+            new PathCommand(PathCommandKind.LineTo, "lnTo", [Number(right), "0"]),
+            new PathCommand(PathCommandKind.LineTo, "lnTo", [Number(right), "100"]),
+            new PathCommand(PathCommandKind.LineTo, "lnTo", [Number(left), "100"]),
+            new PathCommand(PathCommandKind.Close, "close", []),
+        ]);
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>One anchored picture embedding the PNG part, or the source and part given.</summary>
     private static DrawingFrame Picture(PictureSource source = PictureSource.Embedded, string? part = PngPart) => new(

@@ -16,7 +16,7 @@ public sealed class LooksReportTests
     private const string NoFill = "<a:noFill/>";
     private const string Shadow = """<a:outerShdw blurRad="50800" dist="50800" dir="2700000"><a:srgbClr val="000000"/></a:outerShdw>""";
     private const string Mirror = """<a:reflection stA="50000" endPos="50000" sy="-100000" algn="bl" rotWithShape="0"/>""";
-    private const string Words = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Text</a:t></a:r></a:p></xdr:txBody>";
+    private const string Words = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\"><a:latin typeface=\"Arial\"/></a:rPr><a:t>Text</a:t></a:r></a:p></xdr:txBody>";
     private const string Whole = "<a:stretch><a:fillRect/></a:stretch>";
 
     /// <summary>
@@ -121,14 +121,14 @@ public sealed class LooksReportTests
 
     /// <summary>
     /// The pixels of effects are counted over the workbook, before they are painted: a file of a few kilobytes that
-    /// asks for more ends at the limit, as with its edited pictures.
+    /// asks for more ends at the limit, as with its edited pictures. No two of its shapes are the same.
     /// </summary>
     [Fact]
     public void A_sheet_full_of_shadows_ends_at_the_limit_on_edited_pixels()
     {
         const string large = "3000000";
-        string shapes = string.Concat(Enumerable.Repeat(
-            Shape(Solid + """<a:effectLst><a:innerShdw blurRad="12700" dist="12700"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>"""), 12));
+        string shapes = string.Concat(Enumerable.Range(12_700, 12).Select(static distance =>
+            Shape(Solid + $"""<a:effectLst><a:innerShdw blurRad="12700" dist="{distance}"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>""")));
         string group = $"""<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{large}" cy="{large}"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm></xdr:grpSpPr>{shapes}</xdr:grpSp>""";
 
         using ConversionRunResult run = HostileWorkbookTests.Convert(
@@ -141,8 +141,11 @@ public sealed class LooksReportTests
 
     private const string Sheet = """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rId1"/>""";
 
+    /// <summary>A font that has a stand-in as wide as itself, so that nothing but the look can be an approximation.</summary>
+    private const string Styles = """<fonts><font><name val="Arial"/></font></fonts><cellXfs><xf/></cellXfs>""";
+
     private static ConversionRunResult Convert(string frame, string size = "1270000", bool emitIr = false) =>
-        HostileWorkbookTests.Convert(Sheet, drawing: Anchor(frame, size), emitIr: emitIr, picture: Picture());
+        HostileWorkbookTests.Convert(Sheet, Styles, drawing: Anchor(frame, size), emitIr: emitIr, picture: Picture());
 
     private static string Anchor(string frame, string size) =>
         $"""<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="{size}" cy="{size}"/>{frame}<xdr:clientData/></xdr:absoluteAnchor>""";

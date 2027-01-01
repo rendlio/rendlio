@@ -4,7 +4,8 @@ namespace Rendlio.Layout;
 
 /// <summary>
 /// The workbook-total budget of FS-12 §5's <c>RENDLIO_MAX_EDITED_PIXELS</c> (W8115): the pixels
-/// <see cref="PictureEdits"/> writes again, each edit charged before its picture is read.
+/// <see cref="PictureEdits"/> writes again, each edit charged before its picture is read, and those a frame is
+/// painted with.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,6 +21,10 @@ namespace Rendlio.Layout;
 /// more payload of that size, and counts like any other.
 /// </para>
 /// <para>
+/// <b>Nor is the first reading of a picture that a frame is painted with</b>, for the same reason: the file bounds
+/// how many there are. One that <see cref="RasterMemory"/> has let go of is read again and counts whole.
+/// </para>
+/// <para>
 /// <b>Not graceful</b>, for <see cref="PageBudget"/>'s reason and in its shape: the document would be short
 /// of pictures nobody could name, so the run ends at exit 4.
 /// </para>
@@ -30,8 +35,8 @@ internal sealed class EditBudget(long limit)
     /// <summary>The pixels charged so far.</summary>
     internal long Charged { get; private set; }
 
-    /// <summary>Adds one edit's pixels to the workbook's, before the edit is made.</summary>
-    /// <param name="pixels">How many it keeps.</param>
+    /// <summary>Adds the pixels of one edit, one reading or one painting to the workbook's, before it is made.</summary>
+    /// <param name="pixels">How many it keeps, reads or paints.</param>
     /// <exception cref="ResourceLimitException">The total passes the cap: W8115, exit 4.</exception>
     internal void Charge(long pixels)
     {

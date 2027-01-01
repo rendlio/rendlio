@@ -1009,16 +1009,20 @@ An SVG picture — one whose blip carries an `asvg:svgBlip` — is drawn through
 `xdr:spPr` and `xdr:style` of an `xdr:pic` are the two types a shape has (ECMA-376 Part 1 §20.1.2.2.35, §20.5.2.36), and
 Excel prints them as it prints a shape's: FS-19 §2 states the outlines, §4 the fills, §5 the lines and §6 the effects,
 and only what differs for a picture stands here. Read on 2026-12-31 off Excel's own export (16.0 build 20625,
-`tools/oracle-probe/fs19-looks.py`, sheets "Turned", "Cut", "Effects" and "Fills" of `IMG/picture-looks`, whose Excel pages lie
-beside the workbook).
+`tools/oracle-probe/fs19-looks.py`, sheets "Turned", "Cut", "Effects", "Fills" and "Parts" of `IMG/picture-looks`, whose Excel
+pages lie beside the workbook).
 
 - **A turn is a turn of the pixels about the middle of the frame**, by any angle and after the mirrors. Beside the
   turned picture the page shows what is under it. In a group the group's own turn and mirrors come on top (FS-19 §9.1).
 - **The outline cuts the picture.** The picture is spread over the bounds of the *outline*, not of the frame: over
-  the box of a `wedgeRectCallout` with its tail. An open path cuts like a closed one.
+  the box of a `wedgeRectCallout` with its tail. An open path cuts like a closed one. Only the paths that are filled
+  count: the pointer of a `borderCallout1` is a path with `fill="none"` and takes nothing of the picture.
 - **The line lies outside of the outline, whole**: a line of 6 pt begins at the edge of the picture and ends 6 pt
   beyond it, and covers nothing of the picture. Its corners are those of a stroke along a path half its width outside
-  of the outline, and `@algn` changes nothing. `cap`, `dash` and `join` are FS-19 §5's.
+  of the outline, and `@algn` changes nothing. `cap`, `dash` and `join` are FS-19 §5's. **Along a path that states
+  `extrusionOk="false"` the line lies on the edge instead,** half of it on either side, as a shape's does: the edges and
+  creases of `can`, `cube` and `smileyFace`, the pointer of a callout. A path that states nothing may be extruded, and its
+  line lies outside; a freeform's paths go by the same rule.
 - **The fill lies behind the picture** and is seen where the picture lets it through: at its transparent pixels, beside
   a crop that reaches past the raster, and beside a stated `a:fillRect`.
 - **A stated `a:fillRect`** sets the picture in from each side by that share of the outline's bounds, or out over it
@@ -1034,9 +1038,10 @@ beside the workbook).
 with an alpha channel, the shadow, the glow and the reflection another each, and the line and the fill are paths. The
 payload has as many pixels as the source has under it, or a whole multiple of them where that is fewer than 200 to the
 inch, and never more than 240 to the inch; an effect has fewer, because it has no edge. A picture that is not cut and
-not turned past a right angle keeps its own payload (§14.1), whatever its line and its effects. Every pixel painted
-counts against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5, W8115) before it is painted. Coordinates and pixels are a function of the file
-alone (FS-00 §3 R4): the arithmetic uses no function of the platform's.
+not turned past a right angle keeps its own payload (§14.1), whatever its line and its effects. A frame that looks as an
+earlier one does at the same place of its sheet is not painted again: the logo of every sheet is one payload. Every pixel
+painted counts against `RENDLIO_MAX_EDITED_PIXELS` (FS-12 §5, W8115) before it is painted. Coordinates and pixels are a
+function of the file alone (FS-00 §3 R4): the arithmetic uses no function of the platform's.
 
 **What is reported.** All of this is `rendered`. `approximated` with a **W3023** that names it: `a:effectLst` where it holds an
 effect without a rule, `a:scene3d`, `a:sp3d`, and an outline that cannot be evaluated or is of a preset FS-19 does not

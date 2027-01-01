@@ -23,7 +23,11 @@ internal sealed class PictureSampler : InkSource
     /// <summary>How many times each side of a target pixel is asked where more than one source pixel lies under it.</summary>
     private const int Asked = 4;
 
-    private readonly DecodedImage _pixels;
+    // The picture itself, or the samples of a part that are not read yet: one of the two.
+    private readonly DecodedImage? _pixels;
+    private readonly PictureSamples? _part;
+    private readonly int _width;
+    private readonly int _height;
     private readonly PictureEdge _edge;
 
     // From the sheet to the picture's columns and rows.
@@ -34,8 +38,31 @@ internal sealed class PictureSampler : InkSource
     /// <param name="edge">How it goes on beyond its edges.</param>
     /// <param name="toSheet">What takes a column and a row of it to the sheet.</param>
     internal PictureSampler(DecodedImage pixels, PictureEdge edge, ShapeTransform toSheet)
+        : this(pixels, null, pixels.Width, pixels.Height, edge, toSheet)
+    {
+    }
+
+    /// <summary>Makes the sampler of a part's picture, which is read when it is painted (<see cref="For"/>).</summary>
+    /// <param name="part">Its samples.</param>
+    /// <param name="edge">How it goes on beyond its edges.</param>
+    /// <param name="toSheet">What takes a column and a row of it to the sheet.</param>
+    internal PictureSampler(PictureSamples part, PictureEdge edge, ShapeTransform toSheet)
+        : this(null, part, part.Width, part.Height, edge, toSheet)
+    {
+    }
+
+    private PictureSampler(
+        DecodedImage? pixels,
+        PictureSamples? part,
+        int width,
+        int height,
+        PictureEdge edge,
+        ShapeTransform toSheet)
     {
         _pixels = pixels;
+        _part = part;
+        _width = width;
+        _height = height;
         _edge = edge;
         _fromSheet = toSheet.Inverse() ?? default;
         IsDrawn = toSheet.Inverse() is not null;
@@ -58,27 +85,46 @@ internal sealed class PictureSampler : InkSource
     private ShapeTransform ToSheet { get; }
 
     /// <inheritdoc/>
-    internal override InkSource Moved(ShapeTransform by) => new PictureSampler(_pixels, _edge, ShapeTransform.Compose(by, ToSheet));
+    internal override InkSource Moved(ShapeTransform by) =>
+        new PictureSampler(_pixels, _part, _width, _height, _edge, ShapeTransform.Compose(by, ToSheet));
+
+    /// <inheritdoc/>
+    internal override bool Describe(BinaryWriter to)
+    {
+        to.Write(_part?.Name ?? string.Empty);
+        if (_pixels is { } pixels)
+        {
+            to.Write(_width);
+            to.Write(_height);
+            to.Write(pixels.Rgb);
+            to.Write(pixels.Alpha is not null);
+            to.Write(pixels.Alpha ?? []);
+        }
+
+        to.Write((int)_edge);
+        FrameLook.Describe(to, ToSheet);
+        return true;
+    }
 
     /// <summary>
     /// The same picture with so few pixels that no two of them lie under a quarter of a target pixel: the mean of
     /// each block of them.
     /// </summary>
     /// <param name="perPoint">The target's pixels on a point.</param>
-    /// <returns>This sampler where nothing has to be put together.</returns>
+    /// <returns>This sampler where nothing has to be read or put together.</returns>
     internal override InkSource For(double perPoint)
     {
-        int across = Blocks(_fromSheet.A, _fromSheet.C, _pixels.Width, perPoint);
-        int down = Blocks(_fromSheet.B, _fromSheet.D, _pixels.Height, perPoint);
-        if (across == _pixels.Width && down == _pixels.Height)
+        int across = Blocks(_fromSheet.A, _fromSheet.C, _width, perPoint);
+        int down = Blocks(_fromSheet.B, _fromSheet.D, _height, perPoint);
+        if (_pixels is not null && across == _width && down == _height)
         {
             return this;
         }
 
-        double wide = (double)_pixels.Width / across;
-        double high = (double)_pixels.Height / down;
+        double wide = (double)_width / across;
+        double high = (double)_height / down;
         return new PictureSampler(
-            InkCanvas.Reduced(_pixels, across, down),
+            _part?.Reduced(across, down) ?? InkCanvas.Reduced(_pixels!, across, down),
             _edge,
             ShapeTransform.Compose(ToSheet, new ShapeTransform(wide, 0.0, 0.0, high, 0.0, 0.0)));
     }
@@ -131,23 +177,24 @@ internal sealed class PictureSampler : InkSource
 
         switch (_edge)
         {
-            case PictureEdge.Paper when u < 0.0 || v < 0.0 || u >= _pixels.Width || v >= _pixels.Height:
+            case PictureEdge.Paper when u < 0.0 || v < 0.0 || u >= _width || v >= _height:
                 return default;
 
             case PictureEdge.Repeated:
-                u -= Math.Floor(u / _pixels.Width) * _pixels.Width;
-                v -= Math.Floor(v / _pixels.Height) * _pixels.Height;
+                u -= Math.Floor(u / _width) * _width;
+                v -= Math.Floor(v / _height) * _height;
                 break;
 
             default:
                 break;
         }
 
-        int column = (int)Math.Clamp(u, 0.0, _pixels.Width - 1);
-        int row = (int)Math.Clamp(v, 0.0, _pixels.Height - 1);
-        int at = (row * _pixels.Width) + column;
+        int column = (int)Math.Clamp(u, 0.0, _width - 1);
+        int row = (int)Math.Clamp(v, 0.0, _height - 1);
+        int at = (row * _width) + column;
+        byte[] rgb = _pixels!.Rgb;
         float alpha = _pixels.Alpha is { } plane ? plane[at] / 255.0f : 1.0f;
-        return (_pixels.Rgb[at * 3] * alpha, _pixels.Rgb[(at * 3) + 1] * alpha, _pixels.Rgb[(at * 3) + 2] * alpha, alpha);
+        return (rgb[at * 3] * alpha, rgb[(at * 3) + 1] * alpha, rgb[(at * 3) + 2] * alpha, alpha);
     }
 }
 

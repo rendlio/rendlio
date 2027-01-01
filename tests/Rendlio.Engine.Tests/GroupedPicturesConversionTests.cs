@@ -26,10 +26,10 @@ public sealed class GroupedPicturesConversionTests
     private const int Dpi = 150;
 
     /// <summary>
-    /// The pixels the fixture's edits keep: five whole rasters mirrored or turned, and a 16 × 16 crop.
-    /// The unedited and the hidden picture cost nothing.
+    /// The pixels the fixture's edits keep: four whole rasters mirrored or turned, and a 16 × 16 crop.
+    /// The unedited and the hidden picture cost nothing, nor does reading the tilted one.
     /// </summary>
-    private const long EditedPixels = (5 * 64 * 32) + (16 * 16);
+    private const long EditedPixels = (4 * 64 * 32) + (16 * 16);
 
     /// <summary>
     /// The pixels the tilted picture is drawn with, which a diagnose does not draw: 136.8 × 115.1 pt at 225

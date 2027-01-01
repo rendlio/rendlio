@@ -59,7 +59,7 @@ internal static class PresetGeometryTable
                 0,
                 GeometryPathFill.Norm,
                 Stroke: true,
-                ExtrusionOk: false,
+                ExtrusionOk: true,
                 [
                     new(GeometryCommand.MoveTo, ["l", "y2"]),
                     new(GeometryCommand.LnTo, ["hc", "t"]),

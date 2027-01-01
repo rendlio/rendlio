@@ -134,7 +134,7 @@ internal sealed partial class ShapeFramePainter
 
             _ops.Add(new ShapePictureOp(plan, plan.SheetRect) { Ink = ink });
         }
-        else if (PathBounds.TryMeasure(local, out IrRect bounds))
+        else if (PathBounds.TryMeasure(Filled(local), out IrRect bounds))
         {
             if (Sampler(image, crop, recolour, look.Tile, look.FillRect, bounds, box.Place) is not { } sampler)
             {
@@ -146,7 +146,8 @@ internal sealed partial class ShapeFramePainter
 
         if (Stroke(look.Line is null ? null : look.Line with { Alignment = null }, look.Geometry, _where) is { } stroke)
         {
-            // Excel draws a picture's line outside of it: as far out as half its width, so that it covers nothing.
+            // Excel draws a picture's line outside of it: as far out as half its width, so that it covers nothing. Only
+            // along a path that says it is not extruded, a crease or a pointer, the line lies as a shape's does.
             List<ImmutableArray<IrPathSeg>> around = Around(placed);
             (uint? rgba, InkSource? source) = LineInk(
                 look.Line!.Fill, stroke, Around(local), around, box.Place, look.Geometry ?? WholeFrame, _where);
@@ -158,7 +159,7 @@ internal sealed partial class ShapeFramePainter
             List<ImmutableArray<IrPathSeg>> Around(ImmutableArray<ShapeSubpath> outline) =>
             [
                 .. outline.Where(static subpath => subpath.Stroke)
-                    .Select(subpath => Outset(subpath.Segments, stroke.WidthPt / 2.0)),
+                    .Select(subpath => subpath.Extruded ? Outset(subpath.Segments, stroke.WidthPt / 2.0) : subpath.Segments),
             ];
         }
 
@@ -285,7 +286,7 @@ internal sealed partial class ShapeFramePainter
                 bounds.H * ((double)WholePercentage - insets.Top - insets.Bottom) / WholePercentage)
             : bounds;
         var window = PictureWindow.Of(spread, crop, image);
-        DecodedImage? pixels = Pictures.Images.Edits.Samples(image, window.Window, recolour, Pictures.Governor, out bool firstRefusal);
+        PictureSamples? pixels = Pictures.Images.Edits.Samples(image, window.Window, recolour, Pictures.Governor, out bool firstRefusal);
         if (firstRefusal)
         {
             PictureFramePainter.WarnRefused(image, _report);
@@ -301,8 +302,10 @@ internal sealed partial class ShapeFramePainter
         if (tile is not null)
         {
             (double dotsX, double dotsY) = RasterDensity.Of(image.Bytes.Span);
-            double width = window.Window.Width * 72.0 / dotsX * tile.ScaleX / WholePercentage;
-            double height = window.Window.Height * 72.0 / dotsY * tile.ScaleY / WholePercentage;
+
+            // Measured: what a crop leaves is laid in the size of the whole picture.
+            double width = image.Width * 72.0 / dotsX * tile.ScaleX / WholePercentage;
+            double height = image.Height * 72.0 / dotsY * tile.ScaleY / WholePercentage;
             (double atX, double atY) = Anchor(bounds, tile.Alignment);
             (double onX, double onY) = Anchor(new IrRect(0.0, 0.0, width, height), tile.Alignment);
             lies = new IrRect(
@@ -475,10 +478,23 @@ internal sealed partial class ShapeFramePainter
         List<ShapePaintOp> framed = [.. _ops.Skip(first)];
         _ops.RemoveRange(first, framed.Count);
 
+        bool paints = effects.HasDrawn || framed.Exists(static op => op is ShapeSampledOp);
+        FrameLook? look = paints && FrameLook.DigestOf(framed) is { } ink
+            ? new FrameLook(ink, FrameLook.Colourless(effects), shadow, inner, glow, place, box, Scale)
+            : null;
+        if (look is { } asked && Pictures.Images.Looks.TryGetValue(asked, out ImmutableArray<ShapePaintOp> before))
+        {
+            _ops.AddRange(before);
+            return;
+        }
+
+        // The soft edge comes before all others (measured): it takes the inner shadow back with the fill it lies on, and
+        // the glow and the shadow are those of what it leaves.
+        bool softens = effects.SoftEdge is > 0;
         List<ShapePaintOp> drawn =
-            effects.SoftEdge is > 0 and { } soft && Softened(framed, soft / EmuPerPoint) is { } softened ? [softened] : framed;
+            softens && Softened(Shaded(framed), effects.SoftEdge!.Value / EmuPerPoint) is { } softened ? [softened] : framed;
         ShapePictureOp? around =
-            glow is { } light && effects.Glow!.Radius > 0 ? Glow(framed, light, effects.Glow.Radius / EmuPerPoint) : null;
+            glow is { } light && effects.Glow!.Radius > 0 ? Glow(drawn, light, effects.Glow.Radius / EmuPerPoint) : null;
 
         // The glow throws a shadow, too (measured).
         List<ShapePaintOp> painted = shadow is { } dark
@@ -489,14 +505,7 @@ internal sealed partial class ShapeFramePainter
             painted.Add(around);
         }
 
-        int own = painted.Count;
-        painted.AddRange(drawn);
-        if (inner is { } within && InnerShadow(effects.InnerShadow!, within, drawn, place, box) is { } inside)
-        {
-            int line = painted.FindIndex(own, IsLine);
-            painted.Insert(line < 0 ? painted.Count : line, inside);
-        }
-
+        painted.AddRange(softens ? drawn : Shaded(drawn));
         if (effects.Reflection is { } reflection && Reflected(reflection, painted, framed, place) is { } reflected)
         {
             painted.Insert(0, reflected);
@@ -504,17 +513,31 @@ internal sealed partial class ShapeFramePainter
 
         foreach (ShapePaintOp op in painted)
         {
-            // What the effects read of a picture is spent with them.
-            ShapePaintOp? done = op switch
-            {
-                ShapeSampledOp sampled => Baked(sampled),
-                ShapePictureOp { Ink: not null } picture => picture with { Ink = null },
-                _ => op,
-            };
+            // The page needs the payload alone. The pixels it was made from are ten times as large.
+            ShapePaintOp? done = op is ShapeSampledOp sampled ? Baked(sampled) : op;
             if (done is not null)
             {
-                _ops.Add(done);
+                _ops.Add(done is ShapePictureOp { Ink: not null } picture ? picture with { Ink = null } : done);
             }
+        }
+
+        if (look is { } made)
+        {
+            Pictures.Images.Looks.Add(made, [.. _ops.Skip(first)]);
+        }
+
+        // An inner shadow lies between the fill and the line.
+        List<ShapePaintOp> Shaded(List<ShapePaintOp> of)
+        {
+            if (inner is not { } within || InnerShadow(effects.InnerShadow!, within, of, place, box) is not { } inside)
+            {
+                return of;
+            }
+
+            int line = of.FindIndex(IsLine);
+            List<ShapePaintOp> shaded = [.. of];
+            shaded.Insert(line < 0 ? shaded.Count : line, inside);
+            return shaded;
         }
     }
 

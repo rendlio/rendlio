@@ -14,6 +14,10 @@ namespace Rendlio.Layout;
 /// </param>
 /// <param name="Fill">The path's <c>@fill</c>. A path other than <c>none</c> contributes to §4's fill.</param>
 /// <param name="Stroke">The path's <c>@stroke</c>. A path with it set contributes to §5's stroke.</param>
+/// <param name="Extruded">
+/// The path's <c>@extrusionOk</c>. The line of a picture that is cut to the outline stands outside of a path with it
+/// set, and on the edge of one without (FS-03 §14.2).
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>One of these per <c>a:path</c>, not per <c>M</c>.</b> <c>@fill</c> and <c>@stroke</c> are
@@ -33,7 +37,8 @@ namespace Rendlio.Layout;
 internal sealed record ShapeSubpath(
     ImmutableArray<IrPathSeg> Segments,
     GeometryPathFill Fill,
-    bool Stroke);
+    bool Stroke,
+    bool Extruded = true);
 
 /// <summary>
 /// FS-19 §2's geometry front: a preset name or a custom geometry, an adjust set and a box, turned
@@ -414,7 +419,7 @@ internal static class ShapeOutline
             return true;
         }
 
-        subpath = new ShapeSubpath(segments.ToImmutable(), path.Fill, path.Stroke);
+        subpath = new ShapeSubpath(segments.ToImmutable(), path.Fill, path.Stroke, path.ExtrusionOk);
         return true;
     }
 

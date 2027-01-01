@@ -25,6 +25,11 @@ internal abstract class InkSource
     /// <param name="by">What takes the sheet to itself.</param>
     internal abstract InkSource Moved(ShapeTransform by);
 
+    /// <summary>Writes down everything its colours follow from (<see cref="FrameLook"/>).</summary>
+    /// <param name="to">Where to.</param>
+    /// <returns>Whether it can: two gradients are never taken for the same.</returns>
+    internal virtual bool Describe(BinaryWriter to) => false;
+
     /// <summary>The colour of one target pixel, multiplied by its alpha.</summary>
     /// <param name="x">The sheet abscissa of the pixel's middle.</param>
     /// <param name="y">Its ordinate.</param>

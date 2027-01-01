@@ -15,9 +15,9 @@ public sealed class CutShapeTextTests
     public void A_page_has_only_the_texts_that_reach_it()
     {
         string rows = string.Concat(Enumerable.Range(1, 20).Select(static row => string.Create(
-            CultureInfo.InvariantCulture, $"""<row r="{row}"><c r="A{row}"><v>{row}</v></c></row>""")));
+            CultureInfo.InvariantCulture, $"""<row r="{row}" ht="14.4" customHeight="1"><c r="A{row}"><v>{row}</v></c></row>""")));
         using ConversionRunResult run = HostileWorkbookTests.Convert(
-            $"""<sheetData>{rows}</sheetData><rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing r:id="rId1"/>""",
+            $"""<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>{rows}</sheetData><rowBreaks count="1" manualBreakCount="1"><brk id="10" max="16383" man="1"/></rowBreaks><drawing r:id="rId1"/>""",
             drawing: Shape("over", 100, 100, 1) + Shape("under", 180, 40, 1) + Shape("runs", 130, 20, 6),
             emitIr: true);
 

@@ -160,12 +160,12 @@ is §8's, read off the shape rather than off the preset.
 
 **An attribute the attachment omits is omitted from the asset**, and §20.1.9.15's own defaults are
 applied by the reader: `@fill` "a value of `norm` is assumed", `@stroke` "a value of true is
-assumed", `@extrusionOk` "a value of 0, or false is assumed". That keeps the file a function of the
-attachment alone, which is what makes the digest `PresetGeometryAssetTests` holds it to mean
-anything. `@extrusionOk` is the one attribute whose default the standard's prose and its own
-`CT_Path2D` schema disagree about — the schema says `true` — and it is read by nothing here (§6
-draws no 3-D), so the prose's value is taken and the disagreement is recorded in ADR-021 rather than
-resolved.
+assumed". That keeps the file a function of the attachment alone, which is what makes the digest
+`PresetGeometryAssetTests` holds it to mean anything. `@extrusionOk` is the one attribute whose default the
+standard's prose — "a value of 0, or false is assumed" — and its own `CT_Path2D` schema disagree about. The
+schema says `true`, and Excel goes by it: the line about a picture lies outside of a path that states nothing
+(FS-03 §14.2, measured 2026-12-31, 16.0 build 20625). So the reader takes `true` (ADR-021). For a shape
+nothing depends on it: §6 draws no 3-D.
 
 **What is implemented.** RE-1162 phase 3 built the whole of this section as a pure library in
 `Rendlio.Layout`: the asset and its strict reader (`PresetGeometryAsset`, `PresetGeometryTable`),
@@ -711,7 +711,8 @@ sheet asks both.
   than the box; `a:srcRect` cuts it first, and `a:fillRect` sets it in from each side by that share of the bounds, or
   out over them where the share is negative. The outline cuts what is left.
 - **`a:tile`** lays the picture beside itself at its natural size: its pixels over the density its own file states, or
-  over 96 to the inch where it states none, times `@sx` and `@sy`. The first tile stands at `@algn`'s corner, side or
+  over 96 to the inch where it states none, times `@sx` and `@sy`. What `a:srcRect` leaves of it is laid in that same
+  size, the size of the *whole* picture (sheet "Parts"). The first tile stands at `@algn`'s corner, side or
   middle of the bounds, moved by `@tx` and `@ty` in points of the sheet. **`@flip` is read and does nothing**: Excel's
   export lays every tile the same way round.
 - **A fill that states neither** is tiled, from the top left.
@@ -852,6 +853,11 @@ length: `sysDash` at 3 pt is `[9 3]` with flat caps and `[6 6]` with round or sq
 dash as long as the line is wide, is `[0 12]`, a row of dots. Eleven patterns, the custom one among them,
 at all three caps (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-shapes.py`, sheet "Dashes").
 
+**A line that is painted as pixels has the same dashes and the same dots**: one with a gradient or a pattern, and the
+shadow, the glow and the soft edge of any line. Where along the outline they begin is another matter. Excel's pixels begin
+elsewhere than its plain line does, by up to half a pattern and by no rule found so far; ours begin where the plain line
+does (2026-12-31, 16.0 build 20625, `fs19-looks.py`, sheet "Parts" of `IMG/picture-looks`).
+
 ### 5.2 `ST_LineEndType` sizes
 
 Observed on Excel 16.0.20326.20144, 2026-12-03 —
@@ -949,8 +955,8 @@ A shape's or a picture's `a:effectLst` (ECMA-376 Part 1 §20.1.8.26) or, where i
 `a:effectStyleLst` entry its `effectRef` names, `phClr` replaced; an `a:effectLst` that is there and empty takes the
 style's away. The standard names the parameters and says nothing of what a blur is. Everything below is read off Excel's own
 export (2026-12-31, 16.0 build 20625, `tools/oracle-probe/fs19-looks.py`): the sheets "Shadows", "Glows" and "Reflections" of
-`LAY/shape-looks` and "Effects" of `IMG/picture-looks`, whose Excel pages lie beside the workbooks, and which a test holds
-ours against.
+`LAY/shape-looks` and "Effects" and "Parts" of `IMG/picture-looks`, whose Excel pages lie beside the workbooks, and which a
+test holds ours against.
 
 An effect is cast by **what the frame prints** — fill, line and picture, each with its own strength — and not by its
 outline: a shape without a fill throws the shadow of its line, a transparent pixel none.
@@ -968,7 +974,7 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
 - **Together:** the soft edge comes first of all. The shadow and the glow are those of the softened frame, and an inner shadow
   fades with the fill it lies on: beside a soft edge of 5 pt the horns of a `moon` give no glow, a line of 6 pt is gone and its
   glow with it, and an inner shadow at a distance of 4 pt is not to be seen (2026-12-31, 16.0 build 20625). A glow throws the
-  shadow, too. Ours does not follow for two of them yet: it makes the glow and the inner shadow as if there were no soft edge.
+  shadow, too.
 - **`rotWithShape`** absent or `1` turns and mirrors the direction, the scale and the lean with the shape; `0` keeps
   them those of the sheet, over the upright bounds of the turned shape.
 - **A group's own effects** are not its members': see below.

@@ -83,7 +83,7 @@ is a shape the file could plausibly acquire.
   `ST_AdjCoordinate` and `ST_AdjAngle` are each a union of a number and a guide name and only the
   evaluator can tell which one a token is.
 - **An omitted attribute means the standard's default**, applied by the reader and not written here:
-  `@fill` `norm`, `@stroke` `true`, `@extrusionOk` `false`, `@w`/`@h` absent (the shape
+  `@fill` `norm`, `@stroke` `true`, `@extrusionOk` `true` (ADR-021), `@w`/`@h` absent (the shape
   space, FS-19 §2.3 rule 3). This is what keeps the file a function of the source alone, and therefore what makes
   the digest worth pinning.
 - **`ahLst` and `cxnLst` are the only two children dropped** (FS-19 §2.1): an adjust handle is an

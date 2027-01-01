@@ -186,10 +186,10 @@ defects in the source that a later reader will otherwise re-discover.
 5. **Four built-in guides the definitions use are absent from §20.1.10.76's table** — `wd12`,
    `wd32`, `hd10`, `hd12`. FS-19 OPEN-28.
 6. **`extrusionOk`'s default is stated twice, differently.** §20.1.9.15's prose says *"a value of 0,
-   or false is assumed"*; `CT_Path2D` declares `default="true"`. Nothing in FS-19 reads the
-   attribute (§6 draws no 3-D), so the prose's value is taken, FS-19 §2.1's own example agrees with
-   it, and the discrepancy is recorded rather than resolved — resolving it would be a decision about
-   a value with no consumer.
+   or false is assumed"*; `CT_Path2D` declares `default="true"`. **The schema is right** (measured
+   2026-12-31, 16.0 build 20625): Excel draws the line about a picture outside of a path that may be
+   extruded and on the edge of one that may not (FS-03 §14.2), and it draws it outside of a path that
+   states nothing, in a preset and in a freeform. The reader takes `true`.
 7. **Three definitions have a guide with a value too many**: `circularArrow`, `leftCircularArrow` and
    `leftRightCircularArrow` write `+-` with four. They are transcribed as they stand, and the reader leaves the fourth
    out of account, as measured (FS-19 §2.3).
