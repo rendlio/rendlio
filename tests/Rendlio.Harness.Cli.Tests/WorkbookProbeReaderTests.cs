@@ -1349,6 +1349,7 @@ public sealed class WorkbookProbeReaderTests
         ["spec/fixtures/LAY/form-control-entries-legacy/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-control-entries/input.xlsx"] = "30625",
         ["spec/fixtures/LAY/form-controls/input.xlsx"] = "30625",
+        ["spec/fixtures/LAY/smartart/input.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/common.xlsx"] = "30625",
         ["spec/fixtures/PARSE/strict-form/input.xlsx"] = "30625",
         ["spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx"] = "30625",
@@ -1362,8 +1363,8 @@ public sealed class WorkbookProbeReaderTests
     /// <summary>The saves whose wrapper was taken out after Excel wrote them, by name.</summary>
     /// <remarks>
     /// The wrapper holds the folder a workbook was saved in, and
-    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c> and
-    /// <c>fs03-form-controls.ps1</c> take it out whole.
+    /// <c>tools/oracle-probe/fs11-format-eval-certify.ps1</c>, <c>fs01-strict-form.ps1</c>,
+    /// <c>fs03-form-controls.ps1</c> and <c>fs19-diagrams.py</c> take it out whole.
     /// So nothing drops in these, and they say nothing about FS-13 <c>OPEN-26</c>.
     /// </remarks>
     private static readonly HashSet<string> WrapperTakenOut = new(StringComparer.Ordinal)
@@ -1372,6 +1373,7 @@ public sealed class WorkbookProbeReaderTests
         "spec/fixtures/LAY/form-control-entries-legacy/input.xlsx",
         "spec/fixtures/LAY/form-control-entries/input.xlsx",
         "spec/fixtures/LAY/form-controls/input.xlsx",
+        "spec/fixtures/LAY/smartart/input.xlsx",
         "spec/fixtures/PARSE/strict-form/common.xlsx",
         "spec/fixtures/PARSE/strict-form/input.xlsx",
         "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
