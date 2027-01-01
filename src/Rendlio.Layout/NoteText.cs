@@ -52,7 +52,7 @@ internal sealed class NoteText
         ArgumentNullException.ThrowIfNull(font);
 
         // A sheet may hold a hundred thousand notes.
-        _governor?.Checkpoint(PipelineStage.Layout);
+        Checkpoint();
         PrintedText printed = Printed(scale, location);
         List<StyledRun> runs = [.. text.Runs.Select(run => CellFonts.Run(run.Text, font, colorOverride: null, run.Props))];
         List<List<StyledRun>> divided = CellLines.Lines(
@@ -80,6 +80,11 @@ internal sealed class NoteText
 
         return lines;
     }
+
+    /// <summary>Asks whether the conversion may go on.</summary>
+    /// <exception cref="ResourceLimitException">It has used up its time or its memory.</exception>
+    /// <exception cref="OperationCanceledException">It was called off.</exception>
+    internal void Checkpoint() => _governor?.Checkpoint(PipelineStage.Layout);
 
     /// <summary>The width of a text in one line, in points at 100 %.</summary>
     /// <param name="run">The text.</param>

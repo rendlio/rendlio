@@ -26,6 +26,7 @@ public sealed class PrintedNotesTests
         Shadow: null,
         HorizontalAlignment.Left,
         VerticalAlignment.Top,
+        Margins: null,
         Constructs: []);
 
     /// <summary>
@@ -74,9 +75,12 @@ public sealed class PrintedNotesTests
         ops.Take(box).Count(static op => op is IrSaveOp).ShouldBe(ops.Take(box).Count(static op => op is IrRestoreOp));
     }
 
-    /// <summary>A sheet with a hundred thousand notes ends at the deadline, and not when all of them are divided into lines.</summary>
+    /// <summary>
+    /// A sheet with a hundred thousand notes ends at the deadline, and not when all of them are divided into lines or, one
+    /// by one, compared with a thousand print areas.
+    /// </summary>
     [Fact]
-    public void Every_note_asks_the_deadline_before_it_is_divided_into_lines()
+    public void Every_note_asks_the_deadline_before_it_costs_time()
     {
         LayoutFixtureRunResult parse = LayoutFixtureRun.Parse(Workbook);
         var report = new ReportBuilder(LayoutEngineRun.Messages);
@@ -87,6 +91,11 @@ public sealed class PrintedNotesTests
         var text = new NoteText(inputs, fonts, report);
 
         Should.Throw<ResourceLimitException>(() => text.Lines(RichText.Plain("a"), fonts.Normal, 100.0, 1.0, ReportLocation.ForSheet("sides")));
+
+        Sheet sheet = Ask(parse.Workbook.Sheets[0], NotePrinting.AtEnd, [Note("B2", "outside the print area")]);
+        SheetPrintRegions regions = SheetPrintRegions.None with { Stated = [new CellRange(new CellRef(4, 4), new CellRef(5, 5))] };
+        Should.Throw<ResourceLimitException>(() =>
+            NoteList.Plan(sheet, PageSetupResolver.Resolve(sheet, report), regions, text, hasFontOfNewWorkbook: false, new PageBudget(10)));
     }
 
     /// <summary>§16: Excel prints a threaded comment with names and the time of this computer, and never as displayed.</summary>
@@ -128,6 +137,21 @@ public sealed class PrintedNotesTests
         said.Warnings.Single(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported).Message
             .ShouldBe("cellComments='asDisplayed': not every note is printed as in Excel");
         ours.Ir.Pages[0].Ops.OfType<IrStrokePathOp>().Count().ShouldBe(1);
+    }
+
+    /// <summary>§16.2: a box whose margins leave its text no room is printed without the text (measured).</summary>
+    [Theory]
+    [InlineData(40.0, 20.0, true)]
+    [InlineData(60.0, 0.0, false)]
+    [InlineData(0.0, 40.0, false)]
+    public void A_box_prints_its_text_only_where_its_margins_leave_room(double beside, double above, bool printed)
+    {
+        (LayoutResult ours, _) = Lay(
+            NotePrinting.AsDisplayed, Note("B2", "i") with { Box = Plain with { Margins = new NoteBoxMargins(beside, above, beside, above) } });
+
+        IrPage page = ours.Ir.Pages[0];
+        page.Ops.OfType<IrStrokePathOp>().Count().ShouldBe(1);
+        Texts(page).Any(static text => text.Unicode == "i").ShouldBe(printed);
     }
 
     /// <summary>§16.1: a sheet with nothing but a threaded comment prints nothing here, and says that it has no page.</summary>
@@ -175,7 +199,7 @@ public sealed class PrintedNotesTests
         {
             Anchor = Anchor(left, top, right, bottom),
             Line = new NoteBoxLine(Rgba.Black, width, [100.0, 1.0]),
-            Shadow = new NoteBoxShadow(Rgba.Black, shadow, shadow),
+            Shadow = new NoteBoxShadow(Rgba.Black, shadow, shadow, IsObscured: true),
         };
 
         (LayoutResult ours, _) = Lay(

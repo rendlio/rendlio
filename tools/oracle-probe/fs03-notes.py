@@ -42,7 +42,7 @@ class Note:
     """text: a string, or runs [(properties, string)]; anchor: eight numbers; the rest is VML as it stands in the part."""
 
     def __init__(self, at, text, shown=False, anchor=None, fill="#ffffe1", stroke=None, attrs="", inner="", client="", z=None,
-                 shadow='<v:shadow on="t" color="black" obscured="t"/>', vfill='<v:fill color2="#ffffe1"/>'):
+                 shadow='<v:shadow on="t" color="black" obscured="t"/>', vfill='<v:fill color2="#ffffe1"/>', mode=' o:insetmode="auto"', inset=""):
         self.__dict__.update(locals())
 
 
@@ -71,12 +71,12 @@ def boxes(notes, number):
         anchor = n.anchor or (c, 15, max(r - 2, 0), 10, c + 2, 15, max(r - 2, 0) + 4, 4)
         out.append(
             '<v:shape id="_x0000_s%d" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;'
-            'z-index:%d;visibility:%s"%s%s %s o:insetmode="auto">%s%s<v:path o:connecttype="none"/>%s<v:textbox style="mso-direction-alt:auto">'
+            'z-index:%d;visibility:%s"%s%s %s%s>%s%s<v:path o:connecttype="none"/>%s<v:textbox style="mso-direction-alt:auto"%s>'
             '<div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>%s</x:Anchor>'
             '<x:AutoFill>False</x:AutoFill>%s<x:Row>%d</x:Row><x:Column>%d</x:Column>%s</x:ClientData></v:shape>' % (
                 number * 1024 + 1 + i, n.z if n.z is not None else i + 1, "visible" if n.shown else "hidden",
                 " fillcolor=%s" % quoteattr(n.fill), " strokecolor=%s" % quoteattr(n.stroke) if n.stroke else "",
-                n.attrs, n.vfill, n.shadow, n.inner, ", ".join(map(str, anchor)), n.client, r - 1, c - 1, "<x:Visible/>" if n.shown else ""))
+                n.attrs, n.mode, n.vfill, n.shadow, n.inner, n.inset, ", ".join(map(str, anchor)), n.client, r - 1, c - 1, "<x:Visible/>" if n.shown else ""))
     return "".join(out) + "</xml>"
 
 
@@ -113,11 +113,13 @@ def book(path, sheets, normal):
         write("xl/worksheets/sheet%d.xml" % i,
               HEAD + '<worksheet %s>%s<sheetViews><sheetView workbookViewId="0"%s/></sheetViews><sheetFormatPr defaultRowHeight="15"/>%s<sheetData>%s</sheetData>%s'
               '<pageMargins left="%s" right="%s" top="%s" bottom="%s" header="%s" footer="%s"/><pageSetup paperSize="9"%s cellComments="%s"/>'
-              '<headerFooter%s><oddHeader>&amp;L&amp;A &amp;P/&amp;N</oddHeader></headerFooter><legacyDrawing r:id="rId1"/></worksheet>' % (
+              '<headerFooter%s><oddHeader>&amp;L&amp;A &amp;P/&amp;N</oddHeader></headerFooter>%s</worksheet>' % (
                   NS, s.setpr, s.view, "<cols>%s</cols>" % s.cols if s.cols else "", data, merged, *s.margins, s.setup, s.mode,
                   # Between such wide margins the header has no room.
-                  ' alignWithMargins="0"' if s.margins[0] > 3 else ""),
+                  ' alignWithMargins="0"' if s.margins[0] > 3 else "", '<legacyDrawing r:id="rId1"/>' if s.notes else ""),
               CONTENT + "spreadsheetml.worksheet+xml")
+        if not s.notes:
+            continue
         write("xl/comments%d.xml" % i,
               HEAD + "<comments %s><authors><author>Rendlio</author></authors><commentList>%s</commentList></comments>" % (
                   NS, "".join('<comment ref="%s" authorId="0" shapeId="0"><text>%s</text></comment>' % (n.at, runs(n.text)) for n in s.notes)),
@@ -178,6 +180,8 @@ def at_end():
         Sheet("narrow", {"A1": "x"}, [Note("A1", "word by word and the longerwords in pieces")], margins=(3.6, 3.6, .75, .75, .3, .3)),
         Sheet("no room", {"A1": "x"}, [Note("A1", "no word of it"), Note("B2", "")], margins=(4, 4, .75, .75, .3, .3)),
         Sheet("none", CELLS, [Note("A1", "not printed")], mode="none"),
+        Sheet("empty page", {"A1": "a", "K1": "b", "A60": "c"}, [Note("A1", "behind the page without a cell")]),
+        Sheet("no note", {"A1": "a", "K1": "b", "A60": "c"}, []),
     ]
 
 
@@ -190,6 +194,16 @@ def as_displayed():
 
     def sheet(name, cells, notes, **more):
         return Sheet(name, cells, notes, mode="asDisplayed", **more)
+
+    def divided(name, scale, *pixels):
+        """Two columns so wide that another way of dividing the texts would end a line at another word. No edge is within a cell."""
+        words = FOX[:-2] + ", and nobody asks why it does so, for the answer is known to all who have seen a page of samples before."
+        return sheet(name, {"A1": "x"}, [
+            shown(cell, words, anchor=(column, 0, row, 0, column + 1, 0, row + 12, 0), **margins)
+            for column, cells in ((1, ("B1", "B16")), (3, ("D1", "D16")))
+            for cell, row, margins in zip(cells, (2, 17), ({}, dict(mode="", inset=' inset="9pt,4pt,6pt,4pt"')))],
+            setup=' scale="%d"' % scale,
+            cols="".join('<col min="%d" max="%d" width="%.7f" customWidth="1"/>' % (k + 1, k + 1, w / 7) for k, w in enumerate((14, pixels[0], 14, pixels[1]))))
 
     far = dict(CELLS, L40="end")
     return [
@@ -236,6 +250,31 @@ def as_displayed():
               rows={6: HIDDEN, 23: HIDDEN}),
         sheet("notes only", {}, [shown("B2", "a sheet without cells")]),
         sheet("draft", CELLS, [shown("B2", "not in a draft")], setup=' draft="1"'),
+        sheet("margins", far, [
+            shown("A1", "margins of its own, " + FOX, mode=' o:insetmode="custom"', inset=' inset="20pt,10pt,30pt,10pt"', anchor=box(2, 1, 6)),
+            shown("A8", "not a word on margins, " + FOX, mode="", anchor=box(2, 8, 6)),
+            shown("A15", "these are not asked for, " + FOX, inset=' inset="20pt,10pt,30pt,10pt"', anchor=box(2, 15, 6)),
+            shown("A22", "in other units, with blanks", mode=' o:insetmode="custom"', inset=' inset=".1in 2mm .5cm 12px"', anchor=box(2, 22, 6),
+                  client="<x:TextHAlign>Right</x:TextHAlign><x:TextVAlign>Bottom</x:TextVAlign>"),
+            shown("A29", "no line, and only one of the four", attrs='stroked="f"', mode="", inset=' inset=",15pt"', anchor=box(2, 29, 6)),
+            shown("A36", "in the middle", attrs='strokeweight="4.5pt"', mode="", inset=' inset="40pt,,,20pt"', anchor=box(2, 36, 6),
+                  client="<x:TextHAlign>Center</x:TextHAlign><x:TextVAlign>Center</x:TextVAlign>"),
+            shown("A43", "they leave no room", mode="", inset=' inset="50pt,0,50pt,0"', anchor=box(2, 43))]),
+        divided("at 130", 130, 224, 154),
+        divided("at 50", 50, 181, 171),
+        sheet("shadows", far, [
+            shown("A1", "no colour", fill="#ffffff", shadow='<v:shadow on="t" obscured="t"/>', anchor=box(2, 1)),
+            shown("A6", "no colour, on the old yellow", shadow='<v:shadow on="t" obscured="t"/>', anchor=box(2, 6)),
+            shown("A11", "seen through the box", fill="#ccffcc", vfill='<v:fill opacity=".5"/>', shadow='<v:shadow on="t" color="red" offset="6pt,6pt"/>',
+                  anchor=box(2, 11)),
+            shown("A16", "that of its line", attrs='filled="f"', shadow='<v:shadow on="t" color="red" offset="6pt,6pt"/>', anchor=box(2, 16)),
+            shown("A21", "neither fill nor line", attrs='filled="f" stroked="f"', shadow='<v:shadow on="t" color="red" offset="6pt,6pt"/>', anchor=box(2, 21))]),
+        sheet("letters", dict(CELLS, L50="end"), [
+            shown("A1", "small letters", client="<x:TextHAlign>center</x:TextHAlign><x:TextVAlign>bottom</x:TextVAlign>", anchor=box(2, 1, 4)),
+            shown("A6", "capitals", client="<x:TextHAlign>RIGHT</x:TextHAlign><x:TextVAlign>CENTER</x:TextVAlign>", anchor=box(2, 6, 4)),
+            shown("A11", "blanks beside it", client="<x:TextHAlign> Right </x:TextHAlign><x:TextVAlign> Bottom </x:TextVAlign>", anchor=box(2, 11, 4)),
+            shown("A16", "justified", client="<x:TextVAlign>Justify</x:TextVAlign>", anchor=box(2, 16, 4)),
+            shown("A21", "distributed", client="<x:TextVAlign>Distributed</x:TextVAlign>", anchor=box(2, 21, 4))]),
     ]
 
 

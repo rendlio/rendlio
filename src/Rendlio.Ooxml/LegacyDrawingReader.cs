@@ -42,8 +42,17 @@ internal static class LegacyDrawingReader
     /// <summary>How far right and down the shadow of a note stands that states no place, in points.</summary>
     private const double ShadowOffsetPt = 2.0;
 
+    /// <summary>What a note keeps free at the sides of its text where it states margins of its own, but not this one.</summary>
+    private const double SideMarginPt = 7.2;
+
+    /// <summary>The same above the text and below it.</summary>
+    private const double UprightMarginPt = 3.6;
+
     /// <summary>How many lines and gaps the pattern of a note's outline may have.</summary>
     private const int LongestDash = 16;
+
+    /// <summary>The colour of a note's shadow that states none.</summary>
+    private static readonly Rgba ShadowGrey = new(0x8080_80FFu);
 
     private static readonly LegacyDrawing Empty = new([], [], new Dictionary<CellRef, NoteBox>());
 
@@ -402,6 +411,9 @@ internal static class LegacyDrawingReader
         private string? _dash;
         private bool _casts;
         private bool _isTurned;
+        private bool _hasOwnMargins;
+        private string? _margins;
+        private bool _isObscured;
         private string? _shadowColour;
         private string? _shadowOffset;
         private double? _shadowOpacity;
@@ -438,6 +450,8 @@ internal static class LegacyDrawingReader
                 _fillColour = reader.GetAttribute("fillcolor"),
                 _lineColour = reader.GetAttribute("strokecolor"),
                 _weight = reader.GetAttribute("strokeweight"),
+                _hasOwnMargins = !string.Equals(
+                    reader.GetAttribute("insetmode", OoxmlNamespaces.VmlOffice), "auto", StringComparison.OrdinalIgnoreCase),
             };
 
             draft.ReadStyle(reader.GetAttribute("style") ?? string.Empty);
@@ -493,20 +507,21 @@ internal static class LegacyDrawingReader
                 Undrawn("v:textbox/@style layout-flow");
             }
 
-            HorizontalAlignment across = _across?.Trim() switch
+            // In capital or in small letters, as ClosedXML writes them, but not with a blank beside them (measured).
+            HorizontalAlignment across = _across?.ToUpperInvariant() switch
             {
-                "Center" => HorizontalAlignment.Center,
-                "Right" => HorizontalAlignment.Right,
-                "Justify" => HorizontalAlignment.Justify,
-                "Distributed" => HorizontalAlignment.Distributed,
+                "CENTER" => HorizontalAlignment.Center,
+                "RIGHT" => HorizontalAlignment.Right,
+                "JUSTIFY" => HorizontalAlignment.Justify,
+                "DISTRIBUTED" => HorizontalAlignment.Distributed,
                 _ => HorizontalAlignment.Left,
             };
-            VerticalAlignment down = _down?.Trim() switch
+            VerticalAlignment down = _down?.ToUpperInvariant() switch
             {
-                "Center" => VerticalAlignment.Center,
-                "Bottom" => VerticalAlignment.Bottom,
-                "Justify" => VerticalAlignment.Justify,
-                "Distributed" => VerticalAlignment.Distributed,
+                "CENTER" => VerticalAlignment.Center,
+                "BOTTOM" => VerticalAlignment.Bottom,
+                "JUSTIFY" => VerticalAlignment.Justify,
+                "DISTRIBUTED" => VerticalAlignment.Distributed,
                 _ => VerticalAlignment.Top,
             };
             if (across is HorizontalAlignment.Justify or HorizontalAlignment.Distributed)
@@ -523,12 +538,27 @@ internal static class LegacyDrawingReader
             {
                 string[] offset = _shadowOffset?.Split(',', 3) ?? [];
                 shadow = new NoteBoxShadow(
-                    Through(isOld ? Rgba.Black : Stated(_shadowColour, Rgba.Black, "v:shadow/@color"), _shadowOpacity),
+                    Through(isOld ? Rgba.Black : Stated(_shadowColour, ShadowGrey, "v:shadow/@color"), _shadowOpacity),
                     (offset.Length > 0 ? SignedPoints(offset[0]) : null) ?? ShadowOffsetPt,
-                    (offset.Length > 1 ? SignedPoints(offset[1]) : null) ?? ShadowOffsetPt);
+                    (offset.Length > 1 ? SignedPoints(offset[1]) : null) ?? ShadowOffsetPt,
+                    _isObscured);
             }
 
-            return new NoteBox(_anchor, Printed, Order, fill, line, stroke, shadow, across, down, _constructs);
+            return new NoteBox(
+                _anchor, Printed, Order, fill, line, stroke, shadow, across, down, _hasOwnMargins ? Margins() : null, _constructs);
+        }
+
+        /// <summary>The margins of the text: left, above, right and below, with commas or blanks between them.</summary>
+        private NoteBoxMargins Margins()
+        {
+            string stated = _margins ?? string.Empty;
+            string[] parts = stated.Contains(',', StringComparison.Ordinal)
+                ? stated.Split(',', 5)
+                : stated.Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
+            return new NoteBoxMargins(
+                Side(0) ?? SideMarginPt, Side(1) ?? UprightMarginPt, Side(2) ?? SideMarginPt, Side(3) ?? UprightMarginPt);
+
+            double? Side(int at) => at < parts.Length ? SignedPoints(parts[at]) : null;
         }
 
         /// <summary>The pattern of the outline: numbers in turn for a line and a gap, or the name of one.</summary>
@@ -685,12 +715,14 @@ internal static class LegacyDrawingReader
                         _shadowColour = reader.GetAttribute("color");
                         _shadowOffset = reader.GetAttribute("offset");
                         _shadowOpacity = Fraction(reader.GetAttribute("opacity"));
+                        _isObscured = Flag(reader.GetAttribute("obscured")) == true;
                         Undrawn("v:shadow");
                     }
 
                     break;
 
                 case "textbox":
+                    _margins = reader.GetAttribute("inset");
                     _isTurned = reader.GetAttribute("style")?.Contains("layout-flow", StringComparison.OrdinalIgnoreCase) == true;
                     _text = LegacyText.Read(reader, Colour);
                     return true;

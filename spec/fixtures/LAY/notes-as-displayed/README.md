@@ -7,12 +7,17 @@ the sheet (§12), and FS-01 §4.14, which reads the notes and their boxes.
 
 ## Intent
 
-Thirteen sheets in Calibri 11. A sheet is one case, and its name says which: `sides` holds the corner a line begins at,
+Eighteen sheets in Calibri 11. A sheet is one case, and its name says which: `sides` holds the corner a line begins at,
 on all four sides of a cell; `look` and `look too` the fills, outlines, dashes and shadows of a box, one that is not
 printed and one as Excel itself writes it; `corners` a box over its own cell, one under its edge and one beside merged
 cells; `text` the fonts, breaks and alignments of the text and one that is too high for its box; `range` a box that
 widens the printed range and a hidden one that does not; then a print area, a scale of 170 %, repeated rows, two boxes
-over one another, hidden rows, a sheet without cells, and a draft, which prints no box.
+over one another, hidden rows, a sheet without cells, and a draft, which prints no box. `margins` holds boxes that state
+the margins of their text, all four, some or none of them and in other units, and one whose margins count for nothing;
+`at 130` and `at 50` texts whose lines end at other words than at 100 %, in boxes whose edges are those of cells;
+`shadows` one without a colour, on white and on Excel's old yellow, and those that are seen through a box or are of its
+outline alone; `letters` the words of the alignments in small and in capital letters and with a blank beside them, and
+single lines that are justified or distributed upright.
 
 ## Ground truth
 

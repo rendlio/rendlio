@@ -315,9 +315,11 @@ internal static class SheetPaginator
             sheet, styles, autoHeightCells, setup.Errors, PrintedGrid.For(normalFace, normalSizePt), report);
 
         // §6.4: whether the pages behind the last one that holds something are left out. Not where the file asks for
-        // the pages itself: by a print area, by print titles, or by a number of pages on both axes (measured).
+        // the pages itself: by a print area, by print titles, or by a number of pages on both axes; nor where it asks for
+        // its notes at the end, whether it has any or not (measured).
         bool trims = regions.Ends.Count > 0
             && titles is { Rows: null, Columns: null }
+            && PrintedNotes.Mode(sheet) != NotePrinting.AtEnd
             && (IsFree(setup.FitToWidth) || IsFree(setup.FitToHeight));
 
         double printableWidth = PageGeometry.BudgetWidthPt(setup);

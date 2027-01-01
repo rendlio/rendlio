@@ -6,11 +6,13 @@
 
 ## Intent
 
-Twelve sheets, whose first font is the one that Excel gives a new workbook, Aptos Narrow 11. A sheet is one case, and
+Fourteen sheets, whose first font is the one that Excel gives a new workbook, Aptos Narrow 11. A sheet is one case, and
 its name says which: `list` holds the order of the notes and what their runs state and do not change, `pages` notes that
 go over to the next page and one whose separating line would begin a page; print areas, one of whole columns and one
 without a cell; hidden rows and columns; a sheet with notes and no cell; a sheet fitted to one page; one read from the
-right; margins that leave a word no room, and margins that leave a text none; and `none`, which prints no note.
+right; margins that leave a word no room, and margins that leave a text none; `none`, which prints no note; and two
+with a page behind their last cell on which nothing stands, `empty page` with a note and `no note` without any: both
+print that page.
 
 ## Ground truth
 

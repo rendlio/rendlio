@@ -219,14 +219,48 @@ public sealed class NoteReaderTests
     [InlineData("", """<v:shadow on="f" color="red"/>""", null)]
     [InlineData("", """<v:shadow on="t" color="red"/>""", "#ff0000ff 2 2")]
     [InlineData("", """<v:shadow on="t" color="red" offset="-4pt,1pt" opacity="32768f"/>""", "#ff000080 -4 1")]
-    [InlineData("", """<v:shadow on="t" offset="NaNpt"/>""", "#000000ff 2 2")]
-    [InlineData("", """<v:shadow on="t" color="none [81]" obscured="t"/>""", "#000000ff 2 2")]
+    [InlineData("", """<v:shadow on="t" offset="NaNpt"/>""", "#808080ff 2 2")]
+    [InlineData("", """<v:shadow on="t" color="none [81]" obscured="t"/>""", "#000000ff 2 2 obscured")]
+    [InlineData("", """<v:shadow on="t" obscured="t"/>""", "#808080ff 2 2 obscured")]
+    [InlineData("", """<v:shadow on="t" obscured="f"/>""", "#808080ff 2 2")]
+    [InlineData("""fillcolor="#ffffe1" """, """<v:shadow on="t"/>""", "#000000ff 2 2")]
     [InlineData("""fillcolor="#ffffe1" """, """<v:shadow on="t" color="red"/>""", "#000000ff 2 2")]
     public void A_box_casts_a_shadow_only_when_it_is_told_to(string attributes, string inner, string? expected)
     {
         NoteBoxShadow? shadow = Only(Shape(attributes: attributes, inner: inner)).Shadow;
 
-        (shadow is null ? null : string.Create(CultureInfo.InvariantCulture, $"{shadow.Color} {shadow.RightPt} {shadow.DownPt}"))
+        (shadow is null
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $"{shadow.Color} {shadow.RightPt} {shadow.DownPt}{(shadow.IsObscured ? " obscured" : null)}"))
+            .ShouldBe(expected);
+    }
+
+    /// <summary>Left, above, right and below. What is not stated, or is no length, is Excel's own margin; "auto" leaves all four to it.</summary>
+    [Theory]
+    [InlineData("auto", "20pt,10pt,30pt,40pt", null)]
+    [InlineData("AUTO", null, null)]
+    [InlineData("custom", "20pt,10pt,30pt,40pt", "20 10 30 40")]
+    [InlineData(null, "20pt,10pt,30pt,40pt", "20 10 30 40")]
+    [InlineData(null, null, "7.2 3.6 7.2 3.6")]
+    [InlineData("custom", null, "7.2 3.6 7.2 3.6")]
+    [InlineData("custom", "", "7.2 3.6 7.2 3.6")]
+    [InlineData("custom", "1in 25.4mm  2.54cm 96px", "72 72 72 72")]
+    [InlineData("custom", ",15pt", "7.2 15 7.2 3.6")]
+    [InlineData("custom", "1pt,,,4pt", "1 3.6 7.2 4")]
+    [InlineData("custom", " 1pt , 2pt , 3pt , 4pt ", "1 2 3 4")]
+    [InlineData("custom", "12700,0,-5pt,1e3pt", "1 0 -5 3.6")]
+    [InlineData("custom", "NaNpt,1000000000000000000000pt,wide,2pt,5pt,6pt", "7.2 3.6 7.2 2")]
+    public void A_box_keeps_the_margins_that_it_states(string? mode, string? inset, string? expected)
+    {
+        NoteBoxMargins? margins = Only(Shape(
+            attributes: mode is null ? string.Empty : $"""o:insetmode="{mode}" """,
+            inner: inset is null ? "<v:textbox/>" : $"""<v:textbox inset="{inset}"/>""")).Margins;
+
+        (margins is null
+            ? null
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{margins.LeftPt:0.###} {margins.TopPt:0.###} {margins.RightPt:0.###} {margins.BottomPt:0.###}"))
             .ShouldBe(expected);
     }
 
@@ -235,6 +269,11 @@ public sealed class NoteReaderTests
     [InlineData("<x:TextHAlign>Center</x:TextHAlign><x:TextVAlign>Bottom</x:TextVAlign>", HorizontalAlignment.Center, VerticalAlignment.Bottom)]
     [InlineData("<x:TextHAlign>Right</x:TextHAlign><x:TextVAlign>Center</x:TextVAlign>", HorizontalAlignment.Right, VerticalAlignment.Center)]
     [InlineData("<x:TextHAlign>Sideways</x:TextHAlign><x:TextVAlign/>", HorizontalAlignment.Left, VerticalAlignment.Top)]
+    [InlineData("<x:TextHAlign>center</x:TextHAlign><x:TextVAlign>bottom</x:TextVAlign>", HorizontalAlignment.Center, VerticalAlignment.Bottom)]
+    [InlineData("<x:TextHAlign>RIGHT</x:TextHAlign><x:TextVAlign>cEnTeR</x:TextVAlign>", HorizontalAlignment.Right, VerticalAlignment.Center)]
+    [InlineData("<x:TextHAlign>justify</x:TextHAlign><x:TextVAlign>justify</x:TextVAlign>", HorizontalAlignment.Justify, VerticalAlignment.Justify)]
+    [InlineData("<x:TextHAlign>distributed</x:TextHAlign><x:TextVAlign>distributed</x:TextVAlign>", HorizontalAlignment.Distributed, VerticalAlignment.Distributed)]
+    [InlineData("<x:TextHAlign> Right </x:TextHAlign><x:TextVAlign> Bottom </x:TextVAlign>", HorizontalAlignment.Left, VerticalAlignment.Top)]
     public void A_box_aligns_its_text_as_its_client_data_say(string client, HorizontalAlignment across, VerticalAlignment down)
     {
         NoteBox box = Only(Shape(client: client));
@@ -248,6 +287,7 @@ public sealed class NoteReaderTests
     [InlineData("shape", """type="#_x0000_t62" """, "", "", "v:shape/@type")]
     [InlineData("shape", "", """<v:textbox style="layout-flow:vertical"/>""", "", "v:textbox/@style layout-flow")]
     [InlineData("shape", "", "", "<x:TextHAlign>Justify</x:TextHAlign>", "x:TextHAlign")]
+    [InlineData("shape", "", "", "<x:TextHAlign>justify</x:TextHAlign>", "x:TextHAlign")]
     [InlineData("shape", "", """<v:fill type="gradient"/>""", "", "v:fill/@type")]
     [InlineData("shape", "", """<v:stroke linestyle="thinThin"/>""", "", "v:stroke/@linestyle")]
     [InlineData("shape", "", """<v:stroke dashstyle="longDashDot"/>""", "", "v:stroke/@dashstyle")]

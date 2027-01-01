@@ -26,6 +26,7 @@ public sealed record SheetNote(CellRef Cell, RichText Text, bool IsThreaded, Not
 /// <param name="Shadow">Its shadow, or <see langword="null"/> for none.</param>
 /// <param name="Horizontal">How its lines are aligned.</param>
 /// <param name="Vertical">Where its lines stand in it.</param>
+/// <param name="Margins">What it keeps free around its text, or <see langword="null"/> where that is left to Excel.</param>
 /// <param name="Constructs">What it states beyond these and is not drawn, by the names the markup gives them.</param>
 public sealed record NoteBox(
     DrawingAnchor? Anchor,
@@ -37,7 +38,15 @@ public sealed record NoteBox(
     NoteBoxShadow? Shadow,
     HorizontalAlignment Horizontal,
     VerticalAlignment Vertical,
+    NoteBoxMargins? Margins,
     IReadOnlyList<string> Constructs);
+
+/// <summary>The margins of a note's text, inside the outline of its box, in points.</summary>
+/// <param name="LeftPt">At the left.</param>
+/// <param name="TopPt">Above.</param>
+/// <param name="RightPt">At the right.</param>
+/// <param name="BottomPt">Below.</param>
+public sealed record NoteBoxMargins(double LeftPt, double TopPt, double RightPt, double BottomPt);
 
 /// <summary>The outline of a note's box.</summary>
 /// <param name="Color">Its colour.</param>
@@ -49,4 +58,5 @@ public sealed record NoteBoxLine(Rgba Color, double WidthPt, IReadOnlyList<doubl
 /// <param name="Color">Its colour, with the share of it that is seen.</param>
 /// <param name="RightPt">How far right of the box it stands, in points.</param>
 /// <param name="DownPt">How far below it.</param>
-public sealed record NoteBoxShadow(Rgba Color, double RightPt, double DownPt);
+/// <param name="IsObscured">Whether the box hides it where it covers it, also one without a fill or with one that lets see through it.</param>
+public sealed record NoteBoxShadow(Rgba Color, double RightPt, double DownPt, bool IsObscured);

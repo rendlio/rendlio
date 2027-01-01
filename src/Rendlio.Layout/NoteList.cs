@@ -39,7 +39,17 @@ internal sealed record NoteList(IReadOnlyList<IReadOnlyList<NoteListLine>> Pages
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(budget);
 
-        List<SheetNote> notes = [.. PrintedNotes.AtEnd(sheet).Where(note => IsPrinted(note.Cell, regions))];
+        List<SheetNote> notes = [];
+        foreach (SheetNote note in PrintedNotes.AtEnd(sheet))
+        {
+            // Each is compared with every print area, and a sheet may hold many of both.
+            text.Checkpoint();
+            if (IsPrinted(note.Cell, regions))
+            {
+                notes.Add(note);
+            }
+        }
+
         if (notes.Count == 0)
         {
             return null;

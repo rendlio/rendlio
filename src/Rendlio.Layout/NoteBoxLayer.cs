@@ -17,7 +17,10 @@ internal sealed class NoteBoxLayer
 {
     private const double Pixel = PrintedGrid.PrinterPixelPt;
 
-    /// <summary>The room between a box that has no line and its text. One with a line keeps half of its width.</summary>
+    /// <summary>
+    /// The room between a box that has no line and its text, at every scale. One with a line keeps half of its width, and
+    /// one that states margins these alone.
+    /// </summary>
     private const int BareInsetPx = 8;
 
     /// <summary>Where the arrow points: this far right of the cell's right edge and below its upper one.</summary>
@@ -146,10 +149,17 @@ internal sealed class NoteBoxLayer
 
         if (look.Shadow is { } shadow && (look.Fill is not null || look.Line is not null))
         {
-            // Nothing of the shadow is seen through the box.
-            bool covers = look.Fill is { A: byte.MaxValue };
             IrRect behind = box with { X = box.X + (scale * shadow.RightPt), Y = box.Y + (scale * shadow.DownPt) };
-            ops.AddRange((covers ? [behind] : Outside(behind, box)).Select(part => new IrFillRectOp(part, shadow.Color.Value)));
+            if (look.Fill is null && look.Line is { } bare && !shadow.IsObscured)
+            {
+                ops.Add(Outline(behind, bare with { Color = shadow.Color }, scale));
+            }
+            else
+            {
+                // Of an obscured one nothing is seen through the box. Behind an opaque box that is so by itself.
+                bool isWhole = !shadow.IsObscured || look.Fill is { A: byte.MaxValue };
+                ops.AddRange((isWhole ? [behind] : Outside(behind, box)).Select(part => new IrFillRectOp(part, shadow.Color.Value)));
+            }
         }
 
         if (look.Fill is { } fill)
@@ -159,12 +169,7 @@ internal sealed class NoteBoxLayer
 
         if (look.Line is { } line)
         {
-            double width = Math.Max(Pixel, scale * line.WidthPt);
-            ops.Add(new IrStrokePathOp(
-                Corners(box),
-                line.Color.Value,
-                width,
-                line.Dash is { } dash ? [.. dash.Select(length => width * length)] : null));
+            ops.Add(Outline(box, line, scale));
         }
 
         note.Text ??= Text(note, scale);
@@ -188,6 +193,16 @@ internal sealed class NoteBoxLayer
         }
 
         ops.Add(new IrRestoreOp());
+    }
+
+    private static IrStrokePathOp Outline(IrRect box, NoteBoxLine line, double scale)
+    {
+        double width = Math.Max(Pixel, scale * line.WidthPt);
+        return new IrStrokePathOp(
+            Corners(box),
+            line.Color.Value,
+            width,
+            line.Dash is { } dash ? [.. dash.Select(length => width * length)] : null);
     }
 
     /// <summary>The first line that ends below a height.</summary>
@@ -283,7 +298,7 @@ internal sealed class NoteBoxLayer
         ops.Add(new IrRestoreOp());
     }
 
-    /// <summary>The text of a note: divided into lines as at 100 % whatever the scale of the page is, and written with the letters of that scale.</summary>
+    /// <summary>The text of a note at a scale, in points at 100 %: divided into lines by the room and by the letters as they are printed.</summary>
     private NoteTextBlock Text(PlacedNote note, double scale)
     {
         if (note.Note.Text.Runs.All(static run => run.Text.Length == 0))
@@ -295,16 +310,26 @@ internal sealed class NoteBoxLayer
         CellFont normal = _text.Fonts.Normal;
         RichRun first = note.Note.Text.Runs[0];
         StyledRun opening = CellFonts.Run(string.Empty, normal, colorOverride: null, first.Props);
-        double inset = note.Box.Line is { } line ? Math.Ceiling(Math.Round(line.WidthPt / Pixel, MidpointRounding.AwayFromZero) / 2.0) : BareInsetPx;
-        double above = inset * Pixel;
-        double beside = above + (Math.Ceiling(_text.Measures(opening, location).PrintedDigitPx(opening.SizePt) / 4.0) * Pixel);
-        var room = new IrRect(beside, above, note.Rect.W - (2.0 * beside), note.Rect.H - (2.0 * above));
+        NoteBoxMargins? stated = note.Box.Margins;
+        double pixel = Pixel / scale;
+        double above = pixel * (note.Box.Line is { } line
+            ? Math.Ceiling(Math.Round(line.WidthPt / pixel, MidpointRounding.AwayFromZero) / 2.0)
+            : stated is null ? BareInsetPx : 0.0);
+        double beside = above + (stated is null
+            ? pixel * Math.Ceiling(_text.Measures(opening, location).PrintedDigitPx(scale * opening.SizePt) / 4.0)
+            : 0.0);
+        NoteBoxMargins margins = stated ?? new NoteBoxMargins(0.0, 0.0, 0.0, 0.0);
+        var room = new IrRect(
+            beside + margins.LeftPt,
+            above + margins.TopPt,
+            note.Rect.W - (2.0 * beside) - margins.LeftPt - margins.RightPt,
+            note.Rect.H - (2.0 * above) - margins.TopPt - margins.BottomPt);
         if (room is not { W: > 0.0, H: > 0.0 })
         {
             return NoteTextBlock.Empty;
         }
 
-        IReadOnlyList<NoteLine> lines = _text.Lines(note.Note.Text, normal, room.W, scale: 1.0, location);
+        IReadOnlyList<NoteLine> lines = _text.Lines(note.Note.Text, normal, room.W, scale, location);
         LineReach[] reaches = [.. lines.Select(line => Reach(line, location))];
         double free = room.H - reaches.Sum(static reach => reach.HeightPt);
         double between = note.Box.Vertical is VerticalAlignment.Justify or VerticalAlignment.Distributed && lines.Count > 1
@@ -313,6 +338,9 @@ internal sealed class NoteBoxLayer
         double top = room.Y + (note.Box.Vertical switch
         {
             VerticalAlignment.Center => Math.Max(0.0, free / 2.0),
+
+            // One line cannot be spread. A justified one stands at the top (both measured).
+            VerticalAlignment.Distributed when lines.Count == 1 => Math.Max(0.0, free / 2.0),
             VerticalAlignment.Bottom => free >= 0.0 ? free : room.H - Begun(reaches, room.H),
             _ => 0.0,
         });

@@ -161,8 +161,8 @@ public sealed class NotesFixtureTests
 
     /// <summary>Everything in the two workbooks is printed as in Excel, and the report says that and nothing else of the notes.</summary>
     [Theory]
-    [InlineData(AtEnd, 11)]
-    [InlineData(AsDisplayed, 12)]
+    [InlineData(AtEnd, 12)]
+    [InlineData(AsDisplayed, 17)]
     public void The_report_names_the_notes_as_printed_once_for_each_sheet_that_prints_any(string fixture, int sheets)
     {
         CompatibilityReport built = LayoutReport.Seal(Fixtures[fixture].Report);
