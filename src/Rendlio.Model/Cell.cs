@@ -20,6 +20,9 @@ namespace Rendlio.Model;
 public sealed record Cell(CellRef Ref, CellValue Value, int? XfIndex, CellFormula? Formula)
 {
     /// <summary>What the file holds for a cell whose <see cref="Value"/> was calculated, else <see langword="null"/>.</summary>
-    /// <remarks>Excel fits the rows when it reads the file, before it calculates, and does not fit them again (FS-03 §3.2).</remarks>
+    /// <remarks>
+    /// Excel fits the rows that its window shows before it calculates, to this, and does not fit them again. Those below are
+    /// fitted afterwards, to <see cref="Value"/> (FS-03 §3.2).
+    /// </remarks>
     public CellValue? SavedValue { get; init; }
 }

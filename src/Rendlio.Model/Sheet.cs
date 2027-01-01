@@ -250,6 +250,9 @@ public sealed record Sheet(
     /// </summary>
     public bool ShowZeros { get; init; } = true;
 
+    /// <summary>Which rows Excel's window shows when it opens the workbook (§3).</summary>
+    public SheetWindow Window { get; init; } = SheetWindow.Unspecified;
+
     /// <summary>The sheet's tables, in the order its <c>tableParts</c> names them (FS-01 §4.11).</summary>
     public IReadOnlyList<SheetTable> Tables { get; init; } = [];
 

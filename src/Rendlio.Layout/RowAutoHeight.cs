@@ -109,6 +109,7 @@ internal sealed class RowAutoHeight
     private readonly bool _listedRowsKeepTheDefault;
     private readonly Lazy<bool> _aRowStatesAnotherHeight;
     private SheetColumnWidths? _columns;
+    private int? _lastRowOfWindow;
     private double? _emptyRowPt;
 
     /// <summary>Binds the pass to one sheet's model, styles, merges and resolved <c>@errors</c>.</summary>
@@ -205,9 +206,7 @@ internal sealed class RowAutoHeight
                 : null;
 
             // Hidden is read off the metric, because @zeroHeight hides a row that has no entry at all.
-            if (metric.Hidden
-                || entry is { CustomHeight: true, HeightPt: not null }
-                || (entry is null ? _sheet.Format.CustomHeight : _listedRowsKeepTheDefault && entry.HeightPt is null))
+            if (metric.Hidden || (entry is null ? _sheet.Format.CustomHeight : KeepsItsHeight(entry)))
             {
                 continue;
             }
@@ -230,6 +229,10 @@ internal sealed class RowAutoHeight
 
         return fitted is null ? grid : grid with { Rows = fitted };
     }
+
+    /// <summary>Whether the workbook fixes the height of a row it lists.</summary>
+    private bool KeepsItsHeight(Row entry) =>
+        entry is { CustomHeight: true, HeightPt: not null } || (_listedRowsKeepTheDefault && entry.HeightPt is null);
 
     /// <summary>§8.3: how high above the foot of a row a text of one line stands that is aligned with the bottom.</summary>
     /// <param name="index">The row.</param>
@@ -323,20 +326,27 @@ internal sealed class RowAutoHeight
         // disagree about how tall one `row` element is.
         if (!_heights.TryGetValue(entry.Index1, out double heightPt))
         {
-            heightPt = Fit(entry, grid);
+            bool isSaved = entry.Cells.Any(static cell => cell.SavedValue is not null) && entry.Index1 <= LastRowOfWindow(grid);
+            heightPt = Fit(entry, grid, isSaved);
             _heights.Add(entry.Index1, heightPt);
         }
 
         return heightPt;
     }
 
-    private double Fit(Row entry, SheetGrid grid)
+    /// <summary>The last row that Excel fits before it calculates, to what the file holds for its cells.</summary>
+    private int LastRowOfWindow(SheetGrid grid) => _lastRowOfWindow ??= new FirstWindow(
+        _sheet,
+        _printed.DisplayLinePx,
+        entry => KeepsItsHeight(entry) ? null : (int)Math.Round(Fit(entry, grid, isSaved: true) * PrintedGrid.DisplayDpi / 72.0)).LastRow;
+
+    private double Fit(Row entry, SheetGrid grid, bool isSaved)
     {
         Tallest row = default;
         List<(Cell Cell, int Style)>? inLines = null;
         foreach (Cell one in entry.Cells)
         {
-            Cell cell = one.SavedValue is { } saved ? one with { Value = saved } : one;
+            Cell cell = isSaved && one.SavedValue is { } saved ? one with { Value = saved } : one;
             int style = StyleTable.StyleIndexFor(cell, entry, _sheet.Columns);
             CellRange? merge = _merges.Covering(cell.Ref.Row1, cell.Ref.Col1);
 

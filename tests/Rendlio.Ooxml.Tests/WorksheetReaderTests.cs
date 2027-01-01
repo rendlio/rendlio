@@ -513,6 +513,50 @@ public sealed class WorksheetReaderTests
     public void The_first_sheetView_decides_whether_zeros_are_shown(string views, bool shown) =>
         Run($"<sheetViews>{views}</sheetViews><sheetData/>").Only.Sheet.ShowZeros.ShouldBe(shown);
 
+    /// <summary>Which rows the window shows decides which Excel fits before it calculates (FS-03 §3.2).</summary>
+    [Fact]
+    public void The_first_sheetView_says_which_rows_the_window_shows()
+    {
+        Window(string.Empty).ShouldBe(SheetWindow.Unspecified);
+        Window("<sheetView workbookViewId=\"0\"/><sheetView topLeftCell=\"A9\"/>").ShouldBe(SheetWindow.Unspecified);
+        Window("<sheetView topLeftCell=\"C31\" zoomScale=\"85\" showRowColHeaders=\"0\"/>").ShouldBe(new SheetWindow(31, 85, false, null));
+        Window("<sheetView showRowColHeaders=\"false\" zoomScale=\"0\"/>").ShouldBe(new SheetWindow(1, 0, false, null));
+
+        Window("<sheetView><pane xSplit=\"2\" ySplit=\"3\" topLeftCell=\"C40\" state=\"frozen\"/><selection/></sheetView>")
+            .ShouldBe(new SheetWindow(1, 100, true, new LowerPane(40, 3, 0.0)));
+        Window("<sheetView topLeftCell=\"A5\"><pane ySplit=\"1\" topLeftCell=\"A6\" state=\"frozenSplit\"/></sheetView>")
+            .ShouldBe(new SheetWindow(5, 100, true, new LowerPane(6, 1, 0.0)));
+        Window("<sheetView><pane ySplit=\"3000\" topLeftCell=\"A30\"/></sheetView>")
+            .ShouldBe(new SheetWindow(1, 100, true, new LowerPane(30, 0, 150.0)), "a length in twentieths of a point");
+        Window("<sheetView><pane xSplit=\"2\" topLeftCell=\"C1\" state=\"frozen\"/></sheetView>")
+            .ShouldBe(SheetWindow.Unspecified, "columns alone are divided");
+    }
+
+    [Theory]
+    [InlineData("topLeftCell=\"A0\"")]
+    [InlineData("topLeftCell=\"A1048577\"")]
+    [InlineData("topLeftCell=\"31\"")]
+    [InlineData("topLeftCell=\"\"")]
+    [InlineData("zoomScale=\"-1\"")]
+    [InlineData("zoomScale=\"60.5\"")]
+    [InlineData("zoomScale=\"99999999999\"")]
+    [InlineData("showRowColHeaders=\"no\"")]
+    public void A_view_of_broken_values_is_that_of_a_sheet_without_one(string attribute) =>
+        Window($"<sheetView {attribute}/>").ShouldBe(SheetWindow.Unspecified);
+
+    [Theory]
+    [InlineData("ySplit=\"NaN\" state=\"frozen\"", 0, 0.0, false)]
+    [InlineData("ySplit=\"-3\" state=\"frozen\"", 0, 0.0, false)]
+    [InlineData("ySplit=\"0.5\" state=\"frozen\"", 0, 0.0, false)]
+    [InlineData("ySplit=\"1E300\" state=\"frozen\"", CellRef.MaxRow, 0.0, true)]
+    [InlineData("ySplit=\"1E300\" state=\"split\"", 0, 100_000.0, true)]
+    [InlineData("ySplit=\"INF\"", 0, 0.0, false)]
+    public void A_pane_of_broken_values_is_none_or_one_that_can_be(string attributes, int frozen, double splitPt, bool isPane) =>
+        Window($"<sheetView><pane {attributes}/></sheetView>").Lower.ShouldBe(isPane ? new LowerPane(1, frozen, splitPt) : null);
+
+    private static SheetWindow Window(string views) =>
+        Run($"<sheetViews>{views}</sheetViews><sheetData/>").Only.Sheet.Window;
+
     [Fact]
     public void The_first_sheetView_decides_the_reading_direction()
     {

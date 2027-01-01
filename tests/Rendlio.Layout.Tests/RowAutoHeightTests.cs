@@ -97,8 +97,8 @@ public sealed class RowAutoHeightTests
     }
 
     /// <summary>
-    /// Excel fits the rows when it reads the file, and not again after calculating: a calculated text counts as what
-    /// the file held for it, and its font counts all the same.
+    /// Excel fits the rows that its window shows before it calculates, and not again afterwards: a calculated text counts there
+    /// as what the file held for it, and its font counts all the same.
     /// </summary>
     [Fact]
     public void A_calculated_text_counts_as_what_the_file_held_for_it()
@@ -113,6 +113,32 @@ public sealed class RowAutoHeightTests
 
         Cell shorter = Number("A1", 1, WrappedXf) with { SavedValue = saved.Value };
         Fit(Of([Row(1, shorter)]), cells).ShouldBe(60, "a long text of last year");
+    }
+
+    /// <summary>The rows below the window are fitted afterwards, to the text there is now. 66 rows of 20 pixels are in it.</summary>
+    [Fact]
+    public void A_calculated_text_below_the_window_counts_as_itself()
+    {
+        Cell calculated = TestSheets.Text("A1", "x", WrappedXf) with { SavedValue = CellValue.Blank.Instance };
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+        int[] places = [1, 66, 67, 90];
+        Sheet sheet = Of([.. places.Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) }))]);
+
+        Heights(sheet, places).ShouldBe([20, 20, 60, 60]);
+        Heights(sheet with { Window = SheetWindow.Unspecified with { TopRow1 = 2 } }, places).ShouldBe([20, 20, 20, 60]);
+
+        // A fixed height takes its own room, 933 pixels, and each calculated text that of what the file held for it.
+        int[] rows = [.. Enumerable.Range(2, 40)];
+        Row fixedOne = Row(1, calculated) with { HeightPt = 400.0, CustomHeight = true };
+        Sheet high = Of([fixedOne, .. rows.Select(place => Row(place, calculated with { Ref = new CellRef(place, 1) }))]);
+        Heights(high, [20, 21, 22, 23]).ShouldBe([20, 20, 60, 60]);
+
+        int[] Heights(Sheet of, int[] asked) =>
+        [
+            .. Pass(of, cells)
+                .Grow(Grid([.. asked.Select(static place => new RowMetric(place, 99.0, Hidden: false, AutoGrown: false))]), Range("A1", "C90"))
+                .Rows.Select(static row => (int)Math.Round(row.HeightPt / PrintedGrid.PrinterPixelPt)),
+        ];
     }
 
     [Fact]
