@@ -2,11 +2,13 @@ namespace Rendlio.Sheets;
 
 /// <summary>
 /// The conversion did not finish and wrote no document. Two kinds have a type of their own:
-/// <see cref="SheetsInvalidInputException"/> and <see cref="SheetsResourceLimitException"/>. Any other is a
-/// fault in the library, and <see cref="Exception.InnerException"/> holds it.
+/// <see cref="SheetsInvalidInputException"/> and <see cref="SheetsResourceLimitException"/>. Under
+/// <see cref="SheetsRecalculation.StrictV1"/> this one also says that a workbook cannot be calculated as Excel does it, and
+/// <see cref="Report"/> names the formula. Any other is a fault in the library, and
+/// <see cref="Exception.InnerException"/> holds it.
 /// </summary>
 /// <remarks>
-/// Content that cannot be drawn is never an exception. The conversion finishes, and
+/// Content that cannot be drawn is no exception. The conversion finishes, and
 /// <see cref="SheetsConversionResult.Report"/> says what is missing.
 /// </remarks>
 public class SheetsConversionException : Exception
