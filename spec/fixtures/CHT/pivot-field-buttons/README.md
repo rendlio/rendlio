@@ -28,12 +28,6 @@ and writes the answers.
 
 **Desktop Excel opens it**: it made the workbook, opened it again and exported the answers from it.
 
-## Both verbs
-
-`rendlio sheets diagnose` answers **exit 2** over these bytes and a conversion **exit 1**, and that is stated rather than
-accidental (FS-09 §5): a diagnose lays nothing out, offers a chart to no renderer and keeps FS-05 §12's sentence, which is
-"not supported". `tests/Rendlio.Engine.Tests/DiagnoseConvertRungTests.cs` holds the difference and fails when it is gone.
-
 ## Assertions
 
 `tests/Rendlio.Charts.Tests/PivotButtonsFixtureTests.cs`: ours are the same buttons in the same order, with the same

@@ -13,7 +13,7 @@ internal sealed partial class ChartPlanBuilder
 {
     private const string ButtonsMissingDetail =
         "This pivot chart shows field buttons, and the workbook does not have the fields they name, or they cannot be read, "
-        + "so none is drawn (FS-05 §4.10).";
+        + "so none is drawn.";
 
     /// <summary>The chart's area without the rows of its field buttons: where the title, the legend and the plot are.</summary>
     private IrRect _room;
