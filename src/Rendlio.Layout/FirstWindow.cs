@@ -177,7 +177,8 @@ internal sealed class FirstWindow
     /// <summary>A height in pixels of the zoomed sheet. What has one at all keeps one, so that a window holds no more rows than it has pixels.</summary>
     private int Zoomed(int px) => px == 0 ? 0 : Math.Max(1, ((px * _sheet.Window.ZoomPercent) + 50) / 100);
 
-    private static int RowPx(double heightPt) => Px(Math.Min(heightPt, MaxRowPt));
+    /// <summary>A height that a row states, in pixels of the display.</summary>
+    internal static int RowPx(double heightPt) => Px(Math.Min(heightPt, MaxRowPt));
 
     /// <summary>A length of the file, of which Excel takes the whole pixels after it has rounded it to a quarter of one.</summary>
     private static int Px(double lengthPt) => (int)(Math.Floor((Math.Max(lengthPt, 0.0) * PrintedGrid.DisplayDpi * 4.0 / 72.0) + 0.5) / 4.0);

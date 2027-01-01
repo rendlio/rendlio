@@ -327,7 +327,7 @@ internal sealed class RowAutoHeight
         if (!_heights.TryGetValue(entry.Index1, out double heightPt))
         {
             bool isSaved = entry.Cells.Any(static cell => cell.SavedValue is not null) && entry.Index1 <= LastRowOfWindow(grid);
-            heightPt = Fit(entry, grid, isSaved);
+            heightPt = Fit(entry, grid, isSaved).HeightPt;
             _heights.Add(entry.Index1, heightPt);
         }
 
@@ -338,9 +338,9 @@ internal sealed class RowAutoHeight
     private int LastRowOfWindow(SheetGrid grid) => _lastRowOfWindow ??= new FirstWindow(
         _sheet,
         _printed.DisplayLinePx,
-        entry => KeepsItsHeight(entry) ? null : (int)Math.Round(Fit(entry, grid, isSaved: true) * PrintedGrid.DisplayDpi / 72.0)).LastRow;
+        entry => KeepsItsHeight(entry) ? null : Fit(entry, grid, isSaved: true).DisplayPx).LastRow;
 
-    private double Fit(Row entry, SheetGrid grid, bool isSaved)
+    private FittedRow Fit(Row entry, SheetGrid grid, bool isSaved)
     {
         Tallest row = default;
         List<(Cell Cell, int Style)>? inLines = null;
@@ -387,7 +387,7 @@ internal sealed class RowAutoHeight
         }
 
         AddRest(ref row, entry);
-        return inLines is null ? HeightPt(row, entry) : FitTurned(entry, grid, row, inLines);
+        return inLines is null ? new FittedRow(HeightPt(row, entry), HeightPx(row, entry)) : FitTurned(entry, grid, row, inLines);
     }
 
     /// <summary>Adds what is turned or stacked and wraps, which is laid out in the height the row stores first (measured).</summary>
@@ -395,7 +395,7 @@ internal sealed class RowAutoHeight
     /// <param name="grid">The area's grid at 100 %.</param>
     /// <param name="row">What the rest of the row asks for.</param>
     /// <param name="cells">The turned cells.</param>
-    private double FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, int Style)> cells)
+    private FittedRow FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, int Style)> cells)
     {
         double storedPt = entry.HeightPt is double stored ? _printed.RowHeightPt(GridMath.ClampStoredHeight(stored)) : 0.0;
 
@@ -421,11 +421,14 @@ internal sealed class RowAutoHeight
             }
         }
 
-        return Math.Max(HeightPt(row, entry), keeps ? storedPt : 0.0);
+        return new FittedRow(
+            Math.Max(HeightPt(row, entry), keeps ? storedPt : 0.0),
+            Math.Max(HeightPx(row, entry), keeps ? FirstWindow.RowPx(entry.HeightPt ?? 0.0) : 0));
     }
 
-    private double HeightPt(Tallest row, Row entry) =>
-        _printed.FittedRowHeightPt(Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx + entry.ThickEdges));
+    private double HeightPt(Tallest row, Row entry) => _printed.FittedRowHeightPt(HeightPx(row, entry));
+
+    private int HeightPx(Tallest row, Row entry) => Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx + entry.ThickEdges);
 
     /// <summary>Whether a row stores a height other than the one its sheet gives every row.</summary>
     private bool StatesAnotherHeight(Row row) =>
@@ -576,6 +579,9 @@ internal sealed class RowAutoHeight
         ReportLocation.ForCell(
             _sheet.Name,
             $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
+
+    /// <summary>The height of a row that fits itself, in points on paper and in pixels of the display.</summary>
+    private readonly record struct FittedRow(double HeightPt, int DisplayPx);
 
     /// <summary>The running maximum: the highest ascent and the deepest descent on the baseline, and the rest.</summary>
     private struct Tallest
