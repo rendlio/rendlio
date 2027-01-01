@@ -412,7 +412,7 @@ internal sealed class RowAutoHeight
     /// <param name="cells">The turned cells.</param>
     private FittedRow FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, CellFormat Format)> cells)
     {
-        double storedPt = entry.HeightPt is double stored ? _printed.RowHeightPt(stored) : 0.0;
+        double storedPt = entry.HeightPt is double stored ? _printed.RowHeightPt(GridMath.ClampStoredHeight(stored)) : 0.0;
         double roomPt = Math.Max(HeightPt(row, entry), storedPt);
         Tallest whole = row;
 

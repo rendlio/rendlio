@@ -735,6 +735,14 @@ internal sealed class CellContentLayout
         return alignment.AngleDegrees is int angle && angle != 0 ? angle : null;
     }
 
+    /// <summary>What a turned cell displays: a skip is one blank of its font there, whatever its character (measured).</summary>
+    /// <param name="display">What the cell displays upright.</param>
+    /// <returns>The same with blanks.</returns>
+    internal static IReadOnlyList<OutSegment> Turned(IReadOnlyList<OutSegment> display) =>
+        display.Any(static segment => segment is OutSkip)
+            ? [.. display.Select(static segment => segment is OutSkip ? new OutSkip(' ') : segment)]
+            : display;
+
     /// <summary>Whether a turned cell is laid out in the height its row has without it: at a slant whatever it holds, at a right angle a text (measured).</summary>
     /// <param name="alignment">The cell's alignment.</param>
     /// <param name="value">What it holds.</param>
@@ -938,16 +946,17 @@ internal sealed class CellContentLayout
             acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
         }
 
+        int? angle = AngledRotation(alignment);
+
         // In a cell that wraps, and in one that repeats its text, Excel has the display as one text: with a blank in the place of
         // every skip, whatever it names, and with what follows a fill right behind it. A line may end at such a blank (measured).
         bool inOnePiece = upright && (divided || horizontal.Kind == HorizontalKind.Fill);
-        IReadOnlyList<OutSegment> segments = display.Segments;
+        IReadOnlyList<OutSegment> segments = angle is null ? display.Segments : Turned(display.Segments);
         if (inOnePiece && segments.Any(static segment => segment is OutSkip))
         {
             segments = [.. segments.Select(static segment => segment is OutSkip ? new OutText(" ") : segment)];
         }
 
-        int? angle = AngledRotation(alignment);
         double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
         bool? fitsAsNumber = null;
         if (hashes && !alignment.IsStacked)
@@ -1005,10 +1014,10 @@ internal sealed class CellContentLayout
 
             if (!holds)
             {
-                // Without the first # for a leading skip, but not where the display is in one piece; in a cell that wraps an
+                // Without the # in the place of a skip, but not where the display is in one piece or turned; in a cell that wraps an
                 // indent divides them (measured).
                 segments = stays ? segments
-                    : inOnePiece || alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
+                    : inOnePiece || angle is not null ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = true;
             }
@@ -1063,13 +1072,15 @@ internal sealed class CellContentLayout
         double alongPt = innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - indentPt;
         if (angle is int slope && filled)
         {
-            // At a slant no wider than leaves the turned value whole in its cell: it stands at the end of the fill.
-            // A range merged over thousands of rows is no longer filled than the highest single row.
+            // Excel fills the room that decides on the hashes of a turned number (measured). At a slant no wider than leaves
+            // the turned value whole in its cell: it stands at the end of the fill. A range merged over thousands of rows is no
+            // longer filled than the highest single row.
             double line = metrics.LineHeightPt(font.SizePt) * Math.Abs(DegreeTrig.Sin(slope));
+            double roomPt = NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, slope, site.Scale).WidthPt;
             alongPt = Math.Min(
-                LayoutConstants.MaxRowHeightPt,
-                Math.Abs(slope) == 90 ? innerHeight : Math.Min(alongPt, (alongPt - line) / DegreeTrig.Cos(slope)));
-            if (Math.Abs(slope) != 90 || alongPt < innerHeight)
+                Math.Min(LayoutConstants.MaxRowHeightPt, roomPt),
+                Math.Abs(slope) == 90 ? roomPt : Math.Min(alongPt, (alongPt - line) / DegreeTrig.Cos(slope)));
+            if (alongPt < roomPt)
             {
                 record.Arm(CellRecordArm.TurnedFill).Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, TurnedFillDetail);
             }
@@ -1081,6 +1092,12 @@ internal sealed class CellContentLayout
             Math.Max(0.0, alongPt),
             (shrinks && upright) || site.DisplayFill is not null ? 0 : repeats,
             advances.Of);
+        if (angle is not null)
+        {
+            // The blanks a turned text ends in count for the height of its row and for its room, and not for its place (measured).
+            segments = [.. segments.Take(segments.Count - segments.Reverse().TakeWhile(static segment => segment is OutSkip).Count())];
+        }
+
         if (inOnePiece && segments.Count > 1)
         {
             segments = [new OutText(string.Concat(segments.Cast<OutText>().Select(static part => part.Text)))];
@@ -1275,7 +1292,7 @@ internal sealed class CellContentLayout
             // The spaces a line of a cell that wraps ends in hang over the edge the line is set against, those of its last
             // line and of a number too (measured): Excel puts the visible text there, on the right and in the middle.
             double lineWidth = pieces.Width(shaped, line, sizePt)
-                - (inOnePiece && horizontal.Kind != HorizontalKind.Fill ? pieces.HangingSpaces(shaped, line) : 0.0);
+                - ((inOnePiece && horizontal.Kind != HorizontalKind.Fill) || angle is not null ? pieces.HangingSpaces(shaped, line) : 0.0);
 
             // A hyphen at the end of a line that is full without it hangs over the edge like the space (§8.5).
             // One that has room on the line counts.
@@ -1390,8 +1407,10 @@ internal sealed class CellContentLayout
         {
             rotatedHeightPt = RotatedBlock.Of(widestLinePt, blockHeight, theta).HeightPt;
 
-            // Excel divides a turned text that wraps from a little before it is as high as its row.
-            inOtherLines = AsksForLines(alignment)
+            // Excel divides a turned text that wraps from a little before it is as high as its row, and no number at a right
+            // angle (measured). A repeated character is no longer than the room there is.
+            inOtherLines = AsksForLines(alignment) && !filled
+                && (fitsAsNumber is null || Math.Abs(theta) != 90)
                 && pieces.Lines().Any(static line => line.Runs.Sum(static run => run.Text.Length) > 1)
                 && rotatedHeightPt > (RoomOf(site)?.TextPt ?? site.HeightPt) - TurnedLineEndPt;
             if (!_draws)

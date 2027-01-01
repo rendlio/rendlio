@@ -87,16 +87,16 @@ public sealed class RowAutoSeamContractTests
 
     /// <summary>
     /// A row without a stored height grows to the whole of a turned number, however narrow its column is. The heights
-    /// are Excel's for 1234567 in Calibri 11, in display pixels; at a slant it gives a number 2 pixels more.
+    /// are Excel's for 1234567 in Calibri 11, in display pixels; at a slant it gives a number 2 pixels more than a date.
     /// </summary>
     /// <param name="rotation">The cell's <c>@textRotation</c>.</param>
     /// <param name="heightPx">The height Excel gives the row.</param>
     [Theory]
-    [InlineData(30, 80)]
-    [InlineData(45, 95)]
-    [InlineData(60, 103)]
+    [InlineData(30, 82)]
+    [InlineData(45, 97)]
+    [InlineData(60, 105)]
     [InlineData(90, 102)]
-    [InlineData(135, 95)]
+    [InlineData(135, 97)]
     [InlineData(180, 102)]
     [InlineData(CellAlignment.StackedRotation, 240)]
     public void A_turned_number_asks_for_the_height_of_its_digits(int rotation, int heightPx)
