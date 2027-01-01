@@ -180,21 +180,15 @@ public sealed class ChartPieFixtureTests
         sign.Radius.ShouldBe(ChartFixtureExpectations.PieSignRadius, PositionTolerance);
 
         // Chart A's title band takes its top and its right legend its width. The plot is still wider
-        // than it is tall, so the radius is the height's; the centre's x is the legend's business, and
-        // is read off the plot's own clip rectangle rather than off a measured string.
+        // than it is tall, so the radius is the height's. Its slices are cut at the chart's edge, not at the
+        // plot's: one that is pulled out passes that.
         Wedge angle = Wedges(run, Angles)[0];
         angle.Radius.ShouldBe(ChartFixtureExpectations.PieAngleRadius, PositionTolerance);
         angle.CentreY.ShouldBe(
             ChartFixtureExpectations.PieAnglePlotTop + (ChartFixtureExpectations.PieAnglePlotHeight / 2.0),
             PositionTolerance);
 
-        IrRect plot = run.Page(Angles).OfType<IrClipRectOp>()
-            .Select(static op => op.Rect)
-            .Where(static rect => Math.Abs(rect.Y - ChartFixtureExpectations.PieAnglePlotTop) < 0.001)
-            .ToList()
-            .ShouldHaveSingleItem("§4 step 7's clip to the plot rectangle");
-        plot.H.ShouldBe(ChartFixtureExpectations.PieAnglePlotHeight, 0.001);
-        angle.CentreX.ShouldBe(plot.X + (plot.W / 2.0), PositionTolerance);
+        angle.CentreX.ShouldBe(ChartFixtureExpectations.PieAngleCentreX, PositionTolerance);
     }
 
     /// <summary>

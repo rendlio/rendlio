@@ -221,6 +221,222 @@ public sealed partial class ChartRendererTests
         }
     }
 
+    /// <summary>
+    /// A radar has no more parts than nine tenths of half the room, with 6 pt more, have lines of its numbers, and the
+    /// names round it have no part in that.
+    /// </summary>
+    [Theory]
+    [InlineData(281.0, "cat", "20")]
+    [InlineData(282.5, "cat", "10")]
+    [InlineData(281.0, "An unusually long name", "20")]
+    [InlineData(282.5, "An unusually long name", "10")]
+    public void A_radar_has_as_many_rings_as_its_room_has_lines_of_numbers(double side, string name, string second)
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = Axes()[1];
+
+        IReadOnlyList<IrOp> ops = PaintIn(side, side, Chart(Radar(Named([name, name, name, name], [10.0, 35.0, 60.0, 100.0])), axes));
+
+        ValueLabelsOf(ops)[1].ShouldBe(second);
+        ValueLabelsOf(ops)[^1].ShouldBe("100");
+    }
+
+    /// <summary>
+    /// The label of the value axis's display units stands level at the upper left of the plot, left of where the numbers
+    /// would be, and the plot is centred in what it leaves. A deleted axis has none, and a stated turn is not taken.
+    /// </summary>
+    [Theory]
+    [InlineData(false, null, true)]
+    [InlineData(false, 45.0, true)]
+    [InlineData(false, null, false)]
+    [InlineData(true, null, true)]
+    public void A_radars_display_units_stand_at_its_upper_left(bool deleted, double? turn, bool numbers)
+    {
+        var words = new ChartTitle(null, false, null, null) { TurnDeg = turn };
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = axes[1] with
+        {
+            Deleted = deleted,
+            TickLabelPosition = numbers ? TickLabelPosition.NextTo : TickLabelPosition.None,
+            DisplayUnits = new DisplayUnits(10.0, "Tens", words),
+        };
+        ChartSpace chart = Chart(Radar(Line(0, "only", [10.0, 20.0, 30.0, 40.0])), axes);
+
+        IReadOnlyList<IrOp> ops = Paint(chart with { PlotArea = chart.PlotArea with { Fill = Solid(Red) } });
+
+        IrRect square = Rects(ops, Red.Value).ShouldHaveSingleItem();
+        if (deleted)
+        {
+            Words(ops).ShouldNotContain("Tens");
+            (square.X + (square.W / 2.0)).ShouldBe(RoundX, 0.001);
+            return;
+        }
+
+        IrTextOp label = Text(ops, "Tens");
+        (square.X + (square.W / 2.0)).ShouldBe(RoundX + ((Advance(label) + 12.2) / 2.0), 0.001);
+        square.W.ShouldBe(2.0 * NamedRadius, 0.001, "its height is the chart's");
+        double digit = numbers ? Advance(Text(ops, "4")) : 0.0;
+        (label.XPt + Advance(label)).ShouldBe(square.X - 3.05 - (numbers ? (3.0 * digit) + 0.6 : 0.0), 0.001);
+        label.YBaselinePt.ShouldBeInRange(square.Y + 8.0, square.Y + 14.0);
+        ValueLabelsOf(ops).ShouldBe(numbers ? ["0", "1", "2", "3", "4"] : []);
+        Report().Warnings.ShouldNotContain(static warning => warning.Code == ChartWarnings.RotatedTextApproximated);
+    }
+
+    /// <summary>Two value axes with units have a label each, the second left of the first.</summary>
+    [Fact]
+    public void Each_value_axis_of_a_radar_has_its_display_units()
+    {
+        var words = new ChartTitle(null, false, null, null);
+        ChartPlot first = Radar(Line(0, "first", [10.0, 20.0, 30.0, 40.0]));
+        ChartPlot second = Radar(Line(1, "second", [400.0, 100.0, 200.0, 300.0])) with { AxisIds = [3, 4] };
+        ChartAxis[] own = [.. SecondAxes()];
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = axes[1] with { DisplayUnits = new DisplayUnits(10.0, "Tens", words) };
+        own[1] = own[1] with { DisplayUnits = new DisplayUnits(100.0, "Hundreds", words) };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(first, axes) with
+        {
+            PlotArea = new PlotArea(Layout: null, [first, second], [.. axes, .. own], Fill: null, Line: null),
+        });
+
+        (IrTextOp near, IrTextOp far) = (Text(ops, "Tens"), Text(ops, "Hundreds"));
+        (far.XPt + Advance(far)).ShouldBeLessThan(near.XPt);
+        far.YBaselinePt.ShouldBe(near.YBaselinePt, 0.001);
+
+        // Each takes 12.2 pt and its width of what is beside the radar, which has them on its left alone.
+        using var bare = new ChartRendererTests();
+        double middle = SpokesIn(ops);
+        double plain = SpokesIn(bare.Paint(Chart(first, RadarAxes()) with
+        {
+            PlotArea = new PlotArea(Layout: null, [first, second], [.. RadarAxes(), .. SecondAxes()], Fill: null, Line: null),
+        }));
+        (middle - plain).ShouldBe((Advance(near) + Advance(far) + 24.4) / 2.0, 0.001);
+
+        static double SpokesIn(IReadOnlyList<IrOp> ops) => ops.OfType<IrLineOp>()
+            .GroupBy(static line => Math.Round(line.X1, 4))
+            .Single(static group => group.Count() >= 4)
+            .Key;
+    }
+
+    // ------------------------------------------------- every n-th of its names ---
+
+    /// <summary>
+    /// <c>c:tickLblSkip</c> names every n-th category and <c>c:tickMarkSkip</c> draws every n-th spoke. The rings keep a
+    /// corner for each category, and the line a point.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, 12, 12)]
+    [InlineData(3, null, 4, 12)]
+    [InlineData(null, 4, 12, 3)]
+    [InlineData(3, 4, 4, 3)]
+    [InlineData(5, 40, 3, 1)]
+    public void A_radar_names_and_draws_every_nth_spoke_the_file_asks_for(int? names, int? marks, int named, int drawn)
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[0] = axes[0] with { TickLabelSkip = names, TickMarkSkip = marks };
+        ChartSeries series = Line(0, "only", [.. Enumerable.Range(0, 12).Select(static at => (double?)(10.0 + at))], NoMarker());
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(Radar(series), axes));
+
+        Words(ops).Count(static text => text.StartsWith("cat", StringComparison.Ordinal)).ShouldBe(named);
+        Spokes(ops).Length.ShouldBe(drawn);
+        ops.OfType<IrStrokePathOp>().Count(static op => op.Path.Count == 13 && op.Path[^1].Cmd == 'Z').ShouldBe(4, "the rings");
+        Polylines(ops, Accent1).ShouldHaveSingleItem().Path.Count.ShouldBe(13);
+
+        // Without rings there are marks, on the spokes that are drawn.
+        axes[1] = axes[1] with { MajorGridlines = false };
+        using var bare = new ChartRendererTests();
+        ops = bare.Paint(Chart(Radar(series), axes));
+        ops.OfType<IrLineOp>().Except(Spokes(ops)).Count().ShouldBe(4 * drawn);
+    }
+
+    /// <summary>
+    /// An axis that says nothing of it names as many as leave a hundred names or fewer, whatever room there is; what has no
+    /// name is not counted.
+    /// </summary>
+    [Theory]
+    [InlineData(100, 1, 100)]
+    [InlineData(101, 1, 51)]
+    [InlineData(250, 1, 84)]
+    [InlineData(300, 3, 100)]
+    [InlineData(150, 3, 50)]
+    public void A_radar_has_a_hundred_names_at_the_most(int categories, int apart, int named)
+    {
+        string?[] names = [.. Enumerable.Range(0, categories).Select(at => at % apart == 0 ? "N" : null)];
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(Radar(Over(names, [.. Enumerable.Repeat(10.0, categories)]) with { Marker = NoMarker() }), RadarAxes()));
+
+        Words(ops).Count(static text => text == "N").ShouldBe(named);
+    }
+
+    /// <summary>
+    /// The room for the lines of a name goes by how far the named neighbours are apart. A longer word may be 5.34 such
+    /// distances wide before it is broken.
+    /// </summary>
+    [Theory]
+    [InlineData("Payments received", 9, 0)]
+    [InlineData("Payments received", null, 1)]
+    [InlineData("Payments", null, 0)]
+    public void A_radars_named_neighbours_decide_how_many_lines_have_room(string name, int? skip, int more)
+    {
+        // Thirty-six spokes are 2 · 0.296 · 338 · sin 5° = 17.4 pt apart on that circle, 93 pt are 5.34 of these, and every
+        // ninth of them are 141 pt apart. The long name has 122 pt at 15 pt of type.
+        ChartAxis[] axes = RadarAxes();
+        axes[0] = axes[0] with { TickLabelSkip = skip, TxPr = new TextProps(null, 15.0, null, null, null, null, false, false) };
+        string[] names = [.. Enumerable.Range(0, 36).Select(at => at == 0 ? name : "N")];
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(Radar(Named(names, [.. Enumerable.Repeat(10.0, 36)])), axes));
+
+        double radius = 109.0 - ((1 + more) * 1.5 * Line10) - (1.5 * Ascent10 / 3.0) + 5.25;
+        Spokes(ops)[0].ShouldNotBeNull();
+        Length(Spokes(ops)[0]).ShouldBe(radius, 0.01);
+    }
+
+    /// <summary>A name that is not drawn has no room kept for its lines, however long it is.</summary>
+    [Fact]
+    public void A_name_that_a_radar_leaves_out_takes_no_room()
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[0] = axes[0] with { TickLabelSkip = 3 };
+        string[] names = [.. Enumerable.Range(0, 12).Select(static at => at % 3 == 0 ? "N" : "An unusually long name of a category that nobody sees")];
+
+        RadiusIn(360.0, 240.0, Chart(Radar(Named(names, [.. Enumerable.Repeat(10.0, 12)])), axes)).ShouldBe(109.0 - Line10 - (Ascent10 / 3.0) + 5.25, 0.01);
+    }
+
+    /// <summary>
+    /// No two names are farther apart than two that are opposite each other: the third of four spokes has no less room than
+    /// the second. The name has 300 pt on one line, and 0.592 of the width of 578 pt are 342.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_radars_name_has_the_room_of_two_that_are_opposite(int skip)
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[0] = axes[0] with { TickLabelSkip = skip };
+        string[] names = Times(4, "A name of a category that has a line to itself round any radar");
+
+        RadiusIn(600.0, 240.0, Chart(Radar(Named(names, [10.0, 20.0, 30.0, 40.0])), axes)).ShouldBe(109.0 - Line10 - (Ascent10 / 3.0) + 5.25, 0.01);
+    }
+
+    /// <summary>
+    /// A word is broken that is wider than √2 widths of the room, 648 pt here, also where 5.34 distances of two neighbours are
+    /// more, which is so round a radar of up to six.
+    /// </summary>
+    [Theory]
+    [InlineData(70, 1)]
+    [InlineData(100, 2)]
+    public void A_radars_word_is_no_wider_than_the_diagonal_of_its_room(int letters, int lines)
+    {
+        string[] names = Times(4, new string('M', letters));
+
+        RadiusIn(480.0, 200.0, Chart(Radar(Named(names, [10.0, 20.0, 30.0, 40.0])), RadarAxes()))
+            .ShouldBe(89.0 - (lines * Line10) - (Ascent10 / 3.0) + 5.25, 0.01);
+    }
+
+    private double RadiusIn(double width, double height, ChartSpace chart) =>
+        Rects(PaintIn(width, height, chart with { PlotArea = chart.PlotArea with { Fill = Solid(Red) } }), Red.Value).ShouldHaveSingleItem().W / 2.0;
+
     // --------------------------------------------------- rings, spokes, marks ---
 
     /// <summary>
@@ -614,6 +830,46 @@ public sealed partial class ChartRendererTests
             ChartRenderer.Plan(chart, new IrRect(0.0, 0.0, width, height), one.Context(), ReportLocation.ForObject("Sheet1", "radar")).ShouldNotBeNull();
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
+    }
+
+    /// <summary>
+    /// Lines along the radius times spokes round the rim are held as a product: a file of six kilobytes can ask for five
+    /// hundred rings of three thousand corners. The page shows as much without them, and the report says it.
+    /// </summary>
+    [Theory]
+    [InlineData("major")]
+    [InlineData("minor")]
+    [InlineData("marks")]
+    public void A_radars_rings_and_marks_are_held_as_a_product(string which)
+    {
+        ChartAxis[] axes = RadarAxes();
+        axes[1] = axes[1] with
+        {
+            Scaling = new AxisScaling(0.0, 10.0, null, false),
+            MajorUnit = which == "major" ? 0.04 : 1.0,
+            MinorUnit = 0.04,
+            MajorGridlines = which == "major",
+            MinorGridlines = which == "minor",
+            MajorTickMark = TickMark.None,
+            MinorTickMark = which == "marks" ? TickMark.Cross : TickMark.None,
+        };
+        ChartSeries series = Line(0, "declared", [1.0, 2.0, 3.0], NoMarker());
+        ChartSpace chart = Chart(Radar(series with { Categories = null, Values = series.Values! with { PtCount = 1_000_000 } }), axes);
+        PaintIn(1_000.0, 1_000.0, chart);
+
+        using var one = new ChartRendererTests();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        IReadOnlyList<IrOp> ops = one.PaintIn(1_000.0, 1_000.0, chart);
+        long taken = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        int parts = ops.OfType<IrStrokePathOp>().Sum(static op => op.Path.Count) + ops.OfType<IrLineOp>().Count();
+        parts.ShouldBeInRange(40_000, 70_000);
+        taken.ShouldBeLessThan(60_000_000, "two hundred and fifty rings of three thousand corners take a hundred million and more");
+        int[] rings = [.. ops.OfType<IrStrokePathOp>().Where(static op => op.Path[^1].Cmd == 'Z' && op.Path.Count != 5).Select(static op => op.Path.Count)];
+        rings.Length.ShouldBe(which == "marks" ? 0 : 250, "every ring is there, and the frame has five");
+        rings.ShouldAllBe(static corners => corners > 24);
+        Status(one.Report(), Features.F_CHT_AxisValue).ShouldBe(FeatureStatus.Approximated);
+        Detail(one.Report(), Features.F_CHT_AxisValue).ShouldContain("every n-th corner");
     }
 
     // ----------------------------------------------------------------- helpers ---

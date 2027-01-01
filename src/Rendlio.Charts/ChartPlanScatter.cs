@@ -205,6 +205,8 @@ internal sealed partial class ChartPlanBuilder
             PaintScatterLabels(plotRect, group);
         }
 
+        PaintAxisWords();
+
         void Scale(
             Func<ScatterGroup, ChartAxis?> axis,
             Func<ScatterGroup, AxisPlan?> plan,
@@ -488,6 +490,8 @@ internal sealed partial class ChartPlanBuilder
             return held;
         }
 
+        // The markers of series without a line come after those with one (measured).
+        var bare = new List<IrOp>();
         foreach (PlottedSeries one in series)
         {
             if (!one.HasCache || one.Scatter is not { } values || one.Line is not { } look)
@@ -507,6 +511,7 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
+            int from = _ops.Count;
             foreach ((int idx, double x, double y) in values.Points)
             {
                 PaintMarker(plotRect, look.At(idx).Marker, X(x), Y(y));
@@ -516,8 +521,14 @@ internal sealed partial class ChartPlanBuilder
             {
                 thinned |= DrawOrdinalZeroMarkers(plotRect, unit, values, look, X, Y);
             }
+
+            if (look.Stroke is null)
+            {
+                Keep(bare, from);
+            }
         }
 
+        _ops.AddRange(bare);
         if (clamped)
         {
             Record(ChartConstruct.Scatter, FeatureStatus.Approximated, ScatterVertexClampedDetail);

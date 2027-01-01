@@ -48,7 +48,7 @@ the engine to them within half a point.
 | chart | left | top | right | bottom | `rect_plot` |
 |---|---|---|---|---|---|
 | `Labels 1` | 25.9 | 40.8 | 11.0 | 61.7 | (284.6567, 109.3182) 275.5433 × 130.0536 |
-| `Labels 2` | 32.9 | 40.8 | 32.9 | 25.1 | (291.7329, 356.1582) 246.4542 × 166.4647 |
+| `Labels 2` | 32.9 | 40.8 | 32.9 | 25.1 | (291.6186, 356.1618) 246.6828 × 166.4636 |
 
 The first chart's bottom band holds upright labels. The second's labels are level and far wider than a
 slot, and the plot gives way for them on both sides, as Excel's does.

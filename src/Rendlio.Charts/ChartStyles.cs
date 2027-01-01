@@ -139,4 +139,8 @@ public sealed record LineStyle(
 /// </param>
 /// <param name="Fill">The marker's own <c>c:spPr</c> fill, or <see langword="null"/>.</param>
 /// <param name="Line">The marker's own <c>c:spPr</c> outline, or <see langword="null"/>.</param>
-public sealed record Marker(string? Symbol, int? SizePt, FillStyle? Fill, LineStyle? Line);
+public sealed record Marker(string? Symbol, int? SizePt, FillStyle? Fill, LineStyle? Line)
+{
+    /// <summary>Whether its <c>c:spPr</c> says which effects it has, none included: otherwise the chart's style gives it some.</summary>
+    public bool StatesEffectList { get; init; }
+}

@@ -321,6 +321,79 @@ public sealed partial class ChartRendererTests
         Status(report, Features.F_CHT_BarClustered).ShouldBe(FeatureStatus.Rendered);
     }
 
+    /// <summary>
+    /// Two plots may name the same category axis, each with a value axis of its own. It is one axis: one line, one row of
+    /// names and the room of one. Each plot keeps its own scale, where both value axes are deleted too; where one is, both
+    /// plots are on the other.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Two_plots_over_one_category_axis_have_it_once(bool firstDeleted, bool secondDeleted)
+    {
+        ChartPlot line = LinePlot(Line(2, "line", [500.0, 800.0, 650.0], NoMarker())) with { AxisIds = [1, 4] };
+        ChartAxis[] axes =
+        [
+            Axes()[0],
+            Axes()[1] with { Deleted = firstDeleted, MajorGridlines = false },
+            SecondAxes()[1] with { CrossAxisId = 1, Deleted = secondDeleted },
+        ];
+        ChartSpace chart = Chart(ColumnPlot(), axes);
+
+        IReadOnlyList<IrOp> ops = Paint(chart with { PlotArea = chart.PlotArea with { Plots = [ColumnPlot(), line] } });
+
+        IrRect plot = PlotRect(ops);
+        foreach (string name in (string[])["cat0", "cat1", "cat2"])
+        {
+            Text(ops, name).YBaselinePt.ShouldBeGreaterThan(plot.Y + plot.H);
+        }
+
+        (plot.Y + plot.H).ShouldBe(FrameBottom - UnderBand, 0.001);
+        ops.OfType<IrLineOp>().Count(op => op.Y1 == op.Y2 && Math.Abs(op.X2 - op.X1 - plot.W) < 0.001).ShouldBe(1, "the axis's line");
+
+        bool shared = firstDeleted != secondDeleted;
+        double top = firstDeleted && !secondDeleted || secondDeleted && !firstDeleted ? 900.0 : 35.0;
+        Rects(ops, Accent1).Select(bar => bar.H / plot.H * top).ShouldBe([10.0, 20.0, 30.0], 1e-6);
+        Polylines(ops, Accent3).ShouldHaveSingleItem().Path.Select(seg => (plot.Y + plot.H - seg.Args[1]) / plot.H * 900.0)
+            .ShouldBe([500.0, 800.0, 650.0], 1e-6);
+        LabelsBeside(ops, plot, right: false).Length.ShouldBe(firstDeleted ? 0 : shared ? 10 : 8);
+        LabelsBeside(ops, plot, right: true).Length.ShouldBe(secondDeleted ? 0 : 10);
+    }
+
+    /// <summary>A radar's two pairs can share their category axis too: its names stand round the plot once, with the room of one.</summary>
+    [Fact]
+    public void Two_radars_over_one_category_axis_have_its_names_once()
+    {
+        ChartPlot first = Radar(Line(0, "first", [10.0, 20.0, 30.0, 40.0]));
+        ChartPlot second = Radar(Line(1, "second", [400.0, 100.0, 200.0, 300.0])) with { AxisIds = [1, 4] };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(first, RadarAxes()) with
+        {
+            PlotArea = new PlotArea(Layout: null, [first, second], [.. RadarAxes(), SecondAxes()[1] with { CrossAxisId = 1 }], Fill: null, Line: null),
+        });
+
+        Words(ops).Count(static text => text.StartsWith("cat", StringComparison.Ordinal)).ShouldBe(4);
+        Spokes(ops).ShouldAllBe(static spoke => Math.Abs(Length(spoke) - NamedRadius) < 0.001);
+        Polylines(ops, Accent2).ShouldHaveSingleItem().Path.Select(static seg => Math.Round(Around(seg.Args), 3)).ShouldBe([0.0, 90.0, 180.0, 270.0, 0.0]);
+    }
+
+    /// <summary>With a category axis each, two plots whose value axes are both deleted are on one scale, which holds the data of both.</summary>
+    [Fact]
+    public void Two_pairs_without_a_value_axis_share_a_scale()
+    {
+        ChartSpace chart = TwoPairs(ColumnPlot(), LinePlot(Line(2, "line", [500.0, 800.0, 650.0], NoMarker())), [SecondAxes()[0], SecondAxes()[1] with { Deleted = true }]);
+        chart = chart with
+        {
+            PlotArea = chart.PlotArea with { Axes = [.. chart.PlotArea.Axes.Select(static axis => axis.Id == 2U ? axis with { Deleted = true } : axis)] },
+        };
+
+        IReadOnlyList<IrOp> ops = Paint(chart);
+
+        Rects(ops, Accent1).Select(bar => bar.H / PlotRect(ops).H * 900.0).ShouldBe([10.0, 20.0, 30.0], 1e-6);
+    }
+
     /// <summary>A category axis and a value axis on the ids 3 and 4, as Excel writes a second pair.</summary>
     private static IReadOnlyList<ChartAxis> SecondAxes() =>
     [

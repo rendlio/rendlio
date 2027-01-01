@@ -369,6 +369,13 @@ public sealed class ValueScaleTests
             maxDivisions: 1).Scale.ShouldBe(new ValueScale(min, max, unit, false));
     }
 
+    /// <summary>Step 6: an end that is counted back from a stated one is 0 where the arithmetic of doubles only just misses it.</summary>
+    [Theory]
+    [InlineData(1.2, 0.2)]
+    [InlineData(0.3, 0.1)]
+    public void Step_6_ends_an_axis_at_nothing_and_not_beside_it(double greatest, double unit) =>
+        ValueScaleFactory.Create(new ValueRange(0.1 * greatest, 0.9 * greatest), new AxisScaling(null, greatest, null, false), unit).Scale.Min.ShouldBe(0.0);
+
     /// <summary>Step 8: each explicit value replaces its computed one.</summary>
     [Fact]
     public void Step_8_lets_an_explicit_min_max_and_unit_each_override_their_computed_value()

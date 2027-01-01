@@ -59,7 +59,11 @@ internal static class ChartDefaults
     /// <remarks>Measured between 0.66 and 0.70, over forty names that are cut.</remarks>
     internal const double RadarNameRise = 0.68;
 
-    /// <summary>§3.8: how wide a name may be, in widths of the room, where its words do not fit in the lines it has.</summary>
+    /// <summary>§3.8: how wide a name may be, in distances of two neighbours, where its words do not fit in one of them.</summary>
+    /// <remarks>Measured between 5.32 and 5.37, over a hundred and twenty radars of 20 to 560 categories.</remarks>
+    internal const double RadarNameReach = 5.34;
+
+    /// <summary>§3.8: and how wide in widths of the room, which is less round a radar of up to six.</summary>
     internal const double RadarNameSlant = 1.4142135623730951;
 
     /// <summary>§3.8: what the names over and under the plot reach into the chart's inset.</summary>
@@ -70,6 +74,28 @@ internal static class ChartDefaults
 
     /// <summary>§3.8: what a rectangle the file states with its labels keeps free round them.</summary>
     internal const double RadarOuterPadPt = 6.0;
+
+    /// <summary>§3.8: the share of half the room, and of what the numbers reach beyond it, that the value axis's parts are fitted to.</summary>
+    internal const double RadarPartsShare = 0.9;
+
+    /// <summary>§3.8: how many names stand round a radar at most whose axis does not say which of them do.</summary>
+    internal const int MostRadarNames = 100;
+
+    /// <summary>§3.8: how far the label of the display units is from the numbers, beside their own widths, in points.</summary>
+    internal const double RadarUnitsGapPt = 0.6;
+
+    /// <summary>§3.8: what the value axis's numbers reach into the chart's inset.</summary>
+    internal const double RadarPartsRisePt = 6.0;
+
+    /// <summary>§3.8: how many corners of rings, or marks on spokes, one radar draws of a kind.</summary>
+    /// <remarks>
+    /// Ten rings through three thousand categories are thirty thousand. Beyond fifty thousand they are nearer to each
+    /// other than a page shows, and a file of six kilobytes can ask for a thousand million.
+    /// </remarks>
+    internal const int MostRadarParts = 50_000;
+
+    /// <summary>§3.8: how many corners a ring keeps however many rings there are.</summary>
+    internal const int LeastRadarCorners = 24;
 
     /// <summary>§3.8: what the names of a second pair of axes take besides their lines.</summary>
     internal const double RadarSecondNamesPt = 0.7;
@@ -188,8 +214,11 @@ internal static class ChartDefaults
     /// <summary>§5.2: from how many days for each of them it writes years.</summary>
     internal const double HalfYearALabel = 182.5;
 
-    /// <summary>§5.2: how many halves of its slot a slanted label may use beside the plot.</summary>
-    internal const double SlantedHalfSlot = 1.085;
+    /// <summary>
+    /// §5: how much longer than what the title and the legend leave the axis is taken to be, where half of a slot is asked for
+    /// to keep the outermost names inside the chart. What the axis's own numbers take does not count there.
+    /// </summary>
+    internal const double NamesReachPt = 11.96;
 
     // ------------------------------------------------------------------ §5 ---
 
@@ -415,9 +444,6 @@ internal static class ChartDefaults
     /// <summary>§5: the room between two labels, in line heights, from which they are slanted rather than set upright.</summary>
     internal const double SlantedLineFactor = 1.4142135623730951;
 
-    /// <summary>§5: the same for labels set on end. Excel set them 1.05 lines apart and not 1.01.</summary>
-    internal const double UprightLineFactor = 1.02;
-
     /// <summary>
     /// §5: how much of the height a chart has for the plot and its category labels the labels may take: a turned
     /// one is cut to it, and wrapped ones that need more are not wrapped.
@@ -457,8 +483,8 @@ internal static class ChartDefaults
     /// <summary>§5: how many minor units a major one has when the file states none.</summary>
     internal const double MinorPerMajor = 5.0;
 
-    /// <summary>§5: how many of a label's words are asked whether they fit their slot.</summary>
-    /// <remarks>A bound on the work, not a measurement: a label of more words has more lines than a chart holds.</remarks>
+    /// <summary>§5: how many of a label's words, and of the lines its own breaks give it, are asked whether they fit their slot.</summary>
+    /// <remarks>A bound on the work, not a measurement: a label of more of them has more lines than a chart holds.</remarks>
     internal const int MaxLabelWords = 1000;
 
     /// <summary>§5: how many labels an axis may have for the fewest slots that hold their lines to be searched for.</summary>
@@ -620,6 +646,12 @@ internal static class ChartDefaults
 
     /// <summary>§9: how far above the plot's own top a top legend's first row begins, in points.</summary>
     internal const double LegendRowRisePt = 5.14;
+
+    /// <summary>§9: what the chart has to have beside three times a corner legend's height for the plot to begin under it, in points.</summary>
+    internal const double LegendCornerSparePt = 5.85;
+
+    /// <summary>§9: how much lower a corner legend stands that has the plot beside it, in points.</summary>
+    internal const double LegendCornerDropPt = 6.0;
 
     /// <summary>§9: what a top or bottom legend's reserve adds to its rows, in points.</summary>
     internal const double LegendRowPadPt = 5.98;

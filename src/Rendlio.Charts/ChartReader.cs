@@ -992,6 +992,7 @@ public static class ChartReader
             DataRef? yValues = null;
             bool? invert = null;
             bool? smooth = null;
+            bool effectList = false;
             int? explosion = null;
             List<string> decorations = [];
             DataRef? labelRange = null;
@@ -1114,6 +1115,7 @@ public static class ChartReader
                 explosion,
                 decorations)
             {
+                StatesEffectList = effectList,
                 InvertIfNegative = invert,
                 LabelRange = labelRange,
                 InvertFill = invertFill,
@@ -1292,6 +1294,7 @@ public static class ChartReader
             int? size = null;
             FillStyle? fill = null;
             LineStyle? line = null;
+            bool effectList = false;
 
             ChartXml.Children(reader, () =>
             {
@@ -1311,7 +1314,7 @@ public static class ChartReader
                         return false;
 
                     case "spPr":
-                        (fill, line) = Shape(reader);
+                        (fill, line) = Shape(reader, () => effectList = true);
                         return true;
 
                     default:
@@ -1319,7 +1322,7 @@ public static class ChartReader
                 }
             });
 
-            return new Marker(symbol, size, fill, line);
+            return new Marker(symbol, size, fill, line) { StatesEffectList = effectList };
         }
 
         /// <summary>

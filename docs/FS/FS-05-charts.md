@@ -104,7 +104,7 @@ First `c:ser` only; extra series → W4006, skipped. Values: **a numeric point p
 **Explosion.** `c:explosion val="N"` (N a percentage, default 0 when absent) appears in two places and they behave differently.
 
 - On the **`c:ser`**, it explodes every slice. The auto radius shrinks so the exploded figure occupies the radius the unexploded chart would have used: `r = r_auto / (1 + N/100)`, where `r_auto` is §3.3's auto radius. Each slice's apex then moves `(N/100) × r` along its own mid-angle ray — mid-angle = `A0 + Σ(earlier sweeps) + θ_i/2`, measured clockwise from 12 o'clock — and the whole slice translates with it; the sweep angles are unchanged. Measured at N = 10, 25 and 50 against `r_auto` 99.03 pt: radii 90.03, 79.23, 66.03 (products 99.03, 99.04, 99.05) and apex displacements matching `(N/100)·r` in both coordinates to 0.01 pt.
-- On a **`c:dPt`** (beside its `c:idx`), it explodes that one slice instead: the slice moves `(N/100) × r` out along its mid-angle ray and **the radius is not reduced** for it. **It stops where the slice would leave the chart area** (measured on thirteen charts of 5 to 150 %, four mid-angles and two frames): the 10.88 pt a slice of 25 % moved in an earlier probe are its distance to that edge. On a series that states an explosion too, the point's own replaces it for that slice, and the radius shrinks by the series' alone. That settles **Open 21**.
+- On a **`c:dPt`** (beside its `c:idx`), it explodes that one slice instead: the slice moves `(N/100) × r` out along its mid-angle ray and **the radius is not reduced** for it. **It stops where the slice would leave the chart area** (measured on thirteen charts of 5 to 150 %, four mid-angles and two frames): the 10.88 pt a slice of 25 % moved in an earlier probe are its distance to that edge. On the way there it leaves the plot area, and lies under the title and the legend. On a series that states an explosion too, the point's own replaces it for that slice, and the radius shrinks by the series' alone. That settles **Open 21**.
 
 `c:firstSliceAng` and the per-point offset compose: explosion moves the slice, it does not rotate it.
 
@@ -180,8 +180,8 @@ A doughnut is §3.3's pie with a hole and one **ring** for each series. Measured
   keeps its ring, empty.
 - **Only the outermost ring is pulled out**: the last series' `c:explosion` and its points' move slices and make the
   radius give way as §3.3 has it; what an inner series states changes nothing.
-- **There are as many categories as the longest series has, and they are called what the first series calls them.** A
-  point past the last of those names has none, in the legend as in its label.
+- **There are as many categories as the longest series has values, and they are called what the first series calls
+  them.** A point past the last of those names has none, in the legend as in its label.
 - **Labels stand in the middle of their ring**, and §3.3's room round the circle is kept for them all the same. A leader
   line starts in the middle of the slice. Excel opens no workbook whose doughnut states a `c:dLblPos`, whichever it is;
   here its labels are drawn in the middle too, `approximated` with W4013.
@@ -197,9 +197,9 @@ Status `rendered`, `F-CHT-doughnut`; W4008 as in §3.3.
 ### 3.8 Radar (c:radarChart)
 
 The categories stand round a centre and the value axis runs from there to each of them. Measured at build 16.0.20625
-on 1 January 2027 on some three hundred charts of 3 to 24 categories and 200 to 720 pt, beside the four of
-`CHT/radar`. Below, `W × H` is the room that §4's title and legend leave, `l` the distance of two lines of a name and
-`n` the number of categories.
+on 1 January 2027 on some eight hundred charts of 200 to 720 pt, most of them of 3 to 24 categories and the largest of
+560, beside the four of `CHT/radar`. Below, `W × H` is the room that §4's title and legend leave, `l` the distance of
+two lines of a name, `n` the number of categories and `s` how many of them go to one name.
 
 **The circle.** Its centre is the middle of the room, and the plot area, which the fill and the border go round, is the
 square about it. Its radius is the smaller of
@@ -207,28 +207,45 @@ square about it. Its radius is the smaller of
 - `W/2 − (the widest line of a name) − 0.1` and
 - `H/2 − (k·l + a/3) + 5.25`, where `a` is the ascent of the names' face and `k` the lines **for which room is kept**.
 
-Without names it is half the shorter side less 0.1. `k` is not the number of lines that are drawn: the names are broken
-at their words to a width of `2 · 0.296·W · sin(180°/n)` — what two neighbours are apart on a circle of 0.296 `W` — and
-`k` is the most lines one of them takes, if no word is wider than that and they fit in a quarter of `H`; otherwise it is
-what they take at `√2·W`, and at most as many as that quarter holds.
+Without names, and where every name is empty, it is half the shorter side less 0.1. `k` is not the number of lines that
+are drawn: the names are broken at their words to a width of `x = 2 · 0.296·W · sin(180°·s/n)` — what two that are named
+are apart on a circle of 0.296 `W` — and `k` is the most lines one of them takes, if no word is wider than that and they
+fit in a quarter of `H`; otherwise it is what they take at `5.34·x`, or at `√2·W` where that is less, with the words
+broken that are wider still, and at most as many as that quarter holds.
 
 **A stated layout** (`c:manualLayout`, §4.5) gives the room: an inner one is the plot, half its shorter side the radius;
 an outer one holds the names too, and 6 pt beside them.
 
-**The names.** One is at most a quarter of `W` wide and is broken at its words, or inside one that is longer, over as
-many lines as `2 · 0.68·r · sin(180°/n)` has room for, `r` being the second of the two radii above, and cut there with
-an ellipsis. It begins at 1.04 of the radius on its spoke: over that point for the first category, under it for one
-exactly opposite, and beside it for the others, its lines centred on each other and the block on the point's height.
+**The names.** Every `s`-th category has one, whatever room there is: `s` is the axis's `c:tickLblSkip`, and where it
+states none the number of names that are not empty over a hundred, rounded up — 101 names are every second. The angle
+`180°·s/n` is taken as a right one at most. A name is at most a quarter of `W` wide and is broken at its words, or
+inside one that is longer, over as many lines as `2 · 0.68·r · sin(180°·s/n)` has room for, `r` being the second of the
+two radii above, and cut there with an ellipsis. It begins at 1.04 of the radius on its spoke: over that point for the
+first category, under it for one exactly opposite, and beside it for the others, its lines centred on each other and the
+block on the point's height.
 
-**The value axis** is §5's with two differences: **step 4 does not pad**, so the greatest value may stand on the rim; and
-it has at most as many divisions as half of the shorter side has lines of its numbers, ten at most. The numbers stand
-left of the first spoke and end two widths of a `0` before it, each in the middle of its ring's line.
+**The value axis** is §5's with two differences: **step 4 does not pad**, so the greatest value may stand on the rim;
+and it has at most as many divisions as 0.9 of half the shorter side and 6 pt — `0.9 · (min(W, H)/2 + 6)` — has lines of
+its numbers, ten at most, whatever the names and the display units take. The numbers stand left of the first spoke and
+end two widths of a `0` before it, each in the middle of its ring's line.
 
-**Lines.** The gridlines are polygons through the spokes, one for every unit; minor ones at every minor unit, and at
-the major ones too where there are no major gridlines. **The spokes are the value axis's line**, one for each category.
-They are there when that axis states a line, or when the category axis has major gridlines, which Excel writes into
-each radar of its own. The category axis's line, its marks and where it crosses are not drawn. Tick marks stand across
-the spokes, outward being the side of the numbers, and only where there are no major gridlines.
+**The label of its display units** (§5) is level whatever turn it states. It stands left of the plot, the top of its
+box at the plot's, and its text ends 3.05 pt before it — and where the axis shows numbers, by the widest of them, two
+widths of a `0` and 0.6 pt more. The room is narrower at its left by the label and 12.2 pt, and the circle stands in the
+middle of the rest; not so under a stated layout, or for a label that is laid over the plot. A second axis's label stands
+left of the first's.
+
+**Lines.** The gridlines are polygons through the spokes, one for every unit; minor ones at every minor unit, and at the
+major ones too where there are no major gridlines. **The spokes are the value axis's line**, one for each category, or
+for every `c:tickMarkSkip`-th; a gridline has its corners on all of them. They are there when that axis states a line,
+or when the category axis has major gridlines, which Excel writes into each radar of its own. The category axis's line,
+its marks and where it crosses are not drawn. Tick marks stand across the spokes that are drawn, outward being the side
+of the numbers, and only where there are no major gridlines.
+
+**How much of it is drawn is the engine's own limit**, since a file can state a million categories and a thousand
+gridlines in six kilobytes: 50,000 corners of major gridlines, as many of minor ones, and as many tick marks of either
+kind. Past that every n-th corner and every n-th spoke's marks are drawn, 24 for each value at least, and
+`F-CHT-axis-value` is `approximated`.
 
 **The series.** `c:radarStyle` `standard` and `marker` are one thing: closed lines, with §8's markers where a series has
 them. `filled` fills each polygon in the colour of its series, over the rings and under the spokes, with no edge unless
@@ -237,6 +254,7 @@ one is stated. A `c:smooth` changes nothing.
 - **Blanks.** As gaps they open the line, the way back to the first point included. Spanned, the line goes over those
   between two points and after the last one, and not over those before the first. A filled series takes a blank for a
   zero unless it is spanned.
+- The markers of a series that has no line lie over the lines of all the others.
 - A value below the axis's end stands on the other side of the centre, and one over it past the rim; what is outside
   the plot area is cut.
 - `c:varyColors` is honoured as in a chart of lines (§7), for a radar of one series that is not filled.
@@ -246,10 +264,10 @@ one is stated. A `c:smooth` changes nothing.
   into the centre.
 
 **A second pair of axes** is drawn round the same centre with a scale of its own; its names, where they are not deleted,
-take their lines, `a/3` and 0.7 pt more from the radius. Where its category axis is deleted, which is what Excel
-writes, **its categories go round `n − 1` to the turn**, so that the last one stands on the first — Excel's drawing,
-measured at 4, 6, 8 and 12 categories — and it has no marks. Where its value axis is deleted it is drawn on the first
-one's scale.
+take their lines, `a/3` and 0.7 pt more from the radius. Where both pairs name one category axis, its names are there
+once (§5.1). Where its category axis is deleted, which is what Excel writes, **its categories go round `n − 1` to the
+turn**, so that the last one stands on the first — Excel's drawing, measured at 4, 6, 8 and 12 categories — and it has
+no marks. Where its value axis alone is deleted it is drawn on the first one's scale.
 
 **What is not drawn.** The title of a radar's axis: Excel prints none either, so nothing is said of it. A plot of
 another family in the same plot area: **the first child that can be drawn decides** whether the chart is a radar, and
@@ -266,8 +284,9 @@ own; a `c:lineChart` that states the same elements has them too, and an area its
 Nothing in the file names a role. Excel offers four layouts: high, low and close; open, high, low and close; and each
 with a volume, **which is a `c:barChart` of its own** on its own pair of axes, the whole a combo per §5.1.
 
-Each of the three is taken from the series of one plot, and drawn over the lines and markers of all of them, in this
-order:
+Each of the three is taken from the series of one plot, and drawn over the lines of all of them and the markers on
+those, and under the markers of a series that has no line: the close of a share price is such a mark on its own bar.
+They are drawn in this order:
 
 - **`c:dropLines`**: for every category a line from its greatest value down to the category axis, or from its least up
   to it where the axis crosses above.
@@ -349,7 +368,7 @@ the unpublished oracle-probe record FS-05-m6-families.
 4. Axis reserves (axis-based families; pie skips 4–6). From the chart area's edge to the outermost label: **6.5 pt**, beside an upright axis and under or over a horizontal one; then the labels (§5), then their gap to the plot (§4.9). **Only labels outside the plot take a band**, on the side they stand on (§5): an axis that crosses inside the plot has its labels inside too, unless `c:tickLblPos` is `low` or `high`. **An axis's title stands on the axis's own side**, wherever its labels are: left or under, and right or over when the axis stands at the far end — which a reversed partner (`maxMin`) and `c:crosses val="max"` each bring about, and both together undo. The title adds its own line and **9.05 pt**, or 3 pt where no labels stand between it and the plot, and is 12.6 pt inside the edge; one with `c:overlay val="1"` adds nothing. The label of an axis's display units (§5) is a second title between the first and the labels. **In a low chart** the plot keeps what labels of half the height under the chart's title would leave of it, less 1.76 pt, and the labels slide out under it (measured from 24 to 60 pt; beside an axis title the half is §5's, of the height without its line and 3 pt); one with no room for a plot keeps 0.12 pt of it, wide or high, with its axes. The outermost labels of a horizontal value axis stand half outside the plot at both ends, and the plot gives way where no band already does: by half of what the axis's least and its greatest number take in the axis's own format, undivided by its display units and whether a label stands there or not (measured). Beside an upright one the plot's top and bottom stand **5 pt and half a line of its labels** inside what the title and the legend leave, where that is more than the 11 pt of step 1 — 11.1 pt at 10 pt of text, 16 at 18. `c:delete val=1` on an axis → its line, marks and labels are dropped with their band, **its title and the title's band stay** (measured), and its scale is still computed; `c:tickLblPos val="none"` drops the labels and their band.
 5. `rect_plot` = remaining rect, unless `c:plotArea/c:layout/c:manualLayout` overrides it — **§4.5**.
 6. Compute axis scales (§5); draw the plot-area fill — theme bg1 where the file states none, nothing under a pie — the gridlines (§5), minor before major, and the plot area's own border where the file states one.
-7. Draw series geometry (§3) wrapped in Save → ClipRect(rect_plot) → ops → Restore; **a marker is not clipped** (§8). Paint order, measured: chart fill → plot fill → gridlines → plot border → areas → bars → the axes with their marks, labels and titles, the second value axis first and the category axis last → lines → scatters, each with its markers over it → data labels → title → legend. **The families have that order whatever the file's is**; within one, the first pair of axes goes before the second (§5.1), and then the file decides.
+7. Draw series geometry (§3) wrapped in Save → ClipRect(rect_plot) → ops → Restore; **a marker is not clipped** (§8), and a pie's slices are to the chart area (§3.3). Paint order, measured: chart fill → plot fill → gridlines → plot border → areas → bars → the axes' lines with their marks, the second value axis first and the category axis last → lines → scatters, each series with its markers over it → §3.9's lines and bars → the markers of the series that have no line → data labels → the axes' numbers and names → their titles and the labels of their display units → title → legend. **The families have that order whatever the file's is**; within one, the first pair of axes goes before the second (§5.1), and then the file decides.
 8. Data labels — **§4.8**.
 
 ### 4.5 Manual plot-area layout (c:manualLayout)
@@ -419,7 +438,7 @@ Every number of §4, §5, §7, §8 and §9 that is a distance, a size or a colou
 | What | Value |
 |---|---|
 | chart-area edge → plot, a side with nothing beside it | 11 pt |
-| chart-area edge → outermost label, and → the first label of slanted ones | 6.5 pt; 11 pt, less 1.085 of half a slot |
+| chart-area edge → the axis's labels; → the end of the first and the last of them along the axis | 6.5 pt; 11 pt, less half a slot (§5) |
 | label → upright axis | half a label's line and a third of its ascent, to the plot's edge or to the axis line when it is inside; without the leading |
 | horizontal axis → label's line, under it / over it | two thirds of the ascent / the same and half of what the line is higher than its size |
 | title's line top; plot under it; a side legend's band under it | 7.35 pt; line + 20 pt; line + 9 pt from the chart area's top |
@@ -514,20 +533,22 @@ Major ticks at axisMin + i·u; tick marks per `c:majorTickMark` — `out`, `in`,
 
 **Display units.** `c:dispUnits` divides every label by its unit. Its `c:dispUnitsLbl` is drawn as a title is, in its own text or the unit's name — `Hundreds`, `Thousands`, `Millions`, `Billions`, `Trillions`, `x 10000` and the like for the units between, `x N` for a `c:custUnit` — turned beside the axis's upper end, or level under its right one; without it nothing says what the labels were divided by, in Excel neither.
 
-**Labels too wide for their slot are thinned, wrapped or turned**, whichever takes the fewest slots. Every n-th is drawn, n the least for which n slots are enough for one of these — asked in this order, with no `a:bodyPr/@rot` stated; an angle outside ±90°, which is what Excel's own `rot="-60000000"` is, states none:
+**Labels too wide for their slot are thinned, wrapped or turned**, whichever leaves the most of them. Every n-th of N is drawn, and **those share the axis**: each has the room `L/⌈N/n⌉`, `L` being the axis's length, which is less than n slots where the last one drawn has fewer than n of its own. n is the least for which that is enough for one of these — asked in this order, with no `a:bodyPr/@rot` stated; an angle outside ±90°, which is what Excel's own `rot="-60000000"` is, states none:
 
 1. the widest label on one line → level;
 2. the widest word, and the lines fit half of the height the chart has for the plot and the labels together, less the line of the axis's title and 3 pt → level, wrapped at spaces, over as many lines as it takes (seven were seen);
-3. a line set slantwise, √2 lines → **−45°**;
-4. a line set on end, 1.02 lines → **−90°**.
+3. a line set slantwise, √2 lines → **−45°**; here two whole slots are the room for n = 2;
+4. a line set on end, one line → **−90°**.
 
 **Under points that stand on the marks** a name has the axis divided by the number of names, which is less than two marks are apart, and the plot keeps half of the first and half of the last name's widest line at its ends, wrapped or not (measured on some fifty charts of areas and lines). **Where the first or the last category has no name, the first and the last that have one count in its place**, on the marks and between them, level and slanted: under North, South, Eastern region and an empty cell the plot keeps half of Eastern region at its end (measured on 1 January 2027). Slanted names still differ from Excel in two cases, measured the same day. Turned **clockwise** they lean to the right, where Excel keeps the last name's length inside and the engine the first one's: up to 79 pt too much or too little in a chart 360 pt wide. And in a chart of areas whose names are all empty the engine keeps their line's height free at the right, 9 pt at −45°, where Excel keeps nothing.
 
-So 60 numbers in 323 pt are 1, 3, 5, … and stay level, 100 are set on end at every fourth; 24 years stand on end, 30 are level at every second and 40 on end at every second (measured on some sixty charts of 4 to 365 labels). A turned label ends at its tick (§10). **A slanted one is kept inside the chart** at both ends, the plot giving way: it reaches past its tick by its length on one side and by its line on the other, each at the slant, and 1.085 of half a slot of that is free. One on end reaches nowhere (measured, names and dates alike). A turned label that would take more than half of that height is cut at a word — inside one where there is only one — with an ellipsis, for which nothing is kept free; of a label that begins with a blank and is cut there, nothing is drawn. Where the axis has not the room of two level labels it has the first alone, cut to the chart's width.
+So 60 numbers in 323 pt are 1, 3, 5, … and stay level, 100 are set on end at every fourth; 24 years stand on end, 30 are level at every second and 40 on end at every second (measured on some sixty charts of 4 to 365 labels, and on 454 more, as narrow as 76 pt, on 1 January 2027). A turned label ends at its tick (§10). **The first and the last label that are drawn are kept inside the chart**, the plot giving way by what they reach past half a slot. That is counted from the chart here and not from the plot, as `(C + 11.96) / 2N`, where `C` is the width between §4's insets that the legend leaves (under a stated layout it is the plot's). A level one reaches half of its widest line past its tick; a slanted one its length on one side and its line on the other, each at the slant; one on end nowhere (measured, and of slanted dates too; a level date is cut by the chart's edge). Of a label with line breaks the lines stand beside each other when it is on end, as many as its slots hold, and slanted it is cut at the first. A turned label that would take more than half of that height, or a slanted one whose box would be wider than the axis, `(L − line·sin)/cos` of its turn, is cut at a word — inside one where there is only one — with an ellipsis, for which nothing is kept free; of a label that begins with a blank and is cut there, nothing is drawn. Where the axis has not the room of two level labels it has the first alone, cut to the chart's width.
 
 Where every word fits and the lines do not, Excel prints the labels over each other in two lines. The engine turns and cuts them, so that they can be read, and reports `F-CHT-axis-category` `approximated`.
 
-**A `c:tickLblSkip` is kept and takes the same four steps once**, each label with the room of that many slots (measured): skip 1 over long names wraps or turns them, and does not print them over each other. `c:tickMarkSkip` is taken literally. A stated `rot` is drawn as stated; with a stated turn and no skip, n is the smallest that keeps two labels apart — the label's width and 4 pt when level. `c:dateAx` → **§5.2**.
+**A `c:tickLblSkip` n is kept, and only the labels it draws are asked** (measured): on one line where the widest has the room `L/⌈N/n⌉`; wrapped where its widest word has it and the lines fit; else whole on one line all the same, one over the other, while the widest is no more than `L/⌊(N+1)/n⌋`, which is a longer room where the last one drawn lacks two of its n slots or more; else turned, −45° where n slots hold √2 lines and −90° where they do not. So skip 1 over long names wraps or turns them, and does not print them over each other. `c:tickMarkSkip` is taken literally.
+
+**A stated turn** is drawn as stated. Without a skip n is the least that step 3 or 4 finds for it, with its line at the turn, `line/sin`, or its own length and 4 pt where that is less, in the place of theirs. **A turn of 0, or of less than half a degree, is not one, and not the same as none** (measured): such labels are never turned. They are wrapped and thinned by steps 1 and 2; under a stated skip they are wrapped over as many lines as they take where the widest word has the room, and where it has not they are whole on one line, over each other. `c:dateAx` → **§5.2**.
 
 **Beside horizontal bars** a category is never turned. One line of it is at most half of what the chart has beside its legend, less the line of the axis's title, half of the last value label and 2 pt; a longer one wraps at its words, or inside one that is longer than a line, over as many lines as its slot has room for, and is cut with an ellipsis past them (measured on thirty charts). Where a line has no room for a letter it has one all the same, and where it has none for a blank the blank has a line of its own, on which a cut leaves nothing. The lines are centred on each other, the block on its slot, and the widest line ends at the axis; the ellipsis is not counted and may stand in the gap.
 
@@ -539,7 +560,8 @@ A plot area whose chart-type children (§1) name more than one pair of `c:axId` 
 
 **Which is the second.** The pair whose value axis carries `c:crosses val="max"` — Excel writes `axPos="r"` for it, which decides nothing — whatever order the file has the two in; where that does not tell them apart, the one written second. A pair with categories goes before a scatter's pair of value axes.
 
-- **Each value axis is scaled by itself**, by §5's algorithm over **only the series bound to it**. **Where one of the two is deleted, both pairs are drawn on the other one's scale**, which then covers the data of both.
+- **Each value axis is scaled by itself**, by §5's algorithm over **only the series bound to it**. **Where one of the two is deleted, both pairs are drawn on the other one's scale**, which then covers the data of both. Where both are deleted the two pairs share one scale as well, but each keeps its own where they name the same category axis (measured, 1 January 2027).
+- **Both pairs can name the same category axis.** Its line and its names are then there once.
 - **The category slots are shared**: a series of the second pair stands at the same `x_i` as one of the first. The first pair's `c:crossBetween` decides for both whether the categories stand on the marks or between them; where it says on them and the second pair says between, the plot is half a slot longer at its end alone. The second pair's category axis is normally deleted; its `c:orientation` still turns its own series round. Where it is there, it writes the same categories in its own look: format, size, turn and wrapping, and takes the room of that on its own side. The two run the same way: a pair of horizontal bars and a pair of anything upright are not drawn together — the second is left out, `F-CHT-secondary-axis` `unsupported` with **W4019**. So is a third pair, which Excel has not, and a pair the part has no axes for.
 - **An axis stands where `c:crosses` puts it on its own partner**: `max` is the right-hand edge of categories that run left to right. A second value axis on the same side as the first stands beyond that one's labels, 1.5 pt off them (§4.9), its own labels beyond it and both titles outside all of them.
 - **Gridlines** are drawn wherever `c:majorGridlines` stands, which Excel writes on the first value axis alone. The gridlines of a first value axis that is deleted go by the scale the second one lends it, at the unit its own data would have had.
@@ -613,7 +635,7 @@ The table's own measurement: on the rig at build 16.0.20326 over an 18-series li
 | 33–40 | 5 × | the accent at half shade | dk1 at 20 % tint; styles 35–40 their accent | |
 | 41–48 | 5 × | nothing | dk1 at 95 % tint | chart area dk1, text bg1, no border; gradients, shadows |
 
-Measured on thirty-four charts of columns, areas, lines and pies. The gradients and shadows are drawn flat, in the colour they are made from, and `F-CHT-series-colors` is `approximated` for them.
+Measured on thirty-four charts of columns, areas, lines and pies. The gradients, the shadows and the bevels that go with them are drawn flat, in the colour they are made from, and `F-CHT-series-colors` is `approximated` for them. **A fill of its own takes from a shape the style's gradient alone**: shadow and bevel stay until its `c:spPr` states an `a:effectLst` or an `a:effectDag`, an empty one too. A marker, and the up and the down bars of §3.9, are shapes of their own in this (measured, 1 January 2027).
 
 Explicit `c:spPr`/`c:dPt/c:spPr` solidFill overrides, a point's own for its own slice or bar alone; gradient, pattern and picture fills are §7.1's. **A line's colour is its `a:ln`'s; its markers' is not**: they keep the cycle's beside a line of any other, a red line through blue diamonds. An `a:solidFill` beside the `a:ln`, on a line or scatter series or on one of its points, colours nothing (all measured). An `a:alpha` is drawn as the colour's own (FS-01 §6.7.2); an effect a shape states — a shadow, a glow, a bevel — is not drawn, `F-CHT-series-colors` `approximated`; nor are a data table (`c:dTable`) and shapes over the chart (`c:userShapes`), `F-CHT-other` `approximated`. What a series `c:spPr` stating `a:noFill` draws is not stated here — **OPEN-37** (i) reads it. A marker's fill and its edge are both the cycle's colour unless its own `c:marker/c:spPr` states another for either.
 
@@ -732,7 +754,7 @@ A combo on one pair of axes lists its plots one after the other, each in its own
 
 Sizes and gaps are §4.9's: a square sample of 0.55 × the text size for the bar, area and pie families, a 19.20 pt line in the series' own stroke, at most 4 pt wide, with its marker on it for the line and scatter families. **All samples of a legend are as wide as the widest**: beside a line a bar's is a box 19.20 pt wide and as high as ever, a series drawn without its line has its marker alone in the middle of that width, and once a line has one of the named dash patterns all of them are 25.20 pt. The texts start at one place (measured on seventeen legends) — rows as far apart as the tallest entry is high.
 
-- **`r`, `l`, `tr` — one column, always.** Its text ends 10.1 pt inside the right edge, or its samples start 11 pt inside the left one. At `r` and `l` the column is centred between the title's band and the chart area's bottom edge; at `tr` it starts beside the plot's top, and the plot gives way in height as well as in width. Entries that do not fit the height — §4.9 has the count — are clipped with **W4012**: Excel opens no second column beside a plot.
+- **`r`, `l`, `tr` — one column, always.** Its text ends 10.1 pt inside the right edge, or its samples start 11 pt inside the left one. At `r` and `l` the column is centred between the title's band and the chart area's bottom edge; at `tr` it starts where the plot would, 5.14 pt above that, and the plot gives way in height as well as in width and begins under it — as long as three times its height and 5.85 pt are no more than what the title leaves of the chart's height. A longer one has the plot beside it, and both begin 6 pt lower (measured on 248 charts, 1 January 2027). A title that is laid over the plot (`c:overlay`) takes nothing from the legend either. Entries that do not fit the height — §4.9 has the count — are clipped with **W4012**: Excel opens no second column beside a plot.
 - **`t`, `b` — one row**, centred on the chart, its entries as far apart as §4.9 says, while they and 3.15 pt each take no more than 0.9 of the chart's width; **otherwise a grid** of columns as wide as the widest entry and 3.15 pt, filled row by row: as many rows as the most columns that fit need, and then as few columns as those rows need. An entry wider than a row wraps. Rows past half of the inner height are clipped with W4012 (**Open 40**(d)).
 - **An entry too wide for a side legend wraps** onto further lines at 0.2935 of the chart area's width and is never shortened (measured: a 39-character name doubles the row pitch and no ellipsis is drawn). `F-CHT-legend` is `approximated` for it, because where Excel breaks the line is **Open 40**(b).
 

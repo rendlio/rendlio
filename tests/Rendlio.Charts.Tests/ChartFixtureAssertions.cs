@@ -438,7 +438,9 @@ internal static class ChartFixtureAssertions
         ChartBlock block = Block(run, chart);
         if (block.PlotClip is { } clip)
         {
-            Near(clip, chart.Plot).ShouldBeTrue($"{Name(chart)}: §4 step 7 clips to rect_plot — drawn {clip}, stated {chart.Plot}");
+            // Slices end at the chart's edge: one that is pulled out passes the plot's (§3.3).
+            IrRect stated = chart.ValueAxis is null ? chart.Frame : chart.Plot;
+            Near(clip, stated).ShouldBeTrue($"{Name(chart)}: §4 step 7 clips to rect_plot — drawn {clip}, stated {stated}");
         }
 
         List<uint> marks = [.. block.SeriesOps.Select(Colour).OfType<uint>()];

@@ -414,6 +414,17 @@ internal sealed partial class ChartPlanBuilder
         static bool IsPainted(FillStyle? fill) => fill is { Kind: not FillKind.None };
     }
 
+    /// <summary>
+    /// Whether a series takes something from the chart's style beside its colour. A fill of its own ends the style's
+    /// gradient alone: shadow and bevel go only where the shape says which effects it has, and a marker is a shape of its
+    /// own (measured, FS-05 §7).
+    /// </summary>
+    private static bool IsOfStyle(ChartPlot plot, ChartSeries one) =>
+        (one.Fill is null && one.Line is null)
+        || !one.StatesEffectList
+        || ((FamilyOf(plot) is PlotFamily.Line or PlotFamily.Scatter || plot.Element is RadarElement)
+            && one.Marker is not ({ Symbol: "none" } or { StatesEffectList: true }));
+
     /// <summary>What a place that names the categories owes where they have more levels than the one drawn (§2).</summary>
     private void ReportLevels(CategoryLabels categories, ChartConstruct place)
     {

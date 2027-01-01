@@ -88,7 +88,14 @@ public sealed record UpDownBars(
     FillStyle? UpFill,
     LineStyle? UpLine,
     FillStyle? DownFill,
-    LineStyle? DownLine);
+    LineStyle? DownLine)
+{
+    /// <summary>Whether the up bars' <c>c:spPr</c> says which effects they have, none included: otherwise the chart's style gives them some.</summary>
+    public bool UpStatesEffectList { get; init; }
+
+    /// <summary>The same of the down bars.</summary>
+    public bool DownStatesEffectList { get; init; }
+}
 
 /// <summary>
 /// One chart-type child of a <c>c:plotArea</c> — a family, its family-level settings and its

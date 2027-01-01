@@ -93,6 +93,12 @@ public sealed record ChartSeries(
     public string? NameReference { get; init; }
 
     /// <summary>
+    /// Whether the series' <c>c:spPr</c> says which effects it has, none included — an <c>a:effectLst</c> or an
+    /// <c>a:effectDag</c>. Where it does not, the chart's style gives it some (FS-05 §7).
+    /// </summary>
+    public bool StatesEffectList { get; init; }
+
+    /// <summary>
     /// <c>c:invertIfNegative/@val</c>, or <see langword="null"/> when a bar series does not say whether
     /// its negative bars are drawn hollow (FS-05 §3.1).
     /// </summary>

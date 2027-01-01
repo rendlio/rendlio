@@ -650,8 +650,9 @@ internal static class ValueScaleFactory
 
         double Snapped(Func<double, double> round, double bound, double from, double fallback)
         {
+            // 1.2 less six times 0.2 is not nothing in this arithmetic, and the page would say so.
             double snapped = from + (round(Round((bound - from) / unit)) * unit);
-            return double.IsFinite(snapped) ? snapped : fallback;
+            return !double.IsFinite(snapped) ? fallback : Math.Abs(snapped) < unit * ChartDefaults.NoUnit ? 0.0 : snapped;
         }
     }
 

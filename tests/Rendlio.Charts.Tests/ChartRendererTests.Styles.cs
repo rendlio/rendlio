@@ -247,6 +247,64 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// §7: a style of gradients, shadows and bevels is named wherever a shape takes one of them. A fill of its own ends the
+    /// gradient alone; the rest is gone only where the shape says which effects it has. A marker is a shape by itself.
+    /// </summary>
+    [Theory]
+    [InlineData(26, false, false, null, true)]
+    [InlineData(26, true, false, null, true)]
+    [InlineData(26, false, true, null, true)]
+    [InlineData(26, true, true, null, false)]
+    [InlineData(26, true, true, "none", false)]
+    [InlineData(26, true, true, "circle", true)]
+    [InlineData(10, false, false, null, false)]
+    public void Effects_of_a_style_are_named_until_the_file_says_otherwise(int style, bool filled, bool listed, string? marker, bool named)
+    {
+        ChartSeries series = Series(0, "only", [10.0, 20.0, 30.0]) with { Fill = filled ? Solid(Red) : null, StatesEffectList = listed };
+        ChartPlot plot = marker is null
+            ? ColumnPlot() with { Series = [series] }
+            : LinePlot(series with { Line = RedLine(1.0), Marker = new Marker(marker, null, null, null) });
+
+        Named(Chart(plot, Axes())).ShouldBe(named);
+        if (marker is null)
+        {
+            Named(Chart(PiePlot(series))).ShouldBe(named, "a pie");
+            Named(Chart(Doughnut(50, series))).ShouldBe(named, "a doughnut");
+        }
+        else
+        {
+            Named(Chart(Radar(plot.Series[0]), RadarAxes())).ShouldBe(named, "a radar");
+            ChartPlot listedToo = plot with { Series = [plot.Series[0] with { Marker = plot.Series[0].Marker! with { StatesEffectList = true } }] };
+            Named(Chart(listedToo, Axes())).ShouldBeFalse("a marker that says it has none");
+        }
+
+        bool Named(ChartSpace chart)
+        {
+            using var one = new ChartRendererTests();
+            one.Plan(chart with { Style = style }).ShouldNotBeNull();
+            return one.Report().Features.Single(static entry => entry.Id == Features.F_CHT_SeriesColors).Status == FeatureStatus.Approximated;
+        }
+    }
+
+    /// <summary>§3.9's bars are shapes like those: each direction is asked for itself.</summary>
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void Effects_of_a_style_on_up_and_down_bars_are_named(bool up, bool down, bool named)
+    {
+        ChartSeries[] quotes = [.. Quotes.Select(static one => one with { StatesEffectList = true })];
+        ChartPlot plot = Stock(UpDown, quotes) with
+        {
+            UpDownBars = new UpDownBars(150, Solid(0x00FF00), NoEdge, Solid(0x0000FF), NoEdge) { UpStatesEffectList = up, DownStatesEffectList = down },
+        };
+
+        Plan(Chart(plot, Axes()) with { Style = 26 }).ShouldNotBeNull();
+
+        Report().Features.Any(static entry => entry.Id == Features.F_CHT_SeriesColors && entry.Status == FeatureStatus.Approximated).ShouldBe(named);
+    }
+
+    /// <summary>
     /// §2: of names in several levels the innermost is drawn, and the axis or the legend that shows it says so.
     /// Where neither shows names, nothing is left out.
     /// </summary>

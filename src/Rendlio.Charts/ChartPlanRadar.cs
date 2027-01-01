@@ -25,6 +25,11 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>The chart-type element this file draws.</summary>
     private const string RadarElement = "radarChart";
 
+    /// <summary>The detail a radar with more rings or marks than can be told apart carries.</summary>
+    private const string DenseRadarDetail =
+        "This radar has so many categories and so many lines round its centre that the corners of its gridlines and the "
+        + "marks on its spokes lie closer than a page shows, so every n-th corner and every n-th spoke's marks are drawn.";
+
     /// <summary>
     /// §3.8's pipeline over the part's radars.
     /// </summary>
@@ -96,13 +101,14 @@ internal sealed partial class ChartPlanBuilder
             groups.Add(new AxisGroup(plots[at], axes[at], ReadSeries(plots[at], count))
             {
                 Radar = true,
-                Value = PlanAxis(axes[at].Value, upright: true),
+                Value = PlanAxis(axes[at].Value, upright: true, round: true),
                 Category = PlanAxis(axes[at].Category, upright: true),
             });
         }
 
         string? own = axes[0].Category is { NumberFormat: { SourceLinked: false, FormatCode: { Length: > 0 } stated } } ? stated : null;
-        categories = CategoryLabels.Of(standing, count, (value, code) => FormatNumber(value, own ?? code));
+        CategoryLabels names = categories = CategoryLabels.Of(standing, count, (value, code) => FormatNumber(value, own ?? code));
+        groups.ForEach(group => group.Category = group.Category is { } plan ? plan with { Nameless = names.AreEmpty } : null);
         return groups;
     }
 
@@ -112,6 +118,7 @@ internal sealed partial class ChartPlanBuilder
         ManualPlot? manual = ReadManualPlot(body);
         IrRect room = manual?.Rect ?? body;
         ScaleAxes(groups, room);
+        LayOutOnce(groups);
         foreach (AxisGroup group in groups)
         {
             if (group.Value is { } plan)
@@ -120,6 +127,13 @@ internal sealed partial class ChartPlanBuilder
                 Number(plan, code, group.Scale, group.Axes.Value);
                 plan.Labels = Shown(plan.Labels, code, group.Scale, group.Axes.Value);
             }
+        }
+
+        if (manual is null)
+        {
+            // The labels of the display units stand at the left, and the plot is centred in what they leave (measured).
+            double taken = groups.Sum(group => UnitsRoom(group.Value));
+            room = new IrRect(room.X + taken, room.Y, Math.Max(0.0, room.W - taken), room.H);
         }
 
         double across = Math.Min(room.W, room.H);
@@ -164,11 +178,15 @@ internal sealed partial class ChartPlanBuilder
 
         Clipped(wheel.Square, fills);
         groups.ForEach(PaintSpokes);
+        var bare = new List<IrOp>();
         foreach ((AxisGroup group, PlotSeries plot) in OnRadar(groups, PlotFamily.Line))
         {
-            StrokeRadar(group, plot);
+            StrokeRadar(group, plot, bare);
         }
 
+        _ops.AddRange(bare);
+
+        groups.ForEach(group => PaintRadarLabels(group, categories));
         groups.ForEach(PaintRadarNumbers);
         if (groups.Any(static group => group.RoundNames.Count > 0))
         {
@@ -176,22 +194,31 @@ internal sealed partial class ChartPlanBuilder
         }
 
         groups.ForEach(PaintRadarNames);
-        groups.ForEach(group => PaintRadarLabels(group, categories));
+        PaintRadarUnits(groups);
 
         static IEnumerable<(AxisGroup Group, PlotSeries Plot)> OnRadar(List<AxisGroup> groups, PlotFamily family) =>
             groups.SelectMany(static group => group.Series.Select(plot => (group, plot))).Where(one => one.plot.Plot.Family == family);
     }
 
-    /// <summary>How many parts a radar's value axis is cut into at most: as many as half the room has lines of its numbers (measured).</summary>
+    /// <summary>
+    /// How many parts a radar's value axis is cut into at most: as many as nine tenths of half the room have lines of its
+    /// numbers, whatever the names leave of that room (measured on seven hundred and seventy radars).
+    /// </summary>
     private (int Most, double Digits) DivisionsRound(IrRect room, AxisPlan? value)
     {
-        double fits = Math.Floor(Math.Min(room.W, room.H) / 2.0 / (value?.Text ?? LabelTextOf(null)).LineHeightPt);
+        double reach = ChartDefaults.RadarPartsShare * ((Math.Min(room.W, room.H) / 2.0) + ChartDefaults.RadarPartsRisePt);
+        double fits = Math.Floor(reach / (value?.Text ?? LabelTextOf(null)).LineHeightPt);
         return (double.IsFinite(fits) ? (int)Math.Clamp(fits, 1.0, ChartDefaults.MaxDivisions) : ChartDefaults.MaxDivisions, double.PositiveInfinity);
     }
 
     /// <summary>
     /// The categories' names in the lines they are drawn in: each as wide as a quarter of the room (measured).
     /// </summary>
+    /// <param name="text">How they are set.</param>
+    /// <param name="categories">The names.</param>
+    /// <param name="most">The most lines of one.</param>
+    /// <param name="capPt">The widest a line may be.</param>
+    /// <param name="every">Every how many-th is named.</param>
     private List<(int Slot, List<(string Text, double WidthPt)> Lines)> NamesRound(AxisText text, CategoryLabels categories, int most, double capPt, int every)
     {
         var fit = new SideFit(1, most, capPt);
@@ -224,7 +251,7 @@ internal sealed partial class ChartPlanBuilder
             tall += plan.Text.AscentPt / 3.0;
             if (plan.Labelled)
             {
-                tall += (LinesKept(plan.Text, categories, room, every) * plan.Text.LineHeightPt)
+                tall += (LinesKept(plan, categories, room, every) * plan.Text.LineHeightPt)
                     + (ReferenceEquals(group, groups[0]) ? 0.0 : ChartDefaults.RadarSecondNamesPt);
             }
         }
@@ -233,7 +260,6 @@ internal sealed partial class ChartPlanBuilder
         double radius = inner ? half
             : tall == 0.0 ? half - ChartDefaults.RadarTrimPt
             : (room.H / 2.0) - tall + ChartDefaults.RadarLabelRisePt - pad;
-        double rise = 2.0 * ChartDefaults.RadarNameRise * radius * HalfStep(categories.Count);
         double widest = 0.0;
         foreach (AxisGroup group in groups)
         {
@@ -242,40 +268,99 @@ internal sealed partial class ChartPlanBuilder
                 continue;
             }
 
+            double rise = 2.0 * ChartDefaults.RadarNameRise * radius * HalfStep(plan, categories);
             int most = (int)Math.Clamp(Math.Floor(rise / plan.Text.LineHeightPt), 1.0, ChartDefaults.MaxSideLabelLines);
-            group.RoundNames = NamesRound(plan.Text, categories, most, room.W * ChartDefaults.RadarLabelShare, every);
+            group.RoundNames = NamesRound(
+                plan.Text,
+                categories,
+                most,
+                room.W * ChartDefaults.RadarLabelShare,
+                EveryName(plan, categories, every));
             widest = Math.Max(widest, group.RoundNames.Max(static name => name.Lines.Max(static line => line.WidthPt)));
         }
 
         return inner || widest == 0.0 ? radius : Math.Min(radius, (room.W / 2.0) - widest - ChartDefaults.RadarTrimPt - pad);
     }
 
-    /// <summary>Half of how far two neighbours are apart on a circle of the radius 1.</summary>
-    private static double HalfStep(int count) => ChartMath.Sin(ChartMath.FullTurnDegrees / 2.0 / count);
+    /// <summary>Every how many-th category has its name or its spoke: as often as the axis says, and no nearer than they can be told apart.</summary>
+    /// <param name="stated">The axis's <c>c:tickLblSkip</c> or <c>c:tickMarkSkip</c>.</param>
+    /// <param name="every">Every how many of them one is drawn at all.</param>
+    /// <param name="count">How many categories there are.</param>
+    private static int Every(int? stated, int every, int count) => Math.Clamp(stated ?? 1, every, Math.Max(every, count));
+
+    /// <summary>
+    /// Every how many-th category is named: as the axis says, and where it says nothing as many as leave a hundred names or
+    /// fewer, whatever room there is (measured on seventy-six radars).
+    /// </summary>
+    private static int EveryName(AxisPlan plan, CategoryLabels categories, int every) => Every(
+        plan.Axis.TickLabelSkip ?? (int)Math.Ceiling((double)categories.Named / ChartDefaults.MostRadarNames),
+        every,
+        categories.Count);
+
+    /// <summary>
+    /// Every how many-th category takes part where something is drawn on each of them for a number of values. Lines along
+    /// the radius times spokes round the rim are a product of two counts that the file states without paying for them, so it
+    /// is the product that is held, before any of it is made.
+    /// </summary>
+    /// <param name="wheel">The categories.</param>
+    /// <param name="every">Every how many-th would be drawn.</param>
+    /// <param name="values">For how many values.</param>
+    private int EveryFor(RadarWheel wheel, int every, int values)
+    {
+        int most = Math.Max(ChartDefaults.LeastRadarCorners, ChartDefaults.MostRadarParts / Math.Max(1, values));
+        if (wheel.Count / every <= most)
+        {
+            return every;
+        }
+
+        Record(ChartConstruct.AxisValue, FeatureStatus.Approximated, DenseRadarDetail);
+        return (int)Math.Ceiling((double)wheel.Count / most);
+    }
+
+    /// <summary>
+    /// Half of how far two named neighbours are apart on a circle of the radius 1: where the axis names every n-th category,
+    /// those (measured).
+    /// </summary>
+    private static double HalfStep(AxisPlan plan, CategoryLabels categories) =>
+        ChartMath.Sin(Math.Min(90.0, ChartMath.FullTurnDegrees / 2.0 * EveryName(plan, categories, 1) / categories.Count));
 
     /// <summary>
     /// For how many lines of a name room is kept over and under the plot. They are not the lines that are drawn: a name may
-    /// be as wide here as two neighbours are apart, and where a word of one or the lines of one are too much for that, as if
-    /// it stood aslant (measured).
+    /// be as wide here as two neighbours are apart, and where a word of one or the lines of one are too much for that, several
+    /// times as wide, with the words broken that are wider still (measured).
     /// </summary>
-    private int LinesKept(AxisText text, CategoryLabels categories, IrRect room, int every)
+    private int LinesKept(AxisPlan plan, CategoryLabels categories, IrRect room, int every)
     {
+        AxisText text = plan.Text;
+        int step = EveryName(plan, categories, every);
         int most = (int)Math.Clamp(Math.Floor(room.H * ChartDefaults.RadarLabelShare / text.LineHeightPt), 1.0, ChartDefaults.MaxSideLabelLines);
-        double apart = 2.0 * ChartDefaults.RadarNameCircle * room.W * HalfStep(categories.Count);
-        return Tallest(apart) ?? Tallest(ChartDefaults.RadarNameSlant * room.W) ?? most;
+        double apart = 2.0 * ChartDefaults.RadarNameCircle * room.W * HalfStep(plan, categories);
+        if (Tallest(apart) is { } whole)
+        {
+            return whole;
+        }
+
+        var fit = new SideFit(1, most, Math.Min(ChartDefaults.RadarNameSlant * room.W, ChartDefaults.RadarNameReach * apart));
+        int broken = 1;
+        for (int slot = 0; slot < categories.Count && broken < most; slot += step)
+        {
+            broken = Math.Max(broken, SideLines(categories[slot], text, fit).Count);
+        }
+
+        return broken;
 
         int? Tallest(double width)
         {
             int lines = 1;
-            for (int slot = 0; slot < categories.Count; slot += every)
+            for (int slot = 0; slot < categories.Count; slot += step)
             {
                 string name = categories[slot];
-                if (name.Length == 0 || _text.Measure(name, text.Font, text.SizePt) <= width)
+                if (name.Length == 0)
                 {
                     continue;
                 }
 
-                IReadOnlyList<string> own = _text.Wrap(name, text.Font, text.SizePt, width, most + 1);
+                IReadOnlyList<string> own = WordLines(name, text, width, most + 1);
                 if (own.Count > most || own.Any(line => _text.Measure(line, text.Font, text.SizePt) > width))
                 {
                     return null;
@@ -298,25 +383,28 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
+        double[] major = [.. Enumerable.Range(0, scale.TickCount).Select(scale.Tick)];
         if (axis is { MinorGridlines: true, MinorGridlineLine: not { NoLine: true } })
         {
             // They stand at the major units too, which shows where those have none of their own (measured).
-            IEnumerable<double> major = Enumerable.Range(0, axis.MajorGridlines ? 0 : scale.TickCount).Select(scale.Tick);
-            foreach (double value in MinorValues(axis, scale).Concat(major))
-            {
-                Ring(value, axis.MinorGridlineLine, MinorLineColor);
-            }
+            Rings([.. MinorValues(axis, scale), .. axis.MajorGridlines ? [] : major], axis.MinorGridlineLine, MinorLineColor);
         }
 
         if (axis is { MajorGridlines: true, MajorGridlineLine: not { NoLine: true } })
         {
-            for (int index = 0; index < scale.TickCount; index++)
+            Rings(major, axis.MajorGridlineLine, LineColor);
+        }
+
+        void Rings(double[] values, LineStyle? line, Rgba unstated)
+        {
+            int every = EveryFor(wheel, wheel.Every, values.Length);
+            foreach (double value in values)
             {
-                Ring(scale.Tick(index), axis.MajorGridlineLine, LineColor);
+                Ring(value, every, line, unstated);
             }
         }
 
-        void Ring(double value, LineStyle? line, Rgba unstated)
+        void Ring(double value, int every, LineStyle? line, Rgba unstated)
         {
             double at = scale.Position(value);
             if (!(at > 0.0))
@@ -325,7 +413,7 @@ internal sealed partial class ChartPlanBuilder
             }
 
             var path = new List<IrPathSeg>();
-            for (int slot = 0; slot < wheel.Count; slot += wheel.Every)
+            for (int slot = 0; slot < wheel.Count; slot += every)
             {
                 (double x, double y) = wheel.At(slot, at);
                 path.Add(new IrPathSeg(path.Count == 0 ? 'M' : 'L', [x, y]));
@@ -355,7 +443,8 @@ internal sealed partial class ChartPlanBuilder
         double width = Width(axis.Line?.WidthPt, LineWidthPt);
         double[]? dash = DashOf(axis.Line?.Dash, width);
         bool spokes = axis.Line is not null || group.Axes.Category?.MajorGridlines == true;
-        for (int slot = 0; spokes && slot < wheel.Count; slot += wheel.Every)
+        int every = Every(group.Axes.Category?.TickMarkSkip, wheel.Every, wheel.Count);
+        for (int slot = 0; spokes && slot < wheel.Count; slot += every)
         {
             (double x, double y) = wheel.At(slot, 1.0);
             _ops.Add(new IrLineOp(wheel.X, wheel.Y, x, y, color, width, dash));
@@ -367,16 +456,17 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        Marks(Extents(axis.MajorTickMark, ChartDefaults.TickLengthPt), Enumerable.Range(0, group.Scale.TickCount).Select(group.Scale.Tick));
+        Marks(Extents(axis.MajorTickMark, ChartDefaults.TickLengthPt), [.. Enumerable.Range(0, group.Scale.TickCount).Select(group.Scale.Tick)]);
         TickExtents minor = Extents(axis.MinorTickMark, ChartDefaults.MinorTickLengthPt);
         Marks(minor, minor.Drawn ? MinorValues(axis, group.Scale) : []);
 
         // Outward is the side the numbers stand on, which goes round with the spoke.
-        void Marks(TickExtents mark, IEnumerable<double> values)
+        void Marks(TickExtents mark, List<double> values)
         {
+            int marked = mark.Drawn ? EveryFor(wheel, every, values.Count) : 1;
             foreach (double at in mark.Drawn ? values.Select(group.Scale.Position).Where(static at => at > 0.0) : [])
             {
-                for (int slot = 0; slot < wheel.Count; slot += wheel.Every)
+                for (int slot = 0; slot < wheel.Count; slot += marked)
                 {
                     (double x, double y) = wheel.At(slot, at);
                     (double right, double down) = (-ChartMath.Cos(wheel.Angle(slot)), -ChartMath.Sin(wheel.Angle(slot)));
@@ -415,6 +505,38 @@ internal sealed partial class ChartPlanBuilder
                 FormatColor(value / divisor, plan.Code) ?? plan.Text.Color,
                 edge - _text.Measure(plan.Labels[index], plan.Text.Font, plan.Text.SizePt),
                 wheel.Y - (group.Scale.Position(value) * wheel.Radius) + ((plan.Text.AscentPt - plan.Text.DescentPt) / 2.0)));
+        }
+    }
+
+    /// <summary>What the label of a value axis's display units takes at the left of a radar.</summary>
+    private double UnitsRoom(AxisPlan? plan) => plan?.Units is { Overlay: false } units
+        ? _text.Measure(units.Text, units.Font, units.SizePt, units.Kerned) + (4.0 * ChartDefaults.TitleBoxPadPt)
+        : 0.0;
+
+    /// <summary>
+    /// The labels of the display units: level, at the upper left of the plot, and clear of it by as much as its numbers
+    /// would take there — which stand on the first spoke (measured).
+    /// </summary>
+    private void PaintRadarUnits(List<AxisGroup> groups)
+    {
+        IrRect square = groups[0].Wheel.Square;
+        double right = square.X;
+        foreach (AxisGroup group in groups)
+        {
+            if (group.Value is not { Units: { } units } plan)
+            {
+                continue;
+            }
+
+            double numbers = plan.Labelled
+                ? Widest(plan.Labels, plan.Text)
+                    + (ChartDefaults.RadarNumberGapDigits * _text.Measure("0", plan.Text.Font, plan.Text.SizePt))
+                    + ChartDefaults.RadarUnitsGapPt
+                : 0.0;
+            double length = _text.Measure(units.Text, units.Font, units.SizePt, units.Kerned);
+            double start = right - ChartDefaults.TitleBoxPadPt - numbers - length;
+            PaintAxisText(units, start, square.Y + ChartDefaults.TitleBoxRisePt, length, horizontal: true);
+            right = start - ChartDefaults.TitleBoxPadPt;
         }
     }
 
@@ -480,12 +602,15 @@ internal sealed partial class ChartPlanBuilder
     }
 
     /// <summary>A radar's lines: from point to point round the centre and back to the first, with their markers.</summary>
+    /// <param name="group">Its axes.</param>
+    /// <param name="plot">The series.</param>
+    /// <param name="bare">Takes the markers of series without a line, which Excel paints after those with one (measured).</param>
     /// <remarks>
     /// Where blanks are gaps the line is broken at each, the way back to the first point included. Where they are spanned
     /// it runs over those between two points and those after the last one, and not over those before the first: a radar
     /// whose first category is blank stays open (measured).
     /// </remarks>
-    private void StrokeRadar(AxisGroup group, PlotSeries plot)
+    private void StrokeRadar(AxisGroup group, PlotSeries plot, List<IrOp> bare)
     {
         RadarWheel wheel = group.Wheel;
         foreach (PlottedSeries one in plot.Series)
@@ -517,10 +642,16 @@ internal sealed partial class ChartPlanBuilder
             var strokes = new List<IrOp>();
             runs.ForEach(run => StrokeRun(run, look with { Smooth = false }, strokes));
             Clipped(wheel.Square, strokes);
+            int from = _ops.Count;
             foreach ((int slot, double value, _) in look.HasMarkers ? points : [])
             {
                 (double x, double y) = wheel.At(slot, Held(group.Scale, value));
                 PaintMarker(wheel.Square, look.At(slot).Marker, x, y);
+            }
+
+            if (look.Stroke is null)
+            {
+                Keep(bare, from);
             }
         }
     }

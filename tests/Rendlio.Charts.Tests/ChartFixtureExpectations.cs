@@ -375,6 +375,9 @@ internal static class ChartFixtureExpectations
     /// <summary>Chart A's plot height: the frame's bottom edge less §4 step 1's 11 pt, less that top.</summary>
     internal const double PieAnglePlotHeight = 180.6218;
 
+    /// <summary>Chart A's centre, which its legend moves to the left.</summary>
+    internal const double PieAngleCentreX = 183.1808;
+
     /// <summary>Chart A's radius: half the plot's height, its shorter side.</summary>
     internal const double PieAngleRadius = 90.3109;
 

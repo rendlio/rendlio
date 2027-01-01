@@ -39,13 +39,14 @@ internal sealed partial class ChartPlanBuilder
             return;
         }
 
-        var values = new SortedDictionary<int, double?[]>();
+        // What stands between the series is four values of each category, however many series there are.
+        var values = new SortedDictionary<int, SlotReach>();
         for (int j = 0; j < series.Length; j++)
         {
             SeriesValues drawn = series[j].Drawn;
             foreach ((int slot, double value) in drawn.Points)
             {
-                At(slot)[j] = value;
+                At(slot).Take(value, first: j == 0, last: j == series.Length - 1);
             }
 
             // A blank that is shown as zero is a value like any other (§6); of more slots than points of length every
@@ -58,23 +59,20 @@ internal sealed partial class ChartPlanBuilder
 
         if (series.Any(static one => one.Drawn.BlanksAreZero))
         {
-            foreach (double?[] all in values.Values)
+            foreach (SlotReach all in values.Values)
             {
-                for (int j = 0; j < all.Length; j++)
-                {
-                    all[j] ??= 0.0;
-                }
+                all.BlanksAreZero(series.Length);
             }
         }
 
         if (drops)
         {
-            Upright(stated.DropLine, static (all, crossing) => (Math.Min(all.Min()!.Value, crossing), Math.Max(all.Max()!.Value, crossing)));
+            Upright(stated.DropLine, static (all, crossing) => (Math.Min(all.Least, crossing), Math.Max(all.Greatest, crossing)));
         }
 
         if (ranges)
         {
-            Upright(stated.HighLowLine, static (all, _) => (all.Min()!.Value, all.Max()!.Value));
+            Upright(stated.HighLowLine, static (all, _) => (all.Least, all.Greatest));
         }
 
         if (bars is not null && series.Length > 1)
@@ -85,11 +83,11 @@ internal sealed partial class ChartPlanBuilder
             PaintUpDown(up: false, bars.DownFill, bars.DownLine, width);
         }
 
-        double?[] At(int slot)
+        SlotReach At(int slot)
         {
-            if (!values.TryGetValue(slot, out double?[]? all))
+            if (!values.TryGetValue(slot, out SlotReach? all))
             {
-                values[slot] = all = new double?[series.Length];
+                values[slot] = all = new SlotReach();
             }
 
             return all;
@@ -98,7 +96,7 @@ internal sealed partial class ChartPlanBuilder
         double Y(double value) => LabelPosition(plotRect, transposed: false, group.Scale, value);
 
         // One line per category, from one value to another.
-        void Upright(LineStyle? line, Func<IEnumerable<double?>, double, (double From, double To)> reach)
+        void Upright(LineStyle? line, Func<SlotReach, double, (double From, double To)> reach)
         {
             if (line is { NoLine: true })
             {
@@ -108,13 +106,8 @@ internal sealed partial class ChartPlanBuilder
             uint color = LineColorOf(line, _style.Text, FamilyConstruct(plot.Plot)).Value;
             double width = Width(line?.WidthPt, LineWidthPt);
             double[]? dash = DashOf(line?.Dash, width);
-            foreach ((int slot, double?[] all) in values)
+            foreach ((int slot, SlotReach all) in values.Where(static one => one.Value.Count > 0))
             {
-                if (!all.Any(static value => value is not null))
-                {
-                    continue;
-                }
-
                 (double from, double to) = reach(all, group.Baseline);
                 (double x, double top, double foot) = (group.Slots.Centre(slot), Y(to), Y(from));
                 if (top != foot)
@@ -127,7 +120,7 @@ internal sealed partial class ChartPlanBuilder
         // The bars of one direction. One that ends where it begins is an up bar without a height, of which the outline is left.
         void PaintUpDown(bool up, FillStyle? fill, LineStyle? line, double width)
         {
-            if (fill is null && _style.IsSimplified)
+            if (_style.IsSimplified && (fill is null || !(up ? bars.UpStatesEffectList : bars.DownStatesEffectList)))
             {
                 Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, StyleSimplifiedDetail);
             }
@@ -142,9 +135,9 @@ internal sealed partial class ChartPlanBuilder
                     ? new LineStyle(color, line?.WidthPt ?? LineWidthPt, false, false, false) { Dash = line?.Dash }
                     : null,
             };
-            foreach ((int slot, double?[] all) in values)
+            foreach ((int slot, SlotReach all) in values)
             {
-                if (all[0] is not { } open || all[^1] is not { } close || close >= open != up)
+                if (all.First is not { } open || all.Last is not { } close || close >= open != up)
                 {
                     continue;
                 }
@@ -161,6 +154,48 @@ internal sealed partial class ChartPlanBuilder
                     body.Add(Outlined(Rectangle(bar), outline, painted ?? unstated));
                 }
             }
+        }
+    }
+}
+
+/// <summary>What one category's values reach from and to, and what its first and its last series have there.</summary>
+internal sealed class SlotReach
+{
+    /// <summary>How many series have a value here.</summary>
+    internal int Count { get; private set; }
+
+    /// <summary>The least of them.</summary>
+    internal double Least { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>The greatest of them.</summary>
+    internal double Greatest { get; private set; } = double.NegativeInfinity;
+
+    /// <summary>The first series' value, or <see langword="null"/> where that is blank.</summary>
+    internal double? First { get; private set; }
+
+    /// <summary>The last series' value, or <see langword="null"/> where that is blank.</summary>
+    internal double? Last { get; private set; }
+
+    /// <summary>Takes one series' value.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="first">Whether it is the first series'.</param>
+    /// <param name="last">Whether it is the last series'.</param>
+    internal void Take(double value, bool first, bool last)
+    {
+        Count++;
+        Least = Math.Min(Least, value);
+        Greatest = Math.Max(Greatest, value);
+        First = first ? value : First;
+        Last = last ? value : Last;
+    }
+
+    /// <summary>A blank shown as zero is a value like any other (§6).</summary>
+    /// <param name="series">How many series the plot has.</param>
+    internal void BlanksAreZero(int series)
+    {
+        if (Count < series)
+        {
+            Take(0.0, First is null, Last is null);
         }
     }
 }

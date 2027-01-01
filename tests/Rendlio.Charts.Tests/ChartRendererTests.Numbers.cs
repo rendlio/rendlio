@@ -148,6 +148,32 @@ public sealed partial class ChartRendererTests
         (FrameLeft + 486.1 - plot.X - plot.W).ShouldBe(30.7, 0.2);
     }
 
+    /// <summary>
+    /// A bound that is counted back from a stated maximum, and a mark counted up from a stated minimum, are 0 where the
+    /// arithmetic of doubles leaves a sixteenth digit over.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 1.2, 0.2)]
+    [InlineData(null, 1.2, null)]
+    [InlineData(null, 1.4, 0.2)]
+    [InlineData(null, 0.3, 0.1)]
+    [InlineData(null, 0.9, 0.3)]
+    [InlineData(-0.3, 0.7, 0.1)]
+    [InlineData(-1.2, 0.6, 0.2)]
+    public void Nothing_is_written_as_nothing_on_an_axis(double? least, double greatest, double? unit)
+    {
+        ChartAxis[] axes = [Axes()[0], Axes()[1] with { Scaling = new AxisScaling(least, greatest, null, false), MajorUnit = unit }];
+        double[] values = [0.9 * greatest, 0.5 * greatest, 0.1 * greatest];
+
+        foreach (ChartSpace chart in (ChartSpace[])[Chart(OneSeries(values), axes), Chart(Radar(Series(0, "only", values)), axes)])
+        {
+            using var one = new ChartRendererTests();
+            string[] numbers = ValueLabelsOf(one.Paint(chart));
+            numbers.ShouldContain("0");
+            numbers.ShouldAllBe(static text => text.Length < 6);
+        }
+    }
+
     /// <summary>An area over names, which runs from its first mark to its last.</summary>
     private static ChartSpace OnMarks(string[] names) => Chart(
         AreaPlot(Named(names, [.. names.Select(static (_, at) => 30.0 + (at * 7 % 25))])),

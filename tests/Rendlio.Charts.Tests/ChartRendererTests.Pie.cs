@@ -712,6 +712,24 @@ public sealed partial class ChartRendererTests
         Edge(0.0, 40.0, 0.0).Select(static seg => seg.Cmd).ShouldBe(Edge(40.0).Select(static seg => seg.Cmd));
     }
 
+    /// <summary>
+    /// A slice that is pulled out by hand leaves the plot, and is cut where the chart ends and not before: the pie keeps its
+    /// size for it (measured).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_slice_pulled_out_by_hand_is_drawn_to_the_charts_edge(bool ring)
+    {
+        ChartSeries series = PieSeries(0, "only", [10.0, 10.0]) with { Points = [new DataPoint(0, Fill: null, Line: null, Marker: null, Explosion: 30)] };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(ring ? Doughnut(50, series) : PiePlot(series)));
+
+        ops.OfType<IrClipRectOp>().ShouldHaveSingleItem().Rect.ShouldBe(new IrRect(10.0, 20.0, 360.0, 240.0));
+        double right = ops.OfType<IrFillPathOp>().SelectMany(static op => op.Path).SelectMany(static seg => seg.Args.Where(static (_, at) => at % 2 == 0)).Max();
+        right.ShouldBe(RoundX + (1.3 * RoundRadius), 0.1);
+    }
+
     /// <summary>A pie series in a chart, nothing else on it.</summary>
     private static ChartPlot PiePlot(params ChartSeries[] series) => new(
         "pieChart",

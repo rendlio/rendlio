@@ -235,7 +235,11 @@ internal sealed partial class ChartPlanBuilder
         // The buttons of a pivot chart's column fields stand on the first entry, and the column with them in the middle.
         // They are as wide as it is, and it is at least as wide as the widest of them.
         double head = _seriesButtons.Count * ChartDefaults.ButtonHeightPt;
-        double bandTop = _titleHeightPt > 0.0 ? _room.Y + _titleHeightPt + ChartDefaults.TitleToLegendPt : _room.Y;
+
+        // A title that is laid over the plot takes nothing from it, and nothing from the legend (measured).
+        double bandTop = _titleHeightPt > 0.0 && _chart.Title is not { Overlay: true }
+            ? _room.Y + _titleHeightPt + ChartDefaults.TitleToLegendPt
+            : _room.Y;
         double available = _room.Y + _room.H - bandTop - head;
 
         // An entry taller than the whole band is still drawn rather than dropped — the answer
@@ -263,8 +267,12 @@ internal sealed partial class ChartPlanBuilder
         double left = position == LegendPosition.Left
             ? _room.X + ChartDefaults.InnerInsetPt - look.Sample.TrimPt
             : _room.X + _room.W - ChartDefaults.LegendTextEdgePt - widest;
+
+        // In the corner the plot begins under the legend while three such legends have room over each other. A longer one
+        // has the plot beside it, and both begin a little lower (measured on 248 charts). One with buttons goes by its own rule.
+        bool over = _seriesButtons.Count > 0 || (3.0 * used) + ChartDefaults.LegendCornerSparePt <= available;
         double top = position == LegendPosition.TopRight
-            ? inner.Y - ChartDefaults.LegendRowRisePt
+            ? inner.Y - ChartDefaults.LegendRowRisePt + (over ? 0.0 : ChartDefaults.LegendCornerDropPt)
             : bandTop + ((available - used) / 2.0);
         top += head;
         double corner = used;
@@ -291,12 +299,16 @@ internal sealed partial class ChartPlanBuilder
             (true, _) => inner,
             (_, LegendPosition.Left) => new IrRect(inner.X + reserve, inner.Y, width, inner.H),
 
-            // Excel keeps a corner legend's height free as well as its width.
-            (_, LegendPosition.TopRight) => new IrRect(
+            (_, LegendPosition.TopRight) when over => new IrRect(
                 inner.X,
                 inner.Y + corner,
                 width,
                 Math.Max(0.0, inner.H - corner - ChartDefaults.LegendRowPadPt)),
+            (_, LegendPosition.TopRight) => new IrRect(
+                inner.X,
+                inner.Y + ChartDefaults.LegendCornerDropPt,
+                width,
+                Math.Max(0.0, inner.H - ChartDefaults.LegendCornerDropPt)),
             _ => new IrRect(inner.X, inner.Y, width, inner.H),
         };
 

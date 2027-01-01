@@ -1161,6 +1161,37 @@ public sealed class ChartReaderTests
     }
 
     /// <summary>
+    /// §7: a shape that says which effects it has, if only none, takes no more from the chart's style. Series, markers and
+    /// the bars between two series each say it for themselves.
+    /// </summary>
+    [Theory]
+    [InlineData("<a:effectLst/>", true)]
+    [InlineData("<a:effectLst><a:outerShdw/></a:effectLst>", true)]
+    [InlineData("<a:effectDag/>", true)]
+    [InlineData("<a:sp3d/>", false)]
+    [InlineData("", false)]
+    public void A_shape_that_lists_its_effects_is_read_as_one(string effects, bool listed)
+    {
+        string with = $"<c:spPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill>{effects}</c:spPr>";
+        const string without = "<c:spPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></c:spPr>";
+
+        ChartSpace chart = ChartRun.Model(Wrap($"""
+            <c:plotArea><c:stockChart>
+            <c:ser><c:idx val="0"/><c:order val="0"/>{with}<c:marker><c:symbol val="dot"/>{without}</c:marker></c:ser>
+            <c:ser><c:idx val="1"/><c:order val="1"/>{without}<c:marker><c:symbol val="dot"/>{with}</c:marker></c:ser>
+            <c:upDownBars><c:upBars>{with}</c:upBars><c:downBars>{without}</c:downBars></c:upDownBars>
+            </c:stockChart></c:plotArea>
+            """)).ShouldNotBeNull();
+
+        ChartPlot plot = chart.PlotArea.Plots.ShouldHaveSingleItem();
+        plot.Series.Select(static one => one.StatesEffectList).ShouldBe([listed, false]);
+        plot.Series.Select(static one => one.Marker.ShouldNotBeNull().StatesEffectList).ShouldBe([false, listed]);
+        UpDownBars bars = plot.UpDownBars.ShouldNotBeNull();
+        (bars.UpStatesEffectList, bars.DownStatesEffectList).ShouldBe((listed, false));
+        plot.Series.ShouldAllBe(static one => one.Fill != null);
+    }
+
+    /// <summary>
     /// §4.8: everything a label of one point may state is read — its text with its fields, its place, its look and
     /// its layout — and the series' own flags beside it; a separator that is nothing but a new line is one.
     /// </summary>

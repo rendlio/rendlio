@@ -48,6 +48,7 @@ internal static class ChartStyleReader
     /// Told when the properties say something of effects, and whether they state one: a shadow, a glow, a bevel.
     /// </param>
     /// <param name="resolve">The image part that a relationship of the chart part names, or nothing.</param>
+    /// <param name="onEffectList">Told when they say which effects there are, none included.</param>
     /// <returns>
     /// The fill and the outline the element states, each <see langword="null"/> when it states
     /// none.
@@ -78,6 +79,7 @@ internal static class ChartStyleReader
             if (reader.LocalName is "effectLst" or "effectDag" or "scene3d" or "sp3d")
             {
                 bool any = reader.LocalName is "sp3d" && !reader.IsEmptyElement;
+                bool list = reader.LocalName is "effectLst" or "effectDag";
                 ChartXml.Children(reader, () =>
                 {
                     any |= reader.LocalName is not ("camera" or "lightRig");
@@ -87,6 +89,11 @@ internal static class ChartStyleReader
                 if (any || reader.LocalName is "effectLst")
                 {
                     onEffects?.Invoke(any);
+                }
+
+                if (list)
+                {
+                    onEffectList?.Invoke();
                 }
 
                 return true;

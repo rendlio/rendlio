@@ -273,6 +273,67 @@ public sealed partial class ChartRendererTests
         (rect.Y + rect.H).ShouldBe(FrameBottom - UnderBand - (2.0 * 18.077) - 4.4, 0.01);
     }
 
+    /// <summary>
+    /// A legend in the corner has the plot under it while three of it have room over each other, with 5.85 pt to spare.
+    /// A longer one has the plot beside it, and both begin 6 pt lower than they would (measured).
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void A_corner_legend_stands_over_the_plot_or_beside_it(bool titled, bool over)
+    {
+        ChartPlot plot = ColumnPlot() with { Series = [.. Enumerable.Range(0, 3).Select(static at => Series(at, "S" + (char)('a' + at), [1.0, 2.0]))] };
+        ChartSpace chart = Chart(plot, Axes());
+        if (titled)
+        {
+            chart = chart with { AutoTitleDeleted = false, Title = AxisTitleOf("Above") };
+        }
+
+        // Three rows of 18.077 pt, three times, and what is to spare: half a point more or less than that.
+        using var bare = new ChartRendererTests();
+        using var high = new ChartRendererTests();
+        double title = PlotOf(high.PaintIn(300.0, 300.0, chart)).Y - PlotOf(bare.PaintIn(300.0, 300.0, Chart(plot, Axes()))).Y;
+        double height = (9.0 * 18.077) + 5.85 + title + (over ? 0.5 : -0.5);
+        IrRect alone = PlotOf(PaintIn(300.0, height, chart));
+        using var one = new ChartRendererTests();
+        IReadOnlyList<IrOp> ops = one.PaintIn(300.0, height, chart with { Legend = LegendAt(LegendPosition.TopRight) });
+        using var beside = new ChartRendererTests();
+        IReadOnlyList<IrOp> lower = beside.PaintIn(300.0, 100.0, chart with { Legend = LegendAt(LegendPosition.TopRight) });
+
+        IrRect rect = PlotOf(ops);
+        rect.Y.ShouldBe(alone.Y + (over ? 3.0 * 18.077 : 6.0), 0.01);
+        (rect.Y + rect.H).ShouldBe(alone.Y + alone.H - (over ? 5.98 : 0.0), 0.01);
+        rect.W.ShouldBeLessThan(alone.W - 20.0);
+
+        // The legend of a low chart is beside its plot in any case, and begins as far from the title as this one's or 6 pt lower.
+        (Text(lower, "Sa").YBaselinePt - Text(ops, "Sa").YBaselinePt).ShouldBe(over ? 6.0 : 0.0, 0.01);
+    }
+
+    /// <summary>A title that is laid over the plot moves the legend beside it no more than it moves the plot.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_legend_beside_the_plot_stands_in_the_middle_of_what_the_title_leaves(bool overlay)
+    {
+        ChartSpace chart = Chart(ColumnPlot(), Axes()) with { Legend = RightLegend() };
+        double middle = Text(Paint(chart), "first").YBaselinePt;
+
+        using var titled = new ChartRendererTests();
+        IReadOnlyList<IrOp> ops = titled.Paint(chart with { AutoTitleDeleted = false, Title = AxisTitleOf("Above") with { Overlay = overlay } });
+
+        double lower = Text(ops, "first").YBaselinePt - middle;
+        if (overlay)
+        {
+            lower.ShouldBe(0.0, 0.001);
+        }
+        else
+        {
+            lower.ShouldBeGreaterThan(8.0);
+        }
+    }
+
     private static ChartLegend LegendAt(LegendPosition position) =>
         new(position, Overlay: false, Layout: null, Fill: null, Line: null, TxPr: null);
 }

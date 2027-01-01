@@ -309,6 +309,7 @@ internal sealed partial class ChartPlanBuilder
     /// </param>
     /// <param name="plot">The line plot and its series.</param>
     /// <param name="scale">The value axis's scale.</param>
+    /// <param name="bare">Takes the markers of series without a line, which Excel paints after those with one (measured).</param>
     /// <remarks>
     /// <para>
     /// <b>Markers after the polyline of the same series</b>, and series in document order, so a later
@@ -327,7 +328,8 @@ internal sealed partial class ChartPlanBuilder
         IrRect plotRect,
         CategorySlots slots,
         PlotSeries plot,
-        ValueScale scale)
+        ValueScale scale,
+        List<IrOp> bare)
     {
         ChartConstruct family = FamilyConstruct(plot.Plot);
         bool clamped = false;
@@ -375,10 +377,16 @@ internal sealed partial class ChartPlanBuilder
             }
 
             int substituted = 0;
+            int from = _ops.Count;
             foreach ((int index, double value, bool zero) in MarkerPoints(drawn, categoryCount, BoundarySkip(slots.Length, categoryCount)))
             {
                 substituted += zero ? 1 : 0;
                 PaintMarker(plotRect, look.At(index).Marker, slots.Centre(index), Y(value));
+            }
+
+            if (look.Stroke is null)
+            {
+                Keep(bare, from);
             }
 
             thinned |= drawn.BlanksAreZero

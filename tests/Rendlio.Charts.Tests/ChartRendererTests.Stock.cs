@@ -144,6 +144,17 @@ public sealed partial class ChartRendererTests
         Ends(ops, Rects(ops, 0x0000FFFF)).ShouldBe([(20.0, 30.0)]);
     }
 
+    /// <summary>A bar whose last series is blank reaches down to zero where blanks are shown as zero.</summary>
+    [Fact]
+    public void A_blank_end_of_a_bar_is_zero_where_blanks_are()
+    {
+        ChartPlot plot = Stock(UpDown, Quote(0, "first", [30.0]), Quote(1, "last", [null])) with { UpDownBars = new UpDownBars(null, Solid(0x00FF00), NoEdge, Solid(0x0000FF), NoEdge) };
+
+        IReadOnlyList<IrOp> ops = Paint(Chart(plot, Axes()) with { DispBlanksAs = DisplayBlanks.Zero });
+
+        Ends(ops, Rects(ops, 0x0000FFFF)).ShouldBe([(0.0, 30.0)]);
+    }
+
     /// <summary>
     /// What a bar is drawn with when the file says nothing follows <c>c:style</c>: greys, the darkest and the lightest of
     /// black, or an accent; and the edge is black, the accent's shade, or none.
@@ -264,6 +275,36 @@ public sealed partial class ChartRendererTests
         CompatibilityReport report = Report();
         Status(report, Features.F_CHT_Stock).ShouldBe(FeatureStatus.Rendered);
         Status(report, Features.F_CHT_SecondaryAxis).ShouldBe(FeatureStatus.Rendered);
+    }
+
+    /// <summary>
+    /// What stands between the series costs four values a category and not one for each series: a file of a megabyte names
+    /// thousands of series over categories by the hundred thousand.
+    /// </summary>
+    [Fact]
+    public void A_stock_charts_lines_and_bars_do_not_cost_more_for_more_series()
+    {
+        ChartSeries first = Quote(0, "first", [.. Enumerable.Range(0, 5_000).Select(static at => (double?)(at % 7))]);
+        ChartPlot Of(int count) => Stock([.. HighLow, .. UpDown], [first, .. Enumerable.Range(1, count - 1).Select(static at => Quote(at, "one", [1.0]))]) with
+        {
+            UpDownBars = new UpDownBars(150, null, null, null, null),
+        };
+
+        Cost(50);
+        long few = Cost(50);
+        long many = Cost(1_050);
+
+        // A row of a thousand values for each of five thousand categories is eighty million bytes.
+        (many - few).ShouldBeLessThan(40_000_000);
+
+        long Cost(int count)
+        {
+            ChartSpace chart = Chart(Of(count), [Axes()[0] with { Deleted = true }, Axes()[1]]);
+            using var one = new ChartRendererTests();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            one.Plan(chart).ShouldNotBeNull();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     // ----------------------------------------------------------------- helpers ---

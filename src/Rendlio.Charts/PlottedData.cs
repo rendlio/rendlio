@@ -623,8 +623,8 @@ internal static class PlottedData
     /// </remarks>
     internal static (int Count, bool Clamped) CategoryCount(IReadOnlyList<ChartSeries> series)
     {
-        long count = 0;
-        foreach (ChartSeries one in series)
+        long count = series.Select(static one => Length(one.Values)).DefaultIfEmpty().Max();
+        if (count == 0)
         {
             // Names are of one cell at least, so an axis over an empty one has a slot, and its two marks (measured).
             count = Math.Max(count, NamesCells(one) ? Math.Max(1, Length(one.Categories)) : 0);

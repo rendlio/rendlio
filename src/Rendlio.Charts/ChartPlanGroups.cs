@@ -429,6 +429,8 @@ internal sealed partial class ChartPlanBuilder
         }
 
         ScaleAxes(groups, body);
+        LayOutOnce(groups);
+
         foreach (AxisGroup group in groups)
         {
             string? code = ValueFormatCode(group);
@@ -509,11 +511,13 @@ internal sealed partial class ChartPlanBuilder
         PaintPlotBorder(plotRect);
         PaintSeriesAndAxes(plotRect, groups, categories);
         PaintLabels(plotRect, groups, categories);
+        PaintAxisWords();
     }
 
     /// <summary>
     /// §5 for the value axes of one pair or two: each over the series on it — and one over the series of both where
-    /// the other one is deleted, which is what Excel makes of it (measured, §5.1).
+    /// the other one is deleted, which is what Excel makes of it (measured, §5.1). Where both are deleted that is so for
+    /// pairs with category axes of their own, and not for two pairs over the same one (measured).
     /// </summary>
     private void ScaleAxes(List<AxisGroup> groups, IrRect body)
     {
@@ -528,7 +532,9 @@ internal sealed partial class ChartPlanBuilder
 
         AxisGroup first = groups[0];
         AxisGroup last = groups[^1];
-        if (ReferenceEquals(first, last) || (Drawn(first) && Drawn(last)))
+        if (ReferenceEquals(first, last)
+            || (Drawn(first) && Drawn(last))
+            || (!Drawn(first) && !Drawn(last) && OnOneAxis(first, last)))
         {
             foreach (AxisGroup group in groups)
             {
@@ -560,6 +566,19 @@ internal sealed partial class ChartPlanBuilder
             plotted.SelectMany(static group => group.All).SelectMany(OnValueAxis),
             shares: plotted.All(static group => group.Plots.Percent));
     }
+
+    /// <summary>Both pairs can name the same category axis: it is one then, with one line and one row of names (measured).</summary>
+    private static void LayOutOnce(List<AxisGroup> groups)
+    {
+        foreach (AxisGroup group in groups.Skip(1).Where(group => OnOneAxis(groups[0], group)))
+        {
+            group.Category = null;
+        }
+    }
+
+    /// <summary>Whether two pairs of axes have their category axis in common.</summary>
+    private static bool OnOneAxis(AxisGroup one, AxisGroup other) =>
+        one.Axes.Category is { } shared && ReferenceEquals(shared, other.Axes.Category);
 
     /// <summary>
     /// What one series puts on its value axis: its values, or its places in a stack — and a curve with everything it
@@ -596,8 +615,9 @@ internal sealed partial class ChartPlanBuilder
         .Select(static series => series.Values ?? series.YValues);
 
     /// <summary>
-    /// §4 step 7 inside the plot: areas, then bars, then the axes, then the lines and scatters with their markers —
-    /// those of the first pair before those of the second, whatever order the file has them in.
+    /// §4 step 7 inside the plot: areas, then bars, then the axes' lines, then the lines and scatters with their markers —
+    /// those of the first pair before those of the second, whatever order the file has them in. The axes' words come
+    /// later, after the series' labels.
     /// </summary>
     /// <remarks>
     /// Measured (FS-05 §4.9): the families have an order of their own, an axis is painted over the bars that stand
@@ -646,10 +666,14 @@ internal sealed partial class ChartPlanBuilder
         {
             if (plot.Plot.Family == PlotFamily.Line)
             {
-                PaintLines(plotRect, group.Slots, plot, group.Scale);
+                // A series without a line has its markers over the lines and bars between the series, and one with a line
+                // under them, as Excel's own prices need it: the close is a mark on its bar (measured).
+                var bare = new List<IrOp>();
+                PaintLines(plotRect, group.Slots, plot, group.Scale, bare);
                 var between = new List<IrOp>();
                 PaintBetween(plotRect, group, plot, between);
                 Clipped(plotRect, between);
+                _ops.AddRange(bare);
             }
             else if (plot.Plot.Family == PlotFamily.Scatter)
             {

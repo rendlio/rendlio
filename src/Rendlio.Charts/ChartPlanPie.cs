@@ -404,12 +404,7 @@ internal sealed partial class ChartPlanBuilder
     /// What a plot's points are called: as its first series has them. A point of a longer ring past the last of those has no
     /// name (measured).
     /// </summary>
-    private CategoryLabels NamesOf(PiePlot pie)
-    {
-        ChartSeries named = pie.Rings[0].Series;
-        int own = named.Categories is null ? pie.CategoryCount : PlottedData.CategoryCount([named]).Count;
-        return CategoryLabels.Of([named], own, FormatNumber).Extended(pie.CategoryCount);
-    }
+    private CategoryLabels NamesOf(PiePlot pie) => CategoryLabels.Of([pie.Rings[0].Series], pie.CategoryCount, FormatNumber);
 
     /// <summary>
     /// §3.3's and §3.7's geometry, each plot's slices wrapped in §4 step 7's <c>save</c>/<c>clipRect</c>/<c>restore</c>, and
@@ -478,7 +473,8 @@ internal sealed partial class ChartPlanBuilder
                 }
             }
 
-            Clipped(plotRect, body);
+            // A slice pulled out by hand leaves the plot, over the title and the legend, and ends at the chart's edge (measured).
+            Clipped(_frame, body);
         }
 
         labels.ForEach(static paint => paint());
