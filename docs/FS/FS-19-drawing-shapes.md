@@ -763,7 +763,10 @@ Four rules the table cannot carry:
 
 1. **The miter limit is not representable.** FS-08 §3.1's `strokePath` has `join` and no limit, so
    `a:miter/@lim` is read and dropped. This costs nothing on a stroke that does not spike and is not
-   separately reported: the join is `miter` either way, which is what the file asked for.
+   separately reported: the join is `miter` either way, which is what the file asked for. Nor does it
+   on a line that Excel wrote: for its `lim="800000"` Excel's export states no limit, and the ten of the
+   PDF format holds, as it does here. A smaller one Excel follows: at `lim="200000"` a star with a plain
+   line of 6 pt has its tips cut, and ours has them whole (2027-01-01, 16.0 build 20625).
 2. **A filled arrowhead insets the line end**, so the stroke stops where the head begins rather than
    running through it; the head's orientation is the path tangent at that end. §5.2 states by how
    much, per type.
@@ -788,10 +791,9 @@ Four rules the table cannot carry:
 `widthPt = @w / 12700 × ScaleFactor` — rule 3's page scale, applied at emission by
 `ShapeFramePlan.Paint` so that one layout serves two pages at two scales. §5.1's arrays are stored
 in multiples of the width and scale with it automatically, which is what makes rule 3's
-`@scale="50"` reading come out as `[6 4.5]` on a halved 3 pt `dash` without a second rule. A
-gradient line is stroked in the table's one colour through the same `GradientBands.ColourAt` §4's
-bands are coloured by (RE-1162 phase 4b): a stroke has no region for §4's bands to be clipped to,
-and FS-08 §3.1's `strokePath` takes one `rgba`.
+`@scale="50"` reading come out as `[6 4.5]` on a halved 3 pt `dash` without a second rule. A line
+with a gradient or a pattern is no `strokePath`, which takes one `rgba` (FS-08 §3.1): it is painted as
+pixels inside its own outline and goes to the page as an `image` op, as §6's effects do.
 
 **A `@val` outside `ST_PresetLineDashVal` is drawn continuous** and raises W4206, because §5.1 measured
 the eleven the type admits and states no array for a twelfth.
@@ -857,6 +859,11 @@ at all three caps (2026-12-30, Excel 16.0 build 20625, `tools/oracle-probe/fs19-
 shadow, the glow and the soft edge of any line. Where along the outline they begin is another matter. Excel's pixels begin
 elsewhere than its plain line does, by up to half a pattern and by no rule found so far; ours begin where the plain line
 does (2026-12-31, 16.0 build 20625, `fs19-looks.py`, sheet "Parts" of `IMG/picture-looks`).
+
+**Its pointed corners are cut, half the line's width beyond the outline,** where Excel prints them whole. The tips of a star,
+a triangle, a chevron or an arrow are flat on a line with a gradient or a pattern and under a soft edge, and a shadow or a
+reflection lacks them. On a line of 6 pt a `star5` misses up to 8 pt of a tip and a `triangle` 2.6 pt, on one of 3 pt half of
+that. A plain line without an effect has them whole. The report has no entry for it yet (2027-01-01, 16.0 build 20625).
 
 ### 5.2 `ST_LineEndType` sizes
 
