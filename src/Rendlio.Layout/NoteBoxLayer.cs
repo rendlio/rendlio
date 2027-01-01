@@ -41,10 +41,10 @@ internal sealed class NoteBoxLayer
     private readonly SheetAxisMetrics _metrics;
     private readonly NoteText _text;
     private readonly List<PlacedNote> _notes;
-    private readonly string _sheet;
+    private readonly Sheet _sheet;
     private bool _drawn;
 
-    private NoteBoxLayer(SheetAxisMetrics metrics, NoteText text, List<PlacedNote> notes, string sheet)
+    private NoteBoxLayer(SheetAxisMetrics metrics, NoteText text, List<PlacedNote> notes, Sheet sheet)
     {
         _metrics = metrics;
         _text = text;
@@ -92,7 +92,7 @@ internal sealed class NoteBoxLayer
             }
         }
 
-        return notes.Count > 0 ? new NoteBoxLayer(metrics, text, notes, sheet.Sheet.Name) : null;
+        return notes.Count > 0 ? new NoteBoxLayer(metrics, text, notes, sheet.Sheet) : null;
     }
 
     /// <summary>The notes of one page.</summary>
@@ -160,7 +160,7 @@ internal sealed class NoteBoxLayer
         ArgumentNullException.ThrowIfNull(report);
         if (_drawn)
         {
-            report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Rendered, ReportLocation.ForSheet(_sheet));
+            report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Rendered, ReportLocation.ForSheet(_sheet.Name));
         }
     }
 
@@ -212,11 +212,14 @@ internal sealed class NoteBoxLayer
         for (int at = FirstBelow(text.Lines, near.Y); at < text.Lines.Count && text.Lines[at].TopPt < near.Y + near.H; at++)
         {
             ops.AddRange(text.Lines[at].Ops
-                .Select(op => Within(op, near)).OfType<IrOp>().Select(op => PageContent.Place(op, box.X, box.Y, scale)));
+                .Select(op => Within(op, near)).OfType<IrOp>().Select(op => Written(PageContent.Place(op, box.X, box.Y, scale))));
         }
 
         ops.Add(new IrRestoreOp());
     }
+
+    /// <summary>§5.5: on a sheet in black and white the words alone are black. The box, its shadow and its line keep their colours.</summary>
+    private IrOp Written(IrOp op) => _sheet.InBlackAndWhite ? BlackAndWhite.Ink(op) : op;
 
     private static IrStrokePathOp Outline(IrRect box, NoteBoxLine line, double scale)
     {
@@ -329,7 +332,7 @@ internal sealed class NoteBoxLayer
             return NoteTextBlock.Empty;
         }
 
-        var location = ReportLocation.ForCell(_sheet, note.Note.Cell.ToA1());
+        var location = ReportLocation.ForCell(_sheet.Name, note.Note.Cell.ToA1());
         CellFont normal = _text.Fonts.Normal;
         RichRun first = note.Note.Text.Runs[0];
         StyledRun opening = CellFonts.Run(string.Empty, normal, colorOverride: null, first.Props);

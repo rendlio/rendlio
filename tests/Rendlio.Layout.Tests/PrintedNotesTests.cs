@@ -49,6 +49,69 @@ public sealed class PrintedNotesTests
         Last(ours).Ops.OfType<IrFillRectOp>().Count(static fill => fill.Rect is { H: < 2.0, Y: > 54.0 }).ShouldBe(lines);
     }
 
+    /// <summary>
+    /// §5.5: the words of a note are black on a sheet in black and white, at the end of it and in a box, with the lines
+    /// under and through them. The box itself keeps its colours.
+    /// </summary>
+    /// <param name="blackAndWhite">Whether the sheet asks for it.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_words_of_a_note_are_black_in_black_and_white(bool blackAndWhite)
+    {
+        uint red = Rgba.FromRgb(255, 0, 0).Value;
+        uint words = blackAndWhite ? Rgba.Black.Value : red;
+        Sheet Asked(Sheet sheet) => Asking(sheet, setup => setup with { BlackAndWhite = blackAndWhite });
+
+        (LayoutResult atEnd, _) = Lay(WithFirstFont("<strike/><color rgb=\"FFFF0000\"/>"), NotePrinting.AtEnd, Asked, Note("A1", "one"));
+        Texts(Last(atEnd)).Select(static text => text.Rgba).ShouldBe([words, words, words, words]);
+        Last(atEnd).Ops.OfType<IrFillRectOp>().Where(static fill => fill.Rect is { H: < 2.0, Y: > 54.0 }).Select(static fill => fill.Rgba)
+            .ShouldBe([words, words, words, words]);
+
+        NoteBox box = Plain with
+        {
+            Anchor = Anchor(4, 3, 6, 7),
+            Fill = Rgba.FromRgb(255, 255, 0),
+            Line = new NoteBoxLine(Rgba.FromRgb(0, 0, 255), 0.75, null),
+            ArrowColor = Rgba.FromRgb(0, 255, 0),
+            Shadow = new NoteBoxShadow(Rgba.FromRgb(0, 255, 255), 2.0, 2.0, IsObscured: false),
+        };
+        var underlined = new RichText(
+            [new RichRun("note", new RunProperties(null, null, null, null, UnderlineKind.Single, null, null, Rgba.FromRgb(255, 0, 0), null))]);
+        (LayoutResult shown, _) = Lay(NotePrinting.AsDisplayed, Asked, Note("A1", string.Empty) with { Text = underlined, Box = box });
+        IrOp[] ops = [.. shown.Ir.Pages[0].Ops];
+        int at = Array.FindIndex(ops, static op => op is IrTextOp { Unicode: "note" });
+        ((IrTextOp)ops[at]).Rgba.ShouldBe(words);
+        ops.Skip(at).OfType<IrFillRectOp>().Select(static line => line.Rgba).ShouldBe([words]);
+        ops.Take(at).OfType<IrStrokePathOp>().ShouldContain(stroke => stroke.Rgba == box.Line!.Color.Value);
+        uint[] filled = [.. ops.Take(at).OfType<IrFillRectOp>().Select(static fill => fill.Rgba)];
+        filled.ShouldContain(box.Fill!.Value.Value);
+        filled.ShouldContain(box.Shadow!.Color.Value);
+        ops.Take(at).OfType<IrFillPathOp>().Select(static head => head.Rgba).ShouldContain(box.ArrowColor.Value);
+    }
+
+    /// <summary>§16.2: a draft leaves the boxes out, and their pages stay: one behind the cells, and the only one of a sheet.</summary>
+    [Fact]
+    public void A_box_left_out_of_a_draft_keeps_its_page()
+    {
+        static Sheet Draft(Sheet sheet) => Asking(sheet, static setup => setup with { Draft = true });
+        static Sheet Empty(Sheet sheet) => Draft(sheet) with { Rows = [] };
+        SheetNote far = Note("A1", "far") with { Box = Plain with { Anchor = Anchor(2, 200, 4, 204) } };
+
+        (LayoutResult drawn, _) = Lay(NotePrinting.AsDisplayed, far);
+        (LayoutResult draft, CompatibilityReport said) = Lay(NotePrinting.AsDisplayed, Draft, far);
+
+        drawn.PageMaps[0].PageCount.ShouldBeGreaterThan(1);
+        draft.PageMaps[0].PageCount.ShouldBe(drawn.PageMaps[0].PageCount);
+        draft.Ir.Pages.Take(draft.PageMaps[0].PageCount).SelectMany(static page => page.Ops.OfType<IrTextOp>()).ShouldNotContain(static text => text.Unicode == "far");
+        said.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.CellCommentsNotSupported);
+
+        (LayoutResult alone, said) = Lay(NotePrinting.AsDisplayed, Empty, far with { Box = Plain });
+        alone.PageMaps[0].PageCount.ShouldBe(1);
+        alone.Ir.Pages[0].Ops.OfType<IrStrokePathOp>().ShouldBeEmpty();
+        said.Warnings.ShouldNotContain(static warning => warning.Code == LayoutWarnings.SheetHasNoPrintableContent);
+    }
+
     /// <summary>§12: the header lies under the box of a note, and the footer over it, as the sheet's cells and the box do.</summary>
     [Fact]
     public void A_box_lies_over_the_header_and_the_cells_and_under_the_footer()
@@ -306,6 +369,9 @@ public sealed class PrintedNotesTests
         Sheet sheet = LayoutFixtureRun.Parse(Workbook).Workbook.Sheets[0];
         return change(Ask(sheet, mode, notes));
     }
+
+    private static Sheet Asking(Sheet sheet, Func<PageSetup, PageSetup> change) =>
+        sheet with { Print = sheet.Print! with { PageSetup = change(sheet.Print.PageSetup!) } };
 
     private static Sheet Ask(Sheet sheet, NotePrinting mode, SheetNote[] notes) => sheet with
     {

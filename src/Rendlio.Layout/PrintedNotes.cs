@@ -26,9 +26,14 @@ internal static class PrintedNotes
 
     /// <summary>§16.2: the notes that are shown on the sheet and print there, each with its box, the lowest first.</summary>
     /// <param name="sheet">The sheet.</param>
-    /// <returns>The notes; none in a draft, and never a threaded comment, which Excel does not show on a sheet.</returns>
-    internal static IReadOnlyList<ShownNote> Shown(Sheet sheet) =>
-        Mode(sheet) == NotePrinting.AsDisplayed && sheet.Print?.PageSetup?.Draft != true
+    /// <returns>The notes; none in a draft (§5.5), and never a threaded comment, which Excel does not show on a sheet.</returns>
+    internal static IReadOnlyList<ShownNote> Shown(Sheet sheet) => sheet.PrintsDrawings ? Placed(sheet) : [];
+
+    /// <summary>§16.2: the notes whose boxes widen the printed range: those of <see cref="Shown"/>, and the same in a draft.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <returns>The notes, as <see cref="Shown"/> has them.</returns>
+    internal static IReadOnlyList<ShownNote> Placed(Sheet sheet) =>
+        Mode(sheet) == NotePrinting.AsDisplayed
             ?
             [
                 .. sheet.Notes

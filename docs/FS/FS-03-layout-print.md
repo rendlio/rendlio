@@ -353,6 +353,8 @@ Scale application: pagination runs in unscaled "sheet space" against inflated bu
 | Embedded objects (§14.3) | the picture grey, the box white, its line black | none |
 | Charts (FS-05) | FS-05 §7.1 | none |
 | Slicers and timelines (§14.2) | printed in their colours | none |
+| Notes as displayed (§16.2), measured on 1 January 2027 | the words black, with the lines under and through them; the box, its outline, its shadow and the line to the cell in their colours | none; their boxes count for the printed extent all the same |
+| Notes at the end of the sheet (§16.1), measured on 1 January 2027 | black | printed |
 | Form controls (§14.4), measured on 1 January 2027 | printed: what fills one is not white but the grey of its colour, its line and its words are black, and a scroll bar with a thumb is `#F0F0F0` where it is white on any other sheet, its track `#C8C8C8` | none |
 
 - **Both together** are a draft whose text is black.
@@ -1459,7 +1461,7 @@ Note: The text of the note.
 
 ### 16.2 As displayed
 
-**Which notes.** Those whose box the sheet shows (`visibility` of the `v:shape`) and prints (`x:PrintObject`), those of hidden rows and columns too. None on a sheet that is printed as a draft. A box widens the printed range as the frame of a drawing does (§4.2 (d)); on a sheet with a scale the cell of the note does not. Excel differs from that in three cases, which are not done here: on a sheet that is fitted to pages it counts the line to that cell too; it counts a box without a size up to the cell at which it ends; and a box that is the last thing of a sheet and ends with a row at a page break does not take the page behind it. With a print area every box that takes a cell of it is printed, whole; of a box beside it nothing is, not even the line in the area.
+**Which notes.** Those whose box the sheet shows (`visibility` of the `v:shape`) and prints (`x:PrintObject`), those of hidden rows and columns too. None on a sheet that is printed as a draft. A box widens the printed range as the frame of a drawing does (§4.2 (d)), in a draft too; on a sheet with a scale the cell of the note does not. Excel differs from that in three cases, which are not done here: on a sheet that is fitted to pages it counts the line to that cell too; it counts a box without a size up to the cell at which it ends; and a box that is the last thing of a sheet and ends with a row at a page break does not take the page behind it. With a print area every box that takes a cell of it is printed, whole; of a box beside it nothing is, not even the line in the area.
 
 **Where.** The box stands at its `x:Anchor` and grows with the scale. It is drawn whole on every page of which it takes a cell, a hidden one too; the row and the column at whose edge it ends are not among them. So a box that ends where its page does is not on the next one, and a box that begins in the hidden last column of a page is on that page as well. A page whose rows or columns are all hidden shows none, and a box whose corners stand the wrong way round is on no page. It lies over cells, borders, drawings and form controls, whatever `z-index` those have, and is cut by the paper alone. The notes follow each other by theirs. Each is drawn in this order: the line to its cell, the arrow, the shadow, the box, the text.
 

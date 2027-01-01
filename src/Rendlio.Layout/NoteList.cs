@@ -193,7 +193,12 @@ internal sealed record NoteList(IReadOnlyList<IReadOnlyList<NoteListLine>> Pages
             {
                 double pen = toRight ? x : x - (drawn[one].WidthPt * Scale);
                 double baseline = setup.Margins.Top + ascent + (at[one] * pitch);
-                rows[(2 * at[one]) + before] = [.. drawn[one].Ops.Select(op => PageContent.Place(op, pen, baseline, Scale))];
+                rows[(2 * at[one]) + before] =
+                [
+                    .. drawn[one].Ops
+                        .Select(op => PageContent.Place(op, pen, baseline, Scale))
+                        .Select(op => sheet.InBlackAndWhite ? BlackAndWhite.Ink(op) : op),
+                ];
             }
         }
     }

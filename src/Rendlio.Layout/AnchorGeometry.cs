@@ -425,7 +425,7 @@ internal sealed class DrawingAnchorBounds(ResolvedFont normalFace, double normal
             }
         }
 
-        foreach (ShownNote note in PrintedNotes.Shown(sheet))
+        foreach (ShownNote note in PrintedNotes.Placed(sheet))
         {
             metrics ??= SheetAxisMetrics.For(sheet, _normalFace, normalSizePt);
             if (AnchorGeometry.BlockOf(note.Anchor, metrics) is { } block)
