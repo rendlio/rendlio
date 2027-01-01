@@ -451,7 +451,7 @@ internal sealed class ShapeTextLayout
             // end weigh nothing, it is divided at a space or behind a hyphen, and a word longer than a whole
             // line is cut. Other than in a cell, it may also end between two Chinese or Japanese characters.
             LineFill? fill = wraps ? new LineFill(box.W - marginPt - marginRightPt, measure, Shape: true) : null;
-            var share = new LineShare(firstStartPt - marginPt, 0.0);
+            var share = new LineShare(firstStartPt - marginPt);
 
             bool divides = false;
             List<PendingLine> pending = [];

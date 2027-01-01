@@ -171,6 +171,19 @@ public sealed class TextReachTests
         (LastColumn(sheet, CellAlignment.Default, code) > 1).ShouldBe(leavesItsColumn);
     }
 
+    [Theory]
+    [InlineData("@", 0, true)]
+    [InlineData("*.@", 0, true)]
+    [InlineData("@*.", 1, true)]
+    [InlineData("@*.", 0, false)]
+    public void A_text_with_a_fill_behind_it_ends_in_its_column_unless_it_is_indented(string code, int indent, bool leavesItsColumn)
+    {
+        // It is hashed there when it is too long (FS-02 §17 rule 1).
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", Long))]);
+
+        (LastColumn(sheet, CellAlignment.Default with { Horizontal = HorizontalAlignment.Left, Indent = indent }, code) > 1).ShouldBe(leavesItsColumn);
+    }
+
     [Fact]
     public void A_text_runs_over_hidden_columns_and_stops_before_a_merged_range()
     {

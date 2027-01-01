@@ -189,6 +189,9 @@ internal sealed record CellContent(
 {
     /// <summary>What each line is written in, for a cell that is measured to fit its row; empty for one that is drawn.</summary>
     internal IReadOnlyList<CellLine> Lines { get; init; } = [];
+
+    /// <summary>Where a display begins that its format fills the cell with; <see langword="null"/> for every other one.</summary>
+    internal double? FilledFromPt { get; init; }
 }
 
 /// <summary>From where to where a text covers its row, in the coordinates of its cell.</summary>
@@ -279,16 +282,8 @@ internal readonly record struct CellLine(IReadOnlyList<StyledRun> Runs, StyledRu
 /// <b>§8.5 is whole, and one thing about that is worth stating.</b> Step 2's greedy fill ends a line
 /// behind a blank or a hyphen, as Excel does (<see cref="CellLines"/>). The one line it cannot narrow, a
 /// single character wider than the box, is placed alone and clipped by §8.10, so the cell is
-/// <c>Rendered</c> and no deviation is recorded for it. How a display of several pieces (FS-02 §1, §17)
-/// is filled, when it has no single "logical string" for step 2 to be worded over, is <b>OPEN-41</b>, and
-/// the reading there is the one under which step 2's comparison
-/// holds of the line rather than of a piece of it; see <see cref="Pieces.Of"/>. It is also where §8.5
-/// <em>does</em> deviate: a §17 skip sharing a line with text — standing before it, after it, or
-/// both — can put that line over the cell width when its text alone fits it, and because a skip
-/// belongs to the line it was reached on and a line must carry at least one break-unit, no division
-/// of the text takes it back. Such a cell is <c>Approximated</c>. The check is over every drawn
-/// line's finished width rather than over any one stretch, precisely because the shape has more than
-/// one arm — see <see cref="ReportContent"/>.
+/// <c>Rendered</c> and no deviation is recorded for it. A display of several pieces (FS-02 §1, §17) is one text by
+/// then, with a blank in the place of a skip, so a line may end there too (measured).
 /// </para>
 /// <para>
 /// <b>§8.5's closing paragraph puts one more entry here, and it belongs to another module.</b> FS-06
@@ -410,21 +405,6 @@ internal sealed class CellContentLayout
         + "that size and clipped. The smallest size that Excel uses is not measured yet.";
 
     /// <summary>
-    /// The detail every <c>F-LAY-wrap</c> <c>approximated</c> occurrence carries — the one line §8.5
-    /// cannot keep inside the cell, and the only deviation the section owns (OPEN-41 arm (c)).
-    /// </summary>
-    /// <remarks>
-    /// No warning code beside it: FS-03's §16 table has no row for a wrapped line that overflows,
-    /// and FS-00 §15 rule 2 bans inventing one — "a module whose warning table has no row for the
-    /// shape owes no warning". The entry is what R2 asks for, and it is counted against
-    /// <c>F-LAY-wrap</c>, which is registered already.
-    /// </remarks>
-    internal const string WrapSkipOverflowApproximatedDetail =
-        "A blank that the number format adds stands on a line with text, and with it that line is wider than the "
-        + "cell although the text alone fits, so the line is clipped at the cell's edge. Where Excel breaks such a "
-        + "line is not measured yet.";
-
-    /// <summary>
     /// The detail every <c>F-LAY-stacked</c> <c>approximated</c> occurrence carries — a stacked cell
     /// whose rich runs FS-06 §9 has no place for.
     /// </summary>
@@ -456,6 +436,12 @@ internal sealed class CellContentLayout
         "This number is written at a slant and is wider than its cell. Excel prints it in full, over the cells "
         + "beside it; this release draws a turned cell inside its own cell only and would cut digits off, so it "
         + "prints '#' repeats instead.";
+
+    /// <summary>The detail an <c>F-NUM-fill-skip</c> <c>approximated</c> occurrence carries.</summary>
+    internal const string IndentedFillDetail =
+        "This text is indented and too long for its cell, and its number format has a fill ('*') with something behind it. "
+        + "Excel prints what stands behind the fill at the end of the cells the text runs over; this release prints it "
+        + "right behind the text (FS-03 §8.1).";
 
     /// <summary>
     /// The dictionary scripts Excel ends a line of between two words, by their UCD <c>Script</c> values (measured, FS-06
@@ -874,8 +860,10 @@ internal sealed class CellContentLayout
         // (FS-02 §17). An upright one has to fit its column, a turned one the height of its row; a stacked one is
         // printed in full, and one §8.7 can size down is drawn small (all measured).
         //
-        // Only text is divided: a number in a cell that wraps is hashed like any other.
-        bool wraps = WrapApplies(alignment) && !display.NumericHashEligible;
+        // Only text is divided: a number in a cell that wraps is hashed like any other, and so is a text with a fill behind it.
+        // Its row is as high as the text would be in lines all the same (measured).
+        bool hashes = site.DisplayFill is null ? display.HashesIn(alignment) : display.NumericHashEligible;
+        bool wraps = WrapApplies(alignment) && !hashes;
         bool shrinks = ShrinkApplies(alignment);
         double shrinkToPt = ContentGeometry.InnerWidth(site.WidthPt) - takenPt - indentPt;
         int? acrossTo = null;
@@ -894,14 +882,22 @@ internal sealed class CellContentLayout
             acrossTo = lastColumn > cell.Ref.Col1 ? lastColumn : null;
         }
 
+        // In a cell that wraps, and in one that repeats its text, Excel has the display as one text: with a blank in the place of
+        // every skip, whatever it names, and with what follows a fill right behind it. A line may end at such a blank (measured).
+        bool inOnePiece = upright && (divided || horizontal.Kind == HorizontalKind.Fill);
         IReadOnlyList<OutSegment> segments = display.Segments;
+        if (inOnePiece && segments.Any(static segment => segment is OutSkip))
+        {
+            segments = [.. segments.Select(static segment => segment is OutSkip ? new OutText(" ") : segment)];
+        }
+
         int? angle = AngledRotation(alignment);
-        if (display.NumericHashEligible && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
+        double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
+        if (hashes && (alignment.TextRotation == 0 || (angle is not null && !alignment.WrapText)))
         {
             NumberRoom room = angle is int turned
                 ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
-            double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
             bool typed = cell.Formula is null;
@@ -951,9 +947,10 @@ internal sealed class CellContentLayout
 
             if (!holds)
             {
-                // Without the first # for a leading skip, but not in a cell that wraps; there an indent divides them (measured).
+                // Without the first # for a leading skip, but not where the display is in one piece; in a cell that wraps an
+                // indent divides them (measured).
                 segments = stays ? segments
-                    : alignment.WrapText ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, stepsPt)
+                    : inOnePiece ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, alignment.WrapText ? stepsPt : 0.0)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = angle is null;
             }
@@ -989,12 +986,68 @@ internal sealed class CellContentLayout
         }
 
         bool filled = HasFill(segments);
-        (segments, FillGap gap) = Filled(segments, Math.Max(0.0, innerWidth - besidePt - indentPt), advances.Of);
-        if (filled && upright && horizontal is { Kind: HorizontalKind.Edge, Edge: ContentEdge.Right })
+        NumberRoom? fillRoom = filled && upright ? NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale) : null;
+        int? repeats = fillRoom?.Copies(segments, indentPt, Advance);
+        if (fillRoom is not null && repeats is null)
         {
-            // A fill still reaches from edge to edge: the indent only takes copies out of it (measured).
-            gap = gap with { WidthPt = gap.WidthPt + indentPt };
-            indentPt = 0.0;
+            // Excel prints a display whose fill is a character without a width as though the format had no fill (measured).
+            segments = WithoutFill(segments);
+            filled = false;
+            fillRoom = null;
+        }
+
+        // A display that §8.7 sizes down has no copies, and no copy makes a row higher (both measured).
+        (segments, FillGap? gap) = Filled(
+            segments,
+            Math.Max(0.0, innerWidth + (acrossPt - site.WidthPt ?? 0.0) - besidePt - indentPt),
+            (shrinks && upright) || site.DisplayFill is not null ? 0 : repeats,
+            advances.Of);
+        if (inOnePiece && segments.Count > 1)
+        {
+            segments = [new OutText(string.Concat(segments.Cast<OutText>().Select(static part => part.Text)))];
+        }
+
+        double behindFillPt = 0.0;
+        double fillShiftPt = 0.0;
+        if (fillRoom is NumberRoom around)
+        {
+            if (gap is not null && indentPt > 0.0 && display.Class == ValueClass.Text && site.DisplayFill is null
+                && !around.Holds(segments, indentPt, Advance))
+            {
+                record.Add(Features.F_NUM_FillSkip, FeatureStatus.Approximated, IndentedFillDetail);
+            }
+
+            // Under General a filled display stands on the left, a number too, but TRUE in the middle (measured).
+            horizontal = alignment.Horizontal is HorizontalAlignment.General && horizontal.Edge is ContentEdge.Right
+                ? horizontal with { Edge = ContentEdge.Left }
+                : horizontal;
+            if (inOnePiece)
+            {
+                gap = null;
+            }
+            else
+            {
+                // The display stands where its alignment puts it with as many copies as it has, an italic one with room for
+                // the overhang of its last letter. What follows the fill ends at the right margin whatever the alignment is,
+                // and there a right indent keeps its place only if no skip ends the format (all measured).
+                double overhangPt = around.OverhangPx * pixelPt;
+                fillShiftPt = horizontal.Edge switch
+                {
+                    ContentEdge.Right => -overhangPt,
+                    ContentEdge.Center => -overhangPt / 2.0,
+                    _ => 0.0,
+                };
+                if (gap is FillGap left)
+                {
+                    behindFillPt = horizontal.Edge switch
+                    {
+                        ContentEdge.Right => overhangPt + (segments is [.., OutSkip] ? indentPt : 0.0),
+                        ContentEdge.Center => ((left.WidthPt + besidePt + overhangPt) / 2.0) - centerShiftPt,
+                        _ => left.WidthPt,
+                    };
+                    gap = left with { WidthPt = behindFillPt };
+                }
+            }
         }
 
         if (!Visible(segments, display))
@@ -1110,13 +1163,13 @@ internal sealed class CellContentLayout
         double contentLeft = double.PositiveInfinity;
         double contentRight = double.NegativeInfinity;
         double allowedWidth = innerWidth;
+        double repeatedToPt = double.PositiveInfinity;
         CellReach? reach = null;
         if (acrossPt is double run)
         {
             allowedWidth = run - margins.LeftPt - margins.RightPt;
         }
 
-        bool skipSpill = false;
         bool loneUnitSpill = false;
 
         // §8.6 step 1's `wB = max line advance`. Kept beside the extremes rather than read off them
@@ -1127,10 +1180,10 @@ internal sealed class CellContentLayout
 
         for (int line = 0; line < drawnLines; line++)
         {
-            // The space a wrapped line ends in hangs over the edge the line is set against: Excel puts the
-            // visible text there, on the right and in the middle too.
+            // The spaces a line of a cell that wraps ends in hang over the edge the line is set against, those of its last
+            // line and of a number too (measured): Excel puts the visible text there, on the right and in the middle.
             double lineWidth = pieces.Width(shaped, line, sizePt)
-                - (wraps && line < pieces.LineCount - 1 ? pieces.HangingSpaces(shaped, line) : 0.0);
+                - (inOnePiece && horizontal.Kind != HorizontalKind.Fill ? pieces.HangingSpaces(shaped, line) : 0.0);
 
             // A hyphen at the end of a line that is full without it hangs over the edge like the space (§8.5).
             // One that has room on the line counts.
@@ -1141,29 +1194,22 @@ internal sealed class CellContentLayout
             lineTop += upright ? reaches[line].HeightPt : lineHeight;
 
             // §8.5 step 4's "wrapped cells never spill", asked of every line that is drawn and at the
-            // size it is drawn at — which is the only place all of §8.5's decisions have landed. See
-            // ReportContent: a line over the box whose OWN TEXT fits it is one the §17 skips on it
-            // pushed out, and no division of the text can take that back.
-            //
-            // The complement of that same subtraction is the OTHER half of §8.5's closing paragraph:
-            // a line whose own text is over the box is step 2's "single break-unit … placed alone and
-            // overflows", which the section licenses — and which is exactly the arm the dictionary
-            // scripts are reported from, because a run with no interior opportunity NEEDED a break
-            // and got none. See ReportLineBreak.
-            if (wraps && lineWidth > fillPt + LayoutConstants.Eps && AsDivided(line, lineWidth) > fillPt + LayoutConstants.Eps)
-            {
-                bool textFits = lineWidth - pieces.SkipsWidth(line, sizePt) <= fillPt + LayoutConstants.Eps;
-                skipSpill |= textFits;
-                loneUnitSpill |= !textFits;
-            }
+            // size it is drawn at — which is the only place all of §8.5's decisions have landed. A line that is over the
+            // box is step 2's "single break-unit … placed alone and overflows", which the section licenses — and which
+            // is exactly the arm the dictionary scripts are reported from, because a run with no interior opportunity
+            // NEEDED a break and got none. See ReportLineBreak.
+            loneUnitSpill |= wraps
+                && lineWidth > fillPt + LayoutConstants.Eps
+                && AsDivided(line, lineWidth) > fillPt + LayoutConstants.Eps;
             double left;
             double right;
 
             switch (horizontal.Kind)
             {
                 case HorizontalKind.Edge:
-                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth, indentPt)
-                        + (horizontal.Edge == ContentEdge.Center ? centerShiftPt : 0.0);
+                    left = ContentGeometry.HorizontalStart(horizontal.Edge, innerLeft, innerWidth, lineWidth - behindFillPt, indentPt)
+                        + (horizontal.Edge == ContentEdge.Center ? centerShiftPt : 0.0)
+                        + fillShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1184,15 +1230,31 @@ internal sealed class CellContentLayout
                         : 1;
                     left = innerLeft;
                     right = innerLeft + (copies * lineWidth);
+
+                    // Excel ends them all together after 1,024 characters, in the middle of a copy too (measured).
+                    int length = pieces.Length(line);
+                    if (copies > OneLineText.MaxCharacters / Math.Max(1, length))
+                    {
+                        copies = (OneLineText.MaxCharacters / length) + 1;
+                        repeatedToPt = innerLeft + ((copies - 1) * lineWidth) + pieces.WidthOf(line, OneLineText.MaxCharacters % length, sizePt, printed.WidthPt);
+                        right = repeatedToPt;
+                    }
+
                     for (int copy = 0; copy < copies; copy++)
                     {
-                        pieces.Place(shaped, line, innerLeft + (copy * lineWidth), baseline, sizePt, placements);
+                        // Of a range merged over many pages, those that this one shows.
+                        double copyLeft = innerLeft + (copy * lineWidth);
+                        if (site.PaintLimit is not IrRect slice
+                            || (copyLeft < slice.X + slice.W + sizePt && copyLeft + lineWidth > slice.X - sizePt))
+                        {
+                            pieces.Place(shaped, line, copyLeft, baseline, sizePt, placements);
+                        }
                     }
 
                     break;
 
                 case HorizontalKind.CenterContinuous:
-                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth, indentPt: 0.0) + centerShiftPt;
+                    left = ContentGeometry.HorizontalStart(ContentEdge.Center, innerLeft, allowedWidth, lineWidth - behindFillPt, indentPt: 0.0) + centerShiftPt + fillShiftPt;
                     right = left + lineWidth;
                     pieces.Place(shaped, line, left, baseline, sizePt, placements);
                     break;
@@ -1281,7 +1343,7 @@ internal sealed class CellContentLayout
         }
 
         Report(horizontal, alignment, verticalApproximated, indentPt > 0.0, record);
-        ReportContent(wraps, pieces.LineCount, skipSpill, shrink, cellRef, record);
+        ReportContent(wraps, pieces.LineCount, shrink, cellRef, record);
         ReportLineBreak(pieces, loneUnitSpill, record);
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
@@ -1352,6 +1414,17 @@ internal sealed class CellContentLayout
         IrRect allowed = upright
             ? AllowedRect(site, iconPt > besidePt ? innerLeft : frame, acrossPt, spill, frame)
             : AllowedRect(site, innerLeft, allowedWidth);
+        bool endsInACopy = allowed.X + allowed.W > repeatedToPt;
+        if (endsInACopy && allowed.X >= repeatedToPt)
+        {
+            // The rest of that copy, on the page behind the end.
+            return null;
+        }
+
+        if (endsInACopy)
+        {
+            allowed = allowed with { W = repeatedToPt - allowed.X };
+        }
 
         // One line that is higher than its row says so itself (`tooHigh`), unless the page shows only a part of the
         // height: then what is cut depends on where the line stands (§8.9).
@@ -1368,7 +1441,7 @@ internal sealed class CellContentLayout
                 contentRight - tolerance,
                 byHeight ? blockTop + frame + tolerance : allowed.Y,
                 byHeight ? blockTop + blockHeight - frame - tolerance : allowed.Y,
-                allowed) && !tooHigh;
+                allowed) && !tooHigh && !endsInACopy;
 
         IrRect? clip = fits ? null : allowed;
 
@@ -1392,7 +1465,10 @@ internal sealed class CellContentLayout
                 SpillApproximatedDetail);
         }
 
-        return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null, reach, acrossTo);
+        return new CellContent(content, clip, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null, reach, acrossTo)
+        {
+            FilledFromPt = filled && upright && !inOnePiece && !shrinks ? contentLeft : null,
+        };
 
         // The width of a line at the size it was divided at: at full size it may be a pixel or two over the edge.
         double AsDivided(int line, double widthPt)
@@ -2196,11 +2272,6 @@ internal sealed class CellContentLayout
     /// <summary>The per-cell entries §8.5 and §8.7 owe, at the decisions this pass made.</summary>
     /// <param name="wraps">Whether §8.5's fill was asked for (<see cref="WrapApplies"/>).</param>
     /// <param name="lineCount">How many lines §8.5 divided the cell into.</param>
-    /// <param name="skipSpill">
-    /// Whether any drawn line came out over <c>wIn − indentPt</c> that its own text fits — an FS-02
-    /// §17 skip on that line is then the only thing that put it there. §8.5's one deviation, and this
-    /// entry's <c>approximated</c>.
-    /// </param>
     /// <param name="shrink">§8.7's result, or <see langword="null"/> for a cell its preconditions exclude.</param>
     /// <param name="cellRef">The cell's A1 reference — W3011's <c>{ref}</c>.</param>
     /// <param name="record">The cell's share of the report, for this drawing of it.</param>
@@ -2215,75 +2286,26 @@ internal sealed class CellContentLayout
     /// open is which of two behaviours Excel has, not whether this one is faithfully implemented.
     /// </para>
     /// <para>
-    /// <b>One entry per drawing, and the status is chosen once within it.</b> FS-09 §6 aggregates by
-    /// (id, status), so two entries at one location would count the cell twice — which is why
-    /// neither this id nor <c>F-LAY-shrink</c> is written twice for one drawing. Across drawings of
-    /// one cell the two statuses are not interchangeable and do not share a gate: the
-    /// <c>rendered</c> arm rides the drawing's, and the <c>approximated</c> one asks
-    /// <see cref="CellRecordArm"/>'s own question, because only the latter reads this drawing's box.
-    /// Under OPEN-43's rect a cell can therefore carry both — a faithful drawing and a deviating one,
-    /// each recorded once — and that is the direction chosen deliberately: the alternative silences
-    /// the deviation, which FS-00 §3 R2 does not admit. Every shape but that rect's hands each
-    /// drawing the same box and so still yields exactly one entry <em>for these two ids</em>: the box
-    /// is what §8.5 and §8.7 read.
+    /// <b>One entry per drawing.</b> FS-09 §6 aggregates by (id, status), so two entries at one location would count the cell
+    /// twice, which is why neither this id nor <c>F-LAY-shrink</c> is written twice for one drawing.
     /// </para>
     /// <para>
-    /// <b>It is <c>rendered</c> unless a drawn line spilled that did not have to.</b> Every arm of
-    /// §8.5 is implemented — step 1's hard breaks, step 2's greedy fill, step 3's
-    /// per-line shaping and step 4's no-spill — so most of what looks like a deviation is not one: a
-    /// single break-unit wider than the box is not an unwrapped line but the outcome step 2 states
-    /// for it ("placed alone and overflows, clipped by §8.10"), and a faithful rendering of a stated
-    /// rule earns no <c>ReportBuilder</c> entry beyond this one (FS-00 §3 R2).
-    /// </para>
-    /// <para>
-    /// <b>The exception is a line an FS-02 §17 skip pushed out</b>, and the two are told apart by one
-    /// subtraction: a line over <c>wIn − indentPt</c> whose <em>own text</em> would have fitted is a
-    /// line the skips on it put outside, which step 2 licenses nothing about. It is forced rather
-    /// than chosen — a skip belongs to the line it was reached on, and a line must carry at least one
-    /// break-unit, so the narrowest such a line can be made is still <c>skips + one unit</c> — and
-    /// forced is precisely what obliges the entry: <c>approximated</c>, with
-    /// <see cref="WrapSkipOverflowApproximatedDetail"/>, and with no warning code beside it because
-    /// §16's table has no row for the shape and FS-00 §15 rule 2 bans inventing one. FS-03
-    /// <b>OPEN-41</b> owns the rule.
-    /// </para>
-    /// <para>
-    /// <b>Asked of every drawn line, and not of a stretch.</b> §8.5 step 2 places a line's first
-    /// break-unit <em>unmeasured</em> — that is the step's own rule, and it is what stops the fill
-    /// choosing the empty prefix and looping — so the line a break opens is never compared with
-    /// anything, at <em>either</em> end of a stretch: the skips before it are inside the width the
-    /// fill subtracted but not inside any comparison, and the skips after it glue onto whatever the
-    /// last break opened. A per-stretch check answers one end and silently misses the other. The
-    /// finished width of a drawn line, at the size it is drawn at, is the one place every one of
-    /// §8.5's decisions has already landed.
+    /// <b>It is always <c>rendered</c>.</b> Every arm of §8.5 is implemented — step 1's hard breaks, step 2's greedy fill,
+    /// step 3's per-line shaping and step 4's no-spill — so what looks like a deviation is none: a single break-unit wider
+    /// than the box is not an unwrapped line but the outcome step 2 states for it ("placed alone and overflows, clipped by
+    /// §8.10"), and a faithful rendering of a stated rule earns no <c>ReportBuilder</c> entry beyond this one (FS-00 §3 R2).
     /// </para>
     /// </remarks>
     private static void ReportContent(
         bool wraps,
         int lineCount,
-        bool skipSpill,
         ShrinkFitResult? shrink,
         string cellRef,
         CellRecord record)
     {
         if (wraps || lineCount > 1)
         {
-            // The trigger rides the drawing's gate and the deviation does not, because the two read
-            // different things: "wrapped, or more than one line" is the cell's flag and its hard
-            // breaks, while `skipSpill` is a line measured against THIS drawing's box (see the loop
-            // in Layout). Under OPEN-43's rect those differ, so a drawing whose box every line fits
-            // would otherwise record `rendered` and leave the narrower drawing's forced spill with
-            // no row anywhere — CellRecordArm.
-            if (skipSpill)
-            {
-                record.Arm(CellRecordArm.WrapSkipSpill).Add(
-                    Features.F_LAY_Wrap,
-                    FeatureStatus.Approximated,
-                    WrapSkipOverflowApproximatedDetail);
-            }
-            else
-            {
-                record.Add(Features.F_LAY_Wrap, FeatureStatus.Rendered);
-            }
+            record.Add(Features.F_LAY_Wrap, FeatureStatus.Rendered);
         }
 
         if (shrink is null)
@@ -2575,15 +2597,20 @@ internal sealed class CellContentLayout
     /// <summary>The display with its fill expanded over what the fixed text leaves of the width (FS-02 §17).</summary>
     /// <param name="segments">The display FS-02 rendered, or the hashes in its place.</param>
     /// <param name="innerWidth">§8.1's <c>wIn</c>, less the indent.</param>
+    /// <param name="copies">How many there are, or <see langword="null"/> for as many as the width holds.</param>
     /// <param name="advance">The advance of one character in the cell font, in points.</param>
-    /// <returns>The display the cell draws, with nothing unresolved, and what is left behind the last copy.</returns>
+    /// <returns>
+    /// The display the cell draws, with nothing unresolved, and what is left of the width; <see langword="null"/> where
+    /// nothing follows a fill.
+    /// </returns>
     /// <remarks>
     /// A character without a width is no error: a format may carry a zero-width space as its fill, as a skip or between its
     /// digits. Such a display is drawn without the fill, which the resolver cannot be asked for.
     /// </remarks>
-    private static (IReadOnlyList<OutSegment> Segments, FillGap Gap) Filled(
+    private static (IReadOnlyList<OutSegment> Segments, FillGap? Gap) Filled(
         IReadOnlyList<OutSegment> segments,
         double innerWidth,
+        int? copies,
         Func<char, double> advance)
     {
         int at = 0;
@@ -2594,36 +2621,43 @@ internal sealed class CellContentLayout
 
         if (at == segments.Count)
         {
-            return (segments, default);
+            return (segments, null);
         }
 
-        if (!Measurable(segments, advance))
+        if (copies is null && !Measurable(segments, advance))
         {
-            return (WithoutFill(segments), default);
+            return (WithoutFill(segments), null);
         }
 
-        double taken = 0.0;
-        foreach (OutSegment segment in segments)
+        IReadOnlyList<OutSegment> resolved = copies switch
         {
-            taken += segment switch
-            {
-                OutText text => text.Text.Sum(advance),
-                OutSkip skip => advance(skip.Ch),
-                _ => 0.0,
-            };
+            null => SegmentFillResolver.Resolve(segments, innerWidth + LayoutConstants.Eps, advance),
+            0 => WithoutFill(segments),
+            int count => [.. segments.Take(at), new OutText(new string(((OutFill)segments[at]).Ch, count)), .. segments.Skip(at + 1)],
+        };
+
+        // Without one copy, and with nothing before it, there is no fill to stand behind (measured).
+        bool any = resolved.Count == segments.Count;
+        if (at == segments.Count - 1 || (copies is 0 && at == 0))
+        {
+            return (resolved, null);
         }
 
-        double room = Math.Max(0.0, innerWidth - taken);
-        IReadOnlyList<OutSegment> copies = SegmentFillResolver.Resolve([segments[at]], room + LayoutConstants.Eps, advance);
-        double filled = copies.Sum(copy => ((OutText)copy).Text.Sum(advance));
-        return (
-            [.. segments.Take(at), .. copies, .. segments.Skip(at + 1)],
-            new FillGap(at + copies.Count, Math.Max(0.0, room - filled)));
+        double left = innerWidth - resolved.Sum(segment => segment switch
+        {
+            OutText text => text.Text.Sum(advance),
+            OutSkip skip => advance(skip.Ch),
+            _ => 0.0,
+        });
+
+        // The room of a number is up to four pixels more than the width: what follows then stands over the end of the last
+        // copy (measured).
+        return (resolved, new FillGap(any ? at + 1 : at, any && copies is not null ? left : Math.Max(0.0, left)));
     }
 
-    /// <summary>What a format's fill leaves over: less than one copy, and it stands behind the last one (measured).</summary>
+    /// <summary>What a format's fill leaves over: behind the last copy, so that what follows ends at the right margin (measured).</summary>
     /// <param name="Before">The segment it stands in front of.</param>
-    /// <param name="WidthPt">Its width; zero for a display without a fill.</param>
+    /// <param name="WidthPt">Its width; negative where the last copy reaches over the right margin.</param>
     private readonly record struct FillGap(int Before, double WidthPt);
 
     /// <summary>
@@ -2962,9 +2996,8 @@ internal sealed class CellContentLayout
         /// the first arm of the section's own test for a cell that <b>needed</b> a soft break.
         /// </summary>
         /// <remarks>
-        /// Not <c>LineCount > 1</c>, which is also true of a cell step 1 divided at an LF and of one
-        /// whose stretch the seam moved (<see cref="CellLines.OpensItsOwnLine"/>) — neither of which
-        /// is a soft break. The flag comes back from the division itself.
+        /// Not <c>LineCount > 1</c>, which is also true of a cell step 1 divided at an LF. The flag comes back from the
+        /// division itself.
         /// </remarks>
         internal bool SoftBreakTaken { get; }
 
@@ -3001,50 +3034,8 @@ internal sealed class CellContentLayout
         /// <see cref="WrapApplies"/> answered for, into as many lines as the width takes (step 2's
         /// greedy fill). Both through <see cref="CellLines"/>, which is why the division is made
         /// after the runs are built and not over the display's strings: a rich run spanning a break
-        /// has to keep its own face on both sides. A skip belongs to the line it was reached on —
-        /// FS-02 §17's skip is pen movement inside a stretch of text, and nothing in §8.5 breaks at
-        /// one.
-        /// </para>
-        /// <para>
-        /// <b>The fill is told what stands on the line at both ends of the piece it divides, because
-        /// §8.5 step 2's comparison is about the line and not about one piece of it.</b> FS-02 §1
-        /// makes a display a <em>sequence</em>, so a format code with a skip between two stretches
-        /// of text (<c>"a "_("b "0</c>) reaches the <see cref="OutText"/> arm twice: a piece's first
-        /// divided line is appended to the line its predecessor left open — the loop below pushes
-        /// only for a piece's 2nd..nth — and the skips that follow a piece stand on the line it
-        /// ends. So <see cref="Consumed"/> and <see cref="Reserved"/> make the piece's
-        /// <see cref="LineShare"/>, and each line is filled to what is actually left of
-        /// <c>wIn − indentPt</c> on it. Without either half the seam line was drawn at the sum:
-        /// measured at 33.07 pt in a 16.50 pt box, starting 16.57 pt outside the cell, with §8.10
-        /// clipping away what fell out and the line count one short of what the same characters give
-        /// undivided; counting the pieces but not the skip left 23.59 pt and still lost a character.
-        /// </para>
-        /// <para>
-        /// <b>And the seam is a place a line may end</b>, because otherwise it could not obey the
-        /// section: a piece whose first break-unit is wider than the room its predecessors left has
-        /// no prefix that fits at all. So <see cref="CellLines.OpensItsOwnLine"/> is asked first,
-        /// and a piece that does not fit starts the next line instead. <b>No end of a word is found
-        /// here</b>: the words stay the fill's own (<see cref="CellLines"/>), and what
-        /// is decided is whether a boundary FS-02 §1 already drew — with a §17 skip's pen movement
-        /// across it, drawing nothing — is a place a line may end. The skip itself does not move: it
-        /// belongs to the line it was reached on, which is the rule stated above, and reserving its
-        /// width is how the fill keeps §8.5 step 4's "wrapped cells never spill" wherever it can.
-        /// </para>
-        /// <para>
-        /// <b>It cannot always, and not at either end.</b> Step 2 places a line's first break-unit
-        /// unmeasured, so the line a break opens is never compared with anything: the skips
-        /// <em>after</em> a stretch glue onto whatever its last break opened, and the skips
-        /// <em>before</em> one narrow the fill (<see cref="Consumed"/>) without ever being compared
-        /// against the first unit that lands beside them — <see cref="CarriesText"/> deliberately
-        /// does not move a stretch off a line that carries only skips, because a line must keep at
-        /// least one break-unit. Either way the narrowest that line can be made is <c>skips + one
-        /// unit</c>, so when that is over the box no division helps and the deviation is forced.
-        /// It is detected on the finished width of every drawn line — see <c>ReportContent</c> — and
-        /// not here, because a per-stretch check answers one end and misses the other.
-        /// </para>
-        /// <para>
-        /// §8.5 states step 2 over "the logical string" and a display of several pieces has no
-        /// single one, so this reading is documented rather than inferred — FS-03 <b>OPEN-41</b>.
+        /// has to keep its own face on both sides. What is filled is one text: the caller has put a blank in the
+        /// place of every skip of a cell that wraps. A skip that is left belongs to the line it was reached on.
         /// </para>
         /// <para>
         /// <b>The fill runs at the cell font's own size, before §8.7 has chosen one.</b> The two
@@ -3065,7 +3056,7 @@ internal sealed class CellContentLayout
             CellAdvances advances,
             LineFill? fill,
             bool feeds,
-            FillGap gap = default)
+            FillGap? gap = null)
         {
             List<List<Piece>> lines = [];
             List<StyledRun?> ends = [];
@@ -3078,10 +3069,9 @@ internal sealed class CellContentLayout
 
             for (int at = 0; at < segments.Count; at++)
             {
-                // Not in a cell that wraps, where the line it would stand on is not known yet.
-                if (at == gap.Before && gap.WidthPt > 0.0 && fill is null)
+                if (gap is FillGap behind && at == behind.Before)
                 {
-                    current.Add(new Piece(-1, NoSkip, gap.WidthPt));
+                    current.Add(new Piece(-1, NoSkip, behind.WidthPt));
                 }
 
                 OutSegment segment = segments[at];
@@ -3098,31 +3088,8 @@ internal sealed class CellContentLayout
                             ? [CellFonts.Decoration(font, props: null)]
                             : [.. rich.Runs.Select(run => CellFonts.Decoration(font, run.Props))];
 
-                        // §8.5 step 2's comparison is the LINE's, and this stretch neither has that
-                        // line to itself nor is certain to be starting one: see the seam paragraph
-                        // above. So the fill is told what stands on the line at each end of the
-                        // stretch, and asked first whether anything of it belongs on this one.
-                        var share = new LineShare(
-                            Consumed(fill, current, texts, advances, font.SizePt),
-                            Reserved(fill, segments, at, advances, font.SizePt));
-
-                        // The seam is asked about only where a line ends at it: a line carrying no
-                        // text yet has no prefix to keep, so moving this piece off it would answer
-                        // §8.5 step 2 with an empty line — the one answer the fill never gives. A
-                        // display that OPENS with a skip therefore divides as it always did, except
-                        // that the skip's width is now inside the first line's budget.
-                        if (CarriesText(current)
-                            && fill is LineFill seam
-                            && CellLines.OpensItsOwnLine(runs, seam, share))
-                        {
-                            lines.Add(current);
-                            ends.Add(null);
-                            current = [];
-                            share = share with { ConsumedPt = 0.0 };
-                        }
-
                         List<List<StyledRun>> divided = CellLines.Lines(
-                            runs, fill, share, out bool broke, out List<List<int>> sources, out List<StyledRun?> fed);
+                            runs, fill, LineShare.None, out bool broke, out List<List<int>> sources, out List<StyledRun?> fed);
                         softBreakTaken |= broke;
                         for (int line = 0; line < divided.Count; line++)
                         {
@@ -3193,66 +3160,9 @@ internal sealed class CellContentLayout
                 ? asked with { Underline = UnderlineKind.None }
                 : asked;
 
-        /// <summary>
-        /// The width the line a piece is about to be appended to already carries, in points — what
-        /// §8.5 step 2's fill has to subtract before it compares.
-        /// </summary>
-        /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-        /// <param name="current">The pieces already on that line.</param>
-        /// <param name="texts">Every segment built so far, indexed by <see cref="Piece.Segment"/>.</param>
-        /// <param name="advances">The cell's advance source, for the skips.</param>
-        /// <param name="sizePt">The cell font's size — the one the fill runs at.</param>
-        /// <returns>The width, in points; zero for a piece that opens its own line.</returns>
-        /// <remarks>
-        /// <para>
-        /// <b><see cref="Width"/>'s own arithmetic</b>, skips included and at the same size: a fill
-        /// that subtracted a different number from the one the page then spends on that line would
-        /// leave the line either overflowing or short, which is the whole defect this answers. It is
-        /// a sum over segments rather than one measurement of their concatenation for the same
-        /// reason — <see cref="Width"/> and <see cref="WidestAt"/> are sums, and the three have to
-        /// agree.
-        /// </para>
-        /// <para>
-        /// <b>The empty line costs nothing.</b> Every cell whose display is one stretch of text —
-        /// every cell of an ordinary sheet, and every cell of this module's three wrap fixtures —
-        /// asks this with nothing on the line yet and takes the first branch, so no shaping is
-        /// spent. A display of several pieces re-measures only the pieces standing on the one open
-        /// line, never the lines already closed.
-        /// </para>
-        /// </remarks>
-        private static double Consumed(
-            LineFill? fill,
-            List<Piece> current,
-            List<IReadOnlyList<StyledRun>> texts,
-            CellAdvances advances,
-            double sizePt)
-        {
-            if (fill is not LineFill step2 || current.Count == 0)
-            {
-                return 0.0;
-            }
-
-            double consumed = 0.0;
-            foreach (Piece piece in current)
-            {
-                consumed += piece.Segment >= 0 ? step2.Measure(texts[piece.Segment])
-                    : piece.Skip == NoSkip ? 0.0
-                    : advances.Of(piece.Skip, sizePt) * step2.PerPt;
-            }
-
-            return consumed;
-        }
-
         /// <summary>Whether a line has any text on it yet, or only FS-02 §17 skips.</summary>
         /// <param name="current">The pieces on the line.</param>
         /// <returns><see langword="true"/> when at least one of them is a text segment.</returns>
-        /// <remarks>
-        /// The guard on the seam rule. A line with no text on it has no prefix of break-units to
-        /// keep, so ending it at the boundary would place an empty line — and §8.5 step 2 never
-        /// does: its first unit is placed unmeasured precisely so that a line always carries one.
-        /// A display opening with a skip therefore divides where it always did; the skip's width
-        /// still narrows the first line, which is <see cref="Consumed"/>'s half and is unaffected.
-        /// </remarks>
         private static bool CarriesText(List<Piece> current)
         {
             foreach (Piece piece in current)
@@ -3264,53 +3174,6 @@ internal sealed class CellContentLayout
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// The width that will be added to the line a piece <em>ends</em> on, in points — the FS-02
-        /// §17 skips that immediately follow it in the display.
-        /// </summary>
-        /// <param name="fill">§8.5 step 2's fill, or <see langword="null"/> for a cell that does not wrap.</param>
-        /// <param name="segments">The display's segments (FS-02 §1).</param>
-        /// <param name="at">The index of the piece being divided.</param>
-        /// <param name="advances">The cell's advance source.</param>
-        /// <param name="sizePt">The cell font's size — the one the fill runs at.</param>
-        /// <returns>The width, in points; zero for a piece no skip follows.</returns>
-        /// <remarks>
-        /// <b>Certain rather than speculative.</b> A skip belongs to the line it was reached on, so
-        /// these skips stand on the line this piece ends on however the fill divides it and whatever
-        /// follows them — the reservation cannot turn out to have been unnecessary. Ignoring them
-        /// instead would put that line's advance over the box by their width, and §8.2's edge rule
-        /// would draw the text outside the cell: measured at 23.59 pt in a 16.50 pt box under a
-        /// `general` numeric alignment, whose block is placed from the right edge, so the overflow
-        /// fell off the LEFT and §8.10 clipped a character away. The stop is one skip's own advance,
-        /// because <see cref="CellLines"/> may not break at a skip and a line has to hold at least
-        /// one break-unit.
-        /// </remarks>
-        private static double Reserved(
-            LineFill? fill,
-            IReadOnlyList<OutSegment> segments,
-            int at,
-            CellAdvances advances,
-            double sizePt)
-        {
-            if (fill is not LineFill step2)
-            {
-                return 0.0;
-            }
-
-            double reserved = 0.0;
-            for (int next = at + 1; next < segments.Count; next++)
-            {
-                if (segments[next] is not OutSkip skip)
-                {
-                    break;
-                }
-
-                reserved += advances.Of(skip.Ch, sizePt);
-            }
-
-            return reserved * step2.PerPt;
         }
 
         /// <summary>
@@ -3411,33 +3274,6 @@ internal sealed class CellContentLayout
         }
 
         /// <summary>
-        /// How much of one line's advance is FS-02 §17 skips rather than text — what
-        /// <see cref="Width"/> would not have spent if the display had none.
-        /// </summary>
-        /// <param name="line">The line's index, below <see cref="LineCount"/>.</param>
-        /// <param name="sizePt">The size the cell is drawn at — §8.7's, or the cell font's.</param>
-        /// <returns>The skips' advance, in points; zero for a line no skip was reached on.</returns>
-        /// <remarks>
-        /// <see cref="SkipWidth"/>'s arithmetic and <paramref name="sizePt"/>, so
-        /// <c>Width − SkipsWidth</c> is exactly the line's shaped text: subtracting a differently
-        /// measured skip would answer §8.5 step 4's question about a line the page never draws. Asked
-        /// only of a line already found over the box, so an ordinary cell walks no line twice.
-        /// </remarks>
-        internal double SkipsWidth(int line, double sizePt)
-        {
-            double width = 0.0;
-            foreach (Piece piece in _lines[line])
-            {
-                if (piece.Segment < 0)
-                {
-                    width += SkipWidth(piece, sizePt);
-                }
-            }
-
-            return width;
-        }
-
-        /// <summary>
         /// The widest line's advance when the whole display is reshaped at a stated size — §8.7's
         /// probe, and FS-02 §17 rule 2's <c>W</c> at the natural size.
         /// </summary>
@@ -3478,6 +3314,37 @@ internal sealed class CellContentLayout
             }
 
             return widest;
+        }
+
+        /// <summary>How many characters a line has; a skip counts as one.</summary>
+        internal int Length(int line) =>
+            _lines[line].Sum(piece => piece.Segment < 0 ? 1 : Segments[piece.Segment].Sum(static run => run.Text.Length));
+
+        /// <summary>The advance width of the first characters of a line, at the size it is drawn at.</summary>
+        internal double WidthOf(int line, int characters, double sizePt, Func<IReadOnlyList<StyledRun>, double> measure)
+        {
+            double width = 0.0;
+            int left = characters;
+            foreach (Piece piece in _lines[line].TakeWhile(_ => left > 0))
+            {
+                if (piece.Segment < 0)
+                {
+                    width += SkipWidth(piece, sizePt);
+                    left--;
+                    continue;
+                }
+
+                List<StyledRun> runs = [];
+                foreach (StyledRun run in Scaled(Segments[piece.Segment], sizePt / _sizePt).TakeWhile(_ => left > 0))
+                {
+                    runs.Add(run with { Text = OneLineText.Start(run.Text, left) });
+                    left -= run.Text.Length;
+                }
+
+                width += measure(runs);
+            }
+
+            return width;
         }
 
         /// <summary>

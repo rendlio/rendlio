@@ -295,6 +295,32 @@ public sealed class PrintRegionsTests
     }
 
     [Fact]
+    public void A_merged_range_up_to_the_last_column_is_no_cell_to_a_filled_row()
+    {
+        // Excel prints one page, and up to AD where the row states that cell; it printed 1,821.
+        CellRange[] whole = [Range("A1", "XFD1")];
+
+        Box(Of([StyledRow(1, FillXf, TestSheets.Text("A1", "A title")), PlainRow(3, Number("A3", 1))], merges: whole))
+            .ShouldBe(Range("A1", "A3"));
+        Box(Of([StyledRow(1, FillXf, TestSheets.Text("A1", "A title"), Blank("AD1", style: null)), PlainRow(3, Number("A3", 1))], merges: whole))
+            .ShouldBe(Range("A1", "AD3"));
+        Box(Of([PlainRow(1, TestSheets.Text("A1", "A title")), StyledRow(2, FillXf), PlainRow(3, Number("A3", 1))], merges: whole))
+            .ShouldBe(Range("A1", "A3"));
+    }
+
+    [Theory]
+    [InlineData("A1", "B1048576", 3)]
+    [InlineData("A1", "B20000", 20000)]
+    [InlineData("A1", "XFD20000", 20000)]
+    public void The_row_numbers_keep_no_room_for_a_range_merged_down_to_the_last_row(string from, string to, int row)
+    {
+        // Excel's band beside the cells is one digit wide for the first, and as wide as five for the others.
+        Sheet sheet = Of([PlainRow(1, TestSheets.Text("A1", "A title")), PlainRow(3, Number("A3", 1))], merges: [Range(from, to)]);
+
+        Run(sheet, LayoutReport.Builder()).LastRow.ShouldBe(row);
+    }
+
+    [Fact]
     public void A_filled_row_below_the_range_keeps_the_page_of_its_last_column()
     {
         // Row 40 is filled up to Y and the range ends in row 2: Excel prints the four pages across that reach Y.
@@ -529,6 +555,84 @@ public sealed class PrintRegionsTests
             .ShouldBeNull("rows 1 to 4 state a height");
         Box(Of([HiddenRow(2, Number("C2", 2)), HiddenRow(5, Number("C5", 5))])).ShouldBeNull("rows 3 and 4 between");
         Box(Of([PlainRow(2, Number("E2", 2))], columns: [HiddenColumns(5, 5)])).ShouldBeNull("columns A to D");
+    }
+
+    [Theory]
+    [InlineData("A1:XFC1", "", "XFC1")]
+    [InlineData("A1:XFD1", "", "A1")]
+    [InlineData("B1:XFD1", "", "A1")]
+    [InlineData("A1:XFD1", "CV1", "CV1")]
+    [InlineData("A200:XFD200", "", "A1")]
+    [InlineData("A200:XFD200", "A200", "A200")]
+    [InlineData("A1:C1048575", "", "C1048575")]
+    [InlineData("A1:CV1048576", "", "CV1")]
+    [InlineData("C60:CV1048576", "", "A1")]
+    [InlineData("C60:CV1048576", "C60", "CV60")]
+    [InlineData("C60:CV1048576", "A70", "CV70")]
+    [InlineData("C5:XFD1048576", "AD60", "AD60")]
+    public void Whole_rows_and_columns_that_are_merged_count_only_where_the_file_states_something(string merge, string stated, string last)
+    {
+        // Excel prints a title merged over A1:XFD1 on one page, and one over A1:XFC1 on 1,821 (measured, RE-1966). `stated` is a
+        // cell without a value and a format, which counts for nothing by itself.
+        CellRange merged = Range(merge.Split(':')[0], merge.Split(':')[1]);
+        Cell title = TestSheets.Text("A1", "A title");
+        Cell? other = stated.Length == 0 ? null : Blank(stated, style: null);
+        Row[] rows = other is null ? [PlainRow(1, title)]
+            : other.Ref.Row1 == 1 ? [PlainRow(1, title, other)]
+            : [PlainRow(1, title), PlainRow(other.Ref.Row1, other)];
+
+        Box(Of(rows, merges: [merged])).ShouldBe(Range("A1", last));
+        Box(Of(rows)).ShouldBe(Range("A1", "A1"));
+
+        // In a print area of whole columns the same rows count.
+        CellRef end = Range("A1", last).To;
+        if (end.Col1 >= 3)
+        {
+            Run(Of(rows, merges: [merged]), LayoutReport.Builder(), [WholeColumnArea("Sheet1!$A:$C", 1, 3)])
+                .Areas.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(end.Row1, 3))]);
+        }
+    }
+
+    [Fact]
+    public void A_row_the_file_states_without_a_cell_counts_in_merged_whole_columns_and_not_in_merged_whole_rows()
+    {
+        // Measured: with the bare row 70 the first prints 24 pages, 12 across, and without it one.
+        Row[] rows = [PlainRow(1, TestSheets.Text("A1", "A title")), PlainRow(70)];
+
+        Box(Of(rows, merges: [Range("C60", "CV1048576")])).ShouldBe(Range("A1", "CV70"));
+        Box(Of(rows, merges: [Range("C60", "XFD1048576")])).ShouldBe(Range("A1", "A1"));
+    }
+
+    [Fact]
+    public void Of_merged_whole_columns_beside_each_other_every_one_counts_in_every_row_it_covers()
+    {
+        // B:C from row 1 on, E:F from row 20 on, H:I hidden. The file states the rows 5, 10, 30, 35 and 40, the last one hidden.
+        CellRange[] merges = [Range("H1", "I1048576"), Range("E20", "F1048576"), Range("B1", "C1048576")];
+        Row[] rows = [PlainRow(5, Number("A5", 1)), PlainRow(10), PlainRow(30), PlainRow(35), HiddenRow(40)];
+        Sheet sheet = Of(rows, merges: merges, columns: [HiddenColumns(8, 9)]);
+
+        Box(sheet).ShouldBe(Range("A1", "F35"));
+        Area(WholeColumnArea("Sheet1!$B:$B", 2, 2)).ShouldBe(Range("B1", "B35"));
+        Area(WholeColumnArea("Sheet1!$E:$H", 5, 8)).ShouldBe(Range("E1", "H35"));
+        Area(Rows(5, 12)).ShouldBe(Range("A5", "C12"));
+        Area(Rows(12, 29)).ShouldBeNull();
+        Area(Rows(12, 30)).ShouldBe(Range("A12", "F30"));
+
+        static DefinedName Rows(int first, int last) =>
+            RectangleArea(new CellRange(new CellRef(first, 1), new CellRef(last, CellRef.MaxColumn)), NameAreaKind.RowRange);
+        CellRange? Area(DefinedName area) => Run(sheet, LayoutReport.Builder(), [area]).Areas is [CellRange only] ? only : null;
+    }
+
+    [Fact]
+    public void Thousands_of_merged_whole_columns_are_not_walked_in_every_row()
+    {
+        CellRange[] merges = [.. Enumerable.Range(1, 4000).Select(static at => new CellRange(new CellRef(1, 4 * at), new CellRef(CellRef.MaxRow, (4 * at) + 1)))];
+        Row[] rows = [PlainRow(1, Number("A1", 1)), .. Enumerable.Range(2, 999).Select(static row => PlainRow(row))];
+
+        SheetPrintRegions regions = Run(Of(rows, merges: merges), LayoutReport.Builder(), []);
+
+        regions.Areas.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(1000, 16001))]);
+        regions.Ends.Count.ShouldBeLessThanOrEqualTo(1 + rows.Length + merges.Length);
     }
 
     [Fact]

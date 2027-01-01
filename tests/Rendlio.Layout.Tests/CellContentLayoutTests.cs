@@ -91,36 +91,17 @@ public sealed class CellContentLayoutTests
     private const char SkipSubject = 'W';
 
     /// <summary>
-    /// <see cref="SkipSubject"/> for an <c>InlineData</c> code, which has to be a constant expression
-    /// — and a <c>const char</c> concatenated into a string is not one. The two are pinned equal by
-    /// the theory that reads this, so they cannot drift apart.
-    /// </summary>
-    private const string SkipSubjectText = "W";
-
-    /// <summary>
     /// The value the §8.7 indent pair puts in the narrow column: four digits, which do not fit it at
     /// the Normal font's size with or without an indent, so both arms of the pair are searched.
     /// </summary>
     private const double ShrinkIndentProbe = 1234.0;
 
     /// <summary>
-    /// A code whose display is <b>two</b> stretches of text with an FS-02 §17 skip between them — the
-    /// one shape that makes §8.5 step 2 run twice on one cell.
+    /// A code whose display is <b>two</b> stretches of text with an FS-02 §17 skip between them.
     /// </summary>
-    /// <remarks>
-    /// Single letters separated by spaces, so UAX #14 gives the fill many opportunities and a break
-    /// falls near the seam whatever the face's advances are; the trailing space before the skip and
-    /// before the placeholder is what LB7 glues each unit to.
-    /// </remarks>
     private static readonly IReadOnlyDictionary<int, string> DividedByASkip = new Dictionary<int, string>
     {
         [SkipFormatId] = "\"a b c d e f \"_" + SkipSubject + "\"g h i j k l \"@",
-    };
-
-    /// <summary>The same characters in one stretch — <see cref="DividedByASkip"/>'s control.</summary>
-    private static readonly IReadOnlyDictionary<int, string> UndividedBySkip = new Dictionary<int, string>
-    {
-        [SkipFormatId] = "\"a b c d e f g h i j k l \"@",
     };
 
     [Fact]
@@ -304,31 +285,24 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_zero_advance_character_anywhere_in_a_filled_display_drops_the_fill_and_does_not_throw()
+    public void A_character_without_a_width_takes_no_room_beside_a_fill_and_fills_nothing_itself()
     {
-        // SegmentFillResolver.Resolve measures every character of every OutText and every OutSkip as
-        // well as the fill's — its rule 2 sum — and refuses an advance that is not finite and
-        // positive. A shaped advance is legitimately zero for a character that occupies no width, and
-        // a format code may carry one as an ordinary literal, so a guard that covered only the fill
-        // character left the conversion ending in ArgumentOutOfRangeException for a workbook that is
-        // in contract. The disposition is §8.1's own for the fill character: drop the fill.
-        //
-        // U+0301, an accent, is the case, in each of the three places FS-02 §4 lets a character into
-        // a display beside the fill: quoted, backslash-escaped, and as a `_` skip's subject. The
-        // character is composed rather than written, so neither this file's encoding nor a C# escape
-        // decides what is being tested.
+        // U+0301, an accent, in each of the four places FS-02 §4 lets a character into a display with a fill: quoted,
+        // escaped, as a skip's subject, and as the fill. Beside the fill it takes no room; as the fill it leaves the number
+        // as it would stand without one, on the right (measured, RE-1966). The accent is composed rather than written, so
+        // that neither this file's encoding nor an escape decides what is tested.
         string accent = ((char)0x0301).ToString();
 
         string[] drawn =
         [
-            .. ((string[])[$"\"{accent}\"*-0", $"\\{accent}*-0", $"_{accent}*-0"]).Select(code => Drawn(code)),
+            .. ((string[])[$"\"{accent}\"*-0", $"\\{accent}*-0", $"_{accent}*-0", $"*{accent}0"]).Select(code => Drawn(code)),
         ];
 
-        // The first two put the accent in the display and it survives — dropping the fill is not
-        // dropping the display. The third is a skip, which advances a pen and draws nothing, so only
-        // the digit reaches the page. In none of the three do the fill's dashes appear, and in none of
-        // the three does the conversion throw, which is the whole of the finding.
-        drawn.ShouldBe([accent + "7", accent + "7", "7"]);
+        drawn.ShouldBe([accent + "---7", accent + "---7", "---7", "7"]);
+
+        Right(Ops(Number("A1", 7.0), Xf(numberFormatId: 164), ErrorDisplay.Displayed, new Dictionary<int, string> { [164] = $"*{accent}0" })
+            .OfType<IrTextOp>().ShouldHaveSingleItem())
+            .ShouldBe(Right(Ops(Number("A1", 7.0), Xf()).OfType<IrTextOp>().ShouldHaveSingleItem()), 1e-9);
     }
 
     [Fact]
@@ -861,60 +835,43 @@ public sealed class CellContentLayoutTests
     }
 
     [Fact]
-    public void A_skip_belongs_to_the_line_the_division_left_open_and_not_to_the_whole_cell()
+    public void A_skip_in_a_cell_that_wraps_is_a_blank_and_belongs_to_its_own_line()
     {
-        // §8.5 step 1's division and FS-02 §17's skip meet in one display, and the two rules have to
-        // compose: nothing in §8.5 breaks at a skip, so a skip belongs to whichever line it was
-        // reached on — here the second, because the code puts it after the placeholder and the
-        // placeholder's own text carries the break.
-        //
-        // `right` is the alignment that shows it. Each line is placed on its own against the same box
-        // (§8.2), so the line carrying the skip ends one subject's advance short of the right inner
-        // edge while the line without it is flush against that edge. A skip credited to the cell
-        // rather than to its line would hold both lines off, and one credited to the first line would
-        // hold back the wrong one — three outcomes this one difference tells apart.
-        var code = new Dictionary<int, string> { [SkipFormatId] = "@_" + SkipSubject };
-        double subject = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
+        // §8.5: there Excel has a blank in the place of every skip, whatever the skip names, and a blank at the end of a
+        // line hangs over the edge (measured, RE-1966). The code puts one before each text and one behind it, and the
+        // text carries the break: the first line begins a blank further right than the second, and both end at the margin.
+        var code = new Dictionary<int, string> { [SkipFormatId] = $"_{SkipSubject}@_{SkipSubject}" };
+        double blank = Advance(TestSheets.Text("A1", "a b"), Xf()) - Advance(TestSheets.Text("A1", "ab"), Xf());
 
-        // Not vacuous: a zero-advance subject would draw the same page whichever line owned the skip.
-        subject.ShouldBeGreaterThan(0.0);
+        blank.ShouldBeGreaterThan(0.0);
+        blank.ShouldBeLessThan(Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf()));
 
-        IReadOnlyList<IrTextOp> divided =
+        IReadOnlyList<IrTextOp> left = Divided(HorizontalAlignment.Left);
+        IReadOnlyList<IrTextOp> right = Divided(HorizontalAlignment.Right);
+
+        left.Select(static op => op.Unicode).ShouldBe([" a", "b "]);
+        left[0].Glyphs[0].AdvPt.ShouldBe(blank, LayoutConstants.Eps);
+        left[0].XPt.ShouldBe(left[1].XPt, LayoutConstants.Eps);
+        VisibleRight(right[0]).ShouldBe(VisibleRight(right[1]), LayoutConstants.Eps);
+
+        IReadOnlyList<IrTextOp> Divided(HorizontalAlignment horizontal) =>
         [
             .. Ops(
                 TestSheets.Text("A1", "a\nb"),
                 Xf(numberFormatId: SkipFormatId) with
                 {
-                    Alignment = CellAlignment.Default with { Horizontal = HorizontalAlignment.Right, WrapText = true },
+                    Alignment = CellAlignment.Default with { Horizontal = horizontal, WrapText = true },
                 },
                 numberFormats: code)
                 .OfType<IrTextOp>(),
         ];
-
-        // The skip draws nothing, so the division is the two lines the text states and no more.
-        divided.Select(static op => op.Unicode).ShouldBe(["a", "b"]);
-
-        (Right(divided[0]) - Right(divided[1])).ShouldBe(subject, LayoutConstants.Eps);
     }
 
     [Fact]
     public void Every_line_of_a_wrapped_display_a_skip_divides_is_drawn_inside_its_box()
     {
-        // FS-02 §1 makes a display a SEQUENCE of segments, so a code with a `_x` skip between two
-        // stretches of text reaches §8.5 step 2 twice — and the second stretch is handed the line
-        // the first left open, because nothing in §8.5 breaks at a skip. Step 2's comparison is that
-        // line's ("shaped width ≤ wIn − indentPt + EPS") and step 4's "wrapped cells never spill" is
-        // that line's too, so the fill has to be told what stands on the line at both ends of the
-        // stretch it divides — the pieces before it and the skip that follows it — and asked whether
-        // anything of that stretch fits the line at all. On this probe the answer is that it does
-        // not, so the second stretch opens the line after it.
-        //
-        // Measured before the fix, each stretch having been filled to a full-width line of its own
-        // and the two then drawn on one: the seam line was 33.070 pt in a 16.500 pt box — 2.00× —
-        // with its left edge 16.57 pt outside the cell, §8.10 clipping away what fell out, and
-        // F-LAY-wrap reading `rendered` with no detail and no W3xxx to describe any of it. Counting
-        // only the pieces and not the skip left it at 23.590 pt, 1.43×, still losing a character off
-        // the left edge — the skip's own 9.79 pt is on that line whatever the fill decides.
+        // FS-02 §1 makes a display a SEQUENCE of segments, and in a cell that wraps Excel divides it as one text with a
+        // blank in the place of the skip (measured, RE-1966): no line of it is longer than the box because of a seam.
         IReadOnlyList<(double Left, double Right)> lines = WrappedLines(DividedByASkip);
         double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
 
@@ -928,16 +885,7 @@ public sealed class CellContentLayoutTests
             right.ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
         }
 
-        // And on THIS display nothing is owed to the compat report: every line the fill produced
-        // satisfies §8.5 step 2's comparison — including the last one, where the skip stands — so the
-        // cell is rendered faithfully rather than approximated (FS-00 §3 R2).
-        //
-        // That last clause is a property of the display and NOT of the rule, which is why it is
-        // asserted above as a measurement rather than assumed: the stretch ends in the one-character
-        // unit `f `, so the line the skip lands on is 5.844 + 9.786 = 15.630 in a 16.500 pt box and
-        // clears it by 0.870 pt. Nothing in the reservation bounds that unit's width, and a wider
-        // final unit puts the line outside the box with no division able to take it back — the
-        // companion theory below is that case, and it is `approximated`.
+        // Nothing is owed to the compat report but the wrap itself (FS-00 §3 R2).
         CompatibilityReport report = Report(
             TestSheets.Text("A1", "7"),
             Xf(numberFormatId: SkipFormatId) with
@@ -949,143 +897,6 @@ public sealed class CellContentLayoutTests
         Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Rendered);
         LayoutCodes(report).ShouldBeEmpty();
     }
-
-    [Theory]
-    // Trailing — the skips glue onto the line the stretch's last break opened.
-    [InlineData("\"a b c ab\"_" + SkipSubjectText + "\"g h\"@")]
-    [InlineData("\"a b c d e f \"_" + SkipSubjectText + "_" + SkipSubjectText + "\"g h i j k l \"@")]
-    // Leading — the skips are already on the line the stretch's first unit is placed on.
-    [InlineData("_" + SkipSubjectText + "_" + SkipSubjectText + "\"c\"@")]
-    public void A_skip_that_puts_the_line_it_shares_with_text_over_the_box_is_approximated(string code)
-    {
-        // FS-03 OPEN-41 arm (d), and the one deviation §8.5 owns. BOTH ENDS OF A STRETCH ARE HERE,
-        // because they are one defect: §8.5 step 2 places a line's first break-unit UNMEASURED — the
-        // step's own rule, and what stops the fill choosing the empty prefix and looping — so the line
-        // a break opens is compared with nothing.
-        //
-        // Trailing: the width reserved for the skips after a stretch enters the comparison that
-        // decides its last break, and so protects every line except the one it was reserved for.
-        // Leading: the skips before a stretch narrow the fill (Consumed) but are never weighed
-        // against the first unit that lands beside them — and CarriesText deliberately does not move
-        // a stretch off a line carrying only skips, because a line must keep at least one unit.
-        //
-        // Either way the narrowest such a line can be made is `skips + one unit`, so no division of
-        // the text takes it back. Forced rather than chosen is exactly what obliges the entry.
-        SkipSubjectText.ShouldBe(SkipSubject.ToString());
-
-        var codes = new Dictionary<int, string> { [SkipFormatId] = code };
-        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-
-        // The defect is observable before the report is: glyphs are drawn outside the cell for §8.10
-        // to clip. WHICH alignment shows them is the finding's own symmetry — `general` places a
-        // numeric block from the RIGHT edge, so an overflow hangs off the left, which is where a
-        // LEADING skip sits drawing nothing; `left` hangs it off the right, where a TRAILING one
-        // sits. So each row spills visibly under one of the two, and it is asked of both rather than
-        // mapped row by row, which would only be this comment restated as data.
-        IReadOnlyList<(double Left, double Right)> spilled =
-        [
-            .. new[] { HorizontalAlignment.Right, HorizontalAlignment.Left }
-                .SelectMany(horizontal => WrappedLines(codes, horizontal))
-                .Where(line =>
-                    line.Left < innerLeft - LayoutConstants.Eps
-                    || line.Right > innerLeft + NarrowInnerWidth + LayoutConstants.Eps),
-        ];
-
-        // A spilled line's GLYPHS span less than the box — measured from the drawn ops, not transcribed —
-        // and a §17 skip draws nothing, so the only thing that can have carried it out of the cell is a
-        // skip's pen movement. Nothing in §8.5 licenses that.
-        spilled.ShouldContain(line => line.Right - line.Left < NarrowInnerWidth);
-
-        CompatibilityReport report = Report(
-            TestSheets.Text("A1", "7"),
-            Xf(numberFormatId: SkipFormatId) with
-            {
-                Alignment = CellAlignment.Default with { WrapText = true, Horizontal = HorizontalAlignment.Left },
-            },
-            codes: codes);
-
-        Status(report, Features.F_LAY_Wrap).ShouldBe(FeatureStatus.Approximated);
-        report.Features
-            .Single(static feature => string.Equals(feature.Id, Features.F_LAY_Wrap, StringComparison.Ordinal))
-            .Detail.ShouldBe(CellContentLayout.WrapSkipOverflowApproximatedDetail);
-
-        // And no warning beside it: FS-03 §16 has no row for a wrapped line that overflows, and
-        // FS-00 §15 rule 2 bans inventing one — "a module whose warning table has no row for the
-        // shape owes no warning". The entry is the whole of what R2 asks for.
-        LayoutCodes(report).ShouldBeEmpty();
-
-        // The entry is the LINE'S ADVANCE against `wIn − indentPt`, so §8.2's choice of where to put
-        // that line cannot change it: the same cell under `general` — where, as above, the glyphs may
-        // all be inside — is approximated just the same. A deviation that appeared and vanished with
-        // the alignment would be a defect in this check rather than a fact about the cell.
-        Status(
-            Report(
-                TestSheets.Text("A1", "7"),
-                Xf(numberFormatId: SkipFormatId) with
-                {
-                    Alignment = CellAlignment.Default with { WrapText = true },
-                },
-                codes: codes),
-            Features.F_LAY_Wrap)
-            .ShouldBe(FeatureStatus.Approximated);
-    }
-
-    [Fact]
-    public void A_wrapped_display_that_opens_with_a_skip_gets_no_empty_line_in_front_of_it()
-    {
-        // The seam rule's floor. A leading skip puts width on the first line before any text is on
-        // it, and a stretch whose first break-unit does not fit what is left would then be moved —
-        // off a line that has nothing to keep, which is an empty line, which §8.5 step 2 never
-        // produces. So the display divides where it always did and only the width narrows.
-        //
-        // The subject is a wide capital and the stretch is one unbreakable word far wider than the
-        // room the skip leaves, so this is the arm that would produce one.
-        var leading = new Dictionary<int, string> { [SkipFormatId] = "_" + SkipSubject + "\"elephantine\"@" };
-        var plain = new Dictionary<int, string> { [SkipFormatId] = "\"elephantine\"@" };
-
-        // Not vacuous: the word does not fit what the skip leaves, which is the condition the seam
-        // rule fires on.
-        double subject = Advance(TestSheets.Text("A1", SkipSubject.ToString()), Xf());
-        double word = Advance(TestSheets.Text("A1", "elephantine"), Xf());
-
-        word.ShouldBeGreaterThan(NarrowInnerWidth - subject);
-
-        // `top` fixes the first line's baseline at the box's top plus the ascent whatever the line
-        // count is (§8.3), so a blank line ahead of the text shows as one line height of shift and
-        // nothing else can move it.
-        CellFormat top = Xf(numberFormatId: SkipFormatId) with
-        {
-            Alignment = CellAlignment.Default with { WrapText = true, Vertical = VerticalAlignment.Top },
-        };
-
-        FirstBaseline(top, leading).ShouldBe(FirstBaseline(top, plain), LayoutConstants.Eps);
-    }
-
-    [Fact]
-    public void The_skip_free_control_for_the_wrapped_skip_case_needs_no_more_lines_than_it_does()
-    {
-        // The pairing that gives the test above its meaning: the same characters in one stretch, so
-        // one §8.5 call and no seam. A skip costs width (FS-02 §17), so the divided display can
-        // never need FEWER lines than the undivided one — a count that goes DOWN is two lines' worth
-        // of text drawn on one. Measured before the fix: 6 against this control's 7, which is the
-        // line count §3.2 step 3 reads for the row height, and so the page count. It is 8 now: the
-        // skip's width buys one more line, which is the honest count for these characters.
-        IReadOnlyList<(double Left, double Right)> control = WrappedLines(UndividedBySkip);
-
-        WrappedLines(DividedByASkip).Count.ShouldBeGreaterThanOrEqualTo(control.Count);
-
-        // And the control is itself inside its box, so the assertion above is about the seam and not
-        // about every wrapped cell of this column.
-        double innerLeft = OneOp(TestSheets.Text("A1", "x"), Xf()).Op.XPt;
-
-        control.Count.ShouldBeGreaterThan(1);
-        foreach ((double left, double right) in control)
-        {
-            left.ShouldBeGreaterThanOrEqualTo(innerLeft - LayoutConstants.Eps);
-            right.ShouldBeLessThanOrEqualTo(innerLeft + NarrowInnerWidth + LayoutConstants.Eps);
-        }
-    }
-
 
     [Fact]
     public void A_dictionary_script_run_no_line_could_hold_is_approximated_for_F_TXT_linebreak()
@@ -2019,6 +1830,39 @@ public sealed class CellContentLayoutTests
         TextOnPages([TestSheets.Text("H1", "short"), Number("T1", 1.0)], HorizontalAlignment.General)[1].ShouldBeNull();
     }
 
+    /// <summary>A range is laid out over the columns and rows outside the print area too. Read off Excel's pages.</summary>
+    [Theory]
+    [InlineData(HorizontalAlignment.Left)]
+    [InlineData(HorizontalAlignment.Center)]
+    [InlineData(HorizontalAlignment.Right)]
+    public void A_merged_title_keeps_its_place_where_only_a_part_of_it_is_printed(HorizontalAlignment alignment)
+    {
+        string words = new('x', 60);
+        double whole = Only(PrintArea("A1", "H1"));
+
+        Only(PrintArea("C1", "H1")).ShouldBe(whole - (2.0 * OnPaper.DefaultColumnPt), 1e-6);
+        Only(PrintArea("A1", "F1")).ShouldBe(whole, 1e-6);
+
+        double Only(DefinedName area) =>
+            Pages(Of([PlainRow(1, TestSheets.Text("A1", words))], merges: [Range("A1", "H1")]), Aligned(alignment), area)
+                .ShouldHaveSingleItem().Ops.OfType<IrTextOp>().ShouldHaveSingleItem().XPt;
+    }
+
+    /// <summary>The same down the sheet: of a text at the foot of a range nothing is to be seen where the area ends above it.</summary>
+    [Fact]
+    public void A_merged_text_at_the_foot_of_its_range_stays_there_where_the_print_area_ends_above()
+    {
+        double whole = Only(PrintArea("A1", "A9"));
+
+        Only(PrintArea("A1", "A4")).ShouldBe(whole, 1e-6);
+        (whole - Only(PrintArea("A4", "A9"))).ShouldBe(3.0 * SheetGridBuilder.DefaultRowHeightPt(
+            Of().Format, PrintedGrid.For(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt)), 1e-6);
+
+        double Only(DefinedName area) =>
+            Pages(Of([PlainRow(1, TestSheets.Text("A1", "Foot"))], merges: [Range("A1", "A9")]), Xf(), area)
+                .ShouldHaveSingleItem().Ops.OfType<IrTextOp>().ShouldHaveSingleItem().YBaselinePt;
+    }
+
     [Fact]
     public void A_text_Excel_may_not_go_on_with_is_reported_at_its_cell()
     {
@@ -2136,12 +1980,15 @@ public sealed class CellContentLayoutTests
             .Where(static op => op.Unicode.Length > 1).Select(static op => (double?)op.XPt).SingleOrDefault())];
 
     /// <summary>The pages of a sheet that holds one row, every cell in one format.</summary>
-    private static IReadOnlyList<IrPage> Pages(Cell[] cells, CellFormat format, params DefinedName[] names)
+    private static IReadOnlyList<IrPage> Pages(Cell[] cells, CellFormat format, params DefinedName[] names) =>
+        Pages(Of([PlainRow(1, cells)]), format, names);
+
+    private static IReadOnlyList<IrPage> Pages(Sheet sheet, CellFormat format, params DefinedName[] names)
     {
         var report = new ReportBuilder(LayoutEngineRun.Messages);
         using var text = TextStage.Create(report);
         return new LayoutEngine(Inputs(Table(format, numberFormats: null), text)).Layout(
-            Workbook(Of([PlainRow(1, cells)]), names),
+            Workbook(sheet, names),
             LayoutEngineRun.Options,
             report).Ir.Pages;
     }

@@ -60,12 +60,14 @@ internal sealed record PageFrame(
             slice.TitleCols ? sheet.Titles.Columns : null,
             new PageBand(slice.C1, slice.C2),
             column => CellContentLayout.ColumnWidth(grid, column),
-            new PageBand(grid.Cols[0].Index, grid.Cols[^1].Index));
+            new PageBand(grid.Cols[0].Index, grid.Cols[^1].Index),
+            grid.ColumnsBeside);
         var rows = PageAxis.Of(
             slice.TitleRows ? sheet.Titles.Rows : null,
             new PageBand(slice.R1, slice.R2),
             row => RowHeight(grid, row),
-            new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index));
+            new PageBand(grid.Rows[0].Index, grid.Rows[^1].Index),
+            grid.RowsBeside);
 
         // What §8.8 has to know of the range: the area's own column edges, but only where §4.2 derived the
         // rectangle. §4.1's explicit area came from the file and its edge is step 3's page body.

@@ -70,15 +70,40 @@ public sealed class MergeLayoutTests
     }
 
     [Fact]
-    public void The_extrapolation_stops_at_the_grid_which_states_nothing_beyond_it()
+    public void Members_outside_the_grid_are_asked_for_in_one_question_on_each_side()
     {
-        // The grid covers 1..12 here, and a range reaching past it gains nothing for the members the
-        // grid does not carry: outside it every entry is zero, so the sum is bounded by the grid
-        // rather than by the sheet's own 1 048 576 rows.
-        PageAxis axis = Axis(first: 5, last: 9);
+        // The grid covers 1..12 here. The rest may be a million rows, so it is not walked.
+        List<(int First, int Last)> asked = [];
+        var axis = PageAxis.Of(titles: null, new PageBand(5, 9), static _ => ExtentPt, new PageBand(1, 12), (first, last) =>
+        {
+            asked.Add((first, last));
+            return Math.Max(last - first + 1, 0) * 7.0;
+        });
 
-        axis.TryProject(8, 40, out PageSpan span).ShouldBeTrue();
-        span.ExtentPt.ShouldBe(5.0 * ExtentPt, Eps);
+        axis.TryProject(8, CellRef.MaxRow, out PageSpan span).ShouldBeTrue();
+
+        span.ExtentPt.ShouldBe((5.0 * ExtentPt) + ((CellRef.MaxRow - 12) * 7.0), Eps);
+        span.DrawnEndPt.ShouldBe(5.0 * ExtentPt, Eps);
+        asked.Where(static run => run.First <= run.Last).ShouldBe([(13, CellRef.MaxRow)]);
+    }
+
+    [Fact]
+    public void Rows_beside_the_grid_are_as_high_as_the_sheet_states_them()
+    {
+        Sheet sheet = TestSheets.Of([TestSheets.PlainRow(3) with { HeightPt = 30.0 }, TestSheets.PlainRow(5) with { Hidden = true }, TestSheets.PlainRow(9) with { HeightPt = 45.0 }]);
+        var printed = PrintedGrid.For(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt);
+        var rows = ExtentsBeside.Rows(sheet, printed, scalePercent: 100);
+        double other = rows.SumPt(1, 1);
+
+        other.ShouldBeGreaterThan(10.0);
+        rows.SumPt(5, 5).ShouldBe(0.0);
+        rows.SumPt(2, 9).ShouldBe(rows.SumPt(3, 3) + rows.SumPt(9, 9) + (5 * other), Eps);
+        rows.SumPt(4, CellRef.MaxRow).ShouldBe(rows.SumPt(9, 9) + ((CellRef.MaxRow - 5) * other), 1e-3);
+        rows.SumPt(4, 3).ShouldBe(0.0);
+
+        // 249 pixels of the printer are 92.13 at 37 %, and 92 are drawn.
+        rows.SumPt(3, 3).ShouldBe(249 * 0.12, Eps);
+        ExtentsBeside.Rows(sheet, printed, scalePercent: 37).SumPt(3, 3).ShouldBe(92 / 0.37 * 0.12, Eps);
     }
 
     [Fact]

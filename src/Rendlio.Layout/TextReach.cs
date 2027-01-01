@@ -121,9 +121,9 @@ internal sealed class TextReach : ITextReach
         var location = ReportLocation.ForCell(sheet.Name, cell.Ref.ToA1());
         CellFont font = _fonts.Of(format.FontId);
         CellDisplay display = _display.Display(cell.Value, format, ErrorDisplay.Displayed, location);
-        if (display.NumericHashEligible)
+        if (display.HashesIn(alignment))
         {
-            // More characters than a format prints: hashes, and they end with the column (FS-02 §17 rule 1).
+            // Hashes where it is too long for the column, and they end with it (FS-02 §17 rule 1).
             return own;
         }
 

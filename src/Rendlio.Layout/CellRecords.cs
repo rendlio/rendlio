@@ -48,14 +48,6 @@ internal enum CellRecordArm
     ShrinkFloor,
 
     /// <summary>
-    /// §8.5 step 4's forced spill (<b>OPEN-41</b>) — <c>F-LAY-wrap</c> <c>approximated</c>, for a
-    /// drawing on which an FS-02 §17 skip pushed a line whose own text fits outside the box. Its
-    /// complement, the <c>rendered</c> entry every wrapped cell owes, stays on the drawing's gate
-    /// for <see cref="ShrinkFloor"/>'s reason.
-    /// </summary>
-    WrapSkipSpill,
-
-    /// <summary>
     /// §8.5's closing paragraph — <c>F-TXT-linebreak</c> <c>approximated</c> (FS-06 §12's entry,
     /// recorded here), for a drawing whose fill took a break, or placed a lone unit and let it
     /// overflow, in text UAX&#160;#14 leaves to a dictionary.

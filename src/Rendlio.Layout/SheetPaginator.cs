@@ -351,6 +351,8 @@ internal static class SheetPaginator
 
         List<AreaPages> areas = new(regions.Areas.Count);
         var beside = new Lazy<SheetColumnWidths>(() => new SheetColumnWidths(sheet, PrintedGrid.For(normalFace, normalSizePt)));
+        Lazy<ExtentsBeside>? columnsBeside = null;
+        var rowsBeside = new Lazy<ExtentsBeside>(() => ExtentsBeside.Rows(sheet, PrintedGrid.For(normalFace, normalSizePt), setup.ScalePercent));
         for (int index = 0; index < regions.Areas.Count; index++)
         {
             CellRange area = regions.Areas[index];
@@ -368,8 +370,11 @@ internal static class SheetPaginator
                 WidthBeside = column => beside.Value.At(column).WidthPt,
                 BaselineOf = row => autoHeight.BaselinePt(row, fullSize),
             }).AtScale(setup.ScalePercent, PageGeometry.WidestColumnPt(setup, headings));
+            columnsBeside ??= new Lazy<ExtentsBeside>(() => ExtentsBeside.Columns(placed.WidthBeside!));
             SheetGrid grid = placed with
             {
+                ColumnsBeside = (first, last) => columnsBeside.Value.SumPt(first, last),
+                RowsBeside = (first, last) => rowsBeside.Value.SumPt(first, last),
                 Shown = new ShownColumns(column => CellContentLayout.ColumnWidth(placed, column)),
             };
             var columns = PaginationAxis.Columns(grid, area, titles.Columns);

@@ -73,7 +73,8 @@ internal sealed record SheetPrintRegions(IReadOnlyList<CellRange> Areas, PrintRe
 
     /// <summary>
     /// The row the printed row numbers keep room for (§7): the last one of the print areas as the file states them, or
-    /// without one the last row that the sheet states.
+    /// without one the last row that the sheet states, for which a range merged down to the last row of all does not count
+    /// (measured).
     /// </summary>
     internal int LastRow { get; init; } = 1;
 
@@ -555,7 +556,7 @@ internal static class PrintRegions
                 Ends = ends,
                 LastRow = Math.Max(
                     sheet.Rows is [.., { } last] ? last.Index1 : 1,
-                    sheet.Merges.Select(static merge => merge.To.Row1).DefaultIfEmpty(1).Max()),
+                    sheet.Merges.Select(static merge => merge.To.Row1).Where(static row => row < CellRef.MaxRow).DefaultIfEmpty(1).Max()),
             };
     }
 
@@ -670,11 +671,89 @@ internal static class PrintRegions
     /// of them are empty and whatever its style (measured, sheets <c>Empty…</c> of <c>fs01-table-paint.py</c>).
     /// </remarks>
     private static IEnumerable<AnchoredBlock> ShownBlocks(Sheet sheet, int[] shown, IDrawingFacets drawings) =>
-        sheet.Merges
+        Merged(sheet, shown)
             .Concat(sheet.Tables.Select(static table => table.Range))
             .Select(static range => new AnchoredBlock(range))
             .Concat(drawings.AnchoredBlocks(sheet))
             .Where(block => IsShown(sheet, shown, block.Cells));
+
+    /// <summary>What of the merged ranges counts: the whole of each, unless it ends with the sheet.</summary>
+    /// <remarks>
+    /// <para>
+    /// Whole rows that are merged, <c>A1:XFD1</c>, count as far as the last cell the file states in each of them, and whole
+    /// columns, <c>A1:C1048576</c>, in each row the file states. What it states nothing about adds no page (measured on 36
+    /// sheets).
+    /// </para>
+    /// <para>
+    /// Of the whole columns only what decides is given back: of every range its last row, and in every row the range that
+    /// reaches farthest. A sheet may have thousands of such ranges beside each other, and a million rows.
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<CellRange> Merged(Sheet sheet, int[] shown)
+    {
+        List<CellRange> wholeColumns = [];
+        foreach (CellRange merge in sheet.Merges)
+        {
+            if (merge.To.Col1 == CellRef.MaxColumn)
+            {
+                // No two ranges share a cell, so a row has one of these at the most.
+                foreach (Row row in StatedRows(sheet, merge))
+                {
+                    if (row.Cells is [.., { } cell] && cell.Ref.Col1 >= merge.From.Col1)
+                    {
+                        yield return InRow(row, merge, cell.Ref.Col1);
+                    }
+                }
+            }
+            else if (merge.To.Row1 < CellRef.MaxRow)
+            {
+                yield return merge;
+            }
+            else if (shown[merge.From.Col1] <= merge.To.Col1)
+            {
+                wholeColumns.Add(merge);
+            }
+        }
+
+        if (wholeColumns.Count == 0)
+        {
+            yield break;
+        }
+
+        wholeColumns.Sort(static (one, other) => one.From.Row1.CompareTo(other.From.Row1));
+        int begun = 0;
+        CellRange farthest = wholeColumns[0];
+        Row? last = null;
+        foreach (Row row in StatedRows(sheet, farthest).Where(row => IsShown(row, sheet.Format.ZeroHeight)))
+        {
+            for (; begun < wholeColumns.Count && wholeColumns[begun].From.Row1 <= row.Index1; begun++)
+            {
+                farthest = wholeColumns[begun].To.Col1 > farthest.To.Col1 ? wholeColumns[begun] : farthest;
+            }
+
+            last = row;
+            yield return InRow(row, farthest, farthest.To.Col1);
+        }
+
+        foreach (CellRange merge in wholeColumns.Take(begun))
+        {
+            yield return InRow(last!, merge, merge.To.Col1);
+        }
+
+        static CellRange InRow(Row row, CellRange merge, int lastColumn) =>
+            new(new CellRef(row.Index1, merge.From.Col1), new CellRef(row.Index1, lastColumn));
+    }
+
+    /// <summary>The rows of a range that the file states.</summary>
+    private static IEnumerable<Row> StatedRows(Sheet sheet, CellRange range)
+    {
+        for (int index = FirstAtOrAfter(sheet.Rows, range.From.Row1, static row => row.Index1);
+            index < sheet.Rows.Count && sheet.Rows[index].Index1 <= range.To.Row1;
+            index++)
+        {
+            yield return sheet.Rows[index];
+        }
+    }
 
     /// <summary>What §4.2(f) is asked with: how far a text runs, over columns no wider than this.</summary>
     private readonly record struct Texts(ITextReach Reach, double WidestColumnPt);

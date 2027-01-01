@@ -95,9 +95,12 @@ internal sealed class WholeFormats
 
     private static int Block(int row) => (row - 1) / RowsPerBlock;
 
-    /// <summary>The last column of the merged ranges that touch a block: Excel keeps a cell for each of theirs.</summary>
+    /// <summary>
+    /// The last column of the merged ranges that touch a block: Excel keeps a cell for each of theirs, but none for a range that
+    /// reaches the last column of the sheet (measured).
+    /// </summary>
     private int MergedColumns(int block) => _sheet.Merges
-        .Where(merge => Block(merge.From.Row1) <= block && Block(merge.To.Row1) >= block)
+        .Where(merge => merge.To.Col1 < CellRef.MaxColumn && Block(merge.From.Row1) <= block && Block(merge.To.Row1) >= block)
         .Select(static merge => merge.To.Col1)
         .DefaultIfEmpty()
         .Max();

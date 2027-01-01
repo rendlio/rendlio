@@ -46,6 +46,21 @@ internal sealed record CellDisplay(
     /// <summary>A single character under <c>General</c>: Excel prints it however narrow the column is (measured).</summary>
     internal bool IsGeneralCharacter => ShowsAtLeastOne && Segments is [OutText { Text.Length: 1 }];
 
+    /// <summary>Whether Excel prints hashes in the place of the display where its cell is too narrow (FS-02 §17 rule 1).</summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <returns><see langword="true"/> for a number and what counts like one, and for a text with something before a fill.</returns>
+    /// <remarks>
+    /// Of the texts only one in a level cell that has no indent and neither shrinks nor repeats what it holds; in one
+    /// that wraps too (measured).
+    /// </remarks>
+    internal bool HashesIn(CellAlignment alignment) =>
+        NumericHashEligible
+        || (Class == ValueClass.Text
+            && alignment is { TextRotation: 0, Indent: 0, Horizontal: not HorizontalAlignment.Fill }
+            && !CellContentLayout.ShrinkApplies(alignment)
+            && Segments is [not OutFill, ..]
+            && Segments.Any(static segment => segment is OutFill));
+
     /// <summary>A cell that displays nothing: FS-02 §13's blank, and §5.5's <c>blank</c> error display.</summary>
     internal static CellDisplay Nothing { get; } = new([], null, ValueClass.Blank, NumericHashEligible: false);
 

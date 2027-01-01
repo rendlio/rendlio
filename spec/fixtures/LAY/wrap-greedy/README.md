@@ -61,8 +61,8 @@ cell where §8.5 and §8.7 both apply, and `shrink-to-fit`'s `Cases!C1` is where
 
 **A display of more than one piece.** Every cell here is an `inlineStr` under `numFmtId 0`, so its
 display is a single stretch of text and the fill is asked about one string. A number-format code that
-puts a skip (`_x`) between two stretches gives the same cell several, each beginning where the last
-one left the line — FS-03 OPEN-41's question. It is not put in a workbook because it needs no file:
+puts a skip (`_x`) between two stretches gives the same cell several, which Excel divides as one text
+with a blank for the skip (FS-03 §8.5). It is not put in a workbook because it needs no file:
 the shape is a number format and an alignment, so `CellContentLayoutTests` builds it as a model and
 reads the drawn lines back, and a golden here would only pin Carlito's advances to a rule that is
 about widths in general.

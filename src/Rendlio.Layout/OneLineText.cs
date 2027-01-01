@@ -72,7 +72,7 @@ internal static class OneLineText
     }
 
     /// <summary>The first characters of a text; one that takes two units is not divided.</summary>
-    private static string Start(string text, int length) =>
+    internal static string Start(string text, int length) =>
         text.Length <= length ? text
         : length > 0 && char.IsHighSurrogate(text[length - 1]) ? text[..(length - 1)]
         : text[..length];

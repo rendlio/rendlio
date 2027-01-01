@@ -105,6 +105,15 @@ public sealed record SheetGrid(
     internal Func<int, double>? WidthBeside { get; init; }
 
     /// <summary>
+    /// What a run of columns that are not in <see cref="Cols"/> takes together, from the first to the last, in points: a range
+    /// that is merged over them is laid out over their room too (§8.9). <see langword="null"/> where nothing asks.
+    /// </summary>
+    internal Func<int, int, double>? ColumnsBeside { get; init; }
+
+    /// <summary><see cref="ColumnsBeside"/> for the rows that are not in <see cref="Rows"/>.</summary>
+    internal Func<int, int, double>? RowsBeside { get; init; }
+
+    /// <summary>
     /// How high above the foot of a row a text of one line stands that is aligned with the bottom, in points: the same for
     /// every cell of the row (§8.3). <see langword="null"/> where nothing asks, and each cell stands as it would alone.
     /// </summary>

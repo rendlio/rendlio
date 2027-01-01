@@ -81,7 +81,27 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
     /// <param name="indentPt">§8.4's indent, zero where the alignment has none.</param>
     /// <param name="advancePt">The advance of a character the table does not hold, at the size the workbook states.</param>
     /// <returns><see langword="true"/> when the number prints as it is.</returns>
-    internal bool Holds(IReadOnlyList<OutSegment> display, double indentPt, Func<Rune, double> advancePt)
+    internal bool Holds(IReadOnlyList<OutSegment> display, double indentPt, Func<Rune, double> advancePt) =>
+        TakenPx(display, indentPt, advancePt) <= WidthPx && !FormatResult.IsTooLong(display);
+
+    /// <summary>How often a format repeats its fill character in the room (FS-02 §17).</summary>
+    /// <param name="display">The display, a number or a text.</param>
+    /// <param name="indentPt">§8.4's indent, zero where the alignment has none.</param>
+    /// <param name="advancePt">As for <see cref="Holds"/>.</param>
+    /// <returns>The count; <see langword="null"/> for a display without a fill, and for a fill without a width.</returns>
+    /// <remarks>
+    /// The room is a number's, four pixels more than what stands between the margins of a text: a last copy may push
+    /// what stands before the fill or behind it that far together (measured in 16 widths, four fills).
+    /// </remarks>
+    internal int? Copies(IReadOnlyList<OutSegment> display, double indentPt, Func<Rune, double> advancePt)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+
+        int one = display.OfType<OutFill>().FirstOrDefault() is OutFill fill ? AdvancePx(Sign(fill.Ch), advancePt) : 0;
+        return one <= 0 ? null : Math.Clamp((WidthPx - TakenPx(display, indentPt, advancePt)) / one, 0, FormatResult.LeftForFill(display));
+    }
+
+    private int TakenPx(IReadOnlyList<OutSegment> display, double indentPt, Func<Rune, double> advancePt)
     {
         ArgumentNullException.ThrowIfNull(display);
 
@@ -99,7 +119,7 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
                     break;
 
                 case OutSkip skip:
-                    width += AdvancePx(Rune.IsValid(skip.Ch) ? new Rune(skip.Ch) : Rune.ReplacementChar, advancePt);
+                    width += AdvancePx(Sign(skip.Ch), advancePt);
                     break;
 
                 default:
@@ -107,7 +127,7 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
             }
         }
 
-        return width <= WidthPx && !FormatResult.IsTooLong(display);
+        return width;
     }
 
     /// <summary>How many characters of a <c>General</c> number the room holds, each as wide as a digit.</summary>
@@ -181,6 +201,8 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
 
         return shown;
     }
+
+    private static Rune Sign(char character) => Rune.IsValid(character) ? new Rune(character) : Rune.ReplacementChar;
 
     private int AdvancePx(Rune character, Func<Rune, double> advancePt) =>
         Font.PrintedAdvancePx(character.Value, SizePt) ?? Pixels(advancePt(character) * Scale);

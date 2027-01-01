@@ -63,15 +63,17 @@ internal sealed class PageAxis
     private readonly double[][] _extents;
     private readonly Func<int, double> _extentOf;
     private readonly PageBand _grid;
+    private readonly Func<int, int, double>? _beside;
     private List<PageEntry>? _shown;
 
-    private PageAxis(PageBand[] bands, double[][] offsets, double[][] extents, Func<int, double> extentOf, PageBand grid)
+    private PageAxis(PageBand[] bands, double[][] offsets, double[][] extents, Func<int, double> extentOf, PageBand grid, Func<int, int, double>? beside)
     {
         _bands = bands;
         _offsets = offsets;
         _extents = extents;
         _extentOf = extentOf;
         _grid = grid;
+        _beside = beside;
     }
 
     /// <summary>The bands of the axis, in draw order: the title band when repeated, then the body.</summary>
@@ -85,14 +87,20 @@ internal sealed class PageAxis
     /// <param name="body">The page's body slice on this axis.</param>
     /// <param name="extentOf">An entry's §2 width or §3 height in sheet space, hidden entries at zero.</param>
     /// <param name="grid">
-    /// The indices the area's grid carries, which bounds every extrapolation
-    /// <see cref="TryProject"/> makes: outside it the grid states nothing and every entry is zero, so
-    /// a merged range reaching past the area costs one comparison rather than a walk to the sheet's
-    /// edge.
+    /// The indices the area's grid carries, whose entries <see cref="TryProject"/> adds up one by one.
+    /// </param>
+    /// <param name="beside">
+    /// What a run of entries outside that grid takes, asked once for a merged range that goes on there rather than walked to
+    /// the sheet's edge; <see langword="null"/> where they take nothing.
     /// </param>
     /// <returns>The axis.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="extentOf"/> is <see langword="null"/>.</exception>
-    internal static PageAxis Of(PageBand? titles, PageBand body, Func<int, double> extentOf, PageBand grid)
+    internal static PageAxis Of(
+        PageBand? titles,
+        PageBand body,
+        Func<int, double> extentOf,
+        PageBand grid,
+        Func<int, int, double>? beside = null)
     {
         ArgumentNullException.ThrowIfNull(extentOf);
 
@@ -115,7 +123,7 @@ internal sealed class PageAxis
             }
         }
 
-        return new PageAxis(bands, offsets, extents, extentOf, grid);
+        return new PageAxis(bands, offsets, extents, extentOf, grid, beside);
     }
 
     /// <summary>The width or height of a column or row, on the page or not.</summary>
@@ -182,8 +190,8 @@ internal sealed class PageAxis
     /// </para>
     /// <para>
     /// <b>The bands are walked rather than the range</b>, which is what keeps this constant for a
-    /// range spanning a million rows; only the members outside the drawn run are summed one by one,
-    /// and that sum is clipped to the grid, outside which every entry is zero.
+    /// range spanning a million rows; only the members of the grid outside the drawn run are summed one by one,
+    /// and those outside the grid are asked for in one question.
     /// </para>
     /// <para>
     /// <b>Two bands with a gap between them is the shape FS-03 OPEN-43 owns</b> — a page repeating
@@ -230,10 +238,12 @@ internal sealed class PageAxis
         return true;
     }
 
-    /// <summary>The §2/§3 extents of an index range, clipped to the grid, which states nothing outside it.</summary>
+    /// <summary>The §2/§3 extents of an index range, inside the grid and beside it.</summary>
     private double Sum(int first, int last)
     {
-        double total = 0.0;
+        double total = _beside is null
+            ? 0.0
+            : _beside(first, Math.Min(last, _grid.First - 1)) + _beside(Math.Max(first, _grid.Last + 1), last);
         int from = Math.Max(first, _grid.First);
         int to = Math.Min(last, _grid.Last);
         for (int index = from; index <= to; index++)
@@ -815,9 +825,27 @@ internal sealed class PageContent : IDisposable
 
         if (content is not null)
         {
-            Emit(content, page, placement.XPt, placement.YPt, ops);
+            Emit(BegunAnew(content, placement, page), page, placement.XPt, placement.YPt, ops);
         }
     }
+
+    /// <summary>
+    /// How far left of the paper a filled display may begin until Excel begins it anew: 65,536 pixels of the printer.
+    /// </summary>
+    private const double FarthestStartPt = 65536 * PrintedGrid.PrinterPixelPt;
+
+    /// <summary>§8.9: a display that its format fills, on a page far from where it begins.</summary>
+    /// <remarks>
+    /// Excel draws it there once more from the left edge of the page on, every page the same, and what follows the fill is
+    /// not to be seen. Only an upright one in a cell that neither wraps nor repeats: every other text keeps its place
+    /// (measured, on both sides of the border, at two margins and at half the scale).
+    /// </remarks>
+    private static CellContent BegunAnew(CellContent content, MergePlacement placement, PagePlacement page) =>
+        content.FilledFromPt is double start
+        && placement.PaintLimit is IrRect slice
+        && page.OriginXPt + (page.ScaleFactor * (placement.XPt + start)) < -FarthestStartPt
+            ? content with { Ops = [.. content.Ops.Select(op => Place(op, slice.X - start, 0.0, 1.0))] }
+            : content;
 
     /// <summary>
     /// What a cell's rules do to its text, with the icon they give it drawn on the way: FS-04 §7 puts

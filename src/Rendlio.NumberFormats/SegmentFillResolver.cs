@@ -33,7 +33,8 @@ public static class SegmentFillResolver
     /// <see cref="OutText"/> by summing <paramref name="advance"/> over its characters, an
     /// <see cref="OutSkip"/> by the advance of its character, and the fill itself at <b>0</b> — and
     /// the fill then becomes <c>n = floor((availableWidth − W) / advance(ch))</c> copies of its
-    /// character at its own position, with <c>n ≥ 0</c>. A fill that no width is left for
+    /// character at its own position, with <c>n ≥ 0</c> and no more than make the display 255 characters long
+    /// (<see cref="FormatResult.LeftForFill"/>). A fill that no width is left for
     /// (<c>n = 0</c>) disappears from the display rather than becoming an empty run, which is the
     /// canonical segment form §18's rows are written against.</para>
     /// <para><b>An <see cref="OutSkip"/> stays a segment and is never expanded.</b> §17 "Skip" gives
@@ -83,8 +84,8 @@ public static class SegmentFillResolver
     /// §6 cannot produce together — or a segment kind this module does not define.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="availableWidth"/> is not finite, or is so large that the fill would not fit
-    /// in a string; or <paramref name="advance"/> returned a width that is not finite and positive.
+    /// <paramref name="availableWidth"/> is not finite, or <paramref name="advance"/> returned a width that is not
+    /// finite and positive.
     /// </exception>
     public static IReadOnlyList<OutSegment> Resolve(
         IReadOnlyList<OutSegment> segments,
@@ -130,7 +131,7 @@ public static class SegmentFillResolver
 
         char ch = ((OutFill)segments[fillIndex]).Ch;
         double fixedWidth = FixedWidth(segments, advance);
-        int count = Count(availableWidth, availableWidth - fixedWidth, Advance(advance, ch), minimum: 0);
+        int count = Count(availableWidth - fixedWidth, Advance(advance, ch), minimum: 0, FormatResult.LeftForFill(segments));
 
         var writer = new OutSegmentWriter();
         for (int index = 0; index < segments.Count; index++)
@@ -162,7 +163,7 @@ public static class SegmentFillResolver
 
     /// <summary>
     /// §17 rule 4's replacement display: the whole cell becomes <c>#</c> repeated
-    /// <c>max(1, floor(availableWidth / advance('#')))</c> times.
+    /// <c>max(1, floor(availableWidth / advance('#')))</c> times, and 255 times at the most.
     /// </summary>
     /// <remarks>
     /// <para>Rule 4's own two clauses are the caller's, not this member's. <b>Whether</b> to call it
@@ -188,15 +189,15 @@ public static class SegmentFillResolver
     /// <returns>Rule 4's display: one <see cref="OutText"/> of <c>#</c> repeats.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="advance"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="availableWidth"/> is not finite, or is so large that the hashes would not fit
-    /// in a string; or <paramref name="advance"/> returned a width that is not finite and positive.
+    /// <paramref name="availableWidth"/> is not finite, or <paramref name="advance"/> returned a width that is not
+    /// finite and positive.
     /// </exception>
     public static IReadOnlyList<OutSegment> HashFill(double availableWidth, Func<char, double> advance)
     {
         ArgumentNullException.ThrowIfNull(advance);
         RequireFinite(availableWidth);
 
-        int count = Count(availableWidth, availableWidth, Advance(advance, '#'), minimum: 1);
+        int count = Count(availableWidth, Advance(advance, '#'), minimum: 1, FormatResult.LongestFormattedValue);
         return [new OutText(new string('#', count))];
     }
 
@@ -239,39 +240,15 @@ public static class SegmentFillResolver
 
     /// <summary>
     /// <c>floor(width / step)</c>, not below <paramref name="minimum"/> — §17's <c>n ≥ 0</c> for a
-    /// fill and rule 4's <c>max(1, …)</c> for the hash.
+    /// fill and rule 4's <c>max(1, …)</c> for the hash — and not above <paramref name="most"/>, where Excel ends both.
     /// </summary>
-    /// <remarks>
-    /// The upper end is a refusal rather than a clamp. §17 puts no ceiling on the count and FS-12
-    /// §5's limit registry has no row for one, so capping it here would be this module inventing a
-    /// limit — which <see cref="NumberFormatLimits"/> says is an FS-12 edit and a work item, never
-    /// a silent addition. What is left is the arithmetic's own bound: a count past
-    /// <see cref="int.MaxValue"/> is not a string, and the width that asked for it is not a cell's.
-    /// </remarks>
-    /// <param name="availableWidth">The caller's own argument, for the refusal's message.</param>
     /// <param name="width">What §17 divides — <c>A − W</c> for a fill, <c>A</c> for the hash.</param>
     /// <param name="step">The repeated character's advance.</param>
     /// <param name="minimum">§17's floor for this count: 0 for a fill, 1 for the hash.</param>
+    /// <param name="most">How many there may be at the most.</param>
     /// <returns>The count.</returns>
-    private static int Count(double availableWidth, double width, double step, int minimum)
-    {
-        double count = Math.Floor(width / step);
-        if (count <= minimum)
-        {
-            return minimum;
-        }
-
-        if (count > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(availableWidth),
-                availableWidth,
-                FormattableString.Invariant(
-                    $"FS-02 §17 asks for {count} repeats of a {step}pt character, which is not a string. The content width of a cell is a column width less its padding (FS-03); this is not one."));
-        }
-
-        return (int)count;
-    }
+    private static int Count(double width, double step, int minimum, int most) =>
+        (int)Math.Clamp(Math.Floor(width / step), minimum, most);
 
     /// <summary>One character's advance, with the delegate's own contract enforced.</summary>
     /// <remarks>

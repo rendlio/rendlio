@@ -299,29 +299,37 @@ public sealed class SegmentFillResolverTests
     }
 
     [Fact]
-    public void A_width_asking_for_more_glyphs_than_a_string_holds_is_refused_not_clamped()
+    public void A_display_with_its_fill_ends_at_255_characters_however_wide_the_cell_is()
     {
-        // §17 puts no ceiling on the count and FS-12 §5's registry has no row for one, so capping
-        // it here would be this module inventing a limit — which NumberFormatLimits says is an
-        // FS-12 edit and a work item, never a silent addition. What is left is the arithmetic's own
-        // bound, and it refuses rather than truncating: a silently shortened fill is precisely the
-        // silent approximation FS-00 §3 forbids.
-        double width = (int.MaxValue + 1024.0) * Glyph;
+        // Excel ends a formatted value there, the copies of its fill among them, and leaves the rest of the cell empty;
+        // a skip counts as one, and so do the hashes of a number that does not fit (measured, RE-1966).
+        foreach (double width in (double[])[1000.0 * Glyph, 16384.0 * 48, (int.MaxValue + 1024.0) * Glyph])
+        {
+            Resolve([new OutFill('-')], width).ShouldBe([new OutText(new string('-', 255))]);
+            Resolve([new OutText("$"), new OutFill(' '), new OutText("1.00"), new OutSkip('-')], width)
+                .ShouldBe([new OutText("$" + new string(' ', 249) + "1.00"), new OutSkip('-')]);
+            SegmentFillResolver.HashFill(width, UniformAdvance).ShouldBe([new OutText(new string('#', 255))]);
+        }
 
-        Should.Throw<ArgumentOutOfRangeException>(
-            () => SegmentFillResolver.HashFill(width, UniformAdvance))
-            .ParamName.ShouldBe("availableWidth");
-        Should.Throw<ArgumentOutOfRangeException>(
-            () => Resolve([new OutFill('-')], width))
-            .ParamName.ShouldBe("availableWidth");
+        // One character less wide than that, it is the width that counts.
+        Resolve([new OutFill('-')], 254.0 * Glyph).ShouldBe([new OutText(new string('-', 254))]);
+    }
 
-        // The refusal is the far end of the range and nothing nearer: an ordinary width beside it
-        // still resolves normally, so what is asserted above is the arithmetic running out rather
-        // than a ceiling this module imposes. The exact boundary — a count of `int.MaxValue`, which
-        // `Count` admits — cannot be asserted at all, because reaching the assertion would allocate
-        // a ~4 GB string; a width that far out is 1.07e10 pt, which is not a column.
-        Resolve([new OutText("ab"), new OutFill('-')], (10.0 * Glyph) + 10)
-            .ShouldBe([new OutText("ab" + new string('-', 10))]);
+    [Theory]
+    [InlineData(0, 255)]
+    [InlineData(1, 254)]
+    [InlineData(254, 1)]
+    [InlineData(255, 0)]
+    [InlineData(300, 0)]
+    public void What_a_display_leaves_for_its_fill_is_the_rest_of_255_characters(int others, int left)
+    {
+        FormatResult.LeftForFill([new OutText(new string('x', others)), new OutFill('-')]).ShouldBe(left);
+
+        if (others > 0)
+        {
+            // A skip is one character of them.
+            FormatResult.LeftForFill([new OutSkip('W'), new OutFill('-'), new OutText(new string('x', others - 1))]).ShouldBe(left);
+        }
     }
 
     [Fact]

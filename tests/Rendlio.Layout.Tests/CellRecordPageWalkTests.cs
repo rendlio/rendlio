@@ -88,20 +88,11 @@ public sealed class CellRecordPageWalkTests
     /// <summary>The <c>WidthPt</c> of the drawing that holds only its two ends, across the seam.</summary>
     private const double NarrowWidthPt = 24.0;
 
-    /// <summary>A <c>numFmtId</c> for a code that is one digit and ten FS-02 §17 skips.</summary>
-    private const int SkipFormatId = 165;
-
-    /// <summary>That code. <c>W</c> is the skip subject <c>CellContentLayoutTests</c> also uses.</summary>
-    private const string SkipCode = "@_W_W_W_W_W_W_W_W_W_W";
-
     /// <summary>The script <c>LineBreaker</c> names for <see cref="ThaiRun"/>.</summary>
     private const string ThaiScript = "Thai";
 
     /// <summary>Twelve Thai characters — <c>CellContentLayoutTests</c>' dictionary run.</summary>
     private const string ThaiRun = "\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09\u0E01\u0E02\u0E04\u0E07\u0E08\u0E09";
-
-    /// <summary><see cref="SkipFormatId"/>'s code, as a workbook's <c>numFmts</c>.</summary>
-    private static readonly Dictionary<int, string> SkipCodes = new() { [SkipFormatId] = SkipCode };
 
     /// <summary>The pass whose report-writing route the last row censuses.</summary>
     private const string Pass = "src/Rendlio.Layout/CellContentLayout.cs";
@@ -303,48 +294,14 @@ public sealed class CellRecordPageWalkTests
     }
 
     [Fact]
-    public void A_drawing_whose_lines_fit_does_not_answer_for_a_narrower_ones_forced_spill()
-    {
-        // §8.5 step 4 and OPEN-41, across the same seam. A line over `wIn − indentPt` whose OWN TEXT
-        // fits is a line the FS-02 §17 skips on it pushed out — forced rather than chosen, and the
-        // one thing §8.5 licenses nothing about. Both halves of that subtraction are measured
-        // against this drawing's box, so the wide drawing holds the whole line and the narrow one
-        // has the skips carry it outside.
-        //
-        // `F-LAY-wrap`'s TRIGGER rides the drawing's gate — "wrapped, or more than one line" reads
-        // the flag and the hard breaks — and its STATUS does not. Sharing the one gate would publish
-        // `rendered` from the wide drawing and drop the narrow one's `approximated`, so the report
-        // would say a cell whose line was pushed out of its box was wrapped faithfully.
-        CompatibilityReport two = TwoWidths(
-            Skipped(),
-            Wrapped(SkipFormatId),
-            WideWidthPt,
-            NarrowWidthPt,
-            SkipCodes);
-
-        FeatureEntry entry = two.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull();
-        entry.Count.ShouldBe(1);
-        entry.Detail.ShouldBe(CellContentLayout.WrapSkipOverflowApproximatedDetail);
-        entry.Locations.ShouldHaveSingleItem().Ref.ShouldBe(Anchor);
-
-        // The premise: the wide drawing wrote the `rendered` entry, so its line was inside its box
-        // and the `approximated` one above is the narrow drawing's.
-        two.Feature(Features.F_LAY_Wrap, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
-
-        // And no warning beside it: FS-03 §16 has no row for a wrapped line that overflows and
-        // FS-00 §15 rule 2 bans inventing one. The occurrence is the whole of what R2 asks for.
-        two.Warnings(LayoutWarnings.ShrinkToFitFloorReached).ShouldBeEmpty();
-    }
-
-    [Fact]
     public void An_arm_two_drawings_of_one_cell_both_take_is_still_one_record()
     {
-        // The complement of the three rows above, and what stops them passing on a ledger that
+        // The complement of the two rows above, and what stops them passing on a ledger that
         // answered every arm `true`. Both drawings are handed the SAME width — which is what every
         // shape but OPEN-43's rect does, since a repeated title row's cells carry their own column's
         // §2 width and a merged range carries its union's — so both take the arm and the count is
         // one. A per-drawing write publishes two here, which is the inflation the gate exists to
-        // remove; the three rows above cannot see it, because there only one drawing takes the arm.
+        // remove; the two rows above cannot see it, because there only one drawing takes the arm.
         CompatibilityReport floor = TwoWidths(Long(), Shrink(), NarrowWidthPt, NarrowWidthPt);
         floor.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
         floor.Warnings(LayoutWarnings.ShrinkToFitFloorReached).ShouldHaveSingleItem();
@@ -352,18 +309,9 @@ public sealed class CellRecordPageWalkTests
         CompatibilityReport dictionary = TwoWidths(Thai(), Wrapped(), NarrowWidthPt, NarrowWidthPt);
         dictionary.Feature(Features.F_TXT_Linebreak, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
 
-        CompatibilityReport skips = TwoWidths(
-            Skipped(),
-            Wrapped(SkipFormatId),
-            NarrowWidthPt,
-            NarrowWidthPt,
-            SkipCodes);
-        skips.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
-
-        // And the arms really are separate memories rather than one: the cell above took the forced
-        // spill on both drawings and never took the floor, so nothing the wrap arm remembered can
-        // have been what silenced a second `F-LAY-shrink`.
-        skips.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldBeNull();
+        // And the arms really are separate memories rather than one: the cell above took the dictionary's on both
+        // drawings and never took the floor, so nothing the one arm remembered can have been what silenced the other.
+        dictionary.Feature(Features.F_LAY_Shrink, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     [Fact]
@@ -686,11 +634,10 @@ public sealed class CellRecordPageWalkTests
         CellProtection.Default,
         StyleXfId: 0);
 
-    /// <summary>An <c>xf</c> whose only claims are §8.5's <c>wrapText</c> and a number format.</summary>
-    /// <param name="numberFormatId">The code's id, or <c>0</c> for <c>General</c>.</param>
+    /// <summary>An <c>xf</c> whose only claim is §8.5's <c>wrapText</c>.</summary>
     /// <returns>The format.</returns>
-    private static CellFormat Wrapped(int numberFormatId = 0) => new(
-        numberFormatId,
+    private static CellFormat Wrapped() => new(
+        NumberFormatId: 0,
         FontId: 0,
         FillId: 0,
         BorderId: 0,
@@ -704,9 +651,6 @@ public sealed class CellRecordPageWalkTests
 
     /// <summary>A Thai run UAX&#160;#14 offers no interior break opportunity inside.</summary>
     /// <returns>The value.</returns>
-    /// <summary>One digit of text, which <see cref="SkipCode"/> gives nine skips.</summary>
-    private static ModelValue.Text Skipped() => new ModelValue.Text(RichText.Plain("7"));
-
     private static ModelValue.Text Thai() => new ModelValue.Text(RichText.Plain(ThaiRun));
 
     /// <summary>One laid-out hand-built workbook: the document, its pages' ops and the stage's report.</summary>

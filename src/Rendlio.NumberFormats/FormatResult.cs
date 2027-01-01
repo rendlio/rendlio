@@ -34,7 +34,8 @@ public sealed record FormatResult(
     bool NumericHashEligible,
     IReadOnlyList<FormatDiagnostic> Diagnostics)
 {
-    private const int LongestFormattedValue = 255;
+    /// <summary>The characters Excel prints of one formatted value, a skip and the copies of a fill among them.</summary>
+    internal const int LongestFormattedValue = 255;
 
     /// <summary>
     /// Whether a formatted value is longer than Excel prints: 255 characters, a skip counted as one. The cell is
@@ -43,7 +44,18 @@ public sealed record FormatResult(
     /// <param name="segments">The display.</param>
     /// <returns><see langword="true"/> from 256 characters on.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
-    public static bool IsTooLong(IReadOnlyList<OutSegment> segments)
+    public static bool IsTooLong(IReadOnlyList<OutSegment> segments) => Length(segments) > LongestFormattedValue;
+
+    /// <summary>
+    /// How often a fill may repeat its character: Excel ends a fill where the whole display, a skip counted as one,
+    /// has 255 characters, and leaves the rest of the cell empty (measured in ranges up to 200 columns wide).
+    /// </summary>
+    /// <param name="segments">The display.</param>
+    /// <returns>The characters that are left for the fill; 0 for a display that has 255 or more without it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="segments"/> is <see langword="null"/>.</exception>
+    public static int LeftForFill(IReadOnlyList<OutSegment> segments) => Math.Max(0, LongestFormattedValue - Length(segments));
+
+    private static int Length(IReadOnlyList<OutSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
@@ -58,6 +70,6 @@ public sealed record FormatResult(
             };
         }
 
-        return length > LongestFormattedValue;
+        return length;
     }
 }

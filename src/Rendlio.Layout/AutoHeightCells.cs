@@ -159,8 +159,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             DisplayFill = new LineFill(
                 _printed.FittingWidthPx(site.WidthPt),
                 runs => runs.Sum(run => _widths.DisplayPx(run, location)),
-                Cell: true,
-                PerPt: PrintedGrid.DisplayDpi / 72.0),
+                Cell: true),
         };
     }
 

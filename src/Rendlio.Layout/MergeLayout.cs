@@ -102,7 +102,8 @@ internal sealed record MergePlacement(
 /// <para>
 /// <b>Cost.</b> One pass over the sheet's merges per page, each projecting two axis ranges; the
 /// projection is constant except for the members outside the drawn run, which it sums over the
-/// grid and which are bounded by the grid FS-12 §5's <c>RENDLIO_MAX_GRID_ENTRIES</c> caps. The
+/// grid and which are bounded by the grid FS-12 §5's <c>RENDLIO_MAX_GRID_ENTRIES</c> caps; those
+/// outside the grid are one question (<see cref="ExtentsBeside"/>). The
 /// merge count itself is capped by <c>RENDLIO_MAX_MERGED_RANGES</c>.
 /// </para>
 /// <para>Pure over the sheet and its pagination: no clock, no culture, no randomness.</para>
