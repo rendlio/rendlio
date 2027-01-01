@@ -413,7 +413,7 @@ public static class ChartReader
 
         /// <summary>
         /// One <c>c:spPr</c>, remembering whether any of them states an effect, and whether any leaves one of the three out
-        /// that Excel writes (§7.1, measured): the line, the effects, and the fill of what is not itself a line.
+        /// that Excel writes (§7.2, measured): the line, the effects, and the fill of what is not itself a line.
         /// </summary>
         private (FillStyle? Fill, LineStyle? Line) Shape(XmlReader reader, bool isLine = false, bool isDrawn = true)
         {
@@ -429,7 +429,7 @@ public static class ChartReader
 
         /// <summary>
         /// What is recorded by name alone and drawn by nothing here, a trendline, error bars, drop lines, up and down bars:
-        /// a shape in it that is not whole counts for the chart as any other does (§7.1, measured), and an effect of it is
+        /// a shape in it that is not whole counts for the chart as any other does (§7.2, measured), and an effect of it is
         /// none that the chart owes, nor a picture one that it asks for.
         /// </summary>
         private void Look(XmlReader reader, bool isLine)
@@ -459,7 +459,7 @@ public static class ChartReader
         });
 
         /// <summary>
-        /// Reads what §7.1's charts did not answer for — leader lines, the extensions of a series and of its labels: a shape
+        /// Reads what §7.2's charts did not answer for — leader lines, the extensions of a series and of its labels: a shape
         /// there that is not whole does not count for the chart.
         /// </summary>
         private T Aside<T>(Func<T> read)
@@ -913,7 +913,7 @@ public static class ChartReader
                 }
             });
 
-            // Several series of slices count only when each of them has labels as well (§7.1, measured).
+            // Several series of slices count only when each of them has labels as well (§7.2, measured).
             _bare |= isSliced && series.Count > 1 && series.Any(static one => one.Labels is null);
             return new ChartPlot(
                 element,
@@ -937,7 +937,7 @@ public static class ChartReader
 
         /// <summary>
         /// §2's series. What Excel writes of a pie, a ring or bars coloured one by one states no look for the series, only
-        /// for its points, and those count for it when each of them has one (§7.1, measured).
+        /// for its points, and those count for it when each of them has one (§7.2, measured).
         /// </summary>
         private ChartSeries ReadSeries(XmlReader reader, bool isByPoint, bool isLine, bool hasMarkers)
         {
@@ -1696,7 +1696,7 @@ public static class ChartReader
 
         /// <summary>The line an element that is nothing else states: gridlines, series lines, leader lines.</summary>
         /// <param name="reader">A reader positioned on the element.</param>
-        /// <param name="needsLook">Whether one without a shape counts for the chart (§7.1), as gridlines do.</param>
+        /// <param name="needsLook">Whether one without a shape counts for the chart (§7.2), as gridlines do.</param>
         private LineStyle? ReadLine(XmlReader reader, bool needsLook = false)
         {
             LineStyle? line = null;
@@ -2131,7 +2131,7 @@ public static class ChartReader
                 }
             });
 
-            // Labels may leave their shape unsaid, a point's own only together with its text (§7.1, measured).
+            // Labels may leave their shape unsaid, a point's own only together with its text (§7.2, measured).
             _bare |= (look && txPr is not { IsWhole: true }) || (idx is not null && !look && txPr is not null);
             return new DataLabels(
                 deleted,

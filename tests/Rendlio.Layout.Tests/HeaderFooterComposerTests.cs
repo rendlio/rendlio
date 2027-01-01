@@ -907,6 +907,32 @@ public sealed class HeaderFooterComposerTests
         }
     }
 
+    [Fact]
+    public void A_footer_in_black_and_white_is_black_whatever_the_last_cell_is()
+    {
+        // §5.5 and §11.4: six merged ranges in two fonts, of which it is not known which one Excel paints last. The text is
+        // black all the same, so nothing is open.
+        Cell[] anchors = [.. Enumerable.Range(1, 6).Select(static at => TestSheets.Text($"A{2 * at}", "merged", at == 6 ? 1 : 0))];
+        Sheet sheet = Of(
+            [.. anchors.Select(static cell => PlainRow(cell.Ref.Row1, cell))],
+            merges: [.. anchors.Select(static cell => new CellRange(cell.Ref, cell.Ref with { Col1 = 2 }))],
+            name: "S");
+        StyleTable styles = Styles(
+            [Xf(), Xf(fontId: 1)],
+            fonts: [FontRecord.Default with { Color = Rgba.FromRgb(0xC0_0000u) }, FontRecord.Default with { Bold = true }]);
+        PrintSettings print = Print(string.Empty, "&Lfirst");
+
+        (LayoutResult Result, CompatibilityReport Report) coloured = Layout([sheet with { Print = print }], LayoutEngineRun.Options, styles);
+        (LayoutResult Result, CompatibilityReport Report) black = Layout(
+            [sheet with { Print = print with { PageSetup = (print.PageSetup ?? PageSetupRun.EmptyPageSetup) with { BlackAndWhite = true } } }],
+            LayoutEngineRun.Options,
+            styles);
+
+        coloured.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldNotBeNull();
+        Text(black).ShouldHaveSingleItem().Rgba.ShouldBe(Rgba.Black.Value);
+        black.Report.Feature(Features.F_LAY_Hf, FeatureStatus.Approximated).ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(2, "C1 dark|A2 own", "", "black", "the nearest text to the left, near or far")]
     [InlineData(2, "C1 dark|A2 own 12", "", "red", "but no number")]

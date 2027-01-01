@@ -218,12 +218,12 @@ internal sealed partial class ChartPlanBuilder
         "A series declares more points than a range of a worksheet can hold (more than a column has rows), so "
         + "the categories past that are not laid out.";
 
-    /// <summary>The detail a patterned series carries in black and white (§7.1).</summary>
+    /// <summary>The detail a patterned series carries in black and white (§7.2).</summary>
     private const string BlackPatternDetail =
         "On a sheet in black and white Excel fills the third and every later series that states no fill, and the boxes of "
         + "its data labels, with a pattern of black dots; it is drawn in the grey those dots come to.";
 
-    /// <summary>The detail a chart with a colour set of its own carries in black and white (§7.1).</summary>
+    /// <summary>The detail a chart with a colour set of its own carries in black and white (§7.2).</summary>
     private const string ColorSetDetail =
         "The chart has a style, and a series or a slice states a fill other than the colour the theme gives it. On a sheet "
         + "in black and white Excel fills it with a pattern when that fill comes from the style's own set, which is not "
@@ -718,7 +718,7 @@ internal sealed partial class ChartPlanBuilder
     /// <summary>§7's colour at one step of the cycle.</summary>
     private Rgba CycleColor(int index, int count) => _style.Color(index, count);
 
-    /// <summary>The same as the fill of what is drawn: in black and white a pattern, of which the grey is drawn (§7.1).</summary>
+    /// <summary>The same as the fill of what is drawn: in black and white a pattern, of which the grey is drawn (§7.2).</summary>
     private Rgba CycleFill(int index, int count)
     {
         if (_isBlackAndWhite && ChartBlackAndWhite.IsPattern(index))

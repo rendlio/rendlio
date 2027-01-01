@@ -293,7 +293,7 @@ internal sealed record PlottedSeries(
     /// <summary>The outline the series states, as its file has it: the edge of a hollow bar goes by it (§3.1).</summary>
     internal LineStyle? StatedLine { get; init; }
 
-    /// <summary>What such a bar is filled with: white, or a pattern the other way round in black and white (§7.1).</summary>
+    /// <summary>What such a bar is filled with: white, or a pattern the other way round in black and white (§7.2).</summary>
     internal Rgba NegativeFill { get; init; } = Rgba.White;
 
     /// <summary>
@@ -467,7 +467,7 @@ internal readonly record struct LineStroke(Rgba Color, double WidthPt)
 /// <param name="Paint">Its fill and pen.</param>
 internal sealed record SeriesMarker(MarkerSymbol Symbol, double SizePt, MarkerPaint Paint)
 {
-    /// <summary>What the legend's sample is filled with where that is not the marker's own fill (§7.1), or <see langword="null"/>.</summary>
+    /// <summary>What the legend's sample is filled with where that is not the marker's own fill (§7.2), or <see langword="null"/>.</summary>
     internal Rgba? SampleFill { get; init; }
 }
 

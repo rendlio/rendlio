@@ -1,4 +1,4 @@
-"""FS-03 section 5.5 and FS-05 section 7.1: what Excel prints of a sheet that asks for black and white, for draft, or for both.
+"""FS-03 section 5.5 and FS-05 section 7.2: what Excel prints of a sheet that asks for black and white, for draft, or for both.
 
     python fs03-black-and-white.py author <dir>    # input.xlsx: the same sheet asked in four ways, and a chart sheet asked for both
     pwsh fs03-printed-grid.ps1 -Directory <dir>    # Excel's own PDF of it, input.pdf

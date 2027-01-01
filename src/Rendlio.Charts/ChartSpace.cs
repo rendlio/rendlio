@@ -125,7 +125,7 @@ public sealed record ChartSpace(
     /// <summary>
     /// Whether every element of the chart states a whole look — a <c>c:spPr</c> with a fill, a line and an
     /// <c>a:effectLst</c>, and for the axes, the legend and labels a whole <c>c:txPr</c> (<see cref="TextProps.IsWhole"/>) —
-    /// as an Excel since 2013 writes them. Only then does it know the colours of its chart style again (FS-05 §7.1).
+    /// as an Excel since 2013 writes them. Only then does it know the colours of its chart style again (FS-05 §7.2).
     /// </summary>
     public bool StatesEveryLook { get; init; }
 

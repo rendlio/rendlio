@@ -65,7 +65,7 @@ public sealed record ChartRenderContext(
     internal ChartFillBudget Fills { get; init; } = new();
 
     /// <summary>
-    /// Whether the sheet prints in black and white (FS-05 §7.1): the chart is grey, and the series that state no
+    /// Whether the sheet prints in black and white (FS-05 §7.2): the chart is grey, and the series that state no
     /// colour are black, white and patterned.
     /// </summary>
     public bool InBlackAndWhite { get; init; }

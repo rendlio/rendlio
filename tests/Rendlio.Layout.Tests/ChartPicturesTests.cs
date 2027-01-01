@@ -77,6 +77,18 @@ public sealed class ChartPicturesTests : IDisposable
         faint.ShouldNotBe(opaque);
     }
 
+    /// <summary>On a sheet in black and white it is grey, like every other picture there.</summary>
+    [Fact]
+    public void One_on_a_sheet_in_black_and_white_is_another_picture_than_the_coloured_one()
+    {
+        PictureSources sources = Sources(density: null);
+
+        int coloured = new ChartPictures(sources, LayoutReport.Builder()).Picture(Part, null, null)!.Paint(Place).OfType<IrImageOp>().ShouldHaveSingleItem().ImageId;
+        int grey = new ChartPictures(sources, LayoutReport.Builder(), isGrey: true).Picture(Part, null, null)!.Paint(Place).OfType<IrImageOp>().ShouldHaveSingleItem().ImageId;
+
+        grey.ShouldNotBe(coloured);
+    }
+
     /// <summary>Two parts with the same bytes are known as one picture.</summary>
     [Fact]
     public void A_picture_is_known_by_its_bytes()

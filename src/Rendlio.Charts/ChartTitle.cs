@@ -62,7 +62,7 @@ public sealed record TextProps(
     public double? KerningPt { get; init; }
 
     /// <summary>
-    /// Whether a <c>c:txPr</c> states all that Excel writes there and looks for in black and white (FS-05 §7.1): the
+    /// Whether a <c>c:txPr</c> states all that Excel writes there and looks for in black and white (FS-05 §7.2): the
     /// size, the kerning, a fill and the three typefaces, and how the text lies in its box.
     /// </summary>
     public bool IsWhole { get; init; }

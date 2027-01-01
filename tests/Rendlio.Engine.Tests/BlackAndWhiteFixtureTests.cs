@@ -11,7 +11,7 @@ namespace Rendlio.Engine.Tests;
 
 /// <summary>
 /// <c>spec/fixtures/LAY/black-and-white</c>: one sheet asked for as it is, in black and white, in draft and in both,
-/// and a chart sheet that asks for both, against the colours on Excel's own pages (FS-03 §5.5, FS-05 §7.1).
+/// and a chart sheet that asks for both, against the colours on Excel's own pages (FS-03 §5.5, FS-05 §7.2).
 /// </summary>
 public sealed partial class BlackAndWhiteFixtureTests : IClassFixture<BlackAndWhiteFixtureTests.Pages>
 {

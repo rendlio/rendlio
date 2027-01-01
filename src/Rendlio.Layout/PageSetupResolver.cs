@@ -402,7 +402,7 @@ internal static class PageSetupResolver
         }
 
         // One occurrence per option. What of a chart prints otherwise than Excel prints it in black and white
-        // is that chart's entry (FS-05 §7.1), and a drawing that draft leaves out has its own as well.
+        // is that chart's entry (FS-05 §7.2), and a drawing that draft leaves out has its own as well.
         if (setup.BlackAndWhite == true)
         {
             report.Add(Features.F_LAY_BwDraft, FeatureStatus.Rendered, location);

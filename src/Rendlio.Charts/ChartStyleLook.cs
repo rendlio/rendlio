@@ -50,7 +50,7 @@ internal sealed class ChartStyleLook
     /// <summary>Reads the look off a chart.</summary>
     /// <param name="chart">The chart.</param>
     /// <param name="theme">The theme its colours come from.</param>
-    /// <param name="isBlackAndWhite">Whether the sheet prints in black and white (§7.1).</param>
+    /// <param name="isBlackAndWhite">Whether the sheet prints in black and white (§7.2).</param>
     internal ChartStyleLook(ChartSpace chart, ResolvedTheme theme, bool isBlackAndWhite = false)
     {
         _theme = theme;

@@ -288,7 +288,7 @@ internal sealed partial class ChartPlanBuilder
             RichFill = Rich(fill),
         })
         {
-            // §7.1: black in the plot, and in the legend what a bar of the series would be filled with.
+            // §7.2: black in the plot, and in the legend what a bar of the series would be filled with.
             SampleFill = _isBlackAndWhite && fill is null ? ChartBlackAndWhite.Paint(index) : null,
         };
     }

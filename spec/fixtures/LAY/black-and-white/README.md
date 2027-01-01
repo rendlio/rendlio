@@ -1,7 +1,7 @@
 # LAY/black-and-white
 
 **Exercises:** FS-03 §5.5, what a sheet prints that asks for black and white (`pageSetup/@blackAndWhite`) or for a draft
-(`@draft`), and FS-05 §7.1, its charts in black and white.
+(`@draft`), and FS-05 §7.2, its charts in black and white.
 
 **Registered under:** `F-LAY-bw-draft` (FS-03).
 

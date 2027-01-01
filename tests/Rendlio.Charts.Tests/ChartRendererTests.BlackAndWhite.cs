@@ -5,7 +5,7 @@ using Rendlio.Report;
 namespace Rendlio.Charts.Tests;
 
 /// <summary>
-/// FS-05 §7.1 on hand-built charts: what Excel prints of a chart on a sheet that asks for black and white. The colours
+/// FS-05 §7.2 on hand-built charts: what Excel prints of a chart on a sheet that asks for black and white. The colours
 /// were read off its pages (16.0.20625, 31 December 2026); <c>LAY/black-and-white</c> holds one of each kind.
 /// </summary>
 public sealed partial class ChartRendererTests
@@ -543,6 +543,29 @@ public sealed partial class ChartRendererTests
         ops.OfType<IrFillRectOp>().TakeLast(2).Select(static box => box.Rgba).ShouldBe([Rgba.Black.Value, Rgba.Black.Value]);
     }
 
+    /// <summary>
+    /// A gradient that a series states runs through the greys of its colours, and a pattern has the greys of both of its
+    /// own (read off Excel's pages). A picture lies where it does in colours: who gives it gives it in grey.
+    /// </summary>
+    [Fact]
+    public void A_gradient_a_pattern_and_a_picture_stay_what_they_are()
+    {
+        IrRect bar = PaintBlack(OneBar(Solid(FillRed), 10.0, invert: false)).OfType<IrFillRectOp>().Single(static op => op.Rgba == FillRed.ToGrey().Value).Rect;
+
+        IReadOnlyList<IrOp> gradient = PaintBlack(OneBar(Banded(Down, RedGoldBlue), 10.0, invert: false));
+        At(gradient, bar, 0.5, 0.01).ShouldBeNear(FillRed.ToGrey(), 10);
+        At(gradient, bar, 0.5, 0.5).ShouldBeNear(FillGold.ToGrey(), 10);
+        At(gradient, bar, 0.5, 0.99).ShouldBeNear(FillBlue.ToGrey(), 10);
+
+        IrFillRectOp pattern = PaintBlack(OneBar(Hatched("cross", FillRed, FillGold), 10.0, invert: false))
+            .OfType<IrFillRectOp>().Single(static op => op.Tile is not null);
+        (pattern.Rgba, pattern.Tile!.Rgba).ShouldBe((FillRed.ToGrey().Value, FillGold.ToGrey().Value));
+
+        Placed(PaintBlack(OneBar(Pictured(), 10.0, invert: false), static _ => new ChartImage(24.0, 12.0, static place => [new IrImageOp(1, place)])))
+            .ShouldHaveSingleItem().ShouldBe(bar);
+        Status(Report(), Features.F_CHT_SeriesColors).ShouldBe(FeatureStatus.Rendered);
+    }
+
     private static FillStyle Nothing => new(FillKind.None, null, null, false, false);
 
     private static LineStyle NoLine => new(null, null, true, false, false);
@@ -561,10 +584,10 @@ public sealed partial class ChartRendererTests
         return Rgba.FromRgb(grey, grey, grey).Value;
     }
 
-    private IReadOnlyList<IrOp> PaintBlack(ChartSpace chart) => ChartRenderer.Plan(
+    private IReadOnlyList<IrOp> PaintBlack(ChartSpace chart, Func<ChartPicture, ChartImage?>? pictures = null) => ChartRenderer.Plan(
             chart,
             new IrRect(10.0, 20.0, 360.0, 240.0),
-            Context() with { InBlackAndWhite = true },
+            Context() with { InBlackAndWhite = true, Pictures = pictures },
             ReportLocation.ForObject("Sheet1", "Chart 1"))
         .ShouldNotBeNull()
         .Paint(new ChartFrameTransform(0.0, 0.0, 1.0), new IrRect(0, 0, 1000, 1000));

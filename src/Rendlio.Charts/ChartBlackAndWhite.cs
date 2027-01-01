@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Charts;
 
 /// <summary>
-/// A chart on a sheet that asks for black and white (<c>pageSetup/@blackAndWhite</c>, FS-05 §7.1): grey where its colours
+/// A chart on a sheet that asks for black and white (<c>pageSetup/@blackAndWhite</c>, FS-05 §7.2): grey where its colours
 /// are stated, and black patterns and black lines where Excel chooses them.
 /// </summary>
 /// <remarks>
