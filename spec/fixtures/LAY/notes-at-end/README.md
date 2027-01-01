@@ -1,6 +1,6 @@
 # LAY/notes-at-end
 
-**Exercises:** FS-03 §16.1's pages of notes, `pageSetup/@cellComments="atEnd"`, and FS-01 §4.14, which reads the notes.
+**Exercises:** FS-03 §16.1's pages of notes, `pageSetup/@cellComments="atEnd"`, and FS-01 §4.16, which reads the notes.
 
 **Registered under:** `F-LAY-comments-print` (FS-03).
 

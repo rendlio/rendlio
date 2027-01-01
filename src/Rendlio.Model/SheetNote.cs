@@ -1,7 +1,7 @@
 namespace Rendlio.Model;
 
 /// <summary>
-/// One note of a sheet (FS-01 §4.14), read only where the sheet's print settings ask for its notes
+/// One note of a sheet (FS-01 §4.16), read only where the sheet's print settings ask for its notes
 /// (<see cref="PageSetup.Notes"/>).
 /// </summary>
 /// <param name="Cell">The cell the note belongs to.</param>

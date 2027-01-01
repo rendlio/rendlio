@@ -152,7 +152,7 @@ public sealed class RichTextReader
     /// </remarks>
     public RichText Read(XmlReader reader, Func<ReportLocation> locate) => ReadRuns(reader, locate, Use.Cell);
 
-    /// <summary>Reads the <c>text</c> of a note (§4.14), the same content model under a third name.</summary>
+    /// <summary>Reads the <c>text</c> of a note (§4.16), the same content model under a third name.</summary>
     /// <param name="reader">A reader positioned on the element.</param>
     /// <param name="plain">
     /// Whether the note prints in one font whatever its runs state (FS-03 §16.1): then their properties are not read,

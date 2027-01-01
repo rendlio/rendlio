@@ -63,7 +63,7 @@ public enum NotePrinting
 /// <param name="Draft"><c>@draft</c>. FS-03 §5.5: ignored with W3018 until M5.</param>
 /// <param name="CellComments">
 /// <c>@cellComments</c> as written; <see cref="PageSetup.Notes"/> is what it means. The notes are read only
-/// where it asks for them (FS-01 §4.14).
+/// where it asks for them (FS-01 §4.16).
 /// </param>
 /// <remarks>
 /// <para><b>What is deliberately not carried</b>, each with the FS-03 §5.5 row that says so:</para>

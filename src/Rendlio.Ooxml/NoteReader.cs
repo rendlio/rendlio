@@ -5,7 +5,7 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// Reads the notes of a sheet that prints them (FS-01 §4.14): the texts out of its comments part, the box of each
+/// Reads the notes of a sheet that prints them (FS-01 §4.16): the texts out of its comments part, the box of each
 /// out of its legacy drawing.
 /// </summary>
 /// <remarks>

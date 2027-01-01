@@ -1324,7 +1324,7 @@ A picture or a shape is a link if its own `xdr:cNvPr` states an `a:hlinkClick` w
 
 ## 16. Notes
 
-A note of a cell (`xl/comments*.xml`; FS-01 §4.14 reads it) is printed where `pageSetup/@cellComments` asks for it: `atEnd` puts all notes of the sheet on pages of their own behind its other pages, `asDisplayed` prints the notes that are shown on the sheet where they stand. Without the attribute, or with `none`, no note is printed, which is `W1013` (FS-01 §4.9). Any other value is `W3016` and prints none.
+A note of a cell (`xl/comments*.xml`; FS-01 §4.16 reads it) is printed where `pageSetup/@cellComments` asks for it: `atEnd` puts all notes of the sheet on pages of their own behind its other pages, `asDisplayed` prints the notes that are shown on the sheet where they stand. Without the attribute, or with `none`, no note is printed, which is `W1013` (FS-01 §4.9). Any other value is `W3016` and prints none.
 
 What is said here was read out of Excel's own PDFs, 16.0.20625 on 2026-12-31 and 2027-01-01: 75 probe workbooks with 311 sheets, and the two workbooks of `LAY/notes-at-end` and `LAY/notes-as-displayed`. A pixel is one of the printer's, of which 600 are an inch.
 

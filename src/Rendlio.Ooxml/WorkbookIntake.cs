@@ -41,7 +41,7 @@ public sealed record WorkbookIntake(
     IReadOnlyDictionary<int, string> Chartsheets)
 {
     /// <summary>
-    /// The part names of the worksheets whose notes are printed (FS-01 §4.14):
+    /// The part names of the worksheets whose notes are printed (FS-01 §4.16):
     /// <see cref="DetectOnlyParts.ReportNotes"/> says of every other one that its notes are not.
     /// </summary>
     public IReadOnlyCollection<string> SheetsWithPrintedNotes { get; init; } = [];

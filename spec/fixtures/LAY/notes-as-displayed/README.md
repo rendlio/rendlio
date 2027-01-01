@@ -1,7 +1,7 @@
 # LAY/notes-as-displayed
 
 **Exercises:** FS-03 §16.2's boxes, `pageSetup/@cellComments="asDisplayed"`, what they widen (§4.2), where they lie over
-the sheet (§12), and FS-01 §4.14, which reads the notes and their boxes.
+the sheet (§12), and FS-01 §4.16, which reads the notes and their boxes.
 
 **Registered under:** `F-LAY-comments-print` (FS-03).
 

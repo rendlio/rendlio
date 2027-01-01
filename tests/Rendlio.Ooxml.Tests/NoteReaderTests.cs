@@ -4,7 +4,7 @@ using Rendlio.Model;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// FS-01 §4.14: the notes a sheet prints. The texts come out of its comments part, the boxes out of its legacy drawing,
+/// FS-01 §4.16: the notes a sheet prints. The texts come out of its comments part, the boxes out of its legacy drawing,
 /// and neither part is opened for a sheet that prints none. What a page shows of them is
 /// <c>LAY/notes-at-end</c>'s and <c>LAY/notes-as-displayed</c>'s to say.
 /// </summary>
@@ -248,7 +248,7 @@ public sealed class NoteReaderTests
     [InlineData("custom", ",15pt", "7.2 15 7.2 3.6")]
     [InlineData("custom", "1pt,,,4pt", "1 3.6 7.2 4")]
     [InlineData("custom", " 1pt , 2pt , 3pt , 4pt ", "1 2 3 4")]
-    [InlineData("custom", "12700,0,-5pt,1e3pt", "1 0 -5 3.6")]
+    [InlineData("custom", "12700,0,-5pt,1e1pt", "1 0 -5 10")]
     [InlineData("custom", "NaNpt,1000000000000000000000pt,wide,2pt,5pt,6pt", "7.2 3.6 7.2 2")]
     public void A_box_keeps_the_margins_that_it_states(string? mode, string? inset, string? expected)
     {
