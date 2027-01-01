@@ -58,9 +58,12 @@ public sealed class BorderStrokeTests
     [InlineData(BorderStyle.Medium, 100, 1.92, 0.0, new double[0])]
     [InlineData(BorderStyle.Thick, 60, 1.92, 0.0, new double[0])]
     [InlineData(BorderStyle.Double, 60, 0.96, 1.92, new double[0])]
-    [InlineData(BorderStyle.Double, 200, 0.96, 1.92, new double[0])]
+    [InlineData(BorderStyle.Double, 149, 0.96, 1.92, new double[0])]
+    [InlineData(BorderStyle.Double, 200, 1.92, 1.92, new double[0])]
     [InlineData(BorderStyle.Dotted, 60, 0.96, 0.0, new[] { 1.2, 1.2 })]
+    [InlineData(BorderStyle.Dotted, 200, 1.92, 0.0, new[] { 3.84, 3.84 })]
     [InlineData(BorderStyle.Dashed, 60, 0.96, 0.0, new[] { 1.68, 0.6 })]
+    [InlineData(BorderStyle.Dashed, 200, 1.92, 0.0, new[] { 5.76, 1.92 })]
     [InlineData(BorderStyle.MediumDashed, 60, 1.2, 0.0, new[] { 10.32, 3.6 })]
     public void A_side_that_leans_is_drawn_otherwise_than_an_upright_one(
         BorderStyle style, int percent, double width, double apart, double[] dash)

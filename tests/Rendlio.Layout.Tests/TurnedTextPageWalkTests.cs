@@ -63,10 +63,15 @@ public sealed class TurnedTextPageWalkTests
 
     /// <summary>
     /// A list as a program writes it, without a height for any row: its headings are turned, and the last of them wraps. Another
-    /// heading has made the row high enough for it, so it stands on one line or two, and Excel prints one page.
+    /// heading has made the row high enough for it, so it stands on one line or two and reaches to column K: across an A4 page
+    /// there is room for it, and along one Excel prints a second page.
     /// </summary>
-    [Fact]
-    public void The_last_heading_of_a_list_makes_no_page_on_which_nothing_stands()
+    /// <param name="orientation">How the page lies.</param>
+    /// <param name="pages">How many pages Excel prints (measured 2027-01-01, build 16.0.20625).</param>
+    [Theory]
+    [InlineData("landscape", 1)]
+    [InlineData("portrait", 2)]
+    public void The_last_heading_of_a_list_makes_no_page_on_which_nothing_stands(string orientation, int pages)
     {
         string[] headings = ["Name of the person", "Monday morning shift"];
         Cell[] cells =
@@ -76,7 +81,12 @@ public sealed class TurnedTextPageWalkTests
             TestSheets.Text("I1", "Remarks of the foreman", Divided),
         ];
 
-        Pages(Of([PlainRow(1, cells), PlainRow(2, TestSheets.Text("I2", "x"))]), 45).ShouldHaveSingleItem();
+        Sheet sheet = Of([PlainRow(1, cells), PlainRow(2, TestSheets.Text("I2", "x"))]) with
+        {
+            Print = PageSetupRun.Print(PageSetupRun.EmptyPageSetup with { PaperSize = 9, Orientation = orientation }),
+        };
+
+        Pages(sheet, 45).Count.ShouldBe(pages);
     }
 
     /// <summary>Between the foot of a leaning cell and the tops of its sides no gridline stands, whatever the cells hold.</summary>

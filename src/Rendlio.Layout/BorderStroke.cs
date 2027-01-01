@@ -95,29 +95,32 @@ internal sealed class BorderStroke
     /// <returns>The stroke.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="style"/> draws nothing.</exception>
     /// <remarks>
-    /// Excel draws such a side otherwise than an upright one (measured, all styles at three angles and three scales): a
-    /// line of one stroke is one, two or three times as wide as a thin one is at 100 %, whatever is nearest at the scale of
-    /// the page, and the lines of <c>double</c> keep their distance. The dashes are those of an upright side, drawn out
-    /// with it; only those of <c>dashed</c> keep their length.
+    /// Excel draws such a side otherwise than an upright one (measured, all styles at 29 scales and at three angles): its
+    /// width is a whole number of thin lines of 100 %, the nearest one at the scale of the page, and where that is none, as
+    /// for <c>thin</c> below 50 %, it is a hair line. The lines of <c>double</c>, of <c>dotted</c> and of <c>dashed</c> are as wide as
+    /// <c>thin</c>, and the two of <c>double</c> keep their distance. The dashes are those of an upright side, drawn out with it;
+    /// only those of <c>dashed</c> keep their length.
     /// </remarks>
     internal static BorderStroke Leaning(BorderStyle style, double scale, double stretch)
     {
         int weight = BorderPrecedence.WeightPx(style);
         ArgumentOutOfRangeException.ThrowIfZero(weight, nameof(style));
 
-        double line = Points(PixelsPerWeight * Math.Max(1, (int)Math.Round(weight * scale, MidpointRounding.AwayFromZero)));
-        double thin = Points(PixelsPerWeight);
+        double line = Width(weight);
+        double thin = Width(1);
         double step = Points(Pixels(1, scale)) * stretch;
         BorderStroke upright = Of(style, scale);
         return style switch
         {
             BorderStyle.Hair => upright,
             BorderStyle.Thin or BorderStyle.Medium or BorderStyle.Thick => new BorderStroke(line, 0.0, [], 0.0, slanted: false),
-            BorderStyle.Double => new BorderStroke(thin, thin, [], 0.0, slanted: false),
+            BorderStyle.Double => new BorderStroke(thin, Points(PixelsPerWeight), [], 0.0, slanted: false),
             BorderStyle.Dotted => new BorderStroke(thin, 0.0, [step, step], 0.0, slanted: false),
             BorderStyle.Dashed => new BorderStroke(thin, 0.0, [.. OnOff(3, 4, scale).Select(Points)], 0.0, slanted: false),
             _ => new BorderStroke(upright.LinePt, 0.0, [.. upright._dash.Select(length => length * stretch)], 0.0, upright._slanted),
         };
+
+        double Width(int lines) => Points(Math.Max(1, PixelsPerWeight * (int)Math.Round(lines * scale, MidpointRounding.AwayFromZero)));
     }
 
     /// <summary>Draws the border along a track.</summary>

@@ -141,6 +141,7 @@ internal static class PrintRegions
     /// </param>
     /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
     /// <param name="printsNotes">Whether notes follow the sheet's pages (§16.1): then a sheet without a cell is not skipped.</param>
+    /// <param name="fittedPt">§3.2, for <paramref name="reach"/>: the height in points that a row is fitted to; 0 for a caller that fits none.</param>
     /// <returns>The sheet's print rectangles, or <see cref="SheetPrintRegions.None"/>.</returns>
     /// <exception cref="ArgumentNullException">Any non-optional argument is <see langword="null"/>.</exception>
     internal static SheetPrintRegions For(
@@ -152,7 +153,8 @@ internal static class PrintRegions
         IReadOnlyList<NameArea>? printRanges = null,
         ITextReach? reach = null,
         double widestColumnPt = double.PositiveInfinity,
-        bool printsNotes = false)
+        bool printsNotes = false,
+        Func<Row, double>? fittedPt = null)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(definedNames);
@@ -160,7 +162,7 @@ internal static class PrintRegions
         ArgumentNullException.ThrowIfNull(drawings);
         ArgumentNullException.ThrowIfNull(report);
 
-        var texts = new Texts(reach ?? NoTextReach.Instance, widestColumnPt);
+        var texts = new Texts(reach ?? NoTextReach.Instance, fittedPt ?? (static _ => 0.0), widestColumnPt);
         if (sheet.Kind != SheetKind.Worksheet)
         {
             // §4 is a worksheet's: a print area and a used range are rectangles of cells. A
@@ -657,7 +659,7 @@ internal static class PrintRegions
                 Cell cell = row.Cells[at];
                 if (cell.Value is not CellValue.Blank && shown[cell.Ref.Col1] == cell.Ref.Col1)
                 {
-                    yield return new CellRef(row.Index1, reach.Reach.LastColumn(sheet, row, cell, reach.WidestColumnPt));
+                    yield return new CellRef(row.Index1, reach.Reach.LastColumn(sheet, row, cell, reach.FittedPt, reach.WidestColumnPt));
                     break;
                 }
             }
@@ -756,7 +758,7 @@ internal static class PrintRegions
     }
 
     /// <summary>What §4.2(f) is asked with: how far a text runs, over columns no wider than this.</summary>
-    private readonly record struct Texts(ITextReach Reach, double WidestColumnPt);
+    private readonly record struct Texts(ITextReach Reach, Func<Row, double> FittedPt, double WidestColumnPt);
 
     /// <summary>§4.2 (a) and (b) for one cell that exists in <c>sheetData</c>.</summary>
     /// <remarks>

@@ -17,9 +17,10 @@ internal interface ITextReach
     /// <param name="sheet">The sheet.</param>
     /// <param name="row">The cell's row.</param>
     /// <param name="cell">The cell: the last one of its row that holds a value and is shown.</param>
+    /// <param name="fittedPt">The height in points that a row is fitted to (§3.2), asked only where a text reaches by it.</param>
     /// <param name="widestColumnPt">The width no column is wider than (§6.6), in points at 100 %.</param>
     /// <returns>The 1-based column; the cell's own when the text stays in it.</returns>
-    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity);
+    public int LastColumn(Sheet sheet, Row row, Cell cell, Func<Row, double> fittedPt, double widestColumnPt = double.PositiveInfinity);
 }
 
 /// <summary>The seam of a caller with no fonts to offer: every text stays in its cell.</summary>
@@ -29,7 +30,7 @@ internal sealed class NoTextReach : ITextReach
     internal static NoTextReach Instance { get; } = new();
 
     /// <inheritdoc/>
-    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
+    public int LastColumn(Sheet sheet, Row row, Cell cell, Func<Row, double> fittedPt, double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(cell);
         return cell.Ref.Col1;
@@ -91,11 +92,12 @@ internal sealed class TextReach : ITextReach
     }
 
     /// <inheritdoc/>
-    public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
+    public int LastColumn(Sheet sheet, Row row, Cell cell, Func<Row, double> fittedPt, double widestColumnPt = double.PositiveInfinity)
     {
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(cell);
+        ArgumentNullException.ThrowIfNull(fittedPt);
 
         int own = cell.Ref.Col1;
         CellFormat format = _styles.Resolve(StyleTable.StyleIndexFor(cell, row, sheet.Columns));
@@ -153,9 +155,10 @@ internal sealed class TextReach : ITextReach
         if (angle != 0)
         {
             bool wraps = CellContentLayout.WrapApplies(alignment);
-            double heightPx = RowPx(sheet, row, wraps);
             bool leans = angle > 0 && _styles.ResolveBorder(format.BorderId).IsDrawn;
-            if ((wraps || leans) && !CellContentLayout.IsQuarterTurn(alignment))
+            bool byHeight = (wraps || leans) && !CellContentLayout.IsQuarterTurn(alignment);
+            double heightPx = RowPx(sheet, row, byHeight ? fittedPt : null);
+            if (byHeight)
             {
                 return LastTouched(row, own, SlantedPx(sheet, row, cell, runs, format, wraps, angle, heightPx, pad, location));
             }
@@ -309,20 +312,21 @@ internal sealed class TextReach : ITextReach
     private double PaperPx(double lengthPt) =>
         PrintedPt(PrintedGrid.AtScale(lengthPt, _scalePercent)) / PrintedGrid.PrinterPixelPt;
 
-    /// <summary>The height of a row in printer pixels; of one that Excel fits to its content, the most it can become.</summary>
-    /// <remarks>
-    /// A fitted row holds its turned texts whole up to that height, so there it is the only bound. A slanted text that wraps
-    /// makes no row higher (§3.2): its row has the height it was saved with, which another cell gave it, or the default one.
-    /// </remarks>
-    private double RowPx(Sheet sheet, Row row, bool wraps)
+    /// <summary>The height a row prints in, in printer pixels.</summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="fittedPt">
+    /// What gives the height of one that is fitted, whatever the file stores for it (measured); <see langword="null"/> for a
+    /// text that such a row holds whole, so that the most a row can become is its only bound.
+    /// </param>
+    private double RowPx(Sheet sheet, Row row, Func<Row, double>? fittedPt)
     {
         PrintedGrid printed = _printed.On(sheet);
         double heightPt = row switch
         {
             { CustomHeight: true, HeightPt: double stated } => printed.RowHeightPt(GridMath.ClampStoredHeight(stated)),
-            { HeightPt: null } when _listedRowsKeepTheDefault || wraps => SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed),
-            { HeightPt: double saved } when wraps => printed.RowHeightPt(GridMath.ClampStoredHeight(saved)),
-            _ => printed.FittedRowHeightPt(RowAutoHeight.MaxRowPx),
+            { HeightPt: null } when _listedRowsKeepTheDefault => SheetGridBuilder.DefaultRowHeightPt(sheet.Format, printed),
+            _ => fittedPt?.Invoke(row) ?? printed.FittedRowHeightPt(RowAutoHeight.MaxRowPx),
         };
         return PaperPx(heightPt);
     }

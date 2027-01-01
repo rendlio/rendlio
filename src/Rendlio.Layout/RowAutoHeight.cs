@@ -313,7 +313,11 @@ internal sealed class RowAutoHeight
         return heightPt;
     }
 
-    private double HeightPt(Row entry, SheetGrid grid)
+    /// <summary>The height one row that the file lists is fitted to.</summary>
+    /// <param name="entry">The row; not one that the file fixes.</param>
+    /// <param name="grid">A grid of the sheet at 100 %, of any range.</param>
+    /// <returns>The height in points.</returns>
+    internal double HeightPt(Row entry, SheetGrid grid)
     {
         // Once per sheet, however many of its areas contain the row: the areas of one sheet cannot
         // disagree about how tall one `row` element is.

@@ -387,7 +387,8 @@ public sealed class PrintRegionsTests
     {
         internal List<string> Asked { get; } = [];
 
-        public int LastColumn(Sheet sheet, Row row, Cell cell, double widestColumnPt = double.PositiveInfinity)
+        public int LastColumn(
+            Sheet sheet, Row row, Cell cell, Func<Row, double> fittedPt, double widestColumnPt = double.PositiveInfinity)
         {
             Asked.Add(cell.Ref.ToA1());
             return cell.Ref.Col1 + columns;

@@ -256,6 +256,18 @@ internal static class SheetPaginator
         }
 
         ResolvedPageSetup setup = PageSetupResolver.Resolve(sheet, report, defaultPaper);
+
+        // §3.2, bound to this sheet. It has to run on every grid this method makes — the fixed-scale
+        // branch's and the measuring pass's — because §5.3's search and §6.3's split are both charged
+        // row heights, and a grown row is taller than the one §3.1 handed over. §5.5's resolved @errors
+        // reaches it because an error cell's display is what §8.5 divides. The print range asks it for the
+        // rows whose last text reaches by their height, before there is any grid of an area: each row is
+        // fitted once, whoever asks first.
+        ErrorDisplay errors = setup.Errors;
+        var heights = new Lazy<RowAutoHeight>(() => new RowAutoHeight(
+            sheet, styles, autoHeightCells, errors, PrintedGrid.For(normalFace, normalSizePt), report));
+        var corner = new Lazy<SheetGrid>(() => SheetGridBuilder.Build(
+            sheet, new CellRange(new CellRef(1, 1), new CellRef(1, 1)), normalFace, normalSizePt, new ReportBuilder(report.Messages)));
         SheetPrintRegions regions = PrintRegions.For(
             sheet,
             definedNames,
@@ -271,7 +283,8 @@ internal static class SheetPaginator
             printRanges,
             reach,
             PageGeometry.WidestColumnPt(setup),
-            printsNotes: noteText is not null && PrintedNotes.AtEnd(sheet).Any());
+            printsNotes: noteText is not null && PrintedNotes.AtEnd(sheet).Any(),
+            fittedPt: row => heights.Value.HeightPt(row, corner.Value));
         if (!regions.Printed)
         {
             return new SheetPages(sheet, setup, regions, PrintTitles.None, []) { Notes = NotePages() };
@@ -306,13 +319,8 @@ internal static class SheetPaginator
         IReadOnlyList<PageBreak> rowBreaks = IsFree(setup.FitToHeight) ? sheet.Print?.RowBreaks ?? [] : [];
         IReadOnlyList<PageBreak> columnBreaks = IsFree(setup.FitToWidth) ? sheet.Print?.ColumnBreaks ?? [] : [];
 
-        // §3.2, bound to this sheet before the first grid is built. It has to run on every grid
-        // this method makes — the fixed-scale branch's and the measuring pass's — because §5.3's
-        // search and §6.3's split are both charged row heights, and a grown row is taller than the
-        // one §3.1 handed over. §5.5's resolved @errors reaches it because an error cell's display
-        // is what §8.5 divides.
-        var autoHeight = new RowAutoHeight(
-            sheet, styles, autoHeightCells, setup.Errors, PrintedGrid.For(normalFace, normalSizePt), report);
+        // Made above, or here before the first grid is built.
+        RowAutoHeight autoHeight = heights.Value;
 
         // §6.4: whether the pages behind the last one that holds something are left out. Not where the file asks for
         // the pages itself: by a print area, by print titles, or by a number of pages on both axes; nor where it asks for

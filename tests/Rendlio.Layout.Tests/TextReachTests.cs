@@ -242,11 +242,51 @@ public sealed class TextReachTests
     [InlineData("alpha beta gamma", false, 11)]
     public void A_text_that_leans_with_its_borders_reaches_further(string text, bool wraps, int column)
     {
-        BorderEdge line = new(BorderStyle.Thin, null);
-        LastColumn(
-            Thin(text, 60.0, scale: 100),
-            CellAlignment.Default with { TextRotation = 45, WrapText = wraps },
-            border: BorderRecord.None with { Left = line, Right = line, Top = line, Bottom = line }).ShouldBe(column);
+        LastColumn(Thin(text, 60.0, scale: 100), CellAlignment.Default with { TextRotation = 45, WrapText = wraps }, border: Box).ShouldBe(column);
+    }
+
+    /// <summary>
+    /// The last heading of a list, in C1, beside one at 45 degrees that makes its row higher: the last column that Excel
+    /// prints goes by that height, whatever the file stores for the row.
+    /// </summary>
+    /// <remarks>Measured 2027-01-01, build 16.0.20625, in columns of two characters.</remarks>
+    /// <param name="rotation">The angle.</param>
+    /// <param name="vertical">Where it stands in its row.</param>
+    /// <param name="wraps">Whether it wraps.</param>
+    /// <param name="boxed">Whether it has borders, and so leans with them.</param>
+    /// <param name="column">The last column that is printed.</param>
+    [Theory]
+    [InlineData(30, VerticalAlignment.Bottom, true, false, 14)]
+    [InlineData(30, VerticalAlignment.Center, false, true, 16)]
+    [InlineData(30, VerticalAlignment.Top, false, true, 16)]
+    [InlineData(30, VerticalAlignment.Top, true, true, 16)]
+    [InlineData(45, VerticalAlignment.Bottom, true, false, 7)]
+    [InlineData(45, VerticalAlignment.Bottom, false, true, 12)]
+    [InlineData(45, VerticalAlignment.Top, false, true, 13)]
+    [InlineData(45, VerticalAlignment.Bottom, true, true, 8)]
+    [InlineData(45, VerticalAlignment.Center, true, true, 9)]
+    [InlineData(45, VerticalAlignment.Top, true, true, 10)]
+    [InlineData(70, VerticalAlignment.Top, true, false, 4)]
+    [InlineData(70, VerticalAlignment.Center, false, true, 6)]
+    [InlineData(70, VerticalAlignment.Top, false, true, 6)]
+    [InlineData(70, VerticalAlignment.Top, true, true, 5)]
+    public void A_last_heading_at_a_slant_counts_by_the_height_its_row_is_fitted_to(
+        int rotation, VerticalAlignment vertical, bool wraps, bool boxed, int column)
+    {
+        CellAlignment slanted = CellAlignment.Default with { TextRotation = rotation, Vertical = vertical, WrapText = wraps };
+        foreach (double? storedPt in new double?[] { null, 20.0, 110.0 })
+        {
+            Row row = PlainRow(
+                1,
+                TestSheets.Text("B1", "Name of the person in charge", BesideXf),
+                TestSheets.Text("C1", "Remarks of the foreman about the work")) with
+            {
+                HeightPt = storedPt,
+            };
+            Sheet sheet = Of([row], columns: [Columns(1, 3, 9.0), Columns(4, 120, 2.0)]);
+
+            LastColumn(sheet, slanted, border: boxed ? Box : null).ShouldBe(column, $"stored: {storedPt}");
+        }
     }
 
     [Fact]
@@ -263,7 +303,7 @@ public sealed class TextReachTests
     [Fact]
     public void A_slanted_text_that_wraps_counts_by_the_height_its_row_has_without_it()
     {
-        // Such a text makes no row higher, so one that is fitted has the default height, or the one another cell gave it.
+        // Such a text makes no row higher: alone in one that nobody set, it has the default height, or the one the file stores.
         CellAlignment slanted = CellAlignment.Default with { TextRotation = 45, WrapText = true };
         Row row = PlainRow(1, TestSheets.Text("A1", Maintenance));
 
@@ -330,6 +370,20 @@ public sealed class TextReachTests
         (over - beside - (beside - before)).ShouldBeLessThan(20_000_000L);
     }
 
+    /// <summary>The format of a cell at 45 degrees on one line, beside the text that is asked for.</summary>
+    private const int BesideXf = 1;
+
+    private static BorderRecord Box
+    {
+        get
+        {
+            BorderEdge line = new(BorderStyle.Thin, null);
+            return BorderRecord.None with { Left = line, Right = line, Top = line, Bottom = line };
+        }
+    }
+
+    private static ColumnSpan Columns(int from, int to, double width) => new(from, to, width, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0);
+
     private static FontRecord Arial => FontRecord.Default with { Name = "Arial", SizePt = 10.0 };
 
     private static Sheet Narrow(Row row, PageSetup setup) =>
@@ -354,9 +408,12 @@ public sealed class TextReachTests
         using var stage = TextStage.Create(report);
         var inputs = new LayoutInputs(
             Styles(
-                [Xf() with { Alignment = alignment, NumberFormatId = code is null ? 0 : 200 }],
+                [
+                    Xf(borderId: border is null ? 0 : 1) with { Alignment = alignment, NumberFormatId = code is null ? 0 : 200 },
+                    Xf() with { Alignment = CellAlignment.Default with { TextRotation = 45 } },
+                ],
                 fonts: [font ?? FontRecord.Default],
-                borders: border is null ? null : [border],
+                borders: [BorderRecord.None, border ?? BorderRecord.None],
                 numberFormats: code is null ? null : new Dictionary<int, string> { [200] = code }),
             LayoutEngineRun.NormalFace,
             LayoutEngineRun.NormalSizePt,
@@ -368,8 +425,14 @@ public sealed class TextReachTests
             new string('0', 64));
         Row row = sheet.Rows.ShouldHaveSingleItem();
 
+        // The rows are fitted as the engine fits them.
+        using var cells = new AutoHeightCells(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, report);
+        var heights = new RowAutoHeight(
+            sheet, inputs.Styles, cells, ErrorDisplay.Displayed, PrintedGrid.For(LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt), report);
+        SheetGrid grid = SheetGridBuilder.Build(sheet, Range("A1", "A1"), LayoutEngineRun.NormalFace, LayoutEngineRun.NormalSizePt, report);
+
         var reach = new TextReach(inputs, LayoutEngineRun.Options.Culture, DateSystem.Date1900, report);
         Cell last = row.Cells.Last(static cell => cell.Value is not CellValue.Blank);
-        return Enumerable.Range(0, texts).Select(_ => reach.LastColumn(sheet, row, last)).Distinct().ShouldHaveSingleItem();
+        return Enumerable.Range(0, texts).Select(_ => reach.LastColumn(sheet, row, last, listed => heights.HeightPt(listed, grid))).Distinct().ShouldHaveSingleItem();
     }
 }

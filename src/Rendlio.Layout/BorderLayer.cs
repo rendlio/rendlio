@@ -610,7 +610,7 @@ internal sealed class BorderLayer
             }
 
             List<IrOp> ops = [];
-            stroke.Draw(ops, track, _ => (0.0, length), paint.Color.Value);
+            stroke.Draw(ops, track, _ => (0.0, length), Ink(paint));
             _lean.Add(Math.Min(x, top), Math.Max(x, top), ops, band);
         }
 
@@ -623,7 +623,7 @@ internal sealed class BorderLayer
             }
 
             List<IrOp> ops = [];
-            Stroke(paint.Style).Draw(ops, BorderTrack.Horizontal(_y[row]), _ => (from, to), paint.Color.Value);
+            Stroke(paint.Style).Draw(ops, BorderTrack.Horizontal(_y[row]), _ => (from, to), Ink(paint));
             _lean.Add(from, to, ops, band);
         }
 
