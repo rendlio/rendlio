@@ -35,6 +35,39 @@ public sealed partial class ChartRendererTests
     }
 
     /// <summary>
+    /// §5 step 1 with §5.1: each of two value axes is asked for itself, so the one whose series has no number yet is on
+    /// 0 … 1.2 beside one that has some, on either side. Each row is Excel's pair of axes over the same cells.
+    /// </summary>
+    /// <param name="bars">What the columns on the left are of: numbers, zeros, <c>#N/A</c> or empty cells.</param>
+    /// <param name="line">The same of the line on the right.</param>
+    /// <param name="left">The labels on the left.</param>
+    /// <param name="right">The labels on the right.</param>
+    [Theory]
+    [InlineData("some", "none", "0 1 2 3 4 5 6 7 8", "0 0.2 0.4 0.6 0.8 1 1.2")]
+    [InlineData("none", "some", "0 0.2 0.4 0.6 0.8 1 1.2", "0 1 2 3 4 5 6 7 8")]
+    [InlineData("some", "zeros", "0 1 2 3 4 5 6 7 8", "0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1")]
+    [InlineData("zeros", "none", "0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1", "0 0.2 0.4 0.6 0.8 1 1.2")]
+    [InlineData("#N/A", "#N/A", "0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1", "0 0.2 0.4 0.6 0.8 1 1.2")]
+    public void A_value_axis_without_a_number_has_its_own_scale_beside_another(string bars, string line, string left, string right)
+    {
+        static ChartSeries Of(int index, string cells)
+        {
+            ChartSeries series = Sparse(index, cells, cells switch { "some" => [3.0, 5.0, 4.0, 7.0], "zeros" => [0.0, 0.0, 0.0, 0.0], _ => [null, null, null, null] });
+            return cells != "#N/A" ? series : series with
+            {
+                Values = series.Values! with { Points = [.. Enumerable.Range(0, 4).Select(static at => new CachePoint(at, null, null, null) { NotAvailable = true })] },
+            };
+        }
+
+        IReadOnlyList<IrOp> ops = Paint(TwoPairs(
+            ColumnPlot() with { Series = [Of(0, bars)] }, LinePlot(Of(1, line) with { Marker = NoMarker() }), SecondAxes()));
+
+        IrRect plot = PlotRect(ops);
+        string.Join(' ', LabelsBeside(ops, plot, right: false)).ShouldBe(left);
+        string.Join(' ', LabelsBeside(ops, plot, right: true)).ShouldBe(right);
+    }
+
+    /// <summary>
     /// §5 step 3: where the values stand far from zero, a column of <c>#N/A</c> is one of zero, and a column over an empty
     /// cell is none. In a stack and on a line neither takes the axis down to it.
     /// </summary>
