@@ -74,6 +74,12 @@ internal sealed class PrintAreaFormula
         Text,
         Truth,
         Areas,
+
+        /// <summary>What <c>ROW</c> and <c>COLUMN</c> give, and what is worked out from it: a value for each row or column.</summary>
+        List,
+
+        /// <summary>The first of many references, which a function of a whole list takes as it stands and no other function does.</summary>
+        First,
     }
 
     /// <summary>The areas a formula gives on a sheet.</summary>
@@ -104,27 +110,28 @@ internal sealed class PrintAreaFormula
             Kind.Areas => new NameTarget(value.IsReference ? NameTargetKind.Cells : NameTargetKind.ValuesOfCells, value.Areas!),
             Kind.Error or Kind.Unknown when isNowhere => new NameTarget(NameTargetKind.Nowhere, []),
             Kind.Error => new NameTarget(NameTargetKind.Error, []),
-            Kind.Unknown => new NameTarget(NameTargetKind.NotTold, []),
+            Kind.Unknown or Kind.First => new NameTarget(NameTargetKind.NotTold, []),
             _ => new NameTarget(NameTargetKind.Value, []),
         };
     }
 
-    private Value Evaluate(string text, Sheet? sheet, int depth, bool inName)
+    private Value Evaluate(string text, Sheet? sheet, int depth, bool inName, bool inList = false, bool isReference = false)
     {
         if (text.Length > MaxLength || depth > MaxDepth || !Charge(text.Length / 8))
         {
             return default;
         }
 
-        var cursor = new Cursor(text, sheet, depth, inName);
-        Value value = Union(cursor);
+        var cursor = new Cursor(text, sheet, depth, inName) { Lists = inList ? 1 : 0, IsReference = isReference };
+        Value value = isReference ? Span(cursor) : Union(cursor);
         cursor.SkipBlanks();
         return cursor.AtEnd && !cursor.Failed ? value : default;
     }
 
     private bool Charge(long steps)
     {
-        _steps -= Math.Max(1, steps);
+        // Kept from going round: a list over whole columns costs up to 10 to the 17th at once.
+        _steps = Math.Max(-1, _steps - Math.Max(1, steps));
         return _steps >= 0;
     }
 
@@ -157,7 +164,7 @@ internal sealed class PrintAreaFormula
         Value value = Joined(at);
         while (at.TakeComparison() is { } operation)
         {
-            value = Compare(Scalar(value), Scalar(Joined(at)), operation);
+            value = Each(given => Compare(given[0], given[1], operation), value, Joined(at));
         }
 
         return value;
@@ -168,13 +175,14 @@ internal sealed class PrintAreaFormula
         Value value = Sum(at);
         while (at.Take('&'))
         {
-            Value left = Scalar(value);
-            Value right = Scalar(Sum(at));
-            value = Shown(left) is { } one && Shown(right) is { } other
-                && one.Length + other.Length <= MaxText
-                && Charge(one.Length + other.Length)
-                    ? Value.Of(one + other)
-                    : EitherError(left, right);
+            value = Each(
+                given => Shown(given[0]) is { } one && Shown(given[1]) is { } other
+                    && one.Length + other.Length <= MaxText
+                    && Charge(one.Length + other.Length)
+                        ? Value.Of(one + other)
+                        : EitherError(given[0], given[1]),
+                value,
+                Sum(at));
         }
 
         return value;
@@ -322,7 +330,8 @@ internal sealed class PrintAreaFormula
         }
         else if (at.Next == '(')
         {
-            return at.Deeper() ? Closed(at, inside => Call(word.ToUpperInvariant(), Arguments(inside), at)) : at.Fail();
+            string function = word.ToUpperInvariant();
+            return at.Deeper() ? Closed(at, inside => Call(function, Arguments(inside, function), at)) : at.Fail();
         }
         else if (at.Next == '[')
         {
@@ -351,7 +360,7 @@ internal sealed class PrintAreaFormula
         return value;
     }
 
-    private List<Value> Arguments(Cursor at)
+    private List<Value> Arguments(Cursor at, string function)
     {
         List<Value> arguments = [];
         at.SkipBlanks();
@@ -360,6 +369,8 @@ internal sealed class PrintAreaFormula
             return arguments;
         }
 
+        int taken = TakesLists(function) ? 1 : 0;
+        at.Lists += taken;
         do
         {
             at.SkipBlanks();
@@ -367,6 +378,7 @@ internal sealed class PrintAreaFormula
         }
         while (!at.Failed && at.Take(','));
 
+        at.Lists -= taken;
         return arguments;
     }
 
@@ -519,46 +531,130 @@ internal sealed class PrintAreaFormula
             return sheet is null && _tables.ContainsKey(word) ? TablePart(word, []) : default;
         }
 
-        return name.Areas.Count > 0
-            ? Charge(name.Areas.Count) ? Value.Of(name.Areas) : default
-            : Evaluate(name.Text, at.Sheet, at.Depth + 1, inName: true);
+        // What INDIRECT is given is one area, and no name for a formula or for several (measured).
+        if (at.IsReference && name.Areas.Count != 1)
+        {
+            return Value.Error;
+        }
+
+        if (name.Areas.Count > 0)
+        {
+            return Charge(name.Areas.Count) ? Value.Of(name.Areas) : default;
+        }
+
+        // All of a name is worked out as inside a function that takes lists, and the name is the first reference of it.
+        Value value = Evaluate(name.Text, at.Sheet, at.Depth + 1, inName: true, inList: true);
+        return value.Kind == Kind.First ? value with { Kind = Kind.Areas } : value;
 
         bool IsWord(string other) => string.Equals(word, other, StringComparison.OrdinalIgnoreCase);
     }
 
     // ---- the functions -------------------------------------------------------------------------------------------
 
+    /// <summary>The functions that take a list whole. Any other is given its first value.</summary>
+    private static bool TakesLists(string function) => function is "COUNTA" or "COUNT" or "SUM" or "MAX" or "MIN" or "AND" or "OR";
+
     private Value Call(string function, List<Value> given, Cursor at) => (function, given.Count) switch
     {
-        ("OFFSET", >= 3 and <= 5) => Offset(given),
+        ("OFFSET", >= 3 and <= 5) => OfList(Offset(given), given, at),
         ("INDEX", 2 or 3) => Index(given),
-        ("INDIRECT", 1) => Indirect(Scalar(given[0]), at),
-        ("IF", 2 or 3) => Truth(given[0]) switch
-        {
-            true => given[1],
-            false => given.Count == 3 ? given[2] : Value.Of(false),
-            null => EitherError(Scalar(given[0]), default),
-        },
-        ("IFERROR", 2) => Copied(Scalar(given[0]).Kind == Kind.Error ? given[1] : given[0]),
-        ("CHOOSE", >= 2) => Whole(given[0]) is { } number
-            ? number >= 1 && number < given.Count ? given[(int)number] : Value.Error
-            : EitherError(Scalar(given[0]), default),
-        ("COUNTA" or "COUNT" or "SUM" or "MAX" or "MIN", >= 1) => Total(function, given),
-        ("MATCH", 2 or 3) => Match(Scalar(given[0]), given[1], given.Count == 3 ? Whole(given[2]) : 1.0),
+        ("INDIRECT", 1) => OfList(Indirect(Scalar(given[0]), at), given, at),
+
+        // With a condition for each row Excel gives the values of the cells it chooses, and no reference to them.
+        ("IF", 2 or 3) => given[0].Kind == Kind.List ? Each(If, [.. given]) : If([.. given]),
+        ("CHOOSE", >= 2) => given[0].Kind == Kind.List ? Each(Choose, [.. given]) : Choose([.. given]),
+        ("IFERROR", 2) => given[0].Kind == Kind.List
+            ? Each(static one => one[0].Kind == Kind.Error ? one[1] : one[0], [.. given])
+            : Copied(Scalar(given[0]).Kind == Kind.Error ? given[1] : given[0]),
+        ("COUNTA" or "COUNT" or "SUM" or "MAX" or "MIN", >= 1) => Total(function, given, at),
+        ("AND" or "OR", >= 1) => AndOr(function, given),
+        ("MATCH", 3) when given[2].Kind == Kind.List => default,
+        ("MATCH", 2 or 3) => Each(
+            wanted => Match(wanted[0], given[1], given.Count == 3 ? Whole(given[2]) : 1.0),
+            given[0]),
         ("ROWS", 1) => given[0].Block is { } rows ? Value.Of(Rows(rows)) : default,
         ("COLUMNS", 1) => given[0].Block is { } columns ? Value.Of(Columns(columns)) : default,
-        ("ROW", 1) => given[0].One is { } row ? Value.Of(row.Range.From.Row1) : default,
-        ("COLUMN", 1) => given[0].One is { } column ? Value.Of(column.Range.From.Col1) : default,
+        ("ROW", 1) => given[0].One is { Range: var rows }
+            ? Value.Of(new ValueList(rows.To.Row1 - rows.From.Row1 + 1, 1, 1, 1, (row, _) => Value.Of((double)rows.From.Row1 + row)))
+            : default,
+        ("COLUMN", 1) => given[0].One is { Range: var columns }
+            ? Value.Of(new ValueList(1, columns.To.Col1 - columns.From.Col1 + 1, 1, 1, (_, column) => Value.Of((double)columns.From.Col1 + column)))
+            : default,
 
         // The cell a name is asked from is A1.
-        ("ROW", 0) => Value.Of(1.0),
-        ("NOT", 1) => Truth(given[0]) is { } truth ? Value.Of(!truth) : default,
-        ("AND" or "OR", >= 1) => given.TrueForAll(one => Truth(one) is not null)
-            ? Value.Of(function == "AND" ? given.TrueForAll(one => Truth(one) == true) : given.Exists(one => Truth(one) == true))
-            : default,
+        ("ROW", 0) => Value.Of(new ValueList(1, 1, 1, 1, static (_, _) => Value.Of(1.0))),
+        ("NOT", 1) => Each(one => Truth(one[0]) is { } truth ? Value.Of(!truth) : EitherError(one[0], default), given[0]),
         ("INT", 1) => Calculate(given[0], Value.Of(0.0), static (a, _) => Math.Floor(a)),
         _ => default,
     };
+
+    private Value If(Value[] given) => Truth(given[0]) switch
+    {
+        true => given[1],
+        false => given.Length == 3 ? given[2] : Value.Of(false),
+        null => EitherError(Scalar(given[0]), default),
+    };
+
+    private Value Choose(Value[] given) => Whole(given[0]) is { } number
+        ? number >= 1 && number < given.Length ? given[(int)number] : Value.Error
+        : EitherError(Scalar(given[0]), default);
+
+    /// <summary>
+    /// A function of single values. Where one of them is a list, so is what it gives: its value for every row and column.
+    /// </summary>
+    /// <remarks>
+    /// One row or one column serves for all the others. Past the end of the shorter of two longer ones Excel has #N/A,
+    /// and an empty cell in a list is a nought (measured). Of the cells of an area nothing is told.
+    /// </remarks>
+    private Value Each(Func<Value[], Value> function, params Value[] given)
+    {
+        (int rows, int columns, int depth, long cost) = (0, 0, 0, 1);
+        for (int i = 0; i < given.Length; i++)
+        {
+            if (given[i].Listed is { } list)
+            {
+                (rows, columns) = (Math.Max(rows, list.Rows), Math.Max(columns, list.Columns));
+                (depth, cost) = (Math.Max(depth, list.Depth), cost + list.Cost);
+            }
+            else
+            {
+                given[i] = Scalar(given[i]);
+            }
+        }
+
+        if (rows == 0)
+        {
+            return function(given);
+        }
+
+        // A value is asked for through all the functions it goes through, one inside the other.
+        if (depth >= MaxDepth || Array.Exists(given, static one => one.Kind == Kind.Unknown))
+        {
+            return default;
+        }
+
+        var each = new Value[given.Length];
+        return Value.Of(new ValueList(rows, columns, depth + 1, cost, (row, column) =>
+        {
+            for (int i = 0; i < given.Length; i++)
+            {
+                each[i] = given[i].Listed is { } list ? list[row, column] : given[i];
+            }
+
+            Value value = function(each);
+            return value.IsMissing ? Value.Of(0.0) : value;
+        }));
+    }
+
+    /// <summary>A reference whose place or size was the first value of a list.</summary>
+    /// <remarks>
+    /// Inside a function that takes lists Excel makes one reference for each value. <c>SUM</c>, <c>ROW</c> and the colon
+    /// then take the first, but <c>ROWS</c> counts them and most others give an error (measured).
+    /// </remarks>
+    private static Value OfList(Value value, List<Value> given, Cursor at) =>
+        at.Lists == 0 || !given.Exists(static one => one.Kind == Kind.List) ? value
+            : value.Kind == Kind.Areas ? value with { Kind = Kind.First }
+            : default;
 
     /// <summary>What <c>IFERROR</c> makes of an argument: the values that stand in the cells, and no reference to them.</summary>
     /// <remarks>
@@ -568,9 +664,9 @@ internal sealed class PrintAreaFormula
     /// </remarks>
     private Value Copied(Value value)
     {
-        if (value.Areas is not { } areas)
+        if (value.Kind != Kind.Areas)
         {
-            return value;
+            return value.Kind == Kind.First ? default : value;
         }
 
         if (value.Block is { } one && Rows(one) == 1 && Columns(one) == 1)
@@ -578,7 +674,7 @@ internal sealed class PrintAreaFormula
             return Scalar(value);
         }
 
-        foreach (NameArea area in areas)
+        foreach (NameArea area in value.Areas!)
         {
             double filled = Cells(area).Count(static cell => cell.Value is not (CellValue.Blank or CellValue.Error));
             if (filled < Rows(area) * Columns(area))
@@ -604,8 +700,8 @@ internal sealed class PrintAreaFormula
             return default;
         }
 
-        double? rows = given.Count > 3 && !given[3].IsMissing ? Whole(given[3]) : Rows(from);
-        double? columns = given.Count > 4 && !given[4].IsMissing ? Whole(given[4]) : Columns(from);
+        double? rows = given.Count > 3 && !given[3].IsMissing ? Number(given[3]) : Rows(from);
+        double? columns = given.Count > 4 && !given[4].IsMissing ? Number(given[4]) : Columns(from);
         if (rows is not { } height || columns is not { } width)
         {
             return default;
@@ -613,14 +709,15 @@ internal sealed class PrintAreaFormula
 
         double top = from.Range.From.Row1 + down;
         double left = from.Range.From.Col1 + right;
+        double bottom = Last(top, height);
+        double end = Last(left, width);
         return height == 0 || width == 0
             ? Value.Error
-            : Area(
-                from.Sheet,
-                height > 0 ? top : top + height + 1,
-                width > 0 ? left : left + width + 1,
-                height > 0 ? top + height - 1 : top,
-                width > 0 ? left + width - 1 : left);
+            : Area(from.Sheet, Math.Min(top, bottom), Math.Min(left, end), Math.Max(top, bottom), Math.Max(left, end));
+
+        // Of less than one row the part behind the point is cut off too: half a row goes from its own row to the one
+        // above it, and half a row upwards to the one below it (measured).
+        static double Last(double first, double size) => first + Math.Truncate(size) + (size > 0 ? -1 : 1);
     }
 
     private Value Index(List<Value> given)
@@ -630,10 +727,18 @@ internal sealed class PrintAreaFormula
             return Value.Error;
         }
 
-        if (given[0].Block is not { } from || Whole(given[1]) is not { } row || (given.Count == 3 ? Whole(given[2]) : 0.0) is not { } column)
+        if (given[0].Block is not { } from || Number(given[1]) is not { } row || (given.Count == 3 ? Number(given[2]) : 0.0) is not { } column)
         {
             return default;
         }
+
+        // -0.5 is an error, and 0.5 is nought (measured).
+        if (row < 0 || column < 0)
+        {
+            return Value.Error;
+        }
+
+        (row, column) = (Math.Truncate(row), Math.Truncate(column));
 
         // One number counts along an area that has one row or one column.
         if (given.Count == 2)
@@ -648,7 +753,7 @@ internal sealed class PrintAreaFormula
             }
         }
 
-        if (row < 0 || row > Rows(from) || column < 0 || column > Columns(from))
+        if (row > Rows(from) || column > Columns(from))
         {
             return Value.Error;
         }
@@ -663,7 +768,7 @@ internal sealed class PrintAreaFormula
         return part with { IsReference = given[0].IsReference };
     }
 
-    // The text is a reference, or a name for one, and never a formula.
+    // The text is one reference, or a name for one, and never a formula. A blank before it is an error (measured).
     private Value Indirect(Value text, Cursor at)
     {
         if (text.Kind != Kind.Text || text.Written!.Contains('(', StringComparison.Ordinal))
@@ -671,11 +776,64 @@ internal sealed class PrintAreaFormula
             return EitherError(text, default);
         }
 
-        Value value = Evaluate(text.Written, at.Sheet, at.Depth + 1, inName: false);
+        Value value = text.Written.StartsWith(' ') || text.Written.AsSpan().Count(':') > 1
+            ? Value.Error
+            : Evaluate(text.Written, at.Sheet, at.Depth + 1, inName: false, isReference: true);
         return value.Kind == Kind.Areas ? value : EitherError(value, default);
     }
 
-    private Value Total(string function, List<Value> given)
+    private Value AndOr(string function, List<Value> given)
+    {
+        bool all = true;
+        bool any = false;
+        foreach (Value one in given)
+        {
+            long told = 0;
+            foreach (Value each in one.Listed is { } list ? Values(list) : [one])
+            {
+                if (one.Kind == Kind.List && each.Kind == Kind.Text)
+                {
+                    continue;
+                }
+
+                if (Truth(each) is not { } truth)
+                {
+                    return EitherError(Scalar(each), default);
+                }
+
+                told++;
+                all &= truth;
+                any |= truth;
+            }
+
+            // Texts in a list do not count, but a list of nothing else is an error (measured).
+            if (told == 0 || _steps < 0)
+            {
+                return _steps < 0 || given.Count > 1 ? default : Value.Error;
+            }
+        }
+
+        return Value.Of(function == "AND" ? all : any);
+    }
+
+    /// <summary>All the values of a list, one row after the other. What they cost is asked for before the first.</summary>
+    private IEnumerable<Value> Values(ValueList list)
+    {
+        if (!Charge(list.Cost * list.Rows * list.Columns))
+        {
+            yield break;
+        }
+
+        for (int row = 0; row < list.Rows; row++)
+        {
+            for (int column = 0; column < list.Columns; column++)
+            {
+                yield return list[row, column];
+            }
+        }
+    }
+
+    private Value Total(string function, List<Value> given, Cursor at)
     {
         double sum = 0.0;
         double largest = double.NegativeInfinity;
@@ -684,12 +842,37 @@ internal sealed class PrintAreaFormula
         long numbers = 0;
         foreach (Value one in given)
         {
-            if (one.Kind == Kind.Unknown)
+            if (one.Kind == Kind.Unknown || (one.Kind == Kind.First && at.Lists > 0))
             {
                 return default;
             }
 
-            if (one.Kind != Kind.Areas)
+            if (one.Listed is { } list)
+            {
+                // Of a list only the numbers count, and a truth is none there.
+                foreach (Value each in Values(list))
+                {
+                    if (each.Kind == Kind.Unknown || (each.Kind == Kind.Error && function is not ("COUNT" or "COUNTA")))
+                    {
+                        return EitherError(each, default);
+                    }
+
+                    filled++;
+                    if (each.Kind == Kind.Number)
+                    {
+                        Add(each.Amount);
+                    }
+                }
+
+                if (_steps < 0)
+                {
+                    return default;
+                }
+
+                continue;
+            }
+
+            if (one.Areas is null)
             {
                 filled++;
                 if (function != "COUNTA")
@@ -920,12 +1103,17 @@ internal sealed class PrintAreaFormula
         _ => cell.Formula is null ? Value.Missing : default,
     };
 
-    /// <summary>The value of the one cell a reference names; anything else is a value already.</summary>
+    /// <summary>The value of the one cell a reference names, and the first of a list; anything else is a value already.</summary>
     private Value Scalar(Value value)
     {
+        if (value.Listed is { } list)
+        {
+            return Charge(list.Cost) ? list[0, 0] : default;
+        }
+
         if (value.Kind != Kind.Areas)
         {
-            return value;
+            return value.Kind == Kind.First ? default : value;
         }
 
         if (value.Block is not { } area || Rows(area) > 1 || Columns(area) > 1)
@@ -968,16 +1156,19 @@ internal sealed class PrintAreaFormula
         _ => null,
     };
 
-    private Value Calculate(Value left, Value right, Func<double, double, double> operation)
-    {
-        if (Number(left) is not { } a || Number(right) is not { } b)
+    private Value Calculate(Value left, Value right, Func<double, double, double> operation) => Each(
+        given =>
         {
-            return EitherError(Scalar(left), Scalar(right));
-        }
+            if (Number(given[0]) is not { } a || Number(given[1]) is not { } b)
+            {
+                return EitherError(given[0], given[1]);
+            }
 
-        double result = operation(a, b);
-        return double.IsFinite(result) ? Value.Of(result) : Value.Error;
-    }
+            double result = operation(a, b);
+            return double.IsFinite(result) ? Value.Of(result) : Value.Error;
+        },
+        left,
+        right);
 
     private static Value Compare(Value left, Value right, string operation)
     {
@@ -1025,7 +1216,7 @@ internal sealed class PrintAreaFormula
         left.Kind == Kind.Error || right.Kind == Kind.Error ? Value.Error : default;
 
     /// <summary>What a part of the formula comes to.</summary>
-    private readonly record struct Value(Kind Kind, double Amount, string? Written, IReadOnlyList<NameArea>? Areas)
+    private readonly record struct Value(Kind Kind, double Amount, string? Written, IReadOnlyList<NameArea>? Areas, ValueList? Listed = null)
     {
         internal static Value Error { get; } = new(Kind.Error, 0.0, null, null);
 
@@ -1037,10 +1228,10 @@ internal sealed class PrintAreaFormula
         internal bool IsReference { get; init; } = true;
 
         /// <summary>The area of a reference to one area.</summary>
-        internal NameArea? One => IsReference ? Block : null;
+        internal NameArea? One => IsReference && Areas is [var one] ? one : null;
 
         /// <summary>One area, whether it is the cells themselves or a copy: what is counted, looked up and added.</summary>
-        internal NameArea? Block => Areas is [var one] ? one : null;
+        internal NameArea? Block => Kind == Kind.Areas && Areas is [var one] ? one : null;
 
         internal static Value Of(double number) => new(Kind.Number, number, null, null);
 
@@ -1049,6 +1240,23 @@ internal sealed class PrintAreaFormula
         internal static Value Of(string text) => new(Kind.Text, 0.0, text, null);
 
         internal static Value Of(IReadOnlyList<NameArea> areas) => new(Kind.Areas, 0.0, null, areas);
+
+        internal static Value Of(ValueList list) => new(Kind.List, 0.0, null, null, list);
+    }
+
+    /// <summary>A value for each of some rows and columns, each worked out when it is asked for.</summary>
+    /// <param name="Rows">How many rows.</param>
+    /// <param name="Columns">How many columns.</param>
+    /// <param name="Depth">How many functions a value goes through, one inside the other.</param>
+    /// <param name="Cost">What one value costs, in steps.</param>
+    /// <param name="At">The value in a row and a column, both counted from nought.</param>
+    private sealed record ValueList(int Rows, int Columns, int Depth, long Cost, Func<int, int, Value> At)
+    {
+        /// <summary>The value beside another list: one row or column stands for all, and past the end is #N/A.</summary>
+        internal Value this[int row, int column] =>
+            (row < Rows || Rows == 1) && (column < Columns || Columns == 1)
+                ? At(Rows == 1 ? 0 : row, Columns == 1 ? 0 : column)
+                : Value.Error;
     }
 
     /// <summary>The place in one text, and what holds for all of it.</summary>
@@ -1063,6 +1271,12 @@ internal sealed class PrintAreaFormula
 
         /// <summary>Whether this is the text of a name, and not what <c>INDIRECT</c> is given.</summary>
         internal bool InName { get; } = inName;
+
+        /// <summary>Whether this is what <c>INDIRECT</c> is given: one reference, or a name for one area.</summary>
+        internal bool IsReference { get; init; }
+
+        /// <summary>How many functions that take a list whole this place is inside of. All of a name is inside one.</summary>
+        internal int Lists { get; set; }
 
         internal bool Failed { get; private set; }
 

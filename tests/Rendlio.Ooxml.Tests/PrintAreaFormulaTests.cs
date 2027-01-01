@@ -43,6 +43,10 @@ public sealed class PrintAreaFormulaTests
         ("Copied", null, "IFERROR(S!$A$1:$B$5,1)"),
         ("Itself", null, "Itself+1"),
         ("Twice", null, "Twice+Twice"),
+        ("Lines", null, "ROW(S!$A$2:$A$9)"),
+        ("ToLine", null, "OFFSET(S!$A$1,0,0,ROW(S!$A$9),2)"),
+        ("LinesOf", null, "ROWS(OFFSET(S!$A$1,0,0,ROW(S!$A$2:$A$9),1))"),
+        ("Two", null, "S!$A$1:$A$3,S!$C$1:$C$3"),
     ];
 
     /// <summary>How many rows <c>OFFSET(S!$A$1,0,0,…,2)</c> takes says what a function or an operator gave.</summary>
@@ -238,6 +242,187 @@ public sealed class PrintAreaFormulaTests
     public void A_formula_that_cannot_be_told_gives_nothing(string formula) => AreasOf(formula).ShouldBeEmpty();
 
     /// <summary>
+    /// <c>ROW</c> and <c>COLUMN</c> give a number for each row and column. <c>MAX</c> and its like take all of them, through
+    /// whatever is worked out with them, and <c>OFFSET</c>, <c>INDEX</c> and <c>INDIRECT</c> take the first
+    /// (Excel 16.0.20625, 2027-01-01; some of them over other cells).
+    /// </summary>
+    [Theory]
+    [InlineData("MAX(ROW(S!$A$2:$A$9))", 9)]
+    [InlineData("MIN(ROW(S!$A$2:$A$9))", 2)]
+    [InlineData("COUNT(ROW(S!$A$2:$A$9))", 8)]
+    [InlineData("COUNTA(ROW(S!$A$2:$A$9),1,\"x\")", 10)]
+    [InlineData("SUM(ROW(S!$A$2:$A$9)-1)", 36)]
+    [InlineData("MAX(ROW(S!$A$2:$F$9))", 9)]
+    [InlineData("COUNT(COLUMN(S!$A$2:$F$9))", 6)]
+    [InlineData("MAX(ROW(S!$A:$A))/200000", 5)]
+    [InlineData("SUM(ROW(S!$A:$A))/10^11", 5)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9),COLUMN(S!$A$1:$F$1))", 9)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9),)", 9)]
+    [InlineData("SUM(MAX(ROW(S!$A$2:$A$9)),ROW(S!$A$1:$A$3))", 15)]
+    [InlineData("MAX(-ROW(S!$A$2:$A$9))+12", 10)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)%)*100", 9)]
+    [InlineData("MAX(2^ROW(S!$A$2:$A$9))/100", 5)]
+    [InlineData("MAX(INT(ROW(S!$A$2:$A$9)/2.5))", 3)]
+    [InlineData("MAX(INT((ROW(S!$A$2:$A$9)&\"1\")/3))", 30)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)+COLUMN(S!$A$1:$F$1))", 15)]
+    [InlineData("SUM(ROW(S!$A$1:$A$3)+COLUMN(S!$A$1:$B$1))", 21)]
+    [InlineData("SUM(ROW(S!$A$1:$A$3)+ROW(S!$B$2:$B$4))", 15)]
+    [InlineData("COUNT(ROW(S!$A$1:$A$3)+ROW(S!$B$2:$B$5))", 3)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)-MIN(ROW(S!$A$2:$A$9)))+1", 8)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)-ROW(S!$A$2:$C$2)+1)", 8)]
+    [InlineData("COUNT(12/(ROW(S!$A$2:$A$9)-3))", 7)]
+    [InlineData("COUNTA(12/(ROW(S!$A$2:$A$9)-3))", 8)]
+    [InlineData("MAX(IFERROR(12/(ROW(S!$A$2:$A$9)-3),5))", 12)]
+    [InlineData("IFERROR(MAX(12/(ROW(S!$A$2:$A$9)-3)),4)", 4)]
+    [InlineData("IFERROR(ROW(S!$A$2:$A$9)/0,3)", 3)]
+    [InlineData("COUNT(IFERROR(12/(ROW(S!$A$2:$A$9)-3),S!$K$1))", 8)]
+    [InlineData("COUNT(10^ROW(S!$A$300:$A$310))+3", 12)]
+    [InlineData("MAX(IF(TRUE,ROW(S!$A$2:$A$9),0))", 9)]
+    [InlineData("MAX(IF(ROW(S!$A$2:$A$9)=3,5,3))", 5)]
+    [InlineData("IF(ROW(S!$A$2:$A$9)=3,5,3)", 3)]
+    [InlineData("IF(ROW()=1,5,3)", 5)]
+    [InlineData("MIN(IF(ROW(S!$A$2:$A$9)=3,5))", 5)]
+    [InlineData("COUNT(IF(ROW(S!$A$2:$A$9)=3,5))", 1)]
+    [InlineData("COUNTA(IF(ROW(S!$A$2:$A$9)=3,5))", 8)]
+    [InlineData("COUNT(IF(ROW(S!$A$2:$A$9)=3,,5))", 8)]
+    [InlineData("COUNT(IF(ROW(S!$A$2:$A$9)=3,S!$K$1,5))", 8)]
+    [InlineData("MAX(IF(ROW(S!$A$2:$A$9)=3,\"x\",5))", 5)]
+    [InlineData("IF(MAX(ROW(S!$A$2:$A$9))=9,ROW(S!$A$2:$A$9)+3,7)", 5)]
+    [InlineData("COUNT(IF(ROW(S!$A$2:$A$9)>0,ROW(S!$A$1:$A$3),4))", 3)]
+    [InlineData("CHOOSE(ROW(S!$A$2:$A$9),4,5,6)", 5)]
+    [InlineData("MAX(CHOOSE(ROW(S!$A$1:$A$3),4,5,6))", 6)]
+    [InlineData("COUNT(CHOOSE(ROW(S!$A$1:$A$3),4,5))", 2)]
+    [InlineData("AND(ROW(S!$A$2:$A$9)>1)+3", 4)]
+    [InlineData("AND(ROW(S!$A$2:$A$9)>2)+3", 3)]
+    [InlineData("OR(ROW(S!$A$2:$A$9)>8)+3", 4)]
+    [InlineData("AND(ROW(S!$A$2:$A$9)-2)+3", 3)]
+    [InlineData("AND(IF(ROW(S!$A$2:$A$9)=3,\"x\",1))+3", 4)]
+    [InlineData("OR(IF(ROW(S!$A$2:$A$9)=3,\"x\",0))+3", 3)]
+    [InlineData("NOT(ROW(S!$A$2:$A$9)-2)+3", 4)]
+    [InlineData("MAX(NOT(ROW(S!$A$2:$A$9)-2)+3)", 4)]
+    [InlineData("MAX(ROW(S!$A$2)=2)+4", 4)]
+    [InlineData("SUM(ROW(S!$A$2:$A$9)=2)+4", 4)]
+    [InlineData("SUM((ROW(S!$A$2:$A$9)=2)*1)+4", 5)]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)=2,3)", 3)]
+    [InlineData("SUM(--(ROW(S!$A$2:$A$9)>5))", 4)]
+    [InlineData("SUM((ROW(S!$A$2:$A$9)<4)*ROW(S!$A$2:$A$9))", 5)]
+    [InlineData("COUNT(MATCH(ROW(S!$A$1:$A$9),S!$F$1:$F$6,0))", 6)]
+    [InlineData("MAX(IFERROR(MATCH(ROW(S!$A$2:$A$9),S!$F$1:$F$6,0),0))", 6)]
+    [InlineData("ROW(S!$A$2:$A$9)+ROWS(S!$A$2:$A$9)-1", 9)]
+    [InlineData("10-ROW(S!$A$2:$A$9)", 8)]
+    [InlineData("INDEX(S!$A$1:$A$9,ROW(S!$A$2:$A$9))/10", 2)]
+    [InlineData("MAX(INDEX(S!$F$1:$F$6,ROW(S!$A$1:$A$3))+1)", 6)]
+    [InlineData("MAX(OFFSET(S!$F$1,ROW(S!$A$1:$A$3),0),3)", 9)]
+    [InlineData("SUM(OFFSET(S!$F$1,ROW(S!$A$1:$A$3),0))", 9)]
+    [InlineData("MAX(ROW(OFFSET(S!$A$1,ROW(S!$A$2:$A$9),0)))", 3)]
+    [InlineData("MAX(ROWS(S!$A$1:OFFSET(S!$A$1,ROW(S!$A$2:$A$9),0)))", 3)]
+    [InlineData("ROWS(OFFSET(S!$A$1,0,0,ROW(S!$A$2:$A$9),1))+1", 3)]
+    [InlineData("COUNTA(OFFSET(S!$A$1,0,0,ROW(S!$A$2:$A$9),1))", 2)]
+    [InlineData("MAX(ROW(INDIRECT(\"S!1:\"&ROW(S!$A$2:$A$9))))", 2)]
+    [InlineData("MAX(Lines)", 9)]
+    [InlineData("Lines+2", 4)]
+    [InlineData("ROWS(ToLine)", 9)]
+    [InlineData("MAX(ROW(ToLine))", 9)]
+    public void A_list_of_rows_is_taken_whole_or_by_its_first(string height, int rows) =>
+        AreasOf(RowsOf(height)).ShouldBe(["S!A1:B" + rows.ToString(CultureInfo.InvariantCulture)]);
+
+    /// <summary>Half a row goes from its own to the one above it, and half a row upwards to the one below it (Excel 16.0.20625, 2027-01-01).</summary>
+    [Theory]
+    [InlineData("INDIRECT(\"$A$1:$B$\"&ROW(S!$A$2:$A$9))", "A1:B2")]
+    [InlineData("INDIRECT(\"$A$1:$B$\"&MAX(ROW(S!$A$2:$A$9)))", "A1:B9")]
+    [InlineData("S!$A$1:INDEX(S!$B:$B,MAX(ROW(S!$A$2:$A$9)))", "A1:B9")]
+    [InlineData("INDEX(S!$A$1:$F$20,ROW(S!$A$2:$A$9),0)", "A2:F2")]
+    [InlineData("IF(MAX(ROW(S!$A$2:$A$9))=9,S!$A$1:$B$4,S!$A$1:$B$9)", "A1:B4")]
+    [InlineData("ToLine", "A1:B9")]
+    [InlineData("OFFSET(S!$C$4,0,0,0.5,0.5)", "B3:C4")]
+    [InlineData("OFFSET(S!$C$4,0,0,-0.5,-0.5)", "C4:D5")]
+    [InlineData("OFFSET(S!$C$4,0,0,0.5,-2)", "B3:C4")]
+    [InlineData("OFFSET(S!$C$4:$D$9,0,0,,0.5)", "B4:C9")]
+    [InlineData("OFFSET(S!$C$4,0,0,1.5,-1.5)", "C4:C4")]
+    [InlineData("OFFSET(S!$C$4,-1.5,-1.5,3,2)", "B3:C5")]
+    [InlineData("INDEX(S!$A$1:$B$9,0.5,0)", "A1:B9")]
+    [InlineData("INDIRECT(\"$A$1 :$B$5 \")", "A1:B5")]
+    public void A_formula_with_a_list_or_a_part_of_a_row_gives_the_area_that_Excel_prints(string formula, string area) =>
+        AreasOf(formula).ShouldBe(["S!" + area]);
+
+    /// <summary>
+    /// Excel prints the whole sheet for each of these (16.0.20625, 2027-01-01). Chosen by a row, cells are no reference any
+    /// more, and for <c>INDIRECT</c> a name that is a formula is none.
+    /// </summary>
+    [Theory]
+    [InlineData("IF(ROW(S!$A$2)=2,S!$A$1:$B$4,S!$A$1:$B$9)")]
+    [InlineData("IF(ROW()=1,S!$A$1:$B$4,S!$A$1:$B$9)")]
+    [InlineData("IF(ROW(S!$A$2)=2,5,S!$A$1:$B$9)")]
+    [InlineData("CHOOSE(COLUMN(S!$B$1),S!$A$1:$B$4,S!$A$1:$B$9)")]
+    [InlineData("IF(ROW(S!$A$2:$A$9)=2,S!$A$1,S!$B$1)")]
+    [InlineData("IFERROR(INDEX(S!$A$1:$B$9,ROW(S!$A$2:$A$9),0),1)")]
+    [InlineData("ROW(S!$A$2:$A$9)")]
+    [InlineData("OFFSET(S!$A$1,0,0,MAX(ROW(S!$A$1:$A$3)+ROW(S!$B$2:$B$5)),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,MAX(12/(ROW(S!$A$2:$A$9)-3)),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,MAX(CHOOSE(ROW(S!$A$1:$A$3),4,5)),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,IFERROR(12/(ROW(S!$A$2:$A$9)-3),4),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,AND(ROW(S!$A$2:$A$9)&\"\")+3,2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,MAX(ROW(S!$A$2:$A$9),\"a\"),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,SUM(OFFSET(S!$F$1,ROW(S!$A$1:$A$3),0)+1),2)")]
+    [InlineData("OFFSET(S!$A$1,0,0,0.5,2)")]
+    [InlineData("OFFSET(S!$A:$A,0,0,0.5,2)")]
+    [InlineData("INDEX(S!$A$1:$B$9,-0.5,0)")]
+    [InlineData("INDEX(S!$A$1:$B$9,0,-0.01)")]
+    [InlineData("S!$A$1:INDEX(S!$B$1:$B$9,-0.5)")]
+    [InlineData("INDIRECT(\"ToLine\")")]
+    [InlineData("INDIRECT(\"Lines\")")]
+    [InlineData("INDIRECT(\"Two\")")]
+    [InlineData("INDIRECT(\"S!$A$1:$A$3,S!$C$1:$C$3\")")]
+    [InlineData("INDIRECT(\" S!$A$1:$B$5\")")]
+    [InlineData("INDIRECT(\"S!$A$1:$B$5:S!$C$9\")")]
+    [InlineData("IFERROR(INDIRECT(\"ToLine\"),S!$A$1:$B$5)")]
+    public void A_formula_with_a_list_that_gives_no_area_leaves_the_name_without_one(string formula) => AreasOf(formula).ShouldBeEmpty();
+
+    /// <summary>
+    /// Inside <c>MAX</c> Excel counts the references that <c>OFFSET</c> makes of a list, and not their rows: 8 and 1 for the
+    /// first two. The cells of an area beside a list it takes one by one, which is not read here.
+    /// </summary>
+    [Theory]
+    [InlineData("MAX(ROWS(OFFSET(S!$A$1,0,0,ROW(S!$A$2:$A$9),1)))")]
+    [InlineData("MAX(COUNTA(OFFSET(S!$A$1,0,0,ROW(S!$A$9),1)))")]
+    [InlineData("MAX(COUNTA(INDIRECT(\"S!A1:A\"&ROW(S!$A$2:$A$9))))")]
+    [InlineData("LinesOf")]
+    [InlineData("MAX(ROW(S!$A$2:$A$9)*(S!$A$2:$A$9<>\"\"))")]
+    [InlineData("ROWS(ROW(S!$A$2:$A$9))")]
+    [InlineData("COUNT(MATCH(5,S!$F$1:$F$6,ROW(S!$A$1:$A$2)-1))")]
+    [InlineData("ROWS(IF(ROW(S!$A$2)=2,S!$A$1:$B$4,S!$A$1:$B$9))")]
+    public void What_else_is_made_of_a_list_is_not_told(string height) => AreasOf(RowsOf(height)).ShouldBeEmpty();
+
+    /// <summary>A list costs its rows times its columns times what each value goes through, and that is asked for before the first.</summary>
+    [Fact]
+    public void A_list_costs_as_much_as_it_is_long()
+    {
+        WorkbookModel workbook = Workbook("Global");
+        var watch = Stopwatch.StartNew();
+
+        // Seventeen thousand million sums, and the allowance has room for twenty million, however often they are asked for.
+        var formulas = new PrintAreaFormula(workbook);
+        for (int time = 0; time < 1_000; time++)
+        {
+            formulas.AreasOf(RowsOf("MAX(ROW(S!$A:$A)+COLUMN(S!$1:$1))"), workbook.Sheets[0]).ShouldBeEmpty();
+        }
+
+        formulas.AreasOf("S!$A$1:$B$2", workbook.Sheets[0]).ShouldBeEmpty();
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
+    /// <summary>Each value of a list is worked out through all its functions, one inside the other, so there is an end to them.</summary>
+    [Fact]
+    public void A_list_goes_through_as_many_functions_as_calls_can_stand_inside_each_other()
+    {
+        AreasOf(RowsOf("MAX(ROW(S!$A$1:$A$3)" + Ones(60) + ")")).ShouldBe(["S!A1:B63"]);
+        AreasOf(RowsOf("MAX(ROW(S!$A$1:$A$3)" + Ones(64) + ")")).ShouldBeEmpty();
+        AreasOf(RowsOf("MAX(ROW(S!$A$1:$A$3)" + Ones(4_000) + ")")).ShouldBeEmpty();
+
+        static string Ones(int times) => string.Concat(Enumerable.Repeat("+1", times));
+    }
+
+    /// <summary>
     /// The parts of a table. <c>Orders</c> is A1:C12 with a header and a total row, <c>Bare</c> E1:F4 without either
     /// (Excel 16.0.20625, 2026-12-31; the page is what its cells say).
     /// </summary>
@@ -258,6 +443,9 @@ public sealed class PrintAreaFormulaTests
     [InlineData("S!$A$1:INDEX(Orders[Amount],3)", "A1:B4")]
     [InlineData("OFFSET(Orders[[#Headers],[Month]],0,0,4,2)", "A1:B4")]
     [InlineData("OFFSET(Orders[#Headers],1,0,5)", "A2:C6")]
+    [InlineData("OFFSET(S!$A$1,0,0,MAX(ROW(Orders[#All])),2)", "A1:B12")]
+    [InlineData("OFFSET(S!$A$1,0,0,ROW(Orders[Amount])+ROWS(Orders[Amount])-1,2)", "A1:B11")]
+    [InlineData("S!$A$1:INDEX(S!$B:$B,MAX(ROW(Orders[Month])))", "A1:B11")]
     [InlineData("INDIRECT(\"Orders[Amount]\")", "B2:B11")]
     [InlineData("INDIRECT(\"Orders\")", "A2:C11")]
     [InlineData("INDIRECT(\"S!Orders\")", "")]
