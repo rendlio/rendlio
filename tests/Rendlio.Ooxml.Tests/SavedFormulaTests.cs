@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security;
 using Rendlio.Recalc;
 using Rendlio.Report;
@@ -71,6 +72,23 @@ public sealed class SavedFormulaTests
         // A3 has no saved value: it prints empty, which F-REC-missing-cache says.
         Cells(run, Features.F_REC_Volatile).ShouldBe(["A1", "A2", "A4"]);
         run.Feature(Features.F_REC_Volatile, FeatureStatus.Skipped).Detail.ShouldBe(CachedValues.VolatileDetail);
+    }
+
+    /// <summary>In Turkish a small i is not the small form of a capital I. The names of functions are not Turkish.</summary>
+    [Fact]
+    public void A_function_in_small_letters_is_found_on_a_Turkish_computer()
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            WorksheetRunResult run = Read("""<row r="1"><c r="A1"><f>sum(indirect("B1:B3"))</f><v>1</v></c></row>""");
+            Cells(run, Features.F_REC_Volatile).ShouldBe(["A1"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     private static WorksheetRunResult Read(string rows) =>
