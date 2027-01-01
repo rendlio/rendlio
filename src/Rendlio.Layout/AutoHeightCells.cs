@@ -91,11 +91,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         CellAlignment alignment = site.Format.Alignment;
         if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
         {
-            // Of everything that is no text, only what is turned asks for more than a line of its font, and at a slant only
-            // where the cell does not wrap: else it becomes hashes in a row that stays low (measured). A check box never turns.
-            bool turned = alignment.TextRotation != 0 && !(site.Format.CheckBox && site.Cell.Value is CellValue.Boolean);
-            string shown = turned && !CellContentLayout.WrapsAtASlant(alignment) ? Shown(site) : string.Empty;
-            if (shown.Length == 0)
+            // Of everything that is no text, only what is turned asks for more than a line of its font. At a slant in a cell
+            // that wraps it asks for nothing where it has no room in the height the row has without it: it becomes hashes
+            // there (measured). A check box never turns.
+            if (alignment.TextRotation == 0
+                || (site.Format.CheckBox && site.Cell.Value is CellValue.Boolean)
+                || (CellContentLayout.WrapsAtASlant(alignment) && _cells.Layout(site) is not { FitsItsRow: true })
+                || Shown(site) is not { Length: > 0 } shown)
             {
                 return null;
             }
@@ -191,12 +193,12 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
             + TurnedPaddingPx;
 
-        // Rather than make the row as high as the text is long Excel divides one that wraps, at a right angle where its column
-        // has room for more lines than the text has, or not for all of those (250 of 257 widths in nine fonts and sizes).
-        bool divided = CellContentLayout.AsksForLines(site.Format.Alignment)
-            && (angle is not (90 or -90)
-                || (site.Cell.Value is CellValue.Text
-                    && _printed.InnerWidthPx(site.WidthPt) / line.HeightPx != lines));
+        // Rather than make the row as high as the text is long Excel divides one that wraps and has no room in the height the
+        // row has without it, at a right angle where its column has room for more lines than the text has, or not for all of
+        // those (250 of 257 widths in nine fonts and sizes).
+        bool divided = CellContentLayout.TurnsIntoLines(site.Format.Alignment, site.Cell.Value)
+            && (angle is not (90 or -90) || _printed.InnerWidthPx(site.WidthPt) / line.HeightPx != lines)
+            && _cells.Layout(site) is { FitsItsRow: false };
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false, divided);
     }
 

@@ -960,8 +960,8 @@ public sealed class CellContentLayoutTests
     [InlineData(45, 9, "A", false)]
     public void A_turned_text_that_wraps_in_a_row_that_fits_itself_is_reported_where_Excel_divides_it(int rotation, int width, string text, bool divided)
     {
-        // Excel's answers: at a slant always, and at a right angle where the column has room for more lines than the
-        // text has, or not for all of those.
+        // Excel's answers for a row that stores no height: at a slant always, and at a right angle where the column has room
+        // for more lines than the text has, or not for all of those.
         CompatibilityReport report = Report(
             Of([PlainRow(1, TestSheets.Text("A1", text))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]),
             Table(Leaning(rotation, wraps: true), numberFormats: null));
@@ -971,18 +971,147 @@ public sealed class CellContentLayoutTests
     }
 
     [Theory]
-    [InlineData("Comments, one and all", false)]
-    [InlineData("Comment", true)]
-    public void Beside_a_heading_that_makes_room_for_it_such_a_text_is_not_divided(string beside, bool divided)
+    [InlineData("Comments, one and all", null, false)]
+    [InlineData("Comment", null, true)]
+    [InlineData("Comments, one and all", 12.0, false)]
+    [InlineData("Comment", 12.0, true)]
+    public void Beside_a_heading_that_makes_room_for_it_such_a_text_is_not_divided(string beside, double? storedPt, bool divided)
     {
         CompatibilityReport report = Report(
             Of(
-                [PlainRow(1, TestSheets.Text("A1", "Comments"), TestSheets.Text("B1", beside, style: 1))],
+                [PlainRow(1, TestSheets.Text("A1", "Comments"), TestSheets.Text("B1", beside, style: 1)) with { HeightPt = storedPt }],
                 columns: [TestSheets.ColumnsOfWidth(1, 2, 9)]),
             Styles([Leaning(90, wraps: true), Leaning(90, wraps: false)]));
 
         (report.Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null).ShouldBe(divided);
     }
+
+    [Theory]
+    [InlineData(45, null, false)]
+    [InlineData(45, 12.0, false)]
+    [InlineData(45, 24.0, false)]
+    [InlineData(45, 27.0, true)]
+    [InlineData(45, 39.0, true)]
+    [InlineData(45, 130.0, true)]
+    [InlineData(30, 21.0, false)]
+    [InlineData(30, 24.0, true)]
+    [InlineData(135, 24.0, false)]
+    [InlineData(135, 39.0, true)]
+    [InlineData(90, 12.0, true)]
+    public void A_year_that_is_turned_and_wraps_is_whole_where_the_height_its_row_stores_has_room_for_it(int rotation, double? storedPt, bool whole)
+    {
+        // The height is stored and not fixed: Excel writes it for a row that it fitted itself. It lays a slanted cell out in it,
+        // and fits the row afterwards.
+        Sheet sheet = Of(
+            [PlainRow(1, Number("A1", 2019)) with { HeightPt = storedPt }, PlainRow(2, TestSheets.Text("A2", "o", style: 1))],
+            columns: [TestSheets.ColumnsOfWidth(1, 1, 9)]);
+        IReadOnlyList<IrOp> wraps = Ops(sheet, Styles([Leaning(rotation, wraps: true), Xf()]));
+        IReadOnlyList<IrOp> plain = Ops(sheet, Styles([Leaning(rotation, wraps: false), Xf()]));
+        double[] low = Baselines(Ops(Of([PlainRow(1, TestSheets.Text("A1", "o")), PlainRow(2, TestSheets.Text("A2", "o"))]), Styles([Xf()])));
+        double Height(IReadOnlyList<IrOp> ops) => Baselines(ops)[^1] - low[0];
+
+        (Drawn(wraps) == Drawn(plain)).ShouldBe(whole, "like a cell that does not wrap, or as hashes");
+        Height(wraps).ShouldBe(whole ? Height(plain) : Math.Max(storedPt ?? 0.0, low[1] - low[0]), 0.2, "the row of hashes stays as high as it is stored");
+
+        static IrRect Drawn(IReadOnlyList<IrOp> ops) => CellOps.Bounds([.. ops.OfType<IrFillPathOp>()]);
+        static double[] Baselines(IReadOnlyList<IrOp> ops) => [.. ops.OfType<IrTextOp>().Select(static op => op.YBaselinePt)];
+    }
+
+    [Theory]
+    [InlineData("a\nb\nc", 0, 12.0, true)]
+    [InlineData("a\nb\nc", 0, null, true)]
+    [InlineData("Total amount", 45, 12.0, true)]
+    [InlineData("a", 0, 12.0, false)]
+    public void Such_a_year_is_whole_too_where_another_cell_makes_the_row_high_enough(string beside, int turned, double? storedPt, bool whole)
+    {
+        Sheet sheet = Of(
+            [PlainRow(1, Number("A1", 2019), TestSheets.Text("B1", beside, style: 1)) with { HeightPt = storedPt }],
+            columns: [TestSheets.ColumnsOfWidth(1, 2, 9)]);
+        CellFormat upright = Leaning(turned, wraps: turned == 0);
+
+        FirstCell(Leaning(45, wraps: true)).Equals(FirstCell(Leaning(45, wraps: false))).ShouldBe(whole);
+
+        IrRect FirstCell(CellFormat format) =>
+            CellOps.Bounds([Ops(sheet, Styles([format, upright])).OfType<IrFillPathOp>().First()]);
+    }
+
+    [Fact]
+    public void In_a_merged_range_such_a_year_has_the_height_of_the_range()
+    {
+        // Also in a row that stores a height for another heading.
+        Sheet sheet = Of(
+            [
+                PlainRow(1, Number("A1", 2019), TestSheets.Text("B1", "Region")) with { HeightPt = 20.0 },
+                RowOfHeight(2, 40.0),
+            ],
+            columns: [TestSheets.ColumnsOfWidth(1, 2, 9)],
+            merges: [Range("A1", "A2")]);
+
+        Year(wraps: true).ShouldBe(Year(wraps: false));
+
+        IrRect Year(bool wraps) =>
+            CellOps.Bounds([Ops(sheet, Styles([Leaning(45, wraps)])).OfType<IrFillPathOp>().First()]) with { Y = 0.0 };
+    }
+
+    [Theory]
+    [InlineData(45, null, true)]
+    [InlineData(45, 60.0, false)]
+    [InlineData(90, null, false)]
+    public void Such_a_year_beside_a_heading_that_Excel_divides_has_the_height_the_row_stores(int heading, double? storedPt, bool hashes)
+    {
+        // At a slant the row stays as low as it is, although here it is as high as the heading is long. How high the lines of a
+        // heading at a right angle make the row is not known, and the year stays.
+        Sheet sheet = Of(
+            [PlainRow(1, Number("A1", 2019), TestSheets.Text("B1", "a longer heading that wraps", style: 1)) with { HeightPt = storedPt }],
+            columns: [TestSheets.ColumnsOfWidth(1, 2, 9)]);
+
+        StyleTable Headed(bool wraps) => Styles([Leaning(45, wraps), Leaning(heading, wraps: true)]);
+        IrRect year = CellOps.Bounds([Ops(sheet, Headed(wraps: true)).OfType<IrFillPathOp>().First()]);
+
+        (year != CellOps.Bounds([Ops(sheet, Headed(wraps: false)).OfType<IrFillPathOp>().First()])).ShouldBe(hashes);
+    }
+
+    [Theory]
+    [InlineData(45, "Region", 33.0, true)]
+    [InlineData(45, "Region", 36.0, false)]
+    [InlineData(30, "Total amount", 40.0, true)]
+    [InlineData(30, "Total amount", 45.0, false)]
+    [InlineData(135, "Total amount", 55.0, true)]
+    [InlineData(135, "Total amount", 60.0, false)]
+    [InlineData(90, "Region", 12.0, true)]
+    [InlineData(90, "Region", 30.0, true)]
+    [InlineData(90, "Region", 36.0, false)]
+    [InlineData(180, "Total amount", 60.0, true)]
+    [InlineData(180, "Total amount", 70.0, false)]
+    public void A_turned_text_that_wraps_is_reported_where_the_height_its_row_stores_has_no_room_for_it(int rotation, string text, double storedPt, bool divided)
+    {
+        IsDivided(rotation, PlainRow(1, TestSheets.Text("A1", text)) with { HeightPt = storedPt }).ShouldBe(divided);
+    }
+
+    [Theory]
+    [InlineData(90, null, null, true)]
+    [InlineData(90, null, 15.0, true)]
+    [InlineData(90, null, 20.0, false)]
+    [InlineData(180, null, 20.0, false)]
+    [InlineData(90, 15.0, 20.0, false)]
+    [InlineData(90, 15.0, null, true)]
+    [InlineData(90, 12.0, 20.0, true)]
+    [InlineData(45, null, 20.0, true)]
+    public void At_a_right_angle_a_row_without_a_height_has_room_as_soon_as_another_row_stores_one(int rotation, double? ownPt, double? otherPt, bool divided)
+    {
+        // A height other than the sheet's default one, in an empty row too, and whether or not it is fixed.
+        foreach (bool isFixed in new[] { false, true })
+        {
+            IsDivided(
+                rotation,
+                PlainRow(1, TestSheets.Text("A1", "Comments")) with { HeightPt = ownPt },
+                PlainRow(2) with { HeightPt = otherPt, CustomHeight = isFixed }).ShouldBe(divided);
+        }
+    }
+
+    private static bool IsDivided(int rotation, params Row[] rows) => Report(
+        Of(rows, columns: [TestSheets.ColumnsOfWidth(1, 1, 9)], format: SheetFormat.Unspecified with { DefaultRowHeightPt = 15.0 }),
+        Table(Leaning(rotation, wraps: true), numberFormats: null)).Feature(Features.F_LAY_Wrap, FeatureStatus.Approximated) is not null;
 
     [Theory]
     [InlineData(90, 9)]
@@ -1134,18 +1263,33 @@ public sealed class CellContentLayoutTests
         First(HorizontalAlignment.CenterContinuous).X.ShouldBe(First(HorizontalAlignment.Center).X, 0.01);
     }
 
-    [Fact]
-    public void An_accounting_underline_of_a_turned_text_begins_where_the_text_does()
+    [Theory]
+    [InlineData(90, 20)]
+    [InlineData(90, 60)]
+    [InlineData(180, 60)]
+    [InlineData(45, 60)]
+    [InlineData(165, 60)]
+    public void An_accounting_underline_of_a_turned_text_is_as_long_as_the_text(int rotation, int width)
     {
-        // Upwards from the foot of the cell, with the indent at the side.
-        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90, Indent = IndentUnits } };
-        Sheet sheet = Of([RowOfHeight(1, 150.0, TestSheets.Text("A1", "heading"))], columns: [TestSheets.ColumnsOfWidth(1, 1, 20)]);
+        // However wide the column is: at a right angle the line runs along the row, and would go on through the rows above. The
+        // indent is at the side.
+        CellFormat format = Xf() with { Alignment = CellAlignment.Default with { TextRotation = rotation, Indent = IndentUnits } };
+        Sheet sheet = Of([RowOfHeight(1, 60.0, TestSheets.Text("A1", "heading"))], columns: [TestSheets.ColumnsOfWidth(1, 1, width)]);
 
-        IReadOnlyList<IrRect> drawn =
-            [.. Ops(sheet, Decorated(format, UnderlineKind.SingleAccounting)).OfType<IrFillPathOp>().Select(static op => CellOps.Bounds([op]))];
+        IrRect accounting = Line(UnderlineKind.SingleAccounting);
+        IrRect usual = Line(UnderlineKind.Single);
 
-        drawn.Count.ShouldBe(2, "the letters and the line");
-        (drawn[1].Y + drawn[1].H).ShouldBe(drawn[0].Y + drawn[0].H, 1.5);
+        accounting.W.ShouldBe(usual.W, 0.01);
+        accounting.H.ShouldBe(usual.H, 0.01);
+        accounting.X.ShouldBe(usual.X, 2.0);
+        accounting.Y.ShouldBe(usual.Y, 2.0);
+
+        IrRect Line(UnderlineKind kind)
+        {
+            List<IrFillPathOp> drawn = [.. Ops(sheet, Decorated(format, kind)).OfType<IrFillPathOp>()];
+            drawn.Count.ShouldBe(2, "the letters and the line");
+            return CellOps.Bounds([drawn[1]]);
+        }
     }
 
     [Fact]

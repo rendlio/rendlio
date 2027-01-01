@@ -195,6 +195,12 @@ internal sealed record CellContent(
 
     /// <summary>Whether §8.7 made the text smaller than its font, so that it fits the cell.</summary>
     internal bool Shrunk { get; init; }
+
+    /// <summary>
+    /// For a turned cell that is measured to fit its row: whether what it holds has room in the height of the row, a number
+    /// without becoming hashes and a text without being divided in Excel.
+    /// </summary>
+    internal bool FitsItsRow { get; init; }
 }
 
 /// <summary>From where to where a text covers its row, in the coordinates of its cell.</summary>
@@ -729,7 +735,15 @@ internal sealed class CellContentLayout
         return alignment.AngleDegrees is int angle && angle != 0 ? angle : null;
     }
 
-    /// <summary>Whether a cell wraps at an angle other than a right one: Excel never makes a row higher for it (measured).</summary>
+    /// <summary>Whether a turned cell is laid out in the height its row has without it: at a slant whatever it holds, at a right angle a text (measured).</summary>
+    /// <param name="alignment">The cell's alignment.</param>
+    /// <param name="value">What it holds.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool TurnsIntoLines(CellAlignment alignment, ModelValue value) =>
+        value is not ModelValue.Blank
+        && (WrapsAtASlant(alignment) || (value is ModelValue.Text && AngledRotation(alignment) is 90 or -90 && AsksForLines(alignment)));
+
+    /// <summary>Whether a cell wraps at an angle other than a right one.</summary>
     /// <param name="alignment">The cell's alignment.</param>
     /// <returns>Whether it does.</returns>
     internal static bool WrapsAtASlant(CellAlignment alignment) =>
@@ -935,10 +949,11 @@ internal sealed class CellContentLayout
 
         int? angle = AngledRotation(alignment);
         double Advance(Rune character) => printed.WidthPt([CellFonts.Run(character.ToString(), font, display.ColorOverride, props: null)]);
+        bool? fitsAsNumber = null;
         if (hashes && !alignment.IsStacked)
         {
             NumberRoom room = angle is int turned
-                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
+                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, RoomOf(site)?.NumberPt ?? site.HeightPt, turned, site.Scale)
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
@@ -946,6 +961,7 @@ internal sealed class CellContentLayout
             bool one = typed && display.IsGeneralCharacter;
             double stepsPt = angle is null ? indentPt : 0.0;
             bool holds = segments is not [OutFill { Ch: '#' }] && room.Holds(segments, stepsPt, Advance);
+            fitsAsNumber = holds;
             bool centred = false;
 
             // FS-04 §5.10: a value of one character beside an icon stays, in the place of the `#`.
@@ -1369,9 +1385,23 @@ internal sealed class CellContentLayout
         // (RotatedBlock.ContentHeightPt) rather than a second reading of step 2.
         double? rotatedHeightPt = null;
         RotatedPlacement? turn = null;
+        bool inOtherLines = false;
         if (AngledRotation(alignment) is int theta)
         {
             rotatedHeightPt = RotatedBlock.Of(widestLinePt, blockHeight, theta).HeightPt;
+
+            // Excel divides a turned text that wraps from a little before it is as high as its row.
+            inOtherLines = AsksForLines(alignment)
+                && pieces.Lines().Any(static line => line.Runs.Sum(static run => run.Text.Length) > 1)
+                && rotatedHeightPt > (RoomOf(site)?.TextPt ?? site.HeightPt) - TurnedLineEndPt;
+            if (!_draws)
+            {
+                return new CellContent([], Clip: null, pieces.LineCount, rotatedHeightPt, StackedHeightPt: null)
+                {
+                    FitsItsRow = fitsAsNumber ?? !inOtherLines,
+                };
+            }
+
             var block = RotatedBlock.Of(standsForPt, blockHeight, theta);
             double boxLeft = RotatedBoxLeft(horizontal, innerLeft, innerWidth, allowedWidth, block.WidthPt, indentPt);
             double boxTop = ContentGeometry.BlockTop(vertical, innerTop, innerHeight, block.HeightPt);
@@ -1425,9 +1455,11 @@ internal sealed class CellContentLayout
         ReportLineBreak(pieces, loneUnitSpill, record);
 
         // FS-06 §8, over the placements §8.2 has just settled: each run's text ops, then its rules.
+        // An accounting underline of a turned text is as long as the text, however wide the column is (measured).
+        var written = new ContentBox(contentLeft, contentRight - contentLeft);
         ContentBox ruled = pieces.Decorated && upright
-            ? UnderlinedBox(segments, display, filled, horizontal, new ContentBox(contentLeft, contentRight - contentLeft), site.WidthPt, margins, pixelPt, takenPt - besidePt, indentPt, advances)
-            : ContentSpanOf(across, inner, indentPt);
+            ? UnderlinedBox(segments, display, filled, horizontal, written, site.WidthPt, margins, pixelPt, takenPt - besidePt, indentPt, advances)
+            : written;
         if (ruled.WidthPt > 0.0
             && pieces.Decorations.Any(static line => line.Any(static run => run.Underline is UnderlineKind.SingleAccounting or UnderlineKind.DoubleAccounting)))
         {
@@ -1476,11 +1508,8 @@ internal sealed class CellContentLayout
         // and the accounting kinds span the content box, which is inside the inner box by
         // construction (ContentSpanOf).
         //
-        // **That last clause is the one a rotation destroys**, which is why the turned arm cannot
-        // reuse this reasoning: "inside the inner box" stops implying "inside the cell" the moment
-        // the ink is turned about a corner of that box, so an accounting rule spanning a wide
-        // column swings out of the cell while the text it decorates stays well inside. The turned
-        // arm therefore measures the ops (DrawnBlock) rather than the text extremes above.
+        // The turned arm measures the ops (DrawnBlock) instead: what stands below the block of an
+        // upright text stands beside that of a turned one, where the next column begins.
         //
         // For a flattened angled cell it is the TURNED extremes instead — §8.10's own scope sentence
         // covers "the fillPath ops of rotated text", and those ops sit where step 3's transform put
@@ -1530,9 +1559,6 @@ internal sealed class CellContentLayout
         IrRect? clip = fits ? null : allowed;
         if (angle is int leaning)
         {
-            bool inOtherLines = AsksForLines(alignment)
-                && pieces.Lines().Any(static line => line.Runs.Sum(static run => run.Text.Length) > 1)
-                && rotatedHeightPt > DividedFromPt(site);
             ReportTurned(fits ? [] : content, innerLeft, allowedWidth, site, leaning, drawnLines, inOtherLines, record);
         }
 
@@ -1571,17 +1597,11 @@ internal sealed class CellContentLayout
         }
     }
 
-    /// <summary>From which height on Excel divides a turned text that wraps: a little before it is as high as its row.</summary>
+    /// <summary>The height in which a row that fits itself lays out a turned cell that wraps (§8.6).</summary>
     /// <param name="site">The cell.</param>
-    /// <returns>The height in points.</returns>
-    /// <remarks>
-    /// A row that fits itself is only as high in Excel as what is not divided makes it; here it is as high as the text.
-    /// </remarks>
-    private static double DividedFromPt(CellSite site)
-    {
-        double? otherwisePt = site.Merge is null ? site.Grid.HeightWithoutTurnedLinesOf?.Invoke(site.Row.Index1) : null;
-        return Math.Min(site.HeightPt, otherwisePt ?? site.HeightPt) - TurnedLineEndPt;
-    }
+    /// <returns>The height, or <see langword="null"/> where it is the one the cell is drawn in.</returns>
+    private static TurnedRoom? RoomOf(CellSite site) =>
+        site.Merge is null && TurnsIntoLines(site.Format.Alignment, site.Cell.Value) ? site.Grid.TurnedRoomOf?.Invoke(site.Row.Index1) : null;
 
     /// <summary>§8.6's entries for one angled cell: drawn as Excel does, or otherwise.</summary>
     /// <param name="cut">The cell's ops where some of them leave what the page shows, else none.</param>
@@ -1642,25 +1662,11 @@ internal sealed class CellContentLayout
     /// <para>
     /// <b>One thing reaches past the text.</b> The text's own extremes are
     /// <c>contentLeft</c>…<c>contentRight</c> by §8.3's block height, and they are what the upright arm
-    /// measures. FS-06 §8's accounting rules are not inside them:
-    /// <c>singleAccounting</c>/<c>doubleAccounting</c> span the <em>content box</em>
-    /// (<see cref="ContentSpanOf"/> — the inner box less indent) and not the run they decorate, so
-    /// on a short word in a wide column the rect runs far past <c>contentRight</c>. Upright that is
-    /// harmless, the content box being inside the inner box by construction; turned it is not, and
-    /// the rect is emitted as a <c>fillPath</c> like everything else.
+    /// measures. The second line of a <c>doubleAccounting</c> underline (FS-06 §8) stands below them, and a
+    /// turn puts it beside the cell.
     /// </para>
     /// <para>
-    /// <b>Read off the rects that were emitted, never off <see cref="ContentSpanOf"/>.</b> An
-    /// undecorated cell emits no rect and must keep the text's own extremes: widening every angled
-    /// cell to the content box would put §8.10's wrapper on cells that need none — <c>rotation-45</c>
-    /// among them — and move committed goldens for a decoration that is not there. Walking
-    /// <paramref name="ops"/> is conditional by construction.
-    /// </para>
-    /// <para>
-    /// The vertical union is taken for the same reason and costs the same: §8's rules sit inside the
-    /// block's line box under every kind this pass emits today, so the union is <c>hB</c> in
-    /// practice — but that is a fact about the current geometry rather than a rule either document
-    /// states, and a reading of it that turns out wrong should widen a rect and not escape a clip.
+    /// <b>Read off the rects that were emitted.</b> An undecorated cell emits no rect and keeps the text's own extremes.
     /// </para>
     /// </remarks>
     private static IrRect DrawnBlock(

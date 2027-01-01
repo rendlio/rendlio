@@ -120,10 +120,10 @@ public sealed record SheetGrid(
     internal Func<int, double>? BaselineOf { get; init; }
 
     /// <summary>
-    /// How high a row that fits itself would be if none of its turned texts wrapped into it, in points at 100 %;
-    /// <see langword="null"/> for a row whose height the workbook fixes, and where nothing asks.
+    /// The height in which a row that fits itself lays out what is turned and wraps (§8.6); <see langword="null"/> for a
+    /// row whose height the workbook fixes, and where nothing asks.
     /// </summary>
-    internal Func<int, double?>? HeightWithoutTurnedLinesOf { get; init; }
+    internal Func<int, TurnedRoom?>? TurnedRoomOf { get; init; }
 
     /// <summary>
     /// The next shown column on either side of another, for the texts that run on over hidden ones;

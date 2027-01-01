@@ -13,6 +13,14 @@ namespace Rendlio.Layout;
 /// <param name="Divided">Whether it is a turned text that Excel divides into lines rather than give it this height (§8.6).</param>
 internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool OnBaseline, bool Divided = false);
 
+/// <summary>The height in which a row that fits itself lays out what is turned and wraps, in points at 100 % (FS-03 §8.6).</summary>
+/// <param name="TextPt">For a text: one that asks for more is divided in Excel.</param>
+/// <param name="NumberPt">
+/// For a number, a date, a boolean or an error at a slant. Beside a text at a right angle that Excel divides it is the height
+/// the row has here: how high the lines of that text make it in Excel is not known.
+/// </param>
+internal readonly record struct TurnedRoom(double TextPt, double NumberPt);
+
 /// <summary>FS-03 §3.2's per-cell measurement, as <see cref="RowAutoHeight"/> consumes it.</summary>
 /// <remarks>
 /// An interface because §3.2 runs while the grid is built and §8 per page, after pagination; the seam is
@@ -31,8 +39,13 @@ internal interface IAutoHeightCells
     public ExcelLine? Line(int fontId, ReportLocation? drawnAt);
 
     /// <summary>The text of one cell that may need more than one line of its font, or turns it.</summary>
-    /// <param name="site">The cell with the row's format and the column's width.</param>
-    /// <returns>What it asks for, or <see langword="null"/> when one line of its font is all.</returns>
+    /// <param name="site">
+    /// The cell with the row's format and the column's width, and for one that is turned and wraps the height the row has for it.
+    /// </param>
+    /// <returns>
+    /// What it asks for, or <see langword="null"/> when one line of its font is all, and for a value at a slant that wraps
+    /// and has no room in that height.
+    /// </returns>
     public AutoHeightCell? Of(CellSite site);
 }
 
@@ -62,7 +75,8 @@ internal sealed class NoAutoHeightCells : IAutoHeightCells
 /// <para>
 /// <b>A stored height is only kept where <c>@customHeight</c> says so.</b> Excel fits every other row anew
 /// on open, larger or smaller, whatever <c>row/@ht</c> says and whichever program wrote the file. So the
-/// stored number is not a minimum here either.
+/// stored number is not a minimum here either. Only what is turned and wraps is laid out in it first: what has no
+/// room there is divided, or becomes hashes and leaves the row as high as it is stored.
 /// </para>
 /// <para>
 /// <b>Every column takes part, not only those with text.</b> A row is as high as the tallest font any of its
@@ -94,14 +108,14 @@ internal sealed class RowAutoHeight
     private readonly ErrorDisplay _errors;
     private readonly PrintedGrid _printed;
     private readonly ReportBuilder _report;
-    private readonly Dictionary<int, double> _heights = [];
-    private readonly Dictionary<int, double> _heightsWithoutTurnedLines = [];
+    private readonly Dictionary<int, FittedRow> _rows = [];
     private readonly Dictionary<int, double> _baselines = [];
     private readonly Dictionary<int, AutoHeightCell> _lines = [];
     private readonly Dictionary<int, ReportLocation> _drawnFonts;
     private readonly Dictionary<AutoHeightCell, List<ColumnSpan>> _columnLines = [];
     private readonly bool _defaultFormatIsInUse;
     private readonly bool _listedRowsKeepTheDefault;
+    private readonly Lazy<bool> _aRowStatesAnotherHeight;
     private SheetColumnWidths? _columns;
     private double? _emptyRowPt;
 
@@ -155,6 +169,7 @@ internal sealed class RowAutoHeight
         }
 
         _listedRowsKeepTheDefault = ListedRowsKeepTheDefault(sheet);
+        _aRowStatesAnotherHeight = new Lazy<bool>(() => sheet.Rows.Any(StatesAnotherHeight));
     }
 
     /// <summary>Whether a listed row that states no height keeps the sheet's default one, whatever is in it.</summary>
@@ -203,7 +218,7 @@ internal sealed class RowAutoHeight
                 continue;
             }
 
-            double heightPt = entry is null ? EmptyRowPt() : HeightPt(entry, grid);
+            double heightPt = entry is null ? EmptyRowPt() : Fitted(entry, grid).HeightPt;
             if (Math.Abs(heightPt - metric.HeightPt) <= LayoutConstants.Eps)
             {
                 continue;
@@ -222,30 +237,18 @@ internal sealed class RowAutoHeight
         return fitted is null ? grid : grid with { Rows = fitted };
     }
 
-    /// <summary>§8.6: how high a row that fits itself would be if none of its turned texts wrapped into it.</summary>
+    /// <summary>§8.6: the height in which a row that fits itself lays out what is turned and wraps.</summary>
     /// <param name="index">The row.</param>
     /// <param name="grid">The area's grid at 100 %.</param>
-    /// <returns>The height in points, or <see langword="null"/> for a row whose height the workbook fixes.</returns>
+    /// <returns>The height, or <see langword="null"/> for a row whose height the workbook fixes.</returns>
     /// <remarks>
-    /// Excel divides such a text rather than make its row as high as the text is long; here the row grows to the whole
-    /// text. The two heights tell a text that Excel divides from one that another cell has made room for.
+    /// Excel divides a text that asks for more rather than make its row as high as the text is long; here the row grows to
+    /// the whole text. This height tells a text that Excel divides from one that has room.
     /// </remarks>
-    internal double? HeightWithoutTurnedLinesPt(int index, SheetGrid grid)
+    internal TurnedRoom? TurnedRoomOf(int index, SheetGrid grid)
     {
         ArgumentNullException.ThrowIfNull(grid);
-
-        if (RowAt(index) is not Row entry || KeepsItsHeight(entry))
-        {
-            return null;
-        }
-
-        if (!_heightsWithoutTurnedLines.TryGetValue(index, out double heightPt))
-        {
-            heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, RowPx(entry, grid, turnedLines: false)));
-            _heightsWithoutTurnedLines.Add(index, heightPt);
-        }
-
-        return heightPt;
+        return RowAt(index) is Row entry && !KeepsItsHeight(entry) ? Fitted(entry, grid).Room : null;
     }
 
     /// <summary>Whether the workbook fixes the height of a row it lists.</summary>
@@ -334,26 +337,23 @@ internal sealed class RowAutoHeight
         return heightPt;
     }
 
-    private double HeightPt(Row entry, SheetGrid grid)
+    private FittedRow Fitted(Row entry, SheetGrid grid)
     {
         // Once per sheet, however many of its areas contain the row: the areas of one sheet cannot
         // disagree about how tall one `row` element is.
-        if (!_heights.TryGetValue(entry.Index1, out double heightPt))
+        if (!_rows.TryGetValue(entry.Index1, out FittedRow fitted))
         {
-            heightPt = _printed.FittedRowHeightPt(Math.Min(MaxRowPx, RowPx(entry, grid)));
-            _heights.Add(entry.Index1, heightPt);
+            fitted = Fit(entry, grid);
+            _rows.Add(entry.Index1, fitted);
         }
 
-        return heightPt;
+        return fitted;
     }
 
-    /// <summary>What the cells of a row ask of its height, in display pixels.</summary>
-    /// <param name="entry">The row.</param>
-    /// <param name="grid">The area's grid at 100 %.</param>
-    /// <param name="turnedLines">Whether a turned text that Excel divides asks for its whole length; without it, for a line of its font.</param>
-    private int RowPx(Row entry, SheetGrid grid, bool turnedLines = true)
+    private FittedRow Fit(Row entry, SheetGrid grid)
     {
         Tallest row = default;
+        List<(Cell Cell, CellFormat Format)>? inLines = null;
         foreach (Cell one in entry.Cells)
         {
             Cell cell = one.SavedValue is { } saved ? one with { Value = saved } : one;
@@ -372,10 +372,18 @@ internal sealed class RowAutoHeight
             bool turned = IsTurned(style);
             IReadOnlyList<RichRun>? runs = RunsOf(cell);
             bool divided = runs is not null || (cell.Value is CellValue.Text && CellContentLayout.WrapApplies(format.Alignment));
-            AutoHeightCell? asked = (turned || divided) && cell.Value is not CellValue.Blank && merge is null
-                ? Measured(entry, cell, format, grid)
-                : null;
-            if (asked is AutoHeightCell text && (turnedLines || !text.Divided))
+            AutoHeightCell? asked = null;
+            if (merge is null && CellContentLayout.TurnsIntoLines(format.Alignment, cell.Value))
+            {
+                // How that is laid out depends on the height that the rest of the row asks for.
+                (inLines ??= []).Add((cell, format));
+            }
+            else if ((turned || divided) && cell.Value is not CellValue.Blank && merge is null)
+            {
+                asked = Measured(entry, cell, format, grid);
+            }
+
+            if (asked is AutoHeightCell text)
             {
                 row.Add(text);
             }
@@ -391,10 +399,61 @@ internal sealed class RowAutoHeight
         }
 
         AddRest(ref row, entry);
-        return AtLeastDefault(row).HeightPx + entry.ThickEdges;
+        return inLines is null ? new FittedRow(HeightPt(row, entry), Room: null) : FitTurned(entry, grid, row, inLines);
     }
 
-    private AutoHeightCell? Measured(Row entry, Cell cell, CellFormat format, SheetGrid grid)
+    /// <summary>Adds what is turned and wraps: laid out in the height the row stores, or the rest of it asks for (measured).</summary>
+    /// <param name="entry">The row.</param>
+    /// <param name="grid">The area's grid at 100 %.</param>
+    /// <param name="row">What the rest of the row asks for.</param>
+    /// <param name="cells">The turned cells.</param>
+    private FittedRow FitTurned(Row entry, SheetGrid grid, Tallest row, List<(Cell Cell, CellFormat Format)> cells)
+    {
+        double storedPt = entry.HeightPt is double stored ? _printed.RowHeightPt(stored) : 0.0;
+        double roomPt = Math.Max(HeightPt(row, entry), storedPt);
+        Tallest whole = row;
+
+        // A text at a right angle has all the height it asks for where its own row states none and any other does, an empty
+        // one too.
+        double uprightPt = !StatesAnotherHeight(entry) && _aRowStatesAnotherHeight.Value ? _printed.FittedRowHeightPt(MaxRowPx) : roomPt;
+        foreach ((Cell cell, CellFormat format) in cells.Where(static cell => !CellContentLayout.WrapsAtASlant(cell.Format.Alignment)))
+        {
+            if (Measured(entry, cell, format, grid, uprightPt) is AutoHeightCell text)
+            {
+                whole.Add(text);
+                if (!text.Divided)
+                {
+                    row.Add(text);
+                }
+            }
+        }
+
+        var room = new TurnedRoom(Math.Max(roomPt, HeightPt(row, entry)), Math.Max(roomPt, HeightPt(whole, entry)));
+        bool keeps = false;
+        foreach ((Cell cell, CellFormat format) in cells.Where(static cell => CellContentLayout.WrapsAtASlant(cell.Format.Alignment)))
+        {
+            // A number that has room only beside a divided text at a right angle asks for no more height than that text.
+            if (Measured(entry, cell, format, grid, room.TextPt) is AutoHeightCell text)
+            {
+                whole.Add(text);
+            }
+            else
+            {
+                keeps = true;
+            }
+        }
+
+        return new FittedRow(Math.Max(HeightPt(whole, entry), keeps ? storedPt : 0.0), room);
+    }
+
+    private double HeightPt(Tallest row, Row entry) =>
+        _printed.FittedRowHeightPt(Math.Min(MaxRowPx, AtLeastDefault(row).HeightPx + entry.ThickEdges));
+
+    /// <summary>Whether a row stores a height other than the one its sheet gives every row.</summary>
+    private bool StatesAnotherHeight(Row row) =>
+        row.HeightPt is double own && !(_sheet.Format.DefaultRowHeightPt is double usual && Math.Abs(own - usual) <= LayoutConstants.Eps);
+
+    private AutoHeightCell? Measured(Row entry, Cell cell, CellFormat format, SheetGrid grid, double? roomPt = null)
     {
         _columns ??= new SheetColumnWidths(_sheet, _printed);
         ColMetric column = _columns.At(cell.Ref.Col1);
@@ -407,7 +466,7 @@ internal sealed class RowAutoHeight
             cell,
             format,
             column.WidthPt,
-            grid.DefaultRowHeightPt,
+            roomPt ?? grid.DefaultRowHeightPt,
             cell.Ref.Col1,
             cell.Ref.Col1,
             grid with
@@ -537,6 +596,9 @@ internal sealed class RowAutoHeight
         ReportLocation.ForCell(
             _sheet.Name,
             $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
+
+    /// <summary>The height of a row that fits itself, in points, and the one in which it lays out what is turned and wraps.</summary>
+    private readonly record struct FittedRow(double HeightPt, TurnedRoom? Room);
 
     /// <summary>The running maximum: the highest ascent and the deepest descent on the baseline, and the rest.</summary>
     private struct Tallest

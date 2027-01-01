@@ -118,13 +118,14 @@ public sealed class RowAutoSeamContractTests
         cells.Of(turned with { Cell = turned.Cell with { Value = new CellValue.Number(1234567) } })
             .ShouldNotBeNull().HeightPx.ShouldBeInRange(heightPx - 1, heightPx);
 
-        // Where the cell wraps, only at a right angle and stacked: at a slant the row stays low and the number is hashes.
+        // Where the cell wraps, at a slant only if the row has the room without it: else the number is hashes.
         CellSite wraps = turned with
         {
             Cell = turned.Cell with { Value = new CellValue.Number(1234567) },
             Format = turned.Format with { Alignment = turned.Format.Alignment with { WrapText = true } },
         };
-        (cells.Of(wraps) is null).ShouldBe(rotation is not (90 or 180 or CellAlignment.StackedRotation));
+        (cells.Of(wraps with { HeightPt = 15.0 }) is null).ShouldBe(rotation is not (90 or 180 or CellAlignment.StackedRotation));
+        cells.Of(wraps with { HeightPt = 60.0 }).ShouldNotBeNull().HeightPx.ShouldBeInRange(heightPx - 1, heightPx);
         cells.Of(plain with { Cell = plain.Cell with { Value = new CellValue.Number(1234567) } })
             .ShouldBeNull("an upright number asks for no more than a line of its font");
     }

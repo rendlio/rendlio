@@ -50,10 +50,9 @@ namespace Rendlio.Layout.Tests;
 /// <see cref="An_underlined_angled_cell_turns_its_rule_with_the_block_rather_than_across_it"/>
 /// discriminates the reading from both alternatives the row names.</description></item>
 /// <item><description><b>Step 4's clip, on the cell whose ink reaches past step 2's box.</b>
-/// §8.10's turned arm measures what the cell <em>draws</em>, and FS-06 §8's <b>accounting</b> underlines
-/// make that wider than <c>w′ × h′</c>: they span the content box rather than the run. Upright such a rule
-/// cannot leave the cell, so it is a question only a turn asks, and neither committed fixture holds it.
-/// <see cref="The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover"/> is the one,
+/// §8.10's turned arm measures what the cell <em>draws</em>, and the second line of a <b>double accounting</b>
+/// underline stands outside <c>w′ × h′</c>. Neither committed fixture holds it.
+/// <see cref="The_wrapper_measures_a_rule_the_turned_text_block_does_not_cover"/> is the one,
 /// with the undecorated twin as its control.</description></item>
 /// </list>
 /// <para>
@@ -70,10 +69,7 @@ public sealed class RotationCellPassTests
     /// <summary>Four default rows, so nothing here is clipped for being too tall.</summary>
     private const double HeightPt = 60.0;
 
-    /// <summary>
-    /// A column far wider than <see cref="ShortWord"/>'s advance — so an <em>accounting</em> rule,
-    /// which spans the content box and not the run, reaches well past the block it decorates.
-    /// </summary>
+    /// <summary>A column far wider than <see cref="ShortWord"/>'s advance.</summary>
     private const double WideColumnPt = 200.0;
 
     /// <summary>The angle these cells state — <c>@textRotation="45"</c>.</summary>
@@ -370,69 +366,29 @@ public sealed class RotationCellPassTests
     }
 
     [Fact]
-    public void The_wrapper_measures_an_accounting_rule_the_turned_text_block_does_not_cover()
+    public void The_wrapper_measures_a_rule_the_turned_text_block_does_not_cover()
     {
-        // §8.10 must measure what is DRAWN, and FS-06 §8's two ACCOUNTING underline kinds are drawn without
-        // spanning the run they belong to. `AccountingXPt`/`AccountingWidthPt` span the CONTENT BOX
-        // — the whole inner box less indent, independent of how wide the text is — so a short word
-        // in a wide column carries a rule reaching far past the text block's own extremes. Turned,
-        // its far end swings clean out of the cell.
-        //
-        // Upright that rule could never leave the cell: the content box is inside the inner box by
-        // construction, which is exactly why the upright arm of the fits-check ignores decorations
-        // and says so at its own line. **That reasoning does not survive a rotation** — "inside the
-        // inner box" stops implying "inside the cell" once the ink is turned about a corner of it —
-        // and this is the cell that shows the difference.
+        // §8.10 must measure what is DRAWN. The second line of a double accounting underline stands below the line box of its
+        // text; turned by 90 degrees that is beyond the edge of the column a text stands at.
+        CellFormat turned = Xf() with { Alignment = CellAlignment.Default with { TextRotation = 90 } };
         Laid laid = Lay(
             TestSheets.Text("A1", ShortWord),
-            Rotated(HorizontalAlignment.General),
-            Accounting,
+            turned,
+            FontRecord.Default with { Underline = UnderlineKind.DoubleAccounting },
             colWidthPt: WideColumnPt);
 
-        // (a) The rule really is an accounting one, drawn, and reaching past the text. Read off the
-        // upright twin, where the rect and the run are both still in the IR to be compared.
-        Laid upright = Lay(
-            TestSheets.Text("A1", ShortWord),
-            Aligned(HorizontalAlignment.General),
-            Accounting,
-            colWidthPt: WideColumnPt);
-
-        IrFillRectOp rule = upright.Content.Ops.OfType<IrFillRectOp>().ToList().ShouldHaveSingleItem();
-        IrTextOp run = upright.Content.Ops.OfType<IrTextOp>().ToList().ShouldHaveSingleItem();
-        rule.Rect.X.ShouldBeLessThan(run.XPt + Advance(run));
-        (rule.Rect.X + rule.Rect.W).ShouldBeGreaterThan(
-            run.XPt + Advance(run) + LayoutConstants.Eps,
-            "an accounting rule spans the content box, so it must overrun the run it decorates");
-
-        // (b) The turned TEXT block on its own fits this cell on both axes — so a pass measuring
-        // only that block reports a fit, which is the defect. At θ = 45 the box is square.
-        var textBlock = RotatedBlock.Of(Advance(run), laid.LineHeightPt, Rotation);
-        textBlock.HeightPt.ShouldBeLessThan(HeightPt - LayoutConstants.Eps);
-        textBlock.WidthPt.ShouldBeLessThan(ContentGeometry.InnerWidth(WideColumnPt) - LayoutConstants.Eps);
-
-        // The claim. §8.10's wrapper is applied, because the rule is part of what this cell draws.
         laid.Content.Clip.ShouldNotBeNull();
 
-        // And it is load-bearing: the turned ink genuinely leaves the cell rect, so without the
-        // wrapper this paints over a neighbouring row. The clip is a separate op and moves no path
-        // coordinate, which is why the overhang has to be asserted separately from the clip.
+        // And it is load-bearing: without the wrapper the line paints over the neighbouring column.
         IrRect ink = CellOps.Bounds(CellOps.Paths(laid.Content));
-        (ink.Y < -LayoutConstants.Eps || ink.Y + ink.H > HeightPt + LayoutConstants.Eps
-            || ink.X < -LayoutConstants.Eps
-            || ink.X + ink.W > ContentGeometry.InnerWidth(WideColumnPt) + LayoutConstants.Eps)
-            .ShouldBeTrue($"the turned rule must leave the cell; ink was {ink.X},{ink.Y} {ink.W}x{ink.H}");
+        (ink.X + ink.W).ShouldBeGreaterThan(WideColumnPt);
 
-        // (c) The control that keeps this about the DECORATION and not about the column: the same
-        // word at the same angle in the same wide cell with no underline draws one path, fits, and
-        // takes no wrapper. So a pass that measured the content box unconditionally — the trap in
-        // the obvious fix — would be red here and green above.
-        Laid bare = Lay(
-            TestSheets.Text("A1", ShortWord),
-            Rotated(HorizontalAlignment.General),
-            colWidthPt: WideColumnPt);
-
-        CellOps.Paths(bare.Content).ShouldHaveSingleItem();
-        bare.Content.Clip.ShouldBeNull();
+        // The line alone does that: the same word without it fits, and so does one under a single line, which is no longer
+        // than the word however wide the column is.
+        Lay(TestSheets.Text("A1", ShortWord), turned, colWidthPt: WideColumnPt).Content.Clip.ShouldBeNull();
+        Laid single = Lay(TestSheets.Text("A1", ShortWord), turned, Accounting, colWidthPt: WideColumnPt);
+        CellOps.Paths(single.Content).Count.ShouldBe(2, "the word and its line");
+        single.Content.Clip.ShouldBeNull();
     }
 
     [Fact]
