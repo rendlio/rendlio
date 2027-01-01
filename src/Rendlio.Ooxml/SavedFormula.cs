@@ -1,3 +1,5 @@
+using Rendlio.Model;
+
 namespace Rendlio.Ooxml;
 
 /// <summary>What the text of a formula says about the value that was saved with it (FS-11 §2.4).</summary>
@@ -60,7 +62,7 @@ internal static class SavedFormula
 
                 // [1]Sheet1!A1 is another workbook, Table1[1] the column of a table.
                 case '[':
-                    if (brackets == 0 && (at == 0 || !BelongsToAName(formula[at - 1])))
+                    if (brackets == 0 && (at == 0 || !FormulaText.BelongsToAName(formula[at - 1])))
                     {
                         found |= NamesAWorkbook(formula, at);
                     }
@@ -123,7 +125,7 @@ internal static class SavedFormula
                 // Excel marks a function that is younger than the file format. MYRAND( and X.RAND( are other ones.
                 ReadOnlySpan<char> rest = before[..^function.Length];
                 if (rest.IsEmpty
-                    || !BelongsToAName(rest[^1])
+                    || !FormulaText.BelongsToAName(rest[^1])
                     || rest.EndsWith("_xlfn.", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
@@ -133,7 +135,4 @@ internal static class SavedFormula
 
         return false;
     }
-
-    private static bool BelongsToAName(char character) =>
-        character is '_' or '.' or '\\' || char.IsLetterOrDigit(character);
 }

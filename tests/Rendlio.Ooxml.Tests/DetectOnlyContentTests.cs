@@ -436,6 +436,7 @@ public sealed class DetectOnlyContentTests
     [InlineData("MY.HYPERLINK(B1)", false)]
     [InlineData("\\HYPERLINK(B1)", false)]
     [InlineData("A1HYPERLINK(B1)", false)]
+    [InlineData("m²HYPERLINK(B1)", false)]
 
     // The word in a text.
     [InlineData("SUBSTITUTE(B1,\"hyperlink\",\"x\")", false)]

@@ -278,6 +278,9 @@ internal sealed class PrintAreaFormula
         return value;
     }
 
+    /// <summary>A number, a text, a call, a reference or a name, or what stands in parentheses.</summary>
+    /// <param name="at">The place in the formula.</param>
+    /// <param name="sheet">The sheet of the cells before the colon, which holds for <c>$B$4</c> and not for a name.</param>
     private Value Term(Cursor at, string? sheet)
     {
         if (!Charge(1))
@@ -306,10 +309,11 @@ internal sealed class PrintAreaFormula
             return at.Fail();
         }
 
+        string? written = null;
         if (at.Next == '!')
         {
             at.Take('!');
-            sheet = word;
+            sheet = written = word;
             word = at.TakeWord();
             if (word is null)
             {
@@ -325,7 +329,7 @@ internal sealed class PrintAreaFormula
             return at.TakeTablePart() is { } parts ? TablePart(word, parts) : at.Fail();
         }
 
-        return Reference(at, sheet, word) ?? Named(at, sheet, word);
+        return Reference(at, sheet, word) ?? Named(at, written, word);
     }
 
     private Value Gone(Cursor at)
@@ -370,7 +374,9 @@ internal sealed class PrintAreaFormula
     private Value? Reference(Cursor at, string? sheet, string word)
     {
         A1TokenKind kind = A1Reference.TryParse(word.ToUpperInvariant(), out int column, out int row);
-        if (kind == A1TokenKind.None)
+
+        // A column or a row alone is a word like any other: TAX is a name, and a column.
+        if (kind == A1TokenKind.None || (kind != A1TokenKind.Cell && at.Next != ':'))
         {
             return null;
         }
@@ -379,7 +385,7 @@ internal sealed class PrintAreaFormula
         string? on = sheet ?? (at.InName ? null : at.Sheet?.Name);
         if (on is null || NamedSheet(on) is null)
         {
-            return at.Next == ':' && kind != A1TokenKind.Cell ? at.Fail() : on is null && at.InName ? default(Value) : Value.Error;
+            return kind != A1TokenKind.Cell ? at.Fail() : on is null && at.InName ? default(Value) : Value.Error;
         }
 
         if (kind == A1TokenKind.Cell)
@@ -387,12 +393,6 @@ internal sealed class PrintAreaFormula
             // Without its $ a reference in a name moves with the cell that is selected, but not here: a sheet prints as
             // if A1 were, whichever cell is.
             return Area(on, row, column, row, column);
-        }
-
-        // A column or a row alone is a word like any other: TAX is a name, and a column.
-        if (at.Next != ':')
-        {
-            return null;
         }
 
         at.Take(':');
@@ -1131,7 +1131,7 @@ internal sealed class PrintAreaFormula
             }
 
             SkipBlanks();
-            return Next is '(' or '\'' or '$' or '_' || char.IsLetter(Next);
+            return Next is '(' or '\'' or '$' || FormulaText.BelongsToAName(Next);
         }
 
         internal string? TakeText()
@@ -1189,7 +1189,7 @@ internal sealed class PrintAreaFormula
         internal string? TakeWord()
         {
             int from = _at;
-            while (Next is '$' or '_' or '.' or '\\' or '?' || char.IsLetterOrDigit(Next))
+            while (Next == '$' || FormulaText.BelongsToAName(Next))
             {
                 _at++;
             }

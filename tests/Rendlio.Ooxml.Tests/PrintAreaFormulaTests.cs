@@ -13,9 +13,9 @@ namespace Rendlio.Ooxml.Tests;
 /// <remarks>
 /// Every row of <see cref="A_formula_gives_the_area_that_Excel_prints"/> and of
 /// <see cref="A_formula_that_gives_no_area_leaves_the_name_without_one"/> was printed by Excel 16.0.20625 on
-/// 30 December 2026; the area is read off its page. The cells: <c>A1:C40</c> hold ten times the row and 0, 1 or 2;
-/// E falls and has two equal numbers and texts behind them; F is not sorted; G holds texts and a hole; H one value of
-/// each kind; I rises; K is empty.
+/// 30 December 2026, and those with names beside a colon or in other scripts on 1 January 2027; the area is read off its
+/// page. The cells: <c>A1:C40</c> hold ten times the row and 0, 1 or 2; E falls and has two equal numbers and texts
+/// behind them; F is not sorted; G holds texts and a hole; H one value of each kind; I rises; K is empty.
 /// </remarks>
 public sealed class PrintAreaFormulaTests
 {
@@ -23,6 +23,16 @@ public sealed class PrintAreaFormulaTests
     [
         ("Global", null, "S!$A$1:$B$6"),
         ("Global_High", null, "MATCH(155,S!$A:$A)-10"),
+        ("เริ่มที่นี่", null, "S!$A$1"),
+        ("ได้", null, "S!$A:$B"),
+        ("Zeilen²", null, "S!$1:$4"),
+        ("\\Zeilen", null, "S!$1:$4"),
+        ("Höhe_m²", null, "4"),
+        ("First", null, "S!$A$1"),
+        ("Final", null, "S!$B$4"),
+        ("Final", 0, "S!$B$9"),
+        ("Own", 0, "S!$B$9"),
+        ("Tax", null, "S!$B$4"),
         ("High", null, "3"),
         ("High", 0, "7"),
         ("Deep", 0, "6"),
@@ -142,6 +152,18 @@ public sealed class PrintAreaFormulaTests
     [InlineData("(S!$A$1:$B$4,(S!$A$6:$B$7,S!$A$9:$B$9))", "A1:B4 A6:B7 A9:B9")]
     [InlineData("S!$A$3:S!$B$4:S!$A$7", "A3:B7")]
     [InlineData("Outer", "A1:B6")]
+    [InlineData("OFFSET(เริ่มที่นี่,0,0,Höhe_m²,2)", "A1:B4")]
+    [InlineData("INDIRECT(\"Zeilen²\")", "A1:XFD4")]
+    [InlineData("ได้ Zeilen²", "A1:B4")]
+    [InlineData("ได้ \\Zeilen", "A1:B4")]
+    [InlineData("First:Final", "A1:B4")]
+    [InlineData("S!$A$1:Final", "A1:B4")]
+    [InlineData("S!$A$1:S!Final", "A1:B9")]
+    [InlineData("First:S!$C$3:Final", "A1:C4")]
+    [InlineData("S!$A$1:Tax", "A1:B4")]
+    [InlineData("OFFSET(Tax,-3,-1,4,2)", "A1:B4")]
+    [InlineData("OFFSET(S!$A$1,0,0,ROW(Tax),2)", "A1:B4")]
+    [InlineData("S!$A:$B Tax", "B4:B4")]
     public void A_formula_gives_the_area_that_Excel_prints(string formula, string areas) =>
         string.Join(' ', AreasOf(formula)).ShouldBe("S!" + areas.Replace(" ", " S!", StringComparison.Ordinal));
 
@@ -178,6 +200,7 @@ public sealed class PrintAreaFormulaTests
     [InlineData("INDEX(IFERROR(S!$A$1:$B$5,1),0,0)")]
     [InlineData("INDEX(IFERROR(S!$A$1:$B$5,1),2,1)")]
     [InlineData("Copied")]
+    [InlineData("S!$A$1:Own")]
     public void A_formula_that_gives_no_area_leaves_the_name_without_one(string formula) => AreasOf(formula).ShouldBeEmpty();
 
     /// <summary>

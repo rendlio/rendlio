@@ -31,6 +31,8 @@ public sealed class SavedFormulaTests
     [InlineData("SUM(Table1[2026])", false, false)]
     [InlineData("Table1[[#This Row],[2026]]", false, false)]
     [InlineData("Table1[[2025]:[2026]]", false, false)]
+    [InlineData("SUM(बिक्री[2026])", false, false)]
+    [InlineData("SUM(Fläche_m²[2026])", false, false)]
     [InlineData("[1", false, false)]
     [InlineData("[]Sheet1!A1", false, false)]
 
@@ -42,6 +44,7 @@ public sealed class SavedFormulaTests
     [InlineData("MYRAND()", false, false)]
     [InlineData("My.NOW()", false, false)]
     [InlineData("my_cell(1)", false, false)]
+    [InlineData("m²NOW()", false, false)]
     [InlineData("Table1[RAND()]", false, false)]
     [InlineData("SUM(A1:A3)", false, false)]
     [InlineData("", false, false)]

@@ -290,6 +290,8 @@ public sealed class WorkbookCalculationTests
     [InlineData(" =([0]!sales) ", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
     [InlineData("[0]!Grown", "11 84 5 6 7 8", "11 84 5 6 7 8", "11 84 5 6 7 8")]
     [InlineData("[0]!Two", "11 84 6 7", "11 84 6 7", "11 84 6 7")]
+    [InlineData("[0]!ยอดขายที่ได้", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
+    [InlineData("[0]!Kosten_m²", "84 5 6 7 8", "84 5 6 7 8", "84 5 6 7 8")]
     [InlineData("[0]!Gone", "99", "a", "old")]
     [InlineData("[0]!Broken", "99", "a", "old")]
     [InlineData("Nowhere!Sales", "99", "a", "old")]
@@ -323,6 +325,8 @@ public sealed class WorkbookCalculationTests
             ("Sales", "S!$B$2:$B$6"),
             ("Grown", "OFFSET(S!$B$1,0,0,COUNT(S!$B$1:$B$9),1)"),
             ("Two", "S!$B$1:$B$2,S!$B$4:$B$5"),
+            ("ยอดขายที่ได้", "OFFSET(S!$B$1,1,0,5,1)"),
+            ("Kosten_m²", "S!$B$2:$B$6"),
             ("Broken", "S!#REF!"),
             ("Empty", "OFFSET(S!$B$1,0,0,0,1)"),
             ("Five", "5"),
@@ -517,6 +521,8 @@ public sealed class WorkbookCalculationTests
     [InlineData("[0]!Own", "F", "42")]
     [InlineData("Larger", "F", "84.0 kg")]
     [InlineData("[0]!Larger", "F", "84.0 kg")]
+    [InlineData("ที่ได้", "F", "84.0 kg")]
+    [InlineData("[0]!ที่ได้", "F", "84.0 kg")]
     [InlineData("OFFSET(S!$A$1,1,1)", "F", "84.0 kg")]
     [InlineData("OFFSET($A$1,1,1)", "F", "84.0 kg")]
     [InlineData("OFFSET(Nowhere!$A$1,1,1)", "F", "old")]
@@ -541,6 +547,7 @@ public sealed class WorkbookCalculationTests
     {
         const string names = """
             <definedNames><definedName name="Pay">S!$B$2</definedName><definedName name="Twice">S!$B$2*2</definedName>
+            <definedName name="ที่ได้">S!$B$2</definedName>
             <definedName name="Both">S!$B$2</definedName><definedName name="Both" localSheetId="0">S!$A$1</definedName>
             <definedName name="Own" localSheetId="0">S!$A$1</definedName><definedName name="Loose">INDIRECT("B2")</definedName>
             <definedName name="Larger">IF(S!$B$2&gt;S!$A$1,S!$B$2,S!$A$1)</definedName></definedNames>

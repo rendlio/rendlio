@@ -1,3 +1,5 @@
+using Rendlio.Model;
+
 namespace Rendlio.Layout;
 
 /// <summary>
@@ -23,13 +25,8 @@ namespace Rendlio.Layout;
 /// reported refusal rather than a silently painted threshold. FS-04 §4's fallback is itself a
 /// refusal, FS-00 §7 makes silence the defect, and a false positive costs one rule's formatting with
 /// a W2501 naming it.</para>
-/// <para><b>Which false positives are left, stated rather than argued away.</b> A name is walked
-/// past as one token, so its tail cannot be read as a reference — but only for the characters
-/// <see cref="IsTokenChar"/> lists, and FS-04 states no grammar for a defined name for this front to
-/// check against. A name written with a character outside that set has the run after it read on its
-/// own, and a run that is A1-shaped is then reported as a relative reference it is not. The cost is
-/// one refused threshold with a W2501 naming it, which is the direction above; what it is not is a
-/// silently painted one.</para>
+/// <para>A name is walked past as one token, whatever script it is written in, so that its tail is not
+/// read as a reference (<see cref="FormulaText.BelongsToAName"/>).</para>
 /// <para><b>What counts as relative is the <c>$</c> markers and not the shape.</b> Three shapes
 /// carry them — a cell (<c>['$'] col ['$'] row</c>), a column band (<c>['$'] col : ['$'] col</c>)
 /// and a row band (<c>['$'] row : ['$'] row</c>) — and each is relative unless <em>both</em> its
@@ -131,7 +128,7 @@ internal static class CfFormulaScan
     /// </remarks>
     private static bool StartsAToken(ReadOnlySpan<char> text, int at) =>
         (text[at] == '$' || char.IsAsciiLetterOrDigit(text[at]))
-        && (at == 0 || !IsTokenChar(text[at - 1]));
+        && (at == 0 || !FormulaText.BelongsToAName(text[at - 1]));
 
     /// <summary>
     /// Reads an A1 reference at <paramref name="at"/> in one of its three shapes:
@@ -205,7 +202,7 @@ internal static class CfFormulaScan
         // What follows decides whether this run WAS a reference. A '(' makes it a function name
         // (LOG10); a '!' makes it a sheet name (Sheet2!A1), whose own reference comes after it; any
         // other token character makes it the head of a longer identifier.
-        if (index < text.Length && (text[index] == '(' || text[index] == '!' || IsTokenChar(text[index])))
+        if (index < text.Length && (text[index] == '(' || text[index] == '!' || FormulaText.BelongsToAName(text[index])))
         {
             return at;
         }
@@ -262,27 +259,11 @@ internal static class CfFormulaScan
     private static int SkipToken(ReadOnlySpan<char> text, int at)
     {
         int index = at;
-        while (index < text.Length && (IsTokenChar(text[index]) || text[index] == '$'))
+        while (index < text.Length && (text[index] == '$' || FormulaText.BelongsToAName(text[index])))
         {
             index++;
         }
 
         return index > at ? index : at + 1;
     }
-
-    /// <summary>The characters that continue an identifier or a reference.</summary>
-    /// <remarks>
-    /// <para><c>$</c> is deliberately out: it is a marker rather than a continuation, so <c>$A$1</c>
-    /// can start a token while <c>A1</c> in <c>MyA1</c> cannot. <c>.</c>, <c>_</c> and <c>\</c> are
-    /// in, because a defined name is written with them and <c>Sales.Q1</c> must not read as a
-    /// reference to <c>Q1</c>.</para>
-    /// <para><b>Every letter and every digit, not the ASCII ones.</b> A non-ASCII letter that ended
-    /// a token would leave the character after it free to start one, so <c>Größe1</c> would be
-    /// walked as <c>Gr</c>, <c>ö</c>, <c>ß</c> and then <c>e1</c> — a relative reference, on an
-    /// ordinary non-English workbook, refusing the rule with a W2501 whose stated cause is false.
-    /// <see cref="char.IsLetterOrDigit(char)"/> is what keeps such a name one token; which false
-    /// positives are left is in this class's remarks.</para>
-    /// </remarks>
-    private static bool IsTokenChar(char character) =>
-        char.IsLetterOrDigit(character) || character is '_' or '.' or '\\';
 }

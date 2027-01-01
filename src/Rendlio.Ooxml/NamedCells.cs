@@ -119,9 +119,7 @@ public sealed class NamedCells
         }
 
         string name = reference[(mark + 1)..];
-        string scope = reference[..mark];
-        scope = scope is ['\'', .. var quoted, '\''] ? quoted.Replace("''", "'", StringComparison.Ordinal) : scope;
-        if (!IsName(name) || scope.Contains('('))
+        if (name.Length == 0 || !name.All(FormulaText.BelongsToAName) || SheetOf(reference[..mark]) is not { } scope)
         {
             return NoReference;
         }
@@ -158,8 +156,11 @@ public sealed class NamedCells
             : target;
     }
 
-    private static bool IsName(string text) =>
-        text.Length > 0 && text.All(static sign => char.IsLetterOrDigit(sign) || sign is '_' or '.' or '\\' or '?');
+    /// <summary>What a name stands on, or <see langword="null"/> where a formula stands before it. <c>'Report (2)'</c> is a sheet.</summary>
+    private static string? SheetOf(string scope) =>
+        scope is not ['\'', .. var quoted, '\''] ? scope.Contains('(') ? null : scope
+            : quoted.Replace("''", string.Empty, StringComparison.Ordinal).Contains('\'') ? null
+            : quoted.Replace("''", "'", StringComparison.Ordinal);
 
     private DefinedName? Find(string scope, string name, Sheet own) =>
         scope == "[0]"

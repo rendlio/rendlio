@@ -29,6 +29,8 @@ public sealed class NamedCellsTests
         ("Copied", null, "IFERROR(S!$A$1:$A$5,1)"),
         ("Counted", null, "OFFSET(S!$A$1,0,0,SUBTOTAL(2,S!$A:$A),1)"),
         ("Row", null, "Orders[[#This Row],[Amount]]"),
+        ("Tax", null, "S!$A$2:$A$7"),
+        ("AfterTax", null, "OFFSET(Tax,0,1)"),
     ];
 
     [Theory]
@@ -63,11 +65,15 @@ public sealed class NamedCellsTests
     [InlineData("[0]!Copied", 0, NameTargetKind.ValuesOfCells, "S!A1:A5")]
     [InlineData("[0]!Counted", 0, NameTargetKind.NotTold, "")]
     [InlineData("[0]!Row", 0, NameTargetKind.NotTold, "")]
+    [InlineData("[0]!Tax", 0, NameTargetKind.Cells, "S!A2:A7")]
+    [InlineData("[0]!AfterTax", 0, NameTargetKind.Cells, "S!B2:B7")]
     [InlineData("'book.xlsx'!Sales", 0, NameTargetKind.NotTold, "")]
     [InlineData("Sales", 0, NameTargetKind.NoReference, "")]
     [InlineData("OFFSET(S!$A$1,0,0,3,1)", 0, NameTargetKind.NoReference, "")]
     [InlineData("S!#REF!", 0, NameTargetKind.NoReference, "")]
     [InlineData("S!$A$1+1", 0, NameTargetKind.NoReference, "")]
+    [InlineData("'S'!$A$1+'T'!Sales", 0, NameTargetKind.NoReference, "")]
+    [InlineData("SUM(S!$A$1)+T!Sales", 0, NameTargetKind.NoReference, "")]
     [InlineData("", 0, NameTargetKind.NoReference, "")]
     public void A_chart_finds_the_cells_that_Excel_finds(string reference, int own, NameTargetKind kind, string areas)
     {
@@ -95,6 +101,67 @@ public sealed class NamedCellsTests
         WorkbookModel workbook = Workbook();
 
         Said(new NamedCells(workbook).FollowLink(link, workbook.Sheets[own])).ShouldBe((kind, areas));
+    }
+
+    /// <summary>A copy of a sheet has parentheses in its name, and a name of its own for each of the original (Excel 16.0.20625, 2027-01-01).</summary>
+    [Theory]
+    [InlineData("Report (2)", "'Report (2)'")]
+    [InlineData("It's (new)", "'It''s (new)'")]
+    [InlineData("เดือนที่ (2)", "'เดือนที่ (2)'")]
+    public void A_name_is_found_on_a_sheet_with_parentheses_in_its_name(string name, string quoted)
+    {
+        WorkbookModel workbook = Workbook();
+        workbook = workbook with { Sheets = [workbook.Sheets[0], workbook.Sheets[1] with { Name = name }] };
+        var cells = new NamedCells(workbook);
+
+        Said(cells.Follow($"{quoted}!Own", workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "T!A1:A3"));
+        Said(cells.Follow($"{quoted}!Grown", workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!A1:A5"));
+        Said(cells.Follow($"{quoted}!Nobody", workbook.Sheets[0])).ShouldBe((NameTargetKind.Nowhere, ""));
+    }
+
+    /// <summary>The name of a file can have them too, and whether it is this one is not known.</summary>
+    [Fact]
+    public void A_name_of_another_file_is_told_of()
+    {
+        WorkbookModel workbook = Workbook();
+
+        Said(new NamedCells(workbook).Follow("'Report (1).xlsx'!Sales", workbook.Sheets[0])).ShouldBe((NameTargetKind.NotTold, ""));
+    }
+
+    /// <summary>
+    /// The signs of a name that are neither letter nor digit: vowel signs, dots that are a sign of their own, <c>²</c> and
+    /// <c>€</c> (Excel 16.0.20625, 2027-01-01).
+    /// </summary>
+    [Theory]
+    [InlineData("ยอดขายที่ได้")]
+    [InlineData("महीने")]
+    [InlineData("שָׁנָה")]
+    [InlineData("Umsätze")]
+    [InlineData("Fläche_m²")]
+    [InlineData("Kosten€")]
+    [InlineData("№Menge")]
+    [InlineData("Umsatz😀")]
+    [InlineData("\\Rate?")]
+    public void A_name_is_found_in_every_script(string name)
+    {
+        WorkbookModel workbook = Workbook();
+        workbook = workbook with
+        {
+            DefinedNames =
+            [
+                .. workbook.DefinedNames,
+                new DefinedName(name, null, "OFFSET(S!$A$1,1,0,6,1)", []),
+                new DefinedName("Next", null, $"OFFSET({name},0,1)", []),
+            ],
+        };
+        var cells = new NamedCells(workbook);
+
+        Said(cells.Follow($"[0]!{name}", workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!A2:A7"));
+        Said(cells.Follow($"T!{name}", workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!A2:A7"));
+        Said(cells.Follow("[0]!Next", workbook.Sheets[0])).ShouldBe((NameTargetKind.Cells, "S!B2:B7"));
+        Said(cells.FollowLink(name, workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!A2:A7"));
+        Said(cells.FollowLink($"OFFSET({name},1,0)", workbook.Sheets[1])).ShouldBe((NameTargetKind.Cells, "S!A3:A8"));
+        Said(cells.Follow($"[0]!{name}x", workbook.Sheets[1])).ShouldBe((NameTargetKind.Nowhere, ""));
     }
 
     /// <summary>A thousand charts can ask for one name that counts a column, and all names have one allowance of steps.</summary>

@@ -24,6 +24,20 @@ public static class FormulaText
             && Outside(formula).Any(one => one.Character == '(' && EndsInTheName(formula.AsSpan(0, one.At)));
     }
 
+    /// <summary>Whether a character belongs to the name it stands in, of cells, a table, a function or a sheet.</summary>
+    /// <param name="character">A character outside of quotation marks, apostrophes and square brackets.</param>
+    /// <returns>
+    /// True for the letters and digits of ASCII, for <c>_ . \ ?</c>, and for everything that is not ASCII.
+    /// </returns>
+    /// <remarks>
+    /// <see cref="char.IsLetterOrDigit(char)"/> is too narrow: the vowel signs of Thai and Hindi are neither, and nor are
+    /// <c>²</c> and <c>€</c>. Of the 6,247 such characters below U+FFFE Excel 16.0.20625 (2027-01-01) takes 4,949 in the
+    /// name of cells. The others are not told apart here: no operator is among them, and a name that is looked up has to
+    /// stand in the workbook.
+    /// </remarks>
+    public static bool BelongsToAName(char character) =>
+        !char.IsAscii(character) || char.IsAsciiLetterOrDigit(character) || character is '_' or '.' or '\\' or '?';
+
     /// <summary>
     /// The characters outside of a text in quotation marks, a sheet name in apostrophes and a column name in
     /// square brackets, each with its place.
@@ -76,7 +90,5 @@ public static class FormulaText
     // MYHYPERLINK( and X.HYPERLINK( are other functions.
     private static bool EndsInTheName(ReadOnlySpan<char> before) =>
         before.EndsWith(Hyperlink, StringComparison.OrdinalIgnoreCase)
-        && (before.Length == Hyperlink.Length
-            || (before[^(Hyperlink.Length + 1)] is not ('_' or '.' or '\\')
-                && !char.IsLetterOrDigit(before[^(Hyperlink.Length + 1)])));
+        && (before.Length == Hyperlink.Length || !BelongsToAName(before[^(Hyperlink.Length + 1)]));
 }
