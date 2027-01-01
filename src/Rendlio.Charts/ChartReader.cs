@@ -893,7 +893,11 @@ public static class ChartReader
 
                     case "ser":
                         _checkpoints.Advance();
-                        series.Add(ReadSeries(reader, isSliced, isLine, hasMarkers: isLine && element is not "radarChart"));
+                        series.Add(ReadSeries(
+                            reader,
+                            isByPoint: isSliced || varyColors == true,
+                            isLine,
+                            hasMarkers: isLine && element is not "radarChart"));
                         return true;
 
                     case "axId":
@@ -932,10 +936,10 @@ public static class ChartReader
         }
 
         /// <summary>
-        /// §2's series. What Excel writes of a pie or a ring states no look for the series, only for its slices, and
-        /// those count for it when each of them has one (§7.1, measured).
+        /// §2's series. What Excel writes of a pie, a ring or bars coloured one by one states no look for the series, only
+        /// for its points, and those count for it when each of them has one (§7.1, measured).
         /// </summary>
-        private ChartSeries ReadSeries(XmlReader reader, bool isSliced, bool isLine, bool hasMarkers)
+        private ChartSeries ReadSeries(XmlReader reader, bool isByPoint, bool isLine, bool hasMarkers)
         {
             int idx = ChartSeries.Unstated;
             int order = ChartSeries.Unstated;
@@ -1052,10 +1056,11 @@ public static class ChartReader
                 }
             });
 
-            _bare |= !look && !(isSliced && EverySliceStatesALook(points, values?.PtCount));
+            _bare |= !look && !(isByPoint && EveryPointStatesALook(points, values?.PtCount));
 
             // A series that can have markers says what they are, or that it has none.
             _bare |= hasMarkers && marker is not ({ Symbol: "none" } or { Fill: not null });
+            _bare |= labels is { Deleted: false, TxPr: not { IsWhole: true } };
             return new ChartSeries(
                 idx,
                 order,
@@ -1081,9 +1086,9 @@ public static class ChartReader
             };
         }
 
-        private static bool EverySliceStatesALook(IEnumerable<DataPoint> points, int? slices) => slices is > 0
-            && points.Where(point => (point.Fill is not null || point.Line is not null) && point.Idx >= 0 && point.Idx < slices)
-                .Select(static point => point.Idx).Distinct().Count() == slices;
+        private static bool EveryPointStatesALook(IEnumerable<DataPoint> points, int? count) => count is > 0
+            && points.Where(point => (point.Fill is not null || point.Line is not null) && point.Idx >= 0 && point.Idx < count)
+                .Select(static point => point.Idx).Distinct().Count() == count;
 
         /// <summary>
         /// What a series' extensions state: the texts its labels take from cells — the <c>c15:datalabelsRange</c>,
@@ -2126,7 +2131,8 @@ public static class ChartReader
                 }
             });
 
-            _bare |= look && txPr is not { IsWhole: true };
+            // Labels may leave their shape unsaid, a point's own only together with its text (§7.1, measured).
+            _bare |= (look && txPr is not { IsWhole: true }) || (idx is not null && !look && txPr is not null);
             return new DataLabels(
                 deleted,
                 legendKey,
@@ -2145,6 +2151,7 @@ public static class ChartReader
                 PointIdx = idx,
                 Runs = runs,
                 Layout = layout,
+                HasShape = look,
                 Fill = fill,
                 Line = line,
                 ShowLeaderLines = leaders,

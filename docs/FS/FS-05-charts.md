@@ -628,12 +628,25 @@ The nineteen patterns, by how many of 64 dots are black: **0** all, so it is bla
 
 **A chart with a style part** states the look of every element in the file, for Excel wrote the style's into it. Excel still knows it again: a series colour that is the cycle's own at its index (§7), and the white edge of a slice, count as unstated. **But only if every element of the chart states its look**, as Excel writes it:
 
-- The chart, the plot, the title, the legend, each axis that is not deleted, its gridlines and each series have a `c:spPr`. The series of a pie or a ring has none in Excel's files: there each of its points needs one, and each of several series labels besides.
+- The chart, the plot, the title, the legend, each axis that is not deleted, its gridlines and each series have a `c:spPr`. The series of a pie or a ring has none in Excel's files, nor one whose bars are coloured one by one (`c:varyColors`): there each of its points needs one, and each of several pies or rings labels besides.
 - Each `c:spPr` of the chart, those of labels, trendlines and error bars too, has a fill, an `a:ln` and an `a:effectLst`, be they `a:noFill` or empty. What is a line itself needs no fill: gridlines, error bars, a trendline, a series of a line, scatter, radar or stock chart.
-- The `c:txPr` of each axis, of the legend and of labels that have a `c:spPr` states `sz`, `kern`, a fill, `a:latin`, `a:ea` and `a:cs`, and `rot`, `spcFirstLastPara`, `vertOverflow`, `wrap`, `anchor` and `anchorCtr` for its body.
+- The `c:txPr` of each axis, of the legend and of labels states `sz`, `kern`, a fill, `a:latin`, `a:ea` and `a:cs`, and `rot`, `spcFirstLastPara`, `vertOverflow`, `wrap`, `anchor` and `anchorCtr` for its body.
+- The `c:dLbls` of a series, be they shown or not, have such a `c:txPr`, unless they state `c:delete`; a `c:spPr` they need not have. A point's own `c:dLbl` has both of them or neither. Those of the whole group need none.
 - Each series of a line, scatter or stock chart has a `c:marker`, with a `c:spPr` unless its symbol is `none`.
 
 One thing missing, and every colour that the chart states prints as its grey (measured on some hundred copies of a few charts, each with one thing taken out). What the style's own set of colours is, is **Open 42**.
+
+**A data label has a box where its own look leaves one to Excel** (measured on 1 January 2027 with the same build, on some seventy charts: columns, bars, lines, scatters, areas, pies and rings). It is filled with the pattern of its series, by `c:idx` and whatever the series or the point itself is filled with — so it is black at the first series, white at the second, dotted at the third — in a black edge of 0.75 pt or the width the label states. Every label of a pie or a ring is black.
+
+| The label states | Its box |
+|---|---|
+| a fill or an edge with a colour | as stated, in grey, each for itself |
+| a `c:spPr` without a fill, or without an `a:ln` that has one | Excel's for what is missing |
+| for one point a `c:txPr` and no `c:spPr` | Excel's, whatever the other labels state |
+| `a:noFill`, or an `a:ln` with `a:noFill`, which is what Excel writes | none; **but Excel's in a chart that it knows again** |
+| no `c:spPr` | none, or for one point that of the others; but Excel's in a chart that it knows again |
+
+The text keeps the grey of its colour, so in a black box it can hardly be read, in Excel as here. The dots are drawn as their grey and reported as those of a series are. The label of a trendline has such a box too; trendlines are not drawn.
 
 ## 8. Markers
 

@@ -104,6 +104,39 @@ internal static class ChartBlackAndWhite
     /// <returns><see langword="true"/> for a chart with a style part in which every element states its look.</returns>
     internal static bool IsStyled(ChartSpace chart) => chart.HasStylePart && chart.StatesEveryLook;
 
+    /// <summary>
+    /// A series' labels with the boxes that Excel chooses: filled with the pattern of the series, whatever the series
+    /// itself is filled with, in a black edge. What a label's shape leaves unsaid has them in any chart, and so has a
+    /// point's own label that states its text and no shape. In a chart whose style Excel knows again
+    /// (<see cref="IsStyled"/>) every label has a box, also one that states none (measured).
+    /// </summary>
+    /// <param name="labels">The labels, as the file states them.</param>
+    /// <param name="index">The series; for a pie and a ring always the first one, whose pattern is black.</param>
+    /// <param name="isStyled">Whether Excel knows the chart's style again.</param>
+    /// <returns>The labels with their boxes.</returns>
+    internal static DataLabels Boxed(DataLabels labels, int index, bool isStyled) => Boxed(labels, index, isStyled, isBare: !isStyled) with
+    {
+        // A point's own label that says nothing of its look has that of the others.
+        Points = [.. labels.Points.Select(point => point with { Labels = Boxed(point.Labels, index, isStyled, isBare: point.Labels.TxPr is null) })],
+    };
+
+    /// <summary>One label's box.</summary>
+    /// <param name="label">The label.</param>
+    /// <param name="index">The number of its pattern.</param>
+    /// <param name="isStyled">Whether a box counts that the label states to be empty.</param>
+    /// <param name="isBare">Whether it has none where it states nothing of one.</param>
+    private static DataLabels Boxed(DataLabels label, int index, bool isStyled, bool isBare) => isBare && label is { HasShape: false, Fill: null, Line: null }
+        ? label
+        : label with
+        {
+            Fill = label.Fill is { Kind: not FillKind.None } || (label.Fill is not null && !isStyled)
+                ? label.Fill
+                : new FillStyle(FillKind.Solid, Paint(index), null, UnappliedTransforms: false, SubstitutedSystemColor: false),
+            Line = label.Line is { NoLine: false, FillUnstated: false } || (label.Line is { NoLine: true } && !isStyled)
+                ? label.Line
+                : new LineStyle(Rgba.Black, label.Line?.WidthPt, NoLine: false, UnappliedTransforms: false, SubstitutedSystemColor: false),
+        };
+
     private static ChartSeries Unstyled(ChartPlot plot, ChartSeries one, ResolvedTheme theme)
     {
         bool lines = plot.Element is "lineChart" or "scatterChart";

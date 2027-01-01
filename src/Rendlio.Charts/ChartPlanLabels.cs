@@ -63,6 +63,20 @@ internal sealed partial class ChartPlanBuilder
         }
 
         Record(ChartConstruct.DataLabels, FeatureStatus.Rendered);
+        if (_isBlackAndWhite)
+        {
+            int index = plot.Element is "pieChart" or FlatPieElement ? 0 : one.Index;
+            DataLabels boxed = ChartBlackAndWhite.Boxed(stated, index, ChartBlackAndWhite.IsStyled(_chart));
+            if (ChartBlackAndWhite.IsPattern(index)
+                && (boxed.Fill != stated.Fill
+                    || boxed.Points.Zip(stated.Points).Any(static pair => pair.First.Labels.Fill != pair.Second.Labels.Fill)))
+            {
+                Record(ChartConstruct.SeriesColors, FeatureStatus.Approximated, BlackPatternDetail);
+            }
+
+            stated = boxed;
+        }
+
         return new SeriesLabels(stated, one);
     }
 

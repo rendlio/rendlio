@@ -220,8 +220,8 @@ internal sealed partial class ChartPlanBuilder
 
     /// <summary>The detail a patterned series carries in black and white (§7.1).</summary>
     private const string BlackPatternDetail =
-        "On a sheet in black and white Excel fills the third and every later series that states no fill with a pattern "
-        + "of black dots; it is drawn in the grey those dots come to.";
+        "On a sheet in black and white Excel fills the third and every later series that states no fill, and the boxes of "
+        + "its data labels, with a pattern of black dots; it is drawn in the grey those dots come to.";
 
     /// <summary>The detail a chart with a colour set of its own carries in black and white (§7.1).</summary>
     private const string ColorSetDetail =

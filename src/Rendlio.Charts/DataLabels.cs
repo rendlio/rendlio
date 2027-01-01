@@ -60,6 +60,9 @@ public sealed record DataLabels(
     /// <summary>A <c>c:dLbl</c>'s <c>c:layout</c>, which moves the label from where it would be, or <see langword="null"/>.</summary>
     public ManualLayout? Layout { get; init; }
 
+    /// <summary>Whether a <c>c:spPr</c> is there, one that says nothing too: the box is then Excel's in black and white (FS-05 §7.1).</summary>
+    public bool HasShape { get; init; }
+
     /// <summary>The fill of the label's box (<c>c:spPr</c>), or <see langword="null"/>.</summary>
     public FillStyle? Fill { get; init; }
 
