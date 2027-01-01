@@ -965,7 +965,10 @@ outline: a shape without a fill throws the shadow of its line, a transparent pix
 | `a:reflection` | the whole print of the frame, its shadow and glow with it, once more under it: mirrored about the lower edge of the frame's own ink (`@sy` −100 %, or flattened by a smaller one; `@algn` names the edge), moved by `@dist` along `@dir`, blurred as a shadow is, and as strong as `@stA` at `@stPos` and `@endA` at `@endPos` of the mirrored height, in between evenly |
 
 - **The order** is reflection, shadow, glow, fill and picture, inner shadow, line, text.
-- **Together:** a glow throws the shadow, too; a glow is made before the soft edge takes the outline back; a shadow after it.
+- **Together:** the soft edge comes first of all. The shadow and the glow are those of the softened frame, and an inner shadow
+  fades with the fill it lies on: beside a soft edge of 5 pt the horns of a `moon` give no glow, a line of 6 pt is gone and its
+  glow with it, and an inner shadow at a distance of 4 pt is not to be seen (2026-12-31, 16.0 build 20625). A glow throws the
+  shadow, too. Ours does not follow for two of them yet: it makes the glow and the inner shadow as if there were no soft edge.
 - **`rotWithShape`** absent or `1` turns and mirrors the direction, the scale and the lean with the shape; `0` keeps
   them those of the sheet, over the upright bounds of the turned shape.
 - **A group's own effects** are not its members': see below.
@@ -981,10 +984,6 @@ shape losing two of them is one deviation with two causes:
 - the effects of a whole group (`xdr:grpSpPr`);
 - what an effect makes of a **text**: Excel mirrors the text of a shape in its reflection, and a shape without fill and
   line gives its shadow or its glow to its text. Ours has neither.
-
-`a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
-than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers
-every preset but `textNoShape`, the one that states no warp (§7.6).
 
 `a:prstTxWarp` — WordArt's text warp — is in the same position and is named in the scope table rather
 than here: it is a property of a text body, no warp is applied, and §7's own `approximated` covers
