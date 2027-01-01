@@ -378,8 +378,8 @@ public sealed class HostileWorkbookTests
         int documents = Checkpoints(sheet, options: ConversionRun.Options() with { SplitSheets = true });
         int picture = Checkpoints(sheet, options: ConversionRun.Options(format: OutputFormat.Png));
 
-        documents.ShouldBeGreaterThanOrEqualTo(document);
-        picture.ShouldBeGreaterThanOrEqualTo(document);
+        documents.ShouldBe(document);
+        picture.ShouldBeInRange(document, document + 1);
     }
 
     [Theory]
