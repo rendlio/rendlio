@@ -1,7 +1,8 @@
 # REC/calculated-cells
 
 **Exercises:** FS-11 §3, the formulas of a workbook calculated as Excel calculates them, and §6 rule 1: every
-function of `scopes.strict-v1` in `spec/recalc-profile-v1.yaml` has its row here.
+function of `scopes.strict-v1` in `spec/recalc-profile-v1.yaml` has its row here, but for `NOW` and `TODAY`: theirs
+are in `REC/format-eval-certify-date`.
 
 **Registered under:** `F-REC-strict-v1`, `F-REC-closure`, `F-REC-profile-preflight`.
 
@@ -13,7 +14,7 @@ what Excel comes to in each cell: `n:` a number with all its digits, `s:` a text
 
 | Sheet | What it holds |
 |---|---|
-| `Functions` | One row for each of the 190 functions, twelve calls of it over the arguments in the columns A to R: numbers, texts that look like numbers, dates, errors, empty cells. `certifiedBy: REC/calculated-cells#row182` is row 182 |
+| `Functions` | One row for each of 190 functions, one to twelve calls of it over the arguments in the columns A to R: numbers, texts that look like numbers, dates, errors, empty cells. `certifiedBy: REC/calculated-cells#row182` is row 182 |
 | `Nested` | Formulas nested at random, loans, powers and angles, and `TEXT` in 44 formats over eleven values |
 | `Arrays` | Array formulas over one and several cells |
 | `Orders`, `Report` | A table with calculated columns and a total, sums over it by condition, names (a constant, a list, a formula, one relative to its cell, one for each of two sheets), shared formulas, sums over three sheets, and a table that picks out of itself |

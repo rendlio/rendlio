@@ -212,7 +212,7 @@ A workbook is refused with all its reasons together, never just the first, and e
 
 ### 3.4 Which functions
 
-The profile lists them (§6): 192 functions, each with the row of `REC/calculated-cells` that holds its results in Excel. The engine answers most of them. Where its answer was measured to differ, the shim answers in its place (ADR-019 decision 4). What had to be measured, in Excel 16.0.20625 on 2026-12-30:
+The profile lists them (§6): 192 functions, each with the row that holds its results in Excel: 190 in `REC/calculated-cells`, `NOW` and `TODAY` in `REC/format-eval-certify-date`. The engine answers most of them. Where its answer was measured to differ, the shim answers in its place (ADR-019 decision 4). What had to be measured, in Excel 16.0.20625 on 2026-12-30:
 
 - **`TEXT`** is the writing of the cells: FS-02's formats, asked of the caller while calculating. The space `_x` leaves is one space, and `*x` fills nothing. A format FS-02 reports on is refused.
 - **`SUBTOTAL` and `AGGREGATE`** pass over every cell whose own formula has one of the two in it. `SUBTOTAL` passes over hidden rows from 101 on, and below that as soon as a filter with a criterion stands on the sheet or on one of its tables; `AGGREGATE` only as its second argument says.
