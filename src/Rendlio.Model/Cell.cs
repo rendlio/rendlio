@@ -18,4 +18,9 @@ namespace Rendlio.Model;
 /// inherits its row's or column's (FS-01 OPEN-28). Resolve it through
 /// <see cref="StyleTable.StyleIndexFor"/> rather than reading it directly.</para>
 /// </remarks>
-public sealed record Cell(CellRef Ref, CellValue Value, int? XfIndex, CellFormula? Formula);
+public sealed record Cell(CellRef Ref, CellValue Value, int? XfIndex, CellFormula? Formula)
+{
+    /// <summary>What the file holds for a cell whose <see cref="Value"/> was calculated, else <see langword="null"/>.</summary>
+    /// <remarks>Excel fits the rows when it reads the file, before it calculates, and does not fit them again (FS-03 §3.2).</remarks>
+    public CellValue? SavedValue { get; init; }
+}

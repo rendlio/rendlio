@@ -25,6 +25,8 @@ public sealed class RecalculationTests
         cells[1].Value.ShouldBe(new CellValue.Number(4));
         cells[1].XfIndex.ShouldBe(3);
         cells[1].Formula!.HasCachedValue.ShouldBeTrue();
+        cells[0].SavedValue.ShouldBeNull("nothing calculated it");
+        cells[1].SavedValue.ShouldBe(new CellValue.Number(99), "what the file held still decides the height of the row");
         book.Sheets[0].Rows[0].Cells[1].Value.ShouldBe(new CellValue.Number(99), "the model that went in is not touched");
     }
 
@@ -43,6 +45,8 @@ public sealed class RecalculationTests
         result.Workbook.Sheets[0].Rows.SelectMany(static row => row.Cells)
             .Select(static cell => (cell.Ref.ToA1(), ((CellValue.Number)cell.Value).Value))
             .ShouldBe([("B3", 32), ("C3", 33), ("B4", 42), ("C4", 43), ("B5", 52), ("C5", 53), ("A9", 1)]);
+        result.Workbook.Sheets[0].Rows.SelectMany(static row => row.Cells).Skip(1).Take(5)
+            .ShouldAllBe(static cell => cell.SavedValue == CellValue.Blank.Instance);
     }
 
     [Fact]

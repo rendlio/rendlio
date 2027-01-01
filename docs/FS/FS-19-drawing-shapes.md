@@ -1042,7 +1042,13 @@ edge and 3.57 pt further down than the same frame with all four insets at zero, 
   insignificant and Office writes no `xml:space` beside it, and it is the space between two words that have a run
   each.
 - **`a:fld`** draws its cached `a:t` and is **never evaluated** (ADR-002: this engine computes no
-  field). A field with no cached text draws nothing.
+  field). A field with no cached text draws nothing. **One is made anew:** in a workbook whose formulas were
+  calculated (FS-11 §3) a shape that is linked to a cell (`xdr:sp/@textlink`) shows that cell. Its first
+  paragraph has to begin with an `a:fld` of type `TxLink`; that field takes the cell's text in its number
+  format, and everything after it stays. A cell that shows nothing gives a space, and so does a day before
+  1900. The link is a cell, or a range or a name for one, whose first cell counts; the name of a sheet goes
+  before that of the workbook, but for `[0]!Name`. Any other link, a formula or two ranges, keeps the copy.
+  Read in Excel 16.0.20625 on 2026-12-31 over 56 shapes (`REC/calculated-page`).
 - **`a:br`** is a hard break. **`a:tab`** is drawn as U+0020, which is FS-06 OPEN-6's reading; Excel goes to
   the next tab stop, one every `@defTabSz` (72 pt where absent; the same run, sheet "Wrapping").
 - **A pair of letters is kerned only where the run's `@kern` says so** (measured, the same run, sheet
@@ -1196,7 +1202,7 @@ of its own outline.
   neither its text nor its rules — and keeps its place in the line (**OPEN-52**). `@baseline`
   selects FS-06 §7's reduced size and states the shift itself (§7.3). `@u` and `@strike` go to FS-06 §8's `TextDecorator`,
   once per body, with DrawingML's vocabulary mapped onto §8's table by **OPEN-45**. `a:fld` draws its
-  cached text.
+  cached text, or that of its cell (§7.3).
 - **A line is as high as the fonts that the file names on it**, whatever faces are drawn for them. It reaches as far
   above its baseline as the run that reaches furthest above, and as far below as the one that reaches furthest below, and
   that may be another run: each counts in its own font and at its own size, a run of blanks too, and a raised one as if it

@@ -293,14 +293,16 @@ public static class WorkbookLoading
         workbook = MediaNormalisation.Apply(package, graph, governor, report, workbook);
 
         // FS-11, over the finished model and with the package still open: the results of the formulas, as
-        // they were saved or calculated. A chart draws from cells, so its own copy of them is of no use
-        // once they are calculated.
+        // they were saved or calculated. A chart and a linked shape hold a copy of the cells they show, and
+        // that is of no use once the cells are calculated.
         (workbook, FormulaReport formulas, bool isCalculated) =
             WorkbookCalculation.Apply(package, graph, governor, report, workbook, calculation);
         if (isCalculated)
         {
             var texts = new CellTexts(workbook, intake.Styles, regional, calculation?.Culture ?? CultureSpec.EnUs);
-            chartModels = ChartValues.FromCells(chartModels, workbook, texts, governor);
+            var cells = new WorkbookCells(workbook);
+            chartModels = ChartValues.FromCells(chartModels, cells, texts, governor);
+            workbook = ShapeTexts.FromCells(workbook, cells, texts, governor);
         }
 
         // FS-12 §3.1 step 8, once the last part anything is printed from has been read. The parts

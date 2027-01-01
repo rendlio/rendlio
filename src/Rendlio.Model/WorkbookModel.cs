@@ -91,6 +91,12 @@ public sealed record WorkbookDetections(
     /// </summary>
     public bool PrecisionAsDisplayed { get; init; }
 
+    /// <summary>
+    /// No Excel says that it calculated the saved results: <c>fileVersion</c> or <c>calcPr/@calcId</c> is absent. Excel
+    /// calculates such a workbook on opening it, for good reason: some programs save 0 for every formula (FS-11 §3.1).
+    /// </summary>
+    public bool ResultsOfNoExcel { get; init; }
+
     /// <summary>Nothing detected — the value for a workbook with none of these parts or flags.</summary>
     public static WorkbookDetections None { get; } = new(
         VbaProject: false,

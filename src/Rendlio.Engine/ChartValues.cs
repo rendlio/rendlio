@@ -26,56 +26,21 @@ internal static class ChartValues
 {
     /// <summary>The charts with their points taken from the cells.</summary>
     /// <param name="charts">The charts by the name of their part.</param>
-    /// <param name="workbook">The calculated workbook.</param>
-    /// <param name="texts">What its cells show.</param>
+    /// <param name="cells">The calculated cells.</param>
+    /// <param name="texts">What they show.</param>
     /// <param name="governor">The run's governor, asked before each reference: one can be a million cells.</param>
     /// <returns>The same charts, those that read nothing from cells unchanged.</returns>
     internal static IReadOnlyDictionary<string, ChartSpace> FromCells(
         IReadOnlyDictionary<string, ChartSpace> charts,
-        WorkbookModel workbook,
+        WorkbookCells cells,
         CellTexts texts,
-        ResourceGovernor governor)
-    {
-        var sheets = new Dictionary<string, SheetCells?>(StringComparer.OrdinalIgnoreCase);
-        return charts.ToDictionary(
+        ResourceGovernor governor) =>
+        charts.ToDictionary(
             static chart => chart.Key,
             chart => chart.Value.IsOfPivotTable
                 ? chart.Value
-                : new ChartCells(sheets, chart.Value.PlotsVisibleOnly, workbook, texts, governor).Fill(chart.Value),
+                : new ChartCells(cells, chart.Value.PlotsVisibleOnly, texts, governor).Fill(chart.Value),
             StringComparer.Ordinal);
-    }
-
-    /// <summary>The cells of one sheet by their place, and which of its rows and columns are hidden.</summary>
-    private sealed class SheetCells(Sheet sheet)
-    {
-        private readonly Dictionary<CellRef, Cell> _cells =
-            sheet.Rows.SelectMany(static row => row.Cells).ToDictionary(static cell => cell.Ref);
-
-        private readonly HashSet<int> _hiddenRows =
-            [.. sheet.Rows.Where(static row => row.Hidden).Select(static row => row.Index1)];
-
-        internal Cell? At(CellRef at) => _cells.GetValueOrDefault(at);
-
-        internal bool IsHiddenRow(int row) => _hiddenRows.Contains(row);
-
-        internal bool IsHiddenColumn(int column) =>
-            sheet.Columns.Any(span => span.Hidden && span.Min <= column && column <= span.Max);
-
-        /// <summary>
-        /// A range without the total row of a table, if that is its last one, it has others and the table holds
-        /// all of it. Excel plots the row where the range goes on below it, is that row alone, or stands beside
-        /// the table.
-        /// </summary>
-        internal CellRange WithoutTotals(CellRange range) =>
-            range.From.Row1 < range.To.Row1 && sheet.Tables.Any(table =>
-                table.TotalRow
-                && table.Range.To.Row1 == range.To.Row1
-                && table.Range.From.Row1 <= range.From.Row1
-                && table.Range.From.Col1 <= range.From.Col1
-                && range.To.Col1 <= table.Range.To.Col1)
-                ? new CellRange(range.From, new CellRef(range.To.Row1 - 1, range.To.Col1))
-                : range;
-    }
 
     /// <summary>One range of a reference, without what is hidden.</summary>
     private sealed class Area
@@ -113,9 +78,8 @@ internal static class ChartValues
     }
 
     private sealed class ChartCells(
-        Dictionary<string, SheetCells?> sheets,
+        WorkbookCells cells,
         bool visibleOnly,
-        WorkbookModel workbook,
         CellTexts texts,
         ResourceGovernor governor)
     {
@@ -154,7 +118,7 @@ internal static class ChartValues
         /// that is empty. <see langword="null"/> for a reference that is no cell of this workbook.
         /// </summary>
         private string? Name(string? reference) =>
-            TryRead(reference, out IReadOnlyList<NameArea>? areas) && On(areas[0].Sheet) is { } sheet
+            TryRead(reference, out IReadOnlyList<NameArea>? areas) && cells.On(areas[0].Sheet) is { } sheet
                 ? TextOf(sheet.At(areas[0].Range.From), LongestName)
                 : null;
 
@@ -246,7 +210,7 @@ internal static class ChartValues
             List<Area> areas = [];
             foreach (NameArea area in named)
             {
-                if (On(area.Sheet) is not { } sheet)
+                if (cells.On(area.Sheet) is not { } sheet)
                 {
                     return null;
                 }
@@ -264,19 +228,6 @@ internal static class ChartValues
             return text.Length > 0
                 && DefinedNameGrammar.TryParse(text is ['(', .. var inner, ')'] ? inner : text, out areas)
                 && areas.All(static area => area.Kind == NameAreaKind.Rectangle);
-        }
-
-        private SheetCells? On(string name)
-        {
-            if (!sheets.TryGetValue(name, out SheetCells? cells))
-            {
-                Sheet? sheet = workbook.Sheets.FirstOrDefault(
-                    one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase));
-                cells = sheet is null ? null : new SheetCells(sheet);
-                sheets[name] = cells;
-            }
-
-            return cells;
         }
 
         private static double? NumberOf(ModelValue value) => value switch

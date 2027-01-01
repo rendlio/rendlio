@@ -36,8 +36,9 @@ public enum SheetsPaperSize
 public enum SheetsRecalculation
 {
     /// <summary>
-    /// A workbook with formulas that were saved without a result, as programs write them, is calculated, and so
-    /// is one that asks for it. Any other prints the results Excel saved.
+    /// A workbook with formulas that were saved without a result, or that does not say which Excel calculated
+    /// them, as programs write it, is calculated, and so is one that asks for it. Any other prints the results
+    /// Excel saved.
     /// </summary>
     Auto = 0,
 

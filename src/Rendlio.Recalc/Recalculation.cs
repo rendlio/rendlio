@@ -331,6 +331,7 @@ public static class Recalculation
                     cells[i] = cell with
                     {
                         Value = value,
+                        SavedValue = cell.Value,
                         Formula = cell.Formula is { } formula ? formula with { HasCachedValue = true } : null,
                     };
                 }
@@ -355,7 +356,7 @@ public static class Recalculation
                 all.Add(rows[next++]);
             }
 
-            IEnumerable<Cell> added = more.Select(static one => new Cell(one.Key, one.Value, XfIndex: null, Formula: null));
+            IEnumerable<Cell> added = more.Select(static one => new Cell(one.Key, one.Value, XfIndex: null, Formula: null) { SavedValue = CellValue.Blank.Instance });
             Row row = next < rows.Count && rows[next].Index1 == more.Key
                 ? rows[next++]
                 : new Row(

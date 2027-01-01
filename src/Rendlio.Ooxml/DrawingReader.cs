@@ -609,6 +609,7 @@ public static class DrawingReader
         ShapeEffects effects = ShapeEffects.None;
         StyleMatrixReferences? style = null;
         TextBody? text = null;
+        string? textLink = reader.GetAttribute("textlink");
 
         XmlSubtree.Children(reader, () =>
         {
@@ -648,7 +649,10 @@ public static class DrawingReader
             GraphicFrameContent.None,
             name,
             hidden,
-            new ShapeContent(geometry, transform, fill, line, effects, style, drawingMl.WithFace(text, style?.Font)),
+            new ShapeContent(geometry, transform, fill, line, effects, style, drawingMl.WithFace(text, style?.Font))
+            {
+                TextLink = string.IsNullOrWhiteSpace(textLink) ? null : textLink,
+            },
             null,
             null,
             PictureSource.None)

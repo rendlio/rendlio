@@ -8,7 +8,7 @@ namespace Rendlio.Engine;
 
 /// <summary>
 /// What the cells of a workbook show, as texts without a cell around them (FS-02): what Excel writes into a
-/// chart that names itself after one.
+/// chart that names itself after one, and into a shape that is linked to one.
 /// </summary>
 /// <param name="workbook">The workbook, for its date system.</param>
 /// <param name="styles">Its styles, for the formats.</param>
@@ -34,15 +34,16 @@ internal sealed class CellTexts(WorkbookModel workbook, StyleTable styles, Regio
 
     /// <summary>What a cell shows where it is as wide as it needs to be.</summary>
     /// <param name="cell">The cell.</param>
+    /// <param name="noDay">What stands for a day that is none.</param>
     /// <returns>The text, empty for a cell that shows nothing.</returns>
-    internal string Of(Cell cell)
+    internal string Of(Cell cell, string noDay = NoDay)
     {
         CompiledFormat format = _engine.Compile(
             FormatOf(cell), culture, workbook.DateSystem == DateSystem.Date1904, styles.Palette.LegacyValues);
         FormatResult result = _engine.Format(Compose(cell.Value), format);
         bool isNoDay = result.Segments is [OutFill { Ch: '#' }] || result.Diagnostics.Any(static one =>
             one.Kind is DiagnosticKind.NegativeDateUnder1900 or DiagnosticKind.DateSerialOutOfRange);
-        return isNoDay ? NoDay : Joined(result);
+        return isNoDay ? noDay : Joined(result);
     }
 
     /// <summary>

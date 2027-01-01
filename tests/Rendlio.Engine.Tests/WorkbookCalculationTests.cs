@@ -20,6 +20,11 @@ public sealed class WorkbookCalculationTests
 {
     private const string Missing = """<c r="B2"><f>A1*2</f></c>""";
     private const string Saved = """<c r="B2"><f>A1*2</f><v>7</v></c>""";
+    private const string Zero = """<c r="B2"><f>A1*2</f><v>0</v></c>""";
+
+    /// <summary>What stands in a workbook whose results an Excel of today calculated.</summary>
+    private const string Version = """<fileVersion appName="xl" lastEdited="7"/>""";
+    private const string Calculation = """<calcPr calcId="191029"/>""";
 
     private const string ChartOverB = """
         <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart>
@@ -31,17 +36,23 @@ public sealed class WorkbookCalculationTests
         """;
 
     [Theory]
-    [InlineData(RecalcMode.Auto, Missing, "", true)]
-    [InlineData(RecalcMode.Auto, Saved, "", false)]
-    [InlineData(RecalcMode.Auto, Saved, """<calcPr fullCalcOnLoad="1"/>""", true)]
-    [InlineData(RecalcMode.Auto, Missing, """<calcPr calcMode="manual" fullCalcOnLoad="1"/>""", false)]
-    [InlineData(RecalcMode.Auto, """<c r="B2"><v>7</v></c>""", """<calcPr fullCalcOnLoad="1"/>""", false)]
-    [InlineData(RecalcMode.Off, Missing, "", false)]
-    [InlineData(RecalcMode.StrictV1, Saved, "", true)]
+    [InlineData(RecalcMode.Auto, Missing, Version, Calculation, true)]
+    [InlineData(RecalcMode.Auto, Saved, Version, Calculation, false)]
+    [InlineData(RecalcMode.Auto, Saved, Version, """<calcPr calcId="145621"/>""", false)]
+    [InlineData(RecalcMode.Auto, Saved, Version, """<calcPr calcId="191029" fullCalcOnLoad="1"/>""", true)]
+    [InlineData(RecalcMode.Auto, Saved, "", Calculation, true)]
+    [InlineData(RecalcMode.Auto, Saved, Version, "", true)]
+    [InlineData(RecalcMode.Auto, Saved, Version, "<calcPr/>", true)]
+    [InlineData(RecalcMode.Auto, Saved, Version, """<calcPr calcId="0"/>""", true)]
+    [InlineData(RecalcMode.Auto, Zero, "", "", true)]
+    [InlineData(RecalcMode.Auto, Missing, "", """<calcPr calcMode="manual" fullCalcOnLoad="1"/>""", false)]
+    [InlineData(RecalcMode.Auto, """<c r="B2"><v>7</v></c>""", "", """<calcPr fullCalcOnLoad="1"/>""", false)]
+    [InlineData(RecalcMode.Off, Missing, "", "", false)]
+    [InlineData(RecalcMode.StrictV1, Saved, Version, Calculation, true)]
     public void A_workbook_is_calculated_when_it_needs_it_or_when_it_is_asked_for(
-        RecalcMode mode, string cell, string properties, bool isCalculated)
+        RecalcMode mode, string cell, string version, string calculation, bool isCalculated)
     {
-        (LoadedWorkbook loaded, CompatibilityReport report) = Load(Package(cell, properties), mode);
+        (LoadedWorkbook loaded, CompatibilityReport report) = Load(Package(cell, calculation, version: version), mode);
 
         ((CellValue.Number?)(B2(loaded) as CellValue.Number))?.Value
             .ShouldBe(isCalculated ? 84 : 7);
@@ -92,6 +103,39 @@ public sealed class WorkbookCalculationTests
             (RecalcWarnings.NotCalculatedAsExcel, WarningSeverity.Info),
         ],
             ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// Programs that calculate nothing save 0 for every formula. Where these cannot be calculated either, the zeros
+    /// on the page are no results, and the report and the exit code say so, also for want of the library.
+    /// </summary>
+    [Theory]
+    [InlineData("", "", true, 2)]
+    [InlineData("", "", false, 2)]
+    [InlineData(Version, """<calcPr calcId="191029" fullCalcOnLoad="1"/>""", true, 2)]
+    [InlineData(Version, Calculation, true, 0)]
+    public void Zeros_for_every_formula_are_no_results(string version, string calculation, bool hasLibrary, int exitCode)
+    {
+        using ConversionRunResult run = Convert(
+            Package(Zero, calculation, version: version), RecalcMode.Auto, hasLibrary ? Fancy : RecalcEngineSources.None);
+
+        run.Outcome.Outputs.ShouldHaveSingleItem();
+        run.Report.Result.ExitCode.ShouldBe(exitCode);
+        run.Report.Features.Any(static one =>
+            one.Id == Features.F_REC_ProfileViolation && one.Status == FeatureStatus.Unsupported).ShouldBe(exitCode == 2);
+        run.Report.Warnings.Any(one => one.Severity == WarningSeverity.Warn
+            && one.Code == (hasLibrary ? RecalcWarnings.NotCalculatedAsExcel : RecalcWarnings.EngineUnavailable)).ShouldBe(exitCode == 2);
+    }
+
+    /// <summary>One formula with another result, and all of them are what the program knew.</summary>
+    [Fact]
+    public void Zeros_beside_another_result_are_results()
+    {
+        using ConversionRunResult run = Convert(
+            Package(Zero + """<c r="C2"><f>A1</f><v>42</v></c>"""), RecalcMode.Auto, Fancy);
+
+        run.Report.Result.ExitCode.ShouldBe(0);
+        run.Report.Warnings.Single(static one => one.Code == RecalcWarnings.NotCalculatedAsExcel).Severity.ShouldBe(WarningSeverity.Info);
     }
 
     [Fact]
@@ -180,7 +224,7 @@ public sealed class WorkbookCalculationTests
 
         // A workbook that prints its saved results prints the chart as it was saved, too.
         (loaded, _) = Load(Package(rows.Replace("%B2%", Saved, StringComparison.Ordinal)
-            .Replace("<f>1</f>", "<v>1</v>", StringComparison.Ordinal), chart: ChartOverB), RecalcMode.Auto);
+            .Replace("<f>1</f>", "<v>1</v>", StringComparison.Ordinal), Calculation, ChartOverB, version: Version), RecalcMode.Auto);
         loaded.Charts.Values.Single().PlotArea.Plots[0].Series[0].Values!.Points.ShouldHaveSingleItem().Number.ShouldBe(99);
     }
 
@@ -211,7 +255,8 @@ public sealed class WorkbookCalculationTests
         WorkbookModel workbook = loaded.Workbook with { Sheets = [loaded.Workbook.Sheets[0] with { Tables = [table] }] };
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
 
-        ChartValues.FromCells(loaded.Charts, workbook, new CellTexts(workbook, loaded.Styles, null, CultureSpec.EnUs), governor)
+        var texts = new CellTexts(workbook, loaded.Styles, null, CultureSpec.EnUs);
+        ChartValues.FromCells(loaded.Charts, new WorkbookCells(workbook), texts, governor)
             .Values.Single().PlotArea.Plots[0].Series[0].Values!.PtCount.ShouldBe(points);
     }
 
@@ -243,6 +288,68 @@ public sealed class WorkbookCalculationTests
         ChartSpace drawn = loaded.Charts.Values.Single();
         drawn.PlotArea.Plots[0].Series[0].Name.ShouldBe(expected);
         drawn.Title!.Runs.ShouldHaveSingleItem().Text.ShouldBe(expected);
+    }
+
+    /// <summary>
+    /// What Excel 16.0.20625 shows in a shape that is linked to a cell (2026-12-31), and what stays as it was saved. A
+    /// body is written here as its runs: <c>F</c> the field of a link, <c>N</c> one of another kind, <c>R</c> a run,
+    /// <c>B</c> a break, <c>|</c> a new paragraph. Each held "old".
+    /// </summary>
+    [Theory]
+    [InlineData("S!$B$2", "F", "84.0 kg")]
+    [InlineData("$B$2", "F", "84.0 kg")]
+    [InlineData(" =s!B2 ", "F", "84.0 kg")]
+    [InlineData("S!$A$1:$B$2", "F", "42")]
+    [InlineData("S!$A:$B", "F", "42")]
+    [InlineData("S!$C$2", "F", " ")]
+    [InlineData("S!$D$2", "F", " ")]
+    [InlineData("S!$Z$9", "F", " ")]
+    [InlineData("Pay", "F", "84.0 kg")]
+    [InlineData("[0]!pay", "F", "84.0 kg")]
+    [InlineData("Both", "F", "42")]
+    [InlineData("'S'!Both", "F", "42")]
+    [InlineData("[0]!Both", "F", "84.0 kg")]
+    [InlineData("[0]!Own", "F", "42")]
+    [InlineData("Twice", "F", "old")]
+    [InlineData("S!$B$2*2", "F", "old")]
+    [InlineData("(S!$B$2,S!$A$1)", "F", "old")]
+    [InlineData("S!$B$2,S!$A$1", "F", "old")]
+    [InlineData("Gone!$B$2", "F", "old")]
+    [InlineData("", "F", "old")]
+    [InlineData("S!$B$2", "FR", "84.0 kg old")]
+    [InlineData("S!$B$2", "FF", "84.0 kg old")]
+    [InlineData("S!$B$2", "F|F", "84.0 kg old")]
+    [InlineData("S!$B$2", "RF", "old old")]
+    [InlineData("S!$B$2", "|F", "old")]
+    [InlineData("S!$B$2", "BF", "old")]
+    [InlineData("S!$B$2", "R", "old")]
+    [InlineData("S!$B$2", "N", "old")]
+    public void A_shape_shows_the_cell_it_is_linked_to(string link, string body, string expected)
+    {
+        const string names = """
+            <definedNames><definedName name="Pay">S!$B$2</definedName><definedName name="Twice">S!$B$2*2</definedName>
+            <definedName name="Both">S!$B$2</definedName><definedName name="Both" localSheetId="0">S!$A$1</definedName>
+            <definedName name="Own" localSheetId="0">S!$A$1</definedName></definedNames>
+            """;
+        string cells = Missing.Replace("<c ", """<c s="1" """, StringComparison.Ordinal)
+            + """<c r="C2" t="str"><v></v></c><c r="D2" s="2"><v>-1</v></c>""";
+        byte[] package = Package(cells, names, drawing: Shapes(link, body), format: "0.0 \"kg\"");
+
+        (LoadedWorkbook loaded, _) = Load(package, RecalcMode.Auto);
+        (LoadedWorkbook saved, _) = Load(package, RecalcMode.Off);
+
+        TextsOf(loaded).ShouldBe([expected, expected], "alone, and in a group");
+        TextsOf(saved).ShouldAllBe(static text => !text.Contains("84", StringComparison.Ordinal) && text.Contains("old", StringComparison.Ordinal));
+
+        static string[] TextsOf(LoadedWorkbook loaded) =>
+        [
+            .. loaded.Workbook.Sheets[0].Drawings
+                .Select(static frame => frame.Content is GroupContent group ? group.Members[0].Content : frame.Content)
+                .Select(static content => string.Join(' ', ((ShapeContent)content!).Text!.Paragraphs
+                    .SelectMany(static paragraph => paragraph.Runs)
+                    .Select(static run => (run as TextRun.Field)?.Characters ?? (run as TextRun.Text)?.Characters)
+                    .Where(static text => text is not null))),
+        ];
     }
 
     /// <summary>Excel keeps 255 characters of a name, and half a letter would be none.</summary>
@@ -406,12 +513,43 @@ public sealed class WorkbookCalculationTests
             static _ => { }).Report;
     }
 
+    /// <summary>A drawing with a shape that is linked to a cell, alone and in a group.</summary>
+    private static string Shapes(string link, string body)
+    {
+        string paragraphs = string.Concat(body.Split('|').Select(static runs => $"<a:p>{string.Concat(runs.Select(Run))}</a:p>"));
+        string shape = $"""
+            <xdr:sp macro="" textlink="{SecurityElement.Escape(link)}"><xdr:nvSpPr><xdr:cNvPr id="2" name="Tile"/><xdr:cNvSpPr/></xdr:nvSpPr>
+            <xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="900000" cy="400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>
+            <xdr:txBody><a:bodyPr/><a:lstStyle/>{paragraphs}</xdr:txBody></xdr:sp>
+            """;
+        const string box = """<a:off x="0" y="0"/><a:ext cx="900000" cy="400000"/><a:chOff x="0" y="0"/><a:chExt cx="900000" cy="400000"/>""";
+        string group = $"""
+            <xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>
+            <xdr:grpSpPr><a:xfrm>{box}</a:xfrm></xdr:grpSpPr>{shape}</xdr:grpSp>
+            """;
+        return "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\""
+            + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+            + string.Concat(new[] { shape, group }.Select(static content => $"""
+                <xdr:oneCellAnchor><xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+                <xdr:ext cx="900000" cy="400000"/>{content}<xdr:clientData/></xdr:oneCellAnchor>
+                """)) + "</xdr:wsDr>";
+
+        static string Run(char kind) => kind switch
+        {
+            'F' => """<a:fld id="{B8ADDEFE-BF52-4FD4-8C5D-6B85EF6FF701}" type="TxLink"><a:t>old</a:t></a:fld>""",
+            'N' => """<a:fld id="{B8ADDEFE-BF52-4FD4-8C5D-6B85EF6FF702}" type="slidenum"><a:t>old</a:t></a:fld>""",
+            'B' => "<a:br/>",
+            _ => "<a:r><a:t>old</a:t></a:r>",
+        };
+    }
+
     /// <summary>
     /// One sheet as a program writes it. <paramref name="cells"/> is the row 2, or whole rows, and
-    /// <paramref name="format"/> the number format of the cells with <c>s="1"</c>.
+    /// <paramref name="format"/> the number format of the cells with <c>s="1"</c>; <c>s="2"</c> is a day.
     /// </summary>
     private static byte[] Package(
-        string cells, string properties = "", string? chart = null, string format = "0%", int hiddenColumn = 0)
+        string cells, string properties = "", string? chart = null, string format = "0%", int hiddenColumn = 0,
+        string version = "", string? drawing = null)
     {
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -434,7 +572,7 @@ public sealed class WorkbookCalculationTests
                 <Override PartName="/xl/worksheets/sheet1.xml" ContentType="{sheets}.worksheet+xml"/></Types>
                 """,
             ["_rels/.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>""",
-            ["xl/workbook.xml"] = $"""<workbook xmlns="{main}" xmlns:r="{office}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{properties}</workbook>""",
+            ["xl/workbook.xml"] = $"""<workbook xmlns="{main}" xmlns:r="{office}">{version}<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{properties}</workbook>""",
             ["xl/_rels/workbook.xml.rels"] = $"""
                 <Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/worksheet" Target="worksheets/sheet1.xml"/>
                 <Relationship Id="rId2" Type="{office}/styles" Target="styles.xml"/></Relationships>
@@ -443,18 +581,22 @@ public sealed class WorkbookCalculationTests
                 <styleSheet xmlns="{main}"><numFmts count="1"><numFmt numFmtId="164" formatCode="{SecurityElement.Escape(format)}"/></numFmts>
                 <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
                 <fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders>
-                <cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs>
+                <cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>
                 </styleSheet>
                 """,
             ["xl/worksheets/sheet1.xml"] = $"""
-                <worksheet xmlns="{main}" xmlns:r="{office}">{columns}<sheetData>{rows}</sheetData>{(chart is null ? string.Empty : """<drawing r:id="rId1"/>""")}</worksheet>
+                <worksheet xmlns="{main}" xmlns:r="{office}">{columns}<sheetData>{rows}</sheetData>{(chart is null && drawing is null ? string.Empty : """<drawing r:id="rId1"/>""")}</worksheet>
                 """,
         };
-        if (chart is not null)
+        if (chart is not null || drawing is not null)
         {
             parts["xl/worksheets/_rels/sheet1.xml.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""";
+            parts["xl/drawings/drawing1.xml"] = drawing ?? """<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>""";
+        }
+
+        if (chart is not null)
+        {
             parts["xl/drawings/_rels/drawing1.xml.rels"] = $"""<Relationships xmlns="{relationships}"><Relationship Id="rId1" Type="{office}/chart" Target="../charts/chart1.xml"/></Relationships>""";
-            parts["xl/drawings/drawing1.xml"] = """<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>""";
             parts["xl/charts/chart1.xml"] = chart;
         }
 

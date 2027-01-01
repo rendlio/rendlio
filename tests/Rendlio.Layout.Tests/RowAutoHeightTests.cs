@@ -90,6 +90,25 @@ public sealed class RowAutoHeightTests
         Fit(sheet with { Merges = [Range("A1", "B1")] }, cells).ShouldBe(20);
     }
 
+    /// <summary>
+    /// Excel fits the rows when it reads the file, and not again after calculating: a calculated text counts as what
+    /// the file held for it, and its font counts all the same.
+    /// </summary>
+    [Fact]
+    public void A_calculated_text_counts_as_what_the_file_held_for_it()
+    {
+        Cell saved = TestSheets.Text("A1", "x", WrappedXf);
+        Cell calculated = saved with { SavedValue = CellValue.Blank.Instance };
+        var cells = new Measured(new AutoHeightCell(60, 4, OnBaseline: true));
+
+        Fit(Of([Row(1, saved)]), cells).ShouldBe(60);
+        Fit(Of([Row(1, calculated)]), cells).ShouldBe(20);
+        Fit(Of([Row(1, calculated with { XfIndex = LargeXf })]), cells).ShouldBe(34);
+
+        Cell shorter = Number("A1", 1, WrappedXf) with { SavedValue = saved.Value };
+        Fit(Of([Row(1, shorter)]), cells).ShouldBe(60, "a long text of last year");
+    }
+
     [Fact]
     public void Text_that_can_be_no_more_than_a_line_of_its_font_is_not_measured()
     {

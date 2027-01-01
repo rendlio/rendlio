@@ -115,7 +115,11 @@ public sealed record ShapeContent(
     ShapeLine? Line,
     ShapeEffects Effects,
     StyleMatrixReferences? StyleReferences,
-    TextBody? Text) : DrawingContent;
+    TextBody? Text) : DrawingContent
+{
+    /// <summary><c>xdr:sp/@textlink</c>: the cell whose text the fields of type <c>TxLink</c> show, or <see langword="null"/>.</summary>
+    public string? TextLink { get; init; }
+}
 
 /// <summary><c>xdr:cxnSp</c> — a connector (FS-19 §8).</summary>
 /// <param name="Geometry">The connector's geometry — one of §2.2's connector presets, read as any other.</param>

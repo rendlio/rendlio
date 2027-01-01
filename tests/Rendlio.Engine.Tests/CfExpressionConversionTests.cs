@@ -194,7 +194,9 @@ public sealed class CfExpressionConversionTests
     {
         int asked = 0;
 
-        using (ConversionRunResult quiet = ConversionRun.Run(engineFactory: () =>
+        // Programs wrote both workbooks and do not say who calculated their formulas, so the cells would ask too.
+        ConvertOptions options = ConversionRun.Options() with { Recalculate = RecalcMode.Off };
+        using (ConversionRunResult quiet = ConversionRun.Run(options, engineFactory: () =>
         {
             asked++;
             return null;
@@ -215,7 +217,7 @@ public sealed class CfExpressionConversionTests
         // over FS-04 §5.11's one-rule fixture a count per rule and a count per conversion are the
         // same number — so it runs over the three of `CF/cfvo-formula`, and the refused count is
         // what shows all three did ask.
-        using ConversionRunResult asking = ConversionRun.Run(path: Input(CfvoFixture), engineFactory: () =>
+        using ConversionRunResult asking = ConversionRun.Run(options, path: Input(CfvoFixture), engineFactory: () =>
         {
             asked++;
             return null;

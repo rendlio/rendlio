@@ -2114,6 +2114,14 @@
       "excelBuild": "16.0.20625"
     },
     {
+      "path": "spec/fixtures/REC/calculated-page/input.xlsx",
+      "sha256": "d29b61f7a85e8115549640454406cc13a3ac507f0a859314451efd98b055c75e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/calculated-page/README.md §\"Excel verdict\" — a report without results, written part by part by tools/oracle-probe/fs11-calculated-page.py, with what this Excel makes of its rows and shapes in expected.tsv. Nothing in the package is meant to be refused.",
+      "excelBuild": "16.0.20625"
+    },
+    {
       "path": "spec/fixtures/REC/format-eval-certify-date/input-1904.xlsx",
       "sha256": "7b7c64714753ff35abd78080f74b729091e5ef84bc52c697da444f652c1306c1",
       "verdict": "opens",

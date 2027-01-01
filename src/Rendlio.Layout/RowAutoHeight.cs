@@ -320,8 +320,9 @@ internal sealed class RowAutoHeight
     private int RowPx(Row entry, SheetGrid grid)
     {
         Tallest row = default;
-        foreach (Cell cell in entry.Cells)
+        foreach (Cell one in entry.Cells)
         {
+            Cell cell = one.SavedValue is { } saved ? one with { Value = saved } : one;
             int style = StyleTable.StyleIndexFor(cell, entry, _sheet.Columns);
             CellRange? merge = _merges.Covering(cell.Ref.Row1, cell.Ref.Col1);
 

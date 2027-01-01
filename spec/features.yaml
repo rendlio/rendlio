@@ -269,7 +269,7 @@ features:
   - { id: F-REC-profile-violation,      area: REC, title: "Formulas that cannot be calculated as Excel does it (status unsupported)", milestone: M4, fs: FS-11 }
   - { id: F-REC-shared-formula,         area: REC, title: "shared formula groups rendered from per-cell caches",        milestone: M1,  fs: FS-11 }
   - { id: F-REC-stale-detect,           area: REC, title: "staleness detection (fullCalcOnLoad / calcChain inconsistency)", milestone: M1, fs: FS-11, fixtures: [REC/stale-calcchain, REC/stale-fullcalc] }
-  - { id: F-REC-strict-v1,              area: REC, title: "every formula of a workbook calculated, or none",            milestone: M4,  fs: FS-11, fixtures: [REC/calculated-cells] }
+  - { id: F-REC-strict-v1,              area: REC, title: "every formula of a workbook calculated, or none",            milestone: M4,  fs: FS-11, fixtures: [REC/calculated-cells, REC/calculated-page] }
   - { id: F-REC-volatile,               area: REC, title: "Excluded-by-design volatile/environment functions — evaluation (detection M1)", milestone: OUT, fs: FS-11 }
 
   # --- SEC (FS-12, FS-14) ---

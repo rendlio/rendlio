@@ -67,7 +67,7 @@ internal static class WorkbookCalculation
             }
 
             bool isStrict = mode == RecalcMode.StrictV1;
-            Refuse(result.Refusals, isStrict || HasEmptyCells(workbook), graph, report);
+            Refuse(result.Refusals, workbook, isStrict, graph, report);
             if (isStrict)
             {
                 throw new FormulasRefusedException(
@@ -86,14 +86,25 @@ internal static class WorkbookCalculation
 
     /// <summary>
     /// Whether Excel would calculate the workbook on opening it for a reason the file states: a formula
-    /// without a result, or the request to. With calculation set to manual it does not (FS-11 §3.1).
+    /// without a result, the request to, or results that no Excel calculated. With calculation set to manual
+    /// it does not (FS-11 §3.1).
     /// </summary>
     private static bool NeedsResults(WorkbookModel workbook) =>
         !workbook.Detections.ManualCalculation
-        && (workbook.Detections.FullCalcOnLoad ? FormulaCells(workbook).Any() : HasEmptyCells(workbook));
+        && (workbook.Detections.FullCalcOnLoad || workbook.Detections.ResultsOfNoExcel
+            ? FormulaCells(workbook).Any()
+            : HasEmptyCells(workbook));
 
     private static bool HasEmptyCells(WorkbookModel workbook) =>
         FormulaCells(workbook).Any(static cell => !cell.Formula!.HasCachedValue);
+
+    /// <summary>
+    /// Whether every formula has 0 for its result, texts and dates as well: what XlsxWriter and the streaming
+    /// writers of Apache POI and NPOI save, which calculate nothing.
+    /// </summary>
+    private static bool HasZerosOnly(WorkbookModel workbook) =>
+        (workbook.Detections.FullCalcOnLoad || workbook.Detections.ResultsOfNoExcel)
+        && FormulaCells(workbook).All(static cell => cell.Value is Model.CellValue.Number { Value: 0 });
 
     private static IEnumerable<Cell> FormulaCells(WorkbookModel workbook) =>
         workbook.Sheets
@@ -144,15 +155,18 @@ internal static class WorkbookCalculation
     }
 
     /// <summary>
-    /// Every reason in the report. It is content that is not rendered as long as a cell stays empty for it,
-    /// and a remark where every cell has a saved result to print.
+    /// Every reason in the report. It is content that is not rendered where a cell prints empty for it, or all
+    /// of them the 0 that stands for no result, and a remark where every cell has a saved result to print.
     /// </summary>
     private static void Refuse(
         IReadOnlyList<RecalculationRefusal> refusals,
-        bool isLoss,
+        WorkbookModel workbook,
+        bool isStrict,
         OpcPartGraph graph,
         ReportBuilder report)
     {
+        bool hasZerosOnly = HasZerosOnly(workbook);
+        bool isLoss = isStrict || hasZerosOnly || HasEmptyCells(workbook);
         foreach (RecalculationRefusal refusal in refusals)
         {
             report.Warn(
@@ -162,8 +176,8 @@ internal static class WorkbookCalculation
                 refusal.Location);
 
             // A build without the engine is a fact about the build, and what it costs is in the cells
-            // without a result (§2.2).
-            if (isLoss && refusal.Code != RecalcWarnings.EngineUnavailable)
+            // without a result (§2.2), where there are such.
+            if (isLoss && (refusal.Code != RecalcWarnings.EngineUnavailable || hasZerosOnly))
             {
                 report.Add(
                     Features.F_REC_ProfileViolation,

@@ -45,6 +45,7 @@ public sealed record WorkbookParts(WorkbookModel Workbook, IReadOnlyDictionary<i
 public static class WorkbookReader
 {
     private const string WorkbookPropertiesElement = "workbookPr";
+    private const string FileVersionElement = "fileVersion";
     private const string CalculationPropertiesElement = "calcPr";
     private const string WorkbookProtectionElement = "workbookProtection";
     private const string WorkbookViewElement = "workbookView";
@@ -231,6 +232,7 @@ public static class WorkbookReader
                     FullCalcOnLoad: content.FullCalcOnLoad)
                 {
                     PrecisionAsDisplayed = content.PrecisionAsDisplayed,
+                    ResultsOfNoExcel = content.ResultsOfNoExcel,
                 })
             {
                 ActiveTab = content.ActiveTab,
@@ -257,6 +259,8 @@ public static class WorkbookReader
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
         bool precisionAsDisplayed = false;
+        bool statesItsVersion = false;
+        bool statesItsCalculation = false;
         int activeTab = 0;
         bool activeTabSeen = false;
         int declaredSheets = 0;
@@ -321,7 +325,12 @@ public static class WorkbookReader
                     report.Warn(ParseWarnings.ProtectionPresent, WarningSeverity.Info, []);
                     break;
 
+                case FileVersionElement:
+                    statesItsVersion = true;
+                    break;
+
                 case CalculationPropertiesElement:
+                    statesItsCalculation = reader.GetAttribute("calcId") is not (null or "" or "0");
                     // §4.5 rule 4: both flags change nothing at M1 — cached values still render —
                     // and both are report-visible. Only calcMode="manual" is named there, so that
                     // is the only value distinguished; "auto"/"autoNoTable" are the absence of it.
@@ -424,6 +433,7 @@ public static class WorkbookReader
             manualCalculation,
             fullCalcOnLoad,
             precisionAsDisplayed,
+            !statesItsVersion || !statesItsCalculation,
             activeTab,
             declaredSheets,
             sheets,
@@ -680,6 +690,7 @@ public static class WorkbookReader
         bool ManualCalculation,
         bool FullCalcOnLoad,
         bool PrecisionAsDisplayed,
+        bool ResultsOfNoExcel,
         int ActiveTab,
         int DeclaredSheetCount,
         IReadOnlyList<SheetEntry> Sheets,
