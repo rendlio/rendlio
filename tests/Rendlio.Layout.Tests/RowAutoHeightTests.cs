@@ -141,6 +141,40 @@ public sealed class RowAutoHeightTests
         Fit(Of([Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf))]), new Measured(AutoHeightCell.Nothing)).ShouldBe(20);
     }
 
+    /// <summary>FS-03 §8.11: no angle and no wrapping changes a check box. Any other value of that format is turned as ever.</summary>
+    [Fact]
+    public void A_check_box_asks_for_a_line_of_its_font_also_at_a_slant_where_it_wraps()
+    {
+        Row row = Row(1, Number("A1", 1), Number("B1", 1, LargeSlantedCheckBoxXf) with { Value = new CellValue.Boolean(true) });
+
+        Height(row).ShouldBe(34);
+        Height(row with { HeightPt = 30.0 }).ShouldBe(34, "the stored height counts for what is turned only");
+        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedCheckBoxXf))).ShouldBe(20);
+    }
+
+    [Fact]
+    public void A_value_at_a_slant_that_has_no_room_leaves_its_row_as_high_as_it_is_stored()
+    {
+        Row row = Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf)) with { HeightPt = 30.0 };
+
+        Height(row).ShouldBe(StoredPx);
+        Height(row with { HeightPt = 6.0 }).ShouldBe(20, "but not lower than the rest of the row asks for");
+        Height(row with { ThickEdges = 2 }).ShouldBe(StoredPx, "the stored height has the thick lines in it");
+        Fit(Of([row]), new Measured(new AutoHeightCell(60, 0, OnBaseline: false))).ShouldBe(60, "one that has room asks for its own height");
+        Height(Row(1, Number("A1", 1), Number("B1", 2)) with { HeightPt = 30.0 }).ShouldBe(20, "without such a value the row is fitted");
+    }
+
+    /// <summary>No Excel writes more than 409.5 points, and a page is never as high as such a number.</summary>
+    [Theory]
+    [InlineData(1000.0)]
+    [InlineData(1e10)]
+    [InlineData(1.7e308)]
+    public void A_height_that_no_row_can_have_leaves_the_row_of_such_a_value_as_high_as_a_row_can_be(double storedPt)
+    {
+        Height(Row(1, Number("A1", 1), Number("B1", 2, LargeSlantedLinesXf)) with { HeightPt = storedPt })
+            .ShouldBe(955, "409.5 points on this display, as 30 are 70 pixels");
+    }
+
     [Fact]
     public void Thick_lines_above_and_below_a_row_take_a_pixel_each()
     {

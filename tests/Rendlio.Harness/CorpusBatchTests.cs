@@ -179,6 +179,9 @@ public sealed class CorpusBatchTests
             "RE-1944 stretches justified and distributed text to both edges and its lines over the height, which took "
             + "F-LAY-halign-justify, this entry's only tag, from M4 to M1. Its workbook is cells with the two alignments "
             + "and nothing else.",
+        ["PUB-0356"] =
+            "RE-1950 printed black and white and drafts as Excel does, which took F-LAY-bw-draft, this entry's only "
+            + "tag, from M5 to M1. Its workbook is one sheet that asks for both and nothing else.",
         ["PUB-0358"] =
             "RE-1244 took six of its nine tags to M1 with FS-05 §3.1's bar families, RE-1163 two more, "
             + "F-CHT-line and F-CHT-markers, with §3.2's line family and §8's markers, and RE-1253 the "
@@ -300,7 +303,7 @@ public sealed class CorpusBatchTests
 
         beyond.Count.ShouldBeGreaterThanOrEqualTo(10, "RUBRIC §8 needs a population, not a handful");
         beyond.Values.Count(static count => count == 1)
-            .ShouldBeGreaterThanOrEqualTo(5, "single-stretch-tag files");
+            .ShouldBeGreaterThanOrEqualTo(4, "single-stretch-tag files");
 
         foreach ((string id, string why) in Narrowed)
         {

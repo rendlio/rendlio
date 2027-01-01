@@ -28,9 +28,6 @@ internal readonly record struct NumberRoom(ExcelFont Font, double SizePt, double
 {
     private const double OverhangShareOfEm = 0.188;
 
-    /// <summary>What a number may take, in points of the sheet; negative like <see cref="WidthPx"/>.</summary>
-    internal double WidthPt => WidthPx * PrintedGrid.PrinterPixelPt / Scale;
-
     /// <summary>
     /// How far right of the middle of its column a row of hashes stands: 4 printer pixels, less half of the overhang.
     /// </summary>

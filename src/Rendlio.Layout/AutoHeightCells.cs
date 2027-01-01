@@ -31,6 +31,9 @@ namespace Rendlio.Layout;
 /// </remarks>
 internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 {
+    /// <summary>What Excel adds besides for a number at a slant, and not for a date, in display pixels (measured in 16 fonts and sizes).</summary>
+    private const int SlantedNumberPx = 2;
+
     /// <summary>What Excel adds to the height of stacked text, in display pixels.</summary>
     private const int StackedPaddingPx = 2;
 
@@ -93,8 +96,13 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         if ((site.Cell.Value as CellValue.Text)?.Value is not RichText text)
         {
             // Of everything that is no text, only what is turned asks for more than a line of its font. A check box never turns.
-            bool turned = alignment.TextRotation != 0 && !(site.Format.CheckBox && site.Cell.Value is CellValue.Boolean);
-            string shown = turned ? Shown(site) : string.Empty;
+            if (alignment.TextRotation == 0 || (site.Format.CheckBox && site.Cell.Value is CellValue.Boolean))
+            {
+                return null;
+            }
+
+            CellDisplay display = Display(site);
+            string shown = Turned(display);
             if (shown.Length == 0)
             {
                 return null;
@@ -127,14 +135,14 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
 
             if (!CellContentLayout.TurnsIntoLines(alignment, site.Cell.Value))
             {
-                return alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text);
+                return alignment.IsStacked ? Stacked(Letters(runs), highest) : Turned(site, font, text, isNumber);
             }
 
             // At a slant what has no room in the height that the row stores asks for nothing: a text is divided and a value
             // becomes hashes there, whatever the text and however large its letters are; and so do blanks (measured).
             return !CellContentLayout.IsSlanted(alignment) ? Divided(site, font, runs, highest)
                 : runs.Any(static run => run.Text.Any(static character => character != ' '))
-                    && _cells.Layout(site with { AsksForRoom = true }) is { FitsItsRow: true } ? Turned(site, font, text)
+                    && _cells.Layout(site with { AsksForRoom = true }) is { FitsItsRow: true } ? Turned(site, font, text, isNumber)
                 : AutoHeightCell.Nothing;
         }
 
@@ -163,25 +171,21 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         return new AutoHeightCell(height, last.DescentPx, OnBaseline: alignment.Vertical == VerticalAlignment.Bottom);
     }
 
-    /// <summary>
-    /// The characters a number, a date, a boolean or an error shows when it is turned. The room a format leaves for a sign is
-    /// a blank there (measured).
-    /// </summary>
-    private string Shown(CellSite site)
-    {
-        CellDisplay display = _display.Display(
-            site.Cell.Value,
-            site.Format,
-            site.Errors,
-            ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()),
-            site.Sheet.ShowZeros);
-        return string.Concat(display.Segments.Select(static segment => segment switch
+    private CellDisplay Display(CellSite site) => _display.Display(
+        site.Cell.Value,
+        site.Format,
+        site.Errors,
+        ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1()),
+        site.Sheet.ShowZeros);
+
+    /// <summary>The characters by which Excel measures a turned cell for the height of its row: a skip is a blank, a fill nothing.</summary>
+    private static string Turned(CellDisplay display) =>
+        string.Concat(display.Segments.Select(static segment => segment switch
         {
-            OutText { Text: string part } => part,
+            OutText { Text: string text } => text,
             OutSkip => " ",
             _ => string.Empty,
         }));
-    }
 
     /// <summary>The cell with the fill Excel divides its text by when it fits the row.</summary>
     private CellSite Fitting(CellSite site)
@@ -298,14 +302,14 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
     private static int Letters(IReadOnlyList<StyledRun> runs) => runs.Sum(static run => CellContentLayout.LettersOf(run.Text));
 
     /// <summary>Angled text on one line, by the box around it.</summary>
-    private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text)
+    private AutoHeightCell? Turned(CellSite site, CellFont font, RichText text, bool isNumber)
     {
         if (CellContentLayout.AngledRotation(site.Format.Alignment) is not int angle)
         {
             return null;
         }
 
-        // The longest stretch between two line feeds.
+        // The longest stretch between two line feeds. The blanks it ends in count at a right angle and not at a slant (measured).
         var location = ReportLocation.ForCell(site.Sheet.Name, site.Cell.Ref.ToA1());
         bool isUpright = angle is 90 or -90;
         double widest = 0.0;
@@ -328,7 +332,7 @@ internal sealed class AutoHeightCells : IAutoHeightCells, IDisposable
         double heightPx = (widest * Math.Sin(radians))
             + ((ExcelFont.EmPx(font.SizePt, PrintedGrid.DisplayDpi) + 1) * Math.Cos(radians))
             + TurnedPaddingPx(FontOf(font.Key, location), font.SizePt)
-            + (Math.Abs(angle) == 90 ? LineEndOf(widest) : LineEndPx);
+            + (isUpright ? LineEndOf(widest) : LineEndPx + (isNumber ? SlantedNumberPx : 0));
         return new AutoHeightCell((int)Math.Min(int.MaxValue, Math.Floor(heightPx + 0.5)), 0, OnBaseline: false);
     }
 

@@ -16,14 +16,6 @@ internal readonly record struct AutoHeightCell(int HeightPx, int DescentPx, bool
     internal static AutoHeightCell Nothing => default;
 }
 
-/// <summary>The height in which a row that fits itself lays out what is turned and wraps, in points at 100 % (FS-03 §8.6).</summary>
-/// <param name="TextPt">For a text: one that asks for more is divided in Excel.</param>
-/// <param name="NumberPt">
-/// For a number, a date, a boolean or an error at a slant. Beside a text at a right angle that Excel divides it is the height
-/// the row has here: how high the lines of that text make it in Excel is not known.
-/// </param>
-internal readonly record struct TurnedRoom(double TextPt, double NumberPt);
-
 /// <summary>FS-03 §3.2's per-cell measurement, as <see cref="RowAutoHeight"/> consumes it.</summary>
 /// <remarks>
 /// An interface because §3.2 runs while the grid is built and §8 per page, after pagination; the seam is
@@ -220,7 +212,7 @@ internal sealed class RowAutoHeight
                 continue;
             }
 
-            double heightPt = entry is null ? EmptyRowPt() : Fitted(entry, grid).HeightPt;
+            double heightPt = entry is null ? EmptyRowPt() : HeightPt(entry, grid);
             if (Math.Abs(heightPt - metric.HeightPt) <= LayoutConstants.Eps)
             {
                 continue;
@@ -321,17 +313,17 @@ internal sealed class RowAutoHeight
         return heightPt;
     }
 
-    private FittedRow Fitted(Row entry, SheetGrid grid)
+    private double HeightPt(Row entry, SheetGrid grid)
     {
         // Once per sheet, however many of its areas contain the row: the areas of one sheet cannot
         // disagree about how tall one `row` element is.
-        if (!_rows.TryGetValue(entry.Index1, out FittedRow fitted))
+        if (!_heights.TryGetValue(entry.Index1, out double heightPt))
         {
             heightPt = Fit(entry, grid);
             _heights.Add(entry.Index1, heightPt);
         }
 
-        return fitted;
+        return heightPt;
     }
 
     private double Fit(Row entry, SheetGrid grid)
@@ -570,9 +562,6 @@ internal sealed class RowAutoHeight
         ReportLocation.ForCell(
             _sheet.Name,
             $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
-
-    /// <summary>The height of a row that fits itself, in points, and the one in which it lays out what is turned and wraps.</summary>
-    private readonly record struct FittedRow(double HeightPt, TurnedRoom? Room);
 
     /// <summary>The running maximum: the highest ascent and the deepest descent on the baseline, and the rest.</summary>
     private struct Tallest

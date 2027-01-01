@@ -907,7 +907,7 @@ internal sealed class PageContent : IDisposable
         // Laid out once without a record first: a text that ends before the page is not printed here.
         if (_unrecorded.Layout(site) is not null && _cells.Layout(site) is { } content)
         {
-            Emit(content, page, cellX, rowY, ops);
+            Emit(content, page, cellX, rowY, setup.BlackAndWhite, ops);
             RunOver(content, cell.Ref, window, columns, cellX, over);
         }
 
@@ -1175,7 +1175,7 @@ internal sealed class PageContent : IDisposable
                 && reach.ToPt > shown.X
                 && _cells.Layout(site) is { } content)
             {
-                Emit(content, page, edgeX + xPt, rowY, ops);
+                Emit(content, page, edgeX + xPt, rowY, setup.BlackAndWhite, ops);
                 RunOver(content, cell.Ref, window, columns, edgeX + xPt, over);
             }
         }

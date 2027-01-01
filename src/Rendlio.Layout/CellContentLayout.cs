@@ -889,7 +889,7 @@ internal sealed partial class CellContentLayout
         else if (hashes)
         {
             NumberRoom room = angle is int turned
-                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, RoomOf(site)?.NumberPt ?? site.HeightPt, turned, site.Scale)
+                ? NumberRoom.OfTurned(excel, font.Key.Italic, font.SizePt, site.HeightPt, turned, site.Scale)
                 : NumberRoom.Of(excel, font.Key.Italic, font.SizePt, (acrossPt ?? site.WidthPt) - takenPt, site.Scale);
 
             // What a formula comes to leaves a column without room for one sign empty, also under General (measured).
@@ -941,10 +941,10 @@ internal sealed partial class CellContentLayout
 
             if (!holds)
             {
-                // Without the first # for a leading skip, but not in a cell that wraps or where they would be repeated; where it
-                // wraps an indent divides them (measured).
+                // Without the first # for a leading skip, but not in a cell that is turned or wraps or where they would be repeated;
+                // where it wraps an indent divides them (measured).
                 segments = stays ? segments
-                    : alignment.WrapText || inOnePiece ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, wraps ? indentPt : stepsPt)
+                    : alignment.WrapText || inOnePiece || angle is not null ? room.Hashes([], typed && display.ShowsAtLeastOne, Advance, wraps ? indentPt : stepsPt)
                     : room.Hashes(segments, typed && display.ShowsAtLeastOne, Advance);
                 centred = true;
                 hashed = !stays;

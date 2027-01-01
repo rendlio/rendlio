@@ -61,6 +61,7 @@ internal sealed class BorderLayer
     private readonly Sheet _sheet;
     private readonly SheetBorders _borders;
     private readonly MergeIndex _merges;
+    private readonly bool _isBlack;
     private readonly LeaningCells _leaning;
     private bool _drew;
 
@@ -84,6 +85,7 @@ internal sealed class BorderLayer
         _sheet = sheet;
         _borders = new SheetBorders(sheet, styles, facets);
         _merges = merges;
+        _isBlack = isBlack;
         _leaning = new LeaningCells(sheet, styles, merges, _borders);
     }
 
